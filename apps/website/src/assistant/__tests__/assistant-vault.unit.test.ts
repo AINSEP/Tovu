@@ -149,3 +149,17 @@ test("readAssistantVault refuses a repository without singleton lookup", async (
   repo.findOne = undefined;
   await assert.rejects(readAssistantVault({ repo, context: SITE }), (error: unknown) => error instanceof VaultError && error.code === "invalid-record");
 });
+
+test("readAssistantVault retains settings after a non-Error derivation failure and a later healthy read recovers the hint", async t => {
+  const repo = new InMemoryVaultRepo({});
+  const healthyKeyring = new InMemoryKeyring();
+  const stored = await seed({ repo, context: SITE, keyring: healthyKeyring });
+  const failingKeyring = new ThrowingKeyring();
+  const derive = t.mock.method(failingKeyring, "derive");
+  const read = await readAssistantVault({ repo, context: SITE, sealer: new AesGcmSecretSealer({ keyring: failingKeyring }) });
+  assert.equal(derive.mock.callCount(), 1, "the stored envelope must reach key derivation");
+  assert.deepEqual(read, { record: stored, tokenHint: null });
+  assert.deepEqual(await repo.findOne(SITE), stored, "a failed read must leave the saved credential intact");
+  const recovered = await readAssistantVault({ repo, context: SITE, sealer: new AesGcmSecretSealer({ keyring: healthyKeyring }) });
+  assert.deepEqual(recovered, { record: stored, tokenHint: { last4: "9876", length: API_KEY.length } });
+});

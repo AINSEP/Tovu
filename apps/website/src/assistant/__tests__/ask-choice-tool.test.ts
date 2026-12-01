@@ -622,3 +622,11 @@ test("a blank option description keeps its original answer value through the rea
   assert.deepEqual(input, { question: "Next step?", options: [{ label: "Publish", description: " \t " }, { label: "Wait", value: "later" }] });
   assert.equal(surfaceExchanges.size(), 0);
 });
+
+test("an omitted question input is rejected as a missing title without opening an exchange", async () => {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  await assert.rejects(call(buildHandler(surfaceExchanges)), {
+    name: "ToolInputError", message: /'title' is required/,
+  });
+  assert.equal(surfaceExchanges.size(), 0);
+});

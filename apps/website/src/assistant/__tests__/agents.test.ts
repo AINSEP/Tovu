@@ -15,19 +15,22 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 // No test here may spawn a real CLI's model listing: every test runs against a prober that reports
 // "nothing live" unless it installs its own.
 let fixtureDir: string;
+const originalEnv = process.env;
 const originalPath = process.env.PATH;
+const fallbackModelProber: NonNullable<Parameters<typeof setAgentModelProberForTesting>[0]["prober"]> = async ({ def }, _optional = {}) => ({ models: def.fallbackModels, source: "fallback" });
 before(() => {
+  process.env = { ...originalEnv };
   fixtureDir = mkdtempSync(join(tmpdir(), "tovu-agent-probe-"));
-  const executable = join(fixtureDir, "claude");
-  writeFileSync(executable, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  for (const agentId of ["claude", "codex"]) {
+    writeFileSync(join(fixtureDir, agentId), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  }
   // Ambient *_BIN variables are not configured overrides; model an installed CLI on PATH.
   process.env.PATH = [fixtureDir, originalPath].filter(Boolean).join(delimiter);
-  setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+  setAgentModelProberForTesting({ prober: fallbackModelProber });
 });
 after(() => {
   setAgentModelProberForTesting({ prober: null });
-  if (originalPath === undefined) delete process.env.PATH;
-  else process.env.PATH = originalPath;
+  process.env = originalEnv;
   rmSync(fixtureDir, { recursive: true, force: true });
 });
 
@@ -184,7 +187,7 @@ test("rescanAssistantAgents forces a fresh probe, and a later listAssistantAgent
     assert.deepEqual((await rescanned).find((agent) => agent.id === "claude")?.models, models);
     assert.deepEqual((await listAssistantAgents()).find((agent) => agent.id === "claude")?.models, models);
   } finally {
-    setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+    setAgentModelProberForTesting({ prober: fallbackModelProber });
   }
 });
 
@@ -202,7 +205,7 @@ test("assistantAgentDiscoveryPending reports the process inventory's forced scan
     assert.equal(assistantAgentDiscoveryPending(), false);
   } finally {
     release();
-    setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+    setAgentModelProberForTesting({ prober: fallbackModelProber });
   }
 });
 
@@ -233,7 +236,7 @@ test("rescanAssistantAgents surfaces the live model list the prober returns for 
       assert.equal(probed.includes(def.id), installed, `def '${def.id}' probed=${probed.includes(def.id)} but installed=${installed}`);
     }
   } finally {
-    setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+    setAgentModelProberForTesting({ prober: fallbackModelProber });
   }
 });
 
@@ -269,7 +272,7 @@ test("assistant inventory preserves dynamic catalog and resolved default for the
     assert.deepEqual(claude.defaultModelResolution, defaultModelResolution);
     assert.equal(claude.supportsConcreteModelSelection, AGENT_DEFS.find(def => def.id === "claude")?.supportsConcreteModelSelection);
   } finally {
-    setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+    setAgentModelProberForTesting({ prober: fallbackModelProber });
   }
 });
 
@@ -287,7 +290,7 @@ test("assistant rescan forces model discovery and preserves an unresolved defaul
     assert.deepEqual(rescanned?.defaultModelResolution, defaultModelResolution);
     assert.deepEqual(forces, [false, true]);
   } finally {
-    setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+    setAgentModelProberForTesting({ prober: fallbackModelProber });
   }
 });
 
@@ -457,6 +460,28 @@ test("Settings and chat share one background inventory while both requests retur
   } finally {
     finish();
     await listAssistantAgents({}, { waitForProbe: true });
-    setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+    setAgentModelProberForTesting({ prober: fallbackModelProber });
+  }
+});
+
+test("installed Claude and Codex retain distinct live model results in the same inventory", async () => {
+  const claudeModels = [{ id: "fixture-claude", label: "Fixture Claude" }];
+  const codexModels = [{ id: "fixture-codex", label: "Fixture Codex" }];
+  setAgentModelProberForTesting({ prober: async ({ def }) => ({
+    models: def.id === "claude" ? claudeModels : codexModels, source: "live",
+  }) });
+  try {
+    const agents = await listAssistantAgents({}, { waitForProbe: true });
+    const claude = agents.find(agent => agent.id === "claude");
+    const codex = agents.find(agent => agent.id === "codex");
+    assert.ok(claude && codex);
+    assert.equal(claude.available, true);
+    assert.equal(codex.available, true);
+    assert.equal(claude.modelsSource, "live");
+    assert.equal(codex.modelsSource, "live");
+    assert.deepEqual(claude.models, [{ id: "fixture-claude", label: "Fixture Claude" }]);
+    assert.deepEqual(codex.models, [{ id: "fixture-codex", label: "Fixture Codex" }]);
+  } finally {
+    setAgentModelProberForTesting({ prober: fallbackModelProber });
   }
 });

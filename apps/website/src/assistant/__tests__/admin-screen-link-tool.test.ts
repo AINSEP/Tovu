@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import type { ToolRegistration } from "@jini-ai/core";
 import { ToolInputError } from "@jini-ai/core";
@@ -43,6 +43,17 @@ function call(handler: ToolRegistration["handler"], input: unknown) {
   } as Parameters<typeof handler>[0]);
 }
 
+/** Each test owns its environment record; restoring the object preserves absent variables too. */
+function usePublicUrlEnv({ t, envOwner, value }: {
+  t: TestContext; envOwner: { env: NodeJS.ProcessEnv }; value?: string;
+}, _optional = {}) {
+  const previous = envOwner.env;
+  envOwner.env = { ...previous };
+  delete envOwner.env.TOVU_PUBLIC_URL;
+  if (value !== undefined) envOwner.env.TOVU_PUBLIC_URL = value;
+  t.after(() => { envOwner.env = previous; });
+}
+
 test("buildAdminScreenPath joins a bare segment under /admin with no query", () => {
   assert.equal(buildAdminScreenPath({ path: "access-tokens" }), "/admin/access-tokens");
 });
@@ -71,33 +82,21 @@ test("buildAdminScreenPath's rejection is a ToolInputError (400), not a bare Err
   assert.throws(() => buildAdminScreenPath({ path: "///" }), (err: unknown) => err instanceof ToolInputError);
 });
 
-test("the tool handler returns the relative path and no url when TOVU_PUBLIC_URL is unset", async () => {
-  const previous = process.env.TOVU_PUBLIC_URL;
-  delete process.env.TOVU_PUBLIC_URL;
-  try {
-    const handler = buildHandler();
-    const result = await call(handler, { path: "access-tokens" });
-    assert.deepEqual(result, { path: "/admin/access-tokens" });
-  } finally {
-    if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
-    else process.env.TOVU_PUBLIC_URL = previous;
-  }
+test("the tool handler returns the relative path and no url when TOVU_PUBLIC_URL is unset", async t => {
+  usePublicUrlEnv({ t, envOwner: process });
+  const handler = buildHandler();
+  const result = await call(handler, { path: "access-tokens" });
+  assert.deepEqual(result, { path: "/admin/access-tokens" });
 });
 
-test("the tool handler includes an absolute url when TOVU_PUBLIC_URL is configured", async () => {
-  const previous = process.env.TOVU_PUBLIC_URL;
-  process.env.TOVU_PUBLIC_URL = "https://example.tovu.test";
-  try {
-    const handler = buildHandler();
-    const result = await call(handler, { path: "access-tokens", tab: undefined });
-    assert.deepEqual(result, {
-      path: "/admin/access-tokens",
-      url: "https://example.tovu.test/admin/access-tokens",
-    });
-  } finally {
-    if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
-    else process.env.TOVU_PUBLIC_URL = previous;
-  }
+test("the tool handler includes an absolute url when TOVU_PUBLIC_URL is configured", async t => {
+  usePublicUrlEnv({ t, envOwner: process, value: "https://example.tovu.test" });
+  const handler = buildHandler();
+  const result = await call(handler, { path: "access-tokens", tab: undefined });
+  assert.deepEqual(result, {
+    path: "/admin/access-tokens",
+    url: "https://example.tovu.test/admin/access-tokens",
+  });
 });
 
 test("the tool handler refuses a call with no path", async () => {
@@ -119,12 +118,7 @@ for (const path of ['../api', 'media?x=1', 'media#top', 'https://evil.example', 
 }
 
 test('the tool normalizes a public origin with a trailing slash', async (t) => {
-  const previous = process.env.TOVU_PUBLIC_URL;
-  t.after(() => {
-    if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
-    else process.env.TOVU_PUBLIC_URL = previous;
-  });
-  process.env.TOVU_PUBLIC_URL = 'https://example.tovu.test/';
+  usePublicUrlEnv({ t, envOwner: process, value: 'https://example.tovu.test/' });
   assert.deepEqual(await call(buildHandler(), { path: 'media' }), {
     path: '/admin/media', url: 'https://example.tovu.test/admin/media',
   });

@@ -48,3 +48,34 @@ test('existing extension approval families keep their classes (pinned before G7)
 test('the MCP-UI callback never starts a fresh execution of a plugin tool (pinned before G7)', () => {
   assert.equal(isMcpUiToolCallPermitted({ toolName: 'p_acme_office__append_rows', answersAnExchange: false }), false);
 });
+
+test('confirming the structured ID card executes the approved call once and closes its exchange', { timeout: 2_000 }, async t => {
+  const bound = surfaces();
+  const registration = registrationFor('publish_content_publish');
+  const handler = t.mock.method(registration, 'handler');
+  const registry = createToolRegistry({});
+  registry.register(applyToolApprovalPolicy({ registration, surfaces: bound }));
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  let cards = 0;
+  const result = await createToolExecutor({ registry }).execute({
+    toolId: 'publish_content_publish', principal: { id: 'owner' }, run: { id: 'approved-run' }, input: { id: 'post-approved' },
+  }, { signal: controller.signal, emitSurface: async emission => {
+    cards++;
+    assert.equal(emission.channel, 'mcp-ui');
+    assert.equal(handler.mock.callCount(), 0, 'publishing must wait for the answer');
+    const html = (emission.payload as { resource: { resource: { text: string } } }).resource.resource.text;
+    const rows = [...html.matchAll(/<dt>([^<]+)<\/dt><dd>([^<]*)<\/dd>/g)].map(match => [match[1], match[2]]);
+    assert.deepEqual(rows, [['ID', 'post-approved']]);
+    const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)![1]!;
+    assert.deepEqual(bound.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params: { decision: 'confirm' } },
+      { toolId: 'publish_content_publish' }), { ok: true });
+  } });
+  assert.equal(cards, 1);
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.output, { ok: true });
+  assert.equal(handler.mock.callCount(), 1);
+  assert.deepEqual(handler.mock.calls[0]!.arguments[0].input, { id: 'post-approved' });
+  assert.deepEqual(handler.mock.calls[0]!.arguments[0].principal, { id: 'owner' });
+  assert.equal(bound.surfaceExchanges.size(), 0);
+});
