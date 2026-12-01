@@ -9,6 +9,7 @@ import type { SiteGuideEngine } from "#src/features/site-guide/index";
 import { buildBaseSystemOverlay } from "#src/server/inbound/assistant/assistant-system-overlay";
 import { SYSTEM_PREAMBLE } from "../modules/assistant-byok-preflight.js";
 import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
+import { ASSISTANT_HOUSE_RULES } from "#src/assistant/house-rules";
 import { buildSiteGuideRegistrations, contributeSiteGuideTools, readSiteGuideInput, siteGuideDerivedRisk } from "../site-guide-tools.js";
 import { nativeToolMetadata, siteGuideToolMetadata as toolMetadata } from "#src/contracts/core/tool-metadata/index";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
@@ -95,7 +96,12 @@ test("any other guide failure propagates unchanged and is never reclassified as 
   }
 });
 test("every admin execution path receives the same vendor-neutral learning pointer", () => {
-  for (const overlay of [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), SYSTEM_PREAMBLE]) assert.ok(overlay.startsWith(SITE_GUIDE_POINTER));
+  assert.ok(ASSISTANT_HOUSE_RULES);
+  for (const overlay of [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), SYSTEM_PREAMBLE]) {
+    assert.ok(overlay.startsWith(`${ASSISTANT_HOUSE_RULES}\n\n${SITE_GUIDE_POINTER}`));
+    assert.equal(overlay.split(ASSISTANT_HOUSE_RULES).length - 1, 1);
+    assert.equal(overlay.split(SITE_GUIDE_POINTER).length - 1, 1);
+  }
   assert.deepEqual(TOVU_CAPABILITY_CARDS.map(card => card.id), ["content", "forms", "widgets", "themes", "members", "seo", "deploy", "backup", "plugins", "jini-packages"]);
 });
 

@@ -379,7 +379,36 @@ test("onStarted registers the conversation synchronously while instruction refre
   }
 });
 
-for (const userMcp of [undefined, false, true]) test(`fresh and resumed in-app launches honor user MCP ${String(userMcp)} and disclose native permissions`, async () => {
+function assertNativeLaunch({ launched, overlay, personal, shell, resumed, userSettings }: {
+  launched: AgentExecutorRunInput; overlay: string; personal: boolean; shell: boolean; resumed: boolean; userSettings: boolean;
+}, _optional = {}): void {
+  assert.equal(launched.nativeToolAccess, true);
+  assert.equal(launched.cliParity, true);
+  assert.equal(launched.nativeCapabilities?.userMcp, personal);
+  assert.equal(launched.nativeCapabilities?.shell, shell);
+  assert.equal(launched.resumeSessionId, resumed ? "unused-session-id" : undefined);
+  const args = getAgentDef({ id: "claude" })!.buildArgs({ prompt: launched.prompt, imagePaths: [] }, {
+    options: launched, runtimeContext: { mcpJsonPath: "/staged/tovu-mcp.json",
+      ...(launched.resumeSessionId ? { resumeSessionId: launched.resumeSessionId } : {}),
+      ...(launched.newSessionId ? { newSessionId: launched.newSessionId } : {}) },
+  });
+  assert.equal(args.includes("--strict-mcp-config"), !personal, "the owner MCP opt-in survives both fresh and resumed site launches");
+  assert.equal(overlay.includes("Personal MCP servers are not folder-limited."), personal);
+  assert.equal(overlay.includes("does not inherit your personal Claude hooks or permissions"), !userSettings);
+  assert.equal(launched.settingSources === undefined, userSettings);
+  if (userSettings) assert.equal(launched.settings, undefined);
+  else assert.equal(JSON.parse(launched.settings!).autoMemoryEnabled, false);
+  assert.equal(args.includes("--resume"), resumed);
+  assert.equal(args[args.indexOf("--mcp-config") + 1], "/staged/tovu-mcp.json");
+  assert.equal(args.includes("Bash"), !shell, "shell choice must reach actual CLI arguments");
+  assert.doesNotMatch(overlay, /Full CLI access is ON/);
+  assert.match(overlay, /Native agents\/subagents\/Task are available/);
+  assert.equal(overlay.includes("Your MCP servers"), !personal);
+  assert.match(overlay, /use these Tovu tools instead of Bash\/shell for site work/);
+  assert.equal(/Disabled native capabilities for this chat: [^.]*Bash\/shell/.test(overlay), !shell);
+}
+
+for (const userMcp of [undefined, false, true]) for (const userSettings of [true, false]) test(`fresh and resumed in-app launches honor user MCP ${String(userMcp)} and disclose native permissions${userSettings ? "" : " with personal settings OFF"}`, async () => {
   const capabilitiesContext = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>["capabilities"]>();
   const assistantNativeToolsContext = new AsyncLocalStorage<boolean>();
   const assistantRuntimeGuidanceContext = new AsyncLocalStorage();
@@ -402,7 +431,7 @@ for (const userMcp of [undefined, false, true]) test(`fresh and resumed in-app l
           ownerPrincipalId: Promise.resolve("daemon-test-principal"), toolAttemptAuditSink: { append: async () => {} } },
         assistantCliCapabilitiesContext: capabilitiesContext, assistantNativeToolsContext, assistantRuntimeGuidanceContext,
         readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true, capabilities: {
-          shell, ...(userMcp === undefined ? {} : { userMcp }),
+          shell, userSettings, ...(userMcp === undefined ? {} : { userMcp }),
         } }),
         agentExecutor: { run: async (required: AgentExecutorRunInput, optional: Partial<AgentExecutorRunInput> = {}) => {
           launched = { ...required, ...optional };
@@ -413,28 +442,7 @@ for (const userMcp of [undefined, false, true]) test(`fresh and resumed in-app l
       },
     }), /captured launch/);
     assert.ok(launched);
-    assert.equal(launched.nativeToolAccess, true);
-    assert.equal(launched.cliParity, true);
-    const personal = userMcp ?? true; // on by default since 2026-11-10
-    assert.equal(launched.nativeCapabilities?.userMcp, personal);
-    assert.equal(launched.nativeCapabilities?.shell, shell);
-    assert.equal(launched.resumeSessionId, resumed ? "unused-session-id" : undefined);
-    const args = getAgentDef({ id: "claude" })!.buildArgs({ prompt: launched.prompt, imagePaths: [] }, {
-      options: launched, runtimeContext: { mcpJsonPath: "/staged/tovu-mcp.json",
-        ...(launched.resumeSessionId ? { resumeSessionId: launched.resumeSessionId } : {}),
-        ...(launched.newSessionId ? { newSessionId: launched.newSessionId } : {}) },
-    });
-    assert.equal(args.includes("--strict-mcp-config"), !personal, "the owner MCP opt-in survives both fresh and resumed site launches");
-    assert.equal(overlay.includes("Personal MCP servers are not folder-limited."), personal);
-    assert.match(overlay, /does not inherit your personal Claude hooks or permissions/);
-    assert.equal(args.includes("--resume"), resumed);
-    assert.equal(args[args.indexOf("--mcp-config") + 1], "/staged/tovu-mcp.json");
-    assert.equal(args.includes("Bash"), !shell, "shell choice must reach actual CLI arguments");
-    assert.doesNotMatch(overlay, /Full CLI access is ON/);
-    assert.match(overlay, /Native agents\/subagents\/Task are available/);
-    assert.equal(overlay.includes("Your MCP servers"), !personal);
-    assert.match(overlay, /use these Tovu tools instead of Bash\/shell for site work/);
-    assert.equal(/Disabled native capabilities for this chat: [^.]*Bash\/shell/.test(overlay), !shell);
+    assertNativeLaunch({ launched, overlay, personal: userMcp ?? true, shell, resumed, userSettings });
     overlays.push(overlay);
     assert.equal(capabilitiesContext.getStore(), undefined);
     await fixture.lifecycle.finish({ runId: "daemon-test-run", status: "succeeded", code: 0, signal: null, resumable: true }, { sessionRef: "unused-session-id" });

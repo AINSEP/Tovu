@@ -1,7 +1,10 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import path from "node:path";
 import os from "node:os";
 import { getAgentDef } from "@jini-ai/agent-runtime";
+import type { TurnPlan } from "@jini-ai/daemon/host";
 import { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { bindDesktopTurnPolicy, resolveDesktopTurnAccess } from "./desktop-agent-turn-policy.ts";
@@ -187,7 +190,40 @@ test("the same owner settings project per-provider connector consent and login e
   assert.equal(reads, 1);
 });
 
-test("a turn snapshots the tracked site and projects fresh owner grants into Claude arguments and the overlay", async () => {
+function turnDirectories({ t }: { t: TestContext }, _optional = {}) {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "desktop-turn-policy-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const siteDir = path.join(root, "alpha"), workDir = path.join(root, "work");
+  for (const dir of [siteDir, workDir]) mkdirSync(dir);
+  return { siteDir, workDir };
+}
+
+function assertTurnPlan({ turn, grant, userMcp, siteDir, workDir }: {
+  turn: TurnPlan; grant: boolean; userMcp: boolean | undefined; siteDir: string; workDir: string;
+}, _optional = {}): void {
+  const opts = turn.runOptions;
+  // owner decision 2026-11-30: Bash remains subject to K3/K4 on desktop too.
+  assert.equal(opts.filesystemRoot, turn.cwd);
+  assert.equal(turn.cwd, grant ? siteDir : workDir);
+  assert.equal(turn.auditLocation, siteDir);
+  assert.match(turn.prompt, /^\[Desktop context\] On screen: the website "Alpha"/);
+  assert.match(opts.systemPromptOverlay!, grant ? /Use Tovu tools first/ : /Native shell\/file tools.*unavailable/);
+  assert.equal(opts.permissionMode, "bypass");
+  assert.equal(opts.cliParity, grant);
+  assert.equal(opts.nativeToolAccess, grant);
+
+  assert.equal(turn.allowPersonalMcpSetup, userMcp ?? grant);
+  const args = getAgentDef({ id: "claude" })!.buildArgs({ prompt: "", imagePaths: [] }, {
+    options: { ...opts, cwd: turn.cwd }, runtimeContext: { mcpJsonPath: "/staged/desktop-mcp.json" },
+  });
+  assert.equal(args.includes("--strict-mcp-config"), !(userMcp ?? grant));
+  assert.equal(args[args.indexOf("--mcp-config") + 1], "/staged/desktop-mcp.json");
+  assert.deepEqual(opts.env, grant ? { PATH: "/operator/bin" } : undefined);
+  for (const tool of ["Bash", "Edit", "Write", "Task", "Workflow"]) assert.equal(opts.disallowedTools?.includes(tool), !grant);
+}
+
+test("a turn snapshots the tracked site and projects fresh owner grants into Claude arguments and the overlay", async t => {
+  const { siteDir, workDir } = turnDirectories({ t });
   let settings = assistantCliPermissions({ enabled: false });
   let loginReads = 0;
   const policy = bindDesktopTurnPolicy({
@@ -196,33 +232,16 @@ test("a turn snapshots the tracked site and projects fresh owner grants into Cla
     readFullCliAccess: async () => settings,
     readLoginShellEnvironment: async () => { loginReads++; return { PATH: "/operator/bin" }; },
   });
-  const scope = { siteDir: "/sites/alpha", name: "Alpha" };
+  const scope = { siteDir, name: "Alpha" };
   const snapshot = policy.snapshotScope({ scope });
   scope.name = "Beta";
   const input = { prompt: "Use Task", agentId: "claude" };
   const signals = await policy.readSignals({ agentId: input.agentId, scope: snapshot });
   for (const [grant, userMcp] of [[false, undefined], [true, undefined], [true, false], [true, true], [false, undefined]] as const) {
     settings = assistantCliPermissions({ enabled: grant, ...(userMcp === undefined ? {} : { capabilities: { userMcp } }) });
-    const turn = await policy.plan({ input, scope: snapshot, signals, workDir: "/work" });
-    const opts = turn.runOptions;
-    // owner decision 2026-11-30: Bash remains subject to K3/K4 on desktop too.
-    assert.equal(opts.filesystemRoot, turn.cwd);
-    assert.equal(turn.cwd, grant ? "/sites/alpha" : "/work");
-    assert.equal(turn.auditLocation, "/sites/alpha");
-    assert.match(turn.prompt, /^\[Desktop context\] On screen: the website "Alpha"/);
-    assert.match(opts.systemPromptOverlay!, grant ? /Use Tovu tools first/ : /Native shell\/file tools.*unavailable/);
-    assert.equal(opts.permissionMode, "bypass");
-    assert.equal(opts.cliParity, grant);
-    assert.equal(opts.nativeToolAccess, grant);
-    assert.deepEqual(opts.nativeCapabilities, settings.capabilities);
-    assert.equal(turn.allowPersonalMcpSetup, userMcp ?? grant);
-    const args = getAgentDef({ id: "claude" })!.buildArgs({ prompt: "", imagePaths: [] }, {
-      options: opts, runtimeContext: { mcpJsonPath: "/staged/desktop-mcp.json" },
-    });
-    assert.equal(args.includes("--strict-mcp-config"), !(userMcp ?? grant));
-    assert.equal(args[args.indexOf("--mcp-config") + 1], "/staged/desktop-mcp.json");
-    assert.deepEqual(opts.env, grant ? { PATH: "/operator/bin" } : undefined);
-    for (const tool of ["Bash", "Edit", "Write", "Task", "Workflow"]) assert.equal(opts.disallowedTools?.includes(tool), !grant);
+    const turn = await policy.plan({ input, scope: snapshot, signals, workDir });
+    assert.deepEqual(turn.runOptions.nativeCapabilities, settings.capabilities);
+    assertTurnPlan({ turn, grant, userMcp, siteDir, workDir });
   }
   assert.equal(loginReads, 3);
 });

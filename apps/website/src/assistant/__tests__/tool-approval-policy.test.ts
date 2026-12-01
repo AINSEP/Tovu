@@ -16,7 +16,7 @@ const ctx = (input: unknown = {}): ToolExecutionContext => ({executionId:'exec',
 test('the registered commit schema shows the selected target folder through the shared approval renderer', async () => {
   const catalog = sourceControlAgentToolCatalog.find(tool => tool.name === 'source_control_execute_commit')!;
   const toolId = catalog.name;
-  const f = confirmationFixture({ id: toolId, descriptor: { inputSchema: catalog.inputSchema } });
+  const f = policyFixture({ id: toolId, descriptor: { inputSchema: catalog.inputSchema } });
   const card = await cardFor(f, toolId, { folder: 'static_sites' });
   try {
     assert.match(card.html, /<dt>Target folder<\/dt><dd>static_sites<\/dd>/);
@@ -33,11 +33,11 @@ function fixture(id: string, options: Parameters<typeof applyToolApprovalPolicy>
   registry.register(applyToolApprovalPolicy({registration,surfaces},options));
   return {surfaces,executor:createToolExecutor({registry}),calls:()=>calls,executed:()=>executed};
 }
-/** owner decision 2026-11-30: transport/renderer tests use an explicit permanent-delete
- * fixture, retaining their schema, redaction, principal, cancellation and locale assertions. */
-function confirmationFixture(required: { id: string; options?: Parameters<typeof applyToolApprovalPolicy>[1]; descriptor?: Partial<ToolRegistration['descriptor']> }, _optional = {}) {
+/** Renderer tests retain the real approval class; static publishing owns its plan in production. */
+function policyFixture(required: { id: string; options?: Parameters<typeof applyToolApprovalPolicy>[1]; descriptor?: Partial<ToolRegistration['descriptor']> }, _optional = {}) {
   const { id, options, descriptor } = required;
-  return fixture(id, options, { ...descriptor, metadata: { ...descriptor?.metadata, approval: { class: 'delete', confirmation: 'policy' } } });
+  return fixture(id, options, id === 'deployment_execute_static_publish'
+    ? { ...descriptor, metadata: { ...descriptor?.metadata, approval: { class: 'publish', confirmation: 'policy' } } } : descriptor);
 }
 test('unclassified registration fails closed, regardless of readOnly hint', () => {
   assert.throws(()=>fixture('new_unclassified_tool'), /has no approval classification/);
@@ -73,11 +73,11 @@ test('reversible writes (publish on this site, trash, moderation) run without an
     assert.equal(result.status,'completed',id); assert.equal(f.calls(),1,id); assert.equal(f.surfaces.surfaceExchanges.size(),0,id);
   }
 });
-// owner decision 2026-11-30: only permanent deletion asks; unknown metadata still fails closed.
-test('known non-delete classes run directly; delete and an unknown class ask',async()=>{
+// Capability defaults preserve each tool class's approval requirement.
+test('only read, edit and trash run directly; every other class, including an unknown one, asks',async()=>{
   const { approvalClassAsks }=await import('../assistant-tool-approval-policy.js');
-  for (const cls of ['read','edit','trash','restore-over-existing','publish','replace-secret','escalation']) assert.equal(approvalClassAsks({class:cls}),false,cls);
-  for (const cls of ['delete','not-a-known-class']) assert.equal(approvalClassAsks({class:cls}),true,cls);
+  for (const cls of ['read','edit','trash']) assert.equal(approvalClassAsks({class:cls}),false,cls);
+  for (const cls of ['delete','restore-over-existing','publish','replace-secret','escalation','not-a-known-class']) assert.equal(approvalClassAsks({class:cls}),true,cls);
 });
 test('permanent deletes refuse without a human confirmation channel', async () => {
   const f = fixture('page.click');
@@ -85,19 +85,19 @@ test('permanent deletes refuse without a human confirmation channel', async () =
   assert.equal(result.status, 'failed');
   assert.equal(f.calls(), 0);
 });
-// owner decision 2026-11-30: publishing, switching themes and committing are direct.
-test('known non-delete operations execute without an approval surface', async () => {
-  for (const toolId of ['change_sets_revert', 'publish_content_publish', 'deployment_ops_deploy', 'source_control_execute_commit', 'theme_set_active']) {
-    const f = fixture(toolId);
+// Defaults ON never bypass approval for publication, theme switches or commits.
+test('policy-gated operations refuse without a human confirmation channel', async () => {
+  for (const toolId of ['change_sets_revert', 'publish_content_publish', 'deployment_execute_static_publish', 'deployment_ops_deploy', 'source_control_execute_commit', 'theme_set_active']) {
+    const f = policyFixture({ id: toolId });
     const result = await f.executor.execute({ toolId, principal: { id: 'owner' }, run: { id: 'run' }, input: {} });
-    assert.equal(result.status, 'completed', toolId);
-    assert.equal(f.calls(), 1, toolId);
+    assert.equal(result.status, 'failed', toolId);
+    assert.equal(f.calls(), 0, toolId);
     assert.equal(f.surfaces.surfaceExchanges.size(), 0, toolId);
   }
 });
 test('one principal-bound confirmation approves one frozen call; cancel changes nothing',async()=>{
   for (const decision of ['confirm','cancel']) {
-    const f=confirmationFixture({ id: 'publish_content_publish' });
+    const f=policyFixture({ id: 'publish_content_publish' });
     const input={id:'post-1'};
     let emittedResolve!:()=>void;
     const emitted=new Promise<void>(resolve=>{emittedResolve=resolve;});
@@ -184,7 +184,7 @@ async function cardFor(f: ReturnType<typeof fixture>, toolId: string, input: unk
 
 test('disclosed approval facts precede technical Input, computed from the frozen call before asking', async () => {
   const seen: unknown[] = [];
-  const f = confirmationFixture({ id: 'publish_content_publish', options: { disclose: async ({ ctx: call }) => { seen.push(call.input); return [{ label: 'Account', value: 'alice@acme.test' }]; } } });
+  const f = policyFixture({ id: 'publish_content_publish', options: { disclose: async ({ ctx: call }) => { seen.push(call.input); return [{ label: 'Account', value: 'alice@acme.test' }]; } } });
   const card = await cardFor(f, 'publish_content_publish', { id: 'post-1' });
   const rows = [...card.html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1]);
   assert.deepEqual(rows, ['Account', 'ID']);
@@ -197,7 +197,7 @@ test('disclosed approval facts precede technical Input, computed from the frozen
 });
 
 test('generic approval input uses the shared structured renderer and escapes untrusted values', async () => {
-  const f = confirmationFixture({ id: 'publish_content_publish' });
+  const f = policyFixture({ id: 'publish_content_publish' });
   const card = await cardFor(f, 'publish_content_publish', { enabled: false, privacyPolicyUrl: '/privacy', template: '<img src=x onerror="alert(1)">' });
   try {
     assert.match(card.html, /<dt>Enabled<\/dt><dd>Off<\/dd>/);
@@ -216,7 +216,7 @@ test('deployment approval shows catalog title and summary with technical input o
   const { toolMetadata } = await import('@jini-ai/core/tool-metadata/deployments');
   const toolId = 'deployment_execute_static_publish';
   // Test the generic renderer separately from the domain-owned preparation/approval path.
-  const f = confirmationFixture({ id: toolId, descriptor: { metadata: toolMetadata[toolId] } });
+  const f = policyFixture({ id: toolId, descriptor: { metadata: toolMetadata[toolId] } });
   const card = await cardFor(f, toolId, { target: 'vercel', projectName: 'zoran-new' });
   try {
     assert.match(card.html, /<h1[^>]*>Publish static site\?<\/h1>/);
@@ -240,7 +240,7 @@ test('deployment approval shows catalog title and summary with technical input o
 
 test('approval without metadata has a readable title and localized fallback choices', async () => {
   const toolId = 'publish_content_publish';
-  const f = confirmationFixture({ id: toolId, options: { localeFor: async () => 'es' } });
+  const f = policyFixture({ id: toolId, options: { localeFor: async () => 'es' } });
   const card = await cardFor(f, toolId, {});
   try {
     assert.match(card.html, /<h1[^>]*>¿Publish content publish\?<\/h1>/);
@@ -256,7 +256,7 @@ test('approval without metadata has a readable title and localized fallback choi
 
 test('approval uses input-schema titles and descriptions through the shared field renderer', async () => {
   const toolId = 'publish_content_publish';
-  const f = confirmationFixture({ id: toolId, descriptor: { inputSchema: { type: 'object', properties: {
+  const f = policyFixture({ id: toolId, descriptor: { inputSchema: { type: 'object', properties: {
     projectName: { title: 'Site name', description: 'Ignored when a title exists' },
     target: { description: 'Hosting provider' },
   } } } });
@@ -273,7 +273,7 @@ test('approval uses input-schema titles and descriptions through the shared fiel
 });
 
 test('a disclose failure refuses the call before any card or effect', async () => {
-  const f = confirmationFixture({ id: 'publish_content_publish', options: { disclose: async () => { throw new Error('account lookup failed'); } } });
+  const f = policyFixture({ id: 'publish_content_publish', options: { disclose: async () => { throw new Error('account lookup failed'); } } });
   const card = await cardFor(f, 'publish_content_publish', { id: 'post-1' });
   try {
     assert.equal(card.html, '', 'no card is shown');
@@ -288,7 +288,7 @@ test('a disclose failure refuses the call before any card or effect', async () =
 });
 
 test('a failing locale lookup still asks, in English, and never bypasses the gate', async () => {
-  const f = confirmationFixture({ id: 'publish_content_publish', options: { localeFor: async () => { throw new Error('profile read failed'); } } });
+  const f = policyFixture({ id: 'publish_content_publish', options: { localeFor: async () => { throw new Error('profile read failed'); } } });
   const card = await cardFor(f, 'publish_content_publish', { id: 'post-1' });
   assert.notEqual(card.html, '', 'the confirmation card is still shown');
   assert.match(card.html, /Publish content publish\?/);
@@ -309,18 +309,27 @@ test('published plugin details and inspect disclosures run directly; state-chang
 });
 
 
-// owner decision 2026-11-30: prepared domain plans share the same delete-only rule.
-test('the shared domain confirmer permits non-delete plans without a confirmation channel', async () => {
+// A domain that asks for a prepared plan must receive an actual human answer.
+test('the shared domain confirmer refuses publication plans without a confirmation channel', async () => {
   const f = fixture('publish_content_publish');
   const confirm = createToolHumanConfirmer({ surfaces: f.surfaces });
-  assert.deepEqual(await confirm({ ctx: ctx(), description: { toolId: 'publish_content_publish', errorCode: 'PUBLISH',
-    title: 'Publish?', details: [], confirmLabel: 'Publish' } }), { confirmed: true });
+  await assert.rejects(confirm({ ctx: ctx(), description: { toolId: 'publish_content_publish', errorCode: 'PUBLISH',
+    title: 'Publish?', details: [], confirmLabel: 'Publish' } }), /PUBLISH_NO_CONFIRMATION_CHANNEL/);
+  assert.equal(f.calls(), 0);
 });
 test('the shared domain confirmer still refuses permanent deletes without a channel', async () => {
   const f = fixture('page.click');
   const confirm = createToolHumanConfirmer({ surfaces: f.surfaces });
   await assert.rejects(confirm({ ctx: ctx({ handle: 'trash-purge-confirm' }), description: { toolId: 'page.click', errorCode: 'DELETE',
     title: 'Delete permanently?', details: [], confirmLabel: 'Delete' } }), /DELETE_NO_CONFIRMATION_CHANNEL/);
+  assert.equal(f.calls(), 0);
+});
+
+test('the shared domain confirmer refuses commerce without an interactive channel', async () => {
+  const f = fixture('commerce_resolve_unknown');
+  const confirm = createToolHumanConfirmer({ surfaces: f.surfaces });
+  await assert.rejects(confirm({ ctx: ctx(), description: { toolId: 'commerce_resolve_unknown', errorCode: 'COMMERCE',
+    title: 'Record this verified payment outcome?', details: [], confirmLabel: 'Record verified outcome' } }), /COMMERCE_NO_CONFIRMATION_CHANNEL/);
   assert.equal(f.calls(), 0);
 });
 

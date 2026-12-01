@@ -140,15 +140,15 @@ test("hosted sites return disabled permissions and reject owner writes", async (
 // Regression: an env kill switch projected every switch OFF while the owner's switches stayed
 // editable, so each click saved, re-read OFF and snapped back. The read must name the lock.
 test("a local env kill switch locks the owner's switches with a reason instead of snapping back", async () => {
-  const previous = process.env.TOVU_AGENT_FORBID_BASH;
-  process.env.TOVU_AGENT_FORBID_BASH = "1";
+  const previous = process.env.TOVU_AGENT_FULL_CLI_ACCESS;
+  process.env.TOVU_AGENT_FULL_CLI_ACCESS = "0";
   try {
     const f = await fixture();
     assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: false }), agents, permissionMode: "bypass", canEdit: true,
-      unavailableReason: "Turned off on this computer by TOVU_AGENT_FORBID_BASH." });
+      unavailableReason: "Turned off on this computer by TOVU_AGENT_FULL_CLI_ACCESS." });
   } finally {
-    if (previous === undefined) delete process.env.TOVU_AGENT_FORBID_BASH;
-    else process.env.TOVU_AGENT_FORBID_BASH = previous;
+    if (previous === undefined) delete process.env.TOVU_AGENT_FULL_CLI_ACCESS;
+    else process.env.TOVU_AGENT_FULL_CLI_ACCESS = previous;
   }
 });
 
