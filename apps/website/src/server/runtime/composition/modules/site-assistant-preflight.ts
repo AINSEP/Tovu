@@ -111,11 +111,11 @@ export interface SiteAssistantProviderConfig {
 
 type SiteAssistantPreflight =
   | { ok: false }
-  | { ok: true; message: string; priorTurns: SiteAssistantHistoryTurn[]; provider: SiteAssistantProviderConfig; turnId: string | null; wireIds: { threadId: string; runId: string } | undefined };
+  | { ok: true; message: string; priorTurns: SiteAssistantHistoryTurn[]; provider: SiteAssistantProviderConfig; turnId: string | null; attemptId: string | null; wireIds: { threadId: string; runId: string } | undefined };
 
 type MessageGuardResult =
   | { ok: false }
-  | { ok: true; message: string; priorTurns: SiteAssistantHistoryTurn[]; turnId: string | null; wireIds: { threadId: string; runId: string } | undefined };
+  | { ok: true; message: string; priorTurns: SiteAssistantHistoryTurn[]; turnId: string | null; attemptId: string | null; wireIds: { threadId: string; runId: string } | undefined };
 
 /**
  * The visibility, shape, and budget gates: is the workspace's public assistant on at all, is
@@ -169,7 +169,7 @@ async function guardMessageAndRateLimit(req: Request, res: Response, deps: Route
     return { ok: false };
   }
 
-  return { ok: true, message, priorTurns, turnId: input.turnId, wireIds: input.wireIds };
+  return { ok: true, message, priorTurns, turnId: input.turnId, attemptId: input.attemptId, wireIds: input.wireIds };
 }
 
 /** The stored `provider` string, narrowed to a protocol this route can actually dispatch, or `null`
@@ -404,6 +404,6 @@ export async function runSiteAssistantPreflight(
   const provider = await resolveProviderConfigOrRespond({ res, deps, env, reportError });
   if (!provider) return { ok: false };
 
-  return { ok: true, message: guard.message, priorTurns: guard.priorTurns, provider, turnId: guard.turnId, wireIds: guard.wireIds };
+  return { ok: true, message: guard.message, priorTurns: guard.priorTurns, provider, turnId: guard.turnId, attemptId: guard.attemptId, wireIds: guard.wireIds };
 }
 
