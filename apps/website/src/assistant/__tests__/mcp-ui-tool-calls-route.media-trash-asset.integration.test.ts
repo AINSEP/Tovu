@@ -1,3 +1,4 @@
+import type { MediaToolDeps } from "@jini-ai/cms/media";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -8,7 +9,7 @@ import { createToolRegistry, type SurfaceEmission } from "@jini-ai/core";
 import { createToolExecutor } from "@jini-ai/daemon";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";
-import { buildMediaRegistrationsForTovu, type MediaToolDeps, type MediaTrashToolDeps } from "#src/features/media/tool-registrations";
+import { buildMediaRegistrationsForTovu, type MediaTrashToolDeps } from "#src/features/media/tool-registrations";
 import type { MediaPublicUrlDeps } from "@jini-ai/cms/media/site/contracts";
 
 import { startTestServer } from "../../server/__tests__/helpers/http-test-server.js";
@@ -45,7 +46,7 @@ function buildRealMediaToolExecutor(surfaceExchanges: SurfaceExchangeStore) {
   };
 
   const registry = createToolRegistry({});
-  for (const registration of buildMediaRegistrationsForTovu({ routeDeps: deps, surfaces: { surfaceExchanges } })) {
+  for (const registration of buildMediaRegistrationsForTovu({ routeDeps: deps })) {
     registry.register(registration);
   }
   const toolExecutor = createToolExecutor({ registry });

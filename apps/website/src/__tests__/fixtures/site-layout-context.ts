@@ -1,8 +1,8 @@
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { notifyExternalMcpRosterChanged } from "../../assistant/external-mcp-roster-change.js";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
-import { createHostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
-const { readRequest: readPluginInstallRequest, readArchive: readPluginInstallArchive } = createHostPluginInstallSource({});
+import { hostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
+const { readRequest: readPluginInstallRequest, readArchive: readPluginInstallArchive } = hostPluginInstallSource;
 import { composeAgentPluginMcp, composeAgentPluginPreferences, composePluginProviderFaces } from "../../server/runtime/composition/agent-plugin-service-ports.js";
 import { createSettingsPrincipalLookup } from "#src/features/settings/index";
 import { bundledAgentPluginsDir } from "../../server/runtime/composition/site-paths.js";

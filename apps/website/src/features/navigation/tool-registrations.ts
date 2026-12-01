@@ -21,8 +21,6 @@ import {
 import { ForbiddenError } from "@jini-ai/cms/core";
 import { forbiddenRule, withModelFacingRegistrationErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
 
-export { buildMenusRegistrations, menusDerivedRisk, type MenusToolDeps };
-
 /**
  * Menus' model-facing allowlist. `menu-service.ts` throws these four classes from fixed
  * text plus caller-supplied ids/slugs/counts only (verified against every `new X(...)` call site) —

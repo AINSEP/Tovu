@@ -1,5 +1,5 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
 import { pageHtmlChangeTestDeps } from "./page-html-change-test-deps.js";
@@ -55,7 +55,7 @@ const APP_PERMISSION_GRANTS = createAppPermissionGrants({});
  * ## Both sinks, not one
  *
  * Exactly two call sites write `"html"`-format rows — `PagesHtmlDocumentStore` is the only writer of
- * them anywhere (`features/pages/index.ts`), and it is reached from the HTTP route
+ * them anywhere (`server/runtime/composition/app-permission-grants.ts`), and it is reached from the HTTP route
  * (`routes/pages/update-html.ts`) and from the `pages_write_html` agent tool. The agent tool is
  * certified below; the HTTP route is certified in
  * `server/__tests__/routes/pages-update-html-auth.test.ts` against this same real identity chain.
@@ -378,7 +378,7 @@ async function toolHarness() {
         capturedVersion: () => real.capturedVersion(),
       };
     },
-  }, host: bindPagesToolHost({}) });
+  }, host: pagesToolHost });
 
   const byName = new Map(registrations.map((entry) => [entry.descriptor.id, entry]));
   const call = async (name: string, principalId: string, input: Record<string, unknown>) => {
@@ -465,7 +465,7 @@ test("pages_write_region refuses an editor through the real identity chain and p
 
 
 test("changing host permission does not leave a different implicit permission on any writer", async () => {
-  const host = bindPagesToolHost({});
+  const host = pagesToolHost;
   assert.equal(host.editHtmlPermission, "pages.edit_html");
   const asked: string[] = [];
   const deps = { ...pageHtmlChangeTestDeps(), workspaceId: WORKSPACE, postRepo: new InMemoryPostRepo({}, { initialRows: [] }),

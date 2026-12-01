@@ -1,8 +1,10 @@
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterListRepo } from "@jini-ai/user-management/newsletter/repo-subscribers";
 import { bytesMatchSha256 } from "@jini-ai/cms/publish/transfer/blob-staging";
 import { SqlMenuRepo, SqlNavLocationBindingRepo } from "@jini-ai/cms/navigation/sql";
 import { NAVIGATION_TABLES } from "#src/platform/db/content-tables";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
-import { SqliteNewsletterListRepo } from "#src/features/newsletter/repo.sqlite";
+
 import { SqliteTransformDefinitionRepo } from "#src/platform/db/sqlite/media-repo.sqlite";
 import { builtInSeedUploadsDir } from "../site-paths.js";
 import { ensureCoreMediaTransform } from "@jini-ai/cms/media/site/bootstrap";
@@ -59,7 +61,7 @@ export function startBootData(required: StartBootDataRequired, _optional = {}) {
   // failure/rollback path separately). Fire-and-forget, mirroring `menuBindingsReady`'s shape: logged
   // and swallowed rather than aborting boot on failure — a failed install leaves Newsletter's admin
   // routes 404/500ing against missing tables, but never bricks the rest of the server.
-  const newsletterListRepo = new SqliteNewsletterListRepo({ store: kernel });
+  const newsletterListRepo = new SqlNewsletterListRepo(newsletterSqlDeps({ store: kernel }));
   // T030: seed the workspace's default "all subscribers" list right after the tables exist —
   // idempotent (`ensureDefaultList` is itself a find-or-create), matching `declareDataModule()`'s own
   // skip-if-exists convention.

@@ -1,3 +1,5 @@
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterListRepo } from "@jini-ai/user-management/newsletter/repo-subscribers";
 import { createDurableJsonFile, createNodeDurableJsonPorts, withFileLock } from "@jini-ai/platform/fs";
 import { createSiteImportPayloadFs } from "#src/server/runtime/composition/site-import-payload-fs";
 import { createSite } from "#src/server/runtime/composition/site-dir";
@@ -39,7 +41,7 @@ import { removeFrozenPackageTree } from "../../agent-plugins/lifecycle.js";
 import { FIRST_PARTY_DATA_MODULES } from "../../../server/runtime/composition/data-modules.js";
 import { declareDataModule } from "@jini-ai/db/data-modules";
 import { ensureDefaultList } from "@jini-ai/user-management/newsletter/lists";
-import { SqliteNewsletterListRepo } from "../../newsletter/repo.sqlite.js";
+
 import type { SiteSharePlanContent } from "../plan-content.js";
 import { jiniSitePlugins, sitePluginManifest } from "./fixtures/site-plugin.fixture.js";
 import { onTeardown } from "#src/__tests__/fixtures/teardown";
@@ -230,7 +232,7 @@ export async function seedPluginShareData({ db }: { db: ReturnType<typeof openCo
       db.$client.prepare(`INSERT INTO "p_${decl.pluginId}__${table.name}" (${columns}) VALUES (${values.map(() => "?").join(",")})`).run(...values);
     }
   }
-  await ensureDefaultList({ deps: { listRepo: new SqliteNewsletterListRepo({ store: db }), clock: { nowIso: () => stamp }, ids: { newId: () => "default-list" } }, input: { workspaceId: "ws" } });
+  await ensureDefaultList({ deps: { listRepo: new SqlNewsletterListRepo(newsletterSqlDeps({ store: db })), clock: { nowIso: () => stamp }, ids: { newId: () => "default-list" } }, input: { workspaceId: "ws" } });
   // Historical/additive per-person fields must not travel with otherwise portable lists.
   db.$client.exec("ALTER TABLE p_newsletter__lists ADD COLUMN owner_email TEXT");
   db.$client.prepare("UPDATE p_newsletter__lists SET owner_email=?").run("private-visitor@example.test");

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { planOriginBoot, resolveConfiguredOrigin } from "../configured-origin.js";
+import { planOriginBoot } from "../configured-origin.js";
+import { resolveConfiguredOrigin } from "@jini-ai/core/contracts/server/verified-origin";
 import type { VerifiedOrigin } from "@jini-ai/core/contracts/server/verified-origin";
 
 /**
@@ -32,7 +33,7 @@ function capture() {
 function resolve(value: string | undefined) {
   const { warnings, warn } = capture();
   const env = value === undefined ? {} : { TOVU_PUBLIC_URL: value };
-  const origin = resolveConfiguredOrigin({ now: NOW }, { env, warn });
+  const origin = resolveConfiguredOrigin({ env, envVarName: "TOVU_PUBLIC_URL", clock: { nowIso: () => NOW }, warn });
   return { origin, warnings };
 }
 
@@ -177,7 +178,7 @@ test("resolveConfiguredOrigin: every loopback identity is refused", () => {
 
 test("resolveConfiguredOrigin: never throws, whatever the configured value is", () => {
   for (const value of ["", "://", "https://", "https:", "\u0000", "javascript:alert(1)", "//tovu.example-host.dev", "https://tovu.example-host.dev\n"]) {
-    assert.doesNotThrow(() => resolveConfiguredOrigin({ now: NOW }, { env: { TOVU_PUBLIC_URL: value }, warn: () => {} }), `threw on ${JSON.stringify(value)}`);
+    assert.doesNotThrow(() => resolveConfiguredOrigin({ env: { TOVU_PUBLIC_URL: value }, envVarName: "TOVU_PUBLIC_URL", clock: { nowIso: () => NOW }, warn: () => {} }), `threw on ${JSON.stringify(value)}`);
   }
 });
 
@@ -241,11 +242,13 @@ test("planOriginBoot: a loopback TOVU_PUBLIC_URL in production writes nothing --
 });
 
 // Defaulting to `process.env` is the real boot path; the injected `env` above is the test seam.
-test("resolveConfiguredOrigin: reads process.env when no env override is supplied", () => {
+test("planOriginBoot: reads process.env when no env override is supplied", () => {
   const previous = process.env.TOVU_PUBLIC_URL;
   process.env.TOVU_PUBLIC_URL = "https://process-env.example";
   try {
-    assert.equal(resolveConfiguredOrigin({ now: NOW }, { warn: () => {} })?.host, "process-env.example");
+    const result = planOriginBoot({ now: NOW }, { warn: () => {} });
+    assert.equal(result.kind, "configured");
+    assert.equal(result.kind === "configured" ? result.origin.host : undefined, "process-env.example");
   } finally {
     if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
     else process.env.TOVU_PUBLIC_URL = previous;
@@ -276,7 +279,7 @@ test("planOriginBoot defaults to the production runtime signal and writes no loc
   }
 });
 
-test("resolveConfiguredOrigin defaults to console warnings and the process environment", (t) => {
+test("planOriginBoot defaults to console warnings and process env; local refusal warns exactly once", (t) => {
   const previous = process.env.TOVU_PUBLIC_URL;
   t.after(() => {
     if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
@@ -285,7 +288,7 @@ test("resolveConfiguredOrigin defaults to console warnings and the process envir
   const warnings: string[] = [];
   t.mock.method(console, "warn", (message: string) => { warnings.push(message); });
   process.env.TOVU_PUBLIC_URL = "not a url";
-  assert.equal(resolveConfiguredOrigin({ now: NOW }), undefined);
+  assert.deepEqual(planOriginBoot({ now: NOW }, { mode: () => "local" }), { kind: "dev-seed" });
   assert.deepEqual(warnings, [refusalMessage("it is not a parseable URL", "not a url")]);
 });
 

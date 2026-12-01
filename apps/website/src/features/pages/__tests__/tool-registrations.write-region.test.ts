@@ -1,5 +1,5 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
 import { pageHtmlChangeTestDeps } from "./page-html-change-test-deps.js";
@@ -61,7 +61,7 @@ function harness(afterRead?: (repo: InMemoryPostRepo) => Promise<void>) {
       }
       return store;
     },
-  }, host: bindPagesToolHost({}) });
+  }, host: pagesToolHost });
   const byName = new Map(registrations.map((entry) => [entry.descriptor.id, entry]));
   // A fresh execution id per spread call, as the real executor gives each tool call its own.
   const ctx = { principal: { id: "admin-1", kind: "user" }, signal: new AbortController().signal, get executionId() { return crypto.randomUUID(); } };
@@ -606,7 +606,7 @@ for (const selector of ["regionId", "handle", "region"]) {
       },
       ...pageHtmlChangeTestDeps(),
       pagesHtmlStore: (scope) => { opened++; return new InMemoryPagesHtmlDocumentStore({ scope, deps: { repo: h.repo, clock, reportUnindexedRef: warnUnindexedEntryRef, restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef })} }); },
-    }, host: bindPagesToolHost({}) }).find((entry) => entry.descriptor.id === "pages_write_region")!;
+    }, host: pagesToolHost }).find((entry) => entry.descriptor.id === "pages_write_region")!;
     const result = await executeRegisteredTool({ registration, input: { id: "landing", expectedVersion: (await h.repo.findById({ workspaceId: WS, id: "landing" }))!.version, [selector]: "page-hero", html: "<h1>Canonical edit</h1>" } });
     assert.equal(result.status, "failed");
     assert.match(result.error!, /PAGES_FORBIDDEN/);
@@ -643,7 +643,7 @@ test("pages_write_region: all coexisting target spellings are rejected, includin
     workspaceId: WS, postRepo: h.repo, authorize: async () => ({ allowed: true, reason: "matched" }),
     ...pageHtmlChangeTestDeps(),
     pagesHtmlStore: (scope) => { opened++; return new InMemoryPagesHtmlDocumentStore({ scope, deps: { repo: h.repo, clock, reportUnindexedRef: warnUnindexedEntryRef, restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef })} }); },
-  }, host: bindPagesToolHost({}) }).find((entry) => entry.descriptor.id === "pages_write_region")!;
+  }, host: pagesToolHost }).find((entry) => entry.descriptor.id === "pages_write_region")!;
   for (const targets of [
     { regionId: "page-hero", handle: "other" }, { regionId: "page-hero", region: "other" },
     { handle: "page-hero", region: "other" }, { regionId: "page-hero", handle: "page-hero" },

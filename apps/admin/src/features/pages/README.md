@@ -46,3 +46,7 @@ The Pages list — the screen behind the sidebar's **Content → Pages** entry.
 `Pages.tsx` is driven end to end by `__tests__/Pages.unit.test.tsx` (through this wiring and the
 real kits); the list's own pure/seam tests live with it in `@jini-ai/admin`. `PageEditor.tsx` does now (`__tests__/PageEditor.unit.test.tsx`, characterisation tests
 written 2026-08-06).
+
+Pages share the `posts` table with Posts: Page rows have `kind: "page"` and
+`body_format: "html"`. Their write paths remain separate: Post writes produce doc
+bodies, while `PagesHtmlDocumentStore` writes HTML bodies (ADR-056 CIC-3).

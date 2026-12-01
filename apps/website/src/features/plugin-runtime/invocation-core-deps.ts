@@ -18,15 +18,15 @@ import { HOOK_CONTENT_ENTRY_BEFORE_SAVE, type BeforeSaveFilter } from "@tovu/sdk
 import type { CapabilityScopedSdkCoreDeps } from "@jini-ai/plugins/host";
 import { createPluginInvocationBinding } from "@jini-ai/plugins/host/node";
 
-export interface CreatePluginInvocationCoreDepsRequired {
+interface CreatePluginInvocationCoreDepsRequired {
   readonly pluginId: string;
   /** The manifest's declared `hooks` — `addFilter` refuses any hook not listed here. */
   readonly declaredHooks: readonly string[];
 }
 
-export type CreatePluginInvocationCoreDepsOptional = {};
+type CreatePluginInvocationCoreDepsOptional = {};
 
-export interface PluginInvocationCoreDeps {
+interface PluginInvocationCoreDeps {
   /** Hand to `buildCapabilityScopedSdk()` (via `loadPlugin()`'s `coreDeps`). */
   readonly coreDeps: CapabilityScopedSdkCoreDeps;
   /** The beforeSave filter `setup()` attached, wrapped so `content.read`/`content.extend` work

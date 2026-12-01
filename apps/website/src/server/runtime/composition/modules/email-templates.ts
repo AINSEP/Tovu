@@ -21,7 +21,7 @@ import {
   renderEmailTemplateForSend,
 } from "@jini-ai/platform/mail/email-template-operations";
 import { emailTemplateStore } from "@jini-ai/cms/posts/email-template-store";
-import { PAGES_EDIT_HTML_PERMISSION } from "#src/features/pages/index";
+import { PAGES_EDIT_HTML_PERMISSION } from "#src/features/pages/permissions";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";

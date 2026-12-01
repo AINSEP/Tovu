@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { createHostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
-const { readRequest: readPluginInstallRequest, readArchive: readPluginInstallArchive } = createHostPluginInstallSource({});
+import { hostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
+const { readRequest: readPluginInstallRequest, readArchive: readPluginInstallArchive } = hostPluginInstallSource;
 import { CHAT_ATTACHMENT_REF_PATTERN } from '@jini-ai/core/contracts/headless/chat-attachment';
 
 /** `plugin-host`, `plugin-export-catalog` and `chat-attachment` moved to `@jini-ai/core/contracts/headless/*`, where the
@@ -126,7 +126,7 @@ test('L079: oversized stat prevents allocation and read failures propagate uncha
 
 
 test('both bindings accept the same guarded source but neither treats denied attachment custody as a file read', async () => {
-  const source = createHostPluginInstallSource({});
+  const source = hostPluginInstallSource;
   const request = source.readRequest({ input: { source: { kind: 'zip', attachmentRef: 'attachment:11111111-2222-3333-4444-555555555555' } } });
   let reads = 0;
   for (const readArchive of [source.readArchive, readPluginInstallArchive]) {
