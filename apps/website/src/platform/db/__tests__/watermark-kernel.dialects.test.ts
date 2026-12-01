@@ -7,7 +7,7 @@ import { describe, test } from "node:test";
 import Database from "better-sqlite3";
 import { sql } from "kysely";
 
-import type { MirrorStorePort } from "#src/contracts/core/gated-mutations/ports";
+import type { WriteWatermarkMirror } from "@jini-ai/db/watermark/kernel";
 import { type ContentKernel, contentKernel, schemaErasedKernel } from "../content-kernel.js";
 import { closeSqliteConnection } from "../kernel/drivers/sqlite.js";
 import { freshSqliteContentKernel, sharedPgContentKernel } from "../kernel/__tests__/dialect-matrix.js";
@@ -31,7 +31,7 @@ async function preparedKernel(dialect: "sqlite" | "pglite"): Promise<ContentKern
   return kernel;
 }
 
-function fakeMirror(initial: { value: number; staleness: "fresh" | "unrefreshable" }): MirrorStorePort & { value: number; staleness: string } {
+function fakeMirror(initial: { value: number; staleness: "fresh" | "unrefreshable" }): WriteWatermarkMirror & { value: number; staleness: string } {
   return {
     ...initial,
     async set(value: number) {
@@ -41,7 +41,7 @@ function fakeMirror(initial: { value: number; staleness: "fresh" | "unrefreshabl
     async markUnrefreshable() {
       this.staleness = "unrefreshable";
     },
-  } as MirrorStorePort & { value: number; staleness: string };
+  } as WriteWatermarkMirror & { value: number; staleness: string };
 }
 
 for (const dialect of ["sqlite", "pglite"] as const) {

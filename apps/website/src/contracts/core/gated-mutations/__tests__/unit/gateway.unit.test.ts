@@ -1,15 +1,15 @@
+import { mintToken } from "#src/__tests__/support/confirmation-token";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
   ForbiddenError,
   PlanStaleError,
-  UnauthenticatedError,
   confirm,
   execute,
   plan,
 } from "../../gateway.js";
-import { InMemoryTokenStore, mintToken } from "../../token.js";
+import { InMemoryTokenStore } from "../../token.js";
 import { TokenAlreadyRedeemedError, TokenExpiredError, isRedeemable } from "@jini-ai/core/gated-mutations";
 import type { PrincipalKind } from "../../ports.js";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -159,7 +159,7 @@ test("AC-09: plan() rejects when the caller lacks {domain}.read", async () => {
 test("architectural guard (AC-09): gateway.ts exposes no direct single-call mutation entry point beyond plan/confirm/execute", async () => {
   const gatewayModule = await import("../../gateway.js");
   assert.deepEqual(Object.keys(gatewayModule).sort(), [
-    "ForbiddenError", "PlanStaleError", "UnauthenticatedError", "authorizeForHooks", "confirm", "execute", "plan",
+    "ForbiddenError", "PlanStaleError", "authorizeForHooks", "confirm", "execute", "plan",
   ], "new runtime exports must be reviewed for a direct mutation entry point");
 });
 

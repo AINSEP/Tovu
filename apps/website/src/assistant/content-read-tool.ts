@@ -1,4 +1,4 @@
-import { toolMetadata } from '../contracts/core/tool-metadata/content-read.js';
+import { contentReadVocabulary, toolMetadata } from '../contracts/core/tool-metadata/content-read.js';
 import { buildDomainRegistrations, dispatchByIdPresence, isRecord, renameInputSelectors, renameSchemaSelector, requireInputRecord, requireString, rewriteSchemaDescriptions, ToolInputError, unionInputSchema, valueAtPath, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolInputNormalizer, type ToolHandler, type ToolRegistration, type AgentToolDefinition } from "@jini-ai/core";
 
 import { indexedDescriptionFor, KEYWORD_MARKER } from "./tool-search-keywords.js";
@@ -138,11 +138,6 @@ const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
   { resource: "workspace", permission: "workspace.manage", get: { toolId: "workspace_get", idProperty: "workspaceId" }, list: { toolId: "workspace_list" } },
 ];
 
-/** `content_read.<resource>` — the card id a caller/model actually names. */
-function contentReadToolId({ resource }: { resource: string }, _optional = {}): string {
-  return `content_read.${resource}`;
-}
-
 /**
  * **The single authority for "what id serves this capability now."** Every retired Tier-1 read tool
  * id -> the `content_read.<resource>` card that took over for it, derived from
@@ -167,7 +162,7 @@ function contentReadToolId({ resource }: { resource: string }, _optional = {}): 
  */
 export const RETIRED_READ_TOOL_TO_CARD: ReadonlyMap<string, string> = new Map(
   CONTENT_READ_CARDS.flatMap((card) => {
-    const cardId = contentReadToolId({ resource: card.resource });
+    const cardId = contentReadVocabulary.readRef({ entity: card.resource });
     return [card.get?.toolId, card.list?.toolId]
       .filter((memberId): memberId is string => memberId !== undefined)
       .map((memberId) => [memberId, cardId] as const);
@@ -294,7 +289,7 @@ function sourceRegistration({ byId, toolId }: { byId: ReadonlyMap<string, ToolRe
  */
 function lookupInList(required: { resource: string; listToolId: string; lookup: ListLookup; list: ToolHandler }, _options = {}): ToolHandler {
   const { resource, listToolId, lookup, list } = required;
-  const cardId = contentReadToolId({ resource: resource });
+  const cardId = contentReadVocabulary.readRef({ entity: resource });
   return async (ctx) => {
     const input = requireInputRecord({ input: ctx.input });
     const id = requireString({ input, key: lookup.idProperty });
@@ -341,7 +336,7 @@ function listLookupIdSchema(required: { resource: string; lookup: ListLookup; li
       [lookup.idProperty]: {
         type: "string",
         minLength: 1,
-        description: `Fetch the one ${resource.replace(/_/g, " ")} with this id, as ${contentReadToolId({ resource: resource })} lists it.`,
+        description: `Fetch the one ${resource.replace(/_/g, " ")} with this id, as ${contentReadVocabulary.readRef({ entity: resource })} lists it.`,
       },
     },
   };
@@ -454,7 +449,7 @@ export function deriveContentReadRegistrations({ sourceRegistrations }: { source
   for (const card of CONTENT_READ_CARDS) {
     if (!cardIsAvailable(byId, card)) continue;
 
-    const id = contentReadToolId({ resource: card.resource });
+    const id = contentReadVocabulary.readRef({ entity: card.resource });
     const { memberIds, handler, inputSchema, normalizeInput } = canonicalCardDispatch({ card, byId });
 
     for (const memberId of memberIds) retiredIds.add(memberId);

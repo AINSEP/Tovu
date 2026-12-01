@@ -1,5 +1,6 @@
 /** T1 policy for Tovu's public CMS capabilities. Eligibility always belongs to code, never settings. */
-import type { VisitorToolChoice, VisitorToolLimits, VisitorToolMode, VisitorToolPolicy } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
+import { isNonArrayRecord } from "@jini-ai/core/records";
+import type { VisitorToolChoice, VisitorToolLimits, VisitorToolPolicy } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
 export const VISITOR_TOOLS_SETTING = { namespace: "site.assistant", key: "visitor_tools" } as const;
 export const VISITOR_TOOLS_PERMISSION = "visitor-tools.manage";
 export const VISITOR_TOOLS_WRITE_REASON = "Change visitor tools through the visitor-tools management service.";
@@ -12,7 +13,7 @@ const UPGRADE_AUTO_TOOLS: ReadonlySet<string> = new Set([
   "navigate_to_entry", "scroll_to_entry", "highlight_entry", "site_guide",
 ]);
 
-export const VISITOR_PAGE_LEGACY_IDS: Readonly<Record<string, string>> = Object.freeze({
+const VISITOR_PAGE_LEGACY_IDS: Readonly<Record<string, string>> = Object.freeze({
   'page.navigate': 'navigate_to_entry', 'page.scroll_to': 'scroll_to_entry', 'page.highlight': 'highlight_entry',
 });
 /** Keep consumed windows when the public vocabulary changes. */
@@ -27,10 +28,12 @@ export class VisitorToolPolicyValidationError extends Error {}
  * Errors never include stored values. @complexity O(k) keys.
  * @example visitorToolsObject({value, keys:["mode", "limits"]});
  */
-export function visitorToolsObject({ value, keys }: { value: unknown; keys?: readonly string[] }, _options = {}): Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new VisitorToolPolicyValidationError("Visitor tools must use objects.");
+export function visitorToolsObject(input: { value: unknown; keys?: readonly string[] }, _options = {}): Record<string, unknown> {
+  const { keys } = input;
+  if (!isNonArrayRecord(input)) throw new VisitorToolPolicyValidationError("Visitor tools must use objects.");
+  const { value } = input;
   if (keys && Object.keys(value).some(key => !keys.includes(key))) throw new VisitorToolPolicyValidationError("Unknown visitor-tools field.");
-  return value as Record<string, unknown>;
+  return value;
 }
 
 /** Stored limits may exceed defaults; T2's management boundary gates widening with a fresh card. */

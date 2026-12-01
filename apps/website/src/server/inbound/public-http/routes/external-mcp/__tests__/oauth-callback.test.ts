@@ -1,3 +1,4 @@
+import type { RateLimitResult } from "@jini-ai/core/contracts/server";
 import assert from "node:assert/strict";
 import { get } from "node:http";
 import test from "node:test";
@@ -7,7 +8,7 @@ import express from "express";
 import { ExternalMcpValidationError } from "@jini-ai/mcp/federation/hosted";
 import type { ExternalMcpOAuthService } from "@jini-ai/integrations/api-connections/hosted-mcp";
 import { OAuthError } from "@jini-ai/oauth";
-import { createRateLimiter, type RateLimiter, type RateLimitResult } from "#src/contracts/core/rate-limit/rate-limit";
+import { createRateLimiter, type RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { extractRouteHandler, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { externalMcpCallbackFailureLine, registerExternalMcpOAuthCallbackRoute, type ExternalMcpOAuthCallbackRouteDeps } from "#src/server/runtime/composition/public-oauth-callbacks";
 import { clearedBrowserBindingCookie, EXTERNAL_MCP_BROWSER_BINDING } from "#src/features/api-connections/browser-binding";

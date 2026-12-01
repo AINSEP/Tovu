@@ -1,3 +1,4 @@
+import { mintToken } from "#src/__tests__/support/confirmation-token";
 import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -7,59 +8,15 @@ import {
   TokenAlreadyRedeemedError,
   TokenExpiredError,
   isRedeemable,
+  redeemToken,
+  expireToken,
 } from "@jini-ai/core/gated-mutations";
 import {
   InMemoryTokenStore,
-  expireToken,
-  mintToken,
-  redeemToken,
+  adaptTokenStore,
 } from "../../token.js";
 
-/**
- * @file SPEC-016 C-005 / U-003 / INV-03 / INV-04 — the confirmation-token lifecycle.
- *
- * Assumed seam design (TDD-authored, consistent with implementation-outline.md's Contract Map
- * and state.spec.md §3's Action Catalog — Programmer may adjust internals but must preserve this
- * observable shape unless a `[CIC_DEVIATION]` is recorded):
- *
- * ```ts
- * export interface ConfirmationTokenRecord {
- *   confirmationToken: string;
- *   planHash: string;
- *   scopeId: string;
- *   confirmerPrincipalId: string;
- *   status: "minted" | "redeemed" | "expired";
- *   createdAt: string;   // ISO-8601 UTC
- *   expiresAt: string;   // ISO-8601 UTC, createdAt + 600s exact, no jitter (REQ-10)
- * }
- *
- * export interface TokenStorePort {
- *   save(record: ConfirmationTokenRecord): Promise<void>;
- *   findByToken(required: { token: string }): Promise<ConfirmationTokenRecord | null>;
- *   // U-003-B1: single atomic conditional transition — minted -> redeemed.
- *   // Must NOT be a separate read followed by a separate write.
- *   tryRedeem(params: { token: string; now: string }): Promise<{ redeemed: boolean; record: ConfirmationTokenRecord | null }>;
- *   // Test/observability seam used by gateway.unit.test.ts (INV-04) — total records ever saved.
- *   count(): Promise<number>;
- * }
- *
- * export function mintToken(required: { planId: string; planHash: string; scopeId: string;
- *   confirmerPrincipalId: string; now: string; ttlSeconds?: number }, optional?: {}): ConfirmationTokenRecord;
- *
- * export function isRedeemable(required: { record: ConfirmationTokenRecord; now: string },
- *   optional?: {}): boolean;
- *
- * export async function redeemToken(required: { store: TokenStorePort; token: string; now: string },
- *   optional?: {}): Promise<ConfirmationTokenRecord>; // throws TokenExpiredError / TokenAlreadyRedeemedError
- *
- * export async function expireToken(required: { store: TokenStorePort; token: string; now: string },
- *   optional?: {}): Promise<void>;
- * ```
- *
- * Certifies: exact 600s TTL with no jitter (AC-14); no un-redeeming (INV-03); an unknown/forged
- * token string is indistinguishable from an expired one (REQ-11, AC-35); and the single-use
- * redemption transition is atomic under concurrent callers (U-003-B1, INV-03).
- */
+/** SPEC-016: Jini lifecycle over Tovu's real storage translation, including atomicity and expiry failures. */
 
 const NOW = "2026-07-15T00:00:00.000Z";
 const TEN_MIN_LATER = "2026-07-15T00:10:00.000Z";
@@ -113,11 +70,11 @@ test("INV-03: redeemToken on an already-redeemed token throws TokenAlreadyRedeem
   const minted = mintToken(baseMintParams());
   await store.save(minted);
 
-  const first = await redeemToken({ store, token: minted.confirmationToken, now: NOW });
+  const first = await redeemToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: NOW });
   assert.equal(first.status, "redeemed");
 
   await assert.rejects(
-    redeemToken({ store, token: minted.confirmationToken, now: NOW }),
+    redeemToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: NOW }),
     (err: unknown) => {
       assert.ok(err instanceof TokenAlreadyRedeemedError);
       return true;
@@ -131,7 +88,7 @@ test("redeemToken on an expired token throws TokenExpiredError", async () => {
   await store.save(minted);
 
   await assert.rejects(
-    redeemToken({ store, token: minted.confirmationToken, now: TEN_MIN_ONE_SEC_LATER }),
+    redeemToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: TEN_MIN_ONE_SEC_LATER }),
     (err: unknown) => {
       assert.ok(err instanceof TokenExpiredError);
       return true;
@@ -143,7 +100,7 @@ test("REQ-11 / AC-35: redeemToken on a confirmationToken string never minted by 
   const store = new InMemoryTokenStore();
 
   await assert.rejects(
-    redeemToken({ store, token: "forged-or-garbage-token-string", now: NOW }),
+    redeemToken({ store: adaptTokenStore({ store }), token: "forged-or-garbage-token-string", now: NOW }),
     (err: unknown) => {
       assert.ok(err instanceof TokenExpiredError, "an unrecognized token must be indistinguishable from an expired one");
       assert.ok(!(err instanceof TokenAlreadyRedeemedError));
@@ -156,9 +113,9 @@ test("no un-redeeming: expireToken never transitions a redeemed token back towar
   const store = new InMemoryTokenStore();
   const minted = mintToken(baseMintParams());
   await store.save(minted);
-  await redeemToken({ store, token: minted.confirmationToken, now: NOW });
+  await redeemToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: NOW });
 
-  await expireToken({ store, token: minted.confirmationToken, now: TEN_MIN_ONE_SEC_LATER });
+  await expireToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: TEN_MIN_ONE_SEC_LATER });
   const record = await store.findByToken({ token: minted.confirmationToken });
   assert.equal(record?.status, "redeemed", "expireToken must never overwrite an already-redeemed token's status");
 });
@@ -170,7 +127,7 @@ test("U-003-B1 / INV-03 (property): under N concurrent redemption attempts on on
     await store.save(minted);
 
     const attempts = Array.from({ length: concurrency }, () =>
-      redeemToken({ store, token: minted.confirmationToken, now: NOW })
+      redeemToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: NOW })
     );
     const settled = await Promise.allSettled(attempts);
 
@@ -208,7 +165,7 @@ test('expireToken persists expired for a minted token past its TTL', async () =>
   const minted = mintToken(baseMintParams());
   await store.save(minted);
   assert.equal((await store.findByToken({ token: minted.confirmationToken }))?.status, 'minted');
-  await expireToken({ store, token: minted.confirmationToken, now: TEN_MIN_ONE_SEC_LATER });
+  await expireToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: TEN_MIN_ONE_SEC_LATER });
   const expired = await store.findByToken({ token: minted.confirmationToken });
   assert.ok(expired);
   assert.equal(expired.status, 'expired');
@@ -222,7 +179,7 @@ test('expireToken reports missing atomic expiry without changing the minted toke
   // A legacy store can satisfy the other operations while lacking atomic expiry at runtime.
   Object.defineProperty(store, "expire", { value: undefined });
 
-  await assert.rejects(expireToken({ store, token: minted.confirmationToken, now: NOW }), {
+  await assert.rejects(expireToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: NOW }), {
     name: "Error",
     message: "atomic confirmation-token expiry is not configured",
   });

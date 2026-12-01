@@ -42,8 +42,9 @@ for (const existingApprover of [null, 'prior-owner']) test(`a declined review pr
   const f = await fixture();
   await f.repo.upsert({ ...await f.row(), allowedToolNames: '[]', writeGrantsUpdatedByPrincipalId: existingApprover });
   const preview = await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo });
-  const { recordAgentPluginAccessDeclined } = await import('../../apply-connect-defaults.js');
-  await recordAgentPluginAccessDeclined({ applyAccess: f.applyAccess, workspaceId: 'ws', accessKey: preview.key });
+  const { recordAgentPluginAccessDeclined } = await import('@jini-ai/agent-plugins/connect');
+  const { CONNECT_DECLINED_ACTOR } = await import('../../apply-connect-defaults.js');
+  await recordAgentPluginAccessDeclined({ actorId: CONNECT_DECLINED_ACTOR, applyAccess: f.applyAccess, workspaceId: 'ws', accessKey: preview.key });
   const after = await f.row();
   assert.equal(after.writeGrantsUpdatedByPrincipalId, existingApprover ?? 'system:connect-declined');
   assert.equal(after.enabled, false);
@@ -74,8 +75,9 @@ test('a declined proposal keeps the approver of the live write list', async () =
   const f = await fixture();
   await f.repo.upsert({ ...await f.row(), writeAllowedToolNames: '["existing"]', writeGrantsUpdatedByPrincipalId: 'prior-owner', writeGrantsUpdatedAt: '2026-11-01T12:00:00Z' });
   const preview = await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo });
-  const { recordAgentPluginAccessDeclined } = await import('../../apply-connect-defaults.js');
-  await recordAgentPluginAccessDeclined({ applyAccess: f.applyAccess, workspaceId: 'ws', accessKey: preview.key });
+  const { recordAgentPluginAccessDeclined } = await import('@jini-ai/agent-plugins/connect');
+  const { CONNECT_DECLINED_ACTOR } = await import('../../apply-connect-defaults.js');
+  await recordAgentPluginAccessDeclined({ actorId: CONNECT_DECLINED_ACTOR, applyAccess: f.applyAccess, workspaceId: 'ws', accessKey: preview.key });
   assert.deepEqual((await f.row()).writeAllowedToolNames, '["existing"]');
   assert.equal((await f.row()).writeGrantsUpdatedByPrincipalId, 'prior-owner');
   assert.equal((await f.row()).writeGrantsUpdatedAt, '2026-11-01T12:00:00Z');

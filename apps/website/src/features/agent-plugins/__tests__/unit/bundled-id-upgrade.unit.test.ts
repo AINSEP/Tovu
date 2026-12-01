@@ -9,7 +9,7 @@ import test from "node:test";
 
 import type { BundledIdUpgradePort, InstalledRevision } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
 import { MEASURED_RENAMES_0_7_2 } from "../../../plugins/__tests__/fixtures/measured-renames-0-7-2.js";
-import { RENAMED_BUNDLED_PLUGIN_IDS, seedWithTovuRenamedBundledPlugins, upgradeTovuRenamedBundledPlugins } from "../../bundled-id-upgrade.js";
+import { RENAMED_BUNDLED_PLUGIN_IDS, seedWithTovuRenamedBundledPlugins } from "../../bundled-id-upgrade.js";
 
 const REVISION: InstalledRevision = { pluginId: "cloudflare", id: "tovu/cloudflare", archiveDigest: "a".repeat(64), packageRoot: "/ws/cloudflare/package/sha256/aaa" };
 
@@ -32,7 +32,15 @@ function mismatchedLedger() {
 
 test("a revision the ledger does not name is held with Tovu's wording, never moved, using Tovu's rename map", async () => {
   const { port, renames } = mismatchedLedger();
-  assert.deepEqual(await upgradeTovuRenamedBundledPlugins({ workspaceRoot: "/ws", port }),
+  const result = await seedWithTovuRenamedBundledPlugins({
+    workspaceRoot: "/ws", port,
+    withWorkspaceLock: async ({ run }) => run({ ownership: { workspaceRoot: "/ws", lockPath: "/ws/lock", isHeld: () => true } }),
+    seed: async ({ heldPluginIds }) => {
+      assert.equal(heldPluginIds.has("cloudflare"), true);
+      return { outcomes: [] };
+    },
+  });
+  assert.deepEqual(result.idUpgrades,
     [{ status: "held", pluginId: "cloudflare", to: "jini/cloudflare", reason: "its installed copy is not the one Tovu installed from its own build" }]);
   assert.deepEqual(renames, []);
 });

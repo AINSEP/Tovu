@@ -2,7 +2,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import type { ToolRegistry } from "@jini-ai/core";
-import { redactUserText } from "@jini-ai/chat/core";
 import { buildFormSurface, type SurfaceField } from "@jini-ai/ui/mcp-ui/surfaces";
 import type { UIResource, UIResourceUri } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { SURFACE_DISMISSED_PARAM, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
@@ -13,7 +12,7 @@ import { createAssistantToolExecutor as createDaemonToolExecutor,
 import type { RedactedToolFailuresDeps as DaemonFailureDeps, ToolFailureReporter } from "@jini-ai/daemon/tool-recovery";
 export { TOOL_ERROR_ID_PATTERN, readToolErrorId, isRedactedToolFailure } from "@jini-ai/daemon/tool-recovery";
 export type { RedactedToolExecutionResult, DelegatedInternalErrorContext, FederationBootStatus, ToolFailureReporter } from "@jini-ai/daemon/tool-recovery";
-import { assertCredentialFreeField } from "../contracts/core/credential-token.js";
+import { recoveryCredentialChecks } from "../contracts/core/tool-failure-diagnostics.js";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { readOnlyRemedyRefusalMessage, tovuReadOnlyToolMessages } from "./read-only-tool-constraint.js";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
@@ -80,8 +79,7 @@ function failurePorts(options: RedactedToolFailuresDeps): DaemonFailureDeps {
 }
 const recoveryPorts = {
   recoveryToolId: TOOL_FAILURE_RECOVERY_TOOL_ID,
-  containsSecret: ({ text }: { text: string }) => redactUserText({ text }).secretRedacted,
-  assertCredentialFreeField, readOnlyMessages: tovuReadOnlyToolMessages,
+  ...recoveryCredentialChecks, readOnlyMessages: tovuReadOnlyToolMessages,
   formatReadOnlyRemedyRefusal: ({ refusal }: { refusal: string }) => readOnlyRemedyRefusalMessage({ refusal: refusal }),
   buildRecoveryForm: buildRecoveryFormResource,
 };

@@ -1,7 +1,8 @@
 import { mcpTestPort, credentialTestPort } from "../fixtures/connection-service-ports.js";
 import { createTempSiteLayoutFixture, testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import { credentialSaveFixtureInput, credentialSaveFixtureRegistrations } from "../../../../__tests__/support/credential-save.js";
-import { requireTargetRow, resolveTarget, saveAgentPluginToken, saveStaticAccessToken } from "../../access-token-tool.js";
+import { saveAgentPluginToken, tovuTargetDeps } from "../../access-token-tool.js";
+import { requireTargetRow, resolveTarget, saveStaticAccessToken } from "@jini-ai/agent-plugins/connect";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
@@ -75,6 +76,7 @@ async function setup(
   const clock = { nowMs: () => Date.parse("2026-09-13T00:00:00.000Z"), nowIso: () => "2026-09-13T00:00:00.000Z" };
   const http = new FakeVendorApi(probeOk);
   const connected: string[] = [];
+  const permissionChecks: Array<{ permission: string; entityType?: string }> = [];
   // Exactly what federate-mcp.ts provisions when the plugin is enabled: disabled, oauth, no write grants.
   await saveExternalMcpServer(
     { repo, sealer, keyring, clock },
@@ -96,7 +98,7 @@ async function setup(
   const servers = options.servers === undefined ? SUPABASE_SERVERS : options.servers;
   const deps: AgentPluginAccessTokenToolDeps = testSiteLayoutContext({ ...siteLayouts.deps,
     workspaceId: WORKSPACE,
-    authorize: (async () => ({ allowed: !options.permissionDenied, reason: options.permissionDenied ? "no_grant" : "matched" })) as unknown as AgentPluginAccessTokenToolDeps["authorize"],
+    authorize: (async (input: { permission: string; entityType?: string }) => { permissionChecks.push(input); return { allowed: !options.permissionDenied, reason: options.permissionDenied ? "no_grant" : "matched" }; }) as unknown as AgentPluginAccessTokenToolDeps["authorize"],
     clock,
     mcp: mcpTestPort({ repo, sealer, keyring, clock }),
     notifyRosterChanged: async () => {},
@@ -121,7 +123,7 @@ async function setup(
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const tools = new Map(credentialSaveFixtureRegistrations({ registrations: buildAgentPluginConnectRegistrations(deps, { surfaceExchanges }), adapters: { agentPluginToken: (ctx, optional = {}) => saveAgentPluginToken({ ctx, routeDeps: deps, surfaces: { surfaceExchanges } }, optional) } }).map((r) => [r.descriptor.id, r]));
   const readRow = () => repo.findByServerId({ workspaceId: WORKSPACE, serverId: "supabase" });
-  return { repo, sealer, http, surfaceExchanges, tools, readRow, connected, deps };
+  return { repo, sealer, http, surfaceExchanges, tools, readRow, connected, deps, permissionChecks };
 }
 
 type Env = Awaited<ReturnType<typeof setup>>;
@@ -230,6 +232,7 @@ test("AC-10/EC-03/EC-04: a valid token is probed at the declared URL, sealed as 
     `ui://tovu/secret-card/credential_save/${exchangeId}`,
   ], "the engine replaces the form with its real save outcome");
 
+  assert.ok(env.permissionChecks.some(check => check.permission === "admin.integrations.manage" && check.entityType === "agent-plugin"));
   assert.match(html, /type="password"/, "the token field must be masked");
   assert.equal(result.saved, true);
   assert.equal(env.http.requests.length, 1);
@@ -486,7 +489,7 @@ test("a destination repointed while the token form is open cannot receive the su
 
 test("the token target adapters reject a repointed row before saving and preserve its contents", async () => {
   const f = await setup({ rowUrl: "https://other.test/mcp" });
-  const routeDeps = f.deps;
+  const routeDeps = tovuTargetDeps(f.deps);
   const target = await resolveTarget({ routeDeps, pluginId: "supabase", principalId: PRINCIPAL });
   assert.deepEqual({ pluginId: target.pluginId, connectionId: target.connectionId, url: target.config.url },
     { pluginId: "supabase", connectionId: "supabase", url: "https://mcp.supabase.com/mcp" });
@@ -501,7 +504,7 @@ test("the token target adapters reject a repointed row before saving and preserv
 
 test("the standalone token save keeps a configured row unchanged on abort, then seals a later valid save", async () => {
   const f = await setup({ allowedToolNames: "list_tables" });
-  const routeDeps = f.deps;
+  const routeDeps = tovuTargetDeps(f.deps);
   const target = await resolveTarget({ routeDeps, pluginId: "supabase", principalId: PRINCIPAL });
   assert.equal((await requireTargetRow({ routeDeps, target })).authMode, "oauth");
   const before = await f.readRow();

@@ -1,4 +1,4 @@
-import { installedPluginDeps } from "#src/features/agent-plugins/connect-bindings";
+import { AGENT_PLUGIN_CONNECT_PERMISSION, installedPluginDeps } from "#src/features/agent-plugins/connect-bindings";
 /** Tovu compatibility shim (A10c seam). The portable `agent_plugin_set_access_token` body lives in
  * `@jini-ai/agent-plugins/connect`; these entries keep their signatures and bind Tovu's tool name and
  * product copy ("this Tovu version"), the `credential_save` card lifecycle id and `ui://tovu` card
@@ -11,7 +11,6 @@ import { credentialText, translateCredentialMessage } from '@tovu/contracts/cred
 import { assertCredentialToken, CredentialInputError, type CredentialMessageId } from '@jini-ai/platform/secrets/credential-token';
 import type { ToolExecutionOptions, ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import type { AgentPluginMcpRecord } from "@jini-ai/agent-plugins/connect";
 import { agentPluginCardHost, tovuAgentPluginCardIdentity } from "./card-host-bindings.js";
 import { tovuAccessTokenFormMessages } from "./connect-card-ui.js";
 import { type AgentPluginConnectToolDeps } from "#src/features/agent-plugins/connect-bindings";
@@ -21,14 +20,10 @@ import { mcpServerTrustClassifier } from "./lifecycle.js";
 import { withAgentPluginMcpPorts, withOverrides } from "./mcp-host-bindings.js";
 import { describeSavedTokenSwitch, switchOnSavedTokenConnection, type SwitchOnSavedTokenDeps } from "./switch-on-saved-token.js";
 import {
-  requireTargetRow as requireWithPorts, resolveTarget as resolveWithPorts, probeToken as probeWithPorts,
-  saveStaticAccessToken as saveWithPorts, saveAgentPluginToken as saveTokenWithPorts,
+  saveAgentPluginToken as saveTokenWithPorts,
   type AgentPluginAccessTokenMessages, type AgentPluginTokenValidator, type AgentPluginAccessTokenHost,
   type SetAccessTokenResult, type TokenAuthTarget,
 } from "@jini-ai/agent-plugins/connect";
-
-/** Same permission `agent_plugin_connect` restates (`connect-tool.ts`). */
-const AGENT_PLUGIN_ACCESS_TOKEN_PERMISSION = "admin.integrations.manage";
 
 /** What resolving and saving onto a plugin's token row needs — no permission check, no HTTP client.
  *  Shared with `import-access-token.ts`, which saves a token that did not come from this form. */
@@ -46,7 +41,7 @@ export interface AgentPluginAccessTokenToolDeps
 }
 
 /** Tovu's tool name and product wording, byte for byte the pre-seam strings. */
-export const tovuAccessTokenMessages: AgentPluginAccessTokenMessages = {
+const tovuAccessTokenMessages: AgentPluginAccessTokenMessages = {
   connectionNotSetUp: ({ pluginId }) => `agent_plugin_set_access_token: '${pluginId}''s connection could not be set up in this Tovu version. Nothing was changed.`,
   connectionRepointed: ({ connectionId, displayName }) => `agent_plugin_set_access_token: the '${connectionId}' connection no longer points at ${displayName}. Nothing was changed.`,
   notInstalled: ({ pluginId }) => `agent_plugin_set_access_token: '${pluginId}' is not an installed Agent Plugin in this workspace.`,
@@ -68,9 +63,9 @@ export const tovuTokenValidator: AgentPluginTokenValidator = {
 };
 
 /** Tovu's token card wiring: `credential_save` lifecycle, `ui://tovu` namespace, permission, form copy. */
-export const tovuAgentPluginAccessTokenHost: AgentPluginAccessTokenHost = {
+const tovuAgentPluginAccessTokenHost: AgentPluginAccessTokenHost = {
   toolId: CREDENTIAL_SAVE_TOOL_ID,
-  permission: AGENT_PLUGIN_ACCESS_TOKEN_PERMISSION,
+  permission: AGENT_PLUGIN_CONNECT_PERMISSION,
   entityType: "agent-plugin",
   cardIdentity: tovuAgentPluginCardIdentity,
   cards: agentPluginCardHost.cards,
@@ -91,32 +86,6 @@ export function tovuTargetDeps<D extends AgentPluginTokenTargetDeps>(routeDeps: 
     messages: tovuAccessTokenMessages,
   } });
   return Object.defineProperty(deps, "mcp", { get: () => (mcp ??= withAgentPluginMcpPorts(routeDeps.mcp)), enumerable: true, configurable: true }) as Omit<typeof deps, "mcp"> & { readonly mcp: NonNullable<typeof mcp> };
-}
-
-/** Same signature as the pre-seam entry. @throws {ToolInputError} Missing or re-pointed row. */
-export function requireTargetRow({ routeDeps, target }: { routeDeps: AgentPluginTokenTargetDeps; target: TokenAuthTarget }, _options = {}): Promise<AgentPluginMcpRecord> {
-  return requireWithPorts({ routeDeps: tovuTargetDeps(routeDeps), target });
-}
-
-/** Same signature as the pre-seam entry; see the portable body. */
-export function resolveTarget(
-  { routeDeps, pluginId, principalId }: { routeDeps: AgentPluginTokenTargetDeps; pluginId: string; principalId: string },
-  optional: { signal?: AbortSignal } = {},
-): Promise<TokenAuthTarget> {
-  return resolveWithPorts({ routeDeps: tovuTargetDeps(routeDeps), pluginId, principalId }, optional);
-}
-
-/** Same signature as the pre-seam entry, bound to Tovu's token rule. */
-export function probeToken({ probeUrl, token, credentials }: { probeUrl: string; token: string; credentials: Pick<PluginCredentialsPort, "probe"> }, _options = {}): Promise<"ok" | "invalid" | "refused" | "unavailable"> {
-  return probeWithPorts({ probeUrl, token, credentials, tokenValidator: tovuTokenValidator });
-}
-
-/** Same signature as the pre-seam entry; see the portable body. */
-export function saveStaticAccessToken(
-  { routeDeps, target, principalId, token }: { routeDeps: AgentPluginTokenTargetDeps; target: TokenAuthTarget; principalId: string; token: string },
-  optional: { signal?: AbortSignal } = {},
-): Promise<void> {
-  return saveWithPorts({ routeDeps: tovuTargetDeps(routeDeps), target, principalId, token }, optional);
 }
 
 /** Same signature as the pre-seam entry; the saved-token switch keeps the old routeDeps defaults. */

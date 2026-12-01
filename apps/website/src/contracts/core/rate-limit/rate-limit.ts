@@ -8,7 +8,7 @@
 
 // Implementation: /Users/la/Programming/Jini/packages/http-kit/src/rate-limit.ts
 import type { Clock as ClockPort } from "@jini-ai/core/primitives";
-import type { RateLimiter as CoreRateLimiter, RateLimitResult } from "@jini-ai/core/contracts/server";
+import type { RateLimiter as CoreRateLimiter } from "@jini-ai/core/contracts/server";
 import {
   createMemoryCounterStore,
   createRateLimiter as createHttpRateLimiter,
@@ -16,9 +16,6 @@ import {
   type CounterStore,
 } from "@jini-ai/http-kit/rate-limit";
 import type { ClientIpSource, RateLimitProfile } from "@jini-ai/core/contracts/site/http-kit-rate-limit";
-
-/** Tovu profiles and proxy policy; fixed-window counting is owned by HTTP-kit. */
-export type { RateLimitResult };
 
 /**
  * A `RateLimitProfile` bound to one in-memory counter store. Call `check` once
@@ -159,30 +156,10 @@ export const ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL: RateLimitProfile = {
   burst: 0,
 };
 
-/**
- * Build a fixed-window counter for `profile`, driven by `clock` instead of
- * `Date.now()` so tests can move time forward deterministically instead of
- * sleeping. A fresh `createRateLimiter()` call means a fresh, isolated
- * counter store — callers that want isolated limiters per app instance
- * (e.g. one per test's `createRouteDeps()`/`createApp()`) get that for free
- * by constructing a new instance rather than sharing a module-level singleton.
- *
- * Eviction (SPEC-046 REQ-8): a full scan-and-delete of expired windows runs
- * at most once per `windowSeconds` of elapsed clock time, not on every call —
- * scanning the whole map per `check()` would trade "unbounded map growth"
- * for "O(n) latency on every request," which is not an improvement. Deleting
- * an expired entry is behavior-neutral by construction: the check below
- * already treats a missing key and an expired key identically
- * (`!existing || nowMs - existing.windowStartMs >= windowMs`), so evicting a
- * stale entry before that check can never change its outcome — this is what
- * preserves the budget decisions of every existing consumer (login, magic-link, forms).
- * Checks now await the injected async store and use `{ key }` objects.
- *
- * Tovu's profiles/proxy policy stay here; the implementation and eviction rationale now live in
- * Jini/packages/http-kit/src/rate-limit.ts. The optional store defaults to a fresh memory store.
+/** Bind the profile and injected clock to Jini/http-kit/rate-limit.
+ * Defaults to a fresh isolated memory store; callers may inject a store or dynamic ceiling.
  * @returns An async limiter; storage failures reject checks, never authorize a request.
- * @complexity O(1) amortized per `check` call; see the eviction note above
- * for the worst-case sweep cost.
+ * Eviction and fixed-window mechanics belong to HTTP-kit.
  */
 export function createRateLimiter(
   { profile, clock }: { profile: RateLimitProfile; clock: ClockPort },

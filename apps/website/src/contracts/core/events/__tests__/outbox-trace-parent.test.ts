@@ -3,13 +3,15 @@ import test from "node:test";
 
 import { admitTraceparent } from "@jini-ai/infra/events/outbox-trace-parent";
 import type { DomainEvent } from "@jini-ai/core/contracts/events";
-import { OUTBOX_TRACEPARENT_METADATA_KEY as KEY, captureOutboxTraceParent, readOutboxTraceParent, withoutOutboxTraceParent } from "../outbox-trace-parent.js";
+import { captureOutboxTraceParent, readOutboxTraceParent, withoutOutboxTraceParent } from "../outbox-trace-parent.js";
 
 /**
  * @file The host-owned outbox trace parent: only a valid W3C version-00 parent is ever persisted,
  * on a copy, replacing any producer-supplied value, and it never reaches the payload or subscribers.
  */
 
+// Persisted wire spelling is part of the host storage contract.
+const KEY = "tovu.outbox.traceparent";
 const VALID = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 const event = (metadata?: Record<string, unknown>): DomainEvent => ({ id: "e1", name: "x.created", workspaceId: "w1", occurredAt: "2026-11-25T00:00:00.000Z", payload: { title: "a" }, ...(metadata ? { metadata } : {}) });
 

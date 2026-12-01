@@ -1,3 +1,4 @@
+import { mintToken } from "#src/__tests__/support/confirmation-token";
 import "../../../site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -5,7 +6,6 @@ import { sql } from "kysely";
 
 import { describeEachDialect, freshSqliteContentKernel } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { SqliteTokenStore } from "../../sqlite/gated-mutation-token-repo.sqlite.js";
-import { mintToken } from "#src/contracts/core/gated-mutations/token";
 import { sqliteConnectionOf } from "../../kernel/drivers/sqlite.js";
 
 /**
