@@ -22,15 +22,7 @@ export const defaultThemeExplorePort: ThemeExplorePort = {
 
 /** Seed state for {@link createFakeThemeExplorePort}. */
 interface FakeThemeExplorePortOptions {
-  detail?: {
-    id: string;
-    name: string;
-    tier: string;
-    apiVersion?: 2;
-    status: string;
-    errors: string[];
-    hasOriginal: boolean;
-  };
+  detail?: Omit<Awaited<ReturnType<ThemeExplorePort["getThemeDetail"]>>, "files">;
   files?: ThemeExploreFileEntry[];
   /** File contents keyed by path — what `getThemeFile`/successful saves/resets resolve to. */
   contents?: Record<string, string>;

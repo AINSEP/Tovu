@@ -40,13 +40,7 @@ export const defaultSourceControlCredentialsPort: SourceControlCredentialsPort =
 /** An in-memory {@link SourceControlCredentialsPort} for tests. Each of the four calls defaults to a
  *  neutral, overridable stub — matches `createFakePublishCredentialsPort`'s per-call override shape. */
 export function createFakeSourceControlCredentialsPort(
-  overrides: {
-    listProviders?: SourceControlCredentialsPort["listProviders"];
-    listCredentials?: SourceControlCredentialsPort["listCredentials"];
-    createCredential?: SourceControlCredentialsPort["createCredential"];
-    updateCredential?: SourceControlCredentialsPort["updateCredential"];
-    deleteCredential?: SourceControlCredentialsPort["deleteCredential"];
-  } = {}
+  overrides: Partial<SourceControlCredentialsPort> = {}
 ): SourceControlCredentialsPort {
   const emptySnapshot: AdminSourceControlCredentialsSnapshot = { credentials: [] };
   const noProviders: AdminSourceControlProvidersSnapshot = { providers: [], switchedOff: [], refusals: [] };

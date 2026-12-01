@@ -1,9 +1,12 @@
 import type { AdminPresentation } from "@jini-ai/core/contracts/headless/contracts";
-import type { ThemeExploreFileEntry } from "../hooks/theme-explore-port.hooks";
+import type { ThemeExploreFileEntry, ThemeExplorePort } from "../hooks/theme-explore-port.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { request } from "../../../lib/admin-http/request";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
-import type { AdminThemeSummary, PresentationSettings, ThemeFileGroup, ThemeTier } from "./themes-api.types";
+import type { AdminThemeSummary, PresentationSettings, ThemeTier } from "./themes-api.types";
+
+/** Copy and rename return the same physical-file metadata; modified is required on these writes. */
+type ThemeFileWriteResult = Required<Pick<ThemeExploreFileEntry, "path" | "group" | "readable" | "editable" | "resettable" | "modified">>;
 
 /** Centralize theme-id encoding; operation suffixes retain their own query encoding. */
 function themePath({ themeId }: { themeId: string }, { suffix = "" }: { suffix?: string } = {}): string {
@@ -19,26 +22,9 @@ export const themesApi = {
    * copied from. Drives the Explore screen's file list and its "you are editing a copy" banner.
    */
   getThemeDetail: ({ themeId }: { themeId: string }, _optional: Record<string, never> = {}) =>
-    request<{
-      id: string;
-      name: string;
-      tier: string;
-      /** Manifest schema version (`2`, or `undefined` for v1) — see `ThemeExplorePort.getThemeDetail`'s
-       *  own doc for why the Explore screen needs this (2026-08-19 architecture audit findings 1 & 2). */
-      apiVersion?: 2;
-      status: string;
-      errors: string[];
+    request<Awaited<ReturnType<ThemeExplorePort["getThemeDetail"]>> & {
       pages: string[];
       partials: string[];
-      /**
-       * Every file in the theme folder, not just the ones the renderer knows about. `editable` is
-       * false for binaries (images, fonts) — those are viewable via `/theme-assets/` but must never
-       * be round-tripped through a textarea. `resettable` is false for files the author added
-       * themselves, which have no original to go back to.
-       */
-      files: ThemeExploreFileEntry[];
-      /** True when an untouched original of this theme exists in the catalog to reset back to. */
-      hasOriginal: boolean;
     }>({ path: themePath({ themeId }) }),
   /**
    * Restore one file to the pristine copy in the originals catalog, byte for byte. DESTRUCTIVE —
@@ -80,15 +66,7 @@ export const themesApi = {
    * harmless even though editing one is refused.
    */
   copyThemeFile: ({ themeId, path }: { themeId: string; path: string }, _optional: Record<string, never> = {}) =>
-    request<{
-      path: string;
-      group: ThemeFileGroup;
-      readable: boolean;
-      editable: boolean;
-      resettable: boolean;
-      modified: boolean | null;
-      copiedFrom: string;
-    }>({ path: themePath({ themeId }, { suffix: `/file/copy` }) }, { init: {
+    request<ThemeFileWriteResult & { copiedFrom: string }>({ path: themePath({ themeId }, { suffix: `/file/copy` }) }, { init: {
       method: "POST",
       body: JSON.stringify({ path }),
     } }),
@@ -99,15 +77,7 @@ export const themesApi = {
    * (`code === "NAME_TAKEN"`).
    */
   renameThemeFile: ({ themeId, path, name }: { themeId: string; path: string; name: string }, _optional: Record<string, never> = {}) =>
-    request<{
-      path: string;
-      group: ThemeFileGroup;
-      readable: boolean;
-      editable: boolean;
-      resettable: boolean;
-      modified: boolean | null;
-      renamedFrom: string;
-    }>({ path: themePath({ themeId }, { suffix: `/file/rename` }) }, { init: {
+    request<ThemeFileWriteResult & { renamedFrom: string }>({ path: themePath({ themeId }, { suffix: `/file/rename` }) }, { init: {
       method: "POST",
       body: JSON.stringify({ path, name }),
     } }),

@@ -624,49 +624,13 @@ function PageRenameWarningBody({
   );
 }
 
-/**
- * The delete confirmation `ConfirmDialog`'s body — same "name the exact target" shape
- * {@link PageRenameWarningBody} and the Reset dialog's own body use, for the same reason: a
- * destructive prompt should never be ambiguous about what it acts on. Pulled out to a top level
- * function for the same complexity-drift reason this file's own header comment documents.
- *
- * @complexity O(1).
- */
-function DeleteFileWarningBody({ deleteTarget, t }: { deleteTarget: string | null; t: Translate }) {
-  // Keep `{file}` inside the translated confirmation so locales can place it naturally around
-  // the `<code>` element — see `PageRenameWarningBody`'s comment for the same sentence contract.
-  const [before, after] = splitOnPlaceholders({
-    template: t("Are you sure you want to delete {file}? This moves the file to the theme's trash, where it can be restored.") + " " + t("Ask the assistant to restore it."),
-    tokens: ["{file}"],
-  });
+/** Reset and Delete both name one file inside a translated warning. Their consequences stay distinct. */
+function ThemeFileWarningBody({ file, template }: { file: string | null; template: string }) {
+  const [before, after] = splitOnPlaceholders({ template, tokens: ["{file}"] });
   return (
     <p>
       {before}
-      <code>{deleteTarget}</code>
-      {/* Keep the recovery instructions with the named file: Delete moves it to trash while
-          Reset overwrites it, so their confirmations must describe different consequences. */}
-      {after}
-    </p>
-  );
-}
-
-/**
- * The Reset-file `ConfirmDialog`'s body — same "name the exact target" shape as
- * {@link PageRenameWarningBody} and {@link DeleteFileWarningBody}, pulled out to a top-level
- * function to match them (this one used to stay inline, since it only had one `<code>` node, but
- * the `splitOnPlaceholders` call reads better named than nested in JSX).
- *
- * @complexity O(1).
- */
-function ResetFileWarningBody({ selected, t }: { selected: string | null; t: Translate }) {
-  const [before, after] = splitOnPlaceholders({ template: t(
-      "This replaces {file} with the version from the original theme. Any changes you have made to this file will be lost, and this cannot be undone.",
-    ), tokens: ["{file}"] }
-  );
-  return (
-    <p>
-      {before}
-      <code>{selected}</code>
+      <code>{file}</code>
       {after}
     </p>
   );
@@ -1331,7 +1295,9 @@ function ThemeExploreContent({
         open={resetConfirmOpen}
         agentHandle="theme-explore-reset-file"
         title={t("Reset this file to the original?")}
-        body={<ResetFileWarningBody selected={selected} t={t} />}
+        body={<ThemeFileWarningBody file={selected} template={t(
+          "This replaces {file} with the version from the original theme. Any changes you have made to this file will be lost, and this cannot be undone.",
+        )} />}
         confirmLabel={t("Reset file")}
         destructive
         pending={resetting}
@@ -1363,7 +1329,9 @@ function ThemeExploreContent({
         open={deleteTarget !== null}
         agentHandle="theme-explore-delete-file"
         title={t("Delete this file?")}
-        body={<DeleteFileWarningBody deleteTarget={deleteTarget} t={t} />}
+        body={<ThemeFileWarningBody file={deleteTarget} template={
+          t("Are you sure you want to delete {file}? This moves the file to the theme's trash, where it can be restored.") + " " + t("Ask the assistant to restore it.")
+        } />}
         confirmLabel={t("Delete file")}
         destructive
         pending={deleting}
