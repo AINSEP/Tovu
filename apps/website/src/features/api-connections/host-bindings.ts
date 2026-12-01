@@ -19,7 +19,7 @@ import { createRateLimiter } from '../../contracts/core/rate-limit/rate-limit.js
  * the shared web clients (a placeholder the operator fills; never a secret). It adds to a
  * connection's own `clients.web.redirectOrigins`; with neither, hosted sign-in is refused.
  */
-export const API_CONNECTION_CALLBACK_ORIGINS_ENV = "TOVU_API_CONNECTION_CALLBACK_ORIGINS";
+const API_CONNECTION_CALLBACK_ORIGINS_ENV = "TOVU_API_CONNECTION_CALLBACK_ORIGINS";
 
 const messages: ApiConnectionHostMessages = {
   callbackOriginsEnv: API_CONNECTION_CALLBACK_ORIGINS_ENV,
