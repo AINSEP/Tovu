@@ -231,3 +231,25 @@ test("PUBLIC_JSON_BODY_LIMIT_BYTES is the size the public parser accepts: that m
   assert.equal((await send(PUBLIC_JSON_BODY_LIMIT_BYTES)).status, 200);
   assert.equal((await send(PUBLIC_JSON_BODY_LIMIT_BYTES + 1)).status, 413);
 });
+
+test("non-size errors, including null and undefined, are delegated unchanged", () => {
+  const errors: unknown[] = [undefined, null, 0, "parse failed", {}, new Error("parse failed")];
+  const forwarded: unknown[] = [];
+  for (const error of errors) {
+    respondToOversizedBody(error, {} as Request, { headersSent: false } as Response,
+      value => { forwarded.push(value); });
+  }
+  assert.deepEqual(forwarded, errors);
+  for (let index = 0; index < errors.length; index += 1) assert.equal(forwarded[index], errors[index]);
+});
+
+test("the public parser leaves gated malformed JSON for the authenticated parser to reject", async () => {
+  const { req, error } = await parseBody("/api/admin/v1/workspaces/ws/redirects", "{not json", true);
+  assert.equal(error, undefined);
+  assert.equal(req.body, undefined);
+
+  const authenticatedError = await new Promise<unknown>(resolve => parseAuthenticatedJsonBody(req, {} as Response, resolve));
+
+  assert.equal((authenticatedError as { type: string }).type, "entity.parse.failed");
+  assert.equal((authenticatedError as { status: number }).status, 400);
+});
