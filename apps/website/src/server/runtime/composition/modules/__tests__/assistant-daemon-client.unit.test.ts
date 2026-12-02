@@ -128,6 +128,35 @@ test("parked frontend stream returns 503 without demand", () => {
   assert.equal((sent.body as { code: string }).code, "AGENT_DAEMON_PARKED");
 });
 
+test("a proxy request closed during readiness never dispatches upstream", async t => {
+  withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9" });
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const send = t.mock.method(globalThis, "fetch", async () => globalThis.Response.json({}));
+  const { res, sent } = fakeRes();
+  const pending = demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/runs/abandoned/events" }), res }, {
+    ensureReady: () => waiting,
+  });
+  Object.assign(res, { destroyed: true });
+  release();
+  assert.equal(await pending, null);
+  assert.equal(send.mock.calls.length, 0, "there is no browser to consume or cancel this stream");
+  assert.deepEqual(sent, {}, "a closed response cannot receive an error or headers");
+});
+
+test("a readiness failure after the browser left does not write a 503 to the closed response", async () => {
+  let reject!: (error: Error) => void;
+  const waiting = new Promise<void>((_resolve, fail) => { reject = fail; });
+  const { res, sent } = fakeRes();
+  const pending = demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/runs" }), res }, {
+    ensureReady: () => waiting,
+  });
+  Object.assign(res, { destroyed: true });
+  reject(new Error("readiness failed"));
+  assert.equal(await pending, null);
+  assert.deepEqual(sent, {});
+});
+
 test("a refused parked mutation waits for replacement and is dispatched once", async t => {
   // why: the daemon origin is explicit config or a port ensure() allocated; `fetch` is mocked, so an explicit dummy origin suffices.
   withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });

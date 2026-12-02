@@ -372,8 +372,11 @@ export async function fetchAgentDaemonEventStream(
 export async function awaitDaemonForResponse(
   { res }: { res: Response }, { ensureReady = ensureAssistantDaemonReady }: DaemonCallOptions = {},
 ): Promise<boolean> {
-  try { await ensureReady({}, {}); return true; }
+  if (res.destroyed) return false;
+  try { await ensureReady({}, {}); return !res.destroyed; }
   catch (error) {
+    // Readiness may finish after the browser left; no upstream stream can then be consumed.
+    if (res.destroyed) return false;
     return respondDaemonNotReady(res, error);
   }
 }

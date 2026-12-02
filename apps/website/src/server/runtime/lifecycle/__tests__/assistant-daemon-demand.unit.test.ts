@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { clearAssistantDaemonFailure, isAssistantDaemonKnownFailed, recordAssistantDaemonFailure } from "../readiness-state.js";
+import { clearAssistantDaemonFailure, getAssistantDaemonFailureReasonCode, isAssistantDaemonKnownFailed, recordAssistantDaemonFailure } from "../readiness-state.js";
+import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import * as lifecycle from "../daemon-supervisor.js";
 
 // A namespace import keeps the suite loadable on a build without the demand gate, so a regression
@@ -19,6 +20,59 @@ function deferred() {
 }
 
 test.afterEach(resetAssistantDaemonSingletonForTests);
+
+// A failed assertion may trigger shutdown cleanup; this fake cannot identify a real process group.
+const PARK_TEST_PID = 987_654_321;
+
+test("concurrent wakes after idle parking refresh the port once, while warm demand keeps it", async () => {
+  let refreshes = 0;
+  const children: EventEmitter[] = [];
+  startAssistantDaemon({ workspaceId: "wake-site", siteDir: "/unused" }, {
+    parentIpc: false, registerProcessSignalHandlers: false,
+    refreshPort: async () => { refreshes++; },
+    readDiscovery: async () => ({ pid: PARK_TEST_PID, url: "http://127.0.0.1:9876" }),
+    spawnDaemonProcess: () => {
+      const child = Object.assign(new EventEmitter(), { pid: PARK_TEST_PID, kill: () => true });
+      children.push(child); return child;
+    },
+  });
+  await ensureAssistantDaemonReady({}, {});
+  await ensureAssistantDaemonReady({}, {});
+  assert.equal(refreshes, 1, "warm requests must keep the live daemon's origin");
+  children[0]!.emit("exit", 88, null);
+  await Promise.all([ensureAssistantDaemonReady({}, {}), ensureAssistantDaemonReady({}, {})]);
+  assert.equal(refreshes, 2, "the released port must be checked again after parking");
+  assert.equal(children.length, 2, "concurrent wakes share one preparation and spawn");
+  children[1]!.emit("exit", 88, null);
+});
+
+test("bind failure diagnostics name the refreshed spawn port", async t => {
+  const previousPort = process.env.JINI_AGENT_DAEMON_PORT;
+  const previousUrl = process.env.JINI_AGENT_DAEMON_URL;
+  t.after(async () => {
+    await shutdownAssistantDaemon();
+    if (previousPort === undefined) delete process.env.JINI_AGENT_DAEMON_PORT;
+    else process.env.JINI_AGENT_DAEMON_PORT = previousPort;
+    if (previousUrl === undefined) delete process.env.JINI_AGENT_DAEMON_URL;
+    else process.env.JINI_AGENT_DAEMON_URL = previousUrl;
+    clearAssistantDaemonFailure();
+  });
+  delete process.env.JINI_AGENT_DAEMON_URL;
+  process.env.JINI_AGENT_DAEMON_PORT = "4511";
+  const child = Object.assign(new EventEmitter(), { pid: PARK_TEST_PID, kill: () => true });
+  startAssistantDaemon({ workspaceId: "port-site", siteDir: "/unused" }, {
+    parentIpc: false, registerProcessSignalHandlers: false,
+    refreshPort: async () => { process.env.JINI_AGENT_DAEMON_PORT = "4512"; },
+    readDiscovery: async () => ({ pid: PARK_TEST_PID, url: "http://127.0.0.1:4512" }),
+    spawnDaemonProcess: input => {
+      assert.equal(input.daemonPortOverride, "4512"); return child;
+    },
+  });
+  await ensureAssistantDaemonReady({}, {});
+  child.emit("exit", AGENT_DAEMON_EXIT_CODE.PORT_IN_USE, null);
+  assert.match(getAssistantDaemonFailureReasonCode() ?? "", /could not bind 127\.0\.0\.1:4512/);
+  await shutdownAssistantDaemon();
+});
 
 test("wake racing park starts one replacement after exit", async () => {
   const children: EventEmitter[] = [];

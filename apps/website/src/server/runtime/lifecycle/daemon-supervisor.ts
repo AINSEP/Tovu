@@ -202,7 +202,24 @@ function formatFailureReason({ reason }: { reason: string }, _optional = {}): st
 }
 
 type DaemonProcessPorts = Pick<DaemonSupervisorRequired, "spawnDaemonProcess" | "terminateProcess">;
-type DaemonHostOptions = Omit<DaemonSupervisorDeps, "spawnDaemonProcess">;
+interface DaemonHostLifecycle {
+  readDaemonPort?: () => string | undefined;
+  onParked?: () => void;
+}
+type DaemonHostOptions = Omit<DaemonSupervisorDeps, "spawnDaemonProcess"> & DaemonHostLifecycle;
+
+/** Preparation follows the child's exit even when routine lifecycle logging is disabled. */
+function daemonSpawnWithParking({ spawn, onParked }: {
+  spawn: DaemonProcessPorts["spawnDaemonProcess"]; onParked?: () => void;
+}, _optional = {}): DaemonProcessPorts["spawnDaemonProcess"] {
+  return () => {
+    const child = spawn();
+    child.on({ event: "exit", listener: ({ code }) => {
+      if (code === AGENT_DAEMON_EXIT_CODE.IDLE_PARK) onParked?.();
+    } });
+    return child;
+  };
+}
 
 /**
  * Supply Tovu's readiness and wording ports to Jini's supervisor without reproducing its state.
@@ -214,17 +231,18 @@ type DaemonHostOptions = Omit<DaemonSupervisorDeps, "spawnDaemonProcess">;
  */
 function bindDaemonSupervisor(ports: DaemonProcessPorts, options: DaemonHostOptions = {}): DaemonSupervisor {
   const clock = options.now ?? Date.now;
-  const daemonPort = options.daemonPort ?? process.env.JINI_AGENT_DAEMON_PORT ?? "4319";
+  const daemonPort = () => options.readDaemonPort?.() ?? options.daemonPort ?? process.env.JINI_AGENT_DAEMON_PORT ?? "4319";
   const log = options.log ?? ((line: string) => console.log(line));
   const supervisor = createSidecarSupervisor({
     ...ports,
+    spawnDaemonProcess: daemonSpawnWithParking({ spawn: ports.spawnDaemonProcess, onParked: options.onParked }),
     readiness: options.readiness,
     policy: options.policy ?? createRespawnPolicy({ now: clock }),
     now: clock,
     scheduler: options.scheduler ?? createNodeSupervisorScheduler({}),
     classifyExit: ({ code, signal }) => ({
       isPortConflict: code === AGENT_DAEMON_EXIT_CODE.PORT_IN_USE,
-      reason: computeExitReasonCode({ code, signal, daemonPort }),
+      reason: computeExitReasonCode({ code, signal, daemonPort: daemonPort() }),
     }),
     failureReporter: {
       clear: clearAssistantDaemonFailure,
@@ -235,7 +253,7 @@ function bindDaemonSupervisor(ports: DaemonProcessPorts, options: DaemonHostOpti
     parkedExitCodes: [AGENT_DAEMON_EXIT_CODE.IDLE_PARK],
     onDemandCooldownMs: options.onDemandCooldownMs ?? 30_000,
     quietRoutineLifecycle: options.quietRoutineLifecycle ?? isDaemonLifecycleLogQuiet(),
-    formatGiveUp: ({ decision, lastReason }) => buildGiveUpReasonCode({ decision, lastReasonCode: lastReason, daemonPort }),
+    formatGiveUp: ({ decision, lastReason }) => buildGiveUpReasonCode({ decision, lastReasonCode: lastReason, daemonPort: daemonPort() }),
   });
   return {
     ...supervisor,
@@ -257,7 +275,7 @@ function bindDaemonSupervisor(ports: DaemonProcessPorts, options: DaemonHostOpti
  * @returns A package supervisor bound to the existing host ports.
  * @complexity O(1) assembly, excluding injected ports and retry-window pruning.
  */
-export function createDaemonSupervisor(deps: DaemonSupervisorDeps): DaemonSupervisor {
+export function createDaemonSupervisor(deps: DaemonSupervisorDeps & DaemonHostLifecycle, _optional = {}): DaemonSupervisor {
   const platform = deps.platform ?? process.platform;
   const killTree = deps.killTree ?? taskkillTree;
   return bindDaemonSupervisor({
@@ -634,22 +652,22 @@ export function startAssistantDaemon(
     siteApiOrigin: input.siteApiOrigin,
     siteCallbackOrigin: input.siteCallbackOrigin,
   };
-  let prepared: Promise<void> | undefined;
-  prepareStart = () => prepared ??= (async () => {
-    await options.beforeStart?.();
-    await (options.refreshPort ?? refreshAgentDaemonPort)();
-    spawnEnv.daemonPortOverride = getAgentDaemonPortForSpawnEnv();
-  })().catch((error: unknown) => { prepared = undefined; throw error; });
+  const preparation = daemonStartPreparation({ spawnEnv, options });
+  prepareStart = preparation.prepare;
   const readiness = { isReady: async ({ pid }: { pid: number }): Promise<boolean> => {
     const record = await (options.readDiscovery ?? (() => readPreviousAssistantDaemon({ siteDir: input.siteDir }, {})))();
     return record !== null && record.pid === pid;
   } };
-  const supervisor = spawningSupervisor({ spawnEnv, daemonPort: daemonPortOverride, readiness }, options);
+  const supervisor = spawningSupervisor({ spawnEnv, readiness, onParked: preparation.reset }, options);
   singleton = supervisor;
   // Registration is cold. Demand callers await seeders and discovery through ensureReady.
 
   if (options.registerProcessSignalHandlers === false) return;
 
+  registerDaemonProcessSignals({ supervisor });
+}
+
+function registerDaemonProcessSignals({ supervisor }: { supervisor: DaemonSupervisor }, _optional = {}): void {
   // `"exit"` alone is not enough: it does not run when this process is terminated by a signal,
   // which is how a dev server actually dies (Ctrl-C, or `tsx watch` cycling on a file change).
   process.on("exit", () => supervisor.shutdown());
@@ -661,6 +679,21 @@ export function startAssistantDaemon(
   }
 }
 
+/** A parked child releases its port. Share preparation within a wake, then recheck on the next wake. */
+function daemonStartPreparation({ spawnEnv, options }: {
+  spawnEnv: DaemonSpawnEnvInput; options: StartAssistantDaemonOptions;
+}, _optional = {}) {
+  let prepared: Promise<void> | undefined;
+  return {
+    reset: () => { prepared = undefined; },
+    prepare: () => prepared ??= (async () => {
+      await options.beforeStart?.();
+      await (options.refreshPort ?? refreshAgentDaemonPort)();
+      spawnEnv.daemonPortOverride = getAgentDaemonPortForSpawnEnv();
+    })().catch((error: unknown) => { prepared = undefined; throw error; }),
+  };
+}
+
 /** The desktop agent service's inherited IPC parent when this process delegates; false keeps local supervision. */
 function delegationParent({ parentIpc }: { parentIpc?: NodeIpcPeer | false }, _optional = {}): NodeIpcPeer | false {
   return parentIpc ?? (process.send && process.env[DESKTOP_AGENT_SERVICE_ENV] === '1' ? process : false);
@@ -668,19 +701,22 @@ function delegationParent({ parentIpc }: { parentIpc?: NodeIpcPeer | false }, _o
 
 /** The local supervisor over the test spawn seam when given, else over the real process ports. */
 function spawningSupervisor(
-  { spawnEnv, daemonPort, readiness }: { spawnEnv: DaemonSpawnEnvInput; daemonPort: string | undefined; readiness: DaemonSupervisorRequired["readiness"] },
+  { spawnEnv, readiness, onParked }: { spawnEnv: DaemonSpawnEnvInput; readiness: DaemonSupervisorRequired["readiness"]; onParked: () => void },
   options: Pick<StartAssistantDaemonOptions, "spawnDaemonProcess" | "nativeSpawn" | "scheduler"> = {},
 ): DaemonSupervisor {
   if (options.spawnDaemonProcess !== undefined) {
     const spawnDaemonProcess = options.spawnDaemonProcess;
     return createDaemonSupervisor({
       spawnDaemonProcess: () => spawnDaemonProcess(spawnEnv),
-      daemonPort,
+      readDaemonPort: () => spawnEnv.daemonPortOverride,
+      onParked,
       readiness,
       scheduler: options.scheduler,
     });
   }
-  return bindDaemonSupervisor(createRealDaemonProcessPorts(spawnEnv, { spawn: options.nativeSpawn }), { daemonPort, readiness, scheduler: options.scheduler });
+  return bindDaemonSupervisor(createRealDaemonProcessPorts(spawnEnv, { spawn: options.nativeSpawn }), {
+    readDaemonPort: () => spawnEnv.daemonPortOverride, onParked, readiness, scheduler: options.scheduler,
+  });
 }
 
 /**
