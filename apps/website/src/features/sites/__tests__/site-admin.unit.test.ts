@@ -201,6 +201,25 @@ test("createSiteForOwner refuses tokens without a guarded HTTP client", async ()
   }), { ok: false, code: "AGENT_PLUGIN_TOKEN_UNSUPPORTED", pluginId: "notion", error: "Notion can't be connected with an access token here. Leave it empty and connect it later from chat. No site was created." });
 });
 
+test("createSiteForOwner refuses tokens when HTTP is available but the credential probe port is missing", async () => {
+  const calls: string[] = [];
+  const result = await createSiteForOwner({
+    workspaceId: "ws", switcherBase: "/repo", name: "beta", agentPluginTokens: { notion: "tok" },
+  }, {
+    bundledSourceRoot: bundledAgentPluginsDir(),
+    customCredentialsHttpClient: { send: async () => { calls.push("http"); throw new Error("unexpected probe"); } },
+    checkAgentPluginAccessToken: async () => { calls.push("check"); return "ok"; },
+    createSite: async () => { calls.push("create"); return { name: "beta", dir: "/repo/sites/beta", siteId: "beta-id" }; },
+    sealPendingAgentPluginTokens: async () => { calls.push("seal"); },
+  });
+
+  assert.deepEqual(result, {
+    ok: false, code: "AGENT_PLUGIN_TOKEN_UNSUPPORTED", pluginId: "notion",
+    error: "Notion can't be connected with an access token here. Leave it empty and connect it later from chat. No site was created.",
+  });
+  assert.deepEqual(calls, []);
+});
+
 test("createSiteForOwner checks tokens before creation and seals trimmed tokens for the new site's key", async () => {
   const events: unknown[] = [];
   const httpClient = { request: async () => assert.fail("the injected checker owns probing") } as never;
