@@ -38,7 +38,7 @@ const SEAMS = [
   "apps/website/src/server/runtime/composition/agent-plugin-connections.ts",
   "apps/website/src/server/runtime/composition/modules/agent-plugins.ts",
   "apps/website/src/server/runtime/composition/__tests__/agent-plugin-connections.vertical-slice.test.ts",
-  "apps/admin/src/features/plugins/AgentPluginDetailsModal.tsx",
+  "apps/admin/src/features/plugins/AgentPlugins.tsx",
   "apps/admin/src/features/plugins/hooks/use-host-admin-surface-frame.hooks.ts",
   "apps/admin/src/features/plugins/hooks/agent-plugin-surfaces-dependencies.hooks.ts",
   "apps/admin/src/features/plugins/__tests__/agent-plugin-surface-frame.unit.test.tsx",
@@ -75,6 +75,13 @@ function vendorHits(files: readonly string[], root: string): { at: string; key: 
 
 const scratch = mkdtempSync(path.join(tmpdir(), "vendor-neutrality-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
+
+test("the scanner covers the host composition that supplies plugin surface bindings", () => {
+  // Shared components moved to Jini; their host composition still owns the surface ports.
+  const host = "apps/admin/src/features/plugins/AgentPlugins.tsx";
+  assert.ok(SEAMS.includes(host), "the plugin surface host must remain in the vendor scan");
+  assert.match(readFileSync(path.join(repoRoot, host), "utf8"), /surfacesPort=\{defaultAgentPluginSurfacesPort\}/);
+});
 
 test("the scanner reports a vendor word with its file and line, in any case", () => {
   writeFileSync(path.join(scratch, "seam.ts"), "const ok = 1;\n// opens the Picker\n");

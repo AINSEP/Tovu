@@ -25,8 +25,8 @@ function readExtSiteField({ fieldsJson, name }: { fieldsJson: unknown; name: str
   return (site as Record<string, unknown>)[name];
 }
 
-function BodyEditor({ editor }: { editor: Editor | null }) {
-  const locale = useAdminLocale();
+export function BodyEditor({ editor, useAdminLocaleHook }: { editor: Editor | null; useAdminLocaleHook: typeof useAdminLocale }, _optional: Record<string, never> = {}) {
+  const locale = useAdminLocaleHook();
   const t = ({ key }: { key: string }) => translate({ locale, key });
   return <>
         <div className="editor-toolbar" role="toolbar" aria-label={t({ key: "Formatting" })}>
@@ -46,6 +46,9 @@ function BodyEditor({ editor }: { editor: Editor | null }) {
   </>;
 }
 
+// Keep the bound component stable so an editor render does not remount its contenteditable.
+const HostBodyEditor = (props: { editor: Editor | null }, _optional: Record<string, never> = {}) => <BodyEditor {...props} useAdminLocaleHook={useAdminLocale} />;
+
 function EntryTerms({ contentType, contentId }: { contentType: string; contentId: string }) {
   return <TermPicker contentType={contentType} contentId={contentId} useTermPickerHook={useWiredTermPicker} useTermListRevealHook={useTermListReveal} SuggestInput={SuggestInput} />;
 }
@@ -62,6 +65,6 @@ export function CollectionEntryEditor({
 }) {
   return <CmsCollectionEntryEditor {...props}
     useCollectionEntryEditorHook={useCollectionEntryEditorHook} useJsonFieldControlHook={useJsonFieldControlHook}
-    BodyEditor={BodyEditor} EntryTerms={EntryTerms} ServerLabel={ServerLabel}
+    BodyEditor={HostBodyEditor} EntryTerms={EntryTerms} ServerLabel={ServerLabel}
     entryListHref={({ contentTypeKey }) => `/admin/collections/${contentTypeKey}`} readStoredField={readExtSiteField} />;
 }

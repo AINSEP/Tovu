@@ -36,6 +36,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("uses the injected locale hook when translating widget fields", () => {
+  const useAdminLocaleHook = vi.fn(() => "en");
+  render(<WidgetConfigFields widgetType="text" config={{}} onChange={vi.fn()} useAdminLocaleHook={useAdminLocaleHook} />);
+  expect(useAdminLocaleHook).toHaveBeenCalled();
+  expect(screen.getByLabelText("Text")).toBeInTheDocument();
+});
+
 describe("WidgetConfigFields — dispatch", () => {
   it("text renders TextConfigFields (the textarea)", () => {
     render(<WidgetConfigFields widgetType="text" config={{}} onChange={vi.fn()} />);

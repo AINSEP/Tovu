@@ -15,7 +15,7 @@ import { awaitSiteBootReadiness } from "../../server/runtime/boot/site-boot-read
 import { isLoopbackHost } from "@jini-ai/devops/local-dev";
 import { registerAdminDevProxyUpgrade } from "../../server/inbound/admin-http/admin-dev-proxy.js";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
-import type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.js";
+import type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
 
 const consoleLogger = createConsoleLogger({ prefix: "" });
 

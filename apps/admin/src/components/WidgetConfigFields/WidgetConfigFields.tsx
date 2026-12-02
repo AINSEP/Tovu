@@ -21,13 +21,14 @@ const port = {
 };
 const rules = { COLLECTION_DISPLAYABLE_FIELD_KINDS, humanizeFieldName, asciiSlug };
 
-export function WidgetConfigFields({ useFetchedOptions: useOptions = useFetchedOptions, t, ...props }:
+export function WidgetConfigFields({ useFetchedOptions: useOptions = useFetchedOptions, useAdminLocaleHook = useAdminLocale, t, ...props }:
   Pick<ComponentProps<typeof CmsWidgetConfigFields>, "widgetType" | "config" | "onChange" | "agentHandle"> & {
     t?: ComponentProps<typeof CmsWidgetConfigFields>["t"];
     useFetchedOptions?: typeof useFetchedOptions;
-  }
+    useAdminLocaleHook?: typeof useAdminLocale;
+  }, _optional: Record<string, never> = {}
 ) {
-  const locale = useAdminLocale();
+  const locale = useAdminLocaleHook();
   return <CmsWidgetConfigFields {...props} t={t ?? (key => sharedComponentsT({ locale, key }))}
     MediaContentEditor={MediaContentEditor} port={port} rules={rules}
     useFetchedOptionsHook={useOptions} useRecentEntriesConfigHook={useRecentEntriesConfig}
