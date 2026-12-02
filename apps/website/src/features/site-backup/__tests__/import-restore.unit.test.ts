@@ -21,6 +21,8 @@ import { THEME_PLACEMENT_CHECKS } from "#src/server/runtime/composition/theme-pl
 
 // Resolve the admin dependency from its package so hoisted installs use its public export.
 const { formHtmlStarter } = await import(pathToFileURL(createRequire(new URL("../../../../../admin/package.json", import.meta.url)).resolve("@jini-ai/admin/forms")).href);
+// The starter uses the same field catalog and HTML safety rules as the live admin.
+const { formsCatalog } = await import("../../../../../admin/src/integrations/jini-admin/forms-catalog-ports.js");
 
 const FALLBACK = readTemplate({ templateId: "starter" }).seed.presentation.activeThemeId;
 const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -359,11 +361,20 @@ test("the containment guard refuses a path that escapes the root even if the pat
 });
 
 
+test("the import fixture's form starter preserves URL hints and escapes authored labels", () => {
+  const html = formHtmlStarter({ fields: [
+    { id: "website", type: "url", label: "Website <address>", required: false },
+  ], catalog: formsCatalog });
+  assert.match(html, /inputmode="url"/);
+  assert.match(html, /Website &lt;address&gt;/);
+  assert.doesNotMatch(html, /Website <address>/);
+});
+
 test("import keeps starter radio and URL form markup active while authored behavior stays off", async t => {
   const starter = formHtmlStarter({ fields: [
     { id: "choice", type: "radio", label: "Choice", required: true, options: [{ value: "one", label: "One" }] },
     { id: "website", type: "url", label: "Website", required: false },
-  ] });
+  ], catalog: formsCatalog });
   assert.match(starter, /<fieldset>/);
   assert.match(starter, /inputmode="url"/);
   const html = starter + '<select><optgroup label="Group"><option>One</option></optgroup></select><input maxlength="20" pattern="\\d+" accept="image/*" readonly spellcheck="false" autocapitalize="none">';

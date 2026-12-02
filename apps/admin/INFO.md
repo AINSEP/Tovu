@@ -56,33 +56,26 @@ Legacy `#/section/...` URLs are rewritten in place to their path equivalent on b
 
 ## Adding a new admin section
 
-**This is the checklist. Step 1 is required; 2 and 3 are deliberate opt-ins, not oversights.**
+**Declare the panel once, choose its sidebar presence, then review agent navigation.**
 
-1. **`src/App.tsx` — add one entry to the `SECTIONS` map.** This is the only required step, and it
-   is the single definition of a section: the same map is both the router's allowlist
-   (`parts[0] in SECTIONS`) and the render dispatch (`SECTIONS[id]?.()`). One entry gets you a
-   working URL, the rendered screen, the sidebar highlight, and the correct `data-agent-page` value.
-   The map holds thunks (`() => <Thing />`) so a screen needing props still fits.
+1. **`src/panels.tsx` — add an entry to `ADMIN_PANELS`.** Each entry is an `AdminPanel` from
+   `@jini-ai/admin/core`, with an `id`, `routes`, and `render` callback. Follow a neighbouring panel
+   to supply its route patterns, page identity and render dependencies. The panel registry drives
+   route matching and rendering; no separate section-id allowlist is needed in `src/App.tsx`.
+   Route paths are base-agnostic (`/settings`); URLs include the admin base (`/admin/settings`).
 
-   There is intentionally **no separate id allowlist to keep in sync.** Path routing needs one —
-   `/admin/settings` has no marker distinguishing a section from a typo — but deriving it from the
-   dispatch map means it cannot drift. Do not reintroduce a parallel list.
+2. **The panel's `nav` field — only if it belongs in the sidebar.** Set its `label`, `group`,
+   `icon` and ordering alongside the panel declaration. `src/nav.ts` derives the sidebar through
+   `buildNav({ panels: ADMIN_PANELS })`, with the host's Add-ons path adapter. Omit `nav` for a
+   routable screen that should stay unlisted, such as `appearance`.
 
-2. **`src/nav.ts` — only if it belongs in the sidebar.** Not derivable from `SECTIONS`: this carries
-   the label, icon, group and ordering. Some sections are deliberately reachable without a nav entry
-   (`appearance`; `settings-raw` was another until that panel was deleted). **The item's `id` must
-   equal the `SECTIONS` key**, because
-   `activeSectionId` derives the highlighted nav id from the route's section id — a mismatch gives a
-   link that works but never lights up. `href` is a route path (`/settings`), not a URL.
-
-3. **`src/lib/agent-pages.ts` — only if the AI assistant should be able to navigate there.** This is
-   the security allowlist behind `page.navigate`, and it is manual **by design**: an agent can only
-   reach pages this file names. Do **not** derive it from `SECTIONS` — that would make every new
-   admin screen agent-reachable as a side effect of existing, which inverts the point of an
-   allowlist. Values are route paths and must parse to a real route, or `page.navigate` reports
-   success while sitting on the dashboard.
-
-A section that renders but has no screen yet maps to `Placeholder` (see `newsletter`).
+3. **`src/lib/agent-pages.ts` — review the `page.navigate` allowlist.** Keep this explicit review
+   step when adding a screen. The current implementation derives screens from the panel registry
+   with `defaultReachable: true`; set `agentReachable: false` on a panel to exclude it. A route's
+   `agentPageId` identifies its published screen, and detail routes declare entity targets for
+   the host lookup. Check that the published route lands on the intended screen and that its
+   agent controls are appropriate. Navigation exposes a destination; actions require their own
+   published controls. `ADMIN_AGENT_PAGE_PATHS` is derived here, so do not add a parallel map.
 
 ## Hooks (`src/hooks/*.hooks.ts`)
 

@@ -25,6 +25,7 @@ const PRIVATE_CORE_TABLES = [
   // Hosting, deployment and install bookkeeping.
   "domain_binding", "publish_history", "deployments", "plugin_activations", "workspaces",
   "database_write_watermark", "site_title_preexisting_workspaces", "change_set_items",
+  "agent_pause_holds",
   // Derived search indexes, rebuilt locally (FTS shadow tables must never be written directly).
   "search_index_retired", "search_index_targets", "search_index_watermarks",
   "post_search_document", "post_search_fts", "post_search_fts_config", "post_search_fts_data", "post_search_fts_docsize", "post_search_fts_idx",
@@ -41,6 +42,10 @@ test("secrets_vault is denied by name, with no columns and with only benign colu
   assert.equal(checkRawTable({ table: "secrets_vault", columns: [] }), REFUSAL("secrets_vault"));
   assert.equal(checkRawTable({ table: "secrets_vault", columns: ["id", "label", "provider"] }), REFUSAL("secrets_vault"));
   assert.equal(checkRawTable({ table: "SECRETS_VAULT", columns: ["id"] }), REFUSAL("SECRETS_VAULT"));
+});
+
+test("a site's assistant pause hold cannot be sent as content to another site", () => {
+  assert.equal(checkRawTable({ table: "agent_pause_holds", columns: ["workspace_id", "held_since"] }), REFUSAL("agent_pause_holds"));
 });
 
 test("every private/per-install core table is denied by name, independent of its columns", () => {

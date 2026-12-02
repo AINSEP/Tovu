@@ -33,7 +33,6 @@ import { backupPushUploadPolicy, CANCELLED } from "./push-manifest.js";
 import { SiteBackupPushJobs } from "@jini-ai/devops/backup/push-jobs";
 import { captureDatabaseSnapshot, checkSiteBackupLimits, collectSiteBackupFiles, type SiteBackupSources } from "./sources.js";
 import { formatByteSize, SITE_BACKUP_DATABASE_PATH, SITE_BACKUP_SCOPES, skipOversizedFiles } from "@jini-ai/devops/backup/site/sources";
-import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 
 /**
  * @file The site-backup service behind the agent tools `site_backup_plan` (read-only) and
@@ -111,7 +110,11 @@ const DEFAULT_COMMIT_MESSAGE = ({ siteName, createdAt }: { siteName: string; cre
 
 export const { planSiteBackup, pushSiteBackup } = createSiteBackupService<SiteBackupSources, SiteBackupPlanContent, SiteBackupToolDeps>({
   deps: { findReservedPath, CustomCredentialValidationError, normalizeWriteFilePath, validateBranch, validateCommitMessage, buildAuthorizationHeader },
-  siteBackupSanitize: sanitizeShareDatabase,
+  // Both roots supply the request's required siteBackupSanitize port. An untyped caller missing
+  // it must refuse rather than import composition here or export an unsanitized snapshot.
+  siteBackupSanitize: async (_required, _optional = {}) => {
+    throw new Error("Site backup could not prepare a safe copy of this site's data. Restart the site and try again.");
+  },
   siteBackupPlanStore: DEFAULT_PLAN_STORE,
   createSiteBackupPushJobs: () => new SiteBackupPushJobs<PushResult>({}),
   /**
