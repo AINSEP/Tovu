@@ -4,7 +4,8 @@ import test from "node:test";
 import { AGENT_DEFS, createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import type { DetectedAgent } from "@jini-ai/core/contracts/site/agent-runtime";
 import { modelReasoningOptions } from "@jini-ai/agent-runtime/model-selection";
-import { createAssistantAgentInventory, type AssistantAgentDefs } from "../agents.js";
+import { MODEL_NEGATIVE_TTL_MS } from "@jini-ai/agent-runtime/model-discovery";
+import { createAssistantAgentInventory, createAssistantDetectionCache, type AssistantAgentDefs } from "../agents.js";
 
 /** Keeps PATH absent; the injected probe supplies data without launching any native CLI. */
 function inventoryFor(model: string) {
@@ -155,5 +156,139 @@ test("site inventory retains per-model effort metadata and suffix ownership for 
       assert.deepEqual(suffix.reasoningInModelId, { levels: high });
       assert.deepEqual(modelReasoningOptions({ agent: suffix, model: suffix.models?.[0] }), []);
     }
+  } finally { await inventory.dispose({}); }
+});
+
+test("detection refreshes at the earliest available catalog expiry and serves retained models during refresh", { timeout: 2_000 }, async (t) => {
+  let now = Date.parse("2026-10-01T00:00:00.000Z");
+  t.mock.method(Date, "now", () => now);
+  const base = AGENT_DEFS.find(def => def.id === "claude");
+  assert.ok(base);
+  const defs: AssistantAgentDefs = [30_000, 10_000, 20_000].map(ttl => ({ ...base, id: `ttl-${ttl}` }));
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  const calls: { input: unknown; options: unknown }[] = [];
+  const cache = createAssistantDetectionCache({ runtime, defs, detector: async (input, options) => {
+    calls.push({ input, options });
+    return defs.map((def, index): DetectedAgent => {
+      const models = [{ id: `scan-${calls.length}`, label: "Discovered model" }];
+      return { ...def, available: true, path: "/fake/cli", models, modelsSource: "live", modelCatalog: {
+        models, source: "rpc", freshness: "fresh", coverage: "account", diagnostics: [], launchFingerprint: def.id,
+        fetchedAt: new Date(now).toISOString(), expiresAt: new Date(now + [30_000, 10_000, 20_000][index]!).toISOString(),
+      } };
+    });
+  } });
+  try {
+    await cache.read({});
+    await cache.settled({});
+    const first = await cache.read({});
+    assert.deepEqual(first.map(agent => agent.models), Array(3).fill([{ id: "scan-1", label: "Discovered model" }]));
+    now += 9_999;
+    assert.strictEqual(await cache.read({}), first);
+    assert.equal(cache.isPending({}), false, "no refresh before the earliest catalog expires");
+    now++;
+    assert.strictEqual(await cache.read({}), first, "the expiry-triggered request still serves retained models");
+    assert.equal(cache.isPending({}), true);
+    await cache.settled({});
+    const refreshed = await cache.read({});
+    assert.deepEqual(refreshed.map(agent => agent.models), Array(3).fill([{ id: "scan-2", label: "Discovered model" }]));
+    assert.deepEqual(calls, [{ input: {}, options: { force: false } }, { input: {}, options: { force: false } }]);
+  } finally { await cache.settled({}); await runtime.dispose({}); }
+});
+
+test("expired catalogs on unavailable agents do not expire available catalog-free detections", { timeout: 2_000 }, async (t) => {
+  let now = Date.parse("2026-10-01T00:00:00.000Z");
+  t.mock.method(Date, "now", () => now);
+  const base = AGENT_DEFS.find(def => def.id === "claude");
+  assert.ok(base);
+  const defs: AssistantAgentDefs = [{ ...base, id: "offline" }, { ...base, id: "catalog-free" }];
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  let probes = 0;
+  const cache = createAssistantDetectionCache({ runtime, defs, detector: async () => {
+    probes++;
+    const models = [{ id: "retained", label: "Retained" }];
+    return defs.map((def): DetectedAgent => ({ ...def, available: def.id === "catalog-free", models, modelsSource: "fallback",
+      ...(def.id === "offline" ? { modelCatalog: {
+        models, source: "rpc", freshness: "fresh", coverage: "account", diagnostics: [], launchFingerprint: "offline",
+        fetchedAt: "2026-09-01T00:00:00.000Z", expiresAt: "2026-09-01T00:01:00.000Z",
+      } } : {}),
+    }));
+  } });
+  try {
+    await cache.read({});
+    await cache.settled({});
+    const first = await cache.read({});
+    assert.equal(cache.isPending({}), false);
+    assert.deepEqual(first.map(agent => ({ id: agent.id, available: agent.available })), [
+      { id: "offline", available: false }, { id: "catalog-free", available: true },
+    ]);
+    now += 365 * 24 * 60 * 60_000;
+    assert.strictEqual(await cache.read({}), first);
+    assert.equal(cache.isPending({}), false, "neither detection contributes a model catalog expiry");
+    assert.equal(probes, 1);
+  } finally { await cache.settled({}); await runtime.dispose({}); }
+});
+
+test("a failed detection refresh retains good models and retries at the negative-cache deadline", { timeout: 2_000 }, async (t) => {
+  let now = Date.parse("2026-10-01T00:00:00.000Z");
+  t.mock.method(Date, "now", () => now);
+  const base = AGENT_DEFS.find(def => def.id === "claude");
+  assert.ok(base);
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  const calls: { input: unknown; options: unknown }[] = [];
+  const cache = createAssistantDetectionCache({ runtime, defs: [base], detector: async (input, options) => {
+    calls.push({ input, options });
+    if (calls.length === 2) throw new Error("temporary detector failure");
+    return [{ ...base, available: true, path: "/fake/cli", modelsSource: "live",
+      models: [{ id: calls.length === 1 ? "before-failure" : "recovered", label: "Discovered" }],
+    }];
+  } });
+  try {
+    await cache.read({});
+    await cache.settled({});
+    const first = await cache.read({});
+    assert.deepEqual(first.find(agent => agent.id === "claude")?.models, [{ id: "before-failure", label: "Discovered" }]);
+    await cache.read({ force: true });
+    await cache.settled({});
+    assert.strictEqual(await cache.read({}), first, "a failed scan must preserve the last good snapshot");
+    now += MODEL_NEGATIVE_TTL_MS - 1;
+    assert.strictEqual(await cache.read({}), first);
+    assert.equal(cache.isPending({}), false, "failure cooldown prevents another scan before its deadline");
+    now++;
+    assert.strictEqual(await cache.read({}), first);
+    assert.equal(cache.isPending({}), true);
+    await cache.settled({});
+    assert.deepEqual((await cache.read({})).find(agent => agent.id === "claude")?.models, [{ id: "recovered", label: "Discovered" }]);
+    assert.deepEqual(calls, [
+      { input: {}, options: { force: false } }, { input: {}, options: { force: true } }, { input: {}, options: { force: false } },
+    ]);
+  } finally { await cache.settled({}); await runtime.dispose({}); }
+});
+
+test("settled inventory preserves detected version, authentication, and reasoning options for the matching agent", { timeout: 2_000 }, async () => {
+  const base = AGENT_DEFS.find(def => def.id === "claude");
+  assert.ok(base);
+  const defs: AssistantAgentDefs = ["with-metadata", "without-metadata"].map(id => ({ ...base, id,
+    reasoningOptions: [{ id: "static-effort", label: "Static effort" }],
+  }));
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  const inventory = createAssistantAgentInventory({ runtime, defs, detector: async () => defs.map((def): DetectedAgent => ({
+    ...def, available: true, path: "/fake/cli", models: [{ id: "detected-model", label: "Detected model" }], modelsSource: "live",
+    ...(def.id === "with-metadata" ? { version: "9.8.7", authStatus: "missing" as const,
+      reasoningOptions: [{ id: "detected-effort", label: "Detected effort" }],
+    } : {}),
+  })) });
+  try {
+    const agents = await inventory.listAssistantAgents({}, { waitForProbe: true });
+    assert.deepEqual(agents.map(agent => agent.id), ["with-metadata", "without-metadata"]);
+    const withMetadata = agents.find(agent => agent.id === "with-metadata");
+    const withoutMetadata = agents.find(agent => agent.id === "without-metadata");
+    assert.ok(withMetadata && withoutMetadata);
+    assert.equal(withMetadata.version, "9.8.7");
+    assert.equal(withMetadata.authStatus, "missing");
+    assert.deepEqual(withMetadata.reasoningOptions, [{ id: "detected-effort", label: "Detected effort" }]);
+    assert.equal(withMetadata.discoveryPending, false);
+    assert.equal(Object.hasOwn(withoutMetadata, "version"), false);
+    assert.equal(Object.hasOwn(withoutMetadata, "authStatus"), false);
+    assert.deepEqual(withoutMetadata.reasoningOptions, [{ id: "static-effort", label: "Static effort" }]);
   } finally { await inventory.dispose({}); }
 });
