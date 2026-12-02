@@ -69,6 +69,20 @@ test("AC-14 (REQ-08): a padded title is stored, returned and read back trimmed",
   assert.equal(await storedValue(ledger, SITE_TITLE), "My Site");
 });
 
+test("REQ-08: a rejected first title write leaves the legacy default active and creates no workspace revision", async () => {
+  const ledger = await makeLedger();
+  const before = await revisionCount(ledger);
+
+  await assert.rejects(ownerWrite(ledger, SITE_TITLE, " \t\n "), isTitleRejection);
+
+  assert.equal(await storedValue(ledger, SITE_TITLE), undefined);
+  const effective = await getEffective({ deps: { repo: ledger.settingsRepo }, ...SITE_TITLE,
+    scopeContext: { workspaceId: WORKSPACE_ID } });
+  assert.equal(effective?.value, "Tovu Demo Site");
+  assert.equal(effective?.sourceLayer, "default");
+  assert.equal(await revisionCount(ledger), before);
+});
+
 test("REQ-08: both bounds apply after trimming, so 1 and 200 characters are accepted", async () => {
   const ledger = await makeLedger();
   const twoHundred = "x".repeat(200);
