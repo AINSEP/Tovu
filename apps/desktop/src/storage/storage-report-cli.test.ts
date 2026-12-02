@@ -1,9 +1,9 @@
 /** P11 ST-18a.T / ST-18b.T — the bundled CLI's storage JSON, read strictly and capped. */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { ChildProcess, spawn } from "node:child_process";
 import test from "node:test";
 import {
-  bindRunCli, bindStorageReports, parseStorageCapabilities, projectStorageReport, readStorageCapabilities, type RunCli,
+  bindRunCli, bindStorageReports, parseStorageCapabilities, projectStorageReport, readStorageCapabilities, type CliRead, type RunCli,
 } from "./storage-report-cli.ts";
 
 const REPORT = {
@@ -59,6 +59,62 @@ test("a real child: exit code and stdout are read; overflow and timeout fail", a
   assert.deepEqual(await nodeChild('process.stdout.write("{}")')({ cliArgs: [] }), { state: "exited", code: 0, stdout: "{}" });
   assert.deepEqual(await nodeChild('process.stdout.write("x".repeat(1000))')({ cliArgs: [] }), { state: "failed" });
   assert.deepEqual(await nodeChild("setTimeout(() => {}, 10000)")({ cliArgs: [] }, { timeoutMs: 50 }), { state: "failed" });
+});
+
+test("a report child is killed exactly at its configured timeout and resolves failed", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => t.mock.timers.reset());
+  const child = new ChildProcess();
+  const signals: unknown[] = [];
+  t.mock.method(child, "kill", (signal) => { signals.push(signal); return true; });
+  const launches: unknown[] = [];
+  const runCli = bindRunCli({
+    planFor: ({ cliArgs }) => ({ command: "/bundled/storage-cli", args: cliArgs }),
+    spawn: (input) => { launches.push(input); return child; },
+  });
+  const reads: CliRead[] = [];
+  const pending = runCli({ cliArgs: ["storage", "report", "/sites/shop", "--json"] }, { timeoutMs: 137 })
+    .then((read) => { reads.push(read); return read; });
+
+  // Keep the child open: neither an exit nor an overflow can satisfy the timeout assertion.
+  t.mock.timers.tick(136);
+  await Promise.resolve();
+  assert.deepEqual(signals, []);
+  assert.deepEqual(reads, []);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  assert.deepEqual(signals, ["SIGKILL"]);
+  assert.deepEqual(reads, [{ state: "failed" }]);
+  assert.deepEqual(await pending, { state: "failed" });
+  assert.deepEqual(launches, [{ command: "/bundled/storage-cli", args: ["storage", "report", "/sites/shop", "--json"] }]);
+  t.mock.timers.tick(137);
+  assert.deepEqual(signals, ["SIGKILL"]);
+});
+
+test("a child error fails the read before close and cancels its timeout", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => t.mock.timers.reset());
+  const child = new ChildProcess();
+  const signals: unknown[] = [];
+  t.mock.method(child, "kill", (signal) => { signals.push(signal); return true; });
+  const launches: unknown[] = [];
+  const runCli = bindRunCli({
+    planFor: ({ cliArgs }) => ({ command: "/bundled/storage-cli", args: cliArgs }),
+    spawn: (input) => { launches.push(input); return child; },
+  });
+  const reads: CliRead[] = [];
+  const pending = runCli({ cliArgs: ["storage", "capabilities", "--json"] }, { timeoutMs: 137 })
+    .then((read) => { reads.push(read); return read; });
+
+  // The native ENOENT test below covers Node's event delivery; here close cannot mask error handling.
+  child.emit("error", new Error("storage CLI pipe failed"));
+  await Promise.resolve();
+  assert.deepEqual(reads, [{ state: "failed" }]);
+  child.emit("close", 0);
+  t.mock.timers.tick(137);
+  assert.deepEqual(signals, []);
+  assert.deepEqual(await pending, { state: "failed" });
+  assert.deepEqual(launches, [{ command: "/bundled/storage-cli", args: ["storage", "capabilities", "--json"] }]);
 });
 
 test("a successful capabilities probe uses the CLI wire and keeps the advertised actions", async () => {
