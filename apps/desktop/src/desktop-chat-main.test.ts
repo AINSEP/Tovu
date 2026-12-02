@@ -30,7 +30,7 @@ test("a renderer-reported folder resolves only to a tracked site, normalized, wi
 
 type Factory = NonNullable<DesktopChatMainOptions["createHost"]>;
 
-function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolean>; factory?: Factory | null; revealPath?: (input: { target: string }) => Promise<void> } = {}) {
+function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolean>; factory?: Factory | null; revealPath?: (input: { target: string }) => Promise<void>; siteTools?: DesktopChatMainOptions["siteTools"] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-chat-main-"));
   const agentRuntime = createNativeAgentRuntime({ env: {} });
   const projectsPath = path.join(dir, "projects.json");
@@ -59,7 +59,7 @@ function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolea
     broadcast: ({ channel, payload }) => broadcasts.push([channel, payload]),
     readSiteName: ({ siteDir }) => `Site ${path.basename(siteDir)}`,
     ...(extra.readFullCliAccess ? { readFullCliAccess: extra.readFullCliAccess } : {}),
-  }, factory === undefined ? {} : { createHost: factory });
+  }, { ...(factory === undefined ? {} : { createHost: factory }), siteTools: extra.siteTools });
   t.after(async () => {
     try {
       const host = await runtime.catch(() => undefined);
@@ -106,16 +106,30 @@ test("without an owner setting the local host uses the environment default", asy
   assert.equal(plan.runOptions.nativeToolAccess, true);
 });
 
-test("the built tools navigate the shell by broadcast and reach the unbuilt site gateway by default", async (t) => {
+test("static tools navigate while absent site scope prepares desktop-only operation", async (t) => {
   const s = setup(t);
   await s.runtime;
-  const tools = s.captured().required.tools.build({ scopeOf: () => ({ siteDir: "/sites/a", name: "A" }) });
-  const ctx = (input: unknown): ToolExecutionContext => ({ executionId: "e", principal: { id: "p" }, run: { id: "r" }, input, signal: new AbortController().signal });
-  await tools.find((tool) => tool.descriptor.id === "desktop.navigate")!.handler(ctx({ section: "projects" }));
+  const tools = s.captured().required.tools;
+  const registrations = tools.build({ scopeOf: () => null });
+  const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "p" }, run: { id: "r" }, input: { section: "projects" }, signal: new AbortController().signal };
+  await registrations.find(tool => tool.descriptor.id === "desktop.navigate")!.handler(ctx);
   assert.deepEqual(s.broadcasts, [[WORKSPACE_CHAT_IPC.navigate, "projects"]]);
-  const listed = await tools.find((tool) => tool.descriptor.id === "site.list_tools")!.handler(ctx({})) as { isError: boolean; text: string };
-  assert.equal(listed.isError, true);
-  assert.match(listed.text, /^A's tools are unavailable this turn: .*inbound tool route is not built/);
+  assert.equal(await tools.prepareRun!({ runId: "r", scope: null, principal: { id: "p" } }, {}), undefined);
+});
+
+test("host preparation exposes actual site descriptors and forwards release", async (t) => {
+  let released = false;
+  const executor = { execute: async () => ({ executionId: "e", status: "completed" as const }),
+    cancel: () => {}, resumeConfirmation: () => {}, getAuditRecord: () => null };
+  const siteTools = { prepareRun: async () => ({ descriptors: [{ id: "content.read", description: "Read site" }], executor,
+    release: async () => { released = true; } }) };
+  const s = setup(t, { siteTools });
+  await s.runtime;
+  const prepared = await s.captured().required.tools.prepareRun!({ runId: "r", scope: { siteDir: "/a", name: "A" }, principal: { id: "p" } }, {});
+  assert.deepEqual(prepared!.descriptors.map(tool => tool.id), ["content.read"]);
+  assert.equal(prepared!.executor, executor);
+  await prepared!.release?.({});
+  assert.equal(released, true);
 });
 
 test("a start's reported site becomes the turn's addressee only when this app tracks it", async (t) => {
@@ -155,7 +169,7 @@ test("by default the real desktop agent runtime starts with every built tool reg
   const s = setup(t, { factory: null });
   const runtime = await s.runtime;
   const ids = runtime.toolIds({});
-  for (const id of ["desktop.list_sites", "desktop.navigate", "site.list_tools", "site.call_tool", "tool_gaps_list"]) assert.ok(ids.includes(id), id);
+  for (const id of ["desktop.list_sites", "desktop.navigate", "tool_gaps_list"]) assert.ok(ids.includes(id), id);
   assert.equal(new URL(runtime.daemonUrl).hostname, "127.0.0.1");
 });
 

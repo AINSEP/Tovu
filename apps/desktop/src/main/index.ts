@@ -173,6 +173,7 @@ import { bindDesktopPartitions, nodePartitionFs } from "../desktop-partition-loc
 import { bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron, measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE } from "./boot/desktop-cache-policy.ts";
 import { createUpdateCheckNow, type UpdateNotice as DesktopNotice } from "@jini-ai/desktop-host/electron/updates";
 import { describeUpdateErrorForLog, registerHostUpdateCheckIpc, updateCheckCopy } from "../update-check-now.ts";
+import { createDesktopSiteToolGateway } from "../desktop-site-tool-gateway.ts";
 import { armDesktopOwnerSignIn, redeemBootSession, sitePartition, ensureSiteSession, endSiteSession } from "../desktop-auth.ts";
 import { sitesFilePath, seedDevFallbackSite, retireDevFallbackSite, migrateLegacyDismissals, readTrackedSites, readProjectsFile } from "../tracked-sites.ts";
 import { writeSiteName } from "../site-config.ts";
@@ -539,6 +540,21 @@ const siteThemePreviews = createSiteThemePreviewSubscriptions({ ports: {
 
 /** Serializes site opens PER SITE DIR — see this file's own header on why. */
 const serializer = createKeyedSerializer({});
+/** The selected server lease is the generation identity, even when its port is reused. */
+const desktopSiteTools = createDesktopSiteToolGateway({
+  resolveSite: ({ siteDir }) => {
+    const entry = openSites.get(siteDir);
+    return entry ? { origin: new URL(entry.server.adminUrl).origin,
+      workspaceId: entry.server.workspaceId, generation: entry.server } : undefined;
+  },
+  request: ({ target, path: route, init }) => {
+    const entry = [...openSites.values()].find(row => row.server === target.generation);
+    if (!entry) throw new Error("Site stopped or restarted");
+    return desktopPartitions.siteSession({ partition: sitePartition({ siteDir: entry.siteDir }) })
+      .fetch(new URL(route, target.origin).href, init);
+  },
+});
+
 /** Sites the owner stopped this session: routine background starts skip them (P3-T1b.T); explicit starts do not. */
 const routineWithdrawals = createRoutineWithdrawals();
 /** Set once routines arm on desktop ready; `before-quit` removes the resume listener and its debounce. */
@@ -1176,7 +1192,7 @@ function stopSiteLifecycle(): void {
 /** Bind embedded chat to this launch's actual shell window and the application-owned runtime. */
 function startSitesHomeChat(
   { start, projectsPath, readSender }: { start: typeof startDesktopChat; projectsPath: string; readSender: () => WebContents | undefined },
-  _optional = {},
+  options: Parameters<typeof startDesktopChat>[1] = {},
 ): ReturnType<typeof startDesktopChat> {
   const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
   return start({
@@ -1197,7 +1213,7 @@ function startSitesHomeChat(
         ...(typeof currentDirectory === "string" ? { defaultPath: currentDirectory } : {}) });
       return selection.canceled ? null : selection.filePaths[0] ?? null;
     },
-  });
+  }, options);
 }
 
 /** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */
@@ -1209,7 +1225,7 @@ async function bootSitesHomeMode(): Promise<void> {
   let chatSender: WebContents | undefined;
   const startChat = chat?.startDesktopChat;
   const registerWorkspaceChat = startChat && (() => {
-    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender });
+    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender }, { siteTools: desktopSiteTools });
   });
   runSitesHomeBoot({ ports: {
     settleDevFallbackRows: () => settleDevFallbackRows({ projectsPath: sitesCtx.projectsPath, beforeAddedRows: desktopPartitions.beforeAddedRows, devFallbackDir: DEV_FALLBACK_SITE_DIR,

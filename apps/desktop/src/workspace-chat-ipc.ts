@@ -98,6 +98,8 @@ type DesktopChatStartInput = WorkspaceChatStartInput & { activeSiteDir?: string 
 interface WorkspaceChatIpcDeps {
   ipcMain: ChatIpcMain;
   allowedSender: AllowedSender;
+  /** Site approvals share the embedded chat's live shell admission check. */
+  answerSiteSurface?: (required: { toolName: string; params: Record<string, unknown> }) => Promise<unknown>;
   statDirectory: (required: { directory: string }, optional?: Record<string, never>) => boolean;
   /** A promise: the runtime binds its loopback listener asynchronously, while these handlers must
    *  be registered synchronously before the shell window can call any of them. */
@@ -280,6 +282,10 @@ function registerWorkspaceChatIpc(deps: WorkspaceChatIpcDeps, _optional: Record<
   };
   const activeSubscriptions = registerRunHandlers({ ...deps, ipcMain, getRuntime });
   registerAuxiliaryHandlers({ ...deps, ipcMain, isOnline: () => online });
+  const { answerSiteSurface } = deps;
+  if (answerSiteSurface) {
+    ipcMain.handle("workspace:chat:site-surface-answer", (_event, input) => answerSiteSurface(input));
+  }
   return { activeSubscriptions };
 }
 

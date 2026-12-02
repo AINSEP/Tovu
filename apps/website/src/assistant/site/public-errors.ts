@@ -18,7 +18,7 @@ export type SiteAssistantErrorReporter = (
   options?: { exactSecrets?: readonly string[] },
 ) => SiteAssistantPublicError;
 
-/** A retried visitor turn whose first attempt the server already admitted (`visitor-turn-dedupe.ts`). */
+/** A repeated delivery of a visitor attempt the server already admitted (`visitor-turn-dedupe.ts`). */
 export const VISITOR_TURN_DUPLICATE_CODE = "DUPLICATE_TURN";
 
 const PUBLIC_MESSAGES: Readonly<Record<string, string>> = {
@@ -27,7 +27,7 @@ const PUBLIC_MESSAGES: Readonly<Record<string, string>> = {
   PAYLOAD_TOO_LARGE: "Your message and chat history are too long. Please shorten them and try again.",
   VALIDATION: "Please enter a message and try again.",
   // The reply to the first attempt may have been lost on the way; nothing is stored to resend it.
-  [VISITOR_TURN_DUPLICATE_CODE]: "The site already received this message, but its reply did not reach you. Please send it again.",
+  [VISITOR_TURN_DUPLICATE_CODE]: "The site already received this message.",
 };
 const DEFAULT_PUBLIC_MESSAGE = "The assistant couldn't answer right now. Please try again.";
 

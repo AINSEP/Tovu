@@ -1,4 +1,5 @@
 import type { Interrupt } from "@ag-ui/core";
+import { readVisitorAttemptId } from "#src/assistant/site/visitor-turn-dedupe";
 
 /**
  * @file Negotiated wire construction for the PUBLIC site chat (P6-T1.T): which wire a visitor
@@ -42,8 +43,8 @@ export function selectVisitorChatWire({ accept }: { accept: string | undefined }
   return accept.split(",").some((range) => selectsAgUi({ range })) ? "ag-ui" : "legacy";
 }
 
-type VisitorChatInput =
-  | { ok: true; message: string; rawHistory: unknown; turnId: string | null; wireIds?: { threadId: string; runId: string } }
+export type VisitorChatInput =
+  | { ok: true; message: string; rawHistory: unknown; turnId: string | null; attemptId: string | null; wireIds?: { threadId: string; runId: string } }
   | { ok: false; status: 400 | 413; code: "VALIDATION" | "TOO_LARGE"; diagnostic: string };
 
 function boundedId(value: unknown): string | null {
@@ -68,9 +69,9 @@ function readAgUiInput({ body, readTurnId, maxMessageChars }: { body: Record<str
   if (!live.ok) return live;
   // Prior entries are passive context: `resolveBoundedHistory` drops malformed ones one at a time
   // and applies the count/character limits, exactly as it does for the legacy `history` field.
-  // `forwardedProps.turnId` is the only forwarded field read; client tools/context/state are not authority.
+  // Only bounded message/attempt correlators are read; client tools/context/state are not authority.
   const forwarded = body.forwardedProps && typeof body.forwardedProps === "object" ? body.forwardedProps : {};
-  return { ok: true, message: live.message, rawHistory: messages.slice(0, -1), turnId: readTurnId({ body: forwarded }), wireIds: { threadId, runId } };
+  return { ok: true, message: live.message, rawHistory: messages.slice(0, -1), turnId: readTurnId({ body: forwarded }), attemptId: readVisitorAttemptId({ body: forwarded }), wireIds: { threadId, runId } };
 }
 
 /**
@@ -85,7 +86,7 @@ export function readVisitorChatInput(
   if (wire === "ag-ui") return readAgUiInput({ body: record, readTurnId, maxMessageChars });
   const live = readMessage({ raw: record.message, maxMessageChars });
   if (!live.ok) return live;
-  return { ok: true, message: live.message, rawHistory: record.history, turnId: readTurnId({ body: record }) };
+  return { ok: true, message: live.message, rawHistory: record.history, turnId: readTurnId({ body: record }), attemptId: readVisitorAttemptId({ body: record }) };
 }
 
 type VisitorTurnOutcome = { kind: "ok"; reason: string } | { kind: "error"; message: string; code?: string; errorId?: string };

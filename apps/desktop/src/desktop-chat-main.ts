@@ -33,7 +33,8 @@ import { processBuildConstants } from "../../website/src/server/runtime/composit
 import { createTovuErrorReporter } from "../../website/src/server/runtime/composition/error-reporter.ts";
 import { createDesktopExpressBridge } from "./desktop-agent-express.ts";
 import { bindDesktopExecution, bindDesktopShutdown } from "./desktop-agent-runtime.ts";
-import { buildDesktopAgentTools, UNBUILT_SITE_TOOL_GATEWAY, type SiteToolGateway, type TurnAddressee } from "./desktop-agent-tools.ts";
+import { buildDesktopAgentTools, type TurnAddressee } from "./desktop-agent-tools.ts";
+import { createDesktopSiteToolGateway, type DesktopSiteToolGateway } from "./desktop-site-tool-gateway.ts";
 import { bindDesktopTurnPolicy } from "./desktop-agent-turn-policy.ts";
 import { resolveDesktopHostSignals } from "./desktop-host-signals.ts";
 import { desktopJsonFile } from "./durable-json-file.ts";
@@ -83,21 +84,20 @@ function resolveTrackedAddressee(
 }
 
 interface DesktopChatMainOptions {
-  siteTools?: SiteToolGateway;
+  siteTools?: Pick<DesktopSiteToolGateway, "prepareRun"> & Partial<Pick<DesktopSiteToolGateway, "answerSurface">>;
   createHost?: (required: DesktopHostRequired, optional?: DesktopHostOptions) => Promise<DesktopHost>;
   mcpServeScript?: string;
   installConnector?: typeof installOwnedJsonAgent;
 }
 
 function bindDesktopTools(
-  { deps, siteTools, clock }: { deps: DesktopChatMainDeps; siteTools: SiteToolGateway; clock: Clock },
+  { deps, siteTools, clock }: { deps: DesktopChatMainDeps; siteTools: Pick<DesktopSiteToolGateway, "prepareRun">; clock: Clock },
   _optional: Pad = {},
 ): DesktopHostRequired["tools"] {
   return {
-    build: ({ scopeOf }, _optional = {}) => buildDesktopAgentTools({
+    prepareRun: (required, optional = {}) => siteTools.prepareRun(required, optional),
+    build: (_required, _optional = {}) => buildDesktopAgentTools({
       sitesToolContext: { projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath },
-      addresseeOf: scopeOf,
-      siteTools,
       navigate: ({ section }) => deps.broadcast({ channel: WORKSPACE_CHAT_IPC.navigate, payload: section }),
     }),
     catalog: ({ registry }, _optional = {}) => buildToolCatalogQuery({
@@ -118,7 +118,7 @@ function desktopHostBindings(
     versions: DesktopHostRequired["diagnostics"]["versions"];
     reporter: ReturnType<typeof createTovuErrorReporter>;
   },
-  { mcpServeScript, installConnector = installOwnedJsonAgent, siteTools = UNBUILT_SITE_TOOL_GATEWAY }: DesktopChatMainOptions = {},
+  { mcpServeScript, installConnector = installOwnedJsonAgent, siteTools = createDesktopSiteToolGateway({ resolveSite: () => undefined, request: async () => { throw new Error("Site unavailable"); } }) }: DesktopChatMainOptions = {},
 ): DesktopHostRequired {
   const { agentRuntime, readFullCliAccess } = deps;
   const { hostEnv } = agentRuntime;
@@ -166,6 +166,7 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   registerWorkspaceChatIpc({
     ipcMain: deps.ipcMain,
     allowedSender: deps.allowedSender,
+    answerSiteSurface: optional.siteTools?.answerSurface,
     statDirectory: ({ directory }) => statSync(directory).isDirectory(),
     runtime,
     conversations,

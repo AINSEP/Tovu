@@ -10,6 +10,10 @@ import { TooltipLayer } from '@jini-ai/ui';
 import { mountRenderer } from '@jini-ai/ui/browser';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from './jini-kits.js';
+import { bindDesktopSiteToolSurfaces } from './desktop-site-tool-surfaces.js';
+import { runnerInventoryBridge } from './runner-api.js';
+import { ChatSurfacesProvider, registerMcpUiSurfaceRenderer } from '@jini-ai/chat/react';
+import { chatSurfaces } from './jini-surfaces.js';
 import { App } from './App.js';
 import { installShellErrorReporting } from './product-telemetry.js';
 // Before `app.css`, whose `.sites-settings-dialog` rules override it. Imported here rather than in
@@ -20,6 +24,9 @@ import './app.css';
 import './SharedKeys.css';
 
 installShellErrorReporting({ target: window });
+const releaseSiteToolSurfaces = bindDesktopSiteToolSurfaces({ hostOrigin: window.location.origin,
+  getBridge: runnerInventoryBridge, register: registerMcpUiSurfaceRenderer });
+window.addEventListener("pagehide", releaseSiteToolSurfaces, { once: true });
 // P11 ST-18a.T: undefined while STORAGE_SHEET_ENABLED is off, so the sites home shows no Storage entry.
 const storageSheet = storageSheetSlot({ enabled: STORAGE_SHEET_ENABLED, bridge: (window as { tovuStorageSheet?: StorageSheetBridge }).tovuStorageSheet });
 mountRenderer({
@@ -28,7 +35,9 @@ mountRenderer({
   app: (
     <StrictMode>
       <UiKitProvider kit={uiKit}>
-        <App sitesSettings={{ storageSheet }} />
+        <ChatSurfacesProvider surfaces={chatSurfaces}>
+          <App sitesSettings={{ storageSheet }} />
+        </ChatSurfacesProvider>
         <TooltipLayer />
       </UiKitProvider>
     </StrictMode>

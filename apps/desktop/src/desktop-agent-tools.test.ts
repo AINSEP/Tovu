@@ -1,8 +1,7 @@
 /**
  * @file The app-level agent's tool set (`desktop-agent-tools.ts`), driven through the registrations
- * it returns: the shared desktop table adapted under `desktop.`, `desktop.navigate`, and the
- * `site.*` pair reaching ONLY the site a run was started against. The site gateway and navigation
- * are hand-written fakes; the shared table runs for real against a temp projects file.
+ * it returns: the shared desktop table adapted under `desktop.` and `desktop.navigate`.
+ * Site descriptors are prepared separately for each run by the gateway.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -15,10 +14,7 @@ import {
   buildDesktopAgentTools,
   DESKTOP_TOOL_PREFIX,
   NAVIGABLE_SECTIONS,
-  UNBUILT_SITE_TOOL_GATEWAY,
   type DesktopAgentToolDeps,
-  type SiteToolGateway,
-  type TurnAddressee,
 } from "./desktop-agent-tools.ts";
 import { describeSitesMcpTools } from "./sites-mcp-tools.ts";
 import { SITE_ORIGIN, sitesFilePath, trackSite } from "./tracked-sites.ts";
@@ -35,22 +31,8 @@ function call(runId: string, input: unknown): ToolExecutionContext {
 function harness(overrides: Partial<DesktopAgentToolDeps> = {}) {
   const projectsPath = sitesFilePath({ userDataDir: tempDir() });
   const navigated: string[] = [];
-  const gatewayCalls: unknown[] = [];
-  const addressees = new Map<string, TurnAddressee>();
-  const siteTools: SiteToolGateway = {
-    listTools: async ({ siteDir }) => {
-      gatewayCalls.push({ list: siteDir });
-      return { available: true, tools: [{ id: "content.read", description: "Read content" }] };
-    },
-    callTool: async (required) => {
-      gatewayCalls.push({ call: required });
-      return { ok: true, output: { echoed: required.input } };
-    },
-  };
   const tools = buildDesktopAgentTools({
     sitesToolContext: { beforeAddedRows: () => {}, projectsPath, revealPath: async () => {} },
-    addresseeOf: ({ runId }, _options = {}) => addressees.get(runId) ?? null,
-    siteTools,
     navigate: ({ section }) => navigated.push(section),
     ...overrides,
   });
@@ -60,7 +42,7 @@ function harness(overrides: Partial<DesktopAgentToolDeps> = {}) {
     assert.ok(found, `no tool ${id}`);
     return found;
   };
-  return { tools, tool, projectsPath, navigated, gatewayCalls, addressees };
+  return { tools, tool, projectsPath, navigated };
 }
 
 test("every shared desktop verb is offered under desktop., with its own description and read-only flag", () => {
@@ -75,8 +57,6 @@ test("every shared desktop verb is offered under desktop., with its own descript
   assert.deepEqual(h.tools.map((tool) => tool.descriptor.id), [
     ...shared.map((row) => `desktop.${row.name}`),
     "desktop.navigate",
-    "site.list_tools",
-    "site.call_tool",
   ]);
 });
 
@@ -120,56 +100,9 @@ test("desktop.navigate switches to a known section and refuses anything else wit
   assert.deepEqual(h.navigated, ["marketplace"], "a refused section never moves the shell");
 });
 
-test("site.* on a turn that started with no site on screen refuses, and never reaches a gateway", async () => {
+test("the static registry contains only desktop registrations; site descriptors belong to each run", () => {
   const h = harness();
-  for (const id of ["site.list_tools", "site.call_tool"]) {
-    const refused = await h.tool(id).handler(call("no-site", { toolId: "content.read" })) as { text: string; isError: boolean };
-    assert.equal(refused.isError, true);
-    assert.match(refused.text, /^No website was open on screen when this turn started/);
-  }
-  assert.deepEqual(h.gatewayCalls, []);
-});
-
-test("site.list_tools lists only the run's own site, captured at turn start", async () => {
-  const h = harness();
-  h.addressees.set("run-a", { siteDir: "/sites/a", name: "Site A" });
-  h.addressees.set("run-b", { siteDir: "/sites/b", name: "Site B" });
-  assert.deepEqual(await h.tool("site.list_tools").handler(call("run-a", {})), { site: "Site A", tools: [{ id: "content.read", description: "Read content" }] });
-  assert.deepEqual(h.gatewayCalls, [{ list: "/sites/a" }]);
-});
-
-test("site.call_tool runs the tool on the run's own site and returns its output", async () => {
-  const h = harness();
-  h.addressees.set("run-a", { siteDir: "/sites/a", name: "Site A" });
-  assert.deepEqual(await h.tool("site.call_tool").handler(call("run-a", { toolId: "content.read", input: { slug: "home" } })), { echoed: { slug: "home" } });
-  // An omitted tool input is sent as an empty object, never undefined.
-  assert.deepEqual(await h.tool("site.call_tool").handler(call("run-a", { toolId: "content.read" })), { echoed: {} });
-  assert.deepEqual(h.gatewayCalls, [
-    { call: { siteDir: "/sites/a", toolId: "content.read", input: { slug: "home" } } },
-    { call: { siteDir: "/sites/a", toolId: "content.read", input: {} } },
-  ]);
-});
-
-test("site.call_tool refuses a missing or empty toolId before reaching the site", async () => {
-  const h = harness();
-  h.addressees.set("run-a", { siteDir: "/sites/a", name: "Site A" });
-  for (const input of [{}, { toolId: "" }, { toolId: 3 }, null]) {
-    assert.deepEqual(await h.tool("site.call_tool").handler(call("run-a", input)), { text: "toolId is required — take one from site.list_tools.", isError: true });
-  }
-  assert.deepEqual(h.gatewayCalls, []);
-});
-
-test("an unreachable site degrades to a named, readable refusal on both site tools", async () => {
-  const h = harness({ siteTools: UNBUILT_SITE_TOOL_GATEWAY });
-  h.addressees.set("run-a", { siteDir: "/sites/a", name: "Site A" });
-  const listed = await h.tool("site.list_tools").handler(call("run-a", {})) as { text: string; isError: boolean };
-  assert.deepEqual(listed, {
-    text: "Site A's tools are unavailable this turn: this website does not expose its tools to the desktop chat yet (the site's inbound tool route is not built).",
-    isError: true,
-  });
-  const called = await h.tool("site.call_tool").handler(call("run-a", { toolId: "content.read" })) as { text: string; isError: boolean };
-  assert.deepEqual(called, {
-    text: "content.read failed on Site A: this website does not expose its tools to the desktop chat yet (the site's inbound tool route is not built).",
-    isError: true,
-  });
+  assert.ok(h.tools.every(tool => tool.descriptor.id.startsWith("desktop.")));
+  assert.equal(h.tools.some(tool => tool.descriptor.id === "site.list_tools"), false);
+  assert.equal(h.tools.some(tool => tool.descriptor.id === "site.call_tool"), false);
 });

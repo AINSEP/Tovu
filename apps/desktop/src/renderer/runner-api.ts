@@ -35,6 +35,7 @@ import type { OwnerStoreBridge } from '../contracts/owner-store.js';
 import type { ImportHandoffRequest } from '../contracts/import-handoff.js';
 
 export interface RunnerInventoryBridge {
+  answerSiteToolSurface?: (input: { toolName: string; params: Record<string, unknown> }) => Promise<unknown>;
   /** Optional for stale preloads. Poll only while visible; use reply.pollIntervalMs, never subscribe.
    * Join sites by SiteRecord.id, label RSS “about”, and keep Stop on stopSite({ id }). */
   getResources?: (input: ResourcesRequest, options?: {}) => Promise<ResourcesSnapshot>;

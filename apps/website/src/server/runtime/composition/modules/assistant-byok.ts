@@ -59,7 +59,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
  * (`admin_execution_credentials`, migration `0026`) when the request omits one.
  */
 
-import type { NextFunction, Request, Response } from "express";
+import type { Express, NextFunction, Request, Response } from "express";
 
 import {
   createStoredExecutionCredentialPort,
@@ -79,6 +79,7 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import { createAssistantServerFederation } from "./assistant-server-federation.js";
 import { desktopMcpRuntime } from "#src/assistant/desktop-mcp-runtime";
 import { registerDesktopMcpHandoff } from "./desktop-mcp-handoff.js";
+import { registerLazyDesktopSiteToolRoutes } from "./desktop-site-tools-lazy.js";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { AttachmentLookup } from "@jini-ai/daemon/http";
@@ -103,6 +104,7 @@ export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
  */
 interface AssistantByokModuleHandle extends ServerModuleHandle {
   readonly toolSurface: ByokToolSurface;
+  readonly shutdownDesktopSiteTools: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   /** Mounts the agent daemon's tool RPC over `toolSurface` (`assistant-tool-exec.ts`). */
   readonly registerToolExecRoutes: (required: { readonly router: InternalRouteTarget }) => void;
   /** Serving owner only: export/preview compositions must never replace its listener or reader. */
@@ -196,13 +198,18 @@ export function createAssistantByokModule(
     sealer: routeDeps.siteAssistantSecretSealer,
   });
 
-  return byokModuleHandle({ routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns }, serverFederation);
+  return byokModuleHandle({ context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns }, serverFederation });
 }
 
-function byokModuleHandle({ routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns }: ByokTurnContext, serverFederation: ReturnType<typeof createAssistantServerFederation>): AssistantByokModuleHandle {
+function byokModuleHandle({ context, serverFederation }: {
+  context: ByokTurnContext; serverFederation: ReturnType<typeof createAssistantServerFederation>;
+}, _optional = {}): AssistantByokModuleHandle {
+  const { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns } = context;
+  let desktopTools: ReturnType<typeof registerLazyDesktopSiteToolRoutes> | undefined;
   return {
     name: "assistant-byok",
     toolSurface: resolvedToolSurface,
+    shutdownDesktopSiteTools: async (_required, _optional = {}) => { await desktopTools?.close({}); },
     activateServerFederation: ({ router }) => {
       routeDeps.externalMcpAdmissions = serverFederation.admissions;
       serverFederation.registerRosterListener({}, {});
@@ -224,21 +231,26 @@ function byokModuleHandle({ routeDeps, reporter, resolvedToolSurface, automaticP
       },
     }, {}),
     registerRoutes: ({ app }, _options = {}) => {
-      app.use(BYOK_TURN_PATH, requireAdminSession(routeDeps));
-      app.post(BYOK_TURN_PATH, (req: Request, res: Response, next: NextFunction) => {
-        // Returned, not voided: Express ignores it, but an embedding host can await the turn it started.
-        return handleTurn({ req, res, context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns } }).catch((error: unknown) => {
-          console.error("[assistant-byok] unhandled error", error);
-          if (res.headersSent) {
-            writeStreamEvent({ res, event: "error", data: { message: "assistant failed" } });
-            res.end();
-          } else {
-            next(error);
-          }
-        });
-      });
+      desktopTools = registerLazyDesktopSiteToolRoutes({ app, deps: routeDeps, reporter, calls: serverFederation.daemonCalls }, {});
+      registerByokTurnRoute({ app, context }, {});
     },
   };
+}
+
+function registerByokTurnRoute({ app, context }: { app: Express; context: ByokTurnContext }, _optional = {}): void {
+  app.use(BYOK_TURN_PATH, requireAdminSession(context.routeDeps));
+  app.post(BYOK_TURN_PATH, (req: Request, res: Response, next: NextFunction) => {
+    // Returned, not voided: Express ignores it, but an embedding host can await the turn it started.
+    return handleTurn({ req, res, context }).catch((error: unknown) => {
+      console.error("[assistant-byok] unhandled error", error);
+      if (res.headersSent) {
+        writeStreamEvent({ res, event: "error", data: { message: "assistant failed" } });
+        res.end();
+      } else {
+        next(error);
+      }
+    });
+  });
 }
 
 function byokSurfaceOptions(routeDeps: RouteDeps & ByokToolSurfaceDeps, contributions: NonNullable<Parameters<typeof createByokToolSurface>[1]>["contributions"], { federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {

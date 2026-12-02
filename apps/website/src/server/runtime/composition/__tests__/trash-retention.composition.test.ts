@@ -9,7 +9,10 @@ import { schemaErasedKernel } from "#src/platform/db/content-kernel";
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { createTrashService } from "@jini-ai/cms/trash";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { contentKernel } from "#src/platform/db/content-kernel";
 import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";
@@ -53,6 +56,63 @@ test("deleting through the composed trash service stamps purgeAfter = deletedAt 
 
   const row = await trashRepo.findByEntity({ workspaceId: WS, entityType: "member", entityId: "member-1" });
   assert.equal(row?.purgeAfter, new Date(Date.parse(AT) + 30 * DAY_MS).toISOString());
+});
+
+function openRetentionFixture({ filePath }: { filePath: string }, _optional = {}) {
+  const db = openContentDb({ filePath });
+  const kernel = contentKernel({ store: db });
+  const registry = buildTrashRegistry();
+  const trashRepo = new SqliteTrashRepo({ store: db.$client });
+  const trashAdapters = new Map([["member", createMemberTrashAdapter({
+    adapter: createTableTrashAdapter({ entry: registry.get("member")!, kernel, tables: TRASH_TABLES }), db: kernel,
+  })]]);
+  const composed = composeTrashService({
+    kernel: kernel as never, trashRepo, trashAdapters, workspaceId: WS,
+    postRepo: (() => ({})) as never, pluginTrashAdapter: {} as never,
+    mediaAccessEvidence: { invalidate: () => {} } as never,
+  });
+  return { db, trashRepo, trashAdapters, ...composed };
+}
+
+function memberTrashInput({ entityId }: { entityId: string }, _optional = {}) {
+  return {
+    workspaceId: WS, entityType: "member", entityId, expectedVersion: 1, at: AT,
+    actor: { principalId: "operator" }, display: { title: `${entityId}@example.test` },
+  };
+}
+
+test("reopening under the 30-day host policy preserves a stored 60-day deadline and stamps new rows at 30 days", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-trash-retention-"));
+  const filePath = path.join(dir, "content.db");
+  let fixture = openRetentionFixture({ filePath });
+  t.after(() => {
+    if (fixture.db.$client.open) fixture.db.$client.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  fixture.db.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run(WS, WS, WS, AT);
+  for (const id of ["legacy-member", "new-member"]) {
+    fixture.db.$client.prepare(`INSERT INTO members (id, workspace_id, email, status, fields_json, created_at, updated_at, version)
+      VALUES (?, ?, ?, 'active', '{}', ?, ?, 1)`).run(id, WS, `${id}@example.test`, AT, AT);
+  }
+  // Seed through the old policy so both the entity marker and persisted Trash row are authentic.
+  const legacyTrash = createTrashService({
+    repo: fixture.trashRepo, adapters: fixture.trashAdapters, idGen: { newId: () => "legacy-trash-row" },
+    transaction: ({ work }) => fixture.trashTransaction(work), entityPolicy: () => true,
+  }, { retentionDays: 60 });
+  assert.equal((await legacyTrash.trash(memberTrashInput({ entityId: "legacy-member" }))).ok, true);
+  const lookup = { workspaceId: WS, entityType: "member", entityId: "legacy-member" };
+  const original = await fixture.trashRepo.findByEntity(lookup);
+  assert.ok(original);
+  assert.equal(original.purgeAfter, new Date(Date.parse(AT) + 60 * DAY_MS).toISOString());
+
+  fixture.db.$client.close();
+  fixture = openRetentionFixture({ filePath });
+  assert.deepEqual(await fixture.trashRepo.findByEntity(lookup), original, "recomposition must not rewrite the historical row");
+  assert.equal((await fixture.trash.trash(memberTrashInput({ entityId: "new-member" }))).ok, true);
+  const fresh = await fixture.trashRepo.findByEntity({ ...lookup, entityId: "new-member" });
+  assert.ok(fresh);
+  assert.equal(fresh.purgeAfter, new Date(Date.parse(AT) + 30 * DAY_MS).toISOString());
+  assert.deepEqual(await fixture.trashRepo.findByEntity(lookup), original, "a new deletion must not shorten an existing deadline");
 });
 
 const REPO = new URL("../../../../../../../", import.meta.url);

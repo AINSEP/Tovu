@@ -2,15 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { ChatMessage } from "@jini-ai/chat/core";
-import type { RunHandlers } from "@jini-ai/chat/react";
+import type { RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 
 import { createSiteAssistantTransport } from "../site-assistant-transport";
 
-/**
- * Owner decision 11-23 ("visitor chat retry = message-ID dedupe"): every POST for one visitor
- * message carries ONE stable `turnId`, so the server (`visitor-turn-dedupe.ts`) can refuse an
- * automatic retry of a turn it already admitted instead of spending a second provider run.
- */
+/** Repeated deliveries share an attempt; an explicit Retry allocates a fresh attempt. */
 
 /** A complete AG-UI reply echoing the request's correlators, as the server does. */
 function endedStream({ threadId, runId }: { threadId: unknown; runId: unknown }): Response {
@@ -18,7 +14,9 @@ function endedStream({ threadId, runId }: { threadId: unknown; runId: unknown })
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(frame({ type: "RUN_STARTED", threadId, runId })
+        + frame({ type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" })
         + frame({ type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "hi" })
+        + frame({ type: "TEXT_MESSAGE_END", messageId: "m1" })
         + frame({ type: "RUN_FINISHED", threadId, runId, result: { reason: "stop" } })));
       controller.close();
     },
@@ -36,10 +34,11 @@ function recordingFetch() {
   return { bodies, fetchChat };
 }
 
-function runToCompletion(transport: ReturnType<typeof createSiteAssistantTransport>, history: ChatMessage[]): Promise<void> {
-  return new Promise((resolve) => {
-    const handlers: RunHandlers = { onEvent: () => {}, onError: () => {}, onDone: () => resolve() } as unknown as RunHandlers;
-    void transport.startRun({ history, signal: new AbortController().signal }, handlers);
+function runToCompletion({ transport, history }: { transport: ReturnType<typeof createSiteAssistantTransport>; history: ChatMessage[] }, identity: { userMessageId?: string; attemptId?: string; assistantMessageId?: string } = {}): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const handlers: RunHandlers = { onEvent: () => {}, onError: reject, onDone: () => resolve() };
+    const input: StartRunInput & typeof identity = { history, signal: new AbortController().signal, ...identity };
+    void transport.startRun(input, handlers).catch(reject);
   });
 }
 
@@ -50,46 +49,60 @@ const latestMessageOf = (body: Record<string, unknown>) => (body.messages as Arr
 const user = (id: string, content: string): ChatMessage => ({ id, role: "user", content }) as ChatMessage;
 
 describe("site assistant transport — stable turn id", () => {
-  it("sends the injected turn id in the POST body", async () => {
-    const { bodies, fetchChat } = recordingFetch();
-    const transport = createSiteAssistantTransport({}, { fetch: fetchChat, newTurnId: () => "turn-0000000001" });
-    await runToCompletion(transport, [user("u1", "hello")]);
-    assert.equal(bodies.length, 1);
-    assert.equal(turnIdOf(bodies[0]!), "turn-0000000001");
-    assert.equal(latestMessageOf(bodies[0]!), "hello");
-  });
-
-  it("a new user message gets a new turn id", async () => {
-    const { bodies, fetchChat } = recordingFetch();
-    let n = 0;
-    const transport = createSiteAssistantTransport({}, { fetch: fetchChat, newTurnId: () => { n += 1; return `turn-${String(n).padStart(10, "0")}`; } });
-    await runToCompletion(transport, [user("u1", "first")]);
-    await runToCompletion(transport, [user("u1", "first"), { id: "a1", role: "assistant", content: "hi" } as ChatMessage, user("u2", "second")]);
-    assert.deepEqual(bodies.map(turnIdOf), ["turn-0000000001", "turn-0000000002"]);
-  });
-
-  it("mints the turn id once per message, not once per POST", async () => {
-    const { bodies, fetchChat } = recordingFetch();
-    let minted = 0;
-    const transport = createSiteAssistantTransport({}, { fetch: fetchChat, newTurnId: () => { minted += 1; return "turn-0000000001"; } });
-    await runToCompletion(transport, [user("u1", "hello")]);
-    assert.equal(minted, 1);
-    assert.equal(bodies.length, 1);
-  });
-
-  it("defaults to a random UUID when no generator is injected", async () => {
+  it("retries one user message with stable turn identity and fresh attempt identities", async () => {
     const { bodies, fetchChat } = recordingFetch();
     const transport = createSiteAssistantTransport({}, { fetch: fetchChat });
-    await runToCompletion(transport, [user("u1", "hello")]);
-    assert.match(String(turnIdOf(bodies[0]!)), /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    const history = [user("user-message-0001", "hello")];
+    await runToCompletion({ transport, history }, { attemptId: "attempt-0001" });
+    await runToCompletion({ transport, history }, { attemptId: "attempt-0002" });
+    await runToCompletion({ transport, history }, { attemptId: "attempt-0003" });
+    assert.deepEqual(bodies.map(turnIdOf), Array(3).fill("user-message-0001"));
+    assert.deepEqual(bodies.map((b) => (b.forwardedProps as { attemptId: string }).attemptId),
+      ["attempt-0001", "attempt-0002", "attempt-0003"]);
+    assert.equal(new Set(bodies.map((b) => b.runId)).size, 3);
+    assert.equal(new Set(bodies.map((b) => b.threadId)).size, 1, "Retry stays on its original thread");
+  });
+
+  it("repeated delivery of the same attempt retains both dedupe identities", async () => {
+    const { bodies, fetchChat } = recordingFetch();
+    const transport = createSiteAssistantTransport({}, { fetch: fetchChat });
+    const history = [user("user-message-0001", "hello")];
+    const identity = { userMessageId: "logical-user-0001", attemptId: "attempt-0001" };
+    await runToCompletion({ transport, history }, identity);
+    await runToCompletion({ transport, history }, identity);
+    assert.deepEqual(bodies.map((b) => b.forwardedProps), [
+      { turnId: "logical-user-0001", attemptId: "attempt-0001" },
+      { turnId: "logical-user-0001", attemptId: "attempt-0001" },
+    ]);
+  });
+
+  it("a fresh submission with identical text has a distinct turn id", async () => {
+    const { bodies, fetchChat } = recordingFetch();
+    const transport = createSiteAssistantTransport({}, { fetch: fetchChat });
+    await runToCompletion({ transport, history: [user("user-message-0001", "hello")] });
+    await runToCompletion({ transport, history: [user("user-message-0002", "hello")] });
+    assert.deepEqual(bodies.map(turnIdOf), ["user-message-0001", "user-message-0002"]);
+    assert.deepEqual(bodies.map(latestMessageOf), ["hello", "hello"]);
+    assert.notEqual((bodies[0]!.forwardedProps as { attemptId: string }).attemptId,
+      (bodies[1]!.forwardedProps as { attemptId: string }).attemptId);
+  });
+
+  it("uses the preallocated assistant attempt identity for older hook callers", async () => {
+    const { bodies, fetchChat } = recordingFetch();
+    const transport = createSiteAssistantTransport({}, { fetch: fetchChat });
+    const history = [user("user-message-0001", "hello")];
+    await runToCompletion({ transport, history }, { assistantMessageId: "assistant-attempt-0001" });
+    await runToCompletion({ transport, history }, { assistantMessageId: "assistant-attempt-0002" });
+    assert.deepEqual(bodies.map((b) => (b.forwardedProps as { attemptId: string }).attemptId),
+      ["assistant-attempt-0001", "assistant-attempt-0002"]);
   });
 
   it("keeps one thread id per conversation and starts a new one after New thread", async () => {
     const { bodies, fetchChat } = recordingFetch();
     const transport = createSiteAssistantTransport({}, { fetch: fetchChat });
-    await runToCompletion(transport, [user("u1", "first")]);
-    await runToCompletion(transport, [user("u1", "first"), { id: "a1", role: "assistant", content: "hi" } as ChatMessage, user("u2", "second")]);
-    await runToCompletion(transport, [user("u3", "fresh start")]);
+    await runToCompletion({ transport, history: [user("u1", "first")] });
+    await runToCompletion({ transport, history: [user("u1", "first"), { id: "a1", role: "assistant", content: "hi" } as ChatMessage, user("u2", "second")] });
+    await runToCompletion({ transport, history: [user("u3", "fresh start")] });
     const [first, second, fresh] = bodies.map((b) => b.threadId);
     assert.equal(second, first, "a later turn of the same conversation keeps its thread");
     assert.notEqual(fresh, first, "a conversation with no earlier turns is a new thread");

@@ -629,12 +629,19 @@ test("site assistant cancels a pending upstream stream when the visitor disconne
   const controller = new AbortController();
   t.after(() => controller.abort());
   const response = await fetch(`${baseUrl}/api/site-assistant/chat`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "pending question" }), signal: controller.signal,
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "pending question", turnId: "lost-message-0001", attemptId: "lost-attempt-0001" }), signal: controller.signal,
   });
   assert.equal(response.status, 200);
   await providerStarted;
   controller.abort();
   await providerCancelled;
+  for (const agUi of [false, true]) {
+    const body = agUi ? agUiBody({ turnId: "lost-message-0001", attemptId: "lost-attempt-0001" })
+      : { message: "pending question", turnId: "lost-message-0001", attemptId: "lost-attempt-0001" };
+    const repeat = await postWire({ baseUrl, body, agUi });
+    assert.equal(repeat.status, 409, "lost response after provider start must not spend twice");
+    assert.equal((await repeat.json() as { code: string }).code, "DUPLICATE_TURN");
+  }
   // Normal completion is exercised by the streamed-text control in this same file.
 });
 
@@ -667,9 +674,9 @@ async function scopedVisitorHeaders({ baseUrl, workspaceId, signal, capability =
 }
 
 /** P6-T1.T: an AG-UI `RunAgentInput` body for the same `/chat` POST, carrying the widget's turn id. */
-function agUiBody({ turnId, message = "What posts are on this site?" }: { turnId: string; message?: string }) {
+function agUiBody({ turnId, attemptId, message = "What posts are on this site?" }: { turnId: string; attemptId?: string; message?: string }) {
   return { threadId: "thread-1", runId: `run-${turnId}`, state: null, tools: [], context: [],
-    messages: [{ id: "m1", role: "user", content: message }], forwardedProps: { turnId } };
+    messages: [{ id: "m1", role: "user", content: message }], forwardedProps: { turnId, ...(attemptId ? { attemptId } : {}) } };
 }
 
 function postWire({ baseUrl, body, agUi }: { baseUrl: string; body: unknown; agUi: boolean }): Promise<Response> {
@@ -715,3 +722,36 @@ test("old and new visitor clients share gates and turn dedupe", async (t) => {
   }
   assert.equal(providerStarts, 1);
 });
+
+for (const agUi of [false, true]) {
+  test(`attempt admission: concurrent delivery and explicit Retry (${agUi ? "AG-UI" : "legacy"})`, async (t) => {
+    const deps = createRouteDeps();
+    await deps.siteTitleReady;
+    await setPublicAssistantSettings({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: setLegacySetting,
+      clock: deps.clock, ids: deps.idGen, authorize: alwaysAllow, principals: deps.principalRepo },
+    { workspaceId: deps.workspaceId, patch: { publicEnabled: true }, callerPrincipalId: "test-caller" });
+    let starts = 0;
+    const baseUrl = await bootGeminiStub(t, deps, () => { starts += 1; return sseBody(textCandidate("A reply.", "STOP")); });
+    const body = (attemptId: string) => agUi ? agUiBody({ turnId: "user-message-0001", attemptId })
+      : { message: "hello", turnId: "user-message-0001", attemptId };
+    const delivered = await Promise.all([1, 2].map(async () => {
+      const response = await postWire({ baseUrl, body: body("attempt-0001"), agUi });
+      return { status: response.status, text: await response.text() };
+    }));
+    assert.deepEqual(delivered.map((r) => r.status).sort(), [200, 409]);
+    const duplicate = JSON.parse(delivered.find((r) => r.status === 409)!.text);
+    assert.equal(duplicate.code, "DUPLICATE_TURN");
+    assert.doesNotMatch(duplicate.error, /send it again/i);
+    assert.equal(starts, 1);
+    const retry = await postWire({ baseUrl, body: body("attempt-0002"), agUi });
+    assert.equal(retry.status, 200, "explicit Retry is a fresh paid attempt");
+    await retry.text();
+    assert.equal(starts, 2);
+    const otherBody = agUi ? { message: "hello", turnId: "user-message-0001", attemptId: "attempt-0002" }
+      : agUiBody({ turnId: "user-message-0001", attemptId: "attempt-0002" });
+    const repeat = await postWire({ baseUrl, body: otherBody, agUi: !agUi });
+    assert.equal(repeat.status, 409, "both wires use the same attempt key");
+    assert.equal((await repeat.json() as { code: string }).code, "DUPLICATE_TURN");
+    assert.equal(starts, 2);
+  });
+}
