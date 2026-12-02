@@ -190,15 +190,28 @@ test("purge reports already-gone without calling forget when nothing is parked",
   assert.equal(forgetCalls, 0);
 });
 
-test("purge restores the parked directory when forget throws", async (t) => {
-  const { adapter, liveDir, parkedDir } = await harness(t, async () => {
-    throw new Error("forget failed");
+test("purge restores the parked directory when forget throws, and a retry removes it without staging residue", async (t) => {
+  const forgotten: { workspaceId: string; entityId: string }[] = [];
+  let rejectForget = true;
+  const { adapter, liveDir, parkedDir } = await harness(t, async (required) => {
+    forgotten.push(required);
+    if (rejectForget) throw new Error("forget failed");
   });
   await makeLive(liveDir);
   await adapter.hide(markerArgs());
 
-  await assert.rejects(() => adapter.purge(markerArgs()), /forget failed/);
+  await assert.rejects(() => adapter.purge(markerArgs()), { constructor: Error, message: "forget failed" });
   assert.equal(await readFile(join(parkedDir, ID, "plugin.json"), "utf8"), "plugin-a");
+  assert.equal(await pathExists(liveDir), false);
+  assert.deepEqual(await readdir(join(parkedDir, "..")), [ID]);
+  assert.deepEqual(forgotten, [{ workspaceId: WS, entityId: ID }]);
+
+  rejectForget = false;
+  assert.equal(await adapter.purge(markerArgs()), "purged");
+  assert.equal(await pathExists(parkedDir), false);
+  assert.equal(await pathExists(liveDir), false);
+  assert.deepEqual(await readdir(join(parkedDir, "..")), []);
+  assert.deepEqual(forgotten, [{ workspaceId: WS, entityId: ID }, { workspaceId: WS, entityId: ID }]);
 });
 
 test("hide and unhide preserve a frozen directory's root mode", async (t) => {

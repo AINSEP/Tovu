@@ -297,30 +297,37 @@ test("a throwing afterUnhide rolls back the whole restore — the row stays tras
 // beforePurge / afterPurge
 // ---------------------------------------------------------------------------
 
-test("beforePurge reads the row's pre-purge state and afterPurge receives exactly that once on a successful purge", async () => {
+test("beforePurge reads missing and existing rows; afterPurge receives prior state only on a successful purge", async (t) => {
+  const beforeCalls: unknown[] = [];
   const afterCalls: { workspaceId: string; entityId: string; priorState: unknown }[] = [];
   const h = harness({
     beforePurge: async (required) => {
       const row = readRow(h.client, required.entityId);
-      return { titleAtPurgeTime: row ? `Row ${required.entityId}` : null };
+      const priorState = { titleAtPurgeTime: row ? `Row ${required.entityId}` : null };
+      beforeCalls.push({ ...required, priorState });
+      return priorState;
     },
     afterPurge: async (required) => void afterCalls.push(required),
   });
+  t.after(() => h.client.close());
   seedRow(h.client, "row-1", { status: "trashed", version: 2 });
   await h.repo.insert({ row: {
-    id: "trash-1",
-    workspaceId: WS,
-    entityType: ENTITY_TYPE,
-    entityId: "row-1",
-    trashedAt: AT,
-    purgeAfter: "2099-01-01T00:00:00.000Z",
-    actorPrincipalId: "p-1",
-    actorPluginId: null,
-    displayTitle: "Row row-1",
-    displaySubtitle: null,
-    entityVersion: 2,
-    priorMarker: "published",
+    id: "trash-1", workspaceId: WS, entityType: ENTITY_TYPE, entityId: "row-1",
+    trashedAt: AT, purgeAfter: "2099-01-01T00:00:00.000Z",
+    actorPrincipalId: "p-1", actorPluginId: null, displayTitle: "Row row-1",
+    displaySubtitle: null, entityVersion: 2, priorMarker: "published",
   } });
+
+  const indexed = await h.repo.findByEntity({ workspaceId: WS, entityType: ENTITY_TYPE, entityId: "row-1" });
+  assert.ok(indexed);
+  await h.repo.insert({ row: { ...indexed, id: "trash-missing", entityId: "row-missing" } });
+  assert.deepEqual(await h.trash.purgeSelected({ workspaceId: WS, ids: ["trash-missing"], actor: { principalId: "p-1" }, authorizeItem: async () => true }), {
+    purged: 0, results: [{ id: "trash-missing", outcome: "already-gone" }],
+  });
+  assert.deepEqual(beforeCalls, [{ workspaceId: WS, entityId: "row-missing", priorState: { titleAtPurgeTime: null } }]);
+  assert.deepEqual(afterCalls, []);
+  assert.equal(await h.repo.findByEntity({ workspaceId: WS, entityType: ENTITY_TYPE, entityId: "row-missing" }), null);
+  assert.deepEqual(readRow(h.client, "row-1"), { status: "trashed", version: 2 });
 
   const report = await h.trash.purgeSelected({
     workspaceId: WS,
@@ -331,6 +338,10 @@ test("beforePurge reads the row's pre-purge state and afterPurge receives exactl
 
   assert.deepEqual(report, { purged: 1, results: [{ id: "trash-1", outcome: "purged" }] });
   assert.deepEqual(afterCalls, [
+    { workspaceId: WS, entityId: "row-1", priorState: { titleAtPurgeTime: "Row row-1" } },
+  ]);
+  assert.deepEqual(beforeCalls, [
+    { workspaceId: WS, entityId: "row-missing", priorState: { titleAtPurgeTime: null } },
     { workspaceId: WS, entityId: "row-1", priorState: { titleAtPurgeTime: "Row row-1" } },
   ]);
   assert.equal(readRow(h.client, "row-1"), undefined, "the row must actually be gone");
