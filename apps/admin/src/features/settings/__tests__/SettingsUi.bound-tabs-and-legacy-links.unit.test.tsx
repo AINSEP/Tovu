@@ -8,7 +8,9 @@ import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/componen
 import type { SettingsUiController } from "../hooks/use-settings-ui.hooks";
 import type { SettingsSlice } from "@/hooks/use-settings-slice.hooks";
 import { DEFAULT_EXECUTION_CONFIG } from "@/lib/execution-settings";
-import { DEFAULT_INSTRUCTIONS, DEFAULT_INTERFACE, DEFAULT_LOCALE, DEFAULT_NOTIFICATIONS, DEFAULT_PRIVACY } from "@/lib/settings-tabs";
+import { DEFAULT_INSTRUCTIONS, DEFAULT_PRIVACY } from "@jini-ai/admin/core/settings-tabs";
+import { DEFAULT_INTERFACE, DEFAULT_LOCALE } from "../../../lib/admin-settings-defaults";
+import { DEFAULT_NOTIFICATIONS_PREFERENCES as DEFAULT_NOTIFICATIONS } from "@jini-ai/ui";
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
 
 function slice<T>(value: T): SettingsSlice<T> {

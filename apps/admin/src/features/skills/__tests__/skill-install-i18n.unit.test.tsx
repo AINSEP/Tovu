@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@/__tests__/fetch-query-render";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { ADMIN_LOCALES } from "@/lib/settings-tabs";
+import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
 import { SkillInstallConfirmation } from "@jini-ai/admin/screens/skills/SkillInstallConfirmation";
 import { SKILL_INSTALL_CONFIRMATION_HOST } from "../skill-install-confirmation-host";
 import type { useSkillInstall } from "../skills-host.hooks";

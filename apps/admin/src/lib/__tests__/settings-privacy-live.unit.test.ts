@@ -3,7 +3,8 @@ import type { PrivacyConsentState } from '@jini-ai/ui';
 
 const { saveChangedEntries } = vi.hoisted(() => ({ saveChangedEntries: vi.fn() }));
 vi.mock('../ledger-slice', async importOriginal => ({ ...await importOriginal<typeof import('../ledger-slice')>(), saveChangedEntries }));
-import { DEFAULT_PRIVACY, savePrivacy } from '../settings-tabs';
+import { DEFAULT_PRIVACY } from "@jini-ai/admin/core/settings-tabs";
+import { savePrivacy } from "../settings-tabs";
 
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); window.localStorage.clear(); });
 const granted: PrivacyConsentState = { ...DEFAULT_PRIVACY, telemetry: { metrics: true, content: false } };

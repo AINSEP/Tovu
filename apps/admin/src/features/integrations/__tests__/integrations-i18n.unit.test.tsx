@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ADMIN_LOCALES } from "@/lib/settings-tabs";
+import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
 import { actionsForWebhookLabel, deleteWebhookBody } from "@jini-ai/admin/screens/integrations/integrations-i18n";
 import { tIntegrations as t } from "../../../lib/i18n-common";
 

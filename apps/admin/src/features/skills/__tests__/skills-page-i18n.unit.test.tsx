@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { ADMIN_LOCALES } from "@/lib/settings-tabs";
+import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
 import { Skills } from "../SkillsPage";
 import { useSkills } from "../skills-host.hooks";
 import { t } from "@jini-ai/admin/screens/skills/skills-i18n";

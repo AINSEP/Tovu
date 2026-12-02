@@ -1,4 +1,5 @@
-import { DEFAULT_INTERFACE, type InterfaceConfig } from "@/lib/settings-tabs";
+import { DEFAULT_INTERFACE } from "../../../lib/admin-settings-defaults";
+import { type InterfaceConfig } from "@jini-ai/admin/core/settings-tabs";
 
 /**
  * @file Settings → User Interface's toggle state. The slice (`useSettingsUi`'s `interface`, a

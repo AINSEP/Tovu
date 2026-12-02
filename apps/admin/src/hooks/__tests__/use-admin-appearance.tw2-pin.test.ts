@@ -1,6 +1,7 @@
 import { act, renderHook } from "@/__tests__/fetch-query-render";
 import { beforeEach, expect, it, vi } from "vitest";
-import { DEFAULT_APPEARANCE, type AppearanceConfig } from "../../lib/settings-tabs";
+import { DEFAULT_APPEARANCE } from "../../lib/admin-settings-defaults";
+import { type AppearanceConfig } from "@jini-ai/admin/core/settings-tabs";
 import { useAdminAppearance, useSettingsAppearance } from "../use-admin-appearance.hooks";
 
 const state = vi.hoisted(() => ({

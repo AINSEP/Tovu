@@ -4,16 +4,10 @@ import { useFetchQuery, useInvalidate } from "@jini-ai/ui/fetch-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import { useAdminAppearanceSnapshot } from "../hooks/use-admin-appearance-snapshot.hooks";
-import {
-  APPEARANCE_NAMESPACE,
-  INTERFACE_NAMESPACE,
-  loadAppearance,
-  loadInterface,
-  saveAppearance,
-  saveInterface,
-  type AppearanceConfig,
-  type InterfaceConfig,
-} from "../lib/settings-tabs";
+import { APPEARANCE_NAMESPACE } from "@jini-ai/core/settings";
+import { INTERFACE_NAMESPACE } from "../lib/admin-settings-defaults";
+import { loadAppearance, loadInterface, saveAppearance, saveInterface } from "../lib/settings-tabs";
+import { type AppearanceConfig, type InterfaceConfig } from "@jini-ai/admin/core/settings-tabs";
 import {
   applyAdminThemeToDocument,
   rememberAdminThemeChoice,

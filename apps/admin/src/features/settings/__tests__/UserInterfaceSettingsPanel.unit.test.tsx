@@ -2,7 +2,7 @@ import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_INTERFACE } from "@/lib/settings-tabs";
+import { DEFAULT_INTERFACE } from "../../../lib/admin-settings-defaults";
 import { useUserInterfaceTab } from "../hooks/use-user-interface-tab.hooks";
 import { t } from "@jini-ai/admin/screens/settings/settings-interface-i18n";
 import { UserInterfaceSettingsPanel } from "@jini-ai/admin/screens/settings/UserInterfaceSettingsPanel";

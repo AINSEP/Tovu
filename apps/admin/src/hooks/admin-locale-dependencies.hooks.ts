@@ -1,4 +1,6 @@
-import { loadLanguage, DEFAULT_LOCALE, LANGUAGE_NAMESPACE } from "../lib/settings-tabs";
+import { loadLanguage } from "../lib/settings-tabs";
+import { DEFAULT_LOCALE } from "../lib/admin-settings-defaults";
+import { LANGUAGE_NAMESPACE } from "@jini-ai/core/settings";
 import { subscribeToSettingsRefresh, type SettingsRefreshScope } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 import type { AdminLocalePort } from "@jini-ai/admin/shell/hooks/admin-locale-port.hooks";
 import { useAdminLocale, type UseAdminLocaleArgs } from "@jini-ai/admin/shell/hooks/use-admin-locale.hooks";

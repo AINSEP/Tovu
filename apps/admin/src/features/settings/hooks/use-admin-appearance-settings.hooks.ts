@@ -1,9 +1,10 @@
 import { useSettingsAppearance } from "../../../hooks/use-admin-appearance.hooks";
 import { useSettingsSlice } from "../../../hooks/use-settings-slice.hooks";
 import { useAdminThemeState } from "../../../admin-themes/use-admin-theme.hooks";
-import {
-  APPEARANCE_NAMESPACE, DEFAULT_APPEARANCE, adminThemeAccent, loadAppearance, saveAppearance, type AppearanceConfig,
-} from "../../../lib/settings-tabs";
+import { APPEARANCE_NAMESPACE } from "@jini-ai/core/settings";
+import { DEFAULT_APPEARANCE } from "../../../lib/admin-settings-defaults";
+import { adminThemeAccent, loadAppearance, saveAppearance } from "../../../lib/settings-tabs";
+import { type AppearanceConfig } from "@jini-ai/admin/core/settings-tabs";
 
 /** The former Settings Appearance tab: same ledger, debounce, diff base and accent preview.
  * Only this slice mounts here; unrelated Settings loads cannot delay editing appearance.

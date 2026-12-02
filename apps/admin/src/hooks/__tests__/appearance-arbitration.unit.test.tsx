@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { expect, it } from "vitest";
-import { DEFAULT_APPEARANCE } from "../../lib/settings-tabs";
+import { DEFAULT_APPEARANCE } from "../../lib/admin-settings-defaults";
 import { useAdminAppearance, useSettingsAppearance } from "../use-admin-appearance.hooks";
 import { useAdminAppearanceSnapshot } from "../use-admin-appearance-snapshot.hooks";
 

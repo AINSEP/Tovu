@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { InterfaceConfig } from "../../lib/settings-tabs";
+import type { InterfaceConfig } from "@jini-ai/admin/core/settings-tabs";
 import { publishSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 import { resolveAdminLayoutClassName } from "@jini-ai/admin/shell/hooks/use-interface-preferences.hooks";
 import { useInterfacePreferences, type InterfacePreferencesPort } from "../use-interface-preferences.hooks";
