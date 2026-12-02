@@ -33,3 +33,11 @@ TARGET=tovu BRANCH=integ/all-1202-tovu RUN=2 HARD-STOP=20:00 UTC.
 - Root features/platform subagent DONE: 91 → 37 failing in its 44 files (54 fixed; rest NEEDS JINI / owner decision — see DONE). Root server/inbound subagent DONE: 20 of 25 fixed.
 - serve-command.integration: the 8 CI-listed tests (B1 ×2, BR-02 ×2, CR-R04, AC-08, identity re-seed) PASS locally; the Article VIII OTLP test hung to my 500 s timeout under 4-core load — re-running alone.
 - New subagent: residual root files found by name search (async-route ×5, oauth-error-mapping ×2, credential-setup-search, assistant-byok-routes ×2, worker-import-graph ×3, create-app-route-table) + the 3 Desktop tests.
+
+## 2026-12-02T18:34:36Z — PROGRESS
+
+- Verification of the 94 CI-mapped root files: 1862 tests, 46 fail; 44 of those are CI-listed and every one is in the NEEDS JINI / owner-decision lists (see DONE). Since then the 11 static-copy download tests were fixed (dfa7e357c8: the fixture's page marker was root-relative and the Jini 0.7.5 download rewriter relativizes it).
+- Full admin vitest rerun: 13027 tests, 114 failing (was 183); CI-listed still failing: 4 (admin-themes ×2, untranslated-copy tPlugins, ExternalMcpSettingsPanel refresh) — all documented.
+- serve-command.integration: all CI-listed tests pass; Article VIII OTLP test passes when the box is quiet (timed out only under load avg ~5.8).
+- FAILURE: `git push origin integ/all-1202-tovu` with a residual-subagent desktop test commit (71c76a5ad2) was refused by the repo pre-push desktop gates (exit 1): GATE tests "not ok 608 - main binds chat to the exact live sites-home window…", "not ok 1165 - the default retry scheduler…", "not ok 1514 - REGRESSION: desktop source CLI creation…", "not ok 1540 - initSiteDir creates a complete blank site…"; GATE typecheck: renderer ChatBridgePort type errors; GATE typecheck-e2e: smtp.nodemailer.ts, members/post-app.ts, PostRepoPort missing, etc. (Jini 0.7.5 type drift). Bypassing the hook was NOT done. Non-desktop commits pushed from a clean worktree; the desktop commit is saved as `merge-fix-1202/tovu-run2-desktop-tests-71c76a5ad2.patch` on this branch.
+- Stopped the stale full-root `npm run test:ci` (started on pre-fix code, ~1/3 done, could not finish by 20:00).
