@@ -303,3 +303,23 @@ test("stockThemesDir is TOVU_STOCK_THEMES_DIR when set, else content/themes unde
   delete process.env.TOVU_STOCK_THEMES_DIR;
   assert.equal(stockThemesDir(), path.join(resolveProductRoot({}), "content", "themes"));
 });
+
+test("app and checkout roots remain discoverable exactly twelve levels above the caller", (t) => {
+  const root = makeCheckout();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, "apps", "website"));
+  const deep = nestedBelow({ root, levels: 12 });
+  assert.equal(resolveAppDistDir({ app: "site-chat" }, { fromDir: deep }), path.join(root, "apps", "site-chat", "dist"));
+  assert.equal(resolveCheckoutRoot({}, { fromDir: deep }), root);
+});
+
+test("explicit empty asset overrides are preserved rather than replaced with bundled defaults", (t) => {
+  const previous = process.env.TOVU_STOCK_THEMES_DIR;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_STOCK_THEMES_DIR;
+    else process.env.TOVU_STOCK_THEMES_DIR = previous;
+  });
+  process.env.TOVU_STOCK_THEMES_DIR = "";
+  assert.equal(stockThemesDir(), "");
+  assert.equal(bundledAgentPluginsDir({}, { env: { TOVU_BUNDLED_AGENT_PLUGINS_DIR: "" } }), "");
+});
