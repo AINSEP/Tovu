@@ -62,3 +62,68 @@ test("reference participants default to the workspace's desktop profiles, once e
     assert.deepEqual(sitesProjectReferences({ workspace, from: "/old", to: "/new" }, { projectsPaths: ["/only.json"] }).map((change) => change.filePath), ["/only.json"]);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test("Linux desktop catalogs use the home config directory when XDG_CONFIG_HOME is absent", () => {
+  assert.deepEqual(desktopProjectPaths({ homeDir: "/home/owner", appData: "/data/Tovu", platform: "linux", env: {} }), [
+    "/data/Tovu/desktop-projects.json",
+    "/home/owner/.config/Tovu/desktop-projects.json",
+    "/home/owner/.config/tovu-desktop/desktop-projects.json",
+  ]);
+});
+
+test("a blank custom desktop profile keeps both installed and source catalog participants", () => {
+  assert.deepEqual(desktopProjectPaths({ homeDir: "/home/owner", appData: "/data/Tovu", platform: "linux",
+    env: { TOVU_DESKTOP_USER_DATA_DIR: " \t ", XDG_CONFIG_HOME: "/config" } }), [
+    "/data/Tovu/desktop-projects.json", "/config/Tovu/desktop-projects.json", "/config/tovu-desktop/desktop-projects.json",
+  ]);
+});
+
+for (const [label, dismissed] of [
+  ["first", [null, "/old", "/keep"]],
+  ["middle", ["/old", null, "/keep"]],
+  ["last", ["/old", "/keep", null]],
+] as const) {
+  test(`desktop relocation refuses a non-string dismissal in the ${label} position`, () => {
+    assert.throws(() => relocateDesktopProjects({ value: { projects: [], dismissed }, from: "/old", to: "/new" }), {
+      name: "Error", message: "Desktop projects catalog is invalid.",
+    });
+  });
+}
+
+test("desktop relocation merges dismissal tombstones without changing unrelated rows or the input", () => {
+  const value = { projects: [
+    { siteDir: "/first", createdAt: "2026-10-01" },
+    { siteDir: "/old", createdAt: "2026-10-02", origin: "created", displayNameAlias: "My blog" },
+    { siteDir: "/last", createdAt: "2026-10-03" },
+  ], dismissed: ["/new", "/keep", "/old", "/old", "/keep"], version: 7 };
+  assert.deepEqual(relocateDesktopProjects({ value, from: "/old", to: "/new" }), {
+    projects: [
+      { siteDir: "/first", createdAt: "2026-10-01" },
+      { siteDir: "/new", createdAt: "2026-10-02", origin: "created", displayNameAlias: "My blog" },
+      { siteDir: "/last", createdAt: "2026-10-03" },
+    ], dismissed: ["/new", "/keep"], version: 7,
+  });
+  assert.deepEqual(value, { projects: [
+    { siteDir: "/first", createdAt: "2026-10-01" },
+    { siteDir: "/old", createdAt: "2026-10-02", origin: "created", displayNameAlias: "My blog" },
+    { siteDir: "/last", createdAt: "2026-10-03" },
+  ], dismissed: ["/new", "/keep", "/old", "/old", "/keep"], version: 7 });
+});
+
+test("desktop relocation preserves rows with non-string identity fields without treating them as collisions", () => {
+  const invalid = [{ siteDir: 17, createdAt: "date" }, { siteDir: "/new", createdAt: 17 }];
+  assert.deepEqual(relocateDesktopProjects({ value: { projects: [...invalid, { siteDir: "/old", createdAt: "date" }] }, from: "/old", to: "/new" }), {
+    projects: [{ siteDir: 17, createdAt: "date" }, { siteDir: "/new", createdAt: 17 }, { siteDir: "/new", createdAt: "date" }],
+  });
+});
+
+test("explicit desktop references deduplicate files and apply the relocation to every selected catalog", () => {
+  const changes = sitesProjectReferences({ workspace: { projectsPaths: ["/ignored.json"] }, from: "/old", to: "/new" },
+    { projectsPaths: ["/second.json", "/first.json", "/second.json"] });
+  assert.deepEqual(changes.map(({ filePath }) => filePath), ["/second.json", "/first.json"]);
+  for (const change of changes) {
+    assert.deepEqual(change.transform({ projects: [{ siteDir: "/old", createdAt: "date", origin: "created" }], dismissed: ["/old"] }), {
+      projects: [{ siteDir: "/new", createdAt: "date", origin: "created" }], dismissed: ["/new"],
+    }, change.filePath);
+  }
+});

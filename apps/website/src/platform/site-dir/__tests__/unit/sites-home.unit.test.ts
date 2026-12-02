@@ -1,4 +1,4 @@
-import { isolatedCatalogEnv } from "../helpers/isolated-catalog-home.js";
+import { isolatedCatalogEnv, isolatedCatalogHome } from "../helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -232,6 +232,10 @@ test("a saved setting without sitesHome, or a null setting, keeps the nested com
 test("resolveSitesHome returns the shared creation home", (t) => {
   const root = tempHome(t);
   assert.equal(resolveSitesHome({}, linuxOptions(root)), path.join(root, "Documents", "Tovu"));
+});
+
+test("resolveSitesHome without options uses the isolated process home rather than the checkout", () => {
+  assert.equal(resolveSitesHome({}), path.join(isolatedCatalogHome, "Documents", "Tovu"));
 });
 
 test("reportSitesSyncWarning names both remedies for a synced sites home", (t) => {

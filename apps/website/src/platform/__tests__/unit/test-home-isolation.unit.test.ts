@@ -44,3 +44,16 @@ test('outside a node:test process the guard does nothing, even for the real home
   delete process.env.NODE_TEST_CONTEXT;
   assert.equal(assertTestHomeIsolation({ homeDir: realHome }, { paths: [path.join(realHome, '.tovu')] }), undefined);
 });
+
+for (const index of [0, 1, 2]) {
+  test(`home isolation rejects a protected path at index ${index} among permitted parent paths`, () => {
+    const paths = [path.join(realHome, 'Documents'), path.join(realHome, '.local', 'share'), path.join(realHome, 'Library', 'Application Support')];
+    // Parents of storage roots are allowed; only the replacement below must trigger refusal.
+    assert.equal(assertTestHomeIsolation({ homeDir: isolatedHome }, { paths }), undefined);
+    paths[index] = path.join(realHome, 'Documents', 'Tovu', 'uploads');
+    assert.throws(() => assertTestHomeIsolation({ homeDir: isolatedHome }, { paths }), {
+      name: 'Error',
+      message: 'Test home isolation required: refusing the real user home for Tovu sites or site keys. Use isolated-catalog-home or a temporary HOME and desktop profile.',
+    });
+  });
+}

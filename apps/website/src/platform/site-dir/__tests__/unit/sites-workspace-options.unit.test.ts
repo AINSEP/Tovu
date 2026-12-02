@@ -49,3 +49,14 @@ test("defaultSourceRoots adds no source root for a cwd that is not a Tovu checko
   t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
   assert.deepEqual(defaultSourceRoots({ cwd: elsewhere }), []);
 });
+
+test("ownerStorageOverrides retains every storage source in order and removes blank source roots", () => {
+  assert.deepEqual(ownerStorageOverrides({ cwd, env: {
+    TOVU_DESKTOP_USER_DATA_DIR: " desktop ", TOVU_SITES_HOME: " sites ",
+    APPDATA: "roaming", XDG_DATA_HOME: "data", XDG_CONFIG_HOME: "config", TOVU_SITE_ROOTS: " one, , two ",
+  } }, { appDataDir: " explicit ", sourceRoots: [" source ", "", " \t "] }), [
+    path.join(cwd, "explicit"), path.join(cwd, "desktop"), path.join(cwd, "sites"),
+    path.join(cwd, "roaming", "Tovu"), path.join(cwd, "data", "Tovu"), path.join(cwd, "config", "Tovu"),
+    path.join(cwd, "one"), path.join(cwd, "two"), path.join(cwd, "source"),
+  ]);
+});

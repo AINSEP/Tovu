@@ -101,3 +101,40 @@ test("a connection string in the meta file is refused, whatever the kind (O3)", 
 test("a meta file that is not JSON is refused, naming the file", () => {
   withSiteDir("{ torn", (dir) => assertInvalid(() => resolveSiteStorage({ siteDir: dir }), /\.site-meta\.json is not valid JSON/));
 });
+
+test("a null metadata document has no storage override and resolves to sqlite", () => {
+  withSiteDir("null", (dir) => assert.deepEqual(resolveSiteStorage({ siteDir: dir }), { kind: "sqlite" }));
+});
+
+for (const [label, secretRef] of [
+  ["null", null],
+  ["an object without env", {}],
+  // NaN coerces to a valid env-name word, so only the type guard can reject it.
+  ["a numeric env", { env: Number.NaN }],
+  ["a null env", { env: null }],
+  ["a boolean env", { env: true }],
+] as const) {
+  test(`postgres rejects ${label} as a secret reference with the domain error`, () => {
+    assert.throws(() => parseSiteStorage({ value: { kind: "postgres", secretRef } }), {
+      name: "SiteDirInvalidError",
+      message: '.site-meta.json storage secretRef must be "site" or { "env": "<VARIABLE_NAME>" }',
+    });
+  });
+}
+
+for (const env of ["A", "_", "a0_B", "_DATABASE_2"]) {
+  test(`postgres preserves the valid environment variable reference ${JSON.stringify(env)}`, () => {
+    assert.deepEqual(parseSiteStorage({ value: { kind: "postgres", secretRef: { env } } }), {
+      kind: "postgres", secretRef: { env },
+    });
+  });
+}
+
+for (const env of ["0DATABASE", " DB_URL", "DB_URL ", "DB-URL", "DB.URL", "DB_URL\n", "DB\nURL"]) {
+  test(`postgres rejects a malformed environment variable reference ${JSON.stringify(env)}`, () => {
+    assert.throws(() => parseSiteStorage({ value: { kind: "postgres", secretRef: { env } } }), {
+      name: "SiteDirInvalidError",
+      message: '.site-meta.json storage secretRef must be "site" or { "env": "<VARIABLE_NAME>" }',
+    });
+  });
+}

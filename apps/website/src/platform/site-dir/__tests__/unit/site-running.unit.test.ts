@@ -149,3 +149,92 @@ test("boot unaffected when preflight fails", async (t) => {
   assert.equal(sleeps, 0);
   assert.equal(readSiteRunning({ dir }, { workspace }), null);
 });
+
+test("isHeld fails closed on a read error and rechecks ownership after the read recovers", (t) => {
+  const { dir, workspace } = fixture(t);
+  const running = workspace.running.bind(workspace);
+  let unavailable = false;
+  const reads: unknown[] = [];
+  t.mock.method(workspace, "running", (required: Parameters<typeof workspace.running>[0]) => {
+    assert.deepEqual(required, { path: dir });
+    const lock = running(required);
+    const read = lock.read.bind(lock);
+    t.mock.method(lock, "read", (args: Parameters<typeof lock.read>[0]) => {
+      reads.push(args);
+      if (unavailable) throw new Error("lease read unavailable");
+      return read(args);
+    });
+    return lock;
+  });
+  const lease = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { workspace });
+  t.after(() => lease.release());
+  reads.length = 0;
+  assert.equal(lease.attached, null);
+  assert.equal(lease.isHeld(), true);
+  unavailable = true;
+  assert.equal(lease.isHeld(), false);
+  unavailable = false;
+  assert.equal(lease.isHeld(), true);
+  assert.deepEqual(reads, [{}, {}, {}]);
+});
+
+test("isHeld becomes false when the record disappears before this lease is released", (t) => {
+  const { dir, workspace } = fixture(t);
+  const lease = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { workspace });
+  t.after(() => lease.release());
+  assert.equal(lease.isHeld(), true);
+  const record = readSiteRunning({ dir }, { workspace });
+  assert.ok(record);
+  workspace.running({ path: dir }).release({ token: record.token });
+  assert.equal(readSiteRunning({ dir }, { workspace }), null);
+  assert.equal(lease.isHeld(), false);
+});
+
+for (const scenario of [
+  { name: "maintenance", purpose: "maintenance", port: 0, message: "Waiting for this website's storage maintenance to finish." },
+  { name: "starting server", purpose: "serve", port: 0, message: "Using the site starting in Desktop. Its admin URL will be available when that server finishes starting." },
+  { name: "ready server", purpose: "serve", port: 3443, message: "Using the site already running in Desktop: https://localhost:3443/admin/" },
+] as const) {
+  test(`an attachment reports the ${scenario.name} state and cannot change the owner's lease`, (t) => {
+    const { dir, workspace } = fixture(t);
+    const owner = claimSiteRunning({ dir, app: "Desktop", scheme: "https", purpose: scenario.purpose }, { workspace });
+    t.after(() => owner.release());
+    if (scenario.port > 0) owner.ready({ port: scenario.port });
+    const before = readSiteRunning({ dir }, { workspace });
+    assert.ok(before);
+    assert.equal(before.purpose === "maintenance", scenario.purpose === "maintenance");
+    assert.equal(before.port, scenario.port);
+    const messages: string[] = [];
+    const attachment = claimSiteRunning({ dir, app: "Web" }, { workspace, log: (line) => { messages.push(line); } });
+    assert.deepEqual(messages, [scenario.message]);
+    assert.deepEqual(attachment.attached, before);
+    assert.equal(attachment.isHeld(), false);
+    attachment.ready({ port: 4999 });
+    attachment.release();
+    assert.deepEqual(readSiteRunning({ dir }, { workspace }), before);
+    assert.equal(owner.isHeld(), true);
+  });
+}
+
+test("maintenance polling clamps the last sleep to the deadline and preserves the owner's lease", async (t) => {
+  const { dir, workspace } = fixture(t);
+  const owner = claimSiteRunning({ dir, app: "Desktop", purpose: "maintenance" }, { workspace });
+  t.after(() => owner.release());
+  const waits: number[] = [];
+  const requests: unknown[] = [];
+  let elapsed = 0;
+  await assert.rejects(claimServingSite({ dir, app: "Web", scheme: "https",
+    claim: (required) => {
+      requests.push(required);
+      return claimSiteRunning(required, { workspace, log: () => {} });
+    },
+    sleep: async (ms) => { waits.push(ms); elapsed += ms; }, mono: () => elapsed,
+  }, { pollMs: 300, timeoutMs: 750 }), {
+    name: "Error", message: "This website's storage maintenance has not finished. Try starting it again later.",
+  });
+  assert.deepEqual(waits, [300, 300, 150]);
+  assert.equal(elapsed, 750);
+  assert.deepEqual(requests, Array.from({ length: 4 }, () => ({ dir, app: "Web", scheme: "https" })));
+  assert.equal(owner.isHeld(), true);
+  assert.equal(readSiteRunning({ dir }, { workspace })?.purpose, "maintenance");
+});
