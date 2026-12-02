@@ -1933,6 +1933,43 @@ test("handleList keeps a folder it cannot find, and says so on the card", () => 
   assert.deepEqual(handleList(deps).map((record) => [record.id, record.folderMissing]), [[gone, true]]);
 });
 
+test("registered list without a classifier heals a moved site even when its old folder still exists", (t) => {
+  // Older hosts omit the classifier; exercise registration's fallback as well as the list reader's.
+  const { classifySiteDir: _injected, ...deps } = baseDeps();
+  const root = path.dirname(deps.projectsPath);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const oldDir = writeSite(path.join(root, "sites", "original"), "moved-site-id");
+  const newDir = path.join(root, "sites", "relocated");
+  const createdAt = "2026-01-02T03:04:05.000Z";
+  writeTrackedSites({ projectsPath: deps.projectsPath, beforeAddedRows: () => {},
+    rows: [{ siteDir: oldDir, createdAt, origin: SITE_ORIGIN.created, siteId: "moved-site-id" }] });
+  const registered = new Map<string, Parameters<ProjectIpcDeps["ipcMain"]["handle"]>[1]>();
+  const lifecycle = registerSiteIpcHandlers({ ...deps, ipcMain: {
+    handle: (channel, handler) => {
+      assert.equal(registered.has(channel), false, `duplicate handler: ${channel}`);
+      registered.set(channel, handler);
+    },
+    removeHandler: (channel) => { registered.delete(channel); },
+  } } as ProjectIpcDeps, { now: () => 1_000 });
+  t.after(() => lifecycle.dispose());
+  const list = registered.get(SITE_IPC_CHANNELS.list)!;
+  for (let poll = 0; poll < 2; poll++) {
+    assert.deepEqual(list({}).map((record: { id: string; folderMissing: boolean }) =>
+      [record.id, record.folderMissing]), [[oldDir, false]]);
+  }
+
+  fs.renameSync(oldDir, newDir);
+  fs.mkdirSync(path.join(oldDir, "themes"), { recursive: true });
+  for (let poll = 0; poll < 2; poll++) {
+    assert.deepEqual(list({}).map((record: { id: string; folderMissing: boolean; createdAt: string; deleteErasesFiles: boolean }) =>
+      [record.id, record.folderMissing, record.createdAt, record.deleteErasesFiles]), [[newDir, false, createdAt, false]]);
+  }
+  assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }).map((row) =>
+    [row.siteDir, row.createdAt, row.origin, row.siteId]), [[newDir, createdAt, SITE_ORIGIN.adopted, undefined]]);
+  assert.deepEqual(fs.readdirSync(oldDir), ["themes"]);
+  assert.equal(fs.readFileSync(path.join(newDir, "config.json"), "utf8"), JSON.stringify({ name: "original" }));
+});
+
 test("handleList still answers when the healed list cannot be saved", (t) => {
   const deps = baseDeps();
   const parent = tempDir();
