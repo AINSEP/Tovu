@@ -1460,7 +1460,9 @@ test("the plan reports credential warnings and push refuses before writing", asy
     pushed: false,
     cancelled: false,
     code: "UNSAFE_FILE",
-    message: "The export contains files with possible credentials. Remove the credentials and export again.",
+    // Jini 0.7.5 names each warning and the explicit acknowledgement path before any write.
+    message: "The backup contains files with possible credentials: content.db:posts.body_json (labeled secret). Nothing was written. " +
+      "Call site_backup_plan again, review every warning, then call site_backup_push with the new planId and acknowledgeCredentialWarnings: true to back up the original bytes to this private repository.",
   }, "push refuses the warning-bearing plan");
   assert.equal(h.github.writes().length, writesBeforePush, "the refused push makes no repository writes");
 });
