@@ -25,7 +25,7 @@ import type { ExternalMcpRouteDeps, ExternalMcpRouteRegistrar, ExternalMcpOAuthR
 import {
   registerAdminExternalMcpOAuthConnectRoute,
   registerAdminExternalMcpOAuthDevicePollRoute,
-} from "#src/server/inbound/admin-http/routes/external-mcp/oauth";
+} from "#src/server/runtime/composition/admin-http/external-mcp-oauth";
 import { registerExternalMcpProbeRoute } from "@jini-ai/cms/admin-http/routes/external-mcp/probe";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import type { ExternalMcpProbeServiceDeps } from "#src/features/external-mcp/external-mcp-host-copy";

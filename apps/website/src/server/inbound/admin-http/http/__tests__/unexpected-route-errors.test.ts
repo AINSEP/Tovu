@@ -15,7 +15,7 @@ import { registerAdminRecoveryRestoreRoutes } from "#src/server/runtime/composit
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { widgetErrorToResponse } from "../widgets.js";
 import { importErrorResponse } from "../../routes/publish-content/import-errors.js";
-import { respondWithError } from "../../routes/publish-content/peer-transport.js";
+import { respondWithError } from "#src/server/runtime/composition/admin-http/peer-push";
 import { installErrorResponse } from "../../routes/agent-plugins/install-response.js";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";

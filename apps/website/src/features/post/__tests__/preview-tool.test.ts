@@ -7,7 +7,7 @@ import { buildPostPreviewRegistrations, contributePostPreviewTools, postPreviewA
 import { ToolInputError } from "@jini-ai/core";
 import { InMemoryPresentationSettingsRepo } from "../../presentation/index.js";
 import { bareDeps, barePost } from "#src/server/inbound/admin-http/routes/posts/__tests__/preview-fixtures";
-import { renderPostPreview } from "#src/server/inbound/admin-http/routes/posts/template-preview-render";
+import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { withContentTargets } from "../../../assistant/__tests__/fixtures/content-target-inputs.js";
 function context(input: unknown) { return { principal: { id: 'p' }, input, signal: new AbortController().signal } as never; }
 test("preview passes unsaved fields, shapes the page and is readOnly with no repo writes", async () => {

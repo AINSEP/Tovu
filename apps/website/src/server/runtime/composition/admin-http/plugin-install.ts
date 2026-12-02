@@ -4,11 +4,11 @@ import { PluginInstallError } from "@jini-ai/plugins/host/node";
 import { MAX_PLUGIN_ARCHIVE_BYTES } from "@jini-ai/plugins/host/node";
 import { raw, type Express } from "express";
 import { registerPluginInstallRoutes as registerInstall } from "@jini-ai/cms/admin-http/routes/plugins/install";
-import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
-import { mountAdminRawRoute } from "../../admin-raw-route-ports.js";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { PluginsRouteDeps } from "#src/server/runtime/composition/modules/plugins";
-import { localPluginInstaller, type LocalInstallerDeps } from "./local-installer.js";
+import { localPluginInstaller, type LocalInstallerDeps } from "#src/server/inbound/admin-http/routes/plugins/local-installer";
 
 /** The deps the install routes read. */
 export type PluginInstallRouteDeps = Pick<PluginsRouteDeps, "workspaceId" | "authorize" | "tracker"> & LocalInstallerDeps;

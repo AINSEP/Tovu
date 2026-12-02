@@ -12,7 +12,7 @@ import { renderViaTemplate } from "#src/server/inbound/public-http/routes/site/p
 import { resolveMediaAssetMetadataForRender, resolveMediaTransformVersionsForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/media-metadata";
 import { resolveStaticMenusForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/static-menus";
 import { resolveHtmlEmbedsForRender, resolveWidgetsForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/widgets";
-import { renderBareEntryDocument } from "../../../public-http/http/site/bare-page.js";
+import { renderBareEntryDocument } from "#src/server/inbound/public-http/http/site/bare-page";
 import { resolveSiteTitle } from "@jini-ai/cms/settings/site/site-title";
 import { siteTitleHostBindings } from "#src/features/settings/site-title-legacy";
 

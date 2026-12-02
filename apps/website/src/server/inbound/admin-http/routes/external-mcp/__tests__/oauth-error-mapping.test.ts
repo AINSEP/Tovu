@@ -16,7 +16,7 @@ import { startTestServer } from "#src/server/__tests__/helpers/http-test-server"
 import {
   registerAdminExternalMcpOAuthConnectRoute,
   registerAdminExternalMcpOAuthDevicePollRoute,
-} from "../oauth.js";
+} from "#src/server/runtime/composition/admin-http/external-mcp-oauth";
 import type { ExternalMcpOAuthRouteDeps } from "../deps.js";
 import { registerAdminExternalMcpOAuthDisconnectRoute } from "#src/server/runtime/composition/modules/external-mcp";
 

@@ -18,7 +18,7 @@ import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-r
 import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import { pluginHookFailedBody } from "#src/server/inbound/admin-http/http/plugin-hook-error";
 import { registerChartProviderRoutes } from "#src/server/inbound/admin-http/routes/plugins/chart-providers";
-import { registerPluginInstallRoutes } from "#src/server/inbound/admin-http/routes/plugins/install";
+import { registerPluginInstallRoutes } from "#src/server/runtime/composition/admin-http/plugin-install";
 import { localPluginInstaller, type LocalInstallerDeps } from "#src/server/inbound/admin-http/routes/plugins/local-installer";
 import { PluginUninstallPathError } from "#src/server/runtime/composition/plugin-runtime";
 import type { RouteDeps } from "#src/server/routes/types";

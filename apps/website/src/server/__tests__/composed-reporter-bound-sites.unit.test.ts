@@ -31,7 +31,7 @@ import { registerAdminPostTemplatePreviewRoute } from "../inbound/admin-http/rou
 import { mapWidgetErrorToResponse } from "../inbound/admin-http/http/widgets.js";
 import { installErrorResponse } from "../inbound/admin-http/routes/agent-plugins/install-response.js";
 import { importErrorResponse } from "../inbound/admin-http/routes/publish-content/import-errors.js";
-import { respondWithError } from "../inbound/admin-http/routes/publish-content/peer-transport.js";
+import { respondWithError } from "#src/server/runtime/composition/admin-http/peer-push";
 import { composeAssistantRoutines, ROUTINE_ROUTE_BASE, type ComposeAssistantRoutinesRequired, type MountRoutineAdminRoute } from "../runtime/composition/modules/assistant-routines.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { registerToolAccessLoweringRoute, TOOL_ACCESS_LOWERING_PATH } from "../inbound/assistant/tool-access-lowering-route.js";

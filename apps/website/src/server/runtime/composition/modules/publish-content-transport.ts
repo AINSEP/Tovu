@@ -21,7 +21,7 @@ import type { PublishTrustProvisioningPort } from "@jini-ai/cms/publish/trust/pr
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { PublishContentRouteDeps, PublishContentRouteRegistrar } from "#src/server/inbound/admin-http/routes/publish-content/deps";
-import { registerPublishContentPeerPushRoutes } from "#src/server/inbound/admin-http/routes/publish-content/peer-transport";
+import { registerPublishContentPeerPushRoutes } from "#src/server/runtime/composition/admin-http/peer-push";
 import { knownPeerActionRefusal } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
 
 /**
@@ -131,7 +131,7 @@ export function registerPublishContentDestinationRoutes(
 
 /**
  * The peer transport under `.../publish-content/peers/:peerId`, same order as before: the three
- * hand-written push routes (`routes/publish-content/peer-transport.ts`), then `POST .../pull` as the Jini
+ * push route bindings (`composition/admin-http/peer-push.ts`), then `POST .../pull` as the Jini
  * spec. Pull's failures answer through `knownPeerActionRefusal`, else the redacted 500 under the copy
  * key `respondWithError` used (`routes/publish-content/route-helpers`).
  */
