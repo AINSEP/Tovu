@@ -393,7 +393,8 @@ test("an active pre-rename package is refused with a reinstall remedy instead of
     });
     assert.deepEqual(registry.list(), []);
     assert.equal(registry.get({ providerId: "fixture-git" }), undefined);
-    assert.deepEqual(registry.refusals, ["source-control providers from 'fixture-git' were not loaded: this is the copy installed before the plugin's publisher-ID rename and this build no longer reads it; reinstall the plugin from Agent Plugins"]);
+    // Jini 0.7.5's contribution loader names the refused file before the parse reason.
+    assert.deepEqual(registry.refusals, ["source-control providers from 'fixture-git' were not loaded: tovu-source-control.json is invalid: this is the copy installed before the plugin's publisher-ID rename and this build no longer reads it; reinstall the plugin from Agent Plugins"]);
   });
 });
 

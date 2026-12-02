@@ -764,7 +764,8 @@ test("saved GitHub API key: neither credential retains connect outcome, includin
   const { execute, capabilities, exchanges } = savedKeyTools({ deps });
   const missing = {
     committed: false, reason: "no-credential",
-    message: "No GitHub source control credential is configured for this workspace. Call credential_save with kind source-control to open a human credential form before committing.",
+    // Jini 0.7.5 routes credential setup copy-first, with credential_save as the fallback.
+    message: "No GitHub source control credential is configured for this workspace. Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind source-control with credential_save before committing.",
   };
   assert.deepEqual(await call(execute, { input: SAVED_KEY_COMMIT_INPUT }), missing);
   const saved = await seedSavedGitHubApiKey({ deps });
@@ -778,7 +779,9 @@ test("saved GitHub API key: neither credential retains connect outcome, includin
   const github = result.providers.find(provider => provider.providerId === "github");
   assert.ok(github);
   assert.equal(github.configured, false);
-  assert.match(github.guidance ?? "", /credential_save with kind source-control/);
+  // Jini 0.7.5 guidance is copy-first; credential_save with kind source-control remains the named fallback.
+  assert.match(github.guidance ?? "", /call credential_copy_from_project FIRST/);
+  assert.match(github.guidance ?? "", /use kind source-control with credential_save/);
   assert.deepEqual(received, [true], "neither missing-key call may reach the provider");
   assert.equal(exchanges.size(), 0);
 });

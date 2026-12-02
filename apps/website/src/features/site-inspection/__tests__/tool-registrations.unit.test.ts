@@ -255,7 +255,8 @@ test("fetch_published_page: refuses an off-site path even for a fully granted pr
       (err: unknown) => {
         assert.ok(err instanceof ToolInputError);
         const schema = registrationFor(buildSiteInspectionRegistrations(deps), "fetch_published_page").descriptor.inputSchema;
-        assert.equal(err.message, `${message}. Fix the input and retry — this will not resolve on retry without an input change. Schema for 'fetch_published_page': ${JSON.stringify(schema)}`);
+        // Every reason already ends its sentence; Jini 0.7.5 no longer appends a second period.
+        assert.equal(err.message, `${message} Fix the input and retry — this will not resolve on retry without an input change. Schema for 'fetch_published_page': ${JSON.stringify(schema)}`);
         return true;
       },
       `should refuse '${candidate}'`,
@@ -321,7 +322,7 @@ test("fetch_published_page: preserves the collector path error and surfaces the 
   await assert.rejects(() => handler(ctxFor(awaitOwner, { path: "//evil.example" })), (error: unknown) => {
     assert.ok(error instanceof ToolInputError);
     assert.equal(error instanceof PublishedPagePathError, false, "shape errors are decorated as ToolInputError");
-    assert.match(error.message, /^path must not start with '\/\/' — a protocol-relative path resolves to a different host, which this tool never fetches\.\. Fix the input and retry/);
+    assert.match(error.message, /^path must not start with '\/\/' — a protocol-relative path resolves to a different host, which this tool never fetches\. Fix the input and retry/);
     return true;
   });
 });

@@ -229,7 +229,8 @@ test('t10 source commit without a credential names the setup tool', async () => 
   const registration = buildSourceControlRegistrations(f.deps, { surfaceExchanges: f.surfaces }).find(r => r.descriptor.id === 'source_control_execute_commit'); assert.ok(registration);
   assert.deepEqual(await invokeFixtureHandler(registration, { executionId: 'exec', principal: { id: 'person' }, run: { id: 'run' },
     input: { provider: 'github', owner: 't10-owner', repo: 'site', commitMessage: 'Backup' }, signal: new AbortController().signal }),
-    { committed: false, reason: 'no-credential', message: 'No GitHub source control credential is configured for this workspace. Call credential_save with kind source-control to open a human credential form before committing.' });
+    // Jini 0.7.5 routes credential setup copy-first, with credential_save as the fallback.
+    { committed: false, reason: 'no-credential', message: "No GitHub source control credential is configured for this workspace. Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind source-control with credential_save before committing." });
 });
 
 // Pins credential-setup.ts:138's expired-run policy; cancellation above detects guard removal.

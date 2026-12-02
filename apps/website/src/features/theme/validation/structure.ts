@@ -84,6 +84,8 @@ function isApprovedV2Root({ name }: { name: string }, _optional = {}): boolean {
 export interface PackageWalkEntry {
   readonly relativePath: string;
   readonly absolutePath: string;
+  // RESTORED (w2-206 cut): each file's checked size, needed by structure.test.ts.
+  readonly sizeBytes: number;
 }
 
 interface PackageWalkResult {
@@ -141,7 +143,7 @@ function visitPackageEntry(
     if (stat.size > MAX_FILE_BYTES) {
       issues.push({ ruleId: "structure-max-file-size", message: `'${relPath}' is ${stat.size} bytes, exceeding the ${MAX_FILE_BYTES}-byte per-file ceiling`, path: relPath });
     }
-    files.push({ relativePath: relPath, absolutePath: full });
+    files.push({ relativePath: relPath, absolutePath: full, sizeBytes: stat.size });
   }
   return undefined;
 }
