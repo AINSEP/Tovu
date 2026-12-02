@@ -18,8 +18,8 @@ import { bootSite, expectJson, send, SITE_DIALECTS, type BootedSite } from "../h
  * proven nowhere.
  *
  * Flow per dialect: create post → DELETE (soft) → listed in Trash → purge → row gone from `posts`,
- * its revisions gone, Trash empty, a repeat purge reports `not-found`. And: create → DELETE →
- * restore → the post lists again with `deleted_at` cleared.
+ * its revisions gone, unselected posts still trashed, a repeat purge reports `not-found`. And:
+ * create → DELETE → restore → only the selected post lists again with `deleted_at` cleared.
  */
 
 async function createPost(site: BootedSite, title: string): Promise<{ id: string; slug: string }> {
@@ -54,7 +54,7 @@ async function listedPostIds(site: BootedSite): Promise<string[]> {
 }
 
 for (const dialect of SITE_DIALECTS) {
-  test(`[unrun] trash purge [${dialect}]: a deleted post is listed in the Trash, purge hard-deletes the row and its revisions, a repeat purge is not-found`, async (t) => {
+  test(`[unrun] trash purge [${dialect}]: a deleted post is listed in the Trash, purge hard-deletes the row and its revisions, a repeat purge is not-found, unselected posts stay trashed`, async (t) => {
     const site = await bootSite(t, dialect);
     const post = await createPost(site, `Doomed on ${dialect}`);
     assert.deepEqual((await postRowCount(site, post.id)).posts, 1);
@@ -64,11 +64,23 @@ for (const dialect of SITE_DIALECTS) {
     const softDeleted = await postRowCount(site, post.id);
     assert.equal(softDeleted.posts, 1, "a delete is a soft delete: the row stays until purge");
     assert.notEqual(softDeleted.deletedAt, null, "the soft delete stamps deleted_at");
+    assert.ok(softDeleted.revisions > 0, "purge must remove an existing revision ledger");
     assert.equal((await listedPostIds(site)).includes(post.id), false, "a trashed post drops out of the admin list");
 
     const row = await trashRowFor(site, post.id);
     assert.equal(row.entityType, "post");
     assert.equal(row.title, `Doomed on ${dialect}`);
+
+    // A nonempty remainder distinguishes a selected purge from accidentally clearing the Trash.
+    const kept = [await createPost(site, "Keep first"), await createPost(site, "Keep second")];
+    const before = new Map<string, Awaited<ReturnType<typeof postRowCount>>>();
+    for (const item of kept) {
+      await expectJson(await send(site, "DELETE", `${site.ws}/posts/${item.id}`), 200);
+      const state = await postRowCount(site, item.id);
+      assert.notEqual(state.deletedAt, null);
+      assert.ok(state.revisions > 0, "the unselected revision ledger must exist before purge");
+      before.set(item.id, state);
+    }
 
     const purged = await expectJson<unknown>(await send(site, "POST", `${site.ws}/trash/purge`, { ids: [row.id] }), 200);
     assert.deepEqual(purged, { purged: 1, results: [{ id: row.id, outcome: "purged" }] });
@@ -76,16 +88,30 @@ for (const dialect of SITE_DIALECTS) {
     assert.deepEqual(await postRowCount(site, post.id), { posts: 0, revisions: 0, deletedAt: null }, "purge removes the post row and its revision ledger");
     const after = await expectJson<{ items: Array<{ entityId: string }> }>(await send(site, "GET", `${site.ws}/trash`), 200);
     assert.equal(after.items.some((item) => item.entityId === post.id), false, "the purged row leaves the Trash");
+    assert.deepEqual(after.items.map((item) => item.entityId).sort(), kept.map((item) => item.id).sort());
 
     const again = await expectJson<unknown>(await send(site, "POST", `${site.ws}/trash/purge`, { ids: [row.id] }), 200);
     assert.deepEqual(again, { purged: 0, results: [{ id: row.id, outcome: "not-found" }] });
+    for (const item of kept) {
+      assert.deepEqual(await postRowCount(site, item.id), before.get(item.id), "purge and repeat purge preserve unselected rows and revisions");
+      assert.equal((await trashRowFor(site, item.id)).entityId, item.id);
+    }
   });
 
-  test(`[unrun] trash restore [${dialect}]: a deleted post restored from the Trash lists again with its marker cleared`, async (t) => {
+  test(`[unrun] trash restore [${dialect}]: a deleted post restored from the Trash lists again with its marker cleared, unselected posts stay trashed`, async (t) => {
     const site = await bootSite(t, dialect);
     const post = await createPost(site, `Rescued on ${dialect}`);
     await expectJson(await send(site, "DELETE", `${site.ws}/posts/${post.id}`), 200);
     await trashRowFor(site, post.id);
+
+    const kept = [await createPost(site, "Still trashed first"), await createPost(site, "Still trashed second")];
+    const before = new Map<string, Awaited<ReturnType<typeof postRowCount>>>();
+    for (const item of kept) {
+      await expectJson(await send(site, "DELETE", `${site.ws}/posts/${item.id}`), 200);
+      const state = await postRowCount(site, item.id);
+      assert.notEqual(state.deletedAt, null);
+      before.set(item.id, state);
+    }
 
     const restored = await expectJson<unknown>(
       await send(site, "POST", `${site.ws}/trash/restore`, { items: [{ entityType: "post", entityId: post.id }] }),
@@ -97,6 +123,12 @@ for (const dialect of SITE_DIALECTS) {
     assert.ok((await listedPostIds(site)).includes(post.id), "the restored post lists again");
     const trash = await expectJson<{ items: Array<{ entityId: string }> }>(await send(site, "GET", `${site.ws}/trash`), 200);
     assert.equal(trash.items.some((item) => item.entityId === post.id), false, "the restored post leaves the Trash");
+    assert.deepEqual(trash.items.map((item) => item.entityId).sort(), kept.map((item) => item.id).sort());
+    const listed = await listedPostIds(site);
+    for (const item of kept) {
+      assert.deepEqual(await postRowCount(site, item.id), before.get(item.id), "restore preserves each unselected marker and revision ledger");
+      assert.equal(listed.includes(item.id), false, "an unselected trashed post must not reappear in the admin list");
+    }
   });
 
   test(`[unrun] trash purge [${dialect}]: a malformed selection is refused 400 INVALID_INPUT and destroys nothing`, async (t) => {
