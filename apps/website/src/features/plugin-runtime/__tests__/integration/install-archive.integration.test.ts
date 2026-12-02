@@ -1,13 +1,13 @@
 import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
-/** Owner-approved ZIP install: adversarial real archives and streamed-byte caps. */
+/** Host ZIP review and publication use Jini's bounded archive port and Tovu's manifest policy.
+ * Preserve adversarial real-archive and streamed-byte coverage across the extraction. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildZipFixture } from "../../../agent-plugins/__tests__/fixtures/build-zip.js";
-import { readSitePluginArchive } from "../../install-archive.js";
-import { MAX_PLUGIN_ARCHIVE_BYTES } from "@jini-ai/plugins/host/node";
+import { MAX_PLUGIN_ARCHIVE_BYTES, readPluginArchive } from "@jini-ai/plugins/host/node";
 import { previewSitePluginInstall, installSitePlugin } from "@jini-ai/plugins/host/node";
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
 import { sitePluginZip } from "../fixtures/site-plugin-zip.js";
@@ -30,22 +30,22 @@ for (const unsafe of ["../escape.txt", "/root/file.x", "C:/escape.xx", "\\\\host
     const safe = "x".repeat(Buffer.byteLength(unsafe));
     const zip = await buildZipFixture([{ path: safe, content: "escape" }]);
     const hostile = Buffer.from(zip.toString("latin1").split(safe).join(unsafe), "latin1");
-    await assert.rejects(readSitePluginArchive({ archive: hostile }));
+    await assert.rejects(pluginHostBinding.archiveReader({ archive: hostile }));
   });
 }
 
 test("ZIP rejects a symlink, including a symlink with a directory-shaped name", async () => {
   const zip = await buildZipFixture([{ path: "link", content: "../outside", mode: 0o120777 }]);
-  await assert.rejects(readSitePluginArchive({ archive: zip }), { code: "PLUGIN_PACKAGE_UNSAFE" });
+  await assert.rejects(pluginHostBinding.archiveReader({ archive: zip }), { code: "PLUGIN_PACKAGE_UNSAFE" });
   const directoryShape = Buffer.from(zip.toString("latin1").split("link").join("bad/"), "latin1");
-  await assert.rejects(readSitePluginArchive({ archive: directoryShape }), { code: "PLUGIN_PACKAGE_UNSAFE" });
+  await assert.rejects(pluginHostBinding.archiveReader({ archive: directoryShape }), { code: "PLUGIN_PACKAGE_UNSAFE" });
 });
 
 test("ZIP rejects duplicates and case aliases", async () => {
   for (const second of ["same", "SAME"]) {
     const zip = await buildZipFixture([{ path: "same", content: "one" }, { path: "next", content: "two" }]);
     const duplicate = Buffer.from(zip.toString("latin1").split("next").join(second), "latin1");
-    await assert.rejects(readSitePluginArchive({ archive: duplicate }), { code: "PLUGIN_PACKAGE_UNSAFE" });
+    await assert.rejects(pluginHostBinding.archiveReader({ archive: duplicate }), { code: "PLUGIN_PACKAGE_UNSAFE" });
   }
 });
 
@@ -55,25 +55,25 @@ test("ZIP rejects case-aliased directories, files used as parents and special Un
     [{ path: "parent", content: "file" }, { path: "parent/child", content: "child" }],
     [{ path: "parent/child", content: "child" }, { path: "parent", content: "file" }],
     [{ path: "device", content: "", mode: 0o020666 }],
-  ]) await assert.rejects(readSitePluginArchive({ archive: await buildZipFixture(entries) }), { code: "PLUGIN_PACKAGE_UNSAFE" });
+  ]) await assert.rejects(pluginHostBinding.archiveReader({ archive: await buildZipFixture(entries) }), { code: "PLUGIN_PACKAGE_UNSAFE" });
 });
 
 test("ZIP caps compressed bytes, entry count and real expanded bytes", async () => {
-  await assert.rejects(readSitePluginArchive({ archive: Buffer.alloc(MAX_PLUGIN_ARCHIVE_BYTES + 1) }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
+  await assert.rejects(pluginHostBinding.archiveReader({ archive: Buffer.alloc(MAX_PLUGIN_ARCHIVE_BYTES + 1) }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
   const bomb = await buildZipFixture([{ path: "bomb", content: Buffer.alloc(16 * 1024 * 1024 + 1) }]);
-  await assert.rejects(readSitePluginArchive({ archive: bomb }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
+  await assert.rejects(pluginHostBinding.archiveReader({ archive: bomb }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
   const many = await buildZipFixture(Array.from({ length: 4097 }, (_, i) => ({ path: `d${i}/`, content: "" })));
-  await assert.rejects(readSitePluginArchive({ archive: many }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
+  await assert.rejects(pluginHostBinding.archiveReader({ archive: many }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
   const total = await buildZipFixture(Array.from({ length: 5 }, (_, i) => ({ path: `file${i}`, content: Buffer.alloc(16 * 1024 * 1024) })));
-  await assert.rejects(readSitePluginArchive({ archive: total }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
+  await assert.rejects(pluginHostBinding.archiveReader({ archive: total }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
   const reader = { async *entries() { for (let i = 0; i < 5; i++) yield { kind: "file" as const, entryPath: `f${i}`, declaredSize: 0, async *openReadStream() { yield Buffer.alloc(16 * 1024 * 1024); } }; } };
-  await assert.rejects(readSitePluginArchive({ archive: Buffer.alloc(0) }, { reader }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
+  await assert.rejects(readPluginArchive({ archive: Buffer.alloc(0), reader }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
   const growing = { async *entries() { yield { kind: "file" as const, entryPath: "growing", declaredSize: 0, async *openReadStream() { yield Buffer.alloc(16 * 1024 * 1024); yield Buffer.alloc(1); } }; } };
-  await assert.rejects(readSitePluginArchive({ archive: Buffer.alloc(0) }, { reader: growing }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
+  await assert.rejects(readPluginArchive({ archive: Buffer.alloc(0), reader: growing }), { code: "PLUGIN_PACKAGE_TOO_LARGE" });
 });
 
 test("invalid ZIP and invalid CMS manifests never publish", async () => {
-  await assert.rejects(readSitePluginArchive({ archive: Buffer.from("not a zip") }), { code: "PLUGIN_ARCHIVE_INVALID" });
+  await assert.rejects(pluginHostBinding.archiveReader({ archive: Buffer.from("not a zip") }), { code: "PLUGIN_ARCHIVE_INVALID" });
   const deps = { ...pluginHostBinding, installDir: "/unused", builtInIds: [], repo: new InMemoryPluginActivationRepo(), conflicts: async () => [] };
   const archive = await buildZipFixture([{ path: "tovu.plugin.json", content: "{}" }]);
   await assert.rejects(previewSitePluginInstall({ archive, deps }), { code: "PLUGIN_MANIFEST_INVALID" });

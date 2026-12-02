@@ -13,7 +13,8 @@ import { containAgentPluginStatePath, createTovuAgentPluginLifecycle, installAge
 import { agentPluginActivations } from "./activation-effects.js";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "./identity-read-policy.js";
 
-/** Host wiring for Jini’s install-upload owner. */
+/** Host wiring for Jini's install-upload owner. The published yauzl adapter is shared with
+ * plugin-runtime/host-binding.ts for site-plugin uploads. */
 export const { installUploadedAgentPlugin, previewUploadedAgentPlugin } = bindAgentPluginUpload({
   archiveReader: () => createYauzlAgentPluginArchiveReader({ yauzl: yauzl as unknown as YauzlPort }),
   lifecycle: {
