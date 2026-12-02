@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseSiteImportInput, type SiteImportBackend } from "@jini-ai/devops/backup/site/import-backend";
 import { buildSiteBackupRegistrations } from "../tool-registrations.js";
-import type { SiteBackupToolDeps } from "../backup-service.js";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 
 test("B source boundary rejects paths, both/neither sources, credentials and password fields", () => {

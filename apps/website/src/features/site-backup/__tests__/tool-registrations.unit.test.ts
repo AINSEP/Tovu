@@ -25,7 +25,7 @@ import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { buildSiteBackupRegistrations, contributeSiteBackupTools, siteBackupAgentToolCatalog } from "../tool-registrations.js";
 import { siteBackupDerivedRisk } from "@jini-ai/devops/backup/site/tool-registrations";
 import type { PushResult } from "@jini-ai/devops/backup/site/backup-service";
-import type { SiteBackupToolDeps } from "../backup-service.js";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
 import type { SourceControlProviderDescriptor } from "../../source-control/provider-registry.js";
 import type { SourceControlProviderOperations } from "@jini-ai/devops/source-control/site/provider-module";
 import { githubFromSource } from "../../source-control/__tests__/fixtures/github-from-source.js";
@@ -667,6 +667,19 @@ test("a network failure is NETWORK_UNREACHABLE; the detail goes to the server lo
 // ---------------------------------------------------------------------------
 // site_backup_push
 // ---------------------------------------------------------------------------
+
+test("the database path shown in the plan is the path committed by Tovu's upload policy", async (t) => {
+  const h = harness(t);
+  await h.seed();
+  const planned = await plan(h);
+  assert.equal(planned.planned, true);
+  const database = (planned.files as { path: string; bytes: number }[])[0]!;
+  assert.deepEqual(database, { path: "database/content.db", bytes: DB_BYTES.length });
+
+  const pushed = await call(h.pushTool, { planId: planned.planId }) as Result;
+  assert.equal(pushed.pushed, true);
+  assert.deepEqual(h.github.files.get(`${planned.folder}/${database.path}`), Buffer.from(DB_BYTES));
+});
 
 test("the push re-checks the repository, uploads only the database as a blob (text rides inline), then 2 trees -> commit -> non-force ref update", async (t) => {
   const h = harness(t);

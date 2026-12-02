@@ -4,7 +4,7 @@ import test from "node:test";
 import express from "express";
 import { registerAdminSiteBackupRoutes } from "#src/server/runtime/composition/modules/system-site-backups";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import type { SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
 
 /**
  * w4-routes K (RT-K1-adm-system-15): the exact wire of the site-backup door's own gates, captured
