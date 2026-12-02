@@ -6,6 +6,41 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { CONTENT_MIGRATIONS } from "../index.js";
 import { runMigrations } from "../runner.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { memberAuth, memberAuthStatements } from "../0034_member_auth.js";
+
+test("0034 bootstrap DDL uses bigint only for Postgres attempt counters", () => {
+  assert.deepEqual(memberAuthStatements({ dialect: "postgres" }, {}), [
+    "ALTER TABLE members ADD COLUMN password_hash text",
+    "ALTER TABLE member_magic_tokens ADD COLUMN code_hash text",
+    "ALTER TABLE member_magic_tokens ADD COLUMN failed_attempts bigint NOT NULL DEFAULT 0",
+  ]);
+  assert.deepEqual(memberAuthStatements({ dialect: "sqlite" }), [
+    "ALTER TABLE members ADD COLUMN password_hash text",
+    "ALTER TABLE member_magic_tokens ADD COLUMN code_hash text",
+    "ALTER TABLE member_magic_tokens ADD COLUMN failed_attempts integer NOT NULL DEFAULT 0",
+  ]);
+});
+
+test("0034 propagates a later DDL failure so the caller can roll back and retry", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE members (id text PRIMARY KEY)`);
+  await kernel.execute(sql`CREATE TABLE member_magic_tokens (id text PRIMARY KEY, code_hash text)`);
+  await kernel.execute(sql`INSERT INTO members VALUES ('legacy')`);
+  const step = memberAuth({ checksum: "c".repeat(64) }, {});
+  assert.equal(step.id, "0034_member_auth");
+  assert.equal(step.checksum, "c".repeat(64));
+  await assert.rejects(kernel.transaction(() => step.up(kernel)), {
+    code: "SQLITE_ERROR", message: "duplicate column name: code_hash",
+  });
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM members`), [{ id: "legacy" }]);
+  await kernel.execute(sql`ALTER TABLE member_magic_tokens DROP COLUMN code_hash`);
+  await kernel.transaction(() => step.up(kernel));
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM members`), [{ id: "legacy", password_hash: null }]);
+  await kernel.execute(sql`INSERT INTO member_magic_tokens (id) VALUES ('new')`);
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM member_magic_tokens`), [{ id: "new", code_hash: null, failed_attempts: 0 }]);
+});
 
 for (const adapter of eachDialect({ tables: ["members", "member_magic_tokens"], make: db => db })) {
   test(`[${adapter.name}] 0034 preserves populated tables, defaults legacy attempts and applies once`, async t => {

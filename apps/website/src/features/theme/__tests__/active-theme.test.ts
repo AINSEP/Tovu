@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
-import { DEFAULT_THEME_ID, DEFAULT_THEME_IDS, resolveActiveTheme, type ActiveThemeResolution } from "../active-theme.js";
+import { DEFAULT_THEME_ID, DEFAULT_THEME_IDS, resolveActiveTheme, writableThemeIds, ThemeStylingRequiredError, UNSTYLED_THEME_MARKER, type ActiveThemeResolution } from "../active-theme.js";
 import type { DiscoveredTheme } from "../theme.js";
 
 /**
@@ -241,4 +241,37 @@ test("a site holding BOTH folders renders the current one for a stored `basic` (
   const resolved = resolveActiveTheme({ deps: { themes: sortedThemes("basic", "tovu-theme") }, activeThemeId: "basic" });
   assert.ok(resolved !== null && resolved !== NO_THEME_ID);
   assert.equal(resolved.manifest.id, "tovu-theme");
+});
+
+test("activation choices exclude invalid and unstyled themes while retaining discovery order and the off choice", () => {
+  const draft = { ...makeTheme("draft"), css: "/* tovu:unstyled-structure-copy */" };
+  const themes = [makeTheme("zebra"), draft, makeTheme("broken", "invalid"), makeTheme("aurora")];
+  assert.equal(UNSTYLED_THEME_MARKER, "tovu:unstyled-structure-copy");
+  assert.deepEqual(writableThemeIds({ themes }), ["zebra", "aurora", "none"]);
+  assert.deepEqual(writableThemeIds({ themes: [] }), ["none"]);
+});
+
+test("requesting an unstyled theme raises the shared readiness error with actionable remediation", () => {
+  const themes = [{ ...makeTheme("draft"), css: "/* tovu:unstyled-structure-copy */" }, makeTheme("ready")];
+  assert.throws(() => writableThemeIds({ themes }, { requestedThemeId: "draft" }), error => {
+    assert.ok(error instanceof ThemeStylingRequiredError);
+    assert.equal(error.name, "ThemeStylingRequiredError");
+    assert.equal(error.message, "This structure copy still needs styling. Ask the assistant to finish its design before activating it.");
+    return true;
+  });
+});
+
+test("missing, invalid and off requests leave the activation allowlist intact", () => {
+  const themes = [makeTheme("ready"), { ...makeTheme("broken", "invalid"), css: "/* tovu:unstyled-structure-copy */" }];
+  for (const requestedThemeId of ["", "missing", "broken", "none", "ready"]) {
+    assert.deepEqual(writableThemeIds({ themes }, { requestedThemeId }), ["ready", "none"]);
+  }
+});
+
+test("replacing a draft stylesheet makes that theme eligible on the next activation check", () => {
+  const draft = { ...makeTheme("draft"), css: "/* tovu:unstyled-structure-copy */" };
+  const themes = [makeTheme("ready"), draft];
+  assert.deepEqual(writableThemeIds({ themes }), ["ready", "none"]);
+  draft.css = "body { color: rebeccapurple; }";
+  assert.deepEqual(writableThemeIds({ themes }, { requestedThemeId: "draft" }), ["ready", "draft", "none"]);
 });

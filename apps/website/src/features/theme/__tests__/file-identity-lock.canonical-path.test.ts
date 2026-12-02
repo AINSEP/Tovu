@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { requiredThemeFiles, validateFileIdentityChange } from "../file-identity-lock.js";
+import { fileExtension, fileGroup, requiredThemeFiles, validateFileIdentityChange } from "../file-identity-lock.js";
 
 /**
  * @file `validateFileIdentityChange` refuses a non-canonical path (an empty, `.`, or `..` segment,
@@ -11,6 +11,24 @@ import { requiredThemeFiles, validateFileIdentityChange } from "../file-identity
  */
 
 const THEME = { manifest: { apiVersion: 2 as const } };
+
+test("extensionless paths stay identity locked even when a parent folder has an extension", () => {
+  for (const relativePath of ["LICENSE", "assets.v2/LICENSE"]) {
+    assert.equal(fileExtension({ relativePath }), "");
+    assert.equal(fileGroup({ relativePath, apiVersion: 2 }), "other");
+    assert.deepEqual(validateFileIdentityChange({ theme: THEME, path: relativePath, writeScope: { kind: "editable" }, action: "renamed" }), {
+      status: 409, code: "READ_ONLY_FILE", error: `'${relativePath}' is read-only in Explore and cannot be renamed`,
+    });
+  }
+});
+
+test("uppercase media extensions are classified as assets and may be renamed", () => {
+  for (const relativePath of ["assets/HERO.PNG", "assets/Display.WOFF2", "clips/INTRO.MP4"]) {
+    assert.equal(fileGroup({ relativePath, apiVersion: 2 }), "asset");
+    assert.equal(validateFileIdentityChange({ theme: THEME, path: relativePath, writeScope: { kind: "editable" }, action: "renamed" }), null);
+  }
+  assert.equal(fileExtension({ relativePath: "assets/Display.WOFF2" }), ".woff2");
+});
 
 test("a path with a '.' segment is refused as non-canonical, not normalized and allowed", () => {
   const req = requiredThemeFiles({ apiVersion: 2 })[0];

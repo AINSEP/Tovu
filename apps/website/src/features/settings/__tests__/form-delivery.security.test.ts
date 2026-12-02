@@ -115,8 +115,8 @@ async function ledger() {
   const settingsRepo = new InMemorySettingsRepo();
   const principals = createSettingsPrincipalLookup({ repo: new InMemoryPrincipalRepo({}) });
   await ensureFormDeliverySettings({ deps: { settingsRepo, clock, ids, principals, ensureSettingDefinitions }, systemPrincipalId: "system" });
-  const counter = { authorizeCalls: 0 };
-  const authorize: AuthorizeFn = async () => { counter.authorizeCalls += 1; return { allowed: true, reason: "test" }; };
+  const counter: { authorizeCalls: number; requests: Parameters<AuthorizeFn>[0][] } = { authorizeCalls: 0, requests: [] };
+  const authorize: AuthorizeFn = async request => { counter.authorizeCalls += 1; counter.requests.push(request); return { allowed: true, reason: "test" }; };
   return { settingsRepo, counter, deps: { repo: settingsRepo, clock, ids, authorize, principals } };
 }
 
@@ -143,6 +143,31 @@ test("the host settings chokepoint (generic settings route and tools) refuses th
   );
   assert.equal(counter.authorizeCalls, 0);
   assert.deepEqual(await readFormDeliveryBindings({ settingsRepo, workspaceId: WS, getEffective }), []);
+});
+
+test("a refused replacement preserves saved delivery bindings and revision history", async () => {
+  const { settingsRepo, counter, deps } = await ledger();
+  const original = [binding({ formIds: ["contact"], config: { sheet: "Existing leads" } })];
+  await writeFormDeliveryBindings({ writePolicies: SETTINGS_WRITE_POLICIES, deps, workspaceId: WS, callerPrincipalId: "owner", value: original });
+  assert.deepEqual(await readFormDeliveryBindings({ settingsRepo, workspaceId: WS, getEffective }), original);
+  const definition = await settingsRepo.findActiveDefinition({ namespace: "core.forms", key: "deliveryBindings", workspaceId: null });
+  assert.ok(definition);
+  const revisions = structuredClone(await settingsRepo.listRevisions({ settingId: definition.settingId }));
+  assert.equal(revisions.filter(revision => revision.op === "set").length, 1);
+  const expectedAuthorization = [{ principalId: "owner", permission: "settings.workspace.write", workspaceId: WS, entityType: "setting-value" }];
+  assert.deepEqual(counter.requests, expectedAuthorization);
+
+  const value = [{ bindingId: "sheet-a", adapterId: "sheets", connectionRef: "conn-1", enabled: true, config: { apiKey: "a" } }];
+  for (const write of [
+    () => writeFormDeliveryBindings({ writePolicies: SETTINGS_WRITE_POLICIES, deps, workspaceId: WS, callerPrincipalId: "owner", value }),
+    () => set({ deps, input: { namespace: "core.forms", key: "deliveryBindings", scope: "workspace", workspaceId: WS, callerPrincipalId: "owner", value } }),
+  ]) {
+    await assert.rejects(write, (error: unknown) => error instanceof ValueValidationFailedError &&
+      error.message === 'Form delivery bindings (core.forms.deliveryBindings) binding 1: "config.apiKey" is named like a secret. Save the secret as a connection and point to it with connectionRef; config holds non-secret settings only.');
+    assert.deepEqual(counter.requests, expectedAuthorization, "validation refuses the replacement before authorization");
+    assert.deepEqual(await readFormDeliveryBindings({ settingsRepo, workspaceId: WS, getEffective }), original);
+    assert.deepEqual(await settingsRepo.listRevisions({ settingId: definition.settingId }), revisions);
+  }
 });
 
 // F6 fix wave (L7 Stryker: 12 Regex survivors in SECRET_KEY / SECRET_VALUES / BASIC_VALUE). Each

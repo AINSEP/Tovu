@@ -8,6 +8,7 @@ import { resolveAgentPluginLayout } from '../../../agent-plugins/layout.js';
 import { PluginInstallError } from '@jini-ai/plugins/host/node';
 import { AgentPluginNotInstalledError, AgentPluginHostIncompatibleError, AgentPluginUpdateError, AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError } from '@jini-ai/agent-plugins/lifecycle';
 import type { PluginInstallPreview } from '@jini-ai/plugins/host/node';
+import { createNoopTracker } from '@jini-ai/diagnostics/observability';
 
 function foreign(h = harness()) {
   const bound = bindPluginManagementTools({ deps: h.deps, surfaces: { surfaceExchanges: h.surfaceExchanges } });
@@ -107,4 +108,35 @@ test('the foreign telemetry callback observes one durable OFF decision after the
   const portable = { ...required, telemetry: { toggled: (input: { principalId: string; pluginId: string; enabled: boolean }) => { assert.ok(h.events.includes('save:false')); seen.push(input); } } };
   await tool(portable, portable.toolIds.setEnabled).handler(context({ family: 'site-runtime', pluginId: PLUGIN_ID, enabled: false }), {});
   assert.deepEqual(seen, [{ principalId: 'owner-under-test', pluginId: PLUGIN_ID, enabled: false }]);
+});
+
+test('the host tracker receives the caller and saved plugin toggle after the OFF decision', async () => {
+  const workspaceId = '66666666-6666-4666-8666-666666666666';
+  const h = harness({ initialRows: [{ pluginId: PLUGIN_ID, workspaceId, version: '1.0.0', enabled: true, updatedAt: '2026-01-01T00:00:00Z' }] });
+  const captures: unknown[] = [];
+  const tracker = { ...createNoopTracker({}), capture: (...args: unknown[]) => {
+    assert.equal(h.events.includes('save:false'), true, 'telemetry follows the activation write');
+    captures.push(args);
+  } };
+  const required = bindPluginManagementTools({ deps: { ...h.deps, tracker }, surfaces: { surfaceExchanges: h.surfaceExchanges } });
+  const registration = buildPluginManagementRegistrations(required).find(r => r.descriptor.id === 'plugins_set_enabled');
+  assert.ok(registration);
+  assert.equal((await h.activationRepo.getActivation({ workspaceId, pluginId: PLUGIN_ID }))?.enabled, true);
+
+  await registration.handler(context({ family: 'site-runtime', pluginId: PLUGIN_ID, enabled: false }), {});
+
+  assert.equal((await h.activationRepo.getActivation({ workspaceId, pluginId: PLUGIN_ID }))?.enabled, false);
+  assert.deepEqual(captures, [[
+    { name: 'plugin_toggled', userId: 'owner-under-test' },
+    { properties: { pluginId: 'site-rules', pluginKind: 'cms', enabled: false, source: 'assistant' } },
+  ]]);
+});
+
+test('the install binding refuses a folder request without a path instead of returning an incomplete installer input', async () => {
+  const h = harness();
+  const required = bindPluginInstallTools({ ...h.deps, hostSignals: { hosted: false, nativeToolsRestricted: false, labels: [] } });
+
+  await assert.rejects(required.installInput({
+    request: { kind: 'folder', replace: false }, ownerId: 'install-owner', runId: 'install-run',
+  }), { name: 'Error', message: 'Plugin folder source has no path' });
 });

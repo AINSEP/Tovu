@@ -144,6 +144,28 @@ test("rewriteBundlerHtml throws loudly, not silently, when the plain tag shape i
   );
 });
 
+for (const cssContent of [
+  'a{background:url("missing-close.png)}',
+  'a{background:url(\'mixed.png")}',
+  "a{background:url(icon'embedded.png')}",
+  'a{background:url("icon.png" extra)}',
+  'a{background:url("unfinished.png"',
+]) {
+  test(`CSS relocation preserves an incomplete or malformed URL: ${cssContent}`, () => {
+    assert.equal(rewriteCssRelativeUrls({ cssContent }), cssContent);
+  });
+}
+
+test("CSS relocation ignores earlier declaration quotes when locating the next URL", () => {
+  assert.equal(rewriteCssRelativeUrls({ cssContent: 'a{content:"label";background:url(icon.png)}' }),
+    'a{content:"label";background:url(../icon.png)}');
+});
+
+test("a malformed CSS URL does not suppress relocation of a later valid URL", () => {
+  assert.equal(rewriteCssRelativeUrls({ cssContent: 'a{background:url("broken.png)}b{background:url(\'valid.png\')}' }),
+    'a{background:url("broken.png)}b{background:url(\'../valid.png\')}');
+});
+
 test("rewriteCssRelativeUrls prepends ../ to a bare relative url() reference", () => {
   assert.equal(rewriteCssRelativeUrls({ cssContent: "body{background:url(favicon.ico)}" }), "body{background:url(../favicon.ico)}");
 });

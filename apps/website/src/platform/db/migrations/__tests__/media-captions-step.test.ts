@@ -7,6 +7,44 @@ import { CONTENT_MIGRATIONS } from '../index.js';
 import { runMigrations } from '../runner.js';
 import { MIGRATION_CHECKSUMS } from '../checksums.js';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
+import { openMemorySqliteKernel } from '../../kernel/drivers/sqlite.js';
+import { mediaCaptions, MEDIA_CAPTIONS_ID, MEDIA_CAPTIONS_STATEMENTS } from '../0045_media_captions.js';
+
+test('0045 bootstrap keeps uncaptained media and round-trips a caption asset, language and label', async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  assert.equal(MEDIA_CAPTIONS_ID, '0045_media_captions');
+  await kernel.execute(sql`CREATE TABLE media (id text PRIMARY KEY, filename text)`);
+  await kernel.execute(sql`INSERT INTO media VALUES ('video','talk.mp4'), ('track','talk.vtt')`);
+  for (const statement of MEDIA_CAPTIONS_STATEMENTS) await kernel.execute(sql.raw(statement));
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM media WHERE id = 'video'`), [
+    { id: 'video', filename: 'talk.mp4', captions_media_id: null, captions_srclang: null, captions_label: null },
+  ]);
+  await kernel.execute(sql`UPDATE media SET captions_media_id = 'track', captions_srclang = 'fr', captions_label = 'Français' WHERE id = 'video'`);
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM media ORDER BY id`), [
+    { id: 'track', filename: 'talk.vtt', captions_media_id: null, captions_srclang: null, captions_label: null },
+    { id: 'video', filename: 'talk.mp4', captions_media_id: 'track', captions_srclang: 'fr', captions_label: 'Français' },
+  ]);
+});
+
+test('0045 propagates a middle-column failure so caption DDL rolls back and can be retried', async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE media (id text PRIMARY KEY, captions_srclang text)`);
+  await kernel.execute(sql`INSERT INTO media VALUES ('legacy','fr')`);
+  const step = mediaCaptions({ checksum: 'b'.repeat(64) }, {});
+  assert.equal(step.id, '0045_media_captions');
+  assert.equal(step.checksum, 'b'.repeat(64));
+  await assert.rejects(kernel.transaction(() => step.up(kernel)), {
+    code: 'SQLITE_ERROR', message: 'duplicate column name: captions_srclang',
+  });
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM media`), [{ id: 'legacy', captions_srclang: 'fr' }]);
+  await kernel.execute(sql`ALTER TABLE media DROP COLUMN captions_srclang`);
+  await kernel.transaction(() => step.up(kernel));
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM media`), [
+    { id: 'legacy', captions_media_id: null, captions_srclang: null, captions_label: null },
+  ]);
+});
 
 /** G7-9: migration 0045 (0044 is taken by a parallel lane) adds three nullable caption columns to
  *  `media` — additive only, applied once, pinned checksum — on SQLite and PGlite alike. */

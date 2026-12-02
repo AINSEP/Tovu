@@ -43,6 +43,18 @@ test('any legacy family list keeps the old query bytes, ordering and duplicates'
   }
 });
 
+test('injected legacy font resources determine the URL, preconnects and escaped attributes', () => {
+  const configured = { ...resources,
+    legacyFontStylesheetTemplate: 'https://custom.example.test/css?{families}&display=optional',
+    fontPreconnects: { 'https://custom.example.test': [
+      { url: 'https://custom.example.test/"<warm>' },
+      { url: 'https://files.example.test', crossorigin: false },
+    ] },
+  };
+  assert.equal(renderThemeFontLinks({ manifest: { fonts: ['Display$&:wght@700', 'Body:wght@400'] } }, { resources: configured }),
+    '<link rel="preconnect" href="https://custom.example.test/&quot;&lt;warm&gt;"/><link rel="preconnect" href="https://files.example.test"/><link rel="stylesheet" href="https://custom.example.test/css?family=Display$&:wght@700&family=Body:wght@400&display=optional"/>');
+});
+
 test('every migrated stock manifest retains the pre-extraction golden font bytes', () => {
   const root = path.resolve(import.meta.dirname, '../../../../../../content/themes');
   const goldens: Record<string, string> = JSON.parse(readFileSync(new URL('fixtures/font-links.json', import.meta.url), 'utf8'));

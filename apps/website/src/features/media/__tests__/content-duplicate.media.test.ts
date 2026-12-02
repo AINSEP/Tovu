@@ -330,6 +330,29 @@ test("a source whose blob row is gone fails loudly and writes NOTHING — no hal
   assert.equal((await mediaRepo.list({ workspaceId: WORKSPACE_ID })).length, rowsBefore, "no orphan row may be left behind");
 });
 
+test("missing stored bytes refuse duplication and preserve the source media, blob and original rendition", async () => {
+  const { deps, mediaRepo, assetBlobRepo, assetRenditionRepo, blobStore } = fakeRouteDeps();
+  const source = await seedAsset(deps);
+  const blob = await assetBlobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: source.source.sha256 });
+  assert.ok(blob);
+  const mediaBefore = await mediaRepo.list({ workspaceId: WORKSPACE_ID });
+  const blobsBefore = await assetBlobRepo.list({ workspaceId: WORKSPACE_ID });
+  const renditionsBefore = await assetRenditionRepo.listByAsset({ workspaceId: WORKSPACE_ID, assetId: source.id });
+  assert.deepEqual(await blobStore.get({ storageKey: blob.storageKey }), PNG_BYTES);
+
+  // Keep the blob row: this must reach the physical read, beyond the missing-row guard.
+  await blobStore.remove({ storageKey: blob.storageKey });
+  assert.equal(await blobStore.exists({ storageKey: blob.storageKey }), false);
+  await assert.rejects(call(duplicateTool(deps), { resource: "media", id: source.id }), {
+    name: "Error", message: `blob '${blob.storageKey}' was not found`,
+  });
+
+  assert.deepEqual(await mediaRepo.list({ workspaceId: WORKSPACE_ID }), mediaBefore);
+  assert.deepEqual(await assetBlobRepo.list({ workspaceId: WORKSPACE_ID }), blobsBefore);
+  assert.deepEqual(await assetRenditionRepo.listByAsset({ workspaceId: WORKSPACE_ID, assetId: source.id }), renditionsBefore);
+  assert.equal(await blobStore.exists({ storageKey: blob.storageKey }), false);
+});
+
 test("the draft/published status override is REJECTED for media rather than silently dropped", async () => {
   const { deps, mediaRepo } = fakeRouteDeps();
   const source = await seedAsset(deps);

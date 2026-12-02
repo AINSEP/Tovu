@@ -54,6 +54,26 @@ function copyTraces(dir: string): string[] {
   return found;
 }
 
+// The absence checks below need a detector that demonstrably sees leaked files (F5.6).
+test("copy trace scanner detects named backups and renamed canary bytes without reporting ordinary files", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "migration-copy-scanner-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const nested = path.join(dir, "nested");
+  fs.mkdirSync(nested);
+  fs.writeFileSync(path.join(dir, "pre-migrations-control.db"), "database bytes without the canary");
+  fs.writeFileSync(path.join(nested, "pre-migrations-control.db-wal"), "sidecar bytes without the canary");
+  fs.writeFileSync(path.join(nested, "renamed.bin"), Buffer.concat([
+    Buffer.from([0, 255]), Buffer.from("pre-migrations-copy-canary"), Buffer.from([0, 254]),
+  ]));
+  fs.writeFileSync(path.join(dir, "ordinary.txt"), "public content");
+
+  assert.deepEqual(copyTraces(dir).sort(), [
+    path.join("nested", "pre-migrations-control.db-wal"),
+    path.join("nested", "renamed.bin"),
+    "pre-migrations-control.db",
+  ].sort());
+});
+
 test("ops/ (where the copy lives) is not a portable site entry", () => {
   assert.equal(isPortableSiteEntry({ entryName: "ops" }), false);
 });
