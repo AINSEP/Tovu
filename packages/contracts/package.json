@@ -18,14 +18,14 @@
     "prepare": "npm run build"
   },
   "dependencies": {
-    "@jini-ai/agent-plugins": "^0.7.3-next.3",
-    "@jini-ai/agent-runtime": "^0.7.3-next.3",
-    "@jini-ai/analytics": "^0.7.3-next.3",
-    "@jini-ai/chat": "^0.7.3-next.4",
-    "@jini-ai/core": "^0.7.3-next.3",
-    "@jini-ai/devops": "^0.7.3-next.3",
-    "@jini-ai/diagnostics": "^0.7.3-next.3",
-    "@jini-ai/platform": "^0.7.3-next.3",
+    "@jini-ai/agent-plugins": "^0.7.5-next.1",
+    "@jini-ai/agent-runtime": "^0.7.5-next.1",
+    "@jini-ai/analytics": "^0.7.5-next.1",
+    "@jini-ai/chat": "^0.7.5-next.1",
+    "@jini-ai/core": "^0.7.5-next.1",
+    "@jini-ai/devops": "^0.7.5-next.1",
+    "@jini-ai/diagnostics": "^0.7.5-next.1",
+    "@jini-ai/platform": "^0.7.5-next.1",
     "zod": "^4.6.6"
   }
 }
