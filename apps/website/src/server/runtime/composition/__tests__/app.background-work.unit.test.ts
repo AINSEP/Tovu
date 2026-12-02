@@ -72,7 +72,8 @@ test('retirement rechecks newsletter activity after sharing reports idle and fen
 test('a newsletter repository without an activity probe keeps the site warm', async t => {
   const f = await warmApplication({ t });
   delete f.deps.siteShareBackend;
-  delete f.deps.newsletterCampaignRepo.hasSending;
+  // hasSending is a prototype method on the repo class, so `delete` on the instance is a no-op; shadow it.
+  f.deps.newsletterCampaignRepo.hasSending = undefined;
   assert.equal((await f.retire({ method: 'POST' })).status, 409);
   assert.equal((await dispatchHttpRequest({ app: f.app, method: 'GET', url: '/healthz' })).status, 200);
 });
