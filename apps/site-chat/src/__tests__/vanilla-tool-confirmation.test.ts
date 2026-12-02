@@ -83,6 +83,71 @@ test('a Jini chrome re-render (Escape close, outside-bubble reopen) cannot drop 
   assert.equal(f.strip.textContent, 'Allow');
 });
 
+test('blanking only the visible confirmation label restores its pending question', async t => {
+  const f = fixture();
+  t.after(() => { f.show({ directive: null }); f.dom.window.close(); });
+  f.show({ directive });
+  // Drain the initial projection so only the label change triggers this delivery.
+  await Promise.resolve();
+  const label = f.strip.querySelector('span')!;
+  assert.equal(f.strip.hidden, false);
+  label.textContent = '';
+  assert.equal(label.textContent, '');
+  await Promise.resolve();
+  assert.equal(f.strip.hidden, false);
+  assert.equal(label.textContent, 'Allow search? <script>approved</script>');
+  assert.deepEqual(f.decisions, []);
+  f.show({ directive: null });
+  label.textContent = 'Host idle';
+  await Promise.resolve();
+  assert.equal(label.textContent, 'Host idle');
+  assert.equal(f.strip.hidden, true);
+});
+
+test('a document without a window supports a decision and expires the next prompt at sixty seconds', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM('');
+  t.after(() => dom.window.close());
+  const document = dom.window.document.implementation.createHTMLDocument('confirmation');
+  document.body.innerHTML = '<main><div class="jini-chat-vanilla__tool-confirmation" hidden><span>Host idle</span><button type="button">Continue</button></div></main>';
+  const element = document.querySelector('main')!;
+  const strip = element.querySelector<HTMLElement>('div')!;
+  const label = strip.querySelector('span')!;
+  const allow = strip.querySelector('button')!;
+  const decisions: { challengeId: string; allow: boolean }[] = [];
+  const show = createVanillaToolConfirmation({ element, document, confirm: async input => { decisions.push(input); return true; } });
+  t.after(() => show({ directive: null }));
+  assert.equal(document.defaultView, null);
+  show({ directive });
+  assert.equal(strip.hidden, false);
+  assert.equal(label.textContent, 'Allow search? <script>approved</script>');
+  assert.equal(allow.textContent, 'Allow');
+  allow.click();
+  await Promise.resolve();
+  assert.deepEqual(decisions, [{ challengeId: 'a'.repeat(22), allow: true }]);
+  assert.equal(strip.hidden, true);
+  assert.equal(label.textContent, 'Host idle');
+  assert.equal(allow.textContent, 'Continue');
+  assert.equal(strip.querySelectorAll('button').length, 1);
+  show({ directive });
+  t.mock.timers.tick(59_999);
+  assert.equal(strip.hidden, false);
+  assert.equal(label.textContent, 'Allow search? <script>approved</script>');
+  t.mock.timers.tick(1);
+  assert.equal(strip.hidden, true);
+  assert.equal(label.textContent, 'Host idle');
+  assert.equal(allow.textContent, 'Continue');
+  assert.equal(strip.querySelectorAll('button').length, 1);
+  assert.equal(strip.getAttribute('role'), null);
+  assert.equal(strip.getAttribute('aria-label'), null);
+  assert.equal(label.getAttribute('role'), null);
+  show({ directive: null });
+  show({ directive: null });
+  assert.equal(strip.hidden, true);
+  assert.equal(label.textContent, 'Host idle');
+  assert.deepEqual(decisions, [{ challengeId: 'a'.repeat(22), allow: true }]);
+});
+
 test('unmounted or incomplete host markup never creates a second proposal bar', () => {
   for (const html of ['', '<div class="jini-chat-vanilla__tool-confirmation"></div>', '<div class="jini-chat-vanilla__tool-confirmation"><span></span></div>', '<div class="jini-chat-vanilla__proposal"><span>Go to About?</span><button type="button">Go there</button></div>']) {
     const dom = new JSDOM(`<main>${html}</main>`);
