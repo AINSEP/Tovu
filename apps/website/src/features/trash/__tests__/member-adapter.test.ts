@@ -6,7 +6,9 @@ import express from "express";
 import { bindRemoveEntity } from "@jini-ai/cms/trash";
 import { registerAdminMemberDeleteRoute } from "#src/server/runtime/composition/modules/members";
 import { createCapturingResponse, extractRouteHandler } from "#src/server/__tests__/helpers/http-test-server";
-import { buildMembersRegistrations } from "#src/features/members/tool-registrations";
+import { buildMembersRegistrations } from "@jini-ai/user-management/members/tool-registrations";
+import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
+import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { trashMember } from "@jini-ai/user-management/members/trash-member";
 /** @file gapb: member Trash uses the existing registry/table adapter and Jini Trash service.
  * Tests fail without the member entry, credential wrapper, live-read filters and stale-write fence.
@@ -307,7 +309,7 @@ for (const entrypoint of ["api", "tool"] as const) test(`signin-lab: member ${en
   const invoke = async (memberId: string, workspaceId = WS) => {
   const routeErrors = createRouteIncidentReporter().errors;
     if (entrypoint === "tool") {
-      const registration = buildMembersRegistrations(deps as never).find(r => r.descriptor.id === "members_delete")!;
+      const registration = buildMembersRegistrations({ ...deps, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport } as never).find(r => r.descriptor.id === "members_delete")!;
       return registration.handler({ principal: { id: "operator" }, input: { memberId }, signal: new AbortController().signal } as ToolExecutionContext);
     }
     const app = express(); registerAdminMemberDeleteRoute({ errors: routeErrors, app, deps: deps as never });

@@ -176,7 +176,9 @@ import { mediaProviderHost } from "#src/features/media-generation/provider-card-
 import { saveMediaCredential, contributeMediaProviderTools } from "@jini-ai/cms/media/site-generation/providers-tools";
 import { contributeMediaImportTools } from "#src/features/media-import/tool-registrations";
 import { operatorLogVideoNote } from "@jini-ai/cms/media/site/import-video-conversion";
-import { contributeMembersTools } from "#src/features/members/tool-registrations";
+import { createMembersToolContributor } from "@jini-ai/user-management/members/tool-registrations";
+import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
+import { membersMailTransport } from "#src/features/members/mail-transport";
 import { contributeMenusTools } from "#src/features/navigation/tool-registrations";
 import { contributeNewsletterTools } from "#src/features/newsletter/tool-registrations";
 import { contributeNewsletterDeliveryTools } from "#src/features/newsletter/delivery/tool-registrations";
@@ -609,7 +611,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMediaGenerationTools({ resolvePublicUrls: resolveMediaPublicUrls }) });
   contributions.contributors.register({ contribution: contributeMediaProviderTools({ host: mediaProviderHost }) });
   contributions.contributors.register({ contribution: contributeMediaImportTools({ resolvePublicUrls: resolveMediaPublicUrls, videoImport: { ports: mediaConversionPorts, reportNote: operatorLogVideoNote({ warn: (line, cause) => console.warn(line, cause) }) } }, {}) });
-  contributions.contributors.register({ contribution: contributeMembersTools() });
+  contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
