@@ -121,6 +121,20 @@ test('model confirmed flag and missing human channel cannot start export or publ
   } finally { await f.cleanup(); }
 });
 
+test('an unavailable domain publish target refuses before asking for approval or exporting', async t => {
+  const f = await setup();
+  t.after(() => f.cleanup());
+  const handler = domainPublishTool({ deps: f.deps, surfaces: { surfaceExchanges: f.surfaceExchanges },
+    credentialSource: f.credentialSource, historyStore: f.historyStore,
+    config: { target: 'removed-host', customDomain: 'example.com' }, projectName: 'demo' });
+
+  await assert.rejects(handler(f.ctx, { emitSurface: async () => assert.fail('An unavailable host must not request approval') }), {
+    name: 'ToolInputError', message: "publish target 'removed-host' is not available; choose one of: fixture",
+  });
+  assert.deepEqual(f.counts(), { exports: 0, publishes: 0 });
+  assert.equal(await f.tokens.count(), 0);
+});
+
 for (const decision of ['cancel', 'confirm', 'stale'] as const) test(`domain exchange ${decision}: exact review controls gateway execution`, async () => {
   const f = await setup();
   try {

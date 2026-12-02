@@ -47,8 +47,13 @@ test("a credential check through the default kit is one outbound span without th
   assertSpanOmits(span, [TOKEN, "/user"]);
 });
 
-test("a plugin publish through the default kit exports its deploy call, with ERROR status on a rejected deploy", async () => {
-  const server: Server = createServer((_req, res) => { res.statusCode = 422; res.end("bad"); });
+for (const httpStatus of [201, 422]) test(`a plugin publish through the default kit traces HTTP ${httpStatus} and preserves its outcome`, async () => {
+  const requests: unknown[] = [];
+  const server: Server = createServer((req, res) => {
+    requests.push({ method: req.method, url: req.url, authorization: req.headers.authorization });
+    res.statusCode = httpStatus;
+    res.end(httpStatus === 201 ? "created" : "bad");
+  });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const outputDir = mkdtempSync(path.join(tmpdir(), "tovu-publish-otel-"));
   try {
@@ -72,14 +77,23 @@ test("a plugin publish through the default kit exports its deploy call, with ERR
       refusals: [],
     };
     const routeDeps = createRouteDeps();
-    await publishStaticSite(
+    const outcome = await publishStaticSite(
       { credentialSource: source, loadDeployTargets: async () => registry, observability: port },
-      { workspaceId: routeDeps.workspaceId, publishOutputRootDir: outputDir, idGen: routeDeps.idGen, exportSiteBound: routeDeps.exportSiteBound, config: { target: "netlify" }, projectName: "demo" },
+      { workspaceId: routeDeps.workspaceId, publishOutputRootDir: outputDir, idGen: routeDeps.idGen,
+        exportSiteBound: async ({ outputDir }) => ({ outputDir,
+          routes: { succeeded: [{ path: "/", kind: "home", outputFile: "index.html", data: "site" }], failed: [] },
+          assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
+        }), config: { target: "netlify" }, projectName: "demo" },
     );
+    assert.deepEqual(requests, [{ method: "POST", url: `/sites/acme/deploys?token=${TOKEN}`, authorization: `Bearer ${TOKEN}` }]);
+    assert.deepEqual(outcome, httpStatus === 201
+      ? { ok: true, targetId: "netlify", url: "https://demo.netlify.app", status: "ready" }
+      : { ok: false, code: "PROVIDER_ERROR", message: "Publishing to netlify failed. Check the provider dashboard before publishing again. Deployment ID: unknown." });
+    assert.equal(exporter.getFinishedSpans().length, 1);
     const [span] = exporter.getFinishedSpans();
     assert.equal(span.name, "POST 127.0.0.1");
-    assert.equal(span.status.code, SpanStatusCode.ERROR);
-    assert.equal(span.attributes["http.response.status_code"], 422);
+    assert.equal(span.status.code, httpStatus === 201 ? SpanStatusCode.UNSET : SpanStatusCode.ERROR);
+    assert.equal(span.attributes["http.response.status_code"], httpStatus);
     assertSpanOmits(span, [TOKEN, "acme"]);
   } finally {
     rmSync(outputDir, { recursive: true, force: true });

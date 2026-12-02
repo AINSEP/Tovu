@@ -199,7 +199,7 @@ test("renderEmailTemplateForSend returns subject, static html and text for a sav
   await assert.rejects(renderEmailTemplateForSend({ store: emailTemplateStore({ deps }), id: "nope", values: {} }), EmailTemplateNotFoundError);
 });
 
-test("a Pages conversion failure rolls back the template and permits a clean retry", async () => {
+test("a Pages conversion failure rolls back the template and permits a clean retry and conditioned edit", async () => {
   let broken = true;
   const { deps, repo } = harness({ storeFactory: (repo, clock) => (scope, options = {}) => {
     const store = new InMemoryPagesHtmlDocumentStore({ scope, deps: { ...options, repo, clock, reportUnindexedRef: warnUnindexedEntryRef, restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef })} });
@@ -209,6 +209,15 @@ test("a Pages conversion failure rolls back the template and permits a clean ret
   assert.deepEqual(await repo.list({ workspaceId: WS }), []);
   broken = false; const created = await createEmailTemplate({ store: emailTemplateStore({ deps }), input: { name: "Atomic", html: HTML }, actorId: "u" }); assert.equal(created.name, "Atomic");
   assert.equal((await listEmailTemplates({ store: emailTemplateStore({ deps }) })).templates.length, 1);
+  const html = "<title>Recovered</title><p>Saved after retry</p>";
+  const edited = await editEmailTemplate({ store: emailTemplateStore({ deps }),
+    input: { id: created.id, html, expectedVersion: created.version }, actorId: "editor" });
+  assert.equal(edited.version, created.version + 1);
+  assert.equal(edited.html, html);
+  assert.equal((await getEmailTemplate({ store: emailTemplateStore({ deps }), id: created.id })).html, html);
+  const row = await repo.findById({ workspaceId: WS, id: created.id });
+  assert.equal(row?.bodyHtml, html);
+  assert.equal(row?.version, created.version + 1);
 });
 
 test("object-field samples with unsupported delimiters are refused instead of silently changing declarations", async () => {

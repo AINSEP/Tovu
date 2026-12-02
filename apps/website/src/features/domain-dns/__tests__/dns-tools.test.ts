@@ -163,16 +163,51 @@ test("only dns_verify is a durable write; plan and instructions are read-only", 
   assert.deepEqual([...dnsChangeDerivedRisk], [["dns_plan", "none"], ["dns_instructions", "none"], ["dns_verify", "mutates-durable-state"]]);
 });
 
-test("one domain-dns contributor builds the diagnostics and the DNS change tools with a merged risk map", () => {
+test("one domain-dns contributor builds working diagnostics and DNS change tools with a merged risk map", async () => {
   const h = harness();
+  const calls: unknown[] = [];
   const contributor = contributeDomainDnsAndChangeTools({
-    createDeps: () => ({ workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }), publicNames: PUBLIC_NAMES, createChecks: ({ authorize }) => createDomainDnsChecks({ authorize, resolver: { query: async ({ type }) => ({ type, status: "no-data", records: [] }) }, listExpectedHosts: async () => [], probeTls: async () => ({ status: "verified", httpStatus: 200 }) }) }),
+    createDeps: () => ({ workspaceId: "ws", authorize: async ({ permission, workspaceId, principalId, entityType }) => {
+      calls.push({ permission, workspaceId, principalId, entityType });
+      return { allowed: true, reason: "matched" };
+    }, publicNames: PUBLIC_NAMES, createChecks: ({ authorize }) => createDomainDnsChecks({ authorize,
+      resolver: { query: async ({ domain, type }) => { calls.push(["dns", domain, type]); return { type, status: "no-data", records: [] }; } },
+      listExpectedHosts: async () => { calls.push(["hosts"]); return []; },
+      probeTls: async ({ domain }) => { calls.push(["tls", domain]); return { status: "verified", httpStatus: 200 }; },
+    }) }),
     createDnsDeps: () => ({ workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }), registry: createDnsProviderRegistry({ resolver: h.resolver }), resolver: h.resolver, context, now: () => T0 }),
   });
   assert.equal(contributor.domain, "domain-dns");
-  const ids = contributor.build({} as never, {} as never).map(registration => registration.descriptor.id);
+  const registrations = contributor.build({} as never, {} as never);
+  const ids = registrations.map(registration => registration.descriptor.id);
   assert.deepEqual(ids, ["domain_lookup_dns", "domain_check_dns", "domain_tls_status", "dns_plan", "dns_instructions", "dns_verify", "mail_dns_status", "mail_dns_verify"]);
   assert.deepEqual([...contributor.risk.keys()], ids);
+  const lookup = registrations.find(registration => registration.descriptor.id === "domain_lookup_dns")!;
+  assert.deepEqual(await lookup.handler(ctx({ domain: "EXAMPLE.COM.", types: ["TXT"] })), {
+    domain: "example.com", resolver: "public-dns", untrusted: true,
+    queries: [{ type: "TXT", status: "no-data", records: [] }],
+  });
+  const check = registrations.find(registration => registration.descriptor.id === "domain_check_dns")!;
+  assert.deepEqual(await check.handler(ctx({ domain: "example.com" })), {
+    domain: "example.com", status: "unknown", expectedHost: null, untrusted: true,
+    reason: "No independent hosting hostname is saved. Connect a publish destination or publish the site first.",
+  });
+  const tls = registrations.find(registration => registration.descriptor.id === "domain_tls_status")!;
+  assert.deepEqual(await tls.handler(ctx({ domain: "example.com" })), {
+    domain: "example.com", status: "verified", httpStatus: 200,
+    certificate: { expiresAt: null, issuer: null },
+    limitation: "Checks certificate trust, hostname, and validity through HTTPS. Certificate issuer and expiry date are not exposed by this client.",
+  });
+  assert.deepEqual(calls, [
+    { permission: "content.read", workspaceId: "ws", principalId: "p", entityType: "domain-dns" }, ["dns", "example.com", "TXT"],
+    { permission: "deployments.read", workspaceId: "ws", principalId: "p", entityType: "domain-dns" },
+    { permission: "publish_content.read", workspaceId: "ws", principalId: "p", entityType: "domain-dns" }, ["hosts"],
+    { permission: "content.read", workspaceId: "ws", principalId: "p", entityType: "domain-dns" }, ["tls", "example.com"],
+  ]);
+  const instructions = registrations.find(registration => registration.descriptor.id === "dns_instructions")!;
+  const result = await instructions.handler(ctx({ hostname: "www.example.com", requirements: [site] })) as Record<string, unknown>;
+  assert.deepEqual(result.rows, [{ action: "add", type: "A", name: "www.example.com", host: "www", value: "203.0.113.10", ttl: 300 }]);
+  assert.deepEqual([result.hostname, result.zone, result.blockers, result.untrusted], ["www.example.com", "example.com", [], true]);
 });
 
 test("input: include must be exactly [\"mail\"]; requirements stay optional beside it", () => {
