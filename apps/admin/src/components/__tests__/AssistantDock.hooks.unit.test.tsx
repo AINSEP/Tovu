@@ -250,13 +250,12 @@ describe("useExecutionConfig", () => {
   });
 
   it("falls back to the default config and logs, rather than throwing, when the load rejects", async () => {
-    mockLoadExecutionConfig.mockRejectedValue(new Error("server down"));
+    mockLoadExecutionConfig.mockRejectedValue(new Error("server down: private-config-detail"));
 
     const { result } = renderHook(() => useExecutionConfig({}), { wrapper: FetchQueryProvider });
 
-    await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalledWith(
+    await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalledExactlyOnceWith(
       "[AssistantDock] failed to load execution config",
-      expect.any(Error),
     ));
     expect(result.current.executionConfig).toEqual(DEFAULT_EXECUTION_CONFIG);
   });
@@ -456,14 +455,13 @@ describe("useExecutionConfig", () => {
   });
 
   it("hasStoredAdminKey falls back to false and logs, rather than throwing, when the credential load rejects", async () => {
-    mockLoadAdminExecutionCredential.mockRejectedValue(new Error("credential fetch failed"));
+    mockLoadAdminExecutionCredential.mockRejectedValue(new Error("credential fetch failed: private-credential-detail"));
 
     const { result } = renderHook(() => useExecutionConfig({}), { wrapper: FetchQueryProvider });
 
     await waitFor(() =>
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect(consoleErrorSpy).toHaveBeenCalledExactlyOnceWith(
         "[AssistantDock] failed to load stored BYOK credential state",
-        expect.any(Error),
       ),
     );
     expect(result.current.hasStoredAdminKey).toBe(false);

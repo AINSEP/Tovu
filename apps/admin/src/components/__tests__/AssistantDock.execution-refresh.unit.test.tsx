@@ -353,7 +353,7 @@ describe("dock execution config freshness", () => {
     fake.loadConfig.mockRejectedValueOnce(failure);
     act(() => publishSettingsRefresh([EXECUTION_NAMESPACE]));
     await flush();
-    expect(log).toHaveBeenCalledExactlyOnceWith("[AssistantDock] failed to load execution config", failure);
+    expect(log).toHaveBeenCalledExactlyOnceWith("[AssistantDock] failed to load execution config");
 
     await act(async () => { await result.current.transport.startRun(runInput, handlers); });
     expect(fake.loadConfig).toHaveBeenCalledTimes(3);

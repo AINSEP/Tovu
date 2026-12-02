@@ -18,8 +18,7 @@ import "../../styles/media-content-editor.css";
 
 export const MediaContentEditor = bindMediaContentEditor({
   hooks: {
-    useEditor: useMediaContentEditor,
-    usePreview: useWidgetPreview,
+    useEditor: useMediaContentEditor, usePreview: useWidgetPreview,
     useMediaPickerItems: useWiredMediaPickerItems,
     useTabBarKeyboard,
     useEffect, useMemo, useRef, useState,
