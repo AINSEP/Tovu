@@ -103,12 +103,12 @@ export function classifyGaps(
   return out;
 }
 
-function main(): void {
+function main(_required: Record<string, never> = {}, _options = {}): void {
   const unitPath = process.env.CLASSIFY_UNIT_LCOV ?? LCOV_UNIT_PATH;
   const integrationPath = process.env.CLASSIFY_INTEGRATION_LCOV ?? LCOV_INTEGRATION_PATH;
 
-  const unitRecords = loadRouteCoverage(unitPath);
-  const integrationRecords = loadRouteCoverage(integrationPath);
+  const unitRecords = loadRouteCoverage({ lcovPath: unitPath });
+  const integrationRecords = loadRouteCoverage({ lcovPath: integrationPath });
   const unitByFile = new Map(unitRecords.map((f) => [f.file, f]));
   const integrationByFile = new Map(integrationRecords.map((f) => [f.file, f]));
   const brfByFile = new Map<string, number>();
@@ -142,22 +142,21 @@ function main(): void {
   const reportArchitectureDebt = createReportArchitectureDebt(architectureDebt);
   reportArchitectureDebt({});
 
-  const reportTestGaps = (_required: Record<string, never>, _options = {}): void => {
-    if (testGaps.length > 0) {
-      console.log(`TEST_GAP (${testGaps.length}) — clean complexity, write the missing test(s):`);
-      for (const g of testGaps) {
-        const tax = g.phantomTaxPlausible ? "  [small file — check DA hit counts before assuming this is a real gap]" : "";
-        console.log(`  - ${g.file}: unit ${g.evaluation.unit.detail}, integration ${g.evaluation.integration.detail}${tax}`);
-      }
-      console.log("");
-    }
-
-  };
-  reportTestGaps({});
+  reportTestGaps({ testGaps });
 
   if (gaps.length === 0) {
     console.log(`nothing below threshold on either tier across ${allFiles.size} scanned file(s).`);
   }
+}
+
+function reportTestGaps({ testGaps }: { testGaps: GapClassification[] }, _options = {}): void {
+  if (testGaps.length === 0) return;
+  console.log(`TEST_GAP (${testGaps.length}) — clean complexity, write the missing test(s):`);
+  for (const g of testGaps) {
+    const tax = g.phantomTaxPlausible ? "  [small file — check DA hit counts before assuming this is a real gap]" : "";
+    console.log(`  - ${g.file}: unit ${g.evaluation.unit.detail}, integration ${g.evaluation.integration.detail}${tax}`);
+  }
+  console.log("");
 }
 
 function createReportArchitectureDebt(architectureDebt: GapClassification[]) {

@@ -100,7 +100,7 @@ export function resolveBaseRef(argv: string[]): string {
   });
 }
 
-function changedRouteFiles(baseRef: string): string[] {
+function changedRouteFiles({ baseRef }: { baseRef: string }, _options = {}): string[] {
   let mergeBase: string;
   try {
     mergeBase = execFileSync("git", ["merge-base", baseRef, "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
@@ -128,7 +128,7 @@ function changedRouteFiles(baseRef: string): string[] {
   return raw
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line.length > 0 && isMeasurableRouteFile(line));
+    .filter((line) => line.length > 0 && isMeasurableRouteFile({ relPath: line }));
 }
 
 const NEVER_LOADED = "no coverage record on either tier";
@@ -162,17 +162,17 @@ function reportFileCoverage(
   return failures;
 }
 
-function main(): void {
+function main(_required: Record<string, never> = {}, _options = {}): void {
   const baseRef = resolveBaseRef(process.argv);
-  const changed = changedRouteFiles(baseRef);
+  const changed = changedRouteFiles({ baseRef });
 
   if (changed.length === 0) {
     console.log(`check:route-coverage-diff — no measurable src/server/routes/** file changed vs ${baseRef}. OK`);
     return;
   }
 
-  const unitByFile = new Map(loadRouteCoverage(LCOV_UNIT_PATH).map((f) => [f.file, f]));
-  const integrationByFile = new Map(loadRouteCoverage(LCOV_INTEGRATION_PATH).map((f) => [f.file, f]));
+  const unitByFile = new Map(loadRouteCoverage({ lcovPath: LCOV_UNIT_PATH }).map((f) => [f.file, f]));
+  const integrationByFile = new Map(loadRouteCoverage({ lcovPath: LCOV_INTEGRATION_PATH }).map((f) => [f.file, f]));
   const failures: string[] = [];
 
   console.log(

@@ -44,6 +44,7 @@
  *                 missing/empty/unparseable.
  */
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import path from "node:path";
 import {
   evaluateArea as evaluateSharedArea,
@@ -51,7 +52,7 @@ import {
   type AreaFloorResult,
   type FileCoverage,
 } from "@jini-ai/devops/checks/coverage";
-import { loadLcov, REPO_ROOT } from "./route-coverage-lib.js";
+import { hasRuntimeCoverageSource, loadLcov, REPO_ROOT, type CoverageSourceReader } from "./route-coverage-lib.js";
 
 const FLOORS_PATH = path.join(import.meta.dirname, "area-coverage-floors.json");
 
@@ -61,20 +62,15 @@ interface FloorsFile {
 }
 
 /**
- * Same exclusion rules `isMeasurableRouteFile` applies, lifted off its hardcoded route prefix:
- * co-located test files, and this repo's established type-only convention basenames. A type-only
- * file has no executable lines, so counting it would drag every percentage toward zero for reasons
- * unrelated to testing. A type-only file under a name not in this set is not recognized and would
- * read as a false failure — add it here if one appears.
+ * Same source-aware convention exclusions as the route gate, applied to an area's prefix.
  */
-export function isMeasurableAreaFile(relPath: string, prefix: string): boolean {
+export function isMeasurableAreaFile({ relPath, prefix }: { relPath: string; prefix: string }, optional: { readSource?: CoverageSourceReader } = {}): boolean {
   const normalized = relPath.split(path.sep).join("/");
   if (!normalized.startsWith(prefix)) return false;
   if (normalized.includes("/__tests__/")) return false;
   if (normalized.includes("/__measurements__/")) return false;
   if (/\.(test|spec)\.tsx?$/.test(normalized)) return false;
-  const base = path.basename(normalized);
-  return base !== "deps.ts" && base !== "execution-deps.ts" && base !== "types.ts";
+  return hasRuntimeCoverageSource({ file: normalized }, optional);
 }
 
 // Zero measurable files is never a legitimate pass. `pct()`'s 0-found-is-100% convention is
@@ -82,8 +78,8 @@ export function isMeasurableAreaFile(relPath: string, prefix: string): boolean {
 // empty, truncated, or the prefix no longer matches anything (a directory got renamed). Without
 // this check that reads as a clean 100% on all three axes -- the exact shape of a gate that
 // silently stops gating.
-export function evaluateArea(area: AreaFloor, all: readonly FileCoverage[]): AreaFloorResult {
-  const result = evaluateSharedArea({ area, all, isMeasurable: ({ file }) => isMeasurableAreaFile(file, area.prefix) });
+export function evaluateArea({ area, all }: { area: AreaFloor; all: readonly FileCoverage[] }, _optional = {}): AreaFloorResult {
+  const result = evaluateSharedArea({ area, all, isMeasurable: ({ file }) => isMeasurableAreaFile({ relPath: file, prefix: area.prefix }) });
   if (result.count !== 0) return result;
   return { ...result, failures: [`0 measurable files matched "${area.prefix}" -- lcov is empty/truncated, or the prefix is stale (directory renamed?)`] };
 }
@@ -113,10 +109,10 @@ function readFloors(): FloorsFile {
   return parsed;
 }
 
-function main(): void {
+function main(_required: Record<string, never> = {}, _options = {}): void {
   const { areas } = readFloors();
   const all = loadLcov();
-  const results = areas.map((area) => evaluateArea(area, all));
+  const results = areas.map((area) => evaluateArea({ area, all }));
 
   for (const r of results) {
     const status = r.failures.length === 0 ? "OK" : "FAIL";
@@ -139,4 +135,5 @@ function main(): void {
   console.log(`check:area-coverage-floor — OK — ${results.length} area(s) at or above floor`);
 }
 
-main();
+// Importing the predicates for regression tests must not read a coverage artifact or exit.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main();
