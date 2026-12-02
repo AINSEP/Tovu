@@ -89,6 +89,19 @@ test("a site another clean holds is busy, not running, and is left alone", async
   assert.deepEqual(run.trace, ["claim:true"]);
 });
 
+test("a legacy running record without a purpose still refuses cleanup without opening or releasing", async t => {
+  const dir = await site(t);
+  const run = traced(dir, { attached: record() });
+  const result = await runStorageCleanCommand(run.required, { dryRun: false, json: true });
+  const expected = {
+    exitCode: 3, status: "running", dryRun: false, policies: [],
+    message: "This website is running; clean it from its Storage screen.",
+  };
+  assert.deepEqual(result, expected);
+  assert.deepEqual(JSON.parse(run.text()), expected);
+  assert.deepEqual(run.trace, ["claim:true"]);
+});
+
 test("clean takes the lease before any writable handle, then drains, closes and releases in that order", async t => {
   const dir = await site(t);
   const policy: RetentionPolicy = { id: "share-files", kind: "old-copy", measure: async () => ({ bytes: 10 }), sweep: async () => ({ freedBytes: 10, removed: 1 }) };

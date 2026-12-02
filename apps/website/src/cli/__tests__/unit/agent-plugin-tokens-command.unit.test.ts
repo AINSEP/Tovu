@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import test from "node:test";
 
 import {
@@ -67,4 +68,46 @@ test("a failed seal reports only plugin IDs and does not report success or retry
   });
   assert.deepEqual(calls, [{ siteDir: "/fixture/created-site", siteKeyId: "site-key-7", tokens }]);
   assert.deepEqual(lines, ["agent-plugin-tokens: failed supabase,resend\n"]);
+});
+
+test("the default token reader consumes complete JSON from stdin and trims token values", async t => {
+  const input = new PassThrough();
+  const descriptor = Object.getOwnPropertyDescriptor(process, "stdin");
+  assert.ok(descriptor);
+  t.after(() => {
+    Object.defineProperty(process, "stdin", descriptor);
+    input.destroy();
+  });
+  // The command has a read port, but this case must keep its real stdin adapter in the path.
+  Object.defineProperty(process, "stdin", { configurable: true, value: input });
+  const reading = readNewSiteAgentPluginTokensFromStdin({});
+  input.write('{"supabase":"  fixture-token-one  ",');
+  input.end('"resend":"fixture-token-two","empty":"   "}\n');
+  assert.deepEqual(await reading, { supabase: "fixture-token-one", resend: "fixture-token-two" });
+});
+
+test("a successful seal writes one default stdout line with IDs and forwards the site key", async t => {
+  const output: string[] = [];
+  const calls: unknown[] = [];
+  t.mock.method(process.stdout, "write", (chunk: string) => { output.push(chunk); return true; });
+  await storeNewSiteAgentPluginTokens({
+    site: { dir: "/fixture/new-site", siteId: "new-site-key" },
+    tokens: { supabase: "private-first-token", resend: "private-second-token" },
+  }, { seal: async input => { calls.push(input); } });
+  assert.deepEqual(calls, [{
+    siteDir: "/fixture/new-site", siteKeyId: "new-site-key",
+    tokens: { supabase: "private-first-token", resend: "private-second-token" },
+  }]);
+  assert.deepEqual(output, ["agent-plugin-tokens: saved supabase,resend\n"]);
+});
+
+test("a rejected seal writes one default stdout failure line without its private error", async t => {
+  const output: string[] = [];
+  const calls: unknown[] = [];
+  t.mock.method(process.stdout, "write", (chunk: string) => { output.push(chunk); return true; });
+  await storeNewSiteAgentPluginTokens({
+    site: { dir: "/fixture/new-site", siteId: "new-site-key" }, tokens: { supabase: "private-token" },
+  }, { seal: async input => { calls.push(input); throw new Error("cannot seal private-token at /private/key"); } });
+  assert.deepEqual(calls, [{ siteDir: "/fixture/new-site", siteKeyId: "new-site-key", tokens: { supabase: "private-token" } }]);
+  assert.deepEqual(output, ["agent-plugin-tokens: failed supabase\n"]);
 });
