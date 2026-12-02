@@ -13,7 +13,8 @@ import { ExecutionTab, InstructionsTab, LanguageTab, MemorySettingsPanel, Notifi
 import { I18nProvider, SettingsDialogShell } from "@jini-ai/admin/react/kit";
 import "@jini-ai/ui/settings-dialog.css";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
-import { ADMIN_LOCALES, DEFAULT_INSTRUCTIONS } from "../../lib/settings-tabs";
+import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
+import { DEFAULT_INSTRUCTIONS } from "@jini-ai/admin/core/settings-tabs";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { Workspace } from "../workspace/Workspace";
 import { t as tWorkspace } from "../workspace/workspace-i18n";

@@ -10,7 +10,7 @@
 import { useSiteListPrefs, type SiteListPrefsController, type SiteListPrefsPort } from "@jini-ai/ui/site-card";
 import { describeApiError } from "@/lib/admin-http/request";
 import { loadNamespaceValues, saveChangedEntries } from "@/lib/ledger-slice";
-import { INTERFACE_NAMESPACE } from "@/lib/settings-tabs";
+import { INTERFACE_NAMESPACE } from "../../../lib/admin-settings-defaults";
 
 /** Registered by the server in `@jini-ai/cms/settings/site/admin-interface`. */
 const SITE_LIST_KEY = "sitesList";

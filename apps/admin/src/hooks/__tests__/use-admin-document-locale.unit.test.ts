@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, expect, it } from "vitest";
-import { ADMIN_LOCALES } from "../../lib/settings-tabs";
+import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
 import { useAdminLocale } from "../use-admin-locale.hooks";
 import { useAdminDocumentLocale } from "@jini-ai/admin/shell/hooks/use-admin-document-locale.hooks";
 

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_APPEARANCE, DEFAULT_INTERFACE, type AppearanceConfig, type InterfaceConfig } from "../../lib/settings-tabs";
+import { DEFAULT_APPEARANCE, DEFAULT_INTERFACE } from "../../lib/admin-settings-defaults";
+import { type AppearanceConfig, type InterfaceConfig } from "@jini-ai/admin/core/settings-tabs";
 import { ADMIN_THEME_STORAGE_KEY, applyAdminThemeToDocument } from "../apply";
 import { useAdminThemeBoundary, useAdminThemeState, useAdminThemeDocument, useAdminThemePicker, type AdminThemeDocumentEnv, type AdminThemePort } from "../use-admin-theme.hooks";
 

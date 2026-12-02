@@ -2,7 +2,7 @@ import { Placeholder as JiniPlaceholder } from "@jini-ai/admin/react/shell/Place
 import { getNav } from "../nav";
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { translateAdminNavLabel } from "../lib/admin-nav-i18n";
-import { DEFAULT_LOCALE } from "../lib/settings-tabs";
+import { DEFAULT_LOCALE } from "../lib/admin-settings-defaults";
 
 import { interpolate, localeEntry } from '@jini-ai/core/text';
 /**

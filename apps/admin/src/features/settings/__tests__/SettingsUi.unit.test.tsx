@@ -38,15 +38,12 @@ import {
   presetFor,
   settle,
 } from "@/lib/__tests__/stored-credential-endpoint.test-helpers";
-import {
-  DEFAULT_INSTRUCTIONS,
-  DEFAULT_LOCALE,
-  DEFAULT_NOTIFICATIONS,
-  DEFAULT_PRIVACY,
-} from "@/lib/settings-tabs";
+import { DEFAULT_INSTRUCTIONS, DEFAULT_PRIVACY } from "@jini-ai/admin/core/settings-tabs";
+import { DEFAULT_LOCALE } from "../../../lib/admin-settings-defaults";
+import { DEFAULT_NOTIFICATIONS_PREFERENCES as DEFAULT_NOTIFICATIONS } from "@jini-ai/ui";
 
-vi.mock("@/lib/settings-tabs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/settings-tabs")>();
+vi.mock("@jini-ai/admin/core/settings-tabs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@jini-ai/admin/core/settings-tabs")>();
   return { ...actual, DEFAULT_INSTRUCTIONS: "default instructions sentinel" };
 });
 

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import { appShellApiBody } from "../app-shell-api.fixture";
 import type { UseAdminSession, UseChatDockLayout } from "../../App.hooks";
-import { ADMIN_LOCALES } from "../../lib/settings-tabs";
+import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
 import { ASSISTANT_DOCK_DICT } from "@jini-ai/admin/shell/components/AssistantDock/assistant-dock-i18n";
 import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 

@@ -10,7 +10,9 @@ import {
   type InterfacePreferencesPort as SharedInterfacePreferencesPort,
 } from "@jini-ai/admin/shell/hooks/use-interface-preferences.hooks";
 import { subscribeToSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
-import { DEFAULT_INTERFACE, INTERFACE_NAMESPACE, loadInterface, type InterfaceConfig } from "../lib/settings-tabs";
+import { DEFAULT_INTERFACE, INTERFACE_NAMESPACE } from "../lib/admin-settings-defaults";
+import { loadInterface } from "../lib/settings-tabs";
+import { type InterfaceConfig } from "@jini-ai/admin/core/settings-tabs";
 
 export type InterfacePreferencesPort = SharedInterfacePreferencesPort<InterfaceConfig>;
 

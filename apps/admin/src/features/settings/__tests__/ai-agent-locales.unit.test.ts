@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SETTINGS_DIALOG_DICTIONARIES } from '@jini-ai/ui';
-import { ADMIN_LOCALES } from '@/lib/settings-tabs';
+import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
 import { t, aiAgentPanelDictionaries } from "@jini-ai/admin/screens/settings/settings-execution-i18n";
 import { tSecurity } from "../../../lib/i18n-common";
 import { hostLocalCliScopeLabel } from '@/integrations/jini-admin/settings-execution-copy';

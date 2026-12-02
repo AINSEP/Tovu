@@ -1,20 +1,14 @@
 import { settingsRefreshPort } from "@/lib/shell-collaborators";
 import { useState } from "react";
-import { type MemoryTopTab, type NotificationsPreferences, type PrivacyConsentState } from "@jini-ai/ui";
+import type { MemoryTopTab, NotificationsPreferences, PrivacyConsentState } from "@jini-ai/ui";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import type { createExecutionPort } from "@/lib/execution-settings";
 import { useAdminExecutionMode } from "@/features/ai-assistant/hooks/use-admin-execution-mode.hooks";
+import { DEFAULT_INSTRUCTIONS, DEFAULT_PRIVACY, type InterfaceConfig } from "@jini-ai/admin/core/settings-tabs";
+import { DEFAULT_INTERFACE, DEFAULT_LOCALE, INTERFACE_NAMESPACE } from "../../../lib/admin-settings-defaults";
+import { DEFAULT_NOTIFICATIONS_PREFERENCES as DEFAULT_NOTIFICATIONS } from "@jini-ai/ui";
+import { INSTRUCTIONS_NAMESPACE, LANGUAGE_NAMESPACE, NOTIFICATIONS_NAMESPACE, PRIVACY_NAMESPACE } from "@jini-ai/core/settings";
 import {
-  DEFAULT_INSTRUCTIONS,
-  DEFAULT_INTERFACE,
-  DEFAULT_LOCALE,
-  DEFAULT_NOTIFICATIONS,
-  DEFAULT_PRIVACY,
-  INSTRUCTIONS_NAMESPACE,
-  INTERFACE_NAMESPACE,
-  LANGUAGE_NAMESPACE,
-  NOTIFICATIONS_NAMESPACE,
-  PRIVACY_NAMESPACE,
   loadInstructions,
   loadInterface,
   loadLanguage,
@@ -25,7 +19,6 @@ import {
   saveLanguage,
   saveNotifications,
   savePrivacy,
-  type InterfaceConfig,
 } from "@/lib/settings-tabs";
 import { mergeSaveStates, useSettingsSlice, type SaveState, type SettingsSlice } from "@jini-ai/ui/panel-kit";
 import { areAnySlicesLoading, firstLoadError } from "@jini-ai/admin/screens/settings/rules";
