@@ -42,20 +42,7 @@ export function SitesFoldersDialog({ settings, showTrigger, Shell = SettingsDial
       tabs={[{ id: 'sites', label: 'Sites', title: 'Sites settings', panel:
         <form className="sites-settings" aria-busy={settings.busy} onSubmit={view.onSubmit}>
           {warning}
-          <div className="sites-settings__row">
-            <div className="sites-settings__label">
-              <span id="sites-settings-home-label">New websites folder</span>
-              <button type="button" className="sites-settings__tip jini-tooltip" aria-label="New websites are created in this folder." data-tooltip="New websites are created in this folder." />
-            </div>
-            <div className="sites-settings__control">
-              <span className="sites-settings__path sites-settings__path--field jini-tooltip" data-tooltip={settings.folders.home}>
-                <span className="sites-settings__path-head">{view.home.head}</span>
-                <span className="sites-settings__path-tail">{view.home.tail}</span>
-              </span>
-              <button type="button" className="button button--quiet" disabled={view.homeDisabled} onClick={view.onChooseHome}>Choose folder</button>
-            </div>
-            {view.homeOverridden && <p className="sites-settings__note">TOVU_SITES_HOME overrides this setting.</p>}
-          </div>
+          <SitesHomeRow settings={settings} view={view} />
 
           <div className="sites-settings__row sites-settings__row--stack">
             <div className="sites-settings__label">
@@ -83,19 +70,7 @@ export function SitesFoldersDialog({ settings, showTrigger, Shell = SettingsDial
             {view.rootsOverridden && <p className="sites-settings__note">TOVU_SITE_ROOTS overrides this setting.</p>}
           </div>
 
-          <div className="sites-settings__row">
-            <div className="sites-settings__label">
-              <label htmlFor="sites-settings-databases">Database location</label>
-              <button type="button" className="sites-settings__tip jini-tooltip" aria-label="Applies to new sites. Existing databases stay put until moved with sites:move-home while the site is stopped."
-                data-tooltip="Applies to new sites. Existing databases stay put until moved with sites:move-home while the site is stopped." />
-            </div>
-            <div className="sites-settings__control">
-              <select id="sites-settings-databases" className="sites-settings__select" value={settings.databases} onChange={view.onDatabasesChange}>
-                <option value="inSite">Inside each site (data.nosync)</option><option value="appData">OS app-data</option>
-              </select>
-            </div>
-            {view.showAppDataNote && <p className="sites-settings__note">App-data databases live outside the site folder. Copy them too when you move a site.</p>}
-          </div>
+          <SitesDatabaseRow settings={settings} view={view} />
 
           {settings.error && <p role="alert" className="sites-settings__error">{settings.error}</p>}
           <footer className="sites-settings__footer">
@@ -122,4 +97,45 @@ function SitesFoldersWarning({ settings, view }: {
     </div>
     {settings.warningError && <p className="sites-settings__error">{settings.warningError}</p>}
   </div>;
+}
+
+type SitesFoldersRowProps = { settings: ReturnType<typeof useSiteStorageSettings>; view: ReturnType<typeof useSitesFoldersDialog> };
+
+/** The new-websites folder row. Split from `SitesFoldersDialog` to keep it under the desktop complexity ceiling. */
+function SitesHomeRow({ settings, view }: SitesFoldersRowProps) {
+  return (
+    <div className="sites-settings__row">
+      <div className="sites-settings__label">
+        <span id="sites-settings-home-label">New websites folder</span>
+        <button type="button" className="sites-settings__tip jini-tooltip" aria-label="New websites are created in this folder." data-tooltip="New websites are created in this folder." />
+      </div>
+      <div className="sites-settings__control">
+        <span className="sites-settings__path sites-settings__path--field jini-tooltip" data-tooltip={settings.folders.home}>
+          <span className="sites-settings__path-head">{view.home.head}</span>
+          <span className="sites-settings__path-tail">{view.home.tail}</span>
+        </span>
+        <button type="button" className="button button--quiet" disabled={view.homeDisabled} onClick={view.onChooseHome}>Choose folder</button>
+      </div>
+      {view.homeOverridden && <p className="sites-settings__note">TOVU_SITES_HOME overrides this setting.</p>}
+    </div>
+  );
+}
+
+/** The database-location row. Split from `SitesFoldersDialog` to keep it under the desktop complexity ceiling. */
+function SitesDatabaseRow({ settings, view }: SitesFoldersRowProps) {
+  return (
+    <div className="sites-settings__row">
+      <div className="sites-settings__label">
+        <label htmlFor="sites-settings-databases">Database location</label>
+        <button type="button" className="sites-settings__tip jini-tooltip" aria-label="Applies to new sites. Existing databases stay put until moved with sites:move-home while the site is stopped."
+          data-tooltip="Applies to new sites. Existing databases stay put until moved with sites:move-home while the site is stopped." />
+      </div>
+      <div className="sites-settings__control">
+        <select id="sites-settings-databases" className="sites-settings__select" value={settings.databases} onChange={view.onDatabasesChange}>
+          <option value="inSite">Inside each site (data.nosync)</option><option value="appData">OS app-data</option>
+        </select>
+      </div>
+      {view.showAppDataNote && <p className="sites-settings__note">App-data databases live outside the site folder. Copy them too when you move a site.</p>}
+    </div>
+  );
 }

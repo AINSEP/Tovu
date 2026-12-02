@@ -46,19 +46,11 @@ export function desktopProductLaunch({ isPackaged, resourcesPath, preferencePath
 export async function bootDesktopProductTelemetry({ launch, readConsent, crashReporter, observabilityExportEnabled = false, launchMode = 'fresh' }: {
   observabilityExportEnabled?: boolean; launch: DesktopProductLaunch | undefined; readConsent: () => ProductConsent; crashReporter: CrashReporter; launchMode?: 'fresh' | 'update';
 }, { boot = bootProductTelemetry, warn = console.warn }: { boot?: typeof bootProductTelemetry; warn?: (message: string) => void } = {}): Promise<DesktopProductTelemetry> {
-  const product = launch
-    ? await boot({ ...launch, observabilityExportEnabled, processRole: 'desktop-main' }, { readConsent })
-    : undefined;
+  const product = await bootMainProduct({ launch, observabilityExportEnabled, readConsent, boot });
   const active = product?.active === true;
   const tracker = product ? createTracker(product) : createNoopTracker({});
   const nativeStarted = startNativeReporting({ active, product, readConsent, crashReporter, observabilityExportEnabled }, { warn });
-  let started = false;
-  const captureStarted = () => {
-    const consent = readConsent();
-    if (!active || started || !consent.usage || !consent.installationId) return;
-    started = true;
-    void tracker.capture({ name: 'app_started', userId: 'system' }, { properties: { launchMode } });
-  };
+  const captureStarted = startedCapture({ active, readConsent, tracker, launchMode });
   captureStarted();
   return { tracker, launch: active ? launch : undefined,
     consentChanged({ crashes }: ProductConsent) {
@@ -66,6 +58,28 @@ export async function bootDesktopProductTelemetry({ launch, readConsent, crashRe
       captureStarted();
     },
     async dispose() { await product?.dispose(); },
+  };
+}
+
+/** Boots product telemetry for the main process, or nothing without a launch. Split from `bootDesktopProductTelemetry` to keep it
+ *  under the desktop complexity ceiling. */
+function bootMainProduct({ launch, observabilityExportEnabled, readConsent, boot }: {
+  launch: DesktopProductLaunch | undefined; observabilityExportEnabled: boolean; readConsent: () => ProductConsent; boot: typeof bootProductTelemetry;
+}, _optional: Record<string, never> = {}): Promise<Awaited<ReturnType<typeof bootProductTelemetry>> | undefined> {
+  return launch ? boot({ ...launch, observabilityExportEnabled, processRole: 'desktop-main' }, { readConsent }) : Promise.resolve(undefined);
+}
+
+/** `app_started` at most once per launch, and only once usage consent and an installation id exist.
+ *  Split from `bootDesktopProductTelemetry` to keep it under the desktop complexity ceiling. */
+function startedCapture({ active, readConsent, tracker, launchMode }: {
+  active: boolean; readConsent: () => ProductConsent; tracker: Tracker; launchMode: 'fresh' | 'update';
+}, _optional: Record<string, never> = {}): () => void {
+  let started = false;
+  return () => {
+    const consent = readConsent();
+    if (!active || started || !consent.usage || !consent.installationId) return;
+    started = true;
+    void tracker.capture({ name: 'app_started', userId: 'system' }, { properties: { launchMode } });
   };
 }
 

@@ -146,6 +146,12 @@ export async function actOnStorageItem({ deps, senderId, payload }: { deps: Stor
   const target = deps.itemIds.resolve({ senderId, id: spent.id, kind: ACTION_KIND[action] });
   if (!target) return { state: "relist" };
   if (!await deps.confirmDialog({ action, label: target.label })) return { state: "declined" };
+  return performConfirmedAction({ deps, target });
+}
+
+/** Carries out an owner-confirmed action on its resolved target. Split from `actOnStorageItem` to keep
+ *  each under the desktop complexity ceiling; the confirmation gate above stays the only way in. */
+async function performConfirmedAction({ deps, target }: { deps: StorageSheetRequired; target: StorageTarget }, _optionalArgs: Record<string, never> = {}): Promise<DesktopStorageActionResult> {
   if (target.kind === "sign-in") return fromRemoval(await deps.removePartition({ partition: target.partition, confirmed: true, evidence: "owner-dialog" }));
   if (target.kind === "folder") {
     const result = await deps.trashFolder({ dir: target.dir });

@@ -92,18 +92,26 @@ async function executionStream({ response, emitSurface, onTerminal }: { response
   try {
     while (true) {
       const chunk = await reader.read();
-      buffer += decoder.decode(chunk.value, { stream: !chunk.done });
-      if (buffer.length > 4 * 1024 * 1024) throw new Error("Site tool response too large");
-      const lines = buffer.split("\n");
-      buffer = lines.pop()!;
-      if (chunk.done && buffer.trim()) { lines.push(buffer); buffer = ""; }
-      for (const text of lines.filter(line => line.trim())) {
+      const { lines, rest } = splitStreamLines({ buffer: buffer + decoder.decode(chunk.value, { stream: !chunk.done }), done: chunk.done });
+      buffer = rest;
+      for (const text of lines) {
         const result = await consumeExecutionLine({ text, emitSurface, onTerminal });
         if (result) return result;
       }
       if (chunk.done) throw new Error("Site tool outcome missing");
     }
   } finally { void reader.cancel().catch(() => {}); reader.releaseLock(); }
+}
+
+/** Splits the buffered stream text into its complete non-blank lines plus the unterminated remainder,
+ *  which is flushed as a final line once the stream is done. Split from `executionStream` to keep it
+ *  under the desktop complexity ceiling. */
+function splitStreamLines({ buffer, done }: { buffer: string; done: boolean }, _optional = {}): { lines: string[]; rest: string } {
+  if (buffer.length > 4 * 1024 * 1024) throw new Error("Site tool response too large");
+  const lines = buffer.split("\n");
+  let rest = lines.pop()!;
+  if (done && rest.trim()) { lines.push(rest); rest = ""; }
+  return { lines: lines.filter(line => line.trim()), rest };
 }
 
 function rememberExchanges({ emission, toolName, answer, exchanges, owned }: {
@@ -118,6 +126,15 @@ function rememberExchanges({ emission, toolName, answer, exchanges, owned }: {
   }
 }
 
+/** Refuses a call this grant did not issue, or one asking for a confirmation the grant cannot give.
+ *  Split from `grantExecutor`'s `execute` to keep it under the desktop complexity ceiling. */
+function assertGrantedCall({ call, requireConfirmation, runId, principal, descriptors }: {
+  call: Parameters<ToolExecutor["execute"]>[0]; requireConfirmation: unknown; runId: string; principal: Principal; descriptors: readonly ToolDescriptor[];
+}, _optional = {}): void {
+  if (call.run.id !== runId || call.principal.id !== principal.id || !descriptors.some(tool => tool.id === call.toolId)) throw new Error("Foreign site tool call");
+  if (requireConfirmation) throw new Error("Additional desktop confirmation is unsupported by this site grant");
+}
+
 function grantExecutor({ runId, principal, descriptors, request, assertLive, exchanges, active }: {
   runId: string; principal: Principal; descriptors: readonly ToolDescriptor[];
   request: <T>(path: string, method: string, body: unknown, read: (response: Response) => Promise<T>, signal?: AbortSignal) => Promise<T>;
@@ -126,8 +143,7 @@ function grantExecutor({ runId, principal, descriptors, request, assertLive, exc
   return {
     execute: async (call, options = {}) => {
       assertLive();
-      if (call.run.id !== runId || call.principal.id !== principal.id || !descriptors.some(tool => tool.id === call.toolId)) throw new Error("Foreign site tool call");
-      if (options.requireConfirmation) throw new Error("Additional desktop confirmation is unsupported by this site grant");
+      assertGrantedCall({ call, requireConfirmation: options.requireConfirmation, runId, principal, descriptors });
       const executionId = randomUUID();
       const controller = new AbortController();
       const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
