@@ -6,10 +6,31 @@ import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
 import { resolveSiteAssistantWidgetForRequest } from "../pages/render-context/widgets.js";
 
-test("wcmp: page selection reads the site choice, retains off, and leaves static exports widget-free", async () => {
+async function readyChatDeps(_required = {}, _optional = {}) {
   const deps = createRouteDeps();
   await deps.identityReady;
   await deps.siteTitleReady;
+  // Consent registers settings on the same non-reentrant repo after site settings are ready.
+  // Title readiness alone does not mean that final writer has finished.
+  await deps.siteConsentReady;
+  return deps;
+}
+
+test("chat settings can be edited immediately after the fixture finishes registering settings", async () => {
+  const deps = await readyChatDeps({});
+  const writer = {
+    settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: deps.set, clock: deps.clock,
+    ids: deps.idGen, authorize: async () => ({ allowed: true, reason: "test_grant" }), principals: deps.principalRepo,
+  };
+  for (const widget of ["vanilla", "react"] as const) {
+    const saved = await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId: "user-local", patch: { widget } });
+    assert.equal(saved.widget, widget);
+    assert.equal(saved.publicEnabled, false);
+  }
+});
+
+test("wcmp: page selection reads the site choice, retains off, and leaves static exports widget-free", async () => {
+  const deps = await readyChatDeps({});
   await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
     keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
   { workspaceId: deps.workspaceId, apiKey: "visitorai-test-key", model: "saved-model" });

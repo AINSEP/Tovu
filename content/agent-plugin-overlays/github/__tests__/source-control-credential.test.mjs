@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parseSourceControlProvidersFile, loadSourceControlProviderRegistryFromSource } from '../../../../apps/website/src/features/source-control/provider-registry.ts';
 import { parsePluginCredentialCards } from '@jini-ai/agent-plugins/connect';
-import { createSourceControlCredential, resolveDefaultForSourceControl } from '../../../../apps/website/src/features/source-control/store.ts';
+import { createSourceControlCredential, SOURCE_CONTROL_CREDENTIAL_DEPS } from '../../../../apps/website/src/features/source-control/store.ts';
+import { resolveDefaultForSourceControl } from '@jini-ai/devops/source-control/site/store';
 import { InMemorySourceControlCredentialSetRepo } from '../../../../apps/website/src/features/source-control/repo.memory.ts';
 import { InMemoryKeyring } from '../../../../apps/website/src/features/webhooks/keyring.env.ts';
 import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
@@ -15,6 +16,12 @@ const PLUGIN_ROOT = agentPluginSourceDir({ pluginId: 'github' });
 
 const packageRoot = PLUGIN_ROOT;
 const raw = readFileSync(path.join(PLUGIN_ROOT, 'jini-source-control.json'), 'utf8');
+
+test('GitHub default credential lookup returns null before an account is connected', async () => {
+  const keyring = new InMemoryKeyring();
+  const deps = { repo: new InMemorySourceControlCredentialSetRepo(), sealer: new AesGcmSecretSealer({ keyring }) };
+  assert.equal(await resolveDefaultForSourceControl({ ...deps, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: 'unconnected-site', providerId: 'github' }), null);
+});
 
 test('GitHub owns its token form and reuses its existing source-control credential card', () => {
   const parsed = parseSourceControlProvidersFile({ raw });
@@ -65,5 +72,5 @@ test('GitHub credential admission needs only the token and probes through the in
   assert.equal(new Headers(calls[0].init.headers).get('authorization'), 'Bearer fixture-token-a9F2');
   assert.equal(JSON.stringify(saved).includes('fixture-token-a9F2'), false);
   assert.equal(JSON.stringify(saved).includes('private@example.test'), false);
-  assert.deepEqual((await resolveDefaultForSourceControl(deps, { workspaceId: 'example-workspace', providerId: 'github' })).connection, { providerId: 'github', token: 'fixture-token-a9F2' });
+  assert.deepEqual((await resolveDefaultForSourceControl({ ...deps, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: 'example-workspace', providerId: 'github' })).connection, { providerId: 'github', token: 'fixture-token-a9F2' });
 });

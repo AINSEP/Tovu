@@ -26,10 +26,18 @@ async function runCli(t, { siteId, region }) {
   const out = []; const err = [];
   await runDeployConfigCommand({ target: "railway", region }, {
     env: { TOVU_SITE_DIR: site, TOVU_BUNDLED_AGENT_PLUGINS_DIR: await processComposedBundledSourceRoot() },
-    stdout: (m) => { out.push(m); }, stderr: (m) => { err.push(m); },
+    stdout: ({ message }) => { out.push(message); }, stderr: ({ message }) => { err.push(message); },
   });
   return { out, err };
 }
+
+test('the Railway CLI fixture records output messages as strings', async (t) => {
+  const { out, err } = await runCli(t, { siteId: 'site-railway-output', region: 'us-west2' });
+  assert.ok(out.length > 0);
+  assert.ok(err.length > 0);
+  for (const message of [...out, ...err]) assert.equal(typeof message, 'string');
+  assert.equal(typeof JSON.parse(out.join('')), 'object');
+});
 
 /**
  * Bug class: a generator silently dropping the `options.env` the CLI stamps (bug 376). railway.json
