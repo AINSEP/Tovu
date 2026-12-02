@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { checkApprovedRoots, checkSourceDirContainment, walkThemePackage } from "../structure.js";
+import { TRASH_DIR_NAME } from "@jini-ai/cms/themes/layout";
 
 /**
  * @file Direct-invoke unit coverage for `structure.ts`'s low-level filesystem-bounds and
@@ -297,4 +298,37 @@ test("checkSourceDirContainment: schemaVersion 1 (only reachable via an unsafe c
     schemaVersion: 1 as unknown as 2,
   });
   assert.deepEqual(issues, []);
+});
+
+test("walkThemePackage excludes root recovery bytes but still walks a nested directory with the same name", t => {
+  const dir = tmpDir("tovu-structure-recovery-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, TRASH_DIR_NAME), { recursive: true });
+  fs.writeFileSync(path.join(dir, TRASH_DIR_NAME, "old.html"), "recovery");
+  fs.mkdirSync(path.join(dir, "assets", TRASH_DIR_NAME), { recursive: true });
+  fs.writeFileSync(path.join(dir, "assets", TRASH_DIR_NAME, "live.txt"), "live");
+  fs.writeFileSync(path.join(dir, "theme.json"), "{}");
+
+  const result = walkThemePackage({ themeDir: dir });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.files.map(({ relativePath, sizeBytes }) => ({ relativePath, sizeBytes })).sort((a, b) => a.relativePath.localeCompare(b.relativePath)), [
+    { relativePath: `assets/${TRASH_DIR_NAME}/live.txt`, sizeBytes: 4 },
+    { relativePath: "theme.json", sizeBytes: 2 },
+  ]);
+  assert.deepEqual(checkApprovedRoots({ themeDir: dir }), []);
+});
+
+test("walkThemePackage refuses a root recovery symlink before applying the recovery-directory exclusion", t => {
+  const dir = tmpDir("tovu-structure-recovery-link-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "assets"));
+  fs.writeFileSync(path.join(dir, "assets", "live.txt"), "live");
+  fs.symlinkSync(path.join(dir, "assets"), path.join(dir, TRASH_DIR_NAME));
+
+  const result = walkThemePackage({ themeDir: dir });
+  assert.deepEqual(result.issues, [{
+    ruleId: "structure-symlink-forbidden", path: TRASH_DIR_NAME,
+    message: `'${TRASH_DIR_NAME}' is a symlink, which a theme package must not contain`,
+  }]);
+  assert.deepEqual(result.files.map(({ relativePath }) => relativePath), ["assets/live.txt"]);
 });

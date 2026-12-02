@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
+import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
 import { discoverAllBuiltInThemes } from "../theme-discovery.js";
 import { type ThemeToolDeps } from "../asset-operations.js";
@@ -208,3 +208,25 @@ test("an authored theme's write behavior is completely unaffected — every path
   assert.equal(result.status, "valid");
   assert.equal(fs.readFileSync(path.join(themesDir, "authored", "tokens.json"), "utf8"), '{"--ink":"#111"}');
 });
+
+for (const content of ["null", '{"build":null}', "{broken"]) {
+  test(`a compiled manifest replacement ${content} is refused before changing disk or the live theme`, async (t) => {
+    const { deps, themesDir } = fakeDeps();
+    t.after(() => fs.rmSync(themesDir, { recursive: true, force: true }));
+    const target = path.join(themesDir, "compiled", "theme.json");
+    const before = fs.readFileSync(target, "utf8");
+    const live = structuredClone(deps.themes.find((theme) => theme.manifest.id === "compiled"));
+
+    await assert.rejects(() => writeFileHandler(deps)(executionContext({ themeId: "compiled", path: "theme.json", content })), (error: unknown) => {
+      assert.ok(error instanceof ToolInputError);
+      const message = content === "{broken"
+        ? "a compiled release's write boundary is read-only and requires a valid theme.json"
+        : "build.source and build.sourceDir are read-only for a compiled release; rebuild the complete release instead";
+      assert.equal(error.message.split(". Fix the input and retry")[0], message);
+      assert.match(error.message, /Schema for 'theme_write_file':/);
+      return true;
+    });
+    assert.equal(fs.readFileSync(target, "utf8"), before);
+    assert.deepEqual(deps.themes.find((theme) => theme.manifest.id === "compiled"), live);
+  });
+}
