@@ -20,7 +20,7 @@ export const Dashboard = lazy(() => import("./features/dashboard").then(module =
 export const ImportExport = lazy(() => import("./features/import-export").then(module => ({ default: module.ImportExport })));
 export const CookieConsent = lazy(() => import("./integrations/jini-admin/consent-screen").then(module => ({ default: module.CookieConsent })));
 export const PostEditor = lazy(() => import("./features/posts").then(module => ({ default: module.PostEditor })));
-export const Posts = lazy(() => import("./features/posts/Posts").then(module => ({ default: module.Posts })));
+export const Posts = lazy(() => import("./features/posts").then(module => ({ default: module.Posts })));
 export const PageEditor = lazy(() => import("./features/pages/PageEditor").then(module => ({ default: module.PageEditor })));
 export const Pages = lazy(() => import("./features/pages").then(module => ({ default: module.Pages })));
 export { Comments } from "@jini-ai/admin/screens/comments";

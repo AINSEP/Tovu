@@ -1,3 +1,10 @@
+import { bindPostsHooks } from "@jini-ai/admin/posts/hooks/use-posts.hooks";
+import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "@jini-ai/ui/fetch-query";
+import { useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
+import { t as translate } from "../posts-i18n";
+import { navigate as defaultNavigate } from "@jini-ai/admin/shell/lib/router";
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
+import { POSTS_RESOURCE, buildPostRowMenuHandleMap } from "@jini-ai/cms/react/posts/posts-list-rules";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import { postsApi } from "@/features/posts/posts-host-ports";
 import { ApiError } from "@/lib/admin-http/request";
@@ -5,8 +12,9 @@ import { POST_VERSION_CONFLICT_CODE } from "@jini-ai/cms/react/posts/post-editor
 import type { PostsListPort } from "@jini-ai/admin/posts/hooks/posts-list-port.hooks";
 
 /**
- * @file The only place `use-posts.hooks.ts` reaches `lib/api` — see `posts-list-port.hooks.ts` for
- * why the split exists.
+ * @file Host binding for Jini's Posts list controller and its transport port.
+ * Jini owns list behavior; this module supplies the request client, locale, cache hooks,
+ * content-refresh subscription, and create route. The fake below models this host's ApiError contract.
  */
 
 /** The live implementation, as a module-level singleton. */
@@ -84,3 +92,14 @@ export function createFakePostsListPort(options: FakePostsListPortOptions = {}):
     },
   };
 }
+
+/** Bind the reusable list controller to this host's transport, locale, and editor route. */
+export const useWiredPosts = bindPostsHooks({
+  hooks: { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate, useContentRefreshSubscription, useLocaleHook: useWiredAdminLocale },
+  deps: {
+    port: defaultPostsListPort,
+    navigate: (routePath) => defaultNavigate({ routePath }),
+    createRoutePath: "/posts?create=1", resource: POSTS_RESOURCE,
+    translate, buildPostRowMenuHandleMap,
+  },
+});

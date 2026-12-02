@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { bindPosts } from "@jini-ai/admin/posts/Posts";
-import { Posts } from "../Posts";
+import { Posts } from "../index";
 
 vi.mock("@jini-ai/admin/posts/Posts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@jini-ai/admin/posts/Posts")>();
