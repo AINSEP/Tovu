@@ -8,6 +8,7 @@ import { createRunLifecycle, createInMemoryEventLog, type createAgentExecutor } 
 import { createAssistantHost } from "@jini-ai/daemon/host";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
+import { bindDesktopExecution, bindDesktopShutdown } from "./desktop-agent-runtime.ts";
 import { startDesktopChat, type DesktopChatMainOptions } from "./desktop-chat-main.ts";
 import { AGENT_INVENTORY_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
 
@@ -180,4 +181,61 @@ test("the real installer writes the static bridge under HOME, without a run secr
   assert.equal(configs.length, 1);
   assert.match(configs[0]!, /"jini"/);
   assert.doesNotMatch(configs[0]!, /JINI_DAEMON_TOKEN|JINI_RUN_ID|JINI_DAEMON_URL/);
+});
+
+test("connector preparation uses the injected home directory when HOME and USERPROFILE are absent", async (t) => {
+  const agentRuntime = createNativeAgentRuntime({ env: {} });
+  t.after(() => agentRuntime.dispose({}));
+  const installed: Parameters<typeof installOwnedJsonAgent>[0][] = [];
+  let homeReads = 0;
+  const bound = bindDesktopExecution({
+    agentRuntime, workDir: "/fixture/work", ensureDirectory: async () => {},
+    execPath: "/fixture/Electron", platform: "darwin",
+    homeDirectory: () => { homeReads++; return "/fixture/os-home"; },
+    installConnector: async input => { installed.push(input); },
+    resolveMcpEntry: () => assert.fail("an explicit serve script must bypass entry resolution"),
+  }, { mcpServeScript: "/app/bridge.js" });
+  assert.equal(homeReads, 0);
+
+  await bound.mcp.prepare({ agentId: "antigravity", allowed: true });
+
+  assert.equal(homeReads, 1);
+  assert.deepEqual(installed, [{
+    agentId: "antigravity", allowed: true,
+    files: { fileLock: bound.run.runtime.fileLock, writer: bound.run.runtime.writer },
+    spec: { command: "/fixture/Electron", args: ["/app/bridge.js"], env: { ELECTRON_RUN_AS_NODE: "1" } },
+    ctx: { home: "/fixture/os-home", platform: "darwin", serverName: "jini" },
+  }]);
+});
+
+test("shutdown deadline aborts its signal at exactly five seconds", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const shutdown = bindDesktopShutdown({ setTimer: setTimeout, clearTimer: clearTimeout });
+  const deadline = shutdown.deadline({});
+  t.after(() => deadline.dispose({}));
+
+  assert.equal(deadline.signal.aborted, false);
+  t.mock.timers.tick(4_999);
+  assert.equal(deadline.signal.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(deadline.signal.aborted, true);
+});
+
+test("disposing one shutdown deadline cancels only its timer without aborting its signal", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const shutdown = bindDesktopShutdown({ setTimer: setTimeout, clearTimer: clearTimeout });
+  const disposed = shutdown.deadline({});
+  const active = shutdown.deadline({});
+  t.after(() => { disposed.dispose({}); active.dispose({}); });
+  t.mock.timers.tick(2_000);
+
+  disposed.dispose({});
+
+  assert.equal(disposed.signal.aborted, false);
+  assert.equal(active.signal.aborted, false);
+  t.mock.timers.tick(3_000);
+  assert.equal(disposed.signal.aborted, false);
+  assert.equal(active.signal.aborted, true);
+  t.mock.timers.tick(5_000);
+  assert.equal(disposed.signal.aborted, false);
 });
