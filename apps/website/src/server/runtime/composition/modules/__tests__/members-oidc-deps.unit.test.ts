@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createPluginContributionLoader } from "@jini-ai/agent-plugins/lifecycle";
 import { MemberLoginError } from "@jini-ai/user-management/server";
 import { InMemoryCustomCredentialSetRepo } from "#src/features/custom-credentials/repo.memory";
@@ -51,7 +54,15 @@ async function fixture() {
   return { deps, kernelCalls, loads, records, saveClientCard };
 }
 
-test("the production provider resolver re-reads the installed packages on every call and admits nothing without the site's bundled pin", async () => {
+test("the production provider resolver re-reads the installed packages on every call and admits nothing without the site's bundled pin", async t => {
+  // The composed test bundle now ships the canonical `jini/google-login` preset, which the site accepts
+  // as its bundled pin (926420b693); an empty bundled root is the "no pin" premise this test pins.
+  const emptyRoot = mkdtempSync(path.join(tmpdir(), "members-oidc-no-pin-"));
+  const previous = process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = emptyRoot;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR; else process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = previous;
+    rmSync(emptyRoot, { recursive: true, force: true }); });
   const f = await fixture();
   await f.saveClientCard();
   assert.equal(await f.deps.protocol.resolveProvider({ workspaceId: "ws", providerId: "google" }), null);
