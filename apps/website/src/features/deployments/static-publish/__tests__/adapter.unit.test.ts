@@ -169,7 +169,8 @@ test("publishStaticSite: a missing token fails cleanly with NO_CREDENTIALS_CONFI
   assert.equal(result.ok, false);
   if (result.ok) throw new Error("unreachable");
   assert.equal(result.code, "NO_CREDENTIALS_CONFIGURED");
-  assert.equal(result.message, "GITHUB_TOKEN is not set");
+  // Jini 0.7.5 appends the copy-first setup guidance after the source's own reason.
+  assert.equal(result.message, "GITHUB_TOKEN is not set If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.");
   assert.equal(exportAttempts, 0);
   // "Fails cleanly without leaking": the message NAMES the missing env var (helpful, expected —
   // "GITHUB_TOKEN" legitimately contains the substring "token") but must never carry a `Bearer `

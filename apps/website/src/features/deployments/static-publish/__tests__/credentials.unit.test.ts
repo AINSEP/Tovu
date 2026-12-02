@@ -303,7 +303,8 @@ test("isConfigured: env presence is workspace-bound; composition uses DB first a
   const writeDeps = makeWriteDeps();
   const env = { VERCEL_TOKEN: "from-env" };
   const envSource = createEnvPublishCredentialSource({ workspaceId: WORKSPACE, loadDeployTargets: loadBundledDeployTargets }, { env });
-  assert.deepEqual(await envSource.isConfigured({ workspaceId: WORKSPACE, target: "vercel" }), { configured: true, basis: { kind: "env" } });
+  // Jini 0.7.5 env basis carries a digest of the trimmed token + fields, so a rotation cannot reuse a verification.
+  assert.deepEqual(await envSource.isConfigured({ workspaceId: WORKSPACE, target: "vercel" }), { configured: true, basis: { kind: "env", fingerprint: "009e738b0d1b79cf1fcf6582df7a9fca5379b39843b2dc3ea9ca3a30fd4b1abd" } });
   assert.equal((await envSource.isConfigured({ workspaceId: OTHER_WORKSPACE, target: "vercel" })).configured, false);
   for (const executionMode of ["self-hosted-cli", "hosted-api-only"] as const) {
     const source = composePublishCredentialSource({ workspaceId: WORKSPACE, executionMode, dbDeps: writeDeps, env });
@@ -541,7 +542,8 @@ test("credentialId: neither composed nor env readiness falls back for an unavail
   const composed = composePublishCredentialSource({ workspaceId: WORKSPACE, executionMode: "self-hosted-cli", dbDeps: makeWriteDeps(), env });
   const fromEnv = createEnvPublishCredentialSource({ workspaceId: WORKSPACE, loadDeployTargets: loadBundledDeployTargets }, { env });
   for (const source of [composed, fromEnv]) {
-    assert.deepEqual(await source.isConfigured({ workspaceId: WORKSPACE, target: "vercel" }), { configured: true, basis: { kind: "env" } });
+    // Jini 0.7.5 env basis carries a digest of the trimmed token + fields, so a rotation cannot reuse a verification.
+    assert.deepEqual(await source.isConfigured({ workspaceId: WORKSPACE, target: "vercel" }), { configured: true, basis: { kind: "env", fingerprint: "043c2f173265995bdf5146d16a94d5b86605244f69b977152598c0a80f8ff144" } });
     const input = { workspaceId: WORKSPACE, target: "vercel", credentialId: "missing" };
     assert.equal((await source.isConfigured(input)).configured, false);
   }
@@ -725,7 +727,8 @@ test("env source: a plugin-only host's token and extra fields come from the env 
     reason: "FIXTURE_ZONE is not set — publishing to fixture-host requires both a token (FIXTURE_KEY) and FIXTURE_ZONE",
   });
   const source = createEnvPublishCredentialSource({ workspaceId: WORKSPACE, loadDeployTargets: pluginOnlyHostRegistry }, { env: { FIXTURE_KEY: " k ", FIXTURE_ZONE: "eu" } as NodeJS.ProcessEnv });
-  assert.deepEqual(await source.resolve({ workspaceId: WORKSPACE, target: "fixture-host" }), { ok: true, token: "k", zone: "eu", basis: { kind: "env" } });
+  // Jini 0.7.5 env basis carries a digest of the trimmed token + fields, so a rotation cannot reuse a verification.
+  assert.deepEqual(await source.resolve({ workspaceId: WORKSPACE, target: "fixture-host" }), { ok: true, token: "k", zone: "eu", basis: { kind: "env", fingerprint: "05b8f420e5501a091c2c80bb02df5531070257ccb1af822c59d4ac4383b2cc36" } });
 });
 
 test("db source: a plugin-only host's saved token field becomes the resolved token; other declared fields pass through", async () => {
@@ -754,7 +757,8 @@ test('historical Pages env variables do not silently configure Workers; its expl
   assert.equal((await pagesOnly.isConfigured({ workspaceId: WORKSPACE, target: 'cloudflare-pages' })).configured, true);
   assert.equal((await pagesOnly.isConfigured({ workspaceId: WORKSPACE, target: 'cloudflare-workers' })).configured, false);
   const workers = createEnvPublishCredentialSource({ workspaceId: WORKSPACE, loadDeployTargets: loadBundledDeployTargets }, { env: { CLOUDFLARE_WORKERS_TOKEN: 'workers-token', CLOUDFLARE_ACCOUNT_ID: 'account' } });
-  assert.deepEqual(await workers.resolve({ workspaceId: WORKSPACE, target: 'cloudflare-workers' }), { ok: true, token: 'workers-token', accountId: 'account', basis: { kind: 'env' } });
+  // Jini 0.7.5 env basis carries a digest of the trimmed token + fields, so a rotation cannot reuse a verification.
+  assert.deepEqual(await workers.resolve({ workspaceId: WORKSPACE, target: 'cloudflare-workers' }), { ok: true, token: 'workers-token', accountId: 'account', basis: { kind: 'env', fingerprint: '2b4b2513a8ad3f1fbac6a3884766a015aa3f72c1555620ca8718b1ea598113ea' } });
 });
 
 // --- registry changes between the decrypt and the projection ----------------------------------

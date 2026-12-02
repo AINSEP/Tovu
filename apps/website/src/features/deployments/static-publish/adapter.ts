@@ -17,7 +17,9 @@ export const staticPublishPorts = {
   redactSecretShapes, createNoopTracker, createDeployHostKit,
   defaultPublicPageSecurityHeaders: () => publicPageSecurityHeaders({}),
   firstExportFailure: (report: Parameters<JiniStaticPublishDeps["firstExportFailure"]>[0]) => firstExportFailure({ report }),
-  rmSync, warn: console.warn, rewriteFormActions, issueCredentialSetup,
+  // Resolve console.warn per call: a reference captured at import would bypass any later-installed
+  // console sink (process log redirection, test spies) for publish warnings.
+  rmSync, warn: (...args: Parameters<typeof console.warn>) => console.warn(...args), rewriteFormActions, issueCredentialSetup,
 };
 export type StaticPublishDeps = Omit<JiniStaticPublishDeps, keyof typeof staticPublishPorts>;
 
