@@ -24,10 +24,13 @@ export interface MemberOidcRouteDeps {
 }
 
 /** Tovu's request-scoped cookies, member-created hook and analytics injected into Jini completion.
- * The request readers are intentional: hooks and counters can change after route registration. */
+ * The request readers are intentional: hooks and counters can change after route registration.
+ * Cookie-scope construction stays lazy and independent of authentication so failed callbacks
+ * still clear their cookies. readProtocol defers the authentication dependency read until after
+ * Jini validates the live context and the unique browser-binding cookie. */
 export function memberOidcRequestPorts({ req, deps, cookieName }: { req: Request; deps: MemberOidcRouteDeps; cookieName: string }, _options = {}) {
   return {
-    protocol: deps.protocol,
+    readProtocol: () => deps.protocol,
     callbackUrl: () => memberLoginCallbackUrl({ origin: deps.protocol.origin, workspaceId: deps.members.workspaceId, providerId: memberOidcProviderId({ req }) }),
     readContext: () => memberOidcContext({ req, deps: deps.members }),
     readBrowserBinding: () => uniqueMemberCookie({ req, name: cookieName }) ?? "",

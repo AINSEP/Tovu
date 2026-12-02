@@ -1,8 +1,8 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import type { Express, Request, Response, NextFunction } from "express";
+import type { Express, Request, Response } from "express";
 import { nowIso } from "@jini-ai/core/primitives";
 import { bindMemberUnlinkIdentityRoute } from "@jini-ai/cms/public-http/routes/members/unlink-identity";
-import { memberPreflightApp } from "@jini-ai/cms/public-http/routes/members/route-binding";
+import { memberPostApp } from "./post-app.js";
 import { createMemberIdentityUnlinkRequests } from "@jini-ai/user-management/member-login/unlink-identity";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 import { checkMemberPost } from "./deps.js";
@@ -24,6 +24,6 @@ export const registerMemberUnlinkIdentityRoute = ({ errors, app, deps }: { error
     sessionCookie: memberSessionCookie, refusalFor: memberOidcRefusal },
   });
   // Origin policy and the post-parse cap need the whole host request, ahead of the spec.
-  const view = memberPreflightApp<Express, Request, Response, NextFunction>({ app, method: "post", register: (path, handler) => app.post(path, handler), preflight: binding.preflight });
+  const view = memberPostApp({ app, preflight: binding.preflight });
   mountPublicRawRoute({ errors, app: view, spec: binding.spec, deps: binding.deps, failure: MEMBER_AUTH_FAILURE, workspaceId: deps.members.workspaceId });
 };

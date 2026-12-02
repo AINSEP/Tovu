@@ -85,7 +85,7 @@ async function savedWidgetScenario(t: TestContext, payload: { status: "active" |
   await deps.entryRepo.save({ id: "media-widget", workspaceId: deps.workspaceId, type: "widget", slug: "member-media", title: "W", status: "draft", bodyJson: null, fieldsJson, publishedAt: null, createdAt: now, updatedAt: now, version: 1 });
   const bodyJson = { type: "doc", content: [{ type: "widgetEmbed", attrs: { placementId: "p", widgetEntryId: payload.placedBy ?? "media-widget" } }] };
   await deps.postRepo.save(post(deps, { id: "p1", slug: "gated", memberAccessJson: MEMBERS_ONLY, bodyJson }));
-  return { deps, shownUrl: `${baseUrl}/m/${shown.id}/public.v1/shown.webp` };
+  return { deps, shown, shownUrl: `${baseUrl}/m/${shown.id}/public.v1/shown.webp` };
 }
 
 test("an active saved widget placed in a gated post gates the media it shows", async t => {
@@ -168,4 +168,18 @@ test("G7-9: an uploaded WebVTT captions file is served on the original route as 
   assert.equal(response.headers.get("content-type")?.split(";")[0], "text/vtt");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(await response.text(), cues);
+});
+
+test("widget reads keep the host's query and saving that repository invalidates access evidence", async t => {
+  const { deps, shown, shownUrl } = await savedWidgetScenario(t, { status: "active" });
+  const listings = t.mock.method(deps.entryRepo, "listByWorkspace");
+  assert.equal((await fetch(shownUrl)).status, 404);
+  assert.equal(listings.mock.callCount(), 1);
+  assert.deepEqual(listings.mock.calls[0].arguments, [{ workspaceId: deps.workspaceId }, { type: "widget" }]);
+  const row = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: "media-widget" });
+  assert.ok(row);
+  const fieldsJson = buildWidgetInstanceFieldsJson({ payload: { widgetType: "media", status: "trash", config: { mode: "media", items: [{ slug: shown.slug }], layout: "single" } } });
+  await deps.entryRepo.save({ ...row, fieldsJson, version: row.version + 1 });
+  assert.equal((await fetch(shownUrl)).status, 200, "the widget write must invalidate its previously gated evidence");
+  assert.equal(listings.mock.callCount(), 2);
 });

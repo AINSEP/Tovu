@@ -1,7 +1,7 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import type { Express, Request, Response, NextFunction } from "express";
+import type { Express, Request, Response } from "express";
 import { bindMemberOidcVerifyEmailRoute, type MemberOidcVerifyEmailRouteDeps } from "@jini-ai/cms/public-http/routes/members/oidc-verify-email";
-import { memberPreflightApp } from "@jini-ai/cms/public-http/routes/members/route-binding";
+import { memberPostApp } from "./post-app.js";
 import { readOidcEmailProof, verifyMemberOidcEmailRequest } from "@jini-ai/user-management/member-login/oidc-request";
 import { toPublicMemberResponse } from "@jini-ai/user-management/members/public-member-response";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
@@ -23,6 +23,6 @@ export const registerMemberOidcVerifyEmailRoute = ({ errors, app, deps }: { erro
       verify: ({ proof }) => verifyMemberOidcEmailRequest({ ...memberOidcRequestPorts({ req, deps, cookieName: MEMBER_OIDC_PROOF_COOKIE }), proof, member: result => toPublicMemberResponse({ member: result.member }) }),
     }),
   });
-  const view = memberPreflightApp<Express, Request, Response, NextFunction>({ app, method: "post", register: (path, handler) => app.post(path, handler), preflight: binding.preflight });
+  const view = memberPostApp({ app, preflight: binding.preflight });
   mountPublicRawRoute<MemberOidcVerifyEmailRouteDeps>({ errors, app: view, spec: binding.spec, deps: binding.deps, failure: MEMBER_AUTH_FAILURE, workspaceId: deps.members.workspaceId }, { requestDeps: ({ req, deps: base }) => binding.requestDeps({ request: { req, res: req.res! }, deps: base }) });
 };

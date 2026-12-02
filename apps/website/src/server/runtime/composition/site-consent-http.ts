@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
-import type { ConsentReply, ConsentRequestFacts, SiteConsentRuntimeHost } from '@jini-ai/cookie-consent/site/runtime';
+import type { ConsentReply, ConsentRequestFacts, SiteConsentRuntimeHost, SiteConsentRegistrationPorts } from '@jini-ai/cookie-consent/site/runtime';
 import { consentRateLimitKey, createConsentFileRecords, createNodeConsentFiles } from '@jini-ai/cookie-consent/node';
 import { createNodeAtomicFilesystem, writeJsonFileAtomic } from '@jini-ai/platform/fs';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
@@ -23,7 +23,7 @@ import { browserDiagnosticsEnabled, siteBrowserDiagnosticsBridge, siteBrowserDia
 import { TELEMETRY_CONSENT } from './telemetry-consent.js';
 
 type DocumentDeps = Pick<RouteDeps, 'cookieConsent' | 'consentAdapters'> & Partial<Pick<RouteDeps, 'settingsRepo' | 'workspaceId' | 'observability'>>;
-type Host = SiteConsentRuntimeHost<Express, RouteDeps, Request, Response, DocumentDeps>;
+type Host = SiteConsentRuntimeHost<RouteDeps, Request, Response, DocumentDeps>;
 
 /** Mount the receipt endpoint (with Tovu's rate limit and the site's file store). */
 /** The site's receipt files: the same directory the old engine and readiness's storage check use. */
@@ -52,12 +52,19 @@ const replyPorts = ({ response }: { response: Response }, _optional = {}): Conse
   clearCookie: ({ name, options }) => void response.clearCookie(name, options),
 });
 
-const mountRawRoute: Host['mountRaw'] = ({ app, path, method, bodyLimit, handle }, _optional = {}) => {
-  const parse = express.raw({ type: () => true, limit: bodyLimit });
-  const run = (request: Request, response: Response, next: NextFunction) => handle({ request, response, next });
-  if (method === 'post') app.post(path, parse, run);
-  else app.use(path, parse, run);
-};
+/** Bind Express here; Jini receives separate operations with no app or `use` convention. */
+export function createTovuSiteConsentRegistration({ app }: { app: Express }, _optional = {}): SiteConsentRegistrationPorts<Request, Response> {
+  const raw = ({ bodyLimit, handle }: Parameters<SiteConsentRegistrationPorts<Request, Response>['mountCollector']>[0], _optional = {}) => [
+    express.raw({ type: () => true, limit: bodyLimit }),
+    (request: Request, response: Response, next: NextFunction) => handle({ request, response, next }),
+  ] as const;
+  return {
+    mountGet: ({ path, handle }) => void app.get(path, (request, response, next) => handle({ request, response, next })),
+    mountReceiptPost: input => void app.post(input.path, ...raw(input)),
+    mountCollector: input => void app.use(input.path, ...raw(input)),
+    mountReadiness: ({ handle }) => void app.use(asyncRoute({ handler: async (request, response, next) => handle({ request, response, next }) })),
+  };
+}
 
 /** These are host adapters only; routing, publication and receipt orchestration live in Jini. */
 export function createTovuSiteConsentHost(_required: Record<string, never>, _optional = {}): Host {
@@ -76,9 +83,6 @@ export function createTovuSiteConsentHost(_required: Record<string, never>, _opt
     diagnosticsContribution: () => ({ id: siteBrowserDiagnosticsBridge.id, kind: siteBrowserDiagnosticsBridge.kind, src: siteBrowserDiagnosticsBridge.src }),
     diagnosticsModule: () => siteBrowserDiagnosticsModule,
     attachAssets: ({ response, assets }) => void (response.locals.siteConsentAssets = assets),
-    mountGet: ({ app, path, handle }) => void app.get(path, (request, response, next) => handle({ request, response, next })),
-    mountRaw: mountRawRoute,
-    mountReadiness: ({ app, handle }) => void app.use(asyncRoute({ handler: async (request, response, next) => handle({ request, response, next }) })),
     reportFailure: ({ response, error, operation }) => reportServerFailure({ error, operation }, { reporter: failureReporterOf({ res: response }) }),
     diagnosticFailure: ({ operation }) => console.error(operation === 'consent:save' ? '[consent] save failed' : operation === 'consent:public-context' ? '[consent] public context unavailable' : '[consent] static loader unavailable', '[diagnostic unavailable]'),
     formatError: ({ error }) => formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS),

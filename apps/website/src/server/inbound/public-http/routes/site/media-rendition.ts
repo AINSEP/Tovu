@@ -11,6 +11,10 @@ import { MEMBER_SESSION_COOKIE } from "../../http/members.js";
 import { asyncRoute } from "../../../../../platform/express/async-route.js";
 
 const handlers = ({ deps }: { deps: MediaRenditionRouteDeps }, _optional = {}) => createPublicMediaRouteBinding({
+  readWidgets: () => {
+    const repository = deps.entryRepo;
+    return repository ? { repository, read: (input: { workspaceId: string }) => repository.listByWorkspace(input, { type: "widget" }) } : undefined;
+  },
   deps, createHash, parseRangeHeader, errors: { ImageTransformUnavailableError, ImageSourceCorruptError },
   createMemberAccessResolver: () => new DefaultMemberAccessResolver({ sessions: deps.memberSessionRepo, subscriptions: deps.memberSubscriptionRepo, tiers: deps.memberTierRepo }),
   readSessionToken: ({ request }: { request: Request }) => readRequestCookie({ request, name: MEMBER_SESSION_COOKIE }), nowIso: () => new Date().toISOString(), resolvePostMemberAccess,
