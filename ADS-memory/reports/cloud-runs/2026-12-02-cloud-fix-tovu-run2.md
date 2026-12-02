@@ -21,3 +21,9 @@ TARGET=tovu BRANCH=integ/all-1202-tovu RUN=2 HARD-STOP=20:00 UTC.
 - Admin full vitest (pre-fix): 13027 tests, 183 failed across 68 files. Admin assistant-transport cluster (48 tests, 9 files) fixed by subagent, commit 66e41a51dc: Jini chat 0.7.5 (bbb3970b, owner-approved "agui-default") makes AG-UI the default when `getAgUiEnabled` is absent; production passes isAgUiTransportEnabled (false by default) so the Local CLI tests now build the transport via a `createLocalCliTransport` helper with `getAgUiEnabled: () => false`. No assertions changed.
 - Root: retargeted chat-attachment-directory + route-helpers tests at the live owners (commit ac49c505dd).
 - Running the 91 mapped root files: 1756 tests, 142 fail. Now 2 subagents: (1) admin remaining 59 files, (2) root features/** + platform/**. Coordinator takes root server/**, assistant/**, cli/**.
+
+## 2026-12-02T17:52:49Z — PROGRESS
+
+- Admin subagent 2 done (21 CI-listed admin tests fixed; details in DONE entry). Root subagents running: features/platform, server/inbound.
+- Coordinator (server/runtime, assistant): pushed 37cea512ea (identity expectedVersion — Jini p10-s2 optimistic concurrency; site-title folded deps), c35047234d, project-store WAL retry (Jini 0.7.5 openSqliteConnection closes the handle on pragma failure → real first-boot regression, fixed in Tovu), trash-retention fixture, temp-roots graceMs RESTORED (w2-221), Recharts approval re-pinned to 0.7.5-next.2 (only package-license.json version string changed), BYOK legacy meta-tool fallback RESTORED (cut contradicted cut-log B15), daemon-supervisor test cleanup leak, desktop site-tool grant refusal 403.
+- REAL BUG (left red): provider-settings-chat-card "credential-save contributor ... project usage" — provider is reapplied twice (project-key use + saveProviderSettings reapply) after extract2-project-keys; production wires both to providerPlugins.reapply.
