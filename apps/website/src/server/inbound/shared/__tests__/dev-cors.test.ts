@@ -74,12 +74,26 @@ test("applyDevCors: handles OPTIONS preflight request with 204 status", () => {
 
 test("applyDevCors: production — a localhost origin gets no CORS headers and OPTIONS is not short-circuited", () => {
   const middleware = mount({ env: { NODE_ENV: "production", TOVU_RUNTIME_MODE: "production" } });
-  for (const method of ["GET", "OPTIONS"]) {
-    if (middleware === undefined) break; // nothing mounted at all is the strongest form of "off"
-    const { headers, sentStatus, nextCalled } = run(middleware, { method, origin: "http://localhost:5173" });
-    assert.deepEqual(headers, {}, `${method} must carry no CORS headers outside dev`);
-    assert.equal(sentStatus, undefined, `${method} must not be answered by the CORS layer outside dev`);
-    assert.equal(nextCalled, true);
+  assert.equal(middleware, undefined, "production must not mount the development CORS middleware");
+});
+
+test("production GET and OPTIONS reach their routes without development CORS headers", async t => {
+  const app = express();
+  applyDevCors(app, { env: { NODE_ENV: "production", TOVU_RUNTIME_MODE: "production" } });
+  app.get("/settings", (_req, res) => { res.json({ page: "production settings" }); });
+  app.options("/settings", (_req, res) => { res.status(405).send("preflight unavailable"); });
+  const url = `${await startTestServer(app, t)}/settings`;
+  for (const [method, status, body] of [
+    ["GET", 200, '{"page":"production settings"}'],
+    ["OPTIONS", 405, "preflight unavailable"],
+  ] as const) {
+    const response = await fetch(url, { method, headers: { Origin: "http://localhost:5173" } });
+    assert.equal(response.status, status);
+    assert.equal(await response.text(), body);
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+    assert.equal(response.headers.get("access-control-allow-methods"), null);
+    assert.equal(response.headers.get("access-control-allow-headers"), null);
+    assert.equal(response.headers.get("vary"), null);
   }
 });
 

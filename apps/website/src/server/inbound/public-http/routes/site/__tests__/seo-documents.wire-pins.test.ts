@@ -10,6 +10,7 @@ import test from "node:test";
 import express from "express";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { composedReporterProbe, secretBearingError } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import type { SeoRouteDeps } from "#src/server/runtime/composition/modules/seo";
@@ -109,4 +110,55 @@ test("GET /sitemap.xml: a build failure is one composed incident", async (t) => 
   const response = await fetch(`${url}/sitemap.xml`);
   assert.equal(response.status, 500);
   probe.assertOneIncident({ errorId: /Error ID: (ERR-[0-9A-F-]+)/.exec(await response.text())?.[1], thrown });
+});
+
+for (const [path, register, subject] of [
+  ["/sitemap.xml", registerSeoSitemapRoute, "the sitemap"],
+  ["/robots.txt", registerSeoRobotsRoute, "the crawler rules"],
+  ["/llms.txt", registerLlmsTxtRoute, "the site index"],
+  ["/feed.xml", registerFeedRoute, "the feed"],
+] as const) {
+  test(`${path}: registration defers readiness reads and a request-time failure uses the document's plain-text reply`, async t => {
+    const incidents = createRouteIncidentReporter();
+    const reads: string[] = [];
+    const failure = new Error("document readiness unavailable");
+    const deps = portFake<SeoRouteDeps>({ get seoReady() { reads.push("seoReady"); throw failure; } });
+    const app = express();
+    app.use((_req, res, next) => { res.locals.failureReporter = incidents.reporter; next(); });
+    register({ errors: incidents.errors, app, deps });
+    assert.deepEqual(reads, [], "mounting must not read request-time readiness");
+
+    const baseUrl = await startTestServer(app, t);
+    const response = await fetch(`${baseUrl}${path}`);
+    assert.equal(response.status, 500);
+    assert.match(response.headers.get("content-type") ?? "", /^text\/plain\b/);
+    assert.equal(await response.text(), `The site couldn’t load ${subject}. Reload this page and report this error ID if it keeps happening. Error ID: ERR-7E57-0000-0000-0000`);
+    assert.deepEqual(reads, ["seoReady"]);
+    assert.equal(incidents.entries.length, 1);
+  });
+}
+
+test("sitemap requests use the latest workspace and bound service after registration", async t => {
+  const calls: unknown[][] = [];
+  const deps = portFake<SeoRouteDeps>({
+    workspaceId: "workspace-before", seoReady: Promise.resolve(),
+    sitemapService: { buildSitemap: async () => { throw new Error("stale sitemap service"); } },
+  });
+  const app = express();
+  registerSeoSitemapRoute({ errors: createRouteIncidentReporter().errors, app, deps });
+  deps.workspaceId = "workspace-after";
+  deps.sitemapService = portFake<SeoRouteDeps["sitemapService"]>({
+    buildSitemap: async (required, optional) => {
+      calls.push([required, optional]);
+      return [];
+    },
+  });
+  const baseUrl = await startTestServer(app, t);
+  const response = await fetch(`${baseUrl}/sitemap.xml`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [[{ workspaceId: "workspace-after" }, { renderBaseUrl: baseUrl }]]);
+  assert.equal(response.headers.get("cache-control"), "public, max-age=60, stale-while-revalidate=300");
+  const xml = await response.text();
+  assert.match(xml, /<urlset\b/);
+  assert.doesNotMatch(xml, /<url>/);
 });
