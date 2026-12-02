@@ -57,6 +57,13 @@ export const ADMIN_FAILURE_VOCABULARY = {
     workspaces: { singular: 'workspace', plural: 'workspaces' },
   },
   operations: {
+    // The browser sign-in link is a GET only because a browser opens it; it starts the same OAuth
+    // connect operation as `POST oauth/connect`, so it reports that operation, not a list load.
+    'GET mcp-servers/:serverId/oauth/sign-in': {
+      message: 'The tool connection operation could not be completed.',
+      action: 'Check the result before repeating this operation. Copy details and report this problem.',
+      step: 'tool connection operation',
+    },
     'POST restore/plan': {
       message: 'Restore preparation could not be completed.',
       action: 'Try preparing the restore again. Copy details and report this problem if it still fails.',
