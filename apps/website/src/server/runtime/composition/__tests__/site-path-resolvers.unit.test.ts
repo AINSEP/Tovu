@@ -8,7 +8,6 @@ import test from "node:test";
 import {
   assertContentDbFileName,
   builtInContentSeedDbPath,
-  builtInThemesDir,
   defaultContentDbPath,
   defaultDatabaseJournalDbPath,
   defaultChatDbPath,
@@ -24,6 +23,8 @@ import {
   siteDir,
   siteThemesDir,
 } from "../site-paths.js";
+// C07 cut: builtInThemesDir folded into the stockThemesDir owner (same formula).
+import { stockThemesDir } from "../../../../platform/site-dir/product-root.js";
 
 /**
  * @file The `<site>/...` path resolvers the composition roots call: each roots its default at the
@@ -191,7 +192,7 @@ function withPathEnvironment<T>({ env, run }: { env: NodeJS.ProcessEnv; run: () 
 
 test("stock seed and theme overrides stay independent of the site's writable theme tree", () => {
   withPathEnvironment({ env: { TOVU_STOCK_THEMES_DIR: "stock-themes", TOVU_STOCK_CONTENT_SEED_DIR: "stock-seeds", TOVU_THEMES_DIR: "edited-themes" }, run: () => {
-    assert.equal(builtInThemesDir(), "stock-themes");
+    assert.equal(stockThemesDir(), "stock-themes");
     assert.equal(siteThemesDir(), "edited-themes");
     assert.equal(builtInContentSeedDbPath({ siteName: "client-b" }), path.join("stock-seeds", "client-b", "content.seed.db"));
     assert.equal(builtInSeedUploadsDir({ siteName: "client-b" }), path.join("stock-seeds", "client-b", "uploads"));

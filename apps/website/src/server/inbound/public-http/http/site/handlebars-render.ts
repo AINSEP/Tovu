@@ -5,7 +5,7 @@ import { lintHandlebarsTemplate } from "#src/features/theme/handlebars-allowlist
 import { renderBlockSeam } from "./render/blocks.js";
 import { buildTemplateRenderData } from "./render/template-render-data.js";
 import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
-import type { SandboxRenderInput } from "./worker-sandbox.js";
+import type { SandboxRenderInput } from "./render/template-render-data.js";
 
 /**
  * @file The Handlebars environment and the render logic `handlebars-worker.ts` runs (ADR-020

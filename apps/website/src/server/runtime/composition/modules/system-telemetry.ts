@@ -17,7 +17,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 type AdminBrowserTelemetryDeps = Pick<RouteDeps, "clock" | "tracker">;
 
 /** This route's own per-principal budget (a browser with a render loop must not flood a vendor). */
-function createBrowserTelemetryLimiter(deps: Pick<RouteDeps, "clock">): RateLimiter {
+export function createBrowserTelemetryLimiter(deps: Pick<RouteDeps, "clock">): RateLimiter {
   return createRateLimiter({ profile: ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL, clock: deps.clock });
 }
 

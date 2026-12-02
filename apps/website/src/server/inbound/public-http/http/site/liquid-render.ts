@@ -7,7 +7,7 @@ import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/rende
 import { renderBlockSeam } from "./render/blocks.js";
 import { buildTemplateRenderData } from "./render/template-render-data.js";
 import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
-import type { SandboxRenderInput } from "./worker-sandbox.js";
+import type { SandboxRenderInput } from "./render/template-render-data.js";
 
 /**
  * @file The Liquid engine and the render logic `liquid-worker.ts` runs (ADR-020 Tier 2). Split out

@@ -44,7 +44,7 @@ import type { RouteDeps } from "#src/server/routes/types";
  */
 
 /** The deps `registerAdminMailStatusRoute` reads. */
-type AdminMailStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "mailer" | "mailStatus">;
+export type AdminMailStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "mailer" | "mailStatus">;
 
 /**
  * @file `GET /api/admin/v1/workspaces/:workspaceId/system/mail-status` — reports whether this site

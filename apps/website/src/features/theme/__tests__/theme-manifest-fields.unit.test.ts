@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { JsonValue } from "@jini-ai/core/primitives";
+import { isObject } from "@jini-ai/cms/public-http/http/site/render/value-readers";
 import {
-  isObject, parseOptionalString, parseOptionalStringArray, parseThemeBuildInfo, parseTier,
+  parseOptionalString, parseOptionalStringArray, parseThemeBuildInfo, parseTier,
 } from "../theme-manifest-fields.js";
 
 test("manifest object guards reject arrays and primitive values while accepting records", () => {

@@ -7,7 +7,8 @@ import { openPgliteKernel } from "../../kernel/drivers/pglite.js";
 import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
 import { projectVault } from "../project/0000_project_vault.js";
 import { projectCredentialKinds } from "../project/0001_project_credential_kinds.js";
-import { migrateProjectDatabase, PROJECT_MIGRATIONS, runMigrations } from "../index.js";
+import { migrateProjectDatabase, PROJECT_MIGRATIONS } from "../index.js";
+import { runMigrations } from "../runner.js";
 
 const context = { note() {} };
 const providerRow = {

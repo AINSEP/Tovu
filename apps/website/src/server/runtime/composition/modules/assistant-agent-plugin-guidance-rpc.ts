@@ -16,7 +16,7 @@ type Runs = ReturnType<typeof createAutomaticPluginRuns>;
 type OwnedRun = { head: DurableRunHead & { principalId: string }; scope: AgentPluginGuidanceAttempt; context: ReturnType<typeof parseRunStartContextRef> };
 
 /** Ports the host composes; `contextFor` binds the run's consent/usage emitters to the live attempt. */
-type GuidanceRpcPorts = {
+export type GuidanceRpcPorts = {
   findLive: (required: { runId: string }) => Promise<DurableRunHead | undefined>;
   controller: Pick<Runs, "forget"> & Partial<Pick<Runs, "offer" | "commit" | "guidanceIds">>;
   pinnedPrefix: (required: { pluginRefIds: readonly string[] }) => Promise<string | null>;
@@ -31,7 +31,7 @@ const notLive = <T>(): Result<T> => err({ error: { code: "NOT_FOUND", message: "
 const unavailable = <T>(): Result<T> => err({ error: { code: "SERVICE_UNAVAILABLE", message: "plugin preflight is unavailable" } });
 
 /** The attempt fence. @returns undefined for a head with no stored principal. O(1). */
-function attemptScopeOf({ head }: { head: DurableRunHead }, _optional = {}): AgentPluginGuidanceAttempt | undefined {
+export function attemptScopeOf({ head }: { head: DurableRunHead }, _optional = {}): AgentPluginGuidanceAttempt | undefined {
   return head.principalId ? { runId: head.runId, attempt: head.recoveryCount, principalId: head.principalId } : undefined;
 }
 

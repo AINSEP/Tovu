@@ -9,7 +9,8 @@ import { readCliPermissionLayer } from '#src/assistant/cli-permission-layer';
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY } from '@tovu/contracts/assistant-subagents-policy';
 import { set } from '#src/features/settings/index';
 import { toWriteServiceDeps } from '#src/server/inbound/admin-http/routes/settings/shared';
-import { allowAssistantRunTools, readAssistantToolConsentSnapshot, readAssistantRunToolPolicy, assistantRunPlan } from '../assistant-tool-access.js';
+import { allowAssistantRunTools, readAssistantToolConsentSnapshot } from '../assistant-tool-access.js';
+import { readAssistantRunToolPolicy, assistantRunPlan } from '../assistant-run-tool-policy.js';
 
 type Input = Parameters<typeof allowAssistantRunTools>[0];
 const DEFAULT_PERMISSIONS = { enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true }).capabilities } };

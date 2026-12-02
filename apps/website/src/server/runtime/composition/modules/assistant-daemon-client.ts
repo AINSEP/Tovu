@@ -66,7 +66,7 @@ export function assistantDaemonIdentityHeaders({ principalId }: { principalId: s
  * @complexity O(1).
  * @overallScore 100
  */
-function outboundHeaders(
+export function outboundHeaders(
   req: Request, res: Response, { cursorOverride }: { cursorOverride?: string | null | undefined } = {},
 ): Record<string, string> {
   // Every caller sits behind requireAdminSession: identity never comes from browser headers.

@@ -15,7 +15,8 @@ import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { prepareShareContent } from "../share-preparation.js";
 import { captureDatabaseSnapshot } from "../sources.js";
 import { createCopyCoordinator } from "../../../platform/db/sqlite/copy-coordinator.js";
-import { siteTempRoot, SITE_TEMP_PREFIXES, type OwnedTempRootScope } from "../../../platform/temp/site-temp-roots.js";
+import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
+import { siteTempRoot, SITE_TEMP_PREFIXES } from "../../../platform/temp/site-temp-roots.js";
 
 /** Every path under `dir`, relative and sorted, so before/after listings compare exactly. */
 function listTree(dir: string): string[] {

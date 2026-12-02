@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { sql } from "kysely";
 import { openPgliteKernel } from "../kernel/drivers/pglite.js";
-import { copyPgStore, nonEmptyTables, readCatalog, StoreCopyError } from "../site-store-copy.js";
+import { readCatalog as readJiniCatalog, StoreCopyError } from "@jini-ai/db/kernel/store-copy";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
+import { copyPgStore, nonEmptyTables, SITE_STORE_COPY_SCOPE } from "../site-store-copy.js";
+
+// The w2 cut (A08) removed the Tovu readCatalog wrapper; read with Jini directly over the live scope.
+const readCatalog = ({ kernel }: { kernel: KyselyKernel<unknown> }, _optional = {}) => readJiniCatalog({ kernel, scope: SITE_STORE_COPY_SCOPE });
 
 /** Real catalogs and transactions keep the host's scope policy observable without a Postgres service. */
 async function stores({ t }: { t: TestContext }, _options: Record<string, never> = {}) {
