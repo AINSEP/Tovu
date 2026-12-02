@@ -1,3 +1,4 @@
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.hooks";
 import { readFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { AdminExecutionMode } from '@/features/ai-assistant/AiAssistant';
 import type { AdminExecutionCredentialController } from '../use-admin-execution-credential.hooks';
 import { AssistantDock } from '@/components/AssistantDock/AssistantDock';
 import { DEFAULT_EXECUTION_CONFIG } from '@/lib/execution-settings';
-import { DEFAULT_APPEARANCE, DEFAULT_INSTRUCTIONS, DEFAULT_INTERFACE, DEFAULT_NOTIFICATIONS, DEFAULT_PRIVACY, ADMIN_LOCALES } from '@/lib/settings-tabs';
+import { DEFAULT_APPEARANCE, DEFAULT_INSTRUCTIONS, DEFAULT_INTERFACE, DEFAULT_NOTIFICATIONS, DEFAULT_PRIVACY } from '@/lib/settings-tabs';
 import type { SettingsSlice } from '../use-settings-slice.hooks';
 import { emptyComposerCapabilityProjection } from '@jini-ai/admin/screens/plugins/composer-capabilities';
 import { useTovuExecutionPolicy } from '../use-tovu-execution-policy.hooks';

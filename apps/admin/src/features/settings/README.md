@@ -21,7 +21,7 @@ which fills the dictionary's `{productName}` token at every render site) and
 Also in Jini (batch G2): the AI-agent dictionary (`@jini-ai/admin/screens/settings/settings-execution-i18n`;
 its server-scope key carries `{productName}`, filled from `integrations/jini-admin/settings-execution-copy.ts`'s
 `SETTINGS_EXECUTION_PRODUCT_VARS` in `SettingsUi.tsx` and `ai-assistant/AiAssistant.tsx`, and
-`aiAgentPanelDictionaries` takes this app's `ADMIN_LOCALES` as `locales`), `createSettingsUiTranslators` /
+`aiAgentPanelDictionaries` takes the shared `@jini-ai/core/text` `ADMIN_LOCALES` as `locales`), `createSettingsUiTranslators` /
 `createSettingsTabChange` (`.../SettingsUi.hooks`; `SettingsUi.tsx` passes `SETTINGS_DIALOG_DICTIONARIES`,
 `app-i18n`'s `t` and `settings-capabilities-i18n`'s `t`), and `ExternalMcpRemoveConfirmDialog`
 (`ExternalMcpSettingsPanel.tsx` passes `components/ConfirmActionDialog` as `ConfirmDialog` and

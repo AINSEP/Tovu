@@ -10,7 +10,6 @@ import {
   type AppearanceConfig,
   type InterfaceConfig,
 } from "@jini-ai/admin/core/settings-tabs";
-import { ADMIN_LOCALES as adminLocales } from "@tovu/contracts/admin-locales";
 import { loadNamespaceValues, saveChangedEntries } from "./ledger-slice";
 
 export type { AppearanceConfig, InterfaceConfig };
@@ -53,8 +52,6 @@ export const DEFAULT_PRIVACY: PrivacyConsentState = {
 export const DEFAULT_APPEARANCE: AppearanceConfig = { theme: "light", accentColor: "#2563eb" };
 
 export const DEFAULT_LOCALE = "en";
-
-export const ADMIN_LOCALES = adminLocales;
 
 /** `hideChatFabWhileOpen: true`: the behaviour the owner approved before this became a choice
  *  (2026-10-06). `wrapTabs: false`: the swipeable one-row strip stays the phone default. */

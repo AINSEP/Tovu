@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CREDENTIAL_MESSAGES, type CredentialMessageId } from "@jini-ai/platform/secrets/credential-token";
-import { ADMIN_LOCALES } from "../admin-locales.js";
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 import { CREDENTIAL_COPY, credentialText, formatCredentialHint, formatCredentialHints, translateCredentialMessage } from "../credential-copy.js";
 
 test("each offered admin locale has a unique canonical code and a visible language label", () => {
   const codes = ADMIN_LOCALES.map(({ code }) => code);
   assert.equal(new Set(codes).size, codes.length);
-  assert.deepEqual(ADMIN_LOCALES[0], { code: "en", label: "English" });
+  assert.deepEqual(ADMIN_LOCALES[0], { code: "en", label: "English", nativeLabel: "English", rtl: false });
   for (const { code, label } of ADMIN_LOCALES) {
     assert.deepEqual(Intl.getCanonicalLocales(code), [code]);
     assert.notEqual(label.trim(), "", code);

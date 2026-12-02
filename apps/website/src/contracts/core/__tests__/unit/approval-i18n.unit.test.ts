@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 import { approvalText } from "../../approval-i18n.js";
 
 const ROUTINE_NOTICE = "This routine runs only while Tovu is open and your computer is awake";

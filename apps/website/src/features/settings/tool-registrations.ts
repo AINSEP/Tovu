@@ -1,6 +1,6 @@
 import { toolMetadata } from "@jini-ai/core/tool-metadata/settings";
 import { buildUiLocalesRegistrations, uiLocalesDerivedRisk, type UiLocalesToolDeps } from "@jini-ai/cms/settings/site/ui-locales-tool";
-import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 import { withToolMetadata } from "@jini-ai/core";
 import { ASSISTANT_EXECUTION_APPROVAL_SETTINGS } from "../../contracts/headless/index.js";
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON } from "../../contracts/headless/index.js";

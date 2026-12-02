@@ -5,7 +5,7 @@ import { isVersionConflict } from "@/lib/shell-collaborators";
 import { t as tExternalMcp } from "@jini-ai/admin/screens/settings/external-mcp-i18n";
 import { mergeSourceUpdate, resolveExternalMcpEffectiveAuthMode, resolveExternalMcpEffectiveTransport, validateExternalMcpOAuthIdentity } from "@jini-ai/admin/screens/settings/rules";
 import { describe, expect, it } from 'vitest';
-import { ADMIN_LOCALES } from '@tovu/contracts/admin-locales';
+import { ADMIN_LOCALES } from '@jini-ai/core/text';
 import { CREDENTIAL_COPY, credentialText, formatCredentialHint, formatCredentialHints, translateCredentialMessage } from '@tovu/contracts/credential-copy';
 import { credentialDraftError, storedCredentialHint } from '../credential-copy';
 import { buildSourceControlConnectionInput } from '@jini-ai/devops/source-control/react/rules';

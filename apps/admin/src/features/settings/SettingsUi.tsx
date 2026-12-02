@@ -1,3 +1,4 @@
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 import { bindSettingsUi, type SettingsUiProps } from "@jini-ai/admin/screens/settings/SettingsUi";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
@@ -8,11 +9,11 @@ import { tSettingsCapabilities as tCapability } from "../../lib/i18n-common";
 import { useAdminThemeBoundary } from "../../admin-themes/use-admin-theme.hooks";
 import { useTovuSettingsExecution } from "../../hooks/use-tovu-execution-adapters.hooks";
 import { useTovuExecutionPolicy } from "../../hooks/use-tovu-execution-policy.hooks";
-import { ExecutionTab, InstructionsTab, LanguageTab, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
+import { ExecutionTab, InstructionsTab, LanguagePicker, Icon, MemorySettingsPanel, NotificationsTab, PrivacyTab, SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
 import { I18nProvider, SettingsDialogShell } from "@jini-ai/admin/react/kit";
 import "@jini-ai/ui/settings-dialog.css";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
-import { ADMIN_LOCALES, DEFAULT_INSTRUCTIONS } from "../../lib/settings-tabs";
+import { DEFAULT_INSTRUCTIONS } from "../../lib/settings-tabs";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { Workspace } from "../workspace";
 import { t as tWorkspace } from "../workspace/workspace-i18n";
@@ -145,6 +146,8 @@ export const hooks: SettingsUiProps["hooks"] = {
   useAdminLocale, useUserInterfaceTab, useAdminBrowserAgentSettings,
 };
 
+const languagePickerKit = { Button: "button" as const, Icon };
+
 const aboutVersion = `Tovu Admin ${TOVU_ADMIN_VERSION}`;
 
 export const kit: SettingsUiProps["kit"] = {
@@ -154,7 +157,11 @@ export const kit: SettingsUiProps["kit"] = {
   ExecutionTab: ({ localCliUnavailableReason, apiKeyPlaceholder, ...props }) => <ExecutionTab {...props}
     {...(localCliUnavailableReason === undefined ? {} : { localCliUnavailableReason })}
     {...(apiKeyPlaceholder === undefined ? {} : { apiKeyPlaceholder })} />,
-  InstructionsTab, NotificationsTab, PrivacyTab, LanguageTab, MemorySettingsPanel, Workspace,
+  InstructionsTab, NotificationsTab, PrivacyTab, MemorySettingsPanel, Workspace,
+  // The Settings screen owns ledger wiring; the shared picker owns rendering and accessibility.
+  LanguageTab: ({ selectedLocale, onSelectLocale, ...props }) => (
+    <LanguagePicker {...props} value={selectedLocale} onChange={onSelectLocale} kit={languagePickerKit} />
+  ),
 /**
  * About tab body: version only, no updater surface.
  *

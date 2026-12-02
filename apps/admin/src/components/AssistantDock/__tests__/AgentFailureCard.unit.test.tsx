@@ -15,7 +15,7 @@ import { isAbortError } from "@jini-ai/core/text";
 /** The host binding the dock registry passes the Jini card. */
 const cardBindings = { useTHook: useT, useAgentFailureCardHook: useAgentFailureCard, formatUserFacingError, redactionOptions: TOVU_ERROR_REDACTION_OPTIONS };
 import { AGENT_FAILURE_EVENT, GENERIC_AGENT_FAILURE, type FailureAgent } from "@jini-ai/admin/shell/components/AssistantDock/agent-failure";
-import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 import { SelectedAgentPluginTray } from "@jini-ai/admin/shell/components/AssistantDock/SelectedAgentPluginTray";
 import { FolderDropConfirmation } from "@jini-ai/admin/shell/components/AssistantDock/FolderDropConfirmation";
 import { FolderDropError } from "@jini-ai/admin/shell/components/AssistantDock/FolderDropError";

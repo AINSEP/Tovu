@@ -12,7 +12,7 @@ import { routinesKit } from "../../../integrations/jini-kits";
 import { useConversationLinkBuilder } from "../use-conversation-deep-link";
 
 import { t, ROUTINES_KEYS, UNAVAILABLE_KEY } from "../routines-i18n";
-import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 
 /**
  * @file Routines screen behavior, driven through the real mount, real controller and the real Jini

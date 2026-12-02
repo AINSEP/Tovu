@@ -1,10 +1,11 @@
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { BrowserAgentSettingsPanel } from "@jini-ai/admin/screens/webmcp/BrowserAgentSettingsPanel";
 import { WEBMCP_PREFERENCE_KEY, browserAgentSettingsPort, useAdminBrowserAgentSettings, webMcpT } from "../browser-agent-settings.hooks";
 import { WEBMCP_DICT, WEBMCP_KEYS } from "@jini-ai/admin/screens/webmcp/webmcp-i18n";
-import { ADMIN_LOCALES } from "../../../lib/settings-tabs";
+
 
 /** @file The admin's binding of Jini's browser-agent opt-out: its storage key, shared port and locale coverage.
  * The port, hook and panel behaviour are tested where they live, in `@jini-ai/admin/screens/webmcp`. */

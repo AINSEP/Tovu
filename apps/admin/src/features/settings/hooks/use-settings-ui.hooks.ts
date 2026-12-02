@@ -33,10 +33,8 @@ import { areAnySlicesLoading, firstLoadError } from "@jini-ai/admin/screens/sett
  * @file `SettingsUi`'s port/slice/save-merge bootstrap, so `SettingsUi` in `SettingsUi.tsx` is only
  * markup (the 9-tab `SettingsDialogTab[]` array and the shell mounts).
  *
- * Extracted verbatim — same state, same declaration order, same slice configs. `ADMIN_LOCALES` and
- * `DEFAULT_INSTRUCTIONS` stay imported directly by `SettingsUi.tsx` rather than being threaded
- * through this controller: they are static render-only data (a locale list, a fallback string),
- * not state this hook owns.
+ * The language slice keeps host persistence here; Jini owns the picker and shared locale list.
+ * Static render data is composed in `SettingsUi.tsx` so it does not become controller state.
  *
  * Six independent `useSettingsSlice` instances are mounted — one per ledger-backed tab (Execution,
  * Instructions, Notifications, Privacy, Language, User Interface) — each with its

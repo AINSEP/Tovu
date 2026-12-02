@@ -1,3 +1,4 @@
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 // @vitest-environment jsdom
 import { fireEvent, waitFor } from "@testing-library/react";
 import { render as renderWithoutProvider } from "@/__tests__/chat-surfaces-render";
@@ -9,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import { appShellApiBody } from "../app-shell-api.fixture";
 import type { UseAdminSession, UseChatDockLayout } from "../../App.hooks";
-import { ADMIN_LOCALES } from "../../lib/settings-tabs";
+
 import { ASSISTANT_DOCK_DICT } from "@jini-ai/admin/shell/components/AssistantDock/assistant-dock-i18n";
 import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 

@@ -1,9 +1,10 @@
+import { ADMIN_LOCALES } from "@jini-ai/core/text";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ExecutionTab, I18nProvider, SETTINGS_DIALOG_DICTIONARIES } from '@jini-ai/ui';
 import { DEFAULT_EXECUTION_CONFIG } from '@/lib/execution-settings';
-import { ADMIN_LOCALES } from '@/lib/settings-tabs';
+
 import { createAgentPresentationPort } from '@jini-ai/chat/react/admin-execution/ai-agent-presentation';
 import { aiAgentPanelDictionaries } from '@jini-ai/admin/screens/settings/settings-execution-i18n';
 
