@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
@@ -93,6 +94,27 @@ function collectProductionFiles(dir: string, out: string[]): void {
     else if (SOURCE_EXTENSIONS.has(path.extname(entry.name))) out.push(full);
   }
 }
+
+test("the boundary collector includes nested TypeScript and excludes generated, dependency and test directories", t => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), "tovu-tool-boundary-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const directory of ["nested/deeper", "empty", "node_modules", "dist", "build", "coverage", "__tests__"]) {
+    fs.mkdirSync(path.join(root, directory), { recursive: true });
+  }
+  for (const file of [
+    "entry.ts", "view.tsx", "nested/service.ts", "nested/deeper/view.tsx",
+    "notes.md", "script.js", "nested/config.json",
+    "node_modules/dependency.ts", "dist/generated.ts", "build/generated.ts",
+    "coverage/report.ts", "__tests__/fixture.ts",
+  ]) fs.writeFileSync(path.join(root, file), "");
+
+  const files: string[] = [];
+  collectProductionFiles(root, files);
+
+  assert.deepEqual(files.map(file => path.relative(root, file)).sort(), [
+    "entry.ts", path.join("nested", "deeper", "view.tsx"), path.join("nested", "service.ts"), "view.tsx",
+  ].sort());
+});
 
 /** True when `child` is `parent` itself or lives beneath it. */
 function isInside(parent: string, child: string): boolean {

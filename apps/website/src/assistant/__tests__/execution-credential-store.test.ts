@@ -198,6 +198,34 @@ test("a missing site key fails CLOSED with a distinct error, and writes nothing"
   assert.equal(await repo.findByWorkspaceAndPrincipal({ workspaceId: WORKSPACE, principalId: ADMIN_A }), null);
 });
 
+test("a derivation Error after active-key discovery preserves the existing credential and settings", async () => {
+  const { deps, repo } = makeDeps();
+  const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
+  await setExecutionCredential(deps, { ...scope, apiKey: "original-derivation-key", model: "original-model" });
+  const before = await repo.findByWorkspaceAndPrincipal(scope);
+  const failure = new BrokenKeyring();
+  // Discovery succeeds so the failure comes from the real sealer's derivation step.
+  const keyring: KeyringPort = {
+    activeKey: deps.keyring.activeKey.bind(deps.keyring),
+    derive: failure.derive.bind(failure),
+    deriveSigningSecret: failure.deriveSigningSecret.bind(failure),
+  };
+
+  await assert.rejects(
+    setExecutionCredential({ ...deps, keyring, sealer: new AesGcmSecretSealer({ keyring }) },
+      { ...scope, apiKey: "replacement-derivation-key", model: "replacement-model" }),
+    (error: unknown) => {
+      assert.ok(error instanceof ExecutionCredentialSecretStoreUnconfiguredError);
+      assert.match(error.message, /no site key/);
+      return true;
+    },
+  );
+
+  assert.deepEqual(await repo.findByWorkspaceAndPrincipal(scope), before);
+  assert.equal((await resolveExecutionCredential({ deps, input: scope }))?.apiKey, "original-derivation-key");
+  assert.equal((await getExecutionCredential(deps, scope)).model, "original-model");
+});
+
 // ---------------------------------------------------------------------------
 // Row-level isolation — the property this store has that ADR-058's sibling did not need
 // ---------------------------------------------------------------------------
@@ -519,6 +547,33 @@ class NonErrorKeyring implements KeyringPort {
     throw "keyring offline";
   }
 }
+
+test("a non-Error derivation failure after active-key discovery preserves the existing credential and settings", async () => {
+  const { deps, repo } = makeDeps();
+  const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
+  await setExecutionCredential(deps, { ...scope, apiKey: "original-native-key", model: "original-native-model" });
+  const before = await repo.findByWorkspaceAndPrincipal(scope);
+  const failure = new NonErrorKeyring();
+  const keyring: KeyringPort = {
+    activeKey: deps.keyring.activeKey.bind(deps.keyring),
+    derive: failure.derive.bind(failure),
+    deriveSigningSecret: failure.deriveSigningSecret.bind(failure),
+  };
+
+  await assert.rejects(
+    setExecutionCredential({ ...deps, keyring, sealer: new AesGcmSecretSealer({ keyring }) },
+      { ...scope, apiKey: "replacement-native-key", model: "replacement-native-model" }),
+    (error: unknown) => {
+      assert.ok(error instanceof ExecutionCredentialSecretStoreUnconfiguredError);
+      assert.match(error.message, /keyring offline/);
+      return true;
+    },
+  );
+
+  assert.deepEqual(await repo.findByWorkspaceAndPrincipal(scope), before);
+  assert.equal((await resolveExecutionCredential({ deps, input: scope }))?.apiKey, "original-native-key");
+  assert.equal((await getExecutionCredential(deps, scope)).model, "original-native-model");
+});
 
 test("a non-Error seal failure still fails closed with the distinct error, carrying the raw reason", async () => {
   const { repo } = makeDeps();
