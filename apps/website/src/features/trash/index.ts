@@ -17,9 +17,7 @@ export { filterVisibleTrashItems, mayActOnEntityType, TRASH_READ_PERMISSION } fr
 export { createContentDbTransactionRunner, SqliteTrashRepo } from "./repo.sqlite.js";
 
 export { createCommentTrashAdapter, COMMENT_ENTITY_TYPE } from "./adapters/comment.js";
-export { createRedirectTrashAdapter } from "./adapters/redirect.js";
 /** The one host binding of the Jini rollback reporter: a failed unhide is written to stderr, the error
  *  redacted through `describeErrorForLog` (type/code only, never a raw error object). Every composition
  *  mount and theme trash wiring imports it from here (theme files are frozen). */
 export const reportDirectoryRollbackFailure = createDirectoryRollbackReporter({ log: ({ message, error }) => console.error(message, describeErrorForLog({ err: error })) });
-export { createUserTrashAdapter } from "./adapters/user.js";

@@ -16,8 +16,8 @@ import {
   type IdentityRouteDepsSlice,
 } from "#src/features/identity/wiring";
 import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";
-import { USER_ENTITY_TYPE } from "#src/features/trash/adapters/user";
-import { createContentDbTransactionRunner, createUserTrashAdapter, SqliteTrashRepo } from "#src/features/trash/index";
+import { USER_ENTITY_TYPE, createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
+import { createContentDbTransactionRunner, SqliteTrashRepo } from "#src/features/trash/index";
 import { bindRemoveEntity, type TrashAdapter } from "@jini-ai/cms/trash";
 import { createTrashService } from "@jini-ai/cms/trash";
 import {

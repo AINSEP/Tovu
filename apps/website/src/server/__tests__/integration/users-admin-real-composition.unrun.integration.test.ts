@@ -165,7 +165,7 @@ for (const dialect of SITE_DIALECTS) {
 
     const removed = await send(site, "DELETE", `${site.ws}/users/${user.principalId}`);
     assert.equal(removed.status, 204);
-    assert.equal(await meStatus(site, oldCookie), 401, "trashing revokes every session (adapters/user.ts hide)");
+    assert.equal(await meStatus(site, oldCookie), 401, "trashing revokes every session (Jini user-trash-adapter hide)");
     assert.equal((await login(site, "unruntrashed", password)).status, 401);
 
     const trash = await expectJson<{ items: Array<{ entityType: string; entityId: string; title: string }> }>(await send(site, "GET", `${site.ws}/trash`), 200);

@@ -1,26 +1,25 @@
+import { REDIRECT_TABLES } from "@tovu/contracts/redirect-tables";
 import { tableExists } from "@jini-ai/db/kernel";
 import { MediaStillReferencedError } from "@jini-ai/cms/media";
 import { COMMENT_ENTITY_TYPE } from "#src/features/trash/index";
 import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
 import { PLUGIN_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/plugin";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
-import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
+import { REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter } from "@jini-ai/cms/trash/site/adapters/redirect";
 import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { TRASH_TABLES } from "#src/features/trash/repo.sqlite";
 import type { TrashAdapter } from "@jini-ai/cms/trash";
-import { USER_ENTITY_TYPE } from "#src/features/trash/adapters/user";
+import { USER_ENTITY_TYPE, createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
 import { assertUserAccountAction } from "@jini-ai/user-management/identity/delete-user-service";
 import { createCommentTrashAdapter } from "#src/features/trash/index";
 import { createDirectoryTrashAdapter } from "@jini-ai/cms/trash/adapters/directory";
 import { createMediaTrashAdapter } from "@jini-ai/cms/trash/site/adapters/media";
 import { SqliteOutboxAdapter } from "#src/platform/db/sqlite/outbox-repo.sqlite";
 import { createMediaSearchChangeSink } from "@jini-ai/search/site/media-search-source";
-import { createMemberTrashAdapter } from "#src/features/trash/member-credential-ports";
+import { createMemberTrashAdapter } from "@jini-ai/cms/trash/site/adapters/member-credential-sql";
 import { createPostTrashAdapter } from "@jini-ai/cms/trash/site/adapters/post";
-import { createRedirectTrashAdapter } from "#src/features/trash/index";
 import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";
-import { createUserTrashAdapter } from "#src/features/trash/index";
 import { forgetPluginActivations } from "@jini-ai/plugins/host";
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 import { outboxEventValues } from "@jini-ai/db/events";
@@ -68,7 +67,7 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
   const pluginTrashAdapter = pluginTrashAdapterFor({ pluginRuntime, pluginActivationRepo });
   const trashAdapters = new Map<string, TrashAdapter>([
     [POST_ENTITY_TYPE, createPostTrashAdapter({ store: kernel, tableExists: ({ table }, _o = {}) => tableExists({ kernel, table }) })],
-    [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: kernel })],
+    [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: schemaErasedKernel({ store: kernel }), tables: REDIRECT_TABLES })],
     [COMMENT_ENTITY_TYPE, createCommentTrashAdapter(kernel)],
     [PLUGIN_ENTITY_TYPE, pluginTrashAdapter],
     [
@@ -115,7 +114,7 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
     ...[...trashRegistry.values()].map((entry) => {
       const tableAdapter = createTableTrashAdapter({ entry, kernel, tables: TRASH_TABLES });
       const adapter = entry.entityType === "member"
-        ? createMemberTrashAdapter({ adapter: tableAdapter, db: kernel })
+        ? createMemberTrashAdapter({ adapter: tableAdapter, db: schemaErasedKernel({ store: kernel }), tables: { members: "members", sessions: "member_sessions", tokens: "member_magic_tokens" } })
         : tableAdapter;
       const hooks = trashFollowUpHooks.get(entry.entityType);
       return [entry.entityType, hooks ? withFollowUps({ adapter }, hooks) : adapter] as const;

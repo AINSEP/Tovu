@@ -1,3 +1,4 @@
+import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { readLiveSnapshot } from "@jini-ai/cms/trash/sql";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { membersMailTransport } from "#src/features/members/mail-transport";
@@ -29,7 +30,7 @@ import { SqliteTrashRepo, createContentDbTransactionRunner } from "../repo.sqlit
 import { buildTrashRegistry } from "../registry.js";
 import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";
 import { TRASH_TABLES } from "#src/features/trash/repo.sqlite";
-import { createMemberTrashAdapter } from "#src/features/trash/member-credential-ports";
+import { createMemberTrashAdapter } from "@jini-ai/cms/trash/site/adapters/member-credential-sql";
 import { moveToTrash } from "@jini-ai/cms/trash/site/move-to-trash";
 import { buildTrashRegistrations } from "../tool-registrations.js";
 import { deriveTrashItemRegistrations } from "../trash-item-tool.js";
@@ -48,7 +49,7 @@ function harness() {
   const kernel = contentKernel({ store: db });
   const registry = buildTrashRegistry();
   const adapter = createMemberTrashAdapter({
-    adapter: createTableTrashAdapter({ entry: registry.get("member")!, kernel, tables: TRASH_TABLES }), db: kernel,
+    adapter: createTableTrashAdapter({ entry: registry.get("member")!, kernel, tables: TRASH_TABLES }), db: schemaErasedKernel({ store: kernel }), tables: { members: "members", sessions: "member_sessions", tokens: "member_magic_tokens" },
   });
   const adapters = new Map([["member", adapter]]);
   let seq = 0;
@@ -289,7 +290,7 @@ test("member adapter: a refused or no-op marker flip returns verbatim and never 
       ...inner,
       hide: async (input, options) => { seen.push(["hide", input.entityId, options]); return outcome; },
       unhide: async (input, options) => { seen.push(["unhide", input.entityId, options]); return outcome; },
-    }, db: kernel });
+    }, db: schemaErasedKernel({ store: kernel }), tables: { members: "members", sessions: "member_sessions", tokens: "member_magic_tokens" } });
     const input = { workspaceId: WS, entityId: "member-scripted", at: LATER, expectedVersion: 1 };
     assert.deepEqual(await adapter.hide(input), outcome);
     assert.deepEqual(await adapter.unhide(input), outcome);

@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { SqlAssetBlobRepo, SqlMediaRepo } from "#src/platform/db/repos/media-repo";
 import { outboxEventValues } from "@jini-ai/db/events";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
-import { createUserTrashAdapter } from "#src/features/trash/adapters/user";
+import { createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
 import { trashEntityLockKey } from "@jini-ai/cms/trash";
 import { buildTrashRegistry } from "#src/features/trash/registry";
 import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";

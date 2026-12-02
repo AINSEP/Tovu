@@ -13,7 +13,8 @@ import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-us
 import { contentKernel, schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { createTrashService, bindRemoveEntity } from "@jini-ai/cms/trash";
-import { createUserTrashAdapter, SqliteTrashRepo, createContentDbTransactionRunner } from "#src/features/trash/index";
+import { SqliteTrashRepo, createContentDbTransactionRunner } from "#src/features/trash/index";
+import { createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
 import { createUser, assignRole } from "@jini-ai/user-management/server";
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 import { registerAdminTrashPurgeRoute } from "#src/server/runtime/composition/modules/trash";

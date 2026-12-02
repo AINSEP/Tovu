@@ -11,8 +11,7 @@ import { contentKernel, schemaErasedKernel } from "#src/platform/db/content-kern
 import { assignRole, createUser } from "@jini-ai/user-management/server";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 
-import { USER_ENTITY_TYPE } from "../adapters/user.js";
-import { createUserTrashAdapter } from "../adapters/user.js";
+import { USER_ENTITY_TYPE, createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
 import { mayActOnEntityType } from "../permissions.js";
 import { buildTrashRegistry } from "../registry.js";
 import { createContentDbTransactionRunner, SqliteTrashRepo } from "../repo.sqlite.js";
@@ -378,12 +377,14 @@ test("mayActOnEntityType('user'): a principal holding only 'user.manage' is refu
       principalId: editorId, entityType: USER_ENTITY_TYPE }
   );
   assert.equal(editorDecision.allowed, false);
+  assert.equal(editorDecision.permission, "*");
 
   const ownerDecision = await mayActOnEntityType(
     { deps: { authorize: f.wiring.authorize, workspaceId: WS, registry: f.registry },
       principalId: f.ownerPrincipalId, entityType: USER_ENTITY_TYPE }
   );
   assert.equal(ownerDecision.allowed, true);
+  assert.equal(ownerDecision.permission, "*");
 });
 
 /**

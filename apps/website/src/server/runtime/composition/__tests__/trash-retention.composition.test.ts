@@ -1,3 +1,4 @@
+import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 /** @file Owner decision G7-4: Trash retention is ONE host-owned value, 30 days, injected into every
  * engine call. The engine (`@jini-ai/cms/trash`) has no default of its own, so a call site that
  * forgets to pass it must not silently fall back to some other number.
@@ -14,7 +15,7 @@ import { contentKernel } from "#src/platform/db/content-kernel";
 import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";
 import { SqliteTrashRepo, TRASH_TABLES } from "#src/features/trash/repo.sqlite";
 import { buildTrashRegistry } from "#src/features/trash/registry";
-import { createMemberTrashAdapter } from "#src/features/trash/member-credential-ports";
+import { createMemberTrashAdapter } from "@jini-ai/cms/trash/site/adapters/member-credential-sql";
 import { composeTrashService } from "../site-deps/trash-service.js";
 import { TRASH_RETENTION_DAYS } from "../trash-retention.js";
 
@@ -36,7 +37,7 @@ test("deleting through the composed trash service stamps purgeAfter = deletedAt 
   const registry = buildTrashRegistry();
   const trashRepo = new SqliteTrashRepo({ store: client });
   const trashAdapters = new Map([["member", createMemberTrashAdapter({
-    adapter: createTableTrashAdapter({ entry: registry.get("member")!, kernel, tables: TRASH_TABLES }), db: kernel,
+    adapter: createTableTrashAdapter({ entry: registry.get("member")!, kernel, tables: TRASH_TABLES }), db: schemaErasedKernel({ store: kernel }), tables: { members: "members", sessions: "member_sessions", tokens: "member_magic_tokens" },
   })]]);
   const { trash } = composeTrashService({
     idGen: { newId: () => "retention-trash-row" },

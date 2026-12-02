@@ -1,3 +1,5 @@
+import { schemaErasedKernel } from "#src/platform/db/content-kernel";
+import { REDIRECT_TABLES } from "@tovu/contracts/redirect-tables";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
 import { tableExists } from "@jini-ai/db/kernel";
 import { contentKernel } from "#src/platform/db/content-kernel";
@@ -9,8 +11,7 @@ import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { parseWidgetInstancePayload } from "@jini-ai/cms/widgets";
 
 import { createPostTrashAdapter, POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
-import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
-import { createRedirectTrashAdapter } from "../adapters/redirect.js";
+import { REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter } from "@jini-ai/cms/trash/site/adapters/redirect";
 import { createContentDbTransactionRunner, SqliteTrashRepo } from "../repo.sqlite.js";
 import { bindRemoveEntity, createTrashService, TrashAdapterMissingError } from "@jini-ai/cms/trash";
 import type { TrashAdapter, TrashPort } from "@jini-ai/cms/trash";
@@ -67,7 +68,7 @@ function harness(): Harness {
 
   const adapters = new Map<string, TrashAdapter>([
     [POST_ENTITY_TYPE, postTrashAdapterOn(contentKernel({ store: client }))],
-    [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: contentKernel({ store: client }) })],
+    [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: schemaErasedKernel({ store: client }), tables: REDIRECT_TABLES })],
   ]);
   const repo = new SqliteTrashRepo({ store: client });
   let seq = 0;

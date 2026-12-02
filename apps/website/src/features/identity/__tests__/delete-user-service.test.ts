@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { openContentDb, type ContentDb } from "#src/platform/db/sqlite/content-db";
-import { USER_ENTITY_TYPE } from "#src/features/trash/adapters/user";
-import { createContentDbTransactionRunner, createUserTrashAdapter, SqliteTrashRepo } from "#src/features/trash/index";
+import { USER_ENTITY_TYPE, createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
+import { createContentDbTransactionRunner, SqliteTrashRepo } from "#src/features/trash/index";
 import { bindRemoveEntity, createTrashService, type TrashAdapter, type TrashPort } from "@jini-ai/cms/trash";
 import { assignRole, createUser, type AuthServiceDeps } from "@jini-ai/user-management/server";
 import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";
@@ -27,7 +27,7 @@ import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-rete
  * re-trash. Exercises the real SQLite-backed identity AND Trash wiring (`createSqliteIdentityRouteDeps`
  * plus a real `createTrashService`/`createUserTrashAdapter`), not fakes — `trashUser` is a thin
  * orchestration layer over both, and the "already in the Trash" short-circuit specifically depends
- * on a real `TrashRepoPort` round-trip (see `adapters/user.ts`'s `hide` doc for why that check
+ * on a real `TrashRepoPort` round-trip (see Jini's `identity/sql/user-trash-adapter.ts` `hide` doc for why that check
  * cannot live in the adapter itself).
  */
 
