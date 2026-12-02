@@ -397,7 +397,8 @@ test("desktop demand retries a failed prerequisite before registering, without s
     beforeStart: async () => { if (++attempts === 1) throw new Error("site seeders unavailable"); },
     spawnDaemonProcess: () => { spawns++; return fakeChild().handle; },
   });
-  t.after(() => shutdownAssistantDaemon());
+  // t.after runs after the file's afterEach reset, so reset again or the shutdown latch leaks into the next test.
+  t.after(async () => { await shutdownAssistantDaemon(); resetAssistantDaemonSingletonForTests(); });
 
   await assert.rejects(ensureAssistantDaemonReady({}, {}), { name: "Error", message: "site seeders unavailable" });
   assert.deepEqual(parent.requests, [], "a failed prerequisite must not register the scope");
