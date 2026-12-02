@@ -6,6 +6,7 @@ import { createChatRunLedger, type RunRef } from "../run-ledger.js";
 import { createTenantScopedChatStore } from "../tenant-scope.js";
 import { describeEachChatDialect } from "./chat-dialect-matrix.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import { createNoopTracker } from "@jini-ai/diagnostics/observability";
 
 /**
  * @file The run ledger's one Kysely body on SQLite and PGlite (storage plan §4): every method, a
@@ -89,6 +90,87 @@ const settlement = (content: string, overrides: Partial<RunRef> = {}) => ({
 });
 
 describeEachChatDialect("ChatRunLedger", (kernel) => ({ kernel, ledger: createChatRunLedger({ store: kernel }) }), (make) => {
+  test("a durable settlement attributes one finish event to the saved owner and ignores duplicate settlements", async t => {
+    const { kernel } = make();
+    const tracker = { ...createNoopTracker({}) };
+    const capture = t.mock.method(tracker, "capture");
+    const errors = t.mock.method(tracker, "error");
+    const ledger = createChatRunLedger({ store: kernel }, { tracker });
+    const history = createTenantScopedChatStore({ db: kernel, principal: { kind: "user", workspaceId: "ws", userId: "u" } }, { ledger });
+    await history.create({ id: "c1" });
+    const accepted = await ledger.durable!.accept({ ...RUN, principalId: "u", workspaceId: "ws", now: T0, request: { contextRef: "{}" } }, {});
+    assert.equal(accepted?.runId, "run-1");
+
+    assert.equal(await ledger.settle(settlement("Final")), true);
+    assert.equal((await row(kernel, "a1")).content, "Final");
+    assert.equal((await row(kernel, "a1")).run_status, "succeeded");
+    assert.deepEqual(capture.mock.calls.map(call => call.arguments), [[
+      { name: "assistant_run_finished", userId: "u" },
+      { properties: { chatSurface: "admin", logicalRunId: "a1", outcome: "succeeded", eventId: "assistant-finish:a1" } },
+    ]]);
+
+    assert.equal(await ledger.settle(settlement("Late overwrite")), false);
+    assert.equal((await row(kernel, "a1")).content, "Final");
+    assert.equal(capture.mock.callCount(), 1);
+    assert.equal(errors.mock.callCount(), 0);
+  });
+
+  test("a guest settlement commits without attributing its session hash to an analytics user", async t => {
+    const { kernel } = make();
+    const tracker = { ...createNoopTracker({}) };
+    const capture = t.mock.method(tracker, "capture");
+    const errors = t.mock.method(tracker, "error");
+    const ledger = createChatRunLedger({ store: kernel }, { tracker });
+    await seed(kernel, [{ id: "a1", content: "Stub", position: 0 }]);
+    await kernel.run(db => db.updateTable("ai_chats").set({ owner_kind: "guest", owner_id: "hashed-guest-session" }).where("id", "=", "c1").execute());
+    assert.equal((await ledger.durable!.find({ runId: "run-1" }, {}))?.principalId, null);
+
+    assert.equal(await ledger.settle(settlement("Final")), true);
+    assert.deepEqual(await row(kernel, "a1"), {
+      content: "Final", events_json: JSON.stringify([{ kind: "text", text: "Final" }]),
+      events: [{ kind: "text", text: "Final" }], run_status: "succeeded", ended_at: T0 + 5_000,
+    });
+    assert.equal(capture.mock.callCount(), 0);
+    assert.equal(errors.mock.callCount(), 0);
+  });
+
+  test("an attribution read failure after commit preserves the settlement and redacts its diagnostic", async t => {
+    const { kernel } = make();
+    await seed(kernel, [{ id: "a1", content: "Stub", position: 0 }]);
+    const failure = new Error("attribution storage offline password=SETTLEMENT_CANARY");
+    let committed = false;
+    // Fail only reads after the real settlement transaction has committed.
+    const failing: ChatKernel = {
+      ...kernel,
+      transaction: async body => {
+        const result = await kernel.transaction(body);
+        committed = true;
+        return result;
+      },
+      run: async body => {
+        if (committed) throw failure;
+        return kernel.run(body);
+      },
+    };
+    const tracker = { ...createNoopTracker({}) };
+    const errors = t.mock.method(tracker, "error");
+    const capture = t.mock.method(tracker, "capture");
+    const ledger = createChatRunLedger({ store: failing }, { tracker });
+
+    assert.equal(await ledger.settle(settlement("Final")), true);
+    assert.equal(committed, true);
+    assert.equal((await row(kernel, "a1")).content, "Final");
+    assert.equal((await row(kernel, "a1")).run_status, "succeeded");
+    assert.equal(errors.mock.callCount(), 1);
+    const reported = errors.mock.calls[0]!.arguments[0].error;
+    assert.ok(reported instanceof Error);
+    assert.match(reported.message, /^Run analytics attribution lookup could not complete\./);
+    assert.match(reported.message, /attribution storage offline/);
+    assert.doesNotMatch(reported.message, /SETTLEMENT_CANARY/);
+    assert.deepEqual(errors.mock.calls[0]!.arguments[1], { context: { operation: "assistant.run.product-event" } });
+    assert.equal(capture.mock.callCount(), 0);
+  });
+
   test("checkpoint persists repeated Claude tool IDs once and retains saved tool progress", async () => {
     const { kernel, ledger } = make();
     const call = { kind: "tool_use", id: "claude-1", name: "search_tools", input: { query: "family" } } as const;

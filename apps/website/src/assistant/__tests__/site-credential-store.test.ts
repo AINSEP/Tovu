@@ -518,6 +518,37 @@ test('TW3 site settings-only creation and omitted settings retain defaults, iden
   assert.deepEqual((await repo.findByWorkspaceId(WORKSPACE))?.sealed, stored?.sealed);
 });
 
+test("explicit empty base URL and model replace saved metadata without clearing or resealing the key", async () => {
+  const { deps, repo } = makeDeps();
+  const scope = { workspaceId: WORKSPACE };
+  await setSiteAssistantCredential(deps, { ...scope, apiKey: "metadata-key-123456", provider: "openai", baseUrl: "https://gateway.example.test", model: "saved-model" });
+  const before = await repo.findByWorkspaceId(WORKSPACE);
+  const view = await setSiteAssistantCredential(deps, { ...scope, baseUrl: "", model: "" });
+
+  assert.deepEqual(view, { isSet: true, masked: "••••3456", tokenHint: { length: 19, last4: "3456" }, provider: "openai", baseUrl: "", model: "", updatedAt: clock.nowIso() });
+  assert.deepEqual((await repo.findByWorkspaceId(WORKSPACE))?.sealed, before?.sealed);
+  assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: scope }), { apiKey: "metadata-key-123456", provider: "openai", baseUrl: "", model: "" });
+});
+
+test("public readiness refuses empty and whitespace decrypted keys even when provider and model are configured", async () => {
+  const { resolvePublicAssistantAvailability } = await import("../public-assistant-availability.js");
+  for (const apiKey of ["", " \t\n "]) {
+    const { deps, repo, sealer, keyring } = makeDeps();
+    const scope = { workspaceId: WORKSPACE };
+    await setSiteAssistantCredential(deps, { ...scope, apiKey: "original-key-123456", provider: "openai", model: "saved-model" });
+    const record = await repo.vault.findOne(assistantVaultContext({ ...scope, kind: "site-assistant" }));
+    assert.ok(record);
+    // Model a damaged stored payload through real sealing; the normal write API rejects blanks.
+    const sealed = await sealer.seal({ plaintext: JSON.stringify({ apiKey }), key: await keyring.activeKey(), aad: buildVaultAad(record) });
+    await repo.vault.put({ record: { ...record, sealed, revision: record.revision + 1 }, expectedRevision: record.revision });
+    assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: scope }), { apiKey, provider: "openai", baseUrl: null, model: "saved-model" });
+    assert.deepEqual(await resolvePublicAssistantAvailability({ ...deps, ...scope }), {
+      ready: false, code: "NOT_CONFIGURED",
+      error: "site assistant is not configured — save a usable provider key and a model in AI Assistant before enabling the public assistant.",
+    });
+  }
+});
+
 // L11 Stryker: lines 23–27 of public-assistant-availability (unsupported provider, missing model)
 // were never executed. Each refusal is asserted by code AND message, and none leaks the key.
 test("public readiness refuses an unsupported provider, a missing or blank model, and a blank key, by code", async () => {

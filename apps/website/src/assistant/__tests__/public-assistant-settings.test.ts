@@ -96,6 +96,17 @@ test("ensurePublicAssistantSettingDefinitions is idempotent — switch and widge
   assert.deepEqual(registered[2].defaultValue, { version: 1, tools: {} });
 });
 
+test("assistant definitions register the switch, renderer choices and visitor tools with their exact schemas and defaults", async () => {
+  const { settingsRepo } = await withDefinitions();
+  const definitions = (await settingsRepo.listActiveDefinitions({ workspaceId: WORKSPACE }))
+    .filter(definition => definition.namespace === "site.assistant");
+  assert.deepEqual(definitions.map(({ key, schema, defaultValue, ownerKind }) => ({ key, schema, defaultValue, ownerKind })), [
+    { key: "public_enabled", schema: { type: "boolean" }, defaultValue: false, ownerKind: "site" },
+    { key: "widget", schema: { type: "enum", values: ["react", "vanilla"] }, defaultValue: "react", ownerKind: "site" },
+    { key: "visitor_tools", schema: { type: "json" }, defaultValue: { version: 1, tools: {} }, ownerKind: "site" },
+  ]);
+});
+
 test("wcmp: widget defaults to React, persists per site, and switching does not enable the assistant", async () => {
   const { deps } = await withDefinitions();
   await ensurePublicAssistantSettingDefinitions(deps, { workspaceId: OTHER_WORKSPACE, systemPrincipalId: "system-assistant-settings" });

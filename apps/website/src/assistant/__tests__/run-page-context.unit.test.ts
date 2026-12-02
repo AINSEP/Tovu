@@ -89,6 +89,17 @@ test("readRunPageContext drops a malformed entry but keeps the screen, and caps 
   assert.equal(long?.entry?.title.length, 300);
 });
 
+test("each missing entry identity field drops only the entry and preserves the screen", () => {
+  const valid = { kind: "page", id: "page-7", title: "Contact" };
+  const screen = { path: "/pages/page-7", section: "pages", view: "page-editor", drawingSurface: "chat" };
+  for (const field of ["kind", "id", "title"] as const) {
+    for (const invalid of [undefined, null, "", 7]) {
+      assert.deepEqual(readRunPageContext({ value: { ...screen, entry: { ...valid, [field]: invalid } } }), screen, `${field}=${String(invalid)}`);
+    }
+  }
+  assert.deepEqual(readRunPageContext({ value: { ...screen, entry: valid } }), { ...screen, entry: valid });
+});
+
 test("readRunPageContext rejects a context without a path or section", () => {
   assert.equal(readRunPageContext({ value: { section: "pages" } }), undefined);
   assert.equal(readRunPageContext({ value: { path: "/pages" } }), undefined);
