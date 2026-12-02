@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Principal, ToolDescriptor } from "@jini-ai/core";
 import { ClientFacingError, type ServerRoute } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { createHostToolSessions, registerHostToolSessionRoutes, HOST_TOOL_SESSIONS_PATH } from "@jini-ai/daemon/http";
+import { createDesktopSiteToolSessions, registerDesktopSiteToolSessionRoutes } from "./desktop-site-tool-sessions.js";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { Express, RequestHandler } from "express";
@@ -62,7 +62,7 @@ function siteGrantExecutor({ calls, descriptors }: { calls: SiteCalls; descripto
 /** Jini authenticates a Web Request; Express owns this request's already-validated session.
  * Keep the association only while dispatching, without copying a cookie or minting a credential. */
 function bindOwnerRequest({ route, principals }: { route: ServerRoute; principals: WeakMap<Request, Principal> }, _optional = {}): ServerRoute {
-  return { ...route, path: route.path.replace(HOST_TOOL_SESSIONS_PATH, DESKTOP_SITE_TOOLS_PATH),
+  return { ...route,
     handler: async call => {
       const principal = call.locals?.principal as Principal | undefined;
       if (call.locals?.authCredentialKind === "session" && principal) principals.set(call.request, { id: principal.id });
@@ -81,7 +81,7 @@ export function registerDesktopSiteToolRoutes({ app, deps, reporter, calls }: {
 }, { now = () => Date.parse(deps.clock.nowIso()), ttlMs = GRANT_TTL_MS }: { now?: () => number; ttlMs?: number } = {}) {
   const host = daemonRouteHost({ context: adminBrowserWriteOrigin, parserLimitBytes: 1024 * 1024,
     errors: { reporter, observability: NO_OPERATION_TRACKING } }, {});
-  const sessions = createHostToolSessions({ now, mintId: () => randomUUID(), scheduler: host.scheduler,
+  const sessions = createDesktopSiteToolSessions({ now, mintId: () => randomUUID(), scheduler: host.scheduler,
     prepare: async ({ principal, workspaceId }: { principal: Principal; workspaceId: string; runId: string }) => {
       if (workspaceId !== deps.workspaceId || principal.id !== await deps.ownerPrincipalId) forbidden({});
       const descriptors = (await calls.listToolsFor({ principalId: principal.id }, {})).filter(tool => supportedSiteTool({ tool }));
@@ -90,7 +90,8 @@ export function registerDesktopSiteToolRoutes({ app, deps, reporter, calls }: {
   }, { ttlMs });
   const routes: ServerRoute[] = [];
   const principals = new WeakMap<Request, Principal>();
-  registerHostToolSessionRoutes({ app: { route: route => { routes.push(bindOwnerRequest({ route, principals })); } }, host, sessions,
+  registerDesktopSiteToolSessionRoutes({ app: { route: route => { routes.push(bindOwnerRequest({ route, principals })); } }, host, sessions,
+    path: DESKTOP_SITE_TOOLS_PATH,
     authenticate: ({ request }) => principals.get(request) ?? null,
   });
   app.use(DESKTOP_SITE_TOOLS_PATH, requireAdminSession(deps), ownerSessionGate({ deps }));
