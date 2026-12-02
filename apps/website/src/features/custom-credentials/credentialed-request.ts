@@ -18,7 +18,7 @@ import {
   ConsoleCredentialedRequestAuditLog as JiniConsoleAuditLog,
   type CredentialedRequestAuditEntry,
 } from "@jini-ai/integrations/credentialed-http";
-import { bindCustomCredentialRequestOperations, type CustomCredentialRequestOperations } from "@jini-ai/integrations/custom-credentials/credentialed-request";
+import { bindCustomCredentialRequestOperations } from "@jini-ai/integrations/custom-credentials/credentialed-request";
 import type { CredentialSchemeRule } from "@jini-ai/core/contracts/site/integrations-credentialed-http";
 // EgressRefusedError is a runtime import so the request policy preserves refusal identity; the barrel
 // otherwise supplies types, and feature code must receive its guarded client from composition.
@@ -54,7 +54,8 @@ export interface CredentialedRequestDeps {
   readonly loadAuthSchemes: (ctx: { readonly workspaceId: string }) => Promise<readonly CredentialSchemeRule[]>;
 }
 
-type RequestOperations = CustomCredentialRequestOperations<CredentialedRequestDeps>;
+// Why: @jini-ai/integrations 0.7.5-next.3 no longer exports `CustomCredentialRequestOperations`; take it from the binder.
+type RequestOperations = ReturnType<typeof bindCustomCredentialRequestOperations<CredentialedRequestDeps>>;
 
 /** Tovu's binding of Jini's request operations: its custom-credential store (describe never decrypts;
  * resolve uses the existing host AAD/store boundary), its positional guarded client, its egress-refusal

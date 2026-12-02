@@ -13,7 +13,10 @@ import { hasDefaultForPublish as hasDefaultWithPorts, resolveForPublish as resol
   resolveDefaultForPublish as defaultWithPorts } from '@jini-ai/devops/deploy/site/publish-credentials/store-resolution';
 
 export type PublishCredentialReadDeps = Pick<JiniReadDeps, 'repo' | 'sealer' | 'loadDeployTargets'>;
-export type PublishCredentialWriteDeps = PublishCredentialReadDeps & Pick<JiniWriteDeps, 'keyring' | 'clock' | 'idGen' | 'allowSharedKeyReplacement'>;
+// Why: Jini 0.7.5 made `sealer` optional for reads (describe/list never decrypt) but kept it required
+// wherever a secret is sealed or opened, so writes and resolution take it from the required side.
+type RequiredSealer = Pick<JiniWriteDeps, 'sealer'>;
+export type PublishCredentialWriteDeps = PublishCredentialReadDeps & RequiredSealer & Pick<JiniWriteDeps, 'keyring' | 'clock' | 'idGen' | 'allowSharedKeyReplacement'>;
 
 export const credentialStorePorts = {
   ownerKey: 'tovu', projectWorkspaceId: 'project', storageMessage: CREDENTIAL_MESSAGES.storage,
@@ -37,10 +40,10 @@ export function updatePublishCredential(deps: PublishCredentialWriteDeps, input:
 export function hasDefaultForPublish(deps: PublishCredentialReadDeps, input: Parameters<typeof hasDefaultWithPorts>[1]) {
   return hasDefaultWithPorts({ ...deps, ...credentialStorePorts }, input);
 }
-export function resolveForPublish(deps: PublishCredentialReadDeps, input: Parameters<typeof resolveWithPorts>[1]) {
+export function resolveForPublish(deps: PublishCredentialReadDeps & RequiredSealer, input: Parameters<typeof resolveWithPorts>[1]) {
   return resolveWithPorts({ ...deps, ...credentialStorePorts }, input);
 }
-export function resolveDefaultForPublish(deps: PublishCredentialReadDeps, input: Parameters<typeof defaultWithPorts>[1]) {
+export function resolveDefaultForPublish(deps: PublishCredentialReadDeps & RequiredSealer, input: Parameters<typeof defaultWithPorts>[1]) {
   return defaultWithPorts({ ...deps, ...credentialStorePorts }, input);
 }
 export function invalidatePublishCredentialCompatibility(required: Omit<Parameters<typeof invalidateWithPorts>[0], 'deps'>, _optional = {}) {

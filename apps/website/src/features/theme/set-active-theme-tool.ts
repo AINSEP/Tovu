@@ -185,7 +185,8 @@ export function buildSetActiveThemeRegistrations(routeDeps: SetActiveThemeToolDe
 export function contributeSetActiveThemeTools(): ToolContributor<SetActiveThemeToolDeps, unknown> {
   return {
     domain: "theme-set-active",
-    build: buildSetActiveThemeRegistrations,
+    // The registry passes its surfaces second; this builder takes none, so it must not receive them as its options bag.
+    build: (deps) => buildSetActiveThemeRegistrations(deps),
     risk: setActiveThemeDerivedRisk,
   };
 }
