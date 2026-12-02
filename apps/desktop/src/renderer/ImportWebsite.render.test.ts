@@ -52,6 +52,16 @@ test('ImportWebsite: files first, then the web address, explained by tooltips; n
   assert.equal(view.byText({ text: 'Import as a new site' })?.hasAttribute('disabled'), true, 'nothing to import until an address is typed');
 });
 
+test('ImportWebsite: folder help explains changes on startup and limits the unchanged promise to the archive', (t) => {
+  const view = render(t);
+  const tips = view.all({ selector: '.info-tip' }).map(tip => tip.getAttribute('aria-label') ?? '');
+  assert.ok(tips[0]?.includes('starts automatically'), 'the overview discloses automatic startup');
+  assert.ok(tips[1]?.includes('starts in that folder'), 'adding a folder uses the existing website in place');
+  assert.ok(tips[1]?.includes('may update its files'), 'startup can migrate an existing website');
+  assert.ok(tips[1]?.includes('The ZIP file is not changed.'), 'the archive alone stays unchanged');
+  for (const tip of tips) assert.equal(tip.includes('The original is not changed.'), false);
+});
+
 test('ImportWebsite: the shared drop zone holds both Choose buttons, and its own picker routes a .zip by its real path', async (t) => {
   const view = render(t);
   const zone = view.container.querySelector('.import-zone')!;

@@ -82,7 +82,7 @@ export function ImportWebsite({ shown, ...page }: ImportWebsiteProps) {
 /** Its own component so the drag state is dropped with the page. */
 function ImportPage({
   onBack, adding, onChooseFolder, onDropFolder, onImportArchive, onRefuse, address, onAddressChange, importing, archiveRun, onCancelImport, onPageOpen, onImportAddress, failure, addError, addDetails, useImportDropHook = useClassifiedPathDrop,
-}: (Omit<ImportWebsiteProps, 'shown'>) & { useImportDropHook?: typeof useClassifiedPathDrop; }) {
+}: (Omit<ImportWebsiteProps, 'shown'>) & { useImportDropHook?: typeof useClassifiedPathDrop; }, _optional: Record<string, never> = {}) {
   useEffect(onPageOpen, [onPageOpen]);
   const error = importPageError({ failure, addError, addDetails });
   const busy = adding || importing;
@@ -94,56 +94,13 @@ function ImportPage({
     <section className="onboarding" aria-label="Import a website" {...dropProps}>
       <div className="onboarding__intro onboarding__heading">
         <p className="import-subtitle">From a folder, a .tovu.zip, or a web address.</p>
-        <InfoTip text="It is added to Websites and opens in its own tab. The original is not changed." />
+        <InfoTip text="It is added to Websites, opens in its own tab, and starts automatically." />
       </div>
 
       <div className="onboarding__form">
         <section className="onboarding-card">
-          <div className="onboarding-section">
-            <div className="onboarding-card__head onboarding__heading">
-              <h3>From your computer</h3>
-              <InfoTip text="A folder that holds a Tovu site stays where it is. A .tovu.zip file becomes a new website. The original is not changed." />
-            </div>
-            {/* The buttons sit in the zone's dashed box beside the shared zone rather than inside its
-                own element: that element is itself a button, and a button cannot hold another. */}
-            <div className={`import-zone ${dragging ? 'is-dragging' : ''}`}>
-              <FileDropzone accept=".zip,application/zip" prompt="Drop a folder or .tovu.zip here" onFiles={(files) => onPicked({ files })} />
-              <div className="import-actions">
-                <button type="button" className="button button--contrast" onClick={() => void onChooseFolder()} disabled={busy}>
-                  {adding ? 'Adding…' : 'Choose folder…'}
-                </button>
-                <button type="button" className="button button--quiet" onClick={() => void onImportArchive({ pick: true })} disabled={busy}>
-                  Choose file…
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <form
-            className="onboarding-section"
-            onSubmit={(event) => { event.preventDefault(); void onImportAddress(); }}
-          >
-            <div className="onboarding-card__head onboarding__heading">
-              <h3>From the web</h3>
-              <InfoTip text="A share link ending in .tovu.zip becomes a new website here. Any other address makes a new website and opens it with the assistant ready: press Import with the assistant there to start." />
-            </div>
-            <label className="create-field">
-              <span className="create-field__label">Website address</span>
-              <input
-                value={address}
-                inputMode="url"
-                autoComplete="off"
-                disabled={busy}
-                onChange={(event) => onAddressChange(event.target.value)}
-                placeholder="https://example.com"
-              />
-            </label>
-            <div className="import-actions">
-              <button type="submit" className="button button--primary" disabled={busy || address.trim() === ''}>
-                {importing ? 'Importing…' : 'Import as a new site'}
-              </button>
-            </div>
-          </form>
+          <ComputerSource {...{ busy, dragging, onPicked, adding, onChooseFolder, onImportArchive }} />
+          <WebSource {...{ busy, address, importing, onAddressChange, onImportAddress }} />
 
           <div className="onboarding__actions">
             {error !== null && <ImportError error={error} />}
@@ -154,5 +111,54 @@ function ImportPage({
         </section>
       </div>
     </section>
+  );
+}
+
+function ComputerSource({ busy, dragging, onPicked, adding, onChooseFolder, onImportArchive }:
+  Pick<ImportWebsiteProps, 'adding' | 'onChooseFolder' | 'onImportArchive'> & {
+    busy: boolean; dragging: boolean; onPicked: ReturnType<typeof useClassifiedPathDrop>['onPicked'];
+  }, _optional: Record<string, never> = {}) {
+  return (
+    <div className="onboarding-section">
+      <div className="onboarding-card__head onboarding__heading">
+        <h3>From your computer</h3>
+        <InfoTip text="A folder that holds a Tovu site stays where it is. The website starts in that folder and may update its files. A .tovu.zip file becomes a new website. The ZIP file is not changed." />
+      </div>
+      {/* Keep these buttons outside the drop zone's own button to avoid nested controls. */}
+      <div className={`import-zone ${dragging ? 'is-dragging' : ''}`}>
+        <FileDropzone accept=".zip,application/zip" prompt="Drop a folder or .tovu.zip here" onFiles={(files) => onPicked({ files })} />
+        <div className="import-actions">
+          <button type="button" className="button button--contrast" onClick={() => void onChooseFolder()} disabled={busy}>
+            {adding ? 'Adding…' : 'Choose folder…'}
+          </button>
+          <button type="button" className="button button--quiet" onClick={() => void onImportArchive({ pick: true })} disabled={busy}>
+            Choose file…
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WebSource({ busy, address, importing, onAddressChange, onImportAddress }:
+  Pick<ImportWebsiteProps, 'address' | 'importing' | 'onAddressChange' | 'onImportAddress'> & { busy: boolean },
+  _optional: Record<string, never> = {}) {
+  return (
+    <form className="onboarding-section" onSubmit={(event) => { event.preventDefault(); void onImportAddress(); }}>
+      <div className="onboarding-card__head onboarding__heading">
+        <h3>From the web</h3>
+        <InfoTip text="A share link ending in .tovu.zip becomes a new website here. Any other address makes a new website and opens it with the assistant ready: press Import with the assistant there to start." />
+      </div>
+      <label className="create-field">
+        <span className="create-field__label">Website address</span>
+        <input value={address} inputMode="url" autoComplete="off" disabled={busy}
+          onChange={(event) => onAddressChange(event.target.value)} placeholder="https://example.com" />
+      </label>
+      <div className="import-actions">
+        <button type="submit" className="button button--primary" disabled={busy || address.trim() === ''}>
+          {importing ? 'Importing…' : 'Import as a new site'}
+        </button>
+      </div>
+    </form>
   );
 }
