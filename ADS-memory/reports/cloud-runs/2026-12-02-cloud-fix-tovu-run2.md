@@ -27,3 +27,9 @@ TARGET=tovu BRANCH=integ/all-1202-tovu RUN=2 HARD-STOP=20:00 UTC.
 - Admin subagent 2 done (21 CI-listed admin tests fixed; details in DONE entry). Root subagents running: features/platform, server/inbound.
 - Coordinator (server/runtime, assistant): pushed 37cea512ea (identity expectedVersion — Jini p10-s2 optimistic concurrency; site-title folded deps), c35047234d, project-store WAL retry (Jini 0.7.5 openSqliteConnection closes the handle on pragma failure → real first-boot regression, fixed in Tovu), trash-retention fixture, temp-roots graceMs RESTORED (w2-221), Recharts approval re-pinned to 0.7.5-next.2 (only package-license.json version string changed), BYOK legacy meta-tool fallback RESTORED (cut contradicted cut-log B15), daemon-supervisor test cleanup leak, desktop site-tool grant refusal 403.
 - REAL BUG (left red): provider-settings-chat-card "credential-save contributor ... project usage" — provider is reapplied twice (project-key use + saveProviderSettings reapply) after extract2-project-keys; production wires both to providerPlugins.reapply.
+
+## 2026-12-02T18:03:38Z — PROGRESS
+
+- Root features/platform subagent DONE: 91 → 37 failing in its 44 files (54 fixed; rest NEEDS JINI / owner decision — see DONE). Root server/inbound subagent DONE: 20 of 25 fixed.
+- serve-command.integration: the 8 CI-listed tests (B1 ×2, BR-02 ×2, CR-R04, AC-08, identity re-seed) PASS locally; the Article VIII OTLP test hung to my 500 s timeout under 4-core load — re-running alone.
+- New subagent: residual root files found by name search (async-route ×5, oauth-error-mapping ×2, credential-setup-search, assistant-byok-routes ×2, worker-import-graph ×3, create-app-route-table) + the 3 Desktop tests.
