@@ -4,7 +4,7 @@ import { credentialSaveFixtureInput, credentialSaveFixtureRegistrations } from "
 import { requireTargetRow, resolveTarget, saveAgentPluginToken, saveStaticAccessToken } from "../../access-token-tool.js";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
+import { ToolInputError, type SurfaceEmitter, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
 import { InMemoryExternalMcpServerRepo } from "../../../external-mcp/external-mcp-store.memory.js";
 import { readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../../../external-mcp/external-mcp-store.js";
@@ -497,6 +497,29 @@ test("the token target adapters reject a repointed row before saving and preserv
   await assert.rejects(saveStaticAccessToken({ routeDeps, target, principalId: PRINCIPAL, token: TOKEN }), refusal);
   assert.deepEqual(await f.readRow(), before);
   assert.deepEqual(f.http.requests, []);
+});
+
+test("a missing connection refuses token reads and saves without recreating the row", async () => {
+  const f = await setup();
+  const target = await resolveTarget({ routeDeps: f.deps, pluginId: "supabase", principalId: PRINCIPAL });
+  const repo = new InMemoryExternalMcpServerRepo();
+  const saves: unknown[] = [];
+  const routeDeps = { ...f.deps, mcp: { ...f.deps.mcp, repo,
+    saveServer: async (input: Parameters<AgentPluginAccessTokenToolDeps['mcp']['saveServer']>[0]) => {
+      saves.push(input);
+      throw new Error('A missing connection cannot be saved');
+    },
+  } };
+  const refusal = {
+    constructor: ToolInputError,
+    message: "agent_plugin_set_access_token: 'supabase''s connection could not be set up in this Tovu version. Nothing was changed.",
+  };
+  await assert.rejects(requireTargetRow({ routeDeps, target }), refusal);
+  await assert.rejects(saveStaticAccessToken({ routeDeps, target, principalId: PRINCIPAL, token: TOKEN }), refusal);
+  assert.equal(await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "supabase" }), null);
+  assert.deepEqual(saves, []);
+  assert.deepEqual(f.http.requests, []);
+  assert.deepEqual(f.connected, []);
 });
 
 test("the standalone token save keeps a configured row unchanged on abort, then seals a later valid save", async () => {

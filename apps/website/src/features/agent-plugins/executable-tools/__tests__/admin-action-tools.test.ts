@@ -32,7 +32,8 @@ async function fixture(authorize: AuthorizeFn = allowAll) {
   let active = true;
   let listed: LoadedAdminSurface = surface;
   let calls = 0;
-  const handlers = { 'sign-in': async () => { calls++; return 'https://auth.example.test/start'; }, status: async () => 'connected', disconnect: async () => 'disconnected' };
+  const connection = { connected: true, disconnects: 0 };
+  const handlers = { 'sign-in': async () => { calls++; return 'https://auth.example.test/start'; }, status: async () => connection.connected ? 'connected' : 'disconnected', disconnect: async () => { connection.connected = false; connection.disconnects++; return 'disconnected'; } };
   const host: AgentPluginExecutableToolHost = {
     loadContributions: async () => ({ items: [], refusals: [] }),
     connections: fakeConnections({ accountId: 'alice' }).connections, http: fakeHttp().http,
@@ -46,7 +47,7 @@ async function fixture(authorize: AuthorizeFn = allowAll) {
     applyApproval: ({ registration }, { disclose }) => applyToolApprovalPolicy({ registration, surfaces }, { disclose }),
   });
   const registered = await register();
-  return { registry, executor: createToolExecutor({ registry }), surfaces, registered, register, handlers, host, calls: () => calls, disable: () => { active = false; }, relist: (next: LoadedAdminSurface) => { listed = next; } };
+  return { registry, executor: createToolExecutor({ registry }), surfaces, registered, register, handlers, host, connection, calls: () => calls, disable: () => { active = false; }, relist: (next: LoadedAdminSurface) => { listed = next; } };
 }
 const SIGN_IN = 'p_acme_office__account_sign_in';
 
@@ -76,6 +77,36 @@ test('read/destructive discovery metadata follows declarations, with no confirma
     assert.deepEqual(destructive.metadata?.approval, { class: 'delete', confirmation: 'policy' });
     const result = await f.executor.execute({ toolId: read.id, principal: { id: 'owner' }, run: { id: 'read' }, input: { payload: {} } });
     assert.equal(result.status, 'completed'); assert.deepEqual(result.output, { ok: true, result: 'connected' });
+  } finally { f.registered.dispose(); }
+});
+test('a destructive admin action dispatches disconnect only after confirmation', async () => {
+  const f = await fixture();
+  try {
+    const call = await startConfirmingCall(f, 'p_acme_office__account_disconnect', { payload: {} });
+    assert.match(call.html, /Account: disconnect/);
+    assert.deepEqual(f.connection, { connected: true, disconnects: 0 });
+    call.answer('confirm');
+    const result = await call.pending;
+    assert.equal(result.status, 'completed');
+    assert.deepEqual(result.output, { ok: true, result: 'disconnected' });
+    assert.deepEqual(f.connection, { connected: false, disconnects: 1 });
+    const status = await f.executor.execute({ toolId: 'p_acme_office__account_status', principal: { id: 'owner' }, run: { id: 'after-disconnect' }, input: { payload: {} } });
+    assert.equal(status.status, 'completed');
+    assert.deepEqual(status.output, { ok: true, result: 'disconnected' });
+    assert.equal(f.surfaces.surfaceExchanges.size(), 0);
+  } finally { f.registered.dispose(); }
+});
+test('cancelling a destructive admin action keeps the connection intact', async () => {
+  const f = await fixture();
+  try {
+    const call = await startConfirmingCall(f, 'p_acme_office__account_disconnect', { payload: {} });
+    assert.match(call.html, /Account: disconnect/);
+    call.answer('cancel');
+    const result = await call.pending;
+    assert.equal(result.status, 'completed');
+    assert.equal((result.output as { executed: boolean }).executed, false);
+    assert.deepEqual(f.connection, { connected: true, disconnects: 0 });
+    assert.equal(f.surfaces.surfaceExchanges.size(), 0);
   } finally { f.registered.dispose(); }
 });
 test('assistant permission alone cannot invoke an admin action or request its confirmation', async () => {
@@ -151,15 +182,19 @@ test('refresh keeps still-listed admin tools; a disposed registration refuses to
   await assert.rejects(() => f.registered.refresh(), /Plugin tool registration was disposed/);
 });
 
-test('security: an admin action whose account is switched while its approval waits is refused at token time', async () => {
+for (const switchAccount of [true, false]) test(switchAccount
+  ? 'security: an admin action whose account is switched while its approval waits is refused at token time'
+  : 'security: an admin action with the approved account unchanged receives its token and completes', async () => {
   const ref = deriveApiConnectionKey({ workspaceId: WORKSPACE, pluginId: PLUGIN, connectionId: 'acme' });
   const account = { accountId: 'alice' };
   const tokenRequests: (string | undefined)[] = [];
+  const tokenTargets: unknown[] = [];
   // The api-connections host as the surface connections port sees it: one declared connection, `account` switchable.
   const connections = {
     async readAccount(target: { connectionRef: string }) { return target.connectionRef === ref ? { accountId: account.accountId, displayName: `${account.accountId}@acme.test` } : null; },
     async getAccessToken(target: { connectionRef: string }, optional: { expectedAccountId?: string } = {}) {
       tokenRequests.push(optional.expectedAccountId);
+      tokenTargets.push(target);
       if (target.connectionRef !== ref) throw new Error('connection not found');
       if (optional.expectedAccountId !== undefined && optional.expectedAccountId !== account.accountId) throw new Error('account-changed');
       return 'acme-token';
@@ -186,11 +221,17 @@ test('security: an admin action whose account is switched while its approval wai
     const f = { executor: createToolExecutor({ registry }), surfaces };
     const call = await startConfirmingCall(f, 'p_acme_office__account_sync', { payload: {} });
     assert.deepEqual(call.rows.filter(([label]) => label === 'Account'), [['Account', 'alice@acme.test']]);
-    account.accountId = 'mallory';
+    if (switchAccount) account.accountId = 'mallory';
     call.answer('confirm');
     const result = await call.pending;
     // The screen's dispatcher reports a handler failure as an outcome, never a token-bearing result.
-    assert.equal((result.output as { ok?: boolean } | undefined)?.ok, false, JSON.stringify(result));
+    if (switchAccount) {
+      assert.equal((result.output as { ok?: boolean } | undefined)?.ok, false, JSON.stringify(result));
+    } else {
+      assert.equal(result.status, 'completed');
+      assert.deepEqual(result.output, { ok: true, result: true });
+    }
     assert.deepEqual(tokenRequests, ['alice'], 'the token request named the account the card showed');
+    assert.deepEqual(tokenTargets, [{ workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: ref }]);
   } finally { registered.dispose(); }
 });

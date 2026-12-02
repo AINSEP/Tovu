@@ -12,6 +12,9 @@ import { createApplyConnectDefaults } from '../../apply-connect-defaults.js';
 import { previewAgentPluginEnableAccess, validatedAgentPluginToolGrant } from '../../enable-access.js';
 import { resolveAgentPluginLayout } from '../../layout.js';
 import type { McpServerConfig } from '@jini-ai/agent-plugins/lifecycle';
+import type { AgentPluginMcpProjectionPorts } from '@jini-ai/agent-plugins/connect';
+import { ToolInputError } from '@jini-ai/core';
+import { agentPluginMcpProjections } from '../../mcp-host-bindings.js';
 
 const servers: Readonly<Record<string, McpServerConfig>> = { media: { type: 'streamable-http', url: 'https://media.example.test/mcp', authMode: 'oauth', defaultTools: { allow: ['models', 'generate'], write: ['generate'] } } };
 async function fixture() {
@@ -115,6 +118,33 @@ for (const damaged of ['{', '{}', '["read",3]', 'false']) {
 
 test('declared tool arrays are validated as names rather than split as comma-separated text', () => {
   assert.throws(() => validatedAgentPluginToolGrant({ current: { enabled: false, allow: [], write: [] }, declared: { allow: ['read,write'], write: [] } }, { reason: 'owner-enable' }), /not a valid MCP tool name/);
+});
+
+test('grant validation uses the injected host validator and classifier for its refusal', () => {
+  const failure = new Error('host disallows this tool selection');
+  const ports: AgentPluginMcpProjectionPorts = {
+    projections: { ...agentPluginMcpProjections, validateToolNames: () => { throw failure; } },
+    classifyError: ({ error }) => { assert.equal(error, failure); return 'validation'; },
+  };
+  assert.throws(() => validatedAgentPluginToolGrant({
+    current: { enabled: false, allow: ['existing'], write: [] },
+    declared: { allow: ['generate'], write: ['generate'] },
+  }, { reason: 'owner-enable', ports }), {
+    constructor: ToolInputError,
+    message: "The plugin's combined tool grant cannot be saved: host disallows this tool selection. Review its tool selection with external_mcp_save before enabling it.",
+  });
+});
+
+test('grant validation preserves an unclassified host failure as the same error', () => {
+  const failure = new Error('host validator unavailable');
+  const ports: AgentPluginMcpProjectionPorts = {
+    projections: { ...agentPluginMcpProjections, validateToolNames: () => { throw failure; } },
+    classifyError: ({ error }) => { assert.equal(error, failure); return 'other'; },
+  };
+  assert.throws(() => validatedAgentPluginToolGrant({
+    current: { enabled: false, allow: ['existing'], write: [] },
+    declared: { allow: ['generate'], write: ['generate'] },
+  }, { reason: 'owner-enable', ports }), (error: unknown) => error === failure);
 });
 
 // A retained sign-in is authentication, not fresh permission to widen access from chat.

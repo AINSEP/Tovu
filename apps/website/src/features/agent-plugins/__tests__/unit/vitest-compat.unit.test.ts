@@ -55,7 +55,9 @@ test("compat timers fire at the deadline and globals restore to their original v
     await vi.advanceTimersByTimeAsync(1);
     assert.deepEqual(fired, ["deadline"]);
     vi.stubGlobal("fetch", replacement);
+    assert.equal(await (await globalThis.fetch('https://stub.example.test/first')).text(), 'stubbed');
     vi.stubGlobal("fetch", async () => new Response("second stub"));
+    assert.equal(await (await globalThis.fetch('https://stub.example.test/second')).text(), 'second stub');
     vi.unstubAllGlobals();
     assert.equal(globalThis.fetch, original);
   } finally {

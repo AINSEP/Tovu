@@ -122,3 +122,16 @@ test('failed actions never expose a collected sign-in URL, and hosts without col
   assert.equal(result, outcome);
   assert.equal(await withAdminSurfaceSignIns({ host: NO_ADMIN_SURFACE_HOST, run: async () => outcome }), outcome);
 });
+
+test('a successful action with no issued sign-in links preserves its outcome without adding hostSignIns', async () => {
+  const signIns = createIssuedSignInCollector();
+  const outcome = { ok: true, result: { account: 'connected' } } as const;
+  let runs = 0;
+  const result = await withAdminSurfaceSignIns({
+    host: { ...NO_ADMIN_SURFACE_HOST, signIns },
+    run: async () => { runs++; return outcome; },
+  });
+  assert.equal(runs, 1);
+  assert.equal(result, outcome);
+  assert.deepEqual(result, { ok: true, result: { account: 'connected' } });
+});

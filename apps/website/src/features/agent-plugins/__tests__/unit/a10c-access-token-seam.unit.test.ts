@@ -11,8 +11,8 @@ import type { SurfaceCardSecretSpec, SurfaceCardSecretOptions, SurfaceCardSecret
 import {
   saveAgentPluginToken, type AgentPluginAccessTokenToolDeps, type SetAccessTokenResult, type TokenAuthTarget,
 } from '@jini-ai/agent-plugins/connect';
-import { probeToken, tovuAgentPluginAccessTokenHost, tovuTokenValidator } from '../../access-token-tool.js';
-import { CredentialInputError } from '@jini-ai/platform/secrets/credential-token';
+import { probeToken, tovuAccessTokenMessages, tovuAgentPluginAccessTokenHost, tovuTokenValidator } from '../../access-token-tool.js';
+import { CREDENTIAL_MESSAGES, CredentialInputError } from '@jini-ai/platform/secrets/credential-token';
 import { listTokenSignInPlugins, checkAgentPluginAccessToken } from '@jini-ai/agent-plugins/connect';
 
 class AcmeTokenError extends Error { constructor(readonly acmeRule: string) { super('acme bad token'); } }
@@ -131,6 +131,15 @@ test('Tovu shim: same validator error identity/rule, probe classification and ho
   assert.equal(tovuAgentPluginAccessTokenHost.cardIdentity.uriNamespace, 'tovu');
   assert.equal(tovuAgentPluginAccessTokenHost.permission, 'admin.integrations.manage');
   assert.equal(tovuAgentPluginAccessTokenHost.entityType, 'agent-plugin');
+});
+
+test('Tovu token messages forward the locale for rule ids and known credential messages', () => {
+  assert.equal(tovuAccessTokenMessages.credentialText({ id: 'blank', locale: 'fr' }),
+    'Saisissez un jeton. Des espaces seuls ne sont pas un jeton.');
+  assert.equal(tovuAccessTokenMessages.translateCredentialMessage({ message: CREDENTIAL_MESSAGES.blank, locale: 'fr' }),
+    'Saisissez un jeton. Des espaces seuls ne sont pas un jeton.');
+  assert.equal(tovuAccessTokenMessages.translateCredentialMessage({ message: 'Unrecognized provider refusal', locale: 'fr' }),
+    'Unrecognized provider refusal');
 });
 
 test('token sign-in: object API uses the host token rule and installed reads', async () => {
