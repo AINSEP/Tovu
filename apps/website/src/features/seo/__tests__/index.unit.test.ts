@@ -4,12 +4,13 @@ import test from "node:test";
 import { ensureSettingDefinitions, getEffective, set, type AuthorizeFn } from "@jini-ai/core/settings";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
-import { InMemoryMediaRepo } from "@jini-ai/cms/media";
+import { InMemoryMediaRepo, type MediaRecord } from "@jini-ai/cms/media";
 import { InMemoryPostRepo } from "../../post/repo.memory.js";
 import { createSettingsPrincipalLookup, InMemorySettingsRepo } from "../../settings/index.js";
 import { ensureSiteTitleSettingDefinition, SITE_TITLE_KEY, SITE_TITLE_NAMESPACE } from "@jini-ai/cms/settings/site/site-title";
 import { LEGACY_SITE_TITLE } from "../../settings/site-title-legacy.js";
-import { createSeoDeps, createSeoPostPort } from "../index.js";
+import { createSeoDeps, createSeoFeaturedImagePort, createSeoPostPort } from "../index.js";
+import { buildPostRecord } from "../../post/__tests__/post-record.fixture.js";
 
 /**
  * @file `createSeoDeps` / `createSeoPostPort` — the SEO host bindings, exercised through the
@@ -122,4 +123,45 @@ test("createSeoPostPort: every port method calls through the host repo with its 
   assert.deepEqual(calls, [
     'repo:findById:{"workspaceId":"w","id":"p"}', 'repo:list:{"workspaceId":"w"}', "repo:transaction", "repo:saveIfVersion:3", "repo:appendRevision:p",
   ]);
+});
+
+test("createSeoFeaturedImagePort: id takes precedence over a colliding slug and lookups stay workspace-scoped", async () => {
+  const asset: MediaRecord = {
+    id: "asset-1", workspaceId: WORKSPACE, title: "Sunset", slug: "sunset-photo",
+    alt: "Sunset over the sea", caption: "Evening", credit: "Photographer",
+    source: { sha256: "a".repeat(64) }, status: "active", version: 1,
+    createdAt: "2026-09-12T00:00:00.000Z", updatedAt: "2026-09-12T00:00:00.000Z",
+    width: 1400, height: 800, cssClass: null, htmlAttributes: null,
+  };
+  const collision: MediaRecord = { ...asset, id: "asset-2", slug: "asset-1", title: "Other photo" };
+  const foreign: MediaRecord = { ...asset, id: "foreign-asset", workspaceId: "other-workspace", title: "Private photo" };
+  // Put the collision first so a slug-first lookup cannot accidentally select the right asset.
+  const mediaRepo = new InMemoryMediaRepo({}, { initialRows: [collision, foreign, asset] });
+  const port = createSeoFeaturedImagePort({ deps: { mediaRepo } }, {});
+
+  assert.deepEqual(await port.findMediaByIdOrSlug({ workspaceId: WORKSPACE, idOrSlug: "asset-1" }), asset);
+  assert.deepEqual(await port.findMediaByIdOrSlug({ workspaceId: WORKSPACE, idOrSlug: "sunset-photo" }), asset);
+  assert.deepEqual(await port.findMediaByIdOrSlug({ workspaceId: "other-workspace", idOrSlug: "sunset-photo" }), foreign);
+  assert.equal(await port.findMediaByIdOrSlug({ workspaceId: WORKSPACE, idOrSlug: "foreign-asset" }), null);
+  assert.equal(await port.findMediaByIdOrSlug({ workspaceId: "other-workspace", idOrSlug: "asset-1" }), null);
+  assert.equal(await port.findMediaByIdOrSlug({ workspaceId: WORKSPACE, idOrSlug: "missing" }), null);
+});
+
+test("createSeoDeps: urlFor reads current host posts and refuses missing, draft and foreign-workspace targets", async () => {
+  const { deps } = makeDeps();
+  const published = buildPostRecord({ id: "seo-route", workspaceId: WORKSPACE, slug: "field-notes", status: "published" });
+  await deps.postRepo.save(published);
+  await deps.postRepo.save(buildPostRecord({ id: "draft-route", workspaceId: WORKSPACE, slug: "unfinished", status: "draft" }));
+  await deps.postRepo.save(buildPostRecord({ id: "foreign-route", workspaceId: "other-workspace", slug: "private-notes" }));
+  const seo = createSeoDeps({ deps } as never, {});
+  const target = { kind: "entryRef", entryId: "seo-route", contentType: "post" } as const;
+  const ctx = { workspaceId: WORKSPACE };
+
+  assert.deepEqual(await seo.urls.urlFor({ target, ctx }), { path: "/field-notes", canonicalUrl: "/field-notes" });
+  await deps.postRepo.save({ ...published, slug: "renamed-notes" });
+  assert.deepEqual(await seo.urls.urlFor({ target, ctx }), { path: "/renamed-notes", canonicalUrl: "/renamed-notes" });
+  assert.equal(await seo.urls.urlFor({ target, ctx: { workspaceId: "other-workspace" } }), null);
+  assert.equal(await seo.urls.urlFor({ target: { ...target, entryId: "foreign-route" }, ctx }), null);
+  assert.equal(await seo.urls.urlFor({ target: { ...target, entryId: "draft-route" }, ctx }), null);
+  assert.equal(await seo.urls.urlFor({ target: { ...target, entryId: "missing" }, ctx }), null);
 });

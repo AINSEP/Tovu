@@ -205,3 +205,35 @@ test("device ciphertext transplanted across workspace or server identity fails a
     await assert.rejects(() => store.get(serverId), /unable to authenticate data/);
   }
 });
+
+test("device attempt timestamps follow the injected clock on insert and replacement without changing another server", async (t) => {
+  const db = openContentDb({ filePath: ":memory:" });
+  t.after(() => db.$client.close());
+  const workspaceId = "clock-workspace";
+  insertWorkspace(db, workspaceId);
+  const keyring = new InMemoryKeyring();
+  const clock = createTestClock("2026-09-10T12:03:04.000Z");
+  const store = createSqliteDeviceAuthorizationStore({
+    db, workspaceId, clock, sealer: new AesGcmSecretSealer({ keyring }), keyring,
+  });
+  const authorization = {
+    deviceCode: "first-code", userCode: "FIRST-1111", verificationUri: "https://provider.example/device",
+    verificationUriComplete: null, expiresAt: "2026-09-10T12:20:00.000Z", intervalSeconds: 5,
+  };
+  await store.put("replaced", authorization);
+  await store.put("untouched", { ...authorization, deviceCode: "other-code" });
+  assert.deepEqual(db.$client.prepare("SELECT server_id, created_at FROM oauth_device_authorizations ORDER BY server_id").all(), [
+    { server_id: "replaced", created_at: "2026-09-10T12:03:04.000Z" },
+    { server_id: "untouched", created_at: "2026-09-10T12:03:04.000Z" },
+  ]);
+  clock.advance(61_000);
+  const replacement = { ...authorization, deviceCode: "replacement-code", userCode: "NEXT-2222" };
+  await store.put("replaced", replacement);
+  assert.equal(clock.nowIso(), "2026-09-10T12:04:05.000Z");
+  assert.deepEqual(db.$client.prepare("SELECT server_id, created_at FROM oauth_device_authorizations ORDER BY server_id").all(), [
+    { server_id: "replaced", created_at: "2026-09-10T12:04:05.000Z" },
+    { server_id: "untouched", created_at: "2026-09-10T12:03:04.000Z" },
+  ]);
+  assert.deepEqual(await store.get("replaced"), replacement);
+  assert.deepEqual(await store.get("untouched"), { ...authorization, deviceCode: "other-code" });
+});

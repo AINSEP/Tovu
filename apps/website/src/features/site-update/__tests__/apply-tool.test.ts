@@ -141,12 +141,48 @@ test("confirm: the approved version is handed to the durable supervisor, which a
 });
 
 test("the approval is for the version on the card: a feed that moves on while the card is open does not change what is installed", async () => {
-  const { tool, fake, surfaceExchanges } = setup();
+  const { tool, fake, surfaceExchanges, deps } = setup();
   const { ui, pending } = await raiseCard(tool);
   fake.feed.latestRelease = async () => ({ version: "1.4.0", notes: "Surprise." });
+  const check = buildSiteUpdateRegistrations(deps, { surfaceExchanges }).find((registration) => registration.descriptor.id === "site_update_check");
+  assert.ok(check);
+  assert.deepEqual(await invoke(check, {}), {
+    checked: true, available: true, runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise.",
+    message: "Version 1.4.0 is available: Surprise.",
+  });
+  assert.deepEqual(fake.calls, [], "checking the changed feed must not start the approved update");
   answer(surfaceExchanges, ui!, "confirm");
   await pending;
   assert.deepEqual(fake.calls.filter((c) => c.startsWith("applyUpdate")), ["applyUpdate:1.3.0:backup-1"]);
+});
+
+test("a partially landed deployment is rolled back by the supervisor without claiming a successful update", async () => {
+  const { tool, fake, surfaceExchanges, finished } = setup();
+  const applyUpdate = fake.ports.site.applyUpdate;
+  let partiallyDeployedVersion: string | undefined;
+  fake.ports.site.applyUpdate = async (required, optional) => {
+    await applyUpdate(required, optional);
+    partiallyDeployedVersion = fake.state.liveVersion;
+    throw new Error("swap failed after replacing the app");
+  };
+  const { ui, pending } = await raiseCard(tool);
+  assert.ok(ui);
+  answer(surfaceExchanges, ui, "confirm");
+  assert.deepEqual(await pending, {
+    applied: false, outcome: "updating", operationId: "op-1",
+    message: "Updating to 1.3.0. The site restarts on the new version and is put back on 1.2.0 if it does not work.",
+  });
+  assert.equal(finished.length, 1);
+  assert.equal(finished[0]!.outcome, "rolled-back");
+  assert.equal(finished[0]!.backupId, "backup-1");
+  assert.equal(finished[0]!.errorId, "ERR-FAKE-0000-0000-0001");
+  assert.equal(finished[0]!.summary, "ERR-FAKE-0000-0000-0001: The deploy failed (The new version did not land.), so the site was rolled back to 1.2.0.");
+  assert.deepEqual(finished[0]!.steps.map(({ step, status }) => [step, status]), [
+    ["approval", "done"], ["backup", "done"], ["readiness", "done"], ["apply", "failed"], ["rollback", "done"],
+  ]);
+  assert.deepEqual(fake.calls, ["createBackup", "check:1.3.0", "applyUpdate:1.3.0:backup-1", "rollback:1.2.0:backup-1"]);
+  assert.equal(partiallyDeployedVersion, "1.3.0", "the failed swap really changed the version before recovery");
+  assert.equal(fake.state.liveVersion, "1.2.0");
 });
 
 test("already on the latest: no card, nothing applied", async () => {

@@ -24,8 +24,9 @@ function world() {
   const hosts = {
     desktop: { kind: "desktop", app: {
       currentVersion: async () => running, stage: async ({ version }) => void platform.push(`stage:${version}`),
-      applyStaged: async ({ version }) => { platform.push(`applyStaged:${version}`); running = version; }, rollbackTo: async ({ version }) => void platform.push(`rollbackTo:${version}`),
-    }, migrate: { migrate: async () => void platform.push("migrate"), restore: async () => void platform.push("restore") }, health },
+      applyStaged: async ({ version }) => { platform.push(`applyStaged:${version}`); running = version; },
+      rollbackTo: async ({ version }) => { platform.push(`rollbackTo:${version}`); running = version; },
+    }, migrate: { migrate: async () => void platform.push("migrate"), restore: async ({ backupId }) => void platform.push(`restore:${backupId}`) }, health },
     "self-hosted": { kind: "self-hosted", images: {
       currentTag: async () => running, setTag: async ({ tag }) => { platform.push(`setTag:${tag}`); running = tag; }, redeploy: async ({ tag }) => void platform.push(`redeploy:${tag}`),
     }, health },
@@ -73,6 +74,45 @@ test("self-hosted: same card, platform untouched until confirmed, then the image
   assert.deepEqual(run.before, []);
   assert.equal(run.result.outcome, "updating", "the supervisor, not the website, owns the swap");
   assert.deepEqual(run.platform, ["setTag:1.3.0", "redeploy:1.3.0"]);
+});
+
+test("desktop runtime rollback restores the previous app version and the named data backup", async () => {
+  const { hosts, shared, platform } = world();
+  const runtime = createSiteUpdateRuntime({ host: hosts.desktop, shared });
+  assert.ok(runtime);
+  const plan = { fromVersion: "1.2.0", toVersion: "1.3.0", notes: "Faster pages." };
+  await runtime.site.applyUpdate({ plan, backupId: "desktop-backup-7" });
+  assert.equal(await runtime.runningVersion(), "1.3.0");
+  assert.deepEqual(await runtime.site.verifyUpdate({ plan }), { status: "healthy" });
+
+  await runtime.site.rollback({ to: "1.2.0", backupId: "desktop-backup-7" });
+  assert.equal(await runtime.runningVersion(), "1.2.0");
+  assert.deepEqual(platform, [
+    "stage:1.3.0", "migrate", "applyStaged:1.3.0", "rollbackTo:1.2.0", "restore:desktop-backup-7",
+  ]);
+});
+
+test("self-hosted runtime rollback restores the recorded image tag and the named data backup", async () => {
+  const { hosts, shared, platform } = world();
+  const restores: unknown[] = [];
+  // The actual image tag can differ from the version shown on the approval card.
+  await hosts["self-hosted"].images.setTag({ tag: "release-1.2.0" });
+  const runtime = createSiteUpdateRuntime({
+    host: { ...hosts["self-hosted"], data: { restore: async (required, optional) => { restores.push([required, optional]); } } },
+    shared,
+  });
+  assert.ok(runtime);
+  const plan = { fromVersion: "1.2.0", toVersion: "1.3.0", notes: "Faster pages." };
+  await runtime.site.applyUpdate({ plan, backupId: "image-backup-9" });
+  assert.equal(await runtime.runningVersion(), "1.3.0");
+  assert.deepEqual(await runtime.site.verifyUpdate({ plan }), { status: "healthy" });
+
+  await runtime.site.rollback({ to: "1.2.0", backupId: "image-backup-9" });
+  assert.equal(await runtime.runningVersion(), "release-1.2.0");
+  assert.deepEqual(platform, [
+    "setTag:release-1.2.0", "setTag:1.3.0", "redeploy:1.3.0", "setTag:release-1.2.0", "redeploy:release-1.2.0",
+  ]);
+  assert.deepEqual(restores, [[{ backupId: "image-backup-9" }, undefined]]);
 });
 
 for (const kind of ["desktop", "self-hosted"] as const) {

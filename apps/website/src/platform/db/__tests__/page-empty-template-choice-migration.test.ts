@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
 
 import { openContentDb, type ContentDb } from "../sqlite/content-db.js";
 import {
@@ -147,4 +147,46 @@ test("the data migration's journal timestamp is later than every earlier entry's
   for (const entry of journal.entries.filter((candidate) => candidate.idx < migration.idx)) {
     assert.ok(migration.when > entry.when, `${migration.tag} (when=${migration.when}) must be later than ${entry.tag} (when=${entry.when})`);
   }
+});
+
+test("the pre-template fixture refuses journals without the exact data-migration suffix", () => {
+  for (const tag of ["unrelated_migration", "0080_page_empty_template_choice_to_null_backup"]) {
+    assert.throws(() => emptyTemplateChoiceMigrationEntry({
+      version: "7", dialect: "sqlite",
+      entries: [{ idx: 80, version: "6", when: 123, tag, breakpoints: true }],
+    }), { name: "Error", message: "no migration tagged *_page_empty_template_choice_to_null in the real journal" });
+  }
+  assert.throws(() => emptyTemplateChoiceMigrationEntry({ version: "7", dialect: "sqlite", entries: [] }), {
+    name: "Error", message: "no migration tagged *_page_empty_template_choice_to_null in the real journal",
+  });
+});
+
+test("the pre-template fixture accepts an omitted population callback and stops before the data migration", (t) => {
+  const dbPath = tempDbPath(t);
+  const last = migrateToBeforeEmptyTemplateChoiceMigration(dbPath);
+  const sqlite = new Database(dbPath, { readonly: true });
+  try {
+    const journal = readRealJournal();
+    const target = emptyTemplateChoiceMigrationEntry(journal);
+    assert.deepEqual(last, journal.entries[journal.entries.indexOf(target) - 1]);
+    assert.deepEqual(sqlite.prepare('SELECT created_at FROM "__drizzle_migrations" ORDER BY created_at DESC LIMIT 1').get(), {
+      created_at: last.when,
+    });
+    assert.deepEqual(sqlite.prepare("SELECT count(*) AS n FROM posts").get(), { n: 0 });
+    assert.equal(last.idx < target.idx, true);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("the pre-template fixture propagates population failures and closes the callback's database", (t) => {
+  const dbPath = tempDbPath(t);
+  const failure = new Error("pre-template population failed");
+  let populated: ContentDb | undefined;
+  assert.throws(() => migrateToBeforeEmptyTemplateChoiceMigration(dbPath, (db) => {
+    populated = db;
+    throw failure;
+  }), failure);
+  assert.ok(populated, "the population callback must have run");
+  assert.equal(populated.$client.open, false, "the fixture owns and closes its connection even on failure");
 });

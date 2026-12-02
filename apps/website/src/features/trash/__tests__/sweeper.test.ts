@@ -235,7 +235,7 @@ test("the sweeper purges a real, overdue menu through the real table adapter —
   assert.deepEqual(stillIndexed, [], "a purged row's index entry must be dropped too");
 });
 
-test("a thrown adapter error rolls back its purge, leaves the batch leased, and reaches onError", async (t) => {
+test("a thrown adapter error rolls back its purge, reports onError, and retries the batch only after lease expiry", async (t) => {
   const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: import("better-sqlite3").Database }).$client;
   t.after(() => client.close());
@@ -252,7 +252,8 @@ test("a thrown adapter error rolls back its purge, leaves the batch leased, and 
     async purge(required) {
       calls.push(required.entityId);
       const result = await adapter.purge(required);
-      if (required.entityId === "menu-throw") throw failure;
+      // Fail once after the real delete so the retry must recover the rolled-back row.
+      if (required.entityId === "menu-throw" && calls.length === 1) throw failure;
       return result;
     },
   }]]);
@@ -294,6 +295,23 @@ test("a thrown adapter error rolls back its purge, leaves the batch leased, and 
     { id: "error-trash-2", purge_lease_owner: "error-sweeper" },
   ]);
   assert.deepEqual(await repo.claimDue({ now: REAL_DUE, leaseOwner: "retry", leaseUntil: "2026-10-01T00:01:00.000Z", limit: 10 }), []);
+
+  const retry = createTrashSweep({
+    repo, adapters, transaction: ({ work }) => transaction(work),
+    entityPolicy: ({ entityType }) => adapters.has(entityType),
+  });
+  const retryArgs = { leaseOwner: "retry", leaseUntil: "2026-10-01T00:02:00.000Z", limit: 10 };
+  assert.deepEqual(await retry({ ...retryArgs, now: "2026-10-01T00:00:59.999Z" }), EMPTY_REPORT);
+  assert.deepEqual(calls, ["menu-throw"], "a different sweeper cannot touch a still-leased row");
+  assert.deepEqual(await retry({ ...retryArgs, now: "2026-10-01T00:01:00.000Z" }), {
+    claimed: 2, purged: 2, results: [
+      { id: "error-trash-1", outcome: "purged" },
+      { id: "error-trash-2", outcome: "purged" },
+    ],
+  });
+  assert.deepEqual(calls, ["menu-throw", "menu-throw", "menu-later"]);
+  assert.deepEqual(client.prepare("SELECT id FROM menus").all(), []);
+  assert.deepEqual(client.prepare("SELECT id FROM trashed_items").all(), []);
 });
 
 test("a row stamped under the old 60-day window keeps its stamped purgeAfter: the sweep does not clamp it to the current window", async () => {

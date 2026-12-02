@@ -13,13 +13,15 @@ const caps = { restorePoint: { costClass: "cheap", kind: "file-snapshot" } };
 
 function rig() {
   const calls: string[] = [];
+  const healthChecks: unknown[] = [];
+  let runningVersion = "1.2.0";
   const app: DesktopAppUpdaterPort = {
-    currentVersion: async () => "1.2.0",
+    currentVersion: async () => runningVersion,
     stage: async ({ version }) => { calls.push(`stage:${version}`); },
-    applyStaged: async ({ version }) => { calls.push(`apply:${version}`); },
-    rollbackTo: async ({ version }) => { calls.push(`rollback:${version}`); },
+    applyStaged: async ({ version }) => { calls.push(`apply:${version}`); runningVersion = version; },
+    rollbackTo: async ({ version }) => { calls.push(`rollback:${version}`); runningVersion = version; },
   };
-  const health: SiteHealthPort = { check: async () => ({ status: "healthy" }) };
+  const health: SiteHealthPort = { check: async (required, optional) => { healthChecks.push([required, optional]); return { status: "healthy" }; } };
   const dbOps = {
     getCapabilities: async () => caps,
     captureRestorePoint: async () => { calls.push("capture"); return { artifactRef: "rp-1", watermarkAtCapture: 1 }; },
@@ -27,7 +29,7 @@ function rig() {
   } as never;
   const urls: string[] = [];
   const required = (env: Record<string, string>) => ({ env, dbOps, ids, lock: { withLock: async <T>({ run }: { run: () => Promise<T> }) => run() }, getJson: async ({ url }: { url: string }) => { urls.push(url); return { tag_name: "v1.3.0", body: "n" }; } });
-  return { calls, urls, required, desktop: { app, health } };
+  return { calls, urls, required, healthChecks, desktop: { app, health } };
 }
 
 test("desktop mode with a feed and the hand-off port builds a runtime on the app's own version and the configured feed only", async () => {
@@ -82,6 +84,10 @@ test("the desktop site port stages, then installs the app with no site-data step
   assert.deepEqual(r.calls, ["capture"]);
   await runtime.site.applyUpdate({ plan, backupId });
   assert.deepEqual(r.calls, ["capture", "stage:1.3.0", "apply:1.3.0"], "the relaunched app migrates on its own boot, so apply restores nothing");
+  assert.equal(await runtime.runningVersion(), "1.3.0");
+  assert.deepEqual(await runtime.site.verifyUpdate({ plan }), { status: "healthy" });
+  assert.deepEqual(r.healthChecks, [[{ expectedVersion: "1.3.0" }, undefined]]);
   await runtime.site.rollback({ to: "1.2.0", backupId });
   assert.deepEqual(r.calls, ["capture", "stage:1.3.0", "apply:1.3.0", "rollback:1.2.0", "restore:rp-1"]);
+  assert.equal(await runtime.runningVersion(), "1.2.0");
 });
