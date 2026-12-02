@@ -13,7 +13,7 @@ const REQUIRED_PROP_MOUNTS = [
   "components/Placeholder.tsx",
   "panels.tsx",
   "App.tsx",
-  "features/auth/Login.tsx",
+  "features/auth/index.tsx",
   "integrations/jini-admin/modules.hooks.ts",
   "integrations/jini-admin/comments-module.hooks.ts",
   "integrations/jini-admin/forms-module.hooks.ts",
@@ -23,6 +23,10 @@ const REQUIRED_PROP_MOUNTS = [
 ];
 
 describe("shared locale mounts keep a required hook prop", () => {
+  it("covers the current Login host binding", () => {
+    expect(REQUIRED_PROP_MOUNTS).toContain("features/auth/index.tsx");
+    expect(read("features/auth/index.tsx")).toMatch(/useAdminLocaleHook:\s*UseAdminLocaleHook/);
+  });
   it.each(REQUIRED_PROP_MOUNTS)("%s has no defaulted or directly imported live locale hook", (file) => {
     const source = read(file);
     expect(source).not.toMatch(/[Ll]ocaleHook\s*=\s*use\w*AdminLocale/);

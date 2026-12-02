@@ -15,6 +15,7 @@ import {
 } from "@jini-ai/daemon/surface-exchanges";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createTimedExchangeStore } from "./surface-exchange-clock.test-helper.js";
 
 
 /**
@@ -43,6 +44,22 @@ function recordingEmitter() {
 }
 
 const FORM: SurfaceEmission = { channel: "mcp-ui", payload: { resource: { type: "resource" } } };
+
+test("deadline fixtures advance the clock and scheduler together across renewed activity", async (t) => {
+  const store = createTimedExchangeStore({ context: t }, { idleTtlMs: 300, maxLifetimeMs: 500 });
+  const exchange = store.open({ binding: { toolId: "t", principalId: "p" }, emit: recordingEmitter().emit });
+  assert.equal(exchange.expiresAtMs(), 300);
+  t.mock.timers.tick(200);
+  await exchange.send({ emission: FORM });
+  assert.equal(Date.now(), 200);
+  assert.equal(exchange.expiresAtMs(), 500);
+  const pending = exchange.receive({});
+  t.mock.timers.tick(299);
+  assert.equal(await Promise.race([pending, Promise.resolve("waiting")]), "waiting");
+  t.mock.timers.tick(1);
+  assert.deepEqual(await pending, { status: "expired" });
+  assert.equal(store.size(), 0);
+});
 
 test("a message reaches the exchange it names, carrying the human's params to the waiting call", async () => {
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
@@ -220,13 +237,15 @@ test("two concurrent exchanges settle independently, each with its own messages"
   assert.equal(await Promise.race([a.receive({}), Promise.resolve("still-waiting" as const)]), "still-waiting");
 });
 
-test("a waiting receive is released when the exchange expires, rather than hanging", async () => {
-  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }, { idleTtlMs: 1 });
+test("a waiting receive is released when the exchange expires, rather than hanging", async (t) => {
+  const store = createTimedExchangeStore({ context: t }, { idleTtlMs: 1 });
   const exchange = store.open({ binding: { toolId: "t", principalId: "p" }, emit: recordingEmitter().emit });
 
   // Resolves, never rejects: the handler must be able to return a result the model can read, which
   // is why ADR-055 Decision 6 specifies this path instead of leaving it to a throw.
-  assert.deepEqual(await exchange.receive({}), { status: "expired" });
+  const pending = exchange.receive({});
+  t.mock.timers.tick(1);
+  assert.deepEqual(await pending, { status: "expired" });
   assert.equal(store.size(), 0);
 });
 
@@ -241,8 +260,7 @@ test("receive() after the exchange ended reports the terminal status instead of 
 });
 
 test("the idle deadline resets on activity, so a slow conversation is not punished for its length", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }, { idleTtlMs: 300, maxLifetimeMs: 2000 });
+  const store = createTimedExchangeStore({ context: t }, { idleTtlMs: 300, maxLifetimeMs: 2000 });
   const exchange = store.open({ binding: { toolId: "t", principalId: "p" }, emit: recordingEmitter().emit });
   // Each gap is below 300 ms, but 600 ms total exceeds the original idle deadline.
   for (let turn = 0; turn < 3; turn += 1) {
@@ -260,9 +278,8 @@ test("the idle deadline resets on activity, so a slow conversation is not punish
 });
 
 test("the total-lifetime ceiling ends an exchange that stays busy forever", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
   // Idle cannot explain expiration at 260 ms, even without any activity.
-  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }, { idleTtlMs: 1000, maxLifetimeMs: 260 });
+  const store = createTimedExchangeStore({ context: t }, { idleTtlMs: 1000, maxLifetimeMs: 260 });
   const exchange = store.open({ binding: { toolId: "t", principalId: "p" }, emit: recordingEmitter().emit });
   for (let turn = 0; turn < 3; turn += 1) {
     t.mock.timers.tick(80);
@@ -329,11 +346,14 @@ test("askOnce sends once, waits once, and closes — the one-shot case as the sh
   assert.equal(store.size(), 0, "askOnce closes, so a one-shot tool leaks nothing");
 });
 
-test("askOnce closes the exchange even when no answer ever comes", async () => {
-  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }, { idleTtlMs: 1 });
+test("askOnce closes the exchange even when no answer ever comes", async (t) => {
+  const store = createTimedExchangeStore({ context: t }, { idleTtlMs: 1 });
   const exchange = store.open({ binding: { toolId: "t", principalId: "p" }, emit: recordingEmitter().emit });
 
-  assert.deepEqual(await askOnce({ exchange, emission: FORM }), { status: "expired" });
+  const pending = askOnce({ exchange, emission: FORM });
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(1);
+  assert.deepEqual(await pending, { status: "expired" });
   assert.equal(store.size(), 0);
 });
 
@@ -406,15 +426,17 @@ test("askThenReport: closes the exchange even when handle itself throws, matchin
   assert.equal(store.size(), 0, "a throwing handle must not leak the exchange");
 });
 
-test("askThenReport: an answer that never arrives (expired) still reaches handle, which can report a no-op result with no outcome to send", async () => {
-  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }, { idleTtlMs: 1 });
+test("askThenReport: an answer that never arrives (expired) still reaches handle, which can report a no-op result with no outcome to send", async (t) => {
+  const store = createTimedExchangeStore({ context: t }, { idleTtlMs: 1 });
   const exchange = store.open({ binding: { toolId: "t", principalId: "p" }, emit: recordingEmitter().emit });
 
-  const result = await askThenReport({ exchange, confirmationEmission: FORM, handle: async (answer) => {
+  const pending = askThenReport({ exchange, confirmationEmission: FORM, handle: async (answer) => {
     assert.deepEqual(answer, { status: "expired" });
     return { result: { published: false, reason: "expired" } };
   } });
-  assert.deepEqual(result, { published: false, reason: "expired" });
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(1);
+  assert.deepEqual(await pending, { published: false, reason: "expired" });
 });
 
 test("newExchangeId can be injected so caller controls generated exchange IDs", () => {

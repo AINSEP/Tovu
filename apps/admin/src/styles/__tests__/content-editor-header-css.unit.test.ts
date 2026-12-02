@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "postcss";
 
 /**
  * @file Edit post / Edit page header layout (`styles/editor.css`, `.content-editor-*`), owner bugs
@@ -33,44 +34,61 @@ function atRuleBlocks(prelude: string): string {
   }
 }
 
-/** The declarations of `selector`'s rule inside `block` (exact selector text), or "". */
-function declarations(block: string, selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
-  return new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`).exec(block)?.[1] ?? "";
+/** Read grouped selectors and later declarations just as the existing stylesheet guard does. */
+function declarations({ block, selector }: { block: string; selector: string }, _optional: Record<string, never> = {}): string {
+  const values = new Map<string, { value: string; important: boolean }>();
+  parse(block).walkRules(rule => {
+    if (!rule.selectors.includes(selector)) return;
+    for (const node of rule.nodes) {
+      if (node.type !== "decl") continue;
+      if (values.get(node.prop)?.important && !node.important) continue;
+      values.set(node.prop, { value: node.value, important: Boolean(node.important) });
+    }
+  });
+  return [...values].map(([property, { value }]) => `${property}: ${value};`).join(" ");
 }
 
 describe("phone pane: the settings gear stays on the action row", () => {
   const phone = containerBlocks("max-width: 620px");
 
   it("lets the status/Publish/Save/Delete group shrink and wrap inside itself instead of pushing the gear to its own row", () => {
-    const group = declarations(phone, ".content-action-row > .content-action-group");
+    const group = declarations({ block: phone, selector: ".content-action-row > .content-action-group" });
     expect(group).toMatch(/flex:\s*1 1 0/);
     expect(group).toMatch(/flex-wrap:\s*wrap/);
   });
 
   it("tightens the group's buttons so Draft + Publish + Save + Delete + gear fit one 375px row", () => {
-    expect(declarations(phone, ".content-action-group > button")).toMatch(/padding-inline:\s*9px/);
-    expect(declarations(phone, ".page > .editor-action-row.content-action-row")).toMatch(/column-gap:\s*var\(--space-2\)/);
+    expect(declarations({ block: phone, selector: ".content-action-group > button" })).toMatch(/padding-inline:\s*9px/);
+    expect(declarations({ block: phone, selector: ".page > .editor-action-row.content-action-row" })).toMatch(/column-gap:\s*var\(--space-2\)/);
   });
 
   it("puts the Saved / error message on its own line above the buttons so it never splits the group from the gear", () => {
-    const message = declarations(phone, ".content-action-row > .save-ok, .content-action-row > .save-error");
-    expect(message).toMatch(/order:\s*-1/);
-    expect(message).toMatch(/flex-basis:\s*100%/);
+    for (const selector of [".content-action-row > .save-ok", ".content-action-row > .save-error", ".content-action-row > .jini-save-ok", ".content-action-row > .jini-save-error"]) {
+      const message = declarations({ block: phone, selector });
+      expect(message).toMatch(/order:\s*-1/);
+      expect(message).toMatch(/flex-basis:\s*100%/);
+    }
   });
 
   it("keeps the gear on the group's last line, where the collapsed Preview control sits", () => {
-    expect(declarations(phone, ".content-action-row > .post-settings-trigger")).toMatch(/align-self:\s*flex-end/);
+    expect(declarations({ block: phone, selector: ".content-action-row > .post-settings-trigger" })).toMatch(/align-self:\s*flex-end/);
   });
+});
+
+it("reads each grouped selector without depending on its position or comma spacing", () => {
+  const block = ".saved,.jini-saved { order: -1; } .other, .saved { flex-basis: 100%; }";
+  expect(declarations({ block: block, selector: ".saved" })).toMatch(/order:\s*-1/);
+  expect(declarations({ block: block, selector: ".saved" })).toMatch(/flex-basis:\s*100%/);
+  expect(declarations({ block: block, selector: ".jini-saved" })).toMatch(/order:\s*-1/);
 });
 
 describe("desktop pane: the slug box is as wide as the slug", () => {
   it("keeps the content-sized slug input (capped at 16rem) instead of a fixed 16rem box", () => {
     const desktop = containerBlocks("min-width: 621px");
-    const input = declarations(desktop, ".content-editor-header > .editor-slug input");
+    const input = declarations({ block: desktop, selector: ".content-editor-header > .editor-slug input" });
     expect(input).not.toMatch(/field-sizing:\s*fixed/);
     expect(input).not.toMatch(/width:\s*var\(--editor-slug-max-width\)/);
-    const base = declarations(CSS, ".content-editor-header > .editor-slug input");
+    const base = declarations({ block: CSS, selector: ".content-editor-header > .editor-slug input" });
     expect(base).toMatch(/field-sizing:\s*content/);
     expect(base).toMatch(/max-width:\s*min\(100%, var\(--editor-slug-max-width\)\)/);
   });
@@ -99,8 +117,8 @@ describe("phone: the view tabs and the device icons share one row (bug 11-01, Ed
   const ROW = 351;
   it("declares phone paddings and gaps that bring tabs + devices under the 351px row", () => {
     const phone = atRuleBlocks("@media (max-width: 640px)");
-    const tabPadding = lengthPx(declarations(phone, ".content-editor-toolbar-start .segmented button"), "padding-inline");
-    const group = declarations(phone, ".content-editor-toolbar-start .segmented");
+    const tabPadding = lengthPx(declarations({ block: phone, selector: ".content-editor-toolbar-start .segmented button" }), "padding-inline");
+    const group = declarations({ block: phone, selector: ".content-editor-toolbar-start .segmented" });
     const gap = lengthPx(group, "gap");
     const padding = lengthPx(group, "padding");
     // 3 tabs × 2 sides; 2 groups × 2 gaps (3 buttons each); 2 groups × 2 sides.

@@ -100,6 +100,20 @@ function panel(id: string) {
 
 const useAdminLocaleHook = useHostAdminLocale;
 
+it.each(["ai-assistant", "database"])("%s receives the locale hook supplied by its route context", (id) => {
+  const useLocale = vi.fn(() => "es");
+  const element = panel(id).render(ctx({ useAdminLocaleHook: useLocale })) as ReactElement<{
+    useAdminLocaleHook: () => string; useWiredAdminLocaleHook: () => string;
+  }>;
+  expect(useLocale).not.toHaveBeenCalled();
+  expect(element.props.useAdminLocaleHook()).toBe("es");
+  expect(useLocale).toHaveBeenCalledExactlyOnceWith({}, {});
+  if (id === "ai-assistant") {
+    expect(element.props.useWiredAdminLocaleHook()).toBe("es");
+    expect(useLocale).toHaveBeenCalledTimes(2);
+  }
+});
+
 function ctx(overrides: Partial<PanelRouteContext> = {}): PanelRouteContext {
   return { view: null, params: {}, query: new URLSearchParams(), Placeholder, useAdminLocaleHook, ...overrides };
 }

@@ -51,14 +51,15 @@ const WIRED_HOOKS: readonly string[] = [
   // Taxonomy's list hook moved into `@jini-ai/admin`; its subscription is checked in the built
   // module this admin actually imports.
   "../node_modules/@jini-ai/admin/dist/screens/taxonomy/hooks/use-taxonomy.hooks.js",
-  "../node_modules/@jini-ai/admin/src/posts/hooks/use-posts.hooks.ts",
+  "../node_modules/@jini-ai/admin/dist/posts/hooks/use-posts.hooks.js",
   "features/pages/hooks/use-pages.hooks.ts",
-  "features/plugins/hooks/use-plugins.hooks.ts",
+  // Plugins now subscribes in its package controller, alongside taxonomy and sites.
+  "../node_modules/@jini-ai/admin/dist/screens/plugins/hooks/use-plugins.hooks.js",
   "features/plugins/hooks/use-agent-plugins.hooks.ts",
-  "../node_modules/@jini-ai/admin/src/screens/media/hooks/use-media.hooks.ts",
+  "../node_modules/@jini-ai/admin/dist/screens/media/hooks/use-media.hooks.js",
   // Jini owns Forms list invalidation; the host port retains its filtered bus subscription.
   "integrations/jini-admin/forms-ports.ts",
-  "../node_modules/@jini-ai/admin/src/security/host/hooks/access-token-refresh.hooks.ts",
+  "../node_modules/@jini-ai/admin/dist/security/host/hooks/access-token-refresh.hooks.js",
   // Coverage-extension pass (see this file's own header "Extending coverage" note): Comments,
   // Database, Deployments, Redirects, Members, Widgets, Webhooks (admin's "integrations" feature),
   // and Recovery. Comments Settings, Deployment's Dockerfile tab, SEO (both screens), Themes (the
@@ -74,7 +75,7 @@ const WIRED_HOOKS: readonly string[] = [
   // Jini owns the queue lifecycle; Tovu's event port is the surviving bus subscription.
   "integrations/jini-admin/comments-ports.ts",
   // Recovery owns restore points.
-  "../node_modules/@jini-ai/devops/src/deploy/react/hooks/use-static-export.hooks.ts",
+  "../node_modules/@jini-ai/devops/dist/deploy/react/hooks/use-static-export.hooks.js",
   "features/members/hooks/members-controller.hooks.ts",
   // Jini owns both list lifecycles; the resource-filtered host port retains their subscription.
   "integrations/jini-admin/widgets-ports.ts",
@@ -87,13 +88,19 @@ const WIRED_HOOKS: readonly string[] = [
   "features/themes/hooks/use-theme-explore.hooks.ts",
   // Editors wired through `use-external-entry-refresh.hooks.ts` (2026-09-16) — see this file's own
   // header note above for why these belong here despite holding an unsaved working copy.
-  "../node_modules/@jini-ai/admin/src/pages/hooks/page-editor-recovery.hooks.ts",
+  "../node_modules/@jini-ai/admin/dist/pages/hooks/page-editor-recovery.hooks.js",
 ];
 
 /** Parse real calls, so commented-out subscriptions cannot satisfy the guard. */
 const SUBSCRIPTION_NAMES = new Set(["useContentRefreshSubscriptionHook", "useContentRefreshSubscription", "subscribeToContentRefresh"]);
 
 describe("content-refresh coverage (staleness-bug guard)", () => {
+  it("reads published JavaScript for package-owned subscriptions", () => {
+    expect(WIRED_HOOKS.filter(file => file.includes("node_modules/") && file.includes("/src/"))).toEqual([]);
+  });
+  it("checks the package that now owns the Plugins subscription", () => {
+    expect(WIRED_HOOKS).toContain("../node_modules/@jini-ai/admin/dist/screens/plugins/hooks/use-plugins.hooks.js");
+  });
   it.each(WIRED_HOOKS)("%s contains an executable content-refresh subscription call", (relativePath) => {
     const source = readFileSync(path.join(ADMIN_SRC, relativePath), "utf8");
     const tree = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest, true);
