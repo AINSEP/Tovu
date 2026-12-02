@@ -284,7 +284,7 @@ test("POST .../blobs/probe SHORT-CIRCUITS an already-present sha (required Task 
   assert.deepEqual(body.missing, [absentSha], "an already-present sha must be omitted from `missing`");
 });
 
-test("POST .../blobs/probe 400s on a non-array / oversized / malformed shas payload", async (t) => {
+test("POST .../blobs/probe rejects malformed and oversized payloads before storage, and accepts limit-1 and limit shas", async (t) => {
   const { deps, server, baseUrl } = await startServer();
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -304,8 +304,13 @@ test("POST .../blobs/probe 400s on a non-array / oversized / malformed shas payl
   });
   assert.equal(malformed.status, 400);
   let existenceChecks = 0;
+  const existenceKeys: string[] = [];
   const exists = deps.blobStore.exists.bind(deps.blobStore);
-  deps.blobStore.exists = async (input) => { existenceChecks++; return exists(input); };
+  deps.blobStore.exists = async (input) => {
+    existenceChecks++;
+    existenceKeys.push(input.storageKey);
+    return exists(input);
+  };
   const oversized = await fetch(`${baseUrl}/api/admin/v1/workspaces/${WORKSPACE}/publish-content/blobs/probe`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
@@ -314,6 +319,21 @@ test("POST .../blobs/probe 400s on a non-array / oversized / malformed shas payl
   assert.equal(oversized.status, 400);
   assert.deepEqual(await oversized.json(), { error: `at most ${PUBLISH_CONTENT_BLOB_PROBE_MAX_SHAS} shas are allowed per request` });
   assert.equal(existenceChecks, 0, "reject oversized valid-hash payloads before probing storage");
+
+  // A permitted request proves the recorder is connected and pins the inclusive boundary.
+  const shas = Array.from({ length: PUBLISH_CONTENT_BLOB_PROBE_MAX_SHAS }, (_, i) => sha256Of(`allowed-probe-${i}`));
+  for (const count of [PUBLISH_CONTENT_BLOB_PROBE_MAX_SHAS - 1, PUBLISH_CONTENT_BLOB_PROBE_MAX_SHAS]) {
+    existenceKeys.length = 0;
+    const accepted = await fetch(`${baseUrl}/api/admin/v1/workspaces/${WORKSPACE}/publish-content/blobs/probe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ shas: shas.slice(0, count) }),
+    });
+    assert.equal(accepted.status, 200, await accepted.clone().text());
+    assert.deepEqual(await accepted.json(), { missing: shas.slice(0, count) });
+    assert.deepEqual(existenceKeys, shas.slice(0, count).map(sha => `ws/${WORKSPACE}/blobs/${sha.slice(0, 2)}/${sha}`));
+  }
+  assert.equal(existenceChecks, 2 * PUBLISH_CONTENT_BLOB_PROBE_MAX_SHAS - 1);
 });
 
 const BLOB_PATH = "/api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha";
@@ -370,7 +390,7 @@ test("PUT .../blobs/:sha 500s generically (no internals) when the blob store wri
 /** Express guarantees matched params and body-parser always assigns `req.body` (and a body over
  *  the global JSON limit never reaches the handler), so these branches are driven with a hand-built
  *  `req` past auth (extractRouteHandler's own doc). */
-test("PUT .../blobs/:sha (direct invoke): missing params fall back safely, a body-less request 400s, and an over-limit blob is 413 before any write", async () => {
+test("PUT .../blobs/:sha (direct invoke): missing params and body are refused, an over-limit blob writes nothing, and valid bytes persist", async () => {
   const deps = createRouteDeps();
   const app = createApp(deps);
   const principal = await seededOwnerPrincipal(deps);
@@ -389,15 +409,30 @@ test("PUT .../blobs/:sha (direct invoke): missing params fall back safely, a bod
   assert.deepEqual(await invoke({ params: { workspaceId: WORKSPACE, sha } }), { statusCode: 400, jsonBody: { error: "dataBase64 is required and must be valid base64" } });
 
   let writes = 0;
-  deps.blobStore.putIfAbsent = async () => {
+  const putIfAbsent = deps.blobStore.putIfAbsent.bind(deps.blobStore);
+  const writeInputs: Parameters<typeof putIfAbsent>[0][] = [];
+  deps.blobStore.putIfAbsent = async (input) => {
     writes++;
-    return { storageKey: computeBlobStorageKey({ workspaceId: WORKSPACE, sha256: sha }), written: true };
+    writeInputs.push(input);
+    return putIfAbsent(input);
   };
   const oversized = Buffer.alloc(TOVU_MAX_UPLOAD_BYTES + 1).toString("base64");
   const tooBig = await invoke({ params: { workspaceId: WORKSPACE, sha }, body: { dataBase64: oversized } });
   assert.equal(tooBig.statusCode, 413);
   assert.deepEqual(tooBig.jsonBody, { error: `blob exceeds the ${TOVU_MAX_UPLOAD_BYTES}-byte upload limit`, code: "PAYLOAD_TOO_LARGE" });
   assert.equal(writes, 0);
+
+  const bytes = Buffer.from([0x00, 0xff, 0x41, 0x80]);
+  const validSha = sha256OfBytes(bytes);
+  const storageKey = `ws/${WORKSPACE}/blobs/${validSha.slice(0, 2)}/${validSha}`;
+  assert.equal(await deps.blobStore.exists({ storageKey }), false);
+  const accepted = await invoke({ params: { workspaceId: WORKSPACE, sha: validSha }, body: { dataBase64: bytes.toString("base64") } });
+  assert.deepEqual(accepted, { statusCode: 200, jsonBody: { sha256: validSha, written: true } });
+  assert.equal(writes, 1);
+  assert.deepEqual(writeInputs.map(input => ({ ...input, bytes: Array.from(input.bytes) })), [
+    { workspaceId: WORKSPACE, sha256: validSha, bytes: [0x00, 0xff, 0x41, 0x80] },
+  ]);
+  assert.deepEqual(Buffer.from(await deps.blobStore.get({ storageKey })), bytes);
 });
 
 test("POST .../blobs/probe 404s a foreign workspace, 400s an empty shas array, and 500s generically when the store fails", async (t) => {

@@ -307,15 +307,16 @@ test("both public routes are reachable directly at /newsletter/* — never under
 test("CONFIRM_SUBSCRIPTION: bound consent grants, consumes the token and persists subscription without cookies", async (t) => {
   const requests: Parameters<MembersConsentCapability["request"]>[0][] = [];
   const confirmations: Parameters<MembersConsentCapability["confirm"]>[0][] = [];
+  const revocations: Parameters<MembersConsentCapability["revoke"]>[0][] = [];
   const capability: MembersConsentCapability = {
     request: async (input) => { requests.push(input); return { requested: true }; },
     confirm: async (input) => { confirmations.push(input); return { status: "granted", consentRevisionId: "confirmed-revision" }; },
-    revoke: async () => ({ status: "revoked" }),
+    revoke: async (input) => { revocations.push(input); return { status: "revoked" }; },
   };
   const { app, deps } = buildPublicApp(capability);
   const baseUrl = await startTestServer(app, t);
   await deps.newsletterReady;
-  const { subscriptionId, subscriberId } = await seedConfirmedSubscription(deps);
+  const { listId, subscriptionId, subscriberId } = await seedConfirmedSubscription(deps);
   const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
   assert.ok(subscription);
   await deps.newsletterSubscriptionRepo.save({ ...subscription, status: "pending", subscribedAt: null, consentRevisionIdAtSubscribe: null });
@@ -346,6 +347,34 @@ test("CONFIRM_SUBSCRIPTION: bound consent grants, consumes the token and persist
   assert.equal(replay.headers.get("set-cookie"), null);
   assert.equal(confirmations.length, 1);
   assert.deepEqual(await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId }), persisted);
+
+  await t.test("UNSUBSCRIBE: a confirmed subscriber revokes consent once across cookie-less GET and one-click POST replay", async (subtest) => {
+    assert.deepEqual(revocations, [], "confirmation must not revoke the new consent grant");
+    const unsubscribedAt = "2099-01-02T03:04:05.000Z";
+    subtest.mock.method(deps.clock, "nowIso", () => unsubscribedAt);
+    const url = await buildUnsubscribeLink({
+      deps: { subscriptionRepo: deps.newsletterSubscriptionRepo, keyring: deps.newsletterKeyring,
+        originRegistry: deps.originRegistry, consentCapability: capability, clock: deps.clock },
+      claims: { workspaceId: deps.workspaceId, subscriberId, listId, campaignId: null, consentRevisionId: "confirmed-revision" },
+    });
+    const token = new URL(url).searchParams.get("token");
+    assert.ok(token);
+    const endpoint = `${baseUrl}/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
+    const response = await fetch(endpoint);
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal(response.headers.get("set-cookie"), null);
+    assert.match(await response.text(), /unsubscribed/i);
+    assert.deepEqual(revocations, [{ workspaceId: deps.workspaceId, subscriberId }]);
+    const expected = { ...persisted, status: "unsubscribed", unsubscribedAt, updatedAt: unsubscribedAt };
+    assert.deepEqual(await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId }), expected);
+
+    const replay = await fetch(endpoint, { method: "POST" });
+    assert.equal(replay.status, 200, await replay.clone().text());
+    assert.equal(replay.headers.get("set-cookie"), null);
+    assert.match(await replay.text(), /unsubscribed/i);
+    assert.deepEqual(revocations, [{ workspaceId: deps.workspaceId, subscriberId }]);
+    assert.deepEqual(await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId }), expected);
+  });
 });
 
 test("both public routes treat a missing or repeated token query as an invalid link (400 HTML), not a crash", async (t) => {
