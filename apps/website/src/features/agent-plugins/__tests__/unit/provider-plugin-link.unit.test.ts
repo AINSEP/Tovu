@@ -138,3 +138,58 @@ test("link discovery selects the bundled revision, honors removed links, and ref
   ambiguous = true;
   await assert.rejects(ports.links({}), { message: "Agent Plugin 'custom' matches 2 installed packages — refusing to guess which one to use" });
 });
+
+test("provider saves mirror both switch positions without rewriting unchanged or unrelated faces", async () => {
+  const { ports, writes } = fakeFaces({ metrics: false, logs: true }, { metrics: "metrics-provider", logs: "logs-provider" });
+  const storage = new InMemoryPluginActivationRepo();
+  const repo = followProviderActivations({ repo: storage, workspaceId: WS, ports, reportFollowFailure: warnProviderFace });
+  assert.equal(await ports.isFaceActive({ pluginId: "metrics" }), false);
+
+  await repo.save(row("metrics-provider", true));
+  assert.equal(await ports.isFaceActive({ pluginId: "metrics" }), true);
+  assert.deepEqual(await storage.getActivation({ workspaceId: WS, pluginId: "metrics-provider" }), row("metrics-provider", true));
+  await repo.save(row("metrics-provider", true));
+  assert.deepEqual(writes, [["metrics", true]]);
+
+  await repo.save(row("metrics-provider", false));
+  assert.equal(await ports.isFaceActive({ pluginId: "metrics" }), false);
+  assert.equal(await ports.isFaceActive({ pluginId: "logs" }), true);
+  assert.deepEqual(writes, [["metrics", true], ["metrics", false]]);
+  assert.deepEqual(await storage.getActivation({ workspaceId: WS, pluginId: "metrics-provider" }), row("metrics-provider", false));
+});
+
+test("deleting a provider disables every linked face, including a face with no activation record", async () => {
+  const { ports, writes } = fakeFaces({ metrics: true, logs: true }, {
+    metrics: "metrics-provider", implicit: "metrics-provider", logs: "logs-provider",
+  });
+  const storage = new InMemoryPluginActivationRepo({ initialRows: [row("metrics-provider", true)] });
+  const repo = followProviderActivations({ repo: storage, workspaceId: WS, ports, reportFollowFailure: warnProviderFace });
+  assert.equal(await ports.isFaceActive({ pluginId: "implicit" }), true);
+
+  await repo.deleteActivation({ workspaceId: WS, pluginId: "metrics-provider" });
+  assert.equal(await storage.getActivation({ workspaceId: WS, pluginId: "metrics-provider" }), null);
+  assert.equal(await ports.isFaceActive({ pluginId: "metrics" }), false);
+  assert.equal(await ports.isFaceActive({ pluginId: "implicit" }), false);
+  assert.equal(await ports.isFaceActive({ pluginId: "logs" }), true);
+  assert.deepEqual(writes, [["metrics", false], ["implicit", false]]);
+
+  await repo.deleteActivation({ workspaceId: WS, pluginId: "metrics-provider" });
+  assert.deepEqual(writes, [["metrics", false], ["implicit", false]]);
+});
+
+test("another workspace's provider saves and deletions leave this workspace's face alone", async () => {
+  const otherWorkspace = "22222222-2222-4222-8222-222222222222";
+  // A pending boot repair must not be triggered by a different workspace's writes.
+  const { ports, writes } = fakeFaces({ metrics: true }, { metrics: "metrics-provider" });
+  const storage = new InMemoryPluginActivationRepo({ initialRows: [row("metrics-provider", false)] });
+  const repo = followProviderActivations({ repo: storage, workspaceId: WS, ports, reportFollowFailure: warnProviderFace });
+
+  await repo.save(row("metrics-provider", true, otherWorkspace));
+  assert.deepEqual(await storage.getActivation({ workspaceId: otherWorkspace, pluginId: "metrics-provider" }), row("metrics-provider", true, otherWorkspace));
+  assert.equal(await ports.isFaceActive({ pluginId: "metrics" }), true);
+  await repo.deleteActivation({ workspaceId: otherWorkspace, pluginId: "metrics-provider" });
+  assert.equal(await storage.getActivation({ workspaceId: otherWorkspace, pluginId: "metrics-provider" }), null);
+  assert.deepEqual(await storage.getActivation({ workspaceId: WS, pluginId: "metrics-provider" }), row("metrics-provider", false));
+  assert.equal(await ports.isFaceActive({ pluginId: "metrics" }), true);
+  assert.deepEqual(writes, []);
+});
