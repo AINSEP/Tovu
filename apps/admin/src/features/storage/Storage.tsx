@@ -1,4 +1,4 @@
-import { bindStorageScreen, createStorageReporter } from "@jini-ai/admin/screens/storage/storage-screen-bindings";
+import { bindStorageScreen, createStorageDocumentTitle, createStorageReporter } from "@jini-ai/admin/screens/storage/storage-screen-bindings";
 import { Button } from "@jini-ai/ui-kit/react";
 import type { RetentionPolicyKind } from "@jini-ai/platform/retention";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -36,11 +36,7 @@ export const Storage = bindStorageScreen({
   deps: {
     client: storageClient, screenshotClient: screenshotCleanupClient,
     reportErrors: reportStorageError, now: () => Date.now(), t,
-    setDocumentTitle: ({ title }, _optional = {}) => {
-      const previousTitle = document.title;
-      document.title = `${title} — Tovu Admin`;
-      return () => { document.title = previousTitle; };
-    },
+    setDocumentTitle: createStorageDocumentTitle({ document, titleSuffix: " — Tovu Admin" }),
     categoryLabels: CATEGORY_LABELS, kindLabels: KIND_LABELS,
     screenshotAgeDays: SCREENSHOT_AGE_DAYS, screenshotsAnchor: SCREENSHOTS_ANCHOR,
     screenshotHeading: "Delete screenshots older than 90 days",

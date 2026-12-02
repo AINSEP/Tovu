@@ -92,7 +92,7 @@ export const navigateEmail: EmailNavigate = createEmailNavigate({
 });
 
 /** The `/email` page. */
-export function EmailPanel(props: { tabId?: string | null; part?: string | null }) {
+export function EmailPanel(props: { tabId?: string | null; part?: string | null }, _optional: Record<string, never> = {}) {
   return (
     <Email<HostEmailTypes> tabId={props.tabId} part={props.part} useEmailHook={useWiredEmail} tabHooks={TAB_HOOKS}
       parts={PARTS} kit={KIT} copy={COPY} rules={RULES} navigate={navigateEmail} useAdminThemeBoundaryHook={useAdminThemeBoundary} />
@@ -111,6 +111,6 @@ export const EDITOR_KIT = {
 export const EDITOR_COPY = { t, pageEditorT };
 
 /** The `/email/templates/:id` page. */
-export function EmailTemplateEditorPanel(props: { id: string; locale?: string }) {
+export function EmailTemplateEditorPanel(props: { id: string; locale?: string }, _optional: Record<string, never> = {}) {
   return <EmailTemplateEditor id={props.id} locale={props.locale} hooks={EDITOR_HOOKS} kit={EDITOR_KIT} copy={EDITOR_COPY} resolveTabIndex={resolveTabBarTabIndex} />;
 }
