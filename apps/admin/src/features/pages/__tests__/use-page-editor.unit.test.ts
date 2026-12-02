@@ -1148,7 +1148,8 @@ describe("standing-draft autosave + unsaved-work guard, wired into usePageEditor
         await result.current.onBackLinkClick({ preventDefault });
       });
       expect(preventDefault).toHaveBeenCalledTimes(1);
-      expect(confirmSpy).toHaveBeenCalledWith("You have unsaved changes. Leave without saving?");
+      // Jini 0.7.5 routes the leave prompt through the injected `t` (this fake prefixes the locale).
+      expect(confirmSpy).toHaveBeenCalledWith("en:You have unsaved changes. Leave without saving?");
       expect(deps.navigate).not.toHaveBeenCalled();
       expect(result.current.html).toBe("<p>typed in an open RTE session</p>");
     } finally {
