@@ -14,7 +14,7 @@ import { assertUserAccountAction } from "@jini-ai/user-management/identity/delet
 import { createCommentTrashAdapter } from "#src/features/trash/index";
 import { createDirectoryTrashAdapter } from "@jini-ai/cms/trash/adapters/directory";
 import { createMediaTrashAdapter } from "@jini-ai/cms/trash/site/adapters/media";
-import { SqliteOutboxAdapter } from "#src/platform/db/sqlite/outbox-repo.sqlite";
+import type { SqliteOutboxAdapter } from "#src/platform/db/sqlite/outbox-repo.sqlite";
 import { createMediaSearchChangeSink } from "@jini-ai/search/site/media-search-source";
 import { createMemberTrashAdapter } from "#src/features/trash/member-credential-ports";
 import { createPostTrashAdapter } from "@jini-ai/cms/trash/site/adapters/post";
@@ -23,7 +23,7 @@ import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";
 import { createUserTrashAdapter } from "#src/features/trash/index";
 import { forgetPluginActivations } from "@jini-ai/plugins/host";
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
-import { outboxEventValues } from "@jini-ai/db/events";
+import type { outboxEventValues } from "@jini-ai/db/events";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import { randomUUID } from "node:crypto";
 import { withFollowUps } from "@jini-ai/cms/trash";
@@ -42,6 +42,8 @@ interface ComposeTrashAdaptersRequired {
   pluginRuntime: ReturnType<typeof composePluginRuntime>;
   pluginActivationRepo: ReturnType<typeof followProviderActivations>;
   kernel: SiteStore["content"];
+  eventValues: typeof outboxEventValues;
+  outbox: SqliteOutboxAdapter;
   mediaRepo: () => SqliteMediaRepo;
   entryRefsRepo: () => SqliteEntryRefsRepo;
   postRepo: () => SqlitePostRepo;
@@ -65,52 +67,58 @@ function pluginTrashAdapterFor(required: Pick<ComposeTrashAdaptersRequired, "plu
   });
 }
 
+/** Use the composed outbox so media trash events keep the producer's trace parent. */
+function mediaTrashAdapterFor({ required }: { required: ComposeTrashAdaptersRequired }, _optional = {}) {
+  const { kernel, mediaRepo, entryRefsRepo, postRepo, assetBlobRepo, assetRenditionRepo, blobStore, clock, outbox } = required;
+  return createMediaTrashAdapter({ isReferencedError: ({ error }) => error instanceof MediaStillReferencedError,
+    db: kernel,
+    // Trash and restore here flip `media.status` in SQL, not through the media repo, so they
+    // report to the same site-search change sink, inside the marker flip's transaction.
+    changes: createMediaSearchChangeSink({ outbox, nowIso: () => clock.nowIso() }),
+    // Media's hard delete is not a row delete: rendition rows hang off it and the blob store
+    // holds bytes. `purgeMedia` owns that ladder, so the adapter delegates rather than
+    // reimplementing it in SQL and silently orphaning bytes.
+    purgeAsset: async ({ workspaceId: ws, entityId }) => {
+      await purgeMedia({
+        deps: { mediaRepo: mediaRepo(), entryRefsRepo: entryRefsRepo(), postRepo: postRepo(), blobRepo: assetBlobRepo(), renditionRepo: assetRenditionRepo, blobStore, clock },
+        input: { workspaceId: ws, id: entityId },
+      });
+    },
+  });
+}
+
+/** User trash and purge insert their own outbox rows through the host-prepared mapper. */
+function userTrashAdapterFor({ required }: { required: ComposeTrashAdaptersRequired }, _optional = {}) {
+  const { kernel, identity, clock, idGen, eventValues } = required;
+  return createUserTrashAdapter({
+    eventValues,
+    db: schemaErasedKernel({ store: kernel }),
+    assertAccountAction: async (required, optional) => {
+      const service = identityServiceDepsFrom({ ...identity, clock, idGen });
+      await service.repos.transactions.run({ workspaceId: required.workspaceId, execute: async () => {
+        await assertUserAccountAction({ ...required, deps: service },
+          { ...optional, seededOwnerPrincipalId: await identity.ownerPrincipalId });
+      } });
+    },
+    // A fresh instance, not `identity.userPurge` (removed — see `wiring.ts`'s
+    // `IdentityRouteDepsSlice.removeUser` doc): `purge`'s hard-delete is now reached only
+    // through this adapter's own `purge()`, never directly from the route layer.
+    purge: new KernelUserPurge({ kernel: schemaErasedKernel({ store: kernel }), eventValues }),
+    idGen: { next: () => randomUUID() },
+    clock,
+  });
+}
+
 export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _optional = {}) {
-  const { pluginRuntime, pluginActivationRepo, kernel, mediaRepo, entryRefsRepo, postRepo, assetBlobRepo, assetRenditionRepo, blobStore, clock, identity, idGen, trashRegistry, sqliteTrashDb, trashFollowUpHooks } = required;
+  const { pluginRuntime, pluginActivationRepo, kernel, trashRegistry, sqliteTrashDb, trashFollowUpHooks } = required;
   const pluginTrashAdapter = pluginTrashAdapterFor({ pluginRuntime, pluginActivationRepo });
   const trashAdapters = new Map<string, TrashAdapter>([
     [POST_ENTITY_TYPE, createPostTrashAdapter({ store: kernel, tableExists: ({ table }, _o = {}) => tableExists({ kernel, table }) })],
     [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: kernel })],
     [COMMENT_ENTITY_TYPE, createCommentTrashAdapter(kernel)],
     [PLUGIN_ENTITY_TYPE, pluginTrashAdapter],
-    [
-      MEDIA_ENTITY_TYPE,
-      createMediaTrashAdapter({ isReferencedError: ({ error }) => error instanceof MediaStillReferencedError,
-        db: kernel,
-        // Trash and restore here flip `media.status` in SQL, not through the media repo, so they
-        // report to the same site-search change sink, inside the marker flip's transaction.
-        changes: createMediaSearchChangeSink({ outbox: new SqliteOutboxAdapter({ store: kernel }), nowIso: () => clock.nowIso() }),
-        // Media's hard delete is not a row delete: rendition rows hang off it and the blob store
-        // holds bytes. `purgeMedia` owns that ladder, so the adapter delegates rather than
-        // reimplementing it in SQL and silently orphaning bytes.
-        purgeAsset: async ({ workspaceId: ws, entityId }) => {
-          await purgeMedia({
-            deps: { mediaRepo: mediaRepo(), entryRefsRepo: entryRefsRepo(), postRepo: postRepo(), blobRepo: assetBlobRepo(), renditionRepo: assetRenditionRepo, blobStore, clock },
-            input: { workspaceId: ws, id: entityId },
-          });
-        },
-      }),
-    ],
-    [
-      USER_ENTITY_TYPE,
-      createUserTrashAdapter({
-        eventValues: outboxEventValues,
-        db: schemaErasedKernel({ store: kernel }),
-        assertAccountAction: async (required, optional) => {
-          const service = identityServiceDepsFrom({ ...identity, clock, idGen });
-          await service.repos.transactions.run({ workspaceId: required.workspaceId, execute: async () => {
-            await assertUserAccountAction({ ...required, deps: service },
-              { ...optional, seededOwnerPrincipalId: await identity.ownerPrincipalId });
-          } });
-        },
-        // A fresh instance, not `identity.userPurge` (removed — see `wiring.ts`'s
-        // `IdentityRouteDepsSlice.removeUser` doc): `purge`'s hard-delete is now reached only
-        // through this adapter's own `purge()`, never directly from the route layer.
-        purge: new KernelUserPurge({ kernel: schemaErasedKernel({ store: kernel }), eventValues: outboxEventValues }),
-        idGen: { next: () => randomUUID() },
-        clock,
-      }),
-    ],
+    [MEDIA_ENTITY_TYPE, mediaTrashAdapterFor({ required })],
+    [USER_ENTITY_TYPE, userTrashAdapterFor({ required })],
     // One generic adapter per `TRASHABLE` entry — `createTableTrashAdapter` is
     // written once and driven entirely by each entry's own registration, so this line never changes
     // as G2-G4 add more entries.

@@ -27,7 +27,7 @@ import { observabilityApi } from "../api/observability-api";
 export const defaultObservabilityStatusPort = createObservabilityStatusPort({ api: observabilityApi });
 
 /**
- * The live repro (sites/tovu-dev server.log, 2026-10-09T01:04Z): one daemon outage logged from two
+ * The live repro (development site's server.log, 2026-10-09T01:04Z): one daemon outage logged from two
  * call sites. Same tag, headline and `[cause]`; only the caller's stack frame differs.
  * Now: the test this sentence headed is `@jini-ai/admin`'s `recent-errors-rules.unit.test.ts`; the
  * grouping it pins runs on every load of the port below.

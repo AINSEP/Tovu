@@ -38,6 +38,7 @@ import { instrumentStorageKernel } from "@jini-ai/diagnostics/observability";
 import { composeMailHttp } from "./mail-http.js";
 import { composeContentStores } from "./content-stores.js";
 import { captureOutboxTraceParent } from "#src/contracts/core/events/outbox-trace-parent";
+import { outboxEventValues } from "@jini-ai/db/events";
 import { composePublishingStoresThemes } from "./publishing-stores-themes.js";
 import { composePublishContentApplyPort } from "./publish-apply.js";
 import { composeOutboundConnections } from "./outbound-connections.js";
@@ -96,10 +97,13 @@ export function composeSiteServicesPhase(required: ComposeSiteServicesPhaseRequi
   const { pluginRuntime } = composeSitePluginRuntime({ lifecycleTracker: () => lifecycleTracker(), routeDepsBuiltForPluginHost: () => routeDepsBuiltForPluginHost(), workspaceId, clock, pluginActivationRepo, resolvedSiteBinding, contentTypeRepo: () => contentTypeRepo, idGen, outbox: () => outbox, overrides });
   const { identity, settingsPrincipals, adminPasswordResetReady, presentationRepo, settingsRepo, settingsReady, seoReady, commentsSettingsReady, assistantSettingsReady, executionSettingsReady, settingsUiTabsReady, analyticsSettingsReady, siteTitlePreservationStore, siteDisplayName, siteTimeZone, siteTitleSettingsDeps, siteSettingsReady, siteTitleReady } = composeIdentitySettings({ kernel, workspaceId, clock, idGen, storeBound, overrides, dbPath });
   const { menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, commentsReady, transformDefinitionRepo, mediaTransformReady, blobHydrationReady } = startBootData({ kernel, clock, workspaceId, dbPath, idGen, resolvedSiteBinding, blobStore, consoleLogger });
+  // These writers insert their own outbox rows, so they need the same per-write trace capture as enqueue.
+  const prepareOutboxEvent = captureOutboxTraceParent({ activeTraceparent: () => observability().activeTraceparent?.() });
+  const eventValues: typeof outboxEventValues = event => outboxEventValues(prepareOutboxEvent({ event }));
   const { outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink, assetRenditionRepo } = composeEventsOrigin({ kernel, clock, workspaceId, activeTraceparent: () => observability().activeTraceparent?.() });
-  const { trashRegistry, sqliteTrashDb, trashRepo, taxonomyFollowUpTermRepo, taxonomyFollowUpRevisions, taxonomyFollowUpOutbox, formDeliveryRepo } = composeTrashStores({ kernel, workspaceId, outbox, clock, idGen });
+  const { trashRegistry, sqliteTrashDb, trashRepo, taxonomyFollowUpTermRepo, taxonomyFollowUpRevisions, taxonomyFollowUpOutbox, formDeliveryRepo } = composeTrashStores({ kernel, workspaceId, outbox, clock, idGen, eventValues });
   const { trashFollowUpHooks } = composeTrashFollowUpHooks({ kernel, mediaRepo: () => mediaRepo(), workspaceId, postRepo: () => postRepo(), clock, assetBlobRepo: () => assetBlobRepo(), assetRenditionRepo, blobStore, entryRefsRepo: () => entryRefsRepo, outbox, formDeliveryRepo, routeDeps: () => routeDeps(), menuRepo, idGen, taxonomyFollowUpTermRepo, trashRepo, taxonomyFollowUpRevisions, taxonomyFollowUpOutbox });
-  const { pluginTrashAdapter, trashAdapters } = composeTrashAdapters({ pluginRuntime, pluginActivationRepo, kernel, mediaRepo: () => mediaRepo(), entryRefsRepo: () => entryRefsRepo, postRepo: () => postRepo(), assetBlobRepo: () => assetBlobRepo(), assetRenditionRepo, blobStore, clock, identity, idGen, trashRegistry, sqliteTrashDb, trashFollowUpHooks });
+  const { pluginTrashAdapter, trashAdapters } = composeTrashAdapters({ pluginRuntime, pluginActivationRepo, kernel, mediaRepo: () => mediaRepo(), entryRefsRepo: () => entryRefsRepo, postRepo: () => postRepo(), assetBlobRepo: () => assetBlobRepo(), assetRenditionRepo, blobStore, clock, identity, idGen, trashRegistry, sqliteTrashDb, trashFollowUpHooks, eventValues, outbox });
   const { trashTransaction, trash, removePlugin, removeUser, isInTrash } = composeTrashService({ kernel, trashRepo, trashAdapters, postRepo: () => postRepo(), pluginTrashAdapter, workspaceId, mediaAccessEvidence });
   const { redirectsWriteDeps } = composeRedirects({ redirectRepo, trash, trashRepo, originRegistry, clock, idGen, outbox, onStoreClose, bus, redirectHitSink });
   const { databaseLedgerRepo, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, dbOps, databaseIntrospection } = composeDatabaseJournal({ dbPath, onStoreClose, workspaceId, kernel, storeBound });

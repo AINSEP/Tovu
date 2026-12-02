@@ -127,6 +127,21 @@ test("composeSiteServicesPhase's outbox trace parent is absent while the chosen 
   assert.equal(call("composeEventsOrigin", "activeTraceparent"), undefined);
 });
 
+test("form delivery and user trash writers capture the active trace at each write", t => {
+  let active: string | undefined = TRACEPARENT;
+  composeServices(t, () => ({ activeTraceparent: () => active }));
+  const event = { id: "e1", name: "host.write", workspaceId: "ws-9", occurredAt: "2026-11-25T00:00:00.000Z", payload: {} };
+  for (const composer of ["composeTrashStores", "composeTrashAdapters"]) {
+    const mapper = required(composer).eventValues as (input: typeof event) => { event_json: string };
+    assert.equal(typeof mapper, "function", `${composer} needs the prepared outbox writer`);
+    active = TRACEPARENT;
+    assert.equal(readOutboxTraceParent({ event: JSON.parse(mapper(event).event_json) }), TRACEPARENT);
+    active = undefined;
+    assert.equal(readOutboxTraceParent({ event: JSON.parse(mapper(event).event_json) }), undefined);
+  }
+  assert.equal(required("composeTrashAdapters").outbox, part("composeEventsOrigin", "outbox"));
+});
+
 function composeLifecycle({ projectStore }: { projectStore: unknown }) {
   const order: string[] = [];
   const registrations: unknown[] = [];

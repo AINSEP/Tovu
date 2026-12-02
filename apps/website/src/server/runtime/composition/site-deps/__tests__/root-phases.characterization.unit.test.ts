@@ -82,6 +82,8 @@ test("R: each phase holds its root statements in root order", () => {
       "const { pluginRuntime } = composeSitePluginRuntime({ lifecycleTracker: () => lifecycleTracker, route",
       "const { identity, settingsPrincipals, adminPasswordResetReady, presentationRepo, settingsRepo, setti",
       "const { menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, co",
+      "const prepareOutboxEvent = captureOutboxTraceParent({ activeTraceparent: ",
+      "const eventValues: typeof outboxEventValues = event => outboxEventValues(prepareOutboxEvent({ event }));",
       "const { outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink",
       "const { trashRegistry, sqliteTrashDb, trashRepo, taxonomyFollowUpTermRepo, taxonomyFollowUpRevisions",
       "const { trashFollowUpHooks } = composeTrashFollowUpHooks({ kernel, mediaRepo: () => mediaRepo, works",

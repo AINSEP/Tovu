@@ -10,6 +10,9 @@ import { SqlFormPullLeaseRepo, type SqlFormDeliveryRepo } from "@jini-ai/cms/for
 import { createSiteFormDeliveryRepo } from "#src/platform/db/repos/form-delivery-binding";
 import { outboxOn } from "#src/platform/db/__tests__/events-adapters";
 import { outboxEventValues } from "@jini-ai/db/events";
+import { composeTrashStores } from "#src/server/runtime/composition/site-deps/trash-stores";
+import { SqliteOutboxAdapter } from "#src/platform/db/sqlite/outbox-repo.sqlite";
+import { captureOutboxTraceParent, readOutboxTraceParent } from "#src/contracts/core/events/outbox-trace-parent";
 
 /**
  * @file Security pins for form delivery persistence (migration 0019) on SQLite and PGlite:
@@ -69,6 +72,19 @@ describeEachDialect(
     make: (kernel: ContentKernel) => ({ kernel, repo: createSiteFormDeliveryRepo({ kernel }), leases: new SqlFormPullLeaseRepo({ kernel: schemaErasedKernel({ store: kernel }), table: "form_receiver_pulls" }), outbox: outboxOn({ kernel }) }),
   },
   (make) => {
+    test("the serving form delivery repo persists the producer trace through its direct outbox writer", async () => {
+      const ctx = make();
+      const trace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+      const prepare = captureOutboxTraceParent({ activeTraceparent: () => trace });
+      const { formDeliveryRepo } = composeTrashStores({ kernel: ctx.kernel, workspaceId: "wa",
+        outbox: new SqliteOutboxAdapter({ store: ctx.kernel }), clock: { nowMs: () => Date.parse(T0), nowIso: () => T0 },
+        idGen: { newId: () => "unused" }, eventValues: event => outboxEventValues(prepare({ event })) });
+      await plan({ repo: formDeliveryRepo }, "wa", ["b1"]);
+      const rows = await ctx.kernel.run(db => db.selectFrom("outbox_events").select("event_json").execute());
+      assert.equal(rows.length, 1);
+      assert.equal(readOutboxTraceParent({ event: JSON.parse(rows[0]!.event_json) }), trace);
+    });
+
     test("reference jobs store no answers, replay unchanged and stop after purge", async () => {
       const ctx = make();
       const first = await plan(ctx, "wa", ["b1", "b2"]);

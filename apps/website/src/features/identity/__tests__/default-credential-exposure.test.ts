@@ -37,6 +37,11 @@ test("unrelated content is not flagged", () => {
   assert.deepEqual(findSecretInText({ text: src, secret: DEFAULT_OWNER_PASSWORD }), []);
 });
 
+test("the observability host wiring contains no default credential, including in comments", () => {
+  const text = fs.readFileSync(new URL("../../../../../admin/src/features/observability/hooks/observability-wiring.hooks.ts", import.meta.url), "utf8");
+  assert.deepEqual(findSecretInText({ text, secret: DEFAULT_OWNER_PASSWORD }), []);
+});
+
 test("the default password is non-empty — an empty value would make this whole guard vacuous", () => {
   // A guard that searches for "" matches every line of every file, or (depending on the matcher)
   // nothing at all. Either way it would stop being evidence, so assert the premise explicitly.

@@ -7,6 +7,7 @@ import { buildTrashRegistry } from "#src/features/trash/registry";
 import { toTaxonomyOutbox } from "@jini-ai/cms/taxonomy";
 import type { SiteStore } from "../open-site-store.js";
 import type { SqliteOutboxAdapter } from "#src/platform/db/sqlite/outbox-repo.sqlite";
+import type { outboxEventValues } from "@jini-ai/db/events";
 
 interface ComposeTrashStoresRequired {
   kernel: SiteStore["content"];
@@ -14,10 +15,11 @@ interface ComposeTrashStoresRequired {
   outbox: SqliteOutboxAdapter;
   clock: { nowMs: () => number; nowIso: () => string };
   idGen: { newId: () => string };
+  eventValues: typeof outboxEventValues;
 }
 
 export function composeTrashStores(required: ComposeTrashStoresRequired, _optional = {}) {
-  const { kernel, workspaceId, outbox, clock, idGen } = required;
+  const { kernel, workspaceId, outbox, clock, idGen, eventValues } = required;
   // `TRASHABLE` (plan §1/§4) — built once here. Adding a type needs
   // no edit below this line, only a new `registry.ts` `Map` entry — the adapter map beneath already
   // loops over every registered entry generically.
@@ -42,6 +44,6 @@ export function composeTrashStores(required: ComposeTrashStoresRequired, _option
   const taxonomyFollowUpOutbox = toTaxonomyOutbox({ outbox, clock, idGen, workspaceId });
   // Built here (stateless over `kernel`) because a form or submission purge scrubs its frozen
   // delivery jobs; the delivery wiring further down reuses the same instance.
-  const formDeliveryRepo = createSiteFormDeliveryRepo({ kernel });
+  const formDeliveryRepo = createSiteFormDeliveryRepo({ kernel }, { outboxRow: eventValues });
   return { trashRegistry, sqliteTrashDb, trashRepo, taxonomyFollowUpTermRepo, taxonomyFollowUpRevisions, taxonomyFollowUpOutbox, formDeliveryRepo };
 }
