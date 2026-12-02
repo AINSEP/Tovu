@@ -69,6 +69,8 @@ interface FakeSitesPortOverrides {
   manageLocalSite?: SitesPort["manageLocalSite"];
   createSite?: SitesPort["createSite"];
   activateSite?: SitesPort["activateSite"];
+  /** Defaults to no plugins, so tests unrelated to tokens never see fields. */
+  listTokenSignInPlugins?: SitesPort["listTokenSignInPlugins"];
 }
 
 /**
@@ -88,6 +90,6 @@ export function createFakeSitesPort(
     listSites: () => (typeof snapshot === "function" ? snapshot() : Promise.resolve(snapshot)),
     createSite: overrides.createSite ?? (() => Promise.reject(new Error("createSite was not expected"))),
     activateSite: overrides.activateSite ?? (() => Promise.reject(new Error("activateSite was not expected"))),
-    listTokenSignInPlugins: () => Promise.resolve({ plugins: [] }),
+    listTokenSignInPlugins: overrides.listTokenSignInPlugins ?? (() => Promise.resolve({ plugins: [] })),
   };
 }

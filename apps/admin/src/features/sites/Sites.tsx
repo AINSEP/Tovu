@@ -304,6 +304,7 @@ function sitesTabPanel(
       activatingName={controller.activatingName}
       createdName={controller.createdName}
       createdAdminLogin={controller.createdAdminLogin}
+      createdTokens={controller.createdTokens}
       localSites={controller.localSites}
       onActivate={controller.activate}
       listPrefs={listPrefs}

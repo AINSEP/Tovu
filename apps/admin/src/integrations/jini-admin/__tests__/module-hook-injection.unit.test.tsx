@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { AdminModulesProvider } from "../AdminModulesProvider";
-import { ModulePanel } from "./ModulePanel.fixture";
+import { ModulePanel } from "../ModulePanel";
 
 /** @file The module provider and panel receive the hooks they call as props defaulted to the real hooks. */
 

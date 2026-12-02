@@ -43,6 +43,7 @@ interface AllSitesTabProps {
   activatingName: string | null;
   createdName: string | null;
   createdAdminLogin?: string | null;
+  createdTokens?: { names: string[]; note: string } | null;
   onActivate: (name: string) => void;
   localSites?: LocalSitesController;
   listPrefs: SiteListPrefsController;

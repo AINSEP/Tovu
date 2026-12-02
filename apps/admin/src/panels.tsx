@@ -319,6 +319,11 @@ const PANELS: readonly TovuAdminPanel[] = [
     description: "Upload and organize images, videos and other media.",
     anyOfPermissions: ["media.read"],
     render: renderMediaPanel,
+    routes: [
+      // TEMPORARY (2026-10-03): side-by-side visual parity with legacy; the Jini page takes over /admin/media after owner sign-off
+      // PARKED 2026-10-03 (owner): Jini media at parity; re-enable to switch over
+      // { pattern: "/new", view: "jini-media", agentPageId: "jini-media" },
+    ],
     nav: {
       label: "Media",
       group: "Content",

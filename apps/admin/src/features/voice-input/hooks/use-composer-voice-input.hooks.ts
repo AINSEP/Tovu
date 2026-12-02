@@ -20,7 +20,7 @@ import type { ChatPaneComposerHandle } from "@jini-ai/chat/react";
 interface ComposerVoiceInput {
   /** Pass straight to `<ChatPane composerHandle={…}>`; the pane populates it on mount. */
   composerHandle: React.RefObject<ChatPaneComposerHandle | null>;
-  /** Append through the composer handle when the dock supplies text. */
+  /** Pass to `<PushToTalkMicButton onTranscript={…}>`. */
   insertTranscript: (text: string) => void;
 }
 

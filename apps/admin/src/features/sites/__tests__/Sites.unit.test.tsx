@@ -52,6 +52,8 @@ function controllerFixture(overrides: Partial<SitesController> = {}): SitesContr
     creating: false,
     createdName: null,
     createdAdminLogin: null,
+    pluginTokens: { fields: [], setToken: vi.fn(), tokensForCreate: () => undefined, displayNames: ({ pluginIds }) => [...pluginIds], clear: vi.fn() },
+    createdTokens: null,
     activate: vi.fn(),
     activatingName: null,
     t: fakeT,

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { KitProvider } from '@jini-ai/ui-kit/react';
 import type { UseAdminLocaleHook } from '@jini-ai/admin/react/kit';
 import { AdminModulesProvider } from '../AdminModulesProvider';
-import { ModulePanel } from './ModulePanel.fixture';
+import { ModulePanel } from '../ModulePanel';
 import { tovuKit } from '../kit';
 import { MediaPickerDialog } from '../../../components/MediaPickerDialog/media-picker-host';
 import type { AdminMedia } from '@jini-ai/core/contracts/site/cms-admin-media';

@@ -17,6 +17,7 @@ import Youtube from "@tiptap/extension-youtube";
 import Mention from "@tiptap/extension-mention";
 import FileHandler from "@tiptap/extension-file-handler";
 import { Placeholder, CharacterCount } from "@tiptap/extensions";
+import InvisibleCharacters from "@tiptap/extension-invisible-characters";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 
@@ -579,6 +580,18 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
       // caret already marks the focused block. Registering it without the CSS would leave a class
       // toggling in the DOM with no effect — the same dead-weight argument that got UniqueID and
       // TableOfContents dropped in that same pass — so the extension goes with the rule.
+      // InvisibleCharacters (2026-08-12, B2 — confirmed MIT) — same editor-only-chrome, no-doc-
+      // vocabulary shape as Focus just above (a DECORATION showing a middle-dot for spaces/a pilcrow
+      // for paragraph breaks, never written to `bodyJson`). `visible: false` overrides the
+      // extension's own default (`true`) deliberately: there is no toolbar button wired up in this
+      // pass to toggle it (out of scope for a "low-priority free extra" — a real toggle control is
+      // its own small UI decision, not an extension-registration one), so defaulting to `true` would
+      // make every space/paragraph mark in the editor permanently visible with no way to turn it back
+      // off — an uninvited, surprising visual change nobody asked for. Registered inert-but-available
+      // (`editor.commands.toggleInvisibleCharacters()` already works from a console or a future
+      // toolbar button) rather than left uninstalled, matching `Mention`'s own precedent above
+      // (registered so the node type/command exist, even before every trigger path is wired).
+      InvisibleCharacters.configure({ visible: false }),
       // Table (2026-08-11) — `resizable: false` (the extension's own default, kept explicit here
       // rather than relied on implicitly) since `render.ts`'s `"table"` case emits a plain
       // `<table>` with no `<colgroup>`; a resizable editor would let an author set column widths
