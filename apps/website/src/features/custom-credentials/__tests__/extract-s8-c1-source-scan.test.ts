@@ -51,7 +51,7 @@ test("store.ts re-exports the canonical sets/ error classes as the same objects"
   }
 });
 
-test("CustomCredentialVaultRepo keeps its class identity, constructor shape and own fields", () => {
+test("CustomCredentialVaultRepo keeps its class identity, constructor shape and own fields, and delegates indexed reads", async () => {
   const vault = new InMemoryVaultRepo({});
   const repo = new CustomCredentialVaultRepo({ vault });
   assert.ok(repo instanceof CredentialSetVaultRepo);
@@ -60,10 +60,35 @@ test("CustomCredentialVaultRepo keeps its class identity, constructor shape and 
   assert.equal(repo.findByLabel, undefined, "no indexed reader on a plain vault");
   const project = { workspaceId: "p", repo, sealer: {} as never, keyring: {} as never };
   assert.equal(new CustomCredentialVaultRepo({ vault }, { project }).project, project);
-  const granted = Object.assign(Object.create(vault) as InMemoryVaultRepo, { findByLabel: async () => null });
+  await repo.insert({ workspaceId: "indexed-workspace", id: "indexed-key", label: "Indexed", category: "ops",
+    baseUrl: "https://indexed.example", additionalHosts: [], worksFor: [],
+    sealed: { keyId: "k", ciphertext: "c", nonce: "n", alg: "a" },
+    createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" });
+  const calls: Array<{ workspaceId: string; label: string }> = [];
+  const labels = new Map([["Indexed", "indexed-key"]]);
+  const granted = Object.assign(vault, {
+    async findByLabel(this: InMemoryVaultRepo, input: { workspaceId: string; label: string }, _optional = {}) {
+      // Site-granted readers use their receiver to enforce access to their backing vault.
+      assert.equal(this, vault, "the host must bind the indexed reader to its original vault");
+      assert.equal(input.workspaceId, "indexed-workspace");
+      calls.push(input);
+      const id = labels.get(input.label);
+      return id === undefined ? null : vault.find({ workspaceId: input.workspaceId, id });
+    },
+  });
   const indexed = new CustomCredentialVaultRepo({ vault: granted });
   assert.equal(indexed.vault, granted);
   assert.equal(typeof indexed.findByLabel, "function");
+  const selected = await indexed.findByLabel!({ workspaceId: "indexed-workspace", label: "Indexed" });
+  assert.equal(selected?.id, "indexed-key");
+  assert.equal(selected?.label, "Indexed");
+  assert.equal(selected?.baseUrl, "https://indexed.example");
+  assert.equal(selected?.category, "ops");
+  assert.equal(await indexed.findByLabel!({ workspaceId: "indexed-workspace", label: "Missing" }), null);
+  assert.deepEqual(calls, [
+    { workspaceId: "indexed-workspace", label: "Indexed" },
+    { workspaceId: "indexed-workspace", label: "Missing" },
+  ]);
   assert.ok(new InMemoryCustomCredentialSetRepo() instanceof CustomCredentialVaultRepo);
 });
 
