@@ -12,7 +12,9 @@ import { createPublishJobStore } from '@jini-ai/devops/deploy';
 import type { StaticPublishOutcome } from '@jini-ai/devops/deploy/site/static-publish/types';
 
 export const staticPublishPorts = {
-  publishJobs: createPublishJobStore<StaticPublishOutcome>({}), redactSecretShapes, createNoopTracker, createDeployHostKit,
+  // One host-owned store keeps publish execution and status reads on the same single-flight guard.
+  publishJobs: createPublishJobStore<StaticPublishOutcome>({}),
+  redactSecretShapes, createNoopTracker, createDeployHostKit,
   defaultPublicPageSecurityHeaders: () => publicPageSecurityHeaders({}),
   firstExportFailure: (report: Parameters<JiniStaticPublishDeps["firstExportFailure"]>[0]) => firstExportFailure({ report }),
   rmSync, warn: console.warn, rewriteFormActions, issueCredentialSetup,
