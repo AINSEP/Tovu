@@ -694,6 +694,34 @@ test("handleDelete stops a sites-home-opened (embedded-tab) entry that carries n
   assert.equal(deps.openSites.has(siteDir), false);
 });
 
+test("handleDelete refuses an open server without stop and preserves its files, card and handle", async (t) => {
+  const root = tempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const siteDir = writeSite(path.join(root, "cannot-stop"), "cannot-stop", { "content.db": "unsaved website data" });
+  const effects: string[] = [];
+  const deps = baseDeps({
+    recordSiteClosed: () => { effects.push("closed"); },
+    deletePreview: () => { effects.push("preview deleted"); },
+    removeSiteTree: async () => { effects.push("erased"); },
+    trimRetiredSiteCache: async () => { effects.push("cache cleared"); },
+    retirement: { ...NO_RETIREMENT, capture: () => { effects.push("retirement captured"); return null; } },
+  });
+  t.after(() => fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }));
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.created, siteId: "cannot-stop" });
+  const entry = { server: { pid: 8123 }, window: { isDestroyed: () => false, destroy: () => { effects.push("window destroyed"); } } };
+  deps.openSites.set(siteDir, entry);
+  const trackedBefore = fs.readFileSync(deps.projectsPath, "utf8");
+
+  await assert.rejects(handleDelete({ id: siteDir, deps }), {
+    name: "Error", message: `Cannot delete ${siteDir}: its running server has no stop method.`,
+  });
+
+  assert.equal(fs.readFileSync(path.join(siteDir, "content.db"), "utf8"), "unsaved website data");
+  assert.equal(fs.readFileSync(deps.projectsPath, "utf8"), trackedBefore);
+  assert.equal(deps.openSites.get(siteDir), entry);
+  assert.deepEqual(effects, []);
+});
+
 test("handleDelete names the missing method when an open window seam lacks isDestroyed or destroy", async () => {
   for (const [window, method] of [[{}, "isDestroyed"], [{ isDestroyed: () => false }, "destroy"]] as const) {
     const siteDir = path.join(tempDir(), `partial-window-${method}`);
@@ -1694,6 +1722,45 @@ test("handleDelete does not stop its OWN server when it refuses", async () => {
   assert.equal(stopped, false, "a refused delete must leave this instance's own site running too");
   assert.equal(deps.openSites.has(siteDir), true);
   assert.deepEqual(closed, [], "a refusal must retain the crash-safety row");
+});
+
+test("handleDelete names every live foreign server and excludes its own, stale and other-site rows", async (t) => {
+  const root = tempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const siteDir = writeSite(path.join(root, "shared"), "shared", { "content.db": "live database" });
+  const rows = [
+    { siteDir, pid: 8123 }, { siteDir, pid: 9101 },
+    { siteDir: path.join(root, "another-site"), pid: 9200 },
+    { siteDir, pid: 9300 }, { siteDir, pid: 9102 }, { siteDir, pid: 9103 },
+  ].map((row) => ({ ...row, port: 41234, workspaceId: "foreign-fixture", updatedAt: 1_000 }));
+  const reads: unknown[] = [], checked: number[] = [], effects: string[] = [];
+  const deps = baseDeps({
+    readRegistry: (input) => { reads.push(input); return { sites: rows, unreadable: [] }; },
+    isLiveServeRow: (row) => { checked.push(row.pid); return row.pid !== 9300; },
+    cancelPreviewCapture: () => { effects.push("capture cancelled"); },
+    recordSiteClosed: () => { effects.push("closed"); },
+    deletePreview: () => { effects.push("preview deleted"); },
+    removeSiteTree: async () => { effects.push("erased"); },
+    trimRetiredSiteCache: async () => { effects.push("cache cleared"); },
+  });
+  t.after(() => fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }));
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.created, siteId: "shared" });
+  const entry = { server: { pid: 8123, stop: async () => { effects.push("stopped"); } } };
+  deps.openSites.set(siteDir, entry);
+  const trackedBefore = fs.readFileSync(deps.projectsPath, "utf8");
+
+  await assert.rejects(handleDelete({ id: siteDir, deps }), {
+    name: "Error",
+    message: "Another copy of Tovu still has this site open (process 9101, 9102, 9103). Close that window first. " +
+      `Deleting now would erase ${siteDir} out from under a server that is still writing to its database.`,
+  });
+
+  assert.deepEqual(reads, [{ registryDir: deps.registryPath }]);
+  assert.deepEqual(checked, [9101, 9300, 9102, 9103]);
+  assert.equal(fs.readFileSync(path.join(siteDir, "content.db"), "utf8"), "live database");
+  assert.equal(fs.readFileSync(deps.projectsPath, "utf8"), trackedBefore);
+  assert.equal(deps.openSites.get(siteDir), entry);
+  assert.deepEqual(effects, []);
 });
 
 test("this instance's OWN registry row never counts as a foreign server", async () => {
