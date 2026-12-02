@@ -54,6 +54,8 @@ test('a page adds its declared hosts to the matching directives only, never twic
 
 test('no vendor name is hard-coded in the core policy', () => {
   const csp = createPublicPageSecurityHeaderSet({ resources: { scripts: [], styles: [], fonts: [], fontPreconnects: {} } })['Content-Security-Policy-Report-Only'];
+  assert.match(csp!, /^default-src 'self';/);
+  assert.match(csp!, /; object-src 'none'; base-uri 'self'$/);
   assert.doesNotMatch(csp ?? '', /calendly/i);
 });
 

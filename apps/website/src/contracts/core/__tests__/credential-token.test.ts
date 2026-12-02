@@ -34,6 +34,30 @@ for (const value of [
 test('ordinary labels, URLs and arguments remain usable', () => {
   for (const value of ['Customer API', 'https://example.test/mcp?project=alpha', '--project alpha']) assertCredentialFreeField({ value, field: 'metadata' });
 });
+test('Tovu application keys in a plain label fail with the caller field and a credential-free error', () => {
+  const value = `tovu_ak_0123456789ab.${'Zz9'.repeat(15)}`;
+  assert.throws(() => assertCredentialFreeField({ value, field: 'providerLabel' }, {}), (error: unknown) => {
+    assert.ok(error instanceof CredentialInputError);
+    assert.equal(error.name, 'CredentialInputError');
+    assert.equal(error.rule, 'plain');
+    assert.equal(error.field, 'providerLabel');
+    assert.equal(error.message, 'Put credentials in the secret field, not in this field.');
+    assert.equal(JSON.stringify(error).includes(value), false);
+    return true;
+  });
+});
+test('credential validation uses the current field on each rejection without explicit options', () => {
+  const value = `tovu_ak_abcdef012345.${'Qq7'.repeat(15)}`;
+  for (const field of ['connectionLabel', 'launchArguments']) {
+    assert.throws(() => assertCredentialFreeField({ value, field }), (error: unknown) => {
+      assert.ok(error instanceof CredentialInputError);
+      assert.equal(error.rule, 'plain');
+      assert.equal(error.field, field);
+      assert.equal(error.message, 'Put credentials in the secret field, not in this field.');
+      return true;
+    });
+  }
+});
 test('server-derived hints hide every character of a short token', () => {
   assert.deepEqual(credentialTokenHint({ token: 'short' }), { length: 5, last4: null });
   assert.equal(formatCredentialHint({ hint: credentialTokenHint({ token: 'short' }), locale: 'en' }), '5 chars');

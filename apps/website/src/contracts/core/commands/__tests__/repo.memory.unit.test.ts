@@ -149,3 +149,24 @@ test("InMemoryChangeSetRepo: newest-first listing also sorts headers inserted ne
   assert.deepEqual(await repo.listByWorkspace({ workspaceId: "workspace-1" }), [newest, middle, oldest]);
 });
 
+test("InMemoryChangeSetRepo: saving a header preserves only its own items in application order", async () => {
+  const repo = new InMemoryChangeSetRepo();
+  const record = makeRecord();
+  const first = makeItem(record.id);
+  const second = makeItem(record.id, { id: "second", entityId: "post-2", position: 1 });
+  const third = makeItem(record.id, { id: "third", entityId: "post-3", position: 2 });
+  await repo.insert({ record, items: [third, first, second] });
+  await repo.insert({ record: makeRecord({ id: "unrelated" }), items: [makeItem("unrelated")] });
+
+  const before = await repo.findById({ workspaceId: "workspace-1", id: "cs-1" });
+  assert.equal(before?.changeSet.status, "applied");
+  assert.deepEqual(before?.items.map(({ id }) => id), ["cs-1-item-1", "second", "third"]);
+
+  await repo.save({ ...record, status: "reverted", revertedAt: "2026-07-17T00:00:00.000Z" });
+  const after = await repo.findById({ workspaceId: "workspace-1", id: "cs-1" });
+  assert.equal(after?.changeSet.status, "reverted");
+  assert.equal(after?.changeSet.revertedAt, "2026-07-17T00:00:00.000Z");
+  assert.deepEqual(after?.items, [first, second, third]);
+  assert.deepEqual((await repo.findById({ workspaceId: "workspace-1", id: "unrelated" }))?.items.map(({ id }) => id), ["unrelated-item-1"]);
+});
+

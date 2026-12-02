@@ -110,6 +110,13 @@ test("CIC U-005-B1 (Binding): reverting a post-update change set must NOT call p
     input: { workspaceId: WORKSPACE, changeSetId: "cs-1", actor: { id: "reverting-user", kind: "user" } },
   });
 
+  const restored = await inner.findById({ workspaceId: WORKSPACE, id: "post-1" });
+  assert.equal(restored?.title, "Original Title");
+  assert.equal(restored?.slug, "original-slug");
+  assert.deepEqual(restored?.bodyJson, { type: "doc", content: [] });
+  assert.equal(restored?.status, "draft");
+  assert.equal(restored?.version, 3);
+  assert.equal(restored?.updatedAt, "2026-07-28T03:00:00.000Z");
   assert.deepEqual(otherReadCalls, [], "restoring an update must not perform any other save-path read");
   assert.equal(
     findBySlugCalls.length,

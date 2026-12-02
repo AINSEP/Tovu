@@ -8,7 +8,7 @@ import { updatePost } from "@jini-ai/cms/posts/post-update";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { postPublicPath } from "#src/platform/routing/index";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
-import { type PostRecord } from "@jini-ai/cms/posts/post";
+import { PostNotFoundError, type PostRecord } from "@jini-ai/cms/posts/post";
 import {
   executeCommand,
 } from "@jini-ai/cms/core";
@@ -169,4 +169,26 @@ test("happy path: record commits, post updated, exactly one change set + one eve
   const enqueued = await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" });
   assert.equal(enqueued.length, 1);
   assert.equal(enqueued[0]?.event.name, "change-set.applied");
+});
+
+test("a missing post rejects before any change set or applied event is recorded", async () => {
+  const repo = new InMemoryPostRepo({});
+  const outbox = new InMemoryOutbox();
+  const changeSets = new InMemoryChangeSetRepo([], [], outbox);
+
+  await assert.rejects(executeCommand({
+    deps: { clock: fixedClock, idGen: counterIdGen(), changeSets, outbox },
+    command: { workspaceId: WORKSPACE, actor: { id: "user-local", kind: "user" }, summary: "Update missing post" },
+    mutation: postUpdateMutation(repo, {
+      title: "Changed title", slug: "changed-slug", bodyJson: { type: "doc", text: "after" }, status: "published",
+    }),
+  }), (error: unknown) => {
+    assert.ok(error instanceof PostNotFoundError);
+    assert.equal(error.message, "post 'post-1' was not found");
+    return true;
+  });
+
+  assert.equal(await repo.findById({ workspaceId: WORKSPACE, id: POST_ID }), null);
+  assert.deepEqual(await changeSets.listByWorkspace({ workspaceId: WORKSPACE }), []);
+  assert.deepEqual(await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" }), []);
 });

@@ -75,3 +75,34 @@ test("eligible deletes forward the acting principal to the grant reader when one
   await requireChatDeleteGrant({ surfaces, toolId: "trash_empty", principalId: "user-42" });
   assert.deepEqual(reads, [{ toolId: "trash_empty", principalId: "user-42" }]);
 });
+
+test("a settings delete with no grant reader fails closed without inventing an admin destination", async () => {
+  await assert.rejects(requireChatDeleteGrant({
+    toolId: "deployment_ops_unset_secret", surfaces: {} as ChatDeleteSurfaceDeps,
+  }, {}), {
+    name: "ToolInputError",
+    message: "deployment_ops_unset_secret: permanent deletes from chat are disabled. There is no Tovu admin screen for this operation. Nothing was deleted.",
+  });
+});
+
+test("grant checks retain the exact tool and principal for each invocation", async () => {
+  const reads: Array<{ toolId: string; principalId?: string }> = [];
+  const surfaces = { assertChatDeleteAllowed: async (required: { toolId: string; principalId?: string }) => {
+    reads.push(required);
+    if (required.toolId === "trash_empty" && required.principalId === "user-a") return;
+    if (required.toolId === "identity_role_delete" && required.principalId === "user-b") return;
+    throw chatDeleteRefusal({ toolId: required.toolId });
+  } } as ChatDeleteSurfaceDeps;
+
+  await requireChatDeleteGrant({ surfaces, toolId: "trash_empty", principalId: "user-a" }, {});
+  await assert.rejects(requireChatDeleteGrant({ surfaces, toolId: "identity_role_delete", principalId: "user-a" }), {
+    name: "ToolInputError",
+    message: "identity_role_delete: permanent deletes from chat are disabled. Open /admin/roles to delete it as a human. Nothing was deleted.",
+  });
+  await requireChatDeleteGrant({ surfaces, toolId: "identity_role_delete", principalId: "user-b" });
+  assert.deepEqual(reads, [
+    { toolId: "trash_empty", principalId: "user-a" },
+    { toolId: "identity_role_delete", principalId: "user-a" },
+    { toolId: "identity_role_delete", principalId: "user-b" },
+  ]);
+});

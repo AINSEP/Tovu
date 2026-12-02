@@ -33,3 +33,24 @@ test("a declared platform restriction overrides a bypass request independently o
     hostSignals: { hosted: false, nativeToolsRestricted: true, labels: [] },
   }), "restricted");
 });
+
+test("permissive platform facts cannot downgrade the product's hosted restrictions", () => {
+  const optional = { hostSignals: { hosted: false, nativeToolsRestricted: false, labels: [] } };
+  assert.equal(resolveAgentPermissionMode({ env: { TOVU_AGENT_PERMISSION_MODE: "bypass" } }, optional), "bypass");
+  for (const signal of [
+    { TOVU_RUNTIME_MODE: "production" },
+    { TOVU_HOSTED: "true" },
+    { TOVU_PUBLIC_URL: "https://owner.tovu.dev/" },
+  ]) {
+    assert.equal(resolveAgentPermissionMode({ env: { ...signal, TOVU_AGENT_PERMISSION_MODE: "bypass" } }, optional), "restricted");
+  }
+});
+
+test("permission resolution uses each supplied snapshot without retaining a previous restriction", () => {
+  const env = { TOVU_AGENT_PERMISSION_MODE: "bypass" };
+  assert.equal(resolveAgentPermissionMode({ env }, {
+    hostSignals: { hosted: false, nativeToolsRestricted: true, labels: [] },
+  }), "restricted");
+  assert.equal(resolveAgentPermissionMode({ env }), "bypass");
+  assert.deepEqual(env, { TOVU_AGENT_PERMISSION_MODE: "bypass" });
+});

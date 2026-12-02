@@ -33,6 +33,20 @@ test("explicit TOVU_RUNTIME_MODE=local resolves local", () => {
   assert.equal(resolveRuntimeMode({ env: { TOVU_RUNTIME_MODE: "local" } }), "local");
 });
 
+test("an explicit options object never inherits production from process.env", () => {
+  const previous = process.env.TOVU_RUNTIME_MODE;
+  try {
+    process.env.TOVU_RUNTIME_MODE = "production";
+    assert.equal(resolveRuntimeMode(), "production");
+    assert.equal(resolveRuntimeMode({}), "local");
+    assert.equal(resolveRuntimeMode({ env: undefined }), "local");
+    assert.equal(resolveRuntimeMode({ env: {} }), "local");
+  } finally {
+    if (previous === undefined) delete process.env.TOVU_RUNTIME_MODE;
+    else process.env.TOVU_RUNTIME_MODE = previous;
+  }
+});
+
 test("default (no options argument) reads the real process.env without throwing", () => {
   const previous = process.env.TOVU_RUNTIME_MODE;
   try {
