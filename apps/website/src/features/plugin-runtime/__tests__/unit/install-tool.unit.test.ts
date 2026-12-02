@@ -10,6 +10,7 @@ import { ToolInputError, ToolPermissionDeniedError, type SurfaceEmitter, type To
 import { PluginInstallError, type PluginInstallInput, type PluginInstallerPort, type PluginInstallPreview } from "@jini-ai/plugins/host/node";
 import { buildRegistrations, contributePluginsInstallTools, derivedRisk, type PluginsInstallToolDeps } from "../../install-tool.js";
 import { pluginsInstallCatalog as catalog } from "../../plugin-host-copy.js";
+import { createNoopTracker } from "@jini-ai/diagnostics/observability";
 
 const PRINCIPAL = "principal-1";
 const PREVIEW: PluginInstallPreview = {
@@ -314,4 +315,56 @@ test("when no environment port is supplied, a hosted install reads the process o
   assert.equal(result.installed, true);
   assert.deepEqual(installer.previews, [{ sourceDir: "/tmp/faq-blocks", replace: false }]);
   assert.deepEqual(installer.installs, [{ sourceDir: "/tmp/faq-blocks", replace: false, expectedDigest: PREVIEW.digest }]);
+});
+
+test("successful installs send caller-scoped telemetry after the digest-pinned write", async () => {
+  const installer = fakeInstaller();
+  const captures: unknown[] = [];
+  const tracker = { ...createNoopTracker({}), capture: (...args: unknown[]) => {
+    assert.deepEqual(installer.installs, [{ sourceDir: "/tmp/faq-blocks", replace: true, expectedDigest: PREVIEW.digest }]);
+    captures.push(args);
+  } };
+
+  const result = await run(deps({ pluginInstaller: installer.port, tracker }), { ...FOLDER, replace: true });
+
+  assert.equal((result as { installed: boolean }).installed, true);
+  assert.deepEqual(captures, [[
+    { name: "plugin_installed", userId: "principal-1" },
+    { properties: { pluginId: "faq-blocks", pluginKind: "cms", source: "assistant" } },
+  ]]);
+});
+
+test("refused installs send failure telemetry without reporting an installed plugin", async () => {
+  const installer = fakeInstaller({ installError: new PluginInstallError("PLUGIN_BUSY", "Another install is running.") });
+  const captures: unknown[] = [];
+  const tracker = { ...createNoopTracker({}), capture: (...args: unknown[]) => { captures.push(args); } };
+
+  const result = await run(deps({ pluginInstaller: installer.port, tracker }), FOLDER);
+
+  assert.deepEqual(result, { installed: false, pluginId: "faq-blocks", reason: "PLUGIN_BUSY", note: "Nothing was installed: Another install is running." });
+  assert.deepEqual(installer.installs, [{ sourceDir: "/tmp/faq-blocks", replace: false, expectedDigest: PREVIEW.digest }]);
+  assert.deepEqual(captures, [[
+    { name: "operation_failed", userId: "principal-1" },
+    { properties: { operationKind: "plugin_install", reasonClass: "refused", surface: "assistant", retryable: false } },
+  ]]);
+});
+
+test("unexpected install failures retain error identity and send internal failure telemetry", async () => {
+  const failure = new Error("install storage disconnected");
+  const captures: unknown[] = [];
+  const tracker = { ...createNoopTracker({}), capture: (...args: unknown[]) => { captures.push(args); } };
+  const installer: PluginInstallerPort = {
+    preview: async () => PREVIEW,
+    install: async (input) => {
+      assert.deepEqual(input, { sourceDir: "/tmp/faq-blocks", replace: false, expectedDigest: PREVIEW.digest });
+      throw failure;
+    },
+  };
+
+  await assert.rejects(run(deps({ pluginInstaller: installer, tracker }), FOLDER), error => error === failure);
+
+  assert.deepEqual(captures, [[
+    { name: "operation_failed", userId: "principal-1" },
+    { properties: { operationKind: "plugin_install", reasonClass: "internal", surface: "assistant", retryable: false } },
+  ]]);
 });
