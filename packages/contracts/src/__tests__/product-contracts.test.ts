@@ -71,6 +71,12 @@ const approvedFailureNouns = {
 
 // Execution failures need history checks before repetition because a write may already have happened.
 const approvedFailureOperations = {
+  // fed1d41826: the browser sign-in GET starts the OAuth connect operation, so it is approved with that copy.
+  "GET mcp-servers/:serverId/oauth/sign-in": {
+    message: "The tool connection operation could not be completed.",
+    action: "Check the result before repeating this operation. Copy details and report this problem.",
+    step: "tool connection operation",
+  },
   "POST restore/plan": {
     message: "Restore preparation could not be completed.",
     action: "Try preparing the restore again. Copy details and report this problem if it still fails.",

@@ -77,9 +77,10 @@ const base = { principalId: "p", agentId: "claude", subagentsEnabled: true, isOw
 /** A CLI whose `--help` probe found `--chrome`, so Jini really emits the flag. */
 const probed = { probeChrome: async () => true };
 
-test("launch: defaults on Claude Code for the owner — delegation guidance on, Chrome off (OD-4, 2026-11-17)", async () => {
+// Owner decision 2026-12-02 (c5acd23f65): Claude in Chrome defaults ON, superseding OD-4's 2026-11-17 default OFF.
+test("launch: defaults on Claude Code for the owner — delegation guidance on, Chrome on (owner decision 2026-12-02)", async () => {
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}) }, probed),
-    { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" }, runOptions: { chromeIntegration: false } });
+    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
 });
 
 test("launch: a refused browser claim launches with --no-chrome, no Chrome tools and the busy guidance", async () => {

@@ -12,6 +12,7 @@ export const verificationPorts = { assertCredentialToken, CredentialInputError, 
 export function verifyPublishCredential(deps: VerifyPublishCredentialDeps, input: Parameters<typeof verifyWithPorts>[1]) {
   return verifyWithPorts({ ...deps, ...verificationPorts }, input);
 }
-export function verifyPublishCredentialById(deps: VerifyPublishCredentialByIdDeps, input: Parameters<typeof byIdWithPorts>[1]) {
-  return byIdWithPorts({ ...deps, ...verificationPorts, resolveForPublish }, input);
+export function verifyPublishCredentialById(deps: VerifyPublishCredentialByIdDeps, input: Parameters<typeof byIdWithPorts>[1],
+  optionalArgs: Parameters<typeof byIdWithPorts>[2] = {}) {
+  return byIdWithPorts({ ...deps, ...verificationPorts, resolveForPublish }, input, optionalArgs);
 }

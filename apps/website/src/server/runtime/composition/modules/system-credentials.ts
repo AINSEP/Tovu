@@ -31,7 +31,7 @@ import {
   type CustomCredentialSummary,
 } from "#src/features/custom-credentials/index";
 import { listPublishCredentials, createPublishCredential, invalidatePublishCredentialCompatibility, describeCredential as describePublishCredential, updatePublishCredential } from "#src/features/deployments/publish-credentials/store";
-import { deletePublishCredential, healAccountLabel, PublishCredentialDuplicateLabelError, PublishCredentialNotFoundError, PublishCredentialSecretStoreUnconfiguredError, type UpdatePublishCredentialInput } from "@jini-ai/devops/deploy/site/publish-credentials/store";
+import { deletePublishCredential, PublishCredentialDuplicateLabelError, PublishCredentialNotFoundError, PublishCredentialSecretStoreUnconfiguredError, type UpdatePublishCredentialInput } from "@jini-ai/devops/deploy/site/publish-credentials/store";
 import { PublishCredentialValidationError } from "@jini-ai/devops/deploy/site/publish-credentials/store-validation";
 import type { PublishCredentialSummary } from "@jini-ai/devops/deploy/site/publish-credentials/types";
 import { createAccountLabelHealScheduler, idsNeedingAccountLabelHeal } from "@jini-ai/devops/deploy/site/publish-credentials/account-label-heal-scheduler";
@@ -307,22 +307,18 @@ function publishWriteDeps({ deps }: { deps: AdminPublishCredentialsDeps }, _opti
  *  The decrypt step may throw (the provider-probe layer's "never throws" does not cover it). */
 function buildVerifyAfterSave({ deps }: { deps: AdminPublishCredentialsDeps }, _optional: Record<string, never> = {}): VerifyAfterSave {
   return async function verifyAfterSave({ id }) {
+    // Jini 0.7.5-next.3 heals the account label inside verification (revision-checked) and reports a
+    // heal failure through `onHealError`; a second Tovu heal here would race that write.
+    // B231: the credential row is already committed, so a heal failure (an account-label collision
+    // with another key, a DB blip) must not reach the save/verify route's store-error mapping, where
+    // a collision reads as 409 DUPLICATE_LABEL for a key that WAS saved. Log the error's class only:
+    // its message can carry the provider account login.
+    const onHealError = (err: unknown) => console.warn(`[publish-credentials] account-label heal skipped for '${id}': ${err instanceof Error ? err.constructor.name : "unknown error"}`);
     const result = await verifyPublishCredentialById(
       { repo: deps.vendorCredentialSetRepo, sealer: deps.siteAssistantSecretSealer, cache: deps.publishCredentialVerificationCache, clock: deps.clock, loadDeployTargets: deps.loadDeployTargets, observability: deps.observability },
       { workspaceId: deps.workspaceId, id },
+      { onHealError },
     );
-    if (result?.accountLabel !== undefined) {
-      try {
-        await healAccountLabel({ repo: deps.vendorCredentialSetRepo }, { workspaceId: deps.workspaceId, id, accountLabel: result.accountLabel });
-      } catch (err) {
-        // B231: the credential row is already committed, so a heal failure (an account-label
-        // collision with another key, a DB blip) must not reach the save/verify route's store-error
-        // mapping, where a collision reads as 409 DUPLICATE_LABEL for a key that WAS saved. The row
-        // keeps the label it was stored with. Log the error's class only: its message can carry the
-        // provider account login.
-        console.warn(`[publish-credentials] account-label heal skipped for '${id}': ${err instanceof Error ? err.constructor.name : "unknown error"}`);
-      }
-    }
     return result ?? undefined;
   };
 }
