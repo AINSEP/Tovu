@@ -33,6 +33,30 @@ function claimsIn(text: string): string[] {
   return CANNOT_ENABLE_CLAIMS.filter((claim) => claim.test(text)).map((claim) => claim.source);
 }
 
+test("the guidance scanner reports every known forbidden enablement claim", () => {
+  // Positive controls keep clean shipped guidance from hiding a detector that matches nothing.
+  const cases: ReadonlyArray<{ text: string; expected: string[] }> = [
+    { text: "No tool call enables an Agent Plugin.", expected: ["no tool call (?:that )?enables an agent plugin"] },
+    { text: "NO TOOL CALL THAT ENABLES AN AGENT PLUGIN exists.", expected: ["no tool call (?:that )?enables an agent plugin"] },
+    { text: "No assistant tool wraps this operation.", expected: ["no assistant tool wraps"] },
+    { text: "It must be enabled, and you cannot do it from chat.", expected: ["must be enabled, and you cannot do it"] },
+    {
+      text: "No tool call enables an Agent Plugin. No assistant tool wraps it. It must be enabled, and you cannot do it.",
+      expected: ["no tool call (?:that )?enables an agent plugin", "no assistant tool wraps", "must be enabled, and you cannot do it"],
+    },
+  ];
+  for (const { text, expected } of cases) {
+    assert.deepEqual(claimsIn(text), expected, text);
+  }
+});
+
+test("the guidance scanner gives repeatable diagnostics and accepts confirmed enablement guidance", () => {
+  assert.deepEqual(claimsIn("No assistant tool wraps this operation."), ["no assistant tool wraps"]);
+  assert.deepEqual(claimsIn("No assistant tool wraps this operation."), ["no assistant tool wraps"]);
+  assert.deepEqual(claimsIn("Enable the plugin with confirmation using plugins_set_enabled, family: 'agent-plugin'."), []);
+  assert.deepEqual(claimsIn("No assistant tool wraps this operation."), ["no assistant tool wraps"]);
+});
+
 test("premise: plugins_set_enabled accepts the 'agent-plugin' family", () => {
   const tool = pluginAgentToolCatalog.find((entry) => entry.name === "plugins_set_enabled");
   assert.ok(tool, "plugins_set_enabled is missing from pluginAgentToolCatalog");
