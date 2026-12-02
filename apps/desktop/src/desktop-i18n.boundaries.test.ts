@@ -45,6 +45,30 @@ test('pt-PT (a region the copy has no row for) falls back to the pt-BR copy, not
   assert.deepEqual(desktopCopy({ locale: 'pt' }), desktopCopy({ locale: 'pt-BR' }));
 });
 
+test('Spanish quit and tab-close copy is preserved with omitted or explicit empty options', () => {
+  const expectedQuit = {
+    quitOne: '¿Salir de Tovu y detener 1 sitio en ejecución?',
+    quitMany: '¿Salir de Tovu y detener {count} sitios en ejecución?',
+    keepsOne: '1 sitio que esta app no inició sigue en ejecución.',
+    keepsMany: '{count} sitios que esta app no inició siguen en ejecución.',
+    quit: 'Salir',
+    keepInBackground: 'Seguir en segundo plano',
+    cancel: 'Cancelar',
+  };
+  const expectedTabClose = {
+    stopToo: '¿Detener también {name}?',
+    keepRunning: 'Seguir en ejecución',
+  };
+
+  const implicitOptions = desktopCopy({ locale: 'es' });
+  assert.deepEqual(implicitOptions.lastWindowQuit, expectedQuit);
+  assert.deepEqual(implicitOptions.tabClose, expectedTabClose);
+
+  const explicitOptions = desktopCopy({ locale: 'es' }, {});
+  assert.deepEqual(explicitOptions.lastWindowQuit, expectedQuit);
+  assert.deepEqual(explicitOptions.tabClose, expectedTabClose);
+});
+
 test('every locale preserves each interpolation exactly once and does not introduce unknown placeholders', () => {
   const expected = new Map([
     ['stopConfirm.title', ['{name}']], ['stopConfirm.otherBody', ['{app}']],
