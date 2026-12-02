@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Principal, ToolDescriptor } from "@jini-ai/core";
-import { isSameOriginBrowserWrite, jsonResponse, readJsonBody, type ServerRoute, type SseSchedulerPort } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, isSameOriginBrowserWrite, jsonResponse, readJsonBody, type ServerRoute, type SseSchedulerPort } from "@jini-ai/core/contracts/server";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import { toolExecutionRoutes, type DaemonRouteHost } from "@jini-ai/daemon/http";
 
@@ -18,6 +18,13 @@ type Grant = PreparedTools & {
 type Address = { workspaceId: string; runId: string };
 type RouteCall = Parameters<ServerRoute["handler"]>[0];
 const MAX_GRANTS = 256;
+
+/** prepare() refuses a foreign workspace or non-owner with a FORBIDDEN ClientFacingError; the daemon
+ *  route host redacts thrown errors to 500, so the issue route answers that refusal as its 403. */
+function refusalAsUndefined(error: unknown): undefined {
+  if (error instanceof ClientFacingError && error.apiError.code === "FORBIDDEN") return undefined;
+  throw error;
+}
 
 function refused(_required: Record<string, never>, _optional = {}): Response {
   return jsonResponse({ status: 403, body: { error: { code: "FORBIDDEN", message: "desktop site tool scope is unavailable" } } });
@@ -111,7 +118,7 @@ export function registerDesktopSiteToolSessionRoutes({ app, host, sessions, auth
       const target = address({ value: body });
       if (!target) return jsonResponse({ status: 400, body: { error: { code: "VALIDATION", message: "workspaceId and runId are required" } } });
       if (kind === "issue") {
-        const grant = await sessions.issue({ principal, ...target });
+        const grant = await sessions.issue({ principal, ...target }).catch(refusalAsUndefined);
         return grant ? jsonResponse({ status: 201, body: { id: grant.id, workspaceId: grant.workspaceId, runId: grant.runId, expiresAt: grant.expiresAt } },
           { headers: { "cache-control": "no-store" } }) : refused({});
       }
