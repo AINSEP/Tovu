@@ -17,6 +17,10 @@ export type AdminJsonRouteMountOptions = MountOptions<TovuAdminHostTypes>;
 export interface RequestDepsMountOption<Deps> { requestDeps?: RouteMountOptions<Deps>['requestDeps'] }
 
 export const { createAdminJsonRoutePorts, adminJsonRoutePorts, adminPortsFor } = bindAdminRequestPorts<TovuAdminHostTypes>({ host: {
+  // Paths without :workspaceId are deployment-level and never ran rejectForeignWorkspace.
+  isWorkspaceScoped: ({ path }, _optional = {}) => path.includes(':workspaceId'),
+  requestedWorkspaceId: ({ raw }, _optional = {}) => raw.params.workspaceId,
+  defaultWorkspaceRefusal: (_required, _optional = {}) => ({ status: 404, body: { error: 'workspace was not found' } }),
   refusal: ({ reply }) => new RouteRefusalError(reply),
   refusalFor: ({ error }) => error instanceof RouteRefusalError ? error : undefined,
   hasPrincipal: ({ res }) => Boolean(res.locals.principal),
