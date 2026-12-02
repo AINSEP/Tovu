@@ -245,12 +245,14 @@ test("importMediaEntity: a missing staged byte payload is an authoritative typed
   assert.equal(await deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: HELLO_SHA256 }), null);
 });
 
-test("importMediaEntity: bytes that do not hash to the claimed sha256 are refused before putIfAbsent is ever called", async () => {
+test("importMediaEntity: mismatched bytes never reach putIfAbsent, and a corrected retry persists the exact bytes", async () => {
   const deps = makeDeps();
   let putIfAbsentCalls = 0;
+  const writes: Parameters<typeof deps.blobStore.putIfAbsent>[0][] = [];
   const realPutIfAbsent = deps.blobStore.putIfAbsent.bind(deps.blobStore);
   deps.blobStore.putIfAbsent = (input) => {
     putIfAbsentCalls += 1;
+    writes.push(input);
     return realPutIfAbsent(input);
   };
 
@@ -264,8 +266,25 @@ test("importMediaEntity: bytes that do not hash to the claimed sha256 are refuse
 
   assert.equal(result.status, "blocked");
   assert.match((result as { reason: string }).reason, /do not hash to the claimed sha256/);
+  assert.deepEqual(result, { status: "blocked", code: "precondition",
+    reason: `bytes do not hash to the claimed sha256 '${HELLO_SHA256}'` });
   assert.equal(putIfAbsentCalls, 0, "putIfAbsent must never be called when the sha check fails");
   assert.equal(await deps.mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: "asset-mismatch" }), null);
+  assert.equal(await deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: HELLO_SHA256 }), null);
+
+  // Reuse the instrumented store: a zero-call assertion must not pass because the port is disconnected.
+  const retried = await importMediaEntity({ deps,
+    input: { workspaceId: WORKSPACE_ID, record, bytes: HELLO_BYTES, blobCreatedByPrincipal: "importer-1", baseVersion: null } });
+  assert.deepEqual(retried, { status: "imported", id: "asset-mismatch", blobWritten: true });
+  assert.equal(putIfAbsentCalls, 1);
+  assert.deepEqual(writes, [{ workspaceId: WORKSPACE_ID, sha256: HELLO_SHA256, bytes: HELLO_BYTES }]);
+  const saved = await deps.mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: "asset-mismatch" });
+  assert.equal(saved?.source.sha256, HELLO_SHA256);
+  assert.equal(saved?.createdBy, "importer-1");
+  const blob = await deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: HELLO_SHA256 });
+  assert.ok(blob);
+  assert.equal(blob.createdByPrincipal, "importer-1");
+  assert.deepEqual(await deps.blobStore.get({ storageKey: blob.storageKey }), HELLO_BYTES);
 });
 
 test("importMediaEntity: a malformed (non-hex-64) claimed sha256 is refused before putIfAbsent, same as a real mismatch", async () => {
@@ -356,12 +375,30 @@ function importInput(overrides: Partial<Parameters<typeof importMediaEntity>[0][
   return { workspaceId: WORKSPACE_ID, record: makeMediaRecord(), bytes: HELLO_BYTES, blobCreatedByPrincipal: "importer", baseVersion: null, ...overrides };
 }
 
-test("importMediaEntity: an empty slug skips the slug lookup entirely and imports", async () => {
+test("importMediaEntity: an empty slug skips lookup, but a subsequent occupied slug is checked and blocked", async () => {
   const deps = makeDeps();
+  const holder = makeMediaRecord({ id: "occupied-holder", slug: "occupied-slug" });
+  const originalHolder = structuredClone(holder);
+  await deps.mediaRepo.save(holder);
   let slugReads = 0;
-  deps.mediaRepo.findBySlug = async () => { slugReads++; return null; };
+  const slugLookups: Parameters<typeof deps.mediaRepo.findBySlug>[0][] = [];
+  const realFindBySlug = deps.mediaRepo.findBySlug.bind(deps.mediaRepo);
+  deps.mediaRepo.findBySlug = async (input) => {
+    slugReads++;
+    slugLookups.push(input);
+    return realFindBySlug(input);
+  };
   const result = await importMediaEntity({ deps, input: importInput({ record: makeMediaRecord({ slug: "" }) }) });
   assert.deepEqual([result, slugReads], [{ status: "imported", id: "source-asset-1", blobWritten: true }, 0]);
+
+  const blocked = await importMediaEntity({ deps,
+    input: importInput({ record: makeMediaRecord({ id: "incoming-occupied", slug: "occupied-slug" }) }) });
+  assert.deepEqual(blocked, { status: "blocked", code: "slug-taken",
+    reason: "slug 'occupied-slug' is already held by a different media ('occupied-holder')" });
+  assert.equal(slugReads, 1);
+  assert.deepEqual(slugLookups, [{ workspaceId: WORKSPACE_ID, slug: "occupied-slug" }]);
+  assert.equal(await deps.mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: "incoming-occupied" }), null);
+  assert.deepEqual(await deps.mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: "occupied-holder" }), originalHolder);
 });
 
 test("importMediaEntity: a create against an existing row is an early conflict naming its version", async () => {
