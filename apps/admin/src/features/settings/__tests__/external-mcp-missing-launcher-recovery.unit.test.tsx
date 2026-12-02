@@ -21,7 +21,7 @@ import { createFakeSourceConfigDependencies, type SourceConfigItem } from "@jini
 import { ExternalMcpSettingsPanel } from "@jini-ai/mcp/react/external-mcp/ExternalMcpSettingsPanel";
 import { hooks as panelHooks, kit as panelKit, deps as panelDeps } from "../ExternalMcpSettingsPanel";
 import type { SavedConnectionIntent } from "@jini-ai/admin/screens/settings/external-mcp-drift-types";
-import { useExternalMcpAdmissions } from "../hooks/use-external-mcp-admissions.hooks";
+import { useExternalMcpAdmissions } from "@/features/settings/ExternalMcpSettingsPanel.hooks";
 import { type ExternalMcpAdmissionsPort } from "@jini-ai/mcp/react/external-mcp/hooks/use-external-mcp-admissions.hooks";
 import { t } from '@jini-ai/admin/screens/settings/external-mcp-i18n';
 import { ApiError } from "@/lib/admin-http/request";

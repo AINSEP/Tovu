@@ -7,7 +7,7 @@ import { sizeRefusalFromError } from "../upload-size-copy";
 import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { useMediaTabs } from "@jini-ai/admin/screens/media/hooks/use-media-tabs.hooks";
 import { useWiredMediaPreview } from "@/features/media/hooks/use-media-preview.hooks";
-import { useWiredEditMediaPanel } from "@/features/media/hooks/use-edit-media-panel.hooks";
+import { useWiredEditMediaPanel, createFakeMediaPort, useWiredMediaProviderCatalog } from "@/features/media/hooks/media-dependencies.hooks";
 import { useEditMediaModal } from "@jini-ai/admin/screens/media/hooks/use-edit-media-modal.hooks";
 import { useAdminKitValues } from "@jini-ai/admin/react/kit";
 import { useMediaCardMetadata } from "@jini-ai/admin/screens/media/hooks/use-media-card-metadata.hooks";
@@ -29,9 +29,7 @@ import { MEDIA_PROPS } from "@/media-panel";
 import { useMedia } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
 import { useGridPages } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
 import { useMediaWrites } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
-import { createFakeMediaPort } from "../hooks/media-dependencies.hooks";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
-import { useWiredMediaProviderCatalog } from "@/features/media/hooks/media-dependencies.hooks";
 
 const requiredMediaHooks = {
   ...MEDIA_PROPS.hooks,

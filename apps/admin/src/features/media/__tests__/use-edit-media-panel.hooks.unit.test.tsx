@@ -17,7 +17,7 @@ import { mediaApi } from "@/features/media/api/media-api";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { createFakeMediaPort } from "@jini-ai/admin/screens/media/hooks/fake-media-port";
 import { useEditMediaPanel } from "@jini-ai/admin/screens/media/hooks/use-edit-media-panel.hooks";
-import { useWiredEditMediaPanel } from "../hooks/use-edit-media-panel.hooks";
+import { useWiredEditMediaPanel } from "@/features/media/hooks/media-dependencies.hooks";
 
 /**
  * @file `useEditMediaPanel` — the metadata-edit panel's `save()`, driven against the injected

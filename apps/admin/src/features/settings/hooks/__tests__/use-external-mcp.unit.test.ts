@@ -1,4 +1,4 @@
-import { useExternalMcp as useWiredExternalMcp } from "../use-external-mcp.hooks";
+import { useExternalMcp as useWiredExternalMcp } from "@/features/settings/ExternalMcpSettingsPanel.hooks";
 import { credentialText, formatCredentialHint, formatCredentialHints, translateCredentialMessage } from "@tovu/contracts/credential-copy";
 import { credentialDraftError } from "@/lib/credential-copy";
 import { describeApiError } from "@/lib/admin-http/request";

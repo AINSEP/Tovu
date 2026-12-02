@@ -1,7 +1,7 @@
 import { MEDIA_JSON_UPLOAD_MAX_BYTES } from "@tovu/contracts/upload-limits";
 import { useMediaTabs } from "@jini-ai/admin/screens/media/hooks/use-media-tabs.hooks";
 import { useWiredMediaPreview } from "@/features/media/hooks/use-media-preview.hooks";
-import { useWiredEditMediaPanel } from "@/features/media/hooks/use-edit-media-panel.hooks";
+import { useWiredEditMediaPanel, useWiredMediaProviderCatalog, createFakeMediaPort } from "@/features/media/hooks/media-dependencies.hooks";
 import { useEditMediaModal } from "@jini-ai/admin/screens/media/hooks/use-edit-media-modal.hooks";
 import { useAdminKitValues } from "@jini-ai/admin/react/kit";
 import { useMediaCardMetadata } from "@jini-ai/admin/screens/media/hooks/use-media-card-metadata.hooks";
@@ -20,7 +20,6 @@ import { MEDIA_PROPS } from "@/media-panel";
 import { useMedia, type MediaController } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
 import type { MediaGridPage } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
-import { useWiredMediaProviderCatalog } from "@/features/media/hooks/media-dependencies.hooks";
 import { useGridPages } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
 import { useMediaWrites } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
 import { useFetchMutation, useFetchQuery, useInvalidate } from "@jini-ai/ui/fetch-query";
@@ -29,7 +28,6 @@ import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
 import { describeApiError } from "@/lib/admin-http/request";
 import { sizeRefusalFromError } from "../upload-size-copy";
 import { t as translateMediaCopy } from "../media-i18n";
-import { createFakeMediaPort } from "../hooks/media-dependencies.hooks";
 
 const requiredMediaHooks = {
   ...MEDIA_PROPS.hooks,

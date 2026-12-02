@@ -70,7 +70,10 @@ describe("Providers — tab strip: MCP Server and Webhooks tagged Soon, External
     expect(mcpTab).not.toBeDisabled();
     expect(mcpTab).not.toHaveAttribute("aria-disabled");
 
+    const historyLength = window.history.length;
     await user.click(mcpTab);
+    expect(window.location.pathname).toBe("/admin/addons/integrations");
+    expect(window.history.length).toBe(historyLength);
     expect(window.location.search).toBe(`?tab=${tabId}`);
     expect(mcpTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Coming soon")).toBeInTheDocument();
