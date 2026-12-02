@@ -69,12 +69,13 @@ const NAVIGATE_INPUT = { page: 'about', __visitorPage: { revision: 'reviewed', a
 function visitorPage({ log = [] as string[], html = PAGE_HTML } = {},
   { beginResponse = () => Response.json({ begun: true }) }: { beginResponse?: () => Response | Promise<Response> } = {}) {
   const dom = new JSDOM(html, { url: 'https://example.test/' });
-  const constructors = ['Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLDetailsElement'] as const;
+  // The shared driver dispatches input/change events; JSDOM requires events from its own realm.
+  const constructors = ['Event', 'Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLDetailsElement'] as const;
   const previous = constructors.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
   for (const name of constructors) Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
   const begins: { body: Record<string, unknown>; headers: Headers }[] = [];
   const responses: Record<string, unknown>[] = [];
-  const settled = new EventTarget();
+  const settled = new dom.window.EventTarget();
   const send: typeof fetch = async (url, init) => {
     if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
     if (String(url).includes('/stream?')) return new Response(new ReadableStream<Uint8Array>({ start(controller) {

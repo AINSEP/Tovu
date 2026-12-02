@@ -139,7 +139,9 @@ async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls
   assert.ok(Object.isFrozen(runner), "the page must not be able to swap a bridge method");
 
   const input = { marker: "renderer-input" };
+  const surfaceAnswer = { toolName: "content_post_delete", params: { __exchangeId: "exchange-1", allow: true } };
   const cases: [method: string, args: unknown[], expected: unknown[]][] = [
+    ["answerSiteToolSurface", [{ ...surfaceAnswer, ignored: "must not cross bridge" }], ["workspace:chat:site-surface-answer", surfaceAnswer]],
     ["getAppVersion", [], [RUNNER_APP_VERSION_CHANNEL]],
     ["getIdleSiteSleepMinutes", [], [SLEEP.read]],
     ["setIdleSiteSleepMinutes", [5], [SLEEP.write, 5]],
