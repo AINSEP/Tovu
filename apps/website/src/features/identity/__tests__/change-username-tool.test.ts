@@ -16,8 +16,10 @@ test("the host username tool shares HTTP lifecycle ports, preserves sessions, au
     callerPrincipalId: owner, username: "tool-rename", password: "tool-rename-password" } }, { email: "preserved@example.test" });
   const session = await login({ deps: service, input: { workspaceId: deps.workspaceId, username: user.username, password: "tool-rename-password" } });
   const tool = buildGatedIdentityRegistrations(deps, testToolSurfaces()).find(item => item.descriptor.id === TOOL); assert.ok(tool);
+  // Jini's identity edit tools now require the read basis (`expectedVersion`) from identity_user_list.
+  const { version: expectedVersion } = user as typeof user & { version: number };
   const context: ToolExecutionContext = { executionId: "rename-execution", principal: { id: owner }, run: { id: "rename-run" },
-    input: { principalId: user.principalId, username: " TOOL-RENAMED " }, signal: new AbortController().signal };
+    input: { principalId: user.principalId, username: " TOOL-RENAMED ", expectedVersion }, signal: new AbortController().signal };
   const output = await tool.handler(context) as { user: { username: string; email: string } };
   assert.equal(output.user.username, "tool-renamed"); assert.equal(output.user.email, "preserved@example.test");
   assert.equal(JSON.stringify(output).includes("passwordHash"), false);
@@ -26,10 +28,11 @@ test("the host username tool shares HTTP lifecycle ports, preserves sessions, au
   const rename = rows.filter(row => row.event.name === "identity.user.username_changed");
   assert.equal(rename.length, 1); assert.equal(rename[0]!.event.actorId, owner);
   assert.deepEqual(rename[0]!.event.payload, { principalId: user.principalId, previousUsername: "tool-rename", username: "tool-renamed" });
-  await assert.rejects(() => tool.handler({ ...context, principal: { id: user.principalId }, input: { principalId: user.principalId, username: "forbidden" } }),
+  await assert.rejects(() => tool.handler({ ...context, principal: { id: user.principalId }, input: { principalId: user.principalId, username: "forbidden", expectedVersion } }),
     error => error instanceof Error && error.message.includes("user.manage"));
   const beforeOwner = await deps.userRepo.findByPrincipalId({ workspaceId: deps.workspaceId, principalId: owner });
-  await assert.rejects(() => tool.handler({ ...context, input: { principalId: owner, username: "renamed-seeded-owner" } }),
+  const ownerVersion = (beforeOwner as { version?: number } | null)?.version;
+  await assert.rejects(() => tool.handler({ ...context, input: { principalId: owner, username: "renamed-seeded-owner", expectedVersion: ownerVersion } }),
     { message: "the seeded owner's username cannot be changed until a persistent owner identity is configured" });
   assert.deepEqual(await deps.userRepo.findByPrincipalId({ workspaceId: deps.workspaceId, principalId: owner }), beforeOwner);
 });

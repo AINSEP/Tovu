@@ -66,6 +66,8 @@ function campaign(id: string, overrides: Partial<CampaignRecord> = {}): Campaign
     counters: { recipients: 0, delivered: 0, failed: 0, bounced: 0, complained: 0, unsubscribed: 0 },
     version: 1,
     createdByPrincipal: "p1",
+    // Jini user-management now persists and reads back the creator kind ("person" by default).
+    createdByKind: "person",
     createdAt: T0,
     updatedAt: T0,
     ...overrides,
