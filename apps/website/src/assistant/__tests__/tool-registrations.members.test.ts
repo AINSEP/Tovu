@@ -28,7 +28,9 @@ import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
-import { contributeMembersTools } from "../../features/members/tool-registrations.js";
+import { createMembersToolContributor } from "@jini-ai/user-management/members/tool-registrations";
+import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
+import { membersMailTransport } from "#src/features/members/mail-transport";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
 
 const contributions = {
@@ -39,7 +41,7 @@ const contributions = {
 
 // Explicit contributor installation: see ../tool-contribution-registry.ts.
 contributions.contributors.clear({});
-contributions.contributors.register({ contribution: contributeMembersTools() });
+contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });
 
 const WORKSPACE_ID = "ws-members-tools";
 const PRINCIPAL_ID = "principal-under-test";

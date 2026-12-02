@@ -5,7 +5,10 @@ import type { ToolExecutionContext } from "@jini-ai/core";
 import { InMemoryMagicLinkTokenRepo, InMemoryMemberRepo, InMemoryMemberSessionRepo, InMemoryMemberSubscriptionRepo, InMemoryMemberTierRepo } from "@jini-ai/user-management/members/repo.memory";
 import { createRateLimiter, MAGIC_LINK_PER_EMAIL } from "../../../contracts/core/rate-limit/rate-limit.js";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
-import { buildMembersRegistrations, type MembersToolDeps } from "../tool-registrations.js";
+import { buildMembersRegistrations, type MembersToolRuntimeDeps as MembersToolDeps } from "@jini-ai/user-management/members/tool-registrations";
+import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
+import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
+import { membersMailTransport } from "../mail-transport.js";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
 const NOW = "2026-10-01T00:00:00Z";
@@ -19,7 +22,7 @@ function harness(driver = "console", allowed = true) {
     originRegistry: { canonicalOrigin: async () => ({ scheme: "https", host: "localhost", port: 3000, verifiedAt: NOW, source: "dev-capability" }), isAllowedRedirectTarget: async () => false, isAllowedEgressTarget: async () => false },
     mailSenderIdentity: { resolve: async () => ({ email: "hello@example.com", name: "Example Site" }) },
   };
-  const tool = buildMembersRegistrations(deps).find((r) => r.descriptor.id === "members_request_magic_link")!;
+  const tool = buildMembersRegistrations({ ...deps, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }).find((r) => r.descriptor.id === "members_request_magic_link")!;
   const call = (email: string) => tool.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { email }, signal: new AbortController().signal } satisfies ToolExecutionContext);
   return { deps, sent, call };
 }

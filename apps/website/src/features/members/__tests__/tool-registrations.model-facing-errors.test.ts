@@ -24,7 +24,10 @@ import {
   InMemoryMemberSubscriptionRepo,
   InMemoryMemberTierRepo,
 } from "@jini-ai/user-management/members/repo.memory";
-import { buildMembersRegistrations, type MembersToolDeps } from "../tool-registrations.js";
+import { buildMembersRegistrations, type MembersToolRuntimeDeps as MembersToolDeps } from "@jini-ai/user-management/members/tool-registrations";
+import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
+import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
+import { membersMailTransport } from "../mail-transport.js";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { MemberConflictError, MemberAuthError } from "@jini-ai/user-management/members/types";
 import { createRouteIncidentReporter } from "../../../server/__tests__/helpers/route-incident-reporter.js";
@@ -63,7 +66,7 @@ function makeRouteDeps(options: { allow?: boolean; allowEveryRequest?: boolean }
 
 async function buildHarness(routeDeps: MembersToolDeps) {
   const registry = createToolRegistry({});
-  for (const registration of buildMembersRegistrations(routeDeps)) registry.register(registration);
+  for (const registration of buildMembersRegistrations({ ...routeDeps, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport })) registry.register(registration);
   const toolExecutor = createToolExecutor({ registry });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: "ctx-1" });

@@ -89,7 +89,7 @@ import type { TrashItemToolDeps } from "../features/trash/trash-item-tool.js";
 import type { MediaGenerationHostToolDeps } from "@jini-ai/cms/media/site-generation/bindings-contracts";
 import type { MediaProviderRegistry } from "@jini-ai/integrations/media-providers";
 import type { MediaImportToolDeps } from "@jini-ai/cms/media/site-import/bindings";
-import type { MembersToolDeps } from "../features/members/tool-registrations.js";
+import type { MembersToolRuntimeDeps as MembersToolDeps } from "@jini-ai/user-management/members/tool-registrations";
 import type { MenusToolDeps } from "@jini-ai/cms/navigation/node";
 import type { NewsletterToolDeps } from "../features/newsletter/tool-registrations.js";
 import type { NewsletterDeliveryToolDeps } from "../features/newsletter/delivery/tool-registrations.js";
