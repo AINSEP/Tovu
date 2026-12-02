@@ -105,9 +105,15 @@ test("without a settings reader the resolver behaves as 'nothing configured'", a
 });
 
 test("mailSenderIdentityFor returns the composed resolver when one is supplied", async () => {
-  const composed: MailSenderIdentityPort = { resolve: async () => ({ email: "composed@example.com" }) };
+  const inputs: Parameters<MailSenderIdentityPort["resolve"]>[0][] = [];
+  const composed: MailSenderIdentityPort = { resolve: async (input) => {
+    inputs.push(input);
+    return { email: "composed@example.com" };
+  } };
   const resolver = mailSenderIdentityFor({ mailer: mailerWithDriver("smtp") }, { senderIdentity: composed });
   assert.equal(resolver, composed);
+  assert.deepEqual(await resolver.resolve({ workspaceId: WS, fallback: FALLBACK }), { email: "composed@example.com" });
+  assert.deepEqual(inputs, [{ workspaceId: WS, fallback: FALLBACK }]);
 });
 
 test("mailSenderIdentityFor falls back to an unconfigured resolver over the feature's own mailer", async () => {
