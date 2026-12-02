@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import type { RunAgentInput } from "@ag-ui/core";
 
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers } from "@jini-ai/chat/react";
@@ -24,6 +25,43 @@ const text = (id: string, delta: string) =>
 
 function sse(body: string): Response {
   return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+
+/** Keep the HTTP seam real through the SSE reader; only the server's resume response varies. */
+async function startApprovalScenario(
+  { respond }: { respond: (required: { body: RunAgentInput; init: RequestInit }) => Promise<Response> },
+  { message = "Open the page: Go to /docs" }: { message?: string | null } = {},
+) {
+  const requests: { url: string; init: RequestInit; body: RunAgentInput }[] = [];
+  const shown: (ToolConfirmationDirective | null)[] = [];
+  const events: AgentEvent[] = [];
+  const errors: Error[] = [];
+  const completed: AgentEvent[][] = [];
+  let show!: () => void;
+  const visible = new Promise<void>(resolve => { show = resolve; });
+  let finish!: () => void;
+  const done = new Promise<void>(resolve => { finish = resolve; });
+  const transport = createSiteAssistantTransport({}, {
+    onToolConfirmation: ({ directive }) => { shown.push(directive); if (directive) show(); },
+    fetch: async (url, init = {}) => {
+      const body = JSON.parse(String(init.body)) as RunAgentInput;
+      requests.push({ url: String(url), init, body });
+      if (url !== "/api/site-assistant/chat" || init.method !== "POST") throw new Error("unexpected approval request");
+      if (requests.length !== 1) return respond({ body, init });
+      return sse(frame({ type: "RUN_STARTED", threadId: body.threadId, runId: body.runId })
+        + text("before-approval", "Checking. ")
+        + frame({ type: "RUN_FINISHED", threadId: body.threadId, runId: body.runId,
+          outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation",
+            ...(message === null ? {} : { message }) }] } }));
+    },
+  });
+  const { runId } = await transport.startRun({
+    history: [{ id: "approval-user", role: "user", content: "open the docs" }], signal: new AbortController().signal,
+  }, {
+    onEvent: event => events.push(event), onError: error => errors.push(error),
+    onDone: collected => { completed.push(collected); finish(); },
+  });
+  return { transport, runId, requests, shown, events, errors, completed, visible, done };
 }
 
 it("the live approval posts a resume to chat and keeps its nonce out of storage", async () => {
@@ -292,3 +330,123 @@ it("Stop aborts an in-flight answer without posting a second cancellation for th
   assert.deepEqual(errors, []);
   assert.deepEqual(completed, [[]]);
 });
+
+it("denying an approval posts one deny resume and completes the same transcript", { timeout: 3_000 }, async t => {
+  const scenario = await startApprovalScenario({ respond: async ({ body }) => sse(
+    frame({ type: "RUN_STARTED", threadId: body.threadId, runId: body.runId })
+    + text("after-denial", "Kept this page open.")
+    + frame({ type: "RUN_FINISHED", threadId: body.threadId, runId: body.runId }),
+  ) });
+  t.after(() => scenario.transport.stopRun(scenario.runId));
+  await scenario.visible;
+  assert.equal(await scenario.transport.answerApproval({ challengeId: CHALLENGE, allow: false }), true);
+  await scenario.done;
+  assert.equal(scenario.requests.length, 2);
+  const initial = scenario.requests[0]!;
+  const resume = scenario.requests[1]!;
+  assert.notEqual(resume.body.runId, initial.body.runId);
+  assert.deepEqual(resume.body, {
+    threadId: initial.body.threadId, runId: resume.body.runId, parentRunId: initial.body.runId,
+    state: null, messages: [], tools: [], context: [],
+    resume: [{ interruptId: CHALLENGE, status: "resolved", payload: "deny" }],
+  });
+  assert.deepEqual(scenario.events, [{ kind: "text", text: "Checking. " }, { kind: "text", text: "Kept this page open." }]);
+  assert.deepEqual(scenario.completed, [scenario.events]);
+  assert.deepEqual(scenario.errors, []);
+  assert.equal(scenario.shown.at(-1), null);
+  assert.equal(await scenario.transport.answerApproval({ challengeId: CHALLENGE, allow: true }), false);
+  assert.equal(scenario.requests.length, 2);
+});
+
+it("a refused approval answer returns false, reports the refusal and cannot be retried", { timeout: 3_000 }, async t => {
+  const scenario = await startApprovalScenario({ respond: async () => Response.json({
+    error: "This approval expired", errorId: "approval-refusal-7",
+  }, { status: 403 }) });
+  t.after(() => scenario.transport.stopRun(scenario.runId));
+  await scenario.visible;
+  assert.equal(await scenario.transport.answerApproval({ challengeId: CHALLENGE, allow: true }), false);
+  await scenario.done;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(scenario.errors.map(error => error.message), [
+    "Couldn't get an answer: This approval expired Error ID: approval-refusal-7. Try again.",
+  ]);
+  assert.deepEqual(scenario.completed, [[{ kind: "text", text: "Checking. " }]]);
+  assert.equal(scenario.shown.at(-1), null);
+  assert.equal(await scenario.transport.answerApproval({ challengeId: CHALLENGE, allow: false }), false);
+  assert.equal(scenario.requests.length, 2);
+  assert.deepEqual(scenario.requests[1]!.body.resume, [{ interruptId: CHALLENGE, status: "resolved", payload: "allow" }]);
+});
+
+it("a network failure answering an approval returns false and settles once without retry", { timeout: 3_000 }, async t => {
+  const cause = new TypeError("Load failed");
+  const scenario = await startApprovalScenario({ respond: async () => { throw cause; } });
+  t.after(() => scenario.transport.stopRun(scenario.runId));
+  await scenario.visible;
+  const results = await Promise.all([
+    scenario.transport.answerApproval({ challengeId: CHALLENGE, allow: true }),
+    scenario.transport.answerApproval({ challengeId: CHALLENGE, allow: false }),
+  ]);
+  await scenario.done;
+  assert.deepEqual(results, [false, false]);
+  assert.deepEqual(scenario.errors.map(error => error.message), ["Couldn't get an answer: couldn't reach the site. Try again."]);
+  assert.equal(scenario.errors[0]!.cause, cause);
+  assert.deepEqual(scenario.completed, [[{ kind: "text", text: "Checking. " }]]);
+  assert.equal(scenario.shown.at(-1), null);
+  assert.equal(scenario.requests.length, 2);
+  assert.deepEqual(scenario.requests[1]!.body.resume, [{ interruptId: CHALLENGE, status: "resolved", payload: "allow" }]);
+});
+
+for (const failure of ["request", "response disposal"] as const) {
+  it(`Stop stays silent when the cancelled resume fails during ${failure}`, { timeout: 3_000 }, async t => {
+    let attempted!: () => void;
+    const failed = new Promise<void>(resolve => { attempted = resolve; });
+    const cause = new Error("cancellation transport unavailable");
+    const scenario = await startApprovalScenario({ respond: async () => {
+      if (failure === "request") { attempted(); throw cause; }
+      return new Response(new ReadableStream<Uint8Array>({ cancel() { attempted(); return Promise.reject(cause); } }));
+    } });
+    t.after(() => scenario.transport.stopRun(scenario.runId));
+    await scenario.visible;
+    await scenario.transport.stopRun(scenario.runId);
+    await failed;
+    // Drain the rejected best-effort request, so an unhandled rejection cannot hide past this test.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(scenario.requests.length, 2);
+    const initial = scenario.requests[0]!;
+    const cancelled = scenario.requests[1]!;
+    assert.deepEqual(cancelled.body, {
+      threadId: initial.body.threadId, runId: cancelled.body.runId, parentRunId: initial.body.runId,
+      state: null, messages: [], tools: [], context: [], resume: [{ interruptId: CHALLENGE, status: "cancelled" }],
+    });
+    const { body: _body, ...requestOptions } = cancelled.init;
+    assert.deepEqual(requestOptions, {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream; agui=1" },
+      credentials: "same-origin", mode: "same-origin", redirect: "error", keepalive: true,
+    });
+    assert.equal(initial.init.signal?.aborted, true);
+    assert.deepEqual(scenario.errors, []);
+    assert.deepEqual(scenario.completed, [[{ kind: "text", text: "Checking. " }]]);
+    assert.equal(scenario.shown.at(-1), null);
+    assert.equal(await scenario.transport.answerApproval({ challengeId: CHALLENGE, allow: true }), false);
+    assert.equal(scenario.requests.length, 2);
+  });
+}
+
+for (const { label, message, title } of [
+  { label: "without a separator", message: "Keep this page open?", title: "Keep this page open?" },
+  { label: "without a message", message: null, title: "" },
+]) {
+  it(`an approval ${label} still provides a live answer and an empty summary`, { timeout: 3_000 }, async t => {
+    const scenario = await startApprovalScenario({ respond: async () => new Response(null, { status: 204 }) }, { message });
+    t.after(() => scenario.transport.stopRun(scenario.runId));
+    await scenario.visible;
+    assert.deepEqual(scenario.shown, [{ kind: "tool_confirmation", challengeId: CHALLENGE, title, summary: "" }]);
+    assert.deepEqual(scenario.completed, []);
+    await scenario.transport.stopRun(scenario.runId);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(scenario.requests[1]!.body.resume, [{ interruptId: CHALLENGE, status: "cancelled" }]);
+    assert.deepEqual(scenario.errors, []);
+    assert.deepEqual(scenario.completed, [[{ kind: "text", text: "Checking. " }]]);
+    assert.equal(scenario.shown.at(-1), null);
+  });
+}

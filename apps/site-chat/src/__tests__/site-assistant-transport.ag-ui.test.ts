@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { describe, it } from "node:test";
 import { JSDOM } from "jsdom";
 
@@ -6,7 +7,8 @@ import type { ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-import { createSiteAssistantTransport } from "../site-assistant-transport";
+import { createSiteAssistantTransport, resolvePageHeadersForTurn } from "../site-assistant-transport";
+import type { VisitorFrontend } from "../site-assistant-transport";
 import { createSiteVanillaArgs } from "../vanilla-host";
 
 /**
@@ -89,6 +91,29 @@ function makeHandlers() {
 }
 
 describe("visitor AG-UI transport", () => {
+  it("a pre-aborted turn settles without a POST, idle timer or input listener", { timeout: 3_000 }, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const schedule = t.mock.method(globalThis, "setTimeout");
+    let posts = 0;
+    const input = new AbortController();
+    input.abort();
+    const run = makeHandlers();
+    const transport = createSiteAssistantTransport({}, { fetch: async () => {
+      posts += 1;
+      return new Response(null, { status: 204 });
+    } });
+    const { runId } = await transport.startRun({ history: [userMessage("already stopped")], signal: input.signal }, run.handlers);
+    await run.donePromise;
+    t.mock.timers.tick(90_001);
+    await transport.stopRun(runId);
+    assert.equal(posts, 0);
+    assert.deepEqual(run.events, []);
+    assert.deepEqual(run.errors, []);
+    assert.equal(run.doneCount(), 1);
+    assert.equal(schedule.mock.callCount(), 0);
+    assert.deepEqual(getEventListeners(input.signal, "abort"), []);
+  });
+
   it("idle timeout aborts once after the last byte", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     // Pre-header silence: a server that never answers times out from the moment the turn starts.
@@ -265,6 +290,43 @@ describe("visitor AG-UI transport", () => {
     assert.deepEqual(saved[0]![1]!.events, run.events);
   });
 
+  it("rejects malformed page actions without pinning their run or losing a later valid action", { timeout: 3_000 }, async () => {
+    const delivered: unknown[] = [];
+    const server = controlledServer();
+    const run = makeHandlers();
+    const transport = createSiteAssistantTransport({}, { fetch: server.fetch, frontend: {
+      headers: async () => ({}), finish: () => {},
+      acceptBrowserInvocation: invocation => { delivered.push(invocation); },
+    } });
+    const { runId } = await transport.startRun(baseInput([userMessage("open the docs")]), run.handlers);
+    try {
+      await flush();
+      server.answer();
+      const valid = { runId: "invalid-run", capabilityId: "open-page", input: { path: "/docs" } };
+      const invalid: { id: string; value: unknown }[] = [
+        { id: "null", value: null }, { id: "array", value: [] }, { id: "string", value: "action" },
+        { id: "wrong-id", value: { ...valid, invocationId: "another-call" } },
+        { id: "bad-run", value: { ...valid, invocationId: "bad-run", runId: 42 } },
+        { id: "bad-capability", value: { ...valid, invocationId: "bad-capability", capabilityId: 42 } },
+        { id: "null-input", value: { ...valid, invocationId: "null-input", input: null } },
+        { id: "array-input", value: { ...valid, invocationId: "array-input", input: [] } },
+        { id: "string-input", value: { ...valid, invocationId: "string-input", input: "docs" } },
+      ];
+      server.send(server.started() + invalid.map(({ id, value }) => toolStart(id)
+        + toolArgs(id, JSON.stringify(value)) + toolEnd(id)).join("")
+        + toolStart("accepted") + toolArgs("accepted", actionArgs("accepted", "accepted-run")) + toolEnd("accepted")
+        + text("Opened the docs.") + server.finished());
+      server.close();
+      await run.donePromise;
+      assert.deepEqual(delivered, [{ runId: "accepted-run", action: {
+        invocationId: "accepted", capabilityId: "open-page", input: { path: "/docs" },
+      } }]);
+      assert.deepEqual(run.events, [{ kind: "text", text: "Opened the docs." }]);
+      assert.deepEqual(run.errors, []);
+      assert.equal(run.doneCount(), 1);
+    } finally { await transport.stopRun(runId); }
+  });
+
   // Sheet C refusal witness, rerun against the AG-UI request: refusal behavior is unchanged.
   for (const mode of ["React transport", "vanilla host"]) {
     it(`${mode}: malformed envelopes and body I/O settle once with private evidence`, async () => {
@@ -303,4 +365,73 @@ describe("visitor AG-UI transport", () => {
       } finally { dom.window.close(); }
     });
   }
+});
+
+describe("visitor page headers", () => {
+  it("returns no headers without a frontend or when already stopped", async () => {
+    const controller = new AbortController();
+    assert.deepEqual(await resolvePageHeadersForTurn({ frontend: undefined, signal: controller.signal }), {});
+    controller.abort();
+    let reads = 0;
+    const frontend: VisitorFrontend = {
+      headers: async () => { reads += 1; return { "x-frontend-tab": "must-not-leak" }; },
+      finish: () => {}, acceptBrowserInvocation: () => {},
+    };
+    assert.deepEqual(await resolvePageHeadersForTurn({ frontend, signal: controller.signal }), {});
+    assert.equal(reads, 0);
+    assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+  });
+
+  it("passes the turn signal to page attachment and releases its listener after success", async () => {
+    const controller = new AbortController();
+    const requests: unknown[] = [];
+    const frontend: VisitorFrontend = {
+      headers: async required => { requests.push(required); return { "x-frontend-tab": "attached-tab", "x-frontend-bind-token": "attached-token" }; },
+      finish: () => {}, acceptBrowserInvocation: () => {},
+    };
+    assert.deepEqual(await resolvePageHeadersForTurn({ frontend, signal: controller.signal }), {
+      "x-frontend-tab": "attached-tab", "x-frontend-bind-token": "attached-token",
+    });
+    assert.deepEqual(requests, [{ signal: controller.signal }]);
+    assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+  });
+
+  it("drops failed attachment headers and releases its listener so the next turn can attach", async () => {
+    const controller = new AbortController();
+    let reads = 0;
+    const frontend: VisitorFrontend = {
+      headers: async () => {
+        reads += 1;
+        if (reads === 1) throw new Error("page attachment lost");
+        return { "x-frontend-tab": "reattached-tab" };
+      },
+      finish: () => {}, acceptBrowserInvocation: () => {},
+    };
+    assert.deepEqual(await resolvePageHeadersForTurn({ frontend, signal: controller.signal }), {});
+    assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+    assert.deepEqual(await resolvePageHeadersForTurn({ frontend, signal: controller.signal }), { "x-frontend-tab": "reattached-tab" });
+    assert.equal(reads, 2);
+    assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+  });
+
+  it("Stop releases a pending attachment immediately and ignores headers that arrive later", { timeout: 3_000 }, async () => {
+    const controller = new AbortController();
+    let attach!: (headers: Record<string, string>) => void;
+    const attached = new Promise<Record<string, string>>(resolve => { attach = resolve; });
+    const requests: unknown[] = [];
+    const frontend: VisitorFrontend = {
+      headers: required => { requests.push(required); return attached; },
+      finish: () => {}, acceptBrowserInvocation: () => {},
+    };
+    const result = resolvePageHeadersForTurn({ frontend, signal: controller.signal });
+    try {
+      assert.deepEqual(requests, [{ signal: controller.signal }]);
+      assert.equal(getEventListeners(controller.signal, "abort").length, 1);
+      controller.abort();
+      assert.deepEqual(await result, {});
+      assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+    } finally { attach({ "x-frontend-tab": "late-binding" }); }
+    await attached;
+    assert.deepEqual(await result, {});
+  });
 });
