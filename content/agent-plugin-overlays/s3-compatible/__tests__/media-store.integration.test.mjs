@@ -18,7 +18,8 @@ import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
-import { registerTransform, SharpImageTransformer, uploadMedia } from "#src/features/media/index";
+import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
+import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { processComposedBundledSourceRoot } from "#src/features/agent-plugins/__tests__/fixtures/bundled-source-root";
 
 /**

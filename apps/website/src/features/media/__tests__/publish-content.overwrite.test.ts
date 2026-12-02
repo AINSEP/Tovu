@@ -9,7 +9,8 @@ import { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo, SqliteM
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
 import { InMemoryBlobStore, replaceMediaFile, type MediaRecord } from "@jini-ai/cms/media";
 import { mediaPublicPath } from "@jini-ai/cms/media/site/public-path";
-import { contributeMediaPublish } from "../publish-content.js";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "../publish-content.js";
 import { MediaApplyBlockedError, MediaApplyConflictError } from "@jini-ai/cms/media/site/publish-content";
 import { planImport } from "@jini-ai/cms/publish/content/planner";
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "@jini-ai/cms/publish/transfer";
@@ -51,7 +52,7 @@ async function fixture(t: TestContext, { privateSource = false }: { privateSourc
     mutationActor: { id: "operator", kind: "user" },
     idGen: { newId: () => `generated-${++ids}` }, authorize: async () => ({ allowed: true, reason: "test" }),
     changeSets, outbox, ports: { media: { repo, assetBlobRepo, contentTypeStore, blobStore } } };
-  const handler = contributeMediaPublish().build(deps);
+  const handler = contributeMediaPublish(mediaPublishBindings).build(deps);
   const sourceReplacement = { version: prior.version, sourceSha256: prior.source.sha256 };
   const apply = (confirmed = true) => handler.apply({ entity, expectedVersion: prior.version, principalId: "operator", idempotencyKey: "replace",
     ...(confirmed ? { sourceReplacement } : {}) });
@@ -62,7 +63,7 @@ test("changed bytes require Overwrite even when the destination still matches it
   const f = await fixture(t);
   resetPublishContentContributorsForTests();
   t.after(resetPublishContentContributorsForTests);
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
   const destination = await f.handler.inspect({ id: f.prior.id });
   const bundle = { artifactFormatVersion: PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION, hashVersion: CONTENT_HASH_VERSION, entities: [f.entity] };
   const deps = { catalog: { build: buildPublishContentCatalog }, publishContentDeps: f.deps, hasBlob: async () => true,
@@ -115,7 +116,7 @@ test("a locally replaced file packs and overwrites the same media identity on li
     mediaRepo: localRepo, clock: f.deps.clock, idGen: f.deps.idGen }, media: f.prior,
     bytes, contentType: "image/jpeg", provenance: { kind: "upload" }, principalId: "local-editor" });
   assert.equal(replaced?.source.sha256, digest(bytes));
-  const local = contributeMediaPublish().build({ ...f.deps, ports: { media: { ...f.deps.ports.media!, repo: localRepo } } });
+  const local = contributeMediaPublish(mediaPublishBindings).build({ ...f.deps, ports: { media: { ...f.deps.ports.media!, repo: localRepo } } });
   const entities = [];
   for await (const entity of local.pack()) entities.push(entity);
   assert.equal(entities.length, 1);
@@ -208,7 +209,7 @@ test("a missing replacement adapter remains a hard refusal even when overwrite i
 
 test("a denied publish permission cannot reach replacement", async t => {
   const f = await fixture(t);
-  const handler = contributeMediaPublish().build({ ...f.deps, authorize: async () => ({ allowed: false, reason: "Permission denied" }) });
+  const handler = contributeMediaPublish(mediaPublishBindings).build({ ...f.deps, authorize: async () => ({ allowed: false, reason: "Permission denied" }) });
   await assert.rejects(handler.apply({ entity: f.entity, expectedVersion: 3, principalId: "operator", idempotencyKey: "denied", sourceReplacement: f.sourceReplacement }));
   assert.equal((await f.repo.findById({ workspaceId, id: "photo" }))!.version, 3);
   assert.deepEqual((await f.renditions.listByAsset({ workspaceId, assetId: "photo" })).map(row => row.id), ["preview"]);
@@ -248,7 +249,7 @@ test("file replacement offers explain destination edits since the last sync", as
   const f = await fixture(t);
   resetPublishContentContributorsForTests();
   t.after(resetPublishContentContributorsForTests);
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
   const report = await planImport({
                                     bundle: { artifactFormatVersion: PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION,
       hashVersion: CONTENT_HASH_VERSION, entities: [f.entity] },

@@ -13,7 +13,8 @@ import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-t
 import type { PublishContentDeps } from "#src/features/publish-content/type-registry";
 import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 
-import { contributeMediaPublish } from "../publish-content.js";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "../publish-content.js";
 import { MediaApplyBlockedError, MediaApplyConflictError } from "@jini-ai/cms/media/site/publish-content";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
@@ -48,7 +49,7 @@ async function fixture(input: { rows?: MediaRecord[]; staged?: boolean; sha256?:
     mutationActor: { id: "op", kind: "user" },
     idGen: { newId: () => `generated-${++n}` }, outbox, changeSets,
     authorize: async () => ({ allowed: true, reason: "test" }), ports: { media: { repo, assetBlobRepo, blobStore, contentTypeStore } } };
-  return { handler: contributeMediaPublish().build(deps), repo, assetBlobRepo, blobStore, contentTypeStore, changeSets };
+  return { handler: contributeMediaPublish(mediaPublishBindings).build(deps), repo, assetBlobRepo, blobStore, contentTypeStore, changeSets };
 }
 
 function entity(state: Record<string, unknown>, id = "m1"): PackedEntity {
@@ -212,7 +213,7 @@ test("the change-set summary names a reused blob when the bytes were already the
 
 test("verifyApplied reports nothing when no media port is wired", async () => {
   const outbox = new InMemoryOutbox();
-  const handler = contributeMediaPublish().build({ workspaceId: WORKSPACE_ID, clock: createFakeClock({ startIso: "2026-09-18T12:00:00.000Z" }),
+  const handler = contributeMediaPublish(mediaPublishBindings).build({ workspaceId: WORKSPACE_ID, clock: createFakeClock({ startIso: "2026-09-18T12:00:00.000Z" }),
     idGen: { newId: () => "id" }, outbox, changeSets: new InMemoryChangeSetRepo([], [], outbox),
     authorize: async () => ({ allowed: true, reason: "test" }), ports: {} });
   assert.deepEqual(await handler.verifyApplied!({ entities: [entity({ ...photo() })] }), []);

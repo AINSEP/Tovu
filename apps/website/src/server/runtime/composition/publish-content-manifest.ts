@@ -9,7 +9,8 @@ import type { TovuPublishPorts } from "#src/features/publish-content/tovu-publis
 import { contributeContentTypePublish } from "@jini-ai/cms/content-types/site/publish-content";
 import { contributeCollectionEntryPublish } from "@jini-ai/cms/entries/site/publish-content";
 import { contributeFormPublish } from "@jini-ai/cms/forms/site/publish-content";
-import { contributeMediaPublish } from "#src/features/media/publish-content";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "#src/features/media/publish-content";
 import { contributeMenusPublish } from "@jini-ai/cms/navigation/site/publish-content";
 import { contributePagePublish, contributePostPublish } from "@jini-ai/cms/posts/publish-content";
 import { registerPublishContentContributor } from "#src/features/publish-content/type-registry";
@@ -94,7 +95,7 @@ export function installFirstPartyPublishContentTypes(): void {
   const postBindings = { ...repoPublishBindings, ...termSyncBindings, withTermIds, contentHash, applyRunActor };
   registerPublishContentContributor({ contributor: contributePostPublish(postBindings) });
   registerPublishContentContributor({ contributor: contributePagePublish(postBindings) });
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
   registerPublishContentContributor({ contributor: contributeRedirectPublish({ createRepoPublishHandler, redirectsTable: REDIRECT_TABLES.redirects }) });
   registerPublishContentContributor({ contributor: contributeMenusPublish({ createRepoPublishHandler, applyRunActor, updateMenuTree }) });
   registerPublishContentContributor({ contributor: contributeThemeFilesPublish() });

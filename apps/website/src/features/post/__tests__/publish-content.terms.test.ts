@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { contributeTaxonomyPublish, contributeTermPublish } from "@jini-ai/cms/taxonomy/site/publish-content";
-import { contributeMediaPublish } from "#src/features/media/publish-content";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "#src/features/media/publish-content";
 import {
   applyReport,
   makeSite,
@@ -187,7 +188,7 @@ test("an instance still on post schemaVersion 1 refuses the whole bundle, writin
   const { source, dst } = await sites();
   const entities = await packAll(source);
   // The old live site: same types, but its post handler is the schemaVersion-1 one.
-  registerOnly([contributeTaxonomyPublish(repoPublishBindings), contributeTermPublish(repoPublishBindings), contributeMediaPublish()]);
+  registerOnly([contributeTaxonomyPublish(repoPublishBindings), contributeTermPublish(repoPublishBindings), contributeMediaPublish(mediaPublishBindings)]);
   const current = contributePostPublish(postBindings);
   registerPublishContentContributor({ contributor: { ...current, build: (deps) => ({ ...current.build(deps), schemaVersion: 1 }) } });
 

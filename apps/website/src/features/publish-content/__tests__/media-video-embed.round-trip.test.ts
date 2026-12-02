@@ -18,10 +18,18 @@ import test from "node:test";
 
 import { InMemoryEntryRepo } from "@jini-ai/cms/entries";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { computeBlobStorageKey, findMediaByIdOrSlug, InMemoryAssetBlobRepo, InMemoryBlobStore, InMemoryTransformDefinitionRepo, type MediaRecord } from "@jini-ai/cms/media";
+import {
+  computeBlobStorageKey,
+  findMediaByIdOrSlug,
+  InMemoryAssetBlobRepo,
+  InMemoryBlobStore,
+  InMemoryTransformDefinitionRepo,
+  type MediaRecord,
+} from "@jini-ai/cms/media";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
-import { contributeMediaPublish } from "#src/features/media/publish-content";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "#src/features/media/publish-content";
 import { resolveHtmlPageEmbeds } from "@jini-ai/cms/widgets/html";
 import { renderHtmlPageBody } from "#src/server/inbound/public-http/http/site/render/page-body";
 
@@ -96,7 +104,7 @@ async function mediaSite(records: MediaRecord[], blobs: readonly Uint8Array[], t
 }
 
 test("publishing only a video media item carries its poster along, and the receiving site renders the embed as a <video> with a poster that resolves", async () => {
-  registerOnly([contributeMediaPublish()]);
+  registerOnly([contributeMediaPublish(mediaPublishBindings)]);
   const source = await mediaSite([VIDEO, POSTER], [VIDEO_BYTES, POSTER_BYTES], true);
   const destination = await mediaSite([], [], false);
   const sourceDeps = makeSite(source.ports, "source");
@@ -143,7 +151,7 @@ test("publishing only a video media item carries its poster along, and the recei
 });
 
 test("the post-publish check repairs a video an older build published without a recorded type, so its embed renders as <video>", async () => {
-  registerOnly([contributeMediaPublish()]);
+  registerOnly([contributeMediaPublish(mediaPublishBindings)]);
   // tovu.dev's state after the 2026-09-26 publish: the row and its bytes arrived, no type recorded.
   const destination = await mediaSite([VIDEO, POSTER], [VIDEO_BYTES, POSTER_BYTES], false);
   const destinationDeps = makeSite(destination.ports, "destination");
@@ -160,7 +168,7 @@ test("the post-publish check repairs a video an older build published without a 
 });
 
 test("the post-publish check names a media item that arrived without its file", async () => {
-  registerOnly([contributeMediaPublish()]);
+  registerOnly([contributeMediaPublish(mediaPublishBindings)]);
   const destination = await mediaSite([POSTER], [], false);
   const destinationDeps = makeSite(destination.ports, "destination");
   const entities = await packAll(makeSite((await mediaSite([POSTER], [POSTER_BYTES], true)).ports, "source"));

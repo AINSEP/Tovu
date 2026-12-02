@@ -28,7 +28,8 @@ import { contributeRawRowPublish } from '#src/features/publish-content/raw-row-c
 import type { RawRowSnapshot } from '@jini-ai/cms/publish/transfer';
 import { registerPublishContentBlobGetRoute, registerPublishContentBlobPutRoute } from '#src/server/runtime/composition/modules/publish-content-blobs';
 import { createRouteDeps } from "#src/server/runtime/composition/app";
-import { contributeMediaPublish } from '../publish-content.js';
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from '../publish-content.js';
 import { libraryFixture } from './library.fixture.js';
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
@@ -45,7 +46,7 @@ test('Library document-only blob hashes cannot be downloaded through publish pee
   const sharedDeps = { ...deps, blobRepo: deps.assetBlobRepo, renditionRepo: deps.assetRenditionRepo,
     referenceCheck: { findReferences: async () => [] } };
   const outbox = new InMemoryOutbox();
-  const handler = contributeMediaPublish().build({ ...deps, mutationActor: OWNER_ACTOR, outbox, changeSets: new InMemoryChangeSetRepo([], [], outbox), ports: {
+  const handler = contributeMediaPublish(mediaPublishBindings).build({ ...deps, mutationActor: OWNER_ACTOR, outbox, changeSets: new InMemoryChangeSetRepo([], [], outbox), ports: {
     media: { repo: deps.mediaRepo, assetBlobRepo: deps.assetBlobRepo, blobStore: deps.blobStore, contentTypeStore: deps.mediaContentTypeStore },
   } });
   const id = 'forged-public-id';
@@ -114,7 +115,7 @@ test('Library forged raw-file/theme apply refuses private hashes before blob I/O
 
 test('Library sidecars cannot escape as manually selected raw publish rows', async () => {
   const { deps } = libraryFixture();
-  const contributor = contributeMediaPublish();
+  const contributor = contributeMediaPublish(mediaPublishBindings);
   const columns = ['workspace_id', 'slug', 'media_id', 'retired_at'].map((name, i) => ({ name, type: 'TEXT', pk: i < 2 ? i + 1 : 0, notnull: 1 }));
   const row: RawRowSnapshot = { table: 'media_slug_history', pk: { workspace_id: 'site-a', slug: 'private-document' }, columns,
     values: { workspace_id: 'site-a', slug: 'private-document', media_id: 'doc-id', retired_at: 'now' } };
@@ -168,7 +169,7 @@ test('ordinary retained blobs allow peer download, raw-file/theme apply and medi
       await handler.apply({ entity, expectedVersion: undefined, principalId: 'owner', idempotencyKey: `${contributor.entityType}-${status}` });
       assert.deepEqual(await readFile(path), storedBytes);
     }
-    const handler = contributeMediaPublish().build(publishDeps);
+    const handler = contributeMediaPublish(mediaPublishBindings).build(publishDeps);
     const state = { ...media, id: `republished-${status}`, slug: `republished-${status}` };
     const entity: PackedEntity = { entityType: 'media', id: state.id, state, schemaVersion: 1, hashVersion: 1,
       contentHash: contentHash({ entityType: 'media', state }), requiredBlobs: [media.source.sha256] };

@@ -31,7 +31,8 @@ import type { BeforeSaveHookPort } from "@jini-ai/cms/posts/post-before-save";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { contributePostPublish, toPublishableState } from "@jini-ai/cms/posts/publish-content";
 import { removeVia } from "#src/features/post/__tests__/remove-post-double";
-import { contributeMediaPublish } from "#src/features/media/publish-content";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "#src/features/media/publish-content";
 import { contributeTaxonomyPublish, contributeTermPublish } from "@jini-ai/cms/taxonomy/site/publish-content";
 
 import { createPublishContentApplyPort } from "../apply-port.js";
@@ -71,7 +72,7 @@ function refusingSecondPost(): BeforeSaveHookPort {
 /** The t09 pull fixture with its fake apply port swapped for the REAL one over real posts. */
 async function pullOfThreePosts(beforeSaveHook: BeforeSaveHookPort) {
   const f = await fixture([livePost("p-1"), livePost("p-2"), livePost("p-3")]);
-  registerPublishContentContributor({ contributor: contributeMediaPublish() }); // post dependsOn media and term; no ports, so both pack nothing
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) }); // post dependsOn media and term; no ports, so both pack nothing
   registerPublishContentContributor({ contributor: contributePostPublish({ ...repoPublishBindings, ...termSyncBindings, withTermIds, contentHash, applyRunActor }) });
   registerPublishContentContributor({ contributor: contributeTaxonomyPublish(repoPublishBindings) });
   registerPublishContentContributor({ contributor: contributeTermPublish(repoPublishBindings) });

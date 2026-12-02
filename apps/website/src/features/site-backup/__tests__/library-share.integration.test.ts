@@ -20,7 +20,8 @@ import { blobStoreFromObjectStore } from "@jini-ai/cms/media";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { createDeployHostKit } from "../../deployments/deploy-targets/host-kit-binding.js";
 import { libraryFixture } from "../../media/__tests__/library.fixture.js";
-import { contributeMediaPublish } from "../../media/publish-content.js";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "../../media/publish-content.js";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo } from "#src/platform/db/sqlite/media-repo.sqlite";
@@ -171,7 +172,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
     const response = await fetch(`${base}/m/document/${suffix}`); assert.equal(response.status, 404); assert.match(response.headers.get("cache-control")!, /no-store/);
   }
   const outbox = new InMemoryOutbox();
-  const handler = contributeMediaPublish().build({ ...deps, outbox, changeSets: new InMemoryChangeSetRepo([], [], outbox), ports: { media: { repo: mediaRepo, assetBlobRepo, blobStore: deps.blobStore, contentTypeStore: deps.mediaContentTypeStore } } });
+  const handler = contributeMediaPublish(mediaPublishBindings).build({ ...deps, outbox, changeSets: new InMemoryChangeSetRepo([], [], outbox), ports: { media: { repo: mediaRepo, assetBlobRepo, blobStore: deps.blobStore, contentTypeStore: deps.mediaContentTypeStore } } });
   const packed = []; for await (const item of handler.pack()) packed.push(item);
   assert.equal(packed.some(item => item.id === "document" || item.id === "second-document" || item.id === "shared-document"), false);
   const documentRefusal = await handler.precheck({ entity: { entityType: "media", id: "document", schemaVersion: 1, hashVersion: 1, contentHash: "forged", requiredBlobs: [doc.sha256], state: { ...row } } });

@@ -76,6 +76,9 @@ async function assertOriginalKeptWithCopy(f: ReturnType<typeof setup>, originalI
   const convertedHash = createHash("sha256").update(CONVERTED).digest("hex");
   assert.equal(all.find(item => item.id === originalId)?.source.sha256, originalHash);
   assert.deepEqual(all.filter(item => item.id !== originalId).map(item => item.source.sha256), [convertedHash]);
+  const original = all.find(item => item.id === originalId)!;
+  const copy = all.find(item => item.id !== originalId)!;
+  assert.equal(copy.description, `Web-playable copy of "${original.title}".`);
   const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256: convertedHash });
   assert.ok(blob);
   assert.deepEqual(Buffer.from(await f.deps.blobStore.get({ storageKey: blob.storageKey })), Buffer.from(CONVERTED));

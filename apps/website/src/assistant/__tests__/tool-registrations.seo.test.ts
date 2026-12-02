@@ -22,7 +22,11 @@ import { InMemoryPostRepo } from "../../features/post/index.js";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemorySettingsRepo } from "../../features/settings/index.js";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
-import { InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
+import {
+  InMemoryAssetRenditionRepo,
+  InMemoryMediaRepo,
+  InMemoryTransformDefinitionRepo,
+} from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { type AgentToolDefinition } from "@jini-ai/core";
 import { ensureSeoSettingDefinitions, getSeoSettings } from "@jini-ai/cms/seo/site/settings";

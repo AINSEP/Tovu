@@ -10,7 +10,8 @@ import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";
 import type { PublishContentDeps } from "#src/features/publish-content/type-registry";
 import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 
-import { contributeMediaPublish } from "../publish-content.js";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "../publish-content.js";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
 /**
@@ -101,7 +102,7 @@ test("creation attribution travels in packed state without changing legacy conte
     const fixture: PublishContentDeps = { ...base, ports: { ...base.ports,
       media: { ...ports, repo: new InMemoryVersionedMediaRepo({}, { initialRows: [{ ...PHOTO, createdBy }, BARE] }) },
     } };
-    const handler = contributeMediaPublish().build(fixture);
+    const handler = contributeMediaPublish(mediaPublishBindings).build(fixture);
     assert.deepEqual(await handler.inspect({ id: "media-photo" }), { version: 4, hash: PINNED_HASHES["media-photo"] });
     const packed: PackedEntity[] = [];
     for await (const item of handler.pack()) packed.push(item);
@@ -112,7 +113,7 @@ test("creation attribution travels in packed state without changing legacy conte
 
 test("pack(): pinned contentHash, required blob and packed state per media row", async () => {
   const packed: PackedEntity[] = [];
-  for await (const e of contributeMediaPublish().build(await deps()).pack()) packed.push(e);
+  for await (const e of contributeMediaPublish(mediaPublishBindings).build(await deps()).pack()) packed.push(e);
   assert.deepEqual(
     packed.map((e) => [e.id, e.contentHash, e.schemaVersion, e.hashVersion, e.requiredBlobs]),
     [
@@ -125,7 +126,7 @@ test("pack(): pinned contentHash, required blob and packed state per media row",
 });
 
 test("inspect(): the destination's hash equals the pinned pack hash", async () => {
-  const handler = contributeMediaPublish().build(await deps());
+  const handler = contributeMediaPublish(mediaPublishBindings).build(await deps());
   assert.deepEqual(await handler.inspect({ id: "media-photo" }), { version: 4, hash: PINNED_HASHES["media-photo"] });
   assert.deepEqual(await handler.inspect({ id: "media-bare" }), { version: 1, hash: PINNED_HASHES["media-bare"] });
   assert.equal(await handler.inspect({ id: "nope" }), null);
@@ -134,10 +135,10 @@ test("inspect(): the destination's hash equals the pinned pack hash", async () =
 test("precheck(): exact reason strings", async () => {
   const incoming = { ...PHOTO, id: "media-new", slug: "fresh" };
   assert.equal(
-    await contributeMediaPublish().build(await deps({ wired: false })).precheck({ entity: entity(incoming) }),
+    await contributeMediaPublish(mediaPublishBindings).build(await deps({ wired: false })).precheck({ entity: entity(incoming) }),
     "media entity 'media-new' cannot be prechecked — no media port wired for this deps bag"
   );
-  const handler = contributeMediaPublish().build(await deps());
+  const handler = contributeMediaPublish(mediaPublishBindings).build(await deps());
   assert.equal(await handler.precheck({ entity: entity(incoming) }), null);
   assert.equal(await handler.precheck({ entity: entity(PHOTO) }), null);
   assert.equal(
@@ -146,13 +147,13 @@ test("precheck(): exact reason strings", async () => {
   );
   assert.equal(await handler.precheck({ entity: entity({ ...incoming, slug: "" }) }), null);
   assert.equal(
-    await contributeMediaPublish().build(await deps({ staged: false })).precheck({ entity: entity(incoming) }),
+    await contributeMediaPublish(mediaPublishBindings).build(await deps({ staged: false })).precheck({ entity: entity(incoming) }),
     `required blob '${SHA}' is not available on this destination`
   );
 });
 
 test("apply(): exact conflict and blocked texts; the result carries blobWritten", async () => {
-  const handler = contributeMediaPublish().build(await deps());
+  const handler = contributeMediaPublish(mediaPublishBindings).build(await deps());
   const rejects = (record: MediaRecord, expectedVersion: number | undefined, outcome: string, message: string) =>
     assert.rejects(
       () => handler.apply({ entity: entity(record), expectedVersion, principalId: "op", idempotencyKey: `k-${message}` }),
@@ -161,7 +162,7 @@ test("apply(): exact conflict and blocked texts; the result carries blobWritten"
   await rejects(PHOTO, undefined, "conflict", "media 'media-photo' changed on the destination during apply: expected no existing row, found version 4");
   await rejects(PHOTO, 3, "conflict", "media 'media-photo' changed on the destination during apply: expected version 3, found version 4");
   await rejects({ ...PHOTO, id: "media-gone" }, 2, "conflict", "media 'media-gone' changed on the destination during apply: expected version 2, but the row is gone");
-  const unstaged = contributeMediaPublish().build(await deps({ staged: false }));
+  const unstaged = contributeMediaPublish(mediaPublishBindings).build(await deps({ staged: false }));
   await assert.rejects(
     () => unstaged.apply({ entity: entity({ ...PHOTO, id: "media-new", slug: "fresh" }), expectedVersion: undefined, principalId: "op", idempotencyKey: "k-blob" }),
     (err: unknown) => err instanceof PublishContentApplyRowError && err.rowOutcome === "blocked" && /^media 'media-new' cannot be applied — /.test(err.message)
@@ -177,7 +178,7 @@ test("apply(): exact conflict and blocked texts; the result carries blobWritten"
 
 test("verifyApplied reports a missing published media row", async () => {
   const d = await deps();
-  const handler = contributeMediaPublish().build(d);
+  const handler = contributeMediaPublish(mediaPublishBindings).build(d);
   assert.ok(handler.verifyApplied);
   assert.deepEqual(await handler.verifyApplied({ entities: [entity({ ...PHOTO, id: "missing-row", slug: "missing-photo" })] }),
     ["Media 'missing-photo' was published but is not on the site."]);
@@ -188,7 +189,7 @@ test("verifyApplied reports a missing poster and clears the diagnostic once that
   const media = d.ports.media!;
   const video = { ...PHOTO, htmlAttributes: 'poster="/m/missing-poster/public.v1/image.webp"' };
   await media.repo.save(video);
-  const handler = contributeMediaPublish().build(d);
+  const handler = contributeMediaPublish(mediaPublishBindings).build(d);
   assert.ok(handler.verifyApplied);
   assert.deepEqual(await handler.verifyApplied({ entities: [entity(video)] }),
     ["Media 'team-photo' uses 'missing-poster' in its HTML attributes, but 'missing-poster' is not on the site, so it will not load."]);

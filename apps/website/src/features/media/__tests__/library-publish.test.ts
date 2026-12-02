@@ -6,7 +6,8 @@ import { uploadMedia } from '@jini-ai/cms/media';
 import { InMemoryChangeSetRepo } from '@jini-ai/cms/core/commands';
 import { InMemoryOutbox } from '@jini-ai/infra/events/memory-bus';
 import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
-import { contributeMediaPublish } from '../publish-content.js';
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from '../publish-content.js';
 import { duplicateMediaAsset } from '@jini-ai/cms/media/site/duplicate-asset';
 import { deriveDuplicateName } from '#src/features/content-duplication/copy-naming-policy';
 import { libraryFixture } from './library.fixture.js';
@@ -17,7 +18,7 @@ test('Library documents and their blobs are absent from publish output; forged a
   const { media: doc } = await uploadMedia({ deps: { ...deps, blobRepo: deps.assetBlobRepo, renditionRepo: deps.assetRenditionRepo },
     input: { workspaceId: deps.workspaceId, kind: 'document', filename: 'private.md', bytes: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), contentType: 'text/markdown', createdByPrincipal: 'owner' } });
   const outbox = new InMemoryOutbox();
-  const handler = contributeMediaPublish().build({ workspaceId: deps.workspaceId, clock: deps.clock, idGen: deps.idGen,
+  const handler = contributeMediaPublish(mediaPublishBindings).build({ workspaceId: deps.workspaceId, clock: deps.clock, idGen: deps.idGen,
     authorize: deps.authorize, mutationActor: { id: "owner", kind: "user" }, outbox, changeSets: new InMemoryChangeSetRepo([], [], outbox),
     ports: { media: { repo: deps.mediaRepo, assetBlobRepo: deps.assetBlobRepo, blobStore: deps.blobStore, contentTypeStore: deps.mediaContentTypeStore } } });
   const packed = []; for await (const row of handler.pack()) packed.push(row);
