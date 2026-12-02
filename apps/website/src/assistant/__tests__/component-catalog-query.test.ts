@@ -125,3 +125,20 @@ test("a manifest with no description is searchable by its other fields and is pr
   assert.equal(entry?.id, "fixture.undescribed");
   assert.equal(Object.hasOwn(entry ?? {}, "description"), false);
 });
+
+test("search ranks mixed-case terms by matching count, keeps equal-score order and applies the limit after ranking", () => {
+  const base = ALL_MANIFESTS[0];
+  assert.ok(base);
+  const catalog = buildComponentCatalogQuery({ getManifests: () => [
+    { ...base, id: "fixture.low", provider: "local", capabilities: [], description: "alpha" },
+    { ...base, id: "fixture.top", provider: "local", capabilities: ["beta"], description: "alpha gamma" },
+    { ...base, id: "fixture.tie", provider: "local", capabilities: ["gamma"], description: "beta alpha" },
+    { ...base, id: "fixture.miss", provider: "local", capabilities: [], description: "delta" },
+  ] });
+
+  assert.deepEqual(catalog.search({ query: "  ALPHA\tBeta  gamma\n" }).map(({ id, score }) => ({ id, score })), [
+    { id: "fixture.top", score: 3 }, { id: "fixture.tie", score: 3 }, { id: "fixture.low", score: 1 },
+  ]);
+  assert.deepEqual(catalog.search({ query: "alpha beta gamma" }, { limit: 2 }).map(({ id }) => id), ["fixture.top", "fixture.tie"]);
+  assert.deepEqual(catalog.search({ query: " \t\n " }), []);
+});

@@ -80,6 +80,40 @@ const MOBILE_CSS_CALL = {
   },
 };
 
+test("choice normalization preserves answer values while trimming visible descriptions and leaves caller input intact", async () => {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
+  const input = { question: "Next step?", label: "Choose one", options: [
+    { value: "first", label: "First" },
+    { id: "second", label: "Second", description: "   " },
+    { label: "Third", description: "  More details  " },
+  ] };
+  const before = structuredClone(input);
+
+  assert.deepEqual(await registration.normalizeInput!({ input }), {
+    input: { title: "Next step?", singleSelect: { label: "Choose one", options: [
+      { value: "first", label: "First" }, { label: "Second", value: "second" }, { label: "Third — More details", value: "Third" },
+    ] } },
+    notes: ["options: options normalized", "options→singleSelect.options", "label/title/question→singleSelect.label"],
+  });
+  assert.deepEqual(input, before);
+  assert.equal(surfaceExchanges.size(), 0);
+});
+
+for (const [name, input, message] of [
+  ["blank question", { question: "  ", options: [{ label: "Proceed" }] }, "assistant_ask_choice: 'question' must be a non-empty string."],
+  ["non-string question", { question: 4, options: [{ label: "Proceed" }] }, "assistant_ask_choice: 'question' must be a non-empty string."],
+  ["non-boolean multiple", { question: "Next?", multiple: "false", options: [{ label: "Proceed" }] }, "assistant_ask_choice: 'multiple' must be a boolean."],
+  ["non-text description", { question: "Next?", options: [{ label: "Proceed", description: 4 }] }, "Option description must be text. Fold the consequence into the label."],
+] as const) {
+  test(`choice normalization refuses ${name} before opening an exchange`, async () => {
+    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+    const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
+    await assert.rejects(async () => registration.normalizeInput!({ input }), { name: "ToolInputError", message });
+    assert.equal(surfaceExchanges.size(), 0);
+  });
+}
+
 test("a single-select question round-trips the model's own title and options, not a fixed sample", async () => {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const handler = buildHandler(surfaceExchanges);

@@ -149,3 +149,28 @@ test("readAssistantVault refuses a repository without singleton lookup", async (
   repo.findOne = undefined;
   await assert.rejects(readAssistantVault({ repo, context: SITE }), (error: unknown) => error instanceof VaultError && error.code === "invalid-record");
 });
+
+test("a supplied assistant snapshot opens its own envelope without re-reading the repository", async () => {
+  const repo = new InMemoryVaultRepo({});
+  const keyring = new InMemoryKeyring();
+  const sealer = new AesGcmSecretSealer({ keyring });
+  const stored = await seed({ repo, context: SITE, keyring });
+  const snapshotRepo: VaultRepoPort = Object.create(repo);
+  snapshotRepo.findOne = async () => assert.fail("a supplied snapshot must not read the current singleton");
+  snapshotRepo.find = async () => assert.fail("opening the snapshot must not read the current envelope");
+
+  const read = await readAssistantVault({ repo: snapshotRepo, context: SITE, sealer }, { record: stored });
+
+  assert.deepEqual(read, { record: stored, tokenHint: { last4: "9876", length: API_KEY.length } });
+});
+
+test("createAssistantVault preserves an Error from sealing when no feature error mapper is supplied", async () => {
+  const repo = new InMemoryVaultRepo({});
+  const failure = new Error("hardware sealer unavailable");
+  const vault = createAssistantVault({ repo, context: PERSONAL, keyring: new InMemoryKeyring(), clock,
+    sealer: { seal: async () => { throw failure; }, open: async () => assert.fail("a write must not open") } });
+
+  await assert.rejects(vault.put({ ...PERSONAL, expectedRevision: null, provider: "google", label: "", meta: {}, payload: { apiKey: API_KEY } }),
+    (error: unknown) => error === failure);
+  assert.equal(await repo.findOne(PERSONAL), null);
+});

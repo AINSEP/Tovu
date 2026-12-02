@@ -308,6 +308,27 @@ test("web fetch batches refuse screenshots from shared or item fields before ren
   assert.equal(inputs.length, 2, "single calls still reach the image-producing handler");
 });
 
+test("web fetch batch text defaults apply when screenshot is absent and item maxChars takes precedence", async () => {
+  const inputs: unknown[] = [];
+  const registration = fakeRegistration("web_fetch_page", async ctx => { inputs.push(ctx.input); return ctx.input; }, {
+    type: "object", required: ["url"], properties: { url: { type: "string" }, maxChars: { type: "integer" } },
+  });
+  const wrapped = applyBatchInputs({ registrations: [registration] })[0]!;
+  const input = { items: [{ url: "https://a.example/" }, { url: "https://b.example/", maxChars: 37 }, { url: "https://c.example/" }] };
+  const before = structuredClone(input);
+  const result = await invokeRegistration(wrapped, executionContext(input)) as BatchResult;
+
+  assert.deepEqual(inputs, [
+    { url: "https://a.example/", maxChars: 8000 }, { url: "https://b.example/", maxChars: 37 }, { url: "https://c.example/", maxChars: 8000 },
+  ]);
+  assert.deepEqual(result, { batch: true, outcome: "completed", total: 3, succeeded: 3, failed: 0, results: [
+    { index: 0, ok: true, result: { url: "https://a.example/", maxChars: 8000 } },
+    { index: 1, ok: true, result: { url: "https://b.example/", maxChars: 37 } },
+    { index: 2, ok: true, result: { url: "https://c.example/", maxChars: 8000 } },
+  ] });
+  assert.deepEqual(input, before);
+});
+
 test("local theme asset plans report a refused item in its own result, keep the other items' effects and accept a valid retry", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-batch-local-theme-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

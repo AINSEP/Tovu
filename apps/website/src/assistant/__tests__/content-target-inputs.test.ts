@@ -365,3 +365,31 @@ test("media_view_video: slug is refused as a path, beside attachmentRef, or when
   assert.equal(agree.status, "completed");
   assert.deepEqual(sink.input, { mediaId: "asset-1" });
 });
+
+test("target normalization composes the original normalizer after alias repair and retains both notes without lookup", async () => {
+  const { deps, log } = recordingDeps();
+  const calls: unknown[] = [];
+  const original: ToolRegistration = { ...synthetic("content_post_read", { id: {}, title: {} }, {}),
+    normalizeInput: async (required, options) => {
+      calls.push([required, options]);
+      return { input: { ...required.input, title: "Repaired title" }, notes: ["title repaired"] };
+    } };
+  const [adapted] = applyContentTargetInputs({ registrations: [original], deps });
+  const input = { slug: "hello", title: "Original title" };
+  const options = {};
+  const result = await adapted!.normalizeInput!({ input }, options);
+
+  assert.deepEqual(calls, [[{ input: { id: "hello", title: "Original title" } }, {}]]);
+  assert.deepEqual(result, { input: { id: "hello", title: "Repaired title" }, notes: ["slug→id", "title repaired"] });
+  assert.deepEqual(input, { slug: "hello", title: "Original title" });
+  assert.deepEqual(log, [], "normalization must not authorize or resolve before site selection");
+});
+
+test("a CMS-family registration without a selector schema retains its original handler and normalization", () => {
+  const { deps } = recordingDeps();
+  for (const inputSchema of [undefined, { type: "object" }]) {
+    const original: ToolRegistration = { ...synthetic("media_update_metadata", {}, {}),
+      descriptor: { id: "media_update_metadata", inputSchema } };
+    assert.equal(applyContentTargetInputs({ registrations: [original], deps })[0], original);
+  }
+});

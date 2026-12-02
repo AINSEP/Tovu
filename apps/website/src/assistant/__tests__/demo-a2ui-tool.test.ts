@@ -198,6 +198,32 @@ test("a second turn delivered without an action is reported as an unknown step, 
   });
 });
 
+test("a missing first action is reflected as unknown and a later valid finish retains its context", async () => {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const handler = buildHandler(surfaceExchanges);
+  let emissions = 0;
+  const result = await call(handler, { emitSurface: async emission => {
+    const surfaceId = surfaceIdOf(emission);
+    emissions++;
+    if (emissions === 2) {
+      assert.deepEqual(surfaceExchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: {} } }, { channel: "a2ui" }), { ok: true });
+    }
+    if (emissions === 3) {
+      const message = (emission.payload as { message: { updateComponents: { components: Array<{ id: string; text?: unknown }> } } }).message;
+      assert.equal(message.updateComponents.components.find(component => component.id === "status")?.text,
+        'You triggered "unknown" at an unknown time. Click Finish to send your answer to the agent.');
+      const finish = actionMessage(surfaceId, `${DEMO_A2UI_TOOL_ID}.finish`, "2026-08-05T00:00:00.000Z");
+      finish.action.context = { step: "confirmed" };
+      assert.deepEqual(surfaceExchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: finish } }, { channel: "a2ui" }), { ok: true });
+    }
+  } });
+
+  assert.equal(emissions, 3);
+  assert.deepEqual(result, { completed: true, firstAction: { name: "unknown", context: {} },
+    secondAction: { name: `${DEMO_A2UI_TOOL_ID}.finish`, context: { step: "confirmed" } } });
+  assert.equal(surfaceExchanges.size(), 0);
+});
+
 test("a run cancelled between the two turns returns the no-answer result for the second turn", async () => {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const controller = new AbortController();

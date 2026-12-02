@@ -50,6 +50,33 @@ async function freshDaemonAccess(caseName: string): Promise<typeof import("../da
   return import(`../daemon-access.js?case=${caseName}`);
 }
 
+test("the process daemon secret is scrubbed, stays usable by its gate and never leaks into an explicit scope", async t => {
+  const access = await freshDaemonAccess("process-daemon-scope");
+  const name = access.AGENT_DAEMON_TOKEN_ENV_VAR;
+  const previous = process.env[name];
+  t.after(() => { if (previous === undefined) delete process.env[name]; else process.env[name] = previous; });
+  process.env[name] = "process-owned-daemon-secret";
+
+  assert.equal(access.ensureAgentDaemonToken({}), "process-owned-daemon-secret");
+  assert.equal(process.env[name], undefined);
+  assert.equal(access.currentAgentDaemonToken({}), "process-owned-daemon-secret");
+  assert.equal(access.currentAgentDaemonToken({ env: process.env }), "process-owned-daemon-secret");
+  assert.equal(access.ensureAgentDaemonToken({ env: process.env }), "process-owned-daemon-secret");
+  assert.equal(access.currentAgentDaemonToken({ env: {} }), undefined);
+  assert.equal(access.currentAgentDaemonToken({ env: { [name]: "scoped-secret" } }), "scoped-secret");
+  assert.equal(access.currentAgentDaemonToken({ env: { [name]: "" } }), "");
+
+  const authorized = await run(access.requireAgentDaemonToken({}), fakeReq({ path: "/api/settings",
+    headers: { authorization: "Bearer process-owned-daemon-secret" } }));
+  assert.deepEqual([authorized.nextCalls, authorized.nextError, authorized.res.body], [1, undefined, undefined]);
+  const otherScope = await run(access.requireAgentDaemonToken({ env: {} }), fakeReq({ path: "/api/settings",
+    headers: { authorization: "Bearer process-owned-daemon-secret" } }));
+  assert.equal(otherScope.nextCalls, 0);
+  assert.equal(otherScope.res.statusCode, 503);
+  assert.equal((otherScope.res.body as { code: string }).code, "AGENT_DAEMON_UNCONFIGURED");
+  assert.equal(process.env[name], undefined);
+});
+
 test("ensureToolExecToken mints once, keeps it in module memory, and never writes any env", async () => {
   const access = await freshDaemonAccess("mint");
   const env: NodeJS.ProcessEnv = {};

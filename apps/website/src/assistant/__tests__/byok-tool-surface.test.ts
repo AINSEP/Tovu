@@ -30,7 +30,8 @@ import { SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore } from "@jini-ai/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
-import { META_TOOL_DESCRIPTORS, createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import { META_TOOL_DESCRIPTORS, createByokToolSurface, withoutHiddenTools, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import type { ToolCatalogQuery } from "@jini-ai/daemon/http";
 import type { ToolResultContentBlock } from "@jini-ai/core/contracts/tool-result-block";
 import { TOOL_FAILURE_RECOVERY_TOOL_ID } from "../tool-recovery-preset.js";
 import { constrainPrincipalToReadOnlyTools } from "../read-only-tool-constraint.js";
@@ -115,6 +116,38 @@ function textOf(result: { readonly content: string | readonly ToolResultContentB
   if (typeof result.content !== "string") assert.fail(`expected a text tool result, got ${JSON.stringify(result.content)}`);
   return result.content;
 }
+
+test("hidden-tool discovery fills the visible limit, preserves ranking and never describes a hidden id", () => {
+  const calls: unknown[] = [];
+  const catalog: ToolCatalogQuery = {
+    search: (input, options) => {
+      calls.push([input, options]);
+      return [
+        { id: "hidden.first", description: "First", source: "fixture", score: 4 },
+        { id: "visible.first", description: "Second", source: "fixture", score: 3 },
+        { id: "hidden.second", description: "Third", source: "fixture", score: 2 },
+        { id: "visible.second", description: "Fourth", source: "fixture", score: 1 },
+      ].slice(0, options?.limit ?? 10);
+    },
+    describe: ({ id }) => {
+      assert.equal(id, "visible.first", "hidden ids must be rejected before consulting the catalog");
+      return { id: "visible.first", source: "fixture", description: "Second", inputSchema: { type: "object" } };
+    },
+  };
+  const hidden = new Set(["hidden.first", "hidden.second"]);
+  const filtered = withoutHiddenTools({ catalog, hidden });
+  assert.deepEqual(filtered.search({ query: "quartz" }, { limit: 2 }), [
+    { id: "visible.first", description: "Second", source: "fixture", score: 3 },
+    { id: "visible.second", description: "Fourth", source: "fixture", score: 1 },
+  ]);
+  assert.deepEqual(filtered.search({ query: "quartz" }).map(hit => hit.id), ["visible.first", "visible.second"]);
+  assert.deepEqual(calls, [[{ query: "quartz" }, { limit: 4 }], [{ query: "quartz" }, { limit: 12 }]]);
+  assert.equal(filtered.describe({ id: "hidden.first" }), null);
+  assert.deepEqual(filtered.describe({ id: "visible.first" }), {
+    id: "visible.first", source: "fixture", description: "Second", inputSchema: { type: "object" },
+  });
+  assert.equal(withoutHiddenTools({ catalog, hidden: new Set() }), catalog);
+});
 
 test("the published meta-tool set is exactly the 3 staged-discovery tools, and nothing else reaches the provider", () => {
   assert.deepEqual(

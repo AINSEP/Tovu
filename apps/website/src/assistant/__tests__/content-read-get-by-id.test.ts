@@ -95,6 +95,21 @@ test("the other list filters still pass through alongside the id", async () => {
   assert.deepEqual(list.inputs, [{ tier: "declarative" }]);
 });
 
+test("a theme lookup retains declared active-theme context while dropping list counts and unrelated metadata", async () => {
+  const listed = { activeThemeId: "active", totalCount: 3, internalNote: "not lookup context", themes: [
+    { id: "active", name: "Active theme" }, { id: "selected", name: "Selected theme" }, { id: "other", name: "Other theme" },
+  ] };
+  const before = structuredClone(listed);
+  const list = recordingList(listed);
+  const theme = card([fakeRegistration("theme_list", list.handler)], "content_read.theme");
+
+  assert.deepEqual(await theme.handler(executionContext({ id: "selected", tier: "declarative" })), {
+    activeThemeId: "active", themes: [{ id: "selected", name: "Selected theme" }],
+  });
+  assert.deepEqual(list.inputs, [{ tier: "declarative" }]);
+  assert.deepEqual(listed, before);
+});
+
 test("not found: exact model-facing text, as a ToolInputError", async () => {
   const theme = card([fakeRegistration("theme_list", recordingList({ themes: THEMES }).handler)], "content_read.theme");
   await assert.rejects(theme.handler(executionContext({ themeId: "missing" })), (error: unknown) => {
