@@ -301,6 +301,105 @@ test("the parser enumerates alternate opener shapes and reports unresolved bindi
   assert.match(fixture.unresolved[2]!, /unknownId$/);
 });
 
+test("the parser resolves wrapped constant aliases and quoted or shorthand toolId properties", () => {
+  const fixture = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: [
+    'const BASE = `wrapped_tool`;',
+    'const ALIAS = ((BASE as string) satisfies string);',
+    'const toolId = "shorthand_tool";',
+    'store.open({ binding: ({ "toolId": ALIAS } as const), emit });',
+    'store.open({ binding: { unrelated: "not_a_tool", toolId }, emit });',
+  ].join("\n") }]);
+
+  assert.deepEqual([...fixture.toolIds].sort(), ["shorthand_tool", "wrapped_tool"]);
+  assert.deepEqual(fixture.unresolved, []);
+});
+
+test("the parser reports cyclic aliases and non-string ids without losing later openers", () => {
+  const fixture = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: [
+    'const FIRST = SECOND;',
+    'const SECOND = FIRST;',
+    'store.open({ binding: { toolId: FIRST }, emit });',
+    'store.open({ binding: { toolId: 17 }, emit });',
+    'store.open({ binding: { toolId: "after_cycle" }, emit });',
+  ].join("\n") }]);
+
+  assert.deepEqual([...fixture.toolIds], ["after_cycle"]);
+  assert.deepEqual(fixture.unresolved, ["fixture.ts:3: FIRST", "fixture.ts:4: 17"]);
+});
+
+test("the parser reports missing arguments and empty bindings with their call-site locations", () => {
+  const fixture = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: [
+    'store.open();',
+    'store.open({ binding: {} });',
+    'store.open({ binding: { toolId: unknownId } });',
+    'store.open({ binding: { toolId: "visible_tool" } });',
+  ].join("\n") }]);
+
+  assert.deepEqual([...fixture.toolIds], ["visible_tool"]);
+  assert.deepEqual(fixture.unresolved, [
+    "fixture.ts:1: missing argument",
+    "fixture.ts:2: {}",
+    "fixture.ts:3: unknownId",
+  ]);
+});
+
+test("only Jini value imports resolve aliased ids; type-only and other-package imports stay unresolved", () => {
+  const texts = [{ file: path.join(SRC_ROOT, "fixture.ts"), text: [
+    'import { ENGINE_ID as LOCAL_ID, type INLINE_TYPE_ID } from "@jini-ai/example/tools";',
+    'import type { TYPE_ID } from "@jini-ai/example/tools";',
+    'import { OTHER_ID } from "other-package";',
+    'store.open({ binding: { toolId: LOCAL_ID } });',
+    'store.open({ binding: { toolId: INLINE_TYPE_ID } });',
+    'store.open({ binding: { toolId: TYPE_ID } });',
+    'store.open({ binding: { toolId: OTHER_ID } });',
+  ].join("\n") }];
+  const unloaded = scanExchangeTexts(texts);
+  assert.deepEqual([...unloaded.packageImports], [["LOCAL_ID", { module: "@jini-ai/example/tools", name: "ENGINE_ID" }]]);
+  assert.deepEqual(unloaded.unresolved, [
+    "fixture.ts:4: LOCAL_ID", "fixture.ts:5: INLINE_TYPE_ID", "fixture.ts:6: TYPE_ID", "fixture.ts:7: OTHER_ID",
+  ]);
+
+  const loaded = scanExchangeTexts(texts, { importedConstants: new Map([["LOCAL_ID", "engine_tool"]]) });
+  assert.deepEqual([...loaded.toolIds], ["engine_tool"]);
+  assert.deepEqual(loaded.unresolved, ["fixture.ts:5: INLINE_TYPE_ID", "fixture.ts:6: TYPE_ID", "fixture.ts:7: OTHER_ID"]);
+  assert.deepEqual([...loaded.packageImports], []);
+});
+
+test("the parser finds positional and object confirmation specs and block-returned dialogs", () => {
+  const fixture = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: [
+    'requireHumanConfirm(ctx, store, { toolId: "positional_tool" });',
+    'requireHumanConfirm({ ctx, surfaces, spec: { toolId: "object_tool" } });',
+    'humanConfirmedToolHandler(surfaces, { dialog: () => { return { toolId: "block_tool" }; } });',
+    'humanConfirmedToolHandler(surfaces, { dialog: () => { const unrelated = 1; } });',
+  ].join("\n") }]);
+
+  assert.deepEqual([...fixture.toolIds].sort(), ["block_tool", "object_tool", "positional_tool"]);
+  assert.deepEqual(fixture.unresolved, ["fixture.ts:4: missing argument"]);
+});
+
+test("the ask-choice dynamic binding exemption is scoped to its reviewed expression and file", () => {
+  const fixture = scanExchangeTexts([
+    { file: path.join(SRC_ROOT, "assistant/ask-choice-tool.ts"), text: [
+      'store.open({ binding: { toolId }, emit });',
+      'store.open({ binding: { toolId: unknownId }, emit });',
+    ].join("\n") },
+    { file: path.join(SRC_ROOT, "fixture.ts"), text: 'store.open({ binding: { toolId }, emit });' },
+  ]);
+
+  assert.deepEqual([...fixture.toolIds], ["assistant_ask_choice"]);
+  assert.deepEqual(fixture.unresolved, ["assistant/ask-choice-tool.ts:2: unknownId", "fixture.ts:1: toolId"]);
+});
+
+test("the reviewed database-transfer approval maps both tool ids without hiding an unknown binding", () => {
+  const fixture = scanExchangeTexts([{ file: path.join(SRC_ROOT, "features/database-transfer/tool-registrations.ts"), text: [
+    'requireHumanConfirm({ spec: describeTransferApproval({ plan }) });',
+    'store.open({ binding: { toolId: unknownId }, emit });',
+  ].join("\n") }]);
+
+  assert.deepEqual([...fixture.toolIds].sort(), ["database_transfer_run", "database_transfer_set_destination"]);
+  assert.deepEqual(fixture.unresolved, ["features/database-transfer/tool-registrations.ts:2: unknownId"]);
+});
+
 test("the parser follows identity dialogs to prepared confirmation IDs and fails closed for unknown flows", () => {
   const fixture = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: `
     humanConfirmedToolHandler(surfaces, {
