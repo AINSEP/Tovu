@@ -96,6 +96,8 @@ const SAME_AS_ENGLISH: Readonly<Record<string, readonly string[]>> = {
   Link: ["de", "pt-BR"],
   "Link {n}": ["de", "pt-BR", "pl", "it"],
   Marketing: ["es", "de", "pt-BR", "pl", "hu", "fr", "it"],
+  // Indonesian, Polish and Turkish write "Model" unchanged (Jini media provenance strings, routines).
+  Model: ["id", "pl", "tr"],
   Marketplace: ["id", "pt-BR", "it"],
   Newsletter: ["de", "pt-BR", "pl", "fr", "it"],
   Partials: ["de"],
