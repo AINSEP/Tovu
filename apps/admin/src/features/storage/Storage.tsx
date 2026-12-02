@@ -36,7 +36,9 @@ export const Storage = bindStorageScreen({
   deps: {
     client: storageClient, screenshotClient: screenshotCleanupClient,
     reportErrors: reportStorageError, now: () => Date.now(), t,
-    setDocumentTitle: createStorageDocumentTitle({ document, titleSuffix: " — Tovu Admin" }),
+    // Resolve the browser document when mounted, so importing this binding needs no DOM.
+    setDocumentTitle: (requiredArgs, optionalArgs = {}) =>
+      createStorageDocumentTitle({ document, titleSuffix: " — Tovu Admin" })(requiredArgs, optionalArgs),
     categoryLabels: CATEGORY_LABELS, kindLabels: KIND_LABELS,
     screenshotAgeDays: SCREENSHOT_AGE_DAYS, screenshotsAnchor: SCREENSHOTS_ANCHOR,
     screenshotHeading: "Delete screenshots older than 90 days",
