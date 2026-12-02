@@ -155,7 +155,15 @@ export async function renderInWorkerSandbox({ workerBasename, errorLabel, input 
   }
   const env = { ...process.env };
   if (isTsSource) delete env.NODE_V8_COVERAGE;
-  const workerFactory = options.workerFactory ?? createNodeWorkerFactory({ env });
+  const injectedFactory = options.workerFactory;
+  // Theme-host factories can observe the native entry name; retain Jini's workerEntry,
+  // payload and resource limits when crossing its worker lifecycle boundary.
+  const workerFactory: WorkerFactory = injectedFactory ? {
+    spawn: (request) => {
+      const themeRequest = { ...request, entry: request.workerEntry };
+      return injectedFactory.spawn(themeRequest);
+    },
+  } : createNodeWorkerFactory({ env });
   return renderWithWorker({
     workerEntry: path.join(workerDir, `${workerBasename}.js`),
     // Static imports in a relocated worker resolve stock content during module evaluation,
