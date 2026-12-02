@@ -12,6 +12,7 @@ function deps(over: Partial<SiteUpdateToolDeps> & { running?: string; latest?: {
   const runtime: SiteUpdateCheckRuntime = { feed: fake.feed, ids: fake.ports.ids, runningVersion: async () => over.running ?? "1.2.0" };
   const toolDeps: SiteUpdateToolDeps = {
     authorize: async ({ permission }) => void authorized.push(permission),
+    readOwnerId: async () => "owner-1",
     runtime,
     ...over,
   };

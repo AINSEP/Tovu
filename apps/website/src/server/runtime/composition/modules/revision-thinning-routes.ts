@@ -31,7 +31,7 @@ type Scope = { postId: unknown; kind: unknown };
 type Spec<I> = Omit<JsonRouteSpec<I, unknown, AdminJsonRoutePortDeps, OperatorPrincipalRecord>, "ports">;
 
 /** Required collaborators of {@link mountRevisionThinning}. */
-export interface MountRevisionThinningRequired {
+interface MountRevisionThinningRequired {
   app: Express;
   binding: RevisionThinningBinding;
   /** The strict installation-owner check; returns the owner principal or refuses. */
@@ -53,7 +53,7 @@ export function refusalForThinningError({ error }: { error: unknown }, _optional
   throw error;
 }
 
-function previewSpec({ binding, ownerCheck }: Omit<MountRevisionThinningRequired, "app" | "adminPorts">): Spec<Scope & { before: unknown }> {
+function previewSpec({ binding, ownerCheck }: Omit<MountRevisionThinningRequired, "app" | "adminPorts">, _optional = {}): Spec<Scope & { before: unknown }> {
   return {
     method: "post", path: REVISION_THINNING_PATHS.preview, requireSameOrigin: true,
     parse: (raw) => { const body = raw.body as Body; return ok({ value: { postId: body?.postId, kind: body?.kind, before: body?.before } }); },
@@ -65,7 +65,7 @@ function previewSpec({ binding, ownerCheck }: Omit<MountRevisionThinningRequired
   };
 }
 
-function applySpec({ binding, ownerCheck }: Omit<MountRevisionThinningRequired, "app" | "adminPorts">): Spec<Scope & { previewToken: string }> {
+function applySpec({ binding, ownerCheck }: Omit<MountRevisionThinningRequired, "app" | "adminPorts">, _optional = {}): Spec<Scope & { previewToken: string }> {
   return {
     method: "post", path: REVISION_THINNING_PATHS.apply, requireSameOrigin: true,
     parse: (raw) => {
@@ -111,13 +111,13 @@ export function composeRevisionThinning(
   _optional: Record<string, never> = {},
 ): Pick<MountRevisionThinningRequired, "binding" | "ownerCheck"> {
   const { kernel, ownerPrincipalId, previewStore, clock } = required;
-  const isOwner = async (principal: string | undefined) => Boolean(principal) && principal === await ownerPrincipalId();
+  const isOwner = async ({ principal }: { principal: string | undefined }, _options = {}) => Boolean(principal) && principal === await ownerPrincipalId();
   const binding = bindRevisionThinning({
     kernel: schemaErasedKernel({ store: kernel }), postRevisionLockKey, ...postRevisionRefProbes({ kernel: schemaErasedKernel({ store: kernel }) }, {}), previewStore, clock,
-    authorize: async ({ principal }) => { if (!await isOwner(principal)) throw new Error(OWNER_ONLY); },
+    authorize: async ({ principal }) => { if (!await isOwner({ principal })) throw new Error(OWNER_ONLY); },
   }, {});
   const ownerCheck: MountRevisionThinningRequired["ownerCheck"] = async ({ context }) => {
-    if (!context?.id || !await isOwner(context.id)) rejectRoute({ status: 403, code: "OWNER_ONLY", error: OWNER_ONLY });
+    if (!context?.id || !await isOwner({ principal: context.id })) rejectRoute({ status: 403, code: "OWNER_ONLY", error: OWNER_ONLY });
     return { principal: context.id };
   };
   return { binding, ownerCheck };

@@ -11,7 +11,7 @@
  */
 import path from "node:path";
 import {
-  parseRoutineBeacon, ROUTINE_BEACON_MAX_BYTES, ROUTINES_RELEASE_ENABLED, type RoutineBeacon,
+  parseRoutineBeacon, ROUTINE_BEACON_MAX_BYTES, ROUTINE_BEACON_RELATIVE_PATH, ROUTINES_RELEASE_ENABLED, type RoutineBeacon,
 } from "@tovu/contracts/routines";
 
 /** Which sites the background boot may start. `none` turns the boot off without touching the flag. */
@@ -41,7 +41,7 @@ export interface RoutineSitesDeps {
  *  waits without letting a dozen registered sites stall the window the owner is actually using. */
 const START_CONCURRENCY = 2;
 
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const errorText = ({ error }: { error: unknown }, _optional = {}): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * The session's withdrawn-site set. `project-ipc.server.ts`'s Stop records here BEFORE it queues
@@ -50,7 +50,7 @@ const errorText = (error: unknown): string => (error instanceof Error ? error.me
  * session only, and an explicit owner start is never blocked by it.
  * @complexity O(1) per call.
  */
-export function createRoutineWithdrawals(_requiredArgs: Record<string, never> = {}, _optionalArgs = {}) {
+export function createRoutineWithdrawals(_requiredArgs: Record<string, never> = {}, _optionalArgs: Record<string, never> = {}) {
   const withdrawn = new Set<string>();
   return {
     withdraw: ({ siteDir }: { siteDir: string }): void => { withdrawn.add(siteDir); },
@@ -67,7 +67,7 @@ async function shouldStart({ siteDir, deps }: { siteDir: string; deps: RoutineSi
   try {
     beacon = await deps.readBeacon({ siteDir });
   } catch (error) {
-    deps.log({ event: "routine-beacon-unreadable", siteDir, error: errorText(error) });
+    deps.log({ event: "routine-beacon-unreadable", siteDir, error: errorText({ error }) });
     return false;
   }
   if (beacon === null || beacon.enabled <= 0) return false;
@@ -84,7 +84,7 @@ async function considerSite({ siteDir, deps, started }: { siteDir: string; deps:
     await deps.startSite({ siteDir });
     started.push(siteDir);
   } catch (error) {
-    deps.log({ event: "routine-site-start-failed", siteDir, error: errorText(error) });
+    deps.log({ event: "routine-site-start-failed", siteDir, error: errorText({ error }) });
   }
 }
 
@@ -144,7 +144,7 @@ export function createRoutineBeaconReader(
   _optional = {},
 ) {
   return async ({ siteDir }: { siteDir: string }): Promise<RoutineBeacon | null> => {
-    const beaconPath = path.join(path.dirname(await resolveContentDbPath({ siteDir })), "ops", "routines-beacon.json");
+    const beaconPath = path.join(path.dirname(await resolveContentDbPath({ siteDir })), ROUTINE_BEACON_RELATIVE_PATH);
     let handle: Awaited<ReturnType<BeaconFs["open"]>>;
     try {
       handle = await fs.open(beaconPath, "r");

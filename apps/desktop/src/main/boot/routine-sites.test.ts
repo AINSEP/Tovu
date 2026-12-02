@@ -19,7 +19,7 @@ function harness({ sites, beacons, running = [], withdrawn = [] }: {
 }) {
   const started: string[] = [];
   const logs: RoutineBootLogEntry[] = [];
-  const withdrawals = createRoutineWithdrawals();
+  const withdrawals = createRoutineWithdrawals({}, {});
   for (const siteDir of withdrawn) withdrawals.withdraw({ siteDir });
   const deps: RoutineSitesDeps = {
     listSites: async () => sites.map((siteDir) => ({ siteDir })),
