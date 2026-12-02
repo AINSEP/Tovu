@@ -88,6 +88,20 @@ test("custom-credentials: with the deploy-target ports wired, each write that ch
   assert.deepEqual(deleted.map((d) => d.target), ["vercel", "vercel", "vercel", "vercel"]);
 });
 
+test("custom-credentials: a host with a target loader but no verification cache saves without loading targets", async (t) => {
+  const { app, deps } = setup({ withTargets: false });
+  let loads = 0;
+  deps.loadDeployTargets = async () => { loads++; throw new Error("the absent cache has nothing to invalidate"); };
+  const send = await client(t, app, deps.workspaceId);
+  const created = await send("POST", "", CREATE);
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const listed = await send("GET", "");
+  assert.equal(listed.status, 200);
+  assert.deepEqual(listed.json.credentials.map((row: { id: string; label: string }) => ({ id: row.id, label: row.label })),
+    [{ id: created.json.credential.id, label: "Deploy token" }]);
+  assert.equal(loads, 0);
+});
+
 test("custom-credentials: missing params or body take the documented fallbacks (direct handler calls)", async () => {
   const { app, deps } = setup({ withTargets: false });
   const call = async (method: "get" | "post" | "put", path: string, req: object) => {
