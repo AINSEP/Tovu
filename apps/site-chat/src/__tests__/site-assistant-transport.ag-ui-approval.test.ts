@@ -35,7 +35,7 @@ it("the live approval posts a resume to chat and keeps its nonce out of storage"
       return sse(frame({ type: "RUN_STARTED", threadId: body.threadId, runId: body.runId })
         + text("m1", "Checking. ")
         + frame({ type: "RUN_FINISHED", threadId: body.threadId, runId: body.runId,
-          outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open the page: Go to /docs" }] } })
+          outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open: the page: Go to /docs", metadata: { confirmation: { title: "Open: the page", summary: "Go to /docs" } } }] } })
         + text("m-late", "Do not append after a pause.")
         + frame({ type: "RUN_ERROR", message: "Do not settle the parked turn." }));
     }
@@ -63,7 +63,7 @@ it("the live approval posts a resume to chat and keeps its nonce out of storage"
   await transport.startRun({ history, signal: new AbortController().signal }, handlers);
 
   for (let i = 0; i < 50 && shown.length === 0; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.deepEqual(shown, [{ kind: "tool_confirmation", challengeId: CHALLENGE, title: "Open the page", summary: "Go to /docs" }]);
+  assert.deepEqual(shown, [{ kind: "tool_confirmation", challengeId: CHALLENGE, title: "Open: the page", summary: "Go to /docs" }]);
   assert.equal(doneCount, 0, "the logical turn stays busy while the visitor decides");
 
   // A double click answers once: both clicks share the one resume POST.

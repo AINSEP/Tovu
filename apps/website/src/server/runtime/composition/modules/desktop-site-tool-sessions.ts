@@ -1,0 +1,129 @@
+/**
+ * Compatibility binding for desktop's owner-session grants. The locked daemon release has
+ * toolExecutionRoutes, but not the proposed host-tool-session API. Keep grants site-local
+ * until that API ships; Jini still owns execution, streaming, errors and cancellation.
+ * Extraction follow-up: ADS-memory/.local-artifacts/tovu-to-jini-extract/SURVEY.md.
+ */
+import { randomUUID } from "node:crypto";
+import type { Principal, ToolDescriptor } from "@jini-ai/core";
+import { isSameOriginBrowserWrite, jsonResponse, readJsonBody, type ServerRoute, type SseSchedulerPort } from "@jini-ai/core/contracts/server";
+import type { ToolExecutor } from "@jini-ai/daemon";
+import { toolExecutionRoutes, type DaemonRouteHost } from "@jini-ai/daemon/http";
+
+type PreparedTools = { descriptors: readonly ToolDescriptor[]; executor: ToolExecutor; release: () => void };
+type Grant = PreparedTools & {
+  id: string; principal: Principal; workspaceId: string; runId: string; expiresAt: number;
+  controller: AbortController; timer: unknown;
+};
+type Address = { workspaceId: string; runId: string };
+type RouteCall = Parameters<ServerRoute["handler"]>[0];
+const MAX_GRANTS = 256;
+
+function refused(_required: Record<string, never>, _optional = {}): Response {
+  return jsonResponse({ status: 403, body: { error: { code: "FORBIDDEN", message: "desktop site tool scope is unavailable" } } });
+}
+
+function address({ value }: { value: unknown }, _optional = {}): Address | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const { workspaceId, runId } = value as Partial<Address>;
+  return typeof workspaceId === "string" && workspaceId.trim() && typeof runId === "string" && runId.trim()
+    ? { workspaceId, runId } : undefined;
+}
+
+export function createDesktopSiteToolSessions({ now, mintId, scheduler, prepare }: {
+  now: () => number; mintId: () => string; scheduler: SseSchedulerPort;
+  prepare: (required: { principal: Principal } & Address) => Promise<PreparedTools>;
+}, { ttlMs = 300_000 }: { ttlMs?: number } = {}) {
+  const grants = new Map<string, Grant>();
+  let closed = false;
+  const revoke = ({ grant }: { grant: Grant }, _optional = {}) => {
+    if (!grants.delete(grant.id)) return;
+    scheduler.cancel({ handle: grant.timer });
+    grant.controller.abort();
+    grant.release();
+  };
+  return {
+    issue: async ({ principal, workspaceId, runId }: { principal: Principal } & Address, _optional = {}) => {
+      if (closed || grants.size >= MAX_GRANTS) return undefined;
+      const tools = await prepare({ principal, workspaceId, runId });
+      // Preparation crosses an await: shutdown or another issuance may have won meanwhile.
+      if (closed || grants.size >= MAX_GRANTS) { tools.release(); return undefined; }
+      const grant: Grant = { ...tools, descriptors: structuredClone(tools.descriptors),
+        id: mintId(), principal: { id: principal.id }, workspaceId, runId, expiresAt: now() + ttlMs,
+        controller: new AbortController(), timer: undefined };
+      grants.set(grant.id, grant);
+      grant.timer = scheduler.every({ intervalMs: ttlMs, callback: () => { revoke({ grant }); } });
+      return grant;
+    },
+    find: ({ id, principal, workspaceId, runId }: { id: string; principal: Principal } & Address, _optional = {}) => {
+      const grant = grants.get(id);
+      if (!grant) return undefined;
+      if (grant.expiresAt <= now()) { revoke({ grant }); return undefined; }
+      return grant.principal.id === principal.id && grant.workspaceId === workspaceId && grant.runId === runId ? grant : undefined;
+    },
+    revoke,
+    close: async (_required: Record<string, never>, _optional = {}) => {
+      closed = true;
+      for (const grant of grants.values()) revoke({ grant });
+    },
+  };
+}
+
+/** Dispatch only after the site's owner/session/origin and grant checks have succeeded.
+ * The private bearer is made here and never returned to the browser. The real peer address is
+ * retained, so Jini's loopback check still applies to desktop execution.
+ */
+async function execute({ call, grant, body, host, token }: {
+  call: RouteCall; grant: Grant; body: Record<string, unknown>; host: DaemonRouteHost; token: string;
+}, _optional = {}): Promise<Response> {
+  const executor: ToolExecutor = { ...grant.executor, execute: (toolCall, options = {}) =>
+    grant.executor.execute(toolCall, { ...options, signal: options.signal
+      ? AbortSignal.any([options.signal, grant.controller.signal]) : grant.controller.signal }) };
+  const [route] = toolExecutionRoutes({ host, executor, env: { JINI_TOOL_EXEC_TOKEN: token }, listToolsFor: () => grant.descriptors });
+  const headers = new Headers({ "content-type": "application/json", authorization: `Bearer ${token}` });
+  const request = new Request(call.request.url, { method: "POST", headers, signal: call.request.signal,
+    body: JSON.stringify({ executionId: body.executionId, toolId: body.toolId, input: body.input,
+      principal: grant.principal, run: { id: grant.runId } }) });
+  return route!.handler({ ...call, request });
+}
+
+/** Four desktop endpoints, backed by the site's existing executor and authenticated principal. */
+export function registerDesktopSiteToolSessionRoutes({ app, host, sessions, authenticate, path }: {
+  app: { route: (route: ServerRoute) => void }; host: DaemonRouteHost;
+  sessions: ReturnType<typeof createDesktopSiteToolSessions>; path: string;
+  authenticate: (required: { request: Request }) => Principal | null;
+}, _optional = {}): void {
+  const token = randomUUID();
+  const register = ({ method, suffix, kind }: { method: ServerRoute["method"]; suffix: string; kind: "issue" | "tools" | "execute" | "revoke" }, _options = {}) => {
+    app.route({ method, path: `${path}${suffix}`, handler: async call => {
+      const { request } = call;
+      const principal = authenticate({ request });
+      if (!principal || !isSameOriginBrowserWrite({ origin: request.headers.get("origin") ?? undefined,
+        host: request.headers.get("host") ?? new URL(request.url).host,
+        fetchSite: request.headers.get("sec-fetch-site") ?? undefined })) return refused({});
+      let body: unknown;
+      if (method === "POST") {
+        const read = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
+        if (!read.ok) return jsonResponse({ status: read.error.code === "PAYLOAD_TOO_LARGE" ? 413 : 400,
+          body: { error: { code: read.error.code, message: read.error.message } } });
+        body = read.value;
+      } else body = Object.fromEntries(new URL(request.url).searchParams);
+      const target = address({ value: body });
+      if (!target) return jsonResponse({ status: 400, body: { error: { code: "VALIDATION", message: "workspaceId and runId are required" } } });
+      if (kind === "issue") {
+        const grant = await sessions.issue({ principal, ...target });
+        return grant ? jsonResponse({ status: 201, body: { id: grant.id, workspaceId: grant.workspaceId, runId: grant.runId, expiresAt: grant.expiresAt } },
+          { headers: { "cache-control": "no-store" } }) : refused({});
+      }
+      const grant = sessions.find({ id: call.params.id ?? "", principal, ...target });
+      if (!grant) return refused({});
+      if (kind === "revoke") { sessions.revoke({ grant }); return new Response(null, { status: 204 }); }
+      if (kind === "tools") return jsonResponse({ status: 200, body: { tools: grant.descriptors } }, { headers: { "cache-control": "no-store" } });
+      return execute({ call, grant, body: body as Record<string, unknown>, host, token });
+    } });
+  };
+  register({ method: "POST", suffix: "", kind: "issue" });
+  register({ method: "GET", suffix: "/:id/tools", kind: "tools" });
+  register({ method: "POST", suffix: "/:id/executions", kind: "execute" });
+  register({ method: "DELETE", suffix: "/:id", kind: "revoke" });
+}

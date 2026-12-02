@@ -5,6 +5,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
  * live here; extraction, containment, trust, digest selection, activation and rollback stay in Jini.
  */
 import path from "node:path";
+import { createTovuAgentPluginLock } from "./lock-diagnostics.js";
 import * as nodeFs from "node:fs/promises";
 import {
   createAgentPluginLifecycle, type AgentPluginLifecycleOptional,
@@ -90,7 +91,7 @@ export function resolveAgentPluginDeliveryMode(env: { readonly TOVU_AGENT_PLUGIN
 const reportedIdentityWarnings = new Set<string>();
 
 type LifecycleOwner = ReturnType<typeof createAgentPluginLifecycle>;
-type TovuLifecycleOptional = { readonly bundledSourceRoot?: string; readonly productTracker?: () => Pick<Tracker, 'capture'>; readonly filesystem?: FilesystemPort; readonly identityAdmission?: AgentPluginLifecycleOptional["identityAdmission"]; readonly mcpProvisioning?: import("@jini-ai/agent-plugins/lifecycle").AgentPluginMcpProvisioningPort; readonly supersessionManifests?: SupersessionManifestsPort; readonly hostOverlaysDir?: string };
+type TovuLifecycleOptional = { readonly lock?: typeof withFileLock; readonly warnLock?: (message: string) => void; readonly bundledSourceRoot?: string; readonly productTracker?: () => Pick<Tracker, 'capture'>; readonly filesystem?: FilesystemPort; readonly identityAdmission?: AgentPluginLifecycleOptional["identityAdmission"]; readonly mcpProvisioning?: import("@jini-ai/agent-plugins/lifecycle").AgentPluginMcpProvisioningPort; readonly supersessionManifests?: SupersessionManifestsPort; readonly hostOverlaysDir?: string };
 const UNBOUND_LIFECYCLE_MESSAGE = "This lifecycle binding does not provide network installation or MCP provisioning";
 
 /** Product policy for the owner: activation analytics, identity warnings, layout migration and recovery text.
@@ -238,7 +239,7 @@ export function createTovuAgentPluginLifecycle(required: { layout: AgentPluginLa
   const unbound = async (): Promise<never> => { throw new Error(UNBOUND_LIFECYCLE_MESSAGE); };
   const policy = buildLifecyclePolicy({ optional, ownerRef: () => owner });
   const owner = createAgentPluginLifecycle({
-    ...createNodeAgentPluginEffects({ withFileLock, writeJsonFileAtomicAsync, readBootIdentity }, optional),
+    ...createNodeAgentPluginEffects({ withFileLock: createTovuAgentPluginLock({ lock: optional.lock ?? withFileLock, warn: optional.warnLock ?? console.warn }), writeJsonFileAtomicAsync, readBootIdentity }, optional),
     // Boot chooses the site root before binding this owner; requests keep that same layout.
     layout: ownerLayout(required.layout),
     productName: "Tovu", extensionNamespace: "jini", bundledArchiveMagic: "TOVUPKG1\n",

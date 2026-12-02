@@ -61,7 +61,7 @@ const toolStart = (id: string, name = "tovu.page_action") =>
 const toolArgs = (id: string, delta: string) => frame({ type: "TOOL_CALL_ARGS", toolCallId: id, delta });
 const toolEnd = (id: string) => frame({ type: "TOOL_CALL_END", toolCallId: id });
 const actionArgs = (invocationId: string, runId = "logical-run") =>
-  JSON.stringify({ runId, invocationId, capabilityId: "open-page", input: { path: "/docs" } });
+  JSON.stringify({ runId, invocationId, capabilityId: "page.navigate", input: { page: "docs" } });
 
 // Let the reader finish its pending reads while the response remains open.
 const flush = async () => { for (let i = 0; i < 20; i += 1) await new Promise<void>((resolve) => setImmediate(resolve)); };
@@ -255,7 +255,7 @@ describe("visitor AG-UI transport", () => {
     server.close();
     await run.donePromise;
 
-    assert.deepEqual(delivered, [{ runId: "logical-run", action: { invocationId: "allowed", capabilityId: "open-page", input: { path: "/docs" } } }]);
+    assert.deepEqual(delivered, [{ runId: "logical-run", action: { invocationId: "allowed", capabilityId: "page.navigate", input: { page: "docs" } } }]);
     assert.deepEqual(run.events, [{ kind: "text", text: "Later reply." }]);
     assert.deepEqual(run.errors, []);
     assert.equal(run.doneCount(), 1);
@@ -264,6 +264,33 @@ describe("visitor AG-UI transport", () => {
     assert.equal(saved[0]![1]!.content, "Later reply.");
     assert.deepEqual(saved[0]![1]!.events, run.events);
   });
+
+  for (const invalid of [
+    { runId: "", capabilityId: "page.click" },
+    { runId: "   ", capabilityId: "page.click" },
+    { runId: "foreign-run", capabilityId: "content.search" },
+  ]) {
+    it(`invalid page delivery cannot pin the turn: ${JSON.stringify(invalid)}`, async () => {
+      const delivered: unknown[] = [];
+      const server = controlledServer();
+      const run = makeHandlers();
+      const frontend = { headers: async () => ({}), finish() {},
+        acceptBrowserInvocation: (invocation: unknown) => { delivered.push(invocation); } };
+      await createSiteAssistantTransport({}, { fetch: server.fetch, frontend }).startRun(baseInput([userMessage("open docs")]), run.handlers);
+      await flush();
+      server.answer();
+      server.send(server.started()
+        + toolStart("invalid") + toolArgs("invalid", JSON.stringify({ ...invalid, invocationId: "invalid", input: {} })) + toolEnd("invalid")
+        + toolStart("valid") + toolArgs("valid", actionArgs("valid")) + toolEnd("valid")
+        + text("Opening docs.") + server.finished());
+      server.close();
+      await run.donePromise;
+      assert.deepEqual(delivered, [{ runId: "logical-run", action: {
+        invocationId: "valid", capabilityId: "page.navigate", input: { page: "docs" },
+      } }]);
+      assert.deepEqual(run.errors, []);
+    });
+  }
 
   // Sheet C refusal witness, rerun against the AG-UI request: refusal behavior is unchanged.
   for (const mode of ["React transport", "vanilla host"]) {

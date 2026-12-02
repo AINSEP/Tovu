@@ -1,9 +1,9 @@
 /** Desktop runs keep their own chat; this adapter lends them the serving site's gated tools. */
 import { randomUUID } from "node:crypto";
 import type { Principal, ToolDescriptor } from "@jini-ai/core";
-import { ClientFacingError, isSameOriginBrowserWrite, jsonResponse, readJsonBody, type ServerRoute } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, type ServerRoute } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { toolExecutionRoutes, type DaemonRouteHost } from "@jini-ai/daemon/http";
+import { createDesktopSiteToolSessions, registerDesktopSiteToolSessionRoutes } from "./desktop-site-tool-sessions.js";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { Express, RequestHandler, Router } from "express";
@@ -79,109 +79,17 @@ function siteGrantExecutor({ deps, calls, descriptors, signal, assertLive }: {
   };
 }
 
-type SiteCall = Parameters<ServerRoute["handler"]>[0];
-interface SiteGrant {
-  id: string; principalId: string; workspaceId: string; runId: string; expiresAt: number;
-  descriptors: readonly ToolDescriptor[]; controller: AbortController;
-  timer: ReturnType<typeof setTimeout>; execute: ServerRoute["handler"];
-}
-
-function grantRefusal(_required: Record<string, never>, _optional = {}): Response {
-  return jsonResponse({ status: 403, body: { error: { code: "FORBIDDEN", message: "Desktop site tool scope is unavailable." } } });
-}
-
-/** A site grant binds its authenticated owner to a desktop run, never to a wire principal.
- * Reuse the published daemon RPC for validation, streaming, surfaces and disconnect cancellation.
- * The private RPC token stays in this process; it is never an alternative browser credential. */
-function siteToolGrantRoutes({ deps, calls, host, now, ttlMs }: {
-  deps: DesktopSiteToolDeps; calls: SiteCalls; host: DaemonRouteHost; now: () => number; ttlMs: number;
-}, _optional = {}) {
-  const grants = new Map<string, SiteGrant>();
-  const token = randomUUID();
-  let closed = false;
-  const revoke = ({ grant }: { grant: SiteGrant }, _optional = {}) => {
-    grants.delete(grant.id);
-    clearTimeout(grant.timer);
-    grant.controller.abort();
+/** Jini authenticates a Web Request; Express owns this request's already-validated session.
+ * Keep the association only while dispatching, without copying a cookie or minting a credential. */
+function bindOwnerRequest({ route, principals }: { route: ServerRoute; principals: WeakMap<Request, Principal> }, _optional = {}): ServerRoute {
+  return { ...route,
+    handler: async call => {
+      const principal = call.locals?.principal as Principal | undefined;
+      if (call.locals?.authCredentialKind === "session" && principal) principals.set(call.request, { id: principal.id });
+      try { return await route.handler(call); }
+      finally { principals.delete(call.request); }
+    },
   };
-  const principalId = ({ call }: { call: SiteCall }, _optional = {}): string | undefined =>
-    call.locals?.authCredentialKind === "session" ? (call.locals.principal as Principal | undefined)?.id : undefined;
-  const readScope = async ({ request }: { request: Request }, _optional = {}) => {
-    const parsed = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
-    return parsed.ok && typeof parsed.value === "object" && parsed.value !== null && !Array.isArray(parsed.value)
-      ? parsed.value as Record<string, unknown> : undefined;
-  };
-  const find = ({ call, scope }: { call: SiteCall; scope: Record<string, unknown> }, _optional = {}) => {
-    const grant = grants.get(call.params.grantId ?? "");
-    if (!grant) return undefined;
-    if (now() >= grant.expiresAt) { revoke({ grant }); return undefined; }
-    return !closed && principalId({ call }) === grant.principalId
-      && scope.workspaceId === grant.workspaceId && scope.runId === grant.runId ? grant : undefined;
-  };
-  const issue: ServerRoute["handler"] = async call => {
-    const scope = await readScope({ request: call.request });
-    if (!scope || typeof scope.runId !== "string" || !scope.runId) {
-      return jsonResponse({ status: 400, body: { error: { code: "BAD_REQUEST", message: "A desktop runId is required." } } });
-    }
-    const ownerId = await deps.ownerPrincipalId;
-    if (closed || scope.workspaceId !== deps.workspaceId || principalId({ call }) !== ownerId) return grantRefusal({});
-    const descriptors = await listSiteTools({ deps, calls, principalId: ownerId });
-    if (closed) return grantRefusal({});
-    const id = randomUUID();
-    const expiresAt = now() + ttlMs;
-    const controller = new AbortController();
-    const assertLive = () => {
-      if (closed || controller.signal.aborted || now() >= expiresAt) forbidden({});
-    };
-    const executor = siteGrantExecutor({ deps, calls, descriptors, signal: controller.signal, assertLive });
-    const execute = toolExecutionRoutes({ executor, listToolsFor: () => descriptors,
-      env: { DESKTOP_SITE_TOOL_RPC: token }, host }, { tokenEnvVar: "DESKTOP_SITE_TOOL_RPC" })
-      .find(route => route.method === "POST")!.handler;
-    const grant: SiteGrant = { id, principalId: ownerId, workspaceId: deps.workspaceId, runId: scope.runId,
-      expiresAt, descriptors, controller, execute, timer: setTimeout(() => revoke({ grant }), ttlMs) };
-    grant.timer.unref();
-    grants.set(id, grant);
-    return jsonResponse({ status: 201, body: { id, workspaceId: grant.workspaceId, runId: grant.runId, expiresAt } },
-      { headers: { "cache-control": "no-store" } });
-  };
-  const catalog: ServerRoute["handler"] = async call => {
-    const scope = Object.fromEntries(new URL(call.request.url).searchParams);
-    const grant = find({ call, scope });
-    return grant ? jsonResponse({ status: 200, body: { tools: grant.descriptors } }, { headers: { "cache-control": "no-store" } }) : grantRefusal({});
-  };
-  const execute: ServerRoute["handler"] = async call => {
-    const scope = await readScope({ request: call.request });
-    if (!scope) return grantRefusal({});
-    const grant = find({ call, scope });
-    if (!grant) return grantRefusal({});
-    // Only the owner/run captured at issuance reaches Jini; discard caller context entirely.
-    const request = new Request(call.request.url, { method: "POST", signal: call.request.signal,
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ executionId: scope.executionId, toolId: scope.toolId, input: scope.input,
-        principal: { id: grant.principalId }, run: { id: grant.runId } }) });
-    return grant.execute({ ...call, request });
-  };
-  const remove: ServerRoute["handler"] = async call => {
-    const grant = find({ call, scope: Object.fromEntries(new URL(call.request.url).searchParams) });
-    if (!grant) return grantRefusal({});
-    revoke({ grant });
-    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
-  };
-  const routes: ServerRoute[] = [
-    { method: "POST", path: DESKTOP_SITE_TOOLS_PATH, handler: issue },
-    { method: "GET", path: `${DESKTOP_SITE_TOOLS_PATH}/:grantId/tools`, handler: catalog },
-    { method: "POST", path: `${DESKTOP_SITE_TOOLS_PATH}/:grantId/executions`, handler: execute },
-    { method: "DELETE", path: `${DESKTOP_SITE_TOOLS_PATH}/:grantId`, handler: remove },
-  ];
-  return { routes: routes.map(route => ({ ...route, handler: async (call: SiteCall) => {
-      // Reads also expose owner capabilities, so require the same browser origin on every verb.
-      if (!isSameOriginBrowserWrite({ origin: call.request.headers.get("origin") ?? undefined,
-        host: call.request.headers.get("host") ?? undefined, fetchSite: call.request.headers.get("sec-fetch-site") ?? undefined })) return grantRefusal({});
-      return route.handler(call);
-    } })), close: async (_required: Record<string, never>, _optional = {}) => {
-    closed = true;
-    for (const grant of grants.values()) revoke({ grant });
-  } };
 }
 
 /** Bind process-local desktop grants to the site's live authenticated owner session. */
@@ -190,8 +98,26 @@ export function registerDesktopSiteToolRoutes({ app, deps, reporter, calls }: {
 }, { now = () => Date.parse(deps.clock.nowIso()), ttlMs = GRANT_TTL_MS }: { now?: () => number; ttlMs?: number } = {}) {
   const host = daemonRouteHost({ context: adminBrowserWriteOrigin, parserLimitBytes: 1024 * 1024,
     errors: { reporter, observability: NO_OPERATION_TRACKING } }, {});
-  const { routes, close } = siteToolGrantRoutes({ deps, calls, host, now, ttlMs });
+  const sessions = createDesktopSiteToolSessions({ now, mintId: () => randomUUID(), scheduler: host.scheduler,
+    prepare: async ({ principal, workspaceId }: { principal: Principal; workspaceId: string; runId: string }) => {
+      if (workspaceId !== deps.workspaceId || principal.id !== await deps.ownerPrincipalId) forbidden({});
+      const descriptors = await listSiteTools({ deps, calls, principalId: principal.id });
+      const controller = new AbortController();
+      const expiresAt = now() + ttlMs;
+      const assertLive = () => {
+        if (controller.signal.aborted || now() >= expiresAt) forbidden({});
+      };
+      return { descriptors, executor: siteGrantExecutor({ deps, calls, descriptors, signal: controller.signal, assertLive }),
+        release: () => { controller.abort(); } };
+    },
+  }, { ttlMs });
+  const routes: ServerRoute[] = [];
+  const principals = new WeakMap<Request, Principal>();
+  registerDesktopSiteToolSessionRoutes({ app: { route: route => { routes.push(bindOwnerRequest({ route, principals })); } }, host, sessions,
+    path: DESKTOP_SITE_TOOLS_PATH,
+    authenticate: ({ request }) => principals.get(request) ?? null,
+  });
   app.use(DESKTOP_SITE_TOOLS_PATH, requireAdminSession(deps), ownerSessionGate({ deps }));
   mountJiniRoutes({ app, routes }, { reporter });
-  return { close };
+  return sessions;
 }

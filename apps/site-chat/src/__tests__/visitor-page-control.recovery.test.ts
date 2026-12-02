@@ -66,15 +66,17 @@ const CLICK_INPUT = { handle: 'menu', __visitorPage: { revision: 'reviewed', app
 const NAVIGATE_INPUT = { page: 'about', __visitorPage: { revision: 'reviewed', approved: true, path: '/about', pages: [{ id: 'about', label: 'About' }] } };
 
 /** One visitor page whose stream attaches at once; every begin and response request is recorded. */
-function visitorPage({ log = [] as string[], html = PAGE_HTML } = {}) {
+function visitorPage({ log = [] as string[], html = PAGE_HTML } = {},
+  { beginResponse = () => Response.json({ begun: true }) }: { beginResponse?: () => Response | Promise<Response> } = {}) {
   const dom = new JSDOM(html, { url: 'https://example.test/' });
-  const constructors = ['Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLDetailsElement'] as const;
+  // The shared driver dispatches input/change events; JSDOM requires events from its own realm.
+  const constructors = ['Event', 'Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLDetailsElement'] as const;
   const previous = constructors.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
   for (const name of constructors) Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
   const requests: string[] = [];
   const begins: { body: Record<string, unknown>; headers: Headers }[] = [];
   const responses: Record<string, unknown>[] = [];
-  const settled = new EventTarget();
+  const settled = new dom.window.EventTarget();
   const send: typeof fetch = async (url, init) => {
     requests.push(String(url));
     if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
@@ -85,7 +87,7 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML } = {}) {
     if (String(url).endsWith('/begin')) {
       begins.push({ body, headers: new Headers(init?.headers) });
       log.push(`begin:${String(body.invocationId)}`);
-      return Response.json({ begun: true });
+      return beginResponse();
     }
     responses.push(body);
     log.push(`response:${String(body.invocationId)}`);
@@ -196,6 +198,56 @@ test('result carries the invocation id', async () => {
   } finally { page.restore(); }
 });
 
+for (const [name, beginResponse] of [
+  ['refused', () => new Response(null, { status: 403 })],
+  ['unclaimed', () => Response.json({ begun: false })],
+  ['malformed', () => Response.json({ begun: 'true' })],
+  ['network error', () => Promise.reject(new Error('claim unavailable'))],
+] as const) {
+  test(`a ${name} begin cannot click the page or acknowledge success`, async t => {
+    const page = visitorPage({}, { beginResponse });
+    t.after(page.restore);
+    const transport = createSiteAssistantTransport({}, { frontend: page.control, fetch: chatAnswering({ middle:
+      pageActionFrames({ toolCallId: 'declined', action: {
+        runId: 'logical-run', invocationId: 'declined', capabilityId: 'page.click', input: CLICK_INPUT,
+      } }) }) });
+    const { handlers, finished } = quietHandlers();
+    await transport.startRun(visitorTurn('open menu'), handlers);
+    await finished;
+    for (let i = 0; i < 20; i++) await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(page.begins.length, 1);
+    assert.equal(page.clicks(), 0);
+    assert.deepEqual(page.responses, []);
+    assert.deepEqual(page.assigned, []);
+  });
+}
+
+test('an AG-UI fill claims the invocation and changes only the published field', async t => {
+  const page = visitorPage({ html: `
+    <script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[{"handle":"name","action":"fill"}]}</script>
+    <main data-visitor-page-root data-agent-publication="reviewed">
+      <button>Menu</button><form><input data-agent-element="name" name="name"><input name="untouched" value="original"></form>
+    </main>` });
+  t.after(page.restore);
+  let submissions = 0;
+  page.document.querySelector('form')!.addEventListener('submit', event => { event.preventDefault(); submissions++; });
+  const input = { handle: 'name', text: 'Visitor', __visitorPage: { revision: 'reviewed', approved: true, pages: [] } };
+  const transport = createSiteAssistantTransport({}, { frontend: page.control, fetch: chatAnswering({ middle:
+    pageActionFrames({ toolCallId: 'fill-name', action: { runId: 'logical-run', invocationId: 'fill-name', capabilityId: 'page.fill', input } }) }) });
+  const acknowledged = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  const { handlers, errors, finished } = quietHandlers();
+  await transport.startRun(visitorTurn('fill my name'), handlers);
+  await finished;
+  await acknowledged;
+  assert.deepEqual(errors, []);
+  assert.equal(page.document.querySelector<HTMLInputElement>('[name="name"]')!.value, 'Visitor');
+  assert.equal(page.document.querySelector<HTMLInputElement>('[name="untouched"]')!.value, 'original');
+  assert.equal(submissions, 0);
+  assert.equal(page.responses[0]?.invocationId, 'fill-name');
+  assert.equal(page.responses[0]?.ok, true);
+  assert.deepEqual(page.log, ['begin:fill-name', 'response:fill-name']);
+});
+
 test('navigation persists before the document is replaced and never replays', async () => {
   const page = visitorPage();
   try {
@@ -236,6 +288,35 @@ test('closing an attached page drops its live headers and does not reattach on a
   const requestsAfterClose = [...page.requests];
   assert.deepEqual(await page.control.headers(), {});
   assert.deepEqual(page.requests, requestsAfterClose, "closed control never reattaches");
+});
+
+test('AG-UI submission waits for its response and persists chat before submitting once', { timeout: 3_000 }, async t => {
+  const page = visitorPage({ html: `
+    <script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[{"handle":"send","action":"submit","target":{"action":"/contact","method":"get"}}]}</script>
+    <main data-visitor-page-root data-agent-publication="reviewed">
+      <form action="/contact"><button type="submit" data-agent-element="send">Send</button></form>
+    </main>` });
+  t.after(page.restore);
+  let submissions = 0;
+  const submitted = new Promise<void>(resolve => page.document.querySelector('form')!.addEventListener('submit', event => {
+    event.preventDefault(); submissions++; page.log.push('submit'); resolve();
+  }));
+  const action = { runId: 'logical-form-run', invocationId: 'submit-contact', capabilityId: 'page.click',
+    input: { handle: 'send', __visitorPage: { revision: 'reviewed', approved: true, pages: [] } } };
+  const middle = pageActionFrames({ toolCallId: action.invocationId, action });
+  const transport = createSiteAssistantTransport({}, { frontend: page.control, fetch: chatAnswering({ reason: 'navigation', middle }) });
+  const { handlers, errors, finished } = quietHandlers();
+  await transport.startRun(visitorTurn('send the form'), handlers);
+  await finished;
+  await submitted;
+  assert.deepEqual(errors, []);
+  assert.deepEqual(page.log, ['begin:submit-contact', 'prepare', 'response:submit-contact', 'persist', 'submit']);
+  assert.deepEqual(page.responses[0]?.output, { accepted: true, terminalSubmission: true });
+  const saved = page.persisted.at(-1)!;
+  assert.equal(saved.at(-1)!.content, 'On it.');
+  assert.ok(saved.at(-1)!.events!.every(event => event.kind === 'text'));
+  page.control.finish({ navigation: true, messages: saved });
+  assert.equal(submissions, 1);
 });
 
 test('an approved form submits once, only after its acknowledgement and terminal transcript', { timeout: 3_000 }, async t => {

@@ -27,6 +27,7 @@
  * which the server still serves to any request without the AG-UI range.
  */
 import { EventType } from "@ag-ui/core";
+import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
 import type { AGUIEvent, Message, RunAgentInput } from "@ag-ui/core";
 import { assistantContentFromEvents, latestUserPromptFromHistory } from "@jini-ai/chat/core";
 import type { ChatMessage } from "@jini-ai/chat/core";
@@ -144,6 +145,7 @@ export interface VisitorFrontend {
 
 /** The only tool call this transport hands to the page; every other tool call name is ignored. */
 const PAGE_ACTION_TOOL_NAME = "tovu.page_action";
+const PAGE_ACTION_CAPABILITIES: ReadonlySet<string> = new Set(PAGE_CAPABILITIES.map(({ id }) => id));
 /** Matches the page bridge's own response cap: a reviewed page action is small. */
 const MAX_PAGE_ACTION_ARGS_CHARS = 96_000;
 
@@ -284,8 +286,13 @@ function handleTextEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }
 }
 
 /** Render a standard confirmation as the visitor's bounded, live card. */
-function approvalDirective({ interrupt }: { interrupt: AgUiConfirmationInterrupt }, _optional = {}): ToolConfirmationDirective | null {
-  // The server words the interrupt as "title: summary"; the card shows them as two parts.
+function approvalDirective({ interrupt, metadata }: { interrupt: AgUiConfirmationInterrupt; metadata?: unknown }, _optional = {}): ToolConfirmationDirective | null {
+  const display = isRecord(metadata) ? metadata.confirmation : undefined;
+  if (isRecord(display)) {
+    return parseToolConfirmation({ value: { kind: "tool_confirmation", challengeId: interrupt.interruptId,
+      title: display.title, summary: display.summary } });
+  }
+  // One-release fallback: old servers word the interrupt as "title: summary"; the card shows them as two parts.
   const message = interrupt.message ?? "";
   const split = message.indexOf(": ");
   const [title, summary] = split < 0 ? [message, ""] : [message.slice(0, split), message.slice(split + 2)];
@@ -332,8 +339,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * binding key), not this segment's AG-UI run id, which the client chose and a resume replaces.
  */
 function readPageAction({ toolCallId, value }: { toolCallId: string; value: unknown }, _options = {}): { runId: string; action: ChatPaneAgentToolAction } | undefined {
-  if (!isRecord(value) || value.invocationId !== toolCallId || typeof value.runId !== "string") return undefined;
-  if (typeof value.capabilityId !== "string" || !isRecord(value.input)) return undefined;
+  if (!isRecord(value) || !toolCallId.trim() || value.invocationId !== toolCallId) return undefined;
+  if (typeof value.runId !== "string" || !value.runId.trim()) return undefined;
+  // Validate the host's page catalog before pinning: a non-page action must not strand this
+  // turn on a foreign logical run and suppress a later registry-delivered page action.
+  if (typeof value.capabilityId !== "string" || !PAGE_ACTION_CAPABILITIES.has(value.capabilityId) || !isRecord(value.input)) return undefined;
   return { runId: value.runId, action: { invocationId: toolCallId, capabilityId: value.capabilityId, input: value.input } };
 }
 
@@ -367,7 +377,8 @@ function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: E
   // Handled before ordinary terminal processing: an interrupt is a pause, not a completed reply.
   if (event.outcome?.type === "interrupt") {
     const interrupt = readAgUiConfirmationInterrupt({ event }, {});
-    const directive = interrupt && approvalDirective({ interrupt });
+    const directive = interrupt && approvalDirective({ interrupt,
+      metadata: event.outcome.interrupts.find(value => value.id === interrupt.interruptId)?.metadata });
     if (directive) return parkApproval({ directive, ctx });
     life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
   }

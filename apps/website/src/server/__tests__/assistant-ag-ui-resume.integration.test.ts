@@ -226,8 +226,8 @@ function parse(text: string): Ev[] {
 }
 
 const RUN_PATH = "/api/admin/v1/assistant/ag-ui-run";
-async function startTurn({ baseUrl, cookie, conversationId }: { baseUrl: string; cookie: string; conversationId: string }) {
-  const res = await fetch(`${baseUrl}${RUN_PATH}`, { method: "POST", headers: { "content-type": "application/json", cookie },
+async function startTurn({ baseUrl, cookie, conversationId, standardOnly = false }: { baseUrl: string; cookie: string; conversationId: string; standardOnly?: boolean }) {
+  const res = await fetch(`${baseUrl}${RUN_PATH}`, { method: "POST", headers: { "content-type": "application/json", cookie, ...(standardOnly ? { "x-ag-ui-confirmations": "interrupts" } : {}) },
     body: JSON.stringify({ threadId: "client-thread", runId: "seg-1", messages: [{ role: "user", content: "delete it" }],
       forwardedProps: { agentId: "claude", durableRun: { conversationId, assistantMessageId: `msg-${randomUUID()}` } } }) });
   assert.equal(res.status, 200);
@@ -591,6 +591,19 @@ test("an admin approval needs a fresh segment id and resumes from the parked cur
   });
   assert.deepEqual(events.filter((event) => event.type === "TEXT_MESSAGE_CONTENT").map((event) => event.delta), ["After approval."]);
   assert.equal(lastEventIds.at(-1), "2");
+  assert.deepEqual(answers, [{ principal: ownerId, body: { toolName: "posts.delete", params: { __exchangeId: "ex-1", decision: "confirm" } } }]);
+  assert.deepEqual(launches, [first.runId]);
+});
+
+test("a standard-only admin consumes no CUSTOM confirmation and resumes the same guarded run", { timeout: 60_000 }, async (t) => {
+  const { baseUrl, cookie, conversationId, ownerId } = await boot(t);
+  const first = await startTurn({ baseUrl, cookie, conversationId, standardOnly: true });
+  assert.equal(first.finished.outcome?.type, "interrupt");
+  assert.equal(first.events.some(e => e.type === "CUSTOM"), false);
+  const interrupt = first.finished.outcome!.interrupts[0]!;
+  assert.deepEqual((interrupt as unknown as { responseSchema: unknown }).responseSchema, { type: "string", enum: ["allow", "deny"] });
+  const second = await resume({ baseUrl, cookie, body: resumeBody({ conversationId, parentRunId: first.runId, interruptId: interrupt.id }) });
+  assert.equal(second.status, 200);
   assert.deepEqual(answers, [{ principal: ownerId, body: { toolName: "posts.delete", params: { __exchangeId: "ex-1", decision: "confirm" } } }]);
   assert.deepEqual(launches, [first.runId]);
 });

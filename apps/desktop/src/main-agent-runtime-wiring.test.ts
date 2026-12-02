@@ -24,7 +24,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-test("main binds chat to the exact live sites-home window and its loaded shell page", () => {
+test("main binds chat to the exact live sites-home window and its loaded shell page", async () => {
   const renderer = "/fixture/sites-home.html";
   const shellUrl = pathToFileURL(renderer).href;
   const sent: unknown[][] = [];
@@ -33,21 +33,40 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
   const original = makeWindow();
   let current = original;
   const native = {};
+  const handlers = new Map<string, (event: unknown, input: unknown) => unknown>();
+  const siteTools = { answerSurface: async (input: unknown) => input };
   let captured: DesktopChatMainDeps | undefined;
+  let capturedOptions: unknown;
   const bind = sourceFunction({ source, name: "startSitesHomeChat" }, { bindings: {
-    SITES_RENDERER_PATH: renderer, pathToFileURL, isSitesHomeMainFrame, desktopAgentRuntime: native, ipcMain: {},
+    SITES_RENDERER_PATH: renderer, pathToFileURL, isSitesHomeMainFrame, desktopAgentRuntime: native,
+    ipcMain: { handle: (channel: string, handler: (event: unknown, input: unknown) => unknown) => handlers.set(channel, handler) },
+    desktopSiteTools: siteTools,
     app: { getPath: () => "/profile" }, desktopPartitions: { beforeAddedRows: () => {} }, readSiteName: () => "site",
     quitPhase: "idle", shell: {}, dialog: {},
   } });
-  bind({ projectsPath: "/profile/projects.json", readSender: () => current, start: (deps: DesktopChatMainDeps) => { captured = deps; } });
+  bind({ projectsPath: "/profile/projects.json", readSender: () => current,
+    start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } });
   assert.ok(captured);
+  assert.equal((capturedOptions as { siteTools: unknown }).siteTools, siteTools);
+  assert.ok(handlers.has("workspace:chat:site-surface-answer"));
   assert.equal(captured.agentRuntime, native);
   assert.equal(captured.allowedSender({ sender: original, frameUrl: shellUrl }), true);
   assert.equal(captured.allowedSender({ sender: original, frameUrl: shellUrl + "#other" }), false);
   assert.equal(captured.allowedSender({ sender: makeWindow(), frameUrl: shellUrl }), false);
+  const answer = handlers.get("workspace:chat:site-surface-answer")!;
+  const input = { toolName: "content_post_delete", params: { __exchangeId: "exchange-1" } };
+  assert.equal(await answer({ sender: original, senderFrame: { parent: null, url: shellUrl } }, input), input);
+  for (const event of [
+    { sender: makeWindow(), senderFrame: { parent: null, url: shellUrl } },
+    { sender: original, senderFrame: { parent: null, url: shellUrl + "#other" } },
+    { sender: original, senderFrame: { parent: {}, url: shellUrl } },
+    { sender: original },
+  ]) await assert.rejects(async () => answer(event, input), /only available in the main window/);
   current = makeWindow();
   assert.equal(captured.allowedSender({ sender: original, frameUrl: shellUrl }), false);
   assert.equal(captured.allowedSender({ sender: current, frameUrl: shellUrl }), true);
+  await assert.rejects(async () => answer({ sender: original, senderFrame: { parent: null, url: shellUrl } }, input), /only available in the main window/);
+  assert.equal(await answer({ sender: current, senderFrame: { parent: null, url: shellUrl } }, input), input);
   captured.broadcast({ channel: "workspace:chat:navigate", payload: "projects" });
   assert.deepEqual(sent, [["workspace:chat:navigate", "projects"]]);
 });

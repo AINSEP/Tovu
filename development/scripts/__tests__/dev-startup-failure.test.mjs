@@ -49,10 +49,10 @@ test("an API that exits during readiness cannot start admin Vite", async () => {
 test("a bound API socket cannot announce readiness until readyz accepts the configured TLS leaf", async () => {
   const calls = [];
   const certificate = Buffer.from("configured leaf");
-  const ready = await waitForDevApi({ apiPort: 3002, scheme: "https" }, { certificate,
+  const ready = await waitForDevApi({ apiPort: 3002, scheme: "https" }, { certificate, env: {},
     wait: async ({ url }, options) => {
       assert.equal(url, "https://127.0.0.1:3002/readyz");
-      assert.equal(options.timeoutMs, 90_000);
+      assert.equal(options.timeoutMs, 300_000);
       assert.equal(await options.probe({ url, timeoutMs: 2000 }), false);
       assert.equal(await options.probe({ url, timeoutMs: 50 }), true);
       return true;
@@ -158,4 +158,37 @@ test("an attachment still starting cannot probe the requested port or report suc
     probe: async ({ url }) => { probed.push(url); return true; },
   }), true);
   assert.deepEqual(probed, ["http://127.0.0.1:4328/readyz"]);
+});
+
+// Written before the timeout fix; the old implementation passes 90_000 for every env.
+for (const [raw, expected] of [[undefined, 300_000], ['240000', 240_000], ['1', 1],
+  ['', 300_000], ['-1', 300_000], ['Infinity', 300_000], ['2.5', 300_000], ['oops', 300_000]]) {
+  test(`dev readiness timeout validates ${raw}`, async () => {
+    let actual;
+    await waitForDevApi({ apiPort: 3002, scheme: 'http' }, {
+      env: { TOVU_DEV_READY_TIMEOUT_MS: raw },
+      wait: async (_required, options) => { actual = options.timeoutMs; },
+    });
+    assert.equal(actual, expected);
+  });
+}
+
+test('a four minute boot stays visible and succeeds within the default five minute budget', async () => {
+  let elapsed = 0;
+  const messages = [];
+  const ready = await waitForDevApi({ apiPort: 3002, scheme: 'http' }, {
+    env: {}, now: () => elapsed, log: message => messages.push(message), readAttachment: () => null,
+    probe: async () => elapsed >= 240_000,
+    wait: async ({ url }, options) => {
+      for (elapsed = 0; elapsed <= 240_000; elapsed += 10_000) {
+        assert.ok(elapsed < options.timeoutMs);
+        if (await options.probe({ url, timeoutMs: 1500 })) return;
+      }
+      assert.fail('API should become ready');
+    },
+  });
+  assert.equal(ready, true);
+  assert.match(messages[0], /API still starting \(10s\)…/);
+  assert.match(messages.at(-1), /API still starting \(230s\)…/);
+  assert.equal(messages.length, 23);
 });

@@ -52,6 +52,7 @@ function makeRoom({ entries, nowMs, maxEntries }: { entries: Map<string, Entry>;
 }
 
 /** Main's admission engine with V2's separate identity for an explicit Retry of a message.
+ * Keep this local until the locked @jini-ai/chat exports ./server/turn-dedupe.
  * @complexity O(1) amortised per admission; O(n) when capacity requires an expiry sweep.
  */
 export function createVisitorTurnDedupe(

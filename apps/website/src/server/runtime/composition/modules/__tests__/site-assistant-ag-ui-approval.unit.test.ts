@@ -81,7 +81,7 @@ test("an accepted approval parks the turn, writes one interrupt naming the card 
   const h = harness();
   h.channel.confirmation!.emit({ kind: "tool_confirmation", challengeId: "challenge-1", title: "Send form", summary: "to the owner" });
   assert.equal(h.segments.parked, true);
-  assert.deepEqual(h.interrupts, [{ interrupt: { id: "challenge-1", reason: "confirmation", message: "Send form: to the owner" } }]);
+  assert.deepEqual(h.interrupts, [{ interrupt: { id: "challenge-1", reason: "confirmation", message: "Send form: to the owner", responseSchema: { type: "string", enum: ["allow", "deny"] }, metadata: { confirmation: { title: "Send form", summary: "to the owner" } } } }]);
   assert.equal(h.ended(), 1);
   assert.deepEqual(h.scheduled, [45_000]);
   assert.deepEqual(h.confirms, []);

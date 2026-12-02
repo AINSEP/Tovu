@@ -7,7 +7,7 @@ const RUN = { owner: "owner-4", threadId: "thread-2", runId: "segment-6", daemon
 const RESUME = { owner: "owner-4", threadId: "thread-2", parentRunId: "segment-6", decision: "deny" as const };
 const CHECKPOINT = { threadId: "thread-2", parentRunId: "segment-6", daemonRunId: "daemon-9" };
 
-function fixture({ accepted = true }: { accepted?: boolean } = {}) {
+function fixture({ accepted = true, failure }: { accepted?: boolean; failure?: Error } = {}) {
   let now = 1_000;
   let id = 0;
   const timers = new Map<object, { at: number; callback: () => void }>();
@@ -24,6 +24,7 @@ function fixture({ accepted = true }: { accepted?: boolean } = {}) {
     },
     answerExchange: async (answer) => {
       answers.push(answer);
+      if (failure) throw failure;
       return accepted;
     },
   });
@@ -122,4 +123,14 @@ test("the process-wide approval cap is shared across owners and Stop frees a slo
   assert.equal(f.parkAdminApproval({ ...RUN, owner: "pending-owner", card: CARD }), "interrupt-52");
   assert.equal(f.deadlines().length, 50);
   assert.deepEqual(f.answers, []);
+});
+
+test("a failed exchange answer consumes the claim and returns the plain expiry refusal", async () => {
+  const f = fixture({ failure: new Error("private daemon detail") });
+  const interruptId = f.parkAdminApproval({ ...RUN, card: CARD });
+  assert.ok(interruptId);
+  assert.equal(await f.redeem({ ...RESUME, interruptId }), "expired");
+  assert.equal(await f.redeem({ ...RESUME, interruptId }), "expired");
+  assert.equal(f.answers.length, 1);
+  assert.deepEqual(f.deadlines(), []);
 });
