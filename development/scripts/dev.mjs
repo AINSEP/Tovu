@@ -769,20 +769,36 @@ export function startAdminVite({ apiPort, vitePort, apiScheme, extraCaCerts }, {
   return startChild("admin vite", "npm", args, env);
 }
 
+/** Tovu startup policy; invalid overrides retain a finite, usable default. */
+export function devReadyTimeoutMs({ env }, _optional = {}) {
+  const value = Number(env.TOVU_DEV_READY_TIMEOUT_MS);
+  return Number.isSafeInteger(value) && value > 0 ? value : 300_000;
+}
+
 /** Wait for the boot result, not the early 503 listener. Reuse the shared polling owner and the
  * configured loopback TLS trust policy; neither the watcher nor a bound TCP port proves boot.
- * @returns False on a failed/timed-out boot. @complexity Bounded probes for at most 90 seconds.
+ * @returns False on a failed/timed-out boot. @complexity Bounded probes within the configured startup budget (five minutes by default).
  */
-export async function waitForDevApi({ apiPort, scheme }, { certificate, wait = waitForHttpOk, probe = probeLoopbackHttp, readAttachment = readDevAttachment } = {}) {
+export async function waitForDevApi({ apiPort, scheme }, {
+  certificate, wait = waitForHttpOk, probe = probeLoopbackHttp, readAttachment = readDevAttachment,
+  env = process.env, now = Date.now, log = console.log,
+} = {}) {
+  const started = now();
+  let lastNotice = 0;
   try {
-    // Object argument: Jini's `waitForHttpOk({ url }, options)` (API-args rule, Jini d57f4d980). A bare
-    // string reached the probe as `url: undefined`, so a ready API still timed out after 90 s.
-    await wait({ url: `${scheme}://127.0.0.1:${apiPort}/readyz` }, { timeoutMs: 90_000,
-      probe: ({ url, timeoutMs }) => {
+    await wait({ url: `${scheme}://127.0.0.1:${apiPort}/readyz` }, { timeoutMs: devReadyTimeoutMs({ env }),
+      probe: async ({ url, timeoutMs }) => {
         const attached = readAttachment();
-        if (attached?.port === 0) return false;
         const target = attached ? `${attached.scheme}://127.0.0.1:${attached.port}/readyz` : url;
-        return probe({ url: target }, { certificate, servername: "localhost", timeoutMs: Math.min(1500, timeoutMs) });
+        const ready = attached?.port === 0 ? false : await probe({ url: target },
+          { certificate, servername: "localhost", timeoutMs: Math.min(1500, timeoutMs) });
+        const elapsed = now() - started;
+        // Use the existing poll cadence so progress adds no timer that can outlive startup.
+        if (!ready && elapsed - lastNotice >= 10_000) {
+          log(`tovu dev: API still starting (${Math.floor(elapsed / 1000)}s)…`);
+          lastNotice = elapsed;
+        }
+        return ready;
       },
     });
     return true;

@@ -5,6 +5,8 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "declaration": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./dist/.tsbuildinfo",
     "skipLibCheck": true,
     "rootDir": "src",
     "outDir": "dist"
