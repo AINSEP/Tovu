@@ -13,7 +13,8 @@ import { seoPutSettingsRoute } from "@jini-ai/cms/admin-http/routes/seo/put-sett
 import { getSeoSettings, setSeoSettings, type SeoSettingsPatch } from "@jini-ai/cms/seo/site/settings";
 import { seoSettingsHostBindings } from "#src/features/seo/index";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "@jini-ai/http-kit/admin/request-ports";
 import { registerFeedRoute, registerLlmsTxtRoute, registerSeoRobotsRoute, registerSeoSitemapRoute } from "#src/server/inbound/public-http/routes/site/seo-documents";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";

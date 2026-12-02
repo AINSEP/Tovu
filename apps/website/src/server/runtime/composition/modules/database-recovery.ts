@@ -12,7 +12,7 @@ import { recoveryDisclosureRoute } from "@jini-ai/cms/admin-http/routes/recovery
 import { recoveryDeepLinkRoute } from "@jini-ai/cms/admin-http/routes/recovery/deep-link";
 import type { Express } from "express";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { recoveryStatusRoute } from "@jini-ai/cms/admin-http/routes/recovery/status";
 import { resolveDegradedBanner } from "@jini-ai/db/recovery/degraded-banners";
 import { isOperationInFlight } from "#src/contracts/core/operation-lock";

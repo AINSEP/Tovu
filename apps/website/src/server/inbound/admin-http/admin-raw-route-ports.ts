@@ -6,7 +6,8 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import type { OperatorPrincipalRecord } from "./dev-auth.js";
 import type { PublicRouteMountOptions } from "./admin-json-route-ports.js";
-import { adminPortsFor, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type RequestDepsMountOption } from "./admin-request-ports.js";
+import { adminPortsFor, type AdminJsonRouteMountOptions, type RequestDepsMountOption } from "./admin-request-ports.js";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { requireRouteErrors, routeAdapterFor, createPublicJsonRoutePorts, preflightReadHeaders, routeMountOptionsFor, type PublicRouteFailure } from "../shared/route-mount-support.js";
 
 /**

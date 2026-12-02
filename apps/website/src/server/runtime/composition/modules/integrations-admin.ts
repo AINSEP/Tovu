@@ -15,7 +15,7 @@ import {
   type WebhookSubscriptionDeps,
 } from "@jini-ai/integrations/webhooks/site/subscriptions";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteDeps, WebhooksDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 

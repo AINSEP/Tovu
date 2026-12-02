@@ -18,7 +18,8 @@ import {
   type AdminSurfaceSource,
 } from "#src/features/agent-plugins/admin-surfaces/surfaces";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { AgentPluginsRouteDeps, AgentPluginsRouteRegistrar } from "#src/server/inbound/admin-http/routes/agent-plugins/deps";
 
 /**

@@ -9,7 +9,7 @@ import { getAdminPostByIdOrSlug } from "#src/features/post/index";
 import { PostNotFoundError, PostValidationError } from "@jini-ai/cms/posts/post";
 import { normalizePostAuthor } from "@jini-ai/cms/posts/post-write-fields";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
 import { rejectOversizedJsonBody } from "#src/server/inbound/shared/body-size-limit";
 import { cappedApp } from "./capped-route-app.js";

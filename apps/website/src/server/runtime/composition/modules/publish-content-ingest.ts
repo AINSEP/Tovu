@@ -5,7 +5,7 @@ import { readBackstopMetadata } from "#src/features/publish-content/backstop-ser
 import { buildPublishContentCatalog, type PackedEntity } from "#src/features/publish-content/type-registry";
 import { backstopGrantAllows, isBackstopEntityType } from "@jini-ai/cms/publish/trust/grant";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { adminPublishTrustFor, adminRequestFactsFor } from "#src/server/inbound/admin-http/admin-request-facts";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import type { PublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";

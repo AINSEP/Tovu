@@ -13,7 +13,7 @@ import { DEFAULT_PAGE_SKELETON, PAGES_EDIT_HTML_PERMISSION } from "#src/features
 import { PageConcurrentEditError, PageKindMismatchError, PageNotFoundError } from "@jini-ai/cms/pages/html-document-store";
 import { toAdminPostResponse } from "@jini-ai/cms/admin-http/http/posts";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
 import { rejectOversizedJsonBody } from "#src/server/inbound/shared/body-size-limit";
 import { cappedApp } from "./capped-route-app.js";

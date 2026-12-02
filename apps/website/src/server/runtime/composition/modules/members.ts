@@ -10,7 +10,7 @@ import type { MemberErrorClassifier } from "@jini-ai/cms/admin-http/routes/membe
 import { memberRequestMagicLinkRoute } from "@jini-ai/cms/admin-http/routes/members/request-magic-link";
 import { toMembersWriteServiceDeps, type MembersRouteDeps } from "#src/server/inbound/admin-http/routes/members/deps";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteRegistrar } from "#src/server/routes/types";
 import { registerMemberLoginProvidersRoute, registerPublicMemberForgotPasswordRoute, registerPublicMemberMeRoute, registerPublicMemberPasswordSignInRoute, registerPublicMemberResetPasswordRoute, registerPublicMemberSetPasswordRoute, registerPublicMemberSignOutRoute, registerPublicMemberSignInRequestRoute, registerPublicMemberCompleteSignInRoute } from "./public-members.js";
 import type { MemberPublicRouteDeps } from "#src/server/inbound/public-http/routes/members/deps";

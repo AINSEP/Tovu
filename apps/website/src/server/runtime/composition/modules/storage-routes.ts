@@ -14,7 +14,8 @@ import { createStorageCleanupGate, type StorageCleanupGate } from "#src/features
 import type { SiteStoragePath, SiteStorageReport } from "#src/features/storage/measure";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import type { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import type { AdminJsonRouteMountOptions, AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import type { AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 
 /**
  * @file The owner-only storage endpoints over the serving process's retention runner (ST-15b):

@@ -2,7 +2,7 @@ import { changeSetGetRoute } from "@jini-ai/cms/admin-http/routes/change-sets/ge
 import { changeSetListRoute } from "@jini-ai/cms/admin-http/routes/change-sets/list";
 import { changeSetRevertRoute } from "@jini-ai/cms/admin-http/routes/change-sets/revert";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { toChangeSetItemResponse } from "@jini-ai/cms/admin-http/http/change-sets";
 import { toChangeSetView } from "@jini-ai/cms/change-sets/tool-registrations";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";

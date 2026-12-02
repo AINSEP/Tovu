@@ -50,7 +50,7 @@ import { createCleanupPreviewStore } from "@jini-ai/platform/retention";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { ChatBulkDeletion, OpenConversations } from "#src/assistant/persistence/store-factory";
 
 /** Preserve a standalone resource name (including skill slugs) verbatim. Prose still follows

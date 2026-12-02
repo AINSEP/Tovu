@@ -19,7 +19,8 @@ import { inspectSiteKeyMaterial, type SiteKeyStatus } from "#src/features/webhoo
 import { siteKeySources } from "#src/features/webhooks/site-key-read-bindings";
 import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "@jini-ai/http-kit/admin/request-ports";
 import {
   createPublishSiteContext, publishPreviewFor, publishTargetsFor, registerAdminPublishDestinationsRoute, registerAdminPublishTriggerRoute,
 } from "#src/server/inbound/admin-http/routes/system/publish-site";

@@ -5,7 +5,8 @@ import { localSiteLifecycleRoutes } from "@jini-ai/cms/admin-http/routes/sites/l
 import { sitesConfigReadRoute, sitesHomeSetRoute } from "@jini-ai/cms/admin-http/routes/sites/sites-home";
 import { siteActivateRoute, siteCreateRoute, siteTokenSignInPluginsRoute, type SiteCreateRouteDeps } from "@jini-ai/cms/admin-http/routes/system/sites";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { nodeSitesDirectoryProbe, registerSitesConfigSaveRoute, type SitesSettingsDeps } from "#src/server/inbound/admin-http/routes/sites/sites-home";
 import { registerWarmSiteControl } from "#src/server/inbound/admin-http/routes/sites/warm-site-control";
 import { registerSitePreviewRoutes } from "#src/server/runtime/composition/modules/site-previews-route";

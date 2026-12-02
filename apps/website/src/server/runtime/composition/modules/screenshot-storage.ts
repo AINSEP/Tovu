@@ -16,7 +16,7 @@ import { bindCaptureRetention, type CaptureRetentionBinding } from "@jini-ai/int
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 

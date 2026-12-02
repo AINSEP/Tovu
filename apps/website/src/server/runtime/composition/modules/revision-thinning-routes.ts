@@ -13,7 +13,7 @@ import { schemaErasedKernel, type ContentKernel } from "#src/platform/db/content
 import { postRevisionLockKey } from "@jini-ai/core/contracts/site/post-revision-lock";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import type { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import type { AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 
 /**
  * @file Owner-only HTTP mounts for revision thinning: an explicit date-only preview of one post or

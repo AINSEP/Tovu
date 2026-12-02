@@ -20,7 +20,7 @@ import {
   CROSS_PRINCIPAL_SETTINGS_READ_PERMISSION, SETTINGS_WRITE_FENCE, createTovuSettingsService, resolveUserLayerReadTarget, toWriteServiceDeps,
 } from "#src/server/inbound/admin-http/routes/settings/shared";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
 /**

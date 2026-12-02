@@ -38,7 +38,8 @@ import { createAccountLabelHealScheduler, idsNeedingAccountLabelHeal } from "@ji
 import { canYieldAccountLabel, type PublishCredentialVerificationResult } from "@jini-ai/devops/deploy/site/static-publish/verify";
 import { verifyPublishCredentialById } from "#src/features/deployments/static-publish/verify";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "@jini-ai/http-kit/admin/request-ports";
 import { getAuthedCredentialKind } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { registerPublishCredentialsListRoute } from "@jini-ai/cms/admin-http/routes/system/publish-credentials/list";

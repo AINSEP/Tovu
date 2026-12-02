@@ -12,7 +12,8 @@ import { formsDeleteSubmissionRoute } from "@jini-ai/cms/admin-http/routes/forms
 import { createFormDefinition, setFormDefinitionStatus, updateFormDefinition, type FormWriteServiceDeps } from "#src/features/forms/index";
 import { mountJsonRoute, type JsonRoutePorts } from "@jini-ai/http-kit";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { createAdminJsonRoutePorts, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { createAdminJsonRoutePorts } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import type { FormsRouteDeps, FormsRouteRegistrar } from "#src/server/inbound/admin-http/routes/forms/deps";

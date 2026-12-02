@@ -19,7 +19,7 @@ import { PUBLISH_TRUST_WIRE } from "#src/contracts/core/publish-trust-wire";
 import { PublishTrustHandshakeError } from "@jini-ai/cms/publish/trust/handshake-error";
 import type { PublishTrustProvisioningPort } from "@jini-ai/cms/publish/trust/provisioning";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { PublishContentRouteDeps, PublishContentRouteRegistrar } from "#src/server/inbound/admin-http/routes/publish-content/deps";
 import { registerPublishContentPeerPushRoutes } from "#src/server/inbound/admin-http/routes/publish-content/peer-transport";
 import { knownPeerActionRefusal } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";

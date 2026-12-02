@@ -20,7 +20,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import { DirectoryUserConfigRefusal, validateDirectoryUserConfig } from "@jini-ai/platform/fs";
 import { SITES_SETTINGS_DISABLED_MESSAGE, sitesConfigSaveRoute, type SitesDirectoryProbe } from "@jini-ai/cms/admin-http/routes/sites/sites-home";
 import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
-import { type AdminJsonRoutePortDeps } from "../../admin-request-ports.js";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { SitesWorkspace } from "#src/platform/site-dir/index";
 
 /** What the settings routes read. */

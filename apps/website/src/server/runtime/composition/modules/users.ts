@@ -14,7 +14,7 @@ import { assertUserAccountAction, SelfDeleteError, UserInTrashError, userAccount
 import { trashUser } from "#src/features/identity/trash-user-binding";
 import { UserDeleteUnsupportedError } from "@jini-ai/user-management/identity/user-purge-types";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { identityServiceDepsFrom, type UsersRouteDeps, type UsersRouteRegistrar } from "#src/server/inbound/admin-http/routes/users/deps";
 import {
   registerAdminPolicyCreateRoute, registerAdminPolicyDeleteRoute, registerAdminPolicyListRoute, registerAdminPolicyPermissionListRoute,

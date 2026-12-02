@@ -5,7 +5,7 @@ import { getAdminPostByIdOrSlug, listAdminPosts } from "#src/features/post/index
 import { hasPostBeenPublished } from "@jini-ai/cms/posts/post-slugs";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { toAdminPostResponse } from "@jini-ai/cms/admin-http/http/posts";
 import { registerAdminPostTemplatePreviewRoute, renderAuthorizedTemplatePreview } from "#src/server/inbound/admin-http/routes/posts/template-preview";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";

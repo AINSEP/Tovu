@@ -9,7 +9,7 @@ import { redirectListRoute } from "@jini-ai/cms/admin-http/routes/redirects/list
 import { redirectTombstoneRoute } from "@jini-ai/cms/admin-http/routes/redirects/tombstone";
 import { redirectUpdateRoute } from "@jini-ai/cms/admin-http/routes/redirects/update";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
