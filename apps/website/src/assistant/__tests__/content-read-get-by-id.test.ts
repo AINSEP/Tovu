@@ -230,7 +230,8 @@ test("media (real handler): canonical id and mediaId select one scoped asset, in
   const permissions: unknown[] = [];
   const media = ["active", "trashed"].map((status, index) => ({
     id: `asset-${index}`, slug: `photo-${index}`, title: `Photo ${index}`, alt: "alt", caption: "caption", credit: "credit",
-    source: { sha256: `sha-${index}` }, status, version: 1, cssClass: null, htmlAttributes: null,
+    // Real media rows always carry description (column default ""); Jini's view passes it through.
+    source: { sha256: `sha-${index}` }, status, version: 1, description: "", cssClass: null, htmlAttributes: null,
   }));
   const deps = {
     workspaceId: "ws-media", authorize: async (input: unknown) => { permissions.push(input); return { allowed: true, reason: "test" }; },
