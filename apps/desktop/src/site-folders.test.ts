@@ -79,6 +79,54 @@ test('legacy creation rows contribute parent roots and aliases never duplicate t
   assert.deepEqual(folders.read({}), { roots: [root], extraRoots: [] });
 });
 
+test('legacy creation parents follow live rows on every read without persisting them', (t) => {
+  const { dir, root, statePath } = fixture(t);
+  const other = path.join(dir, 'Documents', 'other');
+  const latest = path.join(dir, 'Documents', 'latest');
+  fs.mkdirSync(other);
+  fs.mkdirSync(latest);
+  let createdSiteDirs = [path.join(root, 'first'), path.join(other, 'second'), path.join(root, 'third')];
+  const folders = createSiteFolders({ statePath, defaultRoots: [root], createdSiteDirs: () => [...createdSiteDirs] });
+  assert.deepEqual(folders.read({}), { roots: [root, other], extraRoots: [] });
+
+  createdSiteDirs = [path.join(latest, 'new-site')];
+  assert.deepEqual(folders.read({}), { roots: [root, latest], extraRoots: [] });
+  createdSiteDirs = [];
+  assert.deepEqual(folders.read({}), { roots: [root], extraRoots: [] });
+  assert.equal(fs.existsSync(path.join(path.dirname(statePath), 'desktop-site-folders.json')), false);
+});
+
+for (const { position, removedName, remainingNames } of [
+  { position: 'first', removedName: 'alpha', remainingNames: ['beta', 'gamma'] },
+  { position: 'middle', removedName: 'beta', remainingNames: ['alpha', 'gamma'] },
+  { position: 'last', removedName: 'gamma', remainingNames: ['alpha', 'beta'] },
+]) {
+  test(`removing the ${position} extra root by alias preserves sibling roots and creation history`, (t) => {
+    const { dir, root, statePath } = fixture(t);
+    const folders = createSiteFolders({ statePath, defaultRoots: [] });
+    folders.rememberCreated({ siteDir: path.join(root, 'created-site') });
+    const extras = ['alpha', 'beta', 'gamma'].map((name) => path.join(dir, 'Documents', name));
+    for (const extra of extras) {
+      fs.mkdirSync(extra);
+      folders.add({ root: extra });
+    }
+    assert.deepEqual(folders.read({}), { roots: [root, ...extras], extraRoots: extras });
+    const alias = path.join(dir, 'selected-alias');
+    fs.symlinkSync(path.join(dir, 'Documents', removedName), alias, 'dir');
+    const remaining = remainingNames.map((name) => path.join(dir, 'Documents', name));
+
+    assert.deepEqual(folders.remove({ root: alias }), { roots: [root, ...remaining], extraRoots: remaining });
+    assert.deepEqual(folders.read({}), { roots: [root, ...remaining], extraRoots: remaining });
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(path.dirname(statePath), 'desktop-site-folders.json'), 'utf8')), {
+      creationRoots: [root], extraRoots: remaining,
+    });
+    assert.deepEqual(createSiteFolders({ statePath, defaultRoots: [] }).read({}), {
+      roots: [root, ...remaining], extraRoots: remaining,
+    });
+    assert.deepEqual(folders.remove({ root: alias }), { roots: [root, ...remaining], extraRoots: remaining });
+  });
+}
+
 test('a missing saved extra root remains visible and removable', (t) => {
   const { root, statePath } = fixture(t);
   const folders = createSiteFolders({ statePath, defaultRoots: [] });
