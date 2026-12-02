@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { AdminExportRunSnapshot } from "@jini-ai/admin/core";
 
 /**
- * @file Coverage for `static-export-dependencies.hooks.ts`. `defaultStaticExportPort
- * .getSiteExportStatus` is already exercised indirectly (the wired hook polls status on mount),
- * but `triggerSiteExport` never is — no existing suite renders `useWiredStaticExport()` and then
- * triggers a run. `createFakeStaticExportPort`'s own default `triggerSiteExport` fallback (the
+ * @file Coverage for `static-export-dependencies.hooks.ts`. `StaticSiteTab.wired.unit.test.tsx`
+ * exercises status and trigger through the retained host binding; these direct port tests also
+ * pin forwarding with and without options. `createFakeStaticExportPort`'s own default
+ * `triggerSiteExport` fallback (the
  * `??` branch used when a test calls it with no `options.triggerSiteExport` override) is likewise
  * unreached: every existing caller either omits `triggerSiteExport` entirely without invoking it,
  * or overrides it explicitly. Same thin-bind shape as `publish-credentials-dependencies.unit.test.ts`.

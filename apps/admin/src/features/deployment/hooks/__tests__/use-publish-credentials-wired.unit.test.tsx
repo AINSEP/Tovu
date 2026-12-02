@@ -4,10 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 
 /**
- * @file Coverage for `useWiredPublishCredentials` — the wired entry point that binds the real
- * port and the real resolved locale. Kept separate from `use-publish-credentials.unit.test.ts`
+ * @file Coverage for `STATIC_SITE_TAB_PROPS.hooks.usePublishCredentialsHook` — the retained host
+ * entry point that binds the real port and resolved locale. Kept separate from
+ * `use-publish-credentials.unit.test.ts`
  * (which drives `usePublishCredentials` entirely through an injected fake port) because this one
- * test needs a module-level `vi.mock` of `@/lib/api` and `@/hooks/use-admin-locale.hooks`, which
+ * test needs a module-level `vi.mock` of the security API and `@/hooks/use-admin-locale.hooks`, which
  * would otherwise apply (harmlessly, but needlessly) to every test in that much larger file.
  */
 
@@ -20,20 +21,20 @@ vi.mock("@/features/security/security-host-ports", async (importOriginal) => {
 
 vi.mock("@/hooks/use-admin-locale.hooks", () => ({ useAdminLocale: () => "en" }));
 
-const { useWiredPublishCredentials } = await import("../use-publish-credentials.hooks");
+const { STATIC_SITE_TAB_PROPS } = await import("../../StaticSiteTab");
 
-function wrapper({ children }: { children: React.ReactNode }) {
+function wrapper({ children }: { children: React.ReactNode }, _optional = {}) {
   return <FetchQueryProvider>{children}</FetchQueryProvider>;
 }
 
-describe("useWiredPublishCredentials", () => {
+describe("STATIC_SITE_TAB_PROPS.hooks.usePublishCredentialsHook", () => {
   it("binds the real port and locale, loading rows through it", async () => {
     listPublishCredentials.mockResolvedValue({ credentials: [], executionMode: "self-hosted-cli" });
     const targets = [
       { id: "host-a", label: "Host A", configFields: [], credential: { tokenField: "token", fields: [{ name: "token", label: "Token", required: true, secret: true as const }] } },
       { id: "host-b", label: "Host B", configFields: [] },
     ];
-    const { result } = renderHook(() => useWiredPublishCredentials({ targets }), { wrapper });
+    const { result } = renderHook(() => STATIC_SITE_TAB_PROPS.hooks.usePublishCredentialsHook({ targets }), { wrapper });
 
     await waitFor(() => expect(result.current.rows).not.toBeUndefined());
     expect(listPublishCredentials).toHaveBeenCalledWith();
