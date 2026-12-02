@@ -29,7 +29,7 @@ export interface DesktopStorageSignIn {
   readonly cacheBytes: ByteEstimate;
 }
 
-type DesktopStorageFolderKind = "dismissed-site" | "backups" | "held-copies";
+export type DesktopStorageFolderKind = "dismissed-site" | "backups" | "held-copies";
 
 /** Another owner folder. Only `dismissed-site` folders can carry an `id` (OS Trash). */
 export interface DesktopStorageFolder {

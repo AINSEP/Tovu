@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
-import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, UPLOAD_CAPS, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitForFile } from "@tovu/contracts/upload-limits";
+import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, UPLOAD_CAPS, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor, uploadLimitForFile } from "@tovu/contracts/upload-limits";
 import { MEDIA_IMPORT_MAX_BYTES } from "#src/features/media-import/fetch-image";
 import { MEDIA_UPLOAD_JSON_BODY_LIMIT } from "#src/server/inbound/shared/json-body-parsers";
 
@@ -22,10 +22,10 @@ test("the upload route's JSON body limit still fits the limit once base64 inflat
 });
 
 test("videos get the 500 MiB limit and every other type stays at 50 MiB", () => {
-  assert.equal(uploadLimitForFile({ name: "a", type: "video/mp4" }), VIDEO_UPLOAD_LIMIT_BYTES);
-  assert.equal(uploadLimitForFile({ name: "a", type: "video/quicktime" }), VIDEO_UPLOAD_LIMIT_BYTES);
-  assert.equal(uploadLimitForFile({ name: "a", type: "image/png" }), MAX_UPLOAD_BYTES);
-  assert.equal(uploadLimitForFile({ name: "a", type: "application/pdf" }), MAX_UPLOAD_BYTES);
+  assert.equal(uploadLimitFor({ contentType: "video/mp4" }), VIDEO_UPLOAD_LIMIT_BYTES);
+  assert.equal(uploadLimitFor({ contentType: "video/quicktime" }), VIDEO_UPLOAD_LIMIT_BYTES);
+  assert.equal(uploadLimitFor({ contentType: "image/png" }), MAX_UPLOAD_BYTES);
+  assert.equal(uploadLimitFor({ contentType: "application/pdf" }), MAX_UPLOAD_BYTES);
   assert.equal(MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
   assert.equal(VIDEO_UPLOAD_LIMIT_BYTES, 500 * 1024 * 1024);
 });

@@ -19,6 +19,12 @@ export const MEDIA_JSON_UPLOAD_MAX_BYTES = 192 * 1024 * 1024;
 /** The two caps in the shape Jini's `uploadMedia`/`replaceMediaFile` take, so every call site passes both with one spread. */
 export const UPLOAD_CAPS = { maxUploadBytes: MAX_UPLOAD_BYTES, maxVideoUploadBytes: VIDEO_UPLOAD_LIMIT_BYTES } as const;
 
+/** The limit for one file of this content type: the video limit for `video/*`, 50 MiB otherwise.
+ *  @complexity O(1). */
+export function uploadLimitFor({ contentType }: { contentType: string }, _optional = {}): number {
+  return contentType.toLowerCase().startsWith("video/") ? VIDEO_UPLOAD_LIMIT_BYTES : MAX_UPLOAD_BYTES;
+}
+
 /** Extensions of the video types the media pipeline accepts; mirrors `@jini-ai/cms/media`'s video content types. */
 const VIDEO_EXTENSIONS: ReadonlySet<string> = new Set(["mp4", "webm", "mov", "m4v"]);
 
@@ -33,8 +39,7 @@ const VIDEO_EXTENSIONS: ReadonlySet<string> = new Set(["mp4", "webm", "mov", "m4
 export function uploadLimitForFile({ name, type }: { name: string; type: string }, _optional = {}): number {
   const dot = name.lastIndexOf(".");
   const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-  const isVideo = VIDEO_EXTENSIONS.has(extension) || type.toLowerCase().startsWith("video/");
-  return isVideo ? VIDEO_UPLOAD_LIMIT_BYTES : MAX_UPLOAD_BYTES;
+  return VIDEO_EXTENSIONS.has(extension) ? VIDEO_UPLOAD_LIMIT_BYTES : uploadLimitFor({ contentType: type });
 }
 
 /** The most one chat message may carry in total: one video at its limit plus one other file at the general limit,
