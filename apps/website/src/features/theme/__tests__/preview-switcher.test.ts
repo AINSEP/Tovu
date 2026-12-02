@@ -119,3 +119,86 @@ test("preview reserves admin and API route segments but not lookalike theme page
     assert.equal(isReservedThemePreviewPath({ pathname }), false, pathname);
   }
 });
+
+for (const [name, value] of [
+  ["array configuration", []],
+  ["string configuration", "enabled"],
+  ["non-array themes", { ...config, themes: {} }],
+  ["disabled singleton", { ...config, enabled: false, themes: [config.themes[0]] }],
+  ["null theme", { ...config, themes: [config.themes[0], null] }],
+  ["array theme", { ...config, themes: [config.themes[0], []] }],
+  ["numeric theme id", { ...config, themes: [config.themes[0], { themeId: 2, label: "Two" }] }],
+  ["empty theme id", { ...config, themes: [config.themes[0], { themeId: "", label: "Two" }] }],
+  ["reserved reset id", { ...config, themes: [config.themes[0], { themeId: "reset", label: "Reset" }] }],
+  ["129-character theme id", { ...config, themes: [config.themes[0], { themeId: "a".repeat(129), label: "Long" }] }],
+  ["non-string label", { ...config, themes: [config.themes[0], { themeId: "two", label: 2 }] }],
+] as const) {
+  test(`preview parsing rejects ${name} with an actionable validation error`, () => {
+    assert.throws(() => parsePreviewSwitcher({ value }), (error: unknown) =>
+      error instanceof ValueValidationFailedError && error.message ===
+      "Theme preview requires enabled (boolean), position 'top', and 2..8 unique installed themes with themeId and a non-empty label (max 80 characters), including the active theme. Disabled defaults may have an empty theme list.");
+  });
+}
+
+test("preview parsing accepts boundary-length ids and labels, trims labels and retains a disabled roster", () => {
+  const value = { enabled: false, position: "top", themes: [
+    { themeId: "A", label: "  First  " }, { themeId: "a".repeat(126) + "_-", label: "x".repeat(80) },
+  ] };
+  assert.deepEqual(parsePreviewSwitcher({ value }), { enabled: false, position: "top", themes: [
+    { themeId: "A", label: "First" }, { themeId: "a".repeat(126) + "_-", label: "x".repeat(80) },
+  ] });
+  assert.equal(value.themes[0].label, "  First  ", "parsing must not mutate the stored input");
+});
+
+for (const invalidId of ["one", "two", "three"]) {
+  test(`preview validation refuses an installed but invalid theme (${invalidId}) anywhere in the roster`, () => {
+    const entries = [{ themeId: "one", label: "One" }, { themeId: "two", label: "Two" }, { themeId: "three", label: "Three" }];
+    const roster = entries.map(({ themeId }) => ({ ...themes[0], manifest: { ...themes[0].manifest, id: themeId },
+      status: themeId === invalidId ? "invalid" as const : "valid" as const }));
+    assert.throws(() => validatePreviewSwitcher({ value: { ...config, themes: entries }, themes: roster, activeThemeId: "one" }),
+      (error: unknown) => error instanceof ValueValidationFailedError && error.message.includes("unique installed themes"));
+  });
+}
+
+test("preview selection reports persistence and preview flags for query, cookie, reset and empty query", () => {
+  assert.deepEqual(choosePreviewTheme({ config, activeThemeId: "one", query: "two", cookie: "one" }),
+    { themeId: "two", cookie: "two", reset: false, preview: true });
+  assert.deepEqual(choosePreviewTheme({ config, activeThemeId: "one", cookie: "two" }),
+    { themeId: "two", cookie: undefined, reset: false, preview: true });
+  assert.deepEqual(choosePreviewTheme({ config, activeThemeId: "one", query: "reset", cookie: "two" }),
+    { themeId: "one", reset: true, preview: true });
+  assert.deepEqual(choosePreviewTheme({ config, activeThemeId: "one", query: "", cookie: "two" }),
+    { themeId: "one", reset: false, preview: false });
+  assert.deepEqual(choosePreviewTheme({ config: { ...config, enabled: false }, activeThemeId: "one", query: "reset" }),
+    { themeId: "one", reset: false, preview: false });
+});
+
+test("static preview metadata preserves nameless meta and replaces only canonical and crawler directives", t => {
+  const html = '<head><link href="/feed"><link rel="alternate CANONICAL" href="/stale">' +
+    '<meta content="unnamed"><meta name="ROBOTS" content="index"><meta name="Googlebot" content="follow">' +
+    '<meta name="description" content="Keep this"></head><body><a id="article" href="next?theme=one&amp;q=2#part">Read</a></body>';
+  const dom = new JSDOM(decoratePreviewPage({ html, config, activeThemeId: "one", currentThemeId: "two",
+    path: "/blog?theme=two&lang=fr", preview: true, delivery: "static" }));
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  assert.deepEqual(Array.from(doc.head.querySelectorAll("link"), link => [link.getAttribute("rel"), link.getAttribute("href")]),
+    [[null, "/feed"], ["canonical", "/blog?lang=fr"]]);
+  assert.deepEqual(Array.from(doc.head.querySelectorAll("meta"), meta => [meta.getAttribute("name"), meta.getAttribute("content")]),
+    [[null, "unnamed"], ["description", "Keep this"], ["robots", "noindex"]]);
+  assert.equal(doc.querySelector("#article")?.getAttribute("href"), "/_themes/two/next?q=2#part");
+});
+
+test("the active static theme keeps normal navigation and authored robots metadata", t => {
+  const dom = new JSDOM(decoratePreviewPage({
+    html: '<head><meta name="robots" content="index,follow"></head><body><a id="article" href="/news?q=1#part">Read</a></body>',
+    config, activeThemeId: "one", currentThemeId: "one", path: "/news", preview: false, delivery: "static",
+  }));
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector("#article")?.getAttribute("href"), "/news?q=1#part");
+  assert.deepEqual(Array.from(doc.querySelectorAll('meta[name="robots"]'), meta => meta.getAttribute("content")), ["index,follow"]);
+  assert.equal(doc.querySelector('link[rel="canonical"]')?.getAttribute("href"), "/news");
+  const template = doc.querySelector<HTMLTemplateElement>(".tovu-theme-preview-host template");
+  assert.deepEqual(Array.from(template!.content.querySelectorAll("a"), a => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]),
+    [["One", "/news", "true"], ["Two <sky>", "/_themes/two/news", null]]);
+});

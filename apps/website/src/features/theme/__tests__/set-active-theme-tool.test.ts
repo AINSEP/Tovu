@@ -65,3 +65,18 @@ test("a tracker failure cannot undo activation and a same-value request does not
   assert.deepEqual(events, [[{ name: "theme_changed", userId: "system:ws" }, { properties: { themeId: "none", source: "assistant" } }]]);
   assert.equal((await presentationRepo.findByWorkspaceId({ workspaceId: "ws" }))?.activeThemeId, "none");
 });
+
+test("a successful activation attributes its event to the supplied actor and persists the new theme", async () => {
+  const presentationRepo = seededRepo({ activeThemeId: "previous-theme" });
+  const noop = createNoopTracker({});
+  const events: Parameters<Tracker["capture"]>[] = [];
+  const tracker: Tracker = { ...noop, capture: (...args) => {
+    events.push(args);
+    return noop.capture(...args);
+  } };
+  const result = await applyActiveTheme({ routeDeps: { ...deps(presentationRepo), tracker }, themeId: "none", actorId: "owner-7" });
+  assert.deepEqual(result, { previousThemeId: "previous-theme", activeThemeId: "none" });
+  assert.deepEqual(events,
+    [[{ name: "theme_changed", userId: "owner-7" }, { properties: { themeId: "none", source: "assistant" } }]]);
+  assert.equal((await presentationRepo.findByWorkspaceId({ workspaceId: "ws" }))?.activeThemeId, "none");
+});

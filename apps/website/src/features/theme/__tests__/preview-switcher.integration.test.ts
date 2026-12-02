@@ -12,7 +12,8 @@ import { startTestServer } from "#src/server/__tests__/helpers/http-test-server"
 import { exportSite } from "#src/features/site-export/site-exporter";
 import { buildPreviewExportManifest } from "#src/features/site-export/theme-preview-manifest";
 import { buildPreviewSwitcherRegistrations } from "../preview-switcher-tools.js";
-import { readPreviewSwitcher } from "../preview-switcher.js";
+import { preparePreviewSwitcherWrite, readPreviewSwitcher, readPreviewSwitcherWithRevision } from "../preview-switcher.js";
+import { ForbiddenError, ValueValidationFailedError } from "@jini-ai/core/settings";
 import type { DiscoveredTheme } from "../theme.js";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { OriginNotVerifiedError } from "@jini-ai/core/contracts/server/verified-origin";
@@ -73,6 +74,45 @@ test("workspace setting defaults disabled; generic writes validate installed ros
     "an enabled roster is inert while the active theme is not an installed, valid theme");
   f.deps.themes.splice(0, 2);
   assert.equal((await readPreviewSwitcher({ ...f.deps, activeThemeId: "preview-three" })).enabled, false);
+});
+
+test("preview writes reject another workspace before authorization and require theme.set for this workspace", async t => {
+  const f = await fixture(t);
+  const authorizations: unknown[] = [];
+  const write = { deps: { ...f.writeDeps, authorize: async (input: Parameters<typeof f.authorize>[0]) => {
+    authorizations.push(input);
+    return { allowed: false, reason: "denied" };
+  } }, input: f.input };
+  const before = await f.deps.settingsRepo.maxRevisionSeq();
+  await assert.rejects(preparePreviewSwitcherWrite({ write: { ...write, input: { ...write.input, workspaceId: "other-workspace" } },
+    themes: f.deps.themes, activeThemeId: "preview-one", workspaceId: f.deps.workspaceId }),
+  error => error instanceof ValueValidationFailedError && error.message.startsWith("Theme preview requires enabled (boolean)"));
+  assert.deepEqual(authorizations, []);
+  await assert.rejects(preparePreviewSwitcherWrite({ write, themes: f.deps.themes, activeThemeId: "preview-one", workspaceId: f.deps.workspaceId }),
+    error => error instanceof ForbiddenError && error.message === "Theme preview changes require theme.set");
+  assert.deepEqual(authorizations, [{ principalId: "owner", workspaceId: f.deps.workspaceId, permission: "theme.set", entityType: "presentation" }]);
+  assert.equal(await f.deps.settingsRepo.maxRevisionSeq(), before);
+});
+
+test("a preview read pairs the configuration with the revision of the row it actually observed", async t => {
+  const f = await fixture(t);
+  const first = await f.save();
+  const repo = f.deps.settingsRepo;
+  const getWorkspaceValue = repo.getWorkspaceValue.bind(repo);
+  const disabled = { enabled: false, themes: [], position: "top" };
+  // Advance storage after the read's row has been captured, before returning it to getEffective.
+  const read = t.mock.method(repo, "getWorkspaceValue", async (input: Parameters<typeof getWorkspaceValue>[0]) => {
+    const row = await getWorkspaceValue(input);
+    assert.ok(row);
+    await repo.saveWorkspaceValue({ ...row, valueJson: disabled, seq: row.seq + 1 });
+    return row;
+  });
+  assert.deepEqual(await readPreviewSwitcherWithRevision({ ...f.deps, activeThemeId: "preview-one" }),
+    { ...f.config, revisionSeq: first.revisionSeq });
+  assert.equal(read.mock.callCount(), 1);
+  read.mock.restore();
+  assert.deepEqual(await readPreviewSwitcherWithRevision({ ...f.deps, activeThemeId: "preview-one" }),
+    { ...disabled, revisionSeq: first.revisionSeq + 1 });
 });
 
 test("the raw settings writer, uncomposed with the theme policy, refuses a preview write instead of storing it", async t => {

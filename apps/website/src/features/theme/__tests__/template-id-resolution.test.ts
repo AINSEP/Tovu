@@ -139,3 +139,12 @@ test("resolveHandlebarsTemplateId: route 'post' falls through to 'entry' when po
 test("resolveHandlebarsTemplateId: route 'post' resolves to null when neither post nor entry exists", () => {
   assert.equal(resolveHandlebarsTemplateId({ route: "post", handlebarsTemplates: {} }), null);
 });
+
+test("empty Liquid and Handlebars overrides fall through to entry, then to no template", () => {
+  assert.equal(resolveLiquidTemplateId({ route: "post", liquidTemplates: { post: "", entry: "<article>{{ post.title }}</article>" } }), "entry");
+  assert.equal(resolveLiquidTemplateId({ route: "post", liquidTemplates: { post: "", entry: "" } }), null);
+  assert.equal(resolveHandlebarsTemplateId({ route: "post", handlebarsTemplates: { post: "", entry: "<article>{{post.title}}</article>" } }), "entry");
+  assert.equal(resolveHandlebarsTemplateId({ route: "post", handlebarsTemplates: { post: "", entry: "" } }), null);
+  assert.equal(resolveTemplateId({ route: "post", templates: { post: null, entry: { type: "doc", content: [] } } }), "entry");
+  assert.equal(resolveTemplateId({ route: "post", templates: { post: null, entry: null } }), null);
+});
