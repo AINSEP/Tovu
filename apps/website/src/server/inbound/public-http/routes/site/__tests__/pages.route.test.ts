@@ -43,7 +43,7 @@ async function startServer(overrides: Partial<ReturnType<typeof createRouteDeps>
   // Rebind the derived SEO reader as well: both paths must see the same fixture posts.
   deps.seoDeps = { ...deps.seoDeps, postRepo: createSeoPostPort({ postRepo: deps.postRepo }, {}) };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${address.port}` };

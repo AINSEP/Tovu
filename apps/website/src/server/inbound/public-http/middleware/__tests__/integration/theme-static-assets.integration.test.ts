@@ -38,7 +38,7 @@ function withTempApp(
   app.use((_req, res) => res.status(404).type("text/plain").send("not found"));
   const server = createServer(app);
   return new Promise((resolve, reject) => {
-    server.listen(0, async () => {
+    server.listen(0, "127.0.0.1", async () => {
       const address = server.address();
       if (address === null || typeof address === "string") {
         server.close();
@@ -365,7 +365,7 @@ test("registerThemeStaticAssets: font files carry `Access-Control-Allow-Origin: 
 
 test("createApp(): the real 'basic' static theme's real css/theme.css still serves byte-for-byte identically (static tier not regressed)", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address();
@@ -380,7 +380,7 @@ test("createApp(): the real 'basic' static theme's real css/theme.css still serv
 
 test("createApp(): the real 'basic' theme's Geist fonts are CORS-loadable (`*`, no credentials) for the sandboxed Theme Studio preview", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address();
@@ -398,7 +398,7 @@ test("createApp(): the real 'basic' theme's Geist fonts are CORS-loadable (`*`, 
 
 test("createApp(): the new 'fashion-modern' templated theme's own assets now resolve (the gap this change closes)", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address();
@@ -420,7 +420,7 @@ test("createApp(): the new 'fashion-modern' templated theme's own assets now res
 
 test("createApp(): both bundled static themes' real screenshot files serve byte-for-byte identically", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address();
@@ -446,7 +446,7 @@ test("createApp(): both bundled static themes' real screenshot files serve byte-
 
 test("createApp(): 'storefront' still returns 404 for an absent screenshot", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address();
@@ -460,7 +460,7 @@ test("createApp(): 'storefront' still returns 404 for an absent screenshot", asy
 // All four themes use the existing whole-folder asset route, including nested vendor folders.
 test("createApp(): each bundled theme serves its removable animation library from its own folder", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address();

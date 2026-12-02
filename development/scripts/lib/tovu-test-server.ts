@@ -22,7 +22,7 @@ export interface TovuTestServer {
 export async function startTovuServer(): Promise<TovuTestServer> {
   const routeDeps = createRouteDeps();
   const server: Server = createServer(createApp(routeDeps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", () => resolve()));
   const { port } = server.address() as AddressInfo;
   return {

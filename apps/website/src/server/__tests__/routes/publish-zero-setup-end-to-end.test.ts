@@ -136,7 +136,7 @@ function memoryIo(seed: Record<string, string> = {}): ProvisioningFileIo & { fil
 
 async function listen(app: ReturnType<typeof createApp>): Promise<{ server: Server; port: number }> {
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return { server, port: (server.address() as AddressInfo).port };
 }

@@ -59,7 +59,7 @@ async function reserveFreePort(): Promise<number> {
   const probe = createServer();
   await new Promise<void>((resolve, reject) => {
     probe.once("error", reject);
-    probe.listen(0, resolve);
+    probe.listen(0, "127.0.0.1", resolve);
   });
   const address = probe.address();
   assert.ok(address !== null && typeof address === "object", "expected an AddressInfo");

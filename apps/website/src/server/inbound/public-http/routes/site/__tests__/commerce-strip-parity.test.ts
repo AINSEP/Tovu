@@ -112,7 +112,7 @@ const commerceCatalog: StoreApi = { listProducts: async () => products, findProd
 describe("storefront under the production composition", () => {
   async function startServer() {
     const server = createServer(createCommerceSiteTestApp({ ...createRouteDeps(), commerceCatalog }));
-    server.listen(0);
+    server.listen(0, "127.0.0.1");
     await once(server, "listening");
     return { server, baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
   }

@@ -84,7 +84,7 @@ async function startApp(
   app.use(onError);
   const server = createServer(app);
   t.after(() => server.close());
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("expected a real listening address");
   return `http://127.0.0.1:${address.port}`;

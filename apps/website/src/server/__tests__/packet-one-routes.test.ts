@@ -21,7 +21,7 @@ function contentRequestAtBytes(fields: Record<string, unknown>, bytes: number): 
 
 test("packet-one admin and content routes expose the seeded post loop", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -101,7 +101,7 @@ test("packet-one admin and content routes expose the seeded post loop", async (t
 
 test("POST posts creates a blank draft and it's immediately listed", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -138,7 +138,7 @@ test("POST posts creates a blank draft and it's immediately listed", async (t) =
 
 test("POST_CREATE: honors caller-supplied slug/bodyJson/status instead of always deriving/blanking/drafting them", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -172,7 +172,7 @@ test("POST_CREATE: honors caller-supplied slug/bodyJson/status instead of always
 // `createPost`/the command gateway: confirmed here by asserting nothing is created for the slug.
 test("POST_CREATE: 413 PAYLOAD_TOO_LARGE for a body over 1 MiB, nothing written; a body just under the cap still succeeds", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -228,7 +228,7 @@ test("POST_CREATE: 413 PAYLOAD_TOO_LARGE for a body over 1 MiB, nothing written;
 // `updatePost`/the command gateway: the stored post is still at its seeded title and version.
 test("POST_UPDATE: 413 PAYLOAD_TOO_LARGE for a body over 1 MiB, nothing persisted; a body just under the cap still succeeds", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -284,7 +284,7 @@ test("POST_UPDATE: 413 PAYLOAD_TOO_LARGE for a body over 1 MiB, nothing persiste
 
 test("POST_CREATE: 400 VALIDATION_ERROR for a malformed slug, 409 SLUG_CONFLICT for a taken slug", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -324,7 +324,7 @@ test("POST_CREATE: 400 VALIDATION_ERROR for a malformed slug, 409 SLUG_CONFLICT 
 
 test("POST pages creates a blank draft with kind 'page', it's listed under pages but not posts", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -379,7 +379,7 @@ test("POST pages creates a blank draft with kind 'page', it's listed under pages
 
 test("PAGE_CREATE: honors caller-supplied slug/bodyJson/status, 400 VALIDATION_ERROR / 409 SLUG_CONFLICT on bad input", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -426,7 +426,7 @@ test("PAGE_CREATE: honors caller-supplied slug/bodyJson/status, 400 VALIDATION_E
 
 test("pages routes 404 for an unknown workspace id", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -455,7 +455,7 @@ test("pages routes 404 for an unknown workspace id", async (t) => {
 
 test("GET/PUT a page round-trips, and both 404 when the id belongs to a post (kind mismatch)", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -534,7 +534,7 @@ test("GET/PUT a page round-trips, and both 404 when the id belongs to a post (ki
 
 test("PAGE_UPDATE: 400 VALIDATION_ERROR for a blank title, 409 SLUG_CONFLICT for a taken slug", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -595,7 +595,7 @@ test("PAGE_UPDATE: 400 VALIDATION_ERROR for a blank title, 409 SLUG_CONFLICT for
 // stored page is still at its post-create title and version.
 test("PAGE_UPDATE: 413 PAYLOAD_TOO_LARGE for a body over 1 MiB, nothing persisted; a body just under the cap still succeeds", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -662,7 +662,7 @@ test("PAGE_UPDATE: 413 PAYLOAD_TOO_LARGE for a body over 1 MiB, nothing persiste
 
 test("GET themes lists discovered built-in themes, TB-01 ordered, exactly one marked active", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -728,7 +728,7 @@ test("GET themes lists discovered built-in themes, TB-01 ordered, exactly one ma
 test("GET themes 404s for an unknown workspace id and 403s without theme.set", async (t) => {
   const deps = createRouteDeps();
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -798,7 +798,7 @@ async function loginAsBarePrincipal(
 test("SPEC-006 REQ-05: presentation routes are gated by theme.set — a principal without it is denied 403, the owner still succeeds", async (t) => {
   const deps = createRouteDeps();
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -844,7 +844,7 @@ test("SPEC-006 REQ-05: presentation routes are gated by theme.set — a principa
 test("SPEC-006 REQ-05: change-set routes are gated by changeset.read/changeset.revert — a principal without them is denied 403, the owner still succeeds", async (t) => {
   const deps = createRouteDeps();
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 

@@ -76,13 +76,14 @@ test("baseline cannot conceal a new file, changed call, or extra identical call"
   assert.deepEqual(newListeners({ baseline: [original], actual: [] }), []);
 });
 
-test("no new bare listen(0) calls in repository tests or their helpers", () => {
-  // Existing debt exceeds the authorized 40-file migration cap. Do not regenerate this baseline
-  // to admit additions: bind to 127.0.0.1 (or use startTestServer) and remove resolved entries.
+test("all repository tests and their helpers bind an explicit listen(0) host", () => {
+  // A baseline exception still permits the macOS port collision. Require an explicit host even
+  // for historical calls so requests reach the address the test actually bound.
   const baseline: BareListener[] = JSON.parse(fs.readFileSync(BASELINE, "utf8"));
   const files = ["apps", "content", "development", "packages"].flatMap((directory) => testFiles({ directory: path.join(ROOT, directory) }));
   assert.ok(files.length > 0, "must inspect real tests");
   const actual = files.flatMap((file) => bareListeners({ file: path.relative(ROOT, file), source: fs.readFileSync(file, "utf8") }));
+  assert.deepEqual(actual, [], `Bind test listeners to their requested address:\n${actual.map(({ file, line }) => `${file}:${line}`).join("\n")}`);
   const additions = newListeners({ actual, baseline });
   assert.deepEqual(additions, [], `Bind test listeners to 127.0.0.1:\n${additions.map(({ file, line }) => `${file}:${line}`).join("\n")}`);
 });

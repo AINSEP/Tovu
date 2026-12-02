@@ -129,7 +129,7 @@ async function startFakeS3() {
     })();
   });
 
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
 
@@ -242,7 +242,7 @@ test("env-selected S3 media store end to end: uploadMedia() writes to S3-compati
   assert.deepEqual(filesUnder(dir), [], "nothing was written to the local uploads folder");
 
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
     const address = server.address();

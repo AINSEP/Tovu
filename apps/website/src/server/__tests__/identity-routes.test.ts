@@ -25,7 +25,7 @@ import { createApp, createRouteDeps } from "../runtime/composition/app.js";
 
 async function bootServer(deps: ReturnType<typeof createRouteDeps>) {
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${address.port}` };
@@ -326,7 +326,7 @@ test("login and logout append their session cookies without replacing an earlier
   app.use((_req, res, next) => { res.cookie("upstream", "kept", { path: "/" }); next(); });
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

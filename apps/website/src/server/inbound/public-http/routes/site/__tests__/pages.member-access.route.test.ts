@@ -67,7 +67,7 @@ function activeMemberSession(): MemberSessionRecord {
 async function startServer(overrides: Partial<ReturnType<typeof createRouteDeps>>) {
   const deps = { ...createRouteDeps(), ...overrides };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${address.port}` };
@@ -202,7 +202,7 @@ test("consuming a form flash appends its clearing cookie without replacing an ea
   app.use((_req, res, next) => { res.cookie("upstream", "kept", { path: "/" }); next(); });
   app.use(createApp(deps));
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => closeServer(server));
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

@@ -45,7 +45,7 @@ interface Running {
 }
 
 async function listen(server: Server): Promise<string> {
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }

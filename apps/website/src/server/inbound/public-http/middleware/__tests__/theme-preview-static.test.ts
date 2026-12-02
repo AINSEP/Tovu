@@ -28,7 +28,7 @@ function withTempApp(fn: (baseUrl: string) => Promise<void>, themesStaticDir: st
   app.use((_req, res) => { res.status(404).end(); });
   const server = createServer(app);
   return new Promise((resolve, reject) => {
-    server.listen(0, async () => {
+    server.listen(0, "127.0.0.1", async () => {
       const address = server.address();
       if (address === null || typeof address === "string") {
         server.close();

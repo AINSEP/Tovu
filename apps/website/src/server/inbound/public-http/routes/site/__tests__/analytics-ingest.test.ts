@@ -65,7 +65,7 @@ async function postBeacon(t: import("node:test").TestContext, app: express.Expre
  */
 function postBeaconRaw(t: import("node:test").TestContext, app: express.Express, body: unknown): Promise<number> {
   return new Promise((resolve, reject) => {
-    const server = app.listen(0, () => {
+    const server = app.listen(0, "127.0.0.1", () => {
       t.after(() => new Promise<void>((r) => server.close(() => r())));
       const { port } = server.address() as import("node:net").AddressInfo;
       const payload = JSON.stringify(body ?? {});

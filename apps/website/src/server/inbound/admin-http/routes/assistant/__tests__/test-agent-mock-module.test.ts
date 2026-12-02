@@ -116,7 +116,7 @@ test("test-agent: an authenticated CLI offering the requested model reports ok:t
     },
   };
   registerAdminAssistantTestAgentRoute({ errors: routeErrors, app, deps });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("test setup: expected a bound TCP address");

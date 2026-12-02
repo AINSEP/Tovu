@@ -39,7 +39,7 @@ const WORKSPACE = "workspace-local";
 
 async function startServer(deps: ReturnType<typeof createRouteDeps> = createRouteDeps()) {
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   // The seeded owner does not exist until the identity seed resolves; logging in before it does is
   // a real race (observed as an intermittent 401 from `/auth/login` for `admin`).

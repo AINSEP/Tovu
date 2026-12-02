@@ -49,7 +49,7 @@ async function startServer(overrides: Partial<ReturnType<typeof createRouteDeps>
   deps.seoDeps = { ...deps.seoDeps, postRepo: createSeoPostPort({ postRepo: deps.postRepo }, {}) };
   const server = createServer(createApp(deps));
   await deps.cookieConsent?.refresh?.();
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return { server, baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 }

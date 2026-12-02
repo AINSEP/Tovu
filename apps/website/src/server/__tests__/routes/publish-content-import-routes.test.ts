@@ -34,7 +34,7 @@ function fakeApplyResult(runId: string, changeSetIds: readonly string[] = []): A
 
 async function startServer(deps: ReturnType<typeof createRouteDeps> = createRouteDeps()) {
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { deps, server, baseUrl: `http://127.0.0.1:${address.port}` };

@@ -25,7 +25,7 @@ const WORKSPACE = "workspace-local";
 
 async function bootServer(deps: ReturnType<typeof createRouteDeps>) {
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${address.port}` };

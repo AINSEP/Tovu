@@ -79,7 +79,7 @@ test("the Testimonials + FAQ sample: install (no code) -> turn on -> FAQ accordi
   await deps.entryRepo.save(entry(workspaceId, "testimonial", "t-1", "Ada", { quote: "Changed how we work.", role: "CTO", rating: 5, order: 1 }));
 
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/help`);

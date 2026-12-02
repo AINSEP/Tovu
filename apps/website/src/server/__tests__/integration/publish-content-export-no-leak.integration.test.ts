@@ -298,7 +298,7 @@ test("GET .../publish-content/export never leaks a row from any sensitive table,
   await deps.identityReady;
 
   server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;

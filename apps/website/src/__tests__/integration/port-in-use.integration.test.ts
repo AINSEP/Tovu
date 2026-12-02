@@ -40,11 +40,10 @@ async function occupyAPort(): Promise<{ port: number; release: () => Promise<voi
   const blocker = createServer();
   await new Promise<void>((resolve, reject) => {
     blocker.once("error", reject);
-    // No host argument, matching what `app.listen(port)` itself does — Express binds every
-    // interface (`::`), so a blocker bound to `127.0.0.1` does NOT collide with it and the test
-    // would pass vacuously against the unfixed code. Measured: that exact mistake produced a
-    // clean exit 0 here.
-    blocker.listen(0, resolve);
+    // Explicitly reserve every interface (`::`), matching `app.listen(port)`. This conflict test
+    // must keep its wildcard reservation: on macOS a loopback-only blocker can miss that listener
+    // and pass vacuously against the unfixed code.
+    blocker.listen(0, "::", resolve);
   });
   const address = blocker.address();
   assert.ok(address !== null && typeof address === "object", "expected an AddressInfo from a bound server");

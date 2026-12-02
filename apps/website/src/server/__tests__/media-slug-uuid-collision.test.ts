@@ -25,7 +25,7 @@ import { MediaValidationError, updateMediaMetadata, uploadMedia } from "../../fe
 async function withServer(run: (baseUrl: string, deps: ReturnType<typeof createRouteDeps>) => Promise<void>) {
   const deps = createRouteDeps();
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
     const address = server.address() as AddressInfo;

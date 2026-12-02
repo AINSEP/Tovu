@@ -95,7 +95,7 @@ async function startServer(grantJson: string | undefined) {
   else process.env[PUBLISH_TRUST_ENV_VAR] = grantJson;
 
   const server = createServer(createApp(createRouteDeps()));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${port}` };

@@ -43,7 +43,7 @@ test("HTML create/edit route, native urlencoded POST, confirmation redirect and 
     definitionRepo: formDefinitionRepo, submissionRepo: formSubmissionRepo,
     ...deps, rateLimiter: { check: () => ({ allowed: true as const }) },
   } } });
-  const server = createServer(app).listen(0);
+  const server = createServer(app).listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }));
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -145,7 +145,7 @@ test("authoring PUT requires admin.forms.manage before any lookup, for existing 
   app.use(express.json());
   app.use((_req, res, next) => { res.locals.principal = { id: "reader", kind: "user" }; next(); });
   registerAdminFormsAuthoringRoute({ errors: createRouteIncidentReporter().errors, app, deps: deps as unknown as Parameters<typeof registerAdminFormsAuthoringRoute>[0]["deps"] });
-  const server = createServer(app).listen(0);
+  const server = createServer(app).listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }));
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

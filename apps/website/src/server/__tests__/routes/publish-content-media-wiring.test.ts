@@ -52,7 +52,7 @@ type Deps = ReturnType<typeof createRouteDeps>;
 
 async function startServer(deps: Deps = createRouteDeps()) {
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { deps, server, baseUrl: `http://127.0.0.1:${address.port}` };

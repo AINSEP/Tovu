@@ -137,7 +137,7 @@ async function harness(
   registerAdminPageUpdateHtmlRoute({ errors: routeErrors, app, deps });
 
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -383,7 +383,7 @@ async function realIdentityHarness(
   registerAdminPageUpdateHtmlRoute({ errors: routeErrors, app, deps });
 
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 

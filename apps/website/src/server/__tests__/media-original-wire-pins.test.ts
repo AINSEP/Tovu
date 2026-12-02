@@ -181,7 +181,7 @@ test("wire pin: public media rendition — full GET, HEAD, If-None-Match 304, mi
 async function withServer(run: (baseUrl: string, deps: ReturnType<typeof createRouteDeps>) => Promise<void>): Promise<void> {
   const deps = createRouteDeps();
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
     await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, deps);

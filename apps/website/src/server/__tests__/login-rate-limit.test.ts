@@ -20,7 +20,7 @@ async function bootServer(deps = createRouteDeps()) {
   const app = createApp(deps);
   app.set("trust proxy", true);
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${address.port}` };

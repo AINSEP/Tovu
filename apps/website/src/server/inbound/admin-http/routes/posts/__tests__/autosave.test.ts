@@ -24,7 +24,7 @@ const WS = "workspace-local";
 async function startServer(t: { after: (fn: () => Promise<void>) => void }) {
   const deps = createRouteDeps();
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
@@ -259,7 +259,7 @@ test("PUT autosave rejects a non-finite baseVersion as 400 VALIDATION_ERROR", as
 test("PUT/GET/DELETE autosave 403 a principal without content.write, matching pages/update-html.ts's own FORBIDDEN shape", async (t) => {
   const deps = createRouteDeps();
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const { port } = server.address() as AddressInfo;

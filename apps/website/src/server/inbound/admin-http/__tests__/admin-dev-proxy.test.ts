@@ -25,7 +25,7 @@ import { registerAdminStatic } from "../admin-static.js";
 function startAdminApp(t: import("node:test").TestContext, distDir: string): Promise<string> {
   const app = express();
   registerAdminStatic({ app, distDir });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   return new Promise((resolve) => {
     server.on("listening", () => {
@@ -54,7 +54,7 @@ test("registerAdminStatic dev-proxy mode: forwards /admin/* to the configured Vi
     res.writeHead(200, { "content-type": "text/javascript", "x-fake-vite": "1" });
     res.end("console.log('served by fake vite')");
   });
-  fakeVite.listen(0);
+  fakeVite.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => fakeVite.close(() => resolve())));
   await new Promise<void>((resolve) => fakeVite.on("listening", () => resolve()));
   const fakeViteAddress = fakeVite.address();
@@ -86,7 +86,7 @@ test("registerAdminStatic dev-proxy mode: does not relay the upstream's own Conn
     res.writeHead(200, { "content-type": "text/plain", connection: "close", "x-fake-vite": "1" });
     res.end("ok");
   });
-  fakeVite.listen(0);
+  fakeVite.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => fakeVite.close(() => resolve())));
   await new Promise<void>((resolve) => fakeVite.on("listening", () => resolve()));
   const fakeViteAddress = fakeVite.address();
@@ -111,7 +111,7 @@ test("registerAdminStatic dev-proxy mode: rewrites a bare /admin to /admin/ befo
     res.writeHead(200, { "content-type": "text/html" });
     res.end("<html></html>");
   });
-  fakeVite.listen(0);
+  fakeVite.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => fakeVite.close(() => resolve())));
   await new Promise<void>((resolve) => fakeVite.on("listening", () => resolve()));
   const fakeViteAddress = fakeVite.address();
@@ -199,7 +199,7 @@ test(`registerAdminDevProxyUpgrade: forwards HMR data in both directions through
     socket.on("data", receiveFrame);
     if (head.length > 0) receiveFrame(head);
   });
-  fakeVite.listen(0);
+  fakeVite.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => fakeVite.close(() => resolve())));
   await new Promise<void>((resolve) => fakeVite.on("listening", () => resolve()));
   const fakeViteAddress = fakeVite.address();
@@ -212,7 +212,7 @@ test(`registerAdminDevProxyUpgrade: forwards HMR data in both directions through
 
   const proxyServer = createHttpServer((_req, res) => res.writeHead(404).end());
   registerAdminDevProxyUpgrade(proxyServer);
-  proxyServer.listen(0);
+  proxyServer.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => proxyServer.close(() => resolve())));
   await new Promise<void>((resolve) => proxyServer.on("listening", () => resolve()));
   const proxyAddress = proxyServer.address();
@@ -342,7 +342,7 @@ test("registerAdminStatic proxies HTTPS content through a self-signed developmen
     res.end("TLS upstream content");
   });
   t.after(() => { upstream.closeAllConnections(); return new Promise<void>((resolve) => upstream.close(() => resolve())); });
-  upstream.listen(0);
+  upstream.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => upstream.on("listening", resolve));
   const address = upstream.address();
   assert.ok(address && typeof address !== "string");
@@ -360,7 +360,7 @@ test("upgrade to an unavailable upstream closes the client socket", { timeout: 8
   const { request } = await import("node:http");
   // Drop the handshake at the transport boundary, without depending on a local unused port.
   const upstream = createHttpServer((req) => req.socket.destroy());
-  upstream.listen(0);
+  upstream.listen(0, "127.0.0.1");
   await once(upstream, "listening");
   const address = upstream.address();
   assert.ok(address && typeof address !== "string");
@@ -370,7 +370,7 @@ test("upgrade to an unavailable upstream closes the client socket", { timeout: 8
   t.after(() => { if (previous === undefined) delete process.env.TOVU_ADMIN_DEV_PROXY_URL; else process.env.TOVU_ADMIN_DEV_PROXY_URL = previous; });
   const server = createHttpServer();
   registerAdminDevProxyUpgrade(server);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const proxyAddress = server.address();
@@ -393,7 +393,7 @@ test("registerAdminStatic dev-proxy mode: an upstream that dies after its respon
     res.write("partial");
     setTimeout(() => req.socket.destroy(), 50);
   });
-  fakeVite.listen(0);
+  fakeVite.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => fakeVite.close(() => resolve())));
   await once(fakeVite, "listening");
   const fakeViteAddress = fakeVite.address();

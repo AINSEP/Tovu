@@ -111,7 +111,7 @@ async function startServer(theme: DiscoveredTheme) {
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [menuEntry()] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${address.port}` };
@@ -257,7 +257,7 @@ test("GET /doc-a and /doc-b: the reserved docs-sidebar sentinel resolves to a DI
     ] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -287,7 +287,7 @@ test("GET /doc-a: the docs-sidebar sentinel degrades to the theme's authored fal
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -413,7 +413,7 @@ test("GET /quickstart: docs-section resolves to the header nav's Docs subtree on
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [headerNavMenuWithDocsSubtree()] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -443,7 +443,7 @@ test("GET /install: docs-section marks Install (not Quickstart) as current on th
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [headerNavMenuWithDocsSubtree()] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -480,7 +480,7 @@ test("GET /quickstart: docs-section resolves when the header nav menu's slug is 
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [headerNavWithMismatchedSlug] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -513,7 +513,7 @@ test("GET /quickstart: docs-section degrades to the theme's authored fallback wh
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [headerNavWithoutDocs] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -533,7 +533,7 @@ test("GET /quickstart: docs-section degrades to the theme's authored fallback wh
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -594,7 +594,7 @@ test("GET /quickstart: docs-prev-next has no Previous (first page in the subtree
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [headerNavMenuWithDocsSubtree()] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -620,7 +620,7 @@ test("GET /install: docs-prev-next crosses the group boundary — Previous is Qu
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [headerNavMenuWithDocsSubtree()] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
@@ -645,7 +645,7 @@ test("GET /not-a-doc-page: docs-prev-next degrades to the theme's authored fallb
     menuRepo: new InMemoryMenuRepo({}, { initialRows: [headerNavMenuWithDocsSubtree()] }),
   };
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;

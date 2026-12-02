@@ -44,7 +44,7 @@ async function blogHtml(t: TestContext, overrides: Partial<ReturnType<typeof cre
   const deps = { ...createRouteDeps(), themes: [theme(body)], postRepo: new InMemoryPostRepo({}, { initialRows: [post] }), ...overrides };
   await deps.siteTitleReady;
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   return (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/blog`)).text();
@@ -152,7 +152,7 @@ async function liquidPageText(t: TestContext, overrides: Partial<ReturnType<type
   const deps = { ...createRouteDeps(), themes: [liquidTheme()], postRepo: new InMemoryPostRepo({}, { initialRows: [post] }), ...overrides };
   await deps.siteTitleReady;
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const html = await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`)).text();

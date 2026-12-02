@@ -50,7 +50,7 @@ const WORKSPACE = "workspace-local";
 
 async function startServer(deps: ReturnType<typeof createRouteDeps>) {
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   await deps.identityReady;
   const address = server.address() as AddressInfo;

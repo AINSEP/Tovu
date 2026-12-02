@@ -615,7 +615,7 @@ test("site assistant cancels a pending upstream stream when the visitor disconne
     provider.closeAllConnections();
     return new Promise<void>((resolve) => provider.close(() => resolve()));
   });
-  provider.listen(0);
+  provider.listen(0, "127.0.0.1");
   await once(provider, "listening");
   const address = provider.address();
   assert.ok(address && typeof address !== "string");

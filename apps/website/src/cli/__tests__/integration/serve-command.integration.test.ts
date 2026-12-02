@@ -73,7 +73,7 @@ after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
 async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
-    srv.listen(0, () => {
+    srv.listen(0, "127.0.0.1", () => {
       const address = srv.address();
       if (address && typeof address === "object") {
         const port = address.port;

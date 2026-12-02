@@ -167,7 +167,7 @@ async function handshakeServer({ grants }: { grants: readonly PublishTrustGrant[
     grants: async () => resolutionOf(grants),
   } });
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
   const close = async (): Promise<void> => {

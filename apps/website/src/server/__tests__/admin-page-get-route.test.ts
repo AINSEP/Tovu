@@ -21,7 +21,7 @@ const WS = "workspace-local";
 async function startServer(t: { after: (fn: () => Promise<void>) => void }) {
   const deps = createRouteDeps();
   const server = createServer(createApp(deps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
