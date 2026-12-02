@@ -55,11 +55,12 @@ describe("dock header rules", () => {
       { label: "Collapsed", role: "menuitemradio", checked: true },
       { label: "Hidden", role: "menuitemradio", checked: false },
       { label: "Done line", role: "menuitemcheckbox", checked: true },
-      { label: "Thinking", role: "menuitemcheckbox", checked: false },
+      // Jini owner decision 2026-11-30: DEFAULT_CHAT_DISPLAY.showThinking is ON.
+      { label: "Thinking", role: "menuitemcheckbox", checked: true },
     ]);
     for (const item of sections.flatMap((section) => section.items)) item.onSelect?.();
     expect(update.mock.calls.map(([patch]) => patch)).toEqual([
-      { toolCalls: "show" }, { toolCalls: "collapsed" }, { toolCalls: "hidden" }, { showUsageLine: false }, { showThinking: true },
+      { toolCalls: "show" }, { toolCalls: "collapsed" }, { toolCalls: "hidden" }, { showUsageLine: false }, { showThinking: false },
     ]);
   });
 });
@@ -158,7 +159,8 @@ describe("DockSettingsMenu", () => {
     await user.keyboard("{End}");
     expect(screen.getByRole("menuitemcheckbox", { name: "Thinking" })).toHaveFocus();
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("menuitemcheckbox", { name: "Thinking" })).toHaveAttribute("aria-checked", "true");
+    // Jini owner decision 2026-11-30: DEFAULT_CHAT_DISPLAY.showThinking is ON, so Enter toggles it off.
+    expect(screen.getByRole("menuitemcheckbox", { name: "Thinking" })).toHaveAttribute("aria-checked", "false");
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("menuitemradio", { name: "Collapsed" })).toHaveFocus();
   });

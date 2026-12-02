@@ -114,7 +114,8 @@ describe("useChatDisplayPreferences", () => {
   it.each([
     [{ toolCalls: "hidden" }, { toolCalls: "collapsed" }],
     [{ showUsageLine: false }, { showUsageLine: true }],
-    [{ showThinking: true }, { showThinking: false }],
+    // Jini owner decision 2026-11-30: DEFAULT_CHAT_DISPLAY.showThinking is ON, so the flip away from the default is to false.
+    [{ showThinking: false }, { showThinking: true }],
   ] satisfies [Partial<ChatDisplayPreferences>, Partial<ChatDisplayPreferences>][])(
     "persists a flip and reversal before the first save can re-read: %j",
     async (patch, reversal) => {

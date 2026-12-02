@@ -175,18 +175,20 @@ describe("AssistantDock Chat settings", () => {
     expect(within(modal).getByRole("radio", { name: "Hidden" })).toBeChecked();
     await user.click(within(modal).getByRole("radio", { name: "Show" }));
     await user.click(within(modal).getByRole("switch", { name: "Thinking" }));
-    expect(latestPaneProps()).toMatchObject({ toolCallDisplay: "show", showThinking: true });
+    // Jini owner decision 2026-11-30: DEFAULT_CHAT_DISPLAY.showThinking is ON, so the switch turns it off.
+    expect(latestPaneProps()).toMatchObject({ toolCallDisplay: "show", showThinking: false });
     await user.click(within(modal).getByRole("button", { name: "Close" }));
     expect(gear).toHaveFocus();
     await user.click(gear);
     expect(screen.getByRole("menuitemradio", { name: "Show" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("menuitemcheckbox", { name: "Thinking" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitemcheckbox", { name: "Thinking" })).toHaveAttribute("aria-checked", "false");
   });
 
   it("hands ChatPane the stored display choices from the first render", () => {
     render(<AssistantDock {...DOCK_DEEP_LINK_OFF} useChats={fakeChats} />);
 
-    expect(latestPaneProps()).toMatchObject({ toolCallDisplay: "collapsed", showUsageLine: true, showThinking: false });
+    // Jini owner decision 2026-11-30: DEFAULT_CHAT_DISPLAY.showThinking is ON.
+    expect(latestPaneProps()).toMatchObject({ toolCallDisplay: "collapsed", showUsageLine: true, showThinking: true });
   });
 
   it("changes the choices from the gear menu itself, reaching ChatPane at once, with no dialog", async () => {
@@ -204,13 +206,14 @@ describe("AssistantDock Chat settings", () => {
     await user.click(within(menu).getByRole("menuitemcheckbox", { name: "Done line" }));
     await waitFor(() => expect(latestPaneProps().showUsageLine).toBe(false));
     await user.click(within(menu).getByRole("menuitemcheckbox", { name: "Thinking" }));
-    await waitFor(() => expect(latestPaneProps().showThinking).toBe(true));
+    // Thinking starts ON (owner default 2026-11-30), so the click turns it off.
+    await waitFor(() => expect(latestPaneProps().showThinking).toBe(false));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     // Closing keeps the choices.
-    expect(latestPaneProps()).toMatchObject({ toolCallDisplay: "hidden", showUsageLine: false, showThinking: true });
+    expect(latestPaneProps()).toMatchObject({ toolCallDisplay: "hidden", showUsageLine: false, showThinking: false });
   });
 
   it("offers Agent plugins in the gear and More settings, and Off reaches ChatPane at once", async () => {
