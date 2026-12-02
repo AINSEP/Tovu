@@ -192,6 +192,28 @@ test("a turn snapshots the tracked site and projects fresh owner grants into Cla
   assert.equal(loginReads, 3);
 });
 
+test("a turn with no website snapshots null and keeps desktop context with native access", async () => {
+  const policy = bindDesktopTurnPolicy({
+    hostEnv: {},
+    resolveSignals: () => local,
+    readFullCliAccess: async () => true,
+    readLoginShellEnvironment: async () => ({ PATH: "/operator/bin" }),
+  });
+  const scope = policy.snapshotScope({ scope: null });
+  assert.equal(scope, null);
+
+  const plan = await policy.plan({
+    input: { agentId: "codex", prompt: "List my websites" },
+    scope,
+    signals: local,
+    workDir: "/desktop/work",
+  });
+  assert.equal(plan.prompt, "[Desktop context] No website is on screen. Only desktop.* tools apply this turn.\n\nList my websites");
+  assert.equal(plan.cwd, "/desktop/work");
+  assert.equal(plan.auditLocation, "desktop");
+  assert.equal(plan.runOptions.nativeToolAccess, true);
+});
+
 test("hosted policy stays restricted and the no-site prompt only advertises desktop tools", async () => {
   const policy = bindDesktopTurnPolicy({
     hostEnv: { TOVU_HOSTED: "1" },
