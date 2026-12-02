@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ToolRegistration } from "@jini-ai/core";
 import { approvalClassAsks, toolApprovalPolicyFor, withExtensionApprovalPolicy } from "../../../assistant/assistant-tool-approval-policy.js";
-import { directPageAction } from "../index.js";
+import { ASSISTANT_EXECUTION_APPROVAL_SETTINGS, directPageAction } from "../index.js";
 
 function registration(id: string, metadata?: ToolRegistration["descriptor"]["metadata"]): ToolRegistration {
   return { descriptor: { id, inputSchema: { type: "object" }, ...(metadata === undefined ? {} : { metadata }) },
@@ -81,6 +81,37 @@ test("every reviewed plugin-add page handle clicks directly", () => {
   for (const handle of REVIEWED_DIRECT_PAGE_HANDLES) assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), true, handle);
 });
 
+test("reviewed plugin row disclosures accept single-character and hyphenated ids on repeated calls", () => {
+  for (const id of ["a", "0", "a0-b9"]) {
+    for (const action of ["details", "inspect"]) {
+      const handle = `agent-plugin-row-${id}-${action}`;
+      assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), true, handle);
+      assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), true, `repeat ${handle}`);
+    }
+  }
+});
+
+test("plugin row disclosures with missing or invalid ids still require approval", () => {
+  for (const id of ["", "A", "a_b", "a.b", "a/b", "a:b", "a b", "é"]) {
+    for (const action of ["details", "inspect"]) {
+      const handle = `agent-plugin-row-${id}-${action}`;
+      assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), false, handle);
+    }
+  }
+});
+
+test("plugin row disclosure look-alikes with extra text or different actions still require approval", () => {
+  for (const handle of [
+    "prefix-agent-plugin-row-a-details", "prefix-agent-plugin-row-a-inspect",
+    "agent-plugin-row-a-details-suffix", "agent-plugin-row-a-inspect-suffix",
+    "agent-plugin-row-a-details\nextra", "agent-plugin-row-a-inspect\nextra",
+    "agent-plugin-row-a-detail", "agent-plugin-row-a-inspec",
+    "agent-plugin-row-a-Details", "agent-plugin-row-a-Inspect",
+  ]) {
+    assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), false, JSON.stringify(handle));
+  }
+});
+
 test("look-alike and destructive page handles still ask", () => {
   for (const handle of ["plugins-install-confirm ", "Plugins-install-confirm", "plugins-install", "plugins-uninstall-confirm",
     "skills-delete-confirm", "agent-plugin-remove", "", "plugins-install-confirm\n"]) {
@@ -128,4 +159,15 @@ test("every extension family is pinned by value", async () => {
 
 test("a descriptor with no metadata and no native row fails closed", () => {
   assert.throws(() => toolApprovalPolicyFor({ registration: registration("opaque-unclassified") }), { message: "opaque-unclassified has no approval classification" });
+});
+
+test("execution approval settings retain all six escalation keys and their disclosure reasons", () => {
+  assert.deepEqual(ASSISTANT_EXECUTION_APPROVAL_SETTINGS, [
+    { namespace: "core.execution", key: "localCli.permissionLevel", reason: "Changes the assistant's permission level" },
+    { namespace: "core.execution", key: "mode", reason: "Changes which execution service receives assistant requests" },
+    { namespace: "core.execution", key: "localCli.agentId", reason: "Changes the assistant runtime and its access to requests" },
+    { namespace: "core.execution", key: "byok.protocol", reason: "Changes the protocol used to send assistant requests" },
+    { namespace: "core.execution", key: "byok.providerId", reason: "Changes which provider receives assistant requests" },
+    { namespace: "core.execution", key: "byok.baseUrl", reason: "Changes the endpoint receiving assistant requests" },
+  ]);
 });
