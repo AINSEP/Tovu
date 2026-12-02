@@ -65,6 +65,7 @@ export interface CreateWebsiteFormState {
   setCustomProvider: Dispatch<SetStateAction<string>>;
   customConnection: string;
   setCustomConnection: Dispatch<SetStateAction<string>>;
+  setHasCustomCredential: Dispatch<SetStateAction<boolean>>;
   supabaseKeyRef: RefObject<HTMLInputElement | null>;
   customCredentialRef: RefObject<HTMLInputElement | null>;
   canCreate: boolean;
@@ -90,6 +91,8 @@ export function useCreateWebsiteForm(
   const [hasSupabaseKey, setHasSupabaseKey] = useState(false);
   const [customProvider, setCustomProvider] = useState('');
   const [customConnection, setCustomConnection] = useState('');
+  // Custom credentials are optional; keep only readiness state, never the secret.
+  const [, setHasCustomCredential] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const supabaseKeyRef = useRef<HTMLInputElement>(null);
@@ -99,7 +102,44 @@ export function useCreateWebsiteForm(
   const nameError = name.length > 0 ? siteNameError({ name }) : null;
   const canCreate = siteNameError({ name }) === null && computeCanCreate({ name, database, supabaseReady, customReady });
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = createWebsiteSubmitHandler({ name, database, customProvider, supabaseUrl, customConnection,
+    supabaseKeyRef, customCredentialRef, canCreate, isSubmitting, setHasSupabaseKey, setHasCustomCredential,
+    setFormError, setIsSubmitting, onCreate });
+
+  return {
+    name,
+    setName,
+    database,
+    setDatabase,
+    supabaseUrl,
+    setSupabaseUrl,
+    setHasSupabaseKey,
+    customProvider,
+    setCustomProvider,
+    customConnection,
+    setCustomConnection,
+    setHasCustomCredential,
+    supabaseKeyRef,
+    customCredentialRef,
+    canCreate,
+    isSubmitting,
+    formError,
+    nameError,
+    handleSubmit,
+  };
+}
+
+/** Clear uncontrolled credentials before invoking the host, including when creation fails. */
+function createWebsiteSubmitHandler({ name, database, customProvider, supabaseUrl, customConnection,
+  supabaseKeyRef, customCredentialRef, canCreate, isSubmitting, setHasSupabaseKey, setHasCustomCredential,
+  setFormError, setIsSubmitting, onCreate }: Pick<CreateWebsiteFormState,
+    "name" | "database" | "customProvider" | "supabaseUrl" | "customConnection" | "supabaseKeyRef" | "customCredentialRef" |
+    "canCreate" | "isSubmitting" | "setHasSupabaseKey" | "setHasCustomCredential"> & {
+      setFormError: Dispatch<SetStateAction<string | null>>;
+      setIsSubmitting: Dispatch<SetStateAction<boolean>>;
+      onCreate: (input: CreateSiteInput) => Promise<void>;
+    }, _optionalArgs = {}) {
+  return async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (siteNameError({ name })) { setFormError(SITE_NAME_ERROR); return; }
     if (!canCreate || isSubmitting) return;
@@ -118,6 +158,7 @@ export function useCreateWebsiteForm(
     if (supabaseKeyRef.current) supabaseKeyRef.current.value = '';
     if (customCredentialRef.current) customCredentialRef.current.value = '';
     setHasSupabaseKey(false);
+    setHasCustomCredential(false);
 
     setFormError(null);
     setIsSubmitting(true);
@@ -128,26 +169,5 @@ export function useCreateWebsiteForm(
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  return {
-    name,
-    setName,
-    database,
-    setDatabase,
-    supabaseUrl,
-    setSupabaseUrl,
-    setHasSupabaseKey,
-    customProvider,
-    setCustomProvider,
-    customConnection,
-    setCustomConnection,
-    supabaseKeyRef,
-    customCredentialRef,
-    canCreate,
-    isSubmitting,
-    formError,
-    nameError,
-    handleSubmit,
   };
 }
