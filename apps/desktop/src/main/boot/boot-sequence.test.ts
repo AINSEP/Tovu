@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import type { QuitPhase } from "@jini-ai/desktop-host/shutdown";
 import type { BootMode } from "./boot-steps.ts";
 import {
-  appWideMenuTemplate, bootInMode, openSingleWindow, runDesktopBoot, runSitesHomeBoot,
+  appWideMenuTemplate, bootInMode, disposeDesktopAgentRuntime, openSingleWindow, runDesktopBoot, runSitesHomeBoot,
   type DesktopBootPorts, type SingleWindowPorts, type SitesHomeBootPorts,
 } from "./boot-sequence.ts";
 
@@ -281,3 +281,51 @@ test("sites home under self-test installs the tracker after the menu and before 
   runSitesHomeBoot({ ports: s.ports });
   assert.deepEqual(s.calls.slice(-4), ["installMenu", "tracker:1", "open", "onActivate"]);
 });
+
+test("quitting without an embedded chat host waits for runtime disposal", async () => {
+  const disposal = deferred();
+  const requests: Record<string, never>[] = [];
+  let settled = false;
+  const done = disposeDesktopAgentRuntime({ host: undefined, runtime: {
+    dispose: (required) => { requests.push(required); return disposal.promise; },
+  } }).then(() => { settled = true; });
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(requests, [{}]);
+    assert.equal(settled, false, "quit must retain the runtime teardown in its drain");
+  } finally {
+    disposal.resolve();
+    await done;
+  }
+  assert.equal(settled, true);
+});
+
+test("runtime disposal failure reaches the caller after the chat host closes", async () => {
+  const failure = new Error("native runtime cleanup failed");
+  const calls: { operation: string; required: Record<string, never> }[] = [];
+  await assert.rejects(disposeDesktopAgentRuntime({
+    host: Promise.resolve({ close: async (required: Record<string, never>) => { calls.push({ operation: "close", required }); } }),
+    runtime: { dispose: async (required) => { calls.push({ operation: "dispose", required }); throw failure; } },
+  }), (error: unknown) => {
+    assert.equal(error, failure);
+    return true;
+  });
+  assert.deepEqual(calls, [
+    { operation: "close", required: {} },
+    { operation: "dispose", required: {} },
+  ]);
+});
+
+for (const step of ["reconcileOrphansOnBoot", "migrateNestedSitesHome", "runPartitionPass"] as const) {
+  test(`a rejected ${step} stops boot before choosing a mode`, async () => {
+    const failure = new Error(`${step} failed`);
+    const { ports, calls } = desktopPorts({ kind: "sites-home" }, {
+      [step]: async () => { calls.push(step); throw failure; },
+    });
+    await assert.rejects(runDesktopBoot({ ports }), (error: unknown) => {
+      assert.equal(error, failure);
+      return true;
+    });
+    assert.deepEqual(calls, SHARED_STEPS.slice(0, SHARED_STEPS.indexOf(step) + 1));
+  });
+}
