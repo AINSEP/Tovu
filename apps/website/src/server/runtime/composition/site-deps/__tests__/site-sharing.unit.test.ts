@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { configureSiteSharing } from "../site-sharing.js";
+import type { createDeployHostKit } from "#src/features/deployments/deploy-targets/host-kit-binding";
 
 /**
  * @file `configureSiteSharing`'s own glue, driven through the share backend it installs on the route deps:
@@ -180,4 +181,80 @@ test("a saved object store whose credential does not resolve is skipped: revoke 
   process.env[tokenVar] = "tok-a";
   assert.equal((await backend.revoke({ shareId }) as { status: string }).status, "revoked");
   assert.deepEqual([opened, deleted], [[{ token: "tok-a" }], [{ key }]], "once resolved, the same provider deletes with its token");
+});
+
+type ShareHostKit = ReturnType<typeof createDeployHostKit>;
+
+async function objectStoreKit({ t, guardedSend }: { t: TestContext; guardedSend: NonNullable<RigOptions["guardedSend"]> }, _optional = {}): Promise<ShareHostKit> {
+  const variable = "TOVU_UNIT_SHARE_KIT_TOKEN", previous = process.env[variable];
+  process.env[variable] = "kit-provider-token";
+  t.after(() => { if (previous === undefined) delete process.env[variable]; else process.env[variable] = previous; });
+  const kits: ShareHostKit[] = [];
+  const objectStores = [{ id: "unit_store", provider: {
+    createArtifactStore: ({ kit }: { kit: ShareHostKit }) => {
+      kits.push(kit);
+      return { binding: "kit-bucket", delete: async () => {}, verify: async () => true };
+    },
+  } }];
+  const loadDeployTargets = async () => ({ get: (id: string) => id === "unit-store"
+    ? { descriptor: { env: { tokenVars: [variable] } } } : undefined });
+  const { backend } = await rig(t, { objectStores, loadDeployTargets, guardedSend });
+  assert.deepEqual(await backend.expiryChoices({}), []);
+  assert.equal(kits.length, 1, "delivery selection opens the credentialed object store once");
+  const kit = kits[0];
+  assert.ok(kit);
+  return kit;
+}
+
+test("a share store's HEAD verification uses anonymous guarded egress with the probe's deadlines and abort signal", async t => {
+  const url = "https://kit-bucket.example/_share/private-token/site.tovu.zip";
+  const signal = new AbortController().signal;
+  const expected = [
+    [{ request: { method: "HEAD", url, headers: {}, idleTimeoutMs: 8123, totalDeadlineMs: 8123,
+      maxResponseBytes: 1024, signal } }, { redirect: "error" }],
+    [{ request: { method: "HEAD", url, headers: {}, idleTimeoutMs: 4567, totalDeadlineMs: 4567,
+      maxResponseBytes: 1024, signal: undefined } }, { redirect: "error" }],
+  ];
+  const sends: unknown[][] = [];
+  const kit = await objectStoreKit({ t, guardedSend: async (input: unknown, options?: unknown) => {
+    assert.deepEqual([input, options], expected[sends.length]);
+    sends.push([input, options]);
+    return { status: 204, headers: { "x-share-probe": "present" } };
+  } });
+  t.mock.method(globalThis, "fetch", async () => assert.fail("share verification must use guarded egress"));
+  const response = await kit.fetch(url, { method: "HEAD", headers: { authorization: "provider-secret" }, signal }, { timeoutMs: 8123 });
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("x-share-probe"), "present");
+  assert.equal(await response.text(), "");
+  await kit.fetch(url, { method: "HEAD" }, { timeoutMs: 4567 });
+  assert.deepEqual(sends, expected);
+});
+
+test("a share store's provider POST keeps the deploy kit transport, credentials and body", async t => {
+  const kit = await objectStoreKit({ t, guardedSend: async () => assert.fail("provider APIs keep their deploy transport") });
+  const calls: unknown[] = [];
+  const response = new Response("uploaded", { status: 201 });
+  t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    assert.equal(String(input), "https://api.provider.example/upload");
+    assert.equal(init?.method, "POST");
+    assert.deepEqual(init?.headers, { authorization: "provider-secret" });
+    assert.equal(init?.body, "artifact-bytes");
+    calls.push({ url: String(input), method: init?.method, headers: init?.headers, body: init?.body });
+    return response;
+  });
+  assert.equal(await kit.fetch("https://api.provider.example/upload", {
+    method: "POST", headers: { authorization: "provider-secret" }, body: "artifact-bytes",
+  }, { timeoutMs: 9000 }), response);
+  assert.deepEqual(calls, [{ url: "https://api.provider.example/upload", method: "POST",
+    headers: { authorization: "provider-secret" }, body: "artifact-bytes" }]);
+});
+
+test("a share store's failed guarded HEAD propagates the transport error unchanged", async t => {
+  const failure = new Error("share verification connection refused");
+  const sends: unknown[] = [];
+  const kit = await objectStoreKit({ t, guardedSend: async input => { sends.push(input); throw failure; } });
+  const url = "https://kit-bucket.example/_share/private-token/site.tovu.zip";
+  await assert.rejects(kit.fetch(url, { method: "HEAD" }, { timeoutMs: 3210 }), error => error === failure);
+  assert.deepEqual(sends, [{ request: { method: "HEAD", url, headers: {}, idleTimeoutMs: 3210,
+    totalDeadlineMs: 3210, maxResponseBytes: 1024, signal: undefined } }]);
 });

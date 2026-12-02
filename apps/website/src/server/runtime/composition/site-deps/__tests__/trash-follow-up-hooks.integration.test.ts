@@ -4,9 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { sql } from "kysely";
+import { createHash } from "node:crypto";
+import { uploadMedia } from "@jini-ai/cms/media";
 import { buildWidgetInstanceFieldsJson, createWidgetInstance, parseWidgetInstancePayload } from "@jini-ai/cms/widgets";
 import { buildWidgetsDeps } from "#src/features/widgets/deps";
-import { bootSite, isolateSiteEnvironment, removeSiteDir, type FixtureSite } from "../../__tests__/form-delivery-vertical-slice.fixture.js";
+import { bootSite, isolateSiteEnvironment, outboxRows, removeSiteDir, type FixtureSite } from "../../__tests__/form-delivery-vertical-slice.fixture.js";
 
 /**
  * @file The follow-up hooks `composeTrashFollowUpHooks` (`site-deps/trash-follow-up-hooks.ts`) binds
@@ -107,4 +109,40 @@ test("purging a trashed form scrubs the delivery jobs planned under that form id
   const report = await deps.trash.purgeSelected({ workspaceId, ids: [await trashItemId({ entityType: "form", entityId: "scrub-form" })], actor: { principalId: "owner" }, authorizeItem: async () => true });
   assert.deepEqual(report.results.map(row => row.outcome), ["purged"]);
   assert.deepEqual(await job(), { status: "failed", lastError: "delivery-failed", answers: {} });
+});
+
+test("purging two private attachments sharing bytes removes both owners before tombstoning their shared blob", async () => {
+  const { deps } = site;
+  const workspaceId = deps.workspaceId;
+  await deps.formDefinitionRepo.create({ id: "shared-files-form", workspaceId, name: "Shared files", slug: "shared-files",
+    status: "active", version: 1, createdAt: AT, updatedAt: AT, fields: [], notify: { enabled: false, recipients: [] } });
+  const uploads: Array<Awaited<ReturnType<typeof uploadMedia>>> = [];
+  for (const filename of ["first-private.png", "second-private.png"]) {
+    uploads.push(await uploadMedia({ deps: { mediaRepo: deps.mediaRepo, blobRepo: deps.assetBlobRepo,
+      renditionRepo: deps.assetRenditionRepo, blobStore: deps.blobStore, clock: deps.clock, idGen: deps.idGen, createHash },
+      input: { workspaceId, filename, contentType: "image/png", bytes: Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
+        createdByPrincipal: "owner", access: "private" } }));
+  }
+  const [first, second] = uploads.map(upload => upload.media);
+  assert.ok(first);
+  assert.ok(second);
+  assert.notEqual(first.id, second.id);
+  assert.equal(first.source.sha256, second.source.sha256);
+  const blob = () => deps.assetBlobRepo.findByHash({ workspaceId, sha256: first.source.sha256 });
+  assert.equal((await blob())?.status, "active");
+  await deps.formSubmissionRepo.create({ workspaceId, id: "shared-files-submission", formDefinitionId: "shared-files-form",
+    data: { first: { mediaId: first.id, filename: "first.png", contentType: "image/png", byteSize: 8 },
+      second: { mediaId: second.id, filename: "second.png", contentType: "image/png", byteSize: 8 } }, sourceIp: null, submittedAt: AT });
+  assert.equal((await deps.trash.trash({ workspaceId, entityType: "form_submission", entityId: "shared-files-submission",
+    actor: { principalId: "owner" }, display: { title: "Shared files" }, at: AT, expectedVersion: null })).ok, true);
+  const report = await deps.trash.purgeSelected({ workspaceId,
+    ids: [await trashItemId({ entityType: "form_submission", entityId: "shared-files-submission" })],
+    actor: { principalId: "owner" }, authorizeItem: async () => true });
+  assert.deepEqual(report.results.map(row => row.outcome), ["purged"]);
+  assert.equal(await deps.mediaRepo.findById({ workspaceId, id: first.id }), null);
+  assert.equal(await deps.mediaRepo.findById({ workspaceId, id: second.id }), null);
+  assert.equal((await blob())?.status, "tombstoned");
+  const cleanup = (await outboxRows({ kernel: site.kernel })).filter(row => row.event.name === "form.attachment.cleanup"
+    && [first.id, second.id].includes(row.event.aggregateId ?? ""));
+  assert.deepEqual(cleanup.map(row => row.event.aggregateId).sort(), [first.id, second.id].sort());
 });

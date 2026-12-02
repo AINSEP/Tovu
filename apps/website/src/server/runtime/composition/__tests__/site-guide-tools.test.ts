@@ -157,6 +157,24 @@ test('normalization: site guide overview gives the exact HTTPS/dev or desktop li
   }
 });
 
+test("a guide overview without a listener origin preserves the engine result and explicitly refuses URL guessing", async () => {
+  const calls: unknown[] = [];
+  const engine: SiteGuideEngine = {
+    parseGuideTopics: () => ({ ok: true, descriptors: [] }),
+    createSiteGuide: () => ({ run: async (input, optional) => {
+      calls.push([input, optional]);
+      return { topics: [{ id: "content" }], enrichment: "ok" };
+    } }),
+  };
+  const guide = createTovuSiteGuide({ deps: deps() }, { engine });
+  const input = { caller: { principalId: "reader" }, operation: "overview" } as const;
+  assert.deepEqual(await guide.run(input), {
+    topics: [{ id: "content" }], enrichment: "ok", siteOrigin: null,
+    navigationHint: "The listener origin is unavailable. Do not guess a localhost URL or its scheme.",
+  });
+  assert.deepEqual(calls, [[input, undefined]]);
+});
+
 test('listener pin uses actual dev TLS, desktop host and selected port before guide composition', async () => {
   const { pinSiteListenerOrigin } = await import('../../boot/site-listener-origin.js');
   for (const [scheme, host, port, expected] of [
