@@ -228,6 +228,11 @@ test("a key saved the retired way (API credential `plugin:<id>`) shows a re-entr
   const after = await call("GET", `${WS}/plugins/obs/provider-settings`);
   assert.equal("legacyCredential" in after.json, false, "once settings are saved the notice is gone");
   assert.deepEqual(asked, ["obs"], "the retired row is only checked while nothing is saved");
+  const withoutLegacyKey = await call("GET", `${WS}/plugins/ph/provider-settings`);
+  assert.equal(withoutLegacyKey.status, 200);
+  assert.equal(withoutLegacyKey.json.pluginId, "ph");
+  assert.equal("legacyCredential" in withoutLegacyKey.json, false, "another plugin must not inherit obs's retired-key notice");
+  assert.deepEqual(asked, ["obs", "ph"]);
 });
 
 test("the retired-key check failing never breaks the card", async (t) => {
@@ -292,14 +297,18 @@ test("saved settings this machine can't open (lost or re-minted store key): the 
   assert.deepEqual(config.saved.get("obs"), { settings: { endpoint: "https://otlp.example.test" }, secrets: { headers: "a=b" } });
   unreadable = false;
   const after = await call("GET", `${WS}/plugins/obs/provider-settings`);
+  assert.equal(after.status, 200);
   assert.equal("unreadable" in after.json, false);
+  const resaved = await call("PUT", `${WS}/plugins/obs/provider-settings`, { values: { endpoint: "https://otlp.example.test", headers: " " } });
+  assert.equal(resaved.status, 200);
+  assert.deepEqual(config.saved.get("obs"), { settings: { endpoint: "https://otlp.example.test" }, secrets: { headers: "a=b" } }, "after recovery, a blank secret must keep the readable saved secret");
   // Any other read failure is still an error, never a silent overwrite.
   config.read = async () => { throw new Error("db down"); };
   assert.equal((await call("PUT", `${WS}/plugins/obs/provider-settings`, { values: { endpoint: "https://x.example.test" } })).status, 500);
 });
 
 
-test("admin attaches an encoded provider key with its save permission and returns live apply status", async t => {
+test("admin attaches and revokes an encoded provider key with its save permission and returns live apply status", async t => {
   const calls: { keyId: string; use: boolean }[] = [];
   const keyId = "plugin-state:observability-example:provider.config";
   const { call, permissions } = await serve(t, { projectKeys: {
@@ -314,6 +323,11 @@ test("admin attaches an encoded provider key with its save permission and return
   const malformed = await call("PUT", `${WS}/project-keys/${encodeURIComponent(keyId)}/use`, { use: "true" });
   assert.equal(malformed.status, 400);
   assert.equal(calls.length, 1);
+  const revoked = await call("PUT", `${WS}/project-keys/${encodeURIComponent(keyId)}/use`, { use: false });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(revoked.json, { keyId, use: false, usedByThisSite: false, usedBy: [], appliesAt: "now" });
+  assert.deepEqual(calls, [{ keyId, use: true }, { keyId, use: false }]);
+  assert.deepEqual(permissions, ["custom-credentials.read", "admin.plugins.enable", "custom-credentials.read", "admin.plugins.enable"]);
 });
 
 test("admin save calls live reapply and preserves restart fallback in the response", async t => {
@@ -323,6 +337,54 @@ test("admin save calls live reapply and preserves restart fallback in the respon
   assert.equal(result.status, 200);
   assert.equal(result.json.appliesAt, "restart");
   assert.deepEqual(applied, ["obs"]);
+});
+
+test("revoking a provider key removes this site's fields and grant while preserving another site's access", async t => {
+  const vault = new InMemoryVaultRepo({}), attachments = fakeAttachments(), project = memoryConfig();
+  const keyId = "plugin-state:obs:provider.config";
+  const saved = { settings: { endpoint: "https://collector.example.test" }, secrets: { headers: "private-shared-fixture" } };
+  const row = { ...vaultRow({ id: keyId, kind: "api-connection" }), isDefault: false };
+  await vault.put({ record: row, expectedRevision: null });
+  project.saved.set("obs", saved);
+  project.usage = async (input) => {
+    assert.deepEqual(input, { pluginId: "obs" });
+    return { keyId, store: "project", usedByThisSite: false, usedBy: [] };
+  };
+  await attachments.attach({ siteId: WS, siteName: "A", keyId });
+  await attachments.attach({ siteId: "other-site", siteName: "B", keyId });
+  const site = { ...memoryConfig(), scope: "site" as const };
+  site.usage = async () => ({ store: "site", usedByThisSite: false, usedBy: [] });
+  const config = withAttachedProject({ site }, { project, attachments, siteId: WS, siteName: "A" });
+  const otherSite = withAttachedProject({ site }, { project, attachments, siteId: "other-site", siteName: "B" });
+  const applied: string[] = [];
+  const projectKeys = createProjectKeys({ vault, attachments, siteId: WS, siteName: "A", providerUsage: config.usage,
+    transaction: async ({ run }) => run(), reapply: async ({ pluginId }) => { applied.push(pluginId); return "restart"; } });
+  const { call, permissions } = await serve(t, { providerConfig: config, projectKeys });
+  const before = await call("GET", `${WS}/plugins/obs/provider-settings`);
+  assert.equal(before.status, 200);
+  assert.equal(before.json.usedByThisSite, true);
+  assert.deepEqual((before.json.fields as { saved: boolean; value?: string }[]).map(({ saved, value }) => [saved, value]), [[true, "https://collector.example.test"], [true, undefined]]);
+
+  const revoked = await call("PUT", `${WS}/project-keys/${encodeURIComponent(keyId)}/use`, { use: false });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(revoked.json, { keyId, usedByThisSite: false, usedBy: ["B"], appliesAt: "restart", message: "Access is revoked within 30 seconds." });
+  assert.equal(await attachments.isAttached({ siteId: WS, keyId }), false);
+  assert.equal(await attachments.isAttached({ siteId: "other-site", keyId }), true);
+  assert.equal(await config.read({ pluginId: "obs" }), null);
+  assert.deepEqual(await otherSite.read({ pluginId: "obs" }), saved);
+  assert.deepEqual(await project.read({ pluginId: "obs" }), saved);
+  assert.deepEqual(await vault.find({ workspaceId: "project", id: keyId }), row);
+  assert.deepEqual(applied, ["obs"]);
+
+  const after = await call("GET", `${WS}/plugins/obs/provider-settings`);
+  assert.equal(after.status, 200);
+  assert.equal(after.json.usedByThisSite, false);
+  assert.deepEqual(after.json.fields, [
+    { name: "endpoint", label: "OTLP endpoint", hint: "https://…", secret: false, required: true, saved: false },
+    { name: "headers", label: "OTLP headers", secret: true, required: false, saved: false },
+  ]);
+  assert.equal(after.text.includes("private-shared-fixture"), false);
+  assert.deepEqual(permissions, ["admin.plugins.read", "custom-credentials.read", "admin.plugins.enable", "admin.plugins.read"]);
 });
 
 test("project key use denies base readers before looking up any existing or missing key", async t => {
