@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import express, { type Request } from 'express';
 import { InMemorySettingsRepo, set } from '@jini-ai/core/settings';
+import { InMemoryPostRepo } from '#src/features/post/repo.memory';
+import { buildPostRecord } from '#src/features/post/__tests__/post-record.fixture';
 import { CONSENT_COOKIE } from '@jini-ai/cookie-consent';
 import { headerResolver } from '@jini-ai/cookie-consent/server';
 import { consentFixture } from '#src/features/consent/__tests__/fixture';
@@ -19,7 +21,7 @@ import type { RouteDeps } from '#src/server/routes/types';
 import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 import { dispatchHttpRequest } from '#src/server/__tests__/helpers/in-process-http';
 import { assertReporterDiagnostics, recordingComposedReporter } from '#src/server/__tests__/helpers/composed-reporter-probe';
-import { CONSENT_RECEIPTS_DIR_NAME, createPrivacyPageCheck, readSiteConsentPolicy, resolveSiteConsentOrigin } from '../site-consent.js';
+import { CONSENT_RECEIPTS_DIR_NAME, CONSENT_SAVE_PROFILE, createPrivacyPageCheck, readSiteConsentPolicy, resolveSiteConsentOrigin } from '../site-consent.js';
 import { applySiteCookieConsent, readSiteVisitorConsent } from '../site-cookie-consent.js';
 
 async function policyFixture({ t }: { t: test.TestContext }) {
@@ -63,6 +65,51 @@ test('the publishing privacy check still rejects missing local Pages', async () 
   assert.equal(await privacyPageExists({ url: '/Not A Slug' }), false);
   assert.equal(await privacyPageExists({ url: '/no-such-privacy-page/' }), false);
 });
+
+test('privacy links accept a published local page with either slash form and refuse drafts, trash and another workspace', async () => {
+  const postRepo = new InMemoryPostRepo({}, { initialRows: [
+    buildPostRecord({ id: 'live', workspaceId: 'site-a', kind: 'page', slug: 'privacy' }),
+    buildPostRecord({ id: 'draft', workspaceId: 'site-a', kind: 'page', slug: 'draft-privacy', status: 'draft' }),
+    buildPostRecord({ id: 'trashed', workspaceId: 'site-a', kind: 'page', slug: 'trashed-privacy', deletedAt: '2026-04-07T00:00:00.000Z' }),
+    buildPostRecord({ id: 'foreign', workspaceId: 'site-b', kind: 'page', slug: 'foreign-privacy' }),
+  ] });
+  const check = createPrivacyPageCheck({ deps: { postRepo, workspaceId: 'site-a' } });
+  for (const [url, expected] of [
+    ['/privacy', true], ['/privacy/', true], ['/draft-privacy', false],
+    ['/trashed-privacy', false], ['/foreign-privacy', false], ['/privacy/extra', false],
+  ] as const) assert.equal(await check({ url }), expected, url);
+});
+
+test('consent receipt storage and the public save budget retain their documented defaults', () => {
+  assert.equal(CONSENT_RECEIPTS_DIR_NAME, 'consent-receipts');
+  assert.deepEqual(CONSENT_SAVE_PROFILE, { windowSeconds: 600, max: 20, burst: 5 });
+});
+
+for (const [regionMode, expected] of [['opt-out', 'auto'], ['opt-in', 'opt-in'], ['auto', 'auto']] as const) {
+  test(`unpublished legacy ${regionMode} settings serve ${expected} with or without a revision store`, async () => {
+    const settingsRepo = new InMemorySettingsRepo();
+    const clock = { nowMs: () => Date.parse('2026-10-17T00:00:00.000Z'), nowIso: () => '2026-10-17T00:00:00.000Z' };
+    let count = 0;
+    const ids = { newId: () => `legacy-setting-${++count}` };
+    const principals = { findActiveById: async ({ id }: { id: string }) => ({ id }) };
+    const authorize = async () => ({ allowed: true as const, reason: 'owner' });
+    await ensureSiteConsentDefinitions({ settingsRepo, clock, ids, principals }, { systemPrincipalId: 'system' });
+    for (const [key, value] of [['enabled', true], ['regionMode', regionMode], ['privacyPolicyUrl', '/privacy'], ['message', 'Our privacy choices.']] as const) {
+      await set({ deps: { repo: settingsRepo, clock, ids, principals, authorize }, input: {
+        namespace: SITE_CONSENT_NAMESPACE, key, value, scope: 'workspace', workspaceId: 'site-a', callerPrincipalId: 'owner',
+      } });
+    }
+    for (const store of [{}, { consentStore: { readPublished: async () => null } }]) {
+      const deps = { workspaceId: 'site-a', settingsRepo, siteConsentReady: Promise.resolve(), ...store } as unknown as RouteDeps;
+      const policy = await readSiteConsentPolicy({ deps });
+      assert.equal(policy.regionMode, expected);
+      assert.equal(policy.enabled, true);
+      assert.equal(policy.privacyPolicyUrl, '/privacy');
+      assert.equal(policy.message, 'Our privacy choices.');
+      assert.equal(policy.customCss, SITE_CONSENT_DEFAULT_CSS);
+    }
+  });
+}
 
 test('public defaults remain off; explicit owner settings and a published revision retain their precedence', async () => {
   const settingsRepo = new InMemorySettingsRepo(); let id = 0;
