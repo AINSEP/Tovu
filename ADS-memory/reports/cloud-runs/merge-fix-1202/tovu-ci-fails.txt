@@ -1,0 +1,328 @@
+Admin tests | CLI sends the current conversation state and stores returned decisions
+Admin tests | Downloaded's Turn off opens a matching confirm dialog and calls the controller once confirmed
+Admin tests | a Stop before acceptance posts the turn's identity to /api/runs/pending/cancel
+Admin tests | a canceled end frame settles without reporting an error
+Admin tests | a failed durable write does not cost the user the turn
+Admin tests | a failed end frame reads the saved failure and reports onError BEFORE settling legacy handlers
+Admin tests | a failed run settles the pane and the dock — no wrong record traded for a stuck UI
+Admin tests | a getExecutionConfig that is present but not in byok mode still takes the local-CLI path
+Admin tests | a non-ok response surfaces status and truncated body detail in the thrown error
+Admin tests | a non-ok response whose body can't be read (.text() rejects) still throws, with no detail suffix
+Admin tests | a non-reachability failure is reported immediately, not retried
+Admin tests | a non-resume-capable agent receives a labeled failure rather than an empty completed answer
+Admin tests | a non-resume-capable agentId still gets the full rendered transcript
+Admin tests | a non-string frontendBindToken (identity field shape mismatch) is not forwarded
+Admin tests | a non-string model (shape mismatch) is not forwarded
+Admin tests | a resume-capable agent is sent the undelivered turns, not only the newest one
+Admin tests | a resume-capable agentId sends only the latest user message, not the full rendered transcript
+Admin tests | a resume-capable agentId with no agentId at all on the request still gets the full transcript — nothing to look up
+Admin tests | a server-persisted canceled run reaches the pane as 'canceled' and settles without failure
+Admin tests | a server-persisted failed run reaches the pane as 'failed', not 'succeeded'
+Admin tests | a server-persisted successful run still reaches the pane as 'succeeded'
+Admin tests | a successful saved answer settles without an error or duplicated live text
+Admin tests | a transport built without the option still dispatches — every existing consumer keeps working
+Admin tests | acceptance carries the exact first user message even if the separate browser PUT fails
+Admin tests | an API that stays down is still reported, once, after the retries give up
+Admin tests | an attempt failure leaves the pane active until a later saved terminal checkpoint arrives
+Admin tests | an empty attachments array omits attachmentIds — the common case carries no dead key
+Admin tests | an unwired caller (no getResumeCapableAgentIds option) keeps today's full-transcript behavior for every agentId
+Admin tests | attachment capability ids are forwarded as attachmentIds, not the attachment objects themselves
+Admin tests | captures a running checkpoint decision before rendering and keeps it across reload
+Admin tests | captures a succeeded checkpoint decision before rendering and keeps it across reload
+Admin tests | carries frontendBindToken through context when present as a non-empty string
+Admin tests | carries the model through context when present as a non-empty string
+Admin tests | carries the reasoning effort through context when present as a non-empty string
+Admin tests | changes the choices from the gear menu itself, reaching ChatPane at once, with no dialog
+Admin tests | covers executable translation calls in the component, rules and hook, including shared fallback keys
+Admin tests | dispatch augments the prompt while durable user history remains free of skill instructions
+Admin tests | does not adopt when the context already names a conversation — turn 2 onward
+Admin tests | does not open an SSE connection when cancellation precedes a late start response
+Admin tests | expanded preview wraps the same pane in the expanded panel and keeps one fab
+Admin tests | features/media/media-i18n.ts MEDIA_DICT has no untranslated copy
+Admin tests | hands ChatPane the stored display choices from the first render
+Admin tests | is not called when there is no conversation to write into
+Admin tests | keeps quick settings and the advanced modal in sync and restores gear focus
+Admin tests | lib/i18n-common.ts tPlugins has no untranslated copy
+Admin tests | moves through the rows with the arrow keys and toggles with Enter
+Admin tests | new post: preview asks for a first save
+Admin tests | omits frontendBindToken entirely when absent — not sent as an empty or undefined key
+Admin tests | omits model entirely when absent — not sent as an empty or undefined key
+Admin tests | omits reasoning entirely when absent, empty, or a shape mismatch
+Admin tests | omits the key entirely when no resolver is wired at all
+Admin tests | only the trailing window is sent, so a long chat does not grow without bound
+Admin tests | persistUserTurn is awaited BEFORE POST /api/runs
+Admin tests | persistUserTurn receives the conversation id and the exact ChatMessage being sent
+Admin tests | persists a flip and reversal before the first save can re-read: {"showThinking":true}
+Admin tests | persists an Ask answer received after reload and sends it on the next turn
+Admin tests | posts contextRef/agentId to /api/runs and opens an EventSource on the returned run id
+Admin tests | preserves all inherited root token values (dark=false)
+Admin tests | preserves all inherited root token values (dark=true)
+Admin tests | providers declares only ids its server route checks
+Admin tests | published, clean: live-site iframe
+Admin tests | published, only the template choice pending: template-preview iframe
+Admin tests | puts Tool calls, Done line and Thinking in the menu, checked from the current choices
+Admin tests | refreshes, tests and edits a configured server through the list port, showing its test result
+Admin tests | replaceCustomCredential proceeds through customCredentialNameTaken's and the custom-store's own not-yet-loaded fallbacks
+Admin tests | replaceToken (publish) proceeds through accessTokenNameTaken's rows-not-yet-loaded fallback when a draft already exists for a row this hook has never actually loaded
+Admin tests | resolves one via ensureConversationId when the caller's context has none
+Admin tests | saved draft: pending-content preview (hidden POST form + named iframe)
+Admin tests | seeds a blank name/username when the edited row id has no persisted row to fall back to (a stale or since-removed row id), proven via replaceToken's own write payload
+Admin tests | src/admin-themes/__tests__/admin-themes.unit.test.ts > admin theme cascade > preserves all inherited root token values (dark=false)
+Admin tests | src/admin-themes/__tests__/admin-themes.unit.test.ts > admin theme cascade > preserves all inherited root token values (dark=true)
+Admin tests | src/components/AssistantDock/__tests__/composer-selected-skills.unit.test.tsx > dispatch augments the prompt while durable user history remains free of skill instructions
+Admin tests | src/components/AssistantDock/__tests__/dock-header.unit.test.tsx > DockSettingsMenu > moves through the rows with the arrow keys and toggles with Enter
+Admin tests | src/components/AssistantDock/__tests__/dock-header.unit.test.tsx > dock header rules > puts Tool calls, Done line and Thinking in the menu, checked from the current choices
+Admin tests | src/components/AssistantDock/__tests__/use-chat-display-preferences.hooks.unit.test.ts > useChatDisplayPreferences > persists a flip and reversal before the first save can re-read: {"showThinking":true}
+Admin tests | src/components/__tests__/AssistantDock.chat-settings.unit.test.tsx > AssistantDock Chat settings > changes the choices from the gear menu itself, reaching ChatPane at once, with no dialog
+Admin tests | src/components/__tests__/AssistantDock.chat-settings.unit.test.tsx > AssistantDock Chat settings > hands ChatPane the stored display choices from the first render
+Admin tests | src/components/__tests__/AssistantDock.chat-settings.unit.test.tsx > AssistantDock Chat settings > keeps quick settings and the advanced modal in sync and restores gear focus
+Admin tests | src/components/__tests__/AssistantDock.load-recovery.unit.test.tsx > a non-reachability failure is reported immediately, not retried
+Admin tests | src/components/__tests__/AssistantDock.load-recovery.unit.test.tsx > an API that stays down is still reported, once, after the retries give up
+Admin tests | src/features/pages/__tests__/use-page-editor.unit.test.ts > standing-draft autosave + unsaved-work guard, wired into usePageEditor > the back link flushes an open Interactive edit, then asks before leaving and stays if the operator cancels
+Admin tests | src/features/plugins/__tests__/AgentPlugins.unit.test.tsx > AgentPlugins disable-confirm dialog > Downloaded's Turn off opens a matching confirm dialog and calls the controller once confirmed
+Admin tests | src/features/posts/__tests__/PostEditor.dom.characterization.unit.test.tsx > PostEditor DOM — preview tab > expanded preview wraps the same pane in the expanded panel and keeps one fab
+Admin tests | src/features/posts/__tests__/PostEditor.dom.characterization.unit.test.tsx > PostEditor DOM — preview tab > new post: preview asks for a first save
+Admin tests | src/features/posts/__tests__/PostEditor.dom.characterization.unit.test.tsx > PostEditor DOM — preview tab > published, clean: live-site iframe
+Admin tests | src/features/posts/__tests__/PostEditor.dom.characterization.unit.test.tsx > PostEditor DOM — preview tab > published, only the template choice pending: template-preview iframe
+Admin tests | src/features/posts/__tests__/PostEditor.dom.characterization.unit.test.tsx > PostEditor DOM — preview tab > saved draft: pending-content preview (hidden POST form + named iframe)
+Admin tests | src/features/security/hooks/__tests__/use-access-tokens.unit.test.tsx > useAccessTokens: actions called before the initial load resolves (defensive `?? []`/`?? {}` fallbacks) > replaceCustomCredential proceeds through customCredentialNameTaken's and the custom-store's own not-yet-loaded fallbacks
+Admin tests | src/features/security/hooks/__tests__/use-access-tokens.unit.test.tsx > useAccessTokens: actions called before the initial load resolves (defensive `?? []`/`?? {}` fallbacks) > replaceToken (publish) proceeds through accessTokenNameTaken's rows-not-yet-loaded fallback when a draft already exists for a row this hook has never actually loaded
+Admin tests | src/features/security/hooks/__tests__/use-access-tokens.unit.test.tsx > useAccessTokens: setExistingField > seeds a blank name/username when the edited row id has no persisted row to fall back to (a stale or since-removed row id), proven via replaceToken's own write payload
+Admin tests | src/features/settings/__tests__/ExternalMcpSettingsPanel.unit.test.tsx > ExternalMcpSettingsPanel — card actions, draft test, failures and write grants > refreshes, tests and edits a configured server through the list port, showing its test result
+Admin tests | src/features/trash/__tests__/trash-i18n.unit.test.ts > TRASH_DICT: cross-locale key parity > covers executable translation calls in the component, rules and hook, including shared fallback keys
+Admin tests | src/lib/__tests__/assistant-transport.aborted-subscription.unit.test.ts > abandoned run subscriptions > does not open an SSE connection when cancellation precedes a late start response
+Admin tests | src/lib/__tests__/assistant-transport.agent-plugins.unit.test.ts > plugin state on every assistant turn > CLI sends the current conversation state and stores returned decisions
+Admin tests | src/lib/__tests__/assistant-transport.agent-plugins.unit.test.ts > plugin state on every assistant turn > captures a running checkpoint decision before rendering and keeps it across reload
+Admin tests | src/lib/__tests__/assistant-transport.agent-plugins.unit.test.ts > plugin state on every assistant turn > captures a succeeded checkpoint decision before rendering and keeps it across reload
+Admin tests | src/lib/__tests__/assistant-transport.agent-plugins.unit.test.ts > plugin state on every assistant turn > persists an Ask answer received after reload and sends it on the next turn
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > a getExecutionConfig that is present but not in byok mode still takes the local-CLI path
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > a non-ok response surfaces status and truncated body detail in the thrown error
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > a non-ok response whose body can't be read (.text() rejects) still throws, with no detail suffix
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > a non-string frontendBindToken (identity field shape mismatch) is not forwarded
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > a non-string model (shape mismatch) is not forwarded
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > an empty attachments array omits attachmentIds — the common case carries no dead key
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > attachment capability ids are forwarded as attachmentIds, not the attachment objects themselves
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > carries frontendBindToken through context when present as a non-empty string
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > carries the model through context when present as a non-empty string
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > carries the reasoning effort through context when present as a non-empty string
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > omits frontendBindToken entirely when absent — not sent as an empty or undefined key
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > omits model entirely when absent — not sent as an empty or undefined key
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > omits reasoning entirely when absent, empty, or a shape mismatch
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — guard and request shape > posts contextRef/agentId to /api/runs and opens an EventSource on the returned run id
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — resume-capable agents skip resending the transcript > a non-resume-capable agentId still gets the full rendered transcript
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — resume-capable agents skip resending the transcript > a resume-capable agentId sends only the latest user message, not the full rendered transcript
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — resume-capable agents skip resending the transcript > a resume-capable agentId with no agentId at all on the request still gets the full transcript — nothing to look up
+Admin tests | src/lib/__tests__/assistant-transport.daemon.unit.test.ts > startRun — resume-capable agents skip resending the transcript > an unwired caller (no getResumeCapableAgentIds option) keeps today's full-transcript behavior for every agentId
+Admin tests | src/lib/__tests__/assistant-transport.first-turn-conversation.unit.test.ts > startRun — turn 1 must carry a conversation id > does not adopt when the context already names a conversation — turn 2 onward
+Admin tests | src/lib/__tests__/assistant-transport.first-turn-conversation.unit.test.ts > startRun — turn 1 must carry a conversation id > omits the key entirely when no resolver is wired at all
+Admin tests | src/lib/__tests__/assistant-transport.first-turn-conversation.unit.test.ts > startRun — turn 1 must carry a conversation id > resolves one via ensureConversationId when the caller's context has none
+Admin tests | src/lib/__tests__/assistant-transport.first-turn-conversation.unit.test.ts > startRun — turn 1 must carry a conversation id > still starts the run when adoption fails — a lost session id must not cost the user the turn
+Admin tests | src/lib/__tests__/assistant-transport.host-options.unit.test.ts > pending-turn cancel port > a Stop before acceptance posts the turn's identity to /api/runs/pending/cancel
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > subscribeToRun — saved terminal state owns settlement > a canceled end frame settles without reporting an error
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > subscribeToRun — saved terminal state owns settlement > a failed end frame reads the saved failure and reports onError BEFORE settling legacy handlers
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > subscribeToRun — saved terminal state owns settlement > a successful saved answer settles without an error or duplicated live text
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > what the server's saved outcome displays (real useConversation, no mocks on the status path) > a failed run settles the pane and the dock — no wrong record traded for a stuck UI
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > what the server's saved outcome displays (real useConversation, no mocks on the status path) > a server-persisted canceled run reaches the pane as 'canceled' and settles without failure
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > what the server's saved outcome displays (real useConversation, no mocks on the status path) > a server-persisted failed run reaches the pane as 'failed', not 'succeeded'
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > what the server's saved outcome displays (real useConversation, no mocks on the status path) > a server-persisted successful run still reaches the pane as 'succeeded'
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > what the server's saved outcome displays (real useConversation, no mocks on the status path) > an attempt failure leaves the pane active until a later saved terminal checkpoint arrives
+Admin tests | src/lib/__tests__/assistant-transport.run-status.unit.test.ts > what the server's saved outcome displays (real useConversation, no mocks on the status path) > the saved failure's own diagnostic survives checkpoint and completion, so the row explains itself
+Admin tests | src/lib/__tests__/assistant-transport.transcript.test.ts > only the trailing window is sent, so a long chat does not grow without bound
+Admin tests | src/lib/__tests__/assistant-transport.transcript.test.ts > the stateless transport posts prior turns and escapes forged role boundaries
+Admin tests | src/lib/__tests__/assistant-transport.turn-delivery.unit.test.ts > startRun — Defect 2: the user turn is made durable before the run is dispatched > a failed durable write does not cost the user the turn
+Admin tests | src/lib/__tests__/assistant-transport.turn-delivery.unit.test.ts > startRun — Defect 2: the user turn is made durable before the run is dispatched > a transport built without the option still dispatches — every existing consumer keeps working
+Admin tests | src/lib/__tests__/assistant-transport.turn-delivery.unit.test.ts > startRun — Defect 2: the user turn is made durable before the run is dispatched > acceptance carries the exact first user message even if the separate browser PUT fails
+Admin tests | src/lib/__tests__/assistant-transport.turn-delivery.unit.test.ts > startRun — Defect 2: the user turn is made durable before the run is dispatched > is not called when there is no conversation to write into
+Admin tests | src/lib/__tests__/assistant-transport.turn-delivery.unit.test.ts > startRun — Defect 2: the user turn is made durable before the run is dispatched > persistUserTurn is awaited BEFORE POST /api/runs
+Admin tests | src/lib/__tests__/assistant-transport.turn-delivery.unit.test.ts > startRun — Defect 2: the user turn is made durable before the run is dispatched > persistUserTurn receives the conversation id and the exact ChatMessage being sent
+Admin tests | src/lib/__tests__/assistant-transport.turn-delivery.unit.test.ts > startRun — the prompt that actually reaches the wire > a non-resume-capable agent receives a labeled failure rather than an empty completed answer
+Admin tests | src/lib/__tests__/assistant-transport.turn-delivery.unit.test.ts > startRun — the prompt that actually reaches the wire > a resume-capable agent is sent the undelivered turns, not only the newest one
+Admin tests | src/lib/__tests__/panel-access.unit.test.ts > panel permission ids match the server's checks > providers declares only ids its server route checks
+Admin tests | src/lib/__tests__/untranslated-copy.unit.test.ts > admin dictionaries: no copy left in English > features/media/media-i18n.ts MEDIA_DICT has no untranslated copy
+Admin tests | src/lib/__tests__/untranslated-copy.unit.test.ts > admin dictionaries: no copy left in English > lib/i18n-common.ts tPlugins has no untranslated copy
+Admin tests | still starts the run when adoption fails — a lost session id must not cost the user the turn
+Admin tests | the back link flushes an open Interactive edit, then asks before leaving and stays if the operator cancels
+Admin tests | the saved failure's own diagnostic survives checkpoint and completion, so the row explains itself
+Admin tests | the stateless transport posts prior turns and escapes forged role boundaries
+Desktop tests | by default the real auto-update controller binds to the native updater's events
+Desktop tests | main binds chat to the exact live sites-home window and its loaded shell page
+Desktop tests | quit waits for owned runtime disposal even without sites and disposes once across repeated quits
+Root tests | /api/admin/v1/assistant/byok-turn: a run-bound confirmation survives short store TTLs and a human cancel promptly ends the turn without deleting
+Root tests | /api/admin/v1/assistant/byok-turn: disconnecting a parked purge aborts the tool, closes its exchange, and prevents deletion
+Root tests | AC-08 (CLI-specific slice): a real HTTP request against a spawned tovu serve process reaches the seeded content end to end
+Root tests | B1: --workspace <id> selects a non-default workspace explicitly
+Root tests | B1: serve against a site whose content.db has 2 workspace rows succeeds (boots + responds), defaulting to the oldest — no more boot-bricking on a legitimately multi-workspace install
+Root tests | BR-02/AC-11: --port flag takes precedence over config.json.port
+Root tests | BR-02/AC-11: config.json.port is used when no --port flag is given
+Root tests | CONFIRM_SUBSCRIPTION: bound consent grants, consumes the token and persists subscription without cookies
+Root tests | CR-R04/CR-R01 (systemic gap): tovu serve spawned from a DIFFERENT cwd than the install dir still finds built-in themes and never leaks a themes/uploads dir into that foreign cwd — the whole suite otherwise always spawns from the repo root, which accidentally made the process.cwd()-relative bug invisible
+Root tests | Constitution Article VIII proof: a request against a REALLY SPAWNED `tovu serve` process — not the in-memory or SQLite composition-root tier, the actual packaged CLI boot path this whole groundwork report was worried an instrumentation plan could silently miss — exports a real span through its saved, enabled provider plugin
+Root tests | GET /blog: an empty paged listing keeps its authored fallback with no cards, navigation or page 2
+Root tests | GET /signin with the theme disabled renders the virtual page through the generic host adapter
+Root tests | INV-05: no identity tool result contains a password hash, on any path that returns a user
+Root tests | OD-4: Chrome is off by default from both owners of the default
+Root tests | OD-4: a site that booted with the old default flips to off on its next boot and keeps stored choices
+Root tests | OD-4: a stored true stays true and a stored false stays false, with no migration
+Root tests | a bundled preset accepts the canonical Jini publisher identity
+Root tests | a configuration check resolves an OAuth token through its injected service without disclosing it
+Root tests | a connection deleted during configuration resolution returns the fallback reason
+Root tests | a failed held restore releases the copy before the next publication
+Root tests | a failed save inside a rolled-back transaction leaves no list behind
+Root tests | a large image comes back as a real WebP image block, downscaled to a 1568px long edge, and it is THIS picture
+Root tests | a legacy surface catalog failure ends the turn with its error and no provider call (object)
+Root tests | a legacy surface catalog failure ends the turn with its error and no provider call (string)
+Root tests | a legacy surface executes the provider's exact meta-tool call with the turn's surface emitter
+Root tests | a newsletter repository without an activity probe keeps the site warm
+Root tests | a no-write grant with a stale revision falls back to consent without granting or disclosing access
+Root tests | a rejected "" is an error rather than an Express routing instruction
+Root tests | a rejected "route" is an error rather than an Express routing instruction
+Root tests | a rejected "router" is an error rather than an Express routing instruction
+Root tests | a rejected 0 is an error rather than an Express routing instruction
+Root tests | a rejected asynchronous commit hook leaves the saved routine readable and emits the default diagnostic
+Root tests | a rejected false is an error rather than an Express routing instruction
+Root tests | a save and a remove inside a rolled-back transaction leave the table as it was
+Root tests | a transient SQLITE_BUSY while enabling project WAL is retried before migration
+Root tests | a user view carries exactly the keys the model needs, and email only when set
+Root tests | a user view drops workspaceId — the agent is already scoped to one workspace it cannot change
+Root tests | absolute paths and symlinks outside the root are refused with actionable transfer recovery
+Root tests | account-label healing failure after the row committed still reports the key as saved and logs the error class only (B231, 12fa4b0ea)
+Root tests | admissions added after registration are recognized by identity across ports and stay request-local
+Root tests | an IPC send failure releases the desktop channel and starts one ready local daemon
+Root tests | an active pre-rename package is refused with a reinstall remedy instead of loading its old provider
+Root tests | an enabled connection that fails resolution returns the resolver's actionable reason
+Root tests | an identity re-seed failure from a non-built-in owner role conflict must be logged while the serve process continues serving content
+Root tests | an operator with no stored row reads the defaults from the default layer
+Root tests | apps/website/src/cli/__tests__/integration/serve-export-teardown.integration.test.ts
+Root tests | apps/website/src/features/media-generation/__tests__/media-provider-registry.test.ts
+Root tests | apps/website/src/features/project-keys/__tests__/host-bindings.unit.test.ts
+Root tests | apps/website/src/features/theme/__tests__/theme-manifest-fields.unit.test.ts
+Root tests | apps/website/src/platform/db/__tests__/site-store-copy.integration.test.ts
+Root tests | apps/website/src/platform/db/migrations/__tests__/project-migrations.test.ts
+Root tests | apps/website/src/platform/routing/__tests__/routing.wiring.test.ts
+Root tests | apps/website/src/server/inbound/admin-http/routes/publish-content/__tests__/route-helpers.unit.test.ts
+Root tests | apps/website/src/server/inbound/admin-http/routes/system/__tests__/browser-telemetry.unit.test.ts
+Root tests | apps/website/src/server/inbound/assistant/__tests__/assistant-tool-access.unit.test.ts
+Root tests | apps/website/src/server/inbound/assistant/__tests__/chat-attachment-directory.unit.test.ts
+Root tests | apps/website/src/server/inbound/public-http/routes/site/pages/__tests__/pre-consent-cache.test.ts
+Root tests | apps/website/src/server/runtime/composition/__tests__/site-path-resolvers.unit.test.ts
+Root tests | apps/website/src/server/runtime/composition/modules/__tests__/assistant-agent-plugin-guidance-rpc.unit.test.ts
+Root tests | apps/website/src/server/runtime/composition/modules/__tests__/assistant-daemon-client.unit.test.ts
+Root tests | arbitrary root directory strings cannot widen the sandbox
+Root tests | assistant runtime preference: useClaudeInChrome is a per-person boolean defaulting OFF (OD-4)
+Root tests | both supported kinds seal and open; every other kind is refused before crypto
+Root tests | browser sign-in redacts an unexpected object and correlates one incident without a cookie or redirect
+Root tests | browser sign-in redacts an unexpected string and correlates one incident without a cookie or redirect
+Root tests | catalog overflow uses paged discovery without dropping a pin
+Root tests | createApp route table (cookieConsentPresent) keeps its pinned registration order
+Root tests | credentialId: neither composed nor env readiness falls back for an unavailable saved connection
+Root tests | download / links to page files with fragments and preserves external, mailto, tel and hash links
+Root tests | download / makes CSS, JS, images, fonts, icons, manifest and video relative to its page
+Root tests | download / rewrites every srcset candidate and inline CSS URL
+Root tests | download /about links to page files with fragments and preserves external, mailto, tel and hash links
+Root tests | download /about makes CSS, JS, images, fonts, icons, manifest and video relative to its page
+Root tests | download /about rewrites every srcset candidate and inline CSS URL
+Root tests | download /projects/featured links to page files with fragments and preserves external, mailto, tel and hash links
+Root tests | download /projects/featured makes CSS, JS, images, fonts, icons, manifest and video relative to its page
+Root tests | download /projects/featured rewrites every srcset candidate and inline CSS URL
+Root tests | download README counts final files and llms/social links resolve with origin https://public.example.test
+Root tests | download README counts final files and llms/social links resolve with origin undefined
+Root tests | embed inspection reports an unexpected render lookup failure as a private internal error
+Root tests | empty Liquid and Handlebars overrides fall through to entry, then to no template
+Root tests | empty files are refused without writing media
+Root tests | env source: a plugin-only host's token and extra fields come from the env vars its descriptor names
+Root tests | exact fit inlines full guidance
+Root tests | external_mcp_test_connection: an enabled, resolvable server reports ok:true, and never launches or connects
+Root tests | featfallback: skip video/trashed media; absolute HTTPS external body URLs reach OG and Twitter but not JSON-LD
+Root tests | fetch_published_page: preserves the collector path error and surfaces the decorated handler contract
+Root tests | fetch_published_page: refuses an off-site path even for a fully granted principal
+Root tests | findBySubscriberAndList hits on all three keys and misses on any other
+Root tests | findDefault returns only the workspace's default list
+Root tests | fixture manifests preserve supplied media identities and plugin activation metadata
+Root tests | handlebars-worker.ts loads no database, blob-store or agent packages
+Root tests | healAccountLabel persists a real value, readable back through listPublishCredentials/describeCredential — never decrypting
+Root tests | historical Pages env variables do not silently configure Workers; its explicit env credential works
+Root tests | htmlEmbedHostDeps: a request session works without a runtime and preserves the host time-zone port
+Root tests | htmlEmbedHostDeps: a supplied request session is reused without opening a live session
+Root tests | htmlEmbedHostDeps: an unwired host leaves plugin exports unavailable and omits the time-zone port
+Root tests | htmlEmbedHostDeps: without a request session each render opens a fresh live session
+Root tests | identity dependency assemblers preserve every repository and transaction port
+Root tests | identity_user_change_username: a principal holding NO permissions is refused
+Root tests | identity_user_change_username: a principal holding exactly the permission its catalog entry declares gets past the gate
+Root tests | identity_user_update_email: 'member.manage' ALONE satisfies the gate — the declared OR is real, not decoration
+Root tests | identity_user_update_email: 'user.manage' ALONE satisfies the gate — the declared OR is real, not decoration
+Root tests | identity_user_update_email: a principal holding NO permissions is refused
+Root tests | identity_user_update_email: a principal holding exactly the permission its catalog entry declares gets past the gate
+Root tests | imports image/png by bytes, preserves metadata and blob bytes, and dedupes repeated imports
+Root tests | imports video/mp4 by bytes, preserves metadata and blob bytes, and dedupes repeated imports
+Root tests | initializer selection skips declarations without values and refuses nested-only values
+Root tests | isConfigured: env presence is workspace-bound; composition uses DB first and env only in self-hosted-cli
+Root tests | liquid-worker.ts loads no database, blob-store or agent packages
+Root tests | list is scoped to the workspace and ordered by id
+Root tests | list is scoped to workspace and list, ordered by id, keyset-paginated with a limit
+Root tests | list repo
+Root tests | listSubscribed returns only subscribed rows of that workspace and list
+Root tests | media (real handler): canonical id and mediaId select one scoped asset, including trashed media
+Root tests | media_generate_asset publishes its catalog entry's inputSchema and description
+Root tests | memory chart snapshots read the live browser generation and use the host's Recharts default
+Root tests | memory chart snapshots read the seeded workspace's stored preference on each call
+Root tests | missing credentials still offer setup when the request URL cannot supply a valid origin
+Root tests | newsletter subscription cursor [pglite]
+Root tests | no file under features/publish-content/ui/ takes a VALUE import on server code
+Root tests | old entries keep the exact bytes recorded before the C2 part 2 seams (port wiring changed nothing Tovu emits)
+Root tests | old entries keep the exact bytes recorded before the seams: copy card, create card, descriptors
+Root tests | old entries retain the four independently recorded card/descriptor hashes
+Root tests | one byte over falls back to the catalog
+Root tests | only the authenticated owner session may issue grants; wire identity cannot grant authority
+Root tests | overlapping newsletter requests retain their own incident reporter and subscription request facts
+Root tests | pages in ID order without crossing workspace or list boundaries
+Root tests | path-scoped issuer discovery requires explicit origin fallback
+Root tests | plugin restore seeds default host sources and carries activation onto that local code
+Root tests | plugin restore seeds explicit host sources and carries activation onto that local code
+Root tests | preparing a run again after consent cancellation neither reopens the card nor grants access
+Root tests | projected search, approval and callback metadata exactly matches the reviewed baseline
+Root tests | public incidents prefer the injected reporter, use the configured status and reveal only safe copy and its ID
+Root tests | public widget selection rechecks missing keys, missing models and later key removal
+Root tests | public widget selection waits for assistant settings readiness before reading settings
+Root tests | publish list logs a failed after-response account-label heal through the route's bound reporter — the heal is verifyAfterSave verbatim, so a failed label write is logged by class only (B231, 12fa4b0ea)
+Root tests | publish-site: a trigger naming a credential this workspace does not own is refused by the run — never falls back to the default/env credential
+Root tests | publishStaticSite: a missing token fails cleanly with NO_CREDENTIALS_CONFIGURED, before any export or publish attempt
+Root tests | quarantine refuses a symlink sidecar before moving the main DB or touching the link target
+Root tests | re-saving updates name, slug, default flag, status and updatedAt but keeps createdAt
+Root tests | re-saving updates the lifecycle fields only, never the identity fields
+Root tests | refuses ../outside.png with the path reason and transfer recovery before reading
+Root tests | refuses .env with the path reason and transfer recovery before reading
+Root tests | refuses HTML renamed .png by the actual bytes without writes
+Root tests | refuses PDF renamed .png by the actual bytes without writes
+Root tests | refuses content.db with the path reason and transfer recovery before reading
+Root tests | refuses secrets/photo.png with the path reason and transfer recovery before reading
+Root tests | registers the three Chat settings → Display keys per operator with the owner's defaults
+Root tests | remove deletes one row of its workspace and is a no-op on a miss or another workspace
+Root tests | reopening under the 30-day host policy preserves a stored 60-day deadline and stamps new rows at 30 days
+Root tests | replayed opens and terminal answers never rewrite an already projected approval
+Root tests | resend_account_connection_is_key_based
+Root tests | resolveSitesHome without options uses the isolated process home rather than the checkout
+Root tests | save then findById round-trips (with nulls); misses and other workspaces are null
+Root tests | save then findById round-trips; misses and other workspaces are null
+Root tests | saved GitHub API key: neither credential retains connect outcome, including after the last key is removed
+Root tests | selecting chat converts only that database under the publication mutex and reports done
+Root tests | subscription repo
+Root tests | t10 credential_save ranks top 3 for credential setup requests
+Root tests | t10 source commit without a credential names the setup tool
+Root tests | the default process probe recognizes a prior daemon that is this live process
+Root tests | the email round-trips: set, changed, then cleared by omitting it
+Root tests | the host username tool shares HTTP lifecycle ports, preserves sessions, audits, and hides secrets
+Root tests | the installed credential-save contributor saves provider settings through project custody and returns project usage
+Root tests | the locked bundled chart initializes once without warnings, and repeated reads use the admitted snapshot
+Root tests | the neutral publish-content-ui closure the host binding imports is itself client-safe
+Root tests | the plan reports credential warnings and push refuses before writing
+Root tests | the process temp-root binding reports failed removal and leaves the marker for tidy
+Root tests | the returned view is the same shape media_upload_asset/media_generate_asset return, plus the resolved sourceUrl
+Root tests | the sets/ re-export shells are gone; the moved code imports nothing but @jini-ai/core subpaths and same-directory files
+Root tests | the tool contributor preserves the host's audit projection when no adapter is supplied
+Root tests | unset custom root gives the shared site-root recovery guidance
+Root tests | update, heal and delete change a project row where it lives, through the abort guard
+Root tests | updatePublishCredential with connection OMITTED preserves a previously-healed accountLabel
+Root tests | vault preservation rejects changed provider metadata even when the ciphertext survives
+Root tests | walkThemePackage excludes root recovery bytes but still walks a nested directory with the same name
+Root tests | with a saved credential: generates through the injected seam, uploads the bytes, and returns the same view shape media_upload_asset returns
+Root tests | without a custom logger a failed projection does not poison later receipts
