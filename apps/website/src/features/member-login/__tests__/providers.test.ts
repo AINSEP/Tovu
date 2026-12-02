@@ -1,4 +1,5 @@
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
@@ -84,6 +85,59 @@ test("portable identity takes precedence over an unrelated legacy login identity
   await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ extensions: { jini: { id: "another/google-login" }, tovu: { id: "tovu/google-login" } } }));
   await writeFile(path.join(pluginRoot, "jini-login-providers.json"), file());
   assert.deepEqual(await loadBundledLoginProviders({ sourceRoot: root }), []);
+});
+
+test("an installed preset retains its complete bundled pin and refuses changed content", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "installed-login-provider-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pluginRoot = path.join(root, "google-login");
+  await mkdir(pluginRoot);
+  await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ extensions: { jini: { id: "tovu/google-login" } } }));
+  await writeFile(path.join(pluginRoot, "jini-login-providers.json"), file());
+  const pins = await loadBundledLoginProviders({ sourceRoot: root });
+  const { pluginId: _pluginId, configurationVersion: _version, ...preset } = provider;
+  const expected = { ...provider, configurationVersion: createHash("sha256").update(JSON.stringify(preset)).digest("hex") };
+  assert.deepEqual(pins, [expected]);
+  assert.deepEqual(await loadLoginProviders({ workspaceId: "ws", bundledProviders: pins, loadContributions: installed(file()) }), [expected]);
+  assert.deepEqual(await loadLoginProviders({ workspaceId: "ws", bundledProviders: pins,
+    loadContributions: installed(file({ ...provider, label: "Changed login label" })) }), []);
+});
+
+for (const code of ["ENOENT", "EACCES"] as const) {
+  test(`installed login-provider read failure ${code} is ${code === "ENOENT" ? "optional" : "propagated"}`, async () => {
+    const failure = Object.assign(new Error(`cannot read login preset: ${code}`), { code });
+    const plugin = { pluginId: "google-login", packageRoot: "/installed/google-login" };
+    const discovery: unknown[] = [];
+    const reads: unknown[] = [];
+    let imports = 0;
+    const loader = createPluginContributionLoader({
+      findPackages: async input => { discovery.push(input); return [{ trusted: plugin }]; },
+      readFile: async input => { reads.push(input); throw failure; },
+      importModule: async () => { imports++; return { exported: null }; },
+    });
+    const result = loadLoginProviders({ workspaceId: "read-failure-ws", bundledProviders: [provider], loadContributions: loader.loadPluginContributions });
+    if (code === "ENOENT") assert.deepEqual(await result, []);
+    else await assert.rejects(result, (error: unknown) => { assert.equal(error, failure); return true; });
+    assert.deepEqual(discovery, [{ workspaceId: "read-failure-ws", filename: "jini-login-providers.json",
+      contribution: "member login providers", requireActive: true, orderByPluginId: true }]);
+    assert.deepEqual(reads, [{ plugin, filename: "jini-login-providers.json" }]);
+    assert.equal(imports, 0, "data contributions must never execute plugin code");
+  });
+}
+
+test("a bundled preset accepts the canonical Jini publisher identity", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "jini-login-provider-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pluginRoot = path.join(root, "google-login");
+  await mkdir(pluginRoot);
+  // This is the publisher identity shipped by @jini-ai/agent-plugins/google-login.
+  await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ extensions: { jini: { id: "jini/google-login" } } }));
+  await writeFile(path.join(pluginRoot, "jini-login-providers.json"), file());
+  const pins = await loadBundledLoginProviders({ sourceRoot: root });
+  assert.equal(pins.length, 1);
+  assert.equal(pins[0]?.id, "google");
+  assert.equal(pins[0]?.pluginId, "google-login");
+  assert.equal(pins[0]?.issuer, "https://accounts.google.com");
 });
 
 // --- F6 fix wave (L7 Stryker: 70 survivors; every validator only saw the happy path). One case per
