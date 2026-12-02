@@ -89,3 +89,28 @@ test("withListingBatch: without consent assets on the response there is no docum
   const { deps } = routeDeps();
   assert.equal(withListingBatch({ deps, req: portFake<Request>({ query: {}, header: headerReader(false) }) }).documentAssets, undefined);
 });
+
+test("withListingBatch: a direct request without a header reader opens a live session and retains comments", () => {
+  const { deps, renderModes, session, commentsProviders } = routeDeps();
+  const result = withListingBatch({ deps, req: portFake<Request>({ query: {} }) });
+
+  assert.deepEqual(renderModes, ["live"]);
+  assert.equal(result.pluginExportRender, session);
+  assert.equal(result.commentsProviders, commentsProviders);
+});
+
+test("withListingBatch: an unwired plugin runtime leaves request script collectors isolated", () => {
+  const deps = portFake<RouteDeps>({ seoDeps: {}, declaredScripts: [{ src: "/stale-request.js" }] });
+  const first = withListingBatch({ deps, req: portFake<Request>({}) });
+  const second = withListingBatch({ deps, req: portFake<Request>({}) });
+  assert.equal(first.pluginExportRender, undefined);
+  assert.equal(second.pluginExportRender, undefined);
+  assert.deepEqual(first.declaredScripts, []);
+  assert.ok(first.declaredScripts);
+  first.declaredScripts.push({ src: "/first-request.js" });
+
+  assert.deepEqual(first.declaredScripts, [{ src: "/first-request.js" }]);
+  assert.deepEqual(second.declaredScripts, []);
+  assert.deepEqual(deps.declaredScripts, [{ src: "/stale-request.js" }]);
+  assert.equal(first.commentsCursor, undefined);
+});
