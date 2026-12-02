@@ -99,3 +99,89 @@ test("audited discovery records each search with the run, person and workspace",
   assert.equal(events[0]?.runId, "audited");
   assert.equal(events[0]?.principalId, "member");
 });
+
+/** Strict wire fake: only the catalog GET and plugin preparation POST belong to this fixture. */
+function pluginSite({ reply }: { reply: (body: Record<string, unknown>) => Response | Promise<Response> }, _optional = {}) {
+  const sent: Record<string, unknown>[] = [];
+  const site = createDaemonSiteTools({ baseUrl: 'https://site.example', token: 'private',
+    localRegistry: createToolRegistry({}), contextFor: () => ({}) }, { fetch: async (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer private');
+    assert.equal(init?.redirect, 'error');
+    assert.equal(init?.cache, 'no-store');
+    if (url.pathname === '/internal/tool-catalog') {
+      assert.equal(url.search, '?runId=live&principalId=member');
+      return Response.json({ tools: [] });
+    }
+    assert.equal(url.href, 'https://site.example/internal/agent-plugin-preflight');
+    assert.equal(init?.method, 'POST');
+    assert.equal(new Headers(init?.headers).get('content-type'), 'application/json');
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    sent.push(body);
+    return reply(body);
+  } });
+  return { site, sent };
+}
+
+test('offered guidance preserves pins and optional sections without committing them', async () => {
+  const offer = { offerId: 'offer-7', fullSections: [{ pluginId: 'optional-b', text: 'B instructions' }],
+    fullPrefix: 'B instructions', catalogPrefix: 'B catalog' };
+  const prepared = { prefix: 'A pinned', refusalPrefix: 'C refused', pluginIds: ['pinned-a'], offer };
+  const { site, sent } = pluginSite({ reply: body => {
+    assert.deepEqual(body, { op: 'offer', runId: 'live' });
+    return Response.json(prepared);
+  } });
+  await site.start({ runId: 'live', principalId: 'member' });
+  try {
+    assert.deepEqual(await site.offerPluginGuidance({ runId: 'live' }), prepared);
+    assert.deepEqual(sent, [{ op: 'offer', runId: 'live' }]);
+  } finally { site.finish({ runId: 'live' }); }
+});
+
+test('a lost guidance receipt is retried once with the same delivered ids', async () => {
+  const request = { runId: 'live', offerId: 'offer-7', deliveredIds: Object.freeze(['optional-b', 'optional-c']) };
+  let attempts = 0;
+  const { site, sent } = pluginSite({ reply: body => {
+    assert.deepEqual(body, { op: 'commit', runId: 'live', offerId: 'offer-7', deliveredIds: ['optional-b', 'optional-c'] });
+    if (++attempts === 1) throw new Error('receipt lost');
+    return Response.json({ pluginIds: ['optional-b', 'optional-c'] });
+  } });
+  await site.start({ runId: 'live', principalId: 'member' });
+  try {
+    assert.deepEqual(await site.commitPluginGuidance(request), { pluginIds: ['optional-b', 'optional-c'] });
+    assert.deepEqual(sent, [
+      { op: 'commit', runId: 'live', offerId: 'offer-7', deliveredIds: ['optional-b', 'optional-c'] },
+      { op: 'commit', runId: 'live', offerId: 'offer-7', deliveredIds: ['optional-b', 'optional-c'] },
+    ]);
+  } finally { site.finish({ runId: 'live' }); }
+});
+
+test('a refused guidance commit is never retried', async () => {
+  const { site, sent } = pluginSite({ reply: () => new Response('{}', { status: 503 }) });
+  await site.start({ runId: 'live', principalId: 'member' });
+  try {
+    await assert.rejects(site.commitPluginGuidance({ runId: 'live', offerId: 'offer-7', deliveredIds: [] }),
+      { message: 'site plugin guidance could not be recorded' });
+    assert.deepEqual(sent, [{ op: 'commit', runId: 'live', offerId: 'offer-7', deliveredIds: [] }]);
+  } finally { site.finish({ runId: 'live' }); }
+});
+
+test('a guidance receipt arriving after its run ends cannot confirm delivery', { timeout: 2_000 }, async () => {
+  let release!: (response: Response) => void;
+  let entered!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  const { site, sent } = pluginSite({ reply: () => new Promise<Response>(resolve => { release = resolve; entered(); }) });
+  await site.start({ runId: 'live', principalId: 'member' });
+  const pending = site.commitPluginGuidance({ runId: 'live', offerId: 'offer-7', deliveredIds: ['optional-b'] });
+  const rejected = assert.rejects(pending, { message: 'a live run is required for site discovery' });
+  try {
+    await waiting;
+    site.finish({ runId: 'live' });
+    release(Response.json({ pluginIds: ['optional-b'] }));
+    await rejected;
+    assert.deepEqual(sent, [{ op: 'commit', runId: 'live', offerId: 'offer-7', deliveredIds: ['optional-b'] }]);
+  } finally {
+    release?.(Response.json({ pluginIds: [] }));
+    site.finish({ runId: 'live' });
+  }
+});

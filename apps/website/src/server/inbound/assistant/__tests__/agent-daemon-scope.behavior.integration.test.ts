@@ -54,6 +54,9 @@ const controls = {
   deps: undefined as core.AgentDaemonCoreDeps | undefined,
   /** The real host deps the scope hands Jini's delegated route list (the route list itself is stubbed). */
   delegatedDeps: undefined as Parameters<typeof http.delegatedToolRoutes>[0]["deps"] | undefined,
+  runDeps: undefined as Parameters<typeof http.runRoutes>[0]['deps'] | undefined,
+  recordMessages: false,
+  messages: [] as Parameters<ReturnType<typeof daemon.createAgentExecutor>['sendUserMessage']>[],
   /** The site's `/internal/component-catalog` answer; unset, the harness host has no such route (404). */
   componentCatalog: undefined as unknown,
   /** Startup-unwind seams: the agent inventory's dispose and the retained store's close may fail. */
@@ -62,6 +65,7 @@ const controls = {
   storeCloseError: undefined as Error | undefined,
   /** The site's settings read may fail at run start (custom instructions fail open). */
   getEffectiveError: undefined as Error | undefined,
+  retainedAttempt: false,
 };
 
 async function until(predicate: () => boolean) {
@@ -71,6 +75,7 @@ async function until(predicate: () => boolean) {
 
 mock.module("@jini-ai/daemon/http", { namedExports: { ...http,
   delegatedToolRoutes: (input: Parameters<typeof http.delegatedToolRoutes>[0]) => { controls.delegatedDeps = input.deps; return delegatedRoutes; },
+  runRoutes: (input: Parameters<typeof http.runRoutes>[0]) => { controls.runDeps = input.deps; return http.runRoutes(input); },
 } });
 mock.module("../../../../platform/express/jini-routes.js", { namedExports: { ...mounting,
   mountJiniRoutes: (required: Parameters<typeof mounting.mountJiniRoutes>[0], optional: Parameters<typeof mounting.mountJiniRoutes>[1]) => {
@@ -193,18 +198,24 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
       controls.note("overlay");
       if (controls.dispatchError) throw controls.dispatchError;
       await controls.execution?.promise;
-    }, sendUserMessage: async () => { assert.fail("HTTP guard reached executor"); } };
+    }, sendUserMessage: async (...input: Parameters<ReturnType<typeof daemon.createAgentExecutor>['sendUserMessage']>) => {
+      if (!controls.recordMessages) assert.fail('HTTP guard reached executor');
+      controls.messages.push(input);
+      return 'delivered' as const;
+    } };
   },
 } });
 
 const { createSiteScope } = await import("../agent-daemon-scope.js");
 
-async function harness({ rehydrateError }: { rehydrateError?: Error } = {}) {
+async function harness({ rehydrateError, retainedAttempt = false }: { rehydrateError?: Error; retainedAttempt?: boolean } = {}) {
   controls.events = []; controls.handlers = []; controls.launches = []; controls.failures = []; controls.overlays.clear();
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
   controls.dispatchError = undefined; controls.credential = undefined; controls.memory = true; controls.deps = undefined; controls.delegatedDeps = undefined; controls.componentCatalog = undefined;
   controls.inventoryDisposals = 0; controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined; controls.getEffectiveError = undefined;
   controls.rehydrateError = rehydrateError;
+  controls.retainedAttempt = retainedAttempt;
+  controls.runDeps = undefined; controls.recordMessages = false; controls.messages = [];
   const dir = await mkdtemp(join(tmpdir(), "scope-behavior-"));
   const host = express();
   host.get("/internal/tool-catalog", (_req, res) => res.json({ tools: [] }));
@@ -219,11 +230,14 @@ async function harness({ rehydrateError }: { rehydrateError?: Error } = {}) {
     PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: url,
     TOVU_AGENT_DAEMON_TOKEN: token, JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
   } }, { probeBridge: async () => {}, coreOptions: { fetch: async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { operation: string };
+    const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string } };
     return Response.json({ value: request.operation === "bootstrap" ? {
       workspaceId: "behavior", ownerPrincipalId: "owner", siteBinding: { dir, name: "behavior" },
       siteStoragePaths: { contentDbPath: join(dir, "content.db"), mediaUploadsDir: join(dir, "uploads"), chatAttachmentsDir: join(dir, "attachments") },
       traceCapture: "off", traceEnabled: false,
+    } : request.operation === 'find' && controls.retainedAttempt ? {
+      runId: request.input?.runId, workspaceId: 'behavior', messageId: 'answer-retained', conversationId: 'binding-chat',
+      principalId: 'owner', cancelReason: null, message: { runStatus: 'running' }, request: { contextRef: '{}' },
     } : null });
   } } });
   host.use(scope.app);
@@ -610,6 +624,46 @@ test("delegated calls resolve the run's tracked principal, attenuated only for a
     assert.throws(() => resolve!({ request: { runId: "untracked-run", toolId: "content_read", toolUseId: "use-3", input: {} } }), { message: 'no principal is tracked for run "untracked-run"' });
   } finally { await h.close(); }
 });
+
+test('mounted run delivery ports preserve the text and message id for plain and attachment-aware turns', async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start('message-delivery');
+    await until(() => controls.launches.length === 1);
+    controls.recordMessages = true;
+    const message = { runId, text: 'Continue with the revised title', id: 'user-message-27' };
+    assert.equal(await controls.runDeps!.deliverUserMessage?.(message), 'delivered');
+    assert.equal(await controls.runDeps!.deliverUserMessageWithAttachments?.({ ...message, attachmentIds: [] }), 'delivered');
+    assert.deepEqual(controls.messages, [[message], [message]]);
+  } finally { await h.close(); }
+});
+
+for (const durableBinding of [false, true]) {
+  test(`a missing retained attempt ${durableBinding ? 'refuses its bound answer' : 'preserves standalone delegation'}`, async () => {
+    const h = await harness({ retainedAttempt: durableBinding });
+    try {
+      controls.execution = gate();
+      const started = await fetch(`${h.url}/api/runs`, { method: 'POST', headers: {
+        authorization: `Bearer ${h.token}`, 'x-tovu-principal-id': 'owner', 'content-type': 'application/json',
+      }, body: JSON.stringify({ agentId: 'claude', contextRef: JSON.stringify({ prompt: 'hello', principalId: 'owner',
+        conversationId: 'binding-chat', ...(durableBinding ? { assistantMessageId: 'answer-retained' } : {}) }) }) });
+      assert.equal(started.status, 201);
+      const { run } = await started.json() as { run: { id: string } };
+      await until(() => controls.launches.length === 1);
+      controls.retainedAttempt = false;
+      const runToken = controls.runCredentials!.mint({ runId: run.id }, {});
+      const response = await fetch(`${h.url}/api/delegated-tool-calls`, { method: 'POST', headers: {
+        authorization: `Bearer ${runToken}`, 'content-type': 'application/json',
+      }, body: JSON.stringify({ runId: run.id, toolId: 'chat_settings_get', toolUseId: 'read-settings', input: {} }) });
+      assert.equal(response.status, durableBinding ? 409 : 200);
+      assert.deepEqual(await response.json(), durableBinding
+        ? { error: { code: 'STALE_RUN_ATTEMPT', message: 'This execution attempt no longer owns the answer.' } }
+        : { handled: true });
+      assert.deepEqual(controls.handlers, durableBinding ? [] : ['delegated']);
+    } finally { await h.close(); }
+  });
+}
 
 // Mutations: recover every interrupted tool; return undefined (or the raw failure) when the status read cannot confirm a publish.
 test("an interrupted static publish recovers with the unconfirmed-status guidance; other tools are not recovered", async () => {

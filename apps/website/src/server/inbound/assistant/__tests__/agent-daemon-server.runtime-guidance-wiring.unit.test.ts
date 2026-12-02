@@ -45,6 +45,21 @@ test("custom instructions append to the scope's live runtime guidance and cleari
   assert.equal(augmenter.systemOverlay?.(input), base);
 });
 
+test('an unknown agent retains the site protocol without advertising an unavailable message relay', () => {
+  const augmenter = createScopePromptAugmenter({
+    getAgentDef: () => undefined, bashProhibitionEnabled: false,
+    assistantRuntimeGuidanceContext: new AsyncLocalStorage<AssistantRuntimeGuidanceInput>(),
+    assistantNativeToolsContext: new AsyncLocalStorage<boolean>(),
+    assistantCliCapabilitiesContext: new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>['capabilities']>(),
+    customInstructionsCache: { readOverlay: () => 'Use the project glossary.' },
+  });
+  const overlay = augmenter.systemOverlay?.({ agentId: 'removed-agent', turnIndex: 0 });
+  assert.equal(typeof overlay, 'string');
+  assert.match(overlay!, /You are answering a live administrator's request through Tovu's own admin chat assistant/);
+  assert.equal(overlay!.includes('When `check_messages` is available'), false);
+  assert.equal(overlay!.endsWith('\n\nUse the project glossary.'), true);
+});
+
 test("bridge startup gives admitted theme files priority without adding unadmitted tool definitions", () => {
   const registry = createToolRegistry({});
   const visibleRegistry = createToolRegistry({});

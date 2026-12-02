@@ -14,6 +14,28 @@ import { captureDaemonRun } from "./helpers/daemon-source.js";
 
 const RUN_ID = "daemon-test-run";
 
+for (const [label, env, homeDir] of [
+  ['HOME takes precedence', { HOME: '/explicit-home', USERPROFILE: '/profile-home' }, '/explicit-home'],
+  ['USERPROFILE supplies a missing HOME', { USERPROFILE: '/profile-home' }, '/profile-home'],
+  ['the injected home supplies both missing variables', {}, '/fallback-home'],
+  ['an empty HOME is preserved', { HOME: '', USERPROFILE: '/profile-home' }, ''],
+] as const) {
+  test(`launch hook settings: ${label}`, async () => {
+    const paths: string[] = [];
+    const launched = await captureDaemonRun({ prompt: 'go' }, { bindings: {
+      env, homedir: () => '/fallback-home',
+      existsSync: (path: string) => { paths.push(path); return path === `${homeDir}/.claude/hooks/no-system-search`; },
+    } });
+    assert.deepEqual(JSON.parse(launched.settings!), {
+      autoMemoryEnabled: false,
+      hooks: { PreToolUse: [{ matcher: 'Bash|Glob|Grep', hooks: [
+        { type: 'command', command: `${homeDir}/.claude/hooks/no-system-search`, timeout: 5 },
+      ] }] },
+    });
+    assert.equal(paths.includes(`${homeDir}/.claude/hooks/no-system-search`), true);
+  });
+}
+
 describe("dispatchRun — a run withdrawn while it was being prepared", () => {
   test("a scope closed after the last tool-access check finishes the run as cancelled without launching the executor", async () => {
     const finishes: unknown[] = [];
