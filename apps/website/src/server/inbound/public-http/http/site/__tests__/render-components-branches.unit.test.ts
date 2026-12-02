@@ -59,6 +59,20 @@ test("tovu/entry-content: renders nothing when the context has no post", () => {
   assert.equal(component("tovu/entry-content", {}), "");
 });
 
+test("tovu/site-footer: the host supplies Tovu's credit copy", () => {
+  assert.equal(
+    component("tovu/site-footer", {}, context({ siteTitle: "Notes & Co", themeName: "Zine <2026>" })),
+    '<footer class="site-footer"><div class="wrap"><span>Notes &amp; Co — powered by Tovu</span><span class="theme-badge">theme: Zine &lt;2026&gt;</span></div></footer>',
+  );
+});
+
+test("tovu/media-placeholder: the registry binds host classes and preserves escaped label and ratio", () => {
+  assert.equal(
+    component("tovu/media-placeholder", { label: "Preview <wide> & tall", ratio: "21 / 9" }),
+    '<figure class="media-ph" style="aspect-ratio:21 / 9"><span class="media-ph__label">Preview &lt;wide&gt; &amp; tall</span></figure>',
+  );
+});
+
 // --- actions / hero -----------------------------------------------------------------------------
 
 test("tovu/hero: badge, eyebrow, subtitle and media render; the second action is a ghost button and non-object actions vanish", () => {
