@@ -462,7 +462,8 @@ describe("AgentPlugins disable-confirm dialog", () => {
 
     expect(onToggleEnabled).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog", { name: "Turn off Site Compliance?" });
-    expect(within(dialog).getByText(/stays right here on Downloaded and can be enabled again/)).toBeInTheDocument();
+    // Jini 0.7.5's turn-off body (pinned by its agent-plugin-rules test) says the package "stays on disk".
+    expect(within(dialog).getByText(/stays on disk and can be enabled again/)).toBeInTheDocument();
     expect(within(dialog).getByText(/ships with Tovu/)).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
