@@ -23,6 +23,10 @@ import { createUsersModule } from "../users.js";
 import { createWorkspaceModule } from "../workspace.js";
 import type { RouteRegistration, ServerModuleHandle } from "../types.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { dispatchHttpRequest } from "#src/server/__tests__/helpers/in-process-http";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
+import type { MemberPublicRouteDeps } from "#src/server/inbound/public-http/routes/members/deps";
+import type { MemberOidcRouteDeps } from "#src/server/inbound/public-http/routes/members/oidc-deps";
 
 /**
  * @file Route inventory for the route-only server modules.
@@ -38,9 +42,9 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * hand rather than derived from the registrars, so a registrar that silently changes its path fails
  * here too. Order is asserted because Express matches in registration order.
  *
- * Registration needs no working dependencies (every registrar only closes over `deps`), so each
- * module is registered against an empty deps object on a bare Express app. A second test checks the
- * same routes are present on the real `createApp()` router, i.e. that `app.ts` mounts every module.
+ * Registration needs binding metadata but no working service ports, so modules use inert deps on
+ * a bare Express app. The OIDC fixture supplies its nested member workspace because registrars read
+ * it while mounting. Another test checks the same routes on the real `createApp()` router.
  */
 
 const W = "/api/admin/v1/workspaces/:workspaceId";
@@ -51,8 +55,12 @@ type ModuleCase = {
   readonly routes: readonly string[];
 };
 
-// Registration never reads deps, so an empty object is the honest stand-in.
+// Runtime ports stay inert; OIDC's mount-time metadata is supplied separately below.
 const noDeps = {} as never;
+const inventoryMembers = portFake<MemberPublicRouteDeps>({ workspaceId: "inventory" });
+const inventoryOidc = {
+  members: inventoryMembers, protocol: noDeps, links: noDeps, listProviders: async () => [],
+} satisfies MemberOidcRouteDeps;
 
 const CASES: readonly ModuleCase[] = [
   {
@@ -145,7 +153,7 @@ const CASES: readonly ModuleCase[] = [
   },
   {
     name: "members",
-    create: () => createMembersModule({ admin: noDeps, public: noDeps, reporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0000" }) } }, { oidc: noDeps }),
+    create: () => createMembersModule({ admin: noDeps, public: inventoryMembers, reporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0000" }) } }, { oidc: inventoryOidc }),
     routes: [
       `GET ${W}/members`,
       `GET ${W}/members/:memberId`,
@@ -324,6 +332,17 @@ for (const c of CASES) {
     assert.deepEqual(routesOf(app), c.routes);
   });
 }
+
+test("members inventory mounts a working OIDC provider list without boot work", async () => {
+  const members = CASES.find(c => c.name === "members");
+  assert.ok(members);
+  const app = express();
+  members.create().registerRoutes!({ app, errors: createRouteIncidentReporter().errors });
+  const reply = await dispatchHttpRequest({ app, method: "GET", url: "/api/members/v1/workspaces/inventory/login-providers" });
+  assert.equal(reply.status, 200);
+  assert.deepEqual(JSON.parse(reply.body), { providers: [] });
+  assert.equal(reply.headers["cache-control"], "no-store");
+});
 
 test("createApp() mounts every route-only module: each module's routes are on the real router", () => {
   const mounted = new Set(routesOf(createInMemoryApp()));
