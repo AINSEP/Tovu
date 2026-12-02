@@ -1,3 +1,9 @@
+/*
+The runtime picker's BYOK model row renders `@jini-ai/ui`'s `SearchableModelSelect`, whose
+styles (including the body-portaled `.jini-select-menu`) live in `@jini-ai/ui/settings-dialog.css`.
+Settings screens import it too, but the dock is mounted on every admin route — relying on a screen the
+operator may never open would leave the dropdown unstyled exactly when it is used most.
+*/
 /* Installed Tovu chat theme values. */
 @import '../admin-themes/classic/chat.css';
 @import '../admin-themes/glass/chat.css';

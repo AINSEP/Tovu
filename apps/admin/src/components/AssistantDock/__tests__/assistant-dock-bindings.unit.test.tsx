@@ -18,6 +18,8 @@ import { useAssistantTransportSeam } from "@jini-ai/admin/shell/components/Assis
 import { createChatI18nAdapter } from "@jini-ai/admin/shell/components/AssistantDock/assistant-dock-i18n";
 import { CHAT_I18N_HOST_FIELDS } from "@/app-i18n";
 import { useDockChatCleanup } from "@/hooks/assistant-chats-dependencies.hooks";
+import { VOICE_INPUT_ENABLED } from "@/features/voice-input/voice-input-config";
+import { useTovuLocalCliDaemonPrewarm } from "../hooks/assistant-transport.binding";
 import "../AssistantDock";
 
 vi.mock("@jini-ai/admin/shell/components/AssistantDock/AssistantDock.state.hooks", { spy: true });
@@ -93,4 +95,13 @@ it("probes saved dock attachments through the current browser fetch and restores
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("requires Tovu's prewarm binding and its reversible voice policy", () => {
+  const { hooks } = vi.mocked(bindAssistantDockState).mock.calls[0][0];
+  const { deps } = vi.mocked(bindDockChatPane).mock.calls[0][0];
+  expect(hooks.usePrewarm).toBe(useTovuLocalCliDaemonPrewarm);
+  expect(deps.voiceInputEnabled).toBe(VOICE_INPUT_ENABLED);
+  // Owner ruling 2026-09-13 / 2026-10-30: the composer mounts no mic button until this flag is flipped back.
+  expect(VOICE_INPUT_ENABLED).toBe(false);
 });

@@ -1,4 +1,6 @@
 import { settingsRefreshPort } from "@/lib/shell-collaborators";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { act, cleanup, renderHook } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
@@ -351,11 +353,13 @@ describe("dock execution config freshness", () => {
     const { result } = renderHook(fake.useDock);
     await flush();
     fake.saveExternally(savedAgent("codex", "gpt-5"));
-    const failure = new Error("refresh failed");
+    const failure = new Error("refresh failed: config-refresh-detail password=REFRESH_SECRET tovu_ak_0123456789ab.ABCDEFGHIJKLMNOPQRSTUVWXYZ");
     fake.loadConfig.mockRejectedValueOnce(failure);
     act(() => publishSettingsRefresh([EXECUTION_NAMESPACE]));
     await flush();
-    expect(log).toHaveBeenCalledExactlyOnceWith("[AssistantDock] failed to load execution config", failure);
+    expect(log).toHaveBeenCalledExactlyOnceWith("[AssistantDock] failed to load execution config", formatErrorForLog({ error: failure }, TOVU_ERROR_REDACTION_OPTIONS));
+    expect(log.mock.calls[0][1]).toContain("config-refresh-detail");
+    expect(log.mock.calls[0][1]).not.toMatch(/REFRESH_SECRET|ABCDEFGHIJKLMNOPQRSTUVWXYZ/);
 
     await act(async () => { await result.current.transport.startRun(runInput, handlers); });
     expect(fake.loadConfig).toHaveBeenCalledTimes(3);
