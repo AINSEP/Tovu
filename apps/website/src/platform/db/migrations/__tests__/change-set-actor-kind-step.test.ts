@@ -6,11 +6,32 @@ import { listColumns } from '@jini-ai/db/kernel';
 import { CONTENT_MIGRATIONS, runMigrations } from '../index.js';
 import { MIGRATION_CHECKSUMS } from '../checksums.js';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
+import { openMemorySqliteKernel } from '../../kernel/drivers/sqlite.js';
+import { changeSetActorKind } from '../0047_change_set_actor_kind.js';
 
 /** P10-H2.T: migration 0047 adds one nullable `change_sets.actor_kind` column — additive only, applied
  *  once, pinned checksum, no backfill — on SQLite and PGlite alike. A change set written before it
  *  keeps a NULL kind: unknown, never guessed from its actor id. */
 const ID = '0047_change_set_actor_kind';
+
+test('0047 reports a missing change_sets table and retries with unknown legacy attribution', async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  const step = changeSetActorKind({ checksum: 'actor-retry-pin' }, {});
+  assert.equal(step.id, '0047_change_set_actor_kind');
+  assert.equal(step.checksum, 'actor-retry-pin');
+  await assert.rejects(step.up(kernel, { note: assert.fail }), {
+    name: 'SqliteError', code: 'SQLITE_ERROR', message: 'no such table: change_sets',
+  });
+  await kernel.execute(sql`CREATE TABLE change_sets (id text PRIMARY KEY, actor_id text NOT NULL)`);
+  await kernel.execute(sql`INSERT INTO change_sets VALUES ('legacy', 'owner-without-kind')`);
+  await step.up(kernel, { note: assert.fail });
+  assert.deepEqual(await kernel.query(sql`SELECT id, actor_id, actor_kind FROM change_sets`),
+    [{ id: 'legacy', actor_id: 'owner-without-kind', actor_kind: null }]);
+  await kernel.execute(sql`INSERT INTO change_sets VALUES ('new', 'agent-7', 'agent')`);
+  assert.deepEqual(await kernel.query(sql`SELECT id, actor_id, actor_kind FROM change_sets WHERE id = 'new'`),
+    [{ id: 'new', actor_id: 'agent-7', actor_kind: 'agent' }]);
+});
 
 for (const adapter of eachDialect({ tables: ['change_sets'], make: kernel => kernel })) {
   test(`[${adapter.name}] legacy change sets keep an unknown actor kind after migration`, async t => {

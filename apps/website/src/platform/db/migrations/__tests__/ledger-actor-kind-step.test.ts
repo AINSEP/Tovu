@@ -5,8 +5,9 @@ import { eachDialect } from '../../kernel/__tests__/dialect-matrix.js';
 import { listColumns } from '@jini-ai/db/kernel';
 import { CONTENT_MIGRATIONS, runMigrations } from '../index.js';
 import { MIGRATION_CHECKSUMS } from '../checksums.js';
-import { LEDGER_ACTOR_KIND_STATEMENTS } from '../0050_ledger_actor_kind.js';
+import { ledgerActorKind, LEDGER_ACTOR_KIND_STATEMENTS } from '../0050_ledger_actor_kind.js';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
+import { openMemorySqliteKernel } from '../../kernel/drivers/sqlite.js';
 
 /** H2 owner decision: migration 0050 adds nullable typed-attribution columns (`trashed_items.actor_kind`
  *  + `actor_id`, `taxonomy_revisions.actor_kind`, `post_revisions.actor_kind`) — additive only, applied
@@ -18,6 +19,32 @@ const ADDED: ReadonlyArray<readonly [string, string]> = [
   ['trashed_items', 'actor_kind'], ['trashed_items', 'actor_id'], ['taxonomy_revisions', 'actor_kind'], ['post_revisions', 'actor_kind'],
 ];
 const TABLES = ['workspaces', 'trashed_items', 'taxonomy_revisions', 'post_revisions'];
+
+test('0050 rolls back earlier column additions on a missing ledger and can retry the whole step', async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  const step = ledgerActorKind({ checksum: 'ledger-retry-pin' });
+  const context = { note: assert.fail };
+  assert.equal(step.id, '0050_ledger_actor_kind');
+  assert.equal(step.checksum, 'ledger-retry-pin');
+  await kernel.execute(sql`CREATE TABLE trashed_items (id text PRIMARY KEY, actor_principal_id text)`);
+  await kernel.execute(sql`INSERT INTO trashed_items VALUES ('trash', 'original-principal')`);
+  await kernel.execute(sql`CREATE TABLE post_revisions (id text PRIMARY KEY, actor_id text NOT NULL)`);
+  await kernel.execute(sql`INSERT INTO post_revisions VALUES ('post', 'original-author')`);
+  await assert.rejects(kernel.transaction(() => step.up(kernel, context)), {
+    name: 'SqliteError', code: 'SQLITE_ERROR', message: 'no such table: taxonomy_revisions',
+  });
+  assert.deepEqual((await listColumns({ kernel, table: 'trashed_items' })).map(column => column.name), ['id', 'actor_principal_id']);
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM trashed_items`), [{ id: 'trash', actor_principal_id: 'original-principal' }]);
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM post_revisions`), [{ id: 'post', actor_id: 'original-author' }]);
+  await kernel.execute(sql`CREATE TABLE taxonomy_revisions (id text PRIMARY KEY, actor_id text NOT NULL)`);
+  await kernel.execute(sql`INSERT INTO taxonomy_revisions VALUES ('taxonomy', 'taxonomy-author')`);
+  await kernel.transaction(() => step.up(kernel, context));
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM trashed_items`),
+    [{ id: 'trash', actor_principal_id: 'original-principal', actor_kind: null, actor_id: null }]);
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM taxonomy_revisions`), [{ id: 'taxonomy', actor_id: 'taxonomy-author', actor_kind: null }]);
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM post_revisions`), [{ id: 'post', actor_id: 'original-author', actor_kind: null }]);
+});
 
 const columnsOf = async (kernel: KyselyKernel<unknown>, table: string) => listColumns({ kernel, table });
 
