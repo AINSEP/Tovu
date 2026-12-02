@@ -12,13 +12,16 @@ const EXACT_UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * enter deletion (the latter are reported only). A marked root is removed only when its owner is proven
  * dead through `fileLock`; age alone never removes anything. Scheduled passes only `measure`.
  * @param required.roots the same pairs the writers were bound to; @param required.signal stops a pass.
+ * @param optional.graceMs minimum root age before the lock is even attempted (default one day).
+ *   RESTORED (w2-221 cut): temp-roots.test.ts injects graceMs 0 to prove a released root is tidied.
  * @returns a retention policy. @complexity measure O(entries in the named parents); sweep O(entries) + O(20) lock attempts.
  */
 export function createSiteTempRootPolicy(
   required: { roots: ReadonlyArray<{ parent: string; prefix: string }>; sweepOwnedTempRoots: typeof SweepOwnedTempRoots; fs: OwnedTempRootFilesystem; fileLock: OwnedTempRootLock; signal: AbortSignal },
-  _optional: Record<string, never> = {},
+  optional: { graceMs?: number } = {},
 ): RetentionPolicy {
   const { roots, fs, fileLock, signal } = required;
+  const graceMs = optional.graceMs ?? DAY_MS;
   return {
     id: "temp-roots",
     kind: "old-copy",
@@ -31,7 +34,7 @@ export function createSiteTempRootPolicy(
       return { bytes: null, items };
     },
     async sweep({ now }) {
-      const report = await required.sweepOwnedTempRoots({ roots, fs, lock: fileLock, clock: { nowMs: () => now }, signal }, { olderThanMs: DAY_MS });
+      const report = await required.sweepOwnedTempRoots({ roots, fs, lock: fileLock, clock: { nowMs: () => now }, signal }, { olderThanMs: graceMs });
       return { freedBytes: null, removed: report.entries.filter(entry => entry.outcome === "removed").length };
     },
   };
