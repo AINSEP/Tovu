@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
-import { daemonStatements, daemonSource, daemonManifest, daemonInitializer, daemonFunction, statementsFor, evaluateDaemonExpression, evaluateDaemonStatements } from './helpers/daemon-source.js';
+import { daemonStatements, daemonSource, daemonManifest, daemonInitializer, daemonFunction, daemonVariableStatement, statementsFor, evaluateDaemonExpression, evaluateDaemonStatements, withDaemonLifecycle } from './helpers/daemon-source.js';
 import { daemonEntrySource } from './helpers/daemon-entry-source.js';
+import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
 
 test('daemon attachment and catalog fixtures inspect the site factory while shutdown fixtures inspect the process entry', () => {
   const body = statementsFor('agent-daemon-scope-http.ts', 'createScopeApp');
@@ -42,4 +43,45 @@ test('manifest rejects duplicate names at lookup while unrelated lookups remain 
     assert.throws(() => daemonFunction('scopeConfiguration'), /found 2/);
     assert.throws(() => daemonFunction('missingFunction'), /found 0/);
   } finally { daemonManifest.delete('duplicate.ts'); }
+});
+
+test('variable selection executes the named direct declaration and ignores nested lookalikes', async () => {
+  const source = ts.createSourceFile('selected-variable.ts', `
+function decoy() { const selected = "nested-function"; }
+if (true) { const selected = "nested-block"; }
+const other = "unrelated";
+const first = "first-declarator", selected = "direct-value";
+`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const statement = daemonVariableStatement(source.statements, 'selected');
+  assert.equal(statement.getText(source), 'const first = "first-declarator", selected = "direct-value";');
+  assert.equal(await evaluateDaemonStatements([statement], {}, 'selected'), 'direct-value');
+});
+
+test('variable selection refuses missing names and names present only in nested scopes', () => {
+  const source = ts.createSourceFile('nested-variable.ts', `
+const unrelated = "present";
+if (true) { const nested = "not-direct"; }
+`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  assert.throws(() => daemonVariableStatement(source.statements, 'nested'),
+    { name: 'AssertionError', message: 'No direct variable statement nested' });
+  assert.throws(() => daemonVariableStatement(source.statements, 'missing'),
+    { name: 'AssertionError', message: 'No direct variable statement missing' });
+});
+
+test('initializer selection skips declarations without values and refuses nested-only values', () => {
+  const source = ts.createSourceFile('selected-initializer.ts', `
+let pending: string;
+if (true) { const selected = "nested", nestedOnly = "not-direct"; }
+const selected = "direct";
+`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  assert.equal(evaluateDaemonExpression(daemonInitializer('selected', source.statements), {}), 'direct');
+  assert.throws(() => daemonInitializer('pending', source.statements),
+    { name: 'AssertionError', message: 'Expected one direct initializer for pending; found 0' });
+  assert.throws(() => daemonInitializer('nestedOnly', source.statements),
+    { name: 'AssertionError', message: 'Expected one direct initializer for nestedOnly; found 0' });
+});
+
+test('the fixture preserves a complete real lifecycle by identity', () => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  assert.strictEqual(withDaemonLifecycle({ lifecycle }), lifecycle);
 });
