@@ -27,7 +27,7 @@ import {
 } from "@jini-ai/user-management/server";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import type { PrincipalKind } from "#src/contracts/core/gated-mutations/ports";
-import { parseAuthenticatedJsonBody } from "../shared/json-body-parsers.js";
+import { parseAuthenticatedJsonBody, parsePublicJsonBody } from "../shared/json-body-parsers.js";
 import type { ClockDeps, IdentityDeps, RouteDeps } from "../../routes/types.js";
 import { authenticateApiKey } from "#src/features/identity/api-key-binding";
 import type { ApiKeyServiceDeps } from "@jini-ai/user-management/identity/api-key-service";
@@ -664,6 +664,8 @@ function mountOwnerAuthRoutes({ app, deps, errors }: { app: Express; deps: Route
   const authenticate = ({ res }: { res: Response }) => authRequestFor({ deps, res, options });
   const ports = (operation?: "login" | "logout") => ({ authenticate, onError: ownerAuthErrorPort({ operation }) });
   const findUserByPrincipalId = (query: { workspaceId: string; principalId: string }) => deps.userRepo.findByPrincipalId(query);
+  // Embedding apps may mount auth without the app-wide parser. Keep anonymous login bounded.
+  app.use(passwordLoginRoute.path, parsePublicJsonBody);
   mountJsonRoute({ app, spec: { ...passwordLoginRoute, ports: ports("login") }, deps: {
     get identityReady() { return deps.identityReady; }, get mfaStore() { return deps.mfaStore; }, workspaceId: deps.workspaceId,
     login: (required, sessionOptions) => login({ deps: authServiceDepsFrom(deps), ...required }, sessionOptions),

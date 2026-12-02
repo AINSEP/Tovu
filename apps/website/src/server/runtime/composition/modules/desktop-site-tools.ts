@@ -12,12 +12,15 @@ import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedCredentialKind, getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { adminBrowserWriteOrigin } from "#src/server/inbound/shared/admin-route-mount-support";
 import { DESKTOP_MCP_ID } from "#src/assistant/desktop-mcp-runtime";
+import { readAssistantPermanentDeletesPolicy } from "#src/assistant/permanent-delete-settings";
+import { isChatToolAllowed } from "#src/assistant/assistant-permanent-deletes-policy";
 import type { AssistantServerFederation } from "./assistant-server-federation.js";
 import { daemonRouteHost, mountJiniRoutes, NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 
 export const DESKTOP_SITE_TOOLS_PATH = "/api/admin/v1/assistant/desktop-site-tools";
 const GRANT_TTL_MS = 5 * 60 * 1000;
-type DesktopSiteToolDeps = Parameters<typeof requireAdminSession>[0] & Pick<RouteDeps, "ownerPrincipalId">;
+type DesktopSiteToolDeps = Parameters<typeof requireAdminSession>[0] & Pick<RouteDeps,
+  "ownerPrincipalId" | "settingsRepo" | "getEffective" | "settingsUiTabsReady">;
 type SiteCalls = AssistantServerFederation["daemonCalls"];
 
 function forbidden(_required: Record<string, never>, _optional = {}): never {
@@ -42,11 +45,22 @@ function supportedSiteTool({ tool }: { tool: ToolDescriptor }, _optional = {}): 
   return tool.metadata?.mcpSource?.id !== DESKTOP_MCP_ID && !/^(?:page\.|chat\.|admin\.)/.test(tool.id);
 }
 
+/** Lending the site to desktop requires its explicit delete policy, even for its owner. */
+async function listSiteTools({ deps, calls, principalId }: {
+  deps: DesktopSiteToolDeps; calls: SiteCalls; principalId: string;
+}, _optional = {}): Promise<readonly ToolDescriptor[]> {
+  const [tools, policy] = await Promise.all([
+    calls.listToolsFor({ principalId }, {}),
+    readAssistantPermanentDeletesPolicy({ ...deps, settingsReady: deps.settingsUiTabsReady }),
+  ]);
+  return tools.filter(tool => supportedSiteTool({ tool }) && isChatToolAllowed({ toolId: tool.id, policy }));
+}
+
 /** Capture discovery once; recheck the serving catalog on each execution so OFF still takes effect.
  * The existing site executor remains the owner of permission, confirmation, audit and recovery.
  * No browser attachment or conversation context is borrowed from a different site's chat. */
-function siteGrantExecutor({ calls, descriptors, signal, assertLive }: {
-  calls: SiteCalls; descriptors: readonly ToolDescriptor[]; signal: AbortSignal; assertLive: () => void;
+function siteGrantExecutor({ deps, calls, descriptors, signal, assertLive }: {
+  deps: DesktopSiteToolDeps; calls: SiteCalls; descriptors: readonly ToolDescriptor[]; signal: AbortSignal; assertLive: () => void;
 }, _optional = {}): ToolExecutor {
   const ids = new Set(descriptors.map(tool => tool.id));
   return {
@@ -54,8 +68,8 @@ function siteGrantExecutor({ calls, descriptors, signal, assertLive }: {
     execute: async (call, options) => {
       assertLive();
       if (!ids.has(call.toolId)) forbidden({});
-      const current = await calls.listToolsFor({ principalId: call.principal.id }, {});
-      if (!current.some(tool => tool.id === call.toolId && supportedSiteTool({ tool }))) forbidden({});
+      const current = await listSiteTools({ deps, calls, principalId: call.principal.id });
+      if (!current.some(tool => tool.id === call.toolId)) forbidden({});
       // A desktop run has no site-chat conversation. Isolate it from ambient BYOK/daemon context.
       return runWithDaemonCallContext({ context: {}, fn: () => {
         assertLive();
@@ -111,7 +125,7 @@ function siteToolGrantRoutes({ deps, calls, host, now, ttlMs }: {
     }
     const ownerId = await deps.ownerPrincipalId;
     if (closed || scope.workspaceId !== deps.workspaceId || principalId({ call }) !== ownerId) return grantRefusal({});
-    const descriptors = (await calls.listToolsFor({ principalId: ownerId }, {})).filter(tool => supportedSiteTool({ tool }));
+    const descriptors = await listSiteTools({ deps, calls, principalId: ownerId });
     if (closed) return grantRefusal({});
     const id = randomUUID();
     const expiresAt = now() + ttlMs;
@@ -119,7 +133,7 @@ function siteToolGrantRoutes({ deps, calls, host, now, ttlMs }: {
     const assertLive = () => {
       if (closed || controller.signal.aborted || now() >= expiresAt) forbidden({});
     };
-    const executor = siteGrantExecutor({ calls, descriptors, signal: controller.signal, assertLive });
+    const executor = siteGrantExecutor({ deps, calls, descriptors, signal: controller.signal, assertLive });
     const execute = toolExecutionRoutes({ executor, listToolsFor: () => descriptors,
       env: { DESKTOP_SITE_TOOL_RPC: token }, host }, { tokenEnvVar: "DESKTOP_SITE_TOOL_RPC" })
       .find(route => route.method === "POST")!.handler;
