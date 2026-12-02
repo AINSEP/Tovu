@@ -24,6 +24,21 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/** Exercise the moved IPC registration and its admission checks without booting the chat host. */
+function registerSiteSurfaceHandlers(
+  { deps, answerSiteSurface }: { deps: DesktopChatMainDeps; answerSiteSurface: (input: unknown) => Promise<unknown> },
+  _optional = {},
+) {
+  const ipcSource = fs.readFileSync(new URL("./workspace-chat-ipc.ts", import.meta.url), "utf8");
+  const isAdmitted = sourceFunction({ source: ipcSource, name: "isAdmitted" });
+  const assertAdmitted = sourceFunction({ source: ipcSource, name: "assertAdmitted" }, { bindings: { isAdmitted, WorkspaceChatIpcError: Error } });
+  // tfeat3 owns the sole surface handler here; only unrelated run and conversation wiring is stubbed.
+  const register = sourceFunction({ source: ipcSource, name: "registerWorkspaceChatIpc" }, { bindings: {
+    assertAdmitted, registerRunHandlers: () => () => 0, registerAuxiliaryHandlers: () => {},
+  } });
+  register({ ipcMain: deps.ipcMain, allowedSender: deps.allowedSender, answerSiteSurface, runtime: Promise.resolve({}) });
+}
+
 test("main binds chat to the exact live sites-home window and its loaded shell page", async () => {
   const renderer = "/fixture/sites-home.html";
   const shellUrl = pathToFileURL(renderer).href;
@@ -39,15 +54,17 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
   let capturedOptions: unknown;
   const bind = sourceFunction({ source, name: "startSitesHomeChat" }, { bindings: {
     SITES_RENDERER_PATH: renderer, pathToFileURL, isSitesHomeMainFrame, desktopAgentRuntime: native,
-    ipcMain: { handle: (channel: string, handler: (event: unknown, input: unknown) => unknown) => handlers.set(channel, handler) },
-    desktopSiteTools: siteTools,
+    ipcMain: { handle: (channel: string, handler: (event: unknown, input: unknown) => unknown) => {
+      assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, handler);
+    } },
     app: { getPath: () => "/profile" }, desktopPartitions: { beforeAddedRows: () => {} }, readSiteName: () => "site",
     quitPhase: "idle", shell: {}, dialog: {},
   } });
   bind({ projectsPath: "/profile/projects.json", readSender: () => current,
-    start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } });
+    start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } }, { siteTools });
   assert.ok(captured);
   assert.equal((capturedOptions as { siteTools: unknown }).siteTools, siteTools);
+  registerSiteSurfaceHandlers({ deps: captured, answerSiteSurface: siteTools.answerSurface });
   assert.ok(handlers.has("workspace:chat:site-surface-answer"));
   assert.equal(captured.agentRuntime, native);
   assert.equal(captured.allowedSender({ sender: original, frameUrl: shellUrl }), true);
@@ -154,6 +171,8 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     desktopAgentService: { shutdown: () => { shutdownOrder.push("agent-service"); agentShutdowns++; return agentShutdown; } },
     siteThemePreviews: { dispose: () => { shutdownOrder.push("previews"); } },
     desktopUpdater: { finalQuitHeldForUpdate: () => false },
+    // before-quit now also disarms the routine wake relay (main-shutdown-wiring.test.ts pins that call).
+    disposeDesktopRoutines: () => {},
     QUIT_DEADLINE_MS: 30_000,
     setTimeout: () => ({ unref: () => {} }), clearTimeout: () => {},
     app: {

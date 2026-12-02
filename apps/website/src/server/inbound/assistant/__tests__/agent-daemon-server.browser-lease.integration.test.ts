@@ -105,15 +105,15 @@ async function saveChoice({ ledger, principalId, value }: { ledger: Awaited<Retu
   await set({ deps, input: { namespace: ADMIN_INTERFACE_NAMESPACE, key: USE_CLAUDE_IN_CHROME_KEY, scope: "user" as const, workspaceId: WORKSPACE, principalId, callerPrincipalId: principalId, authWorkspaceId: WORKSPACE, value } });
 }
 
-test("OD-4: Chrome is off by default from both owners of the default", async () => {
+test("OD-4: Chrome is on by default from both owners of the default", async () => {
   const { settingsRepo } = await freshRegisteredLedger();
   // Owner 1: the registered definition answers when nothing is stored.
   const effective = await getEffective({ deps: { repo: settingsRepo }, namespace: ADMIN_INTERFACE_NAMESPACE, key: USE_CLAUDE_IN_CHROME_KEY, scopeContext: { workspaceId: WORKSPACE, principalId: OWNER } });
-  assert.deepEqual(effective, { value: false, sourceLayer: "default", defVersion: 1 });
-  assert.equal((await preferencesFor({ settingsRepo, principalId: OWNER })).useClaudeInChrome, false);
+  assert.deepEqual(effective, { value: true, sourceLayer: "default", defVersion: 1 });
+  assert.equal((await preferencesFor({ settingsRepo, principalId: OWNER })).useClaudeInChrome, true);
   // Owner 2: the fallback object answers when the definition cannot be read at all.
-  assert.equal((await preferencesFor({ settingsRepo: new InMemorySettingsRepo(), principalId: OWNER })).useClaudeInChrome, false);
-  assert.equal(DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.useClaudeInChrome, false);
+  assert.equal((await preferencesFor({ settingsRepo: new InMemorySettingsRepo(), principalId: OWNER })).useClaudeInChrome, true);
+  assert.equal(DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.useClaudeInChrome, true);
 });
 
 test("OD-4: a stored true stays true and a stored false stays false, with no migration", async () => {
@@ -122,20 +122,20 @@ test("OD-4: a stored true stays true and a stored false stays false, with no mig
   await saveChoice({ ledger, principalId: "bob", value: false });
   assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "alice" })).useClaudeInChrome, true);
   assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "bob" })).useClaudeInChrome, false);
-  assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "carol" })).useClaudeInChrome, false);
+  assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "carol" })).useClaudeInChrome, true);
 });
 
-test("OD-4: a site that booted with the old default flips to off on its next boot and keeps stored choices", async () => {
+test("OD-4: a site that booted with the old default flips to on on its next boot and keeps stored choices", async () => {
   const ledger = ledgerDeps();
-  // The state an installed site is in: its first boot stored `true` as the definition's default.
+  // Model the former OFF definition; registering Jini's ON default must preserve a saved opt-out.
   await ensureSettingDefinitions(ledger, { namespace: ADMIN_INTERFACE_NAMESPACE, systemPrincipalId: SYSTEM_PRINCIPAL, definitions: [
-    { key: USE_CLAUDE_IN_CHROME_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: SCOPE_BIT.user | SCOPE_BIT.workspace },
+    { key: USE_CLAUDE_IN_CHROME_KEY, schema: { type: "boolean" }, defaultValue: false, scopes: SCOPE_BIT.user | SCOPE_BIT.workspace },
   ] });
-  assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "carol" })).useClaudeInChrome, true);
-  await saveChoice({ ledger, principalId: "alice", value: true });
-  await ensureAdminInterfaceSettingDefinitions(ledger, { systemPrincipalId: SYSTEM_PRINCIPAL });
   assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "carol" })).useClaudeInChrome, false);
-  assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "alice" })).useClaudeInChrome, true);
+  await saveChoice({ ledger, principalId: "alice", value: false });
+  await ensureAdminInterfaceSettingDefinitions(ledger, { systemPrincipalId: SYSTEM_PRINCIPAL });
+  assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "carol" })).useClaudeInChrome, true);
+  assert.equal((await preferencesFor({ settingsRepo: ledger.settingsRepo, principalId: "alice" })).useClaudeInChrome, false);
 });
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));

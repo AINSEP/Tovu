@@ -128,6 +128,7 @@ describe("admin theme cascade", () => {
     const bridge = read(resolve(SRC, "styles/admin-theme-bridge.css"));
     const platform = resolve(process.cwd(), "node_modules/@jini-ai/admin/src/themes/default");
     const variables = read(createRequire(import.meta.url).resolve("@jini-ai/ui/styles/variables.css"));
+    const adminTokens = read(resolve(SRC, "lib/jini-admin-tokens.css"));
     const tokens = (sheets: string[]) => {
       const values: Record<string, string> = {};
       for (const sheet of sheets) parse(sheet).walkRules((rule) => {
@@ -140,8 +141,9 @@ describe("admin theme cascade", () => {
     };
     // Both cascades inherit UI defaults, including fonts, radius and density. The retired
     // stylesheet's explicit inputs still form the baseline; Classic must preserve every value.
-    const previous = tokens([variables, bridge, read(resolve(platform, "admin.css")), classic, read(resolve(platform, "chat.css")), chat]);
-    expect(tokens([variables, bridge, classic, chat])).toEqual(previous);
+    // The shell loads host bindings after theme CSS, including Jini's site-preview background.
+    const previous = tokens([variables, bridge, read(resolve(platform, "admin.css")), classic, read(resolve(platform, "chat.css")), chat, adminTokens]);
+    expect(tokens([variables, bridge, classic, chat, adminTokens])).toEqual(previous);
   });
 
   it("classic overrides bridged legacy names while layout and material compatibility stay bridge-owned", () => {

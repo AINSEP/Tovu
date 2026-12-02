@@ -3,6 +3,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import Database from "better-sqlite3";
 import { fixtureArchivePlan, fixtureManifest } from "./archive.fixture.js";
+import { parseArchiveManifest } from "../archive-manifest.js";
 import type { SiteSharePlanContent } from "../plan-content.js";
 
 const basePlan: SiteSharePlanContent = {
@@ -130,18 +131,21 @@ test("fixture manifests default absent media and plugins to empty and hash exact
   });
 });
 
-test("fixture manifests preserve supplied media identities and plugin activation metadata", () => {
+test("fixture manifests preserve malformed media and plugin metadata for import-side validation", () => {
   const digest = "c".repeat(64);
   const plan: SiteSharePlanContent = { ...basePlan,
     media: [{ id: "doc", slug: "guide", path: "media/guide.pdf", sha256: digest }],
     plugins: [{ kind: "site", id: "catalog", version: "2.1.0", digest, enabled: true, shipped: false }],
   };
 
-  const manifest: { media: unknown; plugins: unknown; files: unknown } = JSON.parse(fixtureManifest({ plan, files: new Map() }));
+  const bytes = Buffer.from(fixtureManifest({ plan, files: new Map() }));
+  const manifest: { media: unknown; plugins: unknown; files: unknown } = JSON.parse(bytes.toString("utf8"));
 
   assert.deepEqual(manifest.media, [{ id: "doc", slug: "guide", path: "media/guide.pdf", sha256: "c".repeat(64) }]);
   assert.deepEqual(manifest.plugins, [
     { kind: "site", id: "catalog", version: "2.1.0", digest: "c".repeat(64), enabled: true, shipped: false },
   ]);
   assert.deepEqual(manifest.files, []);
+  // The missing media file is deliberate: reject it at import rather than while making the fixture.
+  assert.throws(() => parseArchiveManifest({ bytes, schema: plan.schema }), { code: "INVALID_ARCHIVE" });
 });

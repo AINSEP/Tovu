@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { buildShareZip } from "../share-zip.js";
 import { runtimeToArchivePath } from "../archive-paths.js";
-import { buildArchiveManifest } from "../archive-manifest.js";
 import { type ArchiveMedia, type ArchivePlugin } from "@jini-ai/devops/backup/site/archive-manifest";
 import type { SiteSharePlanContent } from "../plan-content.js";
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -46,6 +45,7 @@ export function fixtureArchivePlan(required: { plan: SiteSharePlanContent; files
 export async function buildFixtureShareZip(required: Parameters<typeof buildShareZip>[0], optional: Parameters<typeof buildShareZip>[1] = {}): Promise<Buffer> {
   return buildShareZip({ ...required, plan: fixtureArchivePlan({ plan: required.plan }) }, optional);
 }
-export function fixtureManifest(required: { plan: SiteSharePlanContent; files: ReadonlyMap<string, Buffer> }): string {
-  return buildArchiveManifest({ schema: required.plan.schema, site: { name: required.plan.site.name }, scopes: required.plan.include, media: required.plan.media ?? [], plugins: required.plan.plugins ?? [], files: [...required.files].map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha(bytes) })) });
+export function fixtureManifest(required: { plan: SiteSharePlanContent; files: ReadonlyMap<string, Buffer> }, _optional = {}): string {
+  // Hostile archives must reach import validation; the production builder now rejects them early.
+  return JSON.stringify({ formatVersion: 2, profile: "share", schema: required.plan.schema, site: { name: required.plan.site.name }, scopes: required.plan.include, media: required.plan.media ?? [], plugins: required.plan.plugins ?? [], files: [...required.files].map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha(bytes) })) }, null, 2) + "\n";
 }

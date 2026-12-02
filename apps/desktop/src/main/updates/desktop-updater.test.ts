@@ -140,7 +140,9 @@ test("by default the real auto-update controller binds to the native updater's e
   const presenceDir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-updater-"));
   t.after(() => fs.rmSync(presenceDir, { recursive: true, force: true }));
   const events: string[] = [];
-  const native = { ...fakeNative(), on(event: string) { events.push(event); return undefined; } };
+  // Two parameters, like electron-updater's EventEmitter `on`: Jini 0.7.5 tells the native updater from the
+  // legacy one-object registration ABI by `on.length`, so a one-parameter fake reads as the legacy shape.
+  const native = { ...fakeNative(), on(event: string, _listener: unknown) { events.push(event); return undefined; } };
   const updater = createDesktopUpdater({ ports: {
     automaticUpdates: () => true, saveAutomaticUpdates() {}, skipReason: () => null,
     loadNativeUpdater: async () => native, quitIdle: () => true,
