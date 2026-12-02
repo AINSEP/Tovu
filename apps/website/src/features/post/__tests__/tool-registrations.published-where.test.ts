@@ -77,3 +77,35 @@ test("content_post_update publishing a draft on a local site says local-only", a
   assert.equal(post.status, "published");
   assert.equal(post.publishedWhere, PUBLISHED_WHERE_LOCAL);
 });
+
+for (const [environment, expected] of [
+  ["production", "Published on the live site (this instance is the live site)."],
+  ["local", "Published on this local site only, not on the live site. Say it is published on this site, not that it is live. publish_content_publish sends it to the live site."],
+  ["unrecognized", "Published on this local site only, not on the live site. Say it is published on this site, not that it is live. publish_content_publish sends it to the live site."],
+] as const) {
+  test(`published writes without an injected runtime mode resolve '${environment}' from the environment`, async t => {
+    const originalEnv = process.env;
+    t.after(() => { process.env = originalEnv; });
+    process.env = { ...originalEnv, TOVU_RUNTIME_MODE: environment };
+    const { deps: d, postRepo } = deps("local");
+    delete d.runtimeMode;
+
+    const { post } = await call(d, "content_post_create", { kind: "post", title: "Runtime fallback", status: "published" });
+
+    assert.equal(post.publishedWhere, expected);
+    assert.equal(post.publicUrl, "/runtime-fallback");
+    assert.equal((await postRepo.findById({ workspaceId: d.workspaceId, id: String(post.id) }))?.status, "published");
+  });
+}
+
+test("an injected local runtime overrides a production environment for published writes", async t => {
+  const originalEnv = process.env;
+  t.after(() => { process.env = originalEnv; });
+  process.env = { ...originalEnv, TOVU_RUNTIME_MODE: "production" };
+  const { deps: d } = deps("local");
+
+  const { post } = await call(d, "content_post_create", { kind: "post", title: "Local copy", status: "published" });
+
+  assert.equal(post.publishedWhere, "Published on this local site only, not on the live site. Say it is published on this site, not that it is live. publish_content_publish sends it to the live site.");
+  assert.equal(post.publicUrl, "/local-copy");
+});
