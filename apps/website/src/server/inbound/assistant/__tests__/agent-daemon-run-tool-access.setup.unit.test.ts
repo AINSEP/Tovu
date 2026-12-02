@@ -37,6 +37,8 @@ function fakeRun({ inventory, installed = ['cli', 'other'], off = [], lock, cons
   const policyReads: string[] = [];
   const consentCards: string[][] = [];
   const allowed: string[][] = [];
+  const finishes: unknown[] = [];
+  let state = 'running';
   const ports = {
     run: { id: 'run-1' }, principal: { id: 'owner' }, env: {}, pluginAbort: new AbortController(),
     isDisposed: () => false, state: { revokedToolRuns: new Set<string>() }, randomUUID: () => 'tool-use-1',
@@ -56,11 +58,11 @@ function fakeRun({ inventory, installed = ['cli', 'other'], off = [], lock, cons
       return consent ? consent(input) : { status: 'cancelled' };
     },
     failRunBeforeStart: async ({ message }: { message: string }) => { failures.push(message); },
-    runLifecycle: { get: async () => ({ state: 'running' }), finish: async () => {},
+    runLifecycle: { get: async () => ({ state }), finish: async (input: { status: string }) => { finishes.push(input); state = input.status; },
       emit: async ({ input }: { input: { data: Emitted } }) => { emitted.push(input.data); } },
     ...(routine ? { routine: { routineId: 'r1', runId: 'run-1', catchUp: false, slotAt: null } } : {}),
   };
-  return { ports: ports as unknown as RunPorts, surfaceExchanges, emitted, failures, policyReads, consentCards, allowed };
+  return { ports: ports as unknown as RunPorts, surfaceExchanges, emitted, failures, policyReads, consentCards, allowed, finishes };
 }
 
 const choose = (fake: ReturnType<typeof fakeRun>) => createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' });
@@ -176,4 +178,16 @@ test('a run revoked before preparation starts gets no agent and reads no tool po
   assert.equal(await choose(fake), null);
   assert.deepEqual(fake.policyReads, []);
   assert.deepEqual(fake.emitted, []);
+});
+
+test('declining a write-access card cancels the run without granting tools or reporting a setup failure', async () => {
+  const fake = fakeRun({ inventory: [agent('cli', 'Cli')], off: ['fileWrite'] });
+
+  assert.equal(await choose(fake), null);
+  assert.deepEqual(fake.finishes, [{ runId: 'run-1', status: 'cancelled', code: null, signal: null, resumable: false }]);
+  assert.deepEqual(fake.consentCards, [['fileWrite']]);
+  assert.deepEqual(fake.allowed, []);
+  assert.deepEqual(fake.failures, []);
+  assert.deepEqual(fake.policyReads, ['cli']);
+  assert.deepEqual(fake.emitted.map(event => event.type), ['tool_use', 'tool_result']);
 });

@@ -34,7 +34,7 @@ function fakeRun({ off }: { off: readonly string[] }) {
       emit: async ({ input }: { input: { data: { type: string; name?: string; label?: string; detail?: string } } }) => { events.push(input.data); },
       finish: async ({ status }: { status: string }) => { finished = status; } },
   };
-  return { ports: ports as unknown as RunPorts, events, allowed, cards, capabilities, finished: () => finished };
+  return { ports: ports as unknown as RunPorts, routeDeps: ports.routeDeps, events, allowed, cards, capabilities, finished: () => finished };
 }
 
 const cardShown = (events: ReturnType<typeof fakeRun>['events']) => events.some(event => event.type === 'tool_use' && event.name === 'settings_set_value');
@@ -81,4 +81,31 @@ test('a no-write run whose fresh settings no longer allow the owner falls back t
   await createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' });
   assert.deepEqual(fake.allowed, []);
   assert.equal(cardShown(fake.events), true);
+});
+
+test('a no-write grant with a stale revision falls back to consent without granting or disclosing access', async () => {
+  const fake = fakeRun({ off: ['web'] });
+  // The snapshot was read before a concurrent settings write advanced the store to revision 7.
+  fake.routeDeps.readToolConsentSnapshot = async () => ({ allowed: true, revisionSeq: 6,
+    permissions: { enabled: true, capabilities: { web: false } } });
+
+  assert.equal(await createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' }), null);
+  assert.deepEqual(fake.allowed, []);
+  assert.equal(fake.capabilities.web, false);
+  assert.deepEqual(fake.cards, [['web']]);
+  assert.deepEqual(fake.events.map(event => event.type), ['tool_use', 'tool_result']);
+  assert.equal(fake.finished(), 'cancelled');
+});
+
+test('preparing a run again after consent cancellation neither reopens the card nor grants access', async () => {
+  const fake = fakeRun({ off: ['fileWrite'] });
+  const choice = createRunToolChoice(fake.ports);
+  assert.equal(await choice.prepareRunToolAccess({ selectedAgentId: 'cli' }), null);
+  assert.equal(fake.finished(), 'cancelled');
+
+  assert.equal(await choice.prepareRunToolAccess({ selectedAgentId: 'cli' }), null);
+  assert.deepEqual(fake.cards, [['fileWrite']]);
+  assert.deepEqual(fake.allowed, []);
+  assert.equal(fake.capabilities.fileWrite, false);
+  assert.deepEqual(fake.events.map(event => event.type), ['tool_use', 'tool_result']);
 });
