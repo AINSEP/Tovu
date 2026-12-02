@@ -13,7 +13,7 @@ import { OWNER_STORE_LEDGER, ownerStoreMigrations } from "@jini-ai/db/owner-stor
 import { SqlSecretsVaultRepo } from "@jini-ai/db/secrets-vault";
 import { AesGcmSecretSealer, EnvOrFileKeyring, generateFileSiteKey } from "@jini-ai/platform/secrets";
 import { SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
-import { type VaultSummary } from "@jini-ai/core/contracts/vault";
+import { type VaultKind, type VaultSummary } from "@jini-ai/core/contracts/vault";
 import { ownerContext } from "@jini-ai/platform/secrets/legacy-owner";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
@@ -45,7 +45,7 @@ async function fixture() {
     return reply;
   };
   const close = async () => { fs.rmSync(home, { recursive: true, force: true }); };
-  return { home, userDataDir, output, invoke, close };
+  return { home, userDataDir, workspace, output, invoke, close };
 }
 
 const entry = ({ value, label = "Deployment key", provider = "vercel", id, expectedRevision = null }: {
@@ -391,4 +391,268 @@ test('owner shared OAuth disconnect reviews real SQLite grants, rejects stale ap
       assert.equal(f.output.join('').includes('private-issuing'), false);
     } finally { project.close({}); }
   } finally { await f.close(); }
+});
+
+const invalidInputError = { code: "invalid-input", message: "Provide a valid owner-store JSON request on stdin." };
+
+for (const text of ["null", "[]", '"text"', "42", "true", "{broken"]) {
+  test(`owner-store rejects a non-request stdin value ${text} with one safe reply`, async () => {
+    const lines: string[] = [], exits: number[] = [];
+    const reply = await runOwnerStoreCommand({ action: "status" }, {
+      readRequest: async () => text, output: line => lines.push(line), setExitCode: code => exits.push(code),
+    });
+    assert.deepEqual(reply, { version: 1, action: "status", ok: false, error: invalidInputError });
+    assert.deepEqual(lines, [`${JSON.stringify(reply)}\n`]);
+    assert.deepEqual(exits, [1]);
+  });
+}
+
+test("owner-store default stdout and exit status carry the sanitized failure once", async t => {
+  const before = process.exitCode;
+  t.after(() => { process.exitCode = before; });
+  const lines: string[] = [];
+  const writeThrough = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (chunk: string | Uint8Array) => {
+    if (typeof chunk !== "string") return writeThrough(chunk);
+    lines.push(chunk); return true;
+  });
+  const reply = await runOwnerStoreCommand({ action: "status" }, { readRequest: async () => "null" });
+  assert.deepEqual(reply, { version: 1, action: "status", ok: false, error: invalidInputError });
+  assert.equal(process.exitCode, 1);
+  assert.deepEqual(lines, [`${JSON.stringify(reply)}\n`]);
+});
+
+for (const failure of [new Error("private-reader-secret"), "private-reader-secret"]) {
+  test(`owner-store hides a ${typeof failure} stdin failure behind fixed operation guidance`, async () => {
+    const lines: string[] = [], exits: number[] = [];
+    const reply = await runOwnerStoreCommand({ action: "status" }, {
+      readRequest: async () => { throw failure; }, output: line => lines.push(line), setExitCode: code => exits.push(code),
+    });
+    assert.deepEqual(reply, { version: 1, action: "status", ok: false, error: {
+      code: "operation-failed", message: "Shared Keys could not finish this request. Reopen Shared Keys and retry the selected action. Details: OWNER_STORE_OPERATION_FAILED; secret values omitted.",
+    } });
+    assert.deepEqual(lines, [`${JSON.stringify(reply)}\n`]);
+    assert.deepEqual(exits, [1]);
+  });
+}
+
+for (const action of ["status", "list", "put", "delete", "import", "disconnect"] as const) {
+  test(`owner-store ${action} refuses unknown request fields before opening a project store`, async t => {
+    const f = await fixture(); t.after(f.close);
+    const reply = await f.invoke({ action, request: { unexpected: "private-canary" } });
+    assert.deepEqual(reply, { version: 1, action, ok: false, error: invalidInputError });
+    assert.equal(fs.existsSync(path.join(f.userDataDir, "project.db")), false);
+    assert.equal(f.output.join("").includes("private-canary"), false);
+  });
+}
+
+for (const [name, request] of [
+  ["unsupported store", { store: "owner" }],
+  ["non-string profile", { userDataDir: 42 }],
+  ["blank profile", { userDataDir: " " }],
+  ["NUL profile", { userDataDir: "/private\0profile" }],
+  ["backslash traversal", { userDataDir: "/profile\\..\\outside" }],
+] as const) {
+  test(`owner-store list rejects ${name} before creating a project database`, async t => {
+    const f = await fixture(); t.after(f.close);
+    assert.deepEqual(await f.invoke({ action: "list", request }),
+      { version: 1, action: "list", ok: false, error: invalidInputError });
+    assert.equal(fs.existsSync(path.join(f.userDataDir, "project.db")), false);
+  });
+}
+
+for (const [name, request] of [
+  ["missing apply", { source: "owner-store" }],
+  ["non-boolean apply", { source: "owner-store", apply: "false" }],
+  ["unsupported source", { source: "remote", apply: false }],
+  ["owner-store file override", { source: "owner-store", apply: false, filePath: "/private.tovu-owner-backup" }],
+  ["owner-store passphrase", { source: "owner-store", apply: false, passphrase: "private-canary" }],
+] as const) {
+  test(`owner-store import rejects ${name} without opening the destination`, async t => {
+    const f = await fixture(); t.after(f.close);
+    assert.deepEqual(await f.invoke({ action: "import", request }),
+      { version: 1, action: "import", ok: false, error: invalidInputError });
+    assert.equal(fs.existsSync(path.join(f.userDataDir, "project.db")), false);
+    assert.equal(fs.existsSync(path.join(f.userDataDir, "owner.db")), false);
+  });
+}
+
+for (const [name, patch] of [
+  ["unknown entry field", { extra: "private-canary" }],
+  ["unknown kind", { kind: "not-a-vault-kind" }],
+  ["private kind", { kind: "personal-execution" }],
+  ["internal connection row", { kind: "api-connection", id: "internal-record", meta: { credentialFormat: "api-connection-record" } }],
+  ["non-string label", { label: 42 }],
+  ["blank label", { label: " " }],
+  ["NUL label", { label: "Key\0Name" }],
+  ["non-string provider", { provider: false }],
+  ["blank provider", { provider: "" }],
+  ["string revision", { expectedRevision: "1", id: "key" }],
+  ["zero revision", { expectedRevision: 0, id: "key" }],
+  ["negative revision", { expectedRevision: -1, id: "key" }],
+  ["fractional revision", { expectedRevision: 1.5, id: "key" }],
+  ["unsafe revision", { expectedRevision: Number.MAX_SAFE_INTEGER + 1, id: "key" }],
+  ["replacement without id", { expectedRevision: 1 }],
+  ["blank id", { id: " " }],
+  ["null payload", { payload: null }],
+  ["array payload", { payload: [] }],
+  ["null metadata", { meta: null }],
+  ["array metadata", { meta: [] }],
+] as const) {
+  test(`owner-store put rejects ${name} and leaves inventory empty`, async t => {
+    const f = await fixture(); t.after(f.close);
+    const reply = await f.invoke({ action: "put", request: { entry: { ...entry({ value: "private-canary" }), ...patch } } });
+    assert.deepEqual(reply, { version: 1, action: "put", ok: false, error: invalidInputError });
+    assert.deepEqual(await f.invoke({ action: "list" }), { version: 1, action: "list", ok: true, data: { entries: [] } });
+    assert.equal(f.output.join("").includes("private-canary"), false);
+  });
+}
+
+/** Read through the real vault with the project's encryption scope after the CLI has closed it. */
+async function readProjectEntry({ f, id, kind }: { f: Awaited<ReturnType<typeof fixture>>; id: string; kind: VaultKind }, _optional = {}) {
+  const store = await openProjectStore({ sitesHome: f.workspace.home({}), home: f.home, appDataDir: f.userDataDir });
+  try {
+    const registry = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta,
+      legacyPublishCredential: () => undefined, tokenField: () => undefined } });
+    const vault = new SecretsVaultService({ ...store.vault, metaParsers: registry.metaParsers,
+      authorize: async () => {}, now: () => "2026-11-25T00:00:00.000Z", newId: () => assert.fail("read cannot mint an id") });
+    return await vault.get({ workspaceId: "project", id, kind, ownerKey: "tovu", principalId: null, binding: null });
+  } finally { store.close({}); }
+}
+
+test("owner-store defaults omitted kind to vendor and preserves companion fields when replacing a token", async t => {
+  const f = await fixture(); t.after(f.close);
+  const { kind: _omitted, ...input } = entry({ value: "original-private-token" });
+  const saved = await f.invoke({ action: "put", request: { entry: { ...input, payload: { vendorId: "vercel", token: "original-private-token", companion: "keep-private-companion" } } } });
+  assert.ok(saved.ok);
+  const row = saved.data.entry as OwnerStoreEntry;
+  assert.equal(row.kind, "vendor");
+  const changed = await f.invoke({ action: "put", request: { entry: { ...input, id: row.id,
+    expectedRevision: row.revision, label: "Ignored new label", provider: "resend",
+    meta: { credentialType: "vendor", worksFor: ["resend"] }, payload: { token: "replacement-private-token" } } } });
+  assert.ok(changed.ok);
+  const updated = changed.data.entry as OwnerStoreEntry;
+  assert.deepEqual(updated, { ...row, revision: row.revision + 1 });
+  const stored = await readProjectEntry({ f, id: row.id, kind: "vendor" });
+  assert.ok(stored);
+  assert.deepEqual(stored.payload, { vendorId: "vercel", token: "replacement-private-token", companion: "keep-private-companion" });
+  assert.equal(stored.summary.label, "Deployment key");
+  assert.deepEqual(stored.summary.meta.worksFor, ["vercel"]);
+  assert.deepEqual(await f.invoke({ action: "list" }), { version: 1, action: "list", ok: true, data: { entries: [updated] } });
+  assert.equal(f.output.join("").includes("private-token"), false);
+  assert.equal(f.output.join("").includes("private-companion"), false);
+});
+
+test("owner-store replacement of a missing key reports a safe conflict and does not create one", async t => {
+  const f = await fixture(); t.after(f.close);
+  const reply = await f.invoke({ action: "put", request: { entry: entry({ value: "private-canary", id: "missing-key", expectedRevision: 1 }) } });
+  assert.deepEqual(reply, { version: 1, action: "put", ok: false, error: { code: "conflict",
+    message: "Shared Keys could not save or remove this entry. Refresh the key list and submit its secure form again. Details: OWNER_STORE_VAULT_CONFLICT; secret values omitted." } });
+  assert.deepEqual(await f.invoke({ action: "list" }), { version: 1, action: "list", ok: true, data: { entries: [] } });
+});
+
+test("owner-store deleting an absent key is idempotent", async t => {
+  const f = await fixture(); t.after(f.close);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.deepEqual(await f.invoke({ action: "delete", request: { id: "missing-key", expectedRevision: 1 } }),
+      { version: 1, action: "delete", ok: true, data: { removed: false } });
+  }
+  assert.deepEqual(await f.invoke({ action: "list" }), { version: 1, action: "list", ok: true, data: { entries: [] } });
+});
+
+test("owner-store refuses deleting a granted key with fixed guidance and keeps both the key and grant", async t => {
+  const f = await fixture(); t.after(f.close);
+  const saved = await f.invoke({ action: "put", request: { entry: entry({ value: "private-granted-token" }) } });
+  assert.ok(saved.ok);
+  const row = saved.data.entry as OwnerStoreEntry;
+  const project = await openProjectStore({ sitesHome: f.workspace.home({}), home: f.home, appDataDir: f.userDataDir });
+  try { await project.attachments.attach({ siteId: "site-a", siteName: "Site A", keyId: row.id }); }
+  finally { project.close({}); }
+  assert.deepEqual(await f.invoke({ action: "delete", request: { id: row.id, expectedRevision: row.revision } }),
+    { version: 1, action: "delete", ok: false, error: { code: "key-in-use",
+      message: "This key is still granted to a site. Revoke its site grants before deleting it. Details: P25_KEY_IN_USE; secret values omitted." } });
+  const reopened = await openProjectStore({ sitesHome: f.workspace.home({}), home: f.home, appDataDir: f.userDataDir });
+  try { assert.deepEqual(await reopened.attachments.usersOf({ keyId: row.id }), [{ siteId: "site-a", siteName: "Site A" }]); }
+  finally { reopened.close({}); }
+  assert.deepEqual((await readProjectEntry({ f, id: row.id, kind: "vendor" }))?.payload, { vendorId: "vercel", token: "private-granted-token" });
+  assert.deepEqual(await f.invoke({ action: "list" }), { version: 1, action: "list", ok: true, data: { entries: [row] } });
+});
+
+test("owner-store provider replacement merges secrets and keeps its existing settings and safe metadata", async t => {
+  const f = await fixture(); t.after(f.close);
+  const input = { kind: "api-connection", id: "plugin-state:obs:provider.config", label: "Provider", provider: null,
+    expectedRevision: null, meta: { credentialFormat: "agent-plugin-state" },
+    payload: { value: { settings: { endpoint: "https://example.test" }, secrets: { token: "old-private-token", companion: "keep-private-companion" } } } };
+  const saved = await f.invoke({ action: "put", request: { entry: input } });
+  assert.ok(saved.ok);
+  const row = saved.data.entry as OwnerStoreEntry;
+  assert.deepEqual(row.worksFor, []);
+  const replacement = { ...input, expectedRevision: row.revision, label: "Ignored rename",
+    payload: { secrets: { token: "new-private-token" } } };
+  const changed = await f.invoke({ action: "put", request: { entry: replacement } });
+  assert.ok(changed.ok);
+  assert.deepEqual(changed.data.entry, { ...row, revision: row.revision + 1 });
+  const stored = await readProjectEntry({ f, id: row.id, kind: "api-connection" });
+  assert.ok(stored);
+  assert.deepEqual(stored.payload, { value: { settings: { endpoint: "https://example.test" },
+    secrets: { token: "new-private-token", companion: "keep-private-companion" } } });
+  assert.deepEqual(stored.summary.meta, { credentialFormat: "agent-plugin-state" });
+  assert.deepEqual(await f.invoke({ action: "list" }), { version: 1, action: "list", ok: true,
+    data: { entries: [{ ...row, revision: row.revision + 1 }] } });
+  const rejected = await f.invoke({ action: "put", request: { entry: { ...replacement,
+    expectedRevision: row.revision + 1, payload: { secrets: { token: 42 } } } } });
+  assert.deepEqual(rejected, { version: 1, action: "put", ok: false, error: invalidInputError });
+  assert.deepEqual((await readProjectEntry({ f, id: row.id, kind: "api-connection" }))?.payload, stored.payload);
+  assert.equal(f.output.join("").includes("private-token"), false);
+  assert.equal(f.output.join("").includes("private-companion"), false);
+});
+
+/** A real shared sign-in, initially unused by sites; callers own and close the returned store. */
+async function sharedOAuthFixture({ f }: { f: Awaited<ReturnType<typeof fixture>> }, _optional = {}) {
+  const { createSharedOAuthOwnerStorage } = await import('#src/features/api-connections/shared-owner');
+  const { deriveApiConnectionKey } = await import('@jini-ai/integrations/api-connections');
+  const project = await openProjectStore({ sitesHome: f.workspace.home({}), home: f.home, appDataDir: f.userDataDir });
+  try {
+    const clock = { nowMs: () => Date.parse("2026-11-25T00:00:00.000Z") };
+    const storage = createSharedOAuthOwnerStorage({ scope: project.vault, clock });
+    const credentialId = deriveApiConnectionKey({ workspaceId: 'project', pluginId: 'mail', connectionId: 'account' });
+    const descriptor = { pluginId: 'mail', connectionId: 'account', label: 'Shared mail', authorizationEndpoint: 'https://auth.example/authorize',
+      tokenEndpoint: 'https://auth.example/token', authorizationParams: { public: {}, confidential: {} }, forceConsentParams: {}, startParams: [], callbackFields: [] };
+    const context = { credentialId, identity: { pluginId: 'mail', connectionId: 'account', clientId: 'issuing-client', tokenEndpoint: descriptor.tokenEndpoint },
+      descriptor, client: { clientId: 'issuing-client', clientSecret: 'private-client-secret', authMethod: 'client_secret_post' as const }, clientKind: 'public' as const };
+    await storage.saveContext({ credentialId, context });
+    await storage.records.compareAndSet({ key: credentialId, expectedRevision: 0, record: { key: credentialId, workspaceId: 'project', pluginId: 'mail', connectionId: 'account',
+      status: 'connected', revision: 1, generation: 1, account: { accountId: 'a', displayName: 'Person' }, grantedScopes: ['read'], staged: null,
+      revocationFailure: null, updatedAt: "2026-11-25T00:00:00.000Z" } });
+    const tokens = storage.tokensFor({ context });
+    await tokens.install({ key: credentialId, generation: 1, tokens: { accessToken: 'private-access', refreshToken: 'private-refresh', tokenType: 'Bearer', scopes: ['read'], expiresAt: '2030-01-01T00:00:00.000Z' } });
+    return { project, storage, tokens, credentialId };
+  } catch (error) { project.close({}); throw error; }
+}
+
+test("owner-store protects an unused shared sign-in from plain delete and rejects stale or malformed disconnects", async t => {
+  const f = await fixture();
+  let closeProject = () => {};
+  t.after(async () => { closeProject(); await f.close(); });
+  const h = await sharedOAuthFixture({ f });
+  closeProject = () => h.project.close({});
+  const listed = await f.invoke({ action: "list" });
+  assert.ok(listed.ok);
+  const rows = listed.data.entries as OwnerStoreEntry[];
+  assert.equal(rows.length, 1);
+  const row = rows.find(entry => entry.id === h.credentialId)!;
+  assert.equal(row.sharedOAuth, true);
+  assert.deepEqual(row.usedBy, []);
+  assert.deepEqual(await f.invoke({ action: "delete", request: { id: row.id, expectedRevision: row.revision } }),
+    { version: 1, action: "delete", ok: false, error: { code: "connection-action-required",
+      message: "Disconnect this shared connection from every site on this Mac before removing its saved sign-in." } });
+  assert.deepEqual(await f.invoke({ action: "disconnect", request: { id: row.id, expectedRevision: row.revision + 1, apply: false } }),
+    { version: 1, action: "disconnect", ok: false, error: { code: "source-changed",
+      message: "This shared connection or its site grants changed. Review the disconnect confirmation again." } });
+  assert.deepEqual(await f.invoke({ action: "disconnect", request: { id: row.id, expectedRevision: row.revision, apply: "false" } }),
+    { version: 1, action: "disconnect", ok: false, error: invalidInputError });
+  assert.equal((await h.storage.records.read({ key: row.id }))?.status, "connected");
+  assert.equal((await h.tokens.loadForRevocation({ key: row.id }))?.refreshToken, "private-refresh");
+  assert.deepEqual(await h.project.attachments.usersOf({ keyId: row.id }), []);
+  assert.equal(f.output.join("").includes("private-refresh"), false);
 });

@@ -9,6 +9,8 @@ import { initSite } from "#src/server/runtime/composition/site-dir";
 import { resolveSiteRoot } from "#src/platform/site-dir/site-root";
 import { runPluginInstallCommand } from "../../commands/plugin/install.js";
 import { runPluginIntegrityCommand } from "@jini-ai/plugins/host/node";
+import { bootSiteDir } from "#src/server/runtime/composition/site-dir";
+import { closeSiteDirBoot } from "#src/platform/site-dir/boot-site-dir";
 
 /**
  * @file `tovu plugin install` against a real, freshly initialised site folder: the default opener
@@ -55,4 +57,24 @@ test("without --site the install opens the resolved default site root", async ()
     open: async ({ site }) => { opened.push(site); throw new Error("stop after open"); },
   }), /stop after open/);
   assert.deepEqual(opened, [resolveSiteRoot()]);
+});
+
+test("a built-in catalog failure during installer setup releases the real PGlite owner", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "plugin-installer-setup-failure-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const site = path.join(root, "site");
+  await initSite({ dir: site, name: "Installer cleanup", storage: { kind: "pglite" } });
+  const failure = new Error("built-in catalog unavailable");
+  const catalogUrl = new URL("../../../server/runtime/composition/built-in-plugin-sources.ts", import.meta.url).href;
+  const catalog = await import(catalogUrl);
+  // The default opener has no catalog port. Fault only that dependency; boot, SQL repo and close stay real.
+  t.mock.module(catalogUrl, { namedExports: { ...catalog, builtInPluginIds: () => { throw failure; } } });
+  const output: string[] = [];
+  await assert.rejects(runPluginInstallCommand({ dir: path.join(root, "unread-source"), site, yes: true },
+    { env: {}, write: message => output.push(message) }), error => error === failure);
+  assert.deepEqual(output, []);
+  // A leaked owner would refuse this reopen, even though no package was installed.
+  const reopened = await bootSiteDir({ dir: site });
+  try { assert.equal(reopened.storage.kind, "pglite"); }
+  finally { await closeSiteDirBoot(reopened); }
 });

@@ -171,3 +171,22 @@ test("an outside database with an unreadable sidecar keeps its size unknown in t
   assert.deepEqual(report.databases.map(db => db.category), ["chat-database"]);
   assert.equal(lines.at(-1), `  content-database kept outside this folder at ${contentDbPath}: unknown\n`);
 });
+
+test("plain report adds the external database and both sidecars without counting them inside the site", async t => {
+  const dir = await site(t);
+  const outside = await realpath(await mkdtemp(path.join(tmpdir(), "storage-report-sum-")));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  const chatDbPath = path.join(outside, "chat.db");
+  await writeFile(chatDbPath, Buffer.alloc(2 * 1024 * 1024));
+  await writeFile(`${chatDbPath}-wal`, Buffer.alloc(1024 * 1024));
+  await writeFile(`${chatDbPath}-shm`, Buffer.alloc(512 * 1024));
+  const lines: string[] = [];
+  const report = await runStorageReportCommand({
+    dir, measureSiteStorage, stdout: { write: chunk => lines.push(chunk) },
+    resolvePaths: () => ({ contentDbPath: path.join(dir, "content.db"), chatDbPath }),
+  });
+  assert.deepEqual(report.elsewhere, [{ category: "chat-database", path: chatDbPath,
+    mainBytes: 2097152, walBytes: 1048576, shmBytes: 524288 }]);
+  assert.deepEqual(report.databases.map(db => db.category), ["content-database"]);
+  assert.equal(lines.at(-1), `  chat-database kept outside this folder at ${chatDbPath}: 3.5 MB\n`);
+});

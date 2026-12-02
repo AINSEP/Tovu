@@ -7,6 +7,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { FileLockTimeoutError } from "@jini-ai/core/contracts/runtime";
+import { ImportHistoryUnavailable } from "@jini-ai/devops/backup/site/import-index/errors";
 import { importFixture, OWNER_PASSWORD } from "../../../features/site-backup/__tests__/import.fixture.js";
 import { leaveSavedKeysOut } from "@jini-ai/devops/backup/site/saved-keys";
 import { type SiteImportBackend } from "@jini-ai/devops/backup/site/import-backend";
@@ -46,6 +47,35 @@ test("with no injected password the command still finishes, and its output carri
   assert.ok(result, "an import request returns the new site (only a tidy request returns null)");
   assert.deepEqual(Object.keys(JSON.parse(printed.join(""))).sort(), ["dir", "name", "siteId", "warnings"]);
   assert.equal(fs.existsSync(result.dir), true);
+});
+
+test("default stdin and stdout import one archive and print only the registered site's result", async t => {
+  const h = await importFixture(t);
+  const file = path.join(h.root, "stdin.tovu.zip");
+  fs.writeFileSync(file, h.archive);
+  const descriptor = Object.getOwnPropertyDescriptor(process, "stdin")!;
+  const input = new PassThrough();
+  Object.defineProperty(process, "stdin", { configurable: true, value: input });
+  t.after(() => { Object.defineProperty(process, "stdin", descriptor); input.destroy(); });
+  const output: string[] = [];
+  const writeThrough = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (chunk: string | Uint8Array) => {
+    if (typeof chunk !== "string") return writeThrough(chunk);
+    output.push(chunk); return true;
+  });
+  const pending = runImportLocalCommand({}, { workspace: h.workspace,
+    signal: new AbortController().signal, mintOwnerPassword: () => OWNER_PASSWORD });
+  input.end(`${JSON.stringify({ file })}\n`);
+  const result = await pending;
+  assert.ok(result);
+  const registered = h.workspace.registry({}).list({});
+  assert.equal(registered.length, 1);
+  assert.equal(result.siteId, registered[0]!.id);
+  assert.equal(fs.realpathSync(result.dir), fs.realpathSync(registered[0]!.path));
+  assert.deepEqual(output, [`${JSON.stringify(result)}\n`]);
+  assert.deepEqual(Object.keys(JSON.parse(output[0]!)).sort(), ["dir", "name", "siteId", "warnings"]);
+  assert.deepEqual(stagedLeftovers(h.root), []);
+  await h.assertOwnerLogin({ dir: result.dir, rejectedPassword: "tovu-dev" });
 });
 
 test("a damaged archive makes no site, keeps no staged copy, and says so", async t => {
@@ -231,5 +261,19 @@ for (const code of ["ENOENT", "EACCES"]) test(`archive open ${code} keeps a priv
     assert.doesNotMatch(error.message, /ARCHIVE_CANARY/);
     return true;
   });
+  assert.deepEqual(h.workspace.registry({}).list({}), []);
+});
+
+test("tidy translates unavailable import history into its plain guidance and emits no success result", async t => {
+  const h = await importFixture(t);
+  const printed: string[] = [], calls: unknown[] = [];
+  const failure = new ImportHistoryUnavailable({ code: "IMPORT_HISTORY_DAMAGED", status: 503,
+    message: "Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID." });
+  const backend: SiteImportBackend = { ...h.backend, tidy: async required => { calls.push(required); throw failure; } };
+  await assert.rejects(runImportLocalCommand({}, { workspace: h.workspace, backend,
+    readRequest: async () => '{"tidy":true}', writeStdout: line => printed.push(line),
+  }), { name: "ValidationError", message: failure.message });
+  assert.deepEqual(calls, [{}]);
+  assert.deepEqual(printed, []);
   assert.deepEqual(h.workspace.registry({}).list({}), []);
 });

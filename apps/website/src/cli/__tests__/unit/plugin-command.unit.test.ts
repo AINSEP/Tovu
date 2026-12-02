@@ -174,3 +174,39 @@ test("B159: the CLI installer refuses to shadow every shipped built-in plugin, n
   for (const id of ["word-count", "content-analyzer", "recharts"]) assert.ok(ids.some((builtIn) => builtIn.toLowerCase().includes(id)), `${id} must be protected`);
   assert.ok(ids.length >= 3);
 });
+
+test("CLI install accepts explicit confirmation, copies the reviewed bytes disabled, and closes once", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "plugin-cli-approved-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sourceDir = path.join(root, "source"), installDir = path.join(root, "plugins");
+  await mkdir(path.join(sourceDir, "server"), { recursive: true });
+  const code = "throw new Error('installation must only copy these bytes');";
+  await writeFile(path.join(sourceDir, "server/index.mjs"), code);
+  await writeFile(path.join(sourceDir, "jini.plugin.json"), JSON.stringify({ id: "cli-approved", name: "Approved", version: "1.0.0",
+    sdkRange: "*", tier: "tier-3", engine: 1, capabilities: [], hooks: [], fields: [], integrity: {} }));
+  await runPluginIntegrityCommand({ dir: sourceDir, write: true }, { output: () => {} });
+  const repo = new InMemoryPluginActivationRepo();
+  const calls: unknown[] = [], output: string[] = [];
+  const env = { TOVU_PLUGINS_DIR: installDir };
+  await runPluginInstallCommand({ dir: sourceDir, site: root, replace: false }, {
+    env,
+    open: async (required, optional) => {
+      calls.push({ required, optional });
+      return { deps: { ...pluginHostBinding, installDir, builtInIds: [], repo, conflicts: async () => [] },
+        close: async () => { calls.push("closed"); } };
+    },
+    write: message => output.push(message),
+    confirm: async () => {
+      calls.push("confirmed");
+      assert.equal(output.length, 1);
+      assert.match(output[0]!, /full access to this computer/);
+      await assert.rejects(readFile(path.join(installDir, "cli-approved", "1.0.0", "server/index.mjs")), { code: "ENOENT" });
+      return true;
+    },
+  });
+  assert.deepEqual(calls, [{ required: { site: root, env }, optional: undefined }, "confirmed", "closed"]);
+  assert.equal(await readFile(path.join(installDir, "cli-approved", "1.0.0", "server/index.mjs"), "utf8"), code);
+  assert.deepEqual(await repo.listAll(), []);
+  assert.equal(output.length, 2);
+  assert.equal(output[1], "Installed cli-approved 1.0.0; disabled in every workspace.\n");
+});

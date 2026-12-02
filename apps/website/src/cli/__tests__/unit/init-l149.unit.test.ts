@@ -4,6 +4,7 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { runInitCommand, type RunInitCommandInput } from "../../commands/init.js";
 
 for (const flag of ["createInputStdin", "agentPluginTokensStdin"] as const) {
@@ -73,4 +74,30 @@ test("init rejects malformed or non-object credential envelopes before creating 
     assert.equal(reads, 1);
     assert.equal(fs.existsSync(dir), false);
   }
+});
+
+test("init reads the default create-input stdin before validating the password and creates no partial site", async t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-init-default-stdin-"));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const descriptor = Object.getOwnPropertyDescriptor(process, "stdin")!;
+  const input = new PassThrough();
+  Object.defineProperty(process, "stdin", { configurable: true, value: input });
+  t.after(() => { Object.defineProperty(process, "stdin", descriptor); input.destroy(); });
+  const dir = path.join(parent, "site");
+  const pending = runInitCommand({ dir, createInputStdin: true });
+  input.end('{"adminPassword":42}');
+  await assert.rejects(pending, { name: "ValidationError", message: "Admin password must be a string." });
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test("init turns a failed create-input read into safe guidance without exposing the reader's secret", async t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-init-read-failure-"));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dir = path.join(parent, "site");
+  let reads = 0;
+  await assert.rejects(runInitCommand({ dir, createInputStdin: true, readCreateInput: async () => {
+    reads++; throw new Error("secret-from-stdin-reader");
+  } }), { name: "ValidationError", message: "init: --create-input-stdin expects a JSON object on stdin" });
+  assert.equal(reads, 1);
+  assert.equal(fs.existsSync(dir), false);
 });

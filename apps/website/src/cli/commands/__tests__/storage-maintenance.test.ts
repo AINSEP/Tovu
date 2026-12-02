@@ -7,7 +7,9 @@ import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import fsPromises from "node:fs/promises";
 import { mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -15,6 +17,8 @@ import Database from "better-sqlite3";
 import { Command } from "commander";
 import type { DirectoryRunningRecord } from "@jini-ai/platform/fs";
 import type { RetentionPolicy } from "@jini-ai/platform/retention";
+import { newShareIdentity } from "@jini-ai/devops/backup/site/share-registry";
+import { receiveSiteShareArtifact } from "#src/features/site-backup/share-service";
 
 import { claimSiteRunning, readSiteRunning } from "#src/platform/site-dir/site-running";
 import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
@@ -327,4 +331,84 @@ test("Commander clean defaults to preview, and --dry-run overrides --apply", asy
   } finally {
     lease.release();
   }
+});
+
+test("clean forwards runner errors with their optional policy id and still drains before releasing", async t => {
+  const dir = await site(t);
+  const run = traced(dir);
+  const diskError = new Error("disk failed");
+  const runnerError = new Error("runner failed");
+  const reported: unknown[] = [];
+  run.required.reportError = (required, optional) => {
+    reported.push({ required, optional });
+    return { errorId: "ERR-AAAA-BBBB-CCCC-DDDD" };
+  };
+  run.required.createRunner = ({ policies, reportError }) => {
+    assert.deepEqual(policies, []);
+    return {
+      runOnce: async ({ dryRun }) => {
+        reportError(diskError, { policyId: "share-files" });
+        reportError(runnerError, {});
+        return { status: "stopped", dryRun };
+      },
+      stop: async () => { run.trace.push("drain"); },
+    };
+  };
+  const result = await runStorageCleanCommand(run.required);
+  assert.deepEqual(reported, [
+    { required: { error: diskError, policyId: "share-files" }, optional: {} },
+    { required: { error: runnerError }, optional: {} },
+  ]);
+  assert.deepEqual(result, { exitCode: 2, status: "partial", dryRun: true, policies: [],
+    message: "The clean stopped before it finished; nothing more was removed." });
+  assert.deepEqual(run.trace, ["claim:true", "open:read-only", "policies:true", "drain", "close", "release"]);
+});
+
+test("clean's real share policy forwards an unlink fault and retries the expired archive on the next pass", async t => {
+  const dir = await site(t);
+  await mkdir(path.join(dir, "ops", "shares"), { recursive: true });
+  const now = Date.parse("2026-11-25T00:00:00.000Z");
+  t.mock.method(Date, "now", () => now);
+  let releases = 0;
+  const ports = storageCleanPorts({
+    claim: () => ({ attached: null, release: () => { releases++; } }),
+    resolvePaths: () => ({ contentDbPath: path.join(dir, "content.db"), chatDbPath: path.join(dir, "chat.db") }),
+  });
+  const handles = await ports.openExisting({ siteDir: dir }, { writable: true });
+  const registry = handles.registry!;
+  const { token } = newShareIdentity({});
+  const archive = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
+  const row = await receiveSiteShareArtifact({ registry, site: "site-a", token, file: "s.tovu.zip", archive },
+    { storage: { provider: "tovu-server", key: `_share/${token}/s.tovu.zip`, binding: registry.directory }, expiresAt: new Date(now - 1).toISOString() });
+  await handles.close();
+  const file = registry.artifactPath({ shareId: row.shareId });
+  const failure = Object.assign(new Error("private archive path"), { code: "EIO" });
+  const originalUnlink = fsPromises.unlink;
+  let failing = true;
+  t.mock.method(fsPromises, "unlink", async target => {
+    if (target === file && failing) throw failure;
+    return originalUnlink(target);
+  });
+  // The command imports named Node fs ports; update those bindings and restore them after this test.
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const errors: unknown[] = [];
+  const required = { dir, ...ports, stdout: capture().stdout,
+    policyFactory: (input: Parameters<typeof ports.policyFactory>[0]) => ports.policyFactory(input).filter(policy => policy.id === "share-files"),
+    reportError: (input: Parameters<typeof ports.reportError>[0], optional: Record<string, never>) => {
+      errors.push({ input, optional }); return { errorId: "ERR-AAAA-BBBB-CCCC-DDDD" };
+    },
+  };
+  const first = await runStorageCleanCommand(required, { dryRun: false });
+  assert.deepEqual(first.policies, [{ id: "share-files", kind: "old-copy", status: "swept", result: { removed: 0, freedBytes: 0 } }]);
+  assert.deepEqual(errors, [{ input: { error: failure, policyId: "share-files" }, optional: {} }]);
+  assert.equal((await registry.get({ shareId: row.shareId }))?.status, "expired");
+  assert.deepEqual(await readFile(file), archive);
+  failing = false;
+  const second = await runStorageCleanCommand(required, { dryRun: false });
+  assert.deepEqual(second.policies, [{ id: "share-files", kind: "old-copy", status: "swept", result: { removed: 1, freedBytes: 7 } }]);
+  assert.equal(existsSync(file), false);
+  assert.equal((await registry.get({ shareId: row.shareId }))?.status, "expired");
+  assert.equal(errors.length, 1);
+  assert.equal(releases, 2);
 });
