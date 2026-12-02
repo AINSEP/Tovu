@@ -3,8 +3,10 @@ import test from "node:test";
 import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { MAIL_SUPPRESSION_ADMIN_ID } from "../0030_mail_suppression_admin.js";
-import { MAIL_LEDGERS_ID } from "../0023_mail_ledgers.js";
+import { mailSuppressionAdmin, MAIL_SUPPRESSION_ADMIN_ID } from "../0030_mail_suppression_admin.js";
+import { mailLedgers, MAIL_LEDGERS_ID } from "../0023_mail_ledgers.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 import { CONTENT_MIGRATIONS } from "../index.js";
 import { runMigrations } from "../runner.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
@@ -16,6 +18,26 @@ import { MIGRATION_CHECKSUMS } from "../checksums.js";
  */
 
 const AT = "2026-10-22T12:00:00.000Z";
+
+test("sqlite: 0030 rolls back the revision column on index failure and backfills a repaired retry", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE workspaces (id text PRIMARY KEY)`);
+  await kernel.execute(sql`INSERT INTO workspaces VALUES ('w')`);
+  await mailLedgers({ checksum: "b".repeat(64) }).up(kernel, { note: () => {} });
+  await kernel.execute(sql`INSERT INTO mail_suppression VALUES ('w','blocked@example.test','bulk','complained',${AT})`);
+  await kernel.execute(sql`CREATE INDEX idx_mail_suppression_workspace_created ON workspaces (id)`);
+  const step = mailSuppressionAdmin({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0030_mail_suppression_admin", message: "index idx_mail_suppression_workspace_created already exists" });
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM mail_suppression`), [
+    { workspace_id: "w", normalized_address: "blocked@example.test", scope: "bulk", reason: "complained", created_at: AT },
+  ]);
+  await kernel.execute(sql`DROP INDEX idx_mail_suppression_workspace_created`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  const rows = await kernel.query<{ revision: string }>(sql`SELECT revision FROM mail_suppression WHERE workspace_id = 'w' AND normalized_address = 'blocked@example.test' AND scope = 'bulk'`);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0]!.revision, /^[a-f0-9]{32}$/);
+});
 
 for (const adapter of eachDialect({ tables: ["mail_suppression", "workspaces"], make: kernel => kernel })) {
   const name = adapter.name as "sqlite" | "pglite";

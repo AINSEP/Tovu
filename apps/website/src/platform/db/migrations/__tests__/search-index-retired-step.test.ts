@@ -6,6 +6,9 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { CONTENT_MIGRATIONS } from "../index.js";
 import { runMigrations } from "../runner.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
+import { searchIndexRetired } from "../0028_search_index_retired.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 
 /**
  * @file Migration 0028 (`0028_search_index_retired`) on SQLite and PGlite: registered at the head
@@ -14,6 +17,21 @@ import { MIGRATION_CHECKSUMS } from "../checksums.js";
  */
 
 const ID = "0028_search_index_retired";
+
+test("sqlite: 0028 propagates a retired-table conflict and retries with generation isolation", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE search_index_retired (legacy text)`);
+  const step = searchIndexRetired({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0028_search_index_retired", message: "table search_index_retired already exists" });
+  await kernel.execute(sql`DROP TABLE search_index_retired`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  await kernel.execute(sql`INSERT INTO search_index_retired VALUES ('site', 'provider', 3, 1760000000000), ('site', 'provider', 4, 1760000000001)`);
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM search_index_retired ORDER BY generation`), [
+    { site_id: "site", provider_id: "provider", generation: 3, retired_at_ms: 1760000000000 },
+    { site_id: "site", provider_id: "provider", generation: 4, retired_at_ms: 1760000000001 },
+  ]);
+});
 const DUPLICATE = { sqlite: /UNIQUE constraint failed/, pglite: /duplicate key value violates unique constraint/ };
 const retire = (generation: number) =>
   sql`INSERT INTO search_index_retired (site_id, provider_id, generation, retired_at_ms) VALUES ('s', 'meilisearch', ${generation}, 1760000000000)`;

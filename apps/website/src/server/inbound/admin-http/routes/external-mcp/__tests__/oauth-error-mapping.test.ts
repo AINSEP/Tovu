@@ -1,5 +1,5 @@
 import type { RateLimitResult } from "@jini-ai/core/contracts/server";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
@@ -14,6 +14,7 @@ import { OAuthError } from "@jini-ai/oauth";
 import type { RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { dispatchHttpRequest, dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
 import {
   registerAdminExternalMcpOAuthConnectRoute,
   registerAdminExternalMcpOAuthDevicePollRoute,
@@ -49,8 +50,9 @@ function buildApp(options: {
   service?: Partial<ExternalMcpOAuthService>;
   limiter?: RateLimiter;
   allowed?: boolean;
-}): { app: express.Express; authorizeCalls: unknown[] } {
-  const routeErrors = createRouteIncidentReporter().errors;
+}): { app: express.Express; authorizeCalls: unknown[]; incidents: ReturnType<typeof createRouteIncidentReporter> } {
+  const incidents = createRouteIncidentReporter();
+  const routeErrors = incidents.errors;
   const base = createRouteDeps();
   const authorizeCalls: unknown[] = [];
   const deps = {
@@ -81,10 +83,10 @@ function buildApp(options: {
     res.locals.authCredentialKind = "session";
     next();
   });
-  registerAdminExternalMcpOAuthConnectRoute({ errors: createRouteIncidentReporter().errors, app, deps, limiter });
-  registerAdminExternalMcpOAuthDevicePollRoute({ errors: createRouteIncidentReporter().errors, app, deps, limiter });
+  registerAdminExternalMcpOAuthConnectRoute({ errors: routeErrors, app, deps, limiter });
+  registerAdminExternalMcpOAuthDevicePollRoute({ errors: routeErrors, app, deps, limiter });
   registerAdminExternalMcpOAuthDisconnectRoute({ errors: routeErrors, app, deps });
-  return { app, authorizeCalls };
+  return { app, authorizeCalls, incidents };
 }
 
 const post = (baseUrl: string, path: string) => fetch(`${baseUrl}${BASE}${path}`, { method: "POST" });
@@ -302,3 +304,71 @@ test("an unexpected error is a 500 INTERNAL_ERROR on every route, never the raw 
     assertAdminResponse({ actual: await res.json(), expected: { error: "internal error", code: "INTERNAL_ERROR" } }, { failure: index === 2 ? {"message":"The tool connection removal could not be confirmed.","action":"Check the list before repeating the removal. Copy details and report this problem.","step":"Remove tool connection"} : {"message":"The tool connection operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"tool connection operation"} });
   }
 });
+
+for (const destination of [null, false, 7, {}, [], "", "local"]) {
+  test(`connect rejects unsupported destination ${JSON.stringify(destination)} before starting OAuth`, async () => {
+    // The fixture's unscripted beginConnect throws: reaching it would change this refusal to a 500.
+    const { app, incidents, authorizeCalls } = buildApp({});
+
+    assert.deepEqual(await dispatchJsonRequest(app, "POST", `${BASE}/connect`, { destination }), {
+      status: 400,
+      body: { error: "Choose local sign-in or save the connection on this Mac.", code: "INVALID_MCP_SERVER", details: { field: "destination" } },
+    });
+    assert.deepEqual(authorizeCalls, [{ principalId: "test-principal", permission: "admin.integrations.manage", workspaceId: WORKSPACE_ID, entityType: "integration" }]);
+    assert.equal(incidents.entries.length, 0, "invalid input is an expected refusal");
+  });
+}
+
+test("switching to local sign-in reports unavailable shared support as a credential refusal", async () => {
+  const { app, incidents } = buildApp({ service: { useLocalConnection: undefined } });
+
+  assert.deepEqual(await dispatchJsonRequest(app, "DELETE", `${BASE}/shared`), {
+    status: 400,
+    body: { error: "Shared connections are unavailable in this profile.", code: "INVALID_MCP_SERVER", details: { field: "credentialId" } },
+  });
+  assert.equal(incidents.entries.length, 0, "an unsupported profile is not a server incident");
+});
+
+test("selecting a valid saved credential reports missing owner-profile support", async () => {
+  const { app, incidents } = buildApp({ service: { useSharedConnection: undefined } });
+
+  assert.deepEqual(await dispatchJsonRequest(app, "POST", `${BASE}/shared`, { credentialId: "saved-owner-connection" }), {
+    status: 400,
+    body: { error: "Shared connections are available only in this Mac owner profile.", code: "INVALID_MCP_SERVER", details: { field: "credentialId" } },
+  });
+  assert.equal(incidents.entries.length, 0, "a profile refusal must not become an internal error");
+});
+
+for (const cause of [new Error("private browser connect failure"), "private browser connect failure"]) {
+  test(`browser sign-in redacts an unexpected ${typeof cause} and correlates one incident without a cookie or redirect`, async t => {
+    const original = process.env.TOVU_PUBLIC_URL;
+    process.env.TOVU_PUBLIC_URL = "https://work.example:8443/ignored-path";
+    t.after(() => {
+      if (original === undefined) delete process.env.TOVU_PUBLIC_URL;
+      else process.env.TOVU_PUBLIC_URL = original;
+    });
+    const seen: Parameters<ExternalMcpOAuthService["beginConnect"]>[0][] = [];
+    const { app, incidents } = buildApp({ service: { beginConnect: async input => {
+      seen.push(input);
+      throw cause;
+    } } });
+
+    const response = await dispatchHttpRequest({ app, method: "GET", url: `${BASE}/sign-in` });
+    const body = JSON.parse(response.body) as { errorId: string };
+    assert.equal(response.status, 500);
+    assertAdminResponse({ actual: body, expected: { error: "internal error", code: "INTERNAL_ERROR" } }, {
+      failure: { message: "The tool connection operation could not be completed.", action: "Check the result before repeating this operation. Copy details and report this problem.", step: "tool connection operation" },
+    });
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.equal(response.headers["referrer-policy"], "no-referrer");
+    assert.equal(response.headers["set-cookie"], undefined);
+    assert.equal(response.headers.location, undefined);
+    assert.equal(response.body.includes("private browser connect failure"), false);
+    const errorIds = assertIncidentDiagnostics({ incidents, step: "routes/external-mcp/oauth", diagnostics: [/private browser connect failure/] });
+    assert.deepEqual(errorIds, [body.errorId]);
+    assert.equal(seen.length, 1, "a failed browser hop must not retry authorization");
+    const { browserBinding, ...request } = seen[0]!;
+    assert.match(browserBinding ?? "", /^[A-Za-z0-9_-]{43}$/);
+    assert.deepEqual(request, { serverId: "higgs", actorId: "test-principal", redirectUri: "https://work.example:8443/api/mcp-servers/oauth/callback/higgs" });
+  });
+}

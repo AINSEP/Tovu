@@ -142,6 +142,31 @@ test('theme-off declarations use the managed shell and publication refresh is fo
   assert.equal(refreshed, 1);
 });
 
+test('publication waits for the bound refresh to finish', async () => {
+  let finish!: () => void;
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  const calls: unknown[][] = [];
+  const ports = portsFor({ cookieConsent: { refresh: (...args: unknown[]) => { calls.push(args); return held; } } });
+  let settled = false;
+  const published = ports.published!().then(() => { settled = true; });
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [[]]);
+    assert.equal(settled, false, 'publication must not finish before the refresh');
+  } finally { finish(); }
+  await published;
+  assert.equal(settled, true);
+});
+
+test('publication forwards a refresh failure unchanged so the caller can retry', async () => {
+  const failure = new Error('published policy could not refresh');
+  let attempts = 0;
+  const ports = portsFor({ cookieConsent: { refresh: async () => { if (++attempts === 1) throw failure; } } });
+  await assert.rejects(ports.published!(), error => error === failure);
+  await ports.published!();
+  assert.equal(attempts, 2);
+});
+
 test('a full-document published bare Page reports a missing runtime slot with theme off; a fragment remains supported', async () => {
   const { consentDeclarationReadiness } = await import('@jini-ai/cookie-consent/site/readiness');
   let reads = 0;

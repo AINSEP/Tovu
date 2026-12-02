@@ -21,19 +21,59 @@ const QUOTA_KEY = "203.0.113.9";
 function fakeSegment({ runId }: { runId: string }) {
   const emitter = new EventEmitter();
   const interrupts: unknown[] = [];
+  const writes: unknown[] = [];
   let ended = 0;
   const res = Object.assign(emitter, {
     writableEnded: false,
     end() { ended += 1; res.writableEnded = true; return res; },
   });
-  const writer = {
-    start: () => {}, text: () => {}, directive: () => {}, finish: () => {}, settle: () => {},
+  const writer: VisitorSegment["writer"] = {
+    start: () => { writes.push(["start"]); },
+    text: (required) => { writes.push(["text", required]); },
+    directive: (required) => { writes.push(["directive", required]); },
+    finish: (required) => { writes.push(["finish", required]); },
+    settle: () => { writes.push(["settle"]); },
     interrupt: (required: unknown) => { interrupts.push(required); },
   };
   // The channel only calls `end()` and `on("close")` on the segment's response.
   const segment: VisitorSegment = { res: res as unknown as Response, writer, runId };
-  return { segment, interrupts, ended: () => ended };
+  return { segment, interrupts, writes, ended: () => ended };
 }
+
+test("turn output goes only to the current live segment and is dropped while parked", () => {
+  const first = fakeSegment({ runId: "run-first" });
+  const second = fakeSegment({ runId: "run-second" });
+  const segments = createVisitorTurnSegments({ initial: first.segment });
+  const writer = segments.writer;
+  writer.start();
+  writer.text({ delta: "Before approval" });
+  writer.directive({ value: { text: "First card" } });
+  assert.deepEqual(first.writes, [
+    ["start"], ["text", { delta: "Before approval" }], ["directive", { value: { text: "First card" } }],
+  ]);
+
+  segments.parked = true;
+  writer.start();
+  writer.text({ delta: "Must be dropped" });
+  writer.directive({ value: { text: "Dropped card" } });
+  writer.finish({ outcome: { kind: "error", message: "Dropped error" } });
+  writer.settle();
+  assert.equal(first.writes.length, 3, "parked output never reaches the ended segment");
+  assert.deepEqual(second.writes, []);
+
+  segments.current = second.segment;
+  segments.parked = false;
+  writer.start();
+  writer.text({ delta: "After approval" });
+  writer.directive({ value: { text: "Second card" } });
+  writer.finish({ outcome: { kind: "error", message: "Provider stopped" } });
+  writer.settle();
+  assert.deepEqual(second.writes, [
+    ["start"], ["text", { delta: "After approval" }], ["directive", { value: { text: "Second card" } }],
+    ["finish", { outcome: { kind: "error", message: "Provider stopped" } }], ["settle"],
+  ]);
+  assert.equal(first.writes.length, 3, "the same writer follows the replacement segment");
+});
 
 function recordingConfirmations() {
   const confirms: unknown[] = [];

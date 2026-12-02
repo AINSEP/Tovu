@@ -2,15 +2,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { sql } from "kysely";
-import { sqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { openMemorySqliteKernel, sqliteKernel } from "../../kernel/drivers/sqlite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { openContentDb } from "../../sqlite/content-db.js";
-import { WORKSPACE_MCP_CASCADE_ID, WORKSPACE_MCP_CASCADE_SQLITE } from "../0022_workspace_mcp_cascade.js";
+import { workspaceMcpCascade, WORKSPACE_MCP_CASCADE_ID, WORKSPACE_MCP_CASCADE_SQLITE } from "../0022_workspace_mcp_cascade.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 import { CONTENT_MIGRATIONS } from "../index.js";
 import { runMigrations } from "../runner.js";
 import { insertFixture, seedParityRows, stamp, vaultFixture } from "./secrets-vault.fixture.js";
 
 type Row = Record<string, unknown>;
+
+test("sqlite: 0022 propagates a trigger conflict and installs the cascade after repair", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE workspaces (id text PRIMARY KEY)`);
+  await kernel.execute(sql`CREATE TABLE external_mcp_servers (workspace_id text)`);
+  await kernel.execute(sql`CREATE TRIGGER workspaces_mcp_delete_first BEFORE DELETE ON workspaces BEGIN SELECT 1; END`);
+  const step = workspaceMcpCascade({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0022_workspace_mcp_cascade", message: "trigger workspaces_mcp_delete_first already exists" });
+  await kernel.execute(sql`DROP TRIGGER workspaces_mcp_delete_first`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  await kernel.execute(sql`INSERT INTO workspaces VALUES ('remove'), ('keep')`);
+  await kernel.execute(sql`INSERT INTO external_mcp_servers VALUES ('remove'), ('keep')`);
+  await kernel.execute(sql`DELETE FROM workspaces WHERE id = 'remove'`);
+  assert.deepEqual(await kernel.query(sql`SELECT workspace_id FROM external_mcp_servers`), [{ workspace_id: "keep" }]);
+});
 
 /** Observe every column, including opaque envelopes, pointers, and approval fingerprints. */
 async function snapshot({ kernel }: { kernel: KyselyKernel<unknown> }, _options = {}) {

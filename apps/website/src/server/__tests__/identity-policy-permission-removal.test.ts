@@ -246,3 +246,11 @@ test("removing a policy permission revokes effective access for an attached user
   assert.equal(denied.status, 403);
   assert.equal((await denied.json() as { details: { permission: string } }).details.permission, "content.read");
 });
+
+test("failed policy-fixture login returns no session cookie", async t => {
+  const { server, baseUrl } = await bootServer(createRouteDeps());
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  const result = await loginAs(baseUrl, "missing-policy-user", "wrong-password");
+  assert.equal(result.res.status, 401);
+  assert.equal(result.cookie, "");
+});

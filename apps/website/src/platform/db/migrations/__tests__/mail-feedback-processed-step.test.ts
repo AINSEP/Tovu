@@ -3,7 +3,9 @@ import test from "node:test";
 import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { MAIL_FEEDBACK_PROCESSED_ID } from "../0025_mail_feedback_processed.js";
+import { mailFeedbackProcessed, MAIL_FEEDBACK_PROCESSED_ID } from "../0025_mail_feedback_processed.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 import { MAIL_LEDGERS_ID } from "../0023_mail_ledgers.js";
 import { CONTENT_MIGRATIONS } from "../index.js";
 import { runMigrations } from "../runner.js";
@@ -16,6 +18,19 @@ import { MIGRATION_CHECKSUMS } from "../checksums.js";
  */
 
 const AT = "2026-10-21T12:00:00.000Z";
+
+test("sqlite: 0025 rejects a duplicate processed column and retries without marking old feedback processed", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE mail_feedback_inbox (event_id text, processed_at text)`);
+  await kernel.execute(sql`INSERT INTO mail_feedback_inbox VALUES ('replay-me', 'legacy-marker')`);
+  const step = mailFeedbackProcessed({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0025_mail_feedback_processed", message: "duplicate column name: processed_at" });
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM mail_feedback_inbox`), [{ event_id: "replay-me", processed_at: "legacy-marker" }]);
+  await kernel.execute(sql`ALTER TABLE mail_feedback_inbox DROP COLUMN processed_at`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM mail_feedback_inbox`), [{ event_id: "replay-me", processed_at: null }]);
+});
 
 for (const adapter of eachDialect({ tables: ["mail_feedback_inbox", "workspaces"], make: kernel => kernel })) {
   const name = adapter.name as "sqlite" | "pglite";

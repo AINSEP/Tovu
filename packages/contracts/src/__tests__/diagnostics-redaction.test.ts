@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
+import { win32 } from "node:path";
 import { test } from "node:test";
+
+// Consumers resolve these exports to dist; keep the shipped entry point covered too.
+import {
+  redactedTovuError as redactedPackagedError,
+  redactTovuLocalText as redactPackagedLocalText,
+} from "@tovu/contracts/diagnostics-redaction";
 
 import { redactedTovuError, redactTovuLocalText } from "../diagnostics-redaction.js";
 
@@ -28,4 +35,50 @@ test("redactTovuLocalText blanks a tovu_ak_ key in child output and masks the ho
   assert.ok(!out.includes(SECRET), out);
   assert.ok(out.includes("tovu_ak_0123456789ab."), out);
   assert.ok(!out.includes("/home/ada"), out);
+});
+
+test("packaged local redaction masks every key with omitted or empty options and preserves diagnostic context", () => {
+  const text = `stderr: ${KEY}; retry ${KEY}; attempt 2`;
+  const expected = "stderr: tovu_ak_0123456789ab.[REDACTED]; retry tovu_ak_0123456789ab.[REDACTED]; attempt 2";
+
+  assert.equal(redactPackagedLocalText({ text }), expected);
+  assert.equal(redactPackagedLocalText({ text }, {}), expected);
+});
+
+test("packaged local redaction forwards a Windows home and path policy alongside Tovu key redaction", () => {
+  const text = `stderr: ${KEY} at R:\\operators\\ada\\site\\worker.js; alias /home/ada/site/worker.js`;
+  const options = Object.freeze({ homeDir: "R:\\operators\\ada", platformPath: win32 });
+
+  assert.equal(
+    redactPackagedLocalText({ text }, options),
+    "stderr: tovu_ak_0123456789ab.[REDACTED] at ~\\site\\worker.js; alias /home/<USER>/site/worker.js",
+  );
+  assert.equal(options.homeDir, "R:\\operators\\ada");
+  assert.strictEqual(options.platformPath, win32);
+});
+
+test("packaged error redaction combines exact secrets and Tovu keys without changing the original error", () => {
+  const message = `deployment failed for ${KEY}; phrase apricot jam`;
+  const stack = `TypeError: ${message}\n    at deploy (/srv/site/worker.js:8:3)`;
+  const error = new TypeError(message);
+  error.stack = stack;
+  const options = Object.freeze({ exactSecrets: Object.freeze(["apricot jam"]) });
+
+  const out = redactedPackagedError({ error }, options);
+
+  assert.notStrictEqual(out, error);
+  assert.equal(out.name, "TypeError");
+  assert.equal(out.message, "deployment failed for tovu_ak_0123456789ab.[REDACTED:tovu_api_key]; phrase [REDACTED:exact_secret]");
+  assert.equal(out.stack, "TypeError: deployment failed for tovu_ak_0123456789ab.[REDACTED:tovu_api_key]; phrase [REDACTED:exact_secret]\n    at deploy (/srv/site/worker.js:8:3)");
+  assert.equal(error.message, message);
+  assert.equal(error.stack, stack);
+  assert.deepEqual(options.exactSecrets, ["apricot jam"]);
+});
+
+test("packaged error redaction normalizes thrown text with omitted or empty options and preserves public handles", () => {
+  const error = `upstream rejected ${KEY}; operation deploy`;
+  const expected = "upstream rejected tovu_ak_0123456789ab.[REDACTED:tovu_api_key]; operation deploy";
+
+  assert.equal(redactedPackagedError({ error }).message, expected);
+  assert.equal(redactedPackagedError({ error }, {}).message, expected);
 });

@@ -310,3 +310,60 @@ test("listenerReady schedules the boot pass once, and never after stop; a pass r
   assert.deepEqual(refused, { status: "stopped", dryRun: true });
   assert.equal(after.lastReport(), undefined);
 });
+
+test("runOnce returns the runner's completed result when the injected runner has no report callback", async () => {
+  const lines: string[] = [];
+  const lifecycle = startSiteRetention({
+    createRunner: (required, optional) => createRetentionRunner(required, { ...optional, onReport: undefined }),
+    policiesForSignal: () => [{ id: "copy", kind: "old-copy", measure: async () => ({ bytes: 23, items: 2 }),
+      sweep: async () => assert.fail("dry runs cannot delete copies") }],
+    clock: { now: () => 7 }, scheduler: { setTimeout, clearTimeout, setInterval, clearInterval },
+    reportError: () => assert.fail("the measurement succeeds"), log: line => lines.push(line),
+  });
+  try {
+    const result = await lifecycle.runOnce({ dryRun: true });
+    assert.equal(result.status, "completed");
+    if (result.status !== "completed") assert.fail("the runner must complete");
+    assert.deepEqual(result.policies, [{ id: "copy", kind: "old-copy", status: "measured", measurement: { bytes: 23, items: 2 } }]);
+    assert.equal(lifecycle.lastReport(), undefined);
+    assert.deepEqual(lines, []);
+  } finally { await lifecycle.stop(); }
+});
+
+test("stop waits for report-only measurements and a failed one does not hide the next report", async () => {
+  let finish!: () => void;
+  let entered!: () => void;
+  const measuring = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  const failure = new Error("media size unavailable");
+  const errors: Array<{ error: Error; policyId?: string }> = [];
+  const events: string[] = [];
+  const lifecycle = startSiteRetention({
+    createRunner: createRetentionRunner, policiesForSignal: () => [],
+    reportOnlyForSignal: () => [
+      { id: "media-bytes", kind: "old-copy", measure: async () => { entered(); await held; throw failure; } },
+      { id: "other-bytes", kind: "old-copy", measure: async () => { events.push("next measured"); return { bytes: 19 }; } },
+    ],
+    clock: { now: () => 0 }, scheduler: { setTimeout, clearTimeout, setInterval, clearInterval },
+    reportError: error => errors.push(error), log: () => events.push("logged"),
+  });
+  const pass = lifecycle.runOnce({ dryRun: false });
+  await measuring;
+  const stopped = lifecycle.stop().then(() => events.push("stopped"));
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(events, [], "shutdown must wait while a report-only measurement is held");
+  } finally { finish(); }
+  const result = await pass;
+  await stopped;
+  assert.equal(result.status, "completed");
+  if (result.status !== "completed") assert.fail("the pass must retain both policy outcomes");
+  assert.deepEqual(result.policies, [
+    { id: "media-bytes", kind: "old-copy", status: "failed", message: "This storage report could not be measured." },
+    { id: "other-bytes", kind: "old-copy", status: "measured", measurement: { bytes: 19 } },
+  ]);
+  assert.deepEqual(errors.map(({ error, policyId }) => ({ message: error.message, cause: error.cause, policyId })),
+    [{ message: "Storage report for media-bytes could not be measured.", cause: failure, policyId: "media-bytes" }]);
+  assert.deepEqual(events, ["next measured", "logged", "stopped"]);
+  assert.equal(lifecycle.lastReport(), result);
+});

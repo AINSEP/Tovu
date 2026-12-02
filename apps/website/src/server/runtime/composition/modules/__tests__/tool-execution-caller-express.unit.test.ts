@@ -49,3 +49,10 @@ test("a named token variable exclusively controls the internal route", async (t)
   assert.equal(wrong.status, 401);
   assert.match(JSON.stringify(wrong.body), /Bearer <PRIVATE_RPC_TOKEN> required/);
 });
+
+test("a configured gate refuses a request with no authorization header", async (t) => {
+  const baseUrl = await gatedApp(t, { JINI_TOOL_EXEC_TOKEN: "tok-a" });
+  const answer = await probe(baseUrl);
+  assert.equal(answer.status, 401);
+  assert.match(JSON.stringify(answer.body), /Bearer <JINI_TOOL_EXEC_TOKEN> required/);
+});

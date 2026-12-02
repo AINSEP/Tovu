@@ -6,6 +6,9 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { CONTENT_MIGRATIONS } from "../index.js";
 import { runMigrations } from "../runner.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
+import { searchIndex } from "../0027_search_index.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 
 /**
  * @file Migration 0027 (`0027_search_index`) on SQLite and PGlite: registered with its pinned
@@ -17,6 +20,19 @@ import { MIGRATION_CHECKSUMS } from "../checksums.js";
 
 const ID = "0027_search_index";
 const TABLES = ["search_index_state", "search_index_targets", "search_index_watermarks"];
+
+test("sqlite: 0027 rolls back search state when its index conflicts and retries after repair", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE unrelated (id text)`);
+  await kernel.execute(sql`CREATE INDEX ix_search_index_state_status ON unrelated (id)`);
+  const step = searchIndex({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0027_search_index", message: "index ix_search_index_state_status already exists" });
+  await kernel.execute(sql`DROP INDEX ix_search_index_state_status`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  assert.deepEqual(await kernel.query(sql`SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'search_index_%' ORDER BY name`),
+    [{ name: "search_index_state" }, { name: "search_index_targets" }, { name: "search_index_watermarks" }]);
+});
 
 const DUPLICATE = { sqlite: /UNIQUE constraint failed/, pglite: /duplicate key value violates unique constraint/ };
 const CHECK = { sqlite: /CHECK constraint failed/, pglite: /violates check constraint/ };

@@ -44,7 +44,11 @@ test("no verified copy → nothing removed", async t => {
   const opsDir = await opsFixture(t, [1, 2, 3, 4, 5, 6, 7, 8]);
   const verified: string[] = [];
   // Only the newest copy is torn; every older copy would pass. Older copies must still all stay.
-  const policy = policyFor(opsDir, { verify: async ({ path: file }) => { verified.push(path.basename(file)); return !file.endsWith(stamp(8)); } });
+  const policy = policyFor(opsDir, { verify: async ({ path: file }) => {
+    verified.push(path.basename(file));
+    assert.equal(file, path.join(opsDir, stamp(8)), "only the newest copy may anchor pruning");
+    return false;
+  } });
   assert.deepEqual(await policy.sweep({ now: 0 }), { removed: 0, freedBytes: 0 });
   assert.deepEqual(verified, [stamp(8)]);
   assert.equal((await names(opsDir)).length, 8);

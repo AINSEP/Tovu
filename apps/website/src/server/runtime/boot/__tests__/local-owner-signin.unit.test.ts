@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowsLocalOwnerSignInRequest, consumeLocalOwnerSignIn, resolveLocalOwnerSignIn } from "../local-owner-signin.js";
+import { allowsLocalOwnerSignInRequest, bootLocalOwnerSignIn, consumeLocalOwnerSignIn, isLocalAdminUrl, resolveLocalOwnerSignIn } from "../local-owner-signin.js";
+import { runProductionReadinessGateOrExit } from "../boot-readiness-gate.js";
 
 /** devsignin: production/LAN/deployed configurations never enable browser owner bootstrap. */
 const dev = { NODE_ENV: "development", TOVU_DEV_OWNER_SIGNIN: "1", TOVU_HOST: "127.0.0.1", TOVU_DEV_SUPERVISOR_PID: "42" };
@@ -10,6 +11,41 @@ test("owner sign-in policy has no warning without opt-in and exact production re
   assert.equal(resolveLocalOwnerSignIn({ env: { NODE_ENV: "production" } }).warning, undefined);
   assert.equal(resolveLocalOwnerSignIn({ env: { NODE_ENV: "production", TOVU_DEV_OWNER_SIGNIN: "1" } }).warning,
     "[local-owner-signin] WARNING: TOVU_DEV_OWNER_SIGNIN is disabled: production or non-development mode. Local owner sign-in requires a loopback dev launcher; deployed sites keep per-site accounts.");
+});
+
+test("local admin URLs reject a username and a password independently", () => {
+  assert.equal(isLocalAdminUrl({ url: new URL("http://localhost:3000") }), true);
+  for (const origin of ["http://owner@localhost:3000", "http://:secret@localhost:3000"]) {
+    assert.equal(isLocalAdminUrl({ url: new URL(origin) }), false, origin);
+    assert.deepEqual(resolveLocalOwnerSignIn({ env: { ...dev, TOVU_PUBLIC_URL: origin } }, noContainer), {
+      enabled: false,
+      routineDesktopEligible: false,
+      warning: "[local-owner-signin] WARNING: TOVU_DEV_OWNER_SIGNIN is disabled: public origin is not loopback. Local owner sign-in requires a loopback dev launcher; deployed sites keep per-site accounts.",
+    });
+  }
+});
+
+test("owner sign-in warning uses stderr at boot and stays silent without an opt-in", async (t) => {
+  const originalMode = process.env.TOVU_RUNTIME_MODE;
+  const originalWarning = bootLocalOwnerSignIn.warning;
+  process.env.TOVU_RUNTIME_MODE = "local";
+  t.after(() => {
+    if (originalMode === undefined) delete process.env.TOVU_RUNTIME_MODE;
+    else process.env.TOVU_RUNTIME_MODE = originalMode;
+    if (originalWarning === undefined) delete bootLocalOwnerSignIn.warning;
+    else bootLocalOwnerSignIn.warning = originalWarning;
+  });
+  const warn = t.mock.method(console, "warn", () => {});
+  const ownerWarnings = () => warn.mock.calls.map(call => call.arguments)
+    .filter(args => String(args[0]).startsWith("[local-owner-signin]"));
+  delete bootLocalOwnerSignIn.warning;
+  await runProductionReadinessGateOrExit();
+  assert.deepEqual(ownerWarnings(), []);
+  bootLocalOwnerSignIn.warning = resolveLocalOwnerSignIn({ env: { NODE_ENV: "production", TOVU_DEV_OWNER_SIGNIN: "1" } }).warning;
+  await runProductionReadinessGateOrExit();
+  assert.deepEqual(ownerWarnings(), [[
+    "[local-owner-signin] WARNING: TOVU_DEV_OWNER_SIGNIN is disabled: production or non-development mode. Local owner sign-in requires a loopback dev launcher; deployed sites keep per-site accounts.",
+  ]]);
 });
 
 test("devsignin: an explicit local launcher enables sign-in and an absent/disabled flag never does", () => {

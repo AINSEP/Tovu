@@ -3,8 +3,10 @@ import test from "node:test";
 import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { MAIL_ACTIVITY_INDEXES_ID } from "../0029_mail_activity_indexes.js";
-import { MAIL_LEDGERS_ID } from "../0023_mail_ledgers.js";
+import { mailActivityIndexes, MAIL_ACTIVITY_INDEXES_ID } from "../0029_mail_activity_indexes.js";
+import { mailLedgers, MAIL_LEDGERS_ID } from "../0023_mail_ledgers.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 import { CONTENT_MIGRATIONS } from "../index.js";
 import { runMigrations } from "../runner.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
@@ -16,6 +18,27 @@ import { MIGRATION_CHECKSUMS } from "../checksums.js";
  */
 
 const AT = "2026-10-22T12:00:00.000Z";
+
+test("sqlite: 0029 rolls back partial activity DDL and backfills only after a repaired retry", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE workspaces (id text PRIMARY KEY)`);
+  await kernel.execute(sql`INSERT INTO workspaces VALUES ('w')`);
+  await mailLedgers({ checksum: "b".repeat(64) }).up(kernel, { note: () => {} });
+  await kernel.execute(sql`INSERT INTO mail_send_ledger (workspace_id,idempotency_key,recipient,payload_hash,lane,provider_id,outcome,created_at,updated_at)
+    VALUES ('w','historical','a@example.test','hash','bulk','smtp','sent',${AT},${AT})`);
+  await kernel.execute(sql`CREATE INDEX idx_mail_feedback_inbox_workspace_message ON workspaces (id)`);
+  const step = mailActivityIndexes({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0029_mail_activity_indexes", message: "index idx_mail_feedback_inbox_workspace_message already exists" });
+  assert.deepEqual(await kernel.query(sql`SELECT idempotency_key, outcome FROM mail_send_ledger`), [{ idempotency_key: "historical", outcome: "sent" }]);
+  await kernel.execute(sql`DROP INDEX idx_mail_feedback_inbox_workspace_message`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  const rows = await kernel.query<{ idempotency_key: string; outcome: string; activity_id: string; activity_retained: number }>(
+    sql`SELECT idempotency_key, outcome, activity_id, activity_retained FROM mail_send_ledger`);
+  assert.equal(rows.length, 1);
+  assert.deepEqual({ ...rows[0], activity_id: "opaque" }, { idempotency_key: "historical", outcome: "sent", activity_id: "opaque", activity_retained: 1 });
+  assert.match(rows[0]!.activity_id, /^[a-f0-9]{32}$/);
+});
 
 async function indexNames(kernel: KyselyKernel<unknown>, name: "sqlite" | "pglite"): Promise<string[]> {
   const rows = name === "sqlite"

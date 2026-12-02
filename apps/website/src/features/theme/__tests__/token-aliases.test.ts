@@ -97,6 +97,18 @@ test("a theme with none of the alias targets gets no aliases (no dangling var())
   assert.deepEqual(themeTokenAliasDeclarations({ tokens: { "--color": "red" } }), []);
 });
 
+test("light-only targets cannot create dangling default-mode aliases, and an empty light override preserves target preference", () => {
+  assert.deepEqual(themeTokenAliasDeclarations({ tokens: {}, tokensLight: { "--fg": "black", "--muted": "gray", "--surface": "white" } }), []);
+  assert.deepEqual(themeTokenAliasDeclarations({ tokens: { "--ink": "navy", "--fg": "ivory" }, tokensLight: {} }), [
+    ["--text", "var(--fg)"],
+    ["--text-strong", "var(--fg)"],
+    ["--text-color", "var(--fg)"],
+    ["--color-text", "var(--fg)"],
+    ["--foreground", "var(--fg)"],
+    ["--heading-color", "var(--fg)"],
+  ]);
+});
+
 test("declarative/templated tier: the :root token block carries the same aliases", async () => {
   const theme: DiscoveredTheme = {
     manifest: { id: "t", name: "T", version: "1.0.0", tier: "declarative", engine: 1 },

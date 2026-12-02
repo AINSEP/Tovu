@@ -312,3 +312,16 @@ test("token files that are JSON but not objects are reported, not loaded", (t) =
   assert.ok(theme.errors.includes("tokens.json: tokens.json is not an object"), JSON.stringify(theme.errors));
   assert.ok(theme.errors.includes("tokens.light.json: tokens.light.json is not an object"), JSON.stringify(theme.errors));
 });
+
+test("loadTheme stringifies token values and isolates a disabled package fallback from the site assets", t => {
+  const dir = staticThemeDir(t, { tokens: '{"--count":7,"--enabled":false,"--empty":null,"--ink":"navy"}' });
+  fs.mkdirSync(path.join(dir, "css"));
+  fs.writeFileSync(path.join(dir, "css", "styles.css"), "body{color:navy}");
+  const theme = loadTheme({ themeDir: dir, id: "p", source: "site" }, { packageThemesDir: null });
+  assert.equal(theme.status, "valid");
+  assert.deepEqual(theme.errors, []);
+  assert.deepEqual(theme.tokens, { "--count": "7", "--enabled": "false", "--empty": "null", "--ink": "navy" });
+  assert.equal(theme.css, "body{color:navy}");
+  assert.deepEqual(theme.pages, { index: "<!doctype html><html><body>Home</body></html>" });
+  assert.deepEqual(theme.inheritedTemplateSources, {});
+});

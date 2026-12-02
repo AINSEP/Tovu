@@ -167,12 +167,22 @@ test("A: does the auto-generated ETag actually short-circuit a conditional GET t
   assert.equal(conditional.status, 200, "confirms the measured (not assumed) behavior: no 304 short-circuit today");
 });
 
-test("A: GET /products/:id (detail)", async (t) => {
+test("A: a populated /products grid and /products/:id detail stay publicly cacheable", async (t) => {
   const deps: RouteDeps = createRouteDeps();
   deps.commerceCatalog = { listProducts: async () => [{ id: "p1", slug: "test-widget", title: "Test Widget", price: 500, stock: 3, version: 1 }], findProduct: async () => ({ id: "p1", slug: "test-widget", title: "Test Widget", price: 500, stock: 3, version: 1 }) };
   const app = express();
   registerProductRoutes({ app, deps });
   const baseUrl = await startTestServer(app, t);
+
+  const grid = await fetch(`${baseUrl}/products`);
+  assert.equal(grid.status, 200);
+  assert.equal(grid.headers.get("cache-control"), EXPECTED_CACHE_CONTROL);
+  const gridBody = await grid.text();
+  assert.match(gridBody, /Test Widget/, "the populated catalog must reach the rendered grid");
+  const flavoredGrid = await fetch(`${baseUrl}/products`, { headers: { cookie: "x=1" } });
+  assert.equal(flavoredGrid.status, 200);
+  assert.equal(flavoredGrid.headers.get("cache-control"), EXPECTED_CACHE_CONTROL);
+  assert.equal(await flavoredGrid.text(), gridBody, "the populated grid must not vary by an unrelated visitor cookie");
 
   const res = await fetch(`${baseUrl}/products/p1`);
   assert.equal(res.status, 200);

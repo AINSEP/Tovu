@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { unlinkSync, writeFileSync } from 'node:fs';
+import { rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSiteChatAssetReadiness, renderLazySiteChatMarkup } from '../site-chat-markup.js';
 import { renderSite } from '../render-site.js';
@@ -114,4 +114,82 @@ test('a completed React build does not mark the lightweight build ready, and mis
   probes.length = 0;
   assert.equal(isReady({ directory: '/new-release', variant: 'vanilla' }), true);
   assert.deepEqual(probes, ['site-assistant-loader.js', 'site-assistant-vanilla.js', 'site-assistant-vanilla.css']);
+});
+
+for (const { variant, names } of [
+  { variant: 'react', names: ['site-assistant-loader.js', 'site-assistant.js', 'site-assistant.css'] },
+  { variant: 'vanilla', names: ['site-assistant-loader.js', 'site-assistant-vanilla.js', 'site-assistant-vanilla.css'] },
+] as const) {
+  for (const missing of names) test(`${variant}: missing ${missing} blocks readiness until that asset arrives`, () => {
+    const directory = '/rolling-release';
+    const available = new Set<string>(names);
+    available.delete(missing);
+    const probes: Array<{ directory: string; name: string }> = [];
+    const isReady = createSiteChatAssetReadiness({
+      exists: args => {
+        probes.push(args);
+        return args.directory === directory && available.has(args.name);
+      },
+    });
+
+    assert.equal(isReady({ directory, variant }), false);
+    assert.deepEqual(probes.filter(probe => probe.name === missing), [{ directory, name: missing }]);
+    available.add(missing);
+    probes.length = 0;
+    assert.equal(isReady({ directory, variant }), true);
+    assert.deepEqual(probes, names.map(name => ({ directory, name })));
+    probes.length = 0;
+    assert.equal(isReady({ directory, variant }), true);
+    assert.deepEqual(probes, [], 'a recovered deployment is cached just like an initially complete one');
+  });
+}
+
+test('readiness for one directory cannot authorize an incomplete deployment of the same widget', () => {
+  const complete = new Set(['site-assistant-loader.js', 'site-assistant.js', 'site-assistant.css']);
+  const partial = new Set(['site-assistant-loader.js', 'site-assistant.js']);
+  const deployments = new Map([['/release-a', complete], ['/release-b', partial]]);
+  const probes: Array<{ directory: string; name: string }> = [];
+  const isReady = createSiteChatAssetReadiness({
+    exists: args => {
+      probes.push(args);
+      return deployments.get(args.directory)?.has(args.name) ?? false;
+    },
+  });
+
+  assert.equal(isReady({ directory: '/release-a', variant: 'react' }), true);
+  probes.length = 0;
+  assert.equal(isReady({ directory: '/release-b', variant: 'react' }), false);
+  assert.deepEqual(probes, [
+    { directory: '/release-b', name: 'site-assistant-loader.js' },
+    { directory: '/release-b', name: 'site-assistant.js' },
+    { directory: '/release-b', name: 'site-assistant.css' },
+  ]);
+  partial.add('site-assistant.css');
+  assert.equal(isReady({ directory: '/release-b', variant: 'react' }), true);
+  probes.length = 0;
+  assert.equal(isReady({ directory: '/release-a', variant: 'react' }), true);
+  assert.deepEqual(probes, [], 'probing the new directory preserves the previous successful deployment');
+});
+
+for (const { variant, stylesheet } of [
+  { variant: 'react', stylesheet: 'site-assistant.css' },
+  { variant: 'vanilla', stylesheet: 'site-assistant-vanilla.css' },
+] as const) test(`${variant}: static pages recover after the selected widget stylesheet arrives without restarting`, t => {
+  useSiteChatBuild({ test: t, ready: true });
+  const filename = path.join(process.env.TOVU_SITE_CHAT_DIST!, stylesheet);
+  // The other variant stays complete: only the selected variant may authorize its own markup.
+  rmSync(filename);
+  const page = '<html><head><title>Shop</title></head><body><main>Catalog</main></body></html>';
+  assert.equal(injectSiteAssistantIntoStaticPage({ html: page, enabled: variant }), page);
+
+  writeFileSync(filename, 'completed stylesheet');
+  const recovered = injectSiteAssistantIntoStaticPage({ html: page, enabled: variant });
+  assert.match(recovered, new RegExp(`data-widget="${variant}"`));
+  assert.match(recovered, /<div id="tovu-site-assistant-root"><\/div>/);
+  assert.equal(recovered.match(/<script defer src="\/site-chat\/site-assistant-loader\.js"><\/script>/g)?.length, 1);
+  assert.match(recovered, /<title>Shop<\/title><style data-jini-chat-bubble>/);
+  assert.match(recovered, /<\/style><\/head>/);
+  assert.match(recovered, /<main>Catalog<\/main><div id="tovu-site-assistant-root">/);
+  assert.match(recovered, /<\/script><\/body><\/html>$/);
+  assert.equal(injectSiteAssistantIntoStaticPage({ html: page, enabled: variant }), recovered);
 });

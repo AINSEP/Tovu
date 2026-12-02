@@ -135,3 +135,40 @@ test("the policy never opens a second connection", () => {
   const source = readFileSync(new URL("./db-free-pages.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /openNativeSqlite|new Database/);
 });
+
+test("a failed step rejects the pass, drain settles, and a later pass can reclaim", async t => {
+  const { db } = await servingDatabase(t);
+  const failure = new Error("vacuum I/O failed");
+  let attempts = 0;
+  const policy = createDbFreePagesPolicy(required(db, {
+    incrementalVacuumStep: async (...args) => {
+      attempts++;
+      if (attempts === 1) throw failure;
+      return incrementalVacuumStep(...args);
+    },
+  }), { maxPages: 1, maxStepsPerPass: 1 });
+  await assert.rejects(policy.run(), error => error === failure);
+  await policy.drain();
+  const steps = await policy.run();
+  assert.equal(attempts, 2);
+  assert.equal(steps.length, 1);
+  const outcome = steps[0]!.outcome;
+  assert.equal(outcome.status, "reclaimed");
+  if (outcome.status !== "reclaimed") assert.fail("retry must reclaim a page");
+  assert.equal(outcome.before.freePages - outcome.after.freePages, 1);
+});
+
+test("the remaining pass budget caps the SQLite busy timeout on the serving handle", async t => {
+  const { db } = await servingDatabase(t);
+  const received: unknown[] = [];
+  let reads = 0;
+  const policy = createDbFreePagesPolicy(required(db, {
+    mono: () => reads++ === 0 ? 0 : 750,
+    incrementalVacuumStep: async (input, options) => {
+      received.push({ sameHandle: input.db === db.handle, filePath: input.filePath, options });
+      return { status: "skipped", reason: "not-converted" };
+    },
+  }), { budgetMs: 1_000, maxPages: 17, busyTimeoutMs: 900 });
+  assert.deepEqual(await policy.run(), [{ database: "content", outcome: { status: "skipped", reason: "not-converted" } }]);
+  assert.deepEqual(received, [{ sameHandle: true, filePath: db.filePath, options: { maxPages: 17, busyTimeoutMs: 250 } }]);
+});

@@ -10,6 +10,8 @@ import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import { discoverAllBuiltInThemes } from "../theme-discovery.js";
 import { buildThemesRegistrations } from "../tool-registrations.js";
 import { type ThemeToolDeps } from "../asset-operations.js";
+import { toThemeToolView } from "../theme-tool-view.js";
+import type { DiscoveredTheme } from "../theme.js";
 
 /**
  * @file ADR-020 §5 (2026-08-12): `theme_list` surfaces `author`/`build` so an agent can learn a theme
@@ -112,4 +114,18 @@ test("a compiled theme's author and trimmed build info are surfaced in theme_lis
   assert.equal("builderVersion" in (compiled.build ?? {}), false);
   assert.equal("lockfileHash" in (compiled.build ?? {}), false);
   assert.equal("artifactHashes" in (compiled.build ?? {}), false);
+});
+
+test("an authored build descriptor omits absent framework and sourceDir while preserving diagnostic metadata", () => {
+  const theme: DiscoveredTheme = {
+    manifest: { id: "minimal", name: "Minimal", version: "2.3.4", tier: "static", engine: 1,
+      author: "Theme Author", description: "A small theme", build: { source: "authored", builderVersion: "private-build", artifactHashes: { "secret.html": "private-hash" } } },
+    dir: "/private/site/themes/minimal", tokens: { "--ink": "black" }, tokensLight: {},
+    templates: {}, liquidTemplates: {}, handlebarsTemplates: {}, pages: { index: "private page body" },
+    partials: {}, css: "private stylesheet", source: "site", status: "invalid", errors: ["missing template: entry"],
+  };
+  assert.deepEqual(toThemeToolView(theme), {
+    id: "minimal", name: "Minimal", version: "2.3.4", tier: "static", author: "Theme Author",
+    description: "A small theme", build: { source: "authored" }, source: "site", status: "invalid", errors: ["missing template: entry"],
+  });
 });

@@ -11,6 +11,8 @@ import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { buildWidgetInstanceFieldsJson } from "@jini-ai/cms/widgets";
 import type { EntryListPort } from "@jini-ai/cms/entries";
+import express from "express";
+import { registerMediaOriginalVideoRoute, registerMediaRenditionRoute } from "../media-rendition.js";
 
 type Deps = ReturnType<typeof createRouteDeps>;
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
@@ -182,4 +184,61 @@ test("widget reads keep the host's query and saving that repository invalidates 
   await deps.entryRepo.save({ ...row, fieldsJson, version: row.version + 1 });
   assert.equal((await fetch(shownUrl)).status, 200, "the widget write must invalidate its previously gated evidence");
   assert.equal(listings.mock.callCount(), 2);
+});
+
+test("public media without a widget repository still honors post access and image validators", async t => {
+  const deps = createRouteDeps();
+  const media = await upload(deps, { bytes: SVG, filename: "without-widgets.svg", contentType: "image/svg+xml" });
+  await registerTransform({ deps: { clock: deps.clock, idGen: deps.idGen, transformRepo: deps.transformDefinitionRepo },
+    input: { workspaceId: deps.workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });
+  const bodyJson = { type: "doc", content: [{ type: "widgetEmbed", attrs: { placementId: "placement", widgetEntryId: "unavailable-widget" } }] };
+  await deps.postRepo.save(post(deps, { id: "referrer", slug: "referrer", featuredMediaId: media.id, bodyJson }));
+  const { entryRepo: _entryRepo, ...withoutWidgets } = deps;
+  const app = express();
+  registerMediaRenditionRoute({ app, deps: withoutWidgets });
+  const baseUrl = await startTestServer(app, t);
+  const url = `${baseUrl}/m/${media.id}/public.v1/cosmetic.webp`;
+  const first = await fetch(url);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("content-type"), "image/svg+xml");
+  assert.equal(first.headers.get("cache-control"), "public, max-age=60");
+  assert.equal(await first.text(), new TextDecoder().decode(SVG));
+  const etag = first.headers.get("etag");
+  assert.equal(typeof etag, "string");
+  assert.notEqual(etag, "");
+  const revalidated = await fetch(url, { headers: { "if-none-match": etag! } });
+  assert.equal(revalidated.status, 304);
+  assert.equal((await revalidated.arrayBuffer()).byteLength, 0);
+
+  await deps.postRepo.save(post(deps, { id: "referrer", slug: "referrer", featuredMediaId: media.id,
+    bodyJson, version: 2, memberAccessJson: MEMBERS_ONLY }));
+  const denied = await fetch(url, { headers: { "if-none-match": etag! } });
+  assert.equal(denied.status, 404);
+  assert.equal(denied.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await denied.json(), { error: "rendition not found" });
+});
+
+test("public originals without a widget repository preserve captions ranges and reject out-of-bounds ranges", async t => {
+  const deps = createRouteDeps();
+  const cues = "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n";
+  const media = await upload(deps, { bytes: new TextEncoder().encode(cues), filename: "without-widgets.vtt", contentType: "text/vtt" });
+  const { entryRepo: _entryRepo, ...withoutWidgets } = deps;
+  const app = express();
+  registerMediaOriginalVideoRoute({ app, deps: withoutWidgets });
+  const baseUrl = await startTestServer(app, t);
+  const url = `${baseUrl}/m/${media.id}/original`;
+  const full = await fetch(url);
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get("content-type")?.split(";")[0], "text/vtt");
+  assert.equal(full.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(await full.text(), cues);
+  const partial = await fetch(url, { headers: { range: "bytes=8-13" } });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get("content-range"), "bytes 8-13/38");
+  assert.equal(partial.headers.get("content-length"), "6");
+  assert.equal(await partial.text(), "00:00.");
+  const invalid = await fetch(url, { headers: { range: "bytes=38-" } });
+  assert.equal(invalid.status, 416);
+  assert.equal(invalid.headers.get("content-range"), "bytes */38");
+  assert.equal((await invalid.arrayBuffer()).byteLength, 0);
 });

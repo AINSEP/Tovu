@@ -6,6 +6,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -58,4 +59,25 @@ test("cut7-scan-sees-all-four-forms: the matcher catches #src, relative, .js and
   assert.ok(SIBLING_PATH.test(`import { toSlug } from "../slug.js";`));
   assert.equal(OWNER_PATH.test(`import { toSlug } from "@jini-ai/cms/html/site/slug";`), false);
   assert.equal(OWNER_PATH.test(`import { toSlug } from "./slug.js";`), false);
+});
+
+test("cut7-scan-missing-root: an absent optional source tree contributes no files", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "html-owner-scan-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(sourceFiles(path.join(root, "absent")), []);
+});
+
+test("cut7-scan-recursion: nested source files are scanned and generated trees are excluded", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "html-owner-scan-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Positive controls keep a scanner that silently returns [] from certifying the boundary.
+  for (const name of ["entry.ts", "nested/view.tsx", "nested/deep/worker.mjs", "notes.md",
+    "node_modules/dependency.ts", "dist/output.js", "build/output.ts", "coverage/output.ts"]) {
+    const file = path.join(root, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "export {};\n");
+  }
+  assert.deepEqual(sourceFiles(root).map(file => path.relative(root, file)).sort(), [
+    "entry.ts", path.join("nested", "deep", "worker.mjs"), path.join("nested", "view.tsx"),
+  ]);
 });

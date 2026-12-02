@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { ADMIN_FAILURE_VOCABULARY } from "../admin-failure-copy.js";
 import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "../assistant-content-guidance.js";
 import { AGENT_DAEMON_EXIT_CODE, SITE_SLEEP_EXIT_CODE } from "../daemon-exit-codes.js";
 import { FS_FOLDER_READ_RECOVERY } from "../fs-folder-recovery.js";
@@ -9,6 +10,131 @@ import { REDIRECT_TABLES } from "../redirect-tables.js";
 import { SHARE_LIMITS } from "../site-share-limits.js";
 import { DESKTOP_AGENT_SERVICE_ENV, STARTUP_SECRET_KEYS } from "../startup-secret-keys.js";
 import { WIDGET_REGION_BINDINGS_TABLE } from "../widget-tables.js";
+
+// Copy is a public contract: technical route names must keep their approved user-facing nouns.
+const approvedFailureNouns = {
+  "chart-providers": { singular: "chart provider", plural: "chart providers" },
+  "mcp-servers": { singular: "tool connection", plural: "tool connections" },
+  policies: { singular: "policy", plural: "policies" },
+  "project-keys": { singular: "project key", plural: "project keys" },
+  roles: { singular: "role", plural: "roles" },
+  "site-backups": { singular: "site backup", plural: "site backups" },
+  "site-imports": { singular: "site import", plural: "site imports" },
+  "site-shares": { singular: "site share", plural: "site shares" },
+  telemetry: { singular: "diagnostic report", plural: "diagnostic reports" },
+  "agent-plugins": { singular: "agent plugin", plural: "agent plugins" },
+  analytics: { singular: "analytics report", plural: "analytics reports" },
+  "api-keys": { singular: "API key", plural: "API keys" },
+  assistant: { singular: "assistant task", plural: "assistant tasks" },
+  auth: { singular: "sign-in", plural: "sign-in information" },
+  "change-sets": { singular: "change set", plural: "change sets" },
+  comments: { singular: "comment", plural: "comments" },
+  commerce: { singular: "commerce setting", plural: "commerce settings" },
+  consent: { singular: "consent setting", plural: "consent settings" },
+  content: { singular: "content", plural: "content" },
+  "content-types": { singular: "content type", plural: "content types" },
+  database: { singular: "database", plural: "database information" },
+  "database-recovery": { singular: "database recovery", plural: "database recovery information" },
+  "email-templates": { singular: "email template", plural: "email templates" },
+  entries: { singular: "entry", plural: "entries" },
+  "external-mcp": { singular: "tool connection", plural: "tool connections" },
+  forms: { singular: "form", plural: "forms" },
+  submissions: { singular: "form submission", plural: "form submissions" },
+  "fs-files": { singular: "file", plural: "files" },
+  integrations: { singular: "integration", plural: "integrations" },
+  media: { singular: "media item", plural: "media" },
+  members: { singular: "member", plural: "members" },
+  menus: { singular: "menu", plural: "menus" },
+  newsletter: { singular: "newsletter", plural: "newsletters" },
+  pages: { singular: "page", plural: "pages" },
+  plugins: { singular: "plugin", plural: "plugins" },
+  posts: { singular: "post", plural: "posts" },
+  presentation: { singular: "presentation setting", plural: "presentation settings" },
+  "publish-content": { singular: "publishing", plural: "publishing information" },
+  peers: { singular: "publishing destination", plural: "publishing destinations" },
+  recovery: { singular: "recovery operation", plural: "recovery information" },
+  redirects: { singular: "redirect", plural: "redirects" },
+  seo: { singular: "search setting", plural: "search settings" },
+  settings: { singular: "setting", plural: "settings" },
+  site: { singular: "site", plural: "site information" },
+  sites: { singular: "site", plural: "sites" },
+  skills: { singular: "skill", plural: "skills" },
+  system: { singular: "system setting", plural: "system information" },
+  taxonomy: { singular: "taxonomy", plural: "taxonomies" },
+  themes: { singular: "theme", plural: "themes" },
+  trash: { singular: "trash item", plural: "trash" },
+  users: { singular: "user", plural: "users" },
+  widgets: { singular: "widget", plural: "widgets" },
+  workspace: { singular: "workspace", plural: "workspace information" },
+  workspaces: { singular: "workspace", plural: "workspaces" },
+};
+
+// Execution failures need history checks before repetition because a write may already have happened.
+const approvedFailureOperations = {
+  "POST restore/plan": {
+    message: "Restore preparation could not be completed.",
+    action: "Try preparing the restore again. Copy details and report this problem if it still fails.",
+    step: "Prepare restore",
+  },
+  "POST restore/confirm": {
+    message: "The restore confirmation could not be completed.",
+    action: "Check recovery status before confirming the restore again. Copy details and report this problem.",
+    step: "Confirm restore",
+  },
+  "POST restore/execute": {
+    message: "The restore result could not be confirmed.",
+    action: "Check recovery status before starting another restore. Copy details and report this problem.",
+    step: "Execute restore",
+  },
+  "POST import/plan": {
+    message: "Content import preparation could not be completed.",
+    action: "Try preparing the import again. Copy details and report this problem if it still fails.",
+    step: "Prepare content import",
+  },
+  "POST import/confirm": {
+    message: "The content import confirmation could not be completed.",
+    action: "Check import history before confirming again. Copy details and report this problem.",
+    step: "Confirm content import",
+  },
+  "POST import/execute": {
+    message: "The content import result could not be confirmed.",
+    action: "Content may already have changed. Check publishing and import history before repeating the import. Copy details and report this problem.",
+    step: "Execute content import",
+  },
+  "POST push/plan": {
+    message: "Publishing preparation could not be completed.",
+    action: "Check publishing history before preparing another push. Copy details and report this problem.",
+    step: "Prepare publishing push",
+  },
+  "POST push/confirm": {
+    message: "The publishing confirmation could not be completed.",
+    action: "Check publishing history before confirming again. Copy details and report this problem.",
+    step: "Confirm publishing push",
+  },
+  "POST push/execute": {
+    message: "The publishing push result could not be confirmed.",
+    action: "Content may already have changed. Check publishing and import history before repeating the push. Copy details and report this problem.",
+    step: "Execute publishing push",
+  },
+  "POST backstop": {
+    message: "The manual publishing result could not be confirmed.",
+    action: "Content may already have changed. Check publishing and import history before sending again. Copy details and report this problem.",
+    step: "Send manual publishing",
+  },
+  "POST undo-backstop": {
+    message: "The manual publishing undo result could not be confirmed.",
+    action: "Content may already have changed. Check publishing and import history before repeating the undo. Copy details and report this problem.",
+    step: "Undo manual publishing",
+  },
+};
+
+test("admin failure nouns preserve approved singular and plural copy for each resource", () => {
+  assert.deepEqual(ADMIN_FAILURE_VOCABULARY.nouns, approvedFailureNouns);
+});
+
+test("admin failure operations preserve phase-specific messages, recovery actions and step labels", () => {
+  assert.deepEqual(ADMIN_FAILURE_VOCABULARY.operations, approvedFailureOperations);
+});
 
 test("content-edit guidance protects concurrent edits and requires consent-aware script declarations", () => {
   assert.match(ASSISTANT_CONTENT_EDIT_GUIDANCE, /Check its format before choosing a writer\./);

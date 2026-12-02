@@ -134,3 +134,17 @@ test('templated form actions and anchor names are accepted without grammar check
   assert.deepEqual(rules('<form toolname="x" tooldescription="d" action="{{ url }}"></form>'), []);
   assert.deepEqual(rules('<a href="/" data-toolname="{{ n }}" data-tooldescription="d"></a><a href="/" data-toolname="{{ n }}" data-tooldescription="d"></a>'), []);
 });
+
+test('an external submitter inherits the advertised form even when its form appears later in the file', () => {
+  assert.deepEqual(checkWebMcpMarkup({ relativePath: PATH, content:
+    '<button type="submit" form="search" formaction="https://other.example" formmethod="post">Search</button>'
+    + '<form id="search" toolname="search" tooldescription="Search the site" action="/search" toolautosubmit></form>',
+  }), [
+    { ruleId: 'markup-webmcp-target', path: PATH, message: `'${PATH}': form submitter overrides must remain site-relative` },
+    { ruleId: 'markup-webmcp-autosubmit', path: PATH, message: `'${PATH}': automatic form submitters cannot override GET with a write method` },
+  ]);
+  assert.deepEqual(checkWebMcpMarkup({ relativePath: PATH, content:
+    '<button type="submit" form="search" formaction="/archive" formmethod="GET">Search</button>'
+    + '<form id="search" toolname="search" tooldescription="Search the site" action="/search" toolautosubmit></form>',
+  }), []);
+});

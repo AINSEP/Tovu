@@ -13,7 +13,7 @@ import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
-import { createExternalMcpConnectionGate, createExternalMcpOAuthService, ExternalMcpReauthRequiredError, externalMcpSettingsDeepLink } from "../external-mcp-oauth.js";
+import { createExternalMcpConnectionGate, createExternalMcpOAuthService, createExternalMcpReauthRequiredError, ExternalMcpReauthRequiredError, externalMcpSettingsDeepLink } from "../external-mcp-oauth.js";
 import { hostedMcpSignInLink } from "../../api-connections/browser-binding.js";
 import { createDeviceAuthorizationStore } from "@jini-ai/integrations/api-connections/hosted-mcp";
 import { type OAuthProviderDescriptor } from "@jini-ai/oauth";
@@ -40,6 +40,55 @@ const WORKSPACE = "workspace-1";
 const SERVER = "higgs";
 const REAUTH_ERROR = { constructor: ExternalMcpReauthRequiredError, name: "ExternalMcpReauthRequiredError", message: '"Higgs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.' };
 const REDIRECT_URI = "https://tovu.example.com/api/mcp-servers/oauth/callback/higgs";
+
+test("reauthorization errors with a null label identify the server and remain terminal", () => {
+  const error = createExternalMcpReauthRequiredError({ serverId: "unlabelled-server", label: null });
+  assert.ok(error instanceof ExternalMcpReauthRequiredError);
+  assert.deepEqual({ name: error.name, code: error.code, retryable: error.retryable, serverId: error.serverId, settingsLink: error.settingsLink, message: error.message }, {
+    name: "ExternalMcpReauthRequiredError",
+    code: "EXTERNAL_MCP_REAUTH_REQUIRED",
+    retryable: false,
+    serverId: "unlabelled-server",
+    settingsLink: "/addons/integrations?tab=external-mcp&server=unlabelled-server",
+    message: '"unlabelled-server" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.',
+  });
+});
+
+test("reauthorization errors preserve an explicitly empty label", () => {
+  const error = createExternalMcpReauthRequiredError({ serverId: "fallback-server", label: "" });
+  assert.equal(error.message, '"" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.');
+  assert.equal(error.serverId, "fallback-server");
+  assert.equal(error.settingsLink, "/addons/integrations?tab=external-mcp&server=fallback-server");
+});
+
+test("reauthorization errors omit cause when it is absent or undefined", () => {
+  for (const input of [{ serverId: "docs" }, { serverId: "docs", cause: undefined }]) {
+    const error = createExternalMcpReauthRequiredError(input);
+    assert.equal(Object.hasOwn(error, "cause"), false);
+    assert.equal(error.cause, undefined);
+    assert.equal(error.message, '"docs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.');
+  }
+});
+
+test("reauthorization errors retain the original write failure without exposing it in the message", () => {
+  const cause = new Error("private database write failure");
+  const error = createExternalMcpReauthRequiredError({ serverId: "docs", label: "Documentation", cause });
+  assert.equal(error.cause, cause);
+  assert.equal(Object.hasOwn(error, "cause"), true);
+  assert.equal(error.message, '"Documentation" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.');
+  assert.equal(error.code, "EXTERNAL_MCP_REAUTH_REQUIRED");
+  assert.equal(error.retryable, false);
+});
+
+test("reauthorization errors retain non-Error causes including falsy values", () => {
+  for (const cause of [null, false, 0, "", "private rejected write"]) {
+    const error = createExternalMcpReauthRequiredError({ serverId: "docs", cause });
+    assert.equal(error.cause, cause);
+    assert.equal(Object.hasOwn(error, "cause"), true);
+    assert.equal(error.message, '"docs" is disconnected: its authorization expired or was revoked. Ask the operator to reconnect it in Settings → External MCP. Do not retry this tool.');
+    assert.equal(error.retryable, false);
+  }
+});
 
 const PROVIDER: OAuthProviderDescriptor = {
   providerId: "test-provider",

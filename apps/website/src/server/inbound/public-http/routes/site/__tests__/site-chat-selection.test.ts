@@ -5,6 +5,7 @@ import test from "node:test";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
 import { resolveSiteAssistantWidgetForRequest } from "../pages/render-context/widgets.js";
+import type { RouteDeps } from "#src/server/routes/types";
 
 test("wcmp: page selection reads the site choice, retains off, and leaves static exports widget-free", async () => {
   const deps = createRouteDeps();
@@ -32,4 +33,56 @@ test("wcmp: page selection reads the site choice, retains off, and leaves static
   assert.equal(await resolveSiteAssistantWidgetForRequest({ request: exported, deps }), false);
   await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId: "user-local", patch: { publicEnabled: false } });
   assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), false);
+});
+
+test("public widget selection rechecks missing keys, missing models and later key removal", async () => {
+  const deps = createRouteDeps();
+  await deps.identityReady;
+  await deps.siteTitleReady;
+  await deps.assistantSettingsReady;
+  const writer = {
+    settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: deps.set, clock: deps.clock,
+    ids: deps.idGen, authorize: async () => ({ allowed: true, reason: "test_grant" }), principals: deps.principalRepo,
+  };
+  await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId: "user-local",
+    patch: { publicEnabled: true, widget: "vanilla" } });
+  const request = { header: () => undefined };
+  assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), false);
+
+  const credentials = { repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
+    keyring: deps.siteAssistantSecretKeyring, clock: deps.clock };
+  await setSiteAssistantCredential(credentials, { workspaceId: deps.workspaceId, apiKey: "widget-readiness-key" });
+  assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), false);
+  await setSiteAssistantCredential(credentials, { workspaceId: deps.workspaceId, model: "saved-model" });
+  assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), "vanilla");
+
+  await deps.siteAssistantCredentialRepo.clearKey({ workspaceId: deps.workspaceId, updatedAt: deps.clock.nowIso() });
+  assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), false);
+});
+
+test("public widget selection waits for assistant settings readiness before reading settings", async t => {
+  const deps = createRouteDeps();
+  await deps.identityReady;
+  await deps.siteTitleReady;
+  await deps.assistantSettingsReady;
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
+    keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
+  { workspaceId: deps.workspaceId, apiKey: "widget-ready-key", model: "saved-model" });
+  await setPublicAssistantSettings({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective,
+    set: deps.set, clock: deps.clock, ids: deps.idGen,
+    authorize: async () => ({ allowed: true, reason: "test_grant" }), principals: deps.principalRepo },
+  { workspaceId: deps.workspaceId, callerPrincipalId: "user-local", patch: { publicEnabled: true, widget: "vanilla" } });
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  t.after(release);
+  let readinessReads = 0;
+  const reads = t.mock.fn(deps.getEffective);
+  const waitingDeps: RouteDeps = { ...deps, getEffective: reads,
+    get assistantSettingsReady() { readinessReads += 1; return ready; } };
+  const selection = resolveSiteAssistantWidgetForRequest({ request: { header: () => undefined }, deps: waitingDeps });
+  // Inspect while the injected readiness promise is pending; no scheduling delay is needed.
+  assert.equal(readinessReads, 1);
+  assert.equal(reads.mock.callCount(), 0);
+  release();
+  assert.equal(await selection, "vanilla");
 });
