@@ -2,7 +2,7 @@ import { act, renderHook } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useProviders } from "@jini-ai/admin/screens/providers/hooks/use-providers.hooks";
-import { useExternalMcp } from "../../../settings/hooks/use-external-mcp.hooks";
+import { useExternalMcp } from "@/features/settings/ExternalMcpSettingsPanel.hooks";
 
 afterEach(() => vi.unstubAllGlobals());
 

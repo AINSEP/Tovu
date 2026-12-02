@@ -1,7 +1,6 @@
-import { useWiredMedia } from "@/features/media/hooks/use-media.hooks";
+import { useWiredMedia, useWiredEditMediaPanel, useWiredMediaProviderCatalog } from "@/features/media/hooks/media-dependencies.hooks";
 import { useMediaTabs } from "@jini-ai/admin/screens/media/hooks/use-media-tabs.hooks";
 import { useWiredMediaPreview } from "@/features/media/hooks/use-media-preview.hooks";
-import { useWiredEditMediaPanel } from "@/features/media/hooks/use-edit-media-panel.hooks";
 import { useEditMediaModal } from "@jini-ai/admin/screens/media/hooks/use-edit-media-modal.hooks";
 import { useAdminKitValues } from "@jini-ai/admin/react/kit";
 import { useMediaCardMetadata } from "@jini-ai/admin/screens/media/hooks/use-media-card-metadata.hooks";
@@ -17,7 +16,6 @@ import { mediaFileName } from "@jini-ai/admin/media";
 // PARKED 2026-10-03 (owner): Jini media at parity; re-enable to switch over
 // import { ModulePanel } from "./integrations/jini-admin/ModulePanel";
 import type { PanelRouteContext } from "./panel-contracts";
-import { useWiredMediaProviderCatalog } from "@/features/media/hooks/media-dependencies.hooks";
 import { MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 import { mediaProvidersPort, mediaProviderCatalogPort } from "./features/media/media-providers-port";
 import { mediaProviderCatalogPolicy } from "@jini-ai/integrations/media-providers/catalog";

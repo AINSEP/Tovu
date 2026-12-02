@@ -8,6 +8,21 @@ import { usersApi } from "@/features/users/api/users-api";
 import { trashApi } from "@/features/trash/api/trash-api";
 import type { MediaPort } from "@jini-ai/admin/screens/media/hooks/media-port.hooks";
 import type { MediaGridPort, MediaGridView } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
+import { bindMedia } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
+import { bindEditMediaPanel } from "@jini-ai/admin/screens/media/hooks/use-edit-media-panel.hooks";
+import { parseMediaHtmlAttributes } from "@jini-ai/admin/media";
+import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
+import { embedMarkerSnippet } from "@jini-ai/cms/widgets/markers";
+import { useGridPages } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
+import { useMediaWrites } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
+import { useFetchMutation, useFetchQuery, useInvalidate } from "@jini-ai/ui/fetch-query";
+import { MEDIA_JSON_UPLOAD_MAX_BYTES } from "@tovu/contracts/upload-limits";
+import { describeApiError } from "@/lib/admin-http/request";
+import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
+import { embedPolicy } from "@/integrations/jini-admin/embed-policy-ports";
+import { sizeRefusalFromError } from "../upload-size-copy";
+import { t as translate } from "../media-i18n";
 
 /**
  * @file The only place under `features/media` that reaches `lib/api` for the five `MediaPort`
@@ -39,6 +54,20 @@ export const defaultMediaPort: MediaPort & MediaGridPort = {
   mediaOriginalUrl: (id) => mediaApi.mediaOriginalUrl({ id }),
   listUsers: () => usersApi.listUsers(),
 };
+
+/** Bind both Jini controllers to the same host media port and operator locale. */
+export const useWiredMedia = bindMedia({
+  hooks: { useLocaleHook: useAdminLocale, useGridPages, useMediaWrites, useFetchQuery, useFetchMutation, useInvalidate, useContentRefreshSubscription },
+  deps: { port: defaultMediaPort, translate, describeApiError, sizeRefusalFromError, readFileAsBase64, maxJsonUploadBytes: MEDIA_JSON_UPLOAD_MAX_BYTES },
+});
+
+export const useWiredEditMediaPanel = bindEditMediaPanel({
+  hooks: { useLocaleHook: useAdminLocale, useFetchMutation, useFetchQuery },
+  deps: {
+    port: defaultMediaPort, translate, describeApiError, embedMarkerSnippet, embedPolicy, parseMediaHtmlAttributes,
+    writeText: (value: string) => navigator.clipboard.writeText(value), setTimeout,
+  },
+});
 
 /**
  * The in-memory media port for tests: `@jini-ai/admin`'s fake plus this host's paged grid read, answered

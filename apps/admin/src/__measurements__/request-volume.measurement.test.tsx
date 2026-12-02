@@ -1,7 +1,6 @@
-import { useWiredMedia } from "@/features/media/hooks/use-media.hooks";
+import { useWiredMedia, useWiredEditMediaPanel, useWiredMediaProviderCatalog } from "@/features/media/hooks/media-dependencies.hooks";
 import { useMediaTabs } from "@jini-ai/admin/screens/media/hooks/use-media-tabs.hooks";
 import { useWiredMediaPreview } from "@/features/media/hooks/use-media-preview.hooks";
-import { useWiredEditMediaPanel } from "@/features/media/hooks/use-edit-media-panel.hooks";
 import { useEditMediaModal } from "@jini-ai/admin/screens/media/hooks/use-edit-media-modal.hooks";
 import { useAdminKitValues } from "@jini-ai/admin/react/kit";
 import { useMediaCardMetadata } from "@jini-ai/admin/screens/media/hooks/use-media-card-metadata.hooks";
@@ -20,7 +19,6 @@ import { RedirectsControllerContext } from "@jini-ai/admin/redirects/react";
 import { Media } from "@jini-ai/admin/screens/media/Media";
 import { MEDIA_PROPS } from "@/media-panel";
 import type { AdminFormDefinition } from "@jini-ai/admin/screens/forms/api/forms-api.types";
-import { useWiredMediaProviderCatalog } from "@/features/media/hooks/media-dependencies.hooks";
 
 const requiredMediaHooks = {
   ...MEDIA_PROPS.hooks,
