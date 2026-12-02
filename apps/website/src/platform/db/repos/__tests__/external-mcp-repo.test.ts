@@ -428,7 +428,10 @@ async function readTampered(patch: Record<string, unknown>): Promise<ExternalMcp
       vaultRepo: new SqlSecretsVaultRepo({ kernel: sqliteKernel<SecretsVaultDatabase>({ source: store }) }),
       tables: { servers: 'external_mcp_servers', vault: 'secrets_vault' }, vaultErrors: externalMcpVaultPorts.vaultErrors,
     };
-    await new SqlExternalMcpServerRepo(deps).upsert(record);
+    const original = new SqlExternalMcpServerRepo(deps);
+    await original.upsert(record);
+    // Prove the untampered join is valid before attributing a refusal to the overlaid field.
+    assert.deepEqual(await original.findByServerId(record), record);
     const tampered = new SqlExternalMcpServerRepo({ ...deps, kernel: {
       ...deps.kernel,
       query: async <Row>(statement: RawBuilder<Row>) => (await kernel.query(statement)).map(row => Object.assign({}, row, patch)),
