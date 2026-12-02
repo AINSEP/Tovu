@@ -8,10 +8,13 @@ import { createNoopTracker } from '@jini-ai/diagnostics/observability';
 import { rewriteFormActions } from '@jini-ai/cms/forms/destinations/rewrite-actions';
 import { firstExportFailure } from '#src/features/site-export/export-failure-summary';
 import { redactSecretShapes } from '@tovu/contracts/secret-redaction';
-import { publishJobs } from './publish-jobs.js';
+import { createPublishJobStore } from '@jini-ai/devops/deploy';
+import type { StaticPublishOutcome } from '@jini-ai/devops/deploy/site/static-publish/types';
 
 export const staticPublishPorts = {
-  get publishJobs() { return publishJobs; }, redactSecretShapes, createNoopTracker, createDeployHostKit,
+  // One host-owned store keeps publish execution and status reads on the same single-flight guard.
+  publishJobs: createPublishJobStore<StaticPublishOutcome>({}),
+  redactSecretShapes, createNoopTracker, createDeployHostKit,
   defaultPublicPageSecurityHeaders: () => publicPageSecurityHeaders({}), firstExportFailure,
   rmSync, warn: console.warn, rewriteFormActions, issueCredentialSetup,
 };
