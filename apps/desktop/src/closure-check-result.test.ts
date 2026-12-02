@@ -18,6 +18,23 @@ test("a closure check killed by another signal names the signal", () => {
   assert.deepEqual(lines, ["verify-package: the staged-closure check was killed by SIGKILL.\n"]);
 });
 
+test("a closure check without a status or signal fails with an unknown-signal diagnostic on stderr by default", (t) => {
+  // Intercept only the terminal stream so the real default diagnostic writer runs.
+  const write = t.mock.method(process.stderr, "write", () => true);
+  try {
+    const code = closureCheckExitCode({
+      result: { status: null, signal: null },
+      timeoutMs: 600_000,
+    });
+    assert.equal(code, 1);
+    assert.deepEqual(write.mock.calls.map((call) => call.arguments), [
+      ["verify-package: the staged-closure check was killed by an unknown signal.\n"],
+    ]);
+  } finally {
+    write.mock.restore();
+  }
+});
+
 test("a finished closure check passes its own exit status through, silently", () => {
   const lines: string[] = [];
   assert.equal(closureCheckExitCode({ result: { status: 0, signal: null }, timeoutMs: 1 }, { writeError: (line) => lines.push(line) }), 0);
