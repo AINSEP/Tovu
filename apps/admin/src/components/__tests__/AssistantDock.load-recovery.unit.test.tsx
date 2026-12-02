@@ -126,7 +126,8 @@ test("an API that stays down is still reported, once, after the retries give up"
 
   expect(mockLoadExecutionConfig.mock.calls.length).toBeGreaterThan(1);
   expect(consoleError).toHaveBeenCalledTimes(1);
-  expect(consoleError).toHaveBeenCalledWith("[AssistantDock] failed to load execution config");
+  // The hook logs the error through the redacting formatter (formatErrorForLog), so it arrives as text.
+  expect(consoleError).toHaveBeenCalledWith("[AssistantDock] failed to load execution config", expect.stringContaining("cannot reach the Tovu API (HTTP 500)"));
   expect(result.current.configLoaded).toBe(true);
 });
 
@@ -137,7 +138,7 @@ test("a non-reachability failure is reported immediately, not retried", async ()
 
   renderHook(() => useExecutionConfig({}));
   await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
-  expect(consoleError).toHaveBeenCalledExactlyOnceWith("[AssistantDock] failed to load execution config");
+  expect(consoleError).toHaveBeenCalledExactlyOnceWith("[AssistantDock] failed to load execution config", expect.stringContaining("forbidden"));
   expect(mockLoadExecutionConfig).toHaveBeenCalledTimes(1);
   await flush(5_000);
 
