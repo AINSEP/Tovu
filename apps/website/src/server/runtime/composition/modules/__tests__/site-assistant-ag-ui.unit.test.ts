@@ -1,8 +1,13 @@
+import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { Response } from "express";
 
 import { createAgUiSseWriter, createAgUiTextSegment } from "@jini-ai/chat/server/ag-ui";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
+import type { RouteDeps } from "#src/server/routes/types";
 import { readVisitorChatInput, selectVisitorChatWire, VISITOR_DIRECTIVE_EVENT } from "../site-assistant-ag-ui.js";
+import { createVisitorAgUiSegmentWriter, createVisitorTurnWriter } from "../site-assistant-turn.js";
 
 const segment = {
   ids: { next: ({ prefix, ordinal }: { prefix: string; ordinal: number }) => `${prefix}-${ordinal}` },
@@ -135,4 +140,67 @@ test("attempt identity normalizes from both wires without trusting provider cont
     body: { message: "hello", attemptId: "attempt-0001" } });
   assert.ok(legacy.ok);
   assert.equal(legacy.attemptId, agUi.attemptId);
+});
+
+function visitorResponse(_required: Record<string, never>, _optional: Record<string, never> = {}) {
+  const chunks: string[] = [];
+  const res = { write: (chunk: string) => { chunks.push(chunk); return true; } } as unknown as Response;
+  const deps = portFake<RouteDeps>({ idGen: { newId: () => "visitor-message-7" } });
+  return { res, deps, chunks, events: () => chunks.flatMap(chunk =>
+    [...chunk.matchAll(/^data: (.+)$/gm)].map(match => JSON.parse(match[1]!) as Record<string, unknown>)) };
+}
+
+for (const wire of ["legacy", "ag-ui"] as const) {
+  test(`the production ${wire} selection without wire ids preserves legacy frame bytes`, () => {
+    const { res, deps, chunks } = visitorResponse({});
+    const writer = createVisitorTurnWriter({ res, deps, stream: { wire }, wireIds: undefined });
+    writer.start();
+    assert.deepEqual(chunks, [], "legacy start adds no AG-UI event");
+    writer.text({ delta: "Welcome." });
+    writer.directive({ value: { type: "display", text: "Choose an action" } });
+    writer.finish({ outcome: { kind: "ok", reason: "stop" } });
+    writer.finish({ outcome: { kind: "error", code: "unavailable", errorId: "incident-7", message: "Try again." } });
+    writer.settle();
+    assert.deepEqual(chunks, [
+      'event: text\ndata: {"delta":"Welcome."}\n\n',
+      'event: client_directive\ndata: {"type":"display","text":"Choose an action"}\n\n',
+      'event: end\ndata: {"reason":"stop"}\n\n',
+      'event: error\ndata: {"code":"unavailable","errorId":"incident-7","message":"Try again."}\n\n',
+    ]);
+  });
+}
+
+test("the production AG-UI selection uses host ids and forwards directives and one terminal", () => {
+  const { res, deps, events } = visitorResponse({});
+  const wireIds = { threadId: "thread-7", runId: "run-7" };
+  const writer = createVisitorTurnWriter({ res, deps, stream: { wire: "ag-ui" }, wireIds });
+  writer.start({}, {});
+  writer.text({ delta: "Welcome." });
+  writer.directive({ value: { type: "display", text: "Choose an action" } }, {});
+  writer.finish({ outcome: { kind: "ok", reason: "stop" } });
+  writer.settle({}, {});
+  writer.directive({ value: { type: "display", text: "Too late" } });
+  assert.deepEqual(events(), [
+    { type: "RUN_STARTED", ...wireIds },
+    { type: "TEXT_MESSAGE_START", messageId: "msg_visitor-message-7", role: "assistant" },
+    { type: "TEXT_MESSAGE_CONTENT", messageId: "msg_visitor-message-7", delta: "Welcome." },
+    { type: "CUSTOM", name: "client_directive", value: { type: "display", text: "Choose an action" } },
+    { type: "TEXT_MESSAGE_END", messageId: "msg_visitor-message-7" },
+    { type: "RUN_FINISHED", ...wireIds, result: { reason: "stop" } },
+  ]);
+});
+
+test("the production AG-UI segment settles an unfinished reply as interrupted", () => {
+  const { res, deps, events } = visitorResponse({});
+  const wireIds = { threadId: "thread-8", runId: "run-8" };
+  const writer = createVisitorAgUiSegmentWriter({ res, deps, wireIds });
+  writer.start();
+  writer.directive({ value: { type: "display", text: "Waiting for a reply" } });
+  writer.settle();
+  writer.settle();
+  assert.deepEqual(events(), [
+    { type: "RUN_STARTED", ...wireIds },
+    { type: "CUSTOM", name: "client_directive", value: { type: "display", text: "Waiting for a reply" } },
+    { type: "RUN_ERROR", message: "the reply was interrupted", code: "INTERRUPTED" },
+  ]);
 });

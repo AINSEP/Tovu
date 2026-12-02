@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { ToolInputError } from "@jini-ai/core";
 import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { composeProviderConfig, credentialProject } from "../provider-identity.js";
 
@@ -166,4 +167,24 @@ test("the project vault's sealer refuses an owner key this site is no longer att
   const { open } = await projectSealer(events, false);
   await assert.rejects(open(), { message: "This site no longer has access to this saved key. Open Use a saved key to approve access again." });
   assert.deepEqual(events, ["attached?:site-pi-1:key-9"]);
+});
+
+test("the project vault's sealer withholds plaintext when the site's grant is revoked during decryption", async () => {
+  const events: string[] = [];
+  const projectStore = recordingProjectStore(events);
+  let attached = true;
+  projectStore.attachments.isAttached = async ({ siteId, keyId }) => {
+    events.push(`attached?:${siteId}:${keyId}`);
+    return attached;
+  };
+  const sealer = {
+    open: async () => { events.push("open"); attached = false; return "must-not-escape"; },
+    seal: async () => "sealed",
+  };
+  const store = { ...projectStore, vault: { ...projectStore.vault, sealer } };
+  const result = await composeProviderConfig(input({ openProjectStore: async () => store } as unknown as Input["overrides"], "local", []));
+  const granted = result.projectVault!.sealer;
+  await assert.rejects(granted.open({ ciphertext: "c" } as unknown as Parameters<typeof granted.open>[0], { aad: VENDOR_KEY_AAD }),
+    { constructor: ToolInputError, message: "This site no longer has access to this saved key. Open Use a saved key to approve access again." });
+  assert.deepEqual(events, ["attached?:site-pi-1:key-9", "open", "attached?:site-pi-1:key-9"]);
 });

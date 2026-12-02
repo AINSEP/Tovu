@@ -112,6 +112,10 @@ test("both supported kinds seal and open; every other kind is refused before cry
     await assert.rejects(sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer: countingSealer, keyring }, identity, kind: foreign as "mcp-env", payload }), vaultCode("context"), foreign);
   }
   assert.equal(sealCalls, 0);
+  // A valid request proves the same counting port is live before trusting its zero on refusals.
+  const sealed = await sealExternalMcpVaultPayload({ deps: { sealer: countingSealer, keyring }, identity, kind: "mcp-env", payload });
+  assert.equal(sealCalls, 1);
+  assert.deepEqual(await openExternalMcpVaultPayload({ sealer: countingSealer, sealed, identity, kind: "mcp-env" }), payload);
 });
 
 test("an existing record under the same id with another kind or owner is a conflict, not a silent reuse", async () => {

@@ -82,6 +82,40 @@ function fixture(options: { caller?: string; desktop?: boolean; allowed?: boolea
   return { invoke, writes: () => writes };
 }
 
+/** Reuse the real public recovery route and identity service; the kit store is the issuance fixture's store. */
+async function assertRecoveryRedeemsKit(
+  { deps, scope, password, code, storage }: { deps: RouteDeps; scope: { workspaceId: string; principalId: string };
+    password: string; code: string; storage: ReadonlyMap<string, readonly string[]> },
+  _options: Record<string, never> = {},
+): Promise<void> {
+  const { invoke } = fixture({ deps });
+  const before = structuredClone([...storage]);
+  const originalUser = await deps.userRepo.findByPrincipalId(scope);
+  const refusedBody = { error: 'The recovery code was not accepted. Use an unused code from your latest download.',
+    code: 'RECOVERY_REFUSED', details: { operation: 'owner-recovery-recover' } };
+  const refused = await invoke('recover-owner', { code: 'f'.repeat(64), password: 'unaccepted-new-password' });
+  assert.equal(refused.status, 400);
+  assert.deepEqual(refused.result, refusedBody);
+  assert.deepEqual([...storage], before, 'a well-formed but unknown code must preserve the kit');
+  assert.deepEqual(await deps.userRepo.findByPrincipalId(scope), originalUser);
+
+  const newPassword = 'recovered-owner-password';
+  const recovered = await invoke('recover-owner', { code, password: newPassword, principalId: 'staff', workspaceId: 'foreign' });
+  assert.equal(recovered.status, 204);
+  assert.equal(recovered.result, undefined);
+  assert.equal(recovered.headers.get('cache-control'), 'no-store');
+  assert.deepEqual([...storage], [], 'successful recovery invalidates every code in the issued kit');
+  const user = await deps.userRepo.findByPrincipalId(scope);
+  assert.ok(user);
+  assert.equal(await deps.passwordHasher.verify({ password: newPassword, hash: user.passwordHash }), true);
+  assert.equal(await deps.passwordHasher.verify({ password, hash: user.passwordHash }), false);
+
+  const replay = await invoke('recover-owner', { code, password: 'replayed-owner-password' });
+  assert.equal(replay.status, 400);
+  assert.deepEqual(replay.result, refusedBody);
+  assert.deepEqual(await deps.userRepo.findByPrincipalId(scope), user, 'reusing a consumed code cannot replace the new password');
+}
+
 test('staff cannot issue kits or use desktop owner reset even when the launch is trusted', async () => {
   const f = fixture({ caller: 'staff', desktop: true });
   for (const path of ['recovery-codes', 'reset-owner']) {
@@ -131,7 +165,7 @@ test('TLS forwarded by a same-origin host passes origin admission without trust 
   assert.match(JSON.stringify(result.result), /owner-recovery-recover/);
 });
 
-test('the signed-in owner receives a no-store recovery kit backed by digests for that site and owner', async () => {
+test('the signed-in owner receives a scoped no-store recovery kit; public recovery replaces the password and consumes the kit', async () => {
   const workspaceId = 'kit-workspace';
   const password = 'fixture-owner-passphrase';
   const clock = { nowIso: () => '2026-11-27T00:00:00.000Z', nowMs: () => Date.parse('2026-11-27T00:00:00.000Z') };
@@ -163,6 +197,7 @@ test('the signed-in owner receives a no-store recovery kit backed by digests for
   const expectedHashes = expectedCodes.map(code => createHash('sha256').update(JSON.stringify(['owner-recovery-v1', workspaceId, owner, code])).digest('hex'));
   assert.deepEqual([...storage], [[key(scope), expectedHashes]]);
   assert.deepEqual((await invoke('owner-recovery')).result, { isOwner: true, available: true, desktopOwnerReset: false });
+  await assertRecoveryRedeemsKit({ deps, scope, password, code: expectedCodes[0]!, storage });
 });
 
 test('an owner with an enrolled authenticator has the kit request verified through the site authenticator ports, not refused as unavailable', async () => {

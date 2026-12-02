@@ -82,3 +82,10 @@ test("shared generated-path predicates collapse parent, dot and repeated separat
   assert.equal(isSourceDirGeneratedConflict({ sourceDir: "src/../preview" }), true);
   assert.equal(isSourceDirGeneratedConflict({ sourceDir: "preview/../src" }), false);
 });
+
+test("an explicitly authored build remains editable and a compiled source directory itself is editable", () => {
+  assert.deepEqual(resolveThemeFileWriteScope({
+    manifest: { build: { source: "authored", sourceDir: "src" } }, relativePath: "pages/index.html",
+  }), { kind: "editable" });
+  assert.deepEqual(resolveThemeFileWriteScope({ manifest: COMPILED, relativePath: "./src/" }), { kind: "editable" });
+});

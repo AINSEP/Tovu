@@ -210,6 +210,28 @@ test("Tovu's binding uses its real implementations and hosted adapter, and its c
   }
 });
 
+test("Tovu's unsupported-grant refusal lists the provider's grants in their supplied order", () => {
+  assert.equal(tovuSignInPorts.copy.noSupportedGrant({ serverId: "docs", offered: ["client_credentials", "password", "refresh_token"] }),
+    "the authorization server for external MCP server 'docs' advertises no grant Tovu supports (it offers: client_credentials, password, refresh_token)");
+});
+
+test("second host: reporting an auth failure persists needs_reauth and uses the host's recovery error", async () => {
+  const f = await fixture();
+  const row = await f.repo.findByServerId({ workspaceId: WS, serverId: SERVER });
+  assert.ok(row);
+  await f.repo.upsert({ ...row, oauthStatus: "connected" });
+  const host = secondHost();
+  const service = createHostedMcpSignInService({ workspaceId: WS, repo: f.repo, sealer: f.sealer, keyring: f.keyring, clock,
+    devices: createDeviceAuthorizationStore(), httpPorts: { guard: createTovuOAuthGuard({}) } as never,
+    lookupProvider: () => provider, ports: host.ports });
+  assert.equal((await f.repo.findByServerId({ workspaceId: WS, serverId: SERVER }))?.oauthStatus, "connected");
+
+  const error = await rejection<Error>(service.reportAuthFailure(SERVER, new Error(CANARY)));
+
+  assert.equal(error.message, "relink docs at /admin/links");
+  assert.equal((await f.repo.findByServerId({ workspaceId: WS, serverId: SERVER }))?.oauthStatus, "needs_reauth");
+});
+
 test("real Tovu wiring: a provider token error with token/secret/URL/path canaries is a real OAuthError whose text carries none of them", async () => {
   const f = await fixture();
   const service = createHostedMcpSignInService({ workspaceId: WS, repo: f.repo, sealer: f.sealer, keyring: f.keyring, clock, devices: createDeviceAuthorizationStore(),

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createServer, type Server } from 'node:http';
 import express from 'express';
 import { requestLoopbackHttp } from '@jini-ai/platform/net';
+import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 import { registerWarmSiteControl, warmSiteListing } from '../warm-site-control.js';
 
 test('Sites in a warm tab shows that tab’s serving site while keeping the original host’s pool', () => {
@@ -71,6 +72,43 @@ test('only a fully configured warm child delegates site management', () => {
   assert.deepEqual(mounted, []);
   assert.equal(registerWarmSiteControl({ app, workspaceId: 'child ws', binding }, { env: full }), true);
   assert.deepEqual(mounted, ['/api/admin/v1/workspaces/child%20ws/system/sites']);
+});
+
+test('the default environment relays a JSON write with its cookies, query and host workspace intact', async t => {
+  const keys = ['TOVU_DEV_WARM_SITES', 'TOVU_DEV_WARM_CONTROL_URL', 'TOVU_DEV_WARM_CONTROL_WORKSPACE', 'TOVU_DISABLE_DEV_TLS'] as const;
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  });
+  const seen: unknown[] = [];
+  const parent = express();
+  parent.use(express.json());
+  parent.post('/api/admin/v1/workspaces/:workspaceId/system/sites/alpha/trash', (req, res) => {
+    seen.push({ method: req.method, url: req.originalUrl, workspaceId: req.params.workspaceId,
+      cookie: req.headers.cookie, contentType: req.headers['content-type'], body: req.body });
+    res.status(202).json({ accepted: true, currentSite: { name: 'host' } });
+  });
+  const parentUrl = await startTestServer(parent, t);
+  Object.assign(process.env, { TOVU_DEV_WARM_SITES: '1', TOVU_DEV_WARM_CONTROL_URL: parentUrl,
+    TOVU_DEV_WARM_CONTROL_WORKSPACE: 'host ws', TOVU_DISABLE_DEV_TLS: '1' });
+  const app = express();
+  app.use(express.json());
+  assert.equal(registerWarmSiteControl({ app, workspaceId: 'child-ws', binding: {
+    name: 'child', dir: '/sites/child', dirOverridden: false, switcherCompatible: true,
+  } }), true);
+  const childUrl = await startTestServer(app, t);
+  const response = await fetch(`${childUrl}/api/admin/v1/workspaces/child-ws/system/sites/alpha/trash?source=card`, {
+    method: 'POST', headers: { cookie: 'tovu_session_local_3000=owner', 'content-type': 'application/json' },
+    body: JSON.stringify({ confirmed: true, selection: { count: 0, enabled: false, note: null } }),
+  });
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), { accepted: true, currentSite: { name: 'host' } });
+  assert.deepEqual(seen, [{ method: 'POST', url: '/api/admin/v1/workspaces/host%20ws/system/sites/alpha/trash?source=card',
+    workspaceId: 'host ws', cookie: 'tovu_session_local_3000=owner', contentType: 'application/json',
+    body: { confirmed: true, selection: { count: 0, enabled: false, note: null } } }]);
 });
 
 test('a warm tab relays non-listing replies untouched and types an untyped preview as PNG', async t => {

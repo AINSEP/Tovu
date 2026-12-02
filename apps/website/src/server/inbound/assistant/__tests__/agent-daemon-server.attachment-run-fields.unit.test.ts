@@ -20,12 +20,14 @@ import { join } from "node:path";
 type Resolve = (required: { run: { id: string }; attachmentIds: readonly string[]; runLifecycle: unknown; agentId?: string }, optional: {}) => Promise<unknown>;
 type PrepareOptions = Parameters<typeof prepareMessageAttachments>[1];
 type Claim = AttachmentStore["claim"];
+type ResolverPorts = Parameters<typeof createAttachmentRunFieldsResolver>[0];
 
 const RUN = { id: "attachment-run" };
 const LIFECYCLE = { name: "lifecycle" } as unknown as Parameters<ReturnType<typeof createAttachmentRunFieldsResolver>>[0]["runLifecycle"];
 
-function resolver({ claim, def, attachmentStoreMissing = false }: {
+function resolver({ claim, def, attachmentStoreMissing = false, prepare, openFile }: {
   claim?: Claim; def?: { imageDelivery?: string; promptInputFormat?: string } | null; attachmentStoreMissing?: boolean;
+  prepare?: ResolverPorts["prepareMessageAttachments"]; openFile?: ResolverPorts["openFile"];
 } = {}) {
   const calls = { failures: [] as unknown[], errors: [] as unknown[][], defs: [] as unknown[], prepareOptions: [] as PrepareOptions[] };
   const attachmentStore: Pick<AttachmentStore, "claim"> = { claim: claim ?? (async () => assert.fail("the store must not be consulted")) };
@@ -35,11 +37,11 @@ function resolver({ claim, def, attachmentStoreMissing = false }: {
     stageAttachmentClaim: async ({ claim }) => ({ claim, cleanup: async () => {} }),
     defaultAgentId: "default-agent", agentReceivesImageAttachments,
     getAgentDef: (input: unknown) => { calls.defs.push(input); return def; },
-    prepareMessageAttachments: async (_required: unknown, options: PrepareOptions) => {
+    prepareMessageAttachments: prepare ?? (async (_required: unknown, options: PrepareOptions) => {
       calls.prepareOptions.push(options);
       return { imagePaths: ["/batch/a.png"], images: [], notice: "notice" };
-    },
-    openFile: async () => assert.fail("the fake preparation reads nothing"),
+    }),
+    openFile: openFile ?? (async () => assert.fail("the fake preparation reads nothing")),
     sniffContentType: () => "application/octet-stream",
     failRunBeforeStart: async (input: unknown) => { calls.failures.push(input); },
     console: { error: (...args: unknown[]) => { calls.errors.push(args); } },
@@ -116,6 +118,41 @@ test("a staged video is sniffed from a prefix without reading its payload; PNG p
   assert.ok(result.attachmentNotice!.includes(videoPath));
   assert.deepEqual(fullReads, [imagePath]);
   assert.deepEqual(closed, [videoPath, imagePath]);
+});
+
+test("a staged attachment read failure closes the file and fails the run without returning attachment fields", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "staged-read-failure-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "document.bin");
+  await writeFile(path, Buffer.from([1, 2, 3]));
+  const handle = await open(path, "r");
+  t.after(() => handle.close());
+  const opens: unknown[] = [], preparations: unknown[] = [], closed: string[] = [];
+  const { resolve, calls } = resolver({
+    claim: async () => ({ batchDirectory: directory, attachments: [{ path, name: "document.bin", kind: "file" }] }),
+    prepare: async ({ refs, read }, options) => {
+      preparations.push({ refs, options });
+      await read({ ref: refs[0]! });
+      return { imagePaths: [], images: [], notice: "" };
+    },
+    openFile: async (filePath, flags) => {
+      opens.push({ path: filePath, flags });
+      return {
+        stat: () => handle.stat(),
+        read: async () => { throw new Error("attachment disk read failed"); },
+        readFile: () => handle.readFile(),
+        close: async () => { closed.push(filePath); await handle.close(); },
+      };
+    },
+  });
+
+  assert.equal(await resolve({ run: RUN, attachmentIds: ["document-ref"], runLifecycle: LIFECYCLE }, {}), null);
+  assert.deepEqual(preparations, [{ refs: [path], options: { fileAccess: true, imageAccess: false } }]);
+  assert.deepEqual(opens, [{ path, flags: "r" }]);
+  assert.deepEqual(closed, [path]);
+  assert.deepEqual(calls.failures, [{ lifecycle: LIFECYCLE, runId: RUN.id,
+    message: "The assistant could not start: an attached file could not be read." }]);
+  assert.deepEqual(calls.errors, [["[agent-daemon] run attachment-run: attachment claim failed", "attachment disk read failed"]]);
 });
 
 describe("resolveAttachmentRunFields", () => {

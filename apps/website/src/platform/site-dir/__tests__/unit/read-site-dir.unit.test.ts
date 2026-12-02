@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { createLiveSiteDisplayName, createSiteCreationTimeZone, readSiteConfig, readSiteDir } from "../../read-site-dir.js";
+import { SiteDirInvalidError } from "../../errors.js";
 
 /**
  * @file SPEC-003 C-004 (`readSiteDir`) — TDD certification, unit tier.
@@ -398,4 +399,20 @@ test("readSiteConfig: trims the name, defaults domain/port to null, keeps only a
     write(value);
     assertSiteDirInvalid(() => readSiteConfig({ dir }), /config\.json\.name must be 1\.\.200 chars after trim/, JSON.stringify(value));
   }
+});
+
+test("schema stamps accept zero and the largest safe integer, but reject the next integer", (t) => {
+  const dir = mkTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(validConfig()));
+  for (const schemaVersion of [0, Number.MAX_SAFE_INTEGER]) {
+    const meta = { ...validMeta(), schemaVersion };
+    fs.writeFileSync(path.join(dir, ".site-meta.json"), JSON.stringify(meta));
+    assert.deepEqual(readSiteDir({ dir }).meta, meta);
+  }
+  fs.writeFileSync(path.join(dir, ".site-meta.json"), JSON.stringify({ ...validMeta(), schemaVersion: Number.MAX_SAFE_INTEGER + 1 }));
+  assert.throws(() => readSiteDir({ dir }), {
+    constructor: SiteDirInvalidError,
+    message: ".site-meta.json.schemaVersion must be a non-negative integer",
+  });
 });

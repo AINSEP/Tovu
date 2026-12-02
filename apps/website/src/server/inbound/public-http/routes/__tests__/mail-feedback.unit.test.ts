@@ -134,3 +134,35 @@ test("a handler failure through the composed reporter is one incident id, one ho
   assert.equal(new Set(everything.match(/ERR-[A-Z0-9-]+/g) ?? []).size, 1, "one incident id");
   for (const secret of ["Zq9Xw8Vu7Ts6Rq5Po4Nm3Lk2", causeSecret, fieldSecret]) assert.ok(!everything.includes(secret), `leaked ${secret}`);
 });
+
+for (const kind of ["Error", "non-Error"] as const) {
+  test(`mail ingest ${kind} rejection uses the injected reporter and returns its exact incident ID`, async t => {
+    const failure = kind === "Error" ? new Error("MAIL_STORE_PRIVATE_CAUSE") : "MAIL_STORE_PRIVATE_CAUSE";
+    const records: unknown[] = [];
+    const errors = createRouteIncidentReporter().errors;
+    const route = fakeRoute(async () => { throw failure; });
+    const app = express();
+    registerMailFeedbackRoute({ app, route, errors: {
+      ...errors,
+      reporter: { ...errors.reporter, record: (required, optional) => {
+        records.push({ required, optional });
+        return { errorId: "ERR-ABCD-1234-5678-9ABC" };
+      } },
+    } });
+    const base = await startTestServer(app, t);
+    const response = await fetch(`${base}/hooks/mail/resend`, { method: "POST", body: "{}" });
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), {
+      ok: false,
+      error: "The mail provider's delivery report could not be recorded. The provider retries it.",
+      errorId: "ERR-ABCD-1234-5678-9ABC",
+    });
+    assert.deepEqual(records, [{
+      required: { error: failure, operation: "mail-feedback:record", step: "mail-feedback:record" },
+      optional: {},
+    }]);
+    assert.equal(route.seen.length, 1);
+    assert.equal(route.seen[0]!.providerId, "resend");
+    assert.equal(new TextDecoder().decode(route.seen[0]!.rawBody), "{}");
+  });
+}

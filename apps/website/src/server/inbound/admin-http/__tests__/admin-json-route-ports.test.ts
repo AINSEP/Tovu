@@ -370,3 +370,19 @@ test("operation-copy failures without a bound reporter use the response reporter
   assert.equal(body.error, "The probe could not be saved. (error ERR-0000-0000-0000-0009)");
   assert.doesNotMatch(JSON.stringify(body), /private database failure/);
 });
+
+test("a public JSON mount ignores workspaceId when its path has no workspace parameter", async t => {
+  const app = express();
+  const spec = defineJsonRoute<void, { title: string }, object>({
+    method: "get", path: "/public/site-title",
+    parse: () => ok({ value: undefined }),
+    handle: async () => ok({ value: { title: "The public site" } }),
+  });
+  mountPublicJsonRoute({ app, spec, deps: {}, workspaceId: "local",
+    errors: createRouteIncidentReporter().errors,
+    failure: { operation: "public:site-title", visitorError: "Could not load the title." },
+  });
+  const server = await listen({ app });
+  t.after(server.close);
+  assert.deepEqual(await server.call("/public/site-title"), { status: 200, body: { title: "The public site" } });
+});

@@ -252,3 +252,17 @@ test("a public raw mount names its one handler when given a handlerName, and the
   assert.equal(response.status, 200);
   assert.equal(await response.text(), "named-ok");
 });
+
+test("a public raw mount ignores workspaceId when its path has no workspace parameter", async t => {
+  const app = fakeAdminApp({ principal: false });
+  const spec = defineRawRoute<object>({ method: "get", path: "/public/feed.xml",
+    handle: async () => new Response("<feed><title>Public site</title></feed>", { headers: { "content-type": "application/xml" } }),
+  });
+  mountPublicRawRoute({ app, spec, deps: {}, workspaceId: "local", failure: visitor, errors: createRouteIncidentReporter().errors });
+  const server = await listen({ app });
+  t.after(server.close);
+  const response = await fetch(`${server.base}/public/feed.xml`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/xml");
+  assert.equal(await response.text(), "<feed><title>Public site</title></feed>");
+});

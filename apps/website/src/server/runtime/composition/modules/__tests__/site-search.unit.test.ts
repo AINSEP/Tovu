@@ -660,3 +660,39 @@ test("bound sources load one published post's text and one stored image by id; a
   const visible = await ports.access.visibleKeys({ siteId: WS, keys: [photo.key, brochure.key], audiences: [] });
   assert.deepEqual([...visible], [encodeSearchKey({ key: photo.key })]);
 });
+
+test("a non-Error plugin-loader rejection settles readiness and keeps vendor queries unconfigured", async () => {
+  const h = harness({ loadPluginProviders: async () => { throw "plugins offline"; } }, { active: { providerId: "vendor" } });
+  const runtime = runtimeOf(h);
+  await runtime.ready;
+  assert.deepEqual(await runtime.service.query({ siteId: WS, workspaceId: WS, query: { text: "hello" } }),
+    { status: "unavailable", reason: "not_configured" });
+  assert.deepEqual(h.logs, ["[site-search] plugin search providers could not be loaded (plugins offline); only the built-in provider is available"]);
+  assert.deepEqual(h.credentialLabels, []);
+});
+
+test("a non-Error credential rejection fails closed before reading this installation's id", async () => {
+  const h = harness({
+    resolveCredential: async () => { throw "vault sealed"; },
+    installId: async () => assert.fail("a refused credential must not reach the site key"),
+    loadPluginProviders: async () => loaded({ id: "vendor", pluginId: "vendor-plugin", provider: vendor() }),
+  }, { active: { providerId: "vendor" } });
+  const runtime = runtimeOf(h);
+  await runtime.ready;
+  assert.deepEqual(await runtime.service.query({ siteId: WS, workspaceId: WS, query: { text: "hello" } }),
+    { status: "unavailable", reason: "not_configured" });
+  assert.deepEqual(h.logs, ['[site-search] the "Search — Vendor Search" credential could not be read (vault sealed)']);
+});
+
+test("a non-Error installation-id rejection is cached and leaves later queries unconfigured", async () => {
+  let reads = 0;
+  const h = harness({ installId: async () => { reads += 1; throw "key absent"; } }, { active: { providerId: "builtin" } });
+  const runtime = runtimeOf(h, { builtinProvider: createInMemorySearchProvider({}, { id: "builtin" }) });
+  await runtime.ready;
+  for (let i = 0; i < 2; i += 1) {
+    assert.deepEqual(await runtime.service.query({ siteId: WS, workspaceId: WS, query: { text: "hello" } }),
+      { status: "unavailable", reason: "not_configured" });
+  }
+  assert.equal(reads, 1);
+  assert.deepEqual(h.logs, ["[site-search] this install has no id (key absent); search stays unconfigured until the site key is restored"]);
+});

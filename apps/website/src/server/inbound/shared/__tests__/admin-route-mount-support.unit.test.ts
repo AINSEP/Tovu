@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adminBrowserWriteOrigin, adminSameOriginWrites } from "../admin-route-mount-support.js";
+import express from "express";
+import type { ErrorRequestHandler } from "express";
+import { adminBrowserWriteOrigin, adminSameOriginWrites, registeringThroughAsyncRoute } from "../admin-route-mount-support.js";
 import { requireRouteErrors, routeAdapterFor } from "../route-mount-support.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
 
 type Headers = Record<string, unknown>;
 const decide = (policy: typeof adminBrowserWriteOrigin, headers: Headers | undefined) =>
@@ -38,4 +41,45 @@ test("a mount without the site's route error reporter is refused by name; given 
   assert.throws(() => requireRouteErrors({ path: "/api/admin/widgets", errors: undefined }),
     { message: /^route \/api\/admin\/widgets: mount needs the site's route error reporter/ });
   assert.equal(requireRouteErrors({ path: "/api/admin/widgets", errors }), errors);
+});
+
+test("async route registration keeps body middleware before the handler", async () => {
+  const app = express();
+  const stages: string[] = [];
+  const registrar = registeringThroughAsyncRoute({ app, method: "post" });
+  registrar.post("/write", (req, res, next) => {
+    stages.push("parse");
+    res.locals.parsedTitle = req.body.title.trim();
+    next();
+  }, async (_req, res) => {
+    stages.push("handle");
+    res.status(201).json({ title: res.locals.parsedTitle });
+  });
+
+  const response = await dispatchJsonRequest(app, "POST", "/write", { title: "  New title  " });
+
+  assert.deepEqual(response, { status: 201, body: { title: "New title" } });
+  assert.deepEqual(stages, ["parse", "handle"]);
+});
+
+test("async route registration forwards a rejected handler to error middleware once", async () => {
+  const app = express();
+  const error = new Error("write refused");
+  const forwarded: unknown[] = [];
+  const registrar = registeringThroughAsyncRoute({ app, method: "put" });
+  registrar.put("/write", async () => {
+    await Promise.resolve();
+    throw error;
+  });
+  const respond: ErrorRequestHandler = (failure, _req, res, _next) => {
+    forwarded.push(failure);
+    res.status(503).json({ code: "WRITE_UNAVAILABLE", error: "The write could not complete." });
+  };
+  app.use(respond);
+
+  const response = await dispatchJsonRequest(app, "PUT", "/write", { title: "New title" });
+
+  assert.deepEqual(response, { status: 503, body: { code: "WRITE_UNAVAILABLE", error: "The write could not complete." } });
+  assert.deepEqual(forwarded, [error]);
+  assert.equal(forwarded[0], error);
 });

@@ -7,19 +7,24 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { registerLocalSitesRoutes, type LocalSitesRouteDeps } from "#src/server/runtime/composition/modules/sites";
-import { createCapturingResponse, extractRouteHandler } from "#src/server/__tests__/helpers/http-test-server";
+import { createCapturingResponse, extractRouteHandler, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { createLocalSiteSupervisor, type LocalSiteProcessPort } from "#src/platform/site-dir/local-site-supervisor";
 
 const ROOT = "/api/admin/v1/workspaces/:workspaceId/system/sites";
 function fixture() {
   let allowed = true, enabled = true, writes = 0;
+  const effects: unknown[] = [];
   const processPort: LocalSiteProcessPort = { isPortFree: async () => true,
     launch: async () => ({ pid: 123, onExit() {}, ready: async () => true, terminate: async () => {}, killNow() {} }), schedule: () => () => {} };
   const supervisor = createLocalSiteSupervisor({ processPort, servingName: "owner", scheme: "https" });
   const deps: LocalSitesRouteDeps = { workspaceId: "ws", siteBinding: { name: "owner", dir: "/repo/sites/owner", dirOverridden: false, switcherCompatible: true },
     authorize: async () => ({ allowed, reason: "test" }), isSiteSwitcherEnabled: () => enabled, localSiteSupervisor: supervisor,
-    siteTrash: { trash({ name }) { writes++; return { name, id: "trash-id", displayName: name }; }, restore() { writes++; }, remove() { writes++; } } };
-  const app = express(); registerLocalSitesRoutes({ errors: createRouteIncidentReporter().errors, app, deps });
+    siteTrash: { trash({ name }) { writes++; return { name, id: "trash-id", displayName: name }; },
+      restore(input) { writes++; effects.push(["restore", input]); }, remove(input) { writes++; effects.push(["remove", input]); } } };
+  const app = express();
+  app.use(express.json());
+  app.use((_req, res, next) => { res.locals.principal = { id: "operator" }; next(); });
+  registerLocalSitesRoutes({ errors: createRouteIncidentReporter().errors, app, deps });
   async function request(suffix: string, name: string, body: object = {}, workspaceId = "ws") {
     const handler = extractRouteHandler(app, "post", ROOT + suffix);
     const { res, capture } = createCapturingResponse(); res.locals.principal = { id: "operator" };
@@ -32,7 +37,26 @@ function fixture() {
     await handler({ params, body }, res);
     return capture;
   }
-  return { request, requestWithParams, supervisor, writes: () => writes, deny: () => { allowed = false; }, disable: () => { enabled = false; } };
+  return { app, effects, request, requestWithParams, supervisor, writes: () => writes, deny: () => { allowed = false; }, disable: () => { enabled = false; } };
+}
+
+for (const action of ["restore", "delete"] as const) {
+  test(`Trash ${action} forwards the exact bound base and item id through HTTP`, async t => {
+    const f = fixture();
+    const origin = await startTestServer(f.app, t);
+    const id = "alpha--00000000-0000-0000-0000-000000000000";
+    const response = await fetch(`${origin}/api/admin/v1/workspaces/ws/system/sites/trash/${id}/${action}`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(action === "delete" ? { checked: true, confirmed: true } : {}),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    assert.deepEqual(f.effects, action === "delete"
+      ? [["remove", { base: "/repo", id, checked: true, confirmed: true }]]
+      : [["restore", { base: "/repo", id }]]);
+    assert.equal(f.writes(), 1);
+    assert.deepEqual(f.supervisor.list(), []);
+  });
 }
 test("local routes enforce workspace/auth/capability before process and folder effects", async () => {
   const f = fixture();

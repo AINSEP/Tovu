@@ -85,3 +85,29 @@ test("readSetting reads core.storage.mediaObjectStore for this workspace from th
   assert.equal(await compose({ settingsRepo: () => settingsRepo }).mediaStorePorts().readSetting(), "s3_compatible");
   assert.deepEqual(reads, [{ workspaceId: "ws-media-9", settingId: "def-media" }]);
 });
+
+test("uploads default to the served site's folder, with environment and explicit directory precedence", t => {
+  const previous = process.env.TOVU_MEDIA_UPLOADS_DIR;
+  const previousBackend = process.env.TOVU_MEDIA_BLOB_STORE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_MEDIA_UPLOADS_DIR;
+    else process.env.TOVU_MEDIA_UPLOADS_DIR = previous;
+    if (previousBackend === undefined) delete process.env.TOVU_MEDIA_BLOB_STORE;
+    else process.env.TOVU_MEDIA_BLOB_STORE = previousBackend;
+  });
+  const db = openContentDb({ filePath: ":memory:" });
+  t.after(() => db.$client.close());
+  const input = {
+    overrides: {}, resolvedSiteBinding: { dir: uploadsDir, name: "bakery" },
+    observability: () => undefined, workspaceId: () => "ws-media-9", agentPluginLifecycle: {},
+    settingsRepo: () => ({}), store: { sqliteDb: db }, dbPath: ":memory:",
+  } as unknown as Required;
+
+  process.env.TOVU_MEDIA_BLOB_STORE = "local";
+  delete process.env.TOVU_MEDIA_UPLOADS_DIR;
+  assert.equal(composeMediaStorage(input).resolvedUploadsDir, path.join(uploadsDir, "uploads"));
+  process.env.TOVU_MEDIA_UPLOADS_DIR = path.join(uploadsDir, "env-volume");
+  assert.equal(composeMediaStorage(input).resolvedUploadsDir, path.join(uploadsDir, "env-volume"));
+  assert.equal(composeMediaStorage({ ...input, overrides: { uploadsDir: path.join(uploadsDir, "explicit-volume") } }).resolvedUploadsDir,
+    path.join(uploadsDir, "explicit-volume"));
+});

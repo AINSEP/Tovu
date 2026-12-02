@@ -61,3 +61,15 @@ test("a project vault scopes the site's credentials to the project, adding the p
     project: { workspaceId: "ws-project", repo: vaultRepo("project-vault"), sealer: { s: 1 }, keyring: { k: 1 }, inventoryRepo: vaultRepo("store-vault") },
   });
 });
+
+test("project create and replace credentials retain their distinct vault scopes", () => {
+  const { customCredentialSetRepo } = compose({
+    projectVault: { workspaceId: "ws-project", repo: "read-vault", createRepo: "create-vault", replaceRepo: "replace-vault", sealer: "sealer", keyring: "keyring" },
+    projectStore: { vault: { repo: "inventory-vault" } },
+  });
+  assert.deepEqual(plain(customCredentialSetRepo.args[1]), { project: {
+    workspaceId: "ws-project", repo: { args: [{ vault: "read-vault" }] },
+    createRepo: { args: [{ vault: "create-vault" }] }, replaceRepo: { args: [{ vault: "replace-vault" }] },
+    sealer: "sealer", keyring: "keyring", inventoryRepo: { args: [{ vault: "inventory-vault" }] },
+  } });
+});

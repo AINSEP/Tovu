@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { renderStaticPage } from "../static-render.js";
 import { loadTheme } from "../theme.js";
+import { loadStaticTierAssets, validateTemplateDeclarations } from "../theme-static-assets.js";
 
 /**
  * @file `loadTheme()`'s static tier — the one tier that ships complete `pages/*.html` documents plus
@@ -247,4 +248,70 @@ test("a defaultMode listed in modes loads valid — the positive side of the sam
   assert.deepEqual(theme.errors, []);
   assert.equal(theme.status, "valid");
   assert.equal(theme.manifest.defaultMode, "light");
+});
+
+test("static partials include explicit and conventional variants while excluding unrelated files", t => {
+  const themeDir = makeStaticThemeDir({
+    "pages/index.html": "<main>Home</main>",
+    "pages/notes.txt": "not a page",
+    "sidebar.html": "<aside>Sidebar</aside>",
+    "sidebar-mini.html": "<aside>Small sidebar</aside>",
+    "special-footer.html": "<footer>Explicit variant</footer>",
+    "footer.html": "<footer>Footer</footer>",
+    "footer-wide.html": "<footer>Wide footer</footer>",
+    "footerish.html": "unrelated prefix",
+    "sidebar.json": "{}",
+    "unused.html": "unrelated html",
+  });
+  t.after(() => fs.rmSync(themeDir, { recursive: true, force: true }));
+  assert.deepEqual(loadStaticTierAssets({ themeDir, tier: "static", slots: {
+    sidebar: { source: "sidebar.html" },
+    footer: { source: "footer.html", variants: { special: "special-footer.html" } },
+  } }), {
+    tokensLight: {}, pages: { index: "<main>Home</main>" }, errors: [],
+    partials: {
+      sidebar: "<aside>Sidebar</aside>", "sidebar-mini": "<aside>Small sidebar</aside>",
+      "special-footer": "<footer>Explicit variant</footer>", footer: "<footer>Footer</footer>",
+      "footer-wide": "<footer>Wide footer</footer>",
+    },
+  });
+});
+
+test("an explicitly empty slot map loads no partials even when default nav and footer files exist", t => {
+  const themeDir = makeStaticThemeDir({ "pages/index.html": "Home", "nav.html": "Nav", "footer.html": "Footer" });
+  t.after(() => fs.rmSync(themeDir, { recursive: true, force: true }));
+  const assets = loadStaticTierAssets({ themeDir, tier: "static", slots: {} });
+  assert.deepEqual(assets.partials, {});
+  assert.deepEqual(assets.pages, { index: "Home" });
+  assert.deepEqual(assets.errors, []);
+});
+
+test("missing v2 pages and partials directories return an index error and empty assets", t => {
+  const themeDir = makeStaticThemeDir({});
+  t.after(() => fs.rmSync(themeDir, { recursive: true, force: true }));
+  assert.deepEqual(loadStaticTierAssets({ themeDir, tier: "static", apiVersion: 2 }), {
+    tokensLight: {}, pages: {}, partials: {}, errors: ["render/pages/index.html is required"],
+  });
+});
+
+test("static assets stringify light tokens and retain page and partial contents", t => {
+  const themeDir = makeStaticThemeDir({
+    "pages/index.html": "Home", "nav.html": "Nav",
+    "tokens.light.json": JSON.stringify({ "--space": 0, "--enabled": false, "--color": "#fafafa" }),
+  });
+  t.after(() => fs.rmSync(themeDir, { recursive: true, force: true }));
+  assert.deepEqual(loadStaticTierAssets({ themeDir, tier: "static" }), {
+    tokensLight: { "--space": "0", "--enabled": "false", "--color": "#fafafa" },
+    pages: { index: "Home" }, partials: { nav: "Nav" }, errors: [],
+  });
+});
+
+test("template declarations distinguish empty source from missing source and name the selected layout", () => {
+  assert.deepEqual(validateTemplateDeclarations({
+    templates: ["empty.html", "valid.html", "missing.html"], pagesDirName: "render/pages",
+    pages: { empty: "", valid: '<main data-embed-config=\'{"type":"content"}\'></main>' },
+  }), [
+    'render/pages/empty.html is declared in theme.json templates but has no {"type":"content"} marker',
+    "theme.json templates entry 'missing.html' has no matching render/pages/missing.html file",
+  ]);
 });

@@ -17,6 +17,11 @@ mock.module("#src/features/settings/index", { namedExports: { ...settingsIndex,
   set: (required: unknown, optional: Record<string, unknown>) => { settingsWrites.push({ required, optional }); return Promise.resolve({ value: "written", revisionSeq: 9 }); },
 } });
 const connectDefaults: Array<{ applyAccess: (input: unknown) => unknown }> = [];
+const faceRoots: Array<() => string> = [];
+const servicePorts = await import("../../agent-plugin-service-ports.js");
+mock.module(new URL("../../agent-plugin-service-ports.js", import.meta.url).href, { namedExports: { ...servicePorts,
+  composePluginProviderFaces: ({ workspaceRoot }: { workspaceRoot: () => string }) => { faceRoots.push(workspaceRoot); return {}; },
+} });
 const applyConnect = await import("#src/features/agent-plugins/apply-connect-defaults");
 mock.module("#src/features/agent-plugins/apply-connect-defaults", { namedExports: { ...applyConnect,
   createApplyConnectDefaults: (required: (typeof connectDefaults)[number]) => { connectDefaults.push(required); return async () => undefined; },
@@ -183,4 +188,17 @@ test("the OAuth connect defaults apply MCP access through the route deps' mcp re
   mcp = { applyAccess: async (input: unknown) => { applied.push(input); return { applied: true }; } };
   assert.deepEqual(await connectDefaults[0]?.applyAccess({ serverId: "mcp-1", access: "all" }), { applied: true });
   assert.deepEqual(applied, [{ serverId: "mcp-1", access: "all" }]);
+});
+
+test("provider-face composition receives a lazy getter for this workspace's current plugin root", () => {
+  faceRoots.length = 0;
+  const reads: unknown[] = [];
+  let root = "/roots/before-move";
+  assistantSettings({ agentPluginLayout: { forWorkspace: (input: unknown) => { reads.push(input); return { root }; } } });
+  assert.deepEqual(reads, [], "the layout is not read while assembling the ports");
+  assert.equal(faceRoots.length, 1);
+  assert.equal(faceRoots[0]!(), "/roots/before-move");
+  root = "/roots/after-move";
+  assert.equal(faceRoots[0]!(), "/roots/after-move");
+  assert.deepEqual(reads, [{ workspaceId: "site-7" }, { workspaceId: "site-7" }]);
 });

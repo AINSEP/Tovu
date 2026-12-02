@@ -50,7 +50,7 @@ async function fixture(t: test.TestContext) {
     method: body === undefined ? "GET" : "POST", headers: { cookie, origin, "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return { deps, member, session, calls, request, memberRepo, memberSessionRepo };
+  return { base, deps, member, session, calls, request, memberRepo, memberSessionRepo };
 }
 
 const orders = "/api/commerce/v1/workspaces/shop/orders";
@@ -230,4 +230,68 @@ test('invalid input precedes buyer admission, foreign origin precedes activation
   assert.equal(snapshots, 2); assert.equal(activations, 1);
   for (const page of ['return', 'cancel']) assert.equal((await f.request(`/commerce/${page}?orderId=order-one`)).status, 200);
   assert.equal(snapshots, 2); assert.equal(activations, 1);
+});
+
+test("originless JSON purchases use the serving origin for deployed-shop admission", async t => {
+  const f = await fixture(t);
+  const response = await fetch(f.base + orders, {
+    method: "POST",
+    headers: { cookie: "tovu_member_session=buyer-token", "content-type": "application/json" },
+    body: JSON.stringify({ priceId: "price-originless", quantity: 3 }),
+  });
+  assert.equal(response.status, 201);
+  assert.deepEqual(f.calls, [{ action: "create", input: { memberId: "buyer", priceId: "price-originless", quantity: 3 } }]);
+});
+
+test("originless JSON purchases honor forwarded HTTPS when comparing the deployed shop", async t => {
+  const f = await fixture(t);
+  f.deps.commerce!.checkoutOrigin = async () => f.base.replace("http:", "https:");
+  const response = await fetch(f.base + orders, {
+    method: "POST",
+    headers: { cookie: "tovu_member_session=buyer-token", "content-type": "application/json", "x-forwarded-proto": "https" },
+    body: JSON.stringify({ priceId: "price-proxied", quantity: 4 }),
+  });
+  assert.equal(response.status, 201);
+  assert.deepEqual(f.calls, [{ action: "create", input: { memberId: "buyer", priceId: "price-proxied", quantity: 4 } }]);
+});
+
+test("originless JSON purchases still reject another deployed shop before activation", async t => {
+  const f = await fixture(t);
+  f.deps.commerce!.checkoutOrigin = async () => "https://other-shop.example.test";
+  let activations = 0;
+  f.deps.commerce!.activate = async () => { activations++; return { active: true, ready: true, reason: null }; };
+  const response = await fetch(f.base + orders, {
+    method: "POST",
+    headers: { cookie: "tovu_member_session=buyer-token", "content-type": "application/json" },
+    body: JSON.stringify({ priceId: "price-originless", quantity: 3 }),
+  });
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, "DEPLOYED_SHOP_REQUIRED");
+  assert.equal(activations, 0);
+  assert.deepEqual(f.calls, []);
+});
+
+test("purchase writes use the distinct request snapshot for admission, activation and creation", async t => {
+  const f = await fixture(t);
+  const host = f.deps.commerce!;
+  const scopedCalls: unknown[] = [];
+  let snapshots = 0;
+  const scoped = {
+    ...host,
+    checkoutOrigin: async () => { scopedCalls.push("origin"); return f.base; },
+    activate: async () => { scopedCalls.push("activate"); return { active: true, ready: true, reason: null }; },
+    createOrder: async (input: Parameters<typeof host.createOrder>[0]) => {
+      scopedCalls.push({ action: "create", input });
+      return { order: { id: "scoped-order", status: "pending" } };
+    },
+  };
+  host.forRequest = () => { snapshots++; return scoped; };
+  // Distinct host values expose accidentally using the base port after taking a snapshot.
+  host.checkoutOrigin = async () => "https://another-shop.example.test";
+  host.activate = async () => { throw new Error("activation must use the snapshot"); };
+  const response = await f.request(orders, { priceId: "scoped-price", quantity: 5 });
+  assert.equal(response.status, 201);
+  assert.equal(snapshots, 1);
+  assert.deepEqual(scopedCalls, ["origin", "activate", { action: "create", input: { memberId: "buyer", priceId: "scoped-price", quantity: 5 } }]);
+  assert.deepEqual(f.calls, []);
 });

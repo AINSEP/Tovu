@@ -236,3 +236,29 @@ test("a cleanup body read with no body at all is a dry run, and a grant and word
   assert.deepEqual(parseCleanupBody({ body: { dryRun: false, previewToken: "grant-1", classes: ["old-copy"] } }),
     { dryRun: false, classes: ["old-copy"], previewToken: "grant-1" });
 });
+
+test("storage tools share preview grants, project dry runs and live passes, and reject replay", async () => {
+  const storage = fakeStorage();
+  const first = storageToolPorts({ storage, ownerPrincipalId: async () => OWNER });
+  const second = storageToolPorts({ storage, ownerPrincipalId: async () => OWNER });
+  const measured = { status: "completed", dryRun: true, startedAt: 1, finishedAt: 2,
+    policies: [{ id: "share-files", kind: "old-copy", status: "measured", bytes: 5, items: 1 }] };
+  assert.deepEqual(await first.cleanup.dryRun({}, {}), measured);
+  assert.deepEqual(await second.cleanup.apply({ principalId: OWNER, previewToken: undefined }, {}),
+    { status: "refused", reason: "no-grant" });
+  const preview = await first.cleanup.preview({ principalId: OWNER }, {});
+  assert.deepEqual(preview, { pass: measured, previewToken: "grant-1" });
+  assert.deepEqual(await second.cleanup.apply({ principalId: OWNER, previewToken: preview.previewToken }, {}), {
+    status: "applied", pass: { status: "completed", dryRun: false, startedAt: 1, finishedAt: 2,
+      policies: [{ id: "share-files", kind: "old-copy", status: "swept", freedBytes: 5, removed: 1 }] },
+  });
+  const report = await first.measure();
+  assert.deepEqual(report.lastPass, { status: "completed", dryRun: false, startedAt: 1, finishedAt: 2,
+    policies: [{ id: "share-files", kind: "old-copy", status: "swept", freedBytes: 5, removed: 1 }] });
+  assert.deepEqual([report.unknownLocations, report.skippedLinks], [1, 1]);
+  assert.equal(Object.hasOwn(report, "siteDir"), false);
+  assert.equal(Object.hasOwn(report, "databases"), false);
+  assert.deepEqual(await first.cleanup.apply({ principalId: OWNER, previewToken: preview.previewToken }, {}),
+    { status: "refused", reason: "grant-invalid" });
+  assert.deepEqual(storage.calls, [true, true, true, false, true]);
+});

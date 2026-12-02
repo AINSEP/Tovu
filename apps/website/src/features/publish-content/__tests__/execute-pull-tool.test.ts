@@ -112,6 +112,30 @@ test("the card names the source, counts and every overwritten title; only a huma
   assert.equal(applyAuth.every(a => a.principalId === OWNER), true);
 
 });
+
+test("confirmed pull preserves unchanged rows while applying the selected conflict", async () => {
+  const f = await planned();
+  const unchanged = { version: 7, hash: f.entities[0]!.contentHash, title: "Live new" };
+  f.destination.set("new", unchanged);
+  const { pending, answer } = await start(f);
+
+  assert.deepEqual(answer("confirm"), { ok: true });
+  const result = await pending as {
+    executed: boolean;
+    counts: { create: number; update: number; unchanged: number; blocked: number };
+    entities: Array<{ entityKey: string; outcome: string }>;
+  };
+
+  assert.equal(result.executed, true);
+  assert.deepEqual(result.counts, { create: 0, update: 1, unchanged: 1, blocked: 0 });
+  assert.deepEqual(result.entities.map(row => [row.entityKey, row.outcome]), [
+    ["pull-fixture:new", "unchanged"], ["pull-fixture:conflict", "forced"],
+  ]);
+  assert.deepEqual(f.destination.get("new"), unchanged);
+  assert.deepEqual(f.destination.get("conflict"), { version: 1, hash: f.entities[1]!.contentHash, title: "Owner's article" });
+  assert.equal(f.applied.length, 1);
+  assert.equal(f.restorePoints.size, 1);
+});
 test("decline and unanswered abort never apply or capture a restore point", async () => {
   for (const decision of ["cancel", "abandon"] as const) {
     const f = await planned();

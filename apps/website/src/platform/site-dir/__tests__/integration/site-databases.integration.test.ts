@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { resolveSiteDatabasePaths, resolveSiteDirForDatabase } from "../../site-databases.js";
+import { classifySiteDatabaseDir, resolveSiteDatabasePaths, resolveSiteDirForDatabase, withSiteIdentityLock } from "../../site-databases.js";
 import { createSitesWorkspace } from "../../sites-home.js";
 
 /**
@@ -219,4 +219,104 @@ test("resolveSiteDirForDatabase falls back to the selected site for an uncatalog
   try {
     assert.equal(resolveSiteDirForDatabase({ dbPath: f.appData("unknown", "content.db") }, { workspace: f.workspace }), f.dir);
   } finally { delete process.env.TOVU_SITE_DIR; f.cleanup(); }
+});
+
+test("database directory classification accepts only this site's direct app-data child and preserves its files", (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const dbPath = f.appData("site-a", "content.db");
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  fs.writeFileSync(dbPath, "content sentinel");
+  fs.writeFileSync(f.appData("site-a", "chat.db"), "chat sentinel");
+  assert.deepEqual(classifySiteDatabaseDir({ siteDir: f.dir, siteId: "site-a", dbPath, appData: path.join(f.home, "app-data") }), {
+    kind: "appData", dir: path.dirname(dbPath),
+  });
+  assert.equal(fs.readFileSync(dbPath, "utf8"), "content sentinel");
+  assert.equal(fs.readFileSync(f.appData("site-a", "chat.db"), "utf8"), "chat sentinel");
+});
+
+test("database directory classification distinguishes in-site paths from sibling, shared, and nested paths", (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const appData = path.join(f.home, "app-data");
+  assert.deepEqual(classifySiteDatabaseDir({ siteDir: f.dir, siteId: "site-a", appData, dbPath: path.join(f.dir, "data.nosync", "content.db") }), { kind: "inSite" });
+  const unsafe = [
+    path.join(`${f.dir}-copy`, "content.db"),
+    path.join(appData, "databases", "content.db"),
+    f.appData("site-b", "content.db"),
+    path.join(appData, "databases", "site-a", "nested", "content.db"),
+    path.join(appData, "databases", "..", "content.db"),
+  ];
+  for (const dbPath of unsafe) {
+    assert.deepEqual(classifySiteDatabaseDir({ siteDir: f.dir, siteId: "site-a", appData, dbPath }), {
+      kind: "unsafe", dir: path.dirname(path.resolve(dbPath)),
+    }, dbPath);
+  }
+});
+
+test("database directory classification reports absent for a missing parent or missing site child", (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const required = { siteDir: f.dir, siteId: "site-a", appData: path.join(f.home, "app-data"), dbPath: f.appData("site-a", "content.db") };
+  assert.deepEqual(classifySiteDatabaseDir(required), { kind: "absent" });
+  fs.mkdirSync(path.join(required.appData, "databases"), { recursive: true });
+  assert.deepEqual(classifySiteDatabaseDir(required), { kind: "absent" });
+});
+
+for (const component of ["parent", "child"] as const) {
+  for (const kind of ["file", "symlink"] as const) {
+    test(`database directory classification refuses a ${kind} at the app-data ${component}`, (t) => {
+      const f = fixture();
+      t.after(f.cleanup);
+      const appData = path.join(f.home, "app-data");
+      const databases = path.join(appData, "databases");
+      const dbPath = f.appData("site-a", "content.db");
+      const target = component === "parent" ? databases : path.dirname(dbPath);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const outside = path.join(f.home, "unrelated-databases");
+      fs.mkdirSync(outside);
+      fs.writeFileSync(path.join(outside, "sentinel"), "another site's data");
+      if (kind === "file") fs.writeFileSync(target, "not a directory");
+      else fs.symlinkSync(outside, target, "dir");
+      assert.deepEqual(classifySiteDatabaseDir({ siteDir: f.dir, siteId: "site-a", appData, dbPath }), {
+        kind: "unsafe", dir: path.dirname(dbPath),
+      });
+      assert.equal(fs.readFileSync(path.join(outside, "sentinel"), "utf8"), "another site's data");
+    });
+  }
+}
+
+test("identity locking creates a fresh app-data parent before entering the supplied lock and returns the work result", (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const appData = path.join(f.home, "fresh-profile", "app-data");
+  const events: string[] = [];
+  const result = withSiteIdentityLock({ appData, run: () => { events.push("work"); return "reserved-site-a"; } }, {
+    lock: ({ lockPath, run }) => {
+      assert.equal(lockPath, path.join(appData, ".site-identity.lock"));
+      assert.equal(fs.statSync(appData).isDirectory(), true);
+      events.push("locked");
+      return run();
+    },
+  });
+  assert.equal(result, "reserved-site-a");
+  assert.deepEqual(events, ["locked", "work"]);
+});
+
+test("identity locking releases the real file lock after a failed operation so a retry succeeds", (t) => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const appData = path.join(f.home, "fresh-lock-profile");
+  const lockPath = path.join(appData, ".site-identity.lock");
+  const failure = new Error("identity reservation failed");
+  assert.throws(() => withSiteIdentityLock({ appData, run: () => {
+    assert.equal(fs.existsSync(lockPath), true, "the failing operation holds the lock");
+    throw failure;
+  } }), (error) => error === failure);
+  assert.equal(fs.existsSync(lockPath), false);
+  assert.equal(withSiteIdentityLock({ appData, run: () => {
+    assert.equal(fs.existsSync(lockPath), true, "the retry acquires the lock again");
+    return "retry reserved site-a";
+  } }), "retry reserved site-a");
+  assert.equal(fs.existsSync(lockPath), false);
 });

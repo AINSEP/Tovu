@@ -5,14 +5,16 @@
  * site uses, so every assertion is about what this side sends and reports.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
-import { computeBlobStorageKey } from "@jini-ai/cms/media";
+import { computeBlobStorageKey, InMemoryBlobStore } from "@jini-ai/cms/media";
 
 import { contentHash } from "@jini-ai/cms/publish/content/content-hash";
 import { createFileBlobIndex } from "@jini-ai/cms/publish/transfer";
 import { planPublishToPeer } from "../push-plan.js";
 import { registerPublishContentContributor, resetPublishContentContributorsForTests } from "../type-registry.js";
 import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
+import type { HttpRequest } from "../../../platform/http/index.js";
 
 const clock = { nowMs: () => Date.parse("2026-10-01T12:00:00.000Z") };
 const idGen = { newId: () => "id-1" };
@@ -26,12 +28,13 @@ function entity(id: string, state: Record<string, unknown>, extra: Partial<Packe
 interface Fixture {
   readonly bodies: Record<string, unknown[]>;
   readonly storageKeys: string[];
+  readonly requests: HttpRequest[];
   run(input?: Parameters<typeof planPublishToPeer>[1], options?: { workspaceName?: string; plan?: unknown }): ReturnType<typeof planPublishToPeer>;
 }
 
 /** Registers one contributor per entity type; `types` is what the fake live site says it supports. */
-function setup({ entities, skipped = [], types = ["post", "page", "note"], missingBlobs = [] }: {
-  entities: PackedEntity[]; skipped?: Array<{ entityType: string; id: string; label: string; reason: string }>; types?: string[]; missingBlobs?: string[];
+function setup({ entities, skipped = [], types = ["post", "page", "note"], missingBlobs = [], blobStore = new InMemoryBlobStore() }: {
+  entities: PackedEntity[]; skipped?: Array<{ entityType: string; id: string; label: string; reason: string }>; types?: string[]; missingBlobs?: string[]; blobStore?: InMemoryBlobStore;
 }): Fixture {
   resetPublishContentContributorsForTests();
   for (const entityType of new Set(entities.map((e) => e.entityType).concat(skipped.map((s) => s.entityType)))) {
@@ -48,8 +51,10 @@ function setup({ entities, skipped = [], types = ["post", "page", "note"], missi
   }
   const bodies: Record<string, unknown[]> = {};
   const storageKeys: string[] = [];
-  return { bodies, storageKeys, run: (input, options = {}) => {
-    const send = async (request: { url: string; body?: unknown }) => {
+  const requests: HttpRequest[] = [];
+  return { bodies, storageKeys, requests, run: (input, options = {}) => {
+    const send = async (request: HttpRequest) => {
+      requests.push(request);
       const path = new URL(request.url).pathname.replace(/^.*publish-content/, "");
       (bodies[path] ??= []).push(request.body === undefined ? undefined : JSON.parse(String(request.body)));
       const answer = path === "/capabilities" ? { entityTypes: types, features: ["overwrite-live"] }
@@ -63,7 +68,7 @@ function setup({ entities, skipped = [], types = ["post", "page", "note"], missi
         workspaceId: "local", authorize: async () => ({ allowed: true, reason: "ok" }),
         publishContentDeps: { workspaceId: "local", clock, idGen, ports: {} },
         workspaceRepo: { findById: async () => (options.workspaceName ? { name: options.workspaceName } : null) },
-        blobStore: { exists: async ({ storageKey }: { storageKey: string }) => { storageKeys.push(storageKey); return false; }, get: async () => new Uint8Array() } as never,
+        blobStore: { exists: async ({ storageKey }: { storageKey: string }) => { storageKeys.push(storageKey); return blobStore.exists({ storageKey }); }, get: async ({ storageKey }: { storageKey: string }) => blobStore.get({ storageKey }) } as never,
         fileBlobIndex: createFileBlobIndex(),
       },
       peer: { credential, httpClient: { send } as never },
@@ -132,6 +137,31 @@ test("blob probes read this workspace's storage key for the blob", async () => {
   const sha256 = "b".repeat(64);
   const f = setup({ entities: [entity("a", { title: "A" }, { requiredBlobs: [sha256] })], missingBlobs: [sha256] });
   await f.run();
+  assert.deepEqual([...new Set(f.storageKeys)], [computeBlobStorageKey({ workspaceId: "local", sha256 })]);
+});
+
+test("a requested blob is uploaded once with its exact bytes before the bundle is staged", async () => {
+  const bytes = Buffer.from("source image bytes");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const blobStore = new InMemoryBlobStore();
+  await blobStore.putIfAbsent({ workspaceId: "local", sha256, bytes });
+  const f = setup({ entities: [entity("a", { title: "A" }, { requiredBlobs: [sha256] })], missingBlobs: [sha256, sha256], blobStore });
+
+  const result = await f.run();
+
+  assert.deepEqual(result.blobsUploaded, [sha256]);
+  assert.deepEqual(result.blobsUnavailable, []);
+  assert.deepEqual(f.bodies[`/blobs/${sha256}`], [{ dataBase64: bytes.toString("base64") }]);
+  assert.deepEqual(Object.keys(f.bodies), ["/capabilities", "/blobs/probe", `/blobs/${sha256}`, "/bundles", "/import/plan"]);
+  assert.deepEqual(f.bodies["/blobs/probe"], [{ shas: [sha256] }]);
+  assert.deepEqual(f.requests.map(request => [request.method, request.url]), [
+    ["GET", "https://live.example/api/admin/v1/workspaces/remote/publish-content/capabilities"],
+    ["POST", "https://live.example/api/admin/v1/workspaces/remote/publish-content/blobs/probe"],
+    ["PUT", `https://live.example/api/admin/v1/workspaces/remote/publish-content/blobs/${sha256}`],
+    ["POST", "https://live.example/api/admin/v1/workspaces/remote/publish-content/bundles"],
+    ["POST", "https://live.example/api/admin/v1/workspaces/remote/publish-content/import/plan"],
+  ]);
+  assert.deepEqual(f.requests.map(request => request.headers!.authorization), Array(5).fill("Bearer private-key"));
   assert.deepEqual([...new Set(f.storageKeys)], [computeBlobStorageKey({ workspaceId: "local", sha256 })]);
 });
 

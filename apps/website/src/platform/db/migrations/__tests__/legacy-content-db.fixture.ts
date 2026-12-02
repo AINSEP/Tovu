@@ -12,9 +12,10 @@ const MIGRATIONS_DIR = fileURLToPath(new URL("../../drizzle/", import.meta.url))
  */
 export function openLegacyContentDb(
   { filePath }: { filePath: string },
-  _optional: Record<string, never> = {},
+  { open = openSqliteContentConnection }: { open?: typeof openSqliteContentConnection } = {},
 ): ContentDb {
-  const db = openSqliteContentConnection({ filePath });
+  // Retain the real handle in failure-path tests so closing it is observable.
+  const db = open({ filePath });
   try {
     migrate(db, { migrationsFolder: MIGRATIONS_DIR });
     return db;

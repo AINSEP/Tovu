@@ -78,10 +78,14 @@ async function createRecipeEntry(baseUrl: string, cookie: string, slug = "eggs")
   return created.entry;
 }
 
-test("entries routes: create denied 403 FORBIDDEN without admin.collections.manage", async (t) => {
+test("entries routes: create denied 403 FORBIDDEN without admin.collections.manage preserves existing entries", async (t) => {
   const { app, deps } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   await registerRecipeType(baseUrl, cookie);
+
+  // A populated store catches a denial path that accidentally clears or changes existing data.
+  const existing = await createRecipeEntry(baseUrl, cookie, "existing-recipe");
+  const before = await deps.entryRepo.listByWorkspace({ workspaceId: deps.workspaceId });
 
   // Denies every permission from this point on — same technique taxonomy-routes.test.ts's own
   // equivalent 403 test uses, applied here to lock create.ts's pre-conversion 403 shape before
@@ -103,7 +107,10 @@ test("entries routes: create denied 403 FORBIDDEN without admin.collections.mana
   const listRes = await fetch(`${baseUrl}/api/admin/v1/entries`, { headers: { cookie } });
   assert.equal(listRes.status, 200);
   const listed = await listRes.json();
-  assert.deepEqual(listed.items.map((row: { id: string; title: string; status: string; version: number }) => ({ id: row.id, title: row.title, status: row.status, version: row.version })), []);
+  assert.deepEqual(listed.items.map((row: { id: string; title: string; status: string; version: number }) => ({ id: row.id, title: row.title, status: row.status, version: row.version })), [
+    { id: existing.id, title: "Eggs", status: "draft", version: existing.version },
+  ]);
+  assert.deepEqual(await deps.entryRepo.listByWorkspace({ workspaceId: deps.workspaceId }), before);
 });
 
 test("entries routes: create surfaces an authorize() failure as a 500 (INTERNAL_ERROR)", async (t) => {
@@ -896,18 +903,21 @@ async function countPendingEntryEvents(deps: RouteDeps, entryId: string, eventNa
   return claimed.filter((row) => row.event.name === eventName && (row.event.payload as { entryId?: string }).entryId === entryId).length;
 }
 
-test("entries routes: republishing an already-published, unchanged entry succeeds and re-fires the full publish effect set, not a silent no-op", async (t) => {
+test("entries routes: republishing an already-published, unchanged entry re-fires its publish effects independently of another entry", async (t) => {
   const { app, deps } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   await registerRecipeType(baseUrl, cookie);
   const entry = await createRecipeEntry(baseUrl, cookie);
+  const otherEntry = await createRecipeEntry(baseUrl, cookie, "other-recipe");
 
   // 2026-09-03 outbox-drain audit fix: `entries/lifecycle.ts` now calls `processOutbox` after
   // every successful write, so a delivered `entry.published` event is no longer observable as a
   // pending outbox row (see `countPendingEntryEvents`'s doc below) — it must be observed at the
   // bus, the same way a real `bus.subscribe`d consumer (SEO's sitemap-cache invalidation) would.
   const deliveredPublishedEvents: Array<{ payload: { entryId?: string } }> = [];
+  const publishedEntryIds: Array<string | undefined> = [];
   await deps.bus.subscribe({ eventName: "entry.published", handler: async (event) => {
+    publishedEntryIds.push((event.payload as { entryId?: string }).entryId);
     if ((event.payload as { entryId?: string }).entryId === entry.id) {
       deliveredPublishedEvents.push(event as { payload: { entryId?: string } });
     }
@@ -918,6 +928,23 @@ test("entries routes: republishing an already-published, unchanged entry succeed
   let now = firstTime;
   deps.clock.nowIso = () => now;
   deps.clock.nowMs = () => Date.parse(now);
+
+  // An unrelated publication must keep its own identity and never count as this entry's repeat.
+  const otherPublish = await fetch(`${baseUrl}/api/admin/v1/entries/${otherEntry.id}/lifecycle`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ op: "publish", expectedVersion: otherEntry.version }),
+  });
+  assert.equal(otherPublish.status, 200);
+  const otherStored = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: otherEntry.id });
+  assert.ok(otherStored);
+  assert.equal(otherStored.status, "published");
+  const targetBefore = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: entry.id });
+  assert.ok(targetBefore);
+  assert.equal(targetBefore.status, "draft");
+  assert.equal(targetBefore.version, 1);
+  assert.deepEqual(publishedEntryIds, [otherEntry.id]);
+  assert.deepEqual(deliveredPublishedEvents, []);
 
   const firstPublish = await fetch(`${baseUrl}/api/admin/v1/entries/${entry.id}/lifecycle`, {
     method: "POST",
@@ -957,6 +984,8 @@ test("entries routes: republishing an already-published, unchanged entry succeed
   // so `bus.subscribe`d consumers never received ANY entries event, regardless of how many
   // accumulated in the outbox).
   assert.equal(deliveredPublishedEvents.length, 2, "each publish call — first and redundant — must enqueue AND deliver its own entry.published event");
+  assert.deepEqual(publishedEntryIds, [otherEntry.id, entry.id, entry.id]);
+  assert.deepEqual(await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: otherEntry.id }), otherStored);
 
   // And nothing is left stranded: a drained event must not still be claimable as pending.
   const stillPendingCount = await countPendingEntryEvents(deps, entry.id, "entry.published");

@@ -9,7 +9,7 @@ import test, { type TestContext } from "node:test";
 import { copyThemeFile } from "@jini-ai/cms/themes/files/moves";
 import { isPackageShippedTheme } from "@jini-ai/cms/themes/files/original-source";
 import { listThemeFiles, MAX_LISTED_FILES } from "../theme-file-listing.js";
-import { MAX_WALK_DEPTH, resolveThemeFilePath, ThemePathError } from "../theme-files.js";
+import { MAX_THEME_FILE_BYTES, MAX_WALK_DEPTH, resolveThemeFilePath, statOrThemePathError, ThemePathError } from "../theme-files.js";
 import { themeFileDiffersFromOriginal } from "@jini-ai/cms/themes/files/originals";
 import { themeFileMovePorts, themeOriginalFilePorts } from "../theme-file-write-ports.js";
 import { writeThemeBinaryFile, writeThemeFile } from "../theme-file-writing.js";
@@ -167,4 +167,56 @@ test("an entry removed after directory enumeration does not hide surviving files
   assert.deepEqual(listThemeFiles({ themeDir, themesRoot: root }), ["kept.css", "theme.json"]);
   assert.deepEqual(removals, [vanished]);
   assert.equal(fs.existsSync(vanished), false);
+});
+
+test("theme stat propagates storage failures and non-error throws without treating them as absent files", () => {
+  for (const failure of [Object.assign(new Error("permission denied"), { code: "EACCES" }), null, "storage offline"]) {
+    const calls: unknown[] = [];
+    const stat: typeof fs.statSync = (target, options) => {
+      calls.push({ target, options });
+      throw failure;
+    };
+    assert.throws(() => statOrThemePathError({ target: "/theme/theme.json", relativePath: "theme.json" }, { stat }), error => error === failure);
+    assert.deepEqual(calls, [{ target: "/theme/theme.json", options: { throwIfNoEntry: false } }]);
+  }
+});
+
+test("theme stat translates plain ELOOP errors using their string representation", () => {
+  const failure = { code: "ELOOP", toString: () => "circular link" };
+  const stat: typeof fs.statSync = (target, options) => {
+    assert.equal(target, "/theme/loop.css");
+    assert.deepEqual(options, { throwIfNoEntry: false });
+    throw failure;
+  };
+  assert.throws(() => statOrThemePathError({ target: "/theme/loop.css", relativePath: "loop.css" }, { stat }), {
+    name: "ThemePathError", message: "path 'loop.css' could not be read: circular link",
+  });
+});
+
+test("the text write cap accepts exactly one million UTF-8 bytes and refuses one byte more without a revision", t => {
+  const { root, themeDir } = themesRoot(t);
+  const content = "é".repeat(500_000);
+  assert.equal(MAX_THEME_FILE_BYTES, 1_000_000);
+  writeThemeFile({ themeDir, themesRoot: root, relativePath: "utf8.css", content });
+  assert.equal(fs.readFileSync(path.join(themeDir, "utf8.css"), "utf8"), content);
+  assert.throws(() => writeThemeFile({ themeDir, themesRoot: root, relativePath: "utf8.css", content: content + "x" }), {
+    name: "ThemePathError", message: "content exceeds the 1000000-byte per-file limit",
+  });
+  assert.equal(fs.readFileSync(path.join(themeDir, "utf8.css"), "utf8"), content);
+  assert.deepEqual(listThemeFiles({ themeDir, themesRoot: root }), ["theme.json", "utf8.css"]);
+});
+
+test("exhausted revision numbers refuse replacement and preserve both the live file and previous revision", t => {
+  const { root, themeDir } = themesRoot(t);
+  const revisionsRoot = path.join(themeDir, ".trash/revisions");
+  const last = path.join(revisionsRoot, "9007199254740991");
+  fs.mkdirSync(last, { recursive: true });
+  fs.writeFileSync(path.join(last, "theme.json"), "previous manifest");
+  assert.throws(() => writeThemeFile({ themeDir, themesRoot: root, relativePath: "theme.json", content: '{"name":"new"}' }, {
+    now: () => 5_000,
+  }), { name: "ThemePathError", message: "theme revision sequence is exhausted" });
+  assert.equal(fs.readFileSync(path.join(themeDir, "theme.json"), "utf8"), "{}");
+  assert.equal(fs.readFileSync(path.join(last, "theme.json"), "utf8"), "previous manifest");
+  assert.deepEqual(fs.readdirSync(revisionsRoot), ["9007199254740991"]);
+  assert.deepEqual(fs.readdirSync(themeDir).sort(), [".trash", "theme.json"]);
 });

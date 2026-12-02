@@ -100,6 +100,21 @@ test('s5: byte cursors reject invalid positions before returning content', async
   await assert.rejects(read({ offset: 0, find: 'é' }), /offset.*find/);
 });
 
+test('line-window byte cursors reject split UTF-8 characters and positions beyond the selected text', async t => {
+  const { read } = fixture(t, 'header\n' + 'é'.repeat(3000) + '\nfooter');
+  for (const offset of [1, 6002]) {
+    await assert.rejects(read({ startLine: 2, lineCount: 1, offset }), (error: unknown) => {
+      assert.ok(error instanceof ToolInputError);
+      assert.equal(error.message, 'theme_read_file: offset must be a UTF-8 boundary within the selected text. Use the preceding nextOffset and keep the line selection unchanged.');
+      return true;
+    });
+  }
+  const recovered = await read({ startLine: 2, lineCount: 1, offset: 6000 }) as { content: string; offset: number; returned: unknown };
+  assert.equal(recovered.content, '\n');
+  assert.equal(recovered.offset, 6000);
+  assert.deepEqual(recovered.returned, { startLine: 2, endLine: 2 });
+});
+
 test("t02: line window is one-based, preserves CRLF and reports UTF-8 bytes", async (t) => {
   const content = "é first\r\nsecond\r\nthird\r\nlast";
   assert.deepEqual(await fixture(t, content).read({ startLine: 2, lineCount: 2 }), {

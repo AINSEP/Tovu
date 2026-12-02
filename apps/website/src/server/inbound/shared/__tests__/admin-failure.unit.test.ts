@@ -11,7 +11,7 @@ import { UNAVAILABLE_ERROR_ID, type ErrorReporter, type RecordFailureOptions } f
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { createTracker, runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
-import { adminFailureResponse, reportServerFailure, sendAdminFailure } from "../admin-failure.js";
+import { adminFailureResponse, failureReporterOf, reportServerFailure, sendAdminFailure } from "../admin-failure.js";
 import type { Request, Response } from "express";
 import { captureRouteError } from "../observability-middleware.js";
 import { createRequestReportScope, wasAdmittedInRequest } from "../request-admissions.js";
@@ -184,4 +184,90 @@ test("an unbound admin request returns an unavailable reference and one wiring d
   assert.deepEqual(consoleLines.mock.calls[0]!.arguments, ["[admin-failure] reporter unavailable", { operation: "admin-route.uncaught" }]);
   assert.equal(JSON.stringify({ body: sent.body, diagnostic: consoleLines.mock.calls[0]!.arguments }).includes("PRIVATE_UNBOUND_CANARY"), false);
   assert.equal(calls.length, 0);
+});
+
+test("the request's reporter takes precedence over the app's reporter", () => {
+  const local = fakeReporter({ errorId: "ERR-abcd-abcd-abcd-abcd" });
+  const application = fakeReporter({ errorId: "ERR-dcba-dcba-dcba-dcba" });
+  const { res } = fakeResponse({ locals: { failureReporter: local.reporter } });
+  res.app = { locals: { failureReporter: application.reporter } };
+  const error = new Error("load failed");
+
+  const result = reportServerFailure({ error, operation: "pages:load" }, { reporter: failureReporterOf({ res }) });
+
+  assert.deepEqual(result, { errorId: "ERR-abcd-abcd-abcd-abcd" });
+  assert.deepEqual(local.calls, [{ required: { error, step: "pages:load", operation: "pages:load" }, optional: {} }]);
+  assert.deepEqual(application.calls, []);
+});
+
+for (const binding of ["absent locals", "undefined reporter", "null reporter"] as const) {
+  test(`an app reporter is used with ${binding}`, () => {
+    const { calls, reporter } = fakeReporter({ errorId: "ERR-abcd-abcd-abcd-abcd" });
+    const { res } = fakeResponse({ locals: { failureReporter: binding === "null reporter" ? null : undefined } });
+    if (binding === "absent locals") delete res.locals;
+    res.app = { locals: { failureReporter: reporter } };
+    const error = new Error("load failed");
+
+    assert.deepEqual(reportServerFailure({ error, operation: "pages:load" }, { reporter: failureReporterOf({ res }) }),
+      { errorId: "ERR-abcd-abcd-abcd-abcd" });
+    assert.deepEqual(calls, [{ required: { error, step: "pages:load", operation: "pages:load" }, optional: {} }]);
+  });
+}
+
+for (const [label, binding] of [
+  ["undefined", undefined], ["null", null], ["primitive", 42],
+  ["missing record", {}], ["non-callable record", { record: "record" }],
+] as const) {
+  test(`a ${label} reporter binding produces the named wiring failure`, t => {
+    const logged = t.mock.method(console, "error", () => {});
+    const { res } = fakeResponse({ locals: { failureReporter: binding } });
+    res.app = { locals: { failureReporter: binding } };
+    const reporter = failureReporterOf({ res });
+
+    assert.throws(() => reporter.record({ error: new Error("PRIVATE_DETAIL"), operation: "pages:load", step: "load" }),
+      { name: "Error", message: "failure reporter unavailable" });
+
+    assert.deepEqual(logged.mock.calls.map(call => call.arguments), [
+      ["[admin-failure] reporter unavailable", { operation: "pages:load" }],
+    ]);
+  });
+}
+
+test("an explicit incident status records a disk-space error instead of using the default refusal", () => {
+  const { calls, reporter } = fakeReporter({ errorId: "ERR-abcd-abcd-abcd-abcd" });
+  const error = new DatabaseDiskSpaceError({ freeBytes: 0, requiredBytes: 1024 });
+
+  const result = adminFailureResponse({ error, reporter }, { status: 503, operation: "export:write" });
+
+  assert.equal(result.status, 503);
+  assert.equal(result.body.code, "INTERNAL_ERROR");
+  assert.equal(result.body.errorId, "ERR-abcd-abcd-abcd-abcd");
+  assert.equal(result.body.details?.failure.errorId, "ERR-abcd-abcd-abcd-abcd");
+  assert.deepEqual(calls, [{ required: { error, step: "export:write", operation: "export:write" }, optional: {} }]);
+});
+
+test("a response without HTTP metadata sends the approved message field and protects incident identity", () => {
+  const { calls, reporter } = fakeReporter({ errorId: "ERR-abcd-abcd-abcd-abcd" });
+  const error = new Error("PRIVATE_DETAIL");
+  const sent: { status?: number; body?: unknown } = {};
+  const res = { status: (status: number) => {
+    sent.status = status;
+    return { json: (body: unknown) => { sent.body = body; } };
+  } };
+  sendAdminFailure({ res, error, reporter }, {
+    status: 503, field: "message", message: "The export failed.",
+    details: { code: "SPOOFED", errorId: "SPOOFED", message: "SPOOFED", ticket: "export-42" },
+    failure: { action: "Check export history.", step: "export:write", metadata: { time: "2026-01-02T03:04:05.000Z" } },
+  });
+
+  const body = sent.body as { code: string; errorId: string; message: string; error?: string; ticket: string; details: { failure: { errorId: string; time: string } } };
+  assert.equal(sent.status, 503);
+  assert.equal(body.code, "INTERNAL_ERROR");
+  assert.equal(body.errorId, "ERR-abcd-abcd-abcd-abcd");
+  assert.equal(body.message, "The export failed. Check export history. (error ERR-abcd-abcd-abcd-abcd)");
+  assert.equal(body.error, undefined);
+  assert.equal(body.ticket, "export-42");
+  assert.equal(body.details.failure.errorId, "ERR-abcd-abcd-abcd-abcd");
+  assert.equal(body.details.failure.time, "2026-01-02T03:04:05.000Z");
+  assert.deepEqual(calls, [{ required: { error, step: "admin-route", operation: "admin-route" }, optional: {} }]);
 });

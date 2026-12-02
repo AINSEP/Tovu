@@ -245,7 +245,7 @@ test("admin forms submissions: AC-20 — delete removes it from the Forms screen
   assert.deepEqual(listBody.data, []);
 });
 
-test("admin forms submissions: delete moves the submission to the Trash (form name + time, never the visitor's data), and restore brings it back", async (t) => {
+test("admin forms submissions: delete moves the submission to the Trash (form name + time, never the visitor's data), and restore brings only the selected submission back", async (t) => {
   const { app, deps } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const formId = await createDefinition(baseUrl, cookie, "trash-form");
@@ -271,13 +271,31 @@ test("admin forms submissions: delete moves the submission to the Trash (form na
   );
   assert.equal(deleteRes.status, 204);
 
+  // Keep another deleted submission to detect an over-broad restore or Trash index deletion.
+  await deps.formSubmissionRepo.create({
+    id: "sub-trash-unselected",
+    workspaceId: deps.workspaceId,
+    formDefinitionId: formId,
+    data: { name: "Grace Hopper" },
+    sourceIp: "2.2.2.2",
+    submittedAt: "2026-07-13T00:01:00.000Z",
+  });
+  const otherDelete = await fetch(
+    `${baseUrl}/api/admin/v1/workspaces/workspace-local/forms/${formId}/submissions/sub-trash-unselected`,
+    { method: "DELETE", headers: { cookie } }
+  );
+  assert.equal(otherDelete.status, 204);
+
   const page = await deps.trash.list({ workspaceId: deps.workspaceId, now: "2026-07-14T00:00:00.000Z", limit: 50 });
+  assert.deepEqual(page.items.map((row) => row.entityId).sort(), ["sub-trash", "sub-trash-unselected"]);
   const item = page.items.find((row) => row.entityId === "sub-trash");
   assert.ok(item, "the deleted submission must be listed in the Trash");
   assert.equal(item.entityType, "form_submission");
   assert.equal(item.displayTitle, "Contact");
   assert.equal(item.displaySubtitle, "2026-07-13T00:00:00.000Z");
   assert.ok(!JSON.stringify(item).includes("Ada Lovelace"), "the Trash row must not carry the visitor's data");
+  const unselected = page.items.find((row) => row.entityId === "sub-trash-unselected");
+  assert.ok(unselected, "both submissions must be in the Trash before restoring one");
 
   const restored = await fetch(`${baseUrl}/api/admin/v1/workspaces/workspace-local/trash/restore`, {
     method: "POST",
@@ -296,4 +314,11 @@ test("admin forms submissions: delete moves the submission to the Trash (form na
   assert.deepEqual(await getRes.json(), before);
   const after = await deps.trash.list({ workspaceId: deps.workspaceId, now: "2026-07-14T00:00:00.000Z", limit: 50 });
   assert.ok(!after.items.some((row) => row.entityType === "form_submission" && row.entityId === "sub-trash"));
+  assert.deepEqual(after.items, [unselected], "restoring one submission must preserve the other Trash row");
+  const otherGet = await fetch(
+    `${baseUrl}/api/admin/v1/workspaces/workspace-local/forms/${formId}/submissions/sub-trash-unselected`,
+    { headers: { cookie } }
+  );
+  assert.equal(otherGet.status, 404);
+  assert.equal((await otherGet.json()).code, "FORMS_SUBMISSION_NOT_FOUND");
 });

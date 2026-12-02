@@ -3,8 +3,9 @@ import test from 'node:test';
 import { InMemoryPostRepo } from '#src/features/post/index';
 import { buildPostRecord } from '#src/features/post/__tests__/post-record.fixture';
 import { registerRedirectsPhaseHandlers } from '@jini-ai/cms/redirects/site/phase-handler';
-import { entryPublicPath, getNamedRoute, getSlugChangeCapture, registerResolvePhase, registerSlugChangeCapture,
-  resetRoutingRegistrationsForTests, runPostContentPhase, runPreContentPhase, urlFor } from '../adapter.js';
+import { entryPublicPath, getNamedRoute, getSlugChangeCapture, isActive, postPublicPath, registerNamedRoute,
+  registerResolvePhase, registerSlugChangeCapture, resetRoutingRegistrationsForTests, resolve,
+  runPostContentPhase, runPreContentPhase, unregisterResolvePhaseOwner, urlFor } from '../adapter.js';
 import { runPreContentPhase as runPublicPreContentPhase } from '../index.js';
 
 const ctx = { workspaceId: 'workspace-rt', originOverride: 'https://rt.example/' };
@@ -71,3 +72,78 @@ test('an optional resolver failure logs a safe operator diagnostic and the publi
     ['[routing] a pre_content resolver failed for /notes — skipping it', 'TypeError'],
   ]);
 });
+
+test('named routes, active navigation and public paths share the Tovu routing registry', async () => {
+  const deps = { postRepo: new InMemoryPostRepo({}) };
+  const target = { kind: 'route' as const, route: 'catalog' };
+  assert.equal(getNamedRoute({ name: 'catalog' }), null);
+  assert.equal(await urlFor({ deps, target, ctx }), null);
+  assert.equal(await isActive({ deps, target, currentPath: '/catalog', ctx }), false);
+  registerNamedRoute({ name: 'catalog', path: '/catalog' });
+  assert.equal(getNamedRoute({ name: 'catalog' }), '/catalog');
+  assert.deepEqual(await urlFor({ deps, target, ctx }), { path: '/catalog', canonicalUrl: 'https://rt.example/catalog' });
+  assert.equal(await isActive({ deps, target, currentPath: 'catalog/?page=2#top', ctx }), true);
+  assert.equal(await isActive({ deps, target, currentPath: '/catalog/item', ctx }), false);
+  registerNamedRoute({ name: 'catalog', path: '/library' });
+  assert.deepEqual(await urlFor({ deps, target, ctx }), { path: '/library', canonicalUrl: 'https://rt.example/library' });
+  assert.equal(postPublicPath({ slug: '/' }), '/');
+  assert.equal(postPublicPath({ slug: 'field-notes' }), '/field-notes');
+  resetRoutingRegistrationsForTests({});
+  assert.equal(getNamedRoute({ name: 'catalog' }), null);
+  assert.equal(getNamedRoute({ name: 'home' }), '/');
+  assert.equal(getNamedRoute({ name: 'search' }), '/search');
+});
+
+test('forward resolution normalizes paths and owner teardown revokes both phases without removing other owners', async () => {
+  const owner = {};
+  const calls: string[] = [];
+  const pre = registerResolvePhase({ phase: 'pre_content', resolver: async (path, context) => {
+    assert.deepEqual(context, ctx);
+    calls.push(`pre:${path}`);
+    return path === '/old' ? { kind: 'redirect', location: '/new', statusCode: 301 } : null;
+  } }, { owner });
+  registerResolvePhase({ phase: 'post_content', resolver: async (path, context) => {
+    assert.deepEqual(context, ctx);
+    calls.push(`post:${path}`);
+    return { kind: 'resolved', path: '/archive' };
+  } }, { owner });
+  assert.deepEqual(await resolve({ input: { path: 'old/?q=1#top', ctx } }), {
+    matched: true, phase: 'pre_content', outcome: { kind: 'redirect', location: '/new', statusCode: 301 },
+  });
+  assert.deepEqual(calls, ['pre:/old']);
+  assert.deepEqual(await resolve({ input: { path: '/missing/', ctx } }), {
+    matched: true, phase: 'post_content', outcome: { kind: 'resolved', path: '/archive' },
+  });
+  assert.deepEqual(calls, ['pre:/old', 'pre:/missing', 'post:/missing']);
+  const other = registerResolvePhase({ phase: 'post_content', resolver: async () => ({ kind: 'not_found' }) }, { owner: 'other' });
+  unregisterResolvePhaseOwner({ owner });
+  pre();
+  assert.deepEqual(await resolve({ input: { path: '/old', ctx } }), {
+    matched: true, phase: 'post_content', outcome: { kind: 'not_found' },
+  });
+  assert.deepEqual(calls, ['pre:/old', 'pre:/missing', 'post:/missing']);
+  other();
+  assert.deepEqual(await resolve({ input: { path: '/old', ctx } }), { matched: false });
+});
+
+for (const phase of ['pre_content', 'post_content'] as const) {
+  test(`the ${phase} default failure policy preserves the error and stops later resolvers`, async () => {
+    const failure = new Error('routing guard unavailable');
+    const calls: string[] = [];
+    const dispose = registerResolvePhase({ phase, resolver: async () => {
+      calls.push('guard');
+      throw failure;
+    } });
+    registerResolvePhase({ phase, resolver: async () => {
+      calls.push('fallback');
+      return { kind: 'redirect', location: '/safe', statusCode: 302 };
+    } });
+    await assert.rejects(resolve({ input: { path: '/private', ctx } }), error => error === failure);
+    assert.deepEqual(calls, ['guard']);
+    dispose();
+    assert.deepEqual(await resolve({ input: { path: '/private', ctx } }), {
+      matched: true, phase, outcome: { kind: 'redirect', location: '/safe', statusCode: 302 },
+    });
+    assert.deepEqual(calls, ['guard', 'fallback']);
+  });
+}

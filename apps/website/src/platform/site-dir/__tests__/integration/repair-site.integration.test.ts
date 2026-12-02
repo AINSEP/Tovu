@@ -10,7 +10,7 @@ import Database from "better-sqlite3";
 import { openContentDb } from "../../../db/sqlite/content-db.js";
 import { InternalError, ValidationError } from "../../errors.js";
 import { readSiteDir } from "../../read-site-dir.js";
-import { planRepairSite, repairSite, SiteRepairRefusedError } from "../../repair-site.js";
+import { classifySiteMarkers, planRepairSite, repairSite, SiteRepairRefusedError } from "../../repair-site.js";
 import { runtimeSchemaVersion } from "../../schema-guard.js";
 import { listSites } from "../../site-registry.js";
 
@@ -299,4 +299,70 @@ test("repairSite still surfaces the metadata-write error when removing the uncom
   assert.equal(fs.existsSync(metaPath), false);
   assert.throws(() => readSiteDir({ dir }), { name: "SiteDirInvalidError", message: /\.site-meta\.json/ });
   assert.deepEqual(fs.readFileSync(dbPath), databaseBefore);
+});
+
+test("repairSite refuses a file target without altering its bytes or writing adjacent markers", async (t) => {
+  const parent = mkTempDir();
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dir = path.join(parent, "site-file");
+  fs.writeFileSync(dir, "irreplaceable file contents");
+  await assert.rejects(repairSite({ dir }), {
+    constructor: SiteRepairRefusedError,
+    name: "SiteRepairRefusedError",
+    reason: "NOT_A_DIRECTORY",
+    message: `repairSite: refusing — ${dir} is not an existing directory; repairSite writes markers into an ALREADY-populated site directory (use 'tovu init' to create a brand-new one)`,
+  });
+  assert.equal(fs.readFileSync(dir, "utf8"), "irreplaceable file contents");
+  assert.deepEqual(fs.readdirSync(parent), ["site-file"]);
+});
+
+test("a full meta without config is partial and repair preserves the existing meta", async (t) => {
+  const dir = mkTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const metaPath = path.join(dir, ".site-meta.json");
+  const meta = JSON.stringify({ siteId: "existing-site", templateId: "starter", templateVersion: "1", schemaVersion: 0, schemaTag: "existing-schema", createdAt: "2026-01-02T03:04:05.000Z" });
+  fs.writeFileSync(metaPath, meta);
+  assert.deepEqual(classifySiteMarkers({ target: dir }), {
+    state: "partial", present: [".site-meta.json"], missing: ["config.json"], keyOnlyMeta: false,
+  });
+  await assert.rejects(planRepairSite({ dir }), {
+    constructor: SiteRepairRefusedError,
+    reason: "MARKER_ALREADY_EXISTS",
+    message: `repairSite: refusing — ${dir} already has .site-meta.json — a repair must never overwrite an existing marker file`,
+  });
+  assert.equal(fs.readFileSync(metaPath, "utf8"), meta);
+  assert.deepEqual(fs.readdirSync(dir), [".site-meta.json"]);
+});
+
+test("a failed first marker write leaves the database intact and a later repair can succeed", async (t) => {
+  const dir = mkTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  writeMigratedDb(dir);
+  const dbPath = path.join(dir, "content.db");
+  const before = fs.readFileSync(dbPath);
+  const configPath = path.join(dir, "config.json");
+  const rename = fs.renameSync;
+  const failedTargets: string[] = [];
+  const fault = t.mock.method(fs, "renameSync", (from: fs.PathLike, to: fs.PathLike) => {
+    if (String(to) !== configPath) return rename(from, to);
+    failedTargets.push(String(to));
+    throw new Error("config commit refused");
+  });
+  try {
+    await assert.rejects(repairSite({ dir, name: "Recovered site" }), {
+      constructor: InternalError,
+      message: `repairSite: failed while writing markers at ${dir}: config commit refused`,
+    });
+  } finally {
+    fault.mock.restore();
+  }
+  assert.deepEqual(failedTargets, [configPath]);
+  assert.equal(fs.existsSync(configPath), false);
+  assert.equal(fs.existsSync(path.join(dir, ".site-meta.json")), false);
+  assert.deepEqual(fs.readFileSync(dbPath), before);
+  const result = await repairSite({ dir, name: "Recovered site" });
+  const { config, meta } = readSiteDir({ dir });
+  assert.deepEqual(config, { name: "Recovered site", domain: null, port: null });
+  assert.equal(meta.siteId, result.siteId);
+  assert.deepEqual(fs.readFileSync(dbPath), before);
 });
