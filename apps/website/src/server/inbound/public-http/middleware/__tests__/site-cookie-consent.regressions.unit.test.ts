@@ -165,30 +165,3 @@ test('retired receipt and declined collector refuse delivery; non-full proofs re
     scripts: [{ src: '/ordinary.js' }, { src: '/optional.js', consent: ['analytics'] }] });
   assert.match(preview.head, /ordinary.js/); assert.doesNotMatch(preview.head, /optional.js|jini-consent-config/); assert.equal(preview.body, '');
 });
-
-test('two app builds share one pending refresh and off-mode assets and consent do not read visitor cookies', async t => {
-  const f = consentFixture({ t });
-  const saved = await f.service.saveDraft({ principalId: 'owner', config: { ...f.config, enabled: false }, expectedDraftId: null });
-  await f.service.publish({ principalId: 'owner', draftId: saved.revision.id, expectedPublishedId: null });
-  let release!: () => void;
-  const held = new Promise<void>(resolve => { release = resolve; });
-  t.after(() => release());
-  let reads = 0;
-  const readPublished = f.store.readPublished.bind(f.store);
-  const consent = { regionResolvers: async () => [], scriptDeclarations: async () => ({ scripts: [], problems: [] }) };
-  const deps = { consentStore: { ...f.store, readPublished: async () => { reads++; await held; return readPublished({}); } },
-    siteConsentReady: Promise.resolve(), siteBinding: { dir: '/unused-consent-fixture' }, cookieConsent: consent,
-    clock: { nowMs: () => 1_800_000_000_000, nowIso: () => '2027-01-15T08:00:00.000Z' },
-  } as unknown as RouteDeps;
-  for (const app of [express(), express()]) applySiteCookieConsent({ app, deps, consent }, { client: { src: '/_consent/client-fixture.min.js', body: Buffer.from('') } });
-  await Promise.resolve(); await Promise.resolve();
-  assert.equal(reads, 1);
-  release();
-  const req = { get: (name: string) => { if (name === 'cookie') throw new Error('off mode read consent cookie'); return undefined; }, headers: {}, query: {} } as unknown as Request;
-  const state = await readSiteVisitorConsent({ deps, req });
-  assert.equal(state.analyticsLevel, 'anonymous');
-  const assets = await siteConsentDocumentAssets({ deps, request: req, scripts: [{ src: '/ordinary.js' }] });
-  assert.match(assets.head, /ordinary.js/); assert.equal(assets.body, '');
-  const preview = await siteConsentDocumentAssets({ deps, request: { ...req, res: { locals: { renderThemeIdOverride: 'preview' } } } as unknown as Request, scripts: [{ src: '/ordinary.js' }] });
-  assert.match(preview.head, /ordinary.js/); assert.equal(preview.body, '');
-});

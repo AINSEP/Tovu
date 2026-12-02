@@ -8,8 +8,11 @@ import { MemberLoginError, type MemberLoginOutcomeCode } from "@jini-ai/user-man
 import type { LoginProvider } from "@jini-ai/core/contracts/site/user-management-server";
 import { resolveMemberSession } from "@jini-ai/user-management/members/access-resolver";
 import { type MemberSessionRecord, type MemberRecord } from "@jini-ai/user-management/members/types";
-import { checkMemberWorkspace, type MemberPublicRouteDeps } from "./deps.js";
-import { observeMemberSignInFailure } from "./analytics.js";
+import { checkMemberWorkspace, toPublicMembersWriteServiceDeps, type MemberPublicRouteDeps } from "./deps.js";
+import { captureMemberSignedIn, observeMemberSignInFailure } from "./analytics.js";
+import { memberSessionCookie } from "./complete-sign-in.js";
+import { memberLoginCallbackUrl } from "@jini-ai/user-management/member-login/oidc-login";
+import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { MEMBER_SESSION_COOKIE } from "#src/server/inbound/public-http/http/members";
 
 export interface MemberOidcRouteDeps {
@@ -18,6 +21,20 @@ export interface MemberOidcRouteDeps {
   links: MemberLoginLinkDeps;
   /** Fresh bundled admission plus configured credential-card metadata, never secrets. */
   listProviders: (input: { workspaceId: string }) => Promise<readonly LoginProvider[]>;
+}
+
+/** Tovu's request-scoped cookies, member-created hook and analytics injected into Jini completion.
+ * The request readers are intentional: hooks and counters can change after route registration. */
+export function memberOidcRequestPorts({ req, deps, cookieName }: { req: Request; deps: MemberOidcRouteDeps; cookieName: string }, _options = {}) {
+  return {
+    protocol: deps.protocol,
+    callbackUrl: () => memberLoginCallbackUrl({ origin: deps.protocol.origin, workspaceId: deps.members.workspaceId, providerId: memberOidcProviderId({ req }) }),
+    readContext: () => memberOidcContext({ req, deps: deps.members }),
+    readBrowserBinding: () => uniqueMemberCookie({ req, name: cookieName }) ?? "",
+    readLinks: () => ({ ...deps.links, onMemberCreated: toPublicMembersWriteServiceDeps(deps.members, { request: req }).onMemberCreated }),
+    readUserAgent: () => req.get("user-agent"), readIp: () => resolveClientIp(req), sessionCookie: memberSessionCookie,
+    announce: (result: Parameters<typeof captureMemberSignedIn>[0]['result']) => captureMemberSignedIn({ deps: deps.members, request: req, result, method: "oidc", workspaceId: deps.members.workspaceId }),
+  };
 }
 
 export const MEMBER_OIDC_BINDING_COOKIE = "__Secure-tovu_member_login_binding";
