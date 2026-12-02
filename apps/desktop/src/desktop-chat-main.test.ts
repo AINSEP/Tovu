@@ -17,7 +17,7 @@ import type { TurnOptions } from "@jini-ai/daemon/host";
 import type { TurnAddressee } from "./desktop-agent-tools.ts";
 import type { DesktopChatMainOptions } from "./desktop-chat-main.ts";
 import { SITE_ORIGIN, trackSite } from "./tracked-sites.ts";
-import { AGENT_INVENTORY_IPC, CONVERSATION_IPC, WORKSPACE_CHAT_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
+import { AGENT_INVENTORY_IPC, CONVERSATION_IPC, WORKING_DIRECTORY_IPC, WORKSPACE_CHAT_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
 
 test("a renderer-reported folder resolves only to a tracked site, normalized, with its display name", () => {
   const ports = { readTracked: () => [{ siteDir: "/sites/alpha" }], readSiteName: ({ siteDir: dir }: { siteDir: string }) => `name of ${dir}` };
@@ -104,6 +104,62 @@ test("without an owner setting the local host uses the environment default", asy
     signals: { hosted: false, nativeToolsRestricted: false, labels: [] }, workDir: required.run.workDir,
   });
   assert.equal(plan.runOptions.nativeToolAccess, true);
+});
+
+test("host diagnostics redact Tovu key values while preserving the key id and useful context", async (t) => {
+  const s = setup(t);
+  await s.runtime;
+  const { redact } = s.captured().required.diagnostics;
+  // Keep the credential fixture in pieces, as in redactor-bindings.test.ts.
+  const token = ["Z9y8X7w6V5u4", "T3s2R1q0P9o8"].join("");
+  const key = `tovu_ak_${["abcdef012345", token].join(".")}`;
+  const context = "ERR-UPSTREAM: /sites/alpha/config.json at 127.0.0.1 owner@example.test";
+  const clean = `${context}; key=tovu_ak_abcdef012345.[REDACTED:tovu_api_key]`;
+  assert.equal(redact({ text: `${context}; key=${key}` }), clean);
+  assert.equal(redact({ text: clean }), clean, "repeated redaction preserves the diagnostic");
+  assert.equal(redact({ text: context }), context, "ordinary diagnostic context remains readable");
+  assert.equal(redact({ text: "" }), "");
+});
+
+test("working directory IPC checks the filesystem and normalizes only existing directories", async (t) => {
+  const s = setup(t);
+  await s.runtime;
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
+  const exists = s.handlers.get(WORKING_DIRECTORY_IPC.exists)!;
+  const normalize = s.handlers.get(WORKING_DIRECTORY_IPC.normalize)!;
+  const directory = path.join(s.dir, "workspace");
+  assert.equal(await exists(event, directory), false);
+  assert.equal(await normalize(event, directory), null);
+  fs.mkdirSync(directory);
+  // Include dot segments without path.join(), which would normalize them before IPC sees them.
+  const reported = `${directory}${path.sep}..${path.sep}workspace${path.sep}`;
+  assert.equal(await exists(event, reported), true);
+  assert.equal(await normalize(event, reported), directory);
+  fs.rmdirSync(directory);
+  fs.writeFileSync(directory, "a file is not a working directory");
+  assert.equal(await exists(event, directory), false);
+  assert.equal(await normalize(event, directory), null);
+  fs.unlinkSync(directory);
+  assert.equal(await exists(event, directory), false, "a deleted path must not remain accepted");
+  assert.equal(await normalize(event, directory), null);
+});
+
+test("the host directory port creates missing parents, preserves existing files, and rejects a file collision", async (t) => {
+  const s = setup(t);
+  await s.runtime;
+  const { ensureDirectory, workDir } = s.captured().required.run;
+  const directory = path.join(workDir, "turns", "transcripts");
+  assert.equal(fs.existsSync(directory), false);
+  await ensureDirectory({ path: directory });
+  assert.equal(fs.statSync(directory).isDirectory(), true);
+  const transcript = path.join(directory, "turn.json");
+  fs.writeFileSync(transcript, '{"messages":["keep this turn"]}');
+  await ensureDirectory({ path: directory });
+  assert.equal(fs.readFileSync(transcript, "utf8"), '{"messages":["keep this turn"]}');
+  await assert.rejects(async () => { await ensureDirectory({ path: transcript }); }, {
+    name: "Error", code: "EEXIST", message: /^EEXIST: file already exists, mkdir /,
+  });
+  assert.equal(fs.readFileSync(transcript, "utf8"), '{"messages":["keep this turn"]}');
 });
 
 test("the built tools navigate the shell by broadcast and reach the unbuilt site gateway by default", async (t) => {
