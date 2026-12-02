@@ -199,6 +199,14 @@ test("a non-owner cannot cancel another principal's in-flight run, and the run k
   assert.equal(res.status, 404);
   assert.equal((await harness.lifecycle.get({ runId }))?.state, "running", "a refused cancel must have no side effect");
   assert.deepEqual(cancellations, [], "a refused cancel must not record cancellation intent");
+
+  // Prove this same listener can observe cancellation, so the denial assertion is not vacuous.
+  const allowed = await fetch(`${harness.baseUrl}/api/runs/${runId}/cancel`, {
+    method: "POST", headers: { ...asPrincipal(ALICE), "content-type": "application/json" },
+    body: JSON.stringify({ reason: "owner control" }),
+  });
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(cancellations, [{ runId, reason: "owner control" }]);
 });
 
 // A run with no recorded owner (its contextRef was malformed, so no principal could be decoded)
@@ -225,6 +233,14 @@ test("a run with no recorded owner is unreadable and uncancellable by every admi
   assert.equal(cancel.status, 404);
   assert.equal((await harness.lifecycle.get({ runId }))?.state, "running", "a refused cancel must have no side effect");
   assert.deepEqual(cancellations, [], "an ownerless run must receive no cancellation intent");
+
+  harness.registry.record({ runId, principalId: ALICE }, {});
+  const allowed = await fetch(`${harness.baseUrl}/api/runs/${runId}/cancel`, {
+    method: "POST", headers: { ...asPrincipal(ALICE), "content-type": "application/json" },
+    body: JSON.stringify({ reason: "recorded owner control" }),
+  });
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(cancellations, [{ runId, reason: "recorded owner control" }]);
 });
 
 test("forget() drops a run's owner, so the registry does not grow for the daemon's lifetime", () => {
@@ -281,6 +297,13 @@ test("run-scoped routes fail closed when no principal is asserted", async (t) =>
   }
   assert.equal((await harness.lifecycle.get({ runId }))?.state, "running", "the unauthenticated cancel must not have landed");
   assert.deepEqual(cancellations, [], "an unauthenticated cancel must receive no cancellation intent");
+
+  const allowed = await fetch(`${harness.baseUrl}/api/runs/${runId}/cancel`, {
+    method: "POST", headers: { ...asPrincipal(ALICE), "content-type": "application/json" },
+    body: JSON.stringify({ reason: "authenticated owner control" }),
+  });
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(cancellations, [{ runId, reason: "authenticated owner control" }]);
 });
 
 test("GET /api/runs lists only the caller's own runs, not every run on the daemon", async (t) => {

@@ -218,7 +218,7 @@ test("a missing site key fails CLOSED with a distinct error, and writes nothing"
 });
 
 test("a non-Error seal failure still fails CLOSED and names the thrown value", async () => {
-  const { repo } = makeDeps();
+  const { repo, keyring } = makeDeps();
   const stringThrowingKeyring = new BrokenKeyring();
   stringThrowingKeyring.activeKey = async () => { throw "keyring offline"; };
   stringThrowingKeyring.derive = async () => { throw "keyring offline"; };
@@ -230,6 +230,44 @@ test("a non-Error seal failure still fails CLOSED and names the thrown value", a
       error.message === "site assistant secret store is unconfigured: keyring offline",
   );
   assert.equal(await repo.findByWorkspaceId(WORKSPACE), null);
+
+  // Key selection can succeed while derivation fails later; neither stage may leave a row.
+  stringThrowingKeyring.activeKey = keyring.activeKey.bind(keyring);
+  await assert.rejects(
+    () => setSiteAssistantCredential({ repo, sealer, keyring: stringThrowingKeyring, clock }, { workspaceId: WORKSPACE, apiKey: "would-be-a-real-key" }),
+    (error: unknown) => error instanceof SiteAssistantSecretStoreUnconfiguredError &&
+      error.message === "site assistant secret store is unconfigured: keyring offline",
+  );
+  assert.equal(await repo.findByWorkspaceId(WORKSPACE), null);
+});
+
+test("a derivation failure after key selection preserves the saved credential and permits a later rotation", async () => {
+  const { deps, repo, keyring } = makeDeps();
+  const scope = { workspaceId: WORKSPACE };
+  await setSiteAssistantCredential(deps, { ...scope, apiKey: "original-key-1234", provider: "google", model: "original-model" });
+  const context = assistantVaultContext({ ...scope, kind: "site-assistant" });
+  const before = await repo.vault.findOne(context);
+  assert.ok(before);
+  const brokenKeyring = new BrokenKeyring();
+  brokenKeyring.activeKey = keyring.activeKey.bind(keyring);
+  const sealer = new AesGcmSecretSealer({ keyring: brokenKeyring });
+
+  await assert.rejects(
+    () => setSiteAssistantCredential({ ...deps, keyring: brokenKeyring, sealer }, {
+      ...scope, apiKey: "replacement-key-5678", provider: "openai", model: "replacement-model",
+    }),
+    (error: unknown) => error instanceof SiteAssistantSecretStoreUnconfiguredError &&
+      error.message === "site assistant secret store is unconfigured: no site key",
+  );
+  assert.deepEqual(await repo.vault.findOne(context), before, "a failed rotation must preserve the envelope, revision and settings");
+  assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: scope }), {
+    apiKey: "original-key-1234", provider: "google", baseUrl: null, model: "original-model",
+  });
+
+  await setSiteAssistantCredential(deps, { ...scope, apiKey: "replacement-key-5678", provider: "openai", model: "replacement-model" });
+  assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: scope }), {
+    apiKey: "replacement-key-5678", provider: "openai", baseUrl: null, model: "replacement-model",
+  });
 });
 
 // ---------------------------------------------------------------------------

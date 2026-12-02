@@ -172,6 +172,15 @@ test("another principal's run is denied with the unknown-run body, for both read
   assert.deepEqual(await cancel.json(), { error: { code: "NOT_FOUND", message: `run "${bobRun}" was not found` } });
   assert.equal((await harness.lifecycle.get({ runId: bobRun }))?.state, "running");
   assert.deepEqual(cancelled, []);
+
+  // Use the observed run's own credential to validate the negative test's observation path.
+  const bobToken = harness.credentials.mint({ runId: bobRun }, {});
+  const allowed = await fetch(`${harness.baseUrl}/api/runs/${bobRun}/cancel`, {
+    method: "POST", headers: asBridge(bobToken, { "content-type": "application/json" }),
+    body: JSON.stringify({ reason: "own bridge control" }),
+  });
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(cancelled, [{ runId: bobRun, reason: "own bridge control" }]);
 });
 
 test("no credential is a 401, even with a principal header", async (t) => {
@@ -511,6 +520,26 @@ test("SCOPE: delegated matching runId executes as the credential's principal", a
   assert.deepEqual(result.output, { runId: h.own, principalId: ALICE });
   assert.equal(answer.headers[RUN_PRINCIPAL_HEADER], ALICE);
   assert.deepEqual(h.executions, [{ runId: h.own, principalId: ALICE }]);
+});
+
+test("SCOPE: matching credentials still reject malformed delegated tool requests before execution", async (t) => {
+  const h = await scopeHarness();
+  t.after(h.close);
+  const cases = [
+    { body: { runId: h.own, toolId: "scope_probe" }, field: "toolUseId", message: "toolUseId must be a non-empty string" },
+    { body: { runId: h.own, toolUseId: "tu-invalid" }, field: "toolId", message: "toolId must be a non-empty string" },
+  ];
+  for (const { body, field, message } of cases) {
+    const answer = await h.request("POST", DELEGATED_TOOL_CALLS_PATH, { body });
+    assert.deepEqual({ status: answer.status, body: answer.body }, {
+      status: 400, body: { error: {
+        code: "BAD_REQUEST", message,
+        details: { kind: "validation", issues: [{ path: field, message: "required non-empty string" }] },
+      } },
+    });
+  }
+  assert.deepEqual(h.executions, []);
+  assert.deepEqual(h.cancellations, []);
 });
 
 for (const exempt of [false, true]) {
