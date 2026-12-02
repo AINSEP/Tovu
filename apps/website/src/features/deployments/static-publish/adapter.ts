@@ -1,4 +1,5 @@
-import type { StaticPublishDeps as JiniStaticPublishDeps } from '@jini-ai/devops/deploy/site/static-publish/adapter';
+import { publishStaticSite as publishWithPorts, type StaticPublishDeps as JiniStaticPublishDeps,
+  type StaticPublishInput } from '@jini-ai/devops/deploy/site/static-publish/adapter';
 import { issueCredentialSetup } from '#src/contracts/core/tool-failure-diagnostics';
 import { rmSync } from 'node:fs';
 import { publicPageSecurityHeaders } from '#src/features/theme/public-page-security-headers';
@@ -17,3 +18,8 @@ export const staticPublishPorts = {
   rmSync, warn: console.warn, rewriteFormActions, issueCredentialSetup,
 };
 export type StaticPublishDeps = Omit<JiniStaticPublishDeps, keyof typeof staticPublishPorts>;
+
+/** Bind every publish entry to the host's credential redaction, render policy and job store. */
+export function publishStaticSite(deps: StaticPublishDeps, input: StaticPublishInput) {
+  return publishWithPorts({ ...deps, ...staticPublishPorts }, input);
+}

@@ -3,6 +3,8 @@ import { createPublicPageSecurityHeaderSet } from "@jini-ai/cms/public-http/midd
 import type { SecurityHeaderSet } from "@jini-ai/core/contracts/server/security-headers";
 import { publicThemeResources } from "./public-theme-resources.js";
 
+export { publicThemeResources } from "./public-theme-resources.js";
+
 let headers: SecurityHeaderSet | undefined;
 const providerHeaders = new WeakMap<FormCollectionRegistry, { signature: string; headers: SecurityHeaderSet }>();
 
