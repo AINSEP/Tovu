@@ -7,6 +7,7 @@ import type { Principal, SurfaceEmission, SurfaceEmitter } from "@jini-ai/core";
 import type { ExecutionCredentialPort, ResolvedProviderCredential as ResolvedByokCredential } from "@jini-ai/agent-runtime/providers/credentials";
 import { providerTurnAdapters, runProviderToolTurn, type ProviderChatMessage, type ProviderToolExecutor, type ProviderToolTurnInput, type ProviderToolTurnOptions, type ProviderToolTurnResult, type ProviderTurnEvent } from "@jini-ai/agent-runtime/providers/tool-turn";
 import type { ByokToolSurface, ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { ByokToolRun } from "#src/assistant/byok-tool-surface";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { AgentRunStatus, AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import type { TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -266,7 +267,7 @@ async function runWatchedByokTurn({ req, res, context, abort }: {
       // Plugin guidance is the last await before the paid call; a Stop during it ends here.
       if (abort.signal.aborted) return endByokResponse({ res, lowered: liveToolRun.lowered, reason: 'stop' });
 
-      const toolRun = resolvedToolSurface.createRun({ principal, run });
+      const toolRun = byokToolRunFor({ surface: resolvedToolSurface, principal, run });
 
       const executeTool = createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, toolRun });
       return await traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolRun, executeTool });
@@ -275,6 +276,21 @@ async function runWatchedByokTurn({ req, res, context, abort }: {
       return endByokResponse({ res, lowered: true, reason: 'stop' });
     } finally { liveToolRuns.delete(run.id); finishCleanup(); }
   }
+/**
+ * RESTORED (w2-218/w2-220 deep-pass cut; cut-log B15 says the older injected ABI must stay): a surface
+ * injected without `createRun` still drives the turn through its meta-tool port — `metaTools` is the
+ * snapshot (read lazily, so a catalog failure ends the turn before any provider call) and
+ * `executeMetaTool` runs each call. Needed by assistant-byok.inputs-pin.test.ts's legacy-surface pins.
+ */
+function byokToolRunFor({ surface, principal, run }: { surface: ByokToolSurface; principal: Principal; run: { id: string } }, _optional = {}): ByokToolRun {
+  const legacy = surface as Partial<Pick<ByokToolSurface, "createRun">> & ByokToolSurface;
+  if (typeof legacy.createRun === "function") return legacy.createRun({ principal, run });
+  return {
+    getToolSnapshot: () => surface.metaTools,
+    executeTool: (call, options) => surface.executeMetaTool({ principal, run, call }, options),
+  };
+}
+
 /** Use the run's isolated exposure, with a fresh surface emitter for each tool call's correlation. */
 function createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, toolRun }: {
   abort: AbortController; liveToolRun: LiveByokToolRun; resolvedToolSurface: ByokToolSurface; res: Response;
