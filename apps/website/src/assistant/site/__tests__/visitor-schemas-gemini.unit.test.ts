@@ -25,6 +25,61 @@ function problems(schema: unknown, path: string): string[] {
   return found;
 }
 
+// Negative controls keep the real-schema checks below from passing if the audit
+// stops detecting the malformed declarations that previously broke visitor chat.
+test("Gemini schema audit reports a union type instead of accepting it silently", () => {
+  assert.deepEqual(problems({ type: ["string", "null"] }, "visitor.query"), [
+    'visitor.query: type is a list ["string","null"]',
+  ]);
+});
+
+test("Gemini schema audit reports items on scalar and untyped schemas", () => {
+  assert.deepEqual(problems({ type: "string", items: { type: "number" } }, "visitor.topic"), [
+    'visitor.topic: items on a non-array ("string")',
+  ]);
+  assert.deepEqual(problems({ items: { type: "number" } }, "visitor.topic"), [
+    "visitor.topic: items on a non-array (undefined)",
+  ]);
+});
+
+test("Gemini schema audit reports unsupported composition and reference keywords", () => {
+  const cases = [
+    { keyword: "anyOf", value: [{ type: "object" }] },
+    { keyword: "oneOf", value: [{ type: "object" }] },
+    { keyword: "$ref", value: "#/$defs/Query" },
+  ];
+  for (const { keyword, value } of cases) {
+    assert.deepEqual(problems({ type: "object", [keyword]: value }, "visitor"), [
+      `visitor: keyword ${keyword}`,
+    ]);
+  }
+});
+
+test("Gemini schema audit finds every violation in sibling properties and array items", () => {
+  const schema = {
+    type: "object",
+    properties: {
+      valid: { type: "string" },
+      query: { type: ["string", "null"] },
+      results: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            topic: { type: "string", items: { type: "number" } },
+            filters: { type: "object", oneOf: [{ type: "object" }] },
+          },
+        },
+      },
+    },
+  };
+  assert.deepEqual(problems(schema, "visitor"), [
+    'visitor.query: type is a list ["string","null"]',
+    'visitor.results[].topic: items on a non-array ("string")',
+    "visitor.results[].filters: keyword oneOf",
+  ]);
+});
+
 test("every schema offered to site visitors fits Gemini's function-declaration subset", () => {
   const offered = [
     ...SITE_ASSISTANT_TOOL_SCHEMAS.map(schema => ({ name: schema.name, parameters: schema.parameters })),

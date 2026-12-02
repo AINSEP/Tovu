@@ -35,7 +35,11 @@ function harness({ settle = async () => true }: { settle?: () => Promise<boolean
   return { clock, confirms, events, reports, coordinator, park, held, fireDue };
 }
 
-function resumeInput({ threadId = "thread-1", parentRunId = "run-1", interruptId = CHALLENGE, status = "resolved", payload = "allow" as unknown, runId = "run-2" } = {}) {
+function resumeInput({ threadId = "thread-1", parentRunId = "run-1", interruptId = CHALLENGE, status = "resolved", runId = "run-2", ...answer }: {
+  threadId?: string; parentRunId?: string; interruptId?: string; status?: string; runId?: string; payload?: unknown;
+} = {}, _optional = {}) {
+  // Explicit undefined models a wire envelope with no answer; only an omitted option defaults to Allow.
+  const payload = Object.hasOwn(answer, "payload") ? answer.payload : "allow";
   return { threadId, runId, parentRunId, state: {}, messages: [], tools: [], context: [], forwardedProps: {},
     resume: [{ interruptId, status, ...(payload === undefined ? {} : { payload }) }] };
 }
@@ -64,6 +68,19 @@ test("decline runs nothing", async () => {
   h.park();
   assert.equal(await h.coordinator.resumeVisitorApproval({ input: resumeInput({ payload: "yes please" }), owner: OWNER, attachResponse }), "expired");
   assert.equal(h.confirms.length, 0);
+});
+
+test("a resolved resume without an answer preserves the parked approval", async () => {
+  const h = harness();
+  assert.equal(h.park(), true);
+  const input = resumeInput({ payload: undefined });
+  assert.deepEqual(input.resume, [{ interruptId: CHALLENGE, status: "resolved" }]);
+  assert.equal(await h.coordinator.resumeVisitorApproval({ input, owner: OWNER, attachResponse }), "expired");
+  assert.deepEqual(h.events, []);
+  assert.deepEqual(h.confirms, []);
+  assert.equal(await h.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER, attachResponse }), "resumed");
+  assert.deepEqual(h.events, ["attach:segment:run-2", "settle:true"]);
+  assert.deepEqual(h.confirms, [{ challengeId: CHALLENGE, allow: true, owner: OWNER }]);
 });
 
 test("expired resume is refused in plain words", async () => {
