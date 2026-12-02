@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import {
   EnvOrFileKeyring,
   FixedSiteKeyKeyring,
+  InMemoryKeyring,
   inspectSiteKeyMaterial,
   revealSiteKeyMaterial,
   fingerprintSiteKeyHex,
@@ -127,6 +128,26 @@ test("pin: a non-hex legacy shared file is refused as source 'file', naming its 
   assert.equal(error.message, `the site key file at ${path} is not usable as a site key: ${NOT_HEX_DETAIL}. ${REFUSAL_TAIL}${sealedWarning("this file")}`);
 });
 
+test("pin: an odd-length file refuses signing and retains the already-sealed warning", async (t) => {
+  const path = fileWith(t, "abc");
+  const keyring = new EnvOrFileKeyring({ sources: [{ kind: "volume-file", path }] }, { env: () => ({}) });
+  const error = await refusalOf(keyring.deriveSigningSecret(SIGNING_INPUT));
+  assert.equal(error.source, "file");
+  assert.equal(error.reason, "odd-length");
+  assert.equal(error.message,
+    `the site key file at ${path} is not usable as a site key: it has an odd number of hex digits (3), so it does not describe whole bytes — usually a partial write or a truncated copy. ${REFUSAL_TAIL}${sealedWarning("this file")}`);
+});
+
+test("pin: a short file refuses derivation and reports its actual byte and digit lengths", async (t) => {
+  const path = fileWith(t, "abcdef");
+  const keyring = new EnvOrFileKeyring({ sources: [{ kind: "per-site-file", path }] }, { env: () => ({}) });
+  const error = await refusalOf(keyring.derive(DERIVE_INPUT));
+  assert.equal(error.source, "file");
+  assert.equal(error.reason, "too-short");
+  assert.equal(error.message,
+    `the site key file at ${path} is not usable as a site key: it is 3 bytes (6 hex digits); a site key must be at least 32 bytes (64 hex digits) — usually a truncated copy. ${REFUSAL_TAIL}${sealedWarning("this file")}`);
+});
+
 test("pin: no source resolving lists every configured source, in order, by name only", async () => {
   const keyring = new EnvOrFileKeyring({ sources: [{ kind: "env" }, { kind: "volume-file", path: "/nowhere/site-key.hex" }] }, { env: () => ({}) });
   await assert.rejects(keyring.derive(DERIVE_INPUT), {
@@ -170,6 +191,14 @@ test("pin: EnvOrFileKeyring and FixedSiteKeyKeyring derive the same bytes for th
 test("pin: FixedSiteKeyKeyring keyId defaults to v1 and is configurable", async () => {
   assert.deepEqual(await new FixedSiteKeyKeyring({ hex: KEY_A }).activeKey(), { keyId: "v1" });
   assert.deepEqual(await new FixedSiteKeyKeyring({ hex: KEY_A }, { keyId: "v3" }).activeKey(), { keyId: "v3" });
+});
+
+test("pin: InMemoryKeyring exposes the default key id and honors an explicit key id", async () => {
+  const defaultKeyring = new InMemoryKeyring();
+  const customKeyring = new InMemoryKeyring({}, { keyId: "ephemeral-v9" });
+  // Key bytes are intentionally opaque; key selection must not depend on their random value.
+  assert.deepEqual(await defaultKeyring.activeKey(), { keyId: "v1" });
+  assert.deepEqual(await customKeyring.activeKey(), { keyId: "ephemeral-v9" });
 });
 
 test("pin: FixedSiteKeyKeyring refuses invalid hex at construction", () => {

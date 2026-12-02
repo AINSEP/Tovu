@@ -10,6 +10,19 @@ test('a capital İ before a mixed-case body closer does not shift the WebMCP ins
   assert.equal(injectPublishedWebMcp({ html: injected, enabled: false }), html);
 });
 
+test('injection uses the last closing body tag and preserves every original byte', () => {
+  const prefix = '<html><body>İ first</body><!--keep--><BODY>second';
+  const suffix = '</BoDy></html>';
+  const html = prefix + suffix;
+  const injected = injectPublishedWebMcp({ html, enabled: true });
+  const opening = '<script data-tovu-webmcp-script>';
+  assert.equal(injected.indexOf(opening), prefix.length);
+  assert.equal(injected.lastIndexOf(opening), prefix.length);
+  assert.equal(injected.slice(0, prefix.length), prefix);
+  assert.equal(injected.slice(injected.lastIndexOf('</script>') + '</script>'.length), suffix);
+  assert.equal(injectPublishedWebMcp({ html: injected, enabled: true }), injected);
+});
+
 test('first-party WebMCP registers local actions without writing storage, cookies or making requests', () => {
   const html = injectPublishedWebMcp({ html: '<html><body><button type="button" data-toolname="help" data-tooldescription="Show help">Help</button></body></html>', enabled: true });
   const dom = new JSDOM(html, { url: 'https://site.example/', runScripts: 'outside-only' });
