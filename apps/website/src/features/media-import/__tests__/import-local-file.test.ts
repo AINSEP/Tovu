@@ -80,7 +80,9 @@ function rejection(message: string) {
     assert.ok(error instanceof ToolInputError, `expected ToolInputError, received ${error instanceof Error ? error.name : typeof error}`);
     const definition = mediaImportAgentToolCatalog.find((tool) => tool.name === TOOL);
     assert.ok(definition);
-    assert.equal(error.message, `${message}. Fix the input and retry — this will not resolve on retry without an input change. Schema for '${TOOL}': ${JSON.stringify(definition.inputSchema)}`);
+    // The decorated rejection ends the reason with exactly one period (Jini 0.7.5 no longer doubles it).
+    const sentence = message.endsWith(".") ? message : `${message}.`;
+    assert.equal(error.message, `${sentence} Fix the input and retry — this will not resolve on retry without an input change. Schema for '${TOOL}': ${JSON.stringify(definition.inputSchema)}`);
     return true;
   };
 }
@@ -240,7 +242,8 @@ for (const [filename, bytes, contentType, publicUrl, defaultTitle] of [
     const first = await f.run({ root: "custom", path: filename, title: "Summer launch", alt: "A summer scene", caption: "Launch video" });
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     assert.deepEqual(Object.keys(first), ["media"]);
-    assert.deepEqual(first.media, { id: "local-2", slug: "summer-launch", title: "Summer launch", alt: "A summer scene", caption: "Launch video", createdBy: "owner", credit: "", sha256, status: "active", version: 1, publicUrl: publicUrl === null ? null : `${publicUrl}?v=${sha256.slice(0, 12)}`, sourceUrl: "" });
+    // Jini 0.7.5 media views carry provenance: a local import records the relative path it came from.
+    assert.deepEqual(first.media, { id: "local-2", slug: "summer-launch", title: "Summer launch", alt: "A summer scene", caption: "Launch video", createdBy: "owner", credit: "", sha256, status: "active", version: 1, publicUrl: publicUrl === null ? null : `${publicUrl}?v=${sha256.slice(0, 12)}`, sourceUrl: "", source: { kind: "upload", path: filename } });
     assert.deepEqual(await f.deps.mediaContentTypeStore.getMany({ workspaceId: "ws-local", sha256s: [sha256] }), new Map([[sha256, contentType]]));
     const stored = await f.deps.blobStore.get({ storageKey: `ws/ws-local/blobs/${sha256.slice(0, 2)}/${sha256}` });
     assert.deepEqual(Buffer.from(stored), bytes);

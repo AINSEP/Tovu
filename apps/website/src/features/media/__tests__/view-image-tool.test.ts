@@ -175,6 +175,8 @@ test("a large image comes back as a real WebP image block, downscaled to a 1568p
     status: "active",
     original: { contentType: "image/png", width: 3000, height: 2000 },
     returned: { mimeType: "image/webp", width: 1568, height: 1045, downscaled: true },
+    // Jini 0.7.5 includes the asset version (a freshly seeded asset is 1): the basis a later metadata edit sends back.
+    version: 1,
   });
 });
 

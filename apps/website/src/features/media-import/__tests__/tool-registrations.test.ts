@@ -359,7 +359,8 @@ test("the returned view is the same shape media_upload_asset/media_generate_asse
 
   const out = (await wired("media_import_from_url", deps).handler(executionContext({ url: SOURCE_URL }))) as ImportResult;
 
-  assert.deepEqual(Object.keys(out.media).sort(), ["alt", "caption", "createdBy", "credit", "id", "publicUrl", "sha256", "slug", "sourceUrl", "status", "title", "version"]);
+  // Jini 0.7.5 media views also carry the asset's provenance as `source`.
+  assert.deepEqual(Object.keys(out.media).sort(), ["alt", "caption", "createdBy", "credit", "id", "publicUrl", "sha256", "slug", "source", "sourceUrl", "status", "title", "version"]);
   assert.equal(out.media.createdBy, PRINCIPAL_ID, "the view carries the acting principal, like media_upload_asset's");
   assert.equal(out.media.status, "active");
   assert.equal(out.media.version, 1);

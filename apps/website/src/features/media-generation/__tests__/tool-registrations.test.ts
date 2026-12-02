@@ -322,7 +322,9 @@ test("media_generate_asset publishes its catalog entry's inputSchema and descrip
   const published = publishedCatalogDescriptor({ registration, entry: catalogEntry("media_generate_asset") });
   assert.deepEqual(registration.descriptor.inputSchema, withHostPluginModels(published.inputSchema));
   assert.equal(registration.descriptor.description, published.description);
-  assert.equal(registration.descriptor.description?.includes("call credential_save with kind media-provider in this turn, then retry the original generation exactly once after the key is saved."), true);
+  // Jini 0.7.5 routes setup copy-first (credential_copy_from_project), keeping credential_save as the fallback.
+  assert.equal(registration.descriptor.description?.includes("Call credential_copy_from_project FIRST"), true);
+  assert.equal(registration.descriptor.description?.includes("If the picker tool is unavailable, use kind media-provider with credential_save. Then retry the original generation exactly once after the key is saved."), true);
   assert.equal(registration.descriptor.description?.includes("Do not retry"), false);
 });
 
@@ -401,7 +403,8 @@ test("with a saved credential: generates through the injected seam, uploads the 
   assert.equal(createHash("sha256").update(storedBytes).digest("hex"), out.media.sha256);
   assert.equal(out.media.publicUrl, `/m/${out.media.slug}/public.v1/image.webp?v=${out.media.sha256.slice(0, 12)}`);
   assert.equal(out.media.placeholder, false, "a real (non-stub) generation must report placeholder:false");
-  assert.deepEqual(Object.keys(out.media).sort(), ["alt", "caption", "createdBy", "credit", "id", "placeholder", "publicUrl", "sha256", "slug", "status", "title", "version"]);
+  // Jini 0.7.5 media views also carry the asset's provenance as `source`, like media_upload_asset's.
+  assert.deepEqual(Object.keys(out.media).sort(), ["alt", "caption", "createdBy", "credit", "id", "placeholder", "publicUrl", "sha256", "slug", "source", "status", "title", "version"]);
   assert.equal(out.media.createdBy, PRINCIPAL_ID, "the view carries the acting principal, like media_upload_asset's");
 });
 
