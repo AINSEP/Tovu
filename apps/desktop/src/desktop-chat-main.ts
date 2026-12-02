@@ -84,7 +84,7 @@ function resolveTrackedAddressee(
 }
 
 interface DesktopChatMainOptions {
-  siteTools?: Pick<DesktopSiteToolGateway, "prepareRun">;
+  siteTools?: Pick<DesktopSiteToolGateway, "prepareRun"> & Partial<Pick<DesktopSiteToolGateway, "answerSurface">>;
   createHost?: (required: DesktopHostRequired, optional?: DesktopHostOptions) => Promise<DesktopHost>;
   mcpServeScript?: string;
   installConnector?: typeof installOwnedJsonAgent;
@@ -166,6 +166,7 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   registerWorkspaceChatIpc({
     ipcMain: deps.ipcMain,
     allowedSender: deps.allowedSender,
+    answerSiteSurface: optional.siteTools?.answerSurface,
     statDirectory: ({ directory }) => statSync(directory).isDirectory(),
     runtime,
     conversations,

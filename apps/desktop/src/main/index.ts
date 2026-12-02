@@ -1217,19 +1217,6 @@ function startSitesHomeChat(
   }, options);
 }
 
-/** The site approval capability uses the same live shell identity as workspace chat. */
-function registerDesktopSiteToolAnswers({ readSender }: { readSender: () => WebContents | undefined }, _optional = {}): void {
-  const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
-  ipcMain.handle("workspace:chat:site-surface-answer", async (event, input) => {
-    const sender = readSender();
-    if (quitPhase !== "idle" || !sender || event.sender !== sender || event.senderFrame?.parent !== null
-      || event.senderFrame.url !== shellUrl || !isSitesHomeMainFrame({ sender, shellUrl })) {
-      throw new Error("Chat is only available in the main window.");
-    }
-    return desktopSiteTools.answerSurface(input);
-  });
-}
-
 /** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */
 async function bootSitesHomeMode(): Promise<void> {
   let chat: typeof import("../desktop-chat-main.ts") | undefined;
@@ -1239,7 +1226,6 @@ async function bootSitesHomeMode(): Promise<void> {
   let chatSender: WebContents | undefined;
   const startChat = chat?.startDesktopChat;
   const registerWorkspaceChat = startChat && (() => {
-    registerDesktopSiteToolAnswers({ readSender: () => chatSender });
     desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender }, { siteTools: desktopSiteTools });
   });
   runSitesHomeBoot({ ports: {

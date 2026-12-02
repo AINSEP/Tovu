@@ -2,8 +2,7 @@ import { Router } from "express";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import type { registerDesktopSiteToolRoutes } from "./desktop-site-tools.js";
 
-// This desktop-only adapter consumes the paired Jini host-tool-session feature. Ordinary
-// site/CLI boot must not link that feature's newer exports before anyone requests it.
+// Keep ordinary site/CLI boot independent of desktop grant state until authenticated use.
 const DESKTOP_SITE_TOOLS_PATH = "/api/admin/v1/assistant/desktop-site-tools";
 type DesktopTools = ReturnType<typeof registerDesktopSiteToolRoutes>;
 

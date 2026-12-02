@@ -56,7 +56,7 @@ const ev = (kind: string): RunProtocolEvent => ({ kind } as unknown as RunProtoc
  * The whole fixture. `streamBehaviour` decides what `lifecycle.stream` does for a run: replay some
  * events synchronously, then answer one of Jini's real `StreamSubscribeResult`s, or throw.
  */
-function setup({ stream, ready, allowedSender = () => true }: { ready?: Promise<void>; allowedSender?: (input: { sender: EventSink }) => boolean; stream?: (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }) => Promise<StreamResult> } = {}) {
+function setup({ stream, ready, allowedSender = () => true, answerSiteSurface }: { ready?: Promise<void>; allowedSender?: (input: { sender: EventSink }) => boolean; answerSiteSurface?: WorkspaceChatIpcDeps["answerSiteSurface"]; stream?: (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }) => Promise<StreamResult> } = {}) {
   const handlers = new Map<string, Handler>();
   const calls: Record<string, unknown[]> = { startTurn: [], stream: [], cancel: [], get: [], unsubscribe: [], listAgents: [], pick: [], resolve: [] };
   const store = {
@@ -83,6 +83,7 @@ function setup({ stream, ready, allowedSender = () => true }: { ready?: Promise<
     startTurn: async (required: unknown, optional: unknown) => { calls.startTurn!.push({ required, optional }); return { runId: "run-1" }; },
   };
   const deps = {
+    answerSiteSurface,
     ipcMain: { handle: (channel: string, listener: Handler) => { assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, listener); } },
     runtime: (ready ?? Promise.resolve()).then(() => runtime),
     allowedSender,
@@ -144,6 +145,30 @@ test("every claimed invoke channel gets exactly one handler, and push-only chann
   assert.deepEqual([...handlers.keys()].sort(), [...DESKTOP_CHAT_INVOKE_CHANNELS].sort());
   assert.equal(handlers.has(WORKSPACE_CHAT_IPC.event), false);
   assert.equal(handlers.has(WORKSPACE_CHAT_IPC.navigate), false);
+});
+
+test("site approval answers require the embedded chat's admitted live top frame", async () => {
+  const { sender } = fakeSender();
+  const answers: unknown[] = [];
+  const { handlers } = setup({
+    allowedSender: ({ sender: candidate }) => candidate === sender,
+    answerSiteSurface: async input => { answers.push(input); return { accepted: true }; },
+  });
+  const answer = handlers.get("workspace:chat:site-surface-answer")!;
+  const input = { toolName: "content.write", params: { __exchangeId: "approval-1" } };
+  for (const event of [
+    { sender: fakeSender().sender, senderFrame: TOP_FRAME },
+    { sender, senderFrame: null },
+    { sender, senderFrame: { ...TOP_FRAME, parent: TOP_FRAME } },
+  ]) {
+    await assert.rejects(async () => answer(event, input), /only available in the main window/);
+  }
+  assert.deepEqual(answers, []);
+  assert.deepEqual(await answer({ sender, senderFrame: TOP_FRAME }, input), { accepted: true });
+  assert.deepEqual(answers, [input]);
+  sender.destroyed = true;
+  await assert.rejects(async () => answer({ sender, senderFrame: TOP_FRAME }, input), /only available in the main window/);
+  assert.equal(answers.length, 1);
 });
 
 test("addresseeForStart trusts only a tracked site, never a bare renderer-reported path", () => {
