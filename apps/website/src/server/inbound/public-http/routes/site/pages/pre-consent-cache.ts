@@ -9,7 +9,7 @@
  */
 import { preConsentCacheControl as sharedPreConsentCacheControl } from "@jini-ai/cookie-consent/site/pre-consent-cache";
 import type { Request } from "express";
-import { CONFIG_ID, CONSENT_COOKIE } from "@jini-ai/cookie-consent";
+import { CONFIG_ID, CONSENT_COOKIE } from "@jini-ai/cookie-consent/contract";
 import { parseStored } from "@jini-ai/cookie-consent/policy";
 import { readRequestCookie } from "#src/server/http/request-cookie";
 

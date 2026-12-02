@@ -7,7 +7,7 @@ import { readRequestCookie } from "#src/server/http/request-cookie";
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import { addPluginExportHostsToResponse, resolveVisitorPagePolicy, sendPublicPage as sendPage, type PerVisitorResponse } from "@jini-ai/cms/public-http/routes/site/pages/response";
-import { CONFIG_ID } from "@jini-ai/cookie-consent";
+import { CONFIG_ID } from "@jini-ai/cookie-consent/contract";
 import { hasConsentGatedScripts } from "@jini-ai/cookie-consent/site/pre-consent-cache";
 import { decodeFormSubmissionResultFromQuery } from "@jini-ai/cms/forms/result-query";
 import { injectFormAttemptTokens } from "@jini-ai/cms/forms/form-controls";
