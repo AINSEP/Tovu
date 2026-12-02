@@ -6,6 +6,7 @@ import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 
 import type { ThemeCanvasPort, ThemeTokens } from "@jini-ai/admin/pages/hooks/theme-canvas-port.hooks";
 import { ThemeServerResponseError } from "./theme-canvas-dependencies.hooks";
+import { STATIC_TIER_PAGE_SHELL_TEMPLATES } from "../rules";
 import { deriveContentWrapperChain } from "@jini-ai/admin/pages/hooks/theme-canvas-wrapper";
 
 /**
@@ -65,20 +66,6 @@ export function themeLightTokensUrl({ themeId }: { themeId: string }, _options =
 export function templateMarkupUrl({ themeId, apiVersion, templateChoice }: { themeId: string; apiVersion: 2 | undefined; templateChoice: string }, _options = {}): string {
   return themeAssetUrl({ themeId, relativePath: `${resolveThemeLayout({}, { apiVersion }).pagesDir}/${encodeURIComponent(templateChoice)}` });
 }
-
-/** The Tovu-owned canonical document-shell filename(s) a `static`-tier theme ships for a
- *  `kind: "page"`, `bodyFormat: "html"` row with no explicit template choice — the browser-side twin
- *  of `STATIC_TIER_PAGE_SHELL_IDS` in `apps/website/src/features/theme/static-render.ts` (see
- *  `resolveStaticTierPageShellFallback` there), which the live render path consults for exactly this
- *  case. That module is server/Node-only (its theme discovery reads real files off disk) and is not
- *  exposed through `@jini-ai/cms/themes/layout`, the one deliberately-pure cross-runtime module this file
- *  already imports from (see this file's own header) — so its constant cannot be imported here the
- *  way `resolveThemeLayout` is. This is the one fact of theirs {@link resolveCanvasTemplateChoice}
- *  actually needs, kept in sync by hand: if the canonical filename(s) ever change, update both.
- *
- *  ORDERED, new name first: bundled themes use `pages-default.html`; installed or imported legacy
- *  themes may still use `page-shell.html`. The fetch tries both so those themes keep working. */
-export const STATIC_TIER_PAGE_SHELL_TEMPLATES: readonly string[] = ["pages-default.html", "page-shell.html"];
 
 /**
  * What {@link useThemeCanvasStyling}'s `templateChoice` argument should actually be, given the page's
