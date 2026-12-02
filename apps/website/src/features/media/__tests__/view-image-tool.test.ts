@@ -10,7 +10,7 @@ import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from "
 import { delegatedToolExecuteRoute } from "@jini-ai/daemon/http";
 import { withContentTargets } from "../../../assistant/__tests__/fixtures/content-target-inputs.js";
 
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, uploadMedia } from "../index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, uploadMedia } from "@jini-ai/cms/media";
 import {
   MEDIA_VIEW_IMAGE_TOOL_ID,
   buildMediaViewImageRegistrations,

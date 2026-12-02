@@ -12,7 +12,7 @@ import { createApp, createRouteDeps } from "../runtime/composition/app.js";
 import { registerAuthRoutes, requireAdminSession } from "../inbound/admin-http/dev-auth.js";
 import { registerAdminMediaOriginalRoute } from "../inbound/admin-http/routes/media/original.js";
 import { bootAuthenticated } from "./helpers/http-test-server.js";
-import { registerTransform, uploadMedia } from "../../features/media/index.js";
+import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 
 /**
  * @file Wire pins for the media byte-serving responses (status, headers, body bytes) of the admin

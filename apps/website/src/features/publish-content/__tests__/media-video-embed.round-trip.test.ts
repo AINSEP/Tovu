@@ -25,7 +25,7 @@ import {
   InMemoryBlobStore,
   InMemoryTransformDefinitionRepo,
   type MediaRecord,
-} from "#src/features/media/index";
+} from "@jini-ai/cms/media";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";

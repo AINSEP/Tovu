@@ -3,6 +3,8 @@ import { createDerivedMediaLink } from "@jini-ai/cms/media/site/derived-media-li
 import type { Clock } from "@jini-ai/core/primitives";
 import type { MediaRepoPort } from "@jini-ai/cms/media";
 
+// Every host import path uses this adapter to inject the derived-copy link and its wording.
+// Jini owns upload validation, dedup, GC locking, renditions and immutable creation attribution.
 export type VideoImportOptions = Omit<Options, "linkDerivedMedia">;
 
 export function createConvertingUploader(required: Parameters<typeof create>[0] & { mediaRepo: MediaRepoPort; clock: Clock }, optional: { video?: VideoImportOptions | undefined } = {}) {

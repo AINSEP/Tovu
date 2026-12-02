@@ -1,4 +1,4 @@
-import { InMemoryTransformDefinitionRepo } from "#src/features/media/index";
+import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { createSeoDeps } from "#src/features/seo/index";
 import { createSitemapService } from "@jini-ai/cms/seo";
 import { InMemoryPostRepo } from "#src/features/post/index";

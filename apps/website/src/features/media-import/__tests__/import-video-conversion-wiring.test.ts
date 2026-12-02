@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import test from "node:test";
 import type { ToolExecutionContext } from "@jini-ai/core";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "../../media/index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import type { HttpClientPort, HttpResponse } from "#src/platform/http/index";
@@ -76,6 +76,9 @@ async function assertOriginalKeptWithCopy(f: ReturnType<typeof setup>, originalI
   const convertedHash = createHash("sha256").update(CONVERTED).digest("hex");
   assert.equal(all.find(item => item.id === originalId)?.source.sha256, originalHash);
   assert.deepEqual(all.filter(item => item.id !== originalId).map(item => item.source.sha256), [convertedHash]);
+  const original = all.find(item => item.id === originalId)!;
+  const copy = all.find(item => item.id !== originalId)!;
+  assert.equal(copy.description, `Web-playable copy of "${original.title}".`);
   const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256: convertedHash });
   assert.ok(blob);
   assert.deepEqual(Buffer.from(await f.deps.blobStore.get({ storageKey: blob.storageKey })), Buffer.from(CONVERTED));

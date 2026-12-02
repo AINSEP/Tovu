@@ -5,7 +5,7 @@ import { statfs } from "node:fs/promises";
 import test, { type TestContext } from "node:test";
 import Database from "better-sqlite3";
 import { SITE_CONSENT_DEFAULTS } from "@jini-ai/cookie-consent/site/config";
-import { computeBlobStorageKey, MediaValidationError } from "#src/features/media/index";
+import { computeBlobStorageKey, MediaValidationError } from "@jini-ai/cms/media";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { SHARE_LIMITS } from "#src/features/site-backup/share-policy";
 import { declareDataModule } from "@jini-ai/db/data-modules";

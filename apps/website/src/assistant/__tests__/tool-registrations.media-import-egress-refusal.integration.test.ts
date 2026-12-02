@@ -15,7 +15,7 @@ import {
   InMemoryBlobStore,
   InMemoryMediaRepo,
   InMemoryTransformDefinitionRepo,
-} from "../../features/media/index.js";
+} from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { buildMediaImportRegistrations } from "../../features/media-import/tool-registrations.js";
 import { EgressRefusedError, type HttpClientPort, type HttpRequest, type HttpResponse } from "../../platform/http/index.js";

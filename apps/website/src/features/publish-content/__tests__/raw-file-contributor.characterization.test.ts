@@ -15,7 +15,7 @@ import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { createRawFileSitePort } from "@jini-ai/cms/publish/content/publish-backstop-file";
 import { BACKSTOP_RAW_FILE_POLICY } from "#src/features/publish-content/backstop-policy";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { InMemoryAssetBlobRepo, InMemoryBlobStore } from "#src/features/media/index";
+import { InMemoryAssetBlobRepo, InMemoryBlobStore } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 
 import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";

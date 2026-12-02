@@ -22,7 +22,7 @@ import {
   InMemoryTransformDefinitionRepo,
   registerTransform,
   type BlobStorePort,
-} from "../../media/index.js";
+} from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { EgressRefusedError, type HttpClientPort, type HttpRequest, type HttpResponse } from "../../../platform/http/index.js";
 import { invokeRegisteredTool } from "../../../assistant/__tests__/fixtures/execute-registered-tool.js";

@@ -6,7 +6,7 @@ import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo
 import { replaceMediaFile } from "@jini-ai/cms/media";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo, SqliteMediaContentTypeStore } from "#src/platform/db/sqlite/media-repo.sqlite";
-import { uploadMedia, registerTransform } from "#src/features/media/index";
+import { uploadMedia, registerTransform } from "@jini-ai/cms/media";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";

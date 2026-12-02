@@ -15,7 +15,7 @@ import type { PostRepoPort, PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import type { RedirectRecord } from "@jini-ai/cms/redirects";
-import { registerTransform, uploadMedia } from "#src/features/media/index";
+import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
 import { startTestServer } from "../../../server/__tests__/helpers/http-test-server.js";
 import { createCommerceSiteTestApp } from "#src/server/inbound/public-http/routes/site/__tests__/commerce-site-app";

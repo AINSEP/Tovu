@@ -8,7 +8,7 @@ import { VIDEO_MAX_INPUT_BYTES, type VideoContactSheet, type VideoFrameExtractor
 import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
 import { createRandomUuidGenerator, createSystemClock } from '@jini-ai/platform/system';
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, uploadMedia } from '../index.js';
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, uploadMedia } from '@jini-ai/cms/media';
 import { createMediaViewVideoCatalog, buildMediaViewVideoRegistrations, contributeMediaViewVideoTools, MEDIA_VIEW_VIDEO_TOOL_ID, type MediaViewVideoToolDeps } from '@jini-ai/cms/media/site/view-video-tool';
 const catalog = createMediaViewVideoCatalog({ mediaAssetReadToolId: 'content_read.media_asset' });
 

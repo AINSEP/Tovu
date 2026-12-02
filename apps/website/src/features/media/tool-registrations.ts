@@ -15,7 +15,7 @@ import { buildMediaRegistrations, mediaDerivedRisk, type MediaRecord, type Media
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { requireInputRecord, requireString, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
-import { sniffContentType } from "./index.js";
+import { sniffContentType } from "@jini-ai/cms/media";
 import { resolveMediaPublicUrls } from "./public-urls.js";
 import { assertAllowedSniffedContentType } from "@jini-ai/cms/media/site/upload-content-type";
 import { mediaPublicPath, mediaUrlKey } from "@jini-ai/cms/media/site/public-path";

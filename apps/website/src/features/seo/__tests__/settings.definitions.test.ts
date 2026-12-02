@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { createSeoFeaturedImagePort, seoSettingsHostBindings } from "../index.js";
-import { InMemoryMediaRepo } from "../../media/index.js";
+import { InMemoryMediaRepo } from "@jini-ai/cms/media";
 import { InMemorySettingsRepo } from "../../settings/index.js";
 import { ensureSeoSettingDefinitions, getSeoSettings, setSeoSettings } from "@jini-ai/cms/seo/site/settings";
 

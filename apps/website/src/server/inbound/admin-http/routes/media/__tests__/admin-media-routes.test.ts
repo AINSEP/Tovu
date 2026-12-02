@@ -12,7 +12,7 @@ import { registerAuthRoutes, requireAdminSession } from "#src/server/inbound/adm
 import { registerAdminMediaDeleteRoute, registerAdminMediaTrashRoute, registerAdminMediaUpdateRoute } from "#src/server/runtime/composition/modules/media";
 import { registerAdminMediaListRoute } from "../list.js";
 import { registerAdminMediaUploadRoute } from "#src/server/runtime/composition/modules/media";
-import { registerTransform } from "#src/features/media/index";
+import { registerTransform } from "@jini-ai/cms/media";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
 import type { RouteDeps } from "#src/server/routes/types";
 

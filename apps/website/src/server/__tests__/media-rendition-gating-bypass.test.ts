@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
-import { registerTransform, updateMediaMetadata, uploadMedia } from "../../features/media/index.js";
+import { registerTransform, updateMediaMetadata, uploadMedia } from "@jini-ai/cms/media";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import type { MemberSessionRecord } from "@jini-ai/user-management/members/types";
 import { InMemoryMemberSessionRepo, InMemoryMemberSubscriptionRepo } from "@jini-ai/user-management/members/repo.memory";

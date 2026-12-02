@@ -12,7 +12,7 @@ import {
   InMemoryAssetRenditionRepo,
   InMemoryBlobStore,
   InMemoryTransformDefinitionRepo,
-} from "../index.js";
+} from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
 import { buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";

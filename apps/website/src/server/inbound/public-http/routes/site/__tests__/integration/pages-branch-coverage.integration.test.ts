@@ -4,7 +4,7 @@ import test from "node:test";
 
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
-import { InMemoryTransformDefinitionRepo } from "#src/features/media/index";
+import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import { InMemoryMenuRepo, NAV_DOC_TYPE, type NavMenuEntry } from "@jini-ai/cms/navigation";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";

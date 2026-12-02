@@ -13,7 +13,7 @@ import {
   InMemoryImageTransformer,
   MediaConflictError,
   uploadMedia,
-} from '#src/features/media/index';
+} from '@jini-ai/cms/media';
 import { MAX_DOCUMENT_BYTES as TOVU_MAX_UPLOAD_BYTES } from '@jini-ai/cms/media';
 import { registerAdminMediaReplaceRoute } from '#src/server/runtime/composition/modules/media';
 import type { MediaRouteDeps } from '../deps.js';

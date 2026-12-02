@@ -8,7 +8,7 @@ import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from '
 import { delegatedToolExecuteRoute } from '@jini-ai/daemon/http';
 import { ForbiddenError } from '@jini-ai/cms/core';
 import { VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_OUTPUT_BYTES, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_SHEETS, type VideoFrameExtractor, type VideoFrameOptions } from '@jini-ai/cms/media';
-import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, uploadMedia } from '../index.js';
+import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, uploadMedia } from '@jini-ai/cms/media';
 import { createMediaViewVideoCatalog, buildMediaViewVideoRegistrations, MEDIA_VIEW_VIDEO_TOOL_ID, type MediaViewVideoToolDeps } from '@jini-ai/cms/media/site/view-video-tool';
 import { startStubProviderServer } from '../../../server/__tests__/helpers/stub-provider-server.js';
 import { providerTurnAdapters, runProviderToolTurn } from '@jini-ai/agent-runtime/providers/tool-turn';

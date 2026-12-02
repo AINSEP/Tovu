@@ -29,12 +29,12 @@ import { MEDIA_PROVIDER_ALIASES } from "#src/features/media-generation/host-medi
 import type { MediaAssetLookups, MediaErrorMapping } from "@jini-ai/cms/admin-http/routes/media/shared";
 import { mediaTrashRoute } from "@jini-ai/cms/admin-http/routes/media/trash";
 import { mediaUpdateRoute } from "@jini-ai/cms/admin-http/routes/media/update";
-import type { MediaRecord } from "#src/features/media/index";
+import type { MediaRecord } from "@jini-ai/cms/media";
 import { createConvertingUploader, type VideoImportOptions } from "#src/features/media/import-video-conversion";
 import { toAdminMediaResponse } from "@jini-ai/cms/admin-http/http/media";
 import { readRecordedContentType } from "@jini-ai/cms/media/site/content-type-resolution";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
-import { uploadMedia } from "#src/features/media/index";
+import { uploadMedia } from "@jini-ai/cms/media";
 import { getMediaProviderCredentialsModel, MediaProviderCredentialSecretStoreUnconfiguredError, MediaProviderCredentialStaleError, MediaProviderCredentialValidationError, patchMediaProvider, removeMediaProvider, saveMediaProviderCredentials } from "@jini-ai/cms/media/site/provider-credential-store";
 import { applyMediaProviderChanges } from "@jini-ai/cms/media/site/provider-credential-batch";
 import { fetchImage } from "#src/features/media-import/fetch-image";

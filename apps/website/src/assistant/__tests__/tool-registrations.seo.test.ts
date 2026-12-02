@@ -26,7 +26,7 @@ import {
   InMemoryAssetRenditionRepo,
   InMemoryMediaRepo,
   InMemoryTransformDefinitionRepo,
-} from "../../features/media/index.js";
+} from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { type AgentToolDefinition } from "@jini-ai/core";
 import { ensureSeoSettingDefinitions, getSeoSettings } from "@jini-ai/cms/seo/site/settings";

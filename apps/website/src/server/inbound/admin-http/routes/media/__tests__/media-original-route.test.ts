@@ -13,7 +13,7 @@ import { registerAdminMediaOriginalRoute } from "../original.js";
 import { registerAdminMediaTrashRoute } from "#src/server/runtime/composition/modules/media";
 import { registerAdminMediaUploadRoute } from "#src/server/runtime/composition/modules/media";
 import type { RouteDeps } from "#src/server/routes/types";
-import { uploadMedia } from "#src/features/media/index";
+import { uploadMedia } from "@jini-ai/cms/media";
 
 /**
  * @file Route-level tests for `GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/original`

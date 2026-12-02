@@ -6,7 +6,7 @@ import test from "node:test";
 import { renderPostPreview } from "../template-preview-render.js";
 import { registerAdminPostTemplatePreviewRoute } from "../template-preview.js";
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
-import { InMemoryTransformDefinitionRepo } from "#src/features/media/index";
+import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { renderViaTemplate } from "#src/server/inbound/public-http/routes/site/pages/template-render";
 import { resolveStaticMenusForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/static-menus";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";

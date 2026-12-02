@@ -29,7 +29,7 @@ import {
   MediaConflictError,
   type AssetBlobRecord,
   type MediaRecord,
-} from "#src/features/media/index";
+} from "@jini-ai/cms/media";
 
 import { importMediaEntity, type ImportMediaEntityDeps } from "@jini-ai/cms/media/site/import-media-entity";
 import { bytesMatchSha256, isValidSha256Hex } from "@jini-ai/cms/publish/transfer/blob-staging";
