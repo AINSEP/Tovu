@@ -1,15 +1,17 @@
-import { buildNewsletterDeliveryRegistrations as build, newsletterDeliveryDerivedRisk, type NewsletterDeliveryToolDeps as Deps } from "@jini-ai/user-management/newsletter/delivery/tool-registrations";
+import { bindNewsletterDeliveryTools } from "@jini-ai/user-management/newsletter/delivery/tool-bindings";
 import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { buildConfirmationDeps, buildSendPipelineDeps, buildSubscriptionsDeps } from "../deps-builders.js";
-import type { ToolContributor } from "@jini-ai/core";
-import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { approvalToolHandler } from "../../../contracts/core/human-confirm.js";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
-export type NewsletterDeliveryToolDeps = Omit<Deps, "catalog" | "hostReads" | "buildConfirmationDeps" | "buildSubscriptionsDeps" | "buildSendPipelineDeps" | "deliveryCopy" | "reportDeliveryFailure" | "approvalToolHandler">;
+export type { BoundNewsletterDeliveryToolDeps as NewsletterDeliveryToolDeps } from "@jini-ai/user-management/newsletter/delivery/tool-bindings";
 
-export function buildNewsletterDeliveryRegistrations(deps: NewsletterDeliveryToolDeps, surfaces: AssistantSurfaceDeps) {
-  return build({ ...deps, catalog: newsletterAgentToolCatalog, hostReads: contentReadVocabulary, buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps,
+export const { buildNewsletterDeliveryRegistrations, contributeNewsletterDeliveryTools } = bindNewsletterDeliveryTools({
+  createSurfaces: () => ({ surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }),
+  bindings: { catalog: newsletterAgentToolCatalog, hostReads: contentReadVocabulary, buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps,
     approvalToolHandler, reportDeliveryFailure: (message, diagnostic) => console.error(message, diagnostic),
     deliveryCopy: {
       mailOff: "NEWSLETTER_MAIL_OFF: Email sending is not configured. Configure an SMTP credential or a mail adapter in Agent Plugins before sending newsletters. Nothing was sent or scheduled.",
@@ -20,9 +22,5 @@ export function buildNewsletterDeliveryRegistrations(deps: NewsletterDeliveryToo
       testNotAccepted: "The mail provider did not accept the test email. Check the email provider configuration and retry.",
       launchGateBlocked: unmetPreconditions => `NEWSLETTER_LAUNCH_GATE_BLOCKED: ${unmetPreconditions.join(", ")}. Enable newsletter sending and bind Members consent before launching a mass send.`,
     },
-  }, surfaces);
-}
-
-export function contributeNewsletterDeliveryTools(): ToolContributor<NewsletterDeliveryToolDeps, AssistantSurfaceDeps> {
-  return { domain: "newsletter-delivery", build: buildNewsletterDeliveryRegistrations, risk: newsletterDeliveryDerivedRisk };
-}
+  },
+});

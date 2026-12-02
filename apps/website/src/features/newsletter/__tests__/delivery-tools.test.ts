@@ -11,7 +11,8 @@ import { MCP_UI_REDEEMABLE_TOOL_IDS } from "#src/assistant/mcp-ui-tool-calls";
 import { createHookRegistry } from "@jini-ai/user-management/newsletter/hooks";
 import { InMemoryNewsletterAudienceSnapshotRepo, InMemoryNewsletterCampaignRepo, InMemoryNewsletterConfirmationTokenRepo, InMemoryNewsletterListRepo, InMemoryNewsletterSendRepo, InMemoryNewsletterSubscriptionRepo } from "@jini-ai/user-management/newsletter/repo.memory";
 import { newsletterDeliveryDerivedRisk } from "@jini-ai/user-management/newsletter/delivery/tool-registrations";
-import { buildNewsletterDeliveryRegistrations, contributeNewsletterDeliveryTools, type NewsletterDeliveryToolDeps } from "../delivery/tool-registrations.js";
+import { buildNewsletterDeliveryRegistrations, contributeNewsletterDeliveryTools } from "../delivery/tool-registrations.js";
+import type { BoundNewsletterDeliveryToolDeps as NewsletterDeliveryToolDeps } from "@jini-ai/user-management/newsletter/delivery/tool-bindings";
 import { buildNewsletterRegistrations } from "../tool-registrations.js";
 import { handleSendBatchClaimed, SEND_BATCH_CLAIMED_EVENT } from "@jini-ai/user-management/newsletter/send-pipeline";
 import type { SendBatchJob } from "@jini-ai/user-management/newsletter/ports";
@@ -128,6 +129,15 @@ test("the delivery contributor builds working owner-test tools with the injected
   });
   assert.equal(emissions, 0);
   assert.equal(h.store.size(), 0);
+  assert.deepEqual(h.messages, [{ workspaceId: "ws", to: { email: "owner@example.com" }, from: { email: "sender@example.com", name: "Editor" }, replyTo: { email: "reply@example.com" }, subject: "[TEST] October news", text: "Preview" }]);
+});
+
+test("the host delivery binding sends owner-test mail with its default surface store", async () => {
+  const h = await fixture();
+  const tool = buildNewsletterDeliveryRegistrations(h.deps).find(entry => entry.descriptor.id === "newsletter_send_test")!;
+  assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { campaignId: "campaign" }, signal: new AbortController().signal }), {
+    delivered: true, mailDeliveryAvailable: true,
+  });
   assert.deepEqual(h.messages, [{ workspaceId: "ws", to: { email: "owner@example.com" }, from: { email: "sender@example.com", name: "Editor" }, replyTo: { email: "reply@example.com" }, subject: "[TEST] October news", text: "Preview" }]);
 });
 

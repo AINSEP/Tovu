@@ -92,7 +92,7 @@ import type { MediaImportToolDeps } from "@jini-ai/cms/media/site-import/binding
 import type { MembersToolRuntimeDeps as MembersToolDeps } from "@jini-ai/user-management/members/tool-registrations";
 import type { MenusToolDeps } from "@jini-ai/cms/navigation/node";
 import type { NewsletterToolDeps } from "../features/newsletter/tool-registrations.js";
-import type { NewsletterDeliveryToolDeps } from "../features/newsletter/delivery/tool-registrations.js";
+import type { BoundNewsletterDeliveryToolDeps as NewsletterDeliveryToolDeps } from "@jini-ai/user-management/newsletter/delivery/tool-bindings";
 import type { RedirectsPackageToolDeps as RedirectsToolDeps } from "@jini-ai/cms/redirects";
 import type { SeoToolDeps } from "@jini-ai/cms/seo/site/tool-registrations";
 import type { SiteEvidenceToolDeps } from "../features/site-evidence/tool-registrations.js";
