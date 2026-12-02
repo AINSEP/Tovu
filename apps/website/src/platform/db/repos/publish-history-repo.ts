@@ -1,5 +1,6 @@
 import { type StaticPublishTargetId } from "@jini-ai/devops/deploy/site/static-publish/types";
 import { resolvePublishHistoryListLimit } from "@tovu/contracts/publish-history-list-limit";
+import { PUBLISH_PEER_HISTORY_KIND } from "@tovu/contracts/publish-history-kind";
 import type { Insertable, Selectable } from "kysely";
 
 import type { UUID } from "@jini-ai/core/primitives";
@@ -102,7 +103,7 @@ export class SqlPublishHistoryStore implements PublishHistoryStore {
         .select(eb => eb.fn.max<number>("id").as("id"))
         .where("workspace_id", "=", input.workspaceId)
         .where(eb => eb.or([eb("reachable", "=", true), eb.and([eb("kind", "=", "deploy"), eb("status", "=", "started")])]))
-        .where(eb => eb.or([eb("config_fields_json", "is not", null), eb("kind", "in", ["tovu-peer", "deploy"])]))
+        .where(eb => eb.or([eb("config_fields_json", "is not", null), eb("kind", "in", [PUBLISH_PEER_HISTORY_KIND, "deploy"])]))
         .groupBy(eb => [eb.fn.coalesce("kind", eb.val("static")), "target", "project_name"]))
       .orderBy("id", "desc").limit(201).execute());
     return rows.map(toRecord);

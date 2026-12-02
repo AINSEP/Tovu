@@ -9,18 +9,23 @@ import { TRANSFER_APPLICATION_NAME } from "../copy-engine.js";
  * named database is ever dropped.
  */
 
-const USER = process.env.PGUSER ?? "la";
-const PORT = process.env.PGPORT ?? "5432";
-const HOST = process.env.PGHOST;
-
-export function connectionFor(database: string, password?: string): string {
-  const auth = password === undefined ? USER : `${USER}:${password}`;
-  return `postgresql://${auth}@localhost:${PORT}/${database}${HOST !== undefined ? `?host=${encodeURIComponent(HOST)}` : ""}`;
+export function connectionFor({ database }: { database: string }, optional: {
+  user?: string; password?: string; env?: NodeJS.ProcessEnv;
+} = {}): string {
+  const env = optional.env ?? process.env;
+  const url = new URL("postgresql://localhost");
+  url.username = encodeURIComponent(optional.user ?? env.PGUSER ?? "la");
+  // The transfer target intentionally removes inherited PG variables; carry auth explicitly.
+  url.password = encodeURIComponent(optional.password ?? env.PGPASSWORD ?? "");
+  url.port = env.PGPORT ?? "5432";
+  url.pathname = `/${encodeURIComponent(database)}`;
+  if (env.PGHOST !== undefined) url.searchParams.set("host", env.PGHOST);
+  return url.href;
 }
 
 /** Runs one statement; rows joined by newlines, cells by tabs. Throws on any error. */
 export async function sql(database: string, statement: string): Promise<string> {
-  const result = await createPsqlPostgresTarget({ connectionString: connectionFor(database) }, { applicationName: TRANSFER_APPLICATION_NAME }).query(statement);
+  const result = await createPsqlPostgresTarget({ connectionString: connectionFor({ database }) }, { applicationName: TRANSFER_APPLICATION_NAME }).query(statement);
   if (!result.ok) throw new Error(`${database}: ${result.error}`);
   return result.value.map((row) => row.join("\t")).join("\n");
 }

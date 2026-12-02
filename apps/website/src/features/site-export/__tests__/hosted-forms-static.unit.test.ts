@@ -69,6 +69,17 @@ test('the same packaged plan delivers ordinarily in explicit consent-off mode', 
 });
 
 
+test('native form occurrence IDs use the current host UUID source', t => {
+  t.mock.method(crypto, 'randomUUID', () => '00000000-0000-4000-8000-000000000001');
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const render = () => renderWidgetIr({ componentId: 'contact-form', props: {
+    slug: 'native', fields: [{ id: 'message', type: 'textarea', label: 'Message', required: true }],
+  } });
+  assert.match(render(), /widget-contact-00000000-0000-4000-8000-000000000001/);
+  assert.equal(render(), render());
+});
+
 test('two static form exports agree when time and occurrence identifiers are controlled', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-05T00:00:00Z').getTime() });
   t.mock.method(crypto, 'randomUUID', () => '00000000-0000-4000-8000-000000000001');

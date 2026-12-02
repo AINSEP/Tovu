@@ -63,6 +63,7 @@ export const TOVU_WIDGET_RENDER_HOST: WidgetRenderHost = {
       },
       hooks: { field: "data-tovu-field", form: "data-tovu-form", success: "data-jini-form-success", error: "data-tovu-form-error" },
     },
-    newOccurrenceId: randomUUID,
+    // Resolve the host source at call time so controlled exports can supply repeatable IDs.
+    newOccurrenceId: () => randomUUID(),
   },
 };

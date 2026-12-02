@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { randomUUID } from "node:crypto";
 
 import { type SurfaceEmitter, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
@@ -36,9 +37,10 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
 const FIXTURE_DB = `tovu_transfer_tools_${process.pid}`;
 const PASSWORD = "PW-SENTINEL-4f1c";
-const CONNECTION = connectionFor(FIXTURE_DB, PASSWORD);
+const TRANSFER_USER = `tovu_transfer_owner_${process.pid}_${randomUUID().slice(0, 8)}`;
+const CONNECTION = connectionFor({ database: FIXTURE_DB }, { user: TRANSFER_USER, password: PASSWORD });
 // Match the fixture's explicit CI socket/port overrides without changing production redaction.
-const DESTINATION = { host: process.env.PGHOST ?? "localhost", port: process.env.PGPORT ?? "5432", database: FIXTURE_DB, user: process.env.PGUSER ?? "la" };
+const DESTINATION = { host: process.env.PGHOST ?? "localhost", port: process.env.PGPORT ?? "5432", database: FIXTURE_DB, user: TRANSFER_USER };
 const WORKSPACE_ID = "ws-transfer";
 const OWNER = "principal-owner";
 
@@ -146,8 +148,18 @@ async function tovuExists(): Promise<boolean> {
   return (await sql(FIXTURE_DB, "SELECT to_regnamespace('tovu') IS NOT NULL")) === "t";
 }
 
-test.before(() => recreateDatabase(FIXTURE_DB));
-test.after(() => dropDatabase(FIXTURE_DB));
+let transferUserCreated = false;
+test.before(async () => {
+  // A sentinel password must belong to a real fixture login, never the shared CI administrator.
+  await sql("postgres", `CREATE ROLE "${TRANSFER_USER}" LOGIN PASSWORD '${PASSWORD}'`);
+  transferUserCreated = true;
+  await recreateDatabase(FIXTURE_DB);
+  await sql("postgres", `ALTER DATABASE "${FIXTURE_DB}" OWNER TO "${TRANSFER_USER}"`);
+});
+test.after(async () => {
+  try { await dropDatabase(FIXTURE_DB); }
+  finally { if (transferUserCreated) await sql("postgres", `DROP ROLE "${TRANSFER_USER}"`); }
+});
 
 test("first copy runs headlessly; replacement waits for Copy; the password never shows", async (t) => {
   const h = harness(t);

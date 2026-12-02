@@ -12,8 +12,8 @@
  * package failed `smoke-native` with ERR_MODULE_NOT_FOUND for every such import.
  *
  * Staging each imported file at that path keeps the specifiers unchanged in dev and packaged alike.
- * Each one is bundled with its dependencies (`@jini-ai/diagnostics`, `jszip`, …) inlined, because
- * nothing under `Resources/website/` has a `node_modules` ancestor to resolve bare imports from.
+ * Dependencies such as `jszip` are inlined. Jini packages remain external and resolve through
+ * the shell's bootstrap hook to its own node_modules, preserving class and singleton identity.
  * The output keeps the `.ts` name the importers use; esbuild's JavaScript is valid input for
  * Node's type stripping.
  *
@@ -24,6 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { WEBSITE_SHARED_EXTERNALS } from "../src/website-shared-packaging.ts";
 
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEBSITE_ROOT = path.resolve(DESKTOP_ROOT, "..", "website");
@@ -63,6 +64,7 @@ fs.writeFileSync(path.join(OUT_DIR, "package.json"), `${JSON.stringify({ type: "
 await build({
   entryPoints, outbase: WEBSITE_ROOT, outdir: OUT_DIR, outExtension: { ".js": ".ts" },
   bundle: true, platform: "node", format: "esm", target: "node22", logLevel: "warning",
+  external: WEBSITE_SHARED_EXTERNALS,
   // Inlined CommonJS dependencies call `require` for Node built-ins; ESM has none without this.
   banner: { js: 'import { createRequire as __tovuCreateRequire } from "node:module"; const require = __tovuCreateRequire(import.meta.url);' },
 });

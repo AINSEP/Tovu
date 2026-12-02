@@ -33,7 +33,7 @@ import { testCopyPorts } from "../../../platform/db/sqlite/__tests__/helpers/cop
  */
 
 const FIXTURE_DB = `tovu_transfer_fixture_${process.pid}`;
-const CONNECTION = connectionFor(FIXTURE_DB);
+const CONNECTION = connectionFor({ database: FIXTURE_DB });
 const TRICKY_TEXT = "tab\there\nnew line \\ backslash \\N not-null 'quote' \"dq\" é ✓";
 
 /** A content.db built the way a site's boot builds it (the migration runner: `tovu_migrations` ledger, no empty legacy chat tables). */

@@ -3,23 +3,25 @@
 import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { extractAll } from '@electron/asar';
 import ts from 'typescript';
 import { auditStagedClosure, createNodePackagingFilesystem, createNodeRuntimeResolver } from '@jini-ai/devops/packaging/electron';
 import { createTypeScriptImportReader } from '@jini-ai/devops/packaging/electron/typescript';
 import { payloadClosureScan } from '../src/staged-closure-scan.ts';
+import { assertWebsiteSharedJiniExternal, registerWebsiteSharedJiniResolution } from '../src/website-shared-packaging.ts';
 const fs = createNodePackagingFilesystem({});
 const imports = createTypeScriptImportReader({ compiler: ts });
 const resolver = createNodeRuntimeResolver({});
 /** Both closures are mandatory; a missing stage is a failure, never an empty successful walk. */
 function check({ payload, resources, app }: { payload: string; resources: string; app: string }): void {
-  for (const entry of [path.join(payload, 'dist'), path.join(app, 'src', 'main', 'index.ts')]) {
+  for (const entry of [path.join(payload, 'dist'), path.join(app, 'src', 'main', 'bootstrap.ts')]) {
     if (!existsSync(entry)) throw new Error(`staged closure input missing: ${entry}`);
   }
   const inputs = [
     // All of dist/ except agent-plugin skill folders, which agents read and the server never imports.
     { root: payload, scan: payloadClosureScan({ dist: path.join(payload, 'dist') }, { fs }), hostModules: new Set<string>() },
-    { root: resources, packageRoots: [app], scan: [path.join(app, 'src', 'main', 'index.ts'), path.join(app, 'bin')], hostModules: new Set(['electron']) },
+    { root: resources, packageRoots: [app], scan: [path.join(app, 'src', 'main', 'bootstrap.ts'), path.join(app, 'bin')], hostModules: new Set(['electron']) },
   ];
   const results = inputs.map(input => auditStagedClosure({ ...input, fs, imports, resolver }));
   for (const result of results) {
@@ -38,5 +40,9 @@ try {
   extractAll(path.resolve(archive), app);
   // Preserve the archive's sibling website imports at the same relative resource location.
   cpSync(path.join(path.dirname(path.resolve(archive)), 'website'), path.join(resources, 'website'), { recursive: true });
-  check({ payload: path.join(path.dirname(path.resolve(archive)), 'tovu'), resources, app });
+  const website = path.join(resources, 'website');
+  assertWebsiteSharedJiniExternal({ websiteRoot: website });
+  const resolution = registerWebsiteSharedJiniResolution({ appRoot: pathToFileURL(app + path.sep), websiteRoot: pathToFileURL(website + path.sep) });
+  try { check({ payload: path.join(path.dirname(path.resolve(archive)), 'tovu'), resources, app }); }
+  finally { resolution.deregister(); }
 } finally { rmSync(resources, { recursive: true, force: true }); }

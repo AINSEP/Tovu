@@ -1,4 +1,5 @@
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { PUBLISH_PEER_HISTORY_KIND } from "@tovu/contracts/publish-history-kind";
 import { createPeerTransport } from "@jini-ai/cms/publish/content/peer-transport";
 import { EgressRefusedError } from "#src/platform/http/index";
 
@@ -22,6 +23,6 @@ export const {
     asEgressRefusal: ({ err }) => (err instanceof EgressRefusedError ? err : undefined),
     devHostsSetting: "TOVU_PUBLISH_CONTENT_DEV_HOSTS",
     productName: "Tovu",
-    history: { kind: "tovu-peer" },
+    history: { kind: PUBLISH_PEER_HISTORY_KIND },
   },
 });

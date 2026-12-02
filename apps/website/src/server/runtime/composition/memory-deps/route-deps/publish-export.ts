@@ -1,4 +1,5 @@
 import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-list-limit';
+import { PUBLISH_PEER_HISTORY_KIND } from "@tovu/contracts/publish-history-kind";
 // `type`-only, so it is erased and adds no runtime edge — used only to annotate
 // {@link runExportSite} below.
 import type { ExportEngine } from "@jini-ai/devops/deploy/site/export-run";
@@ -162,7 +163,7 @@ export function memoryDeployRegistryDeps(_required: MemoryRootContext, _optional
     // 2026-08-16 rework — hermetic double for `apps/website/src/server/runtime/composition/deps.ts`'s real `SqlitePublishHistoryStore`;
     // see `routes/types.ts`'s `publishHistoryStore` doc. `peerKind` is the history kind the peer transport
     // records (`features/publish-content/peer-transport-binding.ts`), the one the SQL store also replays.
-    publishHistoryStore: new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit }),
+    publishHistoryStore: new InMemoryPublishHistoryStore({ peerKind: PUBLISH_PEER_HISTORY_KIND, resolvePublishHistoryListLimit }),
     // 2026-08-15 (Contract v2) — see `routes/types.ts`'s `publishExecutionMode` doc.
     // `executionModeFromEnv()` (not a hardcoded `"self-hosted-cli"`) so a test can still exercise
     // `TOVU_EXECUTION_MODE=hosted-api-only` against this hermetic root.

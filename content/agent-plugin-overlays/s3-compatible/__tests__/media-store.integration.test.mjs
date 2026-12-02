@@ -13,7 +13,11 @@ import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { computeBlobStorageKey } from "@jini-ai/cms/media";
 
 import { createDeployHostKit } from "#src/features/deployments/deploy-targets/host-kit-binding";
-import { createMediaBlobStore, loadBundledObjectStoreRegistry, readBundledObjectStoreEnvDeclarations } from "#src/features/object-storage/index";
+import { createMediaBlobStore } from "#src/features/object-storage/media-store";
+import { loadBundledObjectStoreRegistry, readBundledObjectStoreEnvDeclarations } from "@jini-ai/platform/object-store/site/registry";
+import { contributeProviders, defineProviderContribution } from "@jini-ai/agent-plugins/lifecycle";
+import { bundledContributionSources } from "#src/features/agent-plugins/bundled-contribution-sources";
+import { loadPluginContributionsFromSource } from "#src/features/agent-plugins/lifecycle";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 
@@ -162,7 +166,7 @@ function filesUnder(dir) {
  * The media store exactly as `deps.ts` builds it for `TOVU_MEDIA_BLOB_STORE=s3`. The site-setting
  * ports throw: the env override must never consult them.
  */
-function buildEnvS3MediaStore(required) {
+function buildEnvS3MediaStore(required, _optional = {}) {
   const notOnEnvPath = (name) => async () => {
     throw new Error(`${name} must not be called when TOVU_MEDIA_BLOB_STORE=s3`);
   };
@@ -183,12 +187,13 @@ function buildEnvS3MediaStore(required) {
         wrapFetch: (fetchFn) => trackFetch({ fetch: fetchFn, observability: required.observability }),
       },
       loadBundledRegistry: () =>
-        loadBundledObjectStoreRegistry({ uploadsDir: required.uploadsDir, sourceRoot: BUNDLED_SOURCE_ROOT }),
+        loadBundledObjectStoreRegistry({ uploadsDir: required.uploadsDir, sourceRoot: BUNDLED_SOURCE_ROOT,
+          bundledContributionSources, loadPluginContributionsFromSource, defineProviderContribution, contributeProviders }),
       loadSiteRegistry: notOnEnvPath("loadSiteRegistry"),
       readSetting: notOnEnvPath("readSetting"),
       resolveSharedCredential: notOnEnvPath("resolveSharedCredential"),
     }),
-  }, { envDeclarations: readBundledObjectStoreEnvDeclarations({ sourceRoot: BUNDLED_SOURCE_ROOT }) });
+  }, { envDeclarations: readBundledObjectStoreEnvDeclarations({ sourceRoot: BUNDLED_SOURCE_ROOT, bundledContributionSources }) });
 }
 
 /**
@@ -198,6 +203,16 @@ function buildEnvS3MediaStore(required) {
  * is the "upload, then serve, then render on a page" proof: every byte the route sends back came
  * from a signed round trip through the fake S3-compatible server above, not from disk or memory.
  */
+test("the bundled S3 fixture supplies the registry ports and round-trips a blob", async (t) => {
+  const fakeS3 = await startFakeS3();
+  t.after(() => fakeS3.close());
+  const { blobStore } = buildEnvS3MediaStore({ uploadsDir: uploadsDir(t), endpoint: fakeS3.baseUrl, observability: createInMemoryOtel().port });
+  const bytes = Buffer.from("registry binding regression");
+  const { storageKey } = await blobStore.put({ workspaceId: "registry-check", sha256: createHash("sha256").update(bytes).digest("hex"), bytes });
+  assert.deepEqual(Buffer.from(await blobStore.get({ storageKey })), bytes);
+  assert.ok(fakeS3.objectKeys().includes(`${KEY_PREFIX}${storageKey}`));
+});
+
 test("env-selected S3 media store end to end: uploadMedia() writes to S3-compatible storage, and the real /m/... route serves the rendition back", async (t) => {
   const fakeS3 = await startFakeS3();
   t.after(() => fakeS3.close());
@@ -213,6 +228,7 @@ test("env-selected S3 media store end to end: uploadMedia() writes to S3-compati
 
   const { media: uploaded } = await uploadMedia({
     deps: {
+      createHash,
       clock: deps.clock,
       idGen: deps.idGen,
       mediaRepo: deps.mediaRepo,

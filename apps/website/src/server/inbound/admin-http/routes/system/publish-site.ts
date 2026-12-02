@@ -1,4 +1,5 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import { PUBLISH_PEER_HISTORY_KIND } from "@tovu/contracts/publish-history-kind";
 import { createAdminPublishRead, publishTargetsFor as jiniPublishTargetsFor, credentialChoice } from "@jini-ai/devops/deploy/site/static-publish/admin-publish-read";
 import { staticPublishPorts } from '#src/features/deployments/static-publish/adapter';
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
@@ -18,10 +19,6 @@ import { registerPublishDestinationsRoute } from "@jini-ai/cms/admin-http/routes
 import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-
-/** The publish-history row kind the peer transport records (matches the composed `publishHistoryStore`'s `peerKind`). */
-const PUBLISH_PEER_HISTORY_KIND = "tovu-peer";
-
 
 /**
  * @file Admin Deployment panel → publish-to-a-static-host backend.

@@ -271,17 +271,23 @@ test.describe("apps/desktop shell", () => {
         return guest.id;
       });
       await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id)?.executeJavaScript("document.querySelector('#e2e-spelling-editor').value"), guestId)).toBe("teh ");
-      await expect.poll(() => app.evaluate(({ webContents }, id) => (webContents.fromId(id)?.session as unknown as { isWordMisspelled(word: string): boolean } | undefined)?.isWordMisspelled("teh"), guestId)).toBe(true);
-      await app.evaluate(({ webContents }, id) => {
-        const guest = webContents.fromId(id);
-        if (!guest) throw new Error("admin guest closed");
-        guest.sendInputEvent({ type: "mouseDown", button: "right", x: 28, y: 28, clickCount: 1 });
-        guest.sendInputEvent({ type: "mouseUp", button: "right", x: 28, y: 28, clickCount: 1 });
-      }, guestId);
-      await expect.poll(() => app.evaluate(() => {
-        const state = globalThis as typeof globalThis & { __misspelledWord?: string; __spellMenu?: { items: MenuItemLike[] } };
-        return { word: state.__misspelledWord, offersThe: state.__spellMenu?.items.some(item => item.label === "the") ?? false };
-      })).toEqual({ word: "teh", offersThe: true });
+      // Dictionary readiness is observable in the native menu; Session has no word-check API.
+      await expect.poll(async () => {
+        const observed = await app.evaluate(() => {
+          const state = globalThis as typeof globalThis & { __misspelledWord?: string; __spellMenu?: { items: MenuItemLike[] } };
+          return { word: state.__misspelledWord, offersThe: state.__spellMenu?.items.some(item => item.label === "the") ?? false };
+        });
+        if (observed.word === "teh" && observed.offersThe) return observed;
+        await app.evaluate(({ webContents }, id) => {
+          const state = globalThis as typeof globalThis & { __spellMenu?: MenuLike };
+          state.__spellMenu?.closePopup();
+          const guest = webContents.fromId(id);
+          if (!guest) throw new Error("admin guest closed");
+          guest.sendInputEvent({ type: "mouseDown", button: "right", x: 28, y: 28, clickCount: 1 });
+          guest.sendInputEvent({ type: "mouseUp", button: "right", x: 28, y: 28, clickCount: 1 });
+        }, guestId);
+        return observed;
+      }).toEqual({ word: "teh", offersThe: true });
       await app.evaluate(() => {
         const menu = (globalThis as typeof globalThis & { __spellMenu?: MenuLike }).__spellMenu;
         const suggestion = menu?.items.find(item => item.label === "the");
