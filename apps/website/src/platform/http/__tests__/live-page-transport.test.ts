@@ -41,17 +41,26 @@ test('real transport pins the validated IP, preserves cookies, caps reads and fo
   assert.equal(exact.bodyText, 'abcde'); assert.equal(exact.bodyTruncated, false);
 });
 
-test('a DNS deadline expires without dialing or dialing later when DNS eventually completes', async t => {
-  let resolveDns: ((value: unknown) => void) | undefined; let connects = 0;
+test('a DNS deadline expires without dialing or dialing later when DNS eventually completes', { timeout: 5000 }, async () => {
+  let resolveDns!: (value: string[]) => void;
+  let markDnsStarted!: () => void;
+  const dnsStarted = new Promise<void>(resolve => { markDnsStarted = resolve; });
+  let connects = 0;
   // A query-suffixed specifier loads a fresh module instance; held in a variable because TS cannot
   // resolve a query suffix, so the module's own type is restated from the plain specifier.
   const freshClientSpecifier = '../client.js?dns-timeout';
   const { createHttpClient } = (await import(freshClientSpecifier)) as typeof import('../client.js');
-  const client = createHttpClient({ policy: LIVE_PAGE_EGRESS_POLICY, transport: { requestPinned: async () => { connects++; return { status: 200, headers: {}, bodyText: '' }; } } }, { dns: { resolve: async () => new Promise<string[]>(resolve => { resolveDns = resolve as (value: unknown) => void; }) } });
+  const client = createHttpClient({ policy: LIVE_PAGE_EGRESS_POLICY, transport: { requestPinned: async () => { connects++; return { status: 200, headers: {}, bodyText: '' }; } } }, { dns: { resolve: async () => new Promise<string[]>(resolve => {
+    resolveDns = resolve;
+    markDnsStarted();
+  }) } });
   const controller = new AbortController();
   const work = client.send({ method: 'GET', url: 'https://site.example/', headers: {}, timeoutMs: 15000, signal: controller.signal });
+  await dnsStarted;
   controller.abort(new Error('test deadline'));
   await assert.rejects(work, { message: 'test deadline' });
-  resolveDns!(['8.8.8.8']);
-  await Promise.resolve(); await Promise.resolve(); assert.equal(connects, 0);
+  resolveDns(['8.8.8.8']);
+  // Drain the complete continuation chain, including any erroneous late socket attempt.
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(connects, 0);
 });

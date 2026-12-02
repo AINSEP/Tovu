@@ -7,14 +7,16 @@ import test from "node:test";
 import { FetchHttpTransportAdapter } from "@jini-ai/platform/http/guarded";
 import { createHttpClient } from "../client.js";
 
-test("the guarded production transport dials the vetted IP and preserves authority and TLS SNI", async () => {
+test("the guarded production transport pins peers, preserves authority and TLS SNI, caps reads and reports idle timeouts", { timeout: 5000 }, async () => {
   const calls: Array<{ secure: boolean; options: RequestOptions }> = [];
+  let idleTimeout = false;
   const request = (secure: boolean) => (options: RequestOptions, callback: (response: IncomingMessage) => void) => {
     calls.push({ secure, options });
     const req = new EventEmitter() as ClientRequest;
     req.destroy = (error) => { if (error) req.emit("error", error); return req; };
     req.end = (() => {
       queueMicrotask(() => {
+        if (idleTimeout) { req.emit("timeout"); return; }
         const response = new PassThrough() as PassThrough & IncomingMessage;
         response.statusCode = 200;
         response.headers = { "x-fixture": "yes" };
@@ -60,4 +62,18 @@ test("the guarded production transport dials the vetted IP and preserves authori
   }
   assert.equal(calls.length, 2);
   assert.equal(lookups, 2);
+
+  const capped = await client.send({ method: "GET", url: "https://provider.example/", headers: {}, timeoutMs: 100, maxResponseBytes: 4 });
+  assert.equal(capped.bodyText, "wire");
+  assert.deepEqual([...capped.bodyBytes!], [119, 105, 114, 101]);
+  assert.equal(capped.bodyTruncated, true);
+  assert.equal(capped.bodyBytesTruncated, true);
+
+  idleTimeout = true;
+  await assert.rejects(client.send({ method: "GET", url: "https://provider.example/", headers: {}, timeoutMs: 100, idleTimeoutMs: 73 }), {
+    name: "Error", message: "request timed out after 73ms",
+  });
+  assert.equal(calls.at(-1)!.options.timeout, 73);
+  assert.equal(calls.length, 4);
+  assert.equal(lookups, 4);
 });

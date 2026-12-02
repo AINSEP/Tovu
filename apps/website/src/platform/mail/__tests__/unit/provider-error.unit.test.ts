@@ -39,18 +39,20 @@ test("redacts bare URL tokens and fragment suffixes before the cap can split the
   }
 });
 
-test("provider send and batch diagnostics redact their actual credential, retaining useful copy", async () => {
+test("provider capabilities survive wrapping while send and batch diagnostics redact credentials", async () => {
   const secret = "short-key";
   const failure = { ok: false, retryable: false, errorCode: "validation_error", message: `Verify the sender domain. Key ${secret}` };
   const provider = { create: () => ({ capabilities: () => ({ driver: "hosted" }), send: async () => failure, sendBatch: async () => [failure] }) };
   const mailer = createProviderMailer({ deps: { httpClient: {} } as never, provider: provider as never, credential: { token: secret } });
+  assert.deepEqual(mailer.capabilities(), { driver: "hosted" });
   const sent = await mailer.send(message, options);
   assert.equal(sent.ok, false); assert.match(JSON.stringify(sent), /Verify the sender domain/); assert.ok(!JSON.stringify(sent).includes(secret));
   assert.ok(!JSON.stringify(await mailer.sendBatch([message], options)).includes(secret));
 });
 
-test("a provider throw is scrubbed while its exact credential is still known", async () => {
+test("a throwing provider keeps its capabilities and scrubs its exact credential", async () => {
   const provider = { create: () => ({ capabilities: () => ({ driver: "hosted" }), send: async () => { throw new Error("Transport failed with short-key"); } }) };
   const mailer = createProviderMailer({ deps: { httpClient: {} } as never, provider: provider as never, credential: { token: "short-key" } });
+  assert.deepEqual(mailer.capabilities(), { driver: "hosted" });
   await assert.rejects(mailer.send(message, options), error => error instanceof Error && error.message.startsWith("Transport failed with ") && !error.message.includes("short-key"));
 });
