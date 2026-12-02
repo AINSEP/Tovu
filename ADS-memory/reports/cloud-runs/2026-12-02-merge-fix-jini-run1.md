@@ -28,3 +28,11 @@ Hard stop 10:25 UTC. Inputs: merge-fix-1202/jini-new-fails.txt (jini-failed.log 
   - `d4682fc8d` chat ag-ui-transport: assertion left in cut-era `observe` shape after `onLiveEvent` restore (w2-044) — main's assertion back. 55/55.
   - `37c3df424` daemon uploads characterization: harness deps missing restored `maxCleanupPaths` (w2-099, RESTORED noted). 17/17; characterization dir 275/275.
   - Phase 2 (remaining ~29 packages) running.
+- 09:22 PROGRESS — test sweep phase 2 (29 more packages + examples): 9 new failing files, all checked as passing on origin/main, now all fixed and pushed:
+  - `bc24d26da` cli integration-surface + provider-plugins otel contract: tests still asserted the cut-era absence of exports that restore jobs 07/21 re-published, so both were restored to main's tests.
+  - `06290674d` desktop-host profile-interlock: coverage tests were written against cut w2-107 (no `maintenance`), and restore db18f56ab put the field back. 45/45.
+  - `5d89eea09` ui: source-config fake-port test reset to main to match the restore (w2-156/157), with 5 cut tests back (17→22); mcp-ui form hashes reset to main after the `MCP_UI_VIEW_SANDBOX` restore (w2-150). RESTORED lines appended.
+  - `9c0304e69`, `29bf77566` cms: newsletter `subscriberIds` (w2-055) and seo `siteName` (w2-078) restores were applied to the code but not to these tests.
+  - `f0e4ad740` cms publish-content pull-hooks: a coverage test expected eager deps, but 3aa76b27a made them lazy on purpose. The test now asserts the lazy contract: not built at setup, memoized, built exactly once on read. It checks more than before.
+  - Examples: minimal-host, neutral-host, nlweb-demo, reference-desktop green; integration-tests has no tests.
+  - Final verification running: full build plus full test runs of every package that had a failure.
