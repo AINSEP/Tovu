@@ -107,7 +107,8 @@ export function daemonInitializer(name: string, statements?: readonly ts.Stateme
     }
   }
   const matches = initializers.get(name) ?? [];
-  assert.equal(matches.length, 1, `Expected one direct initializer for ${name}; found ${matches.length}`);
+  // assert.fail keeps the message exact: Node 24's assert.equal appends an `a !== b` diff to custom messages.
+  if (matches.length !== 1) assert.fail(`Expected one direct initializer for ${name}; found ${matches.length}`);
   return matches[0]!;
 }
 

@@ -89,7 +89,7 @@ test('a no-write grant with a stale revision falls back to consent without grant
   fake.routeDeps.readToolConsentSnapshot = async () => ({ allowed: true, revisionSeq: 6,
     permissions: { enabled: true, capabilities: { web: false } } });
 
-  assert.equal(await createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' }), null);
+  assert.equal(await prepareRunToolAccess({ ports: fake.ports, selectedAgentId: 'cli' }), null);
   assert.deepEqual(fake.allowed, []);
   assert.equal(fake.capabilities.web, false);
   assert.deepEqual(fake.cards, [['web']]);
@@ -99,11 +99,12 @@ test('a no-write grant with a stale revision falls back to consent without grant
 
 test('preparing a run again after consent cancellation neither reopens the card nor grants access', async () => {
   const fake = fakeRun({ off: ['fileWrite'] });
-  const choice = createRunToolChoice(fake.ports);
-  assert.equal(await choice.prepareRunToolAccess({ selectedAgentId: 'cli' }), null);
+  // w2 cut folded createRunToolChoice's stateless bind into prepareRunToolAccess({ ports, ... }).
+  const prepare = () => prepareRunToolAccess({ ports: fake.ports, selectedAgentId: 'cli' });
+  assert.equal(await prepare(), null);
   assert.equal(fake.finished(), 'cancelled');
 
-  assert.equal(await choice.prepareRunToolAccess({ selectedAgentId: 'cli' }), null);
+  assert.equal(await prepare(), null);
   assert.deepEqual(fake.cards, [['fileWrite']]);
   assert.deepEqual(fake.allowed, []);
   assert.equal(fake.capabilities.fileWrite, false);

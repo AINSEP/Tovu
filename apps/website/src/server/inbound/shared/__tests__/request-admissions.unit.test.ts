@@ -30,8 +30,9 @@ test("primitive throws never reuse another error's request admission", () => {
 test("admissions added after registration are recognized by identity across ports and stay request-local", () => {
   const scope = createRequestReportScope({});
   const otherRequest = createRequestReportScope({});
-  const firstPort = createNoopObservabilityPort({});
-  const secondPort = createNoopObservabilityPort({});
+  // Jini 0.7.5 returns one shared frozen no-op port, so copy it to get two distinct port identities.
+  const firstPort = { ...createNoopObservabilityPort({}) };
+  const secondPort = { ...createNoopObservabilityPort({}) };
   const firstSet = new WeakSet<object>();
   const secondSet = new WeakSet<object>();
   const failure = { message: "plain object failure" };
