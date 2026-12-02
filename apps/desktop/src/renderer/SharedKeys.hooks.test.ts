@@ -98,3 +98,67 @@ test('import feedback pluralises several keys, and an unrecognised failure code 
   assert.equal(hook.current().error, 'Shared Keys could not finish the request. Refresh the key list and submit the secure form again. Details: OWNER_STORE_OPERATION_FAILED; secret values omitted.');
   assert.equal(JSON.stringify(hook.current()).includes('tok-a'), false);
 });
+
+test('an applied import with only unchanged, conflicting and unsupported keys reports nothing new', async t => {
+  const f = fixture();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) });
+  await settle();
+  await act(async () => { await hook.current().run({ action: async () => ({
+    version: 1, ok: true, action: 'import', data: {
+      applied: true,
+      items: [
+        { id: 'unchanged', label: 'Existing', kind: 'vendor', provider: 'hosting', status: 'already-imported' },
+        { id: 'conflict', label: 'Conflict', kind: 'vendor', provider: 'hosting', status: 'conflict' },
+        { id: 'unsupported', label: 'Unsupported', kind: 'custom', provider: null, status: 'unsupported' },
+      ],
+      pending: [{ entryId: 'unchanged', site: '/sites/blog', reason: 'keeps-copy' }],
+    },
+  }) }); });
+  assert.equal(hook.current().message, 'Nothing new to import.');
+  assert.equal(hook.current().error, '');
+  assert.equal(hook.current().busy, false);
+  assert.deepEqual(hook.current().entries, [entry]);
+  assert.equal(f.reads(), 2, 'even an applied import without new keys refreshes metadata');
+});
+
+for (const [remoteRevocation, message] of [
+  ['confirmed', 'Stopped on every site on this Mac. The provider confirmed revocation.'],
+  ['pending', 'Stopped on every site on this Mac. Provider revocation has not been confirmed. Independent local connections remain connected.'],
+  ['not-needed', 'Stopped on every site on this Mac. Provider revocation has not been confirmed. Independent local connections remain connected.'],
+] as const) {
+  test(`disconnect feedback for ${remoteRevocation} revocation refreshes the connection inventory`, async t => {
+    const f = fixture();
+    const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) });
+    await settle();
+    assert.deepEqual(hook.current().entries, [entry]);
+    f.setList(async () => ({ version: 1, ok: true, action: 'list', data: { entries: [] } }));
+    await act(async () => { await hook.current().run({ action: async () => ({
+      version: 1, ok: true, action: 'disconnect', data: {
+        id: entry.id, label: entry.label, sites: ['/sites/blog'], revision: 4,
+        applied: true, status: 'disconnected', remoteRevocation,
+      },
+    }) }); });
+    assert.equal(hook.current().message, message);
+    assert.equal(hook.current().error, '');
+    assert.equal(hook.current().busy, false);
+    assert.equal(hook.current().loaded, true);
+    assert.deepEqual(hook.current().entries, []);
+    assert.equal(f.reads(), 2);
+  });
+}
+
+test('a successful key deletion reports completion and withdraws the deleted inventory entry', async t => {
+  const f = fixture();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) });
+  await settle();
+  assert.deepEqual(hook.current().entries, [entry]);
+  f.setList(async () => ({ version: 1, ok: true, action: 'list', data: { entries: [] } }));
+  await act(async () => { await hook.current().run({ action: async () => ({
+    version: 1, ok: true, action: 'delete', data: { removed: true },
+  }) }); });
+  assert.equal(hook.current().message, 'Done.');
+  assert.equal(hook.current().error, '');
+  assert.deepEqual(hook.current().entries, []);
+  assert.equal(hook.current().loaded, true);
+  assert.equal(f.reads(), 2);
+});

@@ -274,3 +274,32 @@ test('ResourcesPanel: before any reading, or when readings are unavailable, the 
   render(createElement(ResourcesPanel, { ...props, snapshot: { ...SNAPSHOT, status: 'unavailable' } }));
   assert.equal(host.querySelector('.resources-total')!.textContent, 'Total: Memory unavailable · CPU unavailable', 'an unavailable snapshot\'s stale total is not shown');
 });
+
+test('closing the real ResourcesPanel collapses the monitor and reopening shows current readings', t => {
+  let snapshot = SNAPSHOT;
+  const requests: boolean[] = [];
+  const Panel: typeof ResourcesPanel = props => createElement(ResourcesPanel, { ...props, Shell, useTrap() {} });
+  const { host } = mount(t, createElement(ResourcesMonitor, {
+    projects: [SITE], onSiteUpdated() {}, Panel,
+    useReadings: ({ panelOpen }) => { requests.push(panelOpen); return snapshot; },
+    children: createElement(ResourcesChip),
+  }));
+  const chip = host.querySelector<HTMLButtonElement>('.resources-chip')!;
+  assert.equal(chip.getAttribute('aria-expanded'), 'false');
+  act(() => chip.click());
+  assert.equal(chip.getAttribute('aria-expanded'), 'true');
+  assert.equal(host.querySelector('.resources-total')?.textContent,
+    'Total: ~1.5 GB · CPU 81% of one core · High memory use · Sustained high CPU use');
+  const close = [...host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === 'Close');
+  assert.ok(close, 'the real panel forwards its close handler to the injected dialog shell');
+  act(() => close.click());
+  assert.equal(host.querySelector('[role="dialog"]'), null);
+  assert.equal(chip.getAttribute('aria-expanded'), 'false');
+  assert.equal(requests.at(-1), false);
+  snapshot = { ...SNAPSHOT, total: { rssBytes: 250_000_000, cpuPercent: 7, memoryWarning: false, cpuWarning: false } };
+  act(() => chip.click());
+  assert.equal(host.querySelector('.resources-total')?.textContent, 'Total: ~0.3 GB · CPU 7% of one core');
+  assert.equal(chip.textContent, '~0.3 GB');
+  assert.equal(chip.getAttribute('aria-expanded'), 'true');
+  assert.equal(requests.at(-1), true);
+});

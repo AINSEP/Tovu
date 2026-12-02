@@ -102,3 +102,32 @@ test('dropping an existing website uses its native path and opens its own runnin
   assert.equal(app.byLabel({ label: 'Import a website' }), null);
   assert.equal(app.container.querySelector('webview[partition="persist:catalog"]')?.getAttribute('src'), 'http://127.0.0.1:4317/admin/');
 });
+
+test('App: confirmed deletion removes only the selected card and its open tab after main accepts it', async t => {
+  // Keep a later inventory poll from hiding whether the accepted deletion updates this render.
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const previousBridge = window.tovuRunner;
+  const deleted: unknown[] = [];
+  let finish!: () => void;
+  const app = await renderApp(t, {
+    listSites: async () => [site({ id: 'a' }, { fields: { deleteErasesFiles: true } }), site({ id: 'b' })],
+    deleteSite: input => { deleted.push(input); return new Promise<void>(resolve => { finish = resolve; }); },
+  });
+  t.after(() => { window.tovuRunner = previousBridge; });
+  await openFirstSite(app);
+  assert.equal(app.byLabel({ label: 'Close Site a' })?.getAttribute('aria-label'), 'Close Site a');
+  await app.click({ el: app.all({ selector: '[role="tab"]' }).find(tab => tab.textContent?.trim() === 'All') });
+  await app.click({ el: app.byLabel({ label: 'More actions for Site a' }) });
+  await app.click({ el: app.byText({ text: 'Delete…' }) });
+  assert.deepEqual(deleted, [], 'the menu entry only asks for confirmation');
+  assert.equal(app.byLabel({ label: 'Delete Site a?' })?.getAttribute('role'), 'group');
+  await app.click({ el: app.byText({ text: 'Delete' }) });
+  assert.deepEqual(deleted, [{ id: 'a' }]);
+  assert.equal(app.all({ selector: 'article.card' }).length, 2, 'cards stay until main accepts deletion');
+  assert.equal(app.byLabel({ label: 'Close Site a' })?.getAttribute('aria-label'), 'Close Site a');
+  await act(async () => { finish(); });
+  await settle();
+  assert.deepEqual(app.all({ selector: 'article.card .jini-site-card__name' }).map(name => name.textContent), ['Site b']);
+  assert.equal(app.byLabel({ label: 'Close Site a' }), null);
+  assert.equal(app.byLabel({ label: 'Delete Site a?' }), null);
+});
