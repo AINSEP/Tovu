@@ -1,4 +1,4 @@
-import { buildPublishContentRegistrations as build } from "@jini-ai/cms/publish/content/tool-registrations";
+import { bindPublishContentTools } from "@jini-ai/cms/publish/content/tool-bindings";
 import { confirm as gatewayConfirm, execute as gatewayExecute, plan as gatewayPlan } from "#src/contracts/core/gated-mutations/gateway";
 import { publishContentDerivedRisk } from "@jini-ai/cms/publish/content/tool-helpers";
 import { buildPublishContentImportHooks, PublishContentBundleNotFoundError } from "@jini-ai/cms/publish/content/gated-hooks";
@@ -22,16 +22,16 @@ import type { PublishContentDeps } from "./type-registry.js";
 /** Tovu's gated-mutation gateway (its own token store and TTL), handed to Jini as the host gateway. */
 const TOVU_GATEWAY = { plan: gatewayPlan, confirm: gatewayConfirm, execute: gatewayExecute };
 
-export function buildPublishContentRegistrations({ routeDeps, surfaces }: { routeDeps: PublishContentToolDeps; surfaces: AssistantSurfaceDeps }, _optional = {}) {
-  return build({ routeDeps: { ...routeDeps, catalog: publishContentAgentToolCatalog, gateway: TOVU_GATEWAY, readinessCopy: PUBLISH_READINESS_COPY,
+export const { buildPublishContentRegistrations } = bindPublishContentTools<PublishContentToolDeps>({
+  resolveDeps: ({ routeDeps }) => ({ ...routeDeps, catalog: publishContentAgentToolCatalog, gateway: TOVU_GATEWAY, readinessCopy: PUBLISH_READINESS_COPY,
     listPublishContentContributors, buildPublishContentCatalog, planHashOf, resolveActorClassIdentity, publishTrustProtocol: PUBLISH_TRUST_WIRE,
     humanConfirmedToolHandler, refuseUnexpectedKeys, buildPublishContentImportHooks, PublishContentBundleNotFoundError,
     connectDestination, disconnectDestination, PublishTrustConnectError, isPluginHookFailedError: error => error instanceof PluginHookFailedError,
     toModelFacingPluginHookError: ({ err }) => toModelFacingPluginHookError({ err: err as PluginHookFailedError }),
     pullAndStageFromPeer: ({ input }) => pullAndStageFromPeer({ deps: routeDeps, input }),
     publishContentFromTool: ({ principalId }, input) => publishContentFromTool({ deps: routeDeps, principalId }, input),
-  }, surfaces });
-}
+  }),
+}, {});
 
 export function contributePublishContentTools<TDeps extends PublishContentToolDeps>(
   { buildPublishContentDeps }: { buildPublishContentDeps: (deps: TDeps) => PublishContentDeps },

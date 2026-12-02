@@ -21,6 +21,7 @@ export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHo
   readonly siteTitleReady?: Promise<void>;
 }
 
+/** Export option policy and its why-comments live with Jini's exporter; only the host deps differ. */
 export type ExportSiteOptions = Omit<EngineExportSiteOptions, "routeDeps"> & { routeDeps: ExportSiteRouteDeps };
 
 export function exportSite({ routeDeps, ...options }: ExportSiteOptions, _options = {}): Promise<ExportReport> {
