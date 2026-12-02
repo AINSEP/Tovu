@@ -3,6 +3,9 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import express from "express";
+import type { RouteDeps } from "#src/server/routes/types";
+import { dispatchHttpRequest } from "#src/server/__tests__/helpers/in-process-http";
 import { renderPostPreview } from "../template-preview-render.js";
 import { registerAdminPostTemplatePreviewRoute } from "../template-preview.js";
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
@@ -13,6 +16,40 @@ import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { type DiscoveredTheme } from "#src/features/theme/index";
 
 import { bareDeps, barePost } from "./preview-fixtures.js";
+
+for (const method of ["GET", "POST"] as const) {
+  test(`template preview ${method}: denied content.read returns plain text before looking up the draft`, async (t) => {
+    const { deps, repo, writes } = bareDeps();
+    const asked: unknown[] = [];
+    const authorize: RouteDeps["authorize"] = async (input) => {
+      asked.push(input);
+      return { allowed: false, reason: "no_grant" };
+    };
+    const byId = t.mock.method(repo, "findById");
+    const bySlug = t.mock.method(repo, "findBySlug");
+    const app = express();
+    app.use((_req, res, next) => {
+      res.locals.principal = { id: "preview-reader" };
+      next();
+    });
+    registerAdminPostTemplatePreviewRoute({
+      errors: createRouteIncidentReporter().errors, app, deps: { ...deps, authorize },
+    });
+
+    const response = await dispatchHttpRequest({
+      app, method, url: "/api/admin/v1/workspaces/w/posts/draft-1/template-preview",
+      body: { bodyHtml: "<p>Private pending draft</p>" },
+    });
+
+    assert.equal(response.status, 403);
+    assert.equal(response.headers["content-type"], "text/plain; charset=utf-8");
+    assert.equal(response.body, "principal 'preview-reader' is not authorized for 'content.read'");
+    assert.deepEqual(asked, [{ principalId: "preview-reader", permission: "content.read", workspaceId: "w" }]);
+    assert.equal(byId.mock.calls.length, 0);
+    assert.equal(bySlug.mock.calls.length, 0);
+    assert.equal(writes(), 0);
+  });
+}
 test("real extracted renderer serves an unpublished bare page and pending body without changing the row", async () => {
   const { deps, repo, writes } = bareDeps();
   const bodyHtml = '<!doctype html><html><body><p>Pending draft</p></body></html>';
