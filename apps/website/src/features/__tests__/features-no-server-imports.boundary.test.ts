@@ -128,6 +128,35 @@ test("the shared scanner preserves TSX text and executable import expressions", 
   assert.deepEqual(importSpecifiers({ source }, { fileName: "fixture.tsx" }), ["real-edge"]);
 });
 
+test("the shared scanner ignores ordinary calls and property calls with literal arguments", () => {
+  const source = `
+    import("real-before");
+    resolve("ordinary-call");
+    loader.require("property-call");
+    require.resolve("resolve-call");
+    require("real-after");
+  `;
+  assert.deepEqual(importSpecifiers({ source }), ["real-before", "real-after"]);
+});
+
+test("the shared scanner ignores a require call without a module argument", () => {
+  const source = `require("real-before"); require(); require("real-after");`;
+  assert.deepEqual(importSpecifiers({ source }), ["real-before", "real-after"]);
+});
+
+test("the shared scanner ignores computed module targets and still visits nested literal imports", () => {
+  const source = `
+    const target = "computed-target";
+    require(target);
+    import(target);
+    require("prefix/" + target);
+    import(\`prefix/\${target}\`);
+    require(import("nested-literal"));
+    require(\`fixed-template\`);
+  `;
+  assert.deepEqual(importSpecifiers({ source }), ["nested-literal", "fixed-template"]);
+});
+
 test("runtime import scanning omits erased types while the feature boundary retains them", () => {
   const source = `
     import type { A } from "type-import";

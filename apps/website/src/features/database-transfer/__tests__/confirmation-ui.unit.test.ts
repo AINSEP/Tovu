@@ -36,6 +36,28 @@ test("replacement card names the previous snapshot and formats large counts", as
   assert.match(ui.resource.text, /Logins and saved keys \(1 row\)/);
 });
 
+test("the approval transport uses the requested expiry and keeps each card's actions bound to its exchange", async () => {
+  const spec = describeTransferApproval({ plan: plan() });
+  const first = await renderHumanApproval({ spec, exchangeId: "custom-expiry", expiresAtMs: 2_500_000 }, {});
+  const second = await renderHumanApproval({ spec, exchangeId: "default-expiry" });
+  assert.equal(first.resource.uri, "ui://tovu/database-transfer-run/custom-expiry");
+  assert.equal(first.resource._meta?.[MCP_UI_EXPIRES_AT_META_KEY], 2_500_000);
+  assert.equal(second.resource.uri, "ui://tovu/database-transfer-run/default-expiry");
+  assert.equal(second.resource._meta?.[MCP_UI_EXPIRES_AT_META_KEY], 1_300_000);
+  const firstPlan = first.resource.text.match(/var PLAN = (.+);/);
+  const secondPlan = second.resource.text.match(/var PLAN = (.+);/);
+  assert.ok(firstPlan, "the first card must publish its actions");
+  assert.ok(secondPlan, "the second card must publish its actions");
+  assert.deepEqual(JSON.parse(firstPlan[1]), {
+    confirm: { toolName: "database_transfer_run", params: { __exchangeId: "custom-expiry", decision: "confirm" } },
+    cancel: { toolName: "database_transfer_run", params: { __exchangeId: "custom-expiry", decision: "cancel" } },
+  });
+  assert.deepEqual(JSON.parse(secondPlan[1]), {
+    confirm: { toolName: "database_transfer_run", params: { __exchangeId: "default-expiry", decision: "confirm" } },
+    cancel: { toolName: "database_transfer_run", params: { __exchangeId: "default-expiry", decision: "cancel" } },
+  });
+});
+
 test("snapshot time uses English formatting in an explicitly pinned timezone and preserves invalid input", (t) => {
   const prior = process.env.TZ;
   process.env.TZ = "UTC";
