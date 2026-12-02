@@ -140,3 +140,35 @@ test("a source removed after planning stops delivery with no provider call", asy
   await assert.rejects(bus.publish(recorded[0]!.jobs[0]!), { message: "delivery-failed", retryable: false });
   assert.equal(delivered, 0);
 });
+
+test("a submission belonging to a different form at delivery time never reaches the destination", async () => {
+  const forms = await seededForms();
+  const findById = forms.formSubmissionRepo.findById.bind(forms.formSubmissionRepo);
+  const reads: unknown[] = [];
+  let reassigned = false;
+  const delivered: unknown[] = [];
+  const { bus, recorded } = await composed({ ...forms, formSubmissionRepo: { findById: async input => {
+    reads.push(input);
+    const submission = await findById(input);
+    return submission && reassigned ? { ...submission, formDefinitionId: "form-2" } : submission;
+  } } }, { deliver: async input => { delivered.push(input); } });
+  await bus.publish(received("sub-1", "form-1"));
+  assert.equal(recorded[0]!.jobs.length, 1, "the source matched its form when the plan was frozen");
+  reads.length = 0;
+  reassigned = true;
+
+  await assert.rejects(bus.publish(recorded[0]!.jobs[0]!), { message: "delivery-failed", retryable: false });
+
+  assert.deepEqual(reads, [{ workspaceId: W, id: "sub-1" }]);
+  assert.deepEqual(delivered, []);
+});
+
+test("a submission missing before planning records an empty plan even though its form exists", async () => {
+  const warnings: string[] = [];
+  const { bus, recorded } = await composed(await seededForms(), { warn: message => warnings.push(message) });
+
+  await bus.publish(received("never-saved", "form-1"));
+
+  assert.deepEqual(recorded, [{ workspaceId: W, submissionId: "never-saved", formId: "form-1", jobs: [] }]);
+  assert.deepEqual(warnings, ["[form-delivery] submission never-saved or its form no longer exists; recorded an empty delivery plan"]);
+});

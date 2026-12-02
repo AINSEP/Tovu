@@ -14,6 +14,9 @@ import {
 } from "@jini-ai/core/contracts/observability";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import type { CreateSiteRouteDepsOverrides } from "#src/server/runtime/composition/site-deps/overrides";
+import { getServerLogBuffer, setServerLogTraceReader } from "#src/platform/server-logs/index";
+import { createFormCollectionRegistry } from "@jini-ai/cms/forms";
+import { CORE_RESOLVERS } from "@jini-ai/cms/widgets/resolvers";
 
 /**
  * @file The real composition root (`deps.ts`) decorates its storage kernels with the observability
@@ -99,4 +102,97 @@ test("no provider plugin installed: the port is the no-op one and the content ke
   await kernel.run((db) => db.selectFrom("posts").select("id").limit(1).execute());
   // Only the probe decorated the kernel, so it saw the query (a `run` may issue more than one).
   assert.ok(probe.queries() >= 1, "only the probe decorated the content kernel");
+});
+
+test("server logs read the selected provider's current trace at each append and omit it outside the scope", async (t) => {
+  t.after(() => setServerLogTraceReader({ traceIds: () => undefined }));
+  let active: { traceId: string; spanId: string } | undefined;
+  const port: ObservabilityPort = { ...createNoopObservabilityPort({}), activeTraceIds: () => active };
+  await siteDeps(t, { bootProviderPlugins: async () => ({ observability: port, tracker: createTracker({ observability: port }),
+    paymentProviders: () => [], telemetryStatus: () => [], sendTelemetryTest: async () => ({ providers: [] }),
+    aiTraceSink: undefined, reapply: async () => "now", appliesAt: () => "now", dispose: async () => {} }) });
+  const buffer = getServerLogBuffer();
+  active = { traceId: "trace-first", spanId: "span-first" };
+  const first = buffer.append({ level: "info", source: "server", message: "first traced operation" });
+  active = { traceId: "trace-second", spanId: "span-second" };
+  const second = buffer.append({ level: "info", source: "server", message: "second traced operation" });
+  active = undefined;
+  const outside = buffer.append({ level: "info", source: "server", message: "outside tracing scope" });
+
+  assert.deepEqual([first, second, outside].map(({ traceId, spanId }) => ({ traceId, spanId })), [
+    { traceId: "trace-first", spanId: "span-first" }, { traceId: "trace-second", spanId: "span-second" },
+    { traceId: undefined, spanId: undefined },
+  ]);
+  assert.deepEqual(buffer.entries().filter(entry => [first.seq, second.seq, outside.seq].includes(entry.seq)), [first, second, outside]);
+});
+
+test("a provider without activeTraceIds leaves server log trace fields absent", async (t) => {
+  t.after(() => setServerLogTraceReader({ traceIds: () => undefined }));
+  const port = createNoopObservabilityPort({});
+  // A preceding trace reader must be replaced even when this provider offers no tracing reader.
+  setServerLogTraceReader({ traceIds: () => ({ traceId: "previous-site", spanId: "previous-span" }) });
+  const { activeTraceIds: _reader, ...withoutTracing } = port;
+  await siteDeps(t, { bootProviderPlugins: async () => ({ observability: withoutTracing, tracker: createTracker({ observability: withoutTracing }),
+    paymentProviders: () => [], telemetryStatus: () => [], sendTelemetryTest: async () => ({ providers: [] }),
+    aiTraceSink: undefined, reapply: async () => "now", appliesAt: () => "now", dispose: async () => {} }) });
+
+  const entry = getServerLogBuffer().append({ level: "info", source: "server", message: "provider without tracing" });
+  assert.deepEqual({ traceId: entry.traceId, spanId: entry.spanId }, { traceId: undefined, spanId: undefined });
+  assert.equal(Object.hasOwn(entry, "traceId"), false);
+  assert.equal(Object.hasOwn(entry, "spanId"), false);
+});
+
+test("the composed form widget reads the current provider registry after boot and after provider withdrawal", async (t) => {
+  t.after(() => setServerLogTraceReader({ traceIds: () => undefined }));
+  let registry = createFormCollectionRegistry({});
+  const plans: unknown[] = [];
+  registry.contribute({ pluginId: "fixture-forms", definition: { id: "remote", provider: { plan: input => {
+    plans.push(input);
+    return { kind: "post", action: input.config.url!, external: true,
+      capabilities: { answers: "Remote inbox", validation: "Remote validation", spamProtection: "Remote protection" } };
+  } } } });
+  const port = createNoopObservabilityPort({});
+  const deps = await siteDeps(t, { bootProviderPlugins: async () => ({ observability: port, tracker: createTracker({ observability: port }),
+    formCollectionProviders: () => registry, paymentProviders: () => [], telemetryStatus: () => [], sendTelemetryTest: async () => ({ providers: [] }),
+    aiTraceSink: undefined, reapply: async () => "now", appliesAt: () => "now", dispose: async () => {} }) });
+  await deps.formDefinitionRepo.create({ id: "provider-form", workspaceId: deps.workspaceId, name: "Launch", slug: "launch",
+    status: "active", version: 1, createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z",
+    fields: [], notify: { enabled: false, recipients: [] }, provider: { id: "remote", config: { url: "https://forms.example/launch" } } });
+  const resolver = CORE_RESOLVERS["contact-form"]!;
+  const widgets = [{ id: "provider-widget", widgetType: "contact-form" as const, config: { formDefinitionId: "provider-form" } }];
+  const context = { workspaceId: deps.workspaceId, preview: false };
+
+  const first = (await resolver.resolveMany(widgets, context)).get("provider-widget");
+  assert.ok(first?.ok);
+  assert.deepEqual(first.ir.props.collectionPlan, { kind: "post", action: "https://forms.example/launch", external: true,
+    capabilities: { answers: "Remote inbox", validation: "Remote validation", spamProtection: "Remote protection" } });
+  assert.deepEqual(plans, [{ slug: "launch", config: { url: "https://forms.example/launch" } }]);
+  registry = createFormCollectionRegistry({});
+  const withdrawn = (await resolver.resolveMany(widgets, context)).get("provider-widget");
+  assert.ok(withdrawn?.ok);
+  assert.deepEqual(withdrawn.ir.props.collectionPlan, { kind: "unavailable", code: "provider_unavailable",
+    message: "This form cannot send answers because its remote form provider is unavailable." });
+  assert.equal(plans.length, 1);
+});
+
+test("a composed form widget without a provider registry preserves an unavailable remote selection", async (t) => {
+  t.after(() => setServerLogTraceReader({ traceIds: () => undefined }));
+  const port = createNoopObservabilityPort({});
+  const deps = await siteDeps(t, { bootProviderPlugins: async () => ({ observability: port, tracker: createTracker({ observability: port }),
+    paymentProviders: () => [], telemetryStatus: () => [], sendTelemetryTest: async () => ({ providers: [] }),
+    aiTraceSink: undefined, reapply: async () => "now", appliesAt: () => "now", dispose: async () => {} }) });
+  await deps.formDefinitionRepo.create({ id: "missing-provider-form", workspaceId: deps.workspaceId, name: "Contact", slug: "contact",
+    status: "active", version: 1, createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z",
+    fields: [], notify: { enabled: false, recipients: [] }, provider: { id: "remote", config: {} } });
+
+  const result = (await CORE_RESOLVERS["contact-form"]!.resolveMany(
+    [{ id: "missing-provider-widget", widgetType: "contact-form", config: { formDefinitionId: "missing-provider-form" } }],
+    { workspaceId: deps.workspaceId, preview: false },
+  )).get("missing-provider-widget");
+
+  assert.ok(result?.ok);
+  assert.deepEqual(result.ir.props.collectionPlan, { kind: "unavailable", code: "provider_unavailable",
+    message: "This form cannot send answers because its remote form provider is unavailable." });
+  assert.deepEqual((await deps.formDefinitionRepo.findById({ workspaceId: deps.workspaceId, id: "missing-provider-form" }))?.provider,
+    { id: "remote", config: {} });
 });

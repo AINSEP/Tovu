@@ -100,6 +100,26 @@ test("upload attribution refuses when the site has no active System principal", 
   await assert.rejects(storageInput.resolveCreatedByPrincipal({ workspaceId: "ws-forms" }), { message: "form uploads require the site's System principal" });
 });
 
+test("a failed remote-media check propagates its error without probing the local uploads disk", async () => {
+  const error = new Error("media storage configuration is unavailable");
+  const { route } = register({ isMediaRemote: async () => { throw error; } });
+
+  await assert.rejects(route.deps.submitForm.readUploadFreeBytes(), error);
+
+  assert.deepEqual(statfsPaths, []);
+});
+
+test("upload attribution propagates identity seed failure before reading any principal", async () => {
+  const error = new Error("identity seed failed");
+  const { storageInput, listed } = register({ identityReady: Promise.reject(error), principals: [
+    { id: "p-system", kind: "system", status: "active", displayName: "System" },
+  ] });
+
+  await assert.rejects(storageInput.resolveCreatedByPrincipal({ workspaceId: "ws-forms" }), error);
+
+  assert.deepEqual(listed, []);
+});
+
 test("comments salt: a production server with no salt and no site key warns on the server console and never uses the public constant", async (t) => {
   const saved = { mode: process.env.TOVU_RUNTIME_MODE, salt: process.env.COMMENTS_IP_SALT };
   t.after(() => {
