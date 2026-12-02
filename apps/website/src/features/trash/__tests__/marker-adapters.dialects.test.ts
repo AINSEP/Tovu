@@ -1,3 +1,5 @@
+import { schemaErasedKernel } from "#src/platform/db/content-kernel";
+import { REDIRECT_TABLES } from "@tovu/contracts/redirect-tables";
 import { tableExists } from "@jini-ai/db/kernel";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -8,7 +10,7 @@ import { describeEachDialect } from "#src/platform/db/kernel/__tests__/dialect-m
 import { createMediaTrashAdapter } from "@jini-ai/cms/trash/site/adapters/media";
 import { MediaStillReferencedError } from "../../media/index.js";
 import { createPostTrashAdapter } from "@jini-ai/cms/trash/site/adapters/post";
-import { createRedirectTrashAdapter } from "../adapters/redirect.js";
+import { createRedirectTrashAdapter } from "@jini-ai/cms/trash/site/adapters/redirect";
 
 /** Production wiring (site-deps/trash-adapters.ts): the post adapter's table probe runs on the same kernel it stores through. */
 function postTrashAdapterOn(store: ContentKernel) {
@@ -146,7 +148,7 @@ describeEachDialect("trash marker adapters", { tables: TABLES, make: (kernel: Co
   test("redirect: hide disables, unhide re-activates, purge takes revisions and hits", async () => {
     const kernel = make();
     await seedRedirect(kernel, "r-1");
-    const redirect = createRedirectTrashAdapter({ store: kernel });
+    const redirect = createRedirectTrashAdapter({ store: schemaErasedKernel({ store: kernel }), tables: REDIRECT_TABLES });
 
     assert.deepEqual(await redirect.hide({ workspaceId: WS, entityId: "r-1", at: AT, expectedVersion: 1 }), { ok: true, version: 2 });
     assert.equal((await kernel.run((db) => db.selectFrom("redirects").select("status").executeTakeFirstOrThrow())).status, "disabled");

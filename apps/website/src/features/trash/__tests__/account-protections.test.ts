@@ -3,7 +3,7 @@ import { contentKernel } from "#src/platform/db/content-kernel";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
-import { createUserTrashAdapter } from "../adapters/user.js";
+import { createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
 import { SelfDeleteError, assertUserAccountAction } from "@jini-ai/user-management/identity/delete-user-service";
 import { DEFAULT_OWNER_CREDENTIALS, createInMemoryIdentityRouteDeps } from "#src/features/identity/wiring";
 import { createAppPermissionGrants } from "#src/server/runtime/composition/app-permission-grants";

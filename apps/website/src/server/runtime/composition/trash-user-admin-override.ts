@@ -2,7 +2,7 @@ import { OwnerRequiredError } from "@jini-ai/user-management";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 
 import { callerMayManageUserTrash, assertUserAccountAction, SelfDeleteError } from "@jini-ai/user-management/identity/delete-user-service";
-import { USER_ENTITY_TYPE } from "#src/features/trash/adapters/user";
+import { USER_ENTITY_TYPE } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
 import { type TrashAuthorizeFn } from "@jini-ai/core/contracts/site/cms-trash";
 
 /**

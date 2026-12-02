@@ -1,3 +1,5 @@
+import { schemaErasedKernel } from "#src/platform/db/content-kernel";
+import { REDIRECT_TABLES } from "@tovu/contracts/redirect-tables";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
 import { tableExists } from "@jini-ai/db/kernel";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
@@ -9,8 +11,8 @@ import test from "node:test";
 import express from "express";
 import type Database from "better-sqlite3";
 
-import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
-import { createContentDbTransactionRunner, createRedirectTrashAdapter, createTrashService, SqliteTrashRepo, type TrashAdapter, type TrashPort } from "#src/features/trash/index";
+import { REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter } from "@jini-ai/cms/trash/site/adapters/redirect";
+import { createContentDbTransactionRunner, createTrashService, SqliteTrashRepo, type TrashAdapter, type TrashPort } from "#src/features/trash/index";
 import { createPostTrashAdapter, POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { buildTrashRegistry } from "#src/features/trash/registry";
 import { TRASH_TABLES } from "#src/features/trash/repo.sqlite";
@@ -196,7 +198,7 @@ function buildTrashHarness(): TrashHarness {
   const sqliteTrashDb = contentKernel({ store: db });
   const adapters = new Map<string, TrashAdapter>([
     [POST_ENTITY_TYPE, postTrashAdapterOn(contentKernel({ store: client }))],
-    [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: contentKernel({ store: client }) })],
+    [REDIRECT_ENTITY_TYPE, createRedirectTrashAdapter({ store: schemaErasedKernel({ store: client }), tables: REDIRECT_TABLES })],
     // `moveToTrash` (`POST .../trash/items`) is exercised through the `form` entry — the one
     // registry-derived kind G1c registers.
     ...[...registry.values()].map(

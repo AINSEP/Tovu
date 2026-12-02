@@ -22,8 +22,8 @@ import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-us
 import { buildTrashRegistry } from "#src/features/trash/registry";
 import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";
 import { TRASH_TABLES } from "#src/features/trash/repo.sqlite";
-import { createMemberTrashAdapter } from "#src/features/trash/member-credential-ports";
-import { createUserTrashAdapter } from "#src/features/trash/adapters/user";
+import { createMemberTrashAdapter } from "@jini-ai/cms/trash/site/adapters/member-credential-sql";
+import { createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
 import { describeEachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { resolveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
@@ -191,7 +191,7 @@ describeEachDialect("trash and purge on a database migrated past 0011", { tables
     await assert.rejects(kernel.query(sql`SELECT count(*) AS n FROM commerce_orders`));
     const entry = buildTrashRegistry().get("member")!;
     assert.equal(entry.blocker, undefined);
-    const member = createMemberTrashAdapter({ adapter: createTableTrashAdapter({ entry, kernel, tables: TRASH_TABLES }), db: kernel });
+    const member = createMemberTrashAdapter({ adapter: createTableTrashAdapter({ entry, kernel, tables: TRASH_TABLES }), db: schemaErasedKernel({ store: kernel }), tables: { members: "members", sessions: "member_sessions", tokens: "member_magic_tokens" } });
 
     const hidden = await member.hide({ workspaceId: WS, entityId: "member-1", at: AT, expectedVersion: 1 });
     assert.equal(hidden.ok, true);

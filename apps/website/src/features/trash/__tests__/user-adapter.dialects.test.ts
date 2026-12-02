@@ -7,7 +7,7 @@ import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-us
 import type { ContentKernel } from "#src/platform/db/content-kernel";
 import { describeEachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 
-import { createUserTrashAdapter } from "../adapters/user.js";
+import { createUserTrashAdapter } from "@jini-ai/user-management/identity/sql/kernel-user-trash-adapter";
 
 /**
  * @file The user `TrashAdapter` on every dialect the storage kernel drives — ONE query body: hide
