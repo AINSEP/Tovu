@@ -256,6 +256,33 @@ test("buildSiteRecord reports an open project as running, with its real port", (
   assert.equal(record.port, 4321);
 });
 
+for (const scenario of [
+  { title: "describes a shared server awaiting its port as starting", port: undefined, expectedPort: 0, status: "starting", detail: "Running in Web (starting)", externalUrl: undefined },
+  { title: "describes a ready shared server with its owner and port", port: 3456, expectedPort: 3456, status: "running", detail: "Running in Web (port 3456)", externalUrl: "http://localhost:3456/admin/" },
+] as const) {
+  test(`buildSiteRecord ${scenario.title}`, (t) => {
+    const deps = baseDeps();
+    const root = fs.realpathSync(path.dirname(deps.projectsPath));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const siteDir = writeSite(path.join(root, "shared-site"), "shared-site-id");
+    const sharedSites = createSitesWorkspace({}, {
+      homeDir: root, cwd: root, env: {}, sourceRoots: [], platform: "linux", appDataDir: path.join(root, "profile"),
+    });
+    const lease = sharedSites.claim({ path: siteDir, app: "Web", port: scenario.port });
+    try {
+      const record = buildSiteRecord({ siteDir, createdAt: "2026-01-01T00:00:00.000Z" }, { ...deps, sharedSites });
+      assert.equal(record.statusDetail, scenario.detail);
+      assert.equal(record.status, scenario.status);
+      assert.equal(record.desiredState, "running");
+      assert.equal(record.runningApp, "Web");
+      assert.equal(record.port, scenario.expectedPort);
+      assert.equal(record.externalUrl, scenario.externalUrl);
+    } finally {
+      sharedSites.running({ path: siteDir }).release({ token: lease.record.token });
+    }
+  });
+}
+
 test("buildSiteRecord's partition is stable for the same site dir and independent of running status", () => {
   const deps = baseDeps();
   const row = { siteDir: "/sites/a", createdAt: "2026-01-01T00:00:00.000Z" };
