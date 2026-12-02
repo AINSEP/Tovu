@@ -153,6 +153,27 @@ test("commerce archive artifacts are retained without hiding unrelated schema dr
   assert.equal(isNotDrift("commerce_products"), false, "live legacy tables remain drift");
 });
 
+test("only the exact vault restore prefix is excluded from schema drift", () => {
+  assert.equal(isNotDrift("_vault_backup_secrets_vault"), true);
+  assert.equal(isNotDrift("_vault_backup_external_mcp_servers"), true);
+  assert.equal(isNotDrift("vault_backup_secrets_vault"), false);
+  assert.equal(isNotDrift("plugin_vault_backup_secrets_vault"), false);
+  assert.equal(isNotDrift("_vault_backup"), false);
+});
+
+test("FTS5 drift exemptions require both an exact virtual-table stem and a recognized shadow suffix", () => {
+  assert.equal(isNotDrift("post_search_fts"), true);
+  assert.equal(isNotDrift("post_search_fts_data"), true);
+  assert.equal(isNotDrift("post_search_fts_idx"), true);
+  assert.equal(isNotDrift("post_search_fts_content"), true);
+  assert.equal(isNotDrift("post_search_fts_docsize"), true);
+  assert.equal(isNotDrift("post_search_fts_config"), true);
+  assert.equal(isNotDrift("post_search_fts_custom"), false);
+  assert.equal(isNotDrift("post_search_fts_data_extra"), false);
+  assert.equal(isNotDrift("other_post_search_fts_data"), false);
+  assert.equal(isNotDrift("post_search_ftsdata"), false);
+});
+
 interface MigratedDatabase {
   readonly shape: TableShape;
   /** Every table name present after migration, allowlisted ones included — for the gates below. */
