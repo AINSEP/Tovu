@@ -17,6 +17,14 @@ test("OFF and unchecked deletes are hidden from search and describe; checked res
   assert.ok(gated.describe({ id: "trash_empty" }));
   for (const toolId of ["workspace_delete", "collections_execute_cleanup"]) assert.equal(isChatToolAllowed({ toolId, policy: { enabled: true, allowedToolIds: [toolId] } }), false);
 });
+test("ordinary descriptions and missing IDs pass through while permanent deletes stay hidden", () => {
+  const gated = filterChatDeleteCatalog({ catalog, policy: () => ({ enabled: false, allowedToolIds: [] }) });
+  const ordinary = { id: "trash_list_items", description: "List Trash", source: "site", score: 0 };
+  assert.deepEqual(gated.search({ query: "delete" }), [ordinary]);
+  assert.deepEqual(gated.describe({ id: "trash_list_items" }), ordinary);
+  assert.equal(gated.describe({ id: "unknown_tool" }), null);
+  assert.equal(gated.describe({ id: "trash_empty" }), null);
+});
 test("per-request fresh reads isolate concurrent runs and a revoked grant on the next call", async () => {
   let policy: AssistantPermanentDeletesPolicy = { enabled: true, allowedToolIds: ["trash_empty"] };
   let reads = 0;
@@ -37,6 +45,8 @@ test("guidance is judged by the tools it points at, so an alias to an unchecked 
   const aliasCatalog = { search: catalog.search, describe: ({ id }: { id: string }) => id === alias.id ? alias : catalog.describe({ id }) };
   const off = filterChatDeleteCatalog({ catalog: aliasCatalog, policy: () => ({ enabled: false, allowedToolIds: [] }) });
   assert.equal(off.describe({ id: alias.id }), null);
+  assert.deepEqual(off.describe({ id: "trash_list_items" }), { id: "trash_list_items", description: "List Trash", source: "site", score: 0 });
+  assert.equal(off.describe({ id: "unknown_tool" }), null);
   const on = filterChatDeleteCatalog({ catalog: aliasCatalog, policy: () => ({ enabled: true, allowedToolIds: ["trash_empty"] }) });
   assert.deepEqual(on.describe({ id: alias.id }), alias);
 });
