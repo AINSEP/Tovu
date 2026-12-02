@@ -1852,6 +1852,8 @@ webview { display: flex; }
 }
 .database-option small { color: var(--muted); font-size: 0.6875rem; line-height: 1.4; }
 
+.vendor-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; padding-top: 0.25rem; }
+.vendor-fields--custom > :last-child { grid-column: 1 / -1; }
 .create-field__label em { color: var(--faint); font-style: normal; font-weight: 400; }
 
 
@@ -2207,7 +2209,8 @@ webview { display: flex; }
  * is roughly where its label and its sublabel stop fitting on their own lines.
  */
 @container onboarding (max-width: 520px) {
-  .database-picker { grid-template-columns: 1fr; }
+  .database-picker, .vendor-fields { grid-template-columns: 1fr; }
+  .vendor-fields--custom > :last-child { grid-column: auto; }
   .onboarding__actions { align-items: flex-start; flex-direction: column; }
 }
 

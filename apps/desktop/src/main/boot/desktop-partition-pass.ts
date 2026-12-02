@@ -42,6 +42,8 @@ export interface DesktopPartitionPassRun {
   waitedMs: number;
   /** The pass's own report once the writer has released; never rejects. */
   settled: Promise<PartitionPassReport>;
+  /** The last pass report of this profile boot, for desktop Storage; `null` while the pass is still running. */
+  lastReport(): PartitionPassReport | null;
 }
 
 /** Node `fs` as the pass's port: `rm` is recursive and never forced, `mkdir` tolerates the existing aside folder. @complexity O(1) per call. */
@@ -64,13 +66,14 @@ function composeMaintenance(hooks: readonly PartitionMaintenance[]): PartitionMa
   return async (input) => { for (const hook of hooks) await hook(input); };
 }
 
-/** Logs the report exactly once per pass, however many paths reach it. @complexity O(1). */
+/** Retains and logs the report exactly once per pass, however many paths reach it. @complexity O(1). */
 function reportSink({ log }: { log: DesktopPartitionPassRequired["log"] }, _optional = {}) {
-  let reported = false;
+  let last: PartitionPassReport | null = null;
   return {
+    last: () => last,
     retain: ({ report }: { report: PartitionPassReport }, _optional = {}) => {
-      if (reported) return;
-      reported = true;
+      if (last) return;
+      last = report;
       if (report.result === "done") log({ event: "pass-done", detail: `removed ${report.removed.length}, cache cleared ${report.cacheCleared.length}, restored ${report.restored.length}` });
       else log({ event: report.result === "skipped" ? "pass-skipped" : "pass-failed", detail: report.reason });
     },
@@ -92,7 +95,7 @@ export async function runDesktopPartitionPass(
   if (!claims.automaticMaintenance) {
     const report = endedReport("skipped", "foreign-session-root");
     sink.retain({ report });
-    return { wait: "finished", waitedMs: 0, settled: Promise.resolve(report) };
+    return { wait: "finished", waitedMs: 0, settled: Promise.resolve(report), lastReport: sink.last };
   }
   let outcome: PartitionPassOutcome;
   try {
@@ -105,7 +108,7 @@ export async function runDesktopPartitionPass(
   }
   if (outcome.state === "finished") {
     sink.retain({ report: outcome.report });
-    return { wait: "finished", waitedMs: mono() - started, settled: Promise.resolve(outcome.report) };
+    return { wait: "finished", waitedMs: mono() - started, settled: Promise.resolve(outcome.report), lastReport: sink.last };
   }
   // Why the UI timeout cannot release an outstanding writer: past the budget the pass may hold a
   // partition renamed aside whose removal is not yet committed (or a cache folder mid-rename).
@@ -117,5 +120,5 @@ export async function runDesktopPartitionPass(
     (report) => { sink.retain({ report }); return report; },
     (error: unknown) => { const report = endedReport("failed", describe(error)); sink.retain({ report }); return report; },
   );
-  return { wait: "continuing", waitedMs: mono() - started, settled };
+  return { wait: "continuing", waitedMs: mono() - started, settled, lastReport: sink.last };
 }

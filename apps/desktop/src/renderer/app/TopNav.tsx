@@ -7,6 +7,7 @@ import { useAppVersion } from '../use-app-version.hooks.js';
 import { ResourcesChip } from '../ResourcesPanel.js';
 import type { useSiteStorageSettings } from '../use-site-storage-settings.hooks.js';
 import { SettingsControl } from './SettingsControl.js';
+import { StorageSheetLauncher, type StorageSheetSlot } from './StorageSheet.js';
 
 /**
  * Runner's own navigation, horizontal across the top.
@@ -26,7 +27,7 @@ export function TopNav({
   onThemeChange,
   onOpenAppearance,
   onSelectSection,
-  useSiteSettings, useAppVersionHook = useAppVersion,
+  useSiteSettings, useAppVersionHook = useAppVersion, storageSheet,
 }: {
   activeId: RunnerSectionId;
   onSitesHome: boolean;
@@ -36,7 +37,9 @@ export function TopNav({
   onOpenAppearance: () => void;
   onSelectSection: (id: RunnerSectionId) => void;
   useSiteSettings?: typeof useSiteStorageSettings; useAppVersionHook?: typeof useAppVersion;
-}) {
+  /** P11 ST-18a.T Storage entry; absent (the dark default) means no entry is rendered. */
+  storageSheet?: StorageSheetSlot;
+}, _optionalArgs = {}) {
   const { version, error } = useAppVersionHook({});
   return (
     <nav className="topnav" aria-label="Tovu sections">
@@ -48,6 +51,21 @@ export function TopNav({
         </span>
       </span>
 
+      <TopNavLinks onSitesHome={onSitesHome} activeId={activeId} runningCount={runningCount} onSelectSection={onSelectSection} />
+
+      <div className="topnav__tools">
+        <ResourcesChip />
+        {storageSheet && <StorageSheetLauncher slot={storageSheet} />}
+        <SettingsControl theme={theme} onThemeChange={onThemeChange} onOpenAppearance={onOpenAppearance} useSiteSettings={useSiteSettings} />
+      </div>
+    </nav>
+  );
+}
+
+/** Current-section and disabled-link policy shared by the shell navigation. */
+function TopNavLinks({ onSitesHome, activeId, runningCount, onSelectSection }:
+  Pick<Parameters<typeof TopNav>[0], "onSitesHome" | "activeId" | "runningCount" | "onSelectSection">, _optionalArgs = {}) {
+  return (
       <div className="topnav__links">
         {visibleSections().map((section) => {
           // A section is only "current" when the sites home tab is what's on screen. With a site's
@@ -68,12 +86,6 @@ export function TopNav({
           );
         })}
       </div>
-
-      <div className="topnav__tools">
-        <ResourcesChip />
-        <SettingsControl theme={theme} onThemeChange={onThemeChange} onOpenAppearance={onOpenAppearance} useSiteSettings={useSiteSettings} />
-      </div>
-    </nav>
   );
 }
 

@@ -1,3 +1,5 @@
+import { ROUTINES_RELEASE_ENABLED, type RoutineReconcileMessage } from "@tovu/contracts/routines";
+import { createRoutineReconcileSender } from "./main/boot/routine-wake.ts";
 import { resolveOnPath } from '@jini-ai/agent-runtime';
 import { SITES_MCP_SERVER_ID, DESKTOP_MCP_URL_ENV, DESKTOP_MCP_TOKEN_ENV, DESKTOP_MCP_HANDOFF_ENV } from "./sites-mcp-identity.ts";
 /**
@@ -674,6 +676,9 @@ interface SpawnedChild {
   once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
   once(event: "error", listener: (error: Error) => void): this;
   removeListener(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
+  /** The `ipc` stdio slot's channel, read only by the routine wake sender (`main/boot/routine-wake.ts`). */
+  connected?: boolean;
+  send?(message: RoutineReconcileMessage, callback: (error: Error | null) => void): boolean;
 }
 
 /**
@@ -739,6 +744,9 @@ interface StartTovuServerInput {
   /** Test seam: win32-only tree-kill passed through to {@link stopSpawnedChild}. Defaults to `taskkill /pid
    *  <pid> /T /F`; production never passes this. */
   killTree?: (required: { pid: number }) => void;
+  /** Test seam: the routines rollout switch. Defaults to {@link ROUTINES_RELEASE_ENABLED}; production
+   *  never passes this, so the owned handle gains no wake method until the release flag flips. */
+  routinesReleaseEnabled?: boolean;
 }
 
 /** Configure the owned server's process group and platform-specific stop channel.
@@ -779,6 +787,9 @@ interface TovuServerHandle {
   stopIfIdle?(required?: {}, optional?: {}): Promise<boolean>;
   /** Bounded redacted diagnostics only, including post-ready lines; no environment snapshots. */
   outputTail?(required?: {}, optional?: {}): string;
+  /** Owned-child only, and only while routines are released: the private wake message over the
+   *  child's `ipc` channel (see `main/boot/routine-wake.ts`). Attached handles never carry it. */
+  sendRoutineReconcile?(message: { reason: "wake" }, optional?: {}): void;
 }
 
 /**
@@ -859,12 +870,21 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
       stop,
       onExit: exitSignal.onExit,
       stopIfIdle: createStopIfIdle({ agentBinding, exitSignal, stopGraceMs }),
-      outputTail: (_required = {}, _optional = {}) => state.outputTail.slice(-16_384),
+      ...ownedServerCapabilities({ state, child, routinesReleaseEnabled: input.routinesReleaseEnabled }),
     };
   }).catch(async (error) => {
     await stop();
     throw error;
   });
+}
+
+/** Owned children carry redacted diagnostics and, while released, the private routine wake sender. */
+function ownedServerCapabilities({ state, child, routinesReleaseEnabled = ROUTINES_RELEASE_ENABLED }:
+  { state: BootState; child: SpawnedChild; routinesReleaseEnabled?: boolean }, _optionalArgs = {}) {
+  return {
+    outputTail: (_requiredArgs = {}, _optionalArgs = {}) => state.outputTail.slice(-16_384),
+    ...(routinesReleaseEnabled ? { sendRoutineReconcile: createRoutineReconcileSender({ child }) } : {}),
+  };
 }
 
 /** Build the serve command and env, spawn it, hand it its startup secrets, and drop them from the env. */

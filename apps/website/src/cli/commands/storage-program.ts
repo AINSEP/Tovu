@@ -1,9 +1,21 @@
 import type { Command } from "commander";
 import { runStorageMoveCommand } from "./storage-move.js";
 import { runStorageReportCli } from "./storage-report.js";
-import { runStorageCapabilitiesCommand, runStorageCleanCli } from "./storage-maintenance.js";
+import {
+  runStorageCapabilitiesCommand, runStorageCleanCli, runStorageCompactCommand,
+  type StorageCompactOptions, type StorageCompactionBinding,
+} from "./storage-maintenance.js";
 
-/** The storage report, move, clean and capabilities commands. */
+/**
+ * @file The `tovu storage` command group: `report`, `move`, `clean`, `capabilities`, and — only when the
+ * ST-7b.T compaction binding is supplied — `compact`. Split out of `program.ts` so the group can grow
+ * without pushing that file past the size limit.
+ *
+ * Why `compact` is registered from the binding rather than behind a flag: the desktop app reads
+ * `storage capabilities --json` to decide which buttons to show and spawns `storage compact` itself. If the
+ * command existed while its binding did not, a capability read and the command could disagree. Registering,
+ * advertising and running all hang off the same object, so an unbound build has no `compact` at all.
+ */
 
 type Stdout = { write(chunk: string): unknown };
 
@@ -18,11 +30,13 @@ export interface StorageProgramRequired {
 
 /**
  * Registers the `storage` group on `program`.
+ * @param optional.compaction the bound compactor; omitted (the default) means no `compact` command and no
+ *   `compact` operation. The real program omits it until G1–G3 clear, so normal boot never compacts.
  * @complexity O(1).
  */
 export function registerStorageCommands(
   { program, stdout, env, setExitCode }: StorageProgramRequired,
-  _optional: Record<string, never> = {},
+  { compaction }: { compaction?: StorageCompactionBinding } = {},
 ): void {
   const storage = program
     .command("storage")
@@ -61,6 +75,26 @@ export function registerStorageCommands(
     .description("list the storage operations this build can run")
     .option("--json", "print one JSON document")
     .action((options: { json?: boolean }) => {
-      runStorageCapabilitiesCommand({ stdout }, { json: options.json === true });
+      // The same binding that registers `compact` below decides whether it is advertised.
+      runStorageCapabilitiesCommand({ stdout, compactStoppedSite: compaction?.compact }, { json: options.json === true });
+    });
+  if (compaction) registerCompactCommand({ storage, stdout, setExitCode, compaction });
+}
+
+function registerCompactCommand(
+  { storage, stdout, setExitCode, compaction }: Omit<StorageProgramRequired, "program" | "env"> & { storage: Command; compaction: StorageCompactionBinding },
+  _optionalArgs: Record<string, never> = {},
+): void {
+  storage
+    .command("compact")
+    .description("reclaim free space in a STOPPED SQLite website; or finish (--resume) or decide (--resolve) a compaction that needs attention")
+    .argument("<dir>", "site directory")
+    .option("--resume", "finish or roll back an interrupted restore")
+    .option("--resolve <action>", "restore-copy or keep-current, for a database that needs attention")
+    .option("--database <name>", "with --resolve: content or chat")
+    .option("--confirm <json>", "with --resolve: the marker the storage panel showed ({markerAt, recoveryCopyPath, mainIdentity})")
+    .option("--json", "print one JSON document")
+    .action(async (dir: string, options: StorageCompactOptions) => {
+      setExitCode(await runStorageCompactCommand({ dir, binding: compaction, stdout }, options));
     });
 }

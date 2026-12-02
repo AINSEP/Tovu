@@ -1,3 +1,4 @@
+import { STORAGE_SHEET_ENABLED, createStorageSheetBridge } from '../contracts/storage-sheet.js';
 /**
  * Deliberately narrow renderer bridge for the SITES HOME window. This is a native ESM Electron preload:
  * its `.mjs` output and unsandboxed, context-isolated renderer configuration are required by
@@ -87,6 +88,11 @@ const ownerStoreBridge: OwnerStoreBridge = {
   disconnect: (input, _options = {}) => ipcRenderer.invoke(OWNER_STORE_CHANNELS.disconnect, input),
 };
 contextBridge.exposeInMainWorld('tovuOwnerStore', Object.freeze(ownerStoreBridge));
+// P11 ST-18a.T desktop Storage sheet: three fixed channels, each payload rebuilt from its named fields
+// (no generic invoke). DARK — with STORAGE_SHEET_ENABLED off the page gets no `tovuStorageSheet` at all.
+if (STORAGE_SHEET_ENABLED) {
+  contextBridge.exposeInMainWorld('tovuStorageSheet', Object.freeze(createStorageSheetBridge({ invoke: (channel, payload) => ipcRenderer.invoke(channel, payload) })));
+}
 contextBridge.exposeInMainWorld('tovuTelemetry', Object.freeze({
   report: ({ payload }: { payload: ShellTelemetryPayload }, _options = {}) => ipcRenderer.send(PRODUCT_TELEMETRY_CHANNEL, payload),
 }));
