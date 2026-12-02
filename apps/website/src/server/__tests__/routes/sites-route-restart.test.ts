@@ -23,16 +23,17 @@ const SITE = { name: "alpha", dir: "/repo/sites/alpha", displayName: "Alpha", cr
 
 function setup() {
   const requests: Array<{ reason: string }> = [];
+  const persisted: Array<{ required: { name: string }; optional: { cwd?: string } | undefined }> = [];
   const deps: SitesTestDeps = {
     ...createRouteDeps(),
     isSiteSwitcherEnabled: () => true,
     siteBinding: { dir: "/repo/sites/served", name: "served", dirOverridden: false, switcherCompatible: true },
     listSites: () => [SITE],
     readSiteRunning: () => null,
-    persistActiveSite: () => {},
+    persistActiveSite: (required, optional) => { persisted.push({ required, optional }); },
     devRestart: { requestRestart: (required) => void requests.push(required) },
   };
-  return { deps, requests };
+  return { deps, requests, persisted };
 }
 
 async function activate(deps: SitesTestDeps, t: Parameters<typeof bootAuthenticated>[1], body: unknown) {
@@ -50,6 +51,7 @@ test("Activate without restartNow is unchanged: persist + instructions, no resta
   const res = await activate(env.deps, t, {});
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, { ok: true, activeSiteName: "alpha", restartRequired: true, restartInstructions: SITE_SWITCH_RESTART_INSTRUCTIONS });
+  assert.deepEqual(env.persisted, [{ required: { name: "alpha" }, optional: { cwd: "/repo" } }]);
   assert.deepEqual(env.requests, []);
 });
 
@@ -58,6 +60,7 @@ test("Activate with restartNow asks the dev supervisor to restart", async (t) =>
   const res = await activate(env.deps, t, { restartNow: true });
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, { ok: true, activeSiteName: "alpha", restartRequired: true, restartInstructions: SITE_SWITCH_RESTARTING_NOTICE, restarting: true });
+  assert.deepEqual(env.persisted, [{ required: { name: "alpha" }, optional: { cwd: "/repo" } }]);
   assert.deepEqual(env.requests, [{ reason: "switch site to 'alpha'" }]);
 });
 
