@@ -11,6 +11,8 @@ import path from "node:path";
 import { after, afterEach, before, test } from "node:test";
 
 import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
+import { deriveApiConnectionKey } from "@jini-ai/integrations/api-connections";
+import { createFrozenConnectionAccounts } from "@jini-ai/agent-plugins/connect/executable";
 
 import { createSurfaceConnections } from "../surface-connections.js";
 import type { ApiConnectionHost } from "../host.js";
@@ -106,4 +108,54 @@ test("security (F7): a surface without a principal cannot read an access token, 
   const anonymous = createSurfaceConnections({ host, pluginId: ACME_PLUGIN, workspaceId: ACME_WORKSPACE });
   await assert.rejects(anonymous.getAccessToken({ connectionId: "account" }), { code: "connection-not-found" });
   assert.equal(await port.getAccessToken({ connectionId: "account" }), harness.accessToken);
+});
+
+test("a completed hosted callback is consumed once and cannot replace the connected account", async () => {
+  const host = harness.makeHost({ vaultRepo: new FaultyWritesVaultRepo({}), clock: { nowMs: () => Date.parse("2026-11-01T00:00:00Z") } });
+  const port = portFor(host);
+  const start = await port.begin({ connectionId: "account", action: "connect" });
+  assert.equal(await harness.consent(start.authorizationUrl), 200);
+  assert.equal((await port.status({ connectionId: "account" })).accountLabel, "Ada");
+  harness.provider.account = { id: "other-account", name: "Another account" };
+  assert.equal(await harness.consent(start.authorizationUrl), 400);
+  assert.equal((await port.status({ connectionId: "account" })).accountLabel, "Ada");
+  assert.equal(await port.getAccessToken({ connectionId: "account" }), harness.accessToken);
+  assert.equal(harness.provider.tokenCalls, 1);
+});
+
+test("surface token reads enforce the account frozen for this execution and isolate other executions", async () => {
+  const host = harness.makeHost({ clock: { nowMs: () => Date.parse("2026-11-01T00:00:00Z") } });
+  const port = portFor(host);
+  const start = await port.begin({ connectionId: "account", action: "connect" });
+  assert.equal(await harness.consent(start.authorizationUrl), 200);
+  const frozen = createFrozenConnectionAccounts();
+  const signal = new AbortController().signal;
+  const connectionRef = deriveApiConnectionKey({ workspaceId: ACME_WORKSPACE, pluginId: ACME_PLUGIN, connectionId: "account" });
+  frozen.bind({ signal, accounts: new Map([[connectionRef, "a-different-account"]]) });
+  const pinned = createSurfaceConnections({ host, frozen, signal, pluginId: ACME_PLUGIN, workspaceId: ACME_WORKSPACE, principalId: "admin-1" });
+  await assert.rejects(pinned.getAccessToken({ connectionId: "account" }), {
+    code: "account-changed",
+    message: "This connection now uses a different account than this task was set up with. Review the task and reassign it.",
+  });
+  frozen.bind({ signal, accounts: new Map([[connectionRef, "acct-1"]]) });
+  assert.equal(await pinned.getAccessToken({ connectionId: "account" }), harness.accessToken);
+  const other = createSurfaceConnections({ host, frozen, signal: new AbortController().signal, pluginId: ACME_PLUGIN, workspaceId: ACME_WORKSPACE, principalId: "admin-1" });
+  assert.equal(await other.getAccessToken({ connectionId: "account" }), harness.accessToken);
+  assert.equal(harness.provider.tokenCalls, 1);
+});
+
+test("surface token reads refuse a connection omitted from the execution's confirmation", async () => {
+  const host = harness.makeHost({ clock: { nowMs: () => Date.parse("2026-11-01T00:00:00Z") } });
+  const port = portFor(host);
+  const start = await port.begin({ connectionId: "account", action: "connect" });
+  assert.equal(await harness.consent(start.authorizationUrl), 200);
+  const frozen = createFrozenConnectionAccounts();
+  const signal = new AbortController().signal;
+  frozen.bind({ signal, accounts: new Map([["another-connection", "acct-1"]]) });
+  const pinned = createSurfaceConnections({ host, frozen, signal, pluginId: ACME_PLUGIN, workspaceId: ACME_WORKSPACE, principalId: "admin-1" });
+  await assert.rejects(pinned.getAccessToken({ connectionId: "account" }), {
+    name: "Error", message: "This call was approved for another connection, so it cannot use this one. Nothing was changed.",
+  });
+  assert.equal(await port.getAccessToken({ connectionId: "account" }), harness.accessToken);
+  assert.equal(harness.provider.tokenCalls, 1);
 });

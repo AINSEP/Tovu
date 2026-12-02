@@ -13,7 +13,7 @@ import { createTokenRefresher, type OAuthTokenSet, type TokenRefreshPort } from 
 import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
 import { InMemoryKeyring } from '@jini-ai/platform/secrets/testing';
 import { InMemoryVaultRepo } from '@jini-ai/platform/secrets/credential-sets';
-import { type VaultRepoPort } from '@jini-ai/core/contracts/vault';
+import { type VaultRepoPort, type VaultMeta } from '@jini-ai/core/contracts/vault';
 import { openProjectStore } from '../../../server/runtime/composition/project-store.js';
 import { createSiteOAuthBindings } from "#src/features/project-keys/host-bindings";
 import { disconnectSharedOAuth, inspectSharedOAuthDisconnect } from '../../project-keys/shared-oauth-disconnect.js';
@@ -243,4 +243,19 @@ test('the shared-key inventory does not pretend a disconnected credential still 
     record: { ...current, revision: current.revision + 1, status: 'disconnected', account: null, grantedScopes: [] },
   }), true);
   assert.equal(await describe({ keyId: credentialId }), 'Shared fixture account — No connected account (shared on this Mac)');
+});
+
+test('the shared-key inventory falls back to the account id for legacy metadata without a display name', async t => {
+  const f = await ownerFixture(t);
+  const current = await f.a.records.read({ key: credentialId });
+  assert.ok(current);
+  // Legacy JSON enters through the real vault boundary, whose record reader accepts older account metadata.
+  const legacyRecord = JSON.parse(JSON.stringify({ ...current, account: { accountId: 'legacy-alice' } })) as VaultMeta;
+  await f.a.vault.put({ ...apiConnectionVaultScope({ workspaceId: 'project' }), id: `record:${credentialId}`,
+    expectedRevision: current.revision, provider: null, label: `API connection ${credentialId}`,
+    meta: { credentialFormat: 'api-connection-record' }, payload: { record: legacyRecord } });
+  const describe = createSharedOAuthLabels({ scope: f.first.vault, clock });
+  assert.equal(await describe({ keyId: credentialId }), 'Shared fixture account — legacy-alice (shared on this Mac)');
+  assert.equal((await f.a.records.read({ key: credentialId }))?.status, 'connected');
+  assert.deepEqual((await f.a.records.read({ key: credentialId }))?.account, { accountId: 'legacy-alice' });
 });

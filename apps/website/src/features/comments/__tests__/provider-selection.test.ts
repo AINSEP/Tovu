@@ -8,6 +8,7 @@ import { createCommentsSelectionStore, ensureCommentsProviderDefinition, createC
 
 async function fixture() {
   let nextId = 0; let allowed = true; let writes = 0;
+  const submissions: Parameters<CommentIngressPolicy['submit']>[0][] = [];
   const settingsRepo = new InMemorySettingsRepo();
   const deps: SetCommentsSettingsDeps = { settingsRepo, clock: { nowIso: () => '2026-10-21T00:00:00.000Z' }, ids: { newId: () => `id-${++nextId}` },
     authorize: async () => ({ allowed, reason: allowed ? 'matched' : 'denied' }),
@@ -16,9 +17,9 @@ async function fixture() {
   await ensureCommentsSettingDefinitions(deps, { workspaceId: 's', systemPrincipalId: 'system' });
   await ensureCommentsProviderDefinition({ deps, systemPrincipalId: 'system' });
   const module = { commentRepo: { listModerationQueue: async () => ({ items: [{ id: 'held' }], nextCursor: null }) } as unknown as CommentRepoPort,
-    ingressPolicy: { submit: async () => ({ ok: false, reason: 'entry-not-found' }) } as CommentIngressPolicy,
+    ingressPolicy: { submit: async input => { submissions.push(input); return { ok: false, reason: 'entry-not-found' }; } } as CommentIngressPolicy,
     writeService: { applyModeration: async () => { writes++; return { ok: true }; }, purge: async () => { writes++; return { ok: true }; } } as CommentWriteService };
-  return { deps, module, deny: () => { allowed = false; }, writes: () => writes };
+  return { deps, module, submissions, deny: () => { allowed = false; }, writes: () => writes };
 }
 
 test('provider choice defaults to built-in, persists per site and CAS refuses a stale card without a revision write', async () => {
@@ -122,4 +123,21 @@ test('the guard compares at the value save: a revision that moved after the tran
   }) as typeof repo.appendRevision;
   await assert.rejects(store.compareAndSet({ siteId: 's', providerId: 'built-in', expectedRevision: 0, actorPrincipalId: 'owner' }), /changed/);
   // (A check at transaction open, the previous design, saw revision 0 here and saved the stale value.)
+});
+
+test('the selected built-in provider forwards visitor identity and ingress refusals without a moderation write', async () => {
+  const f = await fixture();
+  const runtime = createCommentsCapability({ siteId: 's', module: f.module, commentsReady: Promise.resolve(),
+    settingsReady: Promise.resolve(), settings: f.deps, createProviderRegistry: createCommentsProviderRegistry });
+  const { adapter } = await runtime.providers.active({ siteId: 's' });
+  assert.ok(adapter?.kind === 'stored');
+  assert.deepEqual(await adapter.submission.submit({ siteId: 's', entryId: 'missing-entry', parentId: 'parent-9',
+    authorName: 'Visitor Nine', authorEmail: 'nine@example.test', authorUrl: 'https://visitor.example',
+    bodyRaw: 'A reply to the missing entry', authorIpHash: 'visitor-hash-9', honeypotValue: '' }),
+  { ok: false, reason: 'entry-not-found' });
+  assert.deepEqual(f.submissions, [{ workspaceId: 's', entryId: 'missing-entry', parentId: 'parent-9',
+    authorName: 'Visitor Nine', authorEmail: 'nine@example.test', authorUrl: 'https://visitor.example',
+    bodyRaw: 'A reply to the missing entry', authorPrincipalId: null,
+    ingressContext: { authorIpHash: 'visitor-hash-9', honeypotValue: '' } }]);
+  assert.equal(f.writes(), 0);
 });

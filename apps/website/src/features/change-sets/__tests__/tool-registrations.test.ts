@@ -82,6 +82,7 @@ function fakeRouteDeps(options: { allow?: boolean; allowedPermissions?: string[]
   const bus = new InMemoryEventBus();
   let counter = 0;
   const authorizationCalls: Parameters<AuthorizeFn>[0][] = [];
+  const forgottenPosts: { workspaceId: string; id: string }[] = [];
 
   const deps = {
     workspaceId: WORKSPACE_ID,
@@ -97,7 +98,7 @@ function fakeRouteDeps(options: { allow?: boolean; allowedPermissions?: string[]
       postRepo,
       clock: createFakeClock({ startIso: NOW }),
       outbox,
-      forgetRemoved: async () => {},
+      forgetRemoved: async input => { forgottenPosts.push(input); },
     }),
     authorize: async (input: Parameters<AuthorizeFn>[0]) => {
       authorizationCalls.push(input);
@@ -106,7 +107,7 @@ function fakeRouteDeps(options: { allow?: boolean; allowedPermissions?: string[]
     },
   };
 
-  return { deps: deps as unknown as RegistryDepsWithoutLimiter, postRepo, changeSets, authorizationCalls };
+  return { deps: deps as unknown as RegistryDepsWithoutLimiter, postRepo, changeSets, authorizationCalls, forgottenPosts };
 }
 
 function executionContext(input: Record<string, unknown> | undefined): ToolExecutionContext {
@@ -166,6 +167,26 @@ test("change_sets_revert: undoes an agent's own content_post_update, restoring t
 
   const afterRevert = await deps.postRepo.findById({ workspaceId: WORKSPACE_ID, id: "post-1" });
   assert.equal(afterRevert?.title, "Original Title", "the title must be restored to its pre-edit value");
+});
+
+test("change_sets_revert: undoing a recorded deletion restores the post and forgets its Trash entry", async () => {
+  const { deps, postRepo, changeSets, forgottenPosts } = fakeRouteDeps();
+  await postRepo.softDelete({ workspaceId: WORKSPACE_ID, id: "post-1", deletedAt: NOW, updatedAt: NOW, version: 2 });
+  await changeSets.insert({ record: { id: "delete-post-1", workspaceId: WORKSPACE_ID, actorId: PRINCIPAL_ID,
+    actor: PRINCIPAL_ACTOR, status: "applied", summary: "Move post to Trash", createdAt: NOW }, items: [
+    { id: "delete-item-1", changeSetId: "delete-post-1", entityType: "post", entityId: "post-1", operation: "delete",
+      position: 0, entityVersionAtApply: 2, inversePayload: { deletedAt: null } },
+  ] });
+  assert.equal((await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "post-1" }))?.deletedAt, NOW);
+  assert.deepEqual(forgottenPosts, []);
+  const result = await confirmedRevert({ deps, changeSetId: "delete-post-1" }) as { reverted: boolean };
+  assert.equal(result.reverted, true);
+  const restored = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "post-1" });
+  assert.deepEqual({ deletedAt: restored?.deletedAt, title: restored?.title, version: restored?.version }, {
+    deletedAt: null, title: "Original Title", version: 3,
+  });
+  assert.deepEqual(forgottenPosts, [{ workspaceId: WORKSPACE_ID, id: "post-1" }]);
+  assert.equal((await changeSets.findById({ workspaceId: WORKSPACE_ID, id: "delete-post-1" }))?.changeSet.status, "reverted");
 });
 
 test("change_sets_revert: no channel or a cancelled confirmation leaves the applied edit intact", async () => {

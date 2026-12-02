@@ -60,6 +60,18 @@ test("desktop: a connection with no installed-app client is refused as not set u
   });
 });
 
+test("hosted: a missing client id names this site and refuses before contacting the provider", async () => {
+  const host = harness.makeHost({ env: { ...harness.env, TOVU_ACME_OFFICE_OAUTH_WEB_CLIENT_ID: undefined } });
+  const [connection] = await host.listConnections({ pluginId: ACME_PLUGIN });
+  assert.ok(connection);
+  assert.throws(() => host.serviceFor({ connection }), {
+    code: "descriptor-invalid",
+    message: "Acme Office is not set up on this site: its sign-in client is not configured. Ask the operator to configure it, then retry.",
+  });
+  assert.equal(harness.provider.tokenCalls, 0);
+  assert.equal(harness.provider.revokeCalls, 0);
+});
+
 test("desktop: an installed-app client that names no secret setting signs in as a public client and never sends a secret", async (t) => {
   const packageRoot = acmeFixtureCopy(t, (declaration) => { (declaration.clients as Record<string, unknown>).desktop = { clientIdEnv: "TOVU_ACME_OFFICE_OAUTH_DESKTOP_CLIENT_ID" }; });
   const host = harness.makeHost({ runtime: "desktop", packageRoot, env: { ...harness.env, TOVU_ACME_OFFICE_OAUTH_DESKTOP_CLIENT_SECRET: "never-sent-" + "x".repeat(12) } });

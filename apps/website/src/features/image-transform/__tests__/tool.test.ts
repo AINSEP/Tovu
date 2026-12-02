@@ -148,6 +148,27 @@ test("picked, theme and media sources use the shared asset reader", async t => {
   assert.ok(h.permissions.includes("media.read"));
 });
 
+for (const [format, extension] of [["jpeg", "jpg"], ["webp", "webp"]] as const) {
+  test(`a Library ${format} source returns its original bytes with the .${extension} display extension`, async t => {
+    const h = await harness(t);
+    const result = await h.call({ source: SOURCE, outputs: [{ path: `portrait.${extension}`, format, resize: { width: 40 } }],
+      destination: { kind: "media" } }) as { media: { id: string }[] };
+    assert.equal(result.media.length, 1);
+    const source = await readAssetSource({ deps: h.deps,
+      ctx: { executionId: "read-portrait", principal: { id: "owner-1" }, run: { id: "run-1" }, input: {}, signal: new AbortController().signal },
+      input: { root: "media", path: result.media[0]!.id }, maxBytes: 100_000 });
+    const asset = await h.deps.mediaRepo.findById({ workspaceId: h.deps.workspaceId, id: result.media[0]!.id });
+    assert.ok(asset);
+    const blob = await h.deps.assetBlobRepo.findByHash({ workspaceId: h.deps.workspaceId, sha256: asset.source.sha256 });
+    assert.ok(blob);
+    assert.deepEqual(source.bytes, Buffer.from(await h.deps.blobStore.get({ storageKey: blob.storageKey })));
+    assert.equal(source.path, `portrait.${extension}`);
+    const decoded = await sharp(source.bytes).metadata();
+    assert.deepEqual({ format: decoded.format, width: decoded.width, height: decoded.height }, { format, width: 40, height: 20 });
+    assert.ok(h.permissions.includes("media.read"));
+  });
+}
+
 test("site destinations use the existing batch approval and guarded writer", async t => {
   const h = await harness(t);
   const input = { source: SOURCE, outputs: [{ path: "public/social.png", format: "png" }], destination: { kind: "site" } };

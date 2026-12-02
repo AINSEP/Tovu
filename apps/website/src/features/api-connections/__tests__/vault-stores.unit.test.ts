@@ -12,12 +12,12 @@ import { test } from "node:test";
 
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
-import { InMemoryVaultRepo, type SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
+import { InMemoryVaultRepo, type SecretsVaultService, type VaultArchiveEntry } from "@jini-ai/platform/secrets/credential-sets";
 import { VaultError } from "@jini-ai/core/contracts/vault";
 import type { ApiConnectionAttempt, ApiConnectionRecord } from "@jini-ai/integrations/api-connections";
 
 import { API_CONNECTION_VAULT_KIND, apiConnectionVaultScope } from "#src/platform/secrets/vault-api-connection-meta";
-import { createApiConnectionVault, createApiConnectionVaultRecordStore } from "../vault-store-binding.js";
+import { createApiConnectionVault, createApiConnectionVaultRecordStore, rebindApiConnectionArchive } from "../vault-store-binding.js";
 
 const WORKSPACE = "ws-1";
 
@@ -206,4 +206,29 @@ test("security (T4): listed vault ids, labels and metadata contain a digest inst
   assert.equal((await records.peekAttempt({ state }))?.state, state);
   const taken = await Promise.all([records.takeAttempt({ state }), records.takeAttempt({ state })]);
   assert.equal(taken.filter(Boolean).length, 1, "digest addressing preserves consume-once CAS");
+});
+
+test("archive rebinding reports unsupported durable rows without exporting owner references or transient sign-ins", () => {
+  const base: VaultArchiveEntry = { id: "orphan-private-token", kind: API_CONNECTION_VAULT_KIND,
+    ownerKey: "", binding: null, provider: null, label: "Private account label", isDefault: false,
+    meta: { credentialFormat: "oauth-token-set" }, payload: null };
+  const preference: VaultArchiveEntry = { ...base, id: "plugin-state:portable-preference",
+    meta: { credentialFormat: "agent-plugin-state" }, payload: { value: "compact" } };
+  const entries: VaultArchiveEntry[] = [
+    base, { ...base, id: "record:unreadable-record", meta: { credentialFormat: "api-connection-record" } },
+    preference,
+    { ...base, id: "attempt:private-state", meta: { credentialFormat: "api-connection-attempt" } },
+    { ...base, id: "private-connection#staged" },
+    ...["plugin-state:tovu-key-references:", "plugin-state:tovu-shared-oauth-binding:", "plugin-state:tovu-shared-oauth:"].map(prefix => ({
+      ...preference, id: `${prefix}owner-secret`,
+    })),
+  ];
+  const before = structuredClone(entries);
+  assert.deepEqual(rebindApiConnectionArchive({ entries, workspaceId: "recipient" }), {
+    entries: [preference], notices: ["2 unsupported API connection(s) were left out."],
+  });
+  assert.deepEqual(entries, before);
+  assert.deepEqual(rebindApiConnectionArchive({ entries: [preference], workspaceId: "recipient" }), {
+    entries: [preference], notices: [],
+  });
 });

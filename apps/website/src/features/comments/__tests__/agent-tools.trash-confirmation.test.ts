@@ -197,3 +197,31 @@ test("approving a comment records a string note and treats a non-string note as 
   assert.deepEqual(await notes("comment-2"), [{ action: "approve", note: null }]);
   assert.equal((await commentRepo.findById({ workspaceId: WORKSPACE_ID, id: "comment-2" }))?.status, "approved");
 });
+
+test("the same trash registration honors a permission grant and a later revocation without partial writes", async () => {
+  const { deps, commentRepo, setAllow, authorizeCalls } = await fakeRouteDeps({ allow: false });
+  await commentRepo.save(seedComment());
+  const registration = buildCommentsRegistrations(deps).find(r => r.descriptor.id === TRASH_TOOL_ID);
+  assert.ok(registration);
+  await assert.rejects(call(registration), error => error instanceof ToolInputError && /^COMMENTS_FORBIDDEN: /.test(error.message));
+  assert.equal((await commentRepo.findById({ workspaceId: WORKSPACE_ID, id: "comment-1" }))?.status, "pending");
+  assert.deepEqual(await commentRepo.listModerationLog({ workspaceId: WORKSPACE_ID, commentId: "comment-1" }), []);
+
+  setAllow(true);
+  assert.deepEqual(await call(registration), {
+    trashed: true, cancelled: false, moderated: { commentId: "comment-1", toStatus: "trash" },
+  });
+  const trashed = await commentRepo.findById({ workspaceId: WORKSPACE_ID, id: "comment-1" });
+  assert.equal(trashed?.status, "trash");
+  const logs = await commentRepo.listModerationLog({ workspaceId: WORKSPACE_ID, commentId: "comment-1" });
+  assert.deepEqual(logs.map(log => ({ action: log.action, actorPrincipalId: log.actorPrincipalId })), [
+    { action: "trash", actorPrincipalId: PRINCIPAL_ID },
+  ]);
+
+  setAllow(false);
+  await assert.rejects(call(registration, { input: { commentId: "comment-1", expectedVersion: trashed!.version } }),
+    error => error instanceof ToolInputError && /^COMMENTS_FORBIDDEN: /.test(error.message));
+  assert.deepEqual(await commentRepo.findById({ workspaceId: WORKSPACE_ID, id: "comment-1" }), trashed);
+  assert.deepEqual(await commentRepo.listModerationLog({ workspaceId: WORKSPACE_ID, commentId: "comment-1" }), logs);
+  assert.deepEqual(authorizeCalls.map(request => request.permission), ["comments.delete", "comments.delete", "comments.delete"]);
+});
