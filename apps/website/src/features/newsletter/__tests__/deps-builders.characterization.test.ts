@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { toSendPipelineDeps, toUnsubscribeDeps, type NewsletterRouteDeps } from "../../../server/inbound/admin-http/routes/newsletter/deps.js";
+import { toConfirmationDeps, toSendPipelineDeps, toUnsubscribeDeps, type NewsletterRouteDeps } from "../../../server/inbound/admin-http/routes/newsletter/deps.js";
 import { toNewsletterSendPipelineDeps, type NewsletterToolDeps } from "../tool-registrations.js";
 
 /**
@@ -90,4 +90,13 @@ test("both bindings forward the same repos and ports by identity", () => {
     assert.equal(admin[key], tool[key], key);
   }
   assert.deepEqual(Object.keys(admin.launchGateDeps).sort(), Object.keys(tool.launchGateDeps).sort());
+});
+
+test("confirmation token hashing returns SHA-256 hex digests independently on each call", async () => {
+  const bundle = toConfirmationDeps(sentinels() as unknown as NewsletterRouteDeps);
+  // Known vectors are independent of the builder's crypto implementation.
+  const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  assert.equal(await bundle.hashToken({ raw: "abc" }), abc);
+  assert.equal(await bundle.hashToken({ raw: "" }), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  assert.equal(await bundle.hashToken({ raw: "abc" }), abc);
 });

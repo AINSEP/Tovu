@@ -258,6 +258,52 @@ test("createMediaBlobStore: env example resolves example_store from the bundled 
   assert.deepEqual({ ...calls, credential: calls.credential.length }, { factory: 1, bundled: 1, site: 0, setting: 0, credential: 0 });
 });
 
+test("createMediaBlobStore: remote putIfAbsent reports duplicates and preserves stored bytes", async (t) => {
+  const uploadsDir = await tempUploadsDir(t);
+  const store = memoryStore();
+  const writes = t.mock.method(store, "put");
+  const { ports } = fakePorts({ loadBundledRegistry: async () => registryWith([{ id: EXAMPLE_PROVIDER_ID, provider: recordingProvider(store) }]) });
+  const { blobStore } = createMediaBlobStore({ uploadsDir, env: FULL_ENV, ports });
+
+  assert.deepEqual(await blobStore.putIfAbsent({ workspaceId: WORKSPACE_ID, sha256: SHA, bytes: BYTES }), { storageKey: KEY, written: true });
+  assert.deepEqual(store.objects.get(KEY), BYTES);
+  assert.deepEqual(await blobStore.putIfAbsent({ workspaceId: WORKSPACE_ID, sha256: SHA, bytes: BYTES }), { storageKey: KEY, written: false });
+  assert.deepEqual(await blobStore.get({ storageKey: KEY }), BYTES);
+  assert.deepEqual([...store.objects.entries()], [[KEY, BYTES]]);
+  assert.deepEqual(writes.mock.calls.map(call => call.arguments), [
+    [{ key: KEY, bytes: BYTES }, { ifAbsent: true }],
+    [{ key: KEY, bytes: BYTES }, { ifAbsent: true }],
+  ]);
+  assert.deepEqual(await filesUnder(uploadsDir), []);
+});
+
+test("createMediaBlobStore: remote removal makes a blob absent and preserves a sibling blob", async (t) => {
+  const uploadsDir = await tempUploadsDir(t);
+  const store = memoryStore();
+  const deletes = t.mock.method(store, "delete");
+  const { ports } = fakePorts({ loadBundledRegistry: async () => registryWith([{ id: EXAMPLE_PROVIDER_ID, provider: recordingProvider(store) }]) });
+  const { blobStore } = createMediaBlobStore({ uploadsDir, env: FULL_ENV, ports });
+  const emptySha = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+  const sibling = await blobStore.put({ workspaceId: WORKSPACE_ID, sha256: emptySha, bytes: new Uint8Array() });
+  await blobStore.put({ workspaceId: WORKSPACE_ID, sha256: SHA, bytes: BYTES });
+  assert.notEqual(sibling.storageKey, KEY);
+  assert.equal(await blobStore.exists({ storageKey: KEY }), true);
+  assert.deepEqual(await blobStore.get({ storageKey: KEY }), BYTES);
+
+  await blobStore.remove({ storageKey: KEY });
+  assert.equal(store.objects.has(KEY), false);
+  assert.equal(await blobStore.exists({ storageKey: KEY }), false);
+  assert.equal(await blobStore.sizeOf!({ storageKey: KEY }), null);
+  await assert.rejects(blobStore.get({ storageKey: KEY }), { name: "Error", message: `blob '${KEY}' was not found` });
+  await blobStore.remove({ storageKey: KEY });
+  assert.deepEqual(deletes.mock.calls.map(call => call.arguments), [[{ key: KEY }, undefined], [{ key: KEY }, undefined]]);
+  assert.equal(await blobStore.exists({ storageKey: sibling.storageKey }), true);
+  assert.equal(await blobStore.sizeOf!({ storageKey: sibling.storageKey }), 0);
+  assert.deepEqual(await blobStore.get({ storageKey: sibling.storageKey }), new Uint8Array());
+  assert.deepEqual([...store.objects.keys()], [sibling.storageKey]);
+  assert.deepEqual(await filesUnder(uploadsDir), []);
+});
+
 test("createMediaBlobStore: env example without example_store in the bundled registry rejects, listing the registry's refusals", async (t) => {
   const uploadsDir = await tempUploadsDir(t);
   const { ports } = fakePorts({ loadBundledRegistry: async () => registryWith([], ["bad manifest in 'x'", "import failed in 'y'"]) });
