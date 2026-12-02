@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { confirmRestore, executeRestore } from "@jini-ai/db/recovery/recovery-orchestrator";
 import { createRestorePoint } from "@jini-ai/db/recovery/restore-point-create";
-import { buildRecoveryRegistrations } from "../../tool-registrations.js";
+import { buildRecoveryRegistrations } from "#src/server/runtime/composition/recovery-tools";
 import { buildRestoreHooks } from "../../gated-hooks.js";
 import { toRecoveryResult } from "@jini-ai/db/recovery/restore-hooks";
 import { confirm, execute } from "../../../../contracts/core/gated-mutations/gateway.js";

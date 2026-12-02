@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { recoveryAgentToolCatalog } from "../../tool-registrations.js";
+import { recoveryAgentToolCatalog } from "../../tool-copy.js";
 
 /** Pins the model-facing recovery catalog byte-for-byte, so moving or re-binding it cannot drift the wording. */
 const PINNED_SHA256 = "c43f3dd6aabc998801a68b3566d48cd57796cd02b2668eaf7da26f66ba1432c6";
