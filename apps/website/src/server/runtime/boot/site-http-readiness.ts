@@ -8,8 +8,8 @@ type HttpReadinessDeps = { readonly [K in (typeof SITE_BOOT_READINESS_KEYS)[numb
 
 /**
  * Finish cold rendering setup and settle request seeders before serving the app or printing its
- * ready line. Critical settings/SEO failures remain governed by runBootLifecycle. Log other
- * seeder failures explicitly: observing them here suppresses unhandled-rejection reporting.
+ * ready line. Critical settings/SEO failures remain governed by runBootLifecycle. By default,
+ * report other seeder failures here; the CLI defers reporting to the daemon demand instead.
  * An identity re-seed conflict must still allow public content, while its original rejected
  * promise continues to refuse daemon startup. allSettled waits for the other seeds
  * even if that identity promise has already rejected; Promise.all would short-circuit this gate.
@@ -20,8 +20,14 @@ type HttpReadinessDeps = { readonly [K in (typeof SITE_BOOT_READINESS_KEYS)[numb
  */
 export async function prepareSiteHttpServing(
   { deps }: { deps: HttpReadinessDeps },
-  { prepareThemeRenderWorkers: prepareWorkers = prepareThemeRenderWorkers }: {
+  { prepareThemeRenderWorkers: prepareWorkers = prepareThemeRenderWorkers,
+    reportSeederFailure = ({ key, error }) => {
+      console.error(`[boot] ${key} failed; continuing to serve public content:`,
+        formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
+    },
+  }: {
     prepareThemeRenderWorkers?: typeof prepareThemeRenderWorkers;
+    reportSeederFailure?: (input: { key: (typeof SITE_BOOT_READINESS_KEYS)[number]; error: unknown }) => void;
   } = {},
 ): Promise<void> {
   await Promise.all([
@@ -29,8 +35,7 @@ export async function prepareSiteHttpServing(
     Promise.allSettled(SITE_BOOT_READINESS_KEYS.map(async key => {
       try { await deps[key]; }
       catch (error) {
-        console.error(`[boot] ${key} failed; continuing to serve public content:`,
-          formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
+        reportSeederFailure({ key, error });
       }
     })),
   ]);
