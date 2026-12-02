@@ -145,6 +145,28 @@ function scratchSite(t: TestContext): { siteDir: string; dbPath: string; chatDbP
   return { siteDir, dbPath: path.join(siteDir, "content.db"), chatDbPath: path.join(siteDir, "chat.db") };
 }
 
+test("W1-L: the boundary walker includes value re-exports and mixed imports while excluding erased types", t => {
+  const site = scratchSite(t);
+  const file = path.join(site.siteDir, "imports.ts");
+  fs.writeFileSync(file, [
+    'import "./side-effect.js";',
+    'import type { Shape } from "./type-only.js";',
+    'import { type Only } from "./inline-type-only.js";',
+    'import { type Extra as MixedExtra, value } from "./mixed.js";',
+    'import Default, { type Extra as DefaultExtra } from "./default.js";',
+    'export { value as remoteValue } from "./re-export.js";',
+    'export * from "./all.js";',
+    'export type { Shape } from "./exported-type.js";',
+    'export { value };',
+    'void import("./lazy.js");',
+    'void import(`./lazy-template.js`);',
+    'void import(dynamicPath);',
+  ].join("\n"));
+  const values = ["./side-effect.js", "./mixed.js", "./default.js", "./re-export.js", "./all.js"];
+  assert.deepEqual(valueSpecifiers(file, { dynamic: false }), values);
+  assert.deepEqual(valueSpecifiers(file, { dynamic: true }), [...values, "./lazy.js", "./lazy-template.js"]);
+});
+
 /** The real loader, recording which kinds were asked for. */
 function spyingLoader(real?: ImportSiteDbDriver): { kinds: string[]; importDriver: ImportSiteDbDriver } {
   const kinds: string[] = [];
@@ -315,4 +337,113 @@ test("W1-L: postgres resolves the site's connection string through the injected 
   assert.equal(await schemaOf(client.chat as unknown as KyselyKernel<unknown>), "ai_chat");
   await client.close();
   assert.equal(fake.closed(), 1);
+});
+
+test("W1-L: default options read TOVU_DB from the process environment", async () => {
+  const previous = process.env.TOVU_DB;
+  process.env.TOVU_DB = "memory";
+  try {
+    await assert.rejects(openSiteDbClient({
+      storage: { kind: "sqlite" }, dbPath: "content.db", chatDbPath: "chat.db",
+      resolvePostgresConnectionString: unusedResolver,
+    }), { message: "TOVU_DB=memory is unsupported for a site DB client: the in-memory store lives in the server process and cannot be shared" });
+  } finally {
+    if (previous === undefined) delete process.env.TOVU_DB;
+    else process.env.TOVU_DB = previous;
+  }
+});
+
+test("W1-L: the default pglite loader still refuses an absent owner socket", async () => {
+  await assert.rejects(openSiteDbClient({
+    storage: { kind: "pglite" }, dbPath: "/site/content.db", chatDbPath: "/site/chat.db",
+    resolvePostgresConnectionString: unusedResolver,
+  }, { env: {} }), {
+    message: "this site is stored on pglite and TOVU_PG_SOCKET is not set: the daemon supervisor passes the owner's socket",
+  });
+});
+
+test("W1-L: the default postgres loader preserves a secret resolution failure", async () => {
+  const failure = new Error("the configured secret is unavailable");
+  const storage = { kind: "postgres", secretRef: { env: "CLIENT_DATABASE_URL" } } as const;
+  const env = { CLIENT_DATABASE_URL: "postgres://must-not-connect" };
+  const calls: unknown[] = [];
+  await assert.rejects(openSiteDbClient({
+    storage, dbPath: "/site/content.db", chatDbPath: "/site/chat.db",
+    resolvePostgresConnectionString: async (...args) => { calls.push(args); throw failure; },
+  }, { env }), error => error === failure);
+  assert.deepEqual(calls, [[{ storage, siteDir: "/site" }, { env }]]);
+});
+
+test("W1-L: a driver import failure is returned before resolving a secret", async () => {
+  const { kinds, importDriver } = spyingLoader();
+  await assert.rejects(openSiteDbClient({
+    storage: { kind: "postgres", secretRef: { env: "DATABASE_URL" } },
+    dbPath: "/site/content.db", chatDbPath: "/site/chat.db",
+    resolvePostgresConnectionString: unusedResolver,
+  }, { env: {}, importDriver }), { message: "no driver for postgres in this test" });
+  assert.deepEqual(kinds, ["postgres"]);
+});
+
+test("W1-L: a missing content file is refused before opening either sqlite handle", async t => {
+  const site = scratchSite(t);
+  fs.writeFileSync(site.chatDbPath, "");
+  const opened: string[] = [];
+  const sqlite: SiteDbDrivers["sqlite"] = {
+    ...sqliteDriver,
+    openSqliteFileKernel: <DB>(required: { filePath: string }) => {
+      opened.push(required.filePath);
+      const kernel = sqliteDriver.openSqliteFileKernel<DB>(required);
+      t.after(() => kernel.close());
+      return kernel;
+    },
+  };
+  const importDriver: ImportSiteDbDriver = async <K extends keyof SiteDbDrivers>({ kind }: { kind: K }) => {
+    assert.equal(kind, "sqlite");
+    return sqlite as SiteDbDrivers[K];
+  };
+  await assert.rejects(openSiteDbClient({
+    storage: { kind: "sqlite" }, ...site, resolvePostgresConnectionString: unusedResolver,
+  }, { env: {}, importDriver }), {
+    message: `${site.dbPath} does not exist: the site's API process creates and migrates it at boot; start the site, then retry`,
+  });
+  assert.deepEqual(opened, []);
+  assert.deepEqual(fs.readdirSync(site.siteDir), ["chat.db"]);
+});
+
+test("W1-L: closing sqlite releases content even when closing chat fails", async t => {
+  const site = scratchSite(t);
+  fs.writeFileSync(site.dbPath, "");
+  fs.writeFileSync(site.chatDbPath, "");
+  const failure = new Error("chat close failed");
+  const handles = new Map<string, sqliteDriver.NativeSqliteDatabase>();
+  const closed: string[] = [];
+  const sqlite: SiteDbDrivers["sqlite"] = {
+    ...sqliteDriver,
+    openSqliteFileKernel: <DB>({ filePath }: { filePath: string }) => {
+      assert.ok(filePath === site.dbPath || filePath === site.chatDbPath);
+      const kernel = sqliteDriver.openSqliteFileKernel<DB>({ filePath });
+      const handle = sqliteDriver.sqliteConnectionOf({ kernel });
+      assert.ok(handle);
+      handles.set(filePath, handle);
+      t.after(() => { if (handle.open) handle.close(); });
+      return { ...kernel, close: async () => {
+        closed.push(filePath);
+        await kernel.close();
+        if (filePath === site.chatDbPath) throw failure;
+      } };
+    },
+  };
+  const importDriver: ImportSiteDbDriver = async <K extends keyof SiteDbDrivers>({ kind }: { kind: K }) => {
+    assert.equal(kind, "sqlite");
+    return sqlite as SiteDbDrivers[K];
+  };
+  const client = await openSiteDbClient({
+    storage: { kind: "sqlite" }, ...site, resolvePostgresConnectionString: unusedResolver,
+  }, { env: {}, importDriver });
+  assert.equal(handles.get(site.dbPath)?.open, true);
+  assert.equal(handles.get(site.chatDbPath)?.open, true);
+  await assert.rejects(client.close(), error => error === failure);
+  assert.deepEqual(closed, [site.chatDbPath, site.dbPath]);
+  assert.equal(handles.get(site.dbPath)?.open, false);
+  assert.equal(handles.get(site.chatDbPath)?.open, false);
 });
