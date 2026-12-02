@@ -1,3 +1,5 @@
+import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "../../identity-read-policy.js";
+import { readFile } from "node:fs/promises";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 /** OPUS-REVIEW T1: real HTTP static exporter, asset route, base-path rewriting and fallback. */
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
@@ -10,9 +12,8 @@ import { embedMarkerSnippetFromConfig } from "@jini-ai/cms/widgets/markers";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { exportSite } from "#src/features/site-export/site-exporter";
 import { createPost } from "@jini-ai/cms/posts/post-create";
-import { createPluginExportRuntime } from "../../exports/runtime.js";
-import { pluginExportFileUrl } from "@jini-ai/agent-plugins/site/exports/source";
-import { createPluginExportSource, PLUGIN_EXPORT_FILES_PREFIX } from "../../exports/bindings.js";
+import { createPluginExportRuntime, PLUGIN_EXPORT_FILES_PREFIX } from "../../exports/runtime.js";
+import { createPluginExportSource, pluginExportFileUrl } from "@jini-ai/agent-plugins/site/exports/source";
 import { config, definition, template } from "../fixtures/plugin-exports.js";
 
 const png = Buffer.from([137, 80, 78, 71, 255]);
@@ -32,7 +33,7 @@ test("T1: static snapshot ships fallback + deduplicated CSS/artwork, no marker/s
   deps.agentPluginLifecycle = { ...deps.agentPluginLifecycle,
     findTrustedPluginPackages: async () => [{ trusted: plugin }],
     readTrustedPluginFile: async ({ filename }) => { const value = files.get(filename); assert.ok(value); return value; } };
-  const source = createPluginExportSource({ lifecycle: deps.agentPluginLifecycle });
+  const source = createPluginExportSource({ lifecycle: deps.agentPluginLifecycle, readAssetFile: readFile }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
   // PNG bytes use the lifecycle containment owner against this real temporary package file.
   const { writeFileSync, mkdirSync } = await import("node:fs");
   mkdirSync(path.join(packageRoot, "components"));

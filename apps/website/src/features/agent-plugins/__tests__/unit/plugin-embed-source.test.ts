@@ -1,7 +1,9 @@
+import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "../../identity-read-policy.js";
+import { readFile } from "node:fs/promises";
 /** OPUS-REVIEW T1: catalog admission delegates to Jini; declared identities are never reconstructed. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPluginExportSource } from "../../exports/bindings.js";
+import { createPluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
 import { createPluginExportRuntime } from "../../exports/runtime.js";
 import type { TovuAgentPluginLifecycle } from "../../lifecycle.js";
 import { definition, owner, workspaceId } from "../fixtures/plugin-exports.js";
@@ -21,7 +23,7 @@ test("T1: inactive metadata is admitted only through the bundled digest gate; ac
       return JSON.stringify({ "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json", name: "demo", extensions: { tovu: { id: "publisher/canonical-demo", displayName: "Canonical demo", renamedFrom: ["tovu/old-demo"], provides: ["member-login:demo"], exports: { button: definition } } } });
     },
   } as unknown as TovuAgentPluginLifecycle;
-  const source = createPluginExportSource({ lifecycle });
+  const source = createPluginExportSource({ lifecycle, readAssetFile: readFile }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
   const packages = await source.list({ workspaceId });
   assert.deepEqual(read, ["demo"]);
   assert.equal(packages[0]!.id, "publisher/canonical-demo");

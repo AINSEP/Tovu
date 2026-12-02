@@ -1,3 +1,5 @@
+import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
+import { readFile } from "node:fs/promises";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { SiteStore } from "../open-site-store.js";
 import { sqlAgentPauseHoldStore } from "../agent-pause-gate.js";
@@ -19,7 +21,7 @@ import { SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID } from "../../configuration/seed
 import { bundledAgentPluginsDir } from "../site-paths.js";
 import { composeAgentPluginMcp } from "../agent-plugin-service-ports.js";
 import { createPluginExportRuntime } from "#src/features/agent-plugins/exports/runtime";
-import { createPluginExportSource } from "#src/features/agent-plugins/exports/bindings";
+import { createPluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
 import { createTovuReadyLoginProviderList } from "#src/features/member-login/bindings";
 import { createSeoDeps } from "#src/features/seo/index";
 import { createSiteConsentReadiness } from "@jini-ai/cookie-consent/site/settings";
@@ -71,7 +73,7 @@ export function composePreAssembly(required: ComposePreAssemblyRequired, _option
     ensurePrivacyDefaults: () => ensureSiteConsentPrivacy({ deps: routeDepsBuilt }),
     reportPrivacyDefaultsFailure,
   });
-  const pluginExports = createPluginExportRuntime({ workspaceId: workspaceId, embedConsentOff: () => routeDeps().cookieConsent?.embedConsentOff?.() === true, source: createPluginExportSource({ lifecycle: agentPluginLifecycle }), listProviders: createTovuReadyLoginProviderList({ sourceRoot: bundledAgentPluginsDir(), loadContributions: agentPluginLifecycle.loadPluginContributions, credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer } }) });
+  const pluginExports = createPluginExportRuntime({ workspaceId: workspaceId, embedConsentOff: () => routeDeps().cookieConsent?.embedConsentOff?.() === true, source: createPluginExportSource({ lifecycle: agentPluginLifecycle, readAssetFile: readFile }, TOVU_AGENT_PLUGIN_IDENTITY_READ), listProviders: createTovuReadyLoginProviderList({ sourceRoot: bundledAgentPluginsDir(), loadContributions: agentPluginLifecycle.loadPluginContributions, credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer } }) });
   // ONE composed MCP port: routeDeps.mcp and the sign-in grant share its projections and classifier.
   const agentPluginMcp = composeAgentPluginMcp({ repo: externalMcpServerRepo, sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring, clock });
   return { adminSurfaceHandlersReady, siteAppBootWork, seoDeps, sitemapService, resolveRouteDeps, siteConsentReady, pluginExports, agentPluginMcp };
