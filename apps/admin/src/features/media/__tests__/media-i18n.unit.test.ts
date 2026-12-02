@@ -1,3 +1,5 @@
+import { UPLOAD_SIZE_PRODUCT_ENTRIES } from "../media-i18n";
+import { FILE_TOO_LARGE_COPY } from "../upload-size-copy";
 import { MEDIA_JSON_UPLOAD_MAX_BYTES } from "@tovu/contracts/upload-limits";
 import { t as translateMediaCopy } from "../media-i18n";
 import { useFetchMutation, useFetchQuery, useInvalidate } from "@jini-ai/ui/fetch-query";
@@ -247,4 +249,16 @@ describe("MEDIA_DICT: remote image import copy", () => {
       }
     }
   });
+});
+
+it("shares only the translated size refusal with Library in every Media locale", () => {
+  expect(Object.keys(UPLOAD_SIZE_PRODUCT_ENTRIES).sort()).toEqual(Object.keys(MEDIA_DICT).sort());
+  expect(UPLOAD_SIZE_PRODUCT_ENTRIES.de).toEqual({
+    [FILE_TOO_LARGE_COPY]: "Diese Datei ist größer als 50 MB. Wähle eine kleinere Datei oder bitte den Assistenten, sie umzuwandeln.",
+  });
+  for (const [locale, entries] of Object.entries(UPLOAD_SIZE_PRODUCT_ENTRIES)) {
+    expect(Object.keys(entries), locale).toEqual([FILE_TOO_LARGE_COPY]);
+    expect(entries[FILE_TOO_LARGE_COPY]?.trim(), locale).not.toBe("");
+    expect(entries[FILE_TOO_LARGE_COPY], locale).toBe(t({ locale, key: FILE_TOO_LARGE_COPY }));
+  }
 });

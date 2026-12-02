@@ -162,3 +162,12 @@ it.each([
   const init = fetchPort.mock.calls[0]?.[1];
   expect(init?.body === undefined ? undefined : JSON.parse(String(init.body))).toEqual(body);
 });
+
+it("enables a legacy plugin with no conflicts property and echoes its enabled state", async () => {
+  const plugin = { id: "legacy", source: "site", enabled: false } as AdminPluginDto;
+  const port = createFakePluginsPort({ plugins: [plugin] });
+  await expect(port.setPluginEnabled({ id: "legacy", patch: { enabled: true } })).resolves.toEqual({
+    plugin: { id: "legacy", version: "1", enabled: true, updatedAt: "1970-01-01T00:00:00.000Z" }, changeSetId: "fake-cs-1",
+  });
+  expect((await port.listPlugins()).plugins).toEqual([{ ...plugin, enabled: true }]);
+});

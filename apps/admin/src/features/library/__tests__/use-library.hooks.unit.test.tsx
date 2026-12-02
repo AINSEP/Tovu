@@ -1,3 +1,5 @@
+import { defaultAdminLocalePort } from "@/hooks/admin-locale-dependencies.hooks";
+import { defaultLibraryPort } from "../hooks/library-dependencies.hooks";
 import { act, renderHook, waitFor } from "@/__tests__/render-with-jini-kits";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import type { ReactNode } from "react";
@@ -330,4 +332,23 @@ describe("useWiredLibrary", () => {
     expect(result.current.t("Upload")).toBe("Upload");
     expect(fetchFake.mock.calls.some(([input]) => String(input).includes("/media?kind=document"))).toBe(true);
   });
+});
+
+it("renders a wired Markdown preview as sanitized HTML", async () => {
+  vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("en");
+  const doc = fakeDocument({ filename: "preview.md" });
+  vi.spyOn(defaultLibraryPort, "listDocuments").mockResolvedValue({ media: [doc] });
+  vi.spyOn(defaultLibraryPort, "listUsers").mockResolvedValue({ users: [] });
+  vi.spyOn(defaultLibraryPort, "me").mockResolvedValue({ effectivePermissions: ["media.read"] });
+  const read = vi.spyOn(defaultLibraryPort, "readDocumentText").mockResolvedValue({ text: "# Preview title\n\n<script>alert(1)</script>", truncated: false });
+  const { result } = renderHook(() => useWiredLibrary(), { wrapper });
+  await waitFor(() => expect(result.current.documents).toEqual([doc]));
+  act(() => result.current.openPreview(doc));
+  await waitFor(() => expect(result.current.preview?.loading).toBe(false));
+  expect(read).toHaveBeenCalledExactlyOnceWith({ id: doc.id });
+  expect(result.current.preview?.kind).toBe("markdown");
+  const html = document.createElement("div");
+  html.innerHTML = result.current.preview?.html ?? "";
+  expect(html.querySelector("h1")?.textContent).toBe("Preview title");
+  expect(html.querySelector("script")).toBeNull();
 });

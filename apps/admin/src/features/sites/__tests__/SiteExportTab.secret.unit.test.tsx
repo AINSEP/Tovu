@@ -1,3 +1,5 @@
+import userEvent from "@testing-library/user-event";
+import { ApiError } from "@/lib/admin-http/request";
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { FetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper';
@@ -30,4 +32,18 @@ it('keeps export-password reveal, value and copy human-only while retaining huma
   await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(password));
   fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
   expect(screen.queryByLabelText('Export password')).toBeNull();
+});
+
+it("shows a password reveal refusal and keeps the password hidden", async () => {
+  const share: SiteShare = { shareId: "refused-secret", file: "backup.zip", bytes: 40, url: null,
+    status: "active", createdAt: "2026-11-05T12:00:00Z", downloadUrl: "/download/refused-secret", hasEncryptedKeys: true };
+  const revealSharePassword = vi.fn().mockRejectedValue(new ApiError({ message: "Owner verification expired", status: 403 }));
+  const port = createFakeSiteTransferPort({ savedKeysAccess: async () => ({ isOwner: true }),
+    listShares: async () => ({ shares: [share] }), revealSharePassword });
+  render(<FetchQueryProvider><SiteExportTab t={text => text}
+    useExport={() => useSiteExport({ port, t: text => text })} /></FetchQueryProvider>);
+  await userEvent.click(await screen.findByRole("button", { name: "Reveal password" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Owner verification expired");
+  expect(screen.queryByLabelText("Export password")).toBeNull();
+  expect(revealSharePassword).toHaveBeenCalledExactlyOnceWith({ shareId: "refused-secret" });
 });

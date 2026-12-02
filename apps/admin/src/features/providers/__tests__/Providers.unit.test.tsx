@@ -1,3 +1,4 @@
+import { integrationsApi } from "@/features/integrations/integrations-host-ports";
 import { render, screen, within } from "@/__tests__/render-with-jini-kits";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -201,4 +202,15 @@ describe("Providers — injected hooks", () => {
     expect(screen.getByRole("heading", { name: "Integrations" })).toBeInTheDocument();
     expect(useFakeLocale).toHaveBeenCalled();
   });
+});
+
+it("loads external MCP through the default Providers host hook", async () => {
+  const localeRead = vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("en");
+  const read = vi.spyOn(integrationsApi, "listExternalMcpServers").mockResolvedValue({ servers: [] });
+  try {
+    render(<FetchQueryProvider><Providers tabId="external-mcp" /></FetchQueryProvider>);
+    expect(await screen.findByText("Third-party tools for your coding agent.")).toBeInTheDocument();
+    await screen.findByRole("button", { name: "Add server" });
+    expect(read.mock.calls).toEqual([[]]);
+  } finally { read.mockRestore(); localeRead.mockRestore(); }
 });

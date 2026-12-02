@@ -1,8 +1,11 @@
+import { defaultAdminLocalePort } from "@/hooks/admin-locale-dependencies.hooks";
+import { useWiredMenuEditor } from "../hooks/use-menu-editor.hooks";
+import * as router from "@jini-ai/admin/shell/lib/router";
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminMenu } from "@jini-ai/admin/screens/menus/api/menus-api.types";
-import { menusApi, menusHostKit } from "@/features/menus/menus-host-ports";
+import { menusApi, menusHostKit, defaultMenusPort } from "@/features/menus/menus-host-ports";
 import { ApiError } from "@/lib/admin-http/request";
 import { VERSION_CONFLICT_MESSAGE } from "@jini-ai/admin/shell/lib/version-conflict";
 import { createFakeMenusPort } from "@jini-ai/admin/screens/menus/hooks/menus-dependencies.hooks";
@@ -571,4 +574,15 @@ describe("useMenuEditor — remaining controller contracts", () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+it("forwards replace navigation when a wired menu is opened by its legacy id", async () => {
+  vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("en");
+  const id = "b7e6c8a0-1f2d-4e3a-9c5b-6a7d8e9f0a1b";
+  vi.spyOn(menusApi, "getMenu").mockResolvedValue({ menu: { ...MENU, id, slug: "canonical-menu" } });
+  vi.spyOn(defaultMenusPort, "listPages").mockResolvedValue({ pages: [] });
+  const navigate = vi.spyOn(router, "navigate").mockImplementation(() => {});
+  const { result } = renderHook(() => useWiredMenuEditor({ menuId: id }));
+  await waitFor(() => expect(result.current.title).toBe("Main menu"));
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/menus/canonical-menu" }, { replace: true });
 });

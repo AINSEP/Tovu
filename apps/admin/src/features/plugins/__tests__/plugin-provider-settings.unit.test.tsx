@@ -412,3 +412,52 @@ it("loads and saves the chosen provider card through the wired settings hook", a
     vi.unstubAllGlobals();
   }
 });
+
+describe("provider settings fake edge contracts", () => {
+  it("keeps omitted public fields and saved secrets while applying declared defaults", async () => {
+    const seeded = card({ fields: [
+      { name: "endpoint", label: "Endpoint", secret: false, required: true, saved: false, default: "https://default.example.test" },
+      { name: "label", label: "Label", secret: false, required: false, saved: false },
+      { name: "token", label: "Token", secret: true, required: true, saved: true },
+    ] });
+    const port = createFakePluginsPort({ providerSettings: { p: seeded } });
+    await port.saveProviderSettings({ id: "p", values: {} });
+    expect(await port.getProviderSettings({ id: "p" })).toEqual(seeded);
+    await port.saveProviderSettings({ id: "p", values: { endpoint: "https://default.example.test", label: "  custom  ", token: "" } });
+    expect((await port.getProviderSettings({ id: "p" })).fields).toEqual([
+      { ...seeded.fields[0], value: "https://default.example.test", saved: true },
+      { ...seeded.fields[1], value: "custom", saved: true },
+      { ...seeded.fields[2], saved: true },
+    ]);
+  });
+
+  it.each([
+    { hint: undefined, message: "Token is required." },
+    { hint: "Use the project token.", message: "Token is required. Use the project token." },
+  ])("refuses an unsaved required secret with its exact diagnostic: $message", async ({ hint, message }) => {
+    const seeded = card({ fields: [{ name: "token", label: "Token", secret: true, required: true, saved: false, hint }] });
+    const port = createFakePluginsPort({ providerSettings: { p: seeded } });
+    await expect(port.saveProviderSettings({ id: "p", values: { token: " " } }))
+      .rejects.toMatchObject({ status: 400, code: "PROVIDER_SETTINGS_REQUIRED", message });
+    expect(await port.getProviderSettings({ id: "p" })).toEqual(seeded);
+    await port.saveProviderSettings({ id: "p", values: { token: "  new-token  " } });
+    expect((await port.getProviderSettings({ id: "p" })).fields).toEqual([{ ...seeded.fields[0], saved: true }]);
+  });
+
+  it("removes this site's project key use and leaves another key unchanged", async () => {
+    const selected = card({ keyId: "selected", usedByThisSite: true, usedBy: ["this-site"] });
+    const other = card({ keyId: "other", usedByThisSite: true, usedBy: ["other-site"] });
+    const port = createFakePluginsPort({ providerSettings: { p: selected, q: other } });
+    await expect(port.useProjectKey!({ keyId: "selected", use: false }))
+      .resolves.toEqual({ keyId: "selected", usedByThisSite: false, usedBy: [], appliesAt: "now" });
+    expect(await port.getProviderSettings({ id: "p" })).toEqual({ ...selected, usedByThisSite: false, usedBy: [] });
+    expect((await port.getProviderSettings({ id: "q" })).usedBy).toEqual(["other-site"]);
+  });
+
+  it.each([undefined, {}])("refuses a missing project key without changing the plugin list (%s)", async (providerSettings) => {
+    const port = createFakePluginsPort({ providerSettings });
+    await expect(port.useProjectKey!({ keyId: "missing", use: true }))
+      .rejects.toMatchObject({ status: 404, code: "KEY_NOT_FOUND", message: "project key not found" });
+    expect(await port.listPlugins()).toEqual({ plugins: [] });
+  });
+});

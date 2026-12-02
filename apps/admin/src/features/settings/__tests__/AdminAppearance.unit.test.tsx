@@ -7,7 +7,7 @@ import { adminThemeAccent, DEFAULT_APPEARANCE, DEFAULT_INTERFACE, type Appearanc
 import type { AdminThemeDocumentEnv, AdminThemePort } from "../../../admin-themes/use-admin-theme.hooks";
 import type { useAdminAppearanceSettings } from "../hooks/use-admin-appearance-settings.hooks";
 import { applyAdminThemeToDocument } from "../../../admin-themes/apply";
-import { findAdminTheme } from "../../../admin-themes/registry";
+import { ADMIN_THEMES, findAdminTheme } from "../../../admin-themes/registry";
 import { useAdminLocale } from "../../../hooks/use-admin-locale.hooks";
 
 const persistence = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn() }));
@@ -266,4 +266,21 @@ describe("Appearance moved to Admin UI", () => {
     expect(screen.getByLabelText("Custom accent color")).toHaveValue("#a85a38");
     expect(screen.getByRole("radiogroup", { name: "Color scheme" })).toBeInTheDocument();
   });
+});
+
+it("every installed theme has complete preview colors for each supported scheme", () => {
+  expect(ADMIN_THEMES.map(theme => theme.id)).toContain("classic");
+  for (const theme of ADMIN_THEMES) {
+    expect(theme.schemes.length).toBeGreaterThan(0);
+    for (const scheme of theme.schemes) {
+      const preview = findAdminTheme({ id: theme.id }).preview[scheme];
+      expect(preview, `${theme.id}: ${scheme}`).toEqual(expect.objectContaining({
+        bg: expect.any(String), surface: expect.any(String), text: expect.any(String),
+        accent: expect.any(String), border: expect.any(String),
+      }));
+      for (const color of [preview?.bg, preview?.surface, preview?.text, preview?.accent, preview?.border]) {
+        expect(color?.trim()).not.toBe("");
+      }
+    }
+  }
 });

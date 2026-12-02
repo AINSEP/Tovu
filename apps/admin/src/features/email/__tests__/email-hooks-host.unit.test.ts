@@ -1,11 +1,13 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { defaultAdminLocalePort } from "@/hooks/admin-locale-dependencies.hooks";
+import { mailStatusApi } from "../api/mail-status-api";
+import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { ApiError } from "@/lib/admin-http/request";
 import { integrationsApi } from "@/features/integrations/integrations-host-ports";
 import { authApi } from "@/features/auth/api/auth-api";
 import { emailApi } from "../email-api";
-import { newRequestId, useWiredEmailActivity, useWiredEmailOverview, useWiredEmailProvider, useWiredEmailSender, useWiredEmailTemplateEditor, useWiredEmailTemplates } from "../email-hooks-host";
+import { newRequestId, useWiredEmail, useWiredEmailActivity, useWiredEmailOverview, useWiredEmailProvider, useWiredEmailSender, useWiredEmailTemplateEditor, useWiredEmailTemplates } from "../email-hooks-host";
 import { TEMPLATE } from "./email.test-helpers";
 
 vi.mock("@jini-ai/admin/shell/lib/router", () => ({ navigate: vi.fn() }));
@@ -91,4 +93,19 @@ it("keeps a provider refusal and a sender denial distinct in the production hook
     dns.mockRestore();
     plugins.mockRestore();
   }
+});
+
+it("loads mail status through the wired port and recovers from a permission refusal on retry", async () => {
+  const localeRead = vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("en");
+  const status = { mailDeliveryAvailable: true, state: "ready" as const };
+  const read = vi.spyOn(mailStatusApi, "getMailStatus")
+    .mockRejectedValueOnce(new ApiError({ message: "Forbidden", status: 403 }))
+    .mockResolvedValueOnce(status);
+  try {
+    const { result } = renderHook(() => useWiredEmail());
+    await waitFor(() => expect(result.current.view).toEqual({ kind: "forbidden" }));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.view).toEqual({ kind: "loaded", status }));
+    expect(read.mock.calls).toEqual([[], []]);
+  } finally { read.mockRestore(); localeRead.mockRestore(); }
 });

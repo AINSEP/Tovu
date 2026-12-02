@@ -1,3 +1,6 @@
+import { defaultAdminLocalePort } from "@/hooks/admin-locale-dependencies.hooks";
+import { defaultPostEditorPort } from "../hooks/post-editor-dependencies.hooks";
+import * as postRouter from "@jini-ai/admin/shell/lib/router";
 import { useState } from "react";
 import { useLoadedPostApply } from "../hooks/use-loaded-post-apply.hooks";
 import { createPostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-route-key";
@@ -2233,4 +2236,38 @@ it("leaves the post unsavable and preserves the server refusal when applying the
   expect(result.current.bodyReady).toBe(false);
   expect(result.current.error).toBe("This version of the post is unavailable.");
   expect(applyLoadedPost).toHaveBeenCalledExactlyOnceWith({ ...first, liveEditor: editor });
+});
+
+it("wires new-post exit and first save to the router with their distinct options", async () => {
+  vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("en");
+  const fake = createFakePostEditorPort();
+  vi.spyOn(defaultPostEditorPort, "getPresentation").mockImplementation(fake.getPresentation);
+  vi.spyOn(defaultPostEditorPort, "listPosts").mockImplementation(fake.listPosts);
+  vi.spyOn(defaultPostEditorPort, "getAutosave").mockImplementation(fake.getAutosave);
+  vi.spyOn(defaultPostEditorPort, "discardAutosave").mockImplementation(fake.discardAutosave);
+  vi.spyOn(defaultPostEditorPort, "putAutosave").mockImplementation(fake.putAutosave);
+  vi.spyOn(defaultPostEditorPort, "createPost").mockImplementation(fake.createPost);
+  const navigate = vi.spyOn(postRouter, "navigate").mockImplementation(() => {});
+  const { result } = renderHook(() => useWiredPostEditor({ postId: "", routeKeys: createPostEditorRouteKeyStore() }));
+  await waitFor(() => expect(result.current.post?.title).toBe("Untitled"));
+  await waitFor(() => expect(result.current.editor).not.toBeNull());
+  await act(async () => { await result.current.remove(); });
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/posts" });
+  act(() => result.current.setTitle({ next: "Wired first save" }));
+  await act(async () => { await result.current.save({}); });
+  expect(result.current.post?.slug).toBe("wired-first-save");
+  expect(navigate).toHaveBeenLastCalledWith({ routePath: "/posts/wired-first-save" }, { replace: true });
+});
+
+it("keeps Posts translations and falls back to the Page editor's German copy", async () => {
+  vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("de");
+  const fake = createFakePostEditorPort({ getPostError: "not available" });
+  vi.spyOn(defaultPostEditorPort, "getPost").mockImplementation(fake.getPost);
+  vi.spyOn(defaultPostEditorPort, "getPresentation").mockImplementation(fake.getPresentation);
+  vi.spyOn(defaultPostEditorPort, "listPosts").mockImplementation(fake.listPosts);
+  vi.spyOn(defaultPostEditorPort, "getAutosave").mockImplementation(fake.getAutosave);
+  const { result } = renderHook(() => useWiredPostEditor({ postId: "p1", routeKeys: createPostEditorRouteKeyStore() }));
+  await waitFor(() => expect(result.current.t("Content")).toBe("Inhalt"));
+  expect(result.current.t("failed to load page")).toBe("Seite konnte nicht geladen werden");
+  await waitFor(() => expect(result.current.error).toBe("not available"));
 });
