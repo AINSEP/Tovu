@@ -1,5 +1,8 @@
 (function () {
   var STORAGE_KEY = "tovu-starter:mode";
+  // Copied themes get a new asset URL; use that identity before reading any saved choice.
+  var themeAsset = (document.currentScript && document.currentScript.src || "").match(/\/theme-assets\/([^/?#]+)\/scripts\/theme-toggle\.js(?:[?#]|$)/);
+  if (themeAsset) STORAGE_KEY = themeAsset[1] + ":mode";
   var root = document.documentElement;
   var buttons = [];
 

@@ -18,6 +18,17 @@ test('a duplicated starter theme remembers its own mode', () => {
   assert.ok(copy.reads.includes('my-copy:mode'));
 });
 
+test('two starter copies restore opposing choices without reading each other or the stock theme', () => {
+  const seeded = { [ORIGINAL_KEY]: 'light', 'alpha:mode': 'dark', 'beta:mode': 'light' };
+  for (const [id, next] of [['alpha', 'light'], ['beta', 'dark']]) {
+    const copy = run({ scriptSrc: `/preview/theme-assets/${id}/scripts/theme-toggle.js?v=1`, seeded });
+    assert.deepEqual(copy.reads, [`${id}:mode`]);
+    assert.deepEqual(copy.writes, [[`${id}:mode`, next]]);
+    assert.equal(copy.store.get(ORIGINAL_KEY), 'light');
+    assert.equal(copy.store.get(id === 'alpha' ? 'beta:mode' : 'alpha:mode'), id === 'alpha' ? 'light' : 'dark');
+  }
+});
+
 test('tovu-starter keeps its historical key for stock, preview-prefixed, static-export and empty script URLs', () => {
   const stock = run({ scriptSrc: 'https://site.example/theme-assets/tovu-starter/scripts/theme-toggle.js', seeded: { [ORIGINAL_KEY]: 'light' } });
   assert.deepEqual(stock.reads.includes(ORIGINAL_KEY), true, 'existing visitors keep their saved preference');

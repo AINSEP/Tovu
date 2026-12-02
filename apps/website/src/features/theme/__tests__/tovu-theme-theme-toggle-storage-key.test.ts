@@ -18,6 +18,17 @@ test("a duplicated tovu-theme remembers its own mode without changing the origin
   assert.ok(copy.reads.includes('my-copy:relay'));
 });
 
+test('two tovu-theme copies restore opposing choices without reading each other or the stock theme', () => {
+  const seeded = { [ORIGINAL_KEY]: 'light', 'alpha:relay': 'dark', 'beta:relay': 'light' };
+  for (const [id, next] of [['alpha', 'light'], ['beta', 'dark']]) {
+    const copy = run({ scriptSrc: `/preview/theme-assets/${id}/scripts/theme-toggle.js?v=1`, seeded });
+    assert.deepEqual(copy.reads, [`${id}:relay`]);
+    assert.deepEqual(copy.writes, [[`${id}:relay`, next]]);
+    assert.equal(copy.store.get(ORIGINAL_KEY), 'light');
+    assert.equal(copy.store.get(id === 'alpha' ? 'beta:relay' : 'alpha:relay'), id === 'alpha' ? 'light' : 'dark');
+  }
+});
+
 test('tovu-theme keeps its historical key for stock, preview-prefixed, static-export and empty script URLs', () => {
   const stock = run({ scriptSrc: 'https://site.example/theme-assets/tovu-theme/scripts/theme-toggle.js', seeded: { [ORIGINAL_KEY]: 'light' } });
   assert.deepEqual(stock.reads.includes(ORIGINAL_KEY), true, 'existing visitors keep their saved preference');
