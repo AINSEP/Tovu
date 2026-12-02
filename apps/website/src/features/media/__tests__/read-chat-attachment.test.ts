@@ -118,6 +118,22 @@ test("read-chat-attachment: the recorded owner gets the exact bytes on disk", as
   assert.deepEqual(new Uint8Array(result.bytes), BYTES);
 });
 
+test("read-chat-attachment: distinct valid refs keep their bytes and owners separate", async (t) => {
+  const staged = await stage(t);
+  await writeSidecar(staged);
+  const otherRef = "attachment:99999999-8888-7777-6666-555555555555";
+  const otherBytes = new Uint8Array([11, 22, 33, 44]);
+  const other = { ...staged, filePath: resolve(staged.batchDirectory, "ffffffff-eeee-dddd-cccc-bbbbbbbbbbbb.bin") };
+  await writeFile(other.filePath, otherBytes);
+  assert.equal(chatAttachmentSidecarFileName({ ref: otherRef }), "attachment_99999999-8888-7777-6666-555555555555.json");
+  await writeSidecar(other, { id: otherRef, ownerId: OTHER }, { ref: otherRef });
+
+  assert.deepEqual(await read(staged), { ok: true, bytes: Buffer.from(BYTES) });
+  assert.deepEqual(await read(staged, { ref: otherRef, ownerId: OTHER }), { ok: true, bytes: Buffer.from(otherBytes) });
+  assert.deepEqual(await read(staged, { ref: otherRef, ownerId: OWNER }), { ok: false, refusal: "not-owner" });
+  assert.deepEqual(await read(staged, { ownerId: OTHER }), { ok: false, refusal: "not-owner" });
+});
+
 test("read-chat-attachment: legacy sidecars without timestamps remain readable without mutation", async (t) => {
   const staged = await stage(t);
   await writeSidecar(staged, { mtimeMs: undefined, ctimeMs: undefined });

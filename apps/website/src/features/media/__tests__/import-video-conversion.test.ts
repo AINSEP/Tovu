@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { shouldTranscodeOnImport, uploadMedia, type MediaTranscoderPort } from "@jini-ai/cms/media";
+import { MediaUploadSizeError, shouldTranscodeOnImport, uploadMedia, type MediaTranscoderPort } from "@jini-ai/cms/media";
 import { MAX_UPLOAD_BYTES, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor } from "@tovu/contracts/upload-limits";
 import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo } from "../index.js";
 import { createDerivedMediaLink } from "@jini-ai/cms/media/site/derived-media-link";
 import { withVideoConversionOnImport, type ImportVideoConversion } from "@jini-ai/cms/media/site/import-video-conversion";
+import { createConvertingUploader } from "../import-video-conversion.js";
 
 /**
  * Owner rule 2026-10-31: a .mov/.m4v up to 50 MB is kept as it came; over 50 MB it is converted to a
@@ -195,4 +196,71 @@ test("a converted, untouched, or non-video upload carries no conversion notice",
   const h = harness();
   const { store } = wired(h, fakeTranscoder(new Error("never called")).transcoder, { thresholdBytes: 10 });
   assert.ok(!("conversionNotice" in await store({ workspaceId: WORKSPACE_ID, bytes: PNG_BYTES, filename: "pixel.png", contentType: "image/png", createdByPrincipal: PRINCIPAL_ID })));
+});
+
+test("Tovu's uploader without video options enforces the injected cap and preserves accepted bytes", async () => {
+  for (const options of [undefined, { video: undefined }]) {
+    const h = harness();
+    const tooSmall = createConvertingUploader({ uploadDeps: h.deps, mediaRepo: h.deps.mediaRepo,
+      clock: h.deps.clock, caps: { maxUploadBytes: 23 } }, options);
+    await assert.rejects(tooSmall(videoUpload()), (error: unknown) => {
+      assert.ok(error instanceof MediaUploadSizeError);
+      assert.equal(error.message, "That file is 24 bytes; the limit is 23 bytes.");
+      assert.equal(error.fileBytes, 24);
+      assert.equal(error.limitBytes, 23);
+      return true;
+    });
+    assert.deepEqual(await h.deps.blobRepo.list({ workspaceId: WORKSPACE_ID }), []);
+    const store = createConvertingUploader({ uploadDeps: h.deps, mediaRepo: h.deps.mediaRepo,
+      clock: h.deps.clock, caps: { maxUploadBytes: 24 } }, options);
+    assert.deepEqual(await h.deps.mediaRepo.list({ workspaceId: WORKSPACE_ID }), []);
+
+    const result = await store(videoUpload());
+
+    const rows = await h.deps.mediaRepo.list({ workspaceId: WORKSPACE_ID });
+    assert.deepEqual(rows.map(row => [row.id, row.title, row.createdBy, row.source.sha256]), [
+      [result.media.id, "Clip", PRINCIPAL_ID, createHash("sha256").update(VIDEO_BYTES).digest("hex")],
+    ]);
+    assert.equal(Object.hasOwn(result, "conversionNotice"), false);
+    const blob = await h.deps.blobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: result.media.source.sha256 });
+    assert.ok(blob);
+    assert.deepEqual(await h.deps.blobStore.get({ storageKey: blob.storageKey }), VIDEO_BYTES);
+  }
+});
+
+test("Tovu's uploader links the converted copy using the original title and the injected clock", async () => {
+  const h = harness();
+  const { transcoder, calls } = fakeTranscoder({ ok: true, bytes: CONVERTED });
+  const notes: Array<{ note: string; cause: unknown }> = [];
+  const linkedAt = "2026-11-25T12:34:56.000Z";
+  // Keep the link clock distinct from the upload clock so using the wrong clock is observable.
+  const store = createConvertingUploader({ uploadDeps: h.deps, mediaRepo: h.deps.mediaRepo,
+    clock: { nowMs: () => Date.parse(linkedAt), nowIso: () => linkedAt }, caps: { maxUploadBytes: 64 } }, {
+    video: { ports: { transcoder }, thresholdBytes: 23, reportNote: entry => { notes.push(entry); } },
+  });
+  assert.deepEqual(await h.deps.mediaRepo.list({ workspaceId: WORKSPACE_ID }), []);
+
+  const result = await store(videoUpload('Summer "Holiday".mov'));
+
+  assert.deepEqual(calls, [VIDEO_BYTES]);
+  assert.deepEqual(notes, []);
+  assert.equal(Object.hasOwn(result, "conversionNotice"), false);
+  const original = await h.deps.mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: result.media.id });
+  assert.deepEqual(original, result.media, "linking the copy must not edit the original");
+  assert.equal(original?.title, 'Summer "Holiday"');
+  assert.equal(original?.description ?? "", "");
+  assert.equal(original?.version, 1);
+  assert.equal(original?.updatedAt, NOW);
+  assert.equal(original?.source.sha256, createHash("sha256").update(VIDEO_BYTES).digest("hex"));
+  const rows = await h.deps.mediaRepo.list({ workspaceId: WORKSPACE_ID });
+  assert.equal(rows.length, 2);
+  const copy = rows.find(row => row.id !== result.media.id);
+  assert.ok(copy);
+  assert.equal(copy.description, 'Web-playable copy of "Summer "Holiday"".');
+  assert.equal(copy.updatedAt, linkedAt);
+  assert.equal(copy.createdBy, PRINCIPAL_ID);
+  assert.equal(copy.source.sha256, createHash("sha256").update(CONVERTED).digest("hex"));
+  const blob = await h.deps.blobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: copy.source.sha256 });
+  assert.ok(blob);
+  assert.deepEqual(await h.deps.blobStore.get({ storageKey: blob.storageKey }), CONVERTED);
 });
