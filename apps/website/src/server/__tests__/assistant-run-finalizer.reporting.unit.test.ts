@@ -61,6 +61,35 @@ const reporterFailures: { name: string; fail: () => unknown }[] = [
 ];
 const endedDaemon = (): RunDaemonClient => ({ openEvents: async () => new Response(end(RUN), { status: 200 }), runStatus: async () => 200 });
 
+test("a rejected host cleanup still releases the daemon pin and permits watching the same run again", async (t) => {
+  const warnings = t.mock.method(console, "warn", () => undefined);
+  const recording = recordingLedger();
+  const cleanup: unknown[] = [];
+  const finalizer = createAssistantRunFinalizer({
+    ledger: recording.ledger, now: () => 1234, scheduler: manualScheduler().scheduler,
+    daemon: { ...endedDaemon(), release: (required, optional) => { cleanup.push({ release: required, optional }); } },
+    onAttemptEnded: async (required) => { cleanup.push({ ended: required }); throw new Error("host cleanup unavailable"); },
+  });
+
+  finalizer.watch(watchInput());
+  await finalizer.idle();
+  assert.equal(finalizer.activeCount(), 0);
+  finalizer.watch(watchInput());
+  await finalizer.idle();
+
+  assert.deepEqual(cleanup, [
+    { release: { runId: RUN, principalId: "owner" }, optional: {} }, { ended: { runId: RUN } },
+    { release: { runId: RUN, principalId: "owner" }, optional: {} }, { ended: { runId: RUN } },
+  ]);
+  assert.deepEqual(recording.calls, [
+    { op: "settle", runId: RUN, content: "", status: "succeeded" },
+    { op: "settle", runId: RUN, content: "", status: "succeeded" },
+  ]);
+  assert.equal(warnings.mock.callCount(), 2);
+  assert.equal(warnings.mock.calls[0]!.arguments[0], "[assistant-run-finalizer] attempt resource cleanup unavailable");
+  assert.equal(finalizer.activeCount(), 0);
+});
+
 for (const failure of reporterFailures) {
   test(`a log that ${failure.name} when a watch fails still ends the watch: idle() resolves and nothing stays active`, async (t) => {
     const unhandled = unhandledRejections(t);
