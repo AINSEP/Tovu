@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -77,7 +77,7 @@ test("a stated size that differs from the verified bytes is refused even when ev
   assert.equal(await f.handler.precheck({ entity: forged }), "The file's verified bytes are missing on live; send it again.");
 });
 
-test("pack: the blob index records where the bytes live and how big they are; the state carries a normalized mode", async (t) => {
+test("pack: the blob index records where the bytes live and how big they are; normalized files apply and undo", async (t) => {
   const reported = { mode: 0o664 };
   const f = await fixture(t, { files: (real) => ({ ...real, check: (a) => real.check(a), capture: (a) => real.capture(a), replace: (a) => real.replace(a), restore: (a) => real.restore(a),
     read: async (a) => { const snapshot = await real.read(a); return snapshot && { ...snapshot, mode: reported.mode }; } }) });
@@ -88,6 +88,18 @@ test("pack: the blob index records where the bytes live and how big they are; th
   reported.mode = 0o750;
   assert.equal((await f.pack())[0]!.state.mode, 0o755, "any executable bit is normalized to the executable mode");
   assert.equal((await f.handler.inspect({ id: REL }))!.hash, (await f.pack())[0]!.contentHash, "inspect hashes the same normalized state");
+
+  reported.mode = 0o644;
+  const [plain] = await f.pack();
+  await f.putBlob(plain!, "footer");
+  await f.write(REL, "prior footer");
+  const before = await f.files.capture({ relPath: REL });
+  const expectedVersion = (await f.handler.inspect({ id: REL }))!.version;
+  await f.handler.apply(input(plain!, expectedVersion));
+  assert.equal(await readFile(path.join(f.siteDir, REL), "utf8"), "footer");
+  assert.equal((await stat(path.join(f.siteDir, REL))).mode & 0o777, 0o644);
+  assert.equal(await undoRawFile({ deps: f.deps, entity: plain!, before, afterHash: plain!.contentHash }), null);
+  assert.equal(await readFile(path.join(f.siteDir, REL), "utf8"), "prior footer");
 });
 
 test("pack: without a blob index nothing is packed or skipped, and 50 selected files are allowed where 51 are refused", async (t) => {
@@ -149,6 +161,54 @@ test("apply: OCC needs BOTH the captured prior version and the current version t
     await assert.rejects(f.handler.apply(input(entity!, expectedVersion)), conflict, steered);
   }
 });
+
+test("apply: a file deleted after capture is a conflict and is not recreated", async (t) => {
+  const steer: Parameters<typeof steerable>[1] = {};
+  const f = await fixture(t, { files: (real) => steerable(real, steer) });
+  await f.write(REL, "footer");
+  const [entity] = await f.pack();
+  await f.putBlob(entity!, "footer");
+  const expectedVersion = (await f.handler.inspect({ id: REL }))!.version;
+  steer.capture = await f.real.capture({ relPath: REL });
+  await rm(path.join(f.siteDir, REL));
+  steer.read = null;
+
+  await assert.rejects(f.handler.apply(input(entity!, expectedVersion)), (error: unknown) => {
+    assert.ok(error instanceof PublishContentApplyRowError);
+    assert.equal(error.rowOutcome, "conflict");
+    assert.equal(error.message, "This file changed on live after it was checked.");
+    return true;
+  });
+
+  assert.equal(await f.real.read({ relPath: REL }), null);
+  assert.deepEqual(f.changeSets.inserted, []);
+  assert.deepEqual(f.deps.backstop!.inverses, []);
+});
+
+for (const existing of [true, false]) {
+  test(`apply: failed change-set persistence ${existing ? "restores the prior file" : "removes the created file"}`, async (t) => {
+    const f = await fixture(t, { files: (real) => steerable(real, {}) });
+    await f.write(REL, "incoming footer");
+    const [entity] = await f.pack();
+    await f.putBlob(entity!, "incoming footer");
+    if (existing) await f.write(REL, "prior footer");
+    else await rm(path.join(f.siteDir, REL));
+    const expectedVersion = (await f.handler.inspect({ id: REL }))?.version;
+    const failure = new Error("change-set storage unavailable");
+    f.changeSets.insert = async () => {
+      assert.equal(await readFile(path.join(f.siteDir, REL), "utf8"), "incoming footer");
+      throw failure;
+    };
+
+    await assert.rejects(f.handler.apply(input(entity!, expectedVersion)), error => error === failure);
+
+    const restored = await f.real.read({ relPath: REL });
+    assert.equal(restored ? Buffer.from(restored.bytes).toString("utf8") : null, existing ? "prior footer" : null);
+    assert.deepEqual(f.changeSets.inserted, []);
+    assert.deepEqual(f.deps.backstop!.inverses, []);
+    assert.deepEqual(f.deps.backstop!.fileRollbacks, []);
+  });
+}
 
 test("apply: a failure before the write does not restore a file that was never written", async (t) => {
   const restored: string[] = [];

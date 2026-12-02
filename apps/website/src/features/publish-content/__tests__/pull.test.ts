@@ -46,3 +46,45 @@ test("a valid blob followed by mismatched bytes aborts the whole pull without st
   assert.equal(await f.bundleRepo.findById({ workspaceId: "local", id: "pull-1" }), null);
   assert.equal(f.blobs.has(computeBlobStorageKey({ workspaceId: "local", sha256: badSha })), false);
 });
+
+test("pull reuses this workspace's verified blob without fetching or overwriting it", async () => {
+  const bytes = Buffer.from("already verified locally");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const f = await fixture([packed("cached", "Cached image", [sha256])]);
+  const storageKey = computeBlobStorageKey({ workspaceId: "local", sha256 });
+  f.blobs.set(storageKey, bytes);
+
+  const result = await (await pull())({ deps: f.deps, input: { peerId: "live", principalId: OWNER } });
+
+  assert.deepEqual(result.blobsAlreadyPresent, [sha256]);
+  assert.deepEqual(result.blobsDownloaded, []);
+  assert.deepEqual(result.blobsUnavailable, []);
+  assert.deepEqual(f.requests.map(request => [request.method, request.url]), [
+    ["GET", "https://live.example/api/admin/v1/workspaces/remote/publish-content/export"],
+  ]);
+  assert.deepEqual(f.blobs.get(storageKey), bytes);
+  const bundle = await f.bundleRepo.findById({ workspaceId: "local", id: result.bundleId });
+  assert.deepEqual(JSON.parse(bundle!.entitiesJson), f.entities);
+  assert.deepEqual([...f.destination], []);
+});
+
+test("pull stages unavailable blob references for the planner without claiming a download", async () => {
+  const sha256 = createHash("sha256").update("absent from live").digest("hex");
+  const f = await fixture([packed("missing", "Missing image", [sha256])]);
+
+  const result = await (await pull())({ deps: f.deps, input: { peerId: "live", principalId: OWNER } });
+
+  assert.deepEqual(result.blobsUnavailable, [sha256]);
+  assert.deepEqual(result.blobsDownloaded, []);
+  assert.deepEqual(result.blobsAlreadyPresent, []);
+  assert.deepEqual(result.blobsDeferred, []);
+  assert.deepEqual(f.requests.map(request => [request.method, request.url]), [
+    ["GET", "https://live.example/api/admin/v1/workspaces/remote/publish-content/export"],
+    ["GET", `https://live.example/api/admin/v1/workspaces/remote/publish-content/blobs/${sha256}`],
+  ]);
+  assert.equal(f.blobs.size, 0);
+  const bundle = await f.bundleRepo.findById({ workspaceId: "local", id: result.bundleId });
+  assert.deepEqual(JSON.parse(bundle!.blobManifestJson), [sha256]);
+  assert.deepEqual(JSON.parse(bundle!.entitiesJson), f.entities);
+  assert.deepEqual(f.applied, []);
+});

@@ -217,6 +217,7 @@ test("pack honours packOrder, requiredBlobs and legacyHashState; extend's method
   assert.equal(packed[1]!.contentHash, contentHash({ entityType: "item", state: { slug: "a", title: "A", note: "n", status: "active" } }));
   assert.equal((await handler.inspect({ id: "a" }))?.hash, packed[1]!.contentHash);
   assert.equal(handler.seedHash, seedHash);
+  assert.equal(await handler.seedHash!({ id: "a" }), "seed");
 });
 
 // ---------------------------------------------------------------------------
@@ -303,6 +304,22 @@ test("precheck returns null when nothing blocks", async () => {
 
   const reason = await handler.precheck({ entity: packedEntity("x", { slug: "x", title: "X" }) });
   assert.equal(reason, null);
+});
+
+test("pack, inspect and address checks ignore rows belonging to another workspace", async () => {
+  const foreign: Row = { id: "foreign", workspaceId: "other-workspace", slug: "shared", title: "Private", note: "", status: "active", version: 8 };
+  const local: Row = { id: "local", workspaceId: WORKSPACE_ID, slug: "local", title: "Public", note: "", status: "active", version: 2 };
+  const repo = new FakeItemRepo([foreign, local]);
+  const handler = buildHandler(baseConfig(), makeDeps({ repo }));
+
+  assert.deepEqual((await collect(handler.pack())).map(entity => entity.id), ["local"]);
+  assert.equal(await handler.inspect({ id: "foreign" }), null);
+  assert.deepEqual(await handler.inspect({ id: "local" }), {
+    version: 2,
+    hash: contentHash({ entityType: "item", state: { slug: "local", title: "Public", status: "active" } }),
+  });
+  assert.equal(await handler.precheck({ entity: packedEntity("incoming", { slug: "shared", title: "Incoming" }) }), null);
+  assert.deepEqual(await repo.find("other-workspace", "foreign"), foreign);
 });
 
 // ---------------------------------------------------------------------------
