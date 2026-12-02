@@ -1,9 +1,13 @@
+/**
+ * @file Host composition for the Posts list, loaded only when its route renders.
+ * Keep this entry separate from PostEditor so opening the list never imports TipTap.
+ */
 import { bindPosts } from "@jini-ai/admin/posts/Posts";
 import { t as translateForPosts } from "./posts-i18n";
 import { siteUrl } from "../../lib/site-url";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { postRowMenuItems } from "@jini-ai/cms/react/posts/posts-list-rules";
-import { useWiredPosts } from "./hooks/use-posts.hooks";
+import { useWiredPosts } from "./hooks/posts-list-dependencies.hooks";
 import { ServerLabel } from "@/components/status-labels";
 import { useWiredAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { PublishSectionButton } from "../publish-content/publish-section-button-binding";

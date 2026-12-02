@@ -5,8 +5,8 @@ import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import { settingsApi } from "@/lib/admin-http/settings-api";
 import { publishContentRefresh, resetContentRefreshBus } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 import { createFakePostsListPort } from "../hooks/posts-list-dependencies.hooks";
-import { usePosts, usePostRowMenuHandleMap } from "@jini-ai/admin/posts/hooks/use-posts.hooks";
-import { useWiredPosts } from "../hooks/use-posts.hooks";
+import { usePosts } from "@jini-ai/admin/posts/hooks/use-posts.hooks";
+import { useWiredPosts } from "../hooks/posts-list-dependencies.hooks";
 import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "@jini-ai/ui/fetch-query";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { t as translate } from "../posts-i18n";
@@ -559,21 +559,7 @@ describe("usePosts — content refresh bus", () => {
   });
 });
 
-// `usePostRowMenuHandleMap` used to be a `useMemo` inline in `Posts.tsx`'s own component body
-// (2026-09-03 relocation pass, moving derived-logic computations out of `.tsx` files and into their
-// hooks). Direct test added here since the move is what makes it reachable outside a full
-// `<Posts />` render.
-describe("usePostRowMenuHandleMap", () => {
-  it("keys the handle by post id, matching buildPostRowMenuHandleMap", () => {
-    const { result } = renderHook(() => usePostRowMenuHandleMap({ posts: [POST], deps }));
-    expect(result.current.get(POST.id)).toBe(`posts-row-${POST.id}`);
-  });
-
-  it("returns an empty map for null posts", () => {
-    const { result } = renderHook(() => usePostRowMenuHandleMap({ posts: null, deps }));
-    expect(result.current.size).toBe(0);
-  });
-
+describe("row handles on the host controller", () => {
   it("is included on the controller usePosts/useWiredPosts return", async () => {
     const port = createFakePostsListPort({ posts: [POST] });
     const { result } = renderHook(() => usePosts({ locale: "en", hooks, deps: { ...deps, port, navigate: vi.fn() } }));

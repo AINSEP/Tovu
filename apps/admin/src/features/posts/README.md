@@ -4,11 +4,13 @@ The Posts list and the Post editor — the two screens behind the sidebar's **Co
 
 | file | what it is |
 |---|---|
-| `Posts.tsx` | List view. `DataTable` + `RowMenu` from `@jini-ai/admin/react`, row actions, delete confirmation. |
+| `Posts.ts` | Public host composition: binds the Jini Posts screen to Tovu paths, translation, locale, status labels, and publish controls. |
 | `PostEditor.tsx` | The Tiptap editor. Owns the `WidgetEmbed` node and the unsaved-changes guard (`useDirtyGuard`). |
-| `index.ts` | The only surface `panels.tsx` may import. |
 
 ## Wiring
+
+- `panel-pages.ts` lazy-loads `Posts.ts` and `PostEditor.tsx` independently so opening the list
+  leaves the editor and its TipTap dependencies unloaded.
 
 - `hooks/use-post-editor.hooks.ts` passes the shell's `unchangedSaveHandlers`
   (`@jini-ai/admin/shell/lib/unchanged-save-warning`) into `usePostEditorUi`.
@@ -25,7 +27,7 @@ The Posts list and the Post editor — the two screens behind the sidebar's **Co
   editor's `.editor-template-picker`.
 - `editor/toolbar/Toolbar.tsx` renders `@jini-ai/admin`'s `ToolbarCharacterCount` with its toolbar
   state; `styles.css` styles it by `.jini-post-toolbar__count`.
-- `Posts.tsx` passes this app's `posts-i18n` lookup as the required `translate` field of
+- `Posts.ts` passes this app's `posts-i18n` lookup as the required `translate` field of
   `@jini-ai/admin/posts/Posts.hooks`'s `createPostsTranslator({ locale, translate })` (K3: the
   dictionary stays here).
 - `PostSettingsDialog.tsx` binds Core's `agentHandle` into `@jini-ai/admin/posts`'s
@@ -39,7 +41,8 @@ The Posts list and the Post editor — the two screens behind the sidebar's **Co
   as props. The overflow hook finds Jini's `ToolbarOverflowMenu` by `[data-toolbar-more]`;
   `styles.css` styles it by `.jini-post-toolbar__more` (phone-width visibility and order).
 - `AdminPost`, `PostsListPort` and `PostDeleteConfirmDialog` come from `@jini-ai/admin/posts`;
-  `hooks/posts-list-dependencies.hooks.ts` binds this app's request client into `PostsListPort`.
+  `hooks/posts-list-dependencies.hooks.ts` binds this app's request client into `PostsListPort` and
+  supplies the locale, refresh subscription, cache hooks, and create route to `bindPostsHooks`.
 - `posts-host-ports.ts` binds `@jini-ai/admin/posts/api/posts-api`'s `createPostsApi` once to this
   app's `request`, `WORKSPACE_ID`, `BASE`, `siteUrl` and `bodyFitsKeepalive`; every posts/pages
   caller imports `postsApi` from there.

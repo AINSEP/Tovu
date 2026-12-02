@@ -2,7 +2,7 @@ import { lazy } from "react";
 
 /**
  * Tovu's route components. React loads each lazy feature's public entry only when that page
- * renders. Related detail routes share their feature chunk and keep the keys/props declared in
+ * renders. Related detail routes may share their feature chunk and keep the keys/props declared in
  * panels.tsx. Comments, Redirects, SEO, and Widgets adapters stay eager because Jini already
  * defers their actual pages/tabs; another import here adds a serial wrapper-loading step.
  * Navigation redirects and the Forms bridge also stay eager: Jini keeps Forms List eager to let
@@ -19,6 +19,7 @@ export const AdminUi = lazy(() => import("./features/admin-ui/AdminUi").then(mod
 export const Dashboard = lazy(() => import("./features/dashboard").then(module => ({ default: module.Dashboard })));
 export const ImportExport = lazy(() => import("./features/import-export/ImportExport").then(module => ({ default: module.ImportExport })));
 export const CookieConsent = lazy(() => import("./integrations/jini-admin/consent-screen").then(module => ({ default: module.CookieConsent })));
+// Separate entries keep the list from loading the editor and its TipTap dependencies.
 export const PostEditor = lazy(() => import("./features/posts/PostEditor").then(module => ({ default: module.PostEditor })));
 export const Posts = lazy(() => import("./features/posts/Posts").then(module => ({ default: module.Posts })));
 export const PageEditor = lazy(() => import("./features/pages/PageEditor").then(module => ({ default: module.PageEditor })));

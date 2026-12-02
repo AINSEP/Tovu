@@ -3,7 +3,7 @@ import {
   DEFAULT_ADMIN_POST_SORT, compareAdminPostsByTitle, compareAdminPostsBySlug,
   compareAdminPostsByStatus, compareAdminPostsByUpdated, columnSortLabel, updatedColumnSortLabel,
 } from "@jini-ai/admin/shell/lib/admin-post-list-sort";
-import { useWiredPosts } from "../hooks/use-posts.hooks";
+import { useWiredPosts } from "../hooks/posts-list-dependencies.hooks";
 import { useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { ServerLabel } from "@/components/status-labels";
 import { PublishSectionButton } from "@/features/publish-content/publish-section-button-binding";
