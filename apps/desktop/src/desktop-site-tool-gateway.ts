@@ -1,0 +1,232 @@
+/** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
+import { randomUUID } from "node:crypto";
+import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
+import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
+import { assertLoopbackAdminUrl } from "./desktop-auth.ts";
+import type { TurnAddressee } from "./desktop-agent-tools.ts";
+
+type Pad = Record<string, never>;
+export interface DesktopSiteToolTarget {
+  origin: string;
+  workspaceId: string;
+  /** The actual server lease, not its reusable port or directory. */
+  generation: object;
+}
+interface GatewayPorts {
+  resolveSite(required: { siteDir: string }, optional?: Pad): DesktopSiteToolTarget | undefined;
+  request(required: { target: DesktopSiteToolTarget; path: string; init: RequestInit }, optional?: Pad): Promise<Response>;
+}
+export interface PreparedDesktopSiteTools {
+  descriptors: readonly ToolDescriptor[];
+  executor: ToolExecutor;
+  release(required: Pad, optional?: Pad): Promise<void>;
+}
+export interface DesktopSiteToolGateway {
+  prepareRun(required: { runId: string; scope: TurnAddressee | null; principal: Principal }, optional?: { signal?: AbortSignal }): Promise<PreparedDesktopSiteTools | undefined>;
+  answerSurface(required: { toolName: string; params: Record<string, unknown> }, optional?: Pad): Promise<unknown>;
+}
+interface Grant { id: string; runId: string; workspaceId: string; expiresAt: number }
+const GRANTS = "/api/admin/v1/assistant/desktop-site-tools";
+const ANSWERS = "/api/admin/v1/mcp-ui/tool-calls";
+type Exchange = { toolName: string; answer: (body: unknown) => Promise<unknown> };
+
+function unavailable({ scope }: { scope: TurnAddressee }, _optional = {}): PreparedDesktopSiteTools {
+  const descriptor = { id: "site.tools_unavailable", description: `${scope.name}'s tools are unavailable this turn. Open the website and sign in, then start a new turn.`, readOnly: true };
+  return { descriptors: [descriptor], executor: {
+    execute: async () => ({ executionId: randomUUID(), status: "completed", output: { text: descriptor.description, isError: true } }),
+    cancel: () => {}, getAuditRecord: () => null, resumeConfirmation: () => { throw new Error("No site approval is pending"); },
+  }, release: async () => {} };
+}
+
+/** Bound the whole fetch/body operation, including ports that ignore AbortSignal. */
+async function siteRequest<T>({ ports, target, path, method, body, read, timeoutMs, signal }: {
+  ports: GatewayPorts; target: DesktopSiteToolTarget; path: string; method: string; body?: unknown;
+  read: (response: Response) => Promise<T>; timeoutMs: number; signal?: AbortSignal;
+}, _optional = {}): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal?.reason);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(() => controller.abort(new Error("Site tool request timed out")), timeoutMs);
+  let rejectAbort!: () => void;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    rejectAbort = () => reject(controller.signal.reason ?? new Error("Site tool request cancelled"));
+    controller.signal.addEventListener("abort", rejectAbort, { once: true });
+    if (controller.signal.aborted) rejectAbort();
+  });
+  try {
+    assertLoopbackAdminUrl({ adminUrl: target.origin });
+    controller.signal.throwIfAborted();
+    return await Promise.race([aborted, ports.request({ target, path, init: {
+      method, signal: controller.signal, redirect: "error", credentials: "include",
+      headers: { origin: target.origin, "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    } }).then(response => {
+      if (!response.ok) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status})` });
+      return read(response);
+    })]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+    controller.signal.removeEventListener("abort", rejectAbort);
+    controller.abort();
+  }
+}
+
+async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
+  text: string; emitSurface?: SurfaceEmitter; onTerminal?: () => void;
+}, _optional = {}): Promise<ToolExecutionResult | undefined> {
+  const line = parseToolExecutionLine({ text });
+  if (!line) throw new Error("Malformed site tool response");
+  if (line.type === "surface") { await emitSurface?.(line.emission); return undefined; }
+  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }); }
+  return line.result;
+}
+
+/** Jini owns the wire format; this adapter only reads Electron's Web Response stream. */
+async function executionStream({ response, emitSurface, onTerminal }: { response: Response; emitSurface?: SurfaceEmitter; onTerminal?: () => void }, _optional = {}): Promise<ToolExecutionResult> {
+  if (!response.body) throw new Error("Missing site tool stream");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      buffer += decoder.decode(chunk.value, { stream: !chunk.done });
+      if (buffer.length > 4 * 1024 * 1024) throw new Error("Site tool response too large");
+      const lines = buffer.split("\n");
+      buffer = lines.pop()!;
+      if (chunk.done && buffer.trim()) { lines.push(buffer); buffer = ""; }
+      for (const text of lines.filter(line => line.trim())) {
+        const result = await consumeExecutionLine({ text, emitSurface, onTerminal });
+        if (result) return result;
+      }
+      if (chunk.done) throw new Error("Site tool outcome missing");
+    }
+  } finally { void reader.cancel().catch(() => {}); reader.releaseLock(); }
+}
+
+function rememberExchanges({ emission, toolName, answer, exchanges, owned }: {
+  emission: SurfaceEmission; toolName: string; answer: Exchange["answer"]; exchanges: Map<string, Exchange>; owned: Set<string>;
+}, _optional = {}) {
+  // Exchange IDs may be embedded in sandbox HTML. Only emitted IDs become answer capabilities.
+  const wire = JSON.stringify(emission);
+  for (const match of wire.matchAll(/__exchangeId\\*"\s*:\s*\\*"([^"\\]+)/g)) {
+    const id = match[1]!;
+    if (exchanges.has(id) && !owned.has(id)) throw new Error("Duplicate site approval exchange");
+    exchanges.set(id, { toolName, answer }); owned.add(id);
+  }
+}
+
+function grantExecutor({ runId, principal, descriptors, request, assertLive, exchanges, active }: {
+  runId: string; principal: Principal; descriptors: readonly ToolDescriptor[];
+  request: <T>(path: string, method: string, body: unknown, read: (response: Response) => Promise<T>, signal?: AbortSignal) => Promise<T>;
+  assertLive: () => void; exchanges: Map<string, Exchange>; active: Map<string, AbortController>;
+}, _optional = {}): ToolExecutor {
+  return {
+    execute: async (call, options = {}) => {
+      assertLive();
+      if (call.run.id !== runId || call.principal.id !== principal.id || !descriptors.some(tool => tool.id === call.toolId)) throw new Error("Foreign site tool call");
+      if (options.requireConfirmation) throw new Error("Additional desktop confirmation is unsupported by this site grant");
+      const executionId = randomUUID();
+      const controller = new AbortController();
+      const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+      const owned = new Set<string>();
+      let terminalKnown = false;
+      active.set(executionId, controller);
+      const answer = (body: unknown) => { assertLive(); return request(ANSWERS, "POST", body, response => response.json(), signal); };
+      try {
+        return await request("executions", "POST", { executionId, toolId: call.toolId, input: call.input }, response => executionStream({ response, onTerminal: () => { terminalKnown = true; },
+          emitSurface: async emission => {
+            signal.throwIfAborted();
+            rememberExchanges({ emission, toolName: call.toolId, answer, exchanges, owned });
+            await options.emitSurface?.(emission);
+          },
+        }), signal);
+      } catch (cause) {
+        if (terminalKnown || cause instanceof ToolRpcError) throw cause;
+        // Fetch cannot prove whether a write committed. Never retry, even when headers were lost.
+        throw new ToolRpcError({ code: "TOOL_OUTCOME_UNKNOWN", message: "Site tool outcome is unknown; do not automatically repeat this call." }, { cause });
+      } finally { controller.abort(); active.delete(executionId); for (const id of owned) exchanges.delete(id); }
+    },
+    cancel: ({ executionId }) => active.get(executionId)?.abort(),
+    resumeConfirmation: () => { throw new Error("Answer the originating site's approval surface"); },
+    getAuditRecord: () => null,
+  };
+}
+
+function validateGrant({ grant, target, runId }: { grant: Grant; target: DesktopSiteToolTarget; runId: string }, _optional = {}) {
+  if (typeof grant.id !== "string" || !grant.id || grant.workspaceId !== target.workspaceId || grant.runId !== runId || !Number.isFinite(grant.expiresAt)) {
+    throw new Error("Invalid site tool grant");
+  }
+}
+
+function validateCatalog({ tools }: { tools: ToolDescriptor[] }, _optional = {}) {
+  if (!Array.isArray(tools) || tools.some(tool => !tool || typeof tool.id !== "string" || tool.id.startsWith("desktop.") || tool.metadata?.mcpSource?.id === "tovu-desktop")) {
+    throw new Error("Invalid site tool catalog");
+  }
+}
+
+async function prepareSite({ ports, target, runId, principal, scope, timeoutMs, signal, exchanges }: {
+  ports: GatewayPorts; target: DesktopSiteToolTarget; runId: string; principal: Principal; scope: TurnAddressee;
+  timeoutMs: number; signal?: AbortSignal; exchanges: Map<string, Exchange>;
+}, _optional = {}): Promise<PreparedDesktopSiteTools> {
+  const base = { ports, target, timeoutMs };
+  const grant = await siteRequest({ ...base, path: GRANTS, method: "POST", body: { workspaceId: target.workspaceId, runId }, read: response => response.json() as Promise<Grant>, signal });
+  let released = false;
+  const active = new Map<string, AbortController>();
+  const query = new URLSearchParams({ workspaceId: target.workspaceId, runId });
+  const root = `${GRANTS}/${encodeURIComponent(grant.id)}`;
+  const assertLive = () => {
+    const current = ports.resolveSite({ siteDir: scope.siteDir });
+    if (released || !current || current.generation !== target.generation || current.origin !== target.origin || current.workspaceId !== target.workspaceId) throw new Error("Site stopped or restarted; tools unavailable for this run");
+    if (Date.now() >= grant.expiresAt) throw new Error("Site tool grant expired");
+  };
+  const release = async () => {
+    if (released) return;
+    released = true;
+    for (const controller of active.values()) controller.abort();
+    const current = ports.resolveSite({ siteDir: scope.siteDir });
+    if (current?.generation !== target.generation || current.origin !== target.origin || current.workspaceId !== target.workspaceId) return;
+    await siteRequest({ ...base, path: `${root}?${query}`, method: "DELETE", read: async () => undefined, timeoutMs: Math.min(timeoutMs, 2000) }).catch(() => {});
+  };
+  try {
+    validateGrant({ grant, target, runId });
+    assertLive();
+    const listed = await siteRequest({ ...base, path: `${root}/tools?${query}`, method: "GET", read: response => response.json() as Promise<{ tools: ToolDescriptor[] }>, signal });
+    validateCatalog(listed);
+    const descriptors = Object.freeze(structuredClone(listed.tools));
+    const request = <T>(path: string, method: string, body: unknown, read: (response: Response) => Promise<T>, callSignal?: AbortSignal) => {
+      assertLive();
+      return siteRequest({ ...base, path: path === ANSWERS ? path : `${root}/${path}`, method,
+        body: path === ANSWERS ? body : { ...(body as object), workspaceId: target.workspaceId, runId }, read, signal: callSignal });
+    };
+    signal?.throwIfAborted();
+    assertLive();
+    return { descriptors, executor: grantExecutor({ runId, principal, descriptors, request, assertLive, exchanges, active }), release };
+  } catch (error) { await release(); throw error; }
+}
+
+export function createDesktopSiteToolGateway({ resolveSite, request }: GatewayPorts, { timeoutMs = 60_000 }: { timeoutMs?: number } = {}): DesktopSiteToolGateway {
+  const ports = { resolveSite, request };
+  const exchanges = new Map<string, Exchange>();
+  return {
+    prepareRun: async ({ runId, scope, principal }, { signal } = {}) => {
+      if (!scope) return undefined;
+      try {
+        const target = resolveSite({ siteDir: scope.siteDir });
+        if (!target) return unavailable({ scope });
+        return await prepareSite({ ports, target: Object.freeze({ ...target }), runId, scope, principal, timeoutMs, signal, exchanges });
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return unavailable({ scope });
+      }
+    },
+    answerSurface: async ({ toolName, params }) => {
+      const id = params.__exchangeId;
+      const exchange = typeof id === "string" ? exchanges.get(id) : undefined;
+      if (!exchange || exchange.toolName !== toolName) throw new Error("Unknown or expired site approval");
+      return exchange.answer({ toolName, params });
+    },
+  };
+}

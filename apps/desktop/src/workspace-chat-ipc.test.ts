@@ -460,3 +460,14 @@ test("a non-top-frame invocation cannot reattach to, stop or read a run either",
   }
   assert.deepEqual([calls.stream, calls.cancel, calls.get], [[], [], []], "no subframe call reaches the run lifecycle");
 });
+
+
+test("a tab switch after start cannot change the captured run scope", async () => {
+  const { invoke, calls } = setup();
+  const { sender } = fakeSender();
+  const input = { subscriptionId: "site-a", prompt: "hi", agentId: "claude", activeSiteDir: "/tracked" };
+  await invoke(WORKSPACE_CHAT_IPC.start, sender, input);
+  input.activeSiteDir = "/different-tab";
+  await invoke(WORKSPACE_CHAT_IPC.status, sender, { runId: "known" });
+  assert.deepEqual((calls.startTurn![0] as { optional: { scope: unknown } }).optional.scope, { siteDir: "/tracked", name: "Tracked" });
+});

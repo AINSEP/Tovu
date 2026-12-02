@@ -100,6 +100,7 @@ contextBridge.exposeInMainWorld('tovuTelemetry', Object.freeze({
 contextBridge.exposeInMainWorld(
   'tovuRunner',
   Object.freeze({
+    answerSiteToolSurface: (input: { toolName: string; params: Record<string, unknown> }) => ipcRenderer.invoke("workspace:chat:site-surface-answer", { toolName: input.toolName, params: input.params }),
     getAppVersion: () => ipcRenderer.invoke(RUNNER_APP_VERSION_CHANNEL),
     getIdleSiteSleepMinutes: () => ipcRenderer.invoke(IDLE_SITE_SLEEP_CHANNELS.read),
     setIdleSiteSleepMinutes: (minutes: IdleSiteSleepMinutes) => ipcRenderer.invoke(IDLE_SITE_SLEEP_CHANNELS.write, minutes),
