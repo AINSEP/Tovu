@@ -160,3 +160,43 @@ test("a locale lookup failure does not refuse the live owner or reuse another re
   assert.deepEqual(await host.resolveOwnerActor({ principalId: OWNER }), actor);
   assert.equal(host.copy({ key: "Create routine" }), "Create routine");
 });
+
+test("lazy routine commands preserve the actor, draft, revision options and command refusals", async () => {
+  const gate = deferred();
+  const host = servingRoutineToolOptions(base(gate.promise)).routines!;
+  const calls: unknown[] = [];
+  const refusal = { ok: false as const, status: 409, reason: "STALE_REVISION", message: "Reload this routine." };
+  const fake = fakeHandle().handle;
+  const commands: AssistantRoutinesHandle["commands"] = {
+    ...fake.commands,
+    get: async (...args) => { calls.push(["get", ...args]); return refusal; },
+    create: async (...args) => { calls.push(["create", ...args]); return refusal; },
+    setEnabled: async (...args) => { calls.push(["setEnabled", ...args]); return refusal; },
+    delete: async (...args) => { calls.push(["delete", ...args]); return refusal; },
+  };
+  const actor = { principalId: OWNER, workspaceId: "ws-1" };
+  const read = { actor, id: "digest-7" };
+  const draft = { actor, draft: { name: "Weekly digest", prompt: "Summarize changes.", enabled: false } };
+  const toggle = { ...read, enabled: false };
+  const pending = host.commands.get(read, {});
+  assert.deepEqual(calls, [], "a command waits for the composed gate");
+  gate.resolve({ ...fake, commands });
+  assert.equal(await pending, refusal);
+  assert.equal(await host.commands.create(draft, {}), refusal);
+  assert.equal(await host.commands.setEnabled(toggle, { expectedRevision: 17 }), refusal);
+  assert.equal(await host.commands.delete(read, { expectedRevision: 18 }), refusal);
+  assert.deepEqual(calls, [
+    ["get", read, {}], ["create", draft, {}],
+    ["setEnabled", toggle, { expectedRevision: 17 }], ["delete", read, { expectedRevision: 18 }],
+  ]);
+});
+
+test("failed routine composition propagates to commands while discovery and receipts stay unavailable", async () => {
+  const failure = new Error("routine sidecar failed to compose");
+  const options = servingRoutineToolOptions(base(Promise.reject(failure)));
+  assert.ok(options.routines);
+  await assert.rejects(options.routines.commands.list({ actor: { principalId: OWNER, workspaceId: "ws-1" } }),
+    (error: unknown) => error === failure);
+  assert.equal(options.routines.availability(), "starting");
+  assert.equal(options.routineApprovalReceiptsFor({ ctx: CTX }), undefined);
+});
