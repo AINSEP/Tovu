@@ -1,4 +1,10 @@
 import { bindPageEditorHost } from "@jini-ai/admin/pages/page-editor-host";
+import { DevicePreviewFrame } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreviewFrame";
+import { DevicePreviewToggle } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreviewToggle";
+import { DEVICE_PREVIEW_WIDTHS } from "@jini-ai/admin/shell/components/DevicePreview/DevicePreview.hooks";
+import { ViewTemplateButton } from "@jini-ai/admin/shell/components/TemplateSource/ViewTemplateButton";
+import { TermPicker } from "@jini-ai/admin/screens/taxonomy/TermPicker";
+import { useTermListReveal } from "@jini-ai/admin/screens/taxonomy/hooks/use-term-list-reveal.hooks";
 import { standingDraftRecoveryMessage } from "@jini-ai/ui/panel-kit";
 import { Icon } from "@jini-ai/ui";
 import { InteractiveHtmlEditor } from "@jini-ai/ui/html-editor";
@@ -20,11 +26,11 @@ import { pagePickerValue } from "./rules";
 export const PageEditor = bindPageEditorHost({
   hooks: {
     usePageEditorHook: useWiredPageEditor, useTabBarKeyboardHook: useTabBarKeyboard,
-    useThemePreviewFrameHook: useThemePreviewFrame, usePreviewEmbedIds: useLivePreviewEmbedIds, useWiredTermPicker,
+    useThemePreviewFrameHook: useThemePreviewFrame, usePreviewEmbedIds: useLivePreviewEmbedIds, useWiredTermPicker, useTermListReveal,
   },
-  kit: { Icon, InteractiveHtmlEditor, WiredThemePreviewReloadButton, SuggestInput, TemplateSourceModal, PageExternalChangeBanner },
+  kit: { DevicePreviewFrame, DevicePreviewToggle, ViewTemplateButton, TermPicker, Icon, InteractiveHtmlEditor, WiredThemePreviewReloadButton, SuggestInput, TemplateSourceModal, PageExternalChangeBanner },
   deps: {
-    siteUrl, pagePublicPath, pagePickerValue, resolveTabBarTabIndex, standingDraftRecoveryMessage,
+    devicePreviewWidths: DEVICE_PREVIEW_WIDTHS, siteUrl, pagePublicPath, pagePickerValue, resolveTabBarTabIndex, standingDraftRecoveryMessage,
     pageExternalChangeBindings, pageEditorSurface, videoLink: ({ id }) => `https://www.youtube.com/watch?v=${id}`, isDevMode: import.meta.env.DEV,
   },
 });
