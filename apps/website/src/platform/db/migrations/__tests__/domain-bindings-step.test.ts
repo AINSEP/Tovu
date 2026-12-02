@@ -3,7 +3,9 @@ import test from "node:test";
 import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { DOMAIN_BINDINGS_ID } from "../0024_domain_bindings.js";
+import { domainBindings, DOMAIN_BINDINGS_ID } from "../0024_domain_bindings.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
 
@@ -17,6 +19,20 @@ import { MIGRATION_CHECKSUMS } from "../checksums.js";
 const DUPLICATE = { sqlite: /UNIQUE constraint failed/, pglite: /duplicate key value violates unique constraint/ };
 const CHECK = { sqlite: /CHECK constraint failed/, pglite: /violates check constraint/ };
 const AT = "2026-10-21T12:00:00.000Z";
+
+test("sqlite: 0024 rolls back its table when index creation fails and retries after repair", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE workspaces (id text PRIMARY KEY)`);
+  await kernel.execute(sql`CREATE INDEX idx_domain_binding_next_check ON workspaces (id)`);
+  const step = domainBindings({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0024_domain_bindings", message: "index idx_domain_binding_next_check already exists" });
+  await kernel.execute(sql`DROP INDEX idx_domain_binding_next_check`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  assert.deepEqual(await kernel.query(sql`SELECT tbl_name FROM sqlite_schema WHERE name = 'idx_domain_binding_next_check'`), [{ tbl_name: "domain_binding" }]);
+  assert.deepEqual(await kernel.query(sql`SELECT name FROM pragma_index_info('idx_domain_binding_next_check') ORDER BY seqno`),
+    [{ name: "workspace_id" }, { name: "next_check_at" }]);
+});
 
 for (const adapter of eachDialect({ tables: ["domain_binding", "workspaces"], make: kernel => kernel })) {
   const name = adapter.name as "sqlite" | "pglite";

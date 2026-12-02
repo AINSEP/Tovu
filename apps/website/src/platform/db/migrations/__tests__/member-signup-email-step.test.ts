@@ -8,6 +8,22 @@ import { SqlMagicLinkTokenRepo } from "@jini-ai/user-management/members/repo.ses
 import { memberSqlDeps } from "#src/features/members/repo.sqlite";
 import { memberAuthStatements } from "../0034_member_auth.js";
 import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
+import { memberSignupEmail } from "../0032_member_signup_email.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
+
+test("sqlite: 0032 rejects a duplicate email column and retries without inventing token identities", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE member_magic_tokens (id text PRIMARY KEY, email text)`);
+  await kernel.execute(sql`INSERT INTO member_magic_tokens VALUES ('old', 'existing@example.test')`);
+  const step = memberSignupEmail({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0032_member_signup_email", message: "duplicate column name: email" });
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM member_magic_tokens`), [{ id: "old", email: "existing@example.test" }]);
+  await kernel.execute(sql`ALTER TABLE member_magic_tokens DROP COLUMN email`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM member_magic_tokens`), [{ id: "old", email: null }]);
+});
 
 for (const adapter of eachDialect({ tables: ["member_magic_tokens"], make: db => db })) {
   test(`[${adapter.name}] 0032 preserves legacy tokens and round-trips new-address tokens without members`, async t => {

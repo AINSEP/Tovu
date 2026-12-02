@@ -3,7 +3,9 @@ import test from "node:test";
 import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { MAIL_LEDGERS_ID } from "../0023_mail_ledgers.js";
+import { mailLedgers, MAIL_LEDGERS_ID } from "../0023_mail_ledgers.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
 
@@ -18,6 +20,21 @@ const TABLES = ["mail_send_ledger", "mail_suppression", "mail_feedback_inbox", "
 const DUPLICATE = { sqlite: /UNIQUE constraint failed/, pglite: /duplicate key value violates unique constraint/ };
 const CHECK = { sqlite: /CHECK constraint failed/, pglite: /violates check constraint/ };
 const AT = "2026-10-21T12:00:00.000Z";
+
+test("sqlite: 0023 rolls back earlier ledger DDL on a table conflict and retries after repair", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE workspaces (id text PRIMARY KEY)`);
+  await kernel.execute(sql`CREATE TABLE mail_suppression (legacy text)`);
+  const step = mailLedgers({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0023_mail_ledgers", message: "table mail_suppression already exists" });
+  await kernel.execute(sql`DROP TABLE mail_suppression`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  assert.deepEqual(await kernel.query(sql`SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'mail_%' ORDER BY name`),
+    [{ name: "mail_capture" }, { name: "mail_feedback_inbox" }, { name: "mail_send_ledger" }, { name: "mail_suppression" }]);
+  assert.deepEqual(await kernel.query(sql`SELECT name FROM pragma_index_info('idx_mail_capture_workspace_created') ORDER BY seqno`),
+    [{ name: "workspace_id" }, { name: "created_at" }]);
+});
 
 for (const adapter of eachDialect({ tables: [...TABLES, "workspaces"], make: kernel => kernel })) {
   const name = adapter.name as "sqlite" | "pglite";

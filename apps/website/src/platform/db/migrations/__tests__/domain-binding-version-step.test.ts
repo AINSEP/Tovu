@@ -4,7 +4,9 @@ import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { DOMAIN_BINDINGS_ID } from "../0024_domain_bindings.js";
-import { DOMAIN_BINDING_VERSION_ID } from "../0026_domain_binding_version.js";
+import { domainBindingVersion, DOMAIN_BINDING_VERSION_ID } from "../0026_domain_binding_version.js";
+import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
+import { assertDdlFailureRollsBack } from "./ddl-failure.fixture.js";
 import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
 
@@ -16,6 +18,19 @@ import { MIGRATION_CHECKSUMS } from "../checksums.js";
 
 const CHECK = { sqlite: /CHECK constraint failed/, pglite: /violates check constraint/ };
 const AT = "2026-10-21T12:00:00.000Z";
+
+test("sqlite: 0026 rejects a duplicate version column and retries with historical versions at zero", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE domain_binding (hostname text, version integer)`);
+  await kernel.execute(sql`INSERT INTO domain_binding VALUES ('retry.example', 7)`);
+  const step = domainBindingVersion({ checksum: "b".repeat(64) }, {});
+  await assertDdlFailureRollsBack({ kernel, step, id: "0026_domain_binding_version", message: "duplicate column name: version" });
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM domain_binding`), [{ hostname: "retry.example", version: 7 }]);
+  await kernel.execute(sql`ALTER TABLE domain_binding DROP COLUMN version`);
+  await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM domain_binding`), [{ hostname: "retry.example", version: 0 }]);
+});
 
 for (const adapter of eachDialect({ tables: ["domain_binding", "workspaces"], make: kernel => kernel })) {
   const name = adapter.name as "sqlite" | "pglite";
