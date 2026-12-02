@@ -26,11 +26,18 @@ export type AsyncRouteRequestHandler = RequestHandler & { readonly handler: Asyn
  */
 export function asyncRoute({ handler }: { handler: AsyncRouteHandler }, _optional: Record<string, never> = {}): AsyncRouteRequestHandler {
   const forwardRejection: RequestHandler = (req, res, next) => {
-    handler(req, res, next).catch((error: unknown) => {
-      // `next(undefined)` would mean "carry on" and fall through to the next route; a rejection
-      // with no value is still a failure.
-      next(error ?? new Error("The request handler stopped without saying why."));
-    });
+    handler(req, res, next).catch((error: unknown) => { next(asRouteFailure(error)); });
   };
   return Object.assign(forwardRejection, { handler });
+}
+
+/**
+ * Turns a rejection into something `next` treats as a failure. Express reads a falsy argument as
+ * "carry on" and the strings "route"/"router" as routing instructions, so a handler that rejects
+ * with one of those would silently fall through to the next route instead of failing.
+ */
+function asRouteFailure(error: unknown): unknown {
+  if (error === undefined || error === null) return new Error("The request handler stopped without saying why.");
+  if (!error || error === "route" || error === "router") return new Error(`The request handler rejected with ${JSON.stringify(error)} instead of an error.`);
+  return error;
 }
