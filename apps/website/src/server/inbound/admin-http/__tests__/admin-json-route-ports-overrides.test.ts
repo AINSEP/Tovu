@@ -120,3 +120,13 @@ test("deferMissingPrincipal together with sessionCredentialOnly is refused at re
   }
   assert.match(mounted.message, /deferMissingPrincipal.*sessionCredentialOnly/);
 });
+
+test("inherited permission overrides cannot replace the publishing grant's guarded authorization", async (t) => {
+  const overrides: Record<string, "guarded" | "direct"> = {};
+  Object.setPrototypeOf(overrides, { "probe.write": "direct" });
+  const server = await serve({ allowed: false, authorizationByPermission: overrides });
+  t.after(server.close);
+  assert.deepEqual(await server.post({ "x-kind": "publish_key", "x-grant": "1" }), { status: 200, body: { done: true } });
+  assert.deepEqual(server.authorizeCalls, [], "the inherited direct override must not consult ambient RBAC");
+  assert.deepEqual(server.calls, ["parse", "handle"]);
+});

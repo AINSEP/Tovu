@@ -338,3 +338,24 @@ test("a public JSON route that asks for same-origin writes is refused at registr
   t.after(server.close);
   assert.equal((await fetch(`${server.base}/public/same-origin`, { method: "POST", body: "{}" })).status, 404);
 });
+
+test("operation-copy failures without a bound reporter use the response reporter and correlate its ID", () => {
+  const error = new Error("private database failure");
+  const recorded: unknown[][] = [];
+  const { res, written } = captureRes({ locals: { failureReporter: {
+    record: (input: { operation: string; error: unknown }, options: object = {}) => {
+      recorded.push([input, options]);
+      return { errorId: "ERR-0000-0000-0000-0009" };
+    },
+  } } });
+  createAdminJsonRoutePorts({ failureCopy: "operation", failure: {
+    operation: "probe:save", message: "The probe could not be saved.",
+  } }).onError!({ res: res as never, error });
+  assert.equal(written.status, 500);
+  assert.deepEqual(recorded, [[{ operation: "probe:save", step: "probe:save", error }, {}]]);
+  const body = written.body as { errorId: string; error: string; code: string };
+  assert.equal(body.errorId, "ERR-0000-0000-0000-0009");
+  assert.equal(body.code, "INTERNAL_ERROR");
+  assert.equal(body.error, "The probe could not be saved. (error ERR-0000-0000-0000-0009)");
+  assert.doesNotMatch(JSON.stringify(body), /private database failure/);
+});
