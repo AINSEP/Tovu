@@ -160,7 +160,11 @@ describe("TRASH_DICT: cross-locale key parity", () => {
             : undefined;
           // `trashTranslator`'s pass-through `t({ locale, key })` is a ShorthandPropertyAssignment; its keys are the callers' (scanned above).
           const key = property && ts.isPropertyAssignment(property) ? property.initializer : undefined;
+          // Jini 0.7.5's use-trash hook picks between two literal keys (`cond ? "failed to restore" : …`);
+          // each branch is a real call-site key, so both must resolve in the dictionary.
+          const branches = key && ts.isConditionalExpression(key) ? [key.whenTrue, key.whenFalse] : [];
           if (key && ts.isStringLiteralLike(key)) used.add(key.text);
+          else if (branches.length > 0 && branches.every((branch) => ts.isStringLiteralLike(branch))) branches.forEach((branch) => used.add((branch as ts.StringLiteralLike).text));
           else if (!(node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0]) && node.arguments[0].properties.some((p) => ts.isShorthandPropertyAssignment(p) && p.name.text === "key"))) expect(key && ts.isIdentifier(key) && key.text === "label", `${file}: unresolved translation key`).toBe(true);
         }
         ts.forEachChild(node, visit);
