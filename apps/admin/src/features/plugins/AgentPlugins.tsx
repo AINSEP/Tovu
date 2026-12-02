@@ -1,3 +1,6 @@
+import { AgentPluginMemoryPanel } from "@jini-ai/admin/screens/plugins/AgentPluginMemoryPanel";
+import { useAgentPluginConfirmation } from "@jini-ai/admin/screens/plugins/AgentPlugins.hooks";
+import { useAgentPluginTab } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-tab.hooks";
 import { bindAgentPlugins } from "@jini-ai/admin/screens/plugins/AgentPlugins";
 import { createAgentPluginsBinding } from "@jini-ai/admin/screens/plugins/agent-plugins-binding";
 import { AgentPluginDetailsModal } from "@jini-ai/agent-plugins/react/AgentPluginDetailsModal";
@@ -17,7 +20,9 @@ import { isApiError, pluginRules } from "./rules";
 
 export const AgentPlugins = bindAgentPlugins(createAgentPluginsBinding({
   DetailsModal: AgentPluginDetailsModal, useHostAdminSurfaceFrame,
-  hooks: { useAdminThemeBoundaryHook: useAdminThemeBoundary, useAgentPluginsHook: useWiredAgentPlugins,
+  kit: { AgentPluginMemoryPanel },
+  hooks: { useAgentPluginConfirmationHook: useAgentPluginConfirmation, useAgentPluginTabHook: useAgentPluginTab,
+    useAdminThemeBoundaryHook: useAdminThemeBoundary, useAgentPluginsHook: useWiredAgentPlugins,
     useDetails: useWiredAgentPluginDetailsModal, useAgentPluginMemoryHook: useWiredAgentPluginMemory },
   deps: {
     productName: "Tovu", isApiError, folderZip, pluginRules, translateAdminNavLabel,

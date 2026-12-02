@@ -1,3 +1,4 @@
+import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { bindProviders } from "@jini-ai/admin/screens/providers/Providers";
 import { createProvidersBinding } from "@jini-ai/admin/screens/providers/providers-binding";
 import { actionsForWebhookLabel, deleteWebhookBody } from "@jini-ai/admin/screens/integrations/integrations-i18n";
@@ -23,7 +24,9 @@ export const Providers = bindProviders(createProvidersBinding({
   kit: { TabBar, I18nProvider, ExternalMcpSettingsPanel, ComingSoonPanel,
     McpServer: () => <IntegrationsTab serverName="tovu" agentHandle="settings-mcp-server" />,
     Webhooks: (props) => <Integrations {...props} kit={routinesKit} ServerLabel={ServerLabel} translate={tIntegrations} actionsForWebhookLabel={actionsForWebhookLabel} deleteWebhookBody={deleteWebhookBody} /> },
-  deps: { dictionaries: SETTINGS_DIALOG_DICTIONARIES, t, tIntegrations,
+  // Keep tab deep links in this host route, replacing history so Back leaves the page.
+  deps: { onTabChange: ({ nextTabId }) => navigate({ routePath: `/addons/integrations?tab=${nextTabId}` }, { replace: true }),
+    dictionaries: SETTINGS_DIALOG_DICTIONARIES, t, tIntegrations,
     restartLabel: ({ locale }) => t({ locale, key: "Saved — restart Tovu to connect" }),
     mcpServerHandleLabel: "Switch to the MCP Server tab — connect an MCP client to this Tovu install (soon)" },
 }));
