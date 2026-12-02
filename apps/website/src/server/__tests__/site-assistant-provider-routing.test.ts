@@ -532,3 +532,72 @@ test("site assistant: distinct turnIds, and requests with no turnId, each get th
 
   assert.equal(stub.requests.length, 4);
 });
+
+function postAttempt({ siteUrl, attemptId, agUi }: { siteUrl: string; attemptId: string; agUi: boolean }): Promise<Response> {
+  const turnId = "user-message-0001";
+  const body = agUi ? { threadId: "thread-0001", runId: attemptId, state: null, tools: [], context: [],
+    messages: [{ id: turnId, role: "user", content: "hello" }], forwardedProps: { turnId, attemptId } }
+    : { message: "hello", turnId, attemptId };
+  return fetch(`${siteUrl}/api/site-assistant/chat`, { method: "POST",
+    headers: { "content-type": "application/json", ...(agUi ? { accept: "text/event-stream; agui=1" } : {}) }, body: JSON.stringify(body) });
+}
+
+for (const agUi of [false, true]) {
+  test(`provider failure allows explicit Retry but refuses repeated delivery (${agUi ? "AG-UI" : "legacy"})`, async (t) => {
+    const deps = createRouteDeps();
+    await enablePublicAssistant(deps);
+    let starts = 0;
+    const stub = await bootProviderStub(t, deps, () => ++starts === 1
+      ? { status: 400, body: JSON.stringify({ error: { type: "invalid_request_error", message: "provider rejected attempt" } }) }
+      : anthropicReply("Recovered."));
+    await storeSiteCredential(deps, { apiKey: FAKE_KEY, provider: "anthropic", baseUrl: stub.baseUrl, model: "claude-x" });
+    const first = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0001", agUi }));
+    assert.equal(first.status, 200);
+    assert.match(first.text, agUi ? /RUN_ERROR/ : /event: error/);
+    const repeat = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0001", agUi }));
+    assert.equal(repeat.status, 409);
+    assert.equal(JSON.parse(repeat.text).code, "DUPLICATE_TURN");
+    assert.equal(starts, 1);
+    const retry = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0002", agUi }));
+    assert.equal(retry.status, 200);
+    assert.match(retry.text, /Recovered/);
+    assert.equal(starts, 2, "user Retry must run the provider once more");
+    const retryRepeat = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0002", agUi }));
+    assert.equal(retryRepeat.status, 409);
+    assert.equal(starts, 2);
+  });
+
+  test(`admitted setup failure releases the same attempt before provider start (${agUi ? "AG-UI" : "legacy"})`, async (t) => {
+    const deps = createRouteDeps();
+    await enablePublicAssistant(deps);
+    const stub = await bootProviderStub(t, deps, () => anthropicReply("Recovered."));
+    await storeSiteCredential(deps, { apiKey: FAKE_KEY, provider: "anthropic", baseUrl: stub.baseUrl, model: "claude-x" });
+    const newId = deps.idGen.newId.bind(deps.idGen);
+    let failOnce = true;
+    deps.idGen.newId = () => {
+      if (failOnce) { failOnce = false; throw new Error("transient setup failure"); }
+      return newId();
+    };
+    const failed = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0001", agUi }));
+    assert.equal(failed.status, 500);
+    assert.equal(stub.requests.length, 0);
+    const retry = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0001", agUi }));
+    assert.equal(retry.status, 200, "unspent admission must be released");
+    assert.match(retry.text, /Recovered/);
+    assert.equal(stub.requests.length, 1);
+  });
+
+  test(`pre-provider refusal leaves the same attempt safe to deliver (${agUi ? "AG-UI" : "legacy"})`, async (t) => {
+    const deps = createRouteDeps();
+    await enablePublicAssistant(deps);
+    const stub = await bootProviderStub(t, deps, () => anthropicReply("Recovered."));
+    const refused = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0001", agUi }));
+    assert.equal(refused.status, 503);
+    assert.equal(stub.requests.length, 0);
+    await storeSiteCredential(deps, { apiKey: FAKE_KEY, provider: "anthropic", baseUrl: stub.baseUrl, model: "claude-x" });
+    const admitted = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0001", agUi }));
+    assert.equal(admitted.status, 200);
+    assert.match(admitted.text, /Recovered/);
+    assert.equal(stub.requests.length, 1);
+  });
+}

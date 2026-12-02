@@ -91,21 +91,30 @@ function boundHistoryForRequest({ prior }: { prior: ChatMessage[] }, _options = 
     });
 }
 
+/** V1 identity fields are optional so cached hosts can still use the visitor transport. */
+export type VisitorStartRunInput = StartRunInput & { userMessageId?: string; attemptId?: string };
+export type VisitorDuplicateOutcome = { code: "DUPLICATE_TURN"; turnId: string; attemptId: string };
+type VisitorRunHandlers = RunHandlers & { onDuplicate?: (outcome: VisitorDuplicateOutcome) => void };
+
 /**
  * The visitor turn as an AG-UI 1.0 `RunAgentInput`: bounded prior turns with their ids and roles,
  * then the latest user turn. `state`, `tools` and `context` are empty because the server owns the
- * provider, catalog and identity; `forwardedProps.turnId` is the one client field it reads, for
- * turn dedupe (`visitor-turn-dedupe.ts`).
+ * provider, catalog and identity; `forwardedProps` carries message and attempt identity for
+ * attempt-scoped dedupe (`visitor-turn-dedupe.ts`).
  * @complexity O(n) in the history length.
  */
 export function buildVisitorRunInput(
-  { input, threadId, runId, turnId }: { input: StartRunInput; threadId: string; runId: string; turnId: string },
+  { input, threadId, runId, turnId }: { input: VisitorStartRunInput; threadId: string; runId: string; turnId?: string },
   _optional: Record<string, never> = {},
 ): RunAgentInput {
   const history = input.history as ChatMessage[];
   const latest = latestUserTurnIndex({ history });
   return {
-    threadId, runId, state: null, tools: [], context: [], forwardedProps: { turnId },
+    threadId, runId, state: null, tools: [], context: [], forwardedProps: {
+      turnId: input.userMessageId ?? turnId ?? history[latest]!.id,
+      // An explicit Retry has a new assistant attempt; repeating a POST keeps these fields intact.
+      attemptId: input.attemptId ?? input.assistantMessageId ?? runId,
+    },
     messages: [
       ...boundHistoryForRequest({ prior: history.slice(0, latest) }),
       { id: history[latest]!.id, role: "user", content: latestUserPromptFromHistory({ history }) },
@@ -117,8 +126,11 @@ export function buildVisitorRunInput(
  *  "New thread" cleared the transcript) starts a new thread; every later turn reuses it. */
 function createVisitorThreadIds({ newId }: { newId: () => string }, _optional = {}) {
   let current: string | null = null;
+  let firstUserId: string | undefined;
   return ({ input }: { input: StartRunInput }): string => {
-    if (current === null || latestUserTurnIndex({ history: input.history as ChatMessage[] }) === 0) current = newId();
+    const root = input.history.find((message) => message.role === "user")?.id;
+    // Retrying the first message is still the same conversation, unlike New thread.
+    if (current === null || firstUserId !== root) { current = newId(); firstUserId = root; }
     return current;
   };
 }
@@ -161,9 +173,7 @@ export interface SiteAssistantTransportOptions {
   readonly frontend?: VisitorFrontend;
   /** Live UI only: challenges never enter events, persisted messages or provider history. */
   readonly onToolConfirmation?: (required: { directive: ToolConfirmationDirective | null }, optional?: Record<string, never>) => void;
-  /** Mints the one turn id a visitor message keeps across every automatic retry of its POST, so the
-   *  server can refuse a retry of a turn it already admitted (`visitor-turn-dedupe.ts`). Defaults to
-   *  `crypto.randomUUID`. */
+  /** Compatibility fallback only for hosts whose user message has no identity. */
   readonly newTurnId?: () => string;
   /** Defaults to the global `fetch`, resolved per call. */
   readonly fetch?: typeof fetch;
@@ -190,18 +200,15 @@ type ParkedApproval = ReturnType<typeof createAgUiAnswerOnce<ApprovalDecision, b
 /** Host-scoped (one per transport), keyed by challenge id. */
 type Approvals = Map<string, ParkedApproval>;
 type RunArgs = {
-  input: StartRunInput; handlers: RunHandlers; options: Options; runId: string; controller: AbortController;
+  input: VisitorStartRunInput; handlers: VisitorRunHandlers; options: Options; runId: string; controller: AbortController;
   idleTimeoutMs: number; fetchChat: typeof fetch; mintId: () => string;
-  activeRuns: Map<string, AbortController>; approvals: Approvals; pageRun: PageRunPin;
+  activeRuns: Map<string, AbortController>; approvals: Approvals; pageRun: PageRunPin; identity: VisitorDuplicateOutcome;
 };
 /** The server's logical run for this visitor turn, pinned by its first delivered page action. */
 type PageRunPin = { runId: string | undefined };
 
-/** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
-function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
-  const collected: AgentEvent[] = [];
-  const flags = { settled: false, failed: false, replied: false, timedOut: false };
-  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+/** A settled attempt releases only its own live approval, never another run's card. */
+function createRunApprovalSlot({ approvals }: { approvals: Approvals }, _optional = {}) {
   let parked: ParkedApproval | undefined;
   const clearApproval = (): void => {
     if (parked && approvals.get(parked.challengeId) === parked) approvals.delete(parked.challengeId);
@@ -212,6 +219,15 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     parked = approval;
     approvals.set(approval.challengeId, approval);
   };
+  return { clearApproval, setApproval, current: () => parked };
+}
+
+/** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
+function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
+  const collected: AgentEvent[] = [];
+  const flags = { settled: false, failed: false, replied: false, timedOut: false };
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const approvalSlot = createRunApprovalSlot({ approvals });
   // Unlike admin detach, closing a visitor subscription stops the provider turn.
   const abort = () => controller.abort();
   const armIdleTimer = (): void => {
@@ -224,29 +240,30 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     flags.failed = true;
     handlers.onError(visitorFacingError({ error }));
   };
-  const finish = ({ expectReply = true }: { expectReply?: boolean } = {}): void => {
+  const finish = ({ expectReply = true, duplicate }: { expectReply?: boolean; duplicate?: VisitorDuplicateOutcome } = {}): void => {
     if (flags.settled) return;
-    const noReply = expectReply && !flags.failed && !flags.replied;
+    const noReply = expectReply && !duplicate && !flags.failed && !flags.replied;
     flags.settled = true;
     clearTimeout(idleTimer);
     input.signal.removeEventListener("abort", abort);
     controller.signal.removeEventListener("abort", onAbort);
     activeRuns.delete(runId);
-    clearApproval();
+    approvalSlot.clearApproval();
     if (noReply) handlers.onError(visitorFacingError({ error: NO_REPLY_REASON }));
     options.onToolConfirmation?.({ directive: null });
-    handlers.onDone(collected);
+    if (duplicate && handlers.onDuplicate) handlers.onDuplicate(duplicate);
+    else handlers.onDone(collected);
   };
   const onAbort = (): void => {
     // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
-    void parked?.answer({ choice: "cancelled" }, {});
+    void approvalSlot.current()?.answer({ choice: "cancelled" }, {});
     if (flags.timedOut) fail({ error: TIMEOUT_REASON });
     finish({ expectReply: false });
   };
   controller.signal.addEventListener("abort", onAbort, { once: true });
   if (input.signal.aborted) abort();
   else input.signal.addEventListener("abort", abort, { once: true });
-  return { collected, flags, armIdleTimer, fail, finish, setApproval };
+  return { collected, flags, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
 
@@ -414,13 +431,18 @@ function handleAgUiEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }
   (EVENT_HANDLERS[event.type] as ((args: { event: AGUIEvent; ctx: EventContext }) => void) | undefined)?.({ event, ctx });
 }
 
-async function failOnRefusal({ response, life }: { response: Response; life: RunLifecycle }, _options = {}) {
+async function settleRefusal({ response, ctx }: { response: Response; ctx: EventContext }, _options = {}) {
+  const { life, args } = ctx;
   // A non-JSON refusal still reaches the visitor with its HTTP status below.
   const message = `This site could not answer (HTTP ${response.status})`;
   const body = (await response.json().catch((cause: unknown) => {
     if (cause instanceof SyntaxError) return null;
     throw new Error(message, { cause });
-  })) as { error?: string; errorId?: string } | null;
+  })) as { error?: string; errorId?: string; code?: string } | null;
+  if (response.status === 409 && body?.code === "DUPLICATE_TURN") {
+    life.finish({ duplicate: args.identity });
+    return;
+  }
   const reference = body?.errorId ? ` Error ID: ${body.errorId}` : '';
   life.fail({ error: new Error((body?.error || message) + reference) });
   life.finish();
@@ -445,7 +467,7 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
     });
     if (!response.ok) {
       ctx.accepted?.(false);
-      await failOnRefusal({ response, life });
+      await settleRefusal({ response, ctx });
       // The run is already settled with the refusal; this only stops the agent from reading a body.
       throw new Error("refused before streaming");
     }
@@ -523,11 +545,34 @@ function resumeApproval(
 
 /** The visitor transport plus the host-scoped answer for its live approval cards. */
 export interface SiteAssistantTransport extends ChatTransport {
+  startRun(input: VisitorStartRunInput, handlers: VisitorRunHandlers): Promise<{ runId: string }>;
   answerApproval(required: { challengeId: string; allow: boolean }, optional?: Record<string, never>): Promise<boolean>;
 }
 
+/** Allocate one delivery while preserving a caller-supplied attempt across resends. */
+function createVisitorRunStarter({ options, fetchChat, mintId, newTurnId, idleTimeoutMs, threadIdFor, activeRuns, approvals }: {
+  options: Options; fetchChat: typeof fetch; mintId: () => string; newTurnId: () => string; idleTimeoutMs: number;
+  threadIdFor: ReturnType<typeof createVisitorThreadIds>; activeRuns: Map<string, AbortController>; approvals: Approvals;
+}, _optional = {}): SiteAssistantTransport["startRun"] {
+  return async (input, handlers) => {
+    const message = latestUserPromptFromHistory({ history: input.history as ChatMessage[] });
+    if (!message) throw new Error("no user message to send");
+
+    const runId = mintId();
+    const controller = new AbortController();
+    activeRuns.set(runId, controller);
+    const latest = input.history[latestUserTurnIndex({ history: input.history })]!;
+    const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: latest.id || newTurnId() });
+    const identity = { code: "DUPLICATE_TURN" as const, ...runInput.forwardedProps as { turnId: string; attemptId: string } };
+    const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, identity, pageRun: { runId: undefined } };
+    void performRun({ args, life: createRunLifecycle(args), runInput });
+    return { runId };
+  };
+}
+
 /**
- * Every failure a visitor can hit — non-ok HTTP (incl. the server's JSON `{ error }`), a
+ * Duplicate delivery is a separate terminal outcome; it never renders an assistant reply.
+ * Every failure a visitor can hit — other non-ok HTTP (incl. the server's JSON `{ error }`), a
  * `RUN_ERROR`, a network/stream failure, a stream that ends with no terminal or no reply, or
  * {@link IDLE_TIMEOUT_MS} of silence — reaches `onError` exactly once, worded by
  * `visitorFacingError`, and the run always finishes so the composer re-enables for another try.
@@ -549,18 +594,7 @@ export function createSiteAssistantTransport(_required: Record<string, never> = 
       return parked.answer({ choice: allow ? "allow" : "deny" }, {});
     },
 
-    async startRun(input: StartRunInput, handlers: RunHandlers): Promise<{ runId: string }> {
-      const message = latestUserPromptFromHistory({ history: input.history as ChatMessage[] });
-      if (!message) throw new Error("no user message to send");
-
-      const runId = mintId();
-      const controller = new AbortController();
-      activeRuns.set(runId, controller);
-      const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, pageRun: { runId: undefined } };
-      const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: newTurnId() });
-      void performRun({ args, life: createRunLifecycle(args), runInput });
-      return { runId };
-    },
+    startRun: createVisitorRunStarter({ options, fetchChat, mintId, newTurnId, idleTimeoutMs, threadIdFor, activeRuns, approvals }),
 
     /** Once the fetch closes, there is no server-run state to reattach to. */
     async reattachRun(_runId: string, handlers: RunHandlers): Promise<void> {
