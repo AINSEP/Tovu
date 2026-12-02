@@ -484,3 +484,28 @@ test('partial update validates metadata before connection and worksFor', async (
     label: '', connection: null, worksFor: null }), { message: 'label must be a non-empty string' });
   assert.deepEqual(await describeCredential(deps, { workspaceId: WORKSPACE, id: saved.id }), saved);
 });
+
+for (const operation of ["create", "rotate"] as const) {
+  test(`an unavailable active key rejects ${operation} with a safe storage error and preserves the saved credential`, async () => {
+    const deps = makeWriteDeps();
+    const saved = await createCustomCredential(deps, validCreateInput);
+    const before = await deps.repo.findById({ workspaceId: WORKSPACE, id: saved.id });
+    const keyring = new BrokenKeyring();
+    const unavailable = { ...deps, keyring, sealer: new AesGcmSecretSealer({ keyring }) };
+    const pending = operation === "create"
+      ? createCustomCredential(unavailable, { ...validCreateInput, label: "cannot-save" })
+      : updateCustomCredential(unavailable, { workspaceId: WORKSPACE, id: saved.id, connection: { token: "replacement-token-5678" } });
+
+    await assert.rejects(pending, (error: unknown) => {
+      assert.ok(error instanceof CustomCredentialSecretStoreUnconfiguredError);
+      assert.equal(error.message, "The credential could not be saved or unlocked. Check the site credential store.");
+      return true;
+    });
+    assert.deepEqual(await deps.repo.findById({ workspaceId: WORKSPACE, id: saved.id }), before);
+    assert.deepEqual(await listCustomCredentials(deps, { workspaceId: WORKSPACE }), [saved]);
+    assert.deepEqual(await resolveCustomCredentialByLabel(deps, { workspaceId: WORKSPACE, label: saved.label }), {
+      id: saved.id, category: "general", baseUrl: "https://example.com", additionalHosts: [],
+      connection: { token: "fixture-token-1234" },
+    });
+  });
+}

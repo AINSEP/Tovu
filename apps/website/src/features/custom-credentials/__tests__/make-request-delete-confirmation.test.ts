@@ -21,6 +21,7 @@ import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { unusedSourceControlWrite } from "#src/features/source-control/__tests__/write-port.support";
 import { bindPublishCompatibility } from "@jini-ai/devops/deploy/site/publish-credentials/compatibility-port";
+import { CredentialedRequestTransportError } from "@jini-ai/integrations/credentialed-http";
 
 
 /**
@@ -656,4 +657,44 @@ test("an abort during approved DELETE reauthorization prevents decryption and se
   assert.equal(authorizations, 2);
   assert.equal(sealer.openCalls, 0);
   assert.deepEqual(httpClient.calls, []);
+});
+
+test("a failed approved DELETE is audited once; retry requires a fresh confirmation and sends the same request", async () => {
+  const { deps, sealer, httpClient, audit, writeDeps } = fakeRouteDeps({
+    httpResponses: [new Error("upstream disconnected"), { status: 204, headers: {}, bodyText: "" }],
+  });
+  await seedExampleHost(writeDeps);
+  const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const deleteTool = tool(buildRegistrations(deps, exchanges), TOOL_ID);
+  const first = await raiseDialog(deleteTool);
+  const rejected = assert.rejects(first.pending, (error: unknown) => {
+    assert.ok(error instanceof CredentialedRequestTransportError);
+    assert.equal(error.message, "request to 'example-host.io' failed: upstream disconnected");
+    return true;
+  });
+  assert.deepEqual(exchanges.deliver({ exchangeId: first.exchangeId, principalId: PRINCIPAL_ID,
+    params: actionFromDialog(first.ui, "confirm") }, { toolId: TOOL_ID }), { ok: true });
+  await rejected;
+  const sent = { method: "DELETE", url: "https://api.example-host.io/v1/apps/my-app",
+    headers: { Authorization: "Bearer example-host-secret-token" }, timeoutMs: 10_000 };
+  const failedAudit = { label: "example-host.io", host: "api.example-host.io", method: "DELETE", status: 0, bodyBytes: 0, at: NOW };
+  assert.deepEqual(httpClient.calls, [sent]);
+  assert.deepEqual(audit.entries, [failedAudit]);
+  assert.equal(sealer.openCalls, 1);
+  assert.equal(exchanges.size(), 0);
+
+  const retry = await raiseDialog(deleteTool);
+  assert.notEqual(retry.exchangeId, first.exchangeId);
+  assert.equal(exchanges.size(), 1);
+  assert.deepEqual(httpClient.calls, [sent], "retry must wait for its own human confirmation");
+  assert.equal(sealer.openCalls, 1);
+  assert.deepEqual(exchanges.deliver({ exchangeId: retry.exchangeId, principalId: PRINCIPAL_ID,
+    params: actionFromDialog(retry.ui, "confirm") }, { toolId: TOOL_ID }), { ok: true });
+  const result = await retry.pending as { executed: boolean; status: number };
+  assert.equal(result.executed, true);
+  assert.equal(result.status, 204);
+  assert.deepEqual(httpClient.calls, [sent, sent]);
+  assert.deepEqual(audit.entries, [failedAudit, { ...failedAudit, status: 204 }]);
+  assert.equal(sealer.openCalls, 2);
+  assert.equal(exchanges.size(), 0);
 });

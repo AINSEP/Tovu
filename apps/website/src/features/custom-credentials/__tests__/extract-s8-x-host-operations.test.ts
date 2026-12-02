@@ -16,7 +16,7 @@ import { customCredentialsAgentToolCatalog } from '../agent-tools.js';
 import { bindTovuCredentialToolOperations, customCredentialsDerivedRisk } from '../tool-registrations.js';
 import { createCredentialSaveHandlers, createCredentialToolRegistrations } from '@jini-ai/integrations/credentialed-http/tools';
 import type { DeployTargetRegistry, LoadedDeployTarget } from '@jini-ai/devops/deploy/site/deploy-targets/types';
-import { CustomCredentialDuplicateLabelError, CustomCredentialValidationError, CustomCredentialSecretStoreUnconfiguredError } from '../store.js';
+import { CustomCredentialDuplicateLabelError, CustomCredentialNotFoundError, CustomCredentialValidationError, CustomCredentialSecretStoreUnconfiguredError } from '../store.js';
 import type { CustomCredentialToolHost, CredentialToolActorDeps, CredentialToolOperations } from '@jini-ai/integrations/credentialed-http/tools';
 import { credentialToolDeps, ctx, fixedExchanges, oldEntryHashes } from './extract-s8-c2p2-pins.support.js';
 import { bindPublishCompatibility } from "@jini-ai/devops/deploy/site/publish-credentials/compatibility-port";
@@ -420,4 +420,112 @@ test('DELETE preflight preserves non-validation rejection identity after classif
     await assert.rejects(f.handlers().get(ids.makeRequest)!(context({ label: SUMMARY.label, method: 'DELETE', url: 'https://api.acme.test/items' })), error => error === raw);
     assert.equal(classifications, 1);
   }
+});
+
+test('foreign verification uses the injected recovery and request ports with the workspace and label', async () => {
+  const f = fixture();
+  const calls: unknown[] = [];
+  const verify = f.ports.credentialedRequest.verify;
+  f.ports.credentialedRequest.verify = (required, optional) => {
+    calls.push(required);
+    return verify(required, optional);
+  };
+  const result = await f.handlers().get(ids.verify)!(context({ label: 'Acme verification label' }));
+  assert.deepEqual(result, { status: 'valid', message: 'Acme verified', checkedAt: '2026-11-09T00:00:00Z' });
+  assert.deepEqual(calls, [{ workspaceId: 'acme-workspace', label: 'Acme verification label' }]);
+  assert.deepEqual(f.log, ['permit:acme.inspect:acme-secret-set', 'recovery', 'verify']);
+  assert.equal(f.exchanges.size(), 0);
+});
+
+for (const username of ['changed-acme-account', null]) {
+  test(`foreign username update forwards the selected row id and ${JSON.stringify(username)} without opening a secret`, async () => {
+    const f = fixture();
+    const calls: unknown[] = [];
+    const setUsername = f.operations.sets.setUsername;
+    f.operations.sets.setUsername = (required, optional) => {
+      calls.push(required);
+      return setUsername(required, optional);
+    };
+    const result = await f.handlers().get(ids.setUsername)!(context({ label: SUMMARY.label, username }));
+    assert.deepEqual(result, { ...SUMMARY, username: username ?? undefined });
+    assert.deepEqual(calls, [{ id: 'acme-row', username }]);
+    assert.deepEqual(f.log, ['permit:acme.change:acme-secret-set', 'byLabel', 'username']);
+    assert.equal(f.exchanges.size(), 0);
+  });
+}
+
+test('foreign missing-label copy is published before attempting a username write', async () => {
+  const f = fixture();
+  const calls: unknown[] = [];
+  f.operations.sets.byLabel = async required => { calls.push(required); return null; };
+  await assert.rejects(f.handlers().get(ids.setUsername)!(context({ label: 'Removed Acme key', username: 'new-account' })),
+    (error: unknown) => error instanceof Error && error.message === 'ACME label Removed Acme key');
+  assert.deepEqual(calls, [{ label: 'Removed Acme key' }]);
+  assert.deepEqual(f.log, ['permit:acme.change:acme-secret-set']);
+  assert.equal(f.exchanges.size(), 0);
+});
+
+test('foreign rotation failures use safe translated copy and classified diagnostics without invalidation', async () => {
+  const f = fixture();
+  f.state.saveError = new Error('synthetic-replacement SQL /private/key');
+  const { result, emitted } = await submit(f, f.save().rotate, { label: SUMMARY.label }, { token: 'synthetic-replacement' });
+  assert.deepEqual(result, { saved: false, reason: 'error', message: 'ACME translation acme-locale: ACME internal save failure' });
+  assert.deepEqual(f.log.filter(entry => ['replace', 'invalidate', 'outcome', 'rotate-failure-log:AcmeErrorKind'].includes(entry)),
+    ['replace', 'rotate-failure-log:AcmeErrorKind', 'outcome']);
+  assert.equal(emitted.length, 2);
+  assert.match(JSON.stringify(emitted[1]), /ACME translation acme-locale: ACME internal save failure/);
+  assert.doesNotMatch(JSON.stringify({ result, emitted, log: f.log }), /synthetic-replacement|SQL|private\/key/);
+  assert.equal(f.exchanges.size(), 0);
+});
+
+test('foreign write planning failures use the host message and diagnostic before any commit', async () => {
+  const f = fixture();
+  const inputs: unknown[] = [];
+  f.ports.sourceControlWrite.planFileWrite = async ({ input }) => {
+    inputs.push(input);
+    return { ok: false, code: 'branch-not-found', message: 'Acme branch missing' };
+  };
+  await assert.rejects(f.handlers().get(ids.writeFiles)!(context({ label: SUMMARY.label })),
+    (error: unknown) => error instanceof Error && error.message === 'ACME files Acme branch missing');
+  assert.deepEqual(inputs, [{ baseUrl: 'https://api.acme.test', authorization: 'Bearer synthetic-acme-value',
+    owner: 'acme-owner', repo: 'acme-repo', branch: 'acme-branch', files: [{ path: 'README.md', content: 'Acme content' }] }]);
+  assert.deepEqual(f.log, ['validate-files', 'permit:acme.change:acme-secret-set', 'byLabel', 'build', 'validate-target', 'open', 'write-log:plan']);
+});
+
+test('foreign commit refusal reports the provider failure with its exact plan and a commit diagnostic', async () => {
+  const f = fixture();
+  const inputs: unknown[] = [];
+  f.ports.sourceControlWrite.commitFiles = async ({ plan, input }) => {
+    assert.equal(plan, PLAN);
+    inputs.push(input);
+    return { ok: false, code: 'diverged', message: 'Acme branch changed; plan again' };
+  };
+  const result = await f.handlers().get(ids.writeFiles)!(context({ label: SUMMARY.label }));
+  assert.deepEqual(result, { executed: false, cancelled: false, reason: 'error', message: 'Acme branch changed; plan again' });
+  assert.deepEqual(inputs, [{ baseUrl: 'https://api.acme.test', authorization: 'Bearer synthetic-acme-value',
+    owner: 'acme-owner', repo: 'acme-repo', branch: 'acme-branch', commitMessage: 'Acme commit',
+    files: [{ path: 'README.md', content: 'Acme content' }] }]);
+  assert.deepEqual(f.log, ['validate-files', 'permit:acme.change:acme-secret-set', 'byLabel', 'build', 'validate-target', 'open', 'plan', 'write-log:commit']);
+});
+
+test('a foreign row deleted after the card opens refuses rotation before replacement or invalidation', async () => {
+  const f = fixture();
+  const reads: unknown[] = [];
+  const failures: unknown[] = [];
+  f.operations.sets.describe = async required => { reads.push(required); return null; };
+  const describeError = f.operations.diagnostics.describeError;
+  f.operations.diagnostics.describeError = (required, optional) => {
+    failures.push(required.error);
+    return describeError(required, optional);
+  };
+  const { result, emitted } = await submit(f, f.save().rotate, { label: SUMMARY.label }, { token: 'deleted-row-replacement' });
+  assert.deepEqual(result, { saved: false, reason: 'error', message: 'ACME translation acme-locale: ACME internal save failure' });
+  assert.deepEqual(reads, [{ id: 'acme-row' }]);
+  assert.equal(failures.length, 1);
+  assert.ok(failures[0] instanceof CustomCredentialNotFoundError);
+  assert.equal(failures[0].message, 'ACME row acme-row');
+  assert.equal(f.state.replaced, undefined);
+  assert.equal(f.log.includes('invalidate'), false);
+  assert.doesNotMatch(JSON.stringify({ result, emitted }), /deleted-row-replacement/);
+  assert.equal(f.exchanges.size(), 0);
 });
