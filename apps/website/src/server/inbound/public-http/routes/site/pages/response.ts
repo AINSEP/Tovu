@@ -1,7 +1,6 @@
-/** Product binding: plugin admission belongs to Jini's host; placement uses the shared
- * partial marker parser/expander. No CMS widget registry or resolver is replaced. */
+/** Product binding for Jini's public response pipeline and markup collaborators. */
 import { renderPluginWidgetPartials } from "@jini-ai/plugins/runtime/widget-partials";
-import { markersOfType, PARTIAL_MARKER_TYPE, expandPartials } from "@jini-ai/cms/widgets/markers";
+import { createPublicPageWidgetRenderer, finishPublicPageFormResult } from "@jini-ai/cms/public-http/routes/site/pages/response-markup";
 import { validateServerWidgetFragment } from "@jini-ai/cms/widgets/html";
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import { readRequestCookie } from "#src/server/http/request-cookie";
@@ -11,12 +10,10 @@ import { addPluginExportHostsToResponse, resolveVisitorPagePolicy, sendPublicPag
 import { CONFIG_ID } from "@jini-ai/cookie-consent";
 import { hasConsentGatedScripts } from "@jini-ai/cookie-consent/site/pre-consent-cache";
 import { decodeFormSubmissionResultFromQuery } from "@jini-ai/cms/forms/result-query";
-import { injectFormSubmissionResultIntoHtml } from "@jini-ai/cms/forms/result-html";
 import { injectFormAttemptTokens } from "@jini-ai/cms/forms/form-controls";
 import { FORM_FEEDBACK, FORM_RESULT_MARKUP } from "../../../http/site/form-feedback-policy.js";
 import { decodeFormFlashCookieValue } from "@jini-ai/cms/forms/result-flash";
 import { FORM_FLASH_COOKIE_NAME, FORM_RESULT_QUERY_KEYS, MEMBER_AUTH_NAMES, MEMBER_AUTH_SCRIPT_MARKER } from "../../../http/site/form-wire-policy.js";
-import { markOffSiteLinksOpenInNewTab } from "@jini-ai/cms/presentation/html";
 import { injectMemberAuthScript } from "@jini-ai/cms/public-http/http/site/member-auth-script";
 import { isHttpsRequest } from "../../../../../../platform/express/public-origin.js";
 import { MEMBER_SESSION_COOKIE } from "../../../http/members.js";
@@ -24,6 +21,8 @@ import type { RouteDeps } from "#src/server/routes/types";
 import { listingState } from "@jini-ai/cms/public-http/routes/site/pages/listing/listing-state";
 import { preConsentCacheControl } from "./pre-consent-cache.js";
 import { isStaticExportRequest, CACHE_CONTROL_PRIVATE_STATIC_EXPORT, CACHE_CONTROL_PUBLIC_PAGE, CACHE_CONTROL_PRIVATE_FORM_RESULT, CACHE_CONTROL_PRIVATE_MEMBER_RESPONSE } from "./request-policy.js";
+
+const widgetRenderer = createPublicPageWidgetRenderer({ defaultSlots: DEFAULT_THEME_SLOTS, validateHtml: validateServerWidgetFragment });
 
 /**
  * Resolves everything about this request that makes its response PER-VISITOR rather than shared:
@@ -64,26 +63,6 @@ export const resolvePerVisitorResponse = ({ req, res }: { req: Request; res: Res
     cache: { form: CACHE_CONTROL_PRIVATE_FORM_RESULT, member: CACHE_CONTROL_PRIVATE_MEMBER_RESPONSE, staticExport: CACHE_CONTROL_PRIVATE_STATIC_EXPORT, public: CACHE_CONTROL_PUBLIC_PAGE },
   });
 
-/**
- * The one place every page/post response in this file finalizes its assembled HTML before it reaches
- * a browser — every `res...send(...)` call site below routes through this instead of composing
- * {@link markOffSiteLinksOpenInNewTab} and {@link injectFormSubmissionResultIntoHtml} by hand, so
- * both treatments are applied identically regardless of which theme tier (static/declarative/
- * templated/handlebars), or which of home/page/post/marketing/bare-page branch, produced `html`.
- *
- * Owner rule (2026-09-24): "links should open a new tab" — implemented generically here, at the
- * server's one HTML-finalization step, rather than requiring every theme or authored page to add
- * `target="_blank"` to each individual off-site link. `req.hostname` is Express's own already-parsed,
- * port-free Host value (synchronous — no additional I/O beyond what every call site already has in
- * scope), used to tell an off-site link apart from an absolute link back to this same site.
- *
- * Each form also gets this response's own `_attempt` token ({@link injectFormAttemptTokens}) so a
- * double-clicked Send stores one submission. Not under the static-export marker: an exported file is
- * served unchanged to every visitor and re-published on every export, so a token baked into it would
- * be shared and would change every exported page on every publish; those forms post without one.
- *
- * @complexity O(html length) — one pass for each of the three transforms it composes.
- */
 /** Sends a finished public page: this request's `Cache-Control`, the HTML type, and the finalized
  *  body (a see-more batch request gets just its batch). */
 export const sendPublicPage = ({ req, res, deps, html, perVisitor }: {
@@ -100,12 +79,8 @@ export const sendPublicPage = ({ req, res, deps, html, perVisitor }: {
     pluginHead: () => deps.pluginExportRender?.headHtml({}),
     addPluginHosts: () => addPluginExportHostsToResponse({ response: req.res, hosts: deps.pluginExportRender?.declaredHosts({}) }),
     hasWidgetPartials: () => Boolean(deps.pluginContributions),
-    widgetPartials: ({ html }) => renderPluginWidgetPartials({ html, workspaceId: deps.workspaceId, contributions: deps.pluginContributions!, activationRepo: deps.pluginActivationRepo, render: {
-      readNames: ({ html }) => markersOfType({ html, type: PARTIAL_MARKER_TYPE }).flatMap(marker => marker.id ? [marker.id] : []),
-      validateHtml: validateServerWidgetFragment,
-      expand: ({ html, partials, slots }) => expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html, theme: { partials: { ...partials }, manifest: { slots } } }),
-    } }),
-    finishFormResult: ({ html, formResult }) => injectFormSubmissionResultIntoHtml({ html: markOffSiteLinksOpenInNewTab({ html, siteHost: req.hostname }), result: formResult, markup: FORM_RESULT_MARKUP, feedback: FORM_FEEDBACK }),
+    widgetPartials: ({ html }) => renderPluginWidgetPartials({ html, workspaceId: deps.workspaceId, contributions: deps.pluginContributions!, activationRepo: deps.pluginActivationRepo, render: widgetRenderer }),
+    finishFormResult: ({ html, formResult }) => finishPublicPageFormResult({ html, siteHost: req.hostname, formResult, markup: FORM_RESULT_MARKUP, feedback: FORM_FEEDBACK }),
     staticExport: () => isStaticExportRequest(req),
     workspaceId: deps.workspaceId, randomUUID, nowMs: () => deps.clock.nowMs(), formSubmissionAttempts: () => deps.formSubmissionAttempts,
     memberAuthScript: ({ html }) => injectMemberAuthScript({ html, workspaceId: deps.workspaceId, marker: MEMBER_AUTH_SCRIPT_MARKER, names: MEMBER_AUTH_NAMES }),
