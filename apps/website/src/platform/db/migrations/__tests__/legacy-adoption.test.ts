@@ -5,6 +5,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 
 import Database from "better-sqlite3";
+import { DrizzleError } from "drizzle-orm/errors";
 import { sql } from "kysely";
 
 import { openMemorySqliteKernel, sqliteKernel } from "../../kernel/drivers/sqlite.js";
@@ -13,6 +14,7 @@ import { readSchemaShape } from "@jini-ai/db/kernel";
 import { CONTENT_MIGRATIONS, migrateContentDatabase, runMigrations } from "../index.js";
 import { applyLegacyEntries, FROZEN_CHAIN, readFrozenChain, LegacyHistoryError } from "../legacy-sqlite.js";
 import { hasLedger } from "../runner.js";
+import { openSqliteContentConnection } from "../../sqlite/content-db.js";
 import { openLegacyContentDb } from "./legacy-content-db.fixture.js";
 
 /**
@@ -39,6 +41,33 @@ function memory(): KyselyKernel<unknown> {
   opened.push(kernel);
   return kernel;
 }
+
+test("legacy fixture closes a failed migration connection and preserves the SQLite error", () => {
+  const db = openSqliteContentConnection({ filePath: ":memory:" });
+  try {
+    // The frozen chain starts with CREATE TABLE posts, without IF NOT EXISTS.
+    db.$client.exec("CREATE TABLE posts (id text PRIMARY KEY)");
+    assert.equal(db.$client.open, true);
+    const requests: Array<{ filePath: string }> = [];
+    assert.throws(() => openLegacyContentDb({ filePath: ":memory:" }, {
+      open: required => {
+        requests.push(required);
+        return db;
+      },
+    }), (error: unknown) => {
+      assert.ok(error instanceof DrizzleError);
+      assert.match(error.message, /^Failed to run the query 'CREATE TABLE `posts`/);
+      assert.ok(error.cause instanceof Database.SqliteError);
+      assert.equal(error.cause.code, "SQLITE_ERROR");
+      assert.match(error.cause.message, /posts.*already exists/);
+      return true;
+    });
+    assert.deepEqual(requests, [{ filePath: ":memory:" }]);
+    assert.equal(db.$client.open, false, "the failed fixture must release its native connection");
+  } finally {
+    if (db.$client.open) db.$client.close();
+  }
+});
 
 async function drizzleRows(kernel: KyselyKernel<unknown>): Promise<number> {
   const [{ n }] = await kernel.query<{ n: number }>(sql`SELECT count(*) AS n FROM __drizzle_migrations`);

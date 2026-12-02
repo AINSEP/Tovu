@@ -27,7 +27,10 @@ for (const adapter of eachDialect({ tables: ['media'], make: kernel => kernel as
     const options = { ledgerTable: 'captions_test_migrations' };
     assert.deepEqual((await runMigrations({ kernel, steps: [step] }, options)).applied, [ID]);
     const columns = await listColumns({ kernel, table: 'media' });
-    for (const name of COLUMNS) assert.equal(columns.find(column => column.name === name)?.notNull ?? false, false, `${name} is nullable`);
+    for (const name of COLUMNS) {
+      assert.ok(columns.some(column => column.name === name), `migration restores ${name}`);
+      assert.equal(columns.find(column => column.name === name)?.notNull ?? false, false, `${name} is nullable`);
+    }
     assert.deepEqual((await runMigrations({ kernel, steps: [step] }, options)).applied, []);
   });
 }
