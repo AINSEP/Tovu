@@ -154,7 +154,8 @@ import { reportDesktopServerExit } from '../product-telemetry.ts';
 import { registerResourcesIpc } from "../resources-ipc.ts";
 import { runOwnerStoreCli } from "../owner-store-cli.ts";
 import { createOwnerStoreController, disconnectConfirmation, importConfirmation, registerOwnerStoreIpc, settleLegacyOwnerStore } from "../owner-store-ipc.ts";
-import { listProcessUsage } from "@jini-ai/platform/process";
+import { listProcessUsage, sampleProcessPrivateMemory } from "@jini-ai/platform/process";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { totalmem, hostname as osHostname } from "node:os";
 import { randomBytes } from "node:crypto";
 import { withFileLock } from "@jini-ai/platform/fs";
@@ -510,6 +511,12 @@ const productState = createDesktopProductState();
 const desktopResources = createDesktopResources({ desktopPid: process.pid, platform: process.platform,
   listUsage: () => listProcessUsage(), now: Date.now, totalMem: totalmem,
   listElectronMetrics: () => app.getAppMetrics(),
+  // Native effects are bound here so monitor fixtures never silently read the host OS.
+  samplePrivateMemory: process.platform === "darwin" ? input => orFallback({
+    work: () => sampleProcessPrivateMemory({ pids: input.pids, platform: 'darwin' }),
+    fallback: { metric: 'physical-footprint', readings: [...new Set(input.pids)].map(pid => ({ pid, bytes: null })) },
+    step: 'sample macOS footprint',
+  }) : undefined,
   // External handles belong to another launcher; the monitor covers only this desktop.
   openSites: () => [...openSites.values()].filter(entry => !entry.server.external)
     .map(entry => ({ id: entry.siteDir, pid: entry.server.pid })),

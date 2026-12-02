@@ -1,5 +1,4 @@
 /** Tovu policy over Jini's bounded OS sampler and process-tree owner. Monitor only. */
-import { sampleProcessPrivateMemory } from '@jini-ai/platform/process';
 import type { ProcessUsage, ProcessPrivateMemory } from '@jini-ai/core/contracts/site/platform-process';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { collectProcessTreePids } from '@jini-ai/core/contracts/runtime';
@@ -26,7 +25,7 @@ export interface DesktopResourcesPorts {
   /** Native Electron PIDs only; Electron-as-node children stay in the OS sample. */
   listElectronMetrics?: () => readonly ElectronProcessMemory[];
   /** One bulk read for owned PIDs; missing/failed readings retain labelled RSS. */
-  samplePrivateMemory?: PrivateMemorySampler;
+  samplePrivateMemory: PrivateMemorySampler | undefined;
   now: () => number;
   totalMem: () => number;
   openSites: () => readonly OpenResourceSite[];
@@ -157,8 +156,7 @@ function shouldSample({ cached, inFlight, sitesKey, sampledSitesKey, now, lastAt
 }
 
 function createDesktopPanelMemorySampler({ ports }: { ports: DesktopResourcesPorts }, _options = {}) {
-  const samplePrivateMemory: PrivateMemorySampler | undefined = ports.samplePrivateMemory ?? (ports.platform === 'darwin'
-    ? input => orFallback({ work: () => sampleProcessPrivateMemory({ pids: input.pids, platform: 'darwin' }), fallback: { metric: 'physical-footprint', readings: [...new Set(input.pids)].map(pid => ({ pid, bytes: null })) }, step: 'sample macOS footprint' }) : undefined);
+  const { samplePrivateMemory } = ports;
   let lastMemoryAttempt = -Infinity;
   let memory: ProcessPrivateMemory = { metric: 'unavailable', readings: [] };
 

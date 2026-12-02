@@ -15,6 +15,7 @@ function fixture() {
   let consent: ProductConsent = { crashes: true, usage: true, installationId: 'FAKE_INSTALL' };
   const metrics: unknown[] = [], errors: { error: Error; context?: TrackerErrorContext }[] = [];
   const monitor = createDesktopResources({ desktopPid: 1, platform: 'win32', now: () => at,
+    samplePrivateMemory: undefined,
     totalMem: () => 8_000_000_000, openSites: () => [{ id: 'C:\\private\\site-name', pid: 10 }],
     listUsage: async () => { reads++; return [
       { pid: 1, ppid: 0, name: 'Tovu', rssBytes: 100 * MB, cpuSeconds: 0 },
@@ -243,6 +244,7 @@ test('unavailable resource snapshots do not emit false zero metrics, and a later
   let at = 0, ready = false;
   const monitor = createDesktopResources({
     desktopPid: 1, platform: 'linux', now: () => at, totalMem: () => 8e9, openSites: () => [],
+    samplePrivateMemory: undefined,
     listUsage: async () => ready ? [{ pid: 1, ppid: 0, name: 'Tovu', rssBytes: 256 * MB, cpuSeconds: 0 }] : [],
   });
   const metrics: { name: string; value: number }[] = [];

@@ -68,6 +68,7 @@ test('desktop launch without NODE_ENV retains owner re-entry capability after lo
 
 test('memory sums each owned PID once, excludes the Windows sampler, and labels Electron private bytes as committed', async () => {
   const monitor = createDesktopResources({ desktopPid: 1, platform: 'win32', now: () => 0,
+    samplePrivateMemory: undefined,
     totalMem: () => 8_000_000_000, openSites: () => [{ id: 'one', pid: 3 }, { id: 'same-process', pid: 3 }],
     listUsage: async () => [
       { pid: 1, ppid: 0, name: 'Tovu', rssBytes: 200_000_000, cpuSeconds: 0 },

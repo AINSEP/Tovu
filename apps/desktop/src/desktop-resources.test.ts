@@ -1,6 +1,7 @@
 /** S2 monitor-only review: desktop ownership, approximate metrics, warnings and cheap sampling. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { sampleProcessPrivateMemory } from '@jini-ai/platform/process';
 import type { ProcessUsage } from '@jini-ai/core/contracts/site/platform-process';
 import { orFallback } from '@jini-ai/core/errors/idioms';
@@ -10,6 +11,14 @@ import type { PrivateMemorySampler } from '@jini-ai/desktop-host/electron/memory
 
 // Legacy RSS fixtures exercise the fallback without launching a host process.
 const unavailablePrivateMemory: PrivateMemorySampler = async (_input) => ({ metric: 'unavailable', readings: [] });
+
+test('the resource policy requires an explicit memory port and cannot bind a native sampler', () => {
+  const source = readFileSync(new URL('./desktop-resources.ts', import.meta.url), 'utf8');
+  assert.match(source, /samplePrivateMemory: PrivateMemorySampler \| undefined;/);
+  assert.doesNotMatch(source, /sampleProcessPrivateMemory/);
+  const main = readFileSync(new URL('./main/index.ts', import.meta.url), 'utf8');
+  assert.match(main, /samplePrivateMemory: process\.platform === ['"]darwin['"]/);
+});
 
 test('M3 macOS batches owned PIDs once a minute while inventory follows the open-panel cadence', async () => {
   let at = 0, inventories = 0, probes = 0;
@@ -99,7 +108,7 @@ test('M3 top partial results preserve each missing PID as RSS in mixed totals', 
   assert.deepEqual(result.app.processes.map(row => row.memoryMetric), ['physical-footprint', 'rss']);
 });
 
-test('M3 explicit memory samplers take precedence over the default top wiring', async () => {
+test('M3 the injected memory sampler supplies native readings', async () => {
   let reads = 0;
   const monitor = createDesktopResources({
     desktopPid: 1, platform: 'darwin', now: () => 0, totalMem: () => 1000, openSites: () => [],
@@ -112,10 +121,11 @@ test('M3 explicit memory samplers take precedence over the default top wiring', 
   assert.equal(reads, 1);
 });
 
-test('M3 Windows and Linux defaults retain OS RSS without native memory wiring', async () => {
+test('M3 Windows and Linux retain OS RSS with an explicitly absent native sampler', async () => {
   for (const platform of ['win32', 'linux'] as const) {
     const monitor = createDesktopResources({
       desktopPid: 1, platform, now: () => 0, totalMem: () => 1000, openSites: () => [],
+      samplePrivateMemory: undefined,
       listUsage: async () => [usage(1, 0, 900)],
     });
     const result = await monitor.get({ panelOpen: true });
@@ -390,6 +400,7 @@ test('native Electron memory replaces RSS once per PID; packaged serve/daemon ke
 
 test('native metric failure reports unavailable instead of silently reverting to inflated RSS', async () => {
   const monitor = createDesktopResources({ desktopPid: 1, platform: 'win32', now: () => 100_000,
+    samplePrivateMemory: undefined,
     totalMem: () => 1000, openSites: () => [], listUsage: async () => [usage(1, 0)],
     listElectronMetrics: () => { throw new Error('private native diagnostic'); },
   });
@@ -701,6 +712,7 @@ test('a site change at the same clock instant refreshes ownership without fabric
   let rows = [usage(1, 0, 400_000_000, 2)];
   const monitor = createDesktopResources({
     desktopPid: 1, platform: 'linux', now: () => now, totalMem: () => 8_000_000_000,
+    samplePrivateMemory: undefined,
     openSites: () => openSites, listUsage: async () => rows,
   });
   const initial = await monitor.get({ panelOpen: true });

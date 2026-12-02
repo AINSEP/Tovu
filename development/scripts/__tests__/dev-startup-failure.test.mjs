@@ -50,9 +50,10 @@ test("a bound API socket cannot announce readiness until readyz accepts the conf
   const calls = [];
   const certificate = Buffer.from("configured leaf");
   const ready = await waitForDevApi({ apiPort: 3002, scheme: "https" }, { certificate,
+    env: {},
     wait: async ({ url }, options) => {
       assert.equal(url, "https://127.0.0.1:3002/readyz");
-      assert.equal(options.timeoutMs, 90_000);
+      assert.equal(options.timeoutMs, 300_000);
       assert.equal(await options.probe({ url, timeoutMs: 2000 }), false);
       assert.equal(await options.probe({ url, timeoutMs: 50 }), true);
       return true;
@@ -64,6 +65,47 @@ test("a bound API socket cannot announce readiness until readyz accepts the conf
     { certificate, servername: "localhost", timeoutMs: 1500 },
     { certificate, servername: "localhost", timeoutMs: 50 },
   ]);
+});
+
+test("dev readiness honors a positive timeout override and defaults invalid values", async () => {
+  for (const [value, expected] of [["420000", 420_000], [undefined, 300_000], ["", 300_000],
+    ["0", 300_000], ["-1", 300_000], ["nope", 300_000], ["Infinity", 300_000], ["1.5", 300_000]]) {
+    assert.equal(await waitForDevApi({ apiPort: 3002, scheme: "http" }, {
+      env: { TOVU_DEV_READY_TIMEOUT_MS: value },
+      wait: async (_required, { timeoutMs }) => assert.equal(timeoutMs, expected),
+    }), true);
+  }
+});
+
+test("slow dev readiness reports elapsed seconds without starting another polling loop", async () => {
+  let elapsed = 0;
+  const lines = [];
+  assert.equal(await waitForDevApi({ apiPort: 3002, scheme: "http" }, {
+    env: {}, now: () => 1000 + elapsed, log: line => lines.push(line), readAttachment: () => null,
+    wait: async ({ url }, { probe }) => {
+      for (const at of [0, 9999, 10_000, 10_001, 20_000, 240_000]) {
+        elapsed = at;
+        assert.equal(await probe({ url, timeoutMs: 300_000 - at }), false);
+      }
+    },
+    probe: async () => false,
+  }), true);
+  assert.deepEqual(lines, ["tovu dev: API still starting (10s)…", "tovu dev: API still starting (20s)…",
+    "tovu dev: API still starting (240s)…"]);
+});
+
+test("dev readiness reports progress while an attached site has no listening port yet", async () => {
+  let elapsed = 0;
+  const lines = [];
+  assert.equal(await waitForDevApi({ apiPort: 3002, scheme: "http" }, {
+    env: {}, now: () => elapsed, log: line => lines.push(line), readAttachment: () => ({ port: 0 }),
+    wait: async ({ url }, { probe }) => {
+      elapsed = 10_000;
+      assert.equal(await probe({ url, timeoutMs: 290_000 }), false);
+    },
+    probe: () => assert.fail("an attached site with no port must not probe the requested port"),
+  }), true);
+  assert.deepEqual(lines, ["tovu dev: API still starting (10s)…"]);
 });
 
 test("failed HTTP readiness returns false to the dev stack shutdown owner", async () => {

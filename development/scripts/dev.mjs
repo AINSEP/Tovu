@@ -771,14 +771,27 @@ export function startAdminVite({ apiPort, vitePort, apiScheme, extraCaCerts }, {
 
 /** Wait for the boot result, not the early 503 listener. Reuse the shared polling owner and the
  * configured loopback TLS trust policy; neither the watcher nor a bound TCP port proves boot.
- * @returns False on a failed/timed-out boot. @complexity Bounded probes for at most 90 seconds.
+ * @returns False on a failed/timed-out boot. @complexity Probes bounded by the configured timeout.
  */
-export async function waitForDevApi({ apiPort, scheme }, { certificate, wait = waitForHttpOk, probe = probeLoopbackHttp, readAttachment = readDevAttachment } = {}) {
+export async function waitForDevApi({ apiPort, scheme }, {
+  certificate, wait = waitForHttpOk, probe = probeLoopbackHttp, readAttachment = readDevAttachment,
+  env = process.env, now = Date.now, log = console.log,
+} = {}) {
+  const configuredTimeout = Number(env.TOVU_DEV_READY_TIMEOUT_MS);
+  const timeoutMs = Number.isSafeInteger(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 300_000;
+  const startedAt = now();
+  let nextProgressMs = 10_000;
   try {
     // Object argument: Jini's `waitForHttpOk({ url }, options)` (API-args rule, Jini d57f4d980). A bare
-    // string reached the probe as `url: undefined`, so a ready API still timed out after 90 s.
-    await wait({ url: `${scheme}://127.0.0.1:${apiPort}/readyz` }, { timeoutMs: 90_000,
+    // string reached the probe as `url: undefined`, so a ready API still timed out.
+    await wait({ url: `${scheme}://127.0.0.1:${apiPort}/readyz` }, { timeoutMs,
       probe: ({ url, timeoutMs }) => {
+        // Report from the existing polling cycle, including while an attached site has no port.
+        const elapsedMs = now() - startedAt;
+        if (elapsedMs >= nextProgressMs) {
+          log(`tovu dev: API still starting (${Math.floor(elapsedMs / 1000)}s)…`);
+          nextProgressMs = elapsedMs + 10_000;
+        }
         const attached = readAttachment();
         if (attached?.port === 0) return false;
         const target = attached ? `${attached.scheme}://127.0.0.1:${attached.port}/readyz` : url;
