@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+import express from "express";
 
 import Database from "better-sqlite3";
 import { getEffective, resolveDefinitionRaw, type SettingRevisionRecord } from "@jini-ai/core/settings";
@@ -26,7 +27,7 @@ import type { CommerceSiteTestDeps } from "../commerce-site-app.js";
 import { createSiteRouteDeps, createSiteRouteDepsForWorkspace } from "#src/server/runtime/composition/deps";
 import { builtInThemesDir } from "#src/server/runtime/composition/site-paths";
 import type { RouteDeps } from "#src/server/routes/types";
-import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
+import { bootAuthenticated, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { dispatchHttpRequest } from "#src/server/__tests__/helpers/in-process-http";
 import { seedSite } from "../../../../../../../../../../development/scripts/seed-site.mjs";
 
@@ -212,6 +213,22 @@ async function getHtml(baseUrl: string, pathname: string): Promise<string> {
   if (res.status !== 200) throw new RouteDidNotRenderError(pathname, res.status, html.slice(0, 500));
   return html;
 }
+
+test("title-preservation oracle rejects an HTTP failure even when its body has the expected title", async (t) => {
+  const app = express();
+  app.get("/rendered", (_req, res) => res.status(200).send("<title>Tovu Demo Site</title>"));
+  app.get("/unavailable", (_req, res) => res.status(503).send("<title>Tovu Demo Site</title>"));
+  const baseUrl = await startTestServer(app, t);
+
+  assertSingleTitle(await getHtml(baseUrl, "/rendered"), LEGACY_TITLE, "positive control");
+  await assert.rejects(getHtml(baseUrl, "/unavailable"), (error: unknown) => {
+    assert.ok(error instanceof RouteDidNotRenderError);
+    assert.equal(error.name, "RouteDidNotRenderError");
+    assert.equal(error.message, "GET /unavailable must render, got 503: <title>Tovu Demo Site</title>");
+    assert.equal(error instanceof assert.AssertionError, false);
+    return true;
+  });
+});
 
 /** S1 needs a home with no published Page claiming `/`; the starter seed ships one ("Home"). */
 async function unpublishHomePage(deps: RouteDeps): Promise<void> {
