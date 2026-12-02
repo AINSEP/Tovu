@@ -5,7 +5,7 @@ import { SqlPostRepo } from "@jini-ai/cms/posts/sql/repo";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { postSearchFor } from "@jini-ai/cms/posts/sql";
 import { currentIso } from "@jini-ai/core/scheduled-publish";
-import { createHash, randomUUID } from "node:crypto";
+import { createNodeRevisionRuntime } from "@jini-ai/node-adapters/revisions";
 import { postRevisionLockKey } from "@jini-ai/core/contracts/site/post-revision-lock";
 
 /**
@@ -18,6 +18,6 @@ export class SqlitePostRepo extends SqlPostRepo {
   constructor({ store, mediaAccessEvidence }: { store: ContentKernel | ContentDb; mediaAccessEvidence: MediaAccessEvidence }) {
     const kernel = contentKernel({ store });
     super({ kernel: schemaErasedKernel({ store: kernel }), search: postSearchFor({ kernel: schemaErasedKernel({ store: kernel }), config: POST_SEARCH_HOST }), mediaAccessEvidence,
-      nowIso: currentIso, newId: randomUUID, hashJsonText: text => createHash("sha256").update(text).digest("hex"), postRevisionLockKey });
+      ...createNodeRevisionRuntime({ nowIso: currentIso }), postRevisionLockKey });
   }
 }

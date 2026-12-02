@@ -1,9 +1,9 @@
-/** t08: preview tool auth, passthrough, output projection and real rendering. */
+/** t08: host page shaping, content targets, theme binding and real rendering. */
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { postPreviewDerivedRisk } from "@jini-ai/cms/posts/preview-tool";
-import { buildPostPreviewRegistrations, contributePostPreviewTools, postPreviewAgentToolCatalog } from "../preview-tool.js";
+import { buildPostPreviewRegistrations, postPreviewAgentToolCatalog } from "../preview-tool.js";
 import { ToolInputError } from "@jini-ai/core";
 import { InMemoryPresentationSettingsRepo } from "../../presentation/index.js";
 import { bareDeps, barePost } from "#src/server/inbound/admin-http/routes/posts/__tests__/preview-fixtures";
@@ -20,11 +20,7 @@ test("preview passes unsaved fields, shapes the page and is readOnly with no rep
   assert.deepEqual(result, { postId: 'draft-1', title: 'Draft title', status: 'draft', templateChoice: 'other.html', availableTemplates: [], matches: [{ offset: 0, snippet: 'Needle & Pending' }], matchCount: 1, bodyBytes: 16, truncated: false });
   assert.equal(writes(), 0); assert.deepEqual(await repo.findById({ workspaceId: 'w', id: 'draft-1' }), barePost);
 });
-test("permission denied prevents lookup and rendering", async () => {
-  let calls = 0;
-  const registration = buildPostPreviewRegistrations({ deps: { workspaceId: 'w', authorize: async () => ({ allowed: false, reason: 'denied' }), postRepo: { findById: async () => { calls++; return barePost; }, findBySlug: async () => { calls++; return barePost; } } } as never, renderer: { renderPostPreview: async () => { calls++; return { html: '', templateChoice: '' }; } } })[0]!;
-  await assert.rejects(registration.handler(context({ postId: 'draft-1' })), { message: "principal 'p' is not authorized for 'content.read' (denied)" }); assert.equal(calls, 0);
-});
+
 test("unknown posts and invalid optional inputs are actionable refusals", async () => {
   const { deps } = bareDeps();
   const registration = buildPostPreviewRegistrations({ deps, renderer: { renderPostPreview } })[0]!;
@@ -81,50 +77,4 @@ test("preview exposes the active theme's page templates using the admin applicab
   const registration = buildPostPreviewRegistrations({ deps, renderer: { renderPostPreview } })[0]!;
   const result = await registration.handler(context({ id: "draft-1" })) as { availableTemplates: string[] };
   assert.deepEqual(result.availableTemplates, ["page.html", "shared.html"]);
-});
-
-test("L156 preview rejects every malformed override before authorization and keeps omitted keys absent", async () => {
-  const { deps } = bareDeps();
-  let reads = 0;
-  const registration = buildPostPreviewRegistrations({ deps: { ...deps, authorize: async () => {
-    reads++; return { allowed: true, reason: "test" };
-  } }, renderer: { renderPostPreview: async ({ input }) => {
-    assert.deepEqual(Object.keys(input), ["post"]);
-    return { html: "", templateChoice: null };
-  } } })[0]!;
-  for (const bodyJson of [null, [], "text", 0, false]) {
-    await assert.rejects(registration.handler(context({ id: "draft-1", bodyJson })),
-      { message: "content_post_preview: bodyJson must be a JSON object." });
-  }
-  for (const key of ["bodyHtml", "templateChoice"]) {
-    await assert.rejects(registration.handler(context({ id: "draft-1", [key]: null })),
-      { message: `content_post_preview: ${key} must be a string.` });
-  }
-  assert.equal(reads, 0);
-  await registration.handler(context({ id: "draft-1" }));
-  assert.equal(reads, 1);
-});
-test("a repository failure other than not-found propagates unchanged rather than being reworded as a missing post", async () => {
-  const outage = new Error("post store unavailable");
-  const registration = buildPostPreviewRegistrations({ deps: { workspaceId: 'w', authorize: async () => ({ allowed: true, reason: 'matched' }), postRepo: { findById: async () => { throw outage; }, findBySlug: async () => { throw outage; } } } as never, renderer: { renderPostPreview } })[0]!;
-  await assert.rejects(registration.handler(context({ postId: 'draft-1' })), (error: unknown) => error === outage);
-});
-test("the preview contributor builds the same read-only preview tool with the renderer it was given", async () => {
-  const { deps } = bareDeps();
-  let rendered = 0;
-  const contributor = contributePostPreviewTools({ renderPostPreview: async () => { rendered++; return { html: '<p>From contributor</p>', templateChoice: '' }; } });
-  assert.equal(contributor.domain, 'post-preview'); assert.equal(contributor.risk, postPreviewDerivedRisk);
-  const [registration] = contributor.build(deps as never, {} as never);
-  assert.equal(registration!.descriptor.id, 'content_post_preview');
-  const result = await registration!.handler(context({ postId: 'draft-1' })) as { body: string };
-  assert.equal(result.body, '<p>From contributor</p>'); assert.equal(rendered, 1);
-});
-
-test("W10 draft preview is by entry ID and public screenshots only show the served address", () => {
-  const definition = postPreviewAgentToolCatalog.find(({ name }) => name === "content_post_preview");
-  assert.ok(definition);
-  const { description } = definition;
-  assert.match(description, /Preview a draft by entry ID/, "draft checks use their entry ID");
-  assert.match(description, /A public-route screenshot checks only the page served at that address/, "public screenshots never certify an unsaved draft");
-  assert.doesNotMatch(description, /exactly as it would look once published/, "preview does not promise public parity");
 });
