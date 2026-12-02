@@ -118,6 +118,59 @@ test("production generation refuses over sealed storage and stamps a newly gener
   assert.deepEqual(JSON.parse(readFileSync(metaPath, "utf8")), { ...original, siteKeyFingerprint: fingerprint });
 });
 
+for (const source of ["env", "volume-file"] as const) {
+  test(`production generation refuses an invalid ${source} without replacing key material or metadata`, async t => {
+    const f = await fixture({ t }, { scanClosedSite: true });
+    t.mock.method(process, "cwd", () => f.dir);
+    process.env.TOVU_RUNTIME_MODE = "production";
+    const keyPath = join(f.dir, "sites", ".tovu", "site-key.hex");
+    mkdirSync(join(f.dir, "sites", ".tovu"), { recursive: true });
+    const stored = source === "env" ? "73".repeat(32) : "invalid-volume-key";
+    writeFileSync(keyPath, stored);
+    if (source === "env") process.env.TOVU_SITE_KEY = "invalid-environment-key";
+    const metaPath = join(f.dir, ".site-meta.json");
+    const before = readFileSync(metaPath, "utf8");
+
+    assert.deepEqual(await f.post({ verb: "generate" }), { status: 409, cache: "no-store", body: {
+      error: "KEY_INVALID",
+      detail: "A site key is set on this computer but is not a valid key, so nothing was changed. Fix or remove it, then try again.",
+      runtimeMode: "production",
+    } });
+    assert.equal(readFileSync(keyPath, "utf8"), stored);
+    assert.equal(readFileSync(metaPath, "utf8"), before);
+    assert.deepEqual(f.events, ["ensure"]);
+    assert.deepEqual(f.recoveryWrites, []);
+  });
+}
+
+test("production generation without metadata creates a usable volume key and never fabricates a site marker", async t => {
+  const f = await fixture({ t }, { scanClosedSite: true });
+  t.mock.method(process, "cwd", () => f.dir);
+  process.env.TOVU_RUNTIME_MODE = "production";
+  const metaPath = join(f.dir, ".site-meta.json");
+  rmSync(metaPath);
+  const keyPath = join(f.dir, "sites", ".tovu", "site-key.hex");
+  assert.equal(existsSync(keyPath), false);
+
+  const created = await f.post({ verb: "generate" });
+  assert.equal(created.status, 201);
+  assert.equal(created.cache, "no-store");
+  assert.equal(created.body.outcome, "created");
+  assert.equal(created.body.keyFilePath, keyPath);
+  assert.equal(created.body.runtimeMode, "production");
+  const stored = readFileSync(keyPath, "utf8");
+  assert.match(stored.trim(), /^[0-9a-f]{64}$/);
+  assert.equal(existsSync(metaPath), false);
+  const status = await fetch(`${f.base}/api/admin/v1/workspaces/ws/system/site-key`);
+  assert.equal(status.status, 200);
+  assert.partialDeepStrictEqual(await status.json(), { active: true, state: "active", fingerprint: created.body.fingerprint });
+  assert.deepEqual(await f.post({ verb: "generate" }), { status: 200, cache: "no-store", body: {
+    outcome: "already-active", fingerprint: created.body.fingerprint, keyFilePath: keyPath, runtimeMode: "production",
+  } });
+  assert.equal(readFileSync(keyPath, "utf8"), stored);
+  assert.equal(existsSync(metaPath), false);
+});
+
 test("start fresh persists a restore point before discard and installs the same checked key", async t => {
   const f = await fixture({ t });
   const hex = "be".repeat(32);
