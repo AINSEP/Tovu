@@ -30,6 +30,7 @@ export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
   // Reviewed against the locked published 0.7.3-next.3 payload. All 62 files retain their
   // reviewed digests from next.2 except package-license.json (the package version changed).
   // Browser JavaScript/CSS and the server wrapper are byte-identical to the previous approval.
+  // Pins come from the published registry tarball, including licenses; local builds may differ.
   integrity: {
     "client/provider.js": "sha256-1ac616500dcd27252ddfd996516e461a694c2d035be0adacd9c4c0862930fe2c",
     "client/styles.css": "sha256-8bf7290ed757364db0ab99e55f2ab682647f572fbdda622f1c39937727e8eb3c",

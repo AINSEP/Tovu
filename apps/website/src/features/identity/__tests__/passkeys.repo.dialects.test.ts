@@ -5,7 +5,8 @@ import { sql } from 'kysely';
 import { eachDialect } from '#src/platform/db/kernel/__tests__/dialect-matrix';
 import { createMfaStore, createPasskeyStore } from '../repo.sqlite.js';
 import { createIdentityTransactions } from '@jini-ai/user-management/identity/repo';
-import { CONTENT_MIGRATIONS, runMigrations } from '#src/platform/db/migrations/index';
+import { CONTENT_MIGRATIONS } from '#src/platform/db/migrations/index';
+import { runMigrations } from '#src/platform/db/migrations/runner';
 
 for (const adapter of eachDialect({ tables: ['owner_passkeys', 'owner_mfa_pending', 'owner_mfa_factors'], make: kernel => kernel })) {
   test(`[${adapter.name}] passkey public credentials retain ownership, counters, scope and rollback`, async t => {

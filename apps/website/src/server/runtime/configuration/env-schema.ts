@@ -79,7 +79,7 @@ const TOVU_ENV_GROUPS = {
   } }),
 } as const;
 
-export type TovuBootScope = keyof typeof TOVU_ENV_GROUPS;
+type TovuBootScope = keyof typeof TOVU_ENV_GROUPS;
 type GroupVars<S extends TovuBootScope> = (typeof TOVU_ENV_GROUPS)[S]["vars"];
 export type TovuBootConfig<S extends TovuBootScope> = Readonly<EnvValues<GroupVars<S>>>;
 

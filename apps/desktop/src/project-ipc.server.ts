@@ -1,6 +1,6 @@
 import { shareSiteDirectories } from "./shared-sites.ts";
 import { ensureIndependentSiteIdentity } from "./site-directory-identity.ts";
-import { classifySiteDirSafely, SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
+import { classifySiteDirSafely } from "./site-dir-store.ts";
 
 import fsp from "node:fs/promises";
 import { PROJECT_NOT_OPEN_MESSAGE, type OpenSiteSurfaceInput } from "./contracts/project.ts";

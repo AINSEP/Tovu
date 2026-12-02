@@ -78,9 +78,7 @@ export function composeMailHttp(required: ComposeMailHttpRequired, _optional = {
     readConfiguredSender: (required) => readMailSenderSetting({ settingsRepo, workspaceId: required.workspaceId, getEffective }),
   }, { durableOutboxReady: required => mailDurableOutboxReady(required),
     setAgentPluginEnabled: input => setAgentPluginEnabled(input, { lifecycle: agentPluginLifecycle, notifyRosterChanged: notifyExternalMcpRosterChanged }) });
-  // Email page phase 3: the provider's own sender-domain verdict and the test-mode read, each fresh.
-  // SPEC-022's durable-outbox readiness, named once: the live mailer's purpose gate below and the
-  // Email page's use readiness probe (`platform/mail/purpose-gate-probe.ts`) read the same function.
+  // Keep the mailer and the later Email-page readiness probe on the same predicate.
   const mailDurableOutboxReady = formsMailOutboxReady;
   // `features/custom-credentials`'s two agent tools (`custom_credential_verify`/
   // `custom_credential_make_request`) need a guarded `HttpClientPort` of their own — see

@@ -37,14 +37,14 @@ export type AdminExecutionCredentialController = ExecutionCredentialController<A
 const executionCredentialEffects: ExecutionCredentialEffects<AdminExecutionCredential> = {
   namespace: EXECUTION_NAMESPACE,
   refreshPort: settingsRefreshPort,
-  readLegacyCredential: () => readLegacyLocalCredential(),
-  clearLegacyCredential: () => clearLegacyLocalCredential(),
+  readLegacyCredential: readLegacyLocalCredential,
+  clearLegacyCredential: clearLegacyLocalCredential,
   describeError: ({ error, fallback }) => describeAdminExecutionCredentialError({ e: error, fallback }),
-  hasTypedKey: ({ apiKey }) => hasTypedAdminKey({ apiKey }),
-  storedKeyIsForOtherEndpoint: ({ stored, baseUrl }) => storedKeyIsForOtherEndpointRule({ stored, baseUrl }),
-  hasUsableKey: ({ apiKey, stored, baseUrl }) => hasUsableKey({ apiKey, stored, baseUrl }),
-  storedKeyBlocksProbe: ({ apiKey, stored, baseUrl }) => storedKeyBlocksProbe({ apiKey, stored, baseUrl }),
-  credentialHint: ({ stored, storedKeyIsForOtherEndpoint }, options = {}) => storedCredentialHint({ stored, storedKeyIsForOtherEndpoint }, options),
+  hasTypedKey: hasTypedAdminKey,
+  storedKeyIsForOtherEndpoint: storedKeyIsForOtherEndpointRule,
+  hasUsableKey,
+  storedKeyBlocksProbe,
+  credentialHint: storedCredentialHint,
 };
 /** Bind host policy and migration; the package owns save/refresh ordering and draft clearing. */
 export function useAdminExecutionCredential(

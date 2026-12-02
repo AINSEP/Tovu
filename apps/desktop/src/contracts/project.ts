@@ -16,11 +16,11 @@ export type SiteLifecycleStatus =
   | 'failed'
   | 'blocked';
 
-export type SiteDesiredState = 'running' | 'stopped';
+type SiteDesiredState = 'running' | 'stopped';
 
 export type DatabaseProviderKind = 'sqlite' | 'supabase' | 'custom';
 
-export interface SiteDatabaseSummary {
+interface SiteDatabaseSummary {
   kind: DatabaseProviderKind;
   /** Custom-provider display name (e.g. "Neon"). Absent for sqlite/supabase. */
   label?: string;

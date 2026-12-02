@@ -2,7 +2,7 @@
 // the vendor plugin; the host kits and fixtures it drives are still core's real ones, imported by path.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadDeployTargetRegistryFromSource } from '../../../../apps/website/src/features/deployments/deploy-targets/registry.ts';
+import { loadDeployTargetRegistryFromSource } from '../../../../apps/website/src/features/deployments/deploy-targets/__tests__/source-registry.support.ts';
 import { createDeployHostKit } from '../../../../apps/website/src/features/deployments/deploy-targets/host-kit-binding.ts';
 import { agentPluginSourceDir } from '../../../../development/test-support/agent-plugin-source.mjs';
 

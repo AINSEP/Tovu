@@ -8,8 +8,9 @@ import { openMemorySqliteKernel, sqliteKernel } from "../../kernel/drivers/sqlit
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { readSchemaShape, listTables } from "@jini-ai/db/kernel";
 import { openChatDb } from "../../sqlite/chat-db.js";
-import { CHAT_MIGRATIONS, CONTENT_MIGRATIONS, migrateChatDatabase, migrateContentDatabase, runMigrations } from "../index.js";
-import { hasLedger } from "../runner.js";
+import { CHAT_MIGRATIONS, CONTENT_MIGRATIONS, migrateChatDatabase, migrateContentDatabase } from "../index.js";
+import { LEDGER_TABLE, runMigrations } from "../runner.js";
+import { hasLedger } from "@jini-ai/db/migrate";
 import { openLegacyContentDb } from "./legacy-content-db.fixture.js";
 
 /**
@@ -32,7 +33,7 @@ function open<K extends KyselyKernel<unknown>>(kernel: K): K {
 describe("0001_post_search", () => {
   test("SQLite: recorded, the schema is unchanged", async () => {
     const kernel = open(sqliteKernel<unknown>({ source: openLegacyContentDb({ filePath: ":memory:" }) }));
-    assert.equal(await hasLedger({ kernel }), false, "the fixture starts at the frozen Drizzle chain");
+    assert.equal(await hasLedger({ kernel, ledgerTable: LEDGER_TABLE }), false, "the fixture starts at the frozen Drizzle chain");
     // Steps 0002 and 0004 drop the empty legacy chat and unused deployment tables;
     // later steps also alter columns/add tables. Isolate the SQLite search step so its
     // schema-neutral contract stays meaningful as the full content history grows.

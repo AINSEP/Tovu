@@ -5,10 +5,8 @@ import type {
 } from "@jini-ai/mcp/federation";
 import {
   InMemoryExternalMcpToolApprovalRepo as SharedMemoryRepo,
-  createInMemoryConversationToolApprovalStore as createSharedMemoryStore,
 } from "@jini-ai/mcp/federation/testing";
 import type { ExternalMcpToolApprovalRecord, ExternalMcpToolApprovalRepoPort } from "./external-mcp-tool-approval-ports.js";
-import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
 
 /** Bind a required workspace once; shared code cannot choose or omit the SQL partition.
  * @complexity O(1); returned operations retain the host repository's costs and errors.
@@ -48,9 +46,4 @@ export class InMemoryExternalMcpToolApprovalRepo implements ExternalMcpToolAppro
   delete({ workspaceId, ...input }: { workspaceId: UUID; serverId: string; toolName: string }): Promise<boolean> {
     return this.repo.delete(input, { scope: workspaceId });
   }
-}
-
-/** Preserve the host's existing factory/SQL ABI while Jini owns conversation/principal isolation. */
-export function createInMemoryConversationToolApprovalStore(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ConversationToolApprovalStore {
-  return createSharedMemoryStore({});
 }

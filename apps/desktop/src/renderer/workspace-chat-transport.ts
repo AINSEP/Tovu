@@ -19,7 +19,7 @@ import type { ChatRunStatus, ChatTransport, ReattachRunOptions, RunHandlers, Sta
 import type { RunAgentPayload, RunProtocolEvent, RunState } from '@jini-ai/protocol';
 import { parseUsageEvent } from '@jini-ai/chat/core/run-events';
 import { desktopVerbForAgentToolName } from '../contracts/workspace-chat.js';
-import type { WorkspaceChatEventMessage } from '../contracts/workspace-chat.js';
+import type { WorkspaceChatEventMessage, WorkspaceChatStartInput } from '../contracts/workspace-chat.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import type { AgentEvent, ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -271,17 +271,7 @@ export interface WorkspaceChatTransport extends ChatTransport {
   dispose(): void;
 }
 
-interface ChatStartPayload {
-  conversationId?: string;
-  subscriptionId: string;
-  prompt: string;
-  agentId: string;
-  model?: string;
-  reasoning?: string;
-  attachmentPaths?: readonly string[];
-}
-
-function buildChatStartPayload({ subscriptionId, agentId, input }: { subscriptionId: string; agentId: string; input: StartRunInput }, _options: Record<string, never> = {}): ChatStartPayload {
+function buildChatStartPayload({ subscriptionId, agentId, input }: { subscriptionId: string; agentId: string; input: StartRunInput }, _options: Record<string, never> = {}): WorkspaceChatStartInput {
   return {
     subscriptionId,
     prompt: buildTranscript({ history: input.history }, { targetAgentId: agentId }),

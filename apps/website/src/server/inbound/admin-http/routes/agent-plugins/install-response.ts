@@ -20,7 +20,7 @@ function classifyInstallHostError({ error }: { error: unknown }, _optional = {})
 }
 
 /** The lifecycle owner's `instanceof` checks, bound from the real classes. */
-const INSTALL_LIFECYCLE_ERRORS: InstallLifecycleErrorPredicates = {
+export const INSTALL_LIFECYCLE_ERRORS: InstallLifecycleErrorPredicates = {
   update: (error: unknown): error is AgentPluginUpdateError => error instanceof AgentPluginUpdateError,
   hostIncompatible: (error: unknown): error is AgentPluginHostIncompatibleError => error instanceof AgentPluginHostIncompatibleError,
   activationsUnreadable: (error: unknown): error is AgentPluginActivationsUnreadableError => error instanceof AgentPluginActivationsUnreadableError,

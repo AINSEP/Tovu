@@ -101,7 +101,7 @@ export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
  * metric. This shape gets the identical runtime behavior (one surface, built once, shared by both
  * modules) for zero graph cost.
  */
-export interface AssistantByokModuleHandle extends ServerModuleHandle {
+interface AssistantByokModuleHandle extends ServerModuleHandle {
   readonly toolSurface: ByokToolSurface;
   /** Mounts the agent daemon's tool RPC over `toolSurface` (`assistant-tool-exec.ts`). */
   readonly registerToolExecRoutes: (required: { readonly router: InternalRouteTarget }) => void;

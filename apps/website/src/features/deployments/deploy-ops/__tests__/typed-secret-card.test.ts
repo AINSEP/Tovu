@@ -11,7 +11,7 @@ import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { InMemoryCustomCredentialSetRepo } from "../../../custom-credentials/repo.memory.js";
 import { forceRemove } from "../../../agent-plugins/__tests__/fixtures/force-remove.js";
-import { loadDeployOpsRegistryFromSource } from "../registry.js";
+import { loadDeployOpsRegistryFromSource } from "./source-registry.support.js";
 import { collectTypedDeploySecret } from '#src/features/deployments/deploy-ops/__tests__/typed-secret-card.support';
 import { fixture, execution } from "./example-ops-fixture.js";
 

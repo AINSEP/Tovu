@@ -1,10 +1,11 @@
-import { adminRouteMountOptions, adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps, adminRoutePortsWithoutEntityType } from "#src/server/inbound/admin-http/admin-request-ports";
 import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
 import { agentPluginFilesRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/files";
 import { agentPluginsListRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/list";
 import { agentPluginSetEnabledRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/set-enabled";
 import { loadAgentPluginConnectionStatuses } from "@jini-ai/agent-plugins/connect";
-import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError, AgentPluginHostIncompatibleError, AgentPluginNotInstalledError, AgentPluginUpdateError } from "@jini-ai/agent-plugins/lifecycle";
+import { AgentPluginNotInstalledError } from "@jini-ai/agent-plugins/lifecycle";
+import { INSTALL_LIFECYCLE_ERRORS } from "#src/server/inbound/admin-http/routes/agent-plugins/install-response";
 import { PLUGIN_PACKAGE_FILE_LIMITS, readPluginPackageFiles } from "@jini-ai/plugins/host/node";
 
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -41,27 +42,13 @@ import { expressSendResponse, mountJiniRouteInPlace, type InPlaceResponseWriter 
  * first and keep failing in `authenticate`. (memory GET/PUT: `agent-plugin-memory-routes.ts`.)
  */
 
-/**
- * The port fields an id-free mount (list, files) passes. Their hand-written routes asked the host
- * authorizer with NO `entityType` key; the Jini spec must send a string, so it sends `""`, which is
- * dropped here before the authorizer sees it. `""` is not inert: the policy writer accepts an empty
- * resource type, and such a row would match `""` where an absent key matches nothing (review
- * rv1123i FIX 1). Set-enabled uses `adminRoutePortDeps`: it names `"agent-plugin"` and the id.
- */
-function idFreeAgentPluginPortDeps({ deps }: { deps: AgentPluginsRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: ({ entityType: _placeholder, ...params }) => deps.authorize(params) };
-}
-
 /** The `instanceof` checks set-enabled's refusal ladder asks, bound from the real classes. */
 const AGENT_PLUGIN_SET_ENABLED_ERRORS = {
+  ...INSTALL_LIFECYCLE_ERRORS,
   toolAccessLowering: (error: unknown): error is ToolAccessLoweringError => error instanceof ToolAccessLoweringError,
-  hostIncompatible: (error: unknown): error is AgentPluginHostIncompatibleError => error instanceof AgentPluginHostIncompatibleError,
-  update: (error: unknown): error is AgentPluginUpdateError => error instanceof AgentPluginUpdateError,
   notReady: (error: unknown): error is AgentPluginNotReadyError => error instanceof AgentPluginNotReadyError,
   linked: (error: unknown): error is AgentPluginLinkedError => error instanceof AgentPluginLinkedError,
   notInstalled: (error: unknown): error is AgentPluginNotInstalledError => error instanceof AgentPluginNotInstalledError,
-  activationsUnreadable: (error: unknown): error is AgentPluginActivationsUnreadableError => error instanceof AgentPluginActivationsUnreadableError,
-  activationsBusy: (error: unknown): error is AgentPluginActivationsBusyError => error instanceof AgentPluginActivationsBusyError,
 };
 
 /** Tovu's fixed, path-free text for the two activation-record faults (the host path stays in the log). */
@@ -106,10 +93,13 @@ async function provisionAgentPluginMcpServersBestEffort(
   }
 }
 
-/** `AGENT_PLUGINS_LIST`: the host's read model plus its per-plugin connection statuses. */
+/** `AGENT_PLUGINS_LIST`: the host's read model plus its per-plugin connection statuses.
+ * List and files historically authorized without `entityType`; the Jini spec sends `""`, so
+ * `adminRoutePortsWithoutEntityType` drops it before calling the live authorizer. An empty type
+ * could match a saved RBAC row (rv1123i FIX 1). Set-enabled keeps its named entity and id. */
 export const registerAgentPluginsListRoute: AgentPluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: agentPluginsListRoute, deps: {
-    ...idFreeAgentPluginPortDeps({ deps }),
+    ...adminRoutePortsWithoutEntityType({ deps }),
     loadCandidates: () => loadAgentPluginSearchCandidates(deps),
     loadConnectionStatuses: () => loadAgentPluginConnectionStatuses({ workspaceId: deps.workspaceId,
       mcp: deps.externalMcpServerRepo, loadCards: deps.loadPluginCredentialCards, apiConnections: deps.apiConnections?.host, ...agentPluginMcpPortsOf(deps.mcp) }),
@@ -133,7 +123,7 @@ export const registerAgentPluginSetEnabledRoute: AgentPluginsRouteRegistrar = ({
 /** `AGENT_PLUGIN_FILES`: the contained Node package-file reader over this workspace's layout. */
 export const registerAgentPluginFilesRoute: AgentPluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: agentPluginFilesRoute, deps: {
-    ...idFreeAgentPluginPortDeps({ deps }),
+    ...adminRoutePortsWithoutEntityType({ deps }),
     agentPluginLayout: { forWorkspace: (required) => deps.agentPluginLayout.forWorkspace(required) },
     // An upgraded bundled plugin's superseded package is dropped first, so this browses the
     // version the running build ships rather than whichever digest the walk reached first.

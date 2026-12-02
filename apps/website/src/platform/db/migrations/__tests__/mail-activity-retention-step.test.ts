@@ -4,7 +4,8 @@ import { sql } from "kysely";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { MAIL_ACTIVITY_RETENTION_ID } from "../0031_mail_activity_retention.js";
-import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS } from "../index.js";
+import { runMigrations } from "../runner.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
 
 /** Upgrade 0030 → 0031 and fresh-bootstrap index parity on SQLite and PGlite. */

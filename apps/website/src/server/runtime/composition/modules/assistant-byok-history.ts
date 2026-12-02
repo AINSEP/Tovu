@@ -20,44 +20,27 @@ function readByokHistoryMessage({ entry }: { entry: unknown }, _options = {}): (
   return { role, content: fields.content, secretRedacted: fields.secretRedacted };
 }
 
-/** ES2022-compatible reverse scan; malformed user entries never claim the current turn. @complexity O(n). */
-function lastUserMessageIndex({ entries }: { entries: readonly unknown[] }, _options = {}): number {
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = readByokHistoryMessage({ entry: entries[index] }, {});
-    if (entry && entry.role === "user") return index;
-  }
-  return -1;
-}
-
-/** One raw history entry -> a valid {@link ProviderChatMessage}, or `null` if it isn't one — the single
- *  per-entry validation `resolveMessages` below loops over. Always redacts user text; only the
- *  current user turn receives a notice. Does not mutate the entry or perform I/O.
- *  @complexity Redaction cost in the message content; constant validation work. */
-function toByokChatMessage({ entry, currentUserTurn }: { entry: unknown; currentUserTurn: boolean }, _optional = {}): ProviderChatMessage | null {
-  const message = readByokHistoryMessage({ entry }, {});
-  if (message === null) return null;
-  const { role, content, secretRedacted } = message;
-  const modelContent = role === "user" ? guardUserText({ text: content }, {
-    modelNote: currentUserTurn ? CREDENTIAL_PASTE_MODEL_NOTE : "", secretRedacted: secretRedacted === true,
-  }) : content;
-  return { role, content: modelContent };
-}
-
 /** Validates and bounds the client-supplied history. Fail-soft on individual malformed entries
  *  (dropped, not rejected) — mirrors `site-assistant.ts`'s own `resolveBoundedHistory` posture for
  *  the sibling visitor-assistant route: history is passive background context the caller did not
  *  just author this instant, so a malformed entry degrades the turn's context rather than the whole
  *  request.
- *  @complexity O(n) entries plus per-message redaction cost; O(n) output space, no I/O. */
+ *  @complexity O(n) validation worst case; at most 40 redactions and output entries, no I/O. */
 export function resolveMessages({ raw }: { raw: unknown }, _optional = {}): ProviderChatMessage[] {
   if (!Array.isArray(raw)) return [];
-  // Redact every user turn, but notify only for the latest valid user message. Historical flags
-  // and raw historical secrets must not turn an unrelated request into another rotation warning.
-  const currentUserIndex = lastUserMessageIndex({ entries: raw }, {});
+  // The first valid user seen from the end is the current turn, even for repeated object references.
+  // Every retained user message is redacted; discarded history never enters the model request.
+  let currentUserTurn = true;
   const messages: ProviderChatMessage[] = [];
-  for (const [index, entry] of raw.entries()) {
-    const message = toByokChatMessage({ entry, currentUserTurn: index === currentUserIndex }, {});
-    if (message) messages.push(message);
+  for (let index = raw.length - 1; index >= 0 && messages.length < MAX_HISTORY_MESSAGES; index -= 1) {
+    const message = readByokHistoryMessage({ entry: raw[index] }, {});
+    if (!message) continue;
+    const { role, content, secretRedacted } = message;
+    const modelContent = role === "user" ? guardUserText({ text: content }, {
+      modelNote: currentUserTurn ? CREDENTIAL_PASTE_MODEL_NOTE : "", secretRedacted: secretRedacted === true,
+    }) : content;
+    if (role === "user") currentUserTurn = false;
+    messages.push({ role, content: modelContent });
   }
-  return messages.slice(-MAX_HISTORY_MESSAGES);
+  return messages.reverse();
 }

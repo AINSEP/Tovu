@@ -8,6 +8,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { createSite, initSite } from "#src/server/runtime/composition/site-dir";
+import { createSite as createSiteWithDeps } from "../../../platform/site-dir/site-registry.js";
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
 import { createSiteImportBackend } from "../import-backend.js";
 import { archiveToRuntimePath } from "../archive-paths.js";
@@ -345,9 +346,9 @@ test("B untrusted schema objects and partial restore errors leave no site, inclu
     await assert.rejects(h.backend.importBackup({ principalId: "recipient", source: { uploadId: bad.uploadId } }), /schema|database/i);
     h.db.$client.exec(drop!);
   }
-  const broken = createSiteImportBackend(h.backendPorts, { createSite: (input, options) => createSite(input, { ...options, initSite: (input, initOptions) => initSite(input, {
+  const broken = createSiteImportBackend(h.backendPorts, { createSite: (input, options) => createSiteWithDeps({ ...input, deps: { initSite: (input, initOptions) => initSite(input, {
     ...initOptions, verifiedRestore: { restore: async args => { await initOptions?.verifiedRestore?.restore(args); throw new Error("injected mid-restore crash"); } },
-  }) }) });
+  }) } }, options) });
   const good = await broken.upload({ principalId: "recipient", archive: h.archive });
   const pending = await broken.importBackup({ principalId: "recipient", source: { uploadId: good.uploadId } });
   await assert.rejects(broken.completeOwner({ principalId: "recipient", importId: pending.importId, adminPassword: OWNER_PASSWORD }), /crash/);

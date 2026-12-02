@@ -97,10 +97,7 @@ function resolveFederationAttachInputs(params: AttachFederatedMcpToolsParams): {
   // Resolve bundled settings only for a stdio connection. A broken bundle must refuse that
   // connection while HTTP connections and the native assistant continue booting.
   const env = params.env ?? process.env;
-  const stdioLaunchResolver: McpStdioLaunchResolver = params.stdioLaunchResolver ?? {
-    resolve: ({ spec }) => tovuStdioLaunchResolverFromEnv(env).resolve({ spec }),
-  };
-  const connect = params.connect ?? createDefaultConnect({ resolver: stdioLaunchResolver }, { logger });
+  const connect = params.connect ?? createDefaultConnect({ resolver: params.stdioLaunchResolver, env }, { logger });
   const connections = params.connections ?? resolveRegisteredPresets({ env, logger, registry: params.presetRegistry ?? createFederatedMcpPresetRegistry({}) });
   return { logger, connect, connections };
 }
@@ -162,9 +159,12 @@ export function resolveRegisteredPresets({ env, logger, registry }: {
  * Stored connections keep their authenticating headers; the spawning desktop supplies a bearer
  * only for its exact runtime endpoint. Resolution and spawn deadlines,
  * warning deduplication and hostile-server handling live in the package.
+ * Without a resolver, select lazily from the supplied env or the current process.env per stdio call.
  * @complexity O(1) to construct; returned connections inherit Jini's bounded transport costs.
  */
-export function createDefaultConnect({ resolver }: { resolver: McpStdioLaunchResolver }, {
+export function createDefaultConnect({ env, resolver = {
+  resolve: ({ spec }) => tovuStdioLaunchResolverFromEnv(env ?? process.env).resolve({ spec }),
+} }: { resolver?: McpStdioLaunchResolver; env?: NodeJS.ProcessEnv }, {
   spawnChannel, logger = consoleLogger, bearerToken = desktopMcpRuntime.bearerToken,
 }: { spawnChannel?: (resolved: ResolvedStdioLaunch) => McpStdioChannel; logger?: FederationHostLogger; bearerToken?: McpBearerTokenSupplier } = {}):
   (connection: ResolvedFederatedConnection) => Promise<McpSessionPort> {

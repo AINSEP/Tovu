@@ -12,7 +12,7 @@ import type { AssistantToolContributions } from "./tool-registrations.js";
 import { createFederatedMcpPresetRegistry } from "@jini-ai/mcp/federation";
 import { desktopMcpRuntime, type DesktopMcpRuntime } from "./desktop-mcp-runtime.js";
 import { registerDesktopMcpPreset } from "./mcp-federation/presets.js";
-import { createDefaultConnect, tovuStdioLaunchResolverFromEnv } from "./mcp-federation/bootstrap.js";
+import { createDefaultConnect } from "./mcp-federation/bootstrap.js";
 import {
   createToolRegistry,
   createToolExposure,
@@ -817,9 +817,7 @@ export function createByokToolSurface(routeDeps: ByokToolSurfaceRequired, option
   const rebuildCatalog = () => { catalog = buildToolCatalogQuery(registry); };
   const extensions = attachSurfaceExtensions(
     { registry, deps, routeDeps: { ...routeDeps, federatedMcpPresetRegistry: presetRegistry }, surfaceExchanges, connectionSource },
-    { ...options, federationConnect: options.federationConnect ?? createDefaultConnect({ resolver: {
-      resolve: ({ spec }) => tovuStdioLaunchResolverFromEnv(process.env).resolve({ spec }),
-    } }, { bearerToken: desktop.bearerToken }) },
+    { ...options, federationConnect: options.federationConnect ?? createDefaultConnect({}, { bearerToken: desktop.bearerToken }) },
   );
   const federation: FederationRuntime | undefined = extensions?.federation;
   const executor = composeSurfaceExecutor({ registry, surfaceExchanges, federation, reporter: routeDeps.reporter,

@@ -1,25 +1,18 @@
-import { loadDeployOpsRegistryFromSource as loadSource, loadBundledDeployOpsRegistry as loadBundled,
+import { loadBundledDeployOpsRegistry as loadBundled,
   readBundledDeployOpsDescriptors as readBundled, loadDeployOpsRegistry as loadInstalled } from '@jini-ai/devops/deploy/site/deploy-ops/registry';
 import { formatErrorForLog } from '@jini-ai/core';
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
 import { readFileSync } from 'node:fs';
 import { bundledAgentPluginsDir } from '#src/platform/site-dir/index';
 import { bundledContributionSources } from '../../agent-plugins/bundled-contribution-sources.js';
-import { defineExecutablePluginContribution, type LoadPluginContributions, loadPluginContributionsFromSource, readTrustedPluginFile,
-  type TrustedPluginPackage } from '../../agent-plugins/lifecycle.js';
-
-const sourcePorts: Pick<Parameters<typeof loadBundled>[0], 'bundledContributionSources' | 'loadPluginContributionsFromSource'> = {
-  bundledContributionSources,
-  loadPluginContributionsFromSource: ({ plugin, definition, onReadError, importRefusalReason, importErrorReason }) =>
-    loadPluginContributionsFromSource({ plugin, definition: defineExecutablePluginContribution(definition, { onReadError, importRefusalReason, importErrorReason }) }),
-};
-
-export function loadDeployOpsRegistryFromSource(plugin: TrustedPluginPackage, _optional = {}) {
-  return loadSource({ plugin, ...sourcePorts });
-}
+import { defineExecutablePluginContribution, type LoadPluginContributions, loadPluginContributionsFromSource, readTrustedPluginFile } from '../../agent-plugins/lifecycle.js';
 
 export function loadBundledDeployOpsRegistry(required: { sourceRoot: string }, _optional = {}) {
-  return loadBundled({ ...required, ...sourcePorts });
+  return loadBundled({ ...required,
+    bundledContributionSources,
+    loadPluginContributionsFromSource: ({ plugin, definition, onReadError, importRefusalReason, importErrorReason }) =>
+      loadPluginContributionsFromSource({ plugin, definition: defineExecutablePluginContribution(definition, { onReadError, importRefusalReason, importErrorReason }) }),
+  });
 }
 
 export function readBundledDeployOpsDescriptors(required: { sourceRoot: string }, _optional = {}) {

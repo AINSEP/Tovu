@@ -19,7 +19,7 @@ import { SqliteSettingsRepo } from "#src/features/settings/repo.sqlite";
 import { SqliteToolAttemptAuditSink } from "#src/features/tool-audit/repo.sqlite";
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
 import { createSqliteAgentSessionStore } from "#src/assistant/persistence/agent-session-store";
-import { createInMemoryConversationToolApprovalStore } from "#src/assistant/external-mcp-tool-approval-adapters";
+import { createInMemoryConversationToolApprovalStore } from "@jini-ai/mcp/federation/testing";
 import { createSqliteConversationToolApprovalStore } from "#src/assistant/persistence/conversation-tool-approval-store";
 import { createDaemonCoreClient, type DaemonCoreClient } from "../../inbound/assistant/agent-daemon-core-client.js";
 import { resolvePostgresConnectionString } from "./storage-secret.js";
@@ -110,7 +110,7 @@ function assertSnapshotMatchesEnv({ env, snapshot }: { env: NodeJS.ProcessEnv; s
  */
 function retainedRepositories({ client }: { client?: SiteDbClient }, _options = {}): RetainedRepositories {
   if (!client) return { settingsRepo: new InMemorySettingsRepo(), agentSessions: createInMemoryAgentSessionStore({}),
-    conversationToolApprovals: createInMemoryConversationToolApprovalStore(), toolAttemptAuditSink: createInMemoryToolAttemptAuditSink({}) };
+    conversationToolApprovals: createInMemoryConversationToolApprovalStore({}), toolAttemptAuditSink: createInMemoryToolAttemptAuditSink({}) };
   return { settingsRepo: new SqliteSettingsRepo({ store: client.content }), agentSessions: createSqliteAgentSessionStore({ store: client.chat, clock: createSystemClock() }),
     conversationToolApprovals: createSqliteConversationToolApprovalStore({ store: client.chat }), toolAttemptAuditSink: new SqliteToolAttemptAuditSink({ store: client.content }) };
 }

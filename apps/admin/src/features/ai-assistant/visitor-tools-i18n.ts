@@ -439,11 +439,3 @@ export const VISITOR_TOOLS_DICT: Record<string, Record<string, string>> = Object
   }))]),
 );
 export const VISITOR_TOOLS_KEYS: readonly string[] = KEYS;
-
-/** Adds these strings under `base` per locale. Base wins on a shared key ("Off", "Retry"…) so an
- * existing translation elsewhere on the screen never changes. @complexity O(locales × keys). */
-export function withVisitorToolsStrings({ base }: { base: Record<string, Record<string, string>> }, _options: Record<string, never> = {}) {
-  const dictionary = VISITOR_TOOLS_DICT;
-  const locales = new Set([...Object.keys(base), ...Object.keys(dictionary)]);
-  return Object.fromEntries([...locales].map((locale) => [locale, { ...dictionary[locale], ...base[locale] }]));
-}

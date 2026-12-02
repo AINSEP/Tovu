@@ -14,7 +14,8 @@ mock.module(new URL("../../../../../features/publish-content/apply-port.js", imp
   createPublishContentApplyPort: (input: Record<string, unknown>) => { seen.port = input; return { port: "apply" }; } } });
 const theme = await import("../../../../../features/theme/index.js");
 mock.module(new URL("../../../../../features/theme/index.js", import.meta.url).href, { namedExports: { ...theme, rescanThemes: (input: unknown) => { rescans.push(input); } } });
-mock.module(new URL("../../content-publish-ports.js", import.meta.url).href, { namedExports: { buildContentPublishPorts: () => ({ "content-type": { built: true } }) } });
+const contentPorts = await import("../../content-publish-ports.js");
+mock.module(new URL("../../content-publish-ports.js", import.meta.url).href, { namedExports: { ...contentPorts, buildContentPublishPorts: () => ({ "content-type": { built: true } }) } });
 
 const { composePublishContentApplyPort } = await import("../publish-apply.js");
 type Required = Parameters<typeof composePublishContentApplyPort>[0];

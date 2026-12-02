@@ -81,9 +81,7 @@ export function WidgetEmbedStatus({ widget, isBroken, typeLabel,
  * authoring-surface contract: `widgetInstanceId`, resolved `widgetTitle`/`widgetType`, `isBroken`,
  * `onRemove`, `onChangeInstance`).
  */
-/** Exported (a plain React component once given `NodeViewProps`) so this file's own test suite can
- *  drive its loading/broken/success/change/remove states directly, the same reasoning
- *  `assistant-transport.ts`'s `translateRunAgentPayload` export documents for itself. */
+/** Exported so this file's test suite can drive its loading/broken/success/change/remove states directly. */
 export function WidgetEmbedNodeView({
   useWidgetEmbedNodeViewHook = useWidgetEmbedNodeView,
   useWiredAdminLocaleHook = useWiredAdminLocale, ...props }: (NodeViewProps) & {
@@ -190,12 +188,6 @@ interface WidgetEmbedEditor {
   commands: { insertWidgetEmbed: (attrs: { placementId: string; widgetEntryId: string; content?: Record<string, unknown> }, optional?: Record<string, never>) => boolean };
 }
 
-/** Mints a fresh `placementId` and inserts the node at the current cursor position
- * (`ui.spec.md` §4.9's `onInsertRequest`). */
-function insertWidgetEmbedAtCursor({ editor, widgetEntryId }: { editor: WidgetEmbedEditor; widgetEntryId: string }, _options = {}): void {
-  editor.commands.insertWidgetEmbed({ placementId: newPlacementId(), widgetEntryId });
-}
-
 /**
  * The toolbar's "Insert widget" trigger — the type-choice-then-`WidgetPickerDialog` flow
  * (`WidgetAddControl`) wired to insert the resolved widget as a `widgetEmbed` node at the current
@@ -219,13 +211,12 @@ function WidgetEmbedInsertControlEnabled({
   agentHandle?: string;
   useWiredAdminLocaleHook?: typeof useWiredAdminLocale;
 }) {
-  const editor = props.editor;
   const locale = useWiredAdminLocaleHook();
   const t = createWidgetEmbedTranslator({ locale });
   return (
     <WidgetAddControl
       triggerLabel={t({ key: "Insert widget" })}
-      onResolved={(widgetInstanceId) => insertWidgetEmbedAtCursor({ editor, widgetEntryId: widgetInstanceId })}
+      onResolved={(widgetEntryId) => { props.editor.commands.insertWidgetEmbed({ placementId: newPlacementId(), widgetEntryId }); }}
       agentHandle={props.agentHandle}
     />
   );

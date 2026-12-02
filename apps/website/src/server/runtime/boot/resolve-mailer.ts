@@ -1,5 +1,5 @@
 import type { UUID } from "@jini-ai/core/primitives";
-import { createProviderMailer, createResolvedMailer as createJiniResolvedMailer, type MailCredentialFact, type MailProviderModule, type ResolvedMailer as JiniResolvedMailer } from "@jini-ai/platform/mail";
+import { createProviderMailer, createResolvedMailer as createJiniResolvedMailer, type CreatedResolvedMailer, type MailCredentialFact, type MailProviderModule } from "@jini-ai/platform/mail";
 import type { MailDeliveryLane, MailProviderSetting } from "@jini-ai/core/contracts/mail";
 
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
@@ -101,11 +101,9 @@ export interface ResolveMailerDeps extends MailProviderCatalogDeps {
 }
 
 /** The domain requirements port reads DNS needs for the active transactional provider. */
-export interface ResolvedMailer extends Omit<JiniResolvedMailer, "mailer"> {
+export interface ResolvedMailer extends Omit<CreatedResolvedMailer, "mailer"> {
   /** Tovu's purpose-scoped MailerPort (`toTovuMailer`), not Jini's. */
   mailer: MailerPort;
-  /** Jini's optional field, always present here because `createJiniResolvedMailer` supplies it. */
-  readonly effectiveProviderId: NonNullable<JiniResolvedMailer["effectiveProviderId"]>;
 }
 
 export const { describeMailProviders } = createMailConfiguration({ mailHostText: {

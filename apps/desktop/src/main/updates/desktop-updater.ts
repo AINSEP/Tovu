@@ -5,6 +5,7 @@
  * inputs `main.ts` supplies. The lifecycle rules themselves (start, OFF/ON, final quit, manual check)
  * live and are tested in Jini.
  */
+import { errorMessageOf } from "@jini-ai/core/primitives";
 import { createAutoUpdateController } from "@jini-ai/desktop-host/shell/auto-update-controller";
 import { createDesktopUpdater as createUpdaterLifecycle } from "@jini-ai/desktop-host/electron/updates";
 import { updaterSkipReason } from "../../update-policy.ts";
@@ -46,8 +47,6 @@ export function desktopUpdaterSkipReason({ isPackaged, windowsStore, platform, e
   });
 }
 
-const messageOf = ({ error }: { error: unknown }, _optional = {}): string => (error instanceof Error ? error.message : String(error));
-
 /**
  * Jini's lifecycle with Tovu's log wording, bound to the DT-desktop-1 controller.
  * @complexity O(1) per call beyond the injected ports.
@@ -61,7 +60,7 @@ export function createDesktopUpdater({ ports }: { ports: DesktopUpdaterPorts }, 
     createController: ({ updater, promptUpdateReady }) => createController({ ...controllerDeps(), updater, promptUpdateReady }),
     reporter: {
       skipped: ({ reason }) => log({ message: `auto-update off: ${reason}` }),
-      startFailed: ({ error }) => logError({ message: `auto-update not started: ${messageOf({ error })}` }),
+      startFailed: ({ error }) => logError({ message: `auto-update not started: ${errorMessageOf({ error })}` }),
     },
   } });
 }

@@ -5,7 +5,8 @@ import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { DOMAIN_BINDINGS_ID } from "../0024_domain_bindings.js";
 import { DOMAIN_BINDING_VERSION_ID } from "../0026_domain_binding_version.js";
-import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS } from "../index.js";
+import { runMigrations } from "../runner.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
 
 /**

@@ -8,7 +8,8 @@ import { openPgliteKernel } from "../../kernel/drivers/pglite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { readSchemaShape, type SchemaShape, listTables } from "@jini-ai/db/kernel";
 import { ensurePgContentSchema } from "../../__tests__/pg-content-schema.js";
-import { CONTENT_MIGRATIONS, migrateContentDatabase, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS, migrateContentDatabase } from "../index.js";
+import { runMigrations } from "../runner.js";
 import { LegacyHistoryError } from "../legacy-sqlite.js";
 
 /**

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { InMemoryExternalMcpToolApprovalRepo, createInMemoryConversationToolApprovalStore,
-  toJiniToolApprovalRepo } from "../../external-mcp-tool-approval-adapters.js";
+import { InMemoryExternalMcpToolApprovalRepo, toJiniToolApprovalRepo } from "../../external-mcp-tool-approval-adapters.js";
+import { createInMemoryConversationToolApprovalStore } from "@jini-ai/mcp/federation/testing";
 
 // PARITY: identical remote keys in separate workspaces must never share an approval.
 test("workspace adapters keep partitions and host record shape exact", async () => {
@@ -21,7 +21,7 @@ test("workspace adapters keep partitions and host record shape exact", async () 
 
 // PARITY: the store passed directly to Jini preserves principal/conversation/fingerprint isolation.
 test("conversation stores keep grants bound to the person and chat", async () => {
-  const host = createInMemoryConversationToolApprovalStore();
+  const host = createInMemoryConversationToolApprovalStore({});
   const store = host;
   const key = { conversationId: "chat-a", principalId: "person", connectionId: "service", toolName: "send", fingerprint: "v2" };
   await store.grant({ key, grantedAt: "2026-01-01T00:00:00.000Z" });
@@ -41,7 +41,7 @@ test("the workspace adapter's upsert and listByScope stay inside the bound works
 });
 
 test("conversation stores expose identity grants only when supported", async () => {
-  const host = createInMemoryConversationToolApprovalStore();
+  const host = createInMemoryConversationToolApprovalStore({});
   const withIdentity = host;
   const key = { conversationId: "chat-a", principalId: "person", connectionId: "service", toolName: "send", fingerprint: "v1" };
   const { conversationId: _chat, ...identity } = key;

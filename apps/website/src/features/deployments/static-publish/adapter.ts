@@ -19,6 +19,7 @@ export const staticPublishPorts = {
 };
 export type StaticPublishDeps = Omit<JiniStaticPublishDeps, keyof typeof staticPublishPorts>;
 
+/** Bind every publish entry to the host's credential redaction, render policy and job store. */
 export function publishStaticSite(deps: StaticPublishDeps, input: StaticPublishInput) {
   return publishWithPorts({ ...deps, ...staticPublishPorts }, input);
 }

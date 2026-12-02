@@ -8,7 +8,6 @@ import { themeFileDiffersFromOriginal } from "@jini-ai/cms/themes/files/original
 import { hasThemeOriginalLayoutMismatch, type ThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
 import { reloadThemeInPlace } from "#src/features/theme/asset-operations";
 import type { Response } from "express";
-import { isPageFilePath, isPartialFilePath } from "@jini-ai/cms/themes/layout";
 
 import {
   type DiscoveredTheme,
@@ -35,7 +34,6 @@ import {
 } from "#src/features/theme/index";
 
 import { ROOT_SLUG, type PostRecord } from "@jini-ai/cms/posts/post";
-import { type PostKind } from "@jini-ai/core/contracts/site/post-kind";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
@@ -75,8 +73,7 @@ export async function authorizeThemeSetPermission(
 ): Promise<boolean> {
   const principal = getAuthedPrincipal(res);
   const params = { principalId: principal.id, permission: "theme.set", workspaceId: deps.workspaceId, entityType: "presentation" };
-  if (!(await authorizeDirectOrRespond({ res, authorize: deps.authorize, params }))) return false;
-  return true;
+  return authorizeDirectOrRespond({ res, authorize: deps.authorize, params });
 }
 
 /**

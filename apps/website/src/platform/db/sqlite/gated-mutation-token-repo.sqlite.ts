@@ -5,6 +5,8 @@ import type { ContentDb } from "./content-db.js";
 
 /** SPEC-022 requires tokens to survive a restart. Jini handles each atomic transition on the
  * same content kernel as the routes; Tovu supplies the table from migration 0052. */
+// Durability, locking and single-use redemption: Jini packages/db/src/gated-mutations/repo.sql.ts.
+// Tovu owns the persisted table name shared by the token store, backups and pins.
 const GATED_MUTATION_TOKEN_TABLES = { tokens: "gated_mutation_tokens" } as const;
 
 export function createSqliteTokenStore(

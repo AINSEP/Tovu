@@ -7,7 +7,7 @@ import { defaultAdminLocalePort } from "../admin-locale-dependencies.hooks";
  * @file Real locale binding: namespace filtering and shared reads.
  *
  * `defaultAdminLocalePort.subscribeToSettingsRefresh` — the real binding's namespace-filtering
- *    wrapper (`refreshApplies`) around the module-level `lib/settings-refresh-bus`. This is the one
+ *    callback around the module-level `lib/settings-refresh-bus`. This is the one
  *    piece of real-binding logic worth a direct test rather than only exercising it indirectly
  *    through a hook render — same reasoning `use-admin-execution-credential.hooks.test.ts` gives for
  *    testing its own bus interaction against the real bus rather than a mock of it.

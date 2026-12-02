@@ -51,7 +51,7 @@ export function matchLegacyStamp(
   return entry && { idx: entry.idx, tag: entry.tag };
 }
 
-export interface LegacyEntry {
+interface LegacyEntry {
   index: number;
   tag: string;
   /** The journal's `when` — informational only, never used to decide anything. */
@@ -86,11 +86,9 @@ export function readFrozenChain(
   });
 }
 
-export interface LegacyReconciliation {
+interface LegacyReconciliation {
   /** No drizzle history and no tables: a brand-new database. */
   fresh: boolean;
-  /** Entries recorded in `__drizzle_migrations` (matched by hash). */
-  applied: number;
   /** The missing tail, in order. */
   pending: LegacyEntry[];
 }
@@ -110,13 +108,13 @@ export class LegacyHistoryError extends Error {
  * @throws LegacyHistoryError for tables without any drizzle history, a recorded hash that is not in
  *   the chain (an edited or foreign migration), or an entry missing BEFORE the last applied one.
  */
-export async function reconcileLegacyHistory({ kernel, chain }: { kernel: KyselyKernel<unknown>; chain: readonly LegacyEntry[] }, _optional: Record<string, never> = {}): Promise<LegacyReconciliation> {
+async function reconcileLegacyHistory({ kernel, chain }: { kernel: KyselyKernel<unknown>; chain: readonly LegacyEntry[] }, _optional: Record<string, never> = {}): Promise<LegacyReconciliation> {
   const tables = (await listTables({ kernel })).filter((name) => name !== LEDGER_TABLE);
   if (!tables.includes(DRIZZLE_TABLE)) {
     if (tables.length > 0) {
       throw new LegacyHistoryError(`the database has tables (${tables.slice(0, 5).join(", ")}…) but no drizzle migration history; it is not a Tovu content database this runtime can adopt`);
     }
-    return { fresh: true, applied: 0, pending: [...chain] };
+    return { fresh: true, pending: [...chain] };
   }
   const rows = await kernel.query<{ hash: string }>(sql`SELECT hash FROM ${sql.table(DRIZZLE_TABLE)}`);
   const byHash = new Map(chain.map((entry) => [entry.hash, entry]));
@@ -131,7 +129,7 @@ export async function reconcileLegacyHistory({ kernel, chain }: { kernel: Kysely
   if (gaps.length > 0) {
     throw new LegacyHistoryError(`the drizzle history skips ${gaps.map((entry) => entry.tag).join(", ")} but has later entries; apply or reconcile them by hand`);
   }
-  return { fresh: false, applied: applied.size, pending: chain.filter((entry) => entry.index > last) };
+  return { fresh: false, pending: chain.filter((entry) => entry.index > last) };
 }
 
 /** Applies `entries` with drizzle's statement semantics, recording each in `__drizzle_migrations`. */
@@ -149,7 +147,7 @@ const DROPPABLE = new Set(CHAT_TABLE_NAMES);
 const BOOKKEEPING = [DRIZZLE_TABLE, LEDGER_TABLE];
 
 /** The chain's head schema, built fresh in memory. */
-export async function frozenHeadShape({ chain }: { chain: readonly LegacyEntry[] }, _optional: Record<string, never> = {}): Promise<SchemaShape> {
+async function frozenHeadShape({ chain }: { chain: readonly LegacyEntry[] }, _optional: Record<string, never> = {}): Promise<SchemaShape> {
   const scratch = openMemorySqliteKernel<unknown>();
   try {
     await scratch.transaction(async () => applyLegacyEntries({ kernel: scratch, entries: chain }));
@@ -159,7 +157,7 @@ export async function frozenHeadShape({ chain }: { chain: readonly LegacyEntry[]
   }
 }
 
-export interface ShapeDifference {
+interface ShapeDifference {
   /** Expected, absent: tables, columns, indexes or constraints the database lacks or defines differently. */
   problems: string[];
   /** Present, not expected (plugin data-module tables and the like): reported, not refused. */

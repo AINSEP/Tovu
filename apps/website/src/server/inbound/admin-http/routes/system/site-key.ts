@@ -353,7 +353,7 @@ export interface SiteKeyKeyCheck {
 }
 
 /** The site's store plus a candidate key, as the recovery helpers take it. */
-export interface SiteKeyStoreInput {
+interface SiteKeyStoreInput {
   readonly siteDir: string;
   readonly contentKernel?: AdminSiteKeyDeps["contentKernel"];
   readonly hex: string;
@@ -571,10 +571,6 @@ async function planStartFresh(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter)
   return { hex, check, affectedWebhooks: webhooks.map((webhook) => ({ label: webhook.label, targetUrl: webhook.targetUrl })) };
 }
 
-function isRouteResult(value: StartFreshPlan | RouteResult): value is RouteResult {
-  return "status" in value;
-}
-
 /** The confirm step's plain sentence. @complexity O(W) in the affected webhooks. */
 export function startFreshDetail({ removes, affectedWebhooks }: { removes: number; affectedWebhooks: readonly AffectedWebhook[] }, _optional = {}): string {
   const noun = removes === 1 ? "credential" : "credentials";
@@ -589,7 +585,7 @@ export function startFreshDetail({ removes, affectedWebhooks }: { removes: numbe
 /** `GET .../start-fresh` — what confirming would do. Changes nothing. */
 async function previewStartFresh(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter): Promise<RouteResult> {
   const plan = await planStartFresh(deps, siteKey);
-  if (isRouteResult(plan)) return plan;
+  if ("status" in plan) return plan;
   const removes = plan.check.sealed - plan.check.opens;
   return { status: 200, body: { removes, metadataOnly: plan.check.metadataOnly ?? 0, affectedWebhooks: plan.affectedWebhooks, detail: startFreshDetail({ removes, affectedWebhooks: plan.affectedWebhooks }) } };
 }
@@ -605,7 +601,7 @@ async function previewStartFresh(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWrit
 async function startFresh({ deps, siteKey, input }: { deps: AdminSiteKeyDeps; siteKey: SiteKeyKeyWriter; input: { confirm: unknown; actorId: string } }, _optional = {}): Promise<RouteResult> {
   if (input.confirm !== "START FRESH") return refusal({ code: "CONFIRMATION_REQUIRED" }, { status: 400 });
   const plan = await planStartFresh(deps, siteKey);
-  if (isRouteResult(plan)) return plan;
+  if ("status" in plan) return plan;
   const restorePointId = await takeRestorePoint({ deps, actorId: input.actorId, trigger: "site-key-start-fresh" });
   if (restorePointId === undefined) return refusal({ code: "RESTORE_POINT_UNAVAILABLE" });
   const { discarded, kept } = await siteKey.discardNotOpening({ siteDir: deps.siteBinding.dir, contentKernel: deps.contentKernel, hex: plan.hex });

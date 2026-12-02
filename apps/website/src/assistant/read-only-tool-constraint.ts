@@ -51,7 +51,6 @@ import type { ToolExecutor } from "@jini-ai/daemon";
 import {
   defaultDaemonMessages,
   constrainPrincipalToReadOnlyTools as constrainDaemonPrincipal,
-  readOnlyRemedyRefusalMessage as formatDaemonReadOnlyRemedyRefusal,
   withReadOnlyToolConstraint as withDaemonReadOnlyToolConstraint,
   type ReadOnlyToolMessages,
 } from "@jini-ai/daemon/read-only-tools";
@@ -88,7 +87,7 @@ export const READ_ONLY_UNCHECKABLE_MESSAGE =
 
 export const tovuReadOnlyToolMessages: ReadOnlyToolMessages = {
   unverifiableMessage: READ_ONLY_UNCHECKABLE_MESSAGE,
-  toolRefusalMessage: ({ toolId }) => readOnlyToolRefusalMessage({ toolId: toolId }),
+  toolRefusalMessage: readOnlyToolRefusalMessage,
   unknownToolMessage: defaultDaemonMessages.readOnly.unknownToolMessage,
 };
 
@@ -103,11 +102,7 @@ export const tovuReadOnlyToolMessages: ReadOnlyToolMessages = {
  *   surfaces never describe the same refusal two different ways.
  */
 export function readOnlyRemedyRefusalMessage({ refusal }: { refusal: string }, _optional = {}): string {
-  return formatDaemonReadOnlyRemedyRefusal({
-    refusal,
-    formatMessage: ({ refusal }) =>
-      `this call failed and its automatic recovery was NOT attempted: ${refusal}. The failure reported alongside this message is unchanged — nothing was written. Retry through execute_delegated_tool if the write is intended.`,
-  });
+  return `this call failed and its automatic recovery was NOT attempted: ${refusal}. The failure reported alongside this message is unchanged — nothing was written. Retry through execute_delegated_tool if the write is intended.`;
 }
 
 interface ReadOnlyToolConstraintDeps {

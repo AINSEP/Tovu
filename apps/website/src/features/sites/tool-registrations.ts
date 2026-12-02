@@ -177,7 +177,7 @@ async function duplicateSiteTool(required: { routeDeps: SitesToolDeps; switcherE
   });
   const resolved = resolveSitesDeps(routeDeps);
 
-  return withSchemaOnRejection({ toolId: "sites_duplicate_site", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+  return withSchemaOnRejection({ toolId: "sites_duplicate_site", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
     // The source lookup is rooted at the SERVED tree (`switcherBase`), never `process.cwd()` —
     // see `deps.ts`'s header for the wrong-tree copy the cwd default caused. home/home2 place
     // new copies in the shared home, which can differ from this legacy discovery root.
@@ -206,7 +206,7 @@ export function buildSitesRegistrations(routeDeps: SitesToolDeps): ToolRegistrat
     sites_create_site: async (ctx) => {
       const name = requireSiteFolderName({ input: requireInputRecord({ input: ctx.input }), field: "name" });
       const switcherBase = await gateSiteSwitchWrite({ routeDeps, switcherEnabled, principalId: ctx.principal.id });
-      return withSchemaOnRejection({ toolId: "sites_create_site", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "sites_create_site", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         // No access tokens from chat: a pasted token would sit in the transcript. The admin Create form takes them.
         ctx.signal.throwIfAborted();
         const created = orThrowRefusal({ outcome: await createSiteForOwner({ workspaceId: routeDeps.workspaceId, switcherBase, name, actorId: ctx.principal.id, source: "assistant" }, { createSite: routeDeps.createSite, tracker: routeDeps.tracker, bundledSourceRoot: routeDeps.bundledSourceRoot }) });
@@ -219,7 +219,7 @@ export function buildSitesRegistrations(routeDeps: SitesToolDeps): ToolRegistrat
       const name = requireSiteFolderName({ input, field: "name" });
       const restartNow = optionalBoolean({ input, key: "restartNow" }) ?? true;
       const switcherBase = await gateSiteSwitchWrite({ routeDeps, switcherEnabled, principalId: ctx.principal.id });
-      return withSchemaOnRejection({ toolId: "sites_switch_site", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "sites_switch_site", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const { ok: _ok, ...activated } = orThrowRefusal({ outcome: await activateSiteWithWarmServer(
           { switcherBase, name, currentSiteName: routeDeps.siteBinding.name, restartNow, dirOverridden: routeDeps.siteBinding.dirOverridden },
           { listSites: routeDeps.listSites, persistActiveSite: routeDeps.persistActiveSite, devRestart: routeDeps.devRestart, warmServer: routeDeps.warmServer,

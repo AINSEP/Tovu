@@ -23,7 +23,9 @@ test("preflight keeps pinned guidance when its credential-bearing controller fai
   const source = ts.createSourceFile("assistant-tool-exec.ts", readFileSync(new URL("../assistant-tool-exec.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest);
   const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "prepareAutomaticSitePlugins");
   assert.ok(declaration, "the preflight function exists");
-  const code = ts.transpileModule(`return (${declaration.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+  const contextDeclaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "sitePluginContext");
+  assert.ok(contextDeclaration, "the shared context builder exists");
+  const code = ts.transpileModule(`${contextDeclaration.getText(source)}\nreturn (${declaration.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const warnings = t.mock.method(console, "warn", () => undefined);
   const prepare = new Function("delegatedAssistantDaemonConnection", "getAgentDef", "describeErrorForLog", code)(
     () => ({ token: "private", url: "http://localhost" }), () => undefined, describeErrorForLog,

@@ -7,7 +7,7 @@ export const OWNER_STORE_CHANNELS = {
   disconnect: 'runner:owner-store:disconnect',
 } as const;
 export type OwnerStoreAction = keyof typeof OWNER_STORE_CHANNELS;
-export type OwnerStoreKind = 'vendor' | 'site-assistant' | 'media-provider' | 'publish-peer' | 'source-control' | 'database-destination' | 'custom' | 'api-connection';
+type OwnerStoreKind = 'vendor' | 'site-assistant' | 'media-provider' | 'publish-peer' | 'source-control' | 'database-destination' | 'custom' | 'api-connection';
 
 /** The CLI's safe inventory view; no payload, arbitrary meta, envelope or key hints. */
 export interface OwnerStoreEntry {
@@ -19,7 +19,7 @@ export interface SharedOAuthDisconnectReport {
   id: string; label: string; sites: string[]; revision: number; sourceDigest?: string;
   applied: boolean; status: string; remoteRevocation: 'confirmed' | 'pending' | 'not-needed';
 }
-export interface OwnerStorePutEntry {
+interface OwnerStorePutEntry {
   id?: string; kind?: OwnerStoreKind; label: string; provider: string | null;
   meta: Record<string, unknown>; payload: Record<string, unknown>;
   /** null creates; replacing requires id and the last inventory revision. */
@@ -43,7 +43,7 @@ export interface LegacyImportReport { applied: boolean; items: LegacyImportItem[
 /** none: no owner.db. empty: no entries or grants, safe to delete. available: entries the project
  * lacks. settled: entries exist but nothing new would import.
  */
-export type LegacyOwnerState = 'none' | 'empty' | 'available' | 'settled';
+type LegacyOwnerState = 'none' | 'empty' | 'available' | 'settled';
 
 /** CLI fields exclude userDataDir: main supplies Electron's resolved profile on every call. */
 export interface OwnerStoreCliFields {
@@ -60,7 +60,7 @@ export interface OwnerStoreData {
   disconnect: SharedOAuthDisconnectReport;
   import: LegacyImportReport;
 }
-export interface OwnerStoreError { code: string; message: string }
+interface OwnerStoreError { code: string; message: string }
 export type OwnerStoreReply<A extends OwnerStoreAction = OwnerStoreAction> =
   | { version: 1; ok: true; action: A; data: OwnerStoreData[A] }
   | { version: 1; ok: false; action: A; error: OwnerStoreError };

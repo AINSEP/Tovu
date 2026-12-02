@@ -104,9 +104,14 @@ async function stopSiteServer<S extends SiteWindowServer, W extends SiteWindow, 
  * @complexity O(1) beyond the stop itself.
  */
 function trackSiteTeardown<S extends SiteWindowServer, W extends SiteWindow, C extends { registryPath: string }>(
-  { siteDir, ctx, server, partition, ports }: ClosedWindow<S, W, C>,
-  { revokeSession = true }: { revokeSession?: boolean } = {},
+  { closed, entry }: { closed: ClosedWindow<S, W, C>; entry: SiteWindowEntry<S, W> | undefined }, _optional = {},
 ): void {
+  const { siteDir, ctx, partition, ports } = closed;
+  // A replacement can reuse the child and partition. A different window owns only its old child;
+  // a crash retry reusing this window must stop the replacement without losing its recovery row.
+  const sameWindow = entry?.window === closed.window;
+  const server = sameWindow && entry ? entry.server : closed.server;
+  const revokeSession = entry === undefined || sameWindow;
   // Ends this window's session for real instead of leaving it to expire on its own up to 30 days
   // later — the other half of the accumulation fix above. Best-effort and awaited before
   // `server.stop()` so the request actually reaches the child before BR-07's graceful SIGTERM
@@ -156,7 +161,7 @@ function handleSiteWindowClosed<S extends SiteWindowServer, W extends SiteWindow
     ports.openSites.delete(siteDir);
   }
   else if (entry?.server === closed.server) return;
-  stopClosedWindowServer({ closed, entry });
+  trackSiteTeardown({ closed, entry });
 }
 
 /** A stale window must not revoke its replacement's retry intent. */
@@ -165,20 +170,6 @@ function cancelClosedWindowRestart<S extends SiteWindowServer, W extends SiteWin
 ): void {
   if (entry && entry.window !== closed.window) return;
   closed.ports.cancelRestart?.({ siteDir: closed.siteDir });
-}
-
-/** A replacement can reuse both the child and the partition. A stale close owns neither;
- * when only the child differs, retire that old child without revoking the shared cookie jar.
- * A crash retry can reattach this SAME window to a new authenticated server. Its old close
- * closure must stop that replacement; a different window still owns only its original child.
- * @complexity O(1) beyond the tracked shutdown.
- */
-function stopClosedWindowServer<S extends SiteWindowServer, W extends SiteWindow, C extends { registryPath: string }>(
-  { closed, entry }: { closed: ClosedWindow<S, W, C>; entry: SiteWindowEntry<S, W> | undefined }, _optional = {},
-): void {
-  const sameWindow = entry?.window === closed.window;
-  const server = sameWindow && entry ? entry.server : closed.server;
-  trackSiteTeardown({ ...closed, server }, { revokeSession: entry === undefined || sameWindow });
 }
 
 /**

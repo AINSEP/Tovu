@@ -20,7 +20,8 @@ import { InMemoryPostSearchIndex } from "@jini-ai/cms/posts/search-index.memory"
 import { getSlugChangeCapture } from "#src/platform/routing/adapter";
 import { renderDocBodyAsPageHtml } from "#src/server/inbound/public-http/http/site/render/content-html";
 import { InMemoryPagesHtmlDocumentStore } from "@jini-ai/cms/pages/html-document-store.memory";
-import { createInMemoryConversationToolApprovalStore, resolvePublicAssistantAvailability } from "../../../../../assistant/index.js";
+import { resolvePublicAssistantAvailability } from "../../../../../assistant/index.js";
+import { createInMemoryConversationToolApprovalStore } from "@jini-ai/mcp/federation/testing";
 import { getEffective, set, INSTRUCTIONS_NAMESPACE } from "#src/features/settings/index";
 import { preparePreviewSwitcherWrite } from "#src/features/theme/preview-switcher";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
@@ -180,7 +181,7 @@ export function memoryPostChatDeps(required: MemoryRootContext, _optional = {}) 
     // has no `ai_chats` foreign key or isolation predicate to get right, so a plain map (no `db`
     // at all) is the whole double — see `agent-session-store.ts`'s own doc.
     agentSessions: createInMemoryAgentSessionStore({}),
-    conversationToolApprovals: createInMemoryConversationToolApprovalStore(),
+    conversationToolApprovals: createInMemoryConversationToolApprovalStore({}),
     ...(options.nativeApprovalMemory ? { nativeApprovalMemory: options.nativeApprovalMemory } : {}),
     ...(options.approvalIdentityForRun ? { approvalIdentityForRun: options.approvalIdentityForRun } : {}),
   } satisfies Partial<MemoryRouteDeps>;

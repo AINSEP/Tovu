@@ -81,7 +81,7 @@ export type PublicRawFailureWriter = (required: { res: Response; error: unknown 
  * @example mountPublicRawRoute({ app, spec: sitemapRoute, deps, failure: { operation: "site:sitemap", visitorError } });
  */
 export function mountPublicRawRoute<Deps extends object>(
-  required: { app: Express; spec: Omit<RawRouteSpec<Deps>, "ports">; deps: Deps; failure: PublicRouteFailure | PublicRawFailureWriter; workspaceId?: string; origin?: OriginContext; errors: RouteErrorPorts; handlerName?: string },
+  required: { app: Express; spec: Omit<RawRouteSpec<Deps>, "ports">; failure: PublicRouteFailure | PublicRawFailureWriter; workspaceId?: string; origin?: OriginContext; errors: RouteErrorPorts; handlerName?: string } & RouteDepsSource<Deps>,
   optional: PublicRouteMountOptions<Deps> = {},
 ): void {
   const errors = requireRouteErrors({ path: required.spec.path, errors: required.errors });
@@ -97,5 +97,5 @@ export function mountPublicRawRoute<Deps extends object>(
     },
   };
   const app = required.handlerName === undefined ? required.app : registeringUnderName({ app: required.app, method: required.spec.method, name: required.handlerName });
-  mountRawRoute<Deps>({ app, spec: { ...required.spec, ports }, deps: required.deps, ...adapter }, { ...routeMountOptionsFor(optional), preserveHostErrorRouting: true });
+  mountRawRoute<Deps>({ ...required, app, spec: { ...required.spec, ports }, ...adapter }, { ...routeMountOptionsFor(optional), preserveHostErrorRouting: true });
 }

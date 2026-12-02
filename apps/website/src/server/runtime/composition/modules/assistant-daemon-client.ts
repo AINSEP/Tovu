@@ -50,6 +50,13 @@ export function daemonFetch(optional: DaemonCallOptions = {}): typeof fetch {
   return trackFetch({ fetch: (input, init) => fetch(input, init), observability: optional.observability ?? UNTRACED });
 }
 
+/** Identity for a current-daemon call, from a server-verified owner and this process's live token.
+ * Prior-daemon recovery retains its origin/token pair in run-daemon-http-client.ts. */
+export function assistantDaemonIdentityHeaders({ principalId }: { principalId: string }, _optional = {}): Record<string, string> {
+  const token = assistantDaemonToken({}, {});
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), [RUN_PRINCIPAL_HEADER]: principalId };
+}
+
 /**
  * Builds the outbound header set for one proxied request. Every entry is resolved per-request, not
  * once at module load — the token in particular must not be captured at module scope: ES module
@@ -62,17 +69,8 @@ export function daemonFetch(optional: DaemonCallOptions = {}): typeof fetch {
 function outboundHeaders(
   req: Request, res: Response, { cursorOverride }: { cursorOverride?: string | null | undefined } = {},
 ): Record<string, string> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-
-  const token = assistantDaemonToken({}, {});
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  // Who the daemon is being asked to act for. The bearer token above says "this is Tovu's proxy";
-  // this says "and it is speaking for this admin", which is what the daemon compares against the
-  // run's recorded owner (`apps/website/src/assistant/daemon-access.ts`). Safe to assert here and nowhere else:
-  // every caller of this function sits behind `requireAdminSession`, so the value is always a
-  // server-verified session principal and never anything the browser chose.
-  headers[RUN_PRINCIPAL_HEADER] = getAuthedPrincipal(res).id;
+  // Every caller sits behind requireAdminSession: identity never comes from browser headers.
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...assistantDaemonIdentityHeaders({ principalId: getAuthedPrincipal(res).id }) };
   const frontendTabId = req.get("x-frontend-tab-id");
   if (frontendTabId) headers["x-frontend-tab-id"] = frontendTabId;
 

@@ -29,11 +29,7 @@ const VISITOR_PREFERRED_MODEL = "gemini-flash-latest";
 
 /** This app's error copy and stored-key endpoint rules, as the form's injected rules. */
 export const visitorCredentialFormRules: VisitorCredentialFormRules = {
-  describeApiError: ({ e, fallback }) => describeApiError({ e, fallback }),
-  describeProbeError: ({ e, fallback }) => describeProbeError({ e, fallback }),
-  storedKeyIsForOtherEndpoint: ({ stored, baseUrl }) => storedKeyIsForOtherEndpoint({ stored, baseUrl }),
-  hasUsableKey: ({ apiKey, stored, baseUrl }) => hasUsableKey({ apiKey, stored, baseUrl }),
-  storedKeyBlocksProbe: ({ apiKey, stored, baseUrl }) => storedKeyBlocksProbe({ apiKey, stored, baseUrl }),
+  describeApiError, describeProbeError, storedKeyIsForOtherEndpoint, hasUsableKey, storedKeyBlocksProbe,
 };
 
 /** The UI library's preset rules, bound for the engine screen (which imports no UI package).

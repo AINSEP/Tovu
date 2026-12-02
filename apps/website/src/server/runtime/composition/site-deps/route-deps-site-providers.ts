@@ -1,3 +1,4 @@
+import { createContentRevertRegistry } from "../content-revert-registry.js";
 import { createSite } from "../site-dir.js";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { SiteStore } from "../open-site-store.js";
@@ -15,15 +16,12 @@ import type { composeContentStores } from "./content-stores.js";
 import type { composePublishingStoresThemes } from "./publishing-stores-themes.js";
 import type { PublishTrustRevocationPort } from "@jini-ai/cms/publish/trust/revocations";
 import type { compositionProjectKeys } from "./project-keys.js";
-import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { TELEMETRY_TEST_ERROR_MESSAGE } from "#src/features/observability/test-error-message";
 import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
 import { SqlBufferSink } from "#src/platform/db/repos/analytics-sink";
-import { bindForgetRemovedEntity } from "@jini-ai/cms/trash";
 import { buildAnalyticsProviders } from "../analytics-providers.js";
 import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { createDefaultHttpClient } from "#src/platform/http/client";
-import { createPostRevertRegistry } from "@jini-ai/cms/posts/reverters";
 import { createSettingsAnalyticsConfig } from "@jini-ai/analytics/site/config.settings";
 import { createSiteMailFeedbackRoute } from "@jini-ai/platform/mail/sql";
 import { MAIL_WEBHOOK_SECRET_LABEL_PREFIX } from "#src/features/mail/index";
@@ -31,7 +29,6 @@ import { legacyProviderCredentialCheck } from "../provider-plugins.js";
 import { listCustomCredentials } from "#src/features/custom-credentials/index";
 import { loadMailAdapterRegistry } from "#src/features/agent-plugins/mail-adapter-registry";
 import { pluginsInstallDir } from "../site-paths.js";
-import { registerMenuReverters } from "@jini-ai/cms/navigation/site/reverters";
 import { resolveCustomCredentialByLabel } from "#src/features/custom-credentials/index";
 import { resolveSiteStoragePaths } from "../site-paths.js";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
@@ -103,26 +100,7 @@ export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTeleme
     siteTimeZone,
     changeSets,
     revertTransaction: ({ work }, _optional = {}) => kernel.transaction(work),
-    // Pre-loaded with the post-domain reverters, closed over the SAME postRepo/clock/outbox
-    // instances this root threads through everything else (ADR-018 C-005/C-006; 2026-08-13
-    // features-post-deep-import-trace.md Job 2 — see `features/post/reverters.ts`'s header).
-    // R4 (`plan-publish-repoint-menus-2026-09-24.md` §2.4/§3) wraps the SAME registry with the
-    // menu-domain `menu/update` reverter, closed over this root's own menuRepo, so a repoint change
-    // set is revertible from History exactly like any other publish write.
-    revertRegistry: registerMenuReverters(
-      { registry: createPostRevertRegistry({
-        postRepo,
-        clock,
-        outbox,
-        // `post/delete`'s reverter clears the trash marker; without this the index row it was written
-        // with outlives it and the Trash lists a post that is live again.
-        forgetRemoved: bindForgetRemovedEntity({
-          repo: trashRepo,
-          entityType: POST_ENTITY_TYPE
-        }),
-      }),
-      deps: { menuRepo, clock, idGen, outbox } }
-    ),
+    revertRegistry: createContentRevertRegistry({ postRepo, clock, outbox, menuRepo, idGen, trashRepo }),
     themes: siteThemes,
     themesDir: resolvedThemesDir,
     // Design C (2026-09-16) — the package's own read-only catalog, threaded through separately from

@@ -4,7 +4,8 @@ import { sql } from "kysely";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
-import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS } from "../index.js";
+import { runMigrations } from "../runner.js";
 import { publishDestinationHistory } from "../0016_publish_destination_history.js";
 import { publishHistoryKind } from "../0017_publish_history_kind.js";
 
