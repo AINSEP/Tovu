@@ -152,6 +152,45 @@ async function surfaceDispatch(composition: AcmeComposition, context: Readonly<R
 // Jini withholds a result naming an issued token as its generic `action-failed`, never the result itself.
 const WITHHELD = { ok: false, error: { code: "action-failed", message: "The action failed. Try again; if it keeps failing, check the server log.", retryable: true } };
 
+test("surface status omits an absent account and chooser setting, then reports the connected account", async () => {
+  const composition = await compose();
+  const dispatch = await surfaceDispatch(composition);
+  assert.deepEqual(await dispatch("status"), { ok: true, result: { state: "disconnected", grantedScopeSetIds: [] } });
+  await connectForRef(composition);
+  assert.deepEqual(await dispatch("status"), { ok: true, result: { state: "connected", accountLabel: "Ada", grantedScopeSetIds: [] } });
+});
+
+test("a surface pick the provider cannot open leaves the previous selection intact and consumes the callback", async () => {
+  const composition = await compose();
+  await connectForRef(composition);
+  const state = composition.apiConnections.host.pluginState.forPlugin({ workspaceId: WORKSPACE, pluginId: PLUGIN });
+  await state.set({ key: "selection", value: { tableId: "T1" } });
+  const context = { workspaceId: WORKSPACE, principalId: "admin-1", pluginId: PLUGIN, surfaceId: "account" };
+  await composition.adminSurfaceHost.bootstrapData({ context });
+  const [surface] = (await loadContributions({ workspaceId: WORKSPACE, definition: defineAdminSurfaceContribution({ filename: ADMIN_SURFACES_FILENAME }) })).items;
+  assert.ok(surface);
+  const dispatcher = createAdminSurfaceActionDispatcher({ descriptor: surface.descriptor, handlers: composition.adminSurfaceHost.handlersFor({ pluginId: PLUGIN, surfaceId: "account" }) });
+  const begun = await composition.adminSurfaceHost.signIns!.collect({ run: () => dispatcher.dispatch({ action: "begin-pick", payload: {}, context }) });
+  assert.equal(begun.value.ok, true);
+  const { attemptId } = (begun.value as { result: { attemptId: string } }).result;
+  assert.equal(begun.signIns.length, 1);
+  assert.equal((await followConsent(begun.signIns[0]!.authorizationUrl, { picked_ids: "missing/table" })).status, 200);
+  const take = () => dispatcher.dispatch({ action: "take-pick", payload: { attemptId }, context });
+  assert.deepEqual(await take(), { ok: false, error: { code: "pick-not-verified", message: "The picked table could not be opened. Pick again.", retryable: false } });
+  assert.deepEqual(await state.get({ key: "selection" }), { tableId: "T1" });
+  assert.deepEqual(await take(), { ok: false, error: { code: "nothing-picked", message: "Nothing was picked. Pick again.", retryable: false } });
+});
+
+test("surface disconnect reports pending revocation and makes the connection unusable", async () => {
+  const composition = await compose();
+  const connectionRef = await connectForRef(composition);
+  const dispatch = await surfaceDispatch(composition);
+  // This provider fixture refuses /revoke; only an actual provider confirmation may report success.
+  assert.deepEqual(await dispatch("disconnect"), { ok: true, result: { state: "revocation-pending", revocation: "pending" } });
+  assert.equal((await composition.apiConnections.host.records.read({ key: connectionRef }))?.status, "revocation-pending");
+  await assert.rejects(composition.apiConnections.host.accessTokensFor({ pluginId: PLUGIN }).getAccessToken({ connectionRef }), { code: "revocation-pending" });
+});
+
 test("security: one token memory across seams: a token a TOOL obtained is withheld from a surface answer", async () => {
   const composition = await compose();
   const connectionRef = await connectForRef(composition);

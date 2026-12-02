@@ -106,7 +106,7 @@ test("describe: a plugin with no saved settings has an empty summary", async () 
   assert.deepEqual(await store.describe(SCOPE), { keys: [] });
 });
 
-test("describe: a foreign workspace or malformed plugin id is refused before the vault is read", async () => {
+test("describe: invalid scopes never read the vault and a later valid scope still lists settings", async () => {
   const { vault, store } = storeAndVault();
   let listed = 0;
   const list = vault.list.bind(vault);
@@ -114,6 +114,8 @@ test("describe: a foreign workspace or malformed plugin id is refused before the
   await assert.rejects(store.describe({ workspaceId: "ws-2", pluginId: "acme-office" }), { message: PLUGIN_STATE_UNAVAILABLE_MESSAGE });
   await assert.rejects(store.describe({ workspaceId: "ws-1", pluginId: "Acme_Office" }), { message: PLUGIN_STATE_UNAVAILABLE_MESSAGE });
   assert.equal(listed, 0);
+  assert.deepEqual(await store.describe(SCOPE), { keys: [] });
+  assert.equal(listed, 1);
 });
 
 test("get: a malformed setting key is refused before the vault is read", async () => {

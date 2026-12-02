@@ -51,6 +51,16 @@ test("a workspace with no API-connection host owns no ref, and no adapter lookup
   assert.deepEqual(lookups, []);
 });
 
+test("another workspace cannot resolve this host's connection or even look up its adapter", async () => {
+  const host = harness.makeHost();
+  const { connectionRef } = await connectHosted(harness, host);
+  const before = harness.provider.tokenCalls;
+  const { port, lookups } = portOver(host);
+  assert.equal(await port({ workspaceId: 'ws-other', connectionRef, adapterId: 'acme-rows' }, frozenBinding(connectionRef)), null);
+  assert.deepEqual(lookups, []);
+  assert.equal(harness.provider.tokenCalls, before);
+});
+
 test("an adapter no plugin contributes owns no ref", async () => {
   const host = harness.makeHost();
   const { connectionRef } = await connectHosted(harness, host);
