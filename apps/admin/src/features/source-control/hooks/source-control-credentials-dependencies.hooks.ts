@@ -70,7 +70,7 @@ export function useSourceControlCredentials({ port, t, locale }: { port: SourceC
 /**
  * Binds the real `/api/.../system/source-control/credentials` client, and a `t` bound to the real
  * resolved locale — the zero-argument half of the `useX(dependencies)` / `useWiredX()` pair, same
- * shape `use-publish-credentials.hooks.ts`'s `useWiredPublishCredentials` documents.
+ * shape the deployment tab's `STATIC_SITE_TAB_PROPS.hooks.usePublishCredentialsHook` uses.
  */
 export function useWiredSourceControlCredentials() {
   const locale = useAdminLocale();

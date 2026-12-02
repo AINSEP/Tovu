@@ -4,10 +4,9 @@ import type { AdminPublishRunSnapshot, AdminStaticPublishConfig, AdminStaticPubl
 import { PLAIN_TARGET } from "../../__tests__/publish-targets.fixture";
 
 /**
- * @file Coverage for `static-publish-dependencies.hooks.ts`. `defaultStaticPublishPort
- * .getPublishStatus` is already exercised indirectly (the wired hook polls status on mount), but
- * `getPublishPreview` and `triggerPublish` never are — no existing suite renders
- * `useWiredStaticPublish()` and then previews or triggers a run. `createFakeStaticPublishPort`'s
+ * @file Coverage for `static-publish-dependencies.hooks.ts`. `StaticSiteTab.wired.unit.test.tsx`
+ * exercises status, preview and trigger through the retained host binding; these direct port tests
+ * also pin forwarding independently of controller state. `createFakeStaticPublishPort`'s
  * own default `getPublishPreview` fallback (the `??` branch used when a test calls it with no
  * `overrides.getPublishPreview`) is likewise unreached — every existing caller that omits the
  * override never calls `port.getPublishPreview()` (the `getPublishStatus` default IS already
