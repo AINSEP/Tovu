@@ -77,7 +77,7 @@ import { contributeServerLogsTools } from "@jini-ai/diagnostics/server-logs/tool
 import { processServerLogSource } from "#src/features/server-logs/process-source";
 import { contributeObservabilityTools } from "@jini-ai/diagnostics/observability/tool-registrations";
 import { TELEMETRY_TEST_ERROR_MESSAGE } from "#src/features/observability/test-error-message";
-import { renderPostPreview } from "#src/server/inbound/admin-http/routes/posts/template-preview-render";
+import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
 import { contributeIdentityPolicyListPermissionsTools } from "@jini-ai/user-management/identity/permission-list-tool";
 import { contributeSitesListTools } from "#src/features/sites/index";

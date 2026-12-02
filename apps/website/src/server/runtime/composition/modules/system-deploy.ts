@@ -20,7 +20,7 @@ import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets"
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import {
   createPublishSiteContext, publishPreviewFor, publishTargetsFor, registerAdminPublishDestinationsRoute, registerAdminPublishTriggerRoute,
-} from "#src/server/inbound/admin-http/routes/system/publish-site";
+} from "#src/server/runtime/composition/admin-http/site-publish";
 import { resolveSiteKeySources } from "#src/server/inbound/admin-http/routes/system/site-key";
 import type { RouteDeps, SiteStoragePaths } from "#src/server/routes/types";
 import { isAssistantDaemonKnownFailed } from "#src/server/runtime/lifecycle/readiness-state";
@@ -217,8 +217,8 @@ const PUBLISH_MOUNT = adminRouteMountOptions({ operation: "routes/system/publish
 
 /**
  * `.../system/publish` (trigger, status, preview, destinations) and `.../system/publish-targets`, in the
- * original registration order. Status, preview and targets are Jini specs; the trigger and the
- * destinations listing stay hand-written in `routes/system/publish-site.ts` (see each registrar's doc).
+ * original registration order. All routes use Jini specs; `composition/admin-http/site-publish.ts`
+ * binds the trigger and destinations listing to this host's ports.
  * @complexity O(1) setup.
  */
 export function registerAdminPublishSiteRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: RouteDeps }, _optional: Record<string, never> = {}): void {

@@ -2,7 +2,7 @@ import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import express from "express";
-import { createPublishSiteContext, registerAdminPublishTriggerRoute, registerAdminPublishDestinationsRoute } from "../../inbound/admin-http/routes/system/publish-site.js";
+import { createPublishSiteContext, registerAdminPublishTriggerRoute, registerAdminPublishDestinationsRoute } from "#src/server/runtime/composition/admin-http/site-publish";
 import { startTestServer } from "../helpers/http-test-server.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

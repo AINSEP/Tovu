@@ -2,7 +2,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import assert from "node:assert/strict";
-import { createPublishSiteContext, registerAdminPublishTriggerRoute, publishPreviewFor, publishTargetsFor, type PublishSiteContext } from "../publish-site.js";
+import { createPublishSiteContext, registerAdminPublishTriggerRoute, publishPreviewFor, publishTargetsFor, type PublishSiteContext } from "#src/server/runtime/composition/admin-http/site-publish";
 import test from "node:test";
 import express from "express";
 import { createNoopTracker } from "@jini-ai/diagnostics/observability";

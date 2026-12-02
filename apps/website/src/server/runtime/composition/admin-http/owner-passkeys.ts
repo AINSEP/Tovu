@@ -4,7 +4,7 @@ import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/
 import type { Express, Request, Response } from 'express';
 import { beginOwnerPasskeyEnrollment, confirmOwnerPasskeyEnrollment, beginOwnerPasskeyLogin, completeOwnerPasskeyLogin,
   removeOwnerPasskey, createSimpleWebAuthnPasskeys } from '@jini-ai/user-management/server';
-import type { RouteDeps } from '../../routes/types.js';
+import type { RouteDeps } from '#src/server/routes/types';
 import type { RateLimiter } from '#src/contracts/core/rate-limit/rate-limit';
 import { resolveClientIp } from '#src/contracts/core/rate-limit/rate-limit';
 import { ownerMfaDepsFrom } from '#src/server/runtime/composition/modules/owner-auth';

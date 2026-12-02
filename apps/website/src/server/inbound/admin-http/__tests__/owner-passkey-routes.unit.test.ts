@@ -3,7 +3,7 @@ import { ownerPasskeySite } from '@jini-ai/user-management/admin-http/owner/pass
 import { test } from 'node:test';
 import type { Express, Request, Response } from 'express';
 import type { RouteDeps } from '#src/server/routes/types';
-import { registerOwnerPasskeyRoutes } from '../owner-passkey-routes.js';
+import { registerOwnerPasskeyRoutes } from '#src/server/runtime/composition/admin-http/owner-passkeys';
 
 test('passkey origin is trusted config/listener data, includes port and keeps a stable RP', () => {
   assert.deepEqual(ownerPasskeySite({ name: 'Tovu', copy: { unavailable: 'Passkeys are unavailable in this host. Use your authenticator app or recovery code.', insecure: 'Passkeys require HTTPS or localhost in a supported browser. Use your authenticator app or recovery code here.' }, deps: { derivedPublicOrigin: 'http://localhost:3000' }, localPort: 4321 }),

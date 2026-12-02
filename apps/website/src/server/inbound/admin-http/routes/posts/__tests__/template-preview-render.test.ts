@@ -3,7 +3,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderPostPreview } from "../template-preview-render.js";
+import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { registerAdminPostTemplatePreviewRoute } from "../template-preview.js";
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
 import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";

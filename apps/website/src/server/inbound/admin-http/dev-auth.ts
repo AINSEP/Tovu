@@ -1,6 +1,6 @@
 import { identityReposFrom } from "./routes/users/deps.js";
 import { readAuthorizationCredential } from "./authorization-header.js";
-import { registerOwnerPasskeyRoutes } from './owner-passkey-routes.js';
+import { registerOwnerPasskeyRoutes } from '#src/server/runtime/composition/admin-http/owner-passkeys';
 import { ownerMfaDepsFrom } from "#src/server/runtime/composition/modules/owner-auth";
 import { registerOwnerMfaRoutes } from "./owner-mfa-routes.js";
 import { registerOwnerRecoveryRoutes } from "./owner-recovery-routes.js";

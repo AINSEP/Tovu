@@ -1,9 +1,9 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import type { Express } from "express";
-import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
-import { mountAdminRawRoute } from "../../admin-raw-route-ports.js";
-import { refuseUnlessSessionCredential } from "../../admin-request-facts.js";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
+import { refuseUnlessSessionCredential } from "#src/server/inbound/admin-http/admin-request-facts";
 import { registerExternalMcpOAuthConnectRoutes, registerExternalMcpOAuthPollRoute } from "@jini-ai/cms/admin-http/routes/external-mcp/oauth";
 import { randomBytes } from 'node:crypto';
 import { generateOAuthState } from '@jini-ai/oauth';
@@ -11,13 +11,13 @@ import { browserBindingCookie, EXTERNAL_MCP_BROWSER_BINDING } from '#src/feature
 import { EXTERNAL_MCP_SIGN_IN_PATH } from '@tovu/contracts/hosted-sign-in-links';
 import { ApiConnectionError } from "@jini-ai/integrations/api-connections";
 
-import { ExternalMcpReauthRequiredError } from "../../../../../features/external-mcp/external-mcp-oauth.js";
+import { ExternalMcpReauthRequiredError } from "#src/features/external-mcp/external-mcp-oauth";
 import { ExternalMcpSecretStoreUnconfiguredError, ExternalMcpValidationError } from "@jini-ai/mcp/federation/hosted";
 import { OAuthError } from "@jini-ai/oauth";
 import type { RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { externalMcpOAuthCallbackUrl } from "@jini-ai/cms/public-http/routes/external-mcp/oauth-callback-url";
 import { resolvePublicOrigin } from "#src/platform/express/public-origin";
-import type { ExternalMcpOAuthRouteDeps } from "./deps.js";
+import type { ExternalMcpOAuthRouteDeps } from "#src/server/inbound/admin-http/routes/external-mcp/deps";
 import { registeringWithOAuthAdmission } from "#src/server/inbound/shared/admin-route-mount-support";
 
 const SHARED_MCP_PERMISSION = 'admin.integrations.manage';
@@ -46,6 +46,15 @@ const SHARED_MCP_PERMISSION = 'admin.integrations.manage';
  * does not, because an authorization code is single-use and the first response may have been lost
  * after the provider already redeemed it. `@jini-ai/oauth`'s `errors.ts` carries the full argument.
  */
+
+const oauthHostCopy: Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0]["copy"] = {
+  browserSession: 'Open this sign-in link from your signed-in Tovu browser, then try again.',
+  connectSession: 'Open Settings → External MCP in your signed-in owner browser to save a shared connection.',
+  sharedListSession: 'Open saved connections from your signed-in owner browser.',
+  sharedLocalSession: 'Choose the local connection from your signed-in owner browser.',
+  sharedSelectSession: 'Choose a saved connection from your signed-in owner browser.',
+  deviceSignInRefusal: { error: 'This connection uses a device code. Close this window and start again from Settings → External MCP.', code: 'MCP_DEVICE_SIGN_IN_REQUIRED' },
+};
 
 type OAuthHost = Parameters<typeof registerAdminExternalMcpOAuthConnectRoute>[0];
 type OAuthJsonBindings = Pick<Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0], "mountJson" | "errors">;
@@ -90,14 +99,7 @@ export function registerAdminExternalMcpOAuthConnectRoute({ app, deps, limiter, 
     invalidCredential: () => new ExternalMcpValidationError('Choose an existing saved connection.', 'credentialId'),
     localUnavailable: () => new ExternalMcpValidationError('Shared connections are unavailable in this profile.', 'credentialId'),
     sharedUnavailable: () => new ExternalMcpValidationError('Shared connections are available only in this Mac owner profile.', 'credentialId'),
-    copy: {
-      browserSession: 'Open this sign-in link from your signed-in Tovu browser, then try again.',
-      connectSession: 'Open Settings → External MCP in your signed-in owner browser to save a shared connection.',
-      sharedListSession: 'Open saved connections from your signed-in owner browser.',
-      sharedLocalSession: 'Choose the local connection from your signed-in owner browser.',
-      sharedSelectSession: 'Choose a saved connection from your signed-in owner browser.',
-      deviceSignInRefusal: { error: 'This connection uses a device code. Close this window and start again from Settings → External MCP.', code: 'MCP_DEVICE_SIGN_IN_REQUIRED' },
-    },
+    copy: oauthHostCopy,
   });
 }
 

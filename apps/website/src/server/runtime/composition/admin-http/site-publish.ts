@@ -16,7 +16,7 @@ import { missingRequiredFieldMessage, planStaticPublish, readStaticPublishConfig
 import { type StaticPublishConfig, type PublishCredentialSource } from "@jini-ai/devops/deploy/site/static-publish/types";
 import { registerPublishTriggerRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/trigger";
 import { registerPublishDestinationsRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/destinations";
-import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 

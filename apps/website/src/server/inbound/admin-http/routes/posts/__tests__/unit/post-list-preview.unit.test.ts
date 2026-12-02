@@ -6,7 +6,7 @@ import test from "node:test";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { buildPostPreviewRegistrations } from "#src/features/post/preview-tool";
 import { renderViaTemplate } from "#src/server/inbound/public-http/routes/site/pages/template-render";
-import { renderPostPreview } from "../../template-preview-render.js";
+import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { registerAdminPostTemplatePreviewRoute } from "../../template-preview.js";
 import { postListPreviewDeps } from "../preview-fixtures.js";
 

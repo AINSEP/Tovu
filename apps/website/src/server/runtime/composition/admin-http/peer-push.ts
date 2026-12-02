@@ -1,8 +1,8 @@
 import { planPublishToPeer } from "#src/features/publish-content/push-plan";
 
 import { createPeerCallResolver, registerPublishContentPeerPushRoutes as registerPushRoutes } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
-import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
-import { refuseUnlessSessionCredential } from "../../admin-request-facts.js";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { refuseUnlessSessionCredential } from "#src/server/inbound/admin-http/admin-request-facts";
 import { confirmPeerImport, executePeerImport } from "#src/features/publish-content/peer-transport-binding";
 import { resolvePublishDestinationCredential } from "#src/features/publish-content/destination-credential";
 import {
@@ -12,7 +12,7 @@ import {
 } from "@jini-ai/cms/publish/content/live-site-policy";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 
-import { toPublishContentDeps, type PublishContentRouteRegistrar } from "./deps.js";
+import { toPublishContentDeps, type PublishContentRouteRegistrar } from "#src/server/inbound/admin-http/routes/publish-content/deps";
 import { adminFailureResponse } from "#src/server/inbound/shared/admin-failure";
 
 /**
