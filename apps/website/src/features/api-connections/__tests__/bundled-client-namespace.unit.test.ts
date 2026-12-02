@@ -22,6 +22,14 @@ test("a bundled plugin that declares none, or declares a malformed one, gets und
   assert.equal(await read({ pluginId: "plain" }), undefined);
 });
 
+test("a missing bundled manifest yields no namespace override and a later read recovers its declared prefix", async () => {
+  const manifests: Record<string, unknown> = { "vendor-x": null };
+  const read = reader(manifests);
+  assert.equal(await read({ pluginId: "vendor-x" }), undefined);
+  manifests["vendor-x"] = manifest("VENDORX_");
+  assert.equal(await read({ pluginId: "vendor-x" }), "VENDORX_");
+});
+
 test("an id that is not bundled is never read", async () => {
   const read = createBundledClientNamespaceReader({ pluginIds: new Set(), readManifest: () => { throw new Error("must not read"); }, readClientNamespace });
   assert.equal(await read({ pluginId: "installed-x" }), undefined);

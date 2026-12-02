@@ -126,6 +126,74 @@ async function setup(
 
 type Env = Awaited<ReturnType<typeof setup>>;
 
+/** Exercise the registered connect adapter and answer its real credential-save exchange. */
+async function registeredTokenConnect({ env, params, signal }: { env: Env; params: Record<string, unknown>; signal: AbortSignal }, _optional = {}) {
+  const registrations = buildAgentPluginConnectRegistrations({ ...env.deps, isPluginEnabled: async (pluginId) => {
+    assert.equal(pluginId, "supabase");
+    return true;
+  } }, { surfaceExchanges: env.surfaceExchanges });
+  const connect = registrations.find(registration => registration.descriptor.id === "agent_plugin_connect");
+  assert.ok(connect, "the connect tool must be registered");
+  const emitted: unknown[] = [];
+  const result = await connect.handler({
+    executionId: "registered-token-connect", principal: { id: PRINCIPAL }, run: { id: "run-token-connect" },
+    input: { pluginId: "supabase" }, signal,
+  }, { emitSurface: async (surface) => {
+    emitted.push(surface);
+    // The first emission opens the form; the second replaces it with the save outcome.
+    if (emitted.length !== 1) return;
+    const html = (surface as { payload: { resource: UIResource } }).payload.resource.resource.text;
+    const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
+    assert.ok(match, "the real token card must carry its exchange id");
+    env.surfaceExchanges.deliver({ exchangeId: match[1]!, principalId: PRINCIPAL, params }, { toolId: SET_TOKEN });
+  } });
+  return { result, emitted };
+}
+
+test("registered token-only connect saves through the credential card and makes the token available to live MCP requests", { timeout: 5_000 }, async (t) => {
+  const env = await setup({ allowedToolNames: "", servers: { supabase: { ...SUPABASE_SERVERS.supabase!, authMode: "none" } } });
+  assert.equal((await env.readRow())?.sealedOAuth, null);
+  const { result, emitted } = await registeredTokenConnect({ env, params: { token: TOKEN }, signal: t.signal });
+  assert.deepEqual(result, { status: "connected", next: "Supabase is connected and switched on. Its tools are ready to use." });
+  assert.equal(emitted.length, 2);
+  assert.deepEqual(env.http.requests.map(request => ({ url: request.url, method: request.method, authorization: request.headers.Authorization })),
+    [{ url: PROBE_URL, method: "GET", authorization: `Bearer ${TOKEN}` }]);
+  assert.deepEqual(env.connected, ["supabase"]);
+  const live = await readEnabledExternalMcpConfigs({ deps: { repo: env.repo, sealer: env.sealer }, workspaceId: WORKSPACE });
+  assert.equal(live.configs.length, 1);
+  const target = live.configs[0]!.target;
+  assert.equal(target.kind, "streamable_http");
+  assert.ok(target.kind === "streamable_http");
+  assert.equal(target.url, "https://mcp.supabase.com/mcp");
+  assert.deepEqual(target.headers, { authorization: `Bearer ${TOKEN}` });
+  assert.deepEqual(live.configs[0]!.writeAllowedToolNames, []);
+  assert.equal(env.surfaceExchanges.size(), 0);
+  assert.equal(JSON.stringify([result, emitted, await env.readRow()]).includes(TOKEN), false);
+});
+
+test("registered token-only connect preserves a vendor refusal and a later retry can connect", { timeout: 5_000 }, async (t) => {
+  const env = await setup({ allowedToolNames: "", servers: { supabase: { ...SUPABASE_SERVERS.supabase!, authMode: "none" } } });
+  const provisioned = await env.readRow();
+  assert.ok(provisioned);
+  // Match the token-only declaration so this refusal cannot also trigger stale OAuth reprovisioning.
+  await env.repo.upsert({ ...provisioned, authMode: "none" });
+  const before = await env.readRow();
+  env.http.respond = unauthorized;
+  const refused = await registeredTokenConnect({ env, params: { token: TOKEN }, signal: t.signal });
+  assert.deepEqual(refused.result, { status: "not-connected", reason: "refused", message: "This token was refused for this purpose." });
+  assert.equal(refused.emitted.length, 2);
+  assert.deepEqual(await env.readRow(), before);
+  assert.deepEqual(env.connected, []);
+  assert.equal(env.surfaceExchanges.size(), 0);
+  assert.equal(JSON.stringify(refused).includes(RAW_VENDOR_BODY), false);
+  env.http.respond = probeOk;
+  const retried = await registeredTokenConnect({ env, params: { token: TOKEN }, signal: t.signal });
+  assert.deepEqual(retried.result, { status: "connected", next: "Supabase is connected and switched on. Its tools are ready to use." });
+  assert.equal((await env.readRow())?.enabled, true);
+  assert.equal(env.http.requests.length, 2);
+  assert.equal(env.surfaceExchanges.size(), 0);
+});
+
 function call(registration: ToolRegistration | undefined, options: { input?: unknown; emitSurface?: SurfaceEmitter; signal?: AbortSignal } = {}) {
   assert.ok(registration, "tool must be wired");
   const ctx: ToolExecutionContext = {

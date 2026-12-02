@@ -585,6 +585,28 @@ async function registeredRoastery(overlaysDir: string) {
   };
 }
 
+test("registered guidance resolves the host overlay directory when registration options are omitted", async () => {
+  await withAgentPluginsDir(async (dir) => {
+    await installRealPackage(WORKSPACE_A, "coffee-roastery", { "coffee-roastery": "# Coffee Roastery\n" }, "archive-default-overlay");
+    // The enclosing fixture restores this override even if registration or execution fails.
+    process.env.TOVU_AGENT_PLUGIN_OVERLAYS_DIR = await roasteryOverlay(dir);
+    const registry = createToolRegistry({});
+    await registerInstalledAgentPluginTools({ registry, ctx: { ...testSiteLayoutContext({ workspaceId: WORKSPACE_A }), withExtensionApprovalPolicy } });
+    const executor = createToolExecutor({ registry });
+    const invoke = ({ input }: { input: Record<string, unknown> }, _optional = {}) => executor.execute({
+      principal: { id: "principal-1" }, run: { id: "run-1" }, toolId: "agent_plugin_coffee_roastery", input,
+    });
+    const plain = await invoke({ input: {} });
+    assert.equal(plain.status, "completed");
+    const output = plain.output as { guidance: string; files: string[] };
+    assert.equal(output.guidance, "HOST RULES\n\n# Coffee Roastery\n");
+    assert.ok(output.files.includes("host/brew-ratios.md"));
+    const hostFile = await invoke({ input: { file: "host/brew-ratios.md" } });
+    assert.equal(hostFile.status, "completed");
+    assert.equal((hostFile.output as { guidance: string }).guidance, "RATIOS");
+  });
+});
+
 test("the registered guidance tool puts the plugin's overlay GUIDANCE first, lists its host files, and answers a host file from the overlay", async () => {
   await withAgentPluginsDir(async (dir) => {
     await installRealPackage(WORKSPACE_A, "coffee-roastery", { "coffee-roastery": "# Coffee Roastery\n" }, "archive-overlay");
