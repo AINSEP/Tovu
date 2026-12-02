@@ -786,8 +786,8 @@ export function logFrontendSessionError({ error }: { error: unknown }, _options:
   if (error instanceof Event) {
     const source = error.target as { readyState?: unknown } | null;
     if (source?.readyState === EventSource.CLOSED) {
-      // Native Events stringify to "[object Event]" in desktop logs. Keep the actionable fact.
-      console.warn("[admin] frontend session stream closed; reopen the admin to reconnect");
+      // Dock activation rebinds a parked stream; reloading the admin leaves the daemon parked.
+      console.warn("[admin] frontend session stream closed; open the assistant to reconnect");
     }
     return;
   }

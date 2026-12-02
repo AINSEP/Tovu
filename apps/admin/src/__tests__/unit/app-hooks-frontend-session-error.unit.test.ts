@@ -47,7 +47,7 @@ describe("logFrontendSessionError", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("the stream's native 'error' Event once the connection is CLOSED logs a warning, not an error", () => {
+  it("a CLOSED stream tells the owner to open the assistant, which activates and rebinds the parked daemon", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const target = { readyState: FakeEventSource.CLOSED };
@@ -57,7 +57,7 @@ describe("logFrontendSessionError", () => {
     logFrontendSessionError({ error: event });
 
     expect(errorSpy).not.toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledWith("[admin] frontend session stream closed; reopen the admin to reconnect");
+    expect(warnSpy).toHaveBeenCalledWith("[admin] frontend session stream closed; open the assistant to reconnect");
   });
 
   it.each([FakeEventSource.OPEN, null])("does not log an Event with readyState %s", (readyState) => {
