@@ -1,3 +1,4 @@
+import { SITE_CHAT_STATUS_DICTIONARY } from './site-chat-status-i18n';
 // The same locale set as the admin, owned here so the public bundle never imports admin code.
 const keys = ['Ask this site', 'Chat with this site', "Ask about this site's posts and pages…",
   'Ask about posts, pages or docs on this site.', 'What can I find on this site?', 'Show me the latest posts',
@@ -27,11 +28,14 @@ const rows: Record<string, readonly string[]> = {
 };
 
 export const SITE_CHAT_DICTIONARY = Object.fromEntries(Object.entries(rows).map(([locale, values]) =>
-  [locale, Object.fromEntries(keys.map((key, index) => [key, values[index]!]))]));
+  [locale, { ...Object.fromEntries(keys.map((key, index) => [key, values[index]!])), ...SITE_CHAT_STATUS_DICTIONARY[locale] }]));
 /** Bind public copy to the page language with an English fallback. O(1) dictionary lookup. */
 export function createSiteChatI18n({ document }: { document: Document }, _options = {}) {
   const language = document.documentElement.lang || 'en';
-  const locale = Object.keys(rows).find(key => key.toLowerCase() === language.toLowerCase()) ?? language.split('-')[0]!;
+  const normalized = language.toLowerCase();
+  const base = normalized.split('-')[0]!;
+  const fallback = base === 'zh' ? (/hant|tw|hk|mo/.test(normalized) ? 'zh-TW' : 'zh-CN') : base === 'pt' ? 'pt-BR' : base;
+  const locale = Object.keys(rows).find(key => key.toLowerCase() === normalized) ?? fallback;
   // The panel-kit translator's barrel imports React, which this shared vanilla host cannot load.
   const dictionary = SITE_CHAT_DICTIONARY[locale] ?? {};
   // Jini's chat calls t(key, vars) for timed/named lines ("Thinking… {time}"); fill them in, keeping

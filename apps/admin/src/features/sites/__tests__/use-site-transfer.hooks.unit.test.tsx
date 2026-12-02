@@ -294,6 +294,31 @@ describe("useSiteExport", () => {
     expect(result.current.copiedId).toBe("share-1");
   });
 
+  it.each(["missing", "denied"] as const)("copies a link through the fallback when clipboard access is %s", async (access) => {
+    const command = vi.fn(() => true);
+    vi.stubGlobal("navigator", access === "missing" ? undefined : { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
+    const previousCommand = Object.getOwnPropertyDescriptor(document, "execCommand");
+    Object.defineProperty(document, "execCommand", { configurable: true, value: command });
+    try {
+      const { result } = renderHook(() => useSiteExport({ port: createFakeSiteTransferPort(), t }), { wrapper });
+      await act(() => result.current.copyLink(share()));
+      expect(command).toHaveBeenCalledWith("copy");
+      expect(result.current.copiedId).toBe("share-1");
+    } finally {
+      if (previousCommand) Object.defineProperty(document, "execCommand", previousCommand);
+      else Reflect.deleteProperty(document, "execCommand");
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reports a failed clipboard write without marking the link copied", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    const { result } = renderHook(() => useSiteExport({ port: createFakeSiteTransferPort(), t }, { clipboard: { writeText } }), { wrapper });
+    await act(() => result.current.copyLink(share()));
+    expect(result.current.copiedId).toBeNull();
+    expect(result.current.exportError).toBe("That request failed.");
+  });
+
   it("copies nothing on a host with no navigator (SSR) when no clipboard is injected", async () => {
     const port = createFakeSiteTransferPort();
     vi.stubGlobal("navigator", undefined);

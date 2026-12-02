@@ -222,6 +222,8 @@ export function pageUpdateInverse({ prior }: { prior: PostRecord }, _optional = 
     status: prior.status,
     publishAt: prior.publishAt ?? null,
     featuredMediaId: prior.featuredMediaId ?? null,
+    // Pages share the post reverter: an omitted ext means restore "no plugin metadata".
+    ...(prior.ext !== undefined ? { ext: prior.ext } : {}),
   };
 }
 

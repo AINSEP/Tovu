@@ -146,113 +146,68 @@ function useCreatedBanners() {
 }
 
 /** The create form: field state, validation, the one-at-a-time submit guard and the post-create banners. */
-function useSiteCreate({ port, t, snapshot, writes }: { port: SitesPort; t: Translate; snapshot: AdminSitesSnapshot | undefined; writes: SitesWrites }) {
+function useSiteCreate({ port, t, snapshot, writes }: { port: SitesPort; t: Translate; snapshot: AdminSitesSnapshot | undefined; writes: SitesWrites }, _optional = {}) {
   const { createMutation, activateMutation } = writes;
   const { createdAdminLogin, setCreatedAdminLogin, createdName, setCreatedName, createdTokens, setCreatedTokens, clearCreated } = useCreatedBanners();
   const [createName, setCreateNameRaw] = useState("");
   const [adminPassword, setAdminPasswordRaw] = useState("");
   const pluginTokens = useCreateSitePluginTokens(port);
-
-  // Check-then-set in-flight guard for Create — same shape and same reason
-  // `use-static-publish.hooks.ts`'s `publishingRef` documents: this is a plain `useRef`, not
-  // `createMutation.status`, because the read-then-write has to be synchronous to be safe against a
-  // second click landing in the SAME tick, before React has re-rendered with `creating` reflecting
-  // the first click yet. Cleared in `finally` so a later attempt (after this one settles, success or
-  // failure) is never refused.
+  // A synchronous guard also covers two Create clicks before React renders the pending state.
   const creatingRef = useRef(false);
-
   const nameErrorKey = siteNameErrorKey({ raw: createName });
-
-  // The view's own `setCreateName` — every edit to the field also clears a still-showing "Created."
-  // banner, so it can never sit next to a name the operator has since changed their mind about
-  // (finding 25, 2026-09-05 admin-tooling audit). Kept separate from `setCreateNameRaw`, which
-  // `createSite`'s own success handler below uses directly: that reset must NOT clear `createdName`
-  // — it runs right after `setCreatedName(result.site.name)` sets the very name the banner reports.
-  const setCreateName = useCallback((value: string) => {
-    setCreateNameRaw(value);
-    clearCreated();
-  }, [clearCreated]);
-
-  const setAdminPassword = useCallback((value: string) => {
-    setAdminPasswordRaw(value);
-    clearCreated();
-  }, [clearCreated]);
-
+  const setCreateName = useCallback((value: string) => { setCreateNameRaw(value); clearCreated(); }, [clearCreated]);
+  const setAdminPassword = useCallback((value: string) => { setAdminPasswordRaw(value); clearCreated(); }, [clearCreated]);
   const createSite = useCallback(() => {
     const name = createName.trim();
-    if (siteNameErrorKey({ raw: name }) !== null) return;
-    if (creatingRef.current) return;
+    if (siteNameErrorKey({ raw: name }) !== null || creatingRef.current) return;
     creatingRef.current = true;
-    // Clears a stale Activate failure so it cannot mask THIS write's own outcome below — mirrors
-    // `Jini redirects/SOURCE-RATIONALE.md`'s `clearOtherWriteErrors`; `mutate` already clears `createMutation`'s
-    // own prior error, so only the sibling mutation needs the explicit reset.
-    activateMutation.reset();
+    // Reset invalidates settlements, so only clear a sibling's completed failure.
+    if (activateMutation.status === "error") activateMutation.reset();
     clearCreated();
     const agentPluginTokens = pluginTokens.tokensForCreate();
     // An omitted password uses the server-owned default; never ship that credential in the bundle.
     const passwordInput = adminPassword === "" ? {} : { adminPassword };
     const customPassword = adminPassword !== "";
-    // `mutate` reports its own rejection through `createMutation.error`, but `.then` creates a new
-    // promise that also needs a handler; errors in its success callback need their own diagnostic.
     createMutation
       .mutate({ input: agentPluginTokens ? { name, ...passwordInput, agentPluginTokens } : { name, ...passwordInput } })
       .then((result) => {
         setCreatedName(result.site.name);
         setCreatedAdminLogin(resolveCreatedAdminLogin({ customPassword, starterAdminPassword: snapshot?.starterAdminPassword, t }));
         setAdminPasswordRaw("");
-        setCreatedTokens(resolveCreatedTokens({ result: result.agentPluginTokens, displayNames: pluginTokens.displayNames, t: t }));
+        setCreatedTokens(resolveCreatedTokens({ result: result.agentPluginTokens, displayNames: pluginTokens.displayNames, t }));
         pluginTokens.clear();
-        // Raw, not the wrapped `setCreateName` — that also clears `createdName`, which would erase
-        // the very name just set on the line above before the banner ever renders it.
+        // The raw setter keeps the success banner that the editing setter would clear.
         setCreateNameRaw("");
       }, () => { /* createMutation.error reports a failed write. */ })
       .catch((error: unknown) => console.error("[sites] Could not finish handling the created site", describeErrorForLog({ err: error })))
-      .finally(() => {
-        creatingRef.current = false;
-      });
+      .finally(() => { creatingRef.current = false; });
   }, [activateMutation, createMutation, createName, adminPassword, pluginTokens, snapshot, t, clearCreated, setCreatedName, setCreatedAdminLogin, setCreatedTokens]);
-
   return {
     createName, adminPassword, setAdminPassword, createdAdminLogin, setCreateName, createSite, createdName, pluginTokens, createdTokens,
-    createNameError: resolveCreateNameError({ raw: createName, key: nameErrorKey, t: t }),
+    createNameError: resolveCreateNameError({ raw: createName, key: nameErrorKey, t }),
     shownStarterPassword: resolveShownStarterPassword({ adminPassword, starterAdminPassword: snapshot?.starterAdminPassword }),
   };
 }
 
 /** Activating a site: serialized writes with stale settlements dropped, and the activation result to render. */
-function useSiteActivation({ port, writes: sitesWrites }: { port: SitesPort; writes: SitesWrites }) {
+function useSiteActivation({ port, writes: sitesWrites }: { port: SitesPort; writes: SitesWrites }, _optional = {}) {
   const { createMutation, activateMutation } = sitesWrites;
   const [activation, setActivation] = useState<AdminSiteActivation | null>(null);
   const [activatingName, setActivatingName] = useState<string | null>(null);
-
-  // Monotonic per-call id (extracted into `useSettlementGeneration` 2026-09-06, same shape as
-  // `use-access-tokens.hooks.ts`'s own `settlement`): two rapid Activate clicks on different rows
-  // race two independent requests, and network completion order does not have to match click order.
   const activateSettlement = useSettlementGeneration();
-
-  // Activations reach the server one at a time, in call order. The server persists whichever request
-  // it processes LAST (the activate route awaits its permission check before writing), so two in
-  // flight at once could leave it on the earlier choice while `activateSettlement` shows the later
-  // one. The row buttons already disable while one is pending; this closes the same-tick second call
-  // the hook itself would otherwise accept. Tab-local — two tabs still race; that needs a server check.
   const writes = useSerialWrites();
-
   const activate = useCallback(
     (name: string) => {
       const generation = activateSettlement.next();
-      // Clears a stale Create failure so it cannot mask THIS write's own outcome below — see
-      // `createSite`'s identical reset of `activateMutation` above.
-      createMutation.reset();
+      // Reset supersedes pending settlements; clear only a completed failure.
+      if (createMutation.status === "error") createMutation.reset();
       setActivatingName(name);
       setActivation(null);
-      // Never rejects (`.catch` below), so one failed activation cannot wedge the lane.
+      // Serialize activations while the newest click owns the displayed outcome.
       void writes.run({ task: () =>
         activateMutation
           .mutate({ input: name })
           .then((result) => {
-            // Superseded by a newer activate call started after this one — that later call owns
-            // `activation`/`activatingName` now, and applying this stale result would let whichever
-            // request happens to settle LAST win regardless of which row was actually clicked last.
             if (!activateSettlement.isCurrent({ generation })) return;
             if (result.url) port.openSite?.({ url: result.url });
             setActivation(result);
@@ -266,7 +221,6 @@ function useSiteActivation({ port, writes: sitesWrites }: { port: SitesPort; wri
     },
     [activateMutation, createMutation, activateSettlement, writes, port],
   );
-
   return { activate, activatingName, activation };
 }
 

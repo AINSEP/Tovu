@@ -16,6 +16,9 @@ export const UNCLASSIFIED_FAILURE_REASON = "";
 /** `fetch` rejects with a bare `TypeError` on a network failure; its message is browser-specific
  *  ("Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."). */
 const NETWORK_FAILURE = /failed to fetch|load failed|networkerror/i;
+export type VisitorErrorTranslator = (key: string, vars?: Record<string, string | number>) => string;
+const englishErrorText: VisitorErrorTranslator = (key, vars) => vars
+  ? key.replace(/\{(\w+)\}/g, (match, name: string) => vars[name] === undefined ? match : String(vars[name])) : key;
 
 /**
  * Wraps any failure as "Couldn't get an answer: <reason>. Try again.", keeping the server's own
@@ -25,13 +28,13 @@ const NETWORK_FAILURE = /failed to fetch|load failed|networkerror/i;
  * @returns A new `Error` carrying the visitor-facing message.
  * @complexity O(n) in the reason's length.
  */
-export function visitorFacingError({ error }: { error: unknown }, _options = {}): Error {
+export function visitorFacingError({ error }: { error: unknown }, { translate = englishErrorText }: { translate?: VisitorErrorTranslator } = {}): Error {
   const raw = error instanceof Error ? error.message : String(error ?? "");
   let end = raw.trimEnd().length;
   while (end > 0 && /[.!\s]/.test(raw[end - 1])) end -= 1;
-  if (!raw.slice(0, end).trim()) return new Error("Couldn't get an answer from this site. Reload the page and try again.", { cause: error });
+  if (!raw.slice(0, end).trim()) return new Error(translate("Couldn't get an answer from this site. Reload the page and try again."), { cause: error });
   const reason = error instanceof TypeError && NETWORK_FAILURE.test(raw)
     ? "couldn't reach the site"
     : raw.slice(0, end).trimStart();
-  return new Error(`Couldn't get an answer: ${reason}. Try again.`, { cause: error });
+  return new Error(translate("Couldn't get an answer: {reason}. Try again.", { reason: translate(reason) }), { cause: error });
 }

@@ -54,7 +54,7 @@ function bindVanillaToolConfirmation(required: {
  * Listeners/timer exist only while a live prompt does; teardown restores the original affordance.
  * @complexity O(1) DOM work per prompt/click; one 60-second UI deadline.
  */
-export function createVanillaToolConfirmation({ element, document, confirm }: { element: HTMLElement; document: Document; confirm: AnswerToolConfirmation }, { sendFailureText = "Couldn't send your decision. Try again." }: { sendFailureText?: string } = {}) {
+export function createVanillaToolConfirmation({ element, document, confirm }: { element: HTMLElement; document: Document; confirm: AnswerToolConfirmation }, { sendFailureText = "Couldn't send your decision. Try again.", allowText = 'Allow', cancelText = 'Cancel' }: { sendFailureText?: string; allowText?: string; cancelText?: string } = {}) {
   let clear = () => {};
   return ({ directive }: { directive: ToolConfirmationDirective | null }, _options = {}): void => {
     clear();
@@ -67,7 +67,7 @@ export function createVanillaToolConfirmation({ element, document, confirm }: { 
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = allow.className;
-    cancel.textContent = 'Cancel';
+    cancel.textContent = cancelText;
     strip.append(cancel);
     strip.setAttribute('role', 'group');
     strip.setAttribute('aria-label', directive.title);
@@ -79,7 +79,7 @@ export function createVanillaToolConfirmation({ element, document, confirm }: { 
       if (!active) return;
       strip.hidden = false;
       label.textContent = labelText();
-      allow.textContent = 'Allow';
+      allow.textContent = allowText;
     };
     const decide = async ({ allow: accepted }: { allow: boolean }) => {
       if (sending) return;

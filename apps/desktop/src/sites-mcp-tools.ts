@@ -56,6 +56,7 @@ import { appendSerialTask } from "@jini-ai/core/primitives";
 import { AddSitePointerError, addSitePointer } from "./add-site-pointer.ts";
 import { readTrackedSites, type BeforeAddedRows } from "./tracked-sites.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
+import { readSiteName } from "./site-name.ts";
 
 /** One `tools/call` arguments bag, as received off the wire — untrusted until a handler validates
  *  it field by field. */
@@ -77,6 +78,7 @@ interface ToolContext {
   beforeAddedRows: BeforeAddedRows;
   revealPath: (required: { target: string }) => Promise<void>;
   classifySiteDir?: ClassifySiteDirFn;
+  readSiteName?: typeof readSiteName;
 }
 
 /** What a handler resolves with, before {@link runSitesMcpTool} wraps it as an MCP tool result.
@@ -169,13 +171,13 @@ const SITE_DIR_SCHEMA = Object.freeze({
  * @complexity O(n) in the tracked-row count, one `stat` pair per row.
  */
 function listSites(_args: ToolArgs, context: ToolContext): ToolHandlerResult {
-  const sites = readTrackedSites({ projectsPath: context.projectsPath }).map((row) => ({
-    siteDir: row.siteDir,
-    name: path.basename(row.siteDir),
-    origin: row.origin,
-    addedAt: row.createdAt,
-    present: (context.classifySiteDir ?? classifySiteDirSafely)({ dir: row.siteDir }) === "site",
-  }));
+  const sites = readTrackedSites({ projectsPath: context.projectsPath }).map((row) => {
+    const present = (context.classifySiteDir ?? classifySiteDirSafely)({ dir: row.siteDir }) === "site";
+    // Match the shell's alias/live-name rules; a folder basename does not change on Rename.
+    const name = row.displayNameAlias ?? (!present && row.displayName
+      ? row.displayName : (context.readSiteName ?? readSiteName)({ siteDir: row.siteDir }));
+    return { siteDir: row.siteDir, name, origin: row.origin, addedAt: row.createdAt, present };
+  });
   return {
     structured: { sites, count: sites.length },
     text:

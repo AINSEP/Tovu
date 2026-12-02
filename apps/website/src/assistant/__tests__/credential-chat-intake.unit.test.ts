@@ -4,6 +4,19 @@ import { redactAdminRunContextRef } from "../credential-chat-intake.js";
 import { parseRunStartContextRef } from "../run-start-context.js";
 import { CREDENTIAL_PASTE_MODEL_NOTE } from "../credential-guidance.js";
 
+test("the nested current user message is redacted before durable acceptance, preserving its metadata", () => {
+  const secret = "sk-" + "A1b2C3d4E5f6G7h8I9j0";
+  const input = { prompt: "Connect this provider", principalId: "owner", userMessage: {
+    id: "u1", role: "user", content: `Use ${secret} please`, attachmentIds: ["asset-1"],
+  } };
+  const contextRef = redactAdminRunContextRef({ contextRef: JSON.stringify(input) });
+  assert.equal(contextRef.includes(secret), false);
+  assert.deepEqual(JSON.parse(contextRef), { ...input, secretRedacted: true,
+    userMessage: { ...input.userMessage, content: "Use [token removed] please" } });
+  assert.equal(input.userMessage.content, `Use ${secret} please`);
+  assert.equal(redactAdminRunContextRef({ contextRef }), contextRef);
+});
+
 test("cold-session history is redacted before durable acceptance", () => {
   const secret = "sk-" + "A1b2C3d4E5f6G7h8I9j0";
   const contextRef = redactAdminRunContextRef({ contextRef: JSON.stringify({ prompt: 'continue', principalId: 'owner', coldStartContext: `Earlier credential: ${secret}` }) }, {});

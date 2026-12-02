@@ -1,4 +1,5 @@
 import { describeApiError } from "@/lib/admin-http/request";
+import { copyToClipboard } from "@jini-ai/ui";
 import { siteExportFailure } from "../site-export-error";
 import { SITE_TRANSFER_KEYS } from "./site-transfer-rules";
 import type { ShareExpiryDays, SiteShare, SiteShareCreateResult, SiteTransferPort } from "./site-transfer-dependencies.hooks";
@@ -43,7 +44,8 @@ export function createSiteShareActions(
     Pick<ReturnType<typeof useSiteExportState>, "revokingId" | "passwordDisplay" | "setRevokingId" | "setExportError" | "setExportFailure" | "invalidate"
     | "scope" | "credentials" | "setCopiedId"> &
     Pick<Parameters<typeof useSiteExport>[0], "port" | "t"> &
-    { clipboard: Pick<Clipboard, "writeText"> | undefined }
+    { clipboard: Pick<Clipboard, "writeText"> | undefined },
+  _optional = {},
 ) {
   async function revoke(share: SiteShare) {
     if (revokingId) return;
@@ -62,10 +64,18 @@ export function createSiteShareActions(
     }
   }
 
-  async function copyLink(share: SiteShare) {
-    if (!share.url || !clipboard || credentials.credentialGate(share)) return;
-    await clipboard.writeText(share.url);
-    setCopiedId(share.shareId);
+  async function copyLink(share: SiteShare, _optional = {}) {
+    if (!share.url || credentials.credentialGate(share)) return;
+    setCopiedId(null);
+    setExportError(null);
+    setExportFailure(null);
+    // HTTP origins and denied Clipboard API permissions still support the shared DOM fallback.
+    try {
+      const copied = await copyToClipboard({ text: share.url }, clipboard
+        ? { clipboard: { writeText: ({ text }) => clipboard.writeText(text) } } : {});
+      if (copied) setCopiedId(share.shareId);
+      else setExportError(t("That request failed."));
+    } catch { setExportError(t("That request failed.")); }
   }
   return { revoke, copyLink };
 }

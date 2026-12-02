@@ -38,7 +38,7 @@ import {
 import type { ChatPaneAgentToolAction, ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
-import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, visitorFacingError } from "./site-assistant-errors";
+import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, visitorFacingError, type VisitorErrorTranslator } from "./site-assistant-errors";
 import { parseToolConfirmation } from "./tool-confirmation";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -158,6 +158,7 @@ export async function resolvePageHeadersForTurn(
 }
 
 export interface SiteAssistantTransportOptions {
+  readonly translate?: VisitorErrorTranslator;
   readonly frontend?: VisitorFrontend;
   /** Live UI only: challenges never enter events, persisted messages or provider history. */
   readonly onToolConfirmation?: (required: { directive: ToolConfirmationDirective | null }, optional?: Record<string, never>) => void;
@@ -208,8 +209,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     parked = undefined;
   };
   const setApproval = ({ approval }: { approval: ParkedApproval }, _optional = {}): void => {
-    clearApproval();
-    parked = approval;
+    clearApproval(); parked = approval;
     approvals.set(approval.challengeId, approval);
   };
   // Unlike admin detach, closing a visitor subscription stops the provider turn.
@@ -222,7 +222,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   const fail = ({ error }: { error: unknown }, _failOptions = {}): void => {
     if (flags.settled || flags.failed) return;
     flags.failed = true;
-    handlers.onError(visitorFacingError({ error }));
+    handlers.onError(visitorFacingError({ error }, { translate: options.translate }));
   };
   const finish = ({ expectReply = true }: { expectReply?: boolean } = {}): void => {
     if (flags.settled) return;
@@ -233,7 +233,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     controller.signal.removeEventListener("abort", onAbort);
     activeRuns.delete(runId);
     clearApproval();
-    if (noReply) handlers.onError(visitorFacingError({ error: NO_REPLY_REASON }));
+    if (noReply) handlers.onError(visitorFacingError({ error: NO_REPLY_REASON }, { translate: options.translate }));
     options.onToolConfirmation?.({ directive: null });
     handlers.onDone(collected);
   };

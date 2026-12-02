@@ -201,6 +201,24 @@ test('useSiteStorageSettings: drafts follow the folders, the dialog clears error
   assert.equal(hook.current().warningError, null);
 });
 
+test('changing the folder list preserves an unsaved database-placement choice', async t => {
+  let folders: SiteFolders = { roots: ['/home'], extraRoots: [], home: '/home', databases: 'inSite' };
+  const saved: unknown[] = [];
+  const settings = (): SiteFoldersSettings => ({ folders, busy: false, error: null, clearError() {},
+    addFolder: async () => {}, removeFolder: async () => {}, setHome: async () => {},
+    saveSettings: async patch => { saved.push(patch); } });
+  const hook = renderHook(t, () => useSiteStorageSettings({}, { useFolders: settings }));
+  act(() => hook.current().setDatabases('appData'));
+  folders = { ...folders, roots: ['/home', '/added'], extraRoots: ['/added'] };
+  hook.rerender();
+  assert.equal(hook.current().databases, 'appData');
+  folders = { ...folders, roots: ['/home'], extraRoots: [] };
+  hook.rerender();
+  assert.equal(hook.current().databases, 'appData');
+  await act(() => hook.current().save());
+  assert.deepEqual(saved, [{ databases: 'appData' }]);
+});
+
 test('useSiteFolders: busy while a folder is added; a failed automatic scan keeps the added folder and shows its exact remedy', async (t) => {
   const message = 'Sites discovery timed out. Disconnect unavailable volumes or choose smaller sites folders and try again.';
   const added: SiteFolders = { ...FOLDERS, extraRoots: ['/extra', '/added'] };

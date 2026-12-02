@@ -361,6 +361,23 @@ describe("useSites — activate race safety", () => {
 });
 
 describe("useSites — write error precedence", () => {
+  it.each(["create", "activate"] as const)("keeps an in-flight %s failure when the other action starts", async (first) => {
+    let fail!: (error: Error) => void;
+    const pending = new Promise<never>((_resolve, reject) => { fail = reject; });
+    const createSite = vi.fn(() => first === "create" ? pending : Promise.resolve({ site: { name: "gamma", dir: "/sites/gamma", siteId: "gamma-id" } }));
+    const activateSite = vi.fn(() => first === "activate" ? pending : Promise.resolve({ ok: true as const, activeSiteName: "beta", restartRequired: true, restartInstructions: "Restart." }));
+    const port = createFakeSitesPort({ snapshot: snapshotFixture() }, { createSite, activateSite });
+    const { result } = renderHook(() => useSites(port, fakeT), { wrapper });
+    await waitFor(() => expect(result.current.snapshot).not.toBeUndefined());
+    act(() => result.current.setCreateName("gamma"));
+    act(() => first === "create" ? result.current.createSite() : result.current.activate("beta"));
+    await waitFor(() => expect(first === "create" ? createSite : activateSite).toHaveBeenCalledTimes(1));
+    act(() => first === "create" ? result.current.activate("beta") : result.current.createSite());
+    await waitFor(() => expect(first === "create" ? activateSite : createSite).toHaveBeenCalledTimes(1));
+    await act(async () => { fail(new ApiError({ message: "The pending action failed.", status: 500 })); });
+    await waitFor(() => expect(result.current.writeError).toBe("The pending action failed."));
+  });
+
   it("does not let a stale Create failure mask a later, successful Activate", async () => {
     const createSite = vi.fn().mockRejectedValue(new ApiError({ message: "dir not empty", status: 409 }, { code: "SITE_ALREADY_EXISTS" }));
     const activateSite = vi

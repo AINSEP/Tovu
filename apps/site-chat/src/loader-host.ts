@@ -1,5 +1,6 @@
 import { loadSiteAssistantState } from './session-store';
 import { readSiteChatComparisonVariant } from './site-chat-comparison';
+import { createSiteChatI18n } from './site-chat-i18n';
 
 type SiteChatLoaderOptions = {
   document?: Document; location?: Pick<Location, 'hash' | 'search'>; events?: Pick<Window, 'addEventListener'>;
@@ -21,8 +22,9 @@ export function startSiteChatLoader({ install, loadAssets }: {
   const button = document.querySelector<HTMLButtonElement>('[data-jini-chat-loader]');
   if (!root || !button) return;
   const { widget, resume, deepLink } = prepareSiteChatLoadIntent({ document, root, button, location }, options);
+  const { t } = createSiteChatI18n({ document });
   const loader = install({ button, resume, deepLink,
-    loadingLabel: 'Loading chat…', retryLabel: 'Chat could not load. Activate to retry.',
+    loadingLabel: t('Loading chat…'), retryLabel: t('Chat could not load. Activate to retry.'),
     load: () => loadAssets({ document, scriptUrl: `/site-chat/${widget}.js`, styleUrl: `/site-chat/${widget}.css`, mount: root }),
     open: ({ focus = false } = {}) => {
       root.dataset.chatOpen = 'true';

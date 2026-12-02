@@ -102,6 +102,17 @@ test("list_sites reports the tracked sites and whether each folder still exists"
   assert.match(result.content[0]!.text, /missing-site .* \(folder missing\)/);
 });
 
+test("list_sites reflects a renamed site's display name in structured output and the assistant summary", async () => {
+  const { context } = fakeContext();
+  const siteDir = siteFixture("folder-name");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: context.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+  fs.writeFileSync(path.join(siteDir, "config.json"), JSON.stringify({ name: "Renamed website" }));
+  const result = await runSitesMcpTool({ name: "list_sites", args: {}, context });
+  assert.equal(result.structuredContent.sites[0].name, "Renamed website");
+  assert.equal(result.structuredContent.sites[0].siteDir, siteDir);
+  assert.match(result.content[0]!.text, /Renamed website —/);
+});
+
 test("add_site_pointer tracks a real site as adopted", async () => {
   const { context } = fakeContext();
   const siteDir = siteFixture();

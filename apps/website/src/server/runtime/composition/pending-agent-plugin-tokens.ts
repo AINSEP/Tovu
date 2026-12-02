@@ -118,7 +118,12 @@ export async function applyPendingAgentPluginTokens(
     file = JSON.parse(fs.readFileSync(target, "utf8")) as PendingTokensFile;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-    required.log.warn(`[agent-plugins] ${target} is not valid JSON; removing it. Connect the plugin from chat instead.`);
+    // A transient filesystem refusal says nothing about the sealed file's validity.
+    if (!(err instanceof SyntaxError)) {
+      required.log.warn("[agent-plugins] Pending access tokens could not be read. They have been kept for the next start.");
+      return;
+    }
+    required.log.warn("[agent-plugins] The pending access token file is not valid JSON; removing it. Connect the plugin from chat instead.");
     fs.rmSync(target, { force: true });
     return;
   }

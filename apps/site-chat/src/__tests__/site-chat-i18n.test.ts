@@ -3,6 +3,32 @@ import test from 'node:test';
 import { SETTINGS_DIALOG_DICTIONARIES } from '@jini-ai/ui';
 import { JSDOM } from 'jsdom';
 import { createSiteChatI18n, SITE_CHAT_DICTIONARY } from '../site-chat-i18n';
+import { visitorFacingError } from '../site-assistant-errors';
+
+test('visitor status, confirmation and error copy is translated in every supported language', t => {
+  const dom = new JSDOM('<html></html>');
+  t.after(() => dom.window.close());
+  const keys = ['Allow', 'Replying…', 'Loading chat…', 'Chat could not load. Activate to retry.',
+    "Couldn't get an answer from this site. Reload the page and try again.", "Couldn't get an answer: {reason}. Try again.",
+    "couldn't reach the site", 'the assistant sent no reply', 'the site took too long to respond'];
+  for (const locale of Object.keys(SITE_CHAT_DICTIONARY)) {
+    dom.window.document.documentElement.lang = locale;
+    const { t: translate } = createSiteChatI18n({ document: dom.window.document });
+    for (const key of keys) assert.notEqual(translate(key), key, `${locale}: ${key}`);
+    const message = visitorFacingError({ error: new TypeError('Failed to fetch') }, { translate }).message;
+    assert.ok(!message.includes("Couldn't get an answer") && !message.includes("couldn't reach the site"), locale);
+    assert.ok(!visitorFacingError({ error: '' }, { translate }).message.includes("Couldn't get an answer"), locale);
+  }
+});
+
+test('Portuguese and Chinese language variants select the supported regional dictionary', t => {
+  const dom = new JSDOM('<html></html>');
+  t.after(() => dom.window.close());
+  for (const [lang, expected] of [['pt', 'pt-BR'], ['pt-PT', 'pt-BR'], ['zh', 'zh-CN'], ['zh-Hans', 'zh-CN'], ['zh-SG', 'zh-CN'], ['zh-Hant', 'zh-TW'], ['zh-HK', 'zh-TW']]) {
+    dom.window.document.documentElement.lang = lang;
+    assert.equal(createSiteChatI18n({ document: dom.window.document }).locale, expected);
+  }
+});
 
 test('visitor copy covers every admin locale and binds to the page language', () => {
   const dom = new JSDOM('<html lang="en"></html>');

@@ -4,6 +4,17 @@ import { JSDOM } from 'jsdom';
 import { installLazyChatLoader, loadChatAssets } from '@jini-ai/chat/browser/lazy-loader';
 import { startSiteChatLoader } from '../loader-host';
 
+test('the lazy loader uses the public page language for loading and retry messages', t => {
+  const dom = new JSDOM('<html lang="es"><div id="tovu-site-assistant-root"></div><button data-jini-chat-loader></button></html>', { url: 'https://example.test/' });
+  t.after(() => dom.window.close());
+  startSiteChatLoader({ install: args => {
+    assert.equal(args.loadingLabel, 'Cargando chat…');
+    assert.equal(args.retryLabel, 'No se pudo cargar el chat. Actívalo para reintentar.');
+    return { activate: async () => {} };
+  }, loadAssets: async () => {} }, { document: dom.window.document, location: dom.window.location,
+    events: dom.window as unknown as Window, loadState: () => ({ open: false, messages: [] }) });
+});
+
 for (const variant of ['react', 'vanilla']) test(`loader host binds ${variant} assets only on demand and preserves open intent`, async () => {
   const dom = new JSDOM(`<div id="tovu-site-assistant-root"></div><button data-jini-chat-loader data-widget="${variant}"></button>`, { url: 'https://example.test/' });
   const configs: Parameters<Parameters<typeof startSiteChatLoader>[0]['install']>[0][] = [];

@@ -36,6 +36,8 @@ const CORE_PERMISSION_NAMESPACES = [
   "database", "deployments", "forms", "integration", "media", "member", "navigation", "newsletter",
   "publish", "recovery", "role", "settings", "source-control", "system", "taxonomy", "theme", "user",
   "widget", "widgets", "workspace",
+  // These route/tool namespaces also carry core authority; plugins cannot redefine their grants.
+  "mail", "pages", "site-backup", "assistant", "fs_files", "publish_content",
 ] as const;
 const CORE_TOOL_PREFIXES = ["plugins_*"] as const;
 

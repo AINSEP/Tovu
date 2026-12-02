@@ -20,13 +20,12 @@ export function createSiteVanillaArgs({ element }: { element: HTMLElement }, opt
   const { t } = createSiteChatI18n({ document });
   element.setAttribute('data-agent-private', '');
   const frontend = createVisitorPageControl({ document, beforeNavigate: ({ messages }) => { const state = loadSiteAssistantState(); saveSiteAssistantState({ ...state, messages: messages ?? state.messages }); } }, { assign });
-  // The card and the transport reference each other: the transport shows the card, and the card's
-  // buttons answer through that same transport's live approval (never the retired confirm route).
+  // The card and its answers use the same transport's live approval.
   let transport!: SiteAssistantTransport;
   const showConfirmation = createVanillaToolConfirmation({ element, document, confirm: input => transport.answerApproval(input) }, {
-    sendFailureText: t("Couldn't send your decision. Try again."),
+    sendFailureText: t("Couldn't send your decision. Try again."), allowText: t('Allow'), cancelText: t('Cancel'),
   });
-  transport = createSiteAssistantTransport({}, { onToolConfirmation: showConfirmation, frontend });
+  transport = createSiteAssistantTransport({}, { onToolConfirmation: showConfirmation, frontend, translate: t });
   return { element, document, transport, agentId: 'site-assistant',
     suggestions: [t('What can I find on this site?'), t('Show me the latest posts')],
     directiveEventName: 'client_directive', ids: () => crypto.randomUUID(), createAbortController: () => new AbortController(),
@@ -38,8 +37,7 @@ export function createSiteVanillaArgs({ element }: { element: HTMLElement }, opt
       const handle = requestAnimationFrame(callback); return () => cancelAnimationFrame(handle);
     },
     renderMarkdown: ({ content, element: target }: { content: string; element: HTMLElement }) => {
-      // micromark is already installed in this host. Defaults escape raw HTML and reject unsafe
-      // protocols; never enable allowDangerousHtml or allowDangerousProtocol for visitor replies.
+      // micromark escapes raw HTML and unsafe protocols; never enable its dangerous HTML/URL options.
       // Footnotes are disabled: per-message IDs otherwise collide and expose an unstyled sr-only heading.
       const template = document.createElement('template');
       template.innerHTML = micromark(content, { extensions: [gfm(), { disable: { null: ['gfmFootnoteDefinition', 'gfmFootnoteCall', 'gfmPotentialFootnoteCall'] } }], htmlExtensions: [gfmHtml()] });
@@ -59,7 +57,7 @@ export function createSiteVanillaArgs({ element }: { element: HTMLElement }, opt
     copy: { title: t('Ask this site'), fabLabel: t('Chat with this site'), placeholder: t("Ask about this site's posts and pages…"),
       greeting: t('Ask about posts, pages or docs on this site.'), suggestionsLabel: t('Example prompts'),
       send: t('Send'), stop: t('Stop run'), close: t('Close chat'), reset: t('New thread'), resetQuestion: t('Discard chat?'), confirm: t('Discard chat'), confirmDraft: t('Discard draft'), keep: t('Cancel'),
-      thinking: 'Replying…' },
+      thinking: t('Replying…') },
   };
 }
 

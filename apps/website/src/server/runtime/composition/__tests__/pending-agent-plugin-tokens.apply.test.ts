@@ -54,6 +54,28 @@ test("no pending file: nothing is imported and nothing is logged", async () => {
   assert.deepEqual(logs, { info: [], warn: [] });
 });
 
+for (const code of ["EACCES", "EIO"]) {
+  test(`a ${code} read failure retains sealed onboarding tokens for the next start`, async t => {
+    await writePending({ supabase: TOKEN });
+    const original = fs.readFileSync(target(), "utf8");
+    const { logs, log } = recorder();
+    const calls: string[] = [];
+    const required = { siteDir, sealer, log, importToken: async ({ token }: { pluginId: string; token: string }) => {
+      calls.push(token); return "saved" as const;
+    } };
+    const read = t.mock.method(fs, "readFileSync", () => { throw Object.assign(new Error(TOKEN), { code }); });
+    try { await applyPendingAgentPluginTokens(required); }
+    finally { read.mock.restore(); }
+    assert.equal(fs.readFileSync(target(), "utf8"), original);
+    assert.deepEqual(calls, []);
+    assert.match(logs.warn[0] ?? "", /kept.*next start/);
+    assert.equal(JSON.stringify(logs).includes(TOKEN), false);
+    await applyPendingAgentPluginTokens(required);
+    assert.deepEqual(calls, [TOKEN]);
+    assert.equal(fs.existsSync(target()), false);
+  });
+}
+
 test("every token imported: each is opened with its plugin id, logged without the token, and the file is deleted", async () => {
   await writePending({ supabase: TOKEN, other: "tok-other" });
   const { logs, log } = recorder();

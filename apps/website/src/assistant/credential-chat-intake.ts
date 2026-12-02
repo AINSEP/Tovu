@@ -13,7 +13,7 @@ function parseAdminRunEnvelope({ contextRef }: { contextRef: string }, _options 
  * Only the current user text contributes a new paste signal; prior ingress signals survive retries.
  * @returns A sanitized JSON envelope without mutating the input.
  * @throws When contextRef is not a JSON object.
- * @complexity Redaction cost across the three text fields; no I/O.
+ * @complexity Redaction cost across the envelope's text fields; no I/O.
  */
 export function redactAdminRunContextRef({ contextRef }: { contextRef: string }, _optional = {}): string {
   const safe = parseAdminRunEnvelope({ contextRef }, {});
@@ -22,6 +22,13 @@ export function redactAdminRunContextRef({ contextRef }: { contextRef: string },
   const userMessage = safe.userMessage;
   if (userMessage && typeof userMessage === "object") {
     readPickedFolders({ value: (userMessage as { folders?: unknown }).folders }, {});
+    const message = userMessage as { content?: unknown };
+    // This second copy of the current turn also survives in accepted_json; sanitize it before storage.
+    if (typeof message.content === "string") {
+      const redaction = redactUserText({ text: message.content }, {});
+      message.content = redaction.text;
+      if (redaction.secretRedacted) safe.secretRedacted = true;
+    }
   }
   // Stateless CLI prompts include history; userPrompt identifies what the human sent THIS turn.
   const currentText = typeof safe.userPrompt === "string" ? safe.userPrompt : safe.prompt;

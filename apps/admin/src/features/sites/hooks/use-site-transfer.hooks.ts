@@ -58,7 +58,7 @@ export interface SiteExportController extends StaticExportSelection {
 export function useSiteExport(
   { port, t }: { port: SiteTransferPort; t: Translate },
   // Guarded for SSR / non-browser hosts, where `navigator` may be absent entirely; `clipboard` itself
-  // may also be absent (insecure context). `copyLink` copies nothing in either case.
+  // may also be absent (insecure context); the shared clipboard helper supplies the DOM fallback.
   { clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard, useSiteExportState = useSiteExportStateHook }: { clipboard?: Pick<Clipboard, "writeText">; useSiteExportState?: typeof useSiteExportStateHook } = {},
 ): SiteExportController {
   const {

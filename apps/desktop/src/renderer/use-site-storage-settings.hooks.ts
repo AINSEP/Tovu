@@ -13,8 +13,9 @@ export function useSiteStorageSettings(_required = {}, { useFolders = useSiteFol
   const [databases, setDatabases] = useState<'inSite' | 'appData'>('inSite');
   useEffect(() => {
     setHome(settings.folders.home ?? ''); setRoots(settings.folders.extraRoots.join('\n'));
-    setDatabases(settings.folders.databases ?? 'inSite');
   }, [settings.folders]);
+  // Folder pickers save immediately; their new snapshot must not discard this separate placement draft.
+  useEffect(() => { setDatabases(settings.folders.databases ?? 'inSite'); }, [settings.folders.databases]);
   const save = useCallback(() => settings.saveSettings({ databases }), [settings, databases]);
   return { ...settings, warningError: !open && settings.folders.warning ? settings.error : null, chooseHome: settings.setHome, open, show: () => { settings.clearError(); setOpen(true); }, close: () => { settings.clearError(); setOpen(false); }, home, setHome,
     roots, setRoots, databases, setDatabases, save,

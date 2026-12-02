@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { installSkill, SKILLS_CHANGED_EVENT } from "../api";
 import type { InstalledSkill } from "@jini-ai/core/contracts/site/installed-skill";
 import { useSkills } from "../skills-host.hooks";
+import { publishContentRefresh } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -51,6 +52,26 @@ function skillsPort() {
 }
 
 describe("useSkills", () => {
+  it("refreshes assistant-installed skills through the content bus and unsubscribes on unmount", async () => {
+    let installed = [skill];
+    const listSkills = vi.fn(async () => installed);
+    const { result, unmount } = renderHook(() => useSkills({ port: { ...skillsPort(), listSkills } }));
+    await waitFor(() => expect(result.current.skills).toEqual([skill]));
+    const added = { ...skill, toolId: "skill_new", name: "new-skill" };
+    installed = [skill, added];
+    act(() => publishContentRefresh({ resources: ["skills"] }));
+    await waitFor(() => expect(result.current.skills).toEqual(installed));
+    installed = [added];
+    act(() => publishContentRefresh());
+    await waitFor(() => expect(result.current.skills).toEqual([added]));
+    const calls = listSkills.mock.calls.length;
+    act(() => publishContentRefresh({ resources: ["posts"] }));
+    expect(listSkills).toHaveBeenCalledTimes(calls);
+    unmount();
+    act(() => publishContentRefresh());
+    expect(listSkills).toHaveBeenCalledTimes(calls);
+  });
+
   it("finishes an accepted install and returns to Skills even when refreshing the list fails", async () => {
     window.history.replaceState(null, "", "/admin/addons/skills?tab=add");
     let accepted = false;

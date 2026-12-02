@@ -4,6 +4,16 @@ import { JSDOM } from 'jsdom';
 import { createVanillaToolConfirmation } from '../vanilla-tool-confirmation';
 
 const directive = { kind: 'tool_confirmation' as const, challengeId: 'a'.repeat(22), title: 'Allow search?', summary: '<script>approved</script>' };
+
+test('confirmation buttons use the supplied visitor translations', t => {
+  const dom = new JSDOM('<main><div class="jini-chat-vanilla__tool-confirmation" hidden><span></span><button>Allow</button></div></main>');
+  t.after(() => dom.window.close());
+  const document = dom.window.document;
+  const show = createVanillaToolConfirmation({ element: document.querySelector('main')!, document, confirm: async () => true }, { allowText: 'Permitir', cancelText: 'Cancelar' });
+  show({ directive });
+  assert.deepEqual([...document.querySelectorAll('button')].map(button => button.textContent), ['Permitir', 'Cancelar']);
+  show({ directive: null });
+});
 function fixture(confirm: (input: { challengeId: string; allow: boolean }) => Promise<boolean> = async () => true) {
   // dfea76018 (Jini 7b4d99636) retired the navigation proposal in favour of a human-only strip.
   const dom = new JSDOM('<button id="previous">Stop</button><form><main><div class="jini-chat-vanilla__tool-confirmation" hidden><span></span><button type="button">Allow</button></div></main></form>', { pretendToBeVisual: true });

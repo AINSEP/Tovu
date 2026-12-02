@@ -10,14 +10,19 @@ import { useSkillsTabs } from "@jini-ai/admin/screens/skills/use-skills-tabs.hoo
 import { packageFilesRead, packageFilesViewState } from "../plugins/rules";
 import { enableSkill, installSkill, listSkillFiles, listSkills, removeSkill, SKILLS_CHANGED_EVENT } from "./api";
 import { SKILL_FAILURE_HOST } from "./skill-failure-host";
+import { contentRefreshApplies, subscribeToContentRefresh } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 
 const defaultSkillsPort = { listSkills, enableSkill, removeSkill };
 const queryHooks = { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate };
 const describeFailure: Parameters<typeof useJiniSkillInstall>[0]["describeFailure"] = required => skillFailure({ ...SKILL_FAILURE_HOST, ...required });
 
-function subscribeChanged(listener: () => void) {
+function subscribeChanged(listener: () => void, _optional = {}) {
   window.addEventListener(SKILLS_CHANGED_EVENT, listener);
-  return () => window.removeEventListener(SKILLS_CHANGED_EVENT, listener);
+  // Chat writes publish on the shared content bus; direct UI installs use the local event.
+  const unsubscribe = subscribeToContentRefresh({ listener: scope => {
+    if (contentRefreshApplies({ scope, resource: "skills" })) listener();
+  } });
+  return () => { window.removeEventListener(SKILLS_CHANGED_EVENT, listener); unsubscribe(); };
 }
 
 export function useSkillFiles(required: Pick<Parameters<typeof useJiniSkillFiles>[0], "toolId" | "read" | "t">) {
