@@ -1,4 +1,4 @@
-import { paintAdminAccent } from "@jini-ai/admin/shell/lib/paint-admin-accent";
+import { createAdminAccentPainter } from "@jini-ai/admin/shell/lib/paint-admin-accent";
 import { readableTextColor } from "@jini-ai/ui";
 import { useInvalidate } from "@jini-ai/ui/fetch-query";
 import { bindAdminAppearance } from "@jini-ai/admin/react/shell/appearance";
@@ -10,8 +10,7 @@ import { useAdminAppearanceSnapshot } from "./use-admin-appearance-snapshot.hook
 
 export const { useAdminAppearance, useSettingsAppearance } = bindAdminAppearance({
   hooks: {
-    useThemeStateHook: useAdminThemeState,
-    useAppearanceSnapshotHook: useAdminAppearanceSnapshot,
+    useThemeStateHook: useAdminThemeState, useAppearanceSnapshotHook: useAdminAppearanceSnapshot,
     useInvalidateHook: useInvalidate,
   },
   deps: {
@@ -20,7 +19,7 @@ export const { useAdminAppearance, useSettingsAppearance } = bindAdminAppearance
     subscribeToSettingsRefresh,
     advancePreview: advanceAppearancePreview,
     getRoot: () => document.documentElement,
-    paintAccent: ({ accentColor, root }, _optional) => paintAdminAccent({ accent: accentColor, root, deps: { readableTextColor } }, {}),
+    paintAccent: createAdminAccentPainter({ readableTextColor }, {}),
     resolveAccent: adminThemeAccent,
   },
-});
+}, {});
