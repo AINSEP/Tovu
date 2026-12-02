@@ -115,3 +115,38 @@ test("the registry boundary detects static, side-effect, re-export and dynamic .
   assert.deepEqual(valueSpecifiers('import type { X } from "../publish-content/type-registry.js";'), []);
   assert.deepEqual(valueSpecifiers('// import "../publish-content/type-registry.js";'), []);
 });
+
+test("the registry scanner ignores type-only imports and re-exports while retaining a runtime neighbour", () => {
+  const sources = [
+    'import type Default from "../publish-content/type-registry.js";',
+    'import type * as Registry from "../publish-content/type-registry.js";',
+    'import { type X, type Y as Renamed } from "../publish-content/type-registry.js";',
+    'export type { X } from "../publish-content/type-registry.js";',
+    'export type * from "../publish-content/type-registry.js";',
+    'export { type X, type Y as Renamed } from "../publish-content/type-registry.js";',
+  ];
+  for (const source of sources) {
+    // A runtime neighbour proves an empty scan cannot satisfy these negative controls.
+    assert.deepEqual(valueSpecifiers(`${source}\nimport "../ordinary.js";`), ["../ordinary.js"], source);
+  }
+});
+
+test("the registry scanner retains default, namespace, mixed and empty runtime bindings", () => {
+  const file = path.join(POST_ROOT, "fixture.ts");
+  const sources = [
+    'import Default, { type X } from "../publish-content/type-registry.js";',
+    'import * as Registry from "../publish-content/type-registry.js";',
+    'import { type X, value } from "../publish-content/type-registry.js";',
+    'import { value, type X } from "../publish-content/type-registry.js";',
+    'import {} from "../publish-content/type-registry.js";',
+    'export { type X, value } from "../publish-content/type-registry.js";',
+    'export { value, type X } from "../publish-content/type-registry.js";',
+    'export {} from "../publish-content/type-registry.js";',
+  ];
+  for (const source of sources) {
+    const specifiers = valueSpecifiers(source);
+    assert.deepEqual(specifiers, ["../publish-content/type-registry.js"], source);
+    assert.deepEqual(specifiers.filter(spec => resolvesToRegistryFile(file, spec)),
+      ["../publish-content/type-registry.js"], source);
+  }
+});
