@@ -23,10 +23,16 @@ import { InMemoryCustomCredentialSetRepo } from "../repo.memory.js";
 
 const OLD_SHELLS = ["host.ts", "vault-repo.ts", "store.ts"].map(name => new URL(`../sets/${name}`, import.meta.url));
 
-test("the sets/ re-export shells are gone; the moved code imports nothing but @jini-ai/core subpaths and same-directory files", () => {
+test("the sets/ re-export shells are gone; the moved code imports nothing but @jini-ai/core subpaths, same-directory files and the import-free shared identity leaf", () => {
   // Why: SH-3 deleted the three shells; a shell coming back would give the moved code a second Tovu path.
   for (const file of OLD_SHELLS) assert.equal(existsSync(file), false, `${file.pathname}: re-export shell must not exist`);
   const dir = dirname(fileURLToPath(import.meta.resolve("@jini-ai/integrations/credentialed-http/sets")));
+  // Jini 0.7.5-next.3 moved the shared scope/hint projections out of vendor-credentials into this
+  // import-free package leaf (no vendor persistence, no host vault policy); it is scanned below too.
+  const SHARED_LEAF = "../../core/credential-vault-identity.js";
+  const leaf = readFileSync(join(dir, SHARED_LEAF), "utf8");
+  assert.equal([...leaf.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].length, 0, `${SHARED_LEAF} must stay import-free`);
+  assert.doesNotMatch(leaf, /require\(|["']tovu["']|Shared Keys|P25_|TOVU_|secrets_vault/, `${SHARED_LEAF}: no product owner, wording or table names`);
   for (const name of ["host", "vault-repo", "store"]) {
     const files = [`${name}.js`, `${name}.d.ts`].map(file => join(dir, file));
     let count = 0;
@@ -35,7 +41,7 @@ test("the sets/ re-export shells are gone; the moved code imports nothing but @j
       const specifiers = [...source.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map(match => match[1]!);
       count += specifiers.length;
       for (const specifier of specifiers) {
-        assert.ok(/^@jini-ai\/core(\/[a-z/-]+)?$/.test(specifier) || /^\.\/[a-z-]+\.js$/.test(specifier), `${file}: forbidden import ${specifier}`);
+        assert.ok(/^@jini-ai\/core(\/[a-z/-]+)?$/.test(specifier) || /^\.\/[a-z-]+\.js$/.test(specifier) || specifier === SHARED_LEAF, `${file}: forbidden import ${specifier}`);
       }
       assert.doesNotMatch(source, /require\(|#src\/|@tovu\/|@jini-ai\/(?!core)/, `${file}: no Tovu, db, platform or other Jini package`);
       assert.doesNotMatch(source, /["']tovu["']|Shared Keys|P25_|TOVU_|secrets_vault/, `${file}: no product owner, wording or table names`);
