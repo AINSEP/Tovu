@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import path from 'node:path';
-import { resolveChatAttachmentUploadDirectory } from '../chat-attachment-directory.js';
+import { resolveSiteStoragePaths } from '#src/server/runtime/composition/site-paths';
+
+// w2-214 (A21) removed chat-attachment-directory.ts; resolveSiteStoragePaths is now the one owner of
+// the TOVU_CHAT_ATTACHMENTS_DIR override and the site-anchored fallback. Every assertion below drives
+// that live owner, anchoring the site folder at the booted content.db's directory as the helper did.
+function resolveChatAttachmentUploadDirectory(required: { contentDbPath: string }, optional: { env?: NodeJS.ProcessEnv } = {}): string {
+  const siteDir = path.dirname(required.contentDbPath);
+  return resolveSiteStoragePaths({ contentDbPath: required.contentDbPath, siteDir, uploadsDir: path.join(siteDir, 'uploads') }, optional).chatAttachmentsDir;
+}
 
 test('omitted attachment-directory options read the current process override on every call', () => {
   const saved = process.env.TOVU_CHAT_ATTACHMENTS_DIR;

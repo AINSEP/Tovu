@@ -7,12 +7,28 @@ import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-ht
 import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import { readRouteParam, rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
-import { respondWithError } from "../peer-transport.js";
+import type { Response } from "express";
+import { failureReporterOf, adminFailureResponse } from "#src/server/inbound/shared/admin-failure";
 
 import {
   acceptOverwriteEntityKeys,
   OVERWRITE_REFUSED,
+  respondWithPeerActionError,
 } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
+
+/** The Tovu peer-transport.ts adapter was removed (w2 A06 + the admin-http Tovu→Jini extraction); the
+ *  push mounts in runtime/composition/admin-http/peer-push.ts now pass this exact wiring to the
+ *  Jini writer. Rebuilt here so the test keeps pinning the host's private-500 copy and incident. */
+function respondWithError({ res, err }: { res: Response; err: unknown }, { message }: { message?: string } = {}): void {
+  respondWithPeerActionError({ err,
+    json: (body, status) => { res.status(status).json(body); },
+    incident: (error, facts) => adminFailureResponse({ error, reporter: failureReporterOf({ res }) }, facts),
+    operation: "routes/publish-content/route-helpers",
+    method: res.req?.method,
+    route: typeof res.req?.route?.path === "string" ? res.req.route.path : undefined,
+    discloseDetails: !res.req || !!res.locals?.principal,
+  }, { message });
+}
 
 test("readRouteParam reads an absent or undefined param as an empty string, never the literal 'undefined'", () => {
   assert.equal(readRouteParam({ req: { params: {} }, name: "workspaceId" }), "");
