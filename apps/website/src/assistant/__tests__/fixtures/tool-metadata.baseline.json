@@ -18,8 +18,8 @@
     "system_get_mail_status": "email mail not arriving didn't get email sending configured smtp provider delivery magic link",
     "system_read_server_logs": "server errors logs console crash crashed exception stack trace warnings what went wrong failed broken debug terminal output 500",
     "taxonomy_get_assigned_terms": "which tags categories does this post have assigned terms show tags of page",
-    "media_list_providers": "image generation provider video generation which ai image provider configured set up api key openai replicate available list providers images videos",
-    "credential_save": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider openai repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
+    "media_list_providers": "image generation provider video generation which ai image provider configured set up api key available list providers images videos",
+    "credential_save": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
     "identity_policy_list_permissions": "policy permissions permission rows grants resource constraints role access privileges what can role do inspect list read",
     "sites_list": "local sites computer clients registry list folders serving active current queued pending restart switching disabled",
     "publish_content_disconnect": "disconnect publishing live site connected destination stop computer forget grant undo connection",
@@ -59,7 +59,7 @@
     "media_trash_asset": "image images photo delete remove trash file picture attachment delete remove photos photo images image picture pictures get rid",
     "media_view_image": "look at see view open show display inspect describe image images picture pictures photo photos media alt text alt-text caption what does it show contain vision visual",
     "media_update_metadata": "image alt text caption description rename file photo metadata video videos autoplay muted loop playsinline poster controls attribute attributes html class classes css lazy loading slug slugs",
-    "media_generate_asset": "image images generate generated generating create created ai art artwork draw drawing design logo banner illustration picture dall-e dalle openai gpt make making",
+    "media_generate_asset": "image images generate generated generating create created ai art artwork draw drawing design logo banner illustration picture make making",
     "media_convert_video": "video videos convert conversion transcode mov quicktime iphone hevc h265 mp4 h264 web safe browser chrome play playing plays playback compress smaller",
     "media_promote_chat_attachment": "image images photo attachment attachments attached uploaded chat file files add save promote this the one I sent library gallery",
     "media_view_video": "video videos clip clips movie movies watch see view look describe cat content frames stills screenshot timestamps duration audio attachment attached media library motion movement sequence interval intervals spacing gap gaps every seconds start count sampling sheet sheets grid tiles contact skim overview zoom",
@@ -469,10 +469,11 @@
     "media_list_providers": [
       "Which image and video generation providers have a saved connection?",
       "Can you list the AI media vendors this site knows about?",
-      "Is an OpenAI image provider credential configured?",
+      "Is an image provider credential configured?",
       "Which image providers still need their API key?"
     ],
     "credential_save": [
+      "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
       "Save a new API credential through a secure human form.",
       "Set up my hosting account with a hosting API token before deploying an app.",
       "Add a provider token so this site can use my hosting account.",
@@ -1956,7 +1957,8 @@
     ],
     "credential_copy_from_project": [
       "Use a saved key on this site.",
-      "Choose from Shared Keys without copying a token."
+      "Choose from Shared Keys or keys saved on other sites without copying a token.",
+      "Choose a saved key first, or Enter a new key in the picker."
     ],
     "site_import_backup": [
       "Install the site at this link",
