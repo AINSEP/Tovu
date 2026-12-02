@@ -38,11 +38,30 @@ import { loadFormDestinationRegistry } from "#src/features/form-destinations/reg
 import { FormDeliveryError, type FormDestinationKit } from "@jini-ai/cms/forms";
 import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 import { startConfirmingCall } from "#src/features/agent-plugins/executable-tools/__tests__/fixtures";
+import { composeAgentPluginConnectServices } from "../agent-plugin-service-ports.js";
 
 import { WORKSPACE, PLUGIN, PUBLIC_URL, accessToken, refreshToken, appended, providerOrigin, loadContributions, allowAll, compose, connectForRef, followConsent, providerUrlOf, startAcmeProvider, stopAcmeProvider, type AcmeComposition } from "./fixtures/acme-provider.js";
 
 before(startAcmeProvider);
 after(stopAcmeProvider);
+
+test("composed API connection services list the plugin's declarations and complete its desktop sign-in", async () => {
+  const composition = await compose({ ELECTRON_RUN_AS_NODE: "1", TOVU_ACME_OFFICE_OAUTH_DESKTOP_CLIENT_ID: "acme-desktop-client" });
+  const services = composeAgentPluginConnectServices({ apiConnections: composition.apiConnections,
+    httpClient: { send: async () => assert.fail("the API connection host owns OAuth HTTP") } });
+  const connections = services.apiConnections!;
+  assert.equal(connections.sharingAvailable, composition.apiConnections.host.sharingAvailable);
+  const declared = await connections.listConnections({ pluginId: PLUGIN });
+  assert.deepEqual(declared.map(connection => [connection.pluginId, connection.descriptor.connectionId]), [[PLUGIN, "account"]]);
+  assert.deepEqual(await connections.listConnections({ pluginId: "other-plugin" }), []);
+  const result = await connections.connect({ connection: declared[0]!, actorId: "admin-1", signal: new AbortController().signal,
+    pollIntervalMs: 5, waitTimeoutMs: 5_000,
+    showSignIn: async ({ signInUrl }) => { assert.equal((await followConsent(signInUrl)).status, 200); },
+  });
+  assert.equal(result.status, "connected");
+  assert.equal((await composition.agentPluginTools.connections.readAccount({ workspaceId: WORKSPACE, pluginId: PLUGIN,
+    connectionRef: result.connectionRef! }))?.displayName, "Ada");
+});
 
 test("vertical slice: connect -> public callback -> executable tool call -> admin-surface action, all through the composition", async () => {
   const composition = await compose();

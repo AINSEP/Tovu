@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { InMemorySettingsRepo, SettingsRevisionConflictError, clear, getEffective, set, type SettingDefinitionRecord } from '@jini-ai/core/settings';
 import { ADMIN_INTERFACE_NAMESPACE, CHAT_AGENT_PLUGINS_KEY } from '@jini-ai/cms/settings/site/admin-interface';
 import { composeAgentPluginPreferences } from '../agent-plugin-service-ports.js';
+import { operatorLocaleLedger } from '#src/features/agent-plugins/__tests__/fixtures/operator-locale-ledger';
 
 function fixture() {
   const now = '2026-11-06T00:00:00.000Z';
@@ -68,4 +69,13 @@ test('a personal change during snapshot reading invalidates the later Auto save'
   assert.deepEqual(snapshot, { mode: 'off', revisionSeq: before.revisionSeq });
   await assert.rejects(preferences.saveAuto({ ...f.input, expectedRevisionSeq: snapshot.revisionSeq }), SettingsRevisionConflictError);
   assert.equal(await f.preferences.mode(f.input), 'off');
+});
+
+test('composed preferences read the addressed operator language from the bound ledger', async () => {
+  const f = fixture();
+  const { settingsRepo, saveOperatorLocale } = await operatorLocaleLedger('site');
+  await saveOperatorLocale('alice', 'es');
+  const preferences = composeAgentPluginPreferences({ settings: { ...f.settings, repo: settingsRepo } });
+  assert.equal(await preferences.locale({ workspaceId: 'site', principalId: 'alice' }), 'es');
+  assert.equal(await preferences.locale({ workspaceId: 'site', principalId: 'bob' }), 'en');
 });

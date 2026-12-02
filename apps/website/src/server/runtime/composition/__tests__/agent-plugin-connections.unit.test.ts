@@ -7,7 +7,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { apiConnectionPublicOrigin, resolveApiConnectionRuntime } from "../agent-plugin-connections.js";
+import { apiConnectionPublicOrigin, resolveApiConnectionRuntime, sharedApiConnectionOptions } from "../agent-plugin-connections.js";
+import type { ProjectStore } from "../project-store.js";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
 
 test("runtime: desktop only when the shell runs this server as Electron's own Node", () => {
   assert.equal(resolveApiConnectionRuntime({ env: { ELECTRON_RUN_AS_NODE: "1" } }), "desktop");
@@ -29,4 +31,23 @@ test("public origin: a malformed or non-http(s) TOVU_PUBLIC_URL counts as unset"
 test("public origin: with nothing configured and no (or an empty) derived origin there is none", () => {
   assert.equal(apiConnectionPublicOrigin({ env: {}, derivedPublicOrigin: undefined }), undefined);
   assert.equal(apiConnectionPublicOrigin({ env: {}, derivedPublicOrigin: "" }), undefined);
+});
+
+test("shared connections require both an owner store and a site UUID and reuse the owner's ports", () => {
+  const site = { siteId: "site-uuid", siteName: "Site A", ownerPrincipalId: Promise.resolve("owner-a"),
+    bindings: { read: async () => null, set: async () => assert.fail("composition must not write bindings"),
+      remove: async () => assert.fail("composition must not remove bindings") } };
+  const projectStore = portFake<ProjectStore>({
+    vault: portFake<ProjectStore["vault"]>({ workspaceId: "project" }),
+    attachments: portFake<ProjectStore["attachments"]>({}),
+    transaction: async ({ run }) => run(),
+  });
+  assert.equal(sharedApiConnectionOptions({ ...site, projectStore: undefined }), undefined);
+  assert.equal(sharedApiConnectionOptions({ ...site, siteId: "", projectStore }), undefined);
+  const shared = sharedApiConnectionOptions({ ...site, projectStore });
+  assert.deepEqual(shared, { ...site, scope: projectStore.vault, attachments: projectStore.attachments, transaction: projectStore.transaction });
+  assert.equal(shared?.bindings, site.bindings);
+  assert.equal(shared?.scope, projectStore.vault);
+  assert.equal(shared?.attachments, projectStore.attachments);
+  assert.equal(shared?.transaction, projectStore.transaction);
 });

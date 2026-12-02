@@ -15,6 +15,8 @@ import { loadAgentPluginSearchCandidates } from "../../tool-registrations.js";
 import { AgentPluginNotReadyError, findSoonAgentPlugin, lockSoonAgentPlugins, readHostPluginMaturity, SOON_LOCK_ACTOR, type SoonCatalogPort } from "@jini-ai/agent-plugins/site/soon-lock";
 import { restoreImportedPluginState } from "../../../site-backup/import-plugin-state.js";
 import { forceRemove } from "../fixtures/force-remove.js";
+import { composePluginProviderFaces } from "#src/server/runtime/composition/agent-plugin-service-ports";
+import { AgentPluginLinkedError } from "../../provider-plugin-link.js";
 
 /**
  * @file "Soon" plugins are locked off (owner, 2026-11-10): every enable path refuses in plain words, a
@@ -55,6 +57,26 @@ async function installed(t: TestContext, fixture: Fixture = {}) {
   const isActive = async () => (await explicitRootAgentPluginActivations.resolveAgentPluginActivation({ workspaceRoot, pluginId })).verdict === "active";
   return { layout, lifecycle, workspaceRoot, isActive };
 }
+
+test("composed provider faces discover linked plugins and preserve typed refusal identity", async t => {
+  const { workspaceRoot } = await installed(t, { maturity: "soon", providerPlugin: "analytics-notes" });
+  const faces = composePluginProviderFaces({ workspaceRoot: () => workspaceRoot });
+  assert.equal(await faces.linkedProvider({ pluginId: "notes" }), "analytics-notes");
+  assert.deepEqual(await faces.affectedPluginIds!({ pluginId: "analytics-notes" }), ["analytics-notes", "notes"]);
+  assert.deepEqual(await faces.affectedPluginIds!({ pluginId: "unrelated" }), ["unrelated"]);
+  const linked = faces.describeLinkedFace({ pluginId: "notes", providerPluginId: "analytics-notes" });
+  assert.equal(linked instanceof AgentPluginLinkedError, true);
+  assert.equal(linked.code, "AGENT_PLUGIN_LINKED");
+  assert.equal(linked.providerPluginId, "analytics-notes");
+  assert.equal(linked.message, "'notes' is part of the 'analytics-notes' plugin and turns on and off with it. Switch 'analytics-notes' instead: Add-Ons → Plugins, or plugins_set_enabled with family 'site-runtime' and pluginId 'analytics-notes'.");
+  assert.equal(faces.describeLinkedError({ error: linked }), linked);
+  assert.equal(faces.describeLinkedError({ error: new Error("unrelated") }), undefined);
+  const notReady = await faces.describeNotReady!({ pluginId: "notes" });
+  assert.equal(notReady instanceof AgentPluginNotReadyError, true);
+  assert.equal(notReady?.code, "AGENT_PLUGIN_NOT_READY");
+  assert.equal(notReady?.message, "Notes isn't ready yet, so it can't be turned on. You can still view its files.");
+  assert.equal(await faces.describeNotReady!({ pluginId: "not-installed" }), undefined);
+});
 
 test("the admin switch, plugins_set_enabled and connect defaults refuse to turn a Soon plugin on, in plain words, and write nothing; off always works", async t => {
   const { layout, lifecycle, workspaceRoot, isActive } = await installed(t, { maturity: "soon" });
