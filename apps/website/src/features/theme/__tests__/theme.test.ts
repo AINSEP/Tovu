@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { loadTheme } from "../theme.js";
+import { parseThemeManifest } from "../theme-manifest.js";
 
 /**
  * @file ADR-020 §3 (C6) — certifies `loadTheme()`'s lint-before-publish wiring:
@@ -311,4 +312,80 @@ test("token files that are JSON but not objects are reported, not loaded", (t) =
   assert.deepEqual(theme.tokensLight, {});
   assert.ok(theme.errors.includes("tokens.json: tokens.json is not an object"), JSON.stringify(theme.errors));
   assert.ok(theme.errors.includes("tokens.light.json: tokens.light.json is not an object"), JSON.stringify(theme.errors));
+});
+
+test("manifest identity defaults use nullish values while preserving authored empty strings and engine zero", t => {
+  const themeDir = staticThemeDir(t, {});
+  fs.writeFileSync(path.join(themeDir, "theme.json"), JSON.stringify({ id: null, name: "", version: "", engine: 0 }));
+  const { manifest, errors } = parseThemeManifest({ themeDir, id: "p" });
+  assert.deepEqual(errors, []);
+  assert.deepEqual({ id: manifest.id, name: manifest.name, version: manifest.version, tier: manifest.tier, engine: manifest.engine },
+    { id: "p", name: "", version: "", tier: "declarative", engine: 0 });
+  fs.writeFileSync(path.join(themeDir, "theme.json"), JSON.stringify({ name: null, version: null, engine: "2" }));
+  const fallback = parseThemeManifest({ themeDir, id: "p" });
+  assert.deepEqual(fallback.errors, []);
+  assert.deepEqual({ id: fallback.manifest.id, name: fallback.manifest.name, version: fallback.manifest.version, engine: fallback.manifest.engine },
+    { id: "p", name: "p", version: "0.0.0", engine: 1 });
+});
+
+test("a non-object manifest returns the complete fallback and a diagnostic instead of throwing", t => {
+  const themeDir = staticThemeDir(t, {});
+  for (const value of [null, [], 0, true, "manifest"]) {
+    fs.writeFileSync(path.join(themeDir, "theme.json"), JSON.stringify(value));
+    assert.deepEqual(parseThemeManifest({ themeDir, id: "p" }), {
+      manifest: { id: "p", name: "p", version: "0.0.0", tier: "declarative", engine: 1 },
+      errors: ["theme.json: theme.json is not an object"],
+    });
+  }
+});
+
+test("a declared default mode without a modes list reports the empty list", t => {
+  const themeDir = staticThemeDir(t, { manifest: { defaultMode: "light" } });
+  const result = parseThemeManifest({ themeDir, id: "p" });
+  assert.deepEqual(result.errors, ["theme.json defaultMode 'light' is not listed in modes []"]);
+  assert.equal(result.manifest.defaultMode, "light");
+});
+
+test("unusable slots declarations are omitted from the parsed manifest", t => {
+  const themeDir = staticThemeDir(t, {});
+  for (const slots of [null, [], "nav", {}, { nav: null, footer: { source: 7 }, sidebar: [] }]) {
+    fs.writeFileSync(path.join(themeDir, "theme.json"), JSON.stringify({ id: "p", slots }));
+    const result = parseThemeManifest({ themeDir, id: "p" });
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.manifest.slots, undefined, JSON.stringify(slots));
+  }
+});
+
+test("slot current-page opt-in requires a true boolean or legacy string and ignores malformed variants", t => {
+  const themeDir = staticThemeDir(t, { manifest: { slots: {
+    nav: { source: "nav.html", honorsCurrentPage: "true", activeAttr: 1, variants: [] },
+    footer: { source: "footer.html", honorsCurrentPage: true, activeAttr: false },
+    sidebar: { source: "sidebar.html", honorsCurrentPage: false, activeAttr: "data-current" },
+  } } });
+  const result = parseThemeManifest({ themeDir, id: "p" });
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.manifest.slots, {
+    nav: { source: "nav.html" },
+    footer: { source: "footer.html", honorsCurrentPage: true },
+    sidebar: { source: "sidebar.html", honorsCurrentPage: true },
+  });
+});
+
+test("template loading ignores unsupported extensions while retaining each supported source family", t => {
+  const themeDir = makeThemeDir({
+    "theme.json": declarativeManifest,
+    "home.json": '{"type":"doc","content":[]}',
+    "entry.json": '{"type":"doc","content":[]}',
+    "teaser.liquid": "{{ site.title }}",
+    "panel.handlebars": "{{site.title}}",
+    "README.md": "This is documentation, not a JSON template.",
+    "draft.txt": "{% include 'not-a-template' %}",
+  });
+  t.after(() => fs.rmSync(themeDir, { recursive: true, force: true }));
+  const theme = loadTheme({ themeDir, id: "d", source: "site" }, { packageThemesDir: null });
+  assert.equal(theme.status, "valid");
+  assert.deepEqual(theme.errors, []);
+  assert.deepEqual(theme.templates, { home: { type: "doc", content: [] }, entry: { type: "doc", content: [] } });
+  assert.deepEqual(theme.liquidTemplates, { teaser: "{{ site.title }}" });
+  assert.deepEqual(theme.handlebarsTemplates, { panel: "{{site.title}}" });
 });

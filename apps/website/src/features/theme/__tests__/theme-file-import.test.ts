@@ -73,6 +73,13 @@ test("sniffThemeImportType names every font family by its magic bytes and defers
   assert.equal(sniffThemeImportType({ bytes: Uint8Array.from([0x77, 0x4f]) }), "application/octet-stream");
 });
 
+test("font sniffing requires a complete four-byte signature, including its last byte", () => {
+  for (const bytes of [[], [0x77], [0x77, 0x4f], [0x77, 0x4f, 0x46], [0x77, 0x4f, 0x46, 0x33]]) {
+    assert.equal(sniffThemeImportType({ bytes: Uint8Array.from(bytes) }), "application/octet-stream");
+  }
+  assert.equal(sniffThemeImportType({ bytes: Uint8Array.from([0x77, 0x4f, 0x46, 0x32]) }), "font/woff2");
+});
+
 test("a woff2 is written byte for byte at the requested path, creating its folders", async () => {
   const client = new FakeHttpClient(okResponse(WOFF2));
   const { themeDir, result } = run(client, "assets/fonts/display.woff2");

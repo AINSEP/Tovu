@@ -20,6 +20,19 @@ test('theme declarations resolve theme-relative assets and preserve explicit sit
   ]);
 });
 
+test('theme script resolution defaults to no scripts and preserves encoded ids, query strings and fragments', () => {
+  assert.deepEqual(resolveThemeScripts({ manifest: { id: 'my theme' } }), []);
+  assert.deepEqual(resolveThemeScripts({ manifest: { id: 'my theme', scripts: [
+    { src: '../../scripts/menu.js?v=2#menu', consent: ['analytics'] },
+  ] } }), [{ src: '/theme-assets/my%20theme/scripts/menu.js?v=2#menu', consent: ['analytics'] }]);
+});
+
+test('theme script resolution rejects traversal remaining after the leading relative prefix', () => {
+  assert.throws(() => resolveThemeScripts({ manifest: { id: 'declared', scripts: [
+    { src: './scripts/../../escape.js' },
+  ] } }), { name: 'Error', message: 'Theme script must stay inside its asset directory.' });
+});
+
 test('loader retains validated declarations and rejects unknown purposes without touching page source', () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'theme-declarations-'));
   try {

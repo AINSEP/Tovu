@@ -125,6 +125,19 @@ test("reserved theme page ids cannot be published or routed, even when the manif
   }
 });
 
+test("an existing empty page remains a publishable candidate when no templates are declared", t => {
+  const dir = makeStaticThemeDir({ "pages/index.html": "Home", "pages/about.html": "" }, { publishedPages: ["about"] });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const theme = loadTheme({ themeDir: dir, id: "t", source: "site" }, { packageThemesDir: null });
+  assert.deepEqual(theme.errors, []);
+  assert.equal(theme.pages.about, "");
+  assert.equal(theme.manifest.templates, undefined);
+  assert.equal(isPublishableThemePageCandidate({ theme, pageId: "about" }), true);
+  assert.equal(isStandaloneThemePage({ theme, pageId: "about" }), true);
+  assert.equal(isPublishableThemePageCandidate({ theme, pageId: "missing" }), false);
+  assert.equal(isStandaloneThemePage({ theme, pageId: "missing" }), false);
+});
+
 test("publishing merges the latest on-disk decisions and refreshes what the live renderer sees", t => {
   const themesDir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-publish-merge-"));
   t.after(() => fs.rmSync(themesDir, { recursive: true, force: true }));

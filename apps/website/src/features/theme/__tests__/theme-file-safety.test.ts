@@ -127,6 +127,42 @@ test('the previous theme revision can be restored through the existing restore t
   assert.equal(fs.readFileSync(path.join(f.themeDir, 'a.css'), 'utf8'), 'new');
 });
 
+for (const explicit of [false, true]) {
+  test(`trash restore ${explicit ? 'with an explicit original destination' : 'without a destination'} restores the original path and reloads its page`, async t => {
+    const f = fixture(t);
+    const trashedPath = '.trash/123/pages/about.html';
+    const parked = path.join(f.themeDir, trashedPath);
+    fs.mkdirSync(path.dirname(parked), { recursive: true });
+    fs.writeFileSync(parked, '<main>Restored about page</main>');
+    const trashRoot = path.join(f.themeDir, '.trash');
+    const before = f.deps.themes.find(theme => theme.manifest.id === 'copy');
+    assert.ok(before);
+    assert.equal(before.pages.about, undefined);
+    const result = await f.run('theme_restore_trashed_file', {
+      themeId: 'copy', trashedPath, ...(explicit ? { restoreTo: 'pages/about.html' } : {}),
+    }) as { path: string; restoredFrom: string };
+    assert.equal(result.path, 'pages/about.html');
+    assert.equal(result.restoredFrom, trashedPath);
+    assert.equal(fs.readFileSync(path.join(f.themeDir, 'pages/about.html'), 'utf8'), '<main>Restored about page</main>');
+    assert.equal(fs.existsSync(parked), false);
+    assert.deepEqual(fs.readdirSync(trashRoot), []);
+    assert.equal(f.deps.themes.find(theme => theme.manifest.id === 'copy')?.pages.about, '<main>Restored about page</main>');
+  });
+}
+
+test('trash restore leaves another parked file intact when it stops pruning a nonempty parent', async t => {
+  const f = fixture(t);
+  const parkedDirectory = path.join(f.themeDir, '.trash/123/pages');
+  fs.mkdirSync(parkedDirectory, { recursive: true });
+  fs.writeFileSync(path.join(parkedDirectory, 'about.html'), '<main>About</main>');
+  fs.writeFileSync(path.join(parkedDirectory, 'pricing.html'), '<main>Pricing</main>');
+  await f.run('theme_restore_trashed_file', { themeId: 'copy', trashedPath: '.trash/123/pages/about.html' });
+  assert.equal(fs.readFileSync(path.join(f.themeDir, 'pages/about.html'), 'utf8'), '<main>About</main>');
+  assert.equal(fs.readFileSync(path.join(parkedDirectory, 'pricing.html'), 'utf8'), '<main>Pricing</main>');
+  assert.deepEqual(fs.readdirSync(parkedDirectory), ['pricing.html']);
+  assert.equal(f.deps.themes.find(theme => theme.manifest.id === 'copy')?.pages.about, '<main>About</main>');
+});
+
 test('a later invalid theme destination prevents both earlier writes and a confirmation card', async t => {
   const f = fixture(t);
   await assert.rejects(f.run('theme_write_file', { items: [
