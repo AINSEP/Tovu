@@ -23,7 +23,7 @@ import { startMcpUiToolCallsServer } from "../../../assistant/__tests__/support/
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import type { ToolExecutor } from '@jini-ai/daemon';
 import { PROPOSE_CREDENTIAL_ABORTED, PROPOSE_CREDENTIAL_CANCELLED, PROPOSE_CREDENTIAL_CLOSED, PROPOSE_CREDENTIAL_SAVE_FAILED } from '@jini-ai/devops/source-control/site/credential-setup';
-import { proposeSourceControlCredential, type SourceControlCredentialSetupDeps } from '../credential-setup.js';
+import { proposeSourceControlCredential, type SourceControlCredentialSetupDeps } from '../tool-registrations.js';
 import type { LoadedSourceControlProvider, LoadSourceControlProviders, SourceControlProviderDescriptor } from '../provider-registry.js';
 import type { SourceControlProviderModule } from '@jini-ai/devops/source-control/site/provider-module';
 import { createSystemClock } from "@jini-ai/platform/system";

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { SecretCardSpec } from '@jini-ai/ui/mcp-ui/secret-card';
-import type { SourceControlCredentialSetupDeps, proposeSourceControlCredential } from '../credential-setup.js';
+import type { SourceControlCredentialSetupDeps, proposeSourceControlCredential } from '../tool-registrations.js';
 import type { SourceControlProviderDescriptor } from '../provider-registry.js';
 import type { createSourceControlCredential } from '../store.js';
 import { InMemorySourceControlCredentialSetRepo } from '../repo.memory.js';
@@ -23,7 +23,7 @@ mock.module('@jini-ai/ui/mcp-ui/secret-card', { namedExports: {
     return { handler: () => async () => ({ saved: false }) };
   },
 } });
-const setup = await import('../credential-setup.js');
+const setup = await import('../tool-registrations.js');
 
 async function capture({ input = { provider: 'github' }, onAuthorize = () => {} }: { input?: unknown; onAuthorize?: () => void }, _options = {}) {
   const keyring = new InMemoryKeyring();

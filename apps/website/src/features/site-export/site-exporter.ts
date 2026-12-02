@@ -1,5 +1,5 @@
 import { exportHostSite as runExport, selectDeclaredThemeScripts } from "@jini-ai/devops/static-export/site/site-exporter";
-import type { ExportSiteRouteDeps as EngineRouteDeps } from "@jini-ai/devops/static-export/site/site-exporter";
+import type { ExportSiteRouteDeps as EngineRouteDeps, ExportSiteOptions as EngineOptions } from "@jini-ai/devops/static-export/site/site-exporter";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import type { SiteCookieConsentDeps } from "@jini-ai/core/contracts/headless/site-cookie-consent";
 import type { RequestListener } from "node:http";
@@ -29,32 +29,8 @@ export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHo
   readonly observability: ObservabilityPort;
 }
 
-export interface ExportSiteOptions {
-  /** The same composition-root object `createApp`/`apps/website/src/server/runtime/composition/deps.ts` already build — the exporter
-   *  boots the real app with this, exactly like `cli/commands/serve.ts` does. */
-  routeDeps: ExportSiteRouteDeps;
-  outputDir: string;
-  /** By default, replace this export's files and keep unrelated files (removing files this process
-   *  did not write is destructive — see `cli/commands/export.ts` for the `--clean` flag).
-   *  Pass `true` to remove the directory's existing contents before writing. */
-  clean?: boolean;
-  /**
-   * When set (e.g. `"/my-repo"` for a host that serves the site under a repository subpath), every root-relative reference this
-   * exporter writes — HTML `href`/`src`/`srcset`/`poster`, `sitemap.xml`'s `<loc>`, `robots.txt`'s `Sitemap:` line, a
-   * redirect stub's target — is rewritten to carry this prefix. Omitted/empty (the default) leaves
-   * every byte this exporter writes IDENTICAL to a pre-`--base-path` export — proven by
-   * `site-exporter.test.ts`'s own "unset is inert" regression test, not just asserted in this
-   * comment.
-   */
-  basePath?: string;
-  /** Destination URL supplied by this export request or deploy target; never saved as site identity. */
-  publicUrl?: string;
-  /** Request-local theme override for a selected static capture; never activates it. */
-  themeId?: string;
-  /** Portable static copies render one theme; deployment builds retain previews. */
-  includeThemePreviews?: boolean;
-}
-
+/** Export option policy and its why-comments live with Jini's exporter; only the host deps differ. */
+export interface ExportSiteOptions extends Omit<EngineOptions, "routeDeps"> { routeDeps: ExportSiteRouteDeps }
 
 export function exportSite({ routeDeps, ...options }: ExportSiteOptions, _options = {}): Promise<ExportReport> {
   return runExport({ ...options, routeDeps: { ...routeDeps, fetch: globalThis.fetch, trackFetch, preflightCopy: EXPORT_PREFLIGHT_COPY,

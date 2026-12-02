@@ -1,8 +1,6 @@
 import { MAX_PATH_LENGTH } from "@jini-ai/diagnostics/web-evidence";
 import { DEFAULT_MAX_BODY_BYTES, MAX_MAX_BODY_BYTES } from "@jini-ai/diagnostics/web-evidence/page-body";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createContributionRegistry } from "@jini-ai/core";
-import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import { sealExternalMcpVaultPayload } from "../../external-mcp/external-mcp-vault.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -21,12 +19,7 @@ import { SameOriginPathError as PublishedPagePathError } from "@jini-ai/diagnost
 import { SITE_CAPABILITIES_SECTION_NAMES } from "@jini-ai/cms/site-inspection/site-capabilities";
 import { SITE_PROFILE_SECTION_NAMES } from "@jini-ai/cms/site-inspection/site-profile";
 import { siteInspectionDerivedRisk } from "@jini-ai/cms/site-inspection/tool-registrations";
-import { buildSiteInspectionRegistrations, contributeSiteInspectionTools } from "../tool-registrations.js";
-
-const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
-};
+import { buildSiteInspectionRegistrations } from "../tool-registrations.js";
 
 /**
  * @file The agent-tool half of Site Inspection: that the catalog wires, that `site_get_profile`'s
@@ -89,21 +82,6 @@ test("site inspection: the catalog wires in full, with a published schema and a 
     assert.match(registration.descriptor.description ?? "", /Do NOT call/);
     assert.ok(siteInspectionDerivedRisk.has(registration.descriptor.id));
   }
-});
-
-test("site inspection: the contributor registers under its own domain key", () => {
-  contributions.contributors.clear({});
-  contributions.contributors.register({ contribution: contributeSiteInspectionTools() });
-
-  const contributors = contributions.contributors.list({});
-  assert.equal(contributors.length, 1);
-  assert.equal(contributors[0]?.domain, "site-inspection");
-  assert.equal(contributors[0]?.risk, siteInspectionDerivedRisk);
-
-  // Idempotent: a double install replaces rather than duplicating, like every other domain.
-  contributions.contributors.register({ contribution: contributeSiteInspectionTools() });
-  assert.equal(contributions.contributors.list({}).length, 1);
-  contributions.contributors.clear({});
 });
 
 test("site_get_profile: the owner gets every section; a principal with no grants gets every section forbidden", async () => {
