@@ -83,6 +83,54 @@ test('app_started happens once per launch with usage consent, including a first-
   assert.deepEqual(f.events, [{ name: 'app_started', userId: 'system', properties: { launchMode: 'update' } }]);
 });
 
+test('existing usage consent emits app_started during boot without waiting for a consent change', async (t) => {
+  const f = fixture(); f.consent(on);
+  assert.deepEqual(f.events, []);
+  const product = await bootDesktopProductTelemetry({ launch, observabilityExportEnabled: true,
+    readConsent: f.readConsent, crashReporter: f.crashReporter }, { boot: f.boot });
+  t.after(() => product.dispose());
+  assert.deepEqual(f.events, [{ name: 'app_started', userId: 'system', properties: { launchMode: 'fresh' } }]);
+  product.consentChanged(on);
+  product.consentChanged(on);
+  assert.deepEqual(f.events, [{ name: 'app_started', userId: 'system', properties: { launchMode: 'fresh' } }]);
+});
+
+test('a retained installation id does not bypass usage denial or consume the first later grant', async (t) => {
+  const f = fixture();
+  const denied: ProductConsent = { crashes: true, usage: false, installationId: 'retained-installation' };
+  f.consent(denied);
+  const product = await bootDesktopProductTelemetry({ launch, observabilityExportEnabled: true, launchMode: 'update',
+    readConsent: f.readConsent, crashReporter: f.crashReporter }, { boot: f.boot });
+  t.after(() => product.dispose());
+  assert.deepEqual(f.events, []);
+  product.consentChanged(denied);
+  assert.deepEqual(f.events, []);
+  const granted: ProductConsent = { ...denied, usage: true };
+  f.consent(granted); product.consentChanged(granted);
+  assert.deepEqual(f.events, [{ name: 'app_started', userId: 'system', properties: { launchMode: 'update' } }]);
+  f.consent(denied); product.consentChanged(denied);
+  f.consent(granted); product.consentChanged(granted);
+  assert.deepEqual(f.events, [{ name: 'app_started', userId: 'system', properties: { launchMode: 'update' } }]);
+});
+
+test('an active product without native crash upload keeps analytics available and never controls native uploads', async (t) => {
+  const f = fixture(); f.consent(on);
+  delete f.raw.crashUpload;
+  const warnings: string[] = [];
+  const product = await bootDesktopProductTelemetry({ launch, observabilityExportEnabled: true,
+    readConsent: f.readConsent, crashReporter: f.crashReporter }, { boot: f.boot, warn: message => warnings.push(message) });
+  t.after(() => product.dispose());
+  assert.deepEqual(product.launch, launch);
+  assert.deepEqual(f.events, [{ name: 'app_started', userId: 'system', properties: { launchMode: 'fresh' } }]);
+  assert.deepEqual(f.starts, []);
+  assert.deepEqual(warnings, []);
+  f.consent(off); product.consentChanged(off);
+  f.consent(on); product.consentChanged(on);
+  assert.deepEqual(f.starts, []);
+  assert.deepEqual(f.uploads, []);
+  assert.deepEqual(f.events, [{ name: 'app_started', userId: 'system', properties: { launchMode: 'fresh' } }]);
+});
+
 test('non-clean renderer/GPU/utility exits and one unexpected supervisor exit carry only fixed diagnostic fields', () => {
   const reports: { error: Error; context: unknown }[] = [];
   const tracker: Tracker = { ...createNoopTracker({}), error: ({ error }, { context } = {}) => { reports.push({ error, context }); } };
