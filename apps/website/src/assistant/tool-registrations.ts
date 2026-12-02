@@ -61,7 +61,8 @@ import type { AgentPluginSearchToolDeps } from "../features/agent-plugins/tool-r
 import type { PostToolDeps } from "../features/post/tool-registrations.js";
 import type { PublishContentToolDeps } from "../features/publish-content/tool-deps.js";
 import type { PagesToolDeps } from "../features/pages/tool-host.js";
-import type { RecoveryToolDeps } from "../features/recovery/tool-registrations.js";
+import type { RecoveryToolBindingDeps } from "@jini-ai/db/recovery/tool-registrations";
+import type { GatewayDeps } from "../contracts/core/gated-mutations/gateway.js";
 import type { SettingsToolDeps } from "../features/settings/tool-registrations.js";
 import type { SiteInspectionToolDeps } from "../features/site-inspection/index.js";
 import type { SitesToolDeps } from "../features/sites/index.js";
@@ -161,7 +162,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   PostToolDeps &
   PublishContentToolDeps &
   PagesToolDeps &
-  RecoveryToolDeps &
+  RecoveryToolBindingDeps<GatewayDeps> &
   SettingsToolDeps & import("@jini-ai/cms/settings/site/visitor-tools-registrations").VisitorToolsToolDeps &
   SiteBackupToolDeps &
   SiteInspectionToolDeps &

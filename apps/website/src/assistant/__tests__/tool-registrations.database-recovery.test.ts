@@ -26,7 +26,7 @@ import {
   InMemorySiteStatusRepo,
 } from "@jini-ai/db/site/repo.memory";
 import { type AgentToolDefinition as RecoveryAgentToolDefinition } from "@jini-ai/core";
-import { recoveryAgentToolCatalog } from "../../features/recovery/tool-registrations.js";
+import { recoveryAgentToolCatalog } from "../../features/recovery/tool-copy.js";
 import {
   AlwaysUnavailableWatermarkSource,
   RestorePointDeepLinkLookup,
@@ -39,7 +39,7 @@ import {
 } from "../tool-registrations.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
-import { contributeRecoveryTools } from "../../features/recovery/tool-registrations.js";
+import { contributeRecoveryTools } from "#src/server/runtime/composition/recovery-tools";
 import { contributeDatabaseTools } from "../../features/database/tool-registrations.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";

@@ -149,7 +149,7 @@ import { POST_TOOL_HOST } from "#src/features/post/post-tool-policy";
 import { contributeContentStatsTools } from "@jini-ai/cms/posts/content-stats-tool";
 // Keep assistant contribution ports on the registration seam, outside the general post barrel.
 import { contributePostPreviewTools } from "#src/features/post/preview-tool";
-import { contributeRecoveryTools } from "#src/features/recovery/tool-registrations";
+import { contributeRecoveryTools } from "./recovery-tools.js";
 import { contributeTaxonomyTools } from "#src/features/taxonomy/tool-registrations";
 import { actorForMutation } from "./mutation-actor.js";
 import { contributeThemesTools } from "#src/features/theme/tool-registrations";

@@ -84,7 +84,7 @@ import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
 import { pluginAgentToolCatalog, pluginsInstallCatalog, pluginSourceAgentToolCatalog } from "../../features/plugin-runtime/plugin-host-copy.js";
 import { catalog as skillsInstallCatalog } from "@jini-ai/agentic/skills/site/install-tool";
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
-import { recoveryAgentToolCatalog } from "../../features/recovery/tool-registrations.js";
+import { recoveryAgentToolCatalog } from "../../features/recovery/tool-copy.js";
 import { getSettingsAgentToolCatalog } from "../../features/settings/index.js";
 import { uiLocalesAgentToolCatalog } from "@jini-ai/cms/settings/site/ui-locales-tool";
 import { siteInspectionAgentToolCatalog } from "#src/features/site-inspection/catalog-host";
