@@ -43,6 +43,8 @@ function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolea
     captured = { required, optional };
     return {
       lifecycle, daemonUrl: "http://127.0.0.1:1", scopeOf: () => null, toolIds: () => [],
+      // Jini 0.7.5 AssistantHost requires `capabilities`; this fake host knows no engine features.
+      capabilities: () => null,
       startTurn: async (_input, options = {}) => {
         turns.push(options);
         const { run } = await lifecycle.start({ contextRef: "desktop-chat" }, {});

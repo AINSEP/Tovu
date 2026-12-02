@@ -19,7 +19,7 @@ import { spawnSync, type StdioOptions } from "node:child_process";
 import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
-import { createNodePackagingFilesystem, diskBytes, hasNativeBinaryMagic, prebuildTarget, strippableReason, isBundleInput, missingClosureDependencies, stageTransitiveDependencies as stageClosure, type PrebuildBuilt, type StalenessShell } from "@jini-ai/devops/packaging/electron";
+import { createNodePackagingFilesystem, diskBytes, hasNativeBinaryMagic, prebuildTarget, strippableReason, isBundleInput, missingClosureDependencies, stageTransitiveDependencies as stageClosure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
 
 import { lacksExecuteBits, ptyHelperPaths } from "@jini-ai/desktop-host/shell/pty-helpers";
 
@@ -266,6 +266,10 @@ export function stripNonRuntimeFiles({ outDir }: { outDir: string }): StripTally
   stripGeneratedFiles({ modulesDir, tally });
   return tally;
 }
+
+// Why: `@jini-ai/devops/packaging/electron` 0.7.5-next.3 declares `PrebuildBuilt` (policies.d.ts) but
+// its entry no longer exports it, so the shape is taken from the exported `prebuildTarget` instead.
+type PrebuildBuilt = NonNullable<ReturnType<typeof prebuildTarget>>;
 
 /**
  * Whether a prebuild for `built` can load on any of `targets`. `linuxmusl` is accepted for a `linux`

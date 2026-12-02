@@ -24,7 +24,7 @@ test("Sites settings IPC and child CLI share the scratch profile and leave owner
   const options = { homeDir: root, cwd: root, env, platform: "darwin" as const, sourceRoots: [] };
   const workspace = createSitesWorkspace({}, options);
   const statePath = path.join(profile, "desktop-state.json");
-  const siteFolders = createSiteFolders({ statePath, defaultRoots: [], workspace });
+  const siteFolders = createSiteFolders({ statePath, workspace });
   const handlers = new Map<string, Parameters<ProjectIpcDeps["ipcMain"]["handle"]>[1]>();
   const home = path.join(root, "chosen-home"), extra = path.join(root, "folders", "extra"); fs.mkdirSync(home); fs.mkdirSync(extra, { recursive: true });
   // Only settings handlers run; other registered callbacks must not need their dependencies yet.

@@ -323,7 +323,7 @@ function sharedFixture({ t }: { t: TestContext }) {
   const f = fixture({ t }); fs.mkdirSync(path.join(f.root, "Documents"));
   const workspace = createSitesWorkspace({}, { homeDir: f.root, env: {}, platform: "linux", cwd: f.root, sourceRoots: [] });
   f.deps.sharedSites = workspace;
-  f.deps.siteFolders = createSiteFolders({ statePath: f.deps.statePath, defaultRoots: [], workspace });
+  f.deps.siteFolders = createSiteFolders({ statePath: f.deps.statePath, workspace });
   return { ...f, workspace };
 }
 test("settings save accepts only placement; native setHome owns paths and cancellation", async (t) => {

@@ -98,6 +98,8 @@ test("desktop chat detection and executor receive the same app runtime across li
       return {
         lifecycle: createRunLifecycle({ eventLog: createInMemoryEventLog({}) }),
         daemonUrl: "http://127.0.0.1:4319", scopeOf: () => null,
+        // Jini 0.7.5 AssistantHost requires `capabilities`; this fake host knows no engine features.
+        capabilities: () => null,
         toolIds: () => [], startTurn: async () => ({ runId: "fixture-run" }), close: async () => {},
       };
     },
