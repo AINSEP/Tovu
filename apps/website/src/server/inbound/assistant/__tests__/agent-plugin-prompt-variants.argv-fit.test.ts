@@ -26,7 +26,8 @@ import { AGENT_PLUGIN_DISCOVERY_POINTER, buildPluginPromptVariants, pluginPrompt
 const LIMIT = 100_000;
 const OVERLAY = "HOST OVERLAY";
 /** The executor's prepend overlay delivery; asserting the spawned argument against it pins the format. */
-const composed = (prompt: string) => `${OVERLAY}\n\n---\n\n${prompt}`;
+// Jini 0.7.5 (owner-approved job d1) delimits the prepended overlay with <system-instructions> tags.
+const composed = (prompt: string) => `<system-instructions>\n${OVERLAY}\n</system-instructions>\n\n${prompt}`;
 const bytes = (text: string) => Buffer.byteLength(text, "utf8");
 /** Selected history with a multi-byte character, so byte (not character) sizing is what is exercised. */
 const BASE_PROMPT = "User: résumé the holographic layout for the landing page";
