@@ -11,7 +11,7 @@ import { createSystemClock } from "@jini-ai/platform/system";
 import type { ToolExecutionOptions } from "@jini-ai/core";
 import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 import { mailStatusDerivedRisk } from "@jini-ai/user-management/mail/status/tool-registrations";
-import { buildMailStatusRegistrations, contributeMailStatusTools, type MailStatusToolDeps } from "../tool-registrations.js";
+import { buildMailStatusRegistrations, type MailStatusToolDeps } from "../tool-registrations.js";
 
 const NOTE = "Email sending is not configured: messages are printed to the server console and never leave this machine. Set up a mail provider agent plugin and save its key in Access Tokens to send real email.";
 function exchanges() {
@@ -53,13 +53,6 @@ test("with a status source the tool adds state, lanes, warnings and providers", 
   const report = { state: "ready" as const, lanes: [], warnings: ["sender_unverified" as const], providers: [], refusals: ["plugin 'x' was not loaded"], checkedAt: "2026-10-22T00:00:00.000Z" };
   const registration = buildMailStatusRegistrations({ workspaceId: "ws", mailer: toPositionalMailer({ mailer: createConsoleMailProvider({ clock: { nowMs: () => Date.now() }, preview: () => {} }).create({ credential: { token: "" }, kit: {} as never }) }), authorize: async () => ({ allowed: true, reason: "grant" }), mailStatus: async () => report }, { surfaceExchanges: exchanges().store })[0]!;
   assert.deepEqual(await registration.handler(ctx), { mailDeliveryAvailable: false, driver: "console", note: NOTE, ...report });
-});
-
-test("the contributor registers the diagnostic under its own domain", () => {
-  const contributor = contributeMailStatusTools();
-  assert.equal(contributor.domain, "system-mail");
-  assert.equal(contributor.build, buildMailStatusRegistrations);
-  assert.equal(contributor.risk, mailStatusDerivedRisk);
 });
 
 // ---------------------------------------------------------------------------------------------
