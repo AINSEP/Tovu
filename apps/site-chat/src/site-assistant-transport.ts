@@ -300,8 +300,13 @@ function handleTextEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }
 }
 
 /** Render a standard confirmation as the visitor's bounded, live card. */
-function approvalDirective({ interrupt }: { interrupt: AgUiConfirmationInterrupt }, _optional = {}): ToolConfirmationDirective | null {
-  // The server words the interrupt as "title: summary"; the card shows them as two parts.
+function approvalDirective({ interrupt, metadata }: { interrupt: AgUiConfirmationInterrupt; metadata?: unknown }, _optional = {}): ToolConfirmationDirective | null {
+  const display = isRecord(metadata) ? metadata.confirmation : undefined;
+  if (isRecord(display)) {
+    return parseToolConfirmation({ value: { kind: "tool_confirmation", challengeId: interrupt.interruptId,
+      title: display.title, summary: display.summary } });
+  }
+  // One-release fallback: old servers word the interrupt as "title: summary"; the card shows them as two parts.
   const message = interrupt.message ?? "";
   const split = message.indexOf(": ");
   const [title, summary] = split < 0 ? [message, ""] : [message.slice(0, split), message.slice(split + 2)];
@@ -386,7 +391,8 @@ function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: E
   // Handled before ordinary terminal processing: an interrupt is a pause, not a completed reply.
   if (event.outcome?.type === "interrupt") {
     const interrupt = readAgUiConfirmationInterrupt({ event }, {});
-    const directive = interrupt && approvalDirective({ interrupt });
+    const directive = interrupt && approvalDirective({ interrupt,
+      metadata: event.outcome.interrupts.find(value => value.id === interrupt.interruptId)?.metadata });
     if (directive) return parkApproval({ directive, ctx });
     life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
   }
