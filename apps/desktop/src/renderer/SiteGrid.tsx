@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { siteCardParentFolder } from './SiteGrid.hooks.js';
 import { namePasteHandler } from '../contracts/site-name.js';
 /**
@@ -52,7 +53,7 @@ import { useSiteActions } from './use-site-actions.hooks.js';
 import { codeSpans, externalStopConfirm, powerControl, useSitePower } from './use-site-power.hooks.js';
 import { useSiteLocate } from './use-site-locate.hooks.js';
 import { useSitePreview } from './use-site-preview.hooks.js';
-import { cardOpenClass, siteCardTone, cardOverlay, databaseLabel, deleteActionCopy, isCardOpenable, type CardOverlayMode, type DeleteActionCopy } from './SiteGrid.hooks.js';
+import { locatedSiteUpdater, cardOpenClass, siteCardTone, cardOverlay, databaseLabel, deleteActionCopy, isCardOpenable, type CardOverlayMode, type DeleteActionCopy } from './SiteGrid.hooks.js';
 import { STATUS_LABEL } from './site-status.js';
 import { siteCardStatus, sitePortPresentation } from './site-port.rules.js';
 import type { SiteRecord } from '../contracts/project.js';
@@ -78,20 +79,7 @@ import { ToolIcon } from './tool-icons.js';
  * and are not exported, so there is nothing to inject into them and no way for a test to mount
  * them directly — they are exercised through this grid, which is the boundary that owns them.
  */
-export function SiteGrid({
-  projects,
-  onOpen,
-  onDelete,
-  onRenamed,
-  onSiteUpdated,
-  useDeleteState = useDeleteConfirmation,
-  useRenameState = useSiteRename,
-  useActions = useSiteActions,
-  usePower = useSitePower,
-  useLocate = useSiteLocate,
-  usePreview = useSitePreview,
-  useListPrefs = useWiredSiteListPrefs, useSiteListViewHook = useSiteListView,
-}: {
+export interface SiteGridProps {
   projects: readonly SiteRecord[];
   onOpen: (id: string) => void;
   onDelete: (id: string) => Promise<void>;
@@ -117,7 +105,13 @@ export function SiteGrid({
   usePreview?: typeof useSitePreview;
   /** This window's sort, pins and hidden sites. Injectable for the same reason as the others. */
   useListPrefs?: typeof useWiredSiteListPrefs; useSiteListViewHook?: typeof useSiteListView;
-}) {
+}
+
+export function SiteGrid({ projects, onOpen, onDelete, onRenamed, onSiteUpdated,
+  useDeleteState = useDeleteConfirmation, useRenameState = useSiteRename, useActions = useSiteActions,
+  usePower = useSitePower, useLocate = useSiteLocate, usePreview = useSitePreview,
+  useListPrefs = useWiredSiteListPrefs, useSiteListViewHook = useSiteListView,
+}: SiteGridProps, _options = {}) {
   const { pendingId, deletingId, deleteError, requestDelete, cancelDelete, confirmDelete } =
     useDeleteState({ onDelete });
   const rename = useRenameState({}, { onRenamed });
@@ -125,8 +119,11 @@ export function SiteGrid({
   // Start opens the site once it is running, through the very `onOpen` a card click calls — see
   // `runPowerToggle`.
   const power = usePower({}, { onSiteUpdated, onStarted: onOpen });
-  const locate = useLocate({}, { onLocated: onSiteUpdated });
-  const { prefs, onPrefsChange } = useListPrefs();
+  const preferences = useListPrefs();
+  const latestPrefs = useRef(preferences);
+  latestPrefs.current = preferences;
+  const locate = useLocate({}, { onLocated: locatedSiteUpdater({ readPrefs: () => latestPrefs.current, onSiteUpdated }) });
+  const { prefs, onPrefsChange } = preferences;
   const list = useSiteListViewHook({
     items: projects.map((project) => ({ id: project.id, name: project.displayName, createdAt: project.createdAt, running: project.status === 'running', project })),
     prefs,
@@ -142,20 +139,14 @@ export function SiteGrid({
       {list.visible.map(({ project }) => (
         <SiteCard
           key={project.id}
-          project={project}
-          list={list}
+          project={project} list={list}
           showParent={duplicateNames.has(project.displayName)}
           overlay={overlayForCard({ id: project.id, pendingId, renamingId: rename.renamingId, confirmingStopId: power.confirmingStopId })}
-          deleting={deletingId === project.id}
-          deleteError={deleteError}
-          rename={rename}
-          onOpen={onOpen}
-          actions={actions}
-          power={power}
-          locate={locate}
+          deleting={deletingId === project.id} deleteError={deleteError}
+          rename={rename} onOpen={onOpen}
+          actions={actions} power={power} locate={locate}
           onRequestDelete={(id) => requestDelete({ id })}
-          onCancelDelete={cancelDelete}
-          onConfirmDelete={(id) => confirmDelete({ id })}
+          onCancelDelete={cancelDelete} onConfirmDelete={(id) => confirmDelete({ id })}
           usePreview={usePreview}
         />
       ))}

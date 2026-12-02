@@ -9,8 +9,8 @@
  * Cost: one read when the grid first mounts, one write under 1 KB per click, no polling.
  *
  * Pins and hidden sites are keyed by `SiteRecord.id`, the site's folder. A rename only rewrites the
- * name inside the folder, so it keeps them. A folder that moved gets a new id, so Locate or a healed
- * move drops that site's pin or hide.
+ * name inside the folder, so it keeps them. Locate carries these choices to the found folder id.
+ * Automatically healed moves need the same explicit old/new identity evidence before remapping.
  */
 import { useMemo } from 'react';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';

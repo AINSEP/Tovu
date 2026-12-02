@@ -10,6 +10,27 @@
  */
 import type { SiteCardTone } from '@jini-ai/ui/site-card';
 import type { SiteRecord } from '../contracts/project.js';
+import type { SiteListPrefsState } from './use-site-list-prefs.hooks.js';
+
+/** Locate changes Tovu's folder-based record id. Carry its saved choices before replacing the
+ * card, reading current preferences because the folder picker can outlive other card edits.
+ * @complexity O(p + h) saved pinned and hidden ids; no filesystem or identity inference.
+ */
+export function locatedSiteUpdater({ readPrefs, onSiteUpdated }: {
+  readPrefs: () => SiteListPrefsState;
+  onSiteUpdated?: (record: SiteRecord, previousId?: string) => void;
+}, _options = {}): (record: SiteRecord, previousId: string) => void {
+  return (record, previousId) => {
+    if (record.id !== previousId) {
+      const { prefs, onPrefsChange } = readPrefs();
+      onPrefsChange({ ...prefs,
+        pinned: [...new Set(prefs.pinned.map(id => id === previousId ? record.id : id))],
+        hidden: [...new Set(prefs.hidden.map(id => id === previousId ? record.id : id))],
+      });
+    }
+    onSiteUpdated?.(record, previousId);
+  };
+}
 
 /**
  * Whether clicking a project's card should open it.

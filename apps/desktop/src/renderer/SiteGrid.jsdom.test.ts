@@ -634,6 +634,42 @@ function renderList(t: TestContext, projects: SiteRecord[], storage: SiteListSto
   return { ...grid, names, chip, chooseMenuItem };
 }
 
+for (const field of ['pinned', 'hidden'] as const) {
+  test(`Locate carries the site's ${field} choice to its new folder without losing later choices`, t => {
+    const previousId = '/sites/old';
+    const moved = site('/sites/moved');
+    const stored = { sort: 'name', pinned: [], hidden: [], [field]: [previousId, moved.id] };
+    const memory = memoryStorage({ [SITE_LIST_STORAGE_KEY]: JSON.stringify(stored) });
+    const fakes = fakeHooks();
+    let located: ((record: SiteRecord, previousId: string) => void) | undefined;
+    let changePrefs: ReturnType<typeof useWiredSiteListPrefs>['onPrefsChange'] | undefined;
+    const updates: unknown[] = [];
+    const grid = renderGrid(t, [site(previousId, { folderMissing: true })], fakes, {
+      useListPrefs: () => {
+        const controller = useWiredSiteListPrefs({}, { storage: memory.storage });
+        changePrefs = controller.onPrefsChange;
+        return controller;
+      },
+      useLocate: (required, options = {}) => {
+        located = options.onLocated;
+        return fakes.hooks.useLocate!(required, options);
+      },
+      onSiteUpdated: (record, oldId) => { updates.push([record, oldId]); },
+    });
+    assert.ok(located);
+    const finishPicker = located;
+    // The picker may stay open while another card's preferences change.
+    act(() => changePrefs!({ ...stored, sort: 'oldest', pinned: [...stored.pinned, '/sites/other'] }));
+    act(() => finishPicker(moved, previousId));
+    const expected = { sort: 'oldest', pinned: ['/sites/other'], hidden: [], [field]: field === 'pinned' ? [moved.id, '/sites/other'] : [moved.id] };
+    assert.deepEqual(memory.saved(), expected);
+    assert.deepEqual(updates, [[moved, previousId]]);
+    grid.render([moved]);
+    if (field === 'pinned') assert.equal(grid.button(grid.cards()[0]!, 'Unpin Bakery').getAttribute('aria-pressed'), 'true');
+    else assert.equal(grid.cards().length, 0, 'a moved hidden site stays hidden');
+  });
+}
+
 test('the default view is the six newest, newest first; All websites shows the rest', (t) => {
   const list = renderList(t, dated(1, 2, 3, 4, 5, 6, 7, 8), memoryStorage().storage);
   assert.deepEqual(list.names(), ['S8', 'S7', 'S6', 'S5', 'S4', 'S3']);
