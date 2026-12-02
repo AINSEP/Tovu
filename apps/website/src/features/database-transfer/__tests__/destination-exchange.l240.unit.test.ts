@@ -5,6 +5,7 @@ import type { SurfaceExchangeConversation } from '@jini-ai/daemon/surface-exchan
 import { createDestinationExchangeReporter } from '../destination-exchange.js';
 import { buildDestinationForm, buildDestinationOutcome } from '../destination-ui.js';
 import type { SavedDatabaseDestination } from "@jini-ai/db/transfer/destination-store";
+import { InMemoryDatabaseDestinationStore } from '../destination-store-host.js';
 
 async function report({ result, payload = { resource: buildDestinationForm({ exchangeId: 'pin' }) }, get = async () => null,
   locale = 'en', localeError, handlerError, outcome }: {
@@ -102,3 +103,32 @@ for (const result of [null, { saved: false }, { saved: false, message: 42 }]) {
     assert.equal(actual.emissions.length, 2);
   });
 }
+
+test('destination reporter defaults to English when no locale port is supplied', async () => {
+  const emissions: SurfaceEmission[] = [];
+  const lifecycle: string[] = [];
+  const exchange: SurfaceExchangeConversation = {
+    id: 'default-locale',
+    send: async ({ emission }) => { emissions.push(emission); },
+    receive: async () => ({ status: 'received', params: { address: ' ' } }),
+    close: () => { lifecycle.push('close'); },
+  };
+  const store = new InMemoryDatabaseDestinationStore();
+  const reporter = createDestinationExchangeReporter({ store, workspaceId: 'ws-default' });
+  const confirmationEmission: SurfaceEmission = { channel: 'mcp-ui', payload: {
+    resource: buildDestinationForm({ exchangeId: 'default-locale' }),
+  } };
+  const result = { saved: false, message: 'Enter a token. Spaces alone are not a token.' };
+  const output = await reporter({ exchange, confirmationEmission, handle: async answer => {
+    assert.deepEqual(answer, { status: 'received', params: { address: ' ' } });
+    lifecycle.push('handle');
+    return { result };
+  } });
+  assert.deepEqual(output, result);
+  assert.deepEqual(emissions, [confirmationEmission, { channel: 'mcp-ui', payload: {
+    resource: buildDestinationOutcome({ exchangeId: 'default-locale', state: 'failure',
+      message: 'Enter a token. Spaces alone are not a token.' }),
+  } }]);
+  assert.deepEqual(lifecycle, ['handle', 'close']);
+  assert.equal(await store.get('ws-default'), null);
+});

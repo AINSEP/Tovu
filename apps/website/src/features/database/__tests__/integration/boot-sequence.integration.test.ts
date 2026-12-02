@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { evaluateBootMigrationPolicy, UnresolvedInterruptedMigrationError } from "@jini-ai/db/recovery/evaluate-boot-migration-policy";
 import { reconcileInterruptedMigrationOnBoot, type SiteServeStatus } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
+import { InMemoryDatabaseLedgerRepo } from "@jini-ai/db/site/repo.memory";
 
 /**
  * @file SPEC-017 C-106 / C-107 / CIC U-004 / INV-08 / REQ-15 / REQ-28 / REQ-29 — boot-sequence
@@ -193,4 +194,19 @@ test("after a blocked reconciliation, the policy independently rejects the still
   );
 
   assert.deepEqual(invocationOrder, ["reconcile", "policy-attempted"], "auto-migrate must never run after a blocked reconciliation");
+});
+
+test("reconciling another site leaves the interrupted site's run and status untouched", async () => {
+  const migrationRuns = fakeMigrationRunsRepo({ id: "run-1", status: "APPLYING" });
+  const siteStatus = fakeSiteStatus("BLOCKED_PENDING_RECOVERY");
+  const ledger = new InMemoryDatabaseLedgerRepo();
+  const result = await reconcileInterruptedMigrationOnBoot({
+    siteId: "site-2", migrationRuns, siteStatus, ledger,
+  });
+  assert.deepEqual(result, { blocked: false });
+  assert.deepEqual(migrationRuns.lookups, ["site-2"]);
+  assert.deepEqual(await ledger.query({ limit: 10 }), { items: [], nextCursor: null });
+  assert.equal(await siteStatus.get("site-2"), "SERVING");
+  assert.equal(await siteStatus.get("site-1"), "BLOCKED_PENDING_RECOVERY");
+  assert.deepEqual(await migrationRuns.findNonTerminalForSite("site-1"), { id: "run-1", status: "APPLYING" });
 });

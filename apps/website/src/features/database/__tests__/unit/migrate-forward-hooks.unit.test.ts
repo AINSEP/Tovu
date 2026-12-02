@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { buildMigrateForwardHooks } from "../../gated-hooks.js";
 import type { MigrateForwardDbOpsPort } from "@jini-ai/db/recovery/migrate-forward-hooks";
+import { InMemoryDbOpsAdapter, InMemoryRestorePointsRepo } from "@jini-ai/db/site/repo.memory";
 
 /**
  * @file fix-plan-web-high-2026-09-24.md row 2: `buildMigrateForwardHooks`'s `executeMutation()`
@@ -117,4 +118,33 @@ test("row 2: getCapabilities() is read fresh inside executeMutation(), not reuse
   assert.deepEqual(changedPlan.details, { costClass: "expensive", siteId: "ws-1" });
   assert.notEqual(initialPlan.planHash, changedPlan.planHash, "a changed cost class must invalidate the confirmed plan");
   assert.deepEqual(capabilitiesCalls, ["call-1", "call-2", "call-3"]);
+});
+
+test("successive migrations save distinct restore points and link each ledger row to its own capture", async () => {
+  const restorePoints = new InMemoryRestorePointsRepo();
+  const ledgerRows: Array<Record<string, unknown>> = [];
+  const hooks = buildMigrateForwardHooks({
+    workspaceId: "ws-repeat", actor: { id: "actor-repeat", kind: "agent" }, clock: CLOCK,
+    idGen: fakeIdGen(["rp-first", "ledger-first"]), dbOps: new InMemoryDbOpsAdapter(),
+    restorePointsRepo: restorePoints,
+    databaseLedgerRepo: { append: async row => { ledgerRows.push(row); } },
+  });
+  const plan = await hooks.computePlan({});
+  assert.deepEqual(await hooks.executeMutation(plan), { migrated: true });
+  assert.deepEqual(await hooks.executeMutation(plan), { migrated: true });
+  const byId = new Map((await restorePoints.list()).map(point => [point.id, point]));
+  assert.equal(byId.size, 2);
+  assert.deepEqual(byId.get("rp-first"), {
+    id: "rp-first", trigger: "migrate-forward", costClass: "cheap", kind: "file-snapshot",
+    watermarkAtCapture: 1, createdAt: "2026-09-24T00:00:00.000Z", artifactRef: "memory://restore-point/ws-repeat/1",
+  });
+  assert.deepEqual(byId.get("id-3"), {
+    id: "id-3", trigger: "migrate-forward", costClass: "cheap", kind: "file-snapshot",
+    watermarkAtCapture: 2, createdAt: "2026-09-24T00:00:00.000Z", artifactRef: "memory://restore-point/ws-repeat/2",
+  });
+  assert.deepEqual(await restorePoints.findByIdempotencyKey("id-3"), { restorePointId: "id-3", idempotencyKey: "id-3" });
+  assert.deepEqual(ledgerRows.map(({ id, restorePointId, detailJson }) => ({ id, restorePointId, detailJson })), [
+    { id: "ledger-first", restorePointId: "rp-first", detailJson: '{"artifactRef":"memory://restore-point/ws-repeat/1","actor":{"id":"actor-repeat","kind":"agent"}}' },
+    { id: "id-4", restorePointId: "id-3", detailJson: '{"artifactRef":"memory://restore-point/ws-repeat/2","actor":{"id":"actor-repeat","kind":"agent"}}' },
+  ]);
 });
