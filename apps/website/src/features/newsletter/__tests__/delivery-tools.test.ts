@@ -8,7 +8,8 @@ import { MCP_UI_REDEEMABLE_TOOL_IDS } from "#src/assistant/mcp-ui-tool-calls";
 import { createHookRegistry } from "@jini-ai/user-management/newsletter/hooks";
 import { InMemoryNewsletterAudienceSnapshotRepo, InMemoryNewsletterCampaignRepo, InMemoryNewsletterConfirmationTokenRepo, InMemoryNewsletterListRepo, InMemoryNewsletterSendRepo, InMemoryNewsletterSubscriptionRepo } from "@jini-ai/user-management/newsletter/repo.memory";
 import { newsletterDeliveryDerivedRisk } from "@jini-ai/user-management/newsletter/delivery/tool-registrations";
-import { buildNewsletterDeliveryRegistrations, contributeNewsletterDeliveryTools, type NewsletterDeliveryToolDeps } from "../delivery/tool-registrations.js";
+import { buildNewsletterDeliveryRegistrations } from "../delivery/tool-registrations.js";
+import type { BoundNewsletterDeliveryToolDeps as NewsletterDeliveryToolDeps } from "@jini-ai/user-management/newsletter/delivery/tool-bindings";
 import { buildNewsletterRegistrations } from "../tool-registrations.js";
 import { handleSendBatchClaimed, SEND_BATCH_CLAIMED_EVENT } from "@jini-ai/user-management/newsletter/send-pipeline";
 import type { SendBatchJob } from "@jini-ai/user-management/newsletter/ports";
@@ -112,13 +113,9 @@ for (const email of [undefined, "   "]) {
   });
 }
 
-test("the delivery contributor builds working owner-test tools with its default surface store", async () => {
+test("the host delivery binding sends owner-test mail with its default surface store", async () => {
   const h = await fixture();
-  const contributor = contributeNewsletterDeliveryTools();
-  assert.equal(contributor.domain, "newsletter-delivery");
-  assert.equal(contributor.risk, newsletterDeliveryDerivedRisk);
   const tool = buildNewsletterDeliveryRegistrations(h.deps).find(entry => entry.descriptor.id === "newsletter_send_test")!;
-  assert.equal(contributor.build, buildNewsletterDeliveryRegistrations);
   assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { campaignId: "campaign" }, signal: new AbortController().signal }), {
     delivered: true, mailDeliveryAvailable: true,
   });
