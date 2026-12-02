@@ -14,7 +14,7 @@ import path from "node:path";
 import { PROJECT_NOT_OPEN_MESSAGE, SITE_IPC_CHANNELS as CONTRACT_SITE_IPC_CHANNELS } from "./contracts/project.ts";
 import { SITE_IPC_CHANNELS, registerSiteIpcHandlers } from "./project-ipc.ts";
 import { buildSiteRecord, siteRecordLifecycle } from "./project-ipc.records.ts";
-import { importSharedSiteDiscovery, handleList, handleLocate, rememberSiteAlias, rescanSites } from "./project-ipc.catalog.ts";
+import { importSharedSiteDiscovery, handleAddSiteFolder, handleList, handleLocate, rememberSiteAlias, rescanSites } from "./project-ipc.catalog.ts";
 import { handleAddSite, handleImportArchive } from "./project-ipc.import.ts";
 import { handleCreate, planNewSiteDir, handleTokenSignInPlugins } from "./project-ipc.create.ts";
 import { handleDelete } from "./project-ipc.delete.ts";
@@ -2178,6 +2178,107 @@ test("default rescan and Add folder use the workspace's injected home for broad-
   picked = path.join(home, "Tovu");
   await assert.rejects(Promise.resolve(registered.get(SITE_IPC_CHANNELS.addFolder)!({})), /too broad/);
   assert.deepEqual(siteFolders.read({}).extraRoots, [path.join(home, "Documents", "Websites")]);
+});
+
+test("synchronous rescan admits the configured Tovu/sites parent and persists its discovered card", async (t) => {
+  const deps = baseDeps({ classifySiteDir: classifySiteDirSafely, recentSiteDirs: () => [] });
+  const home = fs.realpathSync(path.dirname(deps.projectsPath));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const parent = path.join(home, "Tovu"), sitesHome = path.join(parent, "sites");
+  fs.mkdirSync(sitesHome, { recursive: true });
+  const legacy = writeSite(path.join(parent, "legacy"), "legacy-id");
+  const sharedSites = createSitesWorkspace({}, { homeDir: home, env: { TOVU_SITES_HOME: sitesHome },
+    appDataDir: path.join(home, "app-data"), cwd: home, sourceRoots: [], platform: "linux" });
+  const wired = { ...deps, sharedSites, siteScanRoots: [parent] };
+  assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }), []);
+
+  const records = await rescanSites(wired);
+
+  assert.deepEqual(records.map(({ id, status, deleteErasesFiles }) => ({ id, status, deleteErasesFiles })),
+    [{ id: legacy, status: "stopped", deleteErasesFiles: false }]);
+  assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }).map(({ siteDir, origin }) => ({ siteDir, origin })),
+    [{ siteDir: legacy, origin: SITE_ORIGIN.adopted }]);
+  assert.deepEqual(handleList(wired).map(({ id }) => id), [legacy]);
+});
+
+test("synchronous rescan refuses a broad injected-home folder without changing tracked projects", async (t) => {
+  const deps = baseDeps({ classifySiteDir: classifySiteDirSafely, recentSiteDirs: () => [] });
+  const home = fs.realpathSync(path.dirname(deps.projectsPath));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const broadRoot = path.join(home, "Documents");
+  writeSite(path.join(broadRoot, "untracked"), "untracked-id");
+  const kept = writeSite(path.join(home, "kept-sites", "tracked"), "tracked-id");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir: kept });
+  const before = fs.readFileSync(deps.projectsPath, "utf8");
+  const sharedSites = createSitesWorkspace({}, { homeDir: home, env: {}, appDataDir: path.join(home, "app-data"),
+    cwd: home, sourceRoots: [], platform: "linux" });
+
+  await assert.rejects(() => rescanSites({ ...deps, sharedSites, siteScanRoots: [broadRoot] }), {
+    name: "Error",
+    message: `Sites folder is too broad: ${broadRoot}. Choose a specific folder containing your Tovu websites.`,
+  });
+
+  assert.equal(fs.readFileSync(deps.projectsPath, "utf8"), before);
+  assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }).map(({ siteDir }) => siteDir), [kept]);
+});
+
+test("synchronous Add folder admits and persists the configured Tovu/sites parent without adopting sites", async (t) => {
+  const deps = baseDeps({ classifySiteDir: classifySiteDirSafely, recentSiteDirs: () => [] });
+  const home = fs.realpathSync(path.dirname(deps.projectsPath));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const parent = path.join(home, "Tovu"), sitesHome = path.join(parent, "sites");
+  fs.mkdirSync(sitesHome, { recursive: true });
+  writeSite(path.join(parent, "legacy"), "legacy-id");
+  const sharedSites = createSitesWorkspace({}, { homeDir: home, env: { TOVU_SITES_HOME: sitesHome },
+    appDataDir: path.join(home, "app-data"), cwd: home, sourceRoots: [], platform: "linux" });
+  // Legacy settings avoid masking the handler's discovery policy with a second shared-policy check.
+  const siteFolders = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  let picks = 0;
+
+  const result = await handleAddSiteFolder({ deps: { ...deps, sharedSites, siteFolders,
+    dialog: { showOpenDialog: async (options) => {
+      picks++;
+      assert.deepEqual(options, {
+        title: "Add sites folder", message: "Choose a folder containing Tovu website folders. Use Rescan to discover them.",
+        buttonLabel: "Add folder", properties: ["openDirectory"],
+      });
+      return { canceled: false, filePaths: [parent] };
+    } },
+  } });
+
+  assert.equal(picks, 1);
+  assert.deepEqual(result, { roots: [parent], extraRoots: [parent] });
+  assert.deepEqual(createSiteFolders({ statePath: deps.statePath, defaultRoots: [] }).read({}),
+    { roots: [parent], extraRoots: [parent] });
+  assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }), []);
+});
+
+test("synchronous Add folder refuses a broad injected-home folder and preserves saved settings", async (t) => {
+  const deps = baseDeps({ classifySiteDir: classifySiteDirSafely, recentSiteDirs: () => [] });
+  const home = fs.realpathSync(path.dirname(deps.projectsPath));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const broadRoot = path.join(home, "Documents"), existingRoot = path.join(broadRoot, "known-websites");
+  fs.mkdirSync(existingRoot, { recursive: true });
+  writeSite(path.join(broadRoot, "untracked"), "untracked-id");
+  // The legacy adapter would admit this fixture path: refusal must come from discovery, before saving.
+  const siteFolders = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  siteFolders.add({ root: existingRoot });
+  const settingsPath = path.join(home, "desktop-site-folders.json");
+  const before = fs.readFileSync(settingsPath, "utf8");
+  const sharedSites = createSitesWorkspace({}, { homeDir: home, env: {}, appDataDir: path.join(home, "app-data"),
+    cwd: home, sourceRoots: [], platform: "linux" });
+
+  await assert.rejects(() => handleAddSiteFolder({ deps: { ...deps, sharedSites, siteFolders,
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [broadRoot] }) },
+  } }), {
+    name: "Error",
+    message: `Sites folder is too broad: ${broadRoot}. Choose a specific folder containing your Tovu websites.`,
+  });
+
+  assert.equal(fs.readFileSync(settingsPath, "utf8"), before);
+  assert.deepEqual(siteFolders.read({}), { roots: [existingRoot], extraRoots: [existingRoot] });
+  assert.deepEqual(createSiteFolders({ statePath: deps.statePath, defaultRoots: [] }).read({}),
+    { roots: [existingRoot], extraRoots: [existingRoot] });
 });
 
 test("stalecard: list heals a themes-only duplicate using its valid tracked twin outside scan roots", () => {
