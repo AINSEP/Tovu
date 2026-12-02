@@ -1,11 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SpawnedDaemonProcess } from "@jini-ai/sidecar/supervisor";
 import { localSiteChildEnv, localSiteProcessLog } from "../local-site-process.js";
+
+test("stderr close flushes a truncated UTF-8 sequence into durable diagnostics", async (t) => {
+  const siteDir = mkdtempSync(path.join(os.tmpdir(), "tovu-child-stderr-truncated-"));
+  t.after(() => rmSync(siteDir, { recursive: true, force: true }));
+  const diagnostics = localSiteProcessLog({ name: "truncated", siteDir });
+  t.after(() => diagnostics.stderr.destroy());
+  diagnostics.stderr.write("last frame: ");
+  // A killed native process can leave an incomplete character at the end of its pipe.
+  diagnostics.stderr.write(Buffer.from([0xe2, 0x82]));
+  const finished = once(diagnostics.stderr, "finish");
+  diagnostics.stderr.end();
+  await finished;
+  const entries = readFileSync(path.join(siteDir, "ops/logs/local-site.log"), "utf8").trim().split("\n")
+    .map(line => JSON.parse(line) as { level: string; source: string; message: string });
+  assert.deepEqual(entries.map(({ level, source, message }) => ({ level, source, message })), [{
+    level: "info", source: "server", message: "[local-site truncated] stderr closed; stderr tail=last frame: \ufffd",
+  }]);
+});
 
 test("T47/runtime-0#5: stderr overflow retains the later fatal tail", (t) => {
   const siteDir = mkdtempSync(path.join(os.tmpdir(), "tovu-child-stderr-overflow-"));

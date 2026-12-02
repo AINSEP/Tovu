@@ -7,6 +7,8 @@ import test from "node:test";
 
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 import { createLocalSiteIntentStore } from "#src/platform/site-dir/local-site-intent";
+import { claimSiteRunning } from "#src/platform/site-dir/site-running";
+import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
 import { localSiteSupervisorForHost, shutdownLocalSiteHosts, warmSiteServerForHost } from "../local-site-host.js";
 
 /**
@@ -142,4 +144,36 @@ test("a sibling whose child dies before readiness is stopped and refused as SITE
   assert.equal(supervisor?.list().find(entry => entry.name === "warm-crash")?.status, "stopped",
     "the failed request must stop the crashed entry, not leave it crashed");
   assert.deepEqual(childEnv(siteDir), { controlUrl: "http://localhost:3000", workspace: "ws-62" });
+});
+
+test("a sibling booting in another host is refused without stopping it, then resolves when its owner is ready", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { root, host, siteDir } = siteHome(t, "external-boot");
+  withEnv(t, { TOVU_ENABLE_SITE_SWITCHER: "1", TOVU_DEV_WARM_SITES: "1",
+    TOVU_SITES_HOME: path.join(root, "sites") });
+  const workspace = createSitesWorkspace({}, { env: process.env, cwd: root });
+  const lease = claimSiteRunning({ dir: siteDir, app: "Desktop" }, { workspace, log: () => {} });
+  t.after(() => lease.release());
+  assert.equal(lease.attached, null);
+  assert.equal(lease.isHeld(), true);
+  const resolve = warmSiteServerForHost({ binding: host, workspaceId: "ws-external" });
+  assert.ok(resolve);
+  const supervisor = localSiteSupervisorForHost({ binding: host });
+  assert.ok(supervisor);
+  assert.equal(supervisor.list().find(site => site.name === "external-boot")?.status, "starting");
+
+  const refused = assert.rejects(resolve({ name: "external-boot" }), { name: "LocalSiteError", code: "SITE_START_FAILED" });
+  // The URL resolver owns a bounded 90 x 500 ms wait; advance virtual time, never sleep.
+  for (let attempt = 0; attempt < 90; attempt++) {
+    await new Promise<void>(done => setImmediate(done));
+    t.mock.timers.tick(500);
+  }
+  await refused;
+  assert.equal(lease.isHeld(), true, "this pool cannot release another host's lease");
+  assert.equal(supervisor.list().find(site => site.name === "external-boot")?.status, "starting");
+  assert.equal(fs.existsSync(path.join(siteDir, "ops/logs/local-site.log")), false, "no replacement child was launched");
+
+  lease.ready({ port: 3498 });
+  assert.equal(await resolve({ name: "external-boot" }), "http://localhost:3498/admin/");
+  assert.equal(lease.isHeld(), true);
 });
