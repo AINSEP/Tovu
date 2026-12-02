@@ -26,7 +26,9 @@ export function loadBundledLoginProviders(required: { sourceRoot: string }, _opt
   return loadBundled({ ...required, bundledContributionSources, loadPluginContributionsFromSource, parseLoginProviders,
     sha256Hex: ({ text }) => createHash("sha256").update(text).digest("hex"),
     readManifest: async ({ plugin }) => JSON.parse(await readFile(path.join(plugin.packageRoot, "plugin.json"), "utf8")),
-    acceptsManifest: ({ manifest, plugin }) => readAgentPluginPortableExtension({ value: manifest }, TOVU_AGENT_PLUGIN_IDENTITY_READ)?.id === `tovu/${plugin.pluginId}`,
+    // Bundled presets ship under the canonical Jini publisher id; N-1 installs still carry `tovu/<id>`.
+    acceptsManifest: ({ manifest, plugin }) => [`jini/${plugin.pluginId}`, `tovu/${plugin.pluginId}`]
+      .includes(String(readAgentPluginPortableExtension({ value: manifest }, TOVU_AGENT_PLUGIN_IDENTITY_READ)?.id)),
   });
 }
 

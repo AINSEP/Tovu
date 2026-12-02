@@ -33,14 +33,15 @@ export const { buildPublishContentRegistrations } = bindPublishContentTools<Publ
   }),
 }, {});
 
-export function contributePublishContentTools<TDeps extends PublishContentToolDeps>(
-  { buildPublishContentDeps }: { buildPublishContentDeps: (deps: TDeps) => PublishContentDeps },
-  _optional = {},
+// RESTORED (w2-201 cut): the adapter is optional again — without one the host's own
+// makePublishContentDeps projection is kept; needed by backstop-gaps-tool.test.ts.
+export function contributePublishContentTools<TDeps extends PublishContentToolDeps = PublishContentToolDeps>(
+  { buildPublishContentDeps }: { buildPublishContentDeps?: (deps: TDeps) => PublishContentDeps } = {},
 ): ToolContributor<TDeps, AssistantSurfaceDeps> {
   return {
     domain: "publish-content", risk: publishContentDerivedRisk,
     build: (deps, surfaces) => buildPublishContentRegistrations({
-      routeDeps: { ...deps, makePublishContentDeps: () => buildPublishContentDeps(deps) }, surfaces,
+      routeDeps: { ...deps, ...(buildPublishContentDeps ? { makePublishContentDeps: () => buildPublishContentDeps(deps) } : {}) }, surfaces,
     }),
   };
 }
