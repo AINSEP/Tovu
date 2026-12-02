@@ -24,7 +24,8 @@ export interface TrackedRoutineRun {
 }
 
 /** One receipt as the observer sees it, already bound to the serving site's verified workspace. */
-interface ApprovalEvent {
+// RESTORED (w2-201 cut): exported again for the restored replay `observe` in routine-approval-observer.ts.
+export interface ApprovalEvent {
   receipt: ApprovalReceipt;
   runId: string;
   principalId: string;
