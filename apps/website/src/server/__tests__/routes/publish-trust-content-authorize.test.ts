@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { GatewayDeps } from "#src/contracts/core/gated-mutations/gateway";
-import { withPublishTrustAuthorize, withPublishTrustContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
+import { withPublishTrustAuthorize, withPublishTrustContentAuthorize, withGrantAuthorize, withGrantContentAuthorize, type PublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 
 /**
  * @file Bounded publish-trust apply authorization.
@@ -132,6 +132,38 @@ function grantResponse(capabilities: readonly string[], entityTypes: readonly st
 }
 const RAW_TYPES = new Map([["raw-row", ["content.write"]], ["raw-file", ["media.write"]], ["post", ["content.write"]]]);
 const humanAuthorize: Authorize = async () => assert.fail("a publishing request must never reach the human authorize");
+
+test("explicit ceremony grants allow their capabilities and deny human permissions without changing the host bag", async () => {
+  const deps = { authorize: humanAuthorize } as GatewayDeps;
+  const grant: PublishTrustContext = { sourceInstallationId: 'source-install', capabilities: ['publish_content.read'], entityTypes: ['post'], generation: 2 };
+  assert.strictEqual(withGrantAuthorize({ grant: null, deps }, {}), deps);
+  const bounded = withGrantAuthorize({ grant, deps }, {});
+  assert.notStrictEqual(bounded, deps);
+  assert.strictEqual(deps.authorize, humanAuthorize);
+  for (const [permission, allowed, reason] of [
+    ['publish_content.read', true, 'granted by the publishing grant'],
+    ['publish_content.apply', false, "'publish_content.apply' is outside this publishing grant"],
+    ['content.write', false, "'content.write' is outside this publishing grant"],
+  ] as const) {
+    assert.deepEqual(await bounded.authorize({ principalId: 'pub:source-install', workspaceId: 'workspace-local', permission }), { allowed, reason });
+  }
+});
+
+test("explicit content grants preserve ordinary deps and refuse writes after apply is withdrawn", async () => {
+  const deps = { authorize: humanAuthorize };
+  const typePermissions = new Map([['post', ['content.write']]]);
+  const grant: PublishTrustContext = { sourceInstallationId: 'source-install', capabilities: ['publish_content.apply'], entityTypes: ['post'], generation: 2 };
+  assert.strictEqual(withGrantContentAuthorize({ grant: null, deps, typePermissions }, {}), deps);
+  const writing = withGrantContentAuthorize({ grant, deps, typePermissions }, {});
+  assert.deepEqual(await writing.authorize({ permission: 'content.write', publishType: 'post' }), {
+    allowed: true, reason: "granted by the publishing grant for 'post'",
+  });
+  const reading = withGrantContentAuthorize({ grant: { ...grant, capabilities: ['publish_content.read'] }, deps, typePermissions }, {});
+  assert.deepEqual(await reading.authorize({ permission: 'content.write', publishType: 'post' }), {
+    allowed: false, reason: "this publishing grant does not cover 'post'",
+  });
+  assert.strictEqual(deps.authorize, humanAuthorize);
+});
 
 for (const [entityType, permission] of [["raw-row", "content.write"], ["raw-file", "media.write"]] as const) {
   test(`${entityType}: allowed only with apply + backstop + the type named in the grant`, async () => {
