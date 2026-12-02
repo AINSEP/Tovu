@@ -89,3 +89,48 @@ test.each([204, 404, 503])("stops the accepted canonical run and handles cancel 
     detach.abort();
   }
 });
+
+test.each([404, 503])("Stop before canonical acceptance reports pending cancel HTTP %s", async (status) => {
+  const conversationId = `pending-failure-conversation-${status}`;
+  const messageId = `pending-failure-message-${status}`;
+  let closeStream!: () => void;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === AG_UI_RUN_PATH && init?.method === "POST") {
+      const { runId } = JSON.parse(String(init.body)) as { runId: string };
+      // A segment start is delivery-only until the server names the canonical run. Hold the
+      // stream open so Stop addresses the prepared message while acceptance is still pending.
+      return new Response(new ReadableStream<Uint8Array>({ start(controller) {
+        closeStream = () => controller.close();
+        controller.enqueue(new TextEncoder().encode(
+          `data: ${JSON.stringify({ type: EventType.RUN_STARTED, threadId: conversationId, runId })}\n\n`,
+        ));
+      } }), { headers: { "content-type": "text/event-stream" } });
+    }
+    if (url === "/api/runs/pending/cancel" && init?.method === "POST") return new Response(null, { status });
+    throw new Error(`Unexpected request: ${String(url)}`);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const detach = new AbortController();
+  const handlers: RunHandlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  const bindRun = vi.fn();
+  try {
+    const { runId } = await agUiRunClient.startAgUiRun({
+      input: { history: [{ id: "question", role: "user", content: "Hello" }], conversationId, signal: detach.signal },
+      handlers, durable: { launch: { contextRef: {}, conversationId, messageId }, bindRun },
+    }, {});
+    const failure = await agUiRunClient.stopAgUiRun({ runId }, {}).then(() => null, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", `Stopping the assistant failed (HTTP ${status}).`);
+    await expect(agUiRunClient.stopAgUiRun({ runId }, {})).rejects.toBe(failure);
+    expect(fetch).toHaveBeenLastCalledWith("/api/runs/pending/cancel", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messageId, conversationId }),
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(bindRun).not.toHaveBeenCalled();
+  } finally {
+    closeStream();
+    detach.abort();
+    await flushMicrotasks();
+  }
+});
