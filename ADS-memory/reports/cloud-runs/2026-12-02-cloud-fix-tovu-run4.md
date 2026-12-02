@@ -16,3 +16,9 @@ Run-4 difference: Jini fixes allowed on Jini branch `codex/fix-run4` (from Jini 
 - Local run of the 9 root files from tovu-ci-fails-run4: 9 CI-listed tests failing; import-plugin-state ×2 and collections-entries-real-composition PASS locally (CI-only; recheck later).
 - Pushed to integ/all-1202-tovu: 415974029e (onHealError wiring from Jini next.3 → publish-credentials.tw4 ×2; product-contracts sign-in approval; Chrome default ON per owner commit c5acd23f65), da0a7ec70d (Recharts approval + version pins → next.3; members-oidc no-pin premise).
 - Desktop gates baseline (`apps/desktop: npm run gates`): tree-quiet OK, single-jini OK, typecheck red (renderer ChatBridgePort), typecheck-e2e red (Jini 0.7.5 type drift). Subagent dispatched on desktop gates.
+
+## 2026-12-02T22:59:51Z — PROGRESS
+
+- 14 CI-listed tests: 12 fixed in Tovu, 1 fixed in Jini (branch codex/fix-run4, needs publish), 1 ENV-ONLY. Pushed so far: 415974029e, da0a7ec70d, 15210fecdb, 0e4af37245; import-plugin-state fix 422a4bb516 is committed and rides the next desktop push (pre-push desktop gates run because the desktop subagent's commits are in the same push).
+- JINI CHANGES: 0ff34eef0 on Jini codex/fix-run4 (from main e2c011756) — dropped the Arabic-only "Install plugin" copy → unblocks apps/admin untranslated-copy "lib/i18n-common.ts tPlugins" (verified by overlaying the edited dict into Tovu's apps/admin node_modules, then restored).
+- ENV-ONLY: collections-entries-real-composition.unrun.integration — CI log shows every subtest passing, then V8 "Fatal error … Check failed: jit_page.has_value()" in Node 24.22.3 during the pglite case; passes locally on 24.23.0.
