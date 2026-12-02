@@ -5,6 +5,7 @@ import test from "node:test";
 import type { CredentialSetSummary } from "@jini-ai/core/contracts/credentials";
 import type { DeployTargetRegistry } from "@jini-ai/devops/deploy/site/deploy-targets/types";
 import { bindPublishCompatibility, type PublishCompatibilitySource } from "@jini-ai/devops/deploy/site/publish-credentials/compatibility-port";
+import { loadBundledDeployTargets } from "../../deploy-targets/__tests__/bundled-deploy-targets.fixture.js";
 
 /**
  * @file The binding `custom-credentials` gets for "a saved credential changed". It moved the invalidation lines out of
@@ -42,4 +43,34 @@ test("a rejected registry load propagates from prepareInvalidation", async () =>
   const failure = new Error("registry unavailable");
   const port = bindPublishCompatibility({ invalidatePublishCredentialCompatibility: invalidatePublishCredentialCompatibility, source: { loadDeployTargets: async () => { throw failure; }, publishCredentialVerificationCache: { delete: () => undefined } } });
   await assert.rejects(port.prepareInvalidation({ workspaceId: "ws-1" }), failure);
+});
+
+test("a prepared save invalidates only the saved credential's hosts in its own workspace", async () => {
+  const registry = await loadBundledDeployTargets();
+  const entries = new Map([
+    ["ws-1/vercel", "stale verification"],
+    ["ws-1/netlify", "unrelated host verification"],
+    ["ws-2/vercel", "other workspace verification"],
+  ]);
+  const loads: unknown[] = [];
+  const deletes: unknown[] = [];
+  const port = bindPublishCompatibility({
+    invalidatePublishCredentialCompatibility,
+    source: {
+      loadDeployTargets: async input => { loads.push(input); return registry; },
+      publishCredentialVerificationCache: { delete: input => {
+        deletes.push(input);
+        entries.delete(`${input.workspaceId}/${input.target}`);
+      } },
+    },
+  });
+  const invalidate = await port.prepareInvalidation({ workspaceId: "ws-1" });
+  assert.deepEqual(loads, [{ workspaceId: "ws-1" }]);
+  assert.equal(entries.get("ws-1/vercel"), "stale verification", "preparing a save must not invalidate before it succeeds");
+  invalidate({ after: { ...AFTER, worksFor: ["vercel"] } });
+  assert.deepEqual(deletes, [{ workspaceId: "ws-1", target: "vercel" }]);
+  assert.deepEqual([...entries], [
+    ["ws-1/netlify", "unrelated host verification"],
+    ["ws-2/vercel", "other workspace verification"],
+  ]);
 });

@@ -18,7 +18,7 @@ function host(module: Partial<LoadedDeployTarget["module"]> = {}): LoadedDeployT
 const registryOf = (...targets: LoadedDeployTarget[]): DeployTargetRegistry => ({ get: id => targets.find(t => t.descriptor.id === id), list: () => targets, refusals: [] });
 const config = (fields: Record<string, string>) => ({ target: "fixture-host", ...fields }) as StaticPublishConfig;
 
-test("planStaticPublish refuses an unknown host, a missing or blank required field, and the module's own validation", () => {
+test("planStaticPublish refuses unavailable hosts and missing fields, and honors module validation", () => {
   assert.deepEqual(planStaticPublish({ registry: registryOf(), config: config({ bucket: "b" }) }), { ok: false, message: "publish target 'fixture-host' is not available: no publish targets are installed (turn on a hosting plugin under Agent Plugins)" });
   assert.deepEqual(planStaticPublish({ registry: registryOf(host()), config: { target: "elsewhere" } as StaticPublishConfig }), { ok: false, message: "publish target 'elsewhere' is not available; choose one of: fixture-host" });
   for (const fields of [{}, { bucket: "   " }] as Record<string, string>[]) {
@@ -26,6 +26,7 @@ test("planStaticPublish refuses an unknown host, a missing or blank required fie
   }
   const validating = host({ validateConfig: cfg => (cfg.bucket === "Bad" ? "bucket must be lowercase" : null) });
   assert.deepEqual(planStaticPublish({ registry: registryOf(validating), config: config({ bucket: "Bad" }) }), { ok: false, message: "bucket must be lowercase" });
+  assert.deepEqual(planStaticPublish({ registry: registryOf(validating), config: config({ bucket: "good" }) }), { ok: true, target: validating });
 });
 
 test("planStaticPublish returns the target and only a base path the module supplies", () => {
@@ -33,6 +34,7 @@ test("planStaticPublish returns the target and only a base path the module suppl
   assert.deepEqual(planStaticPublish({ registry: registryOf(plain), config: config({ bucket: "b" }) }), { ok: true, target: plain });
   const pathed = host({ basePath: cfg => `/${String(cfg.prefix ?? "")}` });
   assert.deepEqual(planStaticPublish({ registry: registryOf(pathed), config: config({ bucket: "b", prefix: "docs" }) }), { ok: true, target: pathed, basePath: "/docs" });
+  assert.deepEqual(planStaticPublish({ registry: registryOf(pathed), config: config({ bucket: "b" }) }), { ok: true, target: pathed, basePath: "/" });
   assert.equal(missingRequiredFieldMessage({ target: plain, config: config({ bucket: "b" }) }), null);
 });
 
