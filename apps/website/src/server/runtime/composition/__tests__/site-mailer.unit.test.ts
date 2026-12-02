@@ -273,10 +273,10 @@ test("mail provider access card refuses an intervening selection at the real set
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: { schedule: () => () => {} }, clock: { nowMs: () => 1 },
     idGenerator: { newId: () => "mail-card" }, defaultChannel: "mcp-ui" });
   const surfaces: ChatDeleteSurfaceDeps = { surfaceExchanges, assertAccessApprover: async () => {} };
-  const registration = buildMailStatusRegistrations({ workspaceId: WS, mailer: mailer.mailer,
+  const registration = buildMailStatusRegistrations({ deps: { workspaceId: WS, mailer: mailer.mailer,
     authorize: async () => ({ allowed: true, reason: "fixture" }),
     mailProviderControl: { check: async () => ({ ok: true, label: "Requested" }), select: mailer.selectProvider, readSelection: mailer.readProviderSelection },
-  }, surfaces).find(r => r.descriptor.id === "mail_set_provider")!;
+  }, surfaces }).find(r => r.descriptor.id === "mail_set_provider")!;
   await assert.rejects(registration.handler({ executionId: "mail-test", principal: { id: "owner" }, run: { id: "run" }, input: { providerId: "requested" }, signal: new AbortController().signal }, {
     emitSurface: async () => {
       assert.deepEqual(await readMailProviderSetting({ settingsRepo, workspaceId: WS }), { transactional: "old", bulk: "old" });

@@ -75,7 +75,7 @@ function sendTool(overrides: Partial<MailStatusToolDeps> = {}) {
   } };
   const mailer = mailerWith(ok());
   const deps: MailStatusToolDeps = { ...depsWith({ mailer }), authorize: async () => ({ allowed: true, reason: "grant" }), ...overrides };
-  const registration = buildMailStatusRegistrations(deps, { surfaceExchanges: store }).find((r) => r.descriptor.id === "mail_send_test")!;
+  const registration = buildMailStatusRegistrations({ deps, surfaces: { surfaceExchanges: store } }).find((r) => r.descriptor.id === "mail_send_test")!;
   return { call: (input: unknown) => registration.handler({ ...ctx, input }, confirm), cards, mailer };
 }
 

@@ -26,7 +26,7 @@ function exchanges() {
 }
 const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
 function tool(mailer: MailerPort, allow = true) {
-  return buildMailStatusRegistrations({ workspaceId: "ws", mailer, authorize: async (request) => { assert.deepEqual(request, { principalId: "owner", permission: "admin.forms.manage", workspaceId: "ws", entityType: "mail" }); return { allowed: allow, reason: "fixture grant" }; } }, { surfaceExchanges: exchanges().store })[0]!;
+  return buildMailStatusRegistrations({ deps: { workspaceId: "ws", mailer, authorize: async (request) => { assert.deepEqual(request, { principalId: "owner", permission: "admin.forms.manage", workspaceId: "ws", entityType: "mail" }); return { allowed: allow, reason: "fixture grant" }; } }, surfaces: { surfaceExchanges: exchanges().store } })[0]!;
 }
 
 test("console driver reports false and the exact recovery note", async () => {
@@ -51,14 +51,15 @@ test("mail status descriptor is readOnly with derived none risk", () => {
 
 test("with a status source the tool adds state, lanes, warnings and providers", async () => {
   const report = { state: "ready" as const, lanes: [], warnings: ["sender_unverified" as const], providers: [], refusals: ["plugin 'x' was not loaded"], checkedAt: "2026-10-22T00:00:00.000Z" };
-  const registration = buildMailStatusRegistrations({ workspaceId: "ws", mailer: toPositionalMailer({ mailer: createConsoleMailProvider({ clock: { nowMs: () => Date.now() }, preview: () => {} }).create({ credential: { token: "" }, kit: {} as never }) }), authorize: async () => ({ allowed: true, reason: "grant" }), mailStatus: async () => report }, { surfaceExchanges: exchanges().store })[0]!;
+  const registration = buildMailStatusRegistrations({ deps: { workspaceId: "ws", mailer: toPositionalMailer({ mailer: createConsoleMailProvider({ clock: { nowMs: () => Date.now() }, preview: () => {} }).create({ credential: { token: "" }, kit: {} as never }) }), authorize: async () => ({ allowed: true, reason: "grant" }), mailStatus: async () => report }, surfaces: { surfaceExchanges: exchanges().store } })[0]!;
   assert.deepEqual(await registration.handler(ctx), { mailDeliveryAvailable: false, driver: "console", note: NOTE, ...report });
 });
 
 test("the contributor registers the diagnostic under its own domain", () => {
   const contributor = contributeMailStatusTools();
   assert.equal(contributor.domain, "system-mail");
-  assert.equal(contributor.build, buildMailStatusRegistrations);
+  const { deps, store, registrations } = controls();
+  assert.deepEqual(contributor.build(deps, { surfaceExchanges: store }).map((registration) => registration.descriptor.id), registrations.map((registration) => registration.descriptor.id));
   assert.equal(contributor.risk, mailStatusDerivedRisk);
 });
 
@@ -89,7 +90,7 @@ function controls(overrides: Partial<MailStatusToolDeps> = {}, grants: string[] 
     ...overrides,
   };
   const surfaces: ChatDeleteSurfaceDeps = { surfaceExchanges: x.store, assertAccessApprover: async () => {} };
-  const registrations = buildMailStatusRegistrations(deps, surfaces);
+  const registrations = buildMailStatusRegistrations({ deps, surfaces });
   const call = (name: string, input: unknown = {}, options: ToolExecutionOptions = {}) =>
     registrations.find((r) => r.descriptor.id === name)!.handler({ ...ctx, input }, options);
   return { ...x, deps, call, selected, sent, revoke: (name: string) => allowed.delete(name), registrations };
@@ -187,7 +188,7 @@ test("mail_set_provider discloses fixed scoped lanes and verifies the human befo
   const checks: string[] = [];
   const surfaces: ChatDeleteSurfaceDeps = { surfaceExchanges: f.store,
     assertAccessApprover: async ({ principalId }) => { checks.push(principalId); } };
-  const registrations = buildMailStatusRegistrations(f.deps, surfaces);
+  const registrations = buildMailStatusRegistrations({ deps: f.deps, surfaces });
   const registration = registrations.find(r => r.descriptor.id === "mail_set_provider")!;
   await registration.handler({ ...ctx, input: { providerId: "smtp" } }, { emitSurface: async emission => {
     assert.deepEqual(checks, ["owner"]);
