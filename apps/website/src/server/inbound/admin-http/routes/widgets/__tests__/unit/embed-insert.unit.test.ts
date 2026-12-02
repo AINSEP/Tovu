@@ -5,6 +5,8 @@ import { InMemoryEntryRepo } from "@jini-ai/cms/entries";
 import { createCapturingResponse, extractRouteHandler } from "#src/server/__tests__/helpers/http-test-server";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { registerAdminWidgetEmbedInsertRoute } from "#src/server/runtime/composition/modules/widgets";
+import type { RouteDeps } from "#src/server/routes/types";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
 
 const path = "/api/admin/v1/workspaces/:workspaceId/entries/:hostEntryId/widget-embeds";
 const host = {
@@ -14,18 +16,25 @@ const host = {
   createdAt: "2026-09-01T00:00:00Z", updatedAt: "2026-09-02T00:00:00Z",
 };
 
-async function harness() {
+async function harness(
+  _required: Record<string, never> = {},
+  { authorization = { allowed: true, reason: "matched" } }: {
+    authorization?: Awaited<ReturnType<RouteDeps["authorize"]>>;
+  } = {},
+) {
   const app = express();
   const entryRepo = new InMemoryEntryRepo();
   await entryRepo.save(structuredClone(host));
   let authorizations = 0;
-  registerAdminWidgetEmbedInsertRoute({ app, deps: {
+  const authorizationInputs: Array<Parameters<RouteDeps["authorize"]>[0]> = [];
+  registerAdminWidgetEmbedInsertRoute({ app, deps: portFake<RouteDeps>({
     workspaceId: "ws-7", entryRepo,
-    authorize: async () => { authorizations++; return { allowed: true, reason: "matched" }; },
-  } as any, errors: createRouteIncidentReporter().errors });
+    authorize: async (input) => { authorizations++; authorizationInputs.push(input); return authorization; },
+  }), errors: createRouteIncidentReporter().errors });
   return {
     entryRepo,
     authorizations: () => authorizations,
+    authorizationInputs,
     invoke: async (body: unknown, workspaceId = "ws-7") => {
       const { res, capture } = createCapturingResponse();
       res.locals.principal = { id: "principal-7" };
@@ -60,5 +69,19 @@ test("embed insert rejects a foreign workspace before authorization or mutation"
     statusCode: 404, jsonBody: { error: "workspace was not found" },
   });
   assert.equal(h.authorizations(), 0);
+  assert.deepEqual(await h.entryRepo.findById({ workspaceId: "ws-7", id: "host-7" }), host);
+});
+
+test("embed insert refuses a denied widgets.place grant and preserves the host", async () => {
+  const h = await harness({}, { authorization: { allowed: false, reason: "no grant" } });
+  assert.deepEqual(await h.invoke({ baseVersion: 4, widgetEntryId: "widget-9" }), {
+    statusCode: 403,
+    jsonBody: {
+      error: "principal 'principal-7' lacks permission 'widgets.place' (no grant)",
+      code: "WIDGETS_FORBIDDEN", details: { permission: "widgets.place", reason: "no grant" },
+    },
+  });
+  assert.equal(h.authorizations(), 1);
+  assert.deepEqual(h.authorizationInputs, [{ principalId: "principal-7", workspaceId: "ws-7", permission: "widgets.place" }]);
   assert.deepEqual(await h.entryRepo.findById({ workspaceId: "ws-7", id: "host-7" }), host);
 });
