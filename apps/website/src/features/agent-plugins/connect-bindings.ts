@@ -1,23 +1,19 @@
 import { EXTERNAL_MCP_OAUTH_CALLBACK_PATH } from "@jini-ai/cms/public-http/routes/external-mcp/oauth-callback-url";
-import type { AgentPluginMcpPort, AgentPluginOAuthPort, AgentPluginApiConnectionsPort, PluginCredentialsPort, AgentPluginMcpContext, AgentPluginSignInPort } from "@jini-ai/agent-plugins/site/service-ports";
 import type { AgentToolDefinition, DerivedRiskByToolId } from "@jini-ai/core";
 import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
 import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { tovuEnableAccessMessages } from "./enable-access.js";
 import { CONNECT_DECLINED_ACTOR } from "./apply-connect-defaults.js";
-import type { UUID } from "@jini-ai/core/primitives";
-import type { LegacyToolAuthorizeFn as AuthorizeFn } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { withAgentPluginMcpPorts } from "./mcp-host-bindings.js";
 import { chooseApiConnectionDestination } from "./connect-destination.js";
 import { waitAtAgentPluginSignInCard } from "./connect-sign-in-wait.js";
 import { readInstalledMcpServers, mcpServerTrustClassifier, preferBundledAgentPluginDigests, readBundledAgentPluginDigests, listInstalledPlugins, readTrustedPluginFile } from "./lifecycle.js";
-import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import { isAgentPluginEnabled } from "./activation-effects.js";
 import type { DeclaredApiConnection } from "@jini-ai/integrations/api-connections";
 import { agentPluginConnectAgentToolCatalogFor, agentPluginConnectDerivedRiskFor, parsePluginCredentialCards,
-  type AgentPluginConnectHost, type AgentPluginConnectMessages, type ResolvedAgentPluginForConnect } from "@jini-ai/agent-plugins/connect";
-import { createAgentPluginConnectDeps, resolveAgentPluginConnectRedirectUri } from "@jini-ai/agent-plugins/connect/host-deps";
+  type AgentPluginConnectHost, type AgentPluginConnectMessages } from "@jini-ai/agent-plugins/connect";
+import { createAgentPluginConnectDeps, resolveAgentPluginConnectRedirectUri, type AgentPluginConnectHostDeps } from "@jini-ai/agent-plugins/connect/host-deps";
 import { resolveInstalledAgentPlugin } from "@jini-ai/agent-plugins/connect/installed-plugin";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "./identity-read-policy.js";
 
@@ -29,28 +25,8 @@ import { AGENT_PLUGIN_CONNECT_TOOL_ID } from "./card-host-bindings.js";
  *  account is, mechanically, exactly the external-MCP write that permission already gates. */
 export const AGENT_PLUGIN_CONNECT_PERMISSION = "admin.integrations.manage";
 
-/** Consumer-owned services; composition binds persistence, secret custody and sign-in providers.
- * OAuth remains optional so token-only declarations work without an OAuth service. */
-export interface AgentPluginConnectToolDeps {
-  readonly ownerPrincipalId?: Promise<string>;
-  /** Fresh activation owner; injected so OFF-plugin refusal needs no filesystem in unit tests. */
-  readonly isPluginEnabled?: (pluginId: string) => Promise<boolean>;
-  readonly credentials: Pick<PluginCredentialsPort, "loadSafe">;
-  readonly agentPluginLayout: AgentPluginLayout;
-  readonly workspaceId: UUID;
-  readonly authorize: AuthorizeFn;
-  readonly mcp: AgentPluginMcpContext & Pick<AgentPluginMcpPort, "repo" | "saveServer" | "applyAccess"> & Partial<Pick<AgentPluginMcpPort, "notifyRosterChanged">>;
-  readonly externalMcpOAuth?: AgentPluginOAuthPort | AgentPluginSignInPort;
-  readonly derivedPublicOrigin?: string;
-  /** Injectable for tests; a real composition root omits both and gets the production cadence. */
-  readonly pollIntervalMs?: number;
-  readonly waitTimeoutMs?: number;
-  /** Injectable for tests, so a fixture plugin needs no real install on disk. A real composition
-   *  root omits this and gets {@link defaultResolveInstalledAgentPlugin}. */
-  readonly resolveInstalledPlugin?: (pluginId: string) => Promise<ResolvedAgentPluginForConnect | null>;
-  /** Plugin-declared OAuth API connections (`jini-connections.json`). Absent: only MCP servers connect. */
-  readonly apiConnections?: AgentPluginApiConnectionsPort<DeclaredApiConnection>;
-}
+/** Tovu binds the portable connection contract to its declared API-connection record. */
+export type AgentPluginConnectToolDeps = AgentPluginConnectHostDeps<DeclaredApiConnection>;
 
 const AGENT_PLUGIN_CONNECT_DESCRIPTION = [
   "Connects an installed Agent Plugin's account by walking the human through its sign-in, then waits until it is done.",
