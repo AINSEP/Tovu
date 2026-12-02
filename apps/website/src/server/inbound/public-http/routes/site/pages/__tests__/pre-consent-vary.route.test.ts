@@ -82,12 +82,14 @@ test("an invalid cookie on a page with gated scripts does not make it public-cac
 
 test("a later JSON listing type does not erase the cache decision or an existing Vary value", async (t) => {
   const app = express();
-  const deps = { workspaceId: "ws", clock: { nowMs: () => Date.now() } } as unknown as RouteDeps;
+  const deps = { workspaceId: "ws", clock: { nowMs: () => 1_764_000_000_000 } } as unknown as RouteDeps;
   app.get("/batch", async (req, res, next) => {
     try {
       const listingBatch = { pagePath: "/batch", key: 1, after: 12, format: "json" as const };
       listingState.recordListingBatchRequest({ req, listingBatch });
-      await listingState.storeListingJsonPage({ listingBatch, keyed: new Map([[1, { posts: [], next: null }]]), toItem: ({ post }) => post });
+      const posts = [{ slug: "older-post", title: "Older post" }, { slug: "oldest-post", title: "Oldest post" }];
+      await listingState.storeListingJsonPage({ listingBatch, keyed: new Map([[1, { posts, next: null }]]),
+        toItem: ({ post }) => ({ href: `/${post.slug}`, title: post.title }) });
       res.vary("Accept-Encoding");
       await sendPublicPage({ req, res, deps, html: TRACKED, perVisitor: { cacheControl: CACHE_CONTROL_PUBLIC_PAGE, result: undefined } });
     } catch (error) { next(error); }
@@ -100,5 +102,7 @@ test("a later JSON listing type does not erase the cache decision or an existing
   assert.match(response.headers.get("content-type") ?? "", /^application\/json/);
   assert.equal(response.headers.get("cache-control"), CACHE_CONTROL_PUBLIC_PAGE);
   assert.deepEqual(varyTokens(response).sort(), ["accept-encoding", "cookie"]);
-  assert.deepEqual(await response.json(), { items: [], nextCursor: null });
+  assert.deepEqual(await response.json(), { items: [
+    { href: "/older-post", title: "Older post" }, { href: "/oldest-post", title: "Oldest post" },
+  ], nextCursor: null });
 });
