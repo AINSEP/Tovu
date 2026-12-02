@@ -377,12 +377,14 @@ test("mayActOnEntityType('user'): a principal holding only 'user.manage' is refu
       principalId: editorId, entityType: USER_ENTITY_TYPE }
   );
   assert.equal(editorDecision.allowed, false);
+  assert.equal(editorDecision.permission, "*");
 
   const ownerDecision = await mayActOnEntityType(
     { deps: { authorize: f.wiring.authorize, workspaceId: WS, registry: f.registry },
       principalId: f.ownerPrincipalId, entityType: USER_ENTITY_TYPE }
   );
   assert.equal(ownerDecision.allowed, true);
+  assert.equal(ownerDecision.permission, "*");
 });
 
 /**
