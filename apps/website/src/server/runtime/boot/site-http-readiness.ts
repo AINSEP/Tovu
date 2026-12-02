@@ -1,4 +1,6 @@
 /** HTTP preparation shared by the CLI and the default website serving entry. */
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { prepareThemeRenderWorkers } from "../../inbound/public-http/http/site/worker-sandbox.js";
 import { SITE_BOOT_READINESS_KEYS } from "./site-boot-readiness.js";
 
@@ -6,9 +8,10 @@ type HttpReadinessDeps = { readonly [K in (typeof SITE_BOOT_READINESS_KEYS)[numb
 
 /**
  * Finish cold rendering setup and settle request seeders before serving the app or printing its
- * ready line. Critical settings/SEO failures remain governed by runBootLifecycle. Other seeders
- * report their own failures: an identity re-seed conflict must still allow public content, while
- * its rejected promise continues to refuse daemon startup. allSettled waits for the other seeds
+ * ready line. Critical settings/SEO failures remain governed by runBootLifecycle. Log other
+ * seeder failures explicitly: observing them here suppresses unhandled-rejection reporting.
+ * An identity re-seed conflict must still allow public content, while its original rejected
+ * promise continues to refuse daemon startup. allSettled waits for the other seeds
  * even if that identity promise has already rejected; Promise.all would short-circuit this gate.
  *
  * This gate runs once per serving boot, never inside middleware. Exporter/loopback apps keep the
@@ -23,6 +26,12 @@ export async function prepareSiteHttpServing(
 ): Promise<void> {
   await Promise.all([
     prepareWorkers({}, {}),
-    Promise.allSettled(SITE_BOOT_READINESS_KEYS.map(key => deps[key])),
+    Promise.allSettled(SITE_BOOT_READINESS_KEYS.map(async key => {
+      try { await deps[key]; }
+      catch (error) {
+        console.error(`[boot] ${key} failed; continuing to serve public content:`,
+          formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
+      }
+    })),
   ]);
 }
