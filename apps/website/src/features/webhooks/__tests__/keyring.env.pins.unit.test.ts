@@ -10,12 +10,11 @@ import {
   FixedSiteKeyKeyring,
   inspectSiteKeyMaterial,
   revealSiteKeyMaterial,
-  fingerprintSiteKeyHex,
   generateFileSiteKey,
-  parseSiteKeyHex,
   SiteKeyFileAlreadyExistsError,
   UnusableSiteKeyError,
 } from "../keyring.env.js";
+import { fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
 
 /**
  * @file Boundary pins for `keyring.env.ts` (security-sensitive): the exact refusal wording per
@@ -127,6 +126,28 @@ test("pin: a non-hex legacy shared file is refused as source 'file', naming its 
   assert.equal(error.message, `the site key file at ${path} is not usable as a site key: ${NOT_HEX_DETAIL}. ${REFUSAL_TAIL}${sealedWarning("this file")}`);
 });
 
+// The legacy file reader accepted every byte sequence, including partial writes. This policy
+// belongs to Tovu even when shared formatters and source resolution come from Jini.
+for (const kind of ["per-site-file", "legacy-shared-file", "volume-file", "legacy-volume-file"]) {
+  for (const fixture of [
+    { raw: "", reason: "empty", detail: "it is empty" },
+    { raw: "private-not-hex", reason: "not-hex", detail: NOT_HEX_DETAIL },
+    { raw: "abc", reason: "odd-length", detail: "it has an odd number of hex digits (3), so it does not describe whole bytes — usually a partial write or a truncated copy" },
+    { raw: "abcd", reason: "too-short", detail: "it is 2 bytes (4 hex digits); a site key must be at least 32 bytes (64 hex digits) — usually a truncated copy" },
+  ]) {
+    test(`pin: Tovu keeps exact recovery advice for ${kind} / ${fixture.reason}`, async (t) => {
+      const path = fileWith(t, fixture.raw);
+      const keyring = new EnvOrFileKeyring({ sources: [{ kind, path }] }, { env: () => ({}) });
+      for (const derive of [() => keyring.derive(DERIVE_INPUT), () => keyring.deriveSigningSecret(SIGNING_INPUT)]) {
+        const error = await refusalOf(derive());
+        assert.equal(error.source, "file");
+        assert.equal(error.reason, fixture.reason);
+        assert.equal(error.message, `the site key file at ${path} is not usable as a site key: ${fixture.detail}. ${REFUSAL_TAIL}${sealedWarning("this file")}`);
+      }
+    });
+  }
+}
+
 test("pin: no source resolving lists every configured source, in order, by name only", async () => {
   const keyring = new EnvOrFileKeyring({ sources: [{ kind: "env" }, { kind: "volume-file", path: "/nowhere/site-key.hex" }] }, { env: () => ({}) });
   await assert.rejects(keyring.derive(DERIVE_INPUT), {
@@ -174,11 +195,6 @@ test("pin: FixedSiteKeyKeyring keyId defaults to v1 and is configurable", async 
 
 test("pin: FixedSiteKeyKeyring refuses invalid hex at construction", () => {
   assert.throws(() => new FixedSiteKeyKeyring({ hex: "abcd" }), { message: "FixedRootKeyKeyring: not a valid root key (too-short)" });
-});
-
-test("pin: parseSiteKeyHex trims surrounding whitespace and reports digits for a rejection", () => {
-  assert.deepEqual(parseSiteKeyHex({ raw: `  ${KEY_A}\n` }), { ok: true, hex: KEY_A });
-  assert.deepEqual(parseSiteKeyHex({ raw: "abcde" }), { ok: false, reason: "odd-length", hexDigits: 5 });
 });
 
 // ---------------------------------------------------------------------------

@@ -9,14 +9,13 @@ import type { Express, Request, Response } from "express";
 import type { UUID } from "@jini-ai/core/primitives";
 
 import {
-  fingerprintSiteKeyHex,
   generateFileSiteKey,
   inspectSiteKeyMaterial,
-  parseSiteKeyHex,
   revealSiteKeyMaterial,
   SiteKeyFileAlreadyExistsError,
   type SiteKeyStatus,
 } from "#src/features/webhooks/keyring.env";
+import { fingerprintSiteKeyHex, parseSiteKeyHex } from "@jini-ai/platform/secrets";
 import {
   readSiteMetaJson,
   resolveSiteKeyFingerprint,

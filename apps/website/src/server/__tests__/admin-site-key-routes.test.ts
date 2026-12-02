@@ -14,7 +14,8 @@ import type { ContentDatabase } from "#src/platform/db/content-database.generate
 import { openPgliteKernel } from "#src/platform/db/kernel/drivers/pglite";
 
 import { CONTENT_DB_FILENAME } from "#src/platform/site-dir/layout";
-import { FixedSiteKeyKeyring, fingerprintSiteKeyHex } from "#src/features/webhooks/keyring.env";
+import { FixedSiteKeyKeyring } from "#src/features/webhooks/keyring.env";
+import { fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { buildVaultAad } from "@jini-ai/platform/secrets/credential-sets";
 import { readSealedConnectionString, writeSealedConnectionString } from "../runtime/composition/storage-secret.js";

@@ -18,7 +18,7 @@ import * as realSources from "../site-key-read-bindings.js";
 let sourcesOverride: SiteKeySource[] | undefined;
 
 mock.module(new URL("../site-key-read-bindings.ts", import.meta.url).href, {
-  namedExports: { ...realSources, siteKeySources: (input: realSources.SiteKeySourcesInput) => sourcesOverride ?? realSources.siteKeySources(input) },
+  namedExports: { ...realSources, siteKeySources: (input: Parameters<typeof realSources.siteKeySources>[0]) => sourcesOverride ?? realSources.siteKeySources(input) },
 });
 
 const { installSiteKey } = await import("#src/server/runtime/composition/site-key-write-bindings");

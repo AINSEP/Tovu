@@ -1,22 +1,5 @@
-import {
-  type SiteKeyRejection,
-  FixedSiteKeyKeyring as JiniFixedSiteKeyKeyring,
-  UnusableSiteKeyError as JiniUnusableSiteKeyError,
-  parseSiteKeyHex as parseKeyHex,
-  fingerprintSiteKeyHex as fingerprintKeyHex,
-  generateFileSiteKey as generateKeyFile,
-  SiteKeyFileAlreadyExistsError as JiniSiteKeyFileAlreadyExistsError,
-} from "@jini-ai/platform/secrets";
-import { InMemoryKeyring as PlatformInMemoryKeyring } from "@jini-ai/platform/secrets/testing";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-
-import { bindSiteKeyrings } from "@jini-ai/platform/secrets/root-key/ordered-keyring";
-import { SITE_KEY_ENV_VAR_NAME, readSiteKeySourceMaterial, siteKeyFilePathFrom } from "./site-key-read-bindings.js";
-
-// Validation/derivation rationale: Jini packages/platform/src/secrets/keyring.env.ts.
 /**
- * @file `KeyringPort` implementation backed by an env var, with a generated-file fallback
+ * @file Tovu site-key binding and inherited keyring security rationale
  * (ADR-PIPE-015 Phase 1, GAP-02/GAP-03).
  *
  * Purpose:
@@ -26,23 +9,21 @@ import { SITE_KEY_ENV_VAR_NAME, readSiteKeySourceMaterial, siteKeyFilePathFrom }
  *
  * ## Site key sources and durability
  *
- * This is the one site key the Security page manages. The source-policy module owns how the
- * `TOVU_SITE_KEY` env source is read, so reader defaults can never disagree with the boot gate or UI.
+ * This is the one site key the Security page manages. The source-policy module owns how
+ * the host's configured environment source is read, so reader defaults can never disagree with the boot gate or UI.
  * Ordered sources are required and read-only; `ensureSiteKey` owns unattended local creation.
  * A credential reader must never silently mint a key for a paid third-party credential, and an
  * anonymous newsletter request must never choose the key the credential store adopts.
  *
- * Local per-site keys stay outside the portable `sites/<name>/` folder (ADR-012). Production
- * files live at `<cwd>/sites/.tovu/` on the durable data volume rather than the ephemeral rootfs
- * `homedir()` used to select (the 2026-09-09 durability bug, ddfa5e07). A sibling of each site
- * folder keeps individual site exports portable. Newsletter signing remains env-only in
- * production; credential storage may read an existing volume file. That accepted tradeoff means
- * a full volume backup can contain both encrypted credentials and the key that unlocks them.
+ * Hosts keep local keys outside portable site folders (ADR-012) and production keys on a durable
+ * volume, rather than ephemeral home storage (the 2026-09-09 durability bug, ddfa5e07). Hosts
+ * choose whether each consumer may read files; backups containing both credentials and their
+ * unlocking key have an explicit security tradeoff. Product paths and source lists stay injected.
  *
  * Architectural role:
- * Production `KeyringPort` adapter. `EnvOrFileKeyring` itself has zero knowledge of webhooks —
+ * The existing ordered-keyring adapter implements `KeyringPort`. `EnvOrFileKeyring` has no webhook policy —
  * `deriveSigningSecret` is the one webhook-specific method the port still carries (see
- * `ports.ts`); `derive` is the generic seam other consumers (Analytics, Newsletter) use.
+ * the core vault contract); `derive` is the generic seam other consumers use.
  *
  * Contract rationale for the Jini implementation and this host boundary:
  *
@@ -93,57 +74,56 @@ import { SITE_KEY_ENV_VAR_NAME, readSiteKeySourceMaterial, siteKeyFilePathFrom }
  * @throws {Error} `hex` is not a valid site key ({@link parseSiteKeyHex}) — callers validate first.
  */
 
+import {
+  FixedSiteKeyKeyring as JiniFixedSiteKeyKeyring, UnusableSiteKeyError as JiniUnusableSiteKeyError,
+  parseSiteKeyHex, fingerprintSiteKeyHex, generateFileSiteKey as generateKeyFile,
+  SiteKeyFileAlreadyExistsError as JiniSiteKeyFileAlreadyExistsError, type SiteKeyRejection,
+} from "@jini-ai/platform/secrets";
+import { InMemoryKeyring as PlatformInMemoryKeyring } from "@jini-ai/platform/secrets/testing";
+import { bindSiteKeyrings } from "@jini-ai/platform/secrets/root-key/ordered-keyring";
+import { createSiteKeyringCopy } from "@jini-ai/platform/secrets/root-key/site-keyring-copy";
+import type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { SITE_KEY_ENV_VAR_NAME, readSiteKeySourceMaterial, siteKeyFilePathFrom } from "./site-key-read-bindings.js";
+
+// Local keys stay outside portable site folders (ADR-012). Production reads the durable
+// sites/.tovu volume: the former homedir/rootfs path lost keys on restart (ddfa5e07).
+// Newsletter production signing stays env-only; credentials may read an existing volume file.
+// A full volume backup may therefore contain both encrypted credentials and their root key.
 export const HKDF_EXTRACTION_SALT = "tovu-integrations-root-key-hkdf-v1"; // site-key-frozen: never change (every sealed row depends on these bytes)
 
-const SITE_KEY_LENGTH_BYTES = 32;
-
-const SITE_KEY_REJECTION_DETAIL: Record<SiteKeyRejection, (required: { hexDigits: number }, optional?: Record<string, never>) => string> = {
-  empty: () => "it is empty",
-  "not-hex": () =>
-    'it contains characters that are not hex digits (only 0-9 and a-f are allowed; a "0x" prefix, whitespace inside the value, or a base64 or PEM body all fail this)',
-  "odd-length": ({ hexDigits }) =>
-    `it has an odd number of hex digits (${hexDigits}), so it does not describe whole bytes — usually a partial write or a truncated copy`,
-  "too-short": ({ hexDigits }) =>
-    `it is ${hexDigits / 2} bytes (${hexDigits} hex digits); a site key must be at least ${SITE_KEY_LENGTH_BYTES} bytes (${SITE_KEY_LENGTH_BYTES * 2} hex digits) — usually a truncated copy`,
-};
+// Before 2026-09-16 Tovu accepted every file value but only too-short valid hex in env.
+// Keep that recovery advice here: another host may never have sealed under invalid material.
+function siteKeyRecoveryWarning({ source, reason }: {
+  source: SiteKeySource; reason: SiteKeyRejection;
+}, _optional: Record<string, never> = {}): string {
+  if (source.kind === "env" && reason !== "too-short") return "";
+  const subject = source.kind === "env" ? "this value" : "this file";
+  return ` IMPORTANT: anything this site sealed while ${subject} was in place was sealed under key material derived from these same bytes, ` +
+    "not from a real 32-byte key, so those stored credentials are not protected as intended — with empty or very short material the derived key is computable from published constants. " +
+    "Replacing or regenerating the key will NOT restore them; it will make them unreadable. " +
+    "Do not overwrite, delete or regenerate this key until you have decided what to do with the credentials already stored.";
+}
 
 export const {
-  InMemoryKeyring, EnvOrFileKeyring, FixedSiteKeyKeyring, isNoSiteKeyError,
-  parseSiteKeyHex, UnusableSiteKeyError, fingerprintSiteKeyHex, inspectSiteKeyMaterial,
-  revealSiteKeyMaterial, SiteKeyFileAlreadyExistsError, generateFileSiteKey,
+  InMemoryKeyring, EnvOrFileKeyring, FixedSiteKeyKeyring, UnusableSiteKeyError,
+  inspectSiteKeyMaterial, revealSiteKeyMaterial, SiteKeyFileAlreadyExistsError, generateFileSiteKey,
 } = bindSiteKeyrings({
-  hkdfSalt: HKDF_EXTRACTION_SALT,
-  defaultKeyId: "v1",
-  env: () => process.env,
-  readSourceMaterial: readSiteKeySourceMaterial,
-  siteKeyFilePathFrom,
+  hkdfSalt: HKDF_EXTRACTION_SALT, defaultKeyId: "v1", env: () => process.env,
+  readSourceMaterial: readSiteKeySourceMaterial, siteKeyFilePathFrom,
   describeSource: source => source.kind === "env" ? `env var ${SITE_KEY_ENV_VAR_NAME}` : `the site key file at ${source.path}`,
-  FixedSiteKeyKeyring: JiniFixedSiteKeyKeyring,
-  InMemoryKeyring: PlatformInMemoryKeyring,
-  UnusableSiteKeyError: JiniUnusableSiteKeyError,
-  SiteKeyFileAlreadyExistsError: JiniSiteKeyFileAlreadyExistsError,
-  parseSiteKeyHex: parseKeyHex,
-  fingerprintSiteKeyHex: fingerprintKeyHex,
-  generateFileSiteKey: generateKeyFile,
+  FixedSiteKeyKeyring: JiniFixedSiteKeyKeyring, InMemoryKeyring: PlatformInMemoryKeyring,
+  UnusableSiteKeyError: JiniUnusableSiteKeyError, SiteKeyFileAlreadyExistsError: JiniSiteKeyFileAlreadyExistsError,
+  parseSiteKeyHex, fingerprintSiteKeyHex, generateFileSiteKey: generateKeyFile,
   prepareDirectory: ({ keyFilePath }) => {
-    // Jini performs the exclusive create; this adapter retains Tovu's directory mode and error identity.
-    // 0700 like `ensureSiteKey`'s own writer (site-key plan §A.1) — only applies to directories this call creates.
+    // Jini exclusively creates the file; Tovu retains directory mode and error identity.
+    // 0700 matches ensureSiteKey's writer and applies only to directories created here (§A.1).
     mkdirSync(dirname(keyFilePath), { recursive: true, mode: 0o700 });
   },
-  copy: {
-    envVarName: SITE_KEY_ENV_VAR_NAME,
-    fileWarningSubject: "this file",
-    envWarningSubject: "this value",
-    rejectionDetail: SITE_KEY_REJECTION_DETAIL,
-    refusal: ({ subject, detail }) => `${subject} is not usable as a site key: ${detail}. Tovu refuses to derive any key material from it rather than sealing under a shortened or empty key.`,
-    sealedWarning: ({ subject }) => ` IMPORTANT: anything this site sealed while ${subject} was in place was sealed under key material derived from these same bytes, ` +
-      `not from a real ${SITE_KEY_LENGTH_BYTES}-byte key, so those stored credentials are not protected as intended — with empty or very short material the derived key is computable from published constants. ` +
-      `Replacing or regenerating the key will NOT restore them; it will make them unreadable. ` +
-      `Do not overwrite, delete or regenerate this key until you have decided what to do with the credentials already stored.`,
-    alreadyExists: ({ keyFilePath }) => `a site key file already exists at ${keyFilePath} — generate never overwrites an existing key`,
-    rootRefusal: "The keyring refuses",
-    siteRefusal: "Tovu refuses",
-  },
+  copy: createSiteKeyringCopy({
+    envVarName: SITE_KEY_ENV_VAR_NAME, refusalPrefix: "Tovu refuses", recoveryWarning: siteKeyRecoveryWarning,
+  }),
 });
 
 export type InMemoryKeyring = InstanceType<typeof InMemoryKeyring>;
