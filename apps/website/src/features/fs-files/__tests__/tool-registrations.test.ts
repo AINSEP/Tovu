@@ -14,6 +14,7 @@ import { MAX_FS_FILE_BYTES } from "../fs-files.js";
 import { FS_ROOT_DESCRIPTORS, FS_ROOT_IDS, type FsRootId } from "../layout.js";
 import { buildFsFilesRegistrations, getHostFsFilesAgentToolCatalog, type FsFilesToolDeps, contributeFsFilesTools, preparePickedFolderBatch, resolvePickedFolder } from "../tool-registrations.js";
 import { fsFilesDerivedRisk } from "@jini-ai/cms/fs-files/tool-registrations";
+import { setCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 
 /**
  * @file The `fs_list_files`/`fs_read_file` registrations — their catalog shape, their permission
@@ -462,4 +463,62 @@ test("direct picked-folder resolution follows a live workspace selection and ref
   assert.throws(() => resolvePickedFolder({ routeDeps }), {
     message: "No folder is picked — ask the person to pick one with the composer's folder button",
   });
+});
+
+test("direct picked-folder resolution reads the persisted choice for each workspace and observes clearing", t => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-picked-workspaces-")));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const site = path.join(base, "site");
+  const first = path.join(base, "first");
+  const second = path.join(base, "second");
+  for (const dir of [site, first, second]) fs.mkdirSync(dir);
+  setCustomFsRoot({ workspaceId: "first-workspace", path: first, optional: { siteDir: site } });
+  setCustomFsRoot({ workspaceId: "second-workspace", path: second, optional: { siteDir: site } });
+  const routeDeps: FsFilesToolDeps = {
+    workspaceId: "first-workspace", siteBinding: { dir: site },
+    authorize: async () => assert.fail("folder resolution does not authorize a tool call"),
+  };
+
+  assert.equal(resolvePickedFolder({ routeDeps }), first);
+  routeDeps.workspaceId = "second-workspace";
+  assert.equal(resolvePickedFolder({ routeDeps }), second);
+  setCustomFsRoot({ workspaceId: "second-workspace", path: null, optional: { siteDir: site } });
+  assert.throws(() => resolvePickedFolder({ routeDeps }), {
+    name: "FsWriteInputError",
+    message: "No folder is picked — ask the person to pick one with the composer's folder button",
+  });
+  routeDeps.workspaceId = "first-workspace";
+  assert.equal(resolvePickedFolder({ routeDeps }), first);
+});
+
+test("picked-folder preparation uses the persisted workspace for overwrite detection without writing", t => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-prepare-workspaces-")));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const site = path.join(base, "site");
+  const first = path.join(base, "first");
+  const second = path.join(base, "second");
+  for (const dir of [site, first, second]) fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(first, "notes.txt"), "original");
+  setCustomFsRoot({ workspaceId: "first-workspace", path: first, optional: { siteDir: site } });
+  setCustomFsRoot({ workspaceId: "second-workspace", path: second, optional: { siteDir: site } });
+  const routeDeps: FsFilesToolDeps = {
+    workspaceId: "first-workspace", siteBinding: { dir: site },
+    authorize: async () => assert.fail("batch preparation does not authorize a tool call"),
+  };
+  const files = [{ path: "notes.txt", content: "approved" }];
+
+  assert.deepEqual(preparePickedFolderBatch({ routeDeps, files }), {
+    folder: first, writes: [{ path: "notes.txt", bytes: Buffer.from("approved"), overwrite: true }],
+  });
+  routeDeps.workspaceId = "second-workspace";
+  assert.deepEqual(preparePickedFolderBatch({ routeDeps, files }), {
+    folder: second, writes: [{ path: "notes.txt", bytes: Buffer.from("approved"), overwrite: false }],
+  });
+  setCustomFsRoot({ workspaceId: "second-workspace", path: null, optional: { siteDir: site } });
+  assert.throws(() => preparePickedFolderBatch({ routeDeps, files }), {
+    name: "ToolInputError",
+    message: "No folder is picked — ask the person to pick one with the composer's folder button",
+  });
+  assert.equal(fs.readFileSync(path.join(first, "notes.txt"), "utf8"), "original");
+  assert.deepEqual(fs.readdirSync(second), []);
 });
