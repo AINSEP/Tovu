@@ -79,7 +79,7 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import { createAssistantServerFederation } from "./assistant-server-federation.js";
 import { desktopMcpRuntime } from "#src/assistant/desktop-mcp-runtime";
 import { registerDesktopMcpHandoff } from "./desktop-mcp-handoff.js";
-import { registerDesktopSiteToolRoutes } from "./desktop-site-tools.js";
+import { registerLazyDesktopSiteToolRoutes } from "./desktop-site-tools-lazy.js";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { AttachmentLookup } from "@jini-ai/daemon/http";
@@ -205,7 +205,7 @@ function byokModuleHandle({ context, serverFederation }: {
   context: ByokTurnContext; serverFederation: ReturnType<typeof createAssistantServerFederation>;
 }, _optional = {}): AssistantByokModuleHandle {
   const { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns } = context;
-  let desktopTools: ReturnType<typeof registerDesktopSiteToolRoutes> | undefined;
+  let desktopTools: ReturnType<typeof registerLazyDesktopSiteToolRoutes> | undefined;
   return {
     name: "assistant-byok",
     toolSurface: resolvedToolSurface,
@@ -231,7 +231,7 @@ function byokModuleHandle({ context, serverFederation }: {
       },
     }, {}),
     registerRoutes: ({ app }, _options = {}) => {
-      desktopTools = registerDesktopSiteToolRoutes({ app, deps: routeDeps, reporter, calls: serverFederation.daemonCalls }, {});
+      desktopTools = registerLazyDesktopSiteToolRoutes({ app, deps: routeDeps, reporter, calls: serverFederation.daemonCalls }, {});
       registerByokTurnRoute({ app, context }, {});
     },
   };

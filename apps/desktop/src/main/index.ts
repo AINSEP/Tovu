@@ -1193,15 +1193,9 @@ function stopSiteLifecycle(): void {
 /** Bind embedded chat to this launch's actual shell window and the application-owned runtime. */
 function startSitesHomeChat(
   { start, projectsPath, readSender }: { start: typeof startDesktopChat; projectsPath: string; readSender: () => WebContents | undefined },
-  _optional = {},
+  options: Parameters<typeof startDesktopChat>[1] = {},
 ): ReturnType<typeof startDesktopChat> {
   const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
-  ipcMain.handle("workspace:chat:site-surface-answer", async (event, input) => {
-    const sender = readSender();
-    if (quitPhase !== "idle" || !sender || event.sender !== sender || event.senderFrame?.parent !== null
-      || event.senderFrame.url !== shellUrl) throw new Error("Chat is only available in the main window.");
-    return desktopSiteTools.answerSurface(input);
-  });
   return start({
     agentRuntime: desktopAgentRuntime, ipcMain, projectsPath, userDataDir: app.getPath("userData"),
     beforeAddedRows: desktopPartitions.beforeAddedRows, readSiteName,
@@ -1220,7 +1214,20 @@ function startSitesHomeChat(
         ...(typeof currentDirectory === "string" ? { defaultPath: currentDirectory } : {}) });
       return selection.canceled ? null : selection.filePaths[0] ?? null;
     },
-  }, { siteTools: desktopSiteTools });
+  }, options);
+}
+
+/** The site approval capability uses the same live shell identity as workspace chat. */
+function registerDesktopSiteToolAnswers({ readSender }: { readSender: () => WebContents | undefined }, _optional = {}): void {
+  const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
+  ipcMain.handle("workspace:chat:site-surface-answer", async (event, input) => {
+    const sender = readSender();
+    if (quitPhase !== "idle" || !sender || event.sender !== sender || event.senderFrame?.parent !== null
+      || event.senderFrame.url !== shellUrl || !isSitesHomeMainFrame({ sender, shellUrl })) {
+      throw new Error("Chat is only available in the main window.");
+    }
+    return desktopSiteTools.answerSurface(input);
+  });
 }
 
 /** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */
@@ -1232,7 +1239,8 @@ async function bootSitesHomeMode(): Promise<void> {
   let chatSender: WebContents | undefined;
   const startChat = chat?.startDesktopChat;
   const registerWorkspaceChat = startChat && (() => {
-    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender });
+    registerDesktopSiteToolAnswers({ readSender: () => chatSender });
+    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender }, { siteTools: desktopSiteTools });
   });
   runSitesHomeBoot({ ports: {
     settleDevFallbackRows: () => settleDevFallbackRows({ projectsPath: sitesCtx.projectsPath, beforeAddedRows: desktopPartitions.beforeAddedRows, devFallbackDir: DEV_FALLBACK_SITE_DIR,

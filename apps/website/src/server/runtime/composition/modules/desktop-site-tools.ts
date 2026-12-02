@@ -6,7 +6,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createHostToolSessions, registerHostToolSessionRoutes, HOST_TOOL_SESSIONS_PATH } from "@jini-ai/daemon/http";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
-import type { Express, RequestHandler } from "express";
+import type { Express, RequestHandler, Router } from "express";
 import type { RouteDeps } from "#src/server/routes/types";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedCredentialKind, getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
@@ -77,7 +77,7 @@ function bindOwnerRequest({ route, principals }: { route: ServerRoute; principal
  * @complexity O(tools) per preparation; timers and execution streams are owned by Jini.
  */
 export function registerDesktopSiteToolRoutes({ app, deps, reporter, calls }: {
-  app: Express; deps: DesktopSiteToolDeps; reporter: ErrorReporter; calls: SiteCalls;
+  app: Express | Router; deps: DesktopSiteToolDeps; reporter: ErrorReporter; calls: SiteCalls;
 }, { now = () => Date.parse(deps.clock.nowIso()), ttlMs = GRANT_TTL_MS }: { now?: () => number; ttlMs?: number } = {}) {
   const host = daemonRouteHost({ context: adminBrowserWriteOrigin, parserLimitBytes: 1024 * 1024,
     errors: { reporter, observability: NO_OPERATION_TRACKING } }, {});

@@ -140,6 +140,8 @@ async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls
 
   const input = { marker: "renderer-input" };
   const cases: [method: string, args: unknown[], expected: unknown[]][] = [
+    ["answerSiteToolSurface", [{ toolName: "content.write", params: { __exchangeId: "approval-1" }, url: "https://untrusted.invalid" }],
+      ["workspace:chat:site-surface-answer", { toolName: "content.write", params: { __exchangeId: "approval-1" } }]],
     ["getAppVersion", [], [RUNNER_APP_VERSION_CHANNEL]],
     ["getIdleSiteSleepMinutes", [], [SLEEP.read]],
     ["setIdleSiteSleepMinutes", [5], [SLEEP.write, 5]],
