@@ -223,6 +223,8 @@ test("static credential-looking bytes remain in the separate static download wit
 // encoder real. Tovu backups omit static_site/; publish, commit and CLI keep the renderer layout.
 const downloadFolder = "public-studio-static-2026-10-30-1015/";
 
+// The page marker is test scaffolding: prefixed so it is not root-relative, since the download rewriter
+// relativizes every root-relative attribute value, data-* included.
 function downloadHtml({ theme, page, documents = true }: { theme: string; page: string; documents?: boolean }, _options = {}) {
   const base = `/theme-assets/${theme}`;
   return `<!doctype html><html><head>
@@ -231,7 +233,7 @@ function downloadHtml({ theme, page, documents = true }: { theme: string; page: 
     <link data-ref="icon" rel="icon" href="${base}/icons/favicon.ico">
     <link data-ref="manifest" rel="manifest" href="${base}/manifest.webmanifest">
     <style>.banner{background:url('${base}/assets/logo.webp')}</style>
-    </head><body data-download-page="${page}">
+    </head><body data-download-page="page:${page}">
     <script data-ref="js" src="${base}/scripts/main.js"></script>
     <script data-ref="vendor" src="${base}/scripts/vendor/library.js"></script>
     <img data-ref="theme-image" src="${base}/assets/logo.webp">
@@ -296,7 +298,7 @@ async function downloadFixture({ theme = "zoran-poster", slug = "zoran-new", doc
 
 /** Find the same page before/after relocation so URL tests fail on URLs, not absent folders. */
 function downloadDocument({ files, page }: { files: ReadonlyMap<string, Buffer>; page: string }, _options = {}) {
-  const pages = [...files].filter(([name, bytes]) => name.endsWith(".html") && bytes.toString().includes(`data-download-page="${page}"`));
+  const pages = [...files].filter(([name, bytes]) => name.endsWith(".html") && bytes.toString().includes(`data-download-page="page:${page}"`));
   assert.equal(pages.length, 1, `expected exactly one rendered ${page} page`);
   return new JSDOM(pages[0]![1].toString()).window.document;
 }
