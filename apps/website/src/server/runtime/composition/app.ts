@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 import { siteListenerOriginValue } from "../boot/site-listener-origin.js";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
@@ -24,7 +25,7 @@ import { getPublishRunSnapshot } from "../../../features/deployments/static-publ
 import { registerWarmSiteRetirement } from "../lifecycle/warm-site-retirement.js";
 import { composeAgentPluginMcp } from "./agent-plugin-service-ports.js";
 import { createPluginExportRuntime } from "#src/features/agent-plugins/exports/runtime";
-import { createPluginExportSource } from "#src/features/agent-plugins/exports/bindings";
+import { createPluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
 import { bindSiteConsentService } from "./site-consent.js";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { widgetCollectionListPort } from "@jini-ai/cms/entries/site/public-list";
@@ -176,7 +177,7 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
     after: Promise.all([siteSettingsReady, identity.identityReady]).then(() => undefined),
     systemPrincipalId: SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID,
   });
-  const pluginExports = createPluginExportRuntime({ workspaceId: seededWorkspace.id, embedConsentOff: () => routeDeps.cookieConsent?.embedConsentOff?.() === true, source: createPluginExportSource({ lifecycle: agentPluginLifecycle }), listProviders: async () => [] });
+  const pluginExports = createPluginExportRuntime({ workspaceId: seededWorkspace.id, embedConsentOff: () => routeDeps.cookieConsent?.embedConsentOff?.() === true, source: createPluginExportSource({ lifecycle: agentPluginLifecycle, readAssetFile: readFile }, TOVU_AGENT_PLUGIN_IDENTITY_READ), listProviders: async () => [] });
   // ONE composed MCP port: routeDeps.mcp and the sign-in grant share its projections and classifier.
   const agentPluginMcp = composeAgentPluginMcp({ repo: externalMcpServerRepo, sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring, clock });
     // 2026-08-16 — see `routes/types.ts`'s `createSiteApp` doc: the direct reference this file can

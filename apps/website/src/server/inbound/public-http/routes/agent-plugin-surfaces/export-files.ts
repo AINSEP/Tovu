@@ -1,4 +1,6 @@
-import type { PluginExportPackage, PluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
+import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
+import { readFile } from "node:fs/promises";
+import { createPluginExportSource, type PluginExportPackage, type PluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 /** Public declarative export assets; templates and undeclared files are never served. */
 import type { Express } from "express";
@@ -6,7 +8,7 @@ import { createPluginExportFilesRoute } from "@jini-ai/cms/public-http/routes/ag
 import type { Clock } from "@jini-ai/core/primitives";
 import { ADMIN_SURFACE_FILES_PER_IP, createRateLimiter, type RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import type { TovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
-import { createPluginExportSource, PLUGIN_EXPORT_FILES_PREFIX } from "#src/features/agent-plugins/exports/bindings";
+import { PLUGIN_EXPORT_FILES_PREFIX } from "#src/features/agent-plugins/exports/runtime";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 
 /**
@@ -31,7 +33,7 @@ const exportFilesRoute = createPluginExportFilesRoute<PluginExportPackage>({ pat
  */
 export function registerPluginExportFilesRoute(required: { errors: RouteErrorPorts; app: Express; deps: ExportFilesDeps }, options: { source?: PluginExportSource; limiter?: RateLimiter } = {}): void {
   const { app, deps } = required;
-  const source = options.source ?? createPluginExportSource({ lifecycle: deps.agentPluginLifecycle });
+  const source = options.source ?? createPluginExportSource({ lifecycle: deps.agentPluginLifecycle, readAssetFile: readFile }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
   const limiter = options.limiter ?? createRateLimiter({ profile: ADMIN_SURFACE_FILES_PER_IP, clock: deps.clock });
   mountPublicRawRoute({ errors: required.errors,
     app,
