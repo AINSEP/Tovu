@@ -1,6 +1,7 @@
 import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import { RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/optimistic-concurrency";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
@@ -152,15 +153,14 @@ test("create: valid request succeeds (201)", async (t) => {
   assert.equal(stored.status, "active");
 });
 
-test("create: an unexpected repo failure 500s", async (t) => {
+test("create: an insert failure returns a private 500 and stores no subscription", async (t) => {
   const base = createRouteDeps();
+  // Keep the real repository's prototype and state: creation writes through insert, not save.
+  const insert = t.mock.method(base.webhookSubscriptionRepo, "insert", async () => {
+    throw new Error("private insert failure /operator/webhooks");
+  });
   const deps = testDeps({
-    webhookSubscriptionRepo: {
-      ...base.webhookSubscriptionRepo,
-      save: async () => {
-        throw new Error("boom");
-      },
-    },
+    webhookSubscriptionRepo: base.webhookSubscriptionRepo,
   });
   const app = createApp(deps);
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
@@ -170,6 +170,15 @@ test("create: an unexpected repo failure 500s", async (t) => {
     body: JSON.stringify({ label: "x", targetUrl: "https://example.com/hook", topics: ["a"] }),
   });
   assert.equal(res.status, 500);
+  assert.equal(insert.mock.callCount(), 1, "the injected insert must be the failing operation");
+  assertAdminResponse({ actual: await res.json(), expected: { error: "internal error" } }, {
+    failure: {
+      message: "The integration operation could not be completed.",
+      action: "Check the result before repeating this operation. Copy details and report this problem.",
+      step: "integration operation",
+    },
+  });
+  assert.deepEqual(await base.webhookSubscriptionRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
 });
 
 test("create: missing targetUrl 400s", async (t) => {

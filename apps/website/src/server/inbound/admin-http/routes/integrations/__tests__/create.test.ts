@@ -15,6 +15,7 @@ import {
 import { registerAdminIntegrationsCreateRoute } from "#src/server/runtime/composition/modules/integrations-admin";
 import type { IntegrationsRouteDeps } from "#src/server/runtime/composition/modules/integrations-admin";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
 /**
  * @file Unit-tier coverage for `POST .../integrations/subscriptions` (`registerAdminIntegrationsCreateRoute`).
@@ -198,4 +199,48 @@ test("create: an unexpected repo failure (not a validation/not-found error) 500s
   assert.equal(status, 500);
   assertAdminResponse({ actual: json, expected: { error: "internal error" } }, { failure: {"message":"The integration operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"integration operation"} });
   assert.deepEqual(await base.webhookSubscriptionRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
+});
+
+test("create: retrying after an insert failure stores exactly one subscription with the submitted fields and actor", async (t) => {
+  const base = createRouteDeps();
+  const repo = base.webhookSubscriptionRepo;
+  const realInsert = repo.insert.bind(repo);
+  let attempts = 0;
+  t.mock.method(repo, "insert", async (record: Parameters<typeof repo.insert>[0]) => {
+    attempts += 1;
+    if (attempts === 1) throw new Error("private storage outage");
+    return realInsert(record);
+  });
+  let nextId = 0;
+  const app = buildApp({ webhookSubscriptionRepo: repo,
+    clock: createFakeClock({ startIso: "2026-12-01T00:00:00.000Z" }), idGen: { newId: () => `retry-sub-${++nextId}` } });
+  const request = { label: "Release alerts", targetUrl: "https://example.com/releases?source=tovu", topics: ["post.published", "post.updated"] };
+
+  const failed = await post(t, app, request);
+  assert.equal(failed.status, 500);
+  assertAdminResponse({ actual: failed.json, expected: { error: "internal error" } }, {
+    failure: {
+      message: "The integration operation could not be completed.",
+      action: "Check the result before repeating this operation. Copy details and report this problem.",
+      step: "integration operation",
+    },
+  });
+  assert.equal(attempts, 1);
+  assert.deepEqual(await repo.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
+
+  const retried = await post(t, app, request);
+  assert.equal(retried.status, 201, JSON.stringify(retried.json));
+  assert.equal(attempts, 2);
+  const body = retried.json as { subscription: { id: string } };
+  const rows = await repo.listByWorkspace({ workspaceId: WORKSPACE_ID });
+  assert.equal(rows.length, 1);
+  const stored = await repo.findById({ workspaceId: WORKSPACE_ID, id: body.subscription.id });
+  assert.ok(stored);
+  assert.deepEqual(rows, [stored]);
+  assert.equal(stored.label, "Release alerts");
+  assert.equal(stored.targetUrl, "https://example.com/releases?source=tovu");
+  assert.deepEqual(stored.topics, ["post.published", "post.updated"]);
+  assert.equal(stored.status, "active");
+  assert.equal(stored.ownerPrincipalId, "test-principal");
+  assert.equal(stored.createdByPrincipalId, "test-principal");
 });

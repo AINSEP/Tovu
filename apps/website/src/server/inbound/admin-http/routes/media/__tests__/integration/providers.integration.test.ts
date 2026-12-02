@@ -206,13 +206,12 @@ test("put-providers: an unexpected repo failure 500s", async (t) => {
 
 test("put-providers: an unconfigured secret store 503s", async (t) => {
   const base = createRouteDeps();
+  // Preserve derive and the other keyring methods so a malformed fake cannot mask this failure.
+  const activeKey = t.mock.method(base.siteAssistantSecretKeyring, "activeKey", async () => {
+    throw new Error("no site key configured");
+  });
   const deps = testDeps({
-    siteAssistantSecretKeyring: {
-      ...base.siteAssistantSecretKeyring,
-      activeKey: async () => {
-        throw new Error("no site key configured");
-      },
-    },
+    siteAssistantSecretKeyring: base.siteAssistantSecretKeyring,
   });
   const app = createApp(deps);
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
@@ -222,7 +221,9 @@ test("put-providers: an unconfigured secret store 503s", async (t) => {
     body: JSON.stringify({ openai: { apiKey: "sk-1" } }),
   });
   assert.equal(res.status, 503);
+  assert.equal(activeKey.mock.callCount(), 1, "active-key lookup must be the failing operation");
   assert.equal(((await res.json()) as { code?: string }).code, "SECRET_STORE_UNCONFIGURED");
+  assert.deepEqual(await deps.mediaProviderCredentialRepo.listByWorkspaceId({ workspaceId: WORKSPACE_ID }), []);
 });
 
 test("get-providers: `req.params.workspaceId ?? \"\"` fallback, forced via a direct handler call on the REAL composed app -- still 404s as a mismatch", async () => {
