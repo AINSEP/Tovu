@@ -11,7 +11,7 @@ import { fingerprintSiteKeyHex } from "../../../webhooks/keyring.env.js";
 import { SITE_KEY_MANAGE_PERMISSION } from "@jini-ai/user-management/identity/site-key-permission";
 import { loadDeployOpsRegistryFromSource } from "../registry.js";
 import { runListSecrets, runSetSecret, runUnsetSecret } from "../secrets.js";
-import { secretFingerprint } from "../run-ops.js";
+import { boundContext, secretFingerprint } from "../run-ops.js";
 import type { SecretConfirmRequest } from "@jini-ai/devops/deploy";
 import { buildDeployOpsRegistrations } from "../tool-registrations.js";
 import { fixture, execution } from "./example-ops-fixture.js";
@@ -308,4 +308,95 @@ test("secret removal refuses providers without a safe version before opening a c
     confirm: async () => { assert.fail("an unidentifiable target must not open a confirmation"); },
   }), { message: "deployment_ops_unset_secret: the provider cannot identify the current secret version safely. Remove it in the provider console; nothing was deleted." });
   assert.deepEqual(h.calls.map(call => call.method), ["GET"]);
+});
+
+for (const body of [null, {}, { secrets: null }, [null], [{ name: 7 }], [{ name: "" }]]) {
+  test(`example-host refuses malformed secret listing ${JSON.stringify(body)}`, async () => {
+    const f = await fixture();
+    f.setResponse({ status: 200, headers: {}, bodyText: JSON.stringify(body) });
+    await assert.rejects(runListSecrets({ deps: f.deps, input: { platform: "example-host", target: "shop" } }), {
+      name: "ToolInputError", message: "Secret list response must contain a secrets array.",
+    });
+    assert.deepEqual(f.calls.map(({ method, url }) => ({ method, url })), [{ method: "GET", url: API }]);
+  });
+}
+
+for (const [count, retained, truncated] of [[499, 499, false], [500, 500, false], [501, 500, true]] as const) {
+  test(`example-host secret listing omits non-string metadata and bounds ${count} entries`, async () => {
+    const secrets = Array.from({ length: count }, (_, index) => ({ name: `KEY_${index}`, digest: 7, updated_at: null }));
+    const h = await harness({ [`GET ${API}`]: { status: 200, body: secrets } });
+    const result = await runListSecrets({ deps: h.deps, input: { platform: "example-host", target: "shop" } });
+    assert.deepEqual(result, {
+      platform: "example-host", target: "shop", truncated, appliesOn: "next-deploy", supportsStaging: true, deployNeeded: true,
+      secrets: Array.from({ length: retained }, (_, index) => ({ name: `KEY_${index}` })),
+    });
+    assert.deepEqual(h.calls.map(({ method, url }) => ({ method, url })), [{ method: "GET", url: API }]);
+  });
+}
+
+for (const body of [{}, { value: null }, { value: 42 }]) {
+  test(`example-host refuses a revealed secret without a string value ${JSON.stringify(body)}`, async () => {
+    const h = await harness({ [`GET ${API}`]: listed("SOURCE"), [`GET ${API}/SOURCE?reveal=true`]: { status: 200, body } });
+    const platform = h.f.registry.get("example-host")!;
+    const ctx = await boundContext({ deps: h.deps, platform, explicit: "ops" });
+    assert.equal(typeof platform.module.readSecret, "function");
+    await assert.rejects(platform.module.readSecret!(ctx, { target: "shop", name: "SOURCE" }), {
+      name: "ToolInputError", message: "Example host did not return the secret's value.",
+    });
+    assert.deepEqual(h.calls.map(({ method, url }) => ({ method, url })), [
+      { method: "GET", url: API }, { method: "GET", url: `${API}/SOURCE?reveal=true` },
+    ]);
+  });
+}
+
+test("example-host absent secret reads stop after the listing", async () => {
+  const h = await harness({ [`GET ${API}`]: listed("OTHER") });
+  const platform = h.f.registry.get("example-host")!;
+  const ctx = await boundContext({ deps: h.deps, platform, explicit: "ops" });
+  assert.equal(typeof platform.module.readSecret, "function");
+  assert.deepEqual(await platform.module.readSecret!(ctx, { target: "shop", name: "MISSING" }), { absent: true });
+  assert.deepEqual(h.calls.map(({ method, url }) => ({ method, url })), [{ method: "GET", url: API }]);
+});
+
+for (const name of ["", "1BAD", "BAD-NAME", "A".repeat(129)]) {
+  test(`example-host refuses invalid secret name ${JSON.stringify(name)} before HTTP`, async () => {
+    const f = await fixture();
+    const platform = f.registry.get("example-host")!;
+    const ctx = await boundContext({ deps: f.deps, platform, explicit: "ops" });
+    assert.equal(typeof platform.module.readSecret, "function");
+    await assert.rejects(platform.module.readSecret!(ctx, { target: "shop", name }), {
+      name: "ToolInputError", message: "Secret name must be an environment variable name.",
+    });
+    assert.deepEqual(f.calls, []);
+  });
+}
+
+for (const [body, expected] of [[{}, {}], [{ version: "3" }, {}], [{ version: 1.5 }, {}], [{ version: 3 }, { version: 3 }]] as const) {
+  test(`example-host write responses expose only integer versions ${JSON.stringify(body)}`, async () => {
+    const h = await harness({ [`POST ${API}/KEY`]: { status: 200, body }, [`DELETE ${API}/KEY`]: { status: 200, body } });
+    const platform = h.f.registry.get("example-host")!;
+    const ctx = await boundContext({ deps: h.deps, platform, explicit: "ops" }, { allowDelete: true });
+    assert.equal(typeof platform.module.setSecret, "function");
+    assert.equal(typeof platform.module.unsetSecret, "function");
+    assert.deepEqual(await platform.module.setSecret!(ctx, { target: "shop", name: "KEY", value: "exact bytes\n " }), expected);
+    assert.deepEqual(await platform.module.unsetSecret!(ctx, { target: "shop", name: "KEY" }), expected);
+    assert.deepEqual(h.calls, [
+      { method: "POST", url: `${API}/KEY`, body: '{"value":"exact bytes\\n "}' },
+      { method: "DELETE", url: `${API}/KEY` },
+    ]);
+  });
+}
+
+test("example-host rejects non-string names at the JavaScript adapter boundary", async () => {
+  const f = await fixture();
+  const platform = f.registry.get("example-host")!;
+  const ctx = await boundContext({ deps: f.deps, platform, explicit: "ops" });
+  assert.equal(typeof platform.module.readSecret, "function");
+  for (const name of [undefined, null, 7, {}]) {
+    // Plugins are JavaScript: exercise runtime validation without asserting a false input type.
+    await assert.rejects(Reflect.apply(platform.module.readSecret!, platform.module, [ctx, { target: "shop", name }]), {
+      name: "ToolInputError", message: "Secret name must be an environment variable name.",
+    });
+  }
+  assert.deepEqual(f.calls, []);
 });
