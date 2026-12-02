@@ -1,7 +1,7 @@
 /**
  * @file The assistant switch's resume hold (owner decision 11-23, H4): while the admin assistant is
  * off, agent-created work is held; turning it back on does NOT resume that work by itself, only an
- * approved resume card does. Pinned on SQLite and PGlite because the hold must survive a restart
+ * approved resume card does. Pinned on memory, SQLite and PGlite; SQL holds must survive a restart
  * (the switch is an env var, so "turning it back on" IS a restart).
  */
 import assert from "node:assert/strict";
@@ -19,11 +19,16 @@ const answering = (outcome: HumanConfirmOutcome) => {
   return { calls, confirm: async () => { calls.push(1); return outcome; } };
 };
 
-for (const adapter of eachDialect({ tables: ["agent_pause_holds"], make: db => sqlAgentPauseHoldStore({ kernel: db as KyselyKernel<unknown> }) })) {
+const adapters = [
+  { name: "memory", make: createMemoryAgentPauseHoldStore },
+  ...eachDialect({ tables: ["agent_pause_holds"], make: db => sqlAgentPauseHoldStore({ kernel: db as KyselyKernel<unknown> }) }),
+];
+
+for (const adapter of adapters) {
   test(`[${adapter.name}] switch off holds agent work; back on stays held until an approved resume`, async () => {
     const store = adapter.make();
     assert.equal(await gateOn(store, false).isAgentWorkAllowed(), false);
-    assert.equal(await store.heldSince({ workspaceId: "w" }), clock.nowIso(), "the hold is persisted, not in memory");
+    assert.equal(await store.heldSince({ workspaceId: "w" }), clock.nowIso(), "the hold store records when the switch was off");
 
     const restarted = gateOn(store, true);
     assert.equal(await restarted.isAgentWorkAllowed(), false, "turning the assistant back on resumes nothing silently");
@@ -56,6 +61,32 @@ for (const adapter of eachDialect({ tables: ["agent_pause_holds"], make: db => s
     assert.deepEqual(await on.resume({ confirm: card.confirm }), { resumed: false, reason: "not-held" });
     assert.equal(card.calls.length, 0);
     assert.equal(await store.heldSince({ workspaceId: "w" }), null);
+  });
+
+  test(`[${adapter.name}] approved resume releases only its workspace and a later pause starts a fresh hold`, async () => {
+    const store = adapter.make();
+    await store.hold({ workspaceId: "w", sinceIso: "2026-11-24T01:00:00.000Z" });
+    await store.hold({ workspaceId: "other", sinceIso: "2026-11-24T02:00:00.000Z" });
+    const on = gateOn(store, true);
+    const other = createAgentPauseGate({ store, workspaceId: "other", assistantEnabled: () => true, clock });
+    assert.equal(await on.isAgentWorkAllowed(), false);
+    assert.equal(await other.isAgentWorkAllowed(), false);
+
+    const approved = answering({ confirmed: true });
+    assert.deepEqual(await on.resume({ confirm: approved.confirm }), { resumed: true });
+    assert.equal(approved.calls.length, 1);
+    assert.equal(await store.heldSince({ workspaceId: "w" }), null);
+    assert.equal(await on.isAgentWorkAllowed(), true);
+    assert.equal(await store.heldSince({ workspaceId: "other" }), "2026-11-24T02:00:00.000Z");
+    assert.equal(await other.isAgentWorkAllowed(), false);
+
+    const offAgain = createAgentPauseGate({ store, workspaceId: "w", assistantEnabled: () => false,
+      clock: { nowIso: () => "2026-11-25T03:00:00.000Z" } });
+    await offAgain.recordSwitchState();
+    assert.equal(await store.heldSince({ workspaceId: "w" }), "2026-11-25T03:00:00.000Z");
+    assert.equal(await on.isAgentWorkAllowed(), false);
+    assert.equal(await store.heldSince({ workspaceId: "other" }), "2026-11-24T02:00:00.000Z");
+    assert.equal(await other.isAgentWorkAllowed(), false);
   });
 }
 
