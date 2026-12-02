@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { processComposedBundledSourceRootSync } from "../../../features/agent-plugins/__tests__/fixtures/bundled-source-root.js";
+import { createDeployConfigKit, deployConfigGenerators } from "../../../features/deployments/index.js";
 import { deployConfigTargetOptionHelp, runDeployConfigCommand } from "../../commands/deploy-config.js";
 
 /**
@@ -15,6 +16,51 @@ import { deployConfigTargetOptionHelp, runDeployConfigCommand } from "../../comm
 
 /** A plugin root holding only the neutral `example-host` generator (core stays vendor-neutral). */
 const FIXTURE_PLUGINS_DIR = path.resolve(import.meta.dirname, "../fixtures/deploy-config-plugins");
+
+const EXAMPLE_DESCRIPTOR = {
+  appName: "fixture-app", port: 4321, dockerfilePath: "Dockerfile",
+  volumeMountPath: "/data/sites", volumeName: "fixture_data", healthCheckPath: "/is-ready",
+  secrets: [],
+};
+
+for (const [name, options] of [
+  ["omitted", { region: " ams " }],
+  ["empty", { region: " ams ", env: {} }],
+] as const) {
+  test(`example-host renders a complete config with ${name} environment options`, async () => {
+    const registry = await deployConfigGenerators.loadBundledDeployConfigGenerators({ sourceRoot: FIXTURE_PLUGINS_DIR });
+    assert.deepEqual(registry.refusals, []);
+    const generator = registry.get("example-host");
+    assert.ok(generator, "the declared fixture generator must load");
+
+    assert.deepEqual(generator.module.render(EXAMPLE_DESCRIPTOR, options, createDeployConfigKit()), {
+      filename: "example-host.conf",
+      contents: 'app = "fixture-app"\nprimary_region = "ams"\npath = "/is-ready"\n',
+      notes: ["Create the volume before the first deploy: example-host volumes create fixture_data --region ams"],
+    });
+  });
+}
+
+test("example-host preserves every environment value with JSON escaping", async () => {
+  const registry = await deployConfigGenerators.loadBundledDeployConfigGenerators({ sourceRoot: FIXTURE_PLUGINS_DIR });
+  assert.deepEqual(registry.refusals, []);
+  const generator = registry.get("example-host");
+  assert.ok(generator, "the declared fixture generator must load");
+  const rendered = generator.module.render(EXAMPLE_DESCRIPTOR, {
+    region: "iad", env: { QUOTED: 'say "yes"', MULTILINE: "first\nsecond", PATH: "C:\\cache" },
+  }, createDeployConfigKit());
+
+  assert.deepEqual(rendered, {
+    filename: "example-host.conf",
+    contents: [
+      'app = "fixture-app"', 'primary_region = "iad"', 'path = "/is-ready"',
+      String.raw`env.QUOTED = "say \"yes\""`,
+      String.raw`env.MULTILINE = "first\nsecond"`,
+      String.raw`env.PATH = "C:\\cache"`, "",
+    ].join("\n"),
+    notes: ["Create the volume before the first deploy: example-host volumes create fixture_data --region iad"],
+  });
+});
 
 function capture(env: Record<string, string> = {}) {
   const out: string[] = []; const err: string[] = [];
