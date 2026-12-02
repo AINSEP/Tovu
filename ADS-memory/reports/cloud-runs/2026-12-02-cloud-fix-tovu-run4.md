@@ -22,3 +22,9 @@ Run-4 difference: Jini fixes allowed on Jini branch `codex/fix-run4` (from Jini 
 - 14 CI-listed tests: 12 fixed in Tovu, 1 fixed in Jini (branch codex/fix-run4, needs publish), 1 ENV-ONLY. Pushed so far: 415974029e, da0a7ec70d, 15210fecdb, 0e4af37245; import-plugin-state fix 422a4bb516 is committed and rides the next desktop push (pre-push desktop gates run because the desktop subagent's commits are in the same push).
 - JINI CHANGES: 0ff34eef0 on Jini codex/fix-run4 (from main e2c011756) — dropped the Arabic-only "Install plugin" copy → unblocks apps/admin untranslated-copy "lib/i18n-common.ts tPlugins" (verified by overlaying the edited dict into Tovu's apps/admin node_modules, then restored).
 - ENV-ONLY: collections-entries-real-composition.unrun.integration — CI log shows every subtest passing, then V8 "Fatal error … Check failed: jit_page.has_value()" in Node 24.22.3 during the pglite case; passes locally on 24.23.0.
+
+## 2026-12-02T23:22:59Z — PROGRESS
+
+- Desktop gates subagent DONE: **all 8 desktop gates pass** (`8 gates: 8 pass, 0 fail, 0 DISABLED`), pushed through the normal pre-push hook; origin integ/all-1202-tovu = a22e5d8570. Tests 608/1165/1514/1540 were already green on 18cc0753d9 (fixed by earlier commits); run2 patch 71c76a5ad2's hunks were already present (skipped).
+- Re-ran the 9 run4 root files + publish-credentials store/route on a22e5d8570: 228/228 pass.
+- Full root `npm run test:ci` (TEST_CONCURRENCY=4) started to compare against CI 46981825899's failing set (333 distinct names from shards 1–7).
