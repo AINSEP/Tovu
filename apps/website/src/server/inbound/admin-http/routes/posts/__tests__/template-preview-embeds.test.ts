@@ -39,7 +39,8 @@ async function boot(t: import("node:test").TestContext, post: Partial<PublicPost
   for (const key of ["findById", "findBySlug"] as const) {
     const original = (repo as unknown as Record<string, Function>)[key];
     if (typeof original !== "function") continue;
-    Object.defineProperty(repo, key, { value: (...args: unknown[]) => { reads++; return Reflect.apply(original, repo, args); } });
+    // Configurable and writable so a test can still t.mock.method the counted read (defaults are neither).
+    Object.defineProperty(repo, key, { configurable: true, writable: true, value: (...args: unknown[]) => { reads++; return Reflect.apply(original, repo, args); } });
   }
   Object.assign(deps, { postRepo: repo, themes: [themeWithTemplateVideo()] });
   deps.presentationRepo = new InMemoryPresentationSettingsRepo({}, { initialRows: [{ workspaceId: deps.workspaceId, activeThemeId: "embed-theme", updatedAt: record.updatedAt }] });

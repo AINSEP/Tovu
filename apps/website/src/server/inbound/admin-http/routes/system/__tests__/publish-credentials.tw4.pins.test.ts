@@ -94,7 +94,8 @@ test("publish update invalidates cached compatibility only when worksFor changes
 test("account-label healing failure after the row committed still reports the key as saved and logs the error class only (B231, 12fa4b0ea)", async t => {
   const f = await fixture({ accountLabel: "fixture-account" });
   const failure = new Error("provider token=private-token; email=private@example.test");
-  t.mock.method(f.repo, "updateAccountLabel", async () => { throw failure; });
+  // Jini 0.7.5 heals the label with a revision-checked write (`healAccountLabel` → updateAccountLabelIfRevision).
+  t.mock.method(f.repo, "updateAccountLabelIfRevision", async () => { throw failure; });
   const warned = t.mock.method(console, "warn", () => {});
   const errored = t.mock.method(console, "error", () => {});
   const token = ["fixture", "saved-before-heal"].join("-");
@@ -116,10 +117,10 @@ test("publish list and delete map an unexpected store failure to a fixed 500 tha
   t.mock.method(f.repo.vault, "list", fault);
   assertAdminResponse({ actual: await f.call("get", collection), expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The system setting operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"system setting operation"} });
   assertAdminResponse({ actual: await f.call("delete", path, { params: { workspaceId: "ws", id: f.saved.id } }), expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The system setting operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"system setting operation"} });
-  // The list route is still hand-written (K1 STOP in system-credentials.ts) and answers through the legacy sink;
-  // the delete route is bound to the site reporter. Each failure is recorded exactly once, on its own sink.
-  assertAdminDiagnostics({ calls: logged.mock.calls.map(c => c.arguments), operation: "[routes/system/publish-credentials]", diagnostics: [/vault unreachable at \/private\/vault.db/] });
-  assertIncidentDiagnostics({ incidents, step: "routes/system/publish-credentials", diagnostics: [/vault unreachable at \/private\/vault.db/] });
+  // Jini 0.7.5's list route answers its failure through the mount's `failure` port, which Tovu binds to the
+  // site reporter like the delete spec route; no legacy console sink remains. Each failure is recorded exactly once.
+  assertAdminDiagnostics({ calls: logged.mock.calls.map(c => c.arguments), operation: "[routes/system/publish-credentials]", diagnostics: [] });
+  assertIncidentDiagnostics({ incidents, step: "routes/system/publish-credentials", diagnostics: [/vault unreachable at \/private\/vault.db/, /vault unreachable at \/private\/vault.db/] });
 });
 
 test("publish list still answers when the after-response account-label heal cannot load deploy targets", async t => {
@@ -148,7 +149,8 @@ test("publish list logs a failed after-response account-label heal through the r
   const yielding: LoadedDeployTarget = { ...fixtureTarget, descriptor: { ...fixtureTarget.descriptor, credential: { ...fixtureTarget.descriptor.credential!, yieldsAccountLabel: true } } };
   f.ports.loadDeployTargets = async () => ({ get: name => name === "fixture" ? yielding : undefined, list: () => [yielding], refusals: [] });
   const failure = new Error("vault locked");
-  t.mock.method(f.repo, "updateAccountLabel", async () => { throw failure; });
+  // Jini 0.7.5 heals the label with a revision-checked write (`healAccountLabel` → updateAccountLabelIfRevision).
+  t.mock.method(f.repo, "updateAccountLabelIfRevision", async () => { throw failure; });
   const listed = await f.call("get", collection);
   assert.equal(listed.statusCode, 200);
   for (let i = 0; i < 20 && logged.mock.callCount() === 0; i++) await new Promise(resolve => setImmediate(resolve));
