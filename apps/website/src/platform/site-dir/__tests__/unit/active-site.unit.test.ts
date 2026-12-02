@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createNodeAtomicFilesystem, readEnvLine, upsertEnvLine } from "@jini-ai/platform/fs";
+import { createNodeAtomicFilesystem, readEnvLine, upsertEnvLine, type AtomicFilesystemPort } from "@jini-ai/platform/fs";
 import { persistActiveSite, readPersistedActiveSite } from "../../active-site.js";
 
 /**
@@ -231,6 +231,37 @@ test("readPersistedActiveSite: reads back the name persistActiveSite just wrote"
 function isRoot(): boolean {
   return typeof process.getuid === "function" && process.getuid() === 0;
 }
+
+test("persistActiveSite: a failed atomic replacement preserves the pending choice and secrets, and a retry succeeds", (t) => {
+  const cwd = mkRepoRootFixture();
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const envPath = path.join(cwd, ".env");
+  const original = "TOVU_SITE=previous\nTOVU_ADMIN_PASSWORD=keep-this-secret\n";
+  fs.writeFileSync(envPath, original);
+  const native = createNodeAtomicFilesystem({}, {});
+  const failure = Object.assign(new Error("atomic replacement refused"), { code: "EIO" });
+  const replacements: Array<{ to: string; content: string }> = [];
+  const filesystem: AtomicFilesystemPort = {
+    ...native,
+    rename: ({ from, to }) => {
+      replacements.push({ to, content: fs.readFileSync(from, "utf8") });
+      throw failure;
+    },
+  };
+
+  assert.throws(() => persistActiveSite({ name: "queued" }, { cwd, filesystem }), error => error === failure);
+
+  assert.deepEqual(replacements, [{ to: envPath, content: "TOVU_SITE=queued\nTOVU_ADMIN_PASSWORD=keep-this-secret\n" }]);
+  assert.equal(fs.readFileSync(envPath, "utf8"), original);
+  assert.equal(readPersistedActiveSite({ cwd }), "previous");
+  assert.deepEqual(fs.readdirSync(cwd), [".env"], "a failed replacement must not leave a temporary file");
+
+  persistActiveSite({ name: "queued" }, { cwd, filesystem: native });
+
+  assert.equal(readPersistedActiveSite({ cwd }), "queued");
+  assert.equal(fs.readFileSync(envPath, "utf8"), "TOVU_SITE=queued\nTOVU_ADMIN_PASSWORD=keep-this-secret\n");
+  assert.deepEqual(fs.readdirSync(cwd), [".env"]);
+});
 
 test("persistActiveSite: a non-ENOENT read error (unreadable .env) propagates and does not replace the file", (t) => {
   if (isRoot()) {

@@ -396,6 +396,70 @@ test("an existing copy target is refused without overwriting either file", async
   }
 });
 
+for (const table of ["ai_chats", "ai_chat_messages", "assistant_agent_sessions"]) {
+  test(`a partial legacy schema purges ${table} even when the other chat tables are absent`, async (t) => {
+    const parent = mkTempParent();
+    t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+    const sourceDbPath = path.join(parent, "partial.db");
+    const targetDbPath = path.join(parent, "copy.db");
+    const source = new Database(sourceDbPath);
+    try {
+      source.exec(`CREATE TABLE ${table} (id TEXT PRIMARY KEY, note TEXT NOT NULL);
+        CREATE TABLE client_records (id TEXT PRIMARY KEY, note TEXT NOT NULL);`);
+      source.prepare(`INSERT INTO ${table} VALUES (?, ?)`).run("private-chat", "source-only history");
+      source.prepare("INSERT INTO client_records VALUES (?, ?)").run("client-42", "keep this content");
+    } finally { source.close(); }
+
+    await duplicateContentDb({ sourceDbPath, targetDbPath });
+
+    const copy = new Database(targetDbPath, { readonly: true });
+    const original = new Database(sourceDbPath, { readonly: true });
+    try {
+      assert.deepEqual(copy.prepare(`SELECT id, note FROM ${table}`).all(), []);
+      assert.deepEqual(copy.prepare("SELECT id, note FROM client_records").all(), [{ id: "client-42", note: "keep this content" }]);
+      assert.deepEqual(original.prepare(`SELECT id, note FROM ${table}`).all(), [{ id: "private-chat", note: "source-only history" }]);
+      assert.deepEqual(original.prepare("SELECT id, note FROM client_records").all(), [{ id: "client-42", note: "keep this content" }]);
+    } finally { copy.close(); original.close(); }
+  });
+}
+
+test("a busy final checkpoint rejects the copy as InternalError and leaves the source unchanged", async (t) => {
+  const parent = mkTempParent();
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const sourceDbPath = path.join(parent, "source.db");
+  const targetDbPath = path.join(parent, "copy.db");
+  const source = new Database(sourceDbPath);
+  try {
+    source.exec("CREATE TABLE client_records (id TEXT PRIMARY KEY, note TEXT NOT NULL)");
+    source.prepare("INSERT INTO client_records VALUES (?, ?)").run("client-42", "keep this content");
+  } finally { source.close(); }
+  const sourceBytes = fs.readFileSync(sourceDbPath);
+  const pragma = Database.prototype.pragma;
+  let checkpoints = 0;
+  // Simulate SQLite's busy result only on the copy's final checkpoint. Keep the copy,
+  // purge, compaction and StorageOpError construction real; the subject has no ops injection.
+  const fault = t.mock.method(Database.prototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
+    if (this.name === targetDbPath && args[0] === "wal_checkpoint(TRUNCATE)") {
+      checkpoints += 1;
+      return [{ busy: 1, log: 1, checkpointed: 0 }];
+    }
+    return pragma.apply(this, args);
+  });
+  try {
+    await assert.rejects(duplicateContentDb({ sourceDbPath, targetDbPath }), (error: unknown) => {
+      assert.ok(error instanceof InternalError);
+      assert.equal(error.message, `duplicateContentDb: final WAL checkpoint on ${targetDbPath} reported busy=1`);
+      return true;
+    });
+    assert.equal(checkpoints, 1);
+    assert.deepEqual(fs.readFileSync(sourceDbPath), sourceBytes);
+  } finally { fault.mock.restore(); }
+  const copy = new Database(targetDbPath, { readonly: true });
+  try {
+    assert.deepEqual(copy.prepare("SELECT id, note FROM client_records").all(), [{ id: "client-42", note: "keep this content" }]);
+  } finally { copy.close(); }
+});
+
 /**
  * Only a storage-op failure (copy/compact/verify) is translated into `InternalError`; any other
  * failure while making the copy the duplicate's own — here the title-pin reset meeting a
