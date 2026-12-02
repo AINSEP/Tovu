@@ -119,7 +119,9 @@ test("GET /blog: an empty paged listing keeps its authored fallback with no card
 
   const nextPage = await fetch(`${baseUrl}/blog/page/2`);
   assert.equal(nextPage.status, 404);
-  assert.match(await nextPage.text(), /404/);
+  // listingBatchNotFound hands an out-of-range page to next(), so the app's ordinary unmatched-route
+  // 404 answers (this app mounts no themed 404 page); the body names the path, not "404".
+  assert.match(await nextPage.text(), /Cannot GET \/blog\/page\/2/);
 });
 
 test("GET /page/2: the home page's own paged listing is served at /page/2", async (t) => {

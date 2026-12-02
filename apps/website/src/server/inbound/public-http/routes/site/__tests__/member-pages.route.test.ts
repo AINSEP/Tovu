@@ -232,7 +232,9 @@ test("GET /signin with the theme disabled renders the virtual page through the g
   assert.ok(html.includes(MEMBER_PAGES["/signin"]!.body), "The virtual sign-in body must reach the generic page");
   assert.match(html, /<h1>Sign in<\/h1>/);
   assert.equal(html.match(/<script data-tovu-member-auth>/g)?.length, 1);
-  assert.doesNotMatch(html, /data-theme=|No themes installed/);
+  // A theme document carries a `data-theme` attribute on a tag; the member-auth CSS's own
+  // `:root[data-theme="light"]` selector is not one, so only the attribute form is refused.
+  assert.doesNotMatch(html, /\sdata-theme=|No themes installed/);
 });
 
 /** The handler's 404 and render-failure arms are unreachable over HTTP with a working app, so call

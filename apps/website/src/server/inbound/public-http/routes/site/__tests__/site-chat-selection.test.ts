@@ -2,6 +2,7 @@
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { set as ledgerSet } from "@jini-ai/core/settings";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
 import { resolveSiteAssistantWidgetForRequest } from "../pages/render-context/widgets.js";
@@ -35,13 +36,22 @@ test("wcmp: page selection reads the site choice, retains off, and leaves static
   assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), false);
 });
 
+/** Boot keeps writing settings after assistantSettingsReady (later registration links and the other
+ *  boot chains); the in-memory repo is not reentrant, so a test write waits for every boot chain. */
+async function bootSettled(deps: RouteDeps, _optional = {}): Promise<void> {
+  await Promise.all([deps.analyticsSettingsReady, deps.siteConsentReady, deps.newsletterReady, deps.commentsReady, deps.pluginRuntimeReady]);
+}
+
 test("public widget selection rechecks missing keys, missing models and later key removal", async () => {
   const deps = createRouteDeps();
   await deps.identityReady;
   await deps.siteTitleReady;
-  await deps.assistantSettingsReady;
+  await bootSettled(deps);
+  // deps.set refuses enabling the visitor assistant without a usable key and model; the raw ledger
+  // write stores an already-enabled flag (as when the key is later removed), so the read-time recheck
+  // is what decides the widget.
   const writer = {
-    settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: deps.set, clock: deps.clock,
+    settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: ledgerSet, clock: deps.clock,
     ids: deps.idGen, authorize: async () => ({ allowed: true, reason: "test_grant" }), principals: deps.principalRepo,
   };
   await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId: "user-local",
@@ -64,7 +74,7 @@ test("public widget selection waits for assistant settings readiness before read
   const deps = createRouteDeps();
   await deps.identityReady;
   await deps.siteTitleReady;
-  await deps.assistantSettingsReady;
+  await bootSettled(deps);
   await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
     keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
   { workspaceId: deps.workspaceId, apiKey: "widget-ready-key", model: "saved-model" });
