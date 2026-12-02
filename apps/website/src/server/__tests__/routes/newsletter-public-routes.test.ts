@@ -319,7 +319,9 @@ test("CONFIRM_SUBSCRIPTION: bound consent grants, consumes the token and persist
   const { listId, subscriptionId, subscriberId } = await seedConfirmedSubscription(deps);
   const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
   assert.ok(subscription);
-  await deps.newsletterSubscriptionRepo.save({ ...subscription, status: "pending", subscribedAt: null, consentRevisionIdAtSubscribe: null });
+  // Jini 0.7.5's save guard refuses a blind subscribed→pending save; name the snapshot being replaced.
+  await deps.newsletterSubscriptionRepo.save({ ...subscription, status: "pending", subscribedAt: null, consentRevisionIdAtSubscribe: null },
+    { expected: { status: subscription.status, updatedAt: subscription.updatedAt } });
   const now = deps.clock.nowIso();
   const rawToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
@@ -422,7 +424,9 @@ test('overlapping newsletter requests retain their own incident reporter and sub
   const { subscriptionId } = await seedConfirmedSubscription(deps);
   const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
   assert.ok(subscription);
-  await deps.newsletterSubscriptionRepo.save({ ...subscription, status: 'pending', subscribedAt: null, consentRevisionIdAtSubscribe: null });
+  // Jini 0.7.5's save guard refuses a blind subscribed→pending save; name the snapshot being replaced.
+  await deps.newsletterSubscriptionRepo.save({ ...subscription, status: 'pending', subscribedAt: null, consentRevisionIdAtSubscribe: null },
+    { expected: { status: subscription.status, updatedAt: subscription.updatedAt } });
   const rawToken = randomBytes(32).toString('hex'), tokenHash = createHash('sha256').update(rawToken).digest('hex');
   const now = deps.clock.nowIso();
   await deps.newsletterConfirmationTokenRepo.save({ id: deps.idGen.newId(), workspaceId: deps.workspaceId, subscriptionId, tokenHash,
