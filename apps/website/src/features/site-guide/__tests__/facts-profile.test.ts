@@ -44,3 +44,10 @@ test("guide projection pins absent sections, safe DTOs, truncation and ordered p
     plugins: { status: "forbidden" }, content: { status: "unavailable" },
   });
 });
+
+test("an empty widget roster and disabled membership remain known guide facts", async () => {
+  assert.deepEqual(await readSiteGuideFacts({ deps, caller, topics: ["widgets", "members"] }), {
+    widgets: { status: "ok", data: { types: [] } },
+    members: { status: "ok", data: { enabled: false } },
+  });
+});

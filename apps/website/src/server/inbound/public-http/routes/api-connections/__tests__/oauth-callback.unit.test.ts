@@ -26,6 +26,7 @@ import type { OAuthCallbackFailureReason } from "@jini-ai/core/contracts/site/oa
 import { API_CONNECTION_BINDING_COOKIE, clearedBrowserBindingCookie } from "#src/features/api-connections/browser-binding";
 import { registerApiConnectionOAuthCallbackRoute } from "#src/server/runtime/composition/public-oauth-callbacks";
 import { API_CONNECTION_CALLBACK_MESSAGE_TYPE, renderOAuthCallbackPage } from "#src/server/inbound/public-http/routes/oauth/callback-page";
+import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 
 let harness: AcmeHarness;
 const servers: Server[] = [];
@@ -337,4 +338,34 @@ test("wire parity: every answer is the hand-written route's res.send answer (wea
     assert.match(mounted.headers.etag ?? "", /^W\/"/, `${label}: res.send's weak ETag`);
     assert.deepEqual(mounted, handWritten, label);
   }
+});
+
+test("a callback with no Host header uses localhost in the consuming service's redirect URI", async t => {
+  const previous = process.env.TOVU_PUBLIC_URL;
+  delete process.env.TOVU_PUBLIC_URL;
+  t.after(() => { if (previous === undefined) delete process.env.TOVU_PUBLIC_URL; else process.env.TOVU_PUBLIC_URL = previous; });
+  const host = harness.makeHost(), start = await startHosted(host);
+  const serviceFor = host.serviceFor.bind(host);
+  const completions: unknown[] = [], logs: string[] = [];
+  t.mock.method(host, "serviceFor", (input: Parameters<ApiConnectionHost["serviceFor"]>[0]) => {
+    const service = serviceFor(input);
+    return { ...service, complete: async (request: Parameters<typeof service.complete>[0]) => {
+      completions.push(request);
+      return service.complete(request);
+    } };
+  });
+  const app = express();
+  // Model a legacy/proxied request without Host before the real Express-to-Jini adapter runs.
+  app.use((req, _res, next) => { delete req.headers.host; next(); });
+  registerApiConnectionOAuthCallbackRoute({ app, deps: { host, callbackLimiter: allowAll, log: line => logs.push(line) } });
+  const origin = await startTestServer(app, t);
+  const state = new URL(start.authorizationUrl).searchParams.get("state")!;
+  const url = callbackAt(origin, { state, code: "fixture-code" });
+  const page = await get(url, { cookie: `${API_CONNECTION_BINDING_COOKIE}=${start.browserBinding}` });
+  assert.deepEqual(completions, [{ workspaceId: ACME_WORKSPACE, actorId: "admin-1",
+    redirectUri: "http://localhost/api/agent-plugins/connections/oauth/callback",
+    callbackParams: { state, code: "fixture-code" }, browserBinding: start.browserBinding }]);
+  assert.deepEqual({ status: page.status, reason: reasonOf(page.html) }, { status: 400, reason: "state_expired" });
+  assert.deepEqual(logs, ["api-connection oauth callback failed: ApiConnectionError invalid-attempt"]);
+  assert.equal(harness.provider.tokenCalls, 0);
 });

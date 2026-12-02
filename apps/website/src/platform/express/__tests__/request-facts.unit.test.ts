@@ -3,7 +3,7 @@ import test from "node:test";
 import express from "express";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { readRequestFacts, JINI_REQUEST_FACTS } from "@jini-ai/core/contracts/site/request-facts";
-import { captureRequestFacts, requestFactsLocals } from "../request-facts.js";
+import { captureRequestFacts, requestFactsLocals, requestHookInput } from "../request-facts.js";
 
 type Trust = "loopback" | 1 | null;
 const PEER = /(^|:)127\.0\.0\.1$/;
@@ -52,4 +52,38 @@ test("request facts: absent or malformed facts throw, and there is no default ad
   for (const locals of [{}, { [JINI_REQUEST_FACTS]: null }, { [JINI_REQUEST_FACTS]: { clientAddress: "x" } }, { [JINI_REQUEST_FACTS]: { clientAddress: "x", servingProtocol: "http", secure: "yes", query: {} } }]) {
     assert.throws(() => readRequestFacts({ locals }), /request facts are missing/);
   }
+});
+
+test("requestHookInput carries the method, upstream header edits and facts to a frontend hook", async t => {
+  const app = express();
+  app.set("trust proxy", 1);
+  app.use((req, _res, next) => { req.headers["x-hook-principal"] = "principal-from-auth"; next(); });
+  app.patch("/hook", (req, res) => {
+    const input = requestHookInput({ req });
+    res.json({ method: input.request.method, principal: input.request.headers.get("x-hook-principal"),
+      marker: input.request.headers.get("x-marker"), locals: input.locals });
+  });
+  const response = await fetch(`${await startTestServer(app, t)}/hook?tabId=second`, {
+    method: "PATCH", headers: { "x-hook-principal": "forged", "x-marker": "distinct-marker",
+      "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "HTTPS,http" },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { method: "PATCH", principal: "principal-from-auth", marker: "distinct-marker",
+    locals: { [JINI_REQUEST_FACTS]: { clientAddress: "203.0.113.9", servingProtocol: "https", secure: false, query: { tabId: "second" } } } });
+});
+
+test("requestFactsLocals copies base locals without mutating them and replaces forged facts", async t => {
+  const app = express();
+  const base = Object.freeze({ kept: "base-value", [JINI_REQUEST_FACTS]: { clientAddress: "forged" } });
+  app.get("/locals", (req, res) => {
+    const locals = requestFactsLocals({ req }, { base });
+    res.json({ locals, empty: requestFactsLocals({ req }, {}) });
+  });
+  const response = await fetch(`${await startTestServer(app, t)}/locals?mode=edit`, {
+    headers: { "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" },
+  });
+  assert.equal(response.status, 200);
+  const facts = { clientAddress: "127.0.0.1", servingProtocol: "https", secure: false, query: { mode: "edit" } };
+  assert.deepEqual(await response.json(), { locals: { kept: "base-value", [JINI_REQUEST_FACTS]: facts }, empty: { [JINI_REQUEST_FACTS]: facts } });
+  assert.deepEqual(base, { kept: "base-value", [JINI_REQUEST_FACTS]: { clientAddress: "forged" } });
 });

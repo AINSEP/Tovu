@@ -81,6 +81,12 @@ test("a route reads the body the parser above already parsed, and sees what a ga
   } }] });
   const response = await fetch(`${await listen(t, app)}/echo`, { method: "POST", headers: { "content-type": "application/json" }, body: '{ "n": 1, "s": "é" }' });
   assert.deepEqual(await response.json(), { from: { n: 1, s: "é" }, locals: { principalId: "alice", [JINI_REQUEST_FACTS]: { clientAddress: "127.0.0.1", servingProtocol: "http", secure: false, query: {} } } });
+  const oversized = await fetch(new URL("/echo", response.url), { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: "x".repeat(1024) }) });
+  assert.equal(oversized.status, 200);
+  assert.deepEqual(await oversized.json(), { from: "unreadable", locals: { principalId: "alice", [JINI_REQUEST_FACTS]: {
+    clientAddress: "127.0.0.1", servingProtocol: "http", secure: false, query: {},
+  } } });
 });
 
 const bodyKind: ServerRoute = { method: "POST", path: "/upload", handler: async ({ request }) => {

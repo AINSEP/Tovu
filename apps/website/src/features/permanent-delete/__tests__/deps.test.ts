@@ -83,7 +83,7 @@ function harness(initial: TrashItem[] = [row("a")]) {
     commentRepo: { findById: async () => record },
     commentWriteService: { purge: async (spec: unknown) => { effects.push({ commentPurged: spec }); record = null; return { ok: true }; } },
   } as unknown as RouteDeps;
-  return { deps: buildPermanentDeleteDeps(routeDeps), effects, permissions, setMediaReferences: (state: boolean | Error) => { mediaReferenceState = state; }, setItems: (v: TrashItem[]) => { items = v; }, setRecord: (v: Record<string, unknown> | null) => { record = v; }, setAllowed: (v: boolean) => { allowed = v; }, setMedia: (v: Record<string, unknown> | null) => { media = v; } };
+  return { routeDeps, deps: buildPermanentDeleteDeps(routeDeps), effects, permissions, setMediaReferences: (state: boolean | Error) => { mediaReferenceState = state; }, setItems: (v: TrashItem[]) => { items = v; }, setRecord: (v: Record<string, unknown> | null) => { record = v; }, setAllowed: (v: boolean) => { allowed = v; }, setMedia: (v: Record<string, unknown> | null) => { media = v; } };
 }
 
 test("permanent delete reviews and removes a canonical source-control credential", async () => {
@@ -297,4 +297,54 @@ test("media purge rechecks references after confirmation and refuses lookup fail
   h.setMediaReferences(new Error("reference lookup failed"));
   await assert.rejects(plan.execute(), /reference lookup failed/);
   assert.deepEqual(h.effects, []);
+});
+
+test("permanent deletion refuses a missing id before reading or deleting any resource", async () => {
+  const h = harness();
+  for (const toolId of ["trash_purge_item", "identity_user_delete", "media_purge_asset", "comments_purge_comment", "external_mcp_delete", "custom_credential_delete", "deployment_delete_provider_credential", "source_control_delete_credential"] as const) {
+    await assert.rejects(h.deps.prepare(toolId, null, "owner"), {
+      message: `${toolId}: item was not found. List the resource and check its id.`,
+    });
+  }
+  assert.deepEqual(h.effects, []);
+  assert.deepEqual(h.permissions, []);
+});
+
+test("a single-item confirmation deletes only its reviewed row when another item arrives", async () => {
+  const h = harness([row("a")]);
+  const plan = await h.deps.prepare("trash_purge_item", "a", "owner");
+  h.setItems([row("a"), row("new")]);
+  assert.deepEqual(await plan.execute(), { removed: true, purged: 1, results: [{ id: "a", outcome: "purged" }] });
+  assert.deepEqual(h.effects, [{ purge: "a", workspaceId: "ws", actor: { principalId: "owner" } }]);
+  const remaining = await h.deps.prepare("trash_empty", null, "owner");
+  assert.deepEqual(remaining.details, [{ label: "Count", value: "1" }, { label: "Trash items", value: "post: Title new (new)", format: "code" }]);
+});
+
+test("a changed Trash row invalidates consent even when its id and selection size are unchanged", async () => {
+  const h = harness([row("a")]);
+  const plan = await h.deps.prepare("trash_empty", null, "owner");
+  h.setItems([{ ...row("a"), entityVersion: 2 }]);
+  await assert.rejects(plan.execute(), { message: "trash_empty: target set changed while confirmation was open. Request a new confirmation; nothing was deleted." });
+  assert.deepEqual(h.effects, []);
+});
+
+test("an account lookup failure during purge authorization surfaces without showing or deleting the user", async () => {
+  const h = harness([row("u", "user", "target")]);
+  const failure = new Error("fixture account database unavailable");
+  h.routeDeps.principalRepo.findById = async input => {
+    assert.deepEqual(input, { workspaceId: "ws", id: "target" });
+    throw failure;
+  };
+  await assert.rejects(h.deps.prepare("trash_purge_item", "u", "owner"), error => error === failure);
+  assert.deepEqual(h.effects, []);
+});
+
+test("publish credential cards explicitly report when no publish host uses that vendor", async () => {
+  const h = harness();
+  h.routeDeps.loadDeployTargets = async () => ({ list: () => [] }) as unknown as Awaited<ReturnType<RouteDeps["loadDeployTargets"]>>;
+  const plan = await h.deps.prepare("deployment_delete_provider_credential", "target", "owner");
+  assert.deepEqual(plan.details, [{ label: "Count", value: "1" }, { label: "Item", value: "Saved credential (hosting); used by publish hosts: none (target)" }]);
+  assert.deepEqual(h.effects.filter(effect => "deleted" in (effect as object)), []);
+  assert.deepEqual(await plan.execute(), { removed: true, id: "target" });
+  assert.deepEqual(h.effects.filter(effect => "deleted" in (effect as object)), [{ deleted: { workspaceId: "ws", id: "target" } }]);
 });

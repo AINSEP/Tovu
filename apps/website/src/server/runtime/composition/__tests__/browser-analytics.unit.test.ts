@@ -150,3 +150,29 @@ test('an undeclared or unreadable metrics setting never enables admin browser te
     assert.equal(body.split('data-jini-browser-analytics').length, 2, `${label}: the contribution is injected once`);
   }
 });
+
+test('a provider removed during the consent read contributes no stale script to the response', async () => {
+  const repo = new InMemorySettingsRepo();
+  const now = '2026-11-20T00:00:00Z';
+  await repo.saveDefinition({ settingId: 'metrics-removal', version: 1, workspaceId: null, ...TELEMETRY_CONSENT,
+    ownerKind: 'core', ownerId: null, schema: { type: 'boolean' }, defaultValue: false, scopes: 2, secret: false,
+    status: 'active', aliasOfNamespace: null, aliasOfKey: null, coercionTag: null, createdAt: now, updatedAt: now });
+  const deps: RouteDeps = { ...createRouteDeps(), settingsRepo: repo,
+    browserAnalytics: () => assert.fail('a detached provider must not be read') };
+  const read = repo.getWorkspaceValue.bind(repo);
+  let consentReads = 0;
+  repo.getWorkspaceValue = async input => {
+    consentReads++;
+    deps.browserAnalytics = undefined;
+    return read(input);
+  };
+  const app = express();
+  applyAdminBrowserAnalytics({ app, deps });
+  const html = '<html><body>Provider removed</body></html>';
+  app.get('/admin/removed-provider', (_req, res) => { res.type('html').end(html); });
+  const response = await dispatchHttpRequest({ app, method: 'GET', url: '/admin/removed-provider' });
+  assert.equal(response.status, 200);
+  assert.equal(response.body, html);
+  assert.equal(response.headers['cache-control'], 'private, no-store');
+  assert.equal(consentReads, 1);
+});

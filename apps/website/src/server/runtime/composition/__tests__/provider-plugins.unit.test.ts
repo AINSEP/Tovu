@@ -1198,3 +1198,41 @@ test('a payments port the plugin corrupts after admission is withheld from check
     assert.deepEqual(providers.paymentProviders({}), []);
   } finally { await providers.dispose({}); }
 });
+
+test('an unconfigured trace slot stays inert, becomes live after save, and stops delivering after detach', async () => {
+  const calls: string[] = [];
+  let saved: ProviderPluginConfig | null = null;
+  const { runtime } = fakeRuntime({ installed: ['ai-trace-langfuse'], factories: {
+    'ai-trace-langfuse': { contract: 'ai_trace', id: 'langfuse', factory: () => ({
+      port: { capture: 'full', record: (event: { traceId: string }) => { calls.push(`record:${event.traceId}`); },
+        flush: async () => { calls.push('flush'); }, shutdown: async () => { calls.push('shutdown'); } },
+      dispose: () => { calls.push('dispose'); },
+    }) },
+  } });
+  const config = { ...configOf({}), read: async () => saved };
+  const providers = await bootProviderPlugins({ runtime, config, serviceName: 'tovu', site: SITE, ...consentAlways }, { env: {}, warn: quiet });
+  const sink = providers.aiTraceSink!;
+  const event = { kind: 'run_finished', traceId: 'trace-a', at: 0, outcome: 'succeeded', error: null,
+    totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } } as const;
+  try {
+    sink.record(event);
+    await sink.flush?.();
+    await sink.shutdown?.();
+    assert.equal(sink.capture, 'metadata');
+    assert.deepEqual(calls, []);
+    saved = CONFIGS['ai-trace-langfuse']!;
+    assert.equal(await providers.reapply({ pluginId: 'ai-trace-langfuse' }), 'now');
+    assert.equal(sink.capture, 'full');
+    sink.record(event);
+    await sink.flush?.();
+    await sink.shutdown?.();
+    assert.deepEqual(calls, ['record:trace-a', 'flush', 'shutdown']);
+    runtime.providerContributions.detach({ pluginId: 'ai-trace-langfuse' });
+    sink.record({ ...event, traceId: 'trace-b' });
+    await sink.flush?.();
+    await sink.shutdown?.();
+    assert.equal(sink.capture, 'metadata');
+    assert.deepEqual(calls.filter(call => call !== 'dispose'), ['record:trace-a', 'flush', 'shutdown']);
+  } finally { await providers.dispose({}); }
+  assert.equal(calls.filter(call => call === 'dispose').length, 1);
+});

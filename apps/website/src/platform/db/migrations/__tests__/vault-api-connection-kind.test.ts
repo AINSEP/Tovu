@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { sql } from "kysely";
+import { readSchemaShape } from "@jini-ai/db/kernel";
 import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
 import { vaultApiConnectionKind, widenedVaultTableDdl } from "../0020_vault_api_connection_kind.js";
 import { insertFixture, stamp, vaultFixture, vaultStep } from "./secrets-vault.fixture.js";
@@ -62,4 +63,35 @@ test("0020 refuses vault DDL that is not the 0012 shape instead of guessing at a
   assert.throws(() => widenedVaultTableDdl({ original: `CREATE TABLE "secrets_vault" (kind CHECK(kind IN (${kinds}))` }), refused, "another table header");
   assert.equal(widenedVaultTableDdl({ original: `CREATE TABLE secrets_vault (kind CHECK(kind IN (${kinds}))` }),
     "CREATE TABLE secrets_vault_0020 (kind CHECK(kind IN ('source-control','mcp-env','mcp-auth','api-connection')))");
+});
+
+test("sqlite: a failed vault rename resets legacy_alter_table, rolls back pointers and can be retried", async () => {
+  const { kernel } = await vaultFixture("sqlite");
+  const execute = kernel.execute.bind(kernel);
+  try {
+    await kernel.transaction(() => vaultStep.up(kernel, { note: () => {} }));
+    const shape = await readSchemaShape({ kernel });
+    const rows = await kernel.query(sql`SELECT * FROM secrets_vault ORDER BY workspace_id,id`);
+    const pointers = await kernel.query(sql`SELECT workspace_id,server_id,env_secret_id,oauth_secret_id FROM external_mcp_servers`);
+    kernel.execute = async statement => {
+      const compiled = await kernel.run(db => statement.compile(db).sql);
+      if (compiled === "ALTER TABLE secrets_vault_0020 RENAME TO secrets_vault") throw new Error("injected vault rename failure");
+      return execute(statement);
+    };
+    await assert.rejects(kernel.transaction(() => step.up(kernel, { note: () => {} })),
+      { name: "Error", message: "injected vault rename failure" });
+    assert.deepEqual(await kernel.query(sql`PRAGMA legacy_alter_table`), [{ legacy_alter_table: 0 }]);
+    assert.deepEqual(await readSchemaShape({ kernel }), shape);
+    assert.deepEqual(await kernel.query(sql`SELECT * FROM secrets_vault ORDER BY workspace_id,id`), rows);
+    assert.deepEqual(await kernel.query(sql`SELECT workspace_id,server_id,env_secret_id,oauth_secret_id FROM external_mcp_servers`), pointers);
+    kernel.execute = execute;
+    await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+    await insertFixture(kernel, "secrets_vault", { ...vaultRow("retry-api", "api-connection"), is_default: 0 });
+    assert.deepEqual(await kernel.query(sql`SELECT id,kind FROM secrets_vault WHERE id='retry-api'`),
+      [{ id: "retry-api", kind: "api-connection" }]);
+    assert.deepEqual(await kernel.query(sql`SELECT workspace_id,server_id,env_secret_id,oauth_secret_id FROM external_mcp_servers`), pointers);
+  } finally {
+    kernel.execute = execute;
+    await kernel.close();
+  }
 });

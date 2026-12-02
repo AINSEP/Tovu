@@ -3,7 +3,10 @@ import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-h
 import { resolveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
 import { createCommerceSiteTestApp as createApp } from "./commerce-site-app.js";
 import { registerProductRoutes } from "../products.js";
-import type { IRouter } from "express";
+import express, { type IRouter } from "express";
+import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
+import type { CommerceRuntime } from "#src/server/runtime/composition/commerce";
 import type { CommerceSiteTestDeps } from "./commerce-site-app.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -442,3 +445,35 @@ test('missing product does one point lookup and no theme render or checkout deco
   await handlers.get('/products/:id')!({ params: { id: 'missing' } }, res);
   assert.equal(lookups, 1); assert.equal(status, 404); assert.match(body, /product not found/);
 });
+
+for (const [slug, expectedPath] of [["", "legacy-product"], ["readable-product", "readable-product"]] as const) {
+  test(`product checkout links to the deployed shop using ${slug ? "the readable slug" : "the id when the slug is empty"}`, async t => {
+    const product: Product = { id: "legacy-product", slug, title: "Hosted purchase", price: 3500, priceId: "price-hosted" };
+    const lookups: unknown[][] = [];
+    const commerce = portFake<CommerceRuntime>({
+      status: async () => ({ active: true, ready: true, reason: null, checkoutOrigin: "https://shop.example.test" }),
+    });
+    const deps: RouteDeps = {
+      ...createRouteDeps(), commerce,
+      commerceCatalog: {
+        listProducts: async () => { throw new Error("detail must use a point lookup"); },
+        findProduct: async (required, optional) => {
+          assert.deepEqual(required, { idOrSlug: "legacy-product" });
+          lookups.push([required, optional]);
+          return product;
+        },
+      },
+    };
+    const app = express();
+    registerProductRoutes({ app, deps });
+    const baseUrl = await startTestServer(app, t);
+    const response = await fetch(`${baseUrl}/products/legacy-product`);
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.deepEqual(lookups, [[{ idOrSlug: "legacy-product" }, { readiness: undefined }]]);
+    assert.match(html, /Hosted purchase/);
+    const shopLinks = [...html.matchAll(/<a\b[^>]*href="(https:\/\/shop\.example\.test\/products\/[^\"]*)"[^>]*>Open shop to buy<\/a>/g)].map(match => match[1]);
+    assert.deepEqual(shopLinks, [`https://shop.example.test/products/${expectedPath}`]);
+    assert.doesNotMatch(html, /data-commerce-checkout|src="\/commerce\/checkout\.js"/);
+  });
+}

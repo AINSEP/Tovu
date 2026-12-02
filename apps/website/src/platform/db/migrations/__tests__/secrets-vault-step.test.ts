@@ -26,6 +26,29 @@ test("S2 step factory takes its pinned checksum without needing registration", (
 });
 
 for (const dialect of ["sqlite", "pglite"] as const) {
+  test(`${dialect}: migration without an MCP approval table preserves pointers and nullable source metadata`, async () => {
+    const { kernel } = await vaultFixture(dialect);
+    try {
+      await kernel.execute(sql`DROP TABLE external_mcp_tool_approvals`);
+      await kernel.execute(sql`UPDATE custom_credential_sets SET additional_hosts_json=NULL`);
+      await kernel.execute(sql`UPDATE database_transfer_destinations SET last_run_json=NULL`);
+      const source = await kernel.query(sql`SELECT server_id,sealed_ciphertext,oauth_sealed_ciphertext FROM external_mcp_servers`);
+      await kernel.transaction(() => vaultStep.up(kernel, { note: () => {} }));
+      const rows = await kernel.query<Row>(sql`SELECT * FROM secrets_vault WHERE workspace_id='ws'`);
+      assert.deepEqual(meta(rows.find(row => row.id === "custom")!).additionalHosts, []);
+      assert.equal(meta(rows.find(row => row.kind === "database-destination")!).lastRun, null);
+      assert.deepEqual(await kernel.query(sql`SELECT m.server_id,e.sealed_ciphertext,a.sealed_ciphertext AS oauth_sealed_ciphertext
+        FROM external_mcp_servers m JOIN secrets_vault e ON e.workspace_id=m.workspace_id AND e.id=m.env_secret_id
+        JOIN secrets_vault a ON a.workspace_id=m.workspace_id AND a.id=m.oauth_secret_id`), source);
+      const tables = await listTables({ kernel });
+      assert.equal(tables.includes("external_mcp_tool_approvals"), false);
+      assert.equal(tables.includes("_vault_mcp_approvals"), false);
+      assert.equal(tables.includes("_vault_backup_external_mcp_tool_approvals"), false);
+      await assert.rejects(kernel.execute(sql`UPDATE external_mcp_servers SET env_secret_id=oauth_secret_id`),
+        /invalid vault MCP pointer/);
+    } finally { await kernel.close(); }
+  });
+
   test(`${dialect}: all nine folded tables plus both MCP envelopes migrate without changing ciphertext`, async () => {
     const { kernel, envelopes } = await vaultFixture(dialect);
     try {
@@ -276,4 +299,49 @@ test("SQLite refuses to rebuild an MCP parent with unknown plugin children rathe
     assert.deepEqual(await kernel.query(sql`SELECT * FROM p_demo__mcp_links`), [{ id: "link", workspace_id: "ws", server_id: "server" }]);
     assert.equal((await listTables({ kernel })).includes("secrets_vault"), false);
   } finally { await kernel.close(); }
+});
+
+test("SQLite: malformed coverage counts fail closed before source destruction and roll back the new vault", async () => {
+  const { kernel } = await vaultFixture("sqlite");
+  const query = kernel.query.bind(kernel);
+  const execute = kernel.execute.bind(kernel);
+  try {
+    const shape = await readSchemaShape({ kernel });
+    const source = await kernel.query(sql`SELECT * FROM site_assistant_credentials ORDER BY workspace_id`);
+    const statements: string[] = [];
+    kernel.execute = async statement => {
+      statements.push(await kernel.run(db => statement.compile(db).sql));
+      return execute(statement);
+    };
+    const invalidCounts = [[], [{}], [{ n: null }], [{ n: true }], [{ n: "" }], [{ n: "1e0" }],
+      [{ n: "-1" }], [{ n: -1 }], [{ n: 0.5 }], [{ n: NaN }], [{ n: Infinity }],
+      [{ n: Number.MAX_SAFE_INTEGER + 1 }], [{ n: 0 }, { n: 0 }]];
+    for (const rows of invalidCounts) {
+      let intercepted = 0;
+      // Only corrupt this one driver's COUNT response; all schema work and rollback stay real.
+      kernel.query = async <Result>(statement: import("kysely").RawBuilder<Result>): Promise<Result[]> => {
+        const compiled = await kernel.run(db => statement.compile(db));
+        if (compiled.sql === 'SELECT count(*) AS n FROM "site_assistant_credentials" WHERE true') {
+          assert.deepEqual(compiled.parameters, []);
+          intercepted++;
+          return rows as unknown as Result[];
+        }
+        return query(statement);
+      };
+      await assert.rejects(kernel.transaction(() => vaultStep.up(kernel, { note: () => {} })),
+        { name: "Error", message: "secrets vault: invalid coverage count" });
+      assert.equal(intercepted, 1);
+      assert.deepEqual(await readSchemaShape({ kernel }), shape);
+      assert.deepEqual(await kernel.query(sql`SELECT * FROM site_assistant_credentials ORDER BY workspace_id`), source);
+    }
+    assert.deepEqual(statements.filter(statement => /^DROP TABLE/.test(statement)), []);
+    kernel.query = query;
+    await kernel.transaction(() => vaultStep.up(kernel, { note: () => {} }));
+    assert.deepEqual(await kernel.query(sql`SELECT workspace_id,kind FROM secrets_vault WHERE kind='site-assistant' ORDER BY workspace_id`),
+      [{ workspace_id: "ws", kind: "site-assistant" }, { workspace_id: "ws-empty", kind: "site-assistant" }]);
+  } finally {
+    kernel.query = query;
+    kernel.execute = execute;
+    await kernel.close();
+  }
 });

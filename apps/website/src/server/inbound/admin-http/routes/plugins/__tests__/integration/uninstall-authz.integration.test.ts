@@ -74,4 +74,6 @@ test("PLUGIN_UNINSTALL authz: a signed-in principal without admin.plugins.enable
   const allowedRaw = await allowed.text();
   assert.equal(allowed.status, 200, allowedRaw);
   assert.deepEqual(JSON.parse(allowedRaw), { pluginId, trashed: true });
+  assert.equal(await existsOnDisk(path.join(installDir, pluginId)), false, "the owner's successful removal must move the live folder");
+  assert.equal(await existsOnDisk(path.join(root, "plugins-trash", pluginId)), true, "removal must preserve the plugin in Trash");
 });

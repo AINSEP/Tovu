@@ -322,6 +322,50 @@ test("S3 custom domain requires one browser-bound emailed code; retries spend bu
   assert.equal(login.headers.get("location"), "/account"); assert.equal(f.sent.length, 1);
 });
 
+for (const budget of ["ip", "email"] as const) {
+  test(`OIDC callback: exhausted continuation ${budget} budget redirects without sending mail or creating an identity`, async t => {
+    const f = fixture({ email: "person@custom.example" });
+    f.app.set("trust proxy", 1);
+    const base = await startTestServer(f.app, t);
+    const started = await f.start(base);
+    const ipKeys: string[] = [], emailKeys: string[] = [];
+    // Swap after mounting: the callback must consult the current delivery budgets.
+    f.members.magicLinkPerIpLimiter = { check: async ({ key }) => {
+      ipKeys.push(key);
+      return budget === "ip" ? { allowed: false, retryAfterSeconds: 37 } : { allowed: true };
+    } };
+    f.members.magicLinkPerEmailLimiter = { check: async ({ key }) => {
+      emailKeys.push(key);
+      return { allowed: false, retryAfterSeconds: 53 };
+    } };
+    const response = await fetch(`${base}${OIDC}/callback?${started.params}`, {
+      redirect: "manual", headers: { cookie: started.binding, "x-forwarded-for": "198.51.100.17" },
+    });
+    assert.equal(f.exchanges(), 1, "the verified provider identity reaches the delivery gate exactly once");
+    assert.deepEqual(ipKeys, ["198.51.100.17"]);
+    assert.deepEqual(emailKeys, budget === "ip" ? [] : ["person@custom.example"]);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), "/signin#oidcError=LOGIN_UNAVAILABLE");
+    assert.equal(response.headers.get("retry-after"), null, "the internal 429 is discarded");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.doesNotMatch(response.headers.get("content-type") ?? "", /json/);
+    assert.deepEqual(response.headers.getSetCookie(), [
+      `${MEMBER_OIDC_BINDING_COOKIE}=; Path=${OIDC}/callback; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`,
+    ]);
+    assert.deepEqual(f.sent, []);
+    assert.deepEqual((await f.members.memberRepo.list({ workspaceId: "ws" })).items, []);
+    assert.equal(await f.identities.findBySubject({ workspaceId: "ws", issuer: provider.issuer, subject: "subject" }), null);
+
+    // A fresh authorization after the budget recovers must reach the same email delivery path.
+    f.members.magicLinkPerIpLimiter = { check: async () => ({ allowed: true }) };
+    f.members.magicLinkPerEmailLimiter = { check: async () => ({ allowed: true }) };
+    await emailContinuation(f, base);
+    assert.equal(f.exchanges(), 2);
+    assert.equal(f.sent.length, 1);
+  });
+}
+
 test("OIDC email verification reports the committed member session without including the email or proof", { timeout: 5000 }, async t => {
   const f = fixture({ email: "person@custom.example" });
   const base = await startTestServer(f.app, t);

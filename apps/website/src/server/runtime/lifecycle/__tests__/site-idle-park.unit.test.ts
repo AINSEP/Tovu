@@ -15,17 +15,30 @@ function fixture({ hasActiveRuns = async () => false, activeCount = () => 0, has
   const stops: number[] = [];
   const park = createSiteIdlePark({ hasActiveRuns, activeCount, hasBackgroundWork, stop: ({ exitCode }) => { stops.push(exitCode); } });
   function request() {
+    const sent: Array<[number, unknown]> = [];
+    let statusCode = 200;
     const response = Object.assign(new EventEmitter(), {
       writableFinished: false,
-      status(code: number) { assert.equal(code, 503); return response; },
-      json(_body: unknown) { return response; },
+      status(code: number) { assert.equal(code, 503); statusCode = code; return response; },
+      json(body: unknown) { sent.push([statusCode, body]); return response; },
     });
     let entered = false;
     park.middleware({} as Request, response as unknown as Response, () => { entered = true; });
-    return { response, entered };
+    return { response, entered, sent };
   }
   return { park, stops, request };
 }
+
+test("successful idle parking rejects later HTTP intake with the restart response", async () => {
+  const f = fixture();
+  assert.deepEqual(await f.park.stopIfIdle(), { idle: true });
+  const request = f.request();
+  assert.equal(request.entered, false);
+  assert.deepEqual(request.sent, [[503, { error: "This site is restarting. Try again in a moment." }]]);
+  assert.equal(request.response.listenerCount("finish"), 0);
+  assert.equal(request.response.listenerCount("close"), 0);
+  assert.deepEqual(f.stops, [SITE_SLEEP_EXIT_CODE]);
+});
 
 test("queued/running rows, finalizer watches and every HTTP request independently veto sleep", async () => {
   for (const deps of [{ hasActiveRuns: async () => true }, { activeCount: () => 1 }]) {

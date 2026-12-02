@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { SITE_KEY_ENV_VAR_NAME, LEGACY_SITE_KEY_FILENAME, readSiteKeySourceMaterial, resolveSiteKeyEnv, resolveSiteKeyFingerprint, resolveSiteKeyId, siteKeyEnvOnlySources, siteKeyFilePathFrom, siteKeySources, siteKeySourcesForSiteDir } from "../site-key-read-bindings.js";
+import { SITE_KEY_ENV_VAR_NAME, LEGACY_SITE_KEY_FILENAME, readSiteKeySourceMaterial, readSiteMetaId, readSiteMetaJson, resolveSiteKeyEnv, resolveSiteKeyFingerprint, resolveSiteKeyId, siteKeyEnvOnlySources, siteKeyFilePathFrom, siteKeySources, siteKeySourcesForSiteDir } from "../site-key-read-bindings.js";
 import { isSafeSiteKeyId } from "@jini-ai/platform/secrets/root-key/sources";
 
 /**
@@ -15,6 +15,53 @@ import { isSafeSiteKeyId } from "@jini-ai/platform/secrets/root-key/sources";
 
 const HOME = "/home/owner";
 const CWD = "/workspace/Tovu";
+
+test("readSiteMetaJson preserves metadata fields and rereads changes without rewriting the file", (t) => {
+  const siteDir = mkdtempSync(join(tmpdir(), "tovu-site-meta-read-"));
+  t.after(() => rmSync(siteDir, { recursive: true, force: true }));
+  const filePath = join(siteDir, ".site-meta.json");
+  const first = { siteId: "site-first", siteKeyId: "key-first", siteKeyFingerprint: "abc123", extra: { retained: true } };
+  const raw = `  ${JSON.stringify(first)}\n`;
+  writeFileSync(filePath, raw);
+  assert.deepEqual(readSiteMetaJson({ siteDir }), first);
+  assert.equal(readFileSync(filePath, "utf8"), raw);
+  writeFileSync(filePath, '{"siteId":"site-second","extra":42}');
+  assert.deepEqual(readSiteMetaJson({ siteDir }), { siteId: "site-second", extra: 42 });
+});
+
+test("readSiteMetaId prefers site identity over the distinct encryption key identity", (t) => {
+  const siteDir = mkdtempSync(join(tmpdir(), "tovu-site-meta-identity-"));
+  t.after(() => rmSync(siteDir, { recursive: true, force: true }));
+  writeFileSync(join(siteDir, ".site-meta.json"), '{"siteId":"site-own","siteKeyId":"key-other"}');
+  assert.equal(readSiteMetaId({ siteDir }), "site-own");
+  assert.equal(resolveSiteKeyId({ siteDir }), "key-other");
+});
+
+test("readSiteMetaId falls back to the first-boot key id when site identity is absent, blank or not a string", (t) => {
+  const siteDir = mkdtempSync(join(tmpdir(), "tovu-site-meta-first-boot-"));
+  t.after(() => rmSync(siteDir, { recursive: true, force: true }));
+  for (const metadata of [{}, { siteId: "" }, { siteId: 42 }, { siteId: null }]) {
+    writeFileSync(join(siteDir, ".site-meta.json"), JSON.stringify({ ...metadata, siteKeyId: "first-boot-key" }));
+    assert.equal(readSiteMetaId({ siteDir }), "first-boot-key", JSON.stringify(metadata));
+  }
+});
+
+test("metadata readers return no value for missing, malformed and non-object metadata or unusable identity fields", (t) => {
+  const siteDir = mkdtempSync(join(tmpdir(), "tovu-site-meta-unreadable-"));
+  t.after(() => rmSync(siteDir, { recursive: true, force: true }));
+  assert.equal(readSiteMetaJson({ siteDir }), undefined);
+  assert.equal(readSiteMetaId({ siteDir }), undefined);
+  for (const raw of ["{broken", "null", "[]", "42", '"text"']) {
+    writeFileSync(join(siteDir, ".site-meta.json"), raw);
+    assert.equal(readSiteMetaJson({ siteDir }), undefined, raw);
+    assert.equal(readSiteMetaId({ siteDir }), undefined, raw);
+  }
+  for (const metadata of [{}, { siteId: "", siteKeyId: "" }, { siteId: 42, siteKeyId: false }]) {
+    writeFileSync(join(siteDir, ".site-meta.json"), JSON.stringify(metadata));
+    assert.deepEqual(readSiteMetaJson({ siteDir }), metadata);
+    assert.equal(readSiteMetaId({ siteDir }), undefined, JSON.stringify(metadata));
+  }
+});
 
 test("site-aware source composition uses the metadata key id and caller mode, environment and paths", (t) => {
   const siteDir = mkdtempSync(join(tmpdir(), "tovu-site-aware-key-"));

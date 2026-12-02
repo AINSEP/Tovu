@@ -86,3 +86,12 @@ test("the nested root must be a real folder that is not itself a site", (t) => {
     assert.deepEqual(compat.roots({}), ["/r"]);
   }
 });
+
+test("a saved null document has no custom home and still discovers nested sites", t => {
+  const workspace = fakeWorkspace(t, { settings: "null" });
+  const folders = fakeFolders({ files: [`${NESTED}/b/.site-meta.json`] });
+  const compat = nestedSitesCompat({ workspace }, { folders });
+
+  assert.equal(compat.nestedSitesRoot({}), NESTED);
+  assert.deepEqual(compat.roots({}), ["/r", NESTED]);
+});

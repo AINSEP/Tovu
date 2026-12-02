@@ -349,3 +349,107 @@ test("local provider settings survive owner outages and override an attached sha
   assert.deepEqual(await unavailable.read({ pluginId: "obs" }), PAIR_B);
   assert.equal(await unavailable.read({ pluginId: "missing" }), null);
 });
+
+test("vault adapter preserves non-Error rejections and uses the selected metadata lookup", async () => {
+  const { state } = fakeState();
+  const failure = { code: "SECRET_OPEN_FAILED", message: "not an Error" };
+  const view = state.forPlugin({ workspaceId: "ws", pluginId: "obs" });
+  state.forPlugin = () => ({ ...view, get: async () => { throw failure; } });
+  state.describe = async () => assert.fail("selected metadata lookup must replace inventory");
+  const lookups: unknown[] = [];
+  const source = createVaultProviderConfigSource({ state, workspaceId: "ws", scope: "project" }, {
+    configExists: async input => { lookups.push(input); return true; },
+  });
+  await assert.rejects(source.read({ pluginId: "obs" }), error => error === failure);
+  assert.deepEqual(lookups, [], "an unclassified failure must not probe metadata");
+  assert.deepEqual(await source.usage({ pluginId: "obs" }), {
+    keyId: "plugin-state:obs:provider.config", store: "project", usedByThisSite: false, usedBy: [],
+  });
+  assert.deepEqual(lookups, [{ pluginId: "obs" }]);
+});
+
+test("a grant revoked during either shared read prevents the saved snapshot escaping", async () => {
+  for (const method of ["read", "readSettings"] as const) {
+    const site = memorySource("site"), project = memorySource("project"), attachments = fakeAttachments();
+    const keyId = "plugin-state:obs:provider.config";
+    await project.write({ pluginId: "obs", config: PAIR_A });
+    await attachments.attach({ siteId: "a", siteName: "A", keyId });
+    const read = project.read.bind(project), readSettings = project.readSettings.bind(project);
+    if (method === "read") project.read = async input => {
+      const saved = await read(input);
+      await attachments.detach({ siteId: "a", keyId });
+      return saved;
+    };
+    else project.readSettings = async input => {
+      const saved = await readSettings(input);
+      await attachments.detach({ siteId: "a", keyId });
+      return saved;
+    };
+    const source = withAttachedProject({ site }, { project, attachments, siteId: "a" });
+    assert.equal(await source[method]({ pluginId: "obs" }), null, method);
+    assert.deepEqual(await project.read({ pluginId: "obs" }), PAIR_A);
+  }
+});
+
+test("an orphaned grant reports its users but never claims a missing owner key is usable", async () => {
+  const attachments = fakeAttachments();
+  await attachments.attach({ siteId: "a", siteName: "Site A", keyId: "plugin-state:obs:provider.config" });
+  const source = withAttachedProject({ site: memorySource("site") }, { project: memorySource("project"), attachments, siteId: "a" });
+  assert.deepEqual(await source.usage({ pluginId: "obs" }), { store: "project", usedByThisSite: false, usedBy: ["Site A"] });
+  assert.equal(await source.read({ pluginId: "obs" }), null);
+});
+
+test("saving an unchanged attached key preserves the shared row and returns its usage", async () => {
+  const project = memorySource("project"), attachments = fakeAttachments();
+  await project.write({ pluginId: "obs", config: PAIR_A });
+  await attachments.attach({ siteId: "a", siteName: "A", keyId: "plugin-state:obs:provider.config" });
+  const source = withAttachedProject({ site: memorySource("site") }, { project, attachments, siteId: "a" });
+  assert.deepEqual(await source.write({ pluginId: "obs", config: structuredClone(PAIR_A) }), {
+    keyId: "plugin-state:obs:provider.config", store: "project", usedByThisSite: true, usedBy: ["A"],
+  });
+  assert.deepEqual(project.writes, ["obs"], "an identical site save must not rotate the owner row");
+  assert.deepEqual(await project.read({ pluginId: "obs" }), PAIR_A);
+});
+
+test("migrations preserve absent and unreadable settings without consulting provider declarations", async () => {
+  const site = memorySource("site");
+  const source = withProviderSettingsMigrations({ source: site, providers: async () => assert.fail("no readable settings to migrate") });
+  assert.equal(await source.read({ pluginId: "obs" }), null);
+  assert.equal(await source.readSettings({ pluginId: "obs" }), null);
+  site.readSettings = async () => ({ settings: {}, secretNames: [], unreadable: true });
+  assert.deepEqual(await source.readSettings({ pluginId: "obs" }), { settings: {}, secretNames: [], unreadable: true });
+  assert.deepEqual(site.writes, []);
+});
+
+test("a first shared save records the key reference and defaults the grant's name to its site id", async () => {
+  const site = memorySource("site"), project = memorySource("project"), attachments = fakeAttachments();
+  const references: unknown[] = [];
+  const source = withAttachedProject({ site }, { project, attachments, siteId: "site-a",
+    references: { set: async input => { references.push(input); }, has: async () => false, remove: async () => {} } });
+  assert.deepEqual(await source.write({ pluginId: "obs", config: PAIR_A }), {
+    keyId: "plugin-state:obs:provider.config", store: "project", usedByThisSite: true, usedBy: ["site-a"],
+  });
+  assert.deepEqual(references, [{ credentialId: "plugin-state:obs:provider.config" }]);
+  assert.deepEqual(await attachments.usersOf({ keyId: "plugin-state:obs:provider.config" }), [{ siteId: "site-a", siteName: "site-a" }]);
+  assert.deepEqual(await source.read({ pluginId: "obs" }), PAIR_A);
+  assert.deepEqual(site.writes, []);
+});
+
+test("shared read failures fail closed and a later retry reads the still-granted owner key", async t => {
+  t.mock.method(console, "warn", () => {});
+  const site = memorySource("site"), project = memorySource("project"), attachments = fakeAttachments();
+  await project.write({ pluginId: "obs", config: PAIR_A });
+  await attachments.attach({ siteId: "a", siteName: "A", keyId: "plugin-state:obs:provider.config" });
+  const read = project.read, readSettings = project.readSettings;
+  project.read = async () => { throw new Error("fixture read unavailable"); };
+  project.readSettings = async () => { throw new Error("fixture read unavailable"); };
+  const source = withAttachedProject({ site }, { project, attachments, siteId: "a" });
+  assert.equal(await source.read({ pluginId: "obs" }), null);
+  assert.equal(await source.readSettings({ pluginId: "obs" }), null);
+  assert.deepEqual(await source.usage({ pluginId: "obs" }), { keyId: "plugin-state:obs:provider.config", store: "project", usedByThisSite: true, usedBy: ["A"] });
+  project.read = read;
+  project.readSettings = readSettings;
+  assert.deepEqual(await source.read({ pluginId: "obs" }), PAIR_A);
+  assert.deepEqual(await source.readSettings({ pluginId: "obs" }), { settings: PAIR_A.settings, secretNames: ["headers"] });
+  assert.deepEqual(project.writes, ["obs"]);
+});

@@ -37,9 +37,9 @@ function widgetDeps({ enabled, widgetHtml }: { enabled: boolean; widgetHtml: str
   return { deps, renderCalls, activationLookups };
 }
 
-async function servePage(t: test.TestContext, deps: RouteDeps, _options = {}) {
+async function servePage(t: test.TestContext, deps: RouteDeps, { html = PAGE } = {}) {
   const app = express();
-  app.get("/", (req, res, next) => { sendPublicPage({ req, res, deps, html: PAGE, perVisitor: { cacheControl: CACHE_CONTROL_PUBLIC_PAGE, result: undefined } }).catch(next); });
+  app.get("/", (req, res, next) => { sendPublicPage({ req, res, deps, html, perVisitor: { cacheControl: CACHE_CONTROL_PUBLIC_PAGE, result: undefined } }).catch(next); });
   const server = createServer(app);
   server.listen(0);
   await once(server, "listening");
@@ -77,4 +77,31 @@ test("a widget fragment the server validator rejects (a script) is rendered empt
   assert.doesNotMatch(body, /steal\(\)|Winter sale/);
   assert.equal(warnings.length, 1);
   assert.match(String(warnings[0]?.[0]), /promo-plugin.*promo-banner/);
+});
+
+test("a public form registers the token sent to the browser with this workspace, slug and injected clock", async t => {
+  const issued: unknown[][] = [];
+  const deps = portFake<RouteDeps>({
+    workspaceId: "workspace-attempts", clock: { nowMs: () => 1_764_321_000_123 },
+    formSubmissionAttempts: { issue: (...args: unknown[]) => { issued.push(args); } },
+  });
+  const html = '<html><head></head><body><form data-form-slug="contact" method="post" action="/api/site/forms/contact"><input name="email"></form></body></html>';
+  const response = await servePage(t, deps, { html });
+  assert.equal(response.status, 200);
+  const tokens = [...response.body.matchAll(/name="_attempt" value="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(tokens.length, 1);
+  assert.match(tokens[0]!, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.deepEqual(issued, [[{ workspaceId: "workspace-attempts", slug: "contact", attemptToken: tokens[0], issuedAtMs: 1_764_321_000_123 }, {}]]);
+});
+
+test("an unwired attempt store still delivers a usable token and preserves the form", async t => {
+  const deps = portFake<RouteDeps>({ workspaceId: WORKSPACE, clock: { nowMs: () => 1_764_000_000_000 } });
+  const html = '<html><head></head><body><form data-form-slug="feedback" method="post" action="/api/site/forms/feedback"><input name="message" value="Keep this"></form></body></html>';
+  const response = await servePage(t, deps, { html });
+  assert.equal(response.status, 200);
+  assert.match(response.body, /action="\/api\/site\/forms\/feedback"/);
+  assert.match(response.body, /name="message" value="Keep this"/);
+  const tokens = [...response.body.matchAll(/name="_attempt" value="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(tokens.length, 1);
+  assert.match(tokens[0]!, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

@@ -16,6 +16,31 @@ import { analyticsProviderRouteDeps, buildAnalyticsProviders } from "../analytic
 
 const emptyLoad = async () => ({ items: [], refusals: [] });
 
+test("buildAnalyticsProviders reports plugin refusals once per cached load", async t => {
+  const warnings: unknown[][] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  const loads: string[] = [];
+  const providers = buildAnalyticsProviders({
+    workspaceId: "ws-refused", clock: { nowMs: () => 123 },
+    loadContributions: async ({ workspaceId, definition }) => {
+      assert.equal(workspaceId, "ws-refused");
+      loads.push(definition.filename);
+      return { items: [], refusals: [`rejected ${definition.filename}`] };
+    },
+    findCredential: async () => assert.fail("loading plugins must not read credentials"),
+    httpClient: { send: async () => assert.fail("loading plugins must not send HTTP") },
+  });
+  const loaded = await providers.load();
+  assert.deepEqual(loaded.forwarders.list(), []);
+  assert.deepEqual(loaded.hooks, []);
+  assert.equal(await providers.load(), loaded);
+  assert.deepEqual(loads, ["tovu-analytics-forwarders.json", "tovu-analytics-hooks.json"]);
+  assert.deepEqual(warnings, [
+    ["[analytics] rejected tovu-analytics-forwarders.json"],
+    ["[analytics] rejected tovu-analytics-hooks.json"],
+  ]);
+});
+
 test("buildAnalyticsProviders: credential found / missing, egress adapter, cached plugin load", async () => {
   const sent: unknown[] = [];
   const lookups: unknown[] = [];

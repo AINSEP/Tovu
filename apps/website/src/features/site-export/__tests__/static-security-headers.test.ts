@@ -86,7 +86,7 @@ test("withSecurityMeta: leaves HTML with no <head> or a set with no Referrer-Pol
   assert.equal(withSecurityMeta({ html: "<header></header>", headers }), "<header></header>");
 });
 
-test("export headers still derive from the live public-page policy", async (t) => {
+test("export headers still derive from the live public-page policy and XML discovery files stay intact", async (t) => {
   const deps = createRouteDeps();
   await deps.seoReady;
   const live = await liveHeaders(await fetch(`${await startTestServer(createApp(deps), t)}/`), ["referrer-policy"]);
@@ -99,11 +99,13 @@ test("export headers still derive from the live public-page policy", async (t) =
   const outputDir = mkdtempSync(path.join(tmpdir(), "tovu-export-headers-"));
   try {
     const routeDeps = { ...deps, themes: [], listPublishedPosts: async () => ({ posts: [] }), resolveStorefrontProducts: async () => [], createSiteApp: () => site };
-    const report = await exportSite({ routeDeps, outputDir });
+    const report = await exportSite({ routeDeps, outputDir, publicUrl: "https://headers.example.test" });
     assert.deepEqual(report.routes.failed, []);
     // The exported page carries the policy the live server sends right now, not a copy frozen in the exporter.
     assert.equal(readFileSync(path.join(outputDir, "index.html"), "utf8"),
       `<!doctype html><html><head><meta name="referrer" content="${live["referrer-policy"]}"><title>x</title></head><body></body></html>`);
     assert.notEqual(live["referrer-policy"], "");
+    assert.equal(readFileSync(path.join(outputDir, "sitemap.xml"), "utf8"), "<urlset/>");
+    assert.equal(readFileSync(path.join(outputDir, "feed.xml"), "utf8"), "<rss/>");
   } finally { rmSync(outputDir, { recursive: true, force: true }); }
 });

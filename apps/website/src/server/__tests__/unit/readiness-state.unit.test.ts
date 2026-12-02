@@ -96,6 +96,20 @@ test("clearAssistantDaemonFailure on an already-clear snapshot is a safe no-op",
   assert.equal(isAssistantDaemonKnownFailed(), false);
 });
 
+test("recovering the optional daemon preserves a critical boot failure and its remediation", () => {
+  const database = { name: "database", owner: "storage", criticality: "critical" as const,
+    lifecycle: { status: "failed" as const, reasonCode: "content database unavailable", remediationHint: "restore the database" } };
+  setReadinessSnapshot({ ok: false, modules: [database] });
+  recordAssistantDaemonFailure({ reasonCode: "daemon unavailable" });
+  assert.equal(getReadinessSnapshot().ok, false);
+  assert.deepEqual(getReadinessSnapshot().modules.filter(module => module.name === "database"), [database]);
+  assert.equal(getAssistantDaemonFailureReasonCode(), "daemon unavailable");
+  clearAssistantDaemonFailure();
+  assert.deepEqual(getReadinessSnapshot(), { ok: false, modules: [database] });
+  assert.equal(isAssistantDaemonKnownFailed(), false);
+  assert.equal(getAssistantDaemonFailureReasonCode(), null);
+});
+
 /**
  * `getAssistantDaemonFailureReasonCode` — added 2026-08-17 alongside `server/runtime/composition/modules/assistant.ts`'s
  * 503 body fix (Terra's review finding: the old body claimed "failed to start for this boot" for

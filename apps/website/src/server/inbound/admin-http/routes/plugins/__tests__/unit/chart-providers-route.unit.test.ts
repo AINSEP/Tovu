@@ -45,13 +45,14 @@ async function boot(t: TestContext, deps: ChartDeps) {
   return { app, get: (path: string) => fetch(origin + path) };
 }
 
-test("chart providers: a principal without the assistant permission is 403 and no metadata is produced", async (t) => {
+test("chart providers: denied metadata stays unread; the same snapshot is served after permission is granted", async (t) => {
   let snapshots = 0;
+  let allowed = false;
   const asked: string[] = [];
   const { deps } = chartDeps({
     authorize: async (request: { permission: string }) => {
       asked.push(request.permission);
-      return { allowed: false, reason: "no_grant" };
+      return { allowed, reason: allowed ? "ok" : "no_grant" };
     },
     chartProviderSnapshot: async () => {
       snapshots++;
@@ -66,6 +67,14 @@ test("chart providers: a principal without the assistant permission is 403 and n
   assert.equal(body.details.permission, ADMIN_ASSISTANT_PERMISSION);
   assert.equal(snapshots, 0);
   assert.deepEqual(asked, [ADMIN_ASSISTANT_PERMISSION]);
+
+  allowed = true;
+  const admitted = await get(BASE);
+  assert.equal(admitted.status, 200);
+  assert.equal(admitted.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await admitted.json(), { data: { generation: "g1", siteProvider: "plugin.recharts", providers: [] } });
+  assert.equal(snapshots, 1);
+  assert.deepEqual(asked, [ADMIN_ASSISTANT_PERMISSION, ADMIN_ASSISTANT_PERMISSION]);
 });
 
 test("chart providers: a runtime that failed to become ready is the fixed 500 envelope for both metadata and assets", async (t) => {

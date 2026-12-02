@@ -347,3 +347,26 @@ test("createdAtFromStat: birth time when the filesystem reports one, otherwise m
   assert.equal(createdAtFromStat({ birthtimeMs: birthtime.getTime(), birthtime, mtime }), "2026-01-02T00:00:00.000Z");
   assert.equal(createdAtFromStat({ birthtimeMs: 0, birthtime: new Date(0), mtime }), "2026-03-04T00:00:00.000Z");
 });
+
+test("Postgres key-only metadata completes without a local database and preserves its environment secret reference", async t => {
+  const storage = { kind: "postgres", secretRef: { env: "KEY_ONLY_META_UNUSED_DATABASE_URL" } };
+  const text = JSON.stringify({ siteKeyId: SITE_KEY_ID, siteKeyFingerprint: FINGERPRINT, storage });
+  const dir = buildDevSite({ db: false, metaText: text });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const runtime = runtimeSchemaVersion();
+
+  const planned = await planKeyOnlySiteMetaCompletion({ dir });
+  assert.deepEqual(planned?.storage, storage);
+  assert.equal(fs.readFileSync(path.join(dir, ".site-meta.json"), "utf8"), text);
+  const completed = await completeKeyOnlySiteMeta({ dir });
+  assert.deepEqual(completed, planned);
+  const persisted = readMeta(dir);
+  assert.deepEqual(persisted, planned);
+  assert.equal(persisted.siteId, SITE_KEY_ID);
+  assert.equal(persisted.siteKeyId, SITE_KEY_ID);
+  assert.equal(persisted.siteKeyFingerprint, FINGERPRINT);
+  assert.equal(persisted.schemaVersion, runtime.index);
+  assert.equal(persisted.schemaTag, runtime.tag);
+  assert.deepEqual(persisted.storage, storage);
+  assert.equal(fs.existsSync(path.join(dir, "content.db")), false);
+});

@@ -385,3 +385,73 @@ test("in site-local mode a failed boot prerequisite behind restart or ensureStar
   assert.equal(getAssistantDaemonFailureReasonCode(), "Error: eligibility refused", "a failed preparation is retried, not cached");
   assert.equal(spawns, 0);
 });
+
+test("desktop demand retries a failed prerequisite before registering, without starting a local daemon", async t => {
+  ensureToolExecToken({ env: {} }, {});
+  const parent = new FakeParent();
+  const warnings = t.mock.method(console, "warn", () => {});
+  let attempts = 0;
+  let spawns = 0;
+  startAssistantDaemon(SITE, {
+    parentIpc: parent, registerProcessSignalHandlers: false,
+    beforeStart: async () => { if (++attempts === 1) throw new Error("site seeders unavailable"); },
+    spawnDaemonProcess: () => { spawns++; return fakeChild().handle; },
+  });
+  t.after(() => shutdownAssistantDaemon());
+
+  await assert.rejects(ensureAssistantDaemonReady({}, {}), { name: "Error", message: "site seeders unavailable" });
+  assert.deepEqual(parent.requests, [], "a failed prerequisite must not register the scope");
+  assert.equal(isAssistantDaemonReady(), false);
+  await ensureAssistantDaemonReady({}, {});
+  assert.equal(attempts, 2, "the rejected single-flight promise must be released for retry");
+  assert.deepEqual(parent.operations(), ["register"]);
+  assert.deepEqual(delegatedAssistantDaemonConnection({}, {}), {
+    url: "http://127.0.0.1:3300/s/site", token: "scope-tok", pid: 999,
+  });
+  assert.equal(isAssistantDaemonReady(), true);
+  assert.equal(spawns, 0);
+  assert.deepEqual(warnings.mock.calls, []);
+});
+
+test("an IPC send failure releases the desktop channel and starts one ready local daemon", async t => {
+  const token = ensureToolExecToken({ env: {} }, {});
+  const expectedEnv: NodeJS.ProcessEnv = { ...process.env, TOVU_SITE_DIR: "/site-w", TOVU_WORKSPACE: "site-w",
+    TOVU_SITE_CALLBACK_ORIGIN: "http://127.0.0.1:3100", TOVU_SITE_LISTENER_ORIGIN: "http://127.0.0.1:3100",
+    TOVU_SITE_PROCESS_CWD: process.cwd() };
+  delete expectedEnv[TOOL_EXEC_TOKEN_ENV_VAR];
+  const parent = new FakeParent();
+  const sent: Serializable[] = [];
+  t.mock.method(parent, "send", (message: Serializable, callback: (error: Error | null) => void) => {
+    sent.push(message);
+    callback(new Error("IPC transport unavailable"));
+    return false;
+  });
+  const warnings = t.mock.method(console, "warn", () => {});
+  t.mock.method(process, "kill", () => { throw new Error("no OS process belongs to this fixture"); });
+  const child = fakeChild();
+  let spawns = 0;
+  startAssistantDaemon(SITE, {
+    parentIpc: parent, registerProcessSignalHandlers: false, refreshPort: async () => {},
+    readDiscovery: async () => ({ pid: FAKE_PID, url: "http://127.0.0.1:4319" }),
+    spawnDaemonProcess: () => { spawns++; return child.handle; },
+  });
+  t.after(async () => { await shutdownAssistantDaemon(); child.emitExit(0); });
+
+  await ensureAssistantDaemonReady({}, {});
+  await ensureAssistantDaemonReady({}, {});
+  assert.equal(spawns, 1);
+  assert.equal(isAssistantDaemonReady(), true);
+  assert.equal(delegatedAssistantDaemonConnection({}, {}), undefined);
+  assert.equal(parent.listenerCount("message"), 0, "the failed channel must detach its IPC listener");
+  assert.equal(sent.length, 1);
+  const request = sent[0] as { jiniIpc: number; kind: string; payload: unknown };
+  assert.equal(request.jiniIpc, 1);
+  assert.equal(request.kind, "request");
+  assert.deepEqual(request.payload, { operation: "register", siteId: "site-w", token, env: expectedEnv });
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [
+    ["[daemon-supervisor] desktop connection lost; using local agent supervision"],
+  ]);
+  await shutdownAssistantDaemon();
+  assert.deepEqual(child.killed, ["SIGTERM"]);
+  assert.equal(isAssistantDaemonReady(), false);
+});

@@ -20,6 +20,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { importSpecifiers } from "../../../__tests__/support/import-specifiers.js";
@@ -44,6 +45,41 @@ function collectProductionFiles(dir: string, out: string[]): void {
     else if (SOURCE_EXTENSIONS.has(path.extname(entry.name))) out.push(full);
   }
 }
+
+test("the boundary collector finds nested TS and TSX writers without scanning tests or generated files", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "site-key-boundary-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const fixtures = [
+    ["reader.ts", 'import "./site-key-ensure-utils";'],
+    ["nested/route.ts", 'import "../site-key-ensure.js";'],
+    ["nested/view.tsx", 'export * from "@jini-ai/platform/secrets/root-key/ensure";'],
+    ["nested/README.md", 'import "../site-key-ensure.js";'],
+    ["nested/plain.js", 'import "../site-key-ensure.js";'],
+    ["__tests__/fixture.ts", 'import "../site-key-ensure.js";'],
+    ["node_modules/dependency.ts", 'import "../site-key-ensure.js";'],
+    ["dist/generated.ts", 'import "../site-key-ensure.js";'],
+    ["build/generated.ts", 'import "../site-key-ensure.js";'],
+    ["coverage/generated.ts", 'import "../site-key-ensure.js";'],
+  ] as const;
+  for (const [relative, source] of fixtures) {
+    const file = path.join(root, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, source);
+  }
+  const files: string[] = [];
+  collectProductionFiles(root, files);
+  assert.deepEqual(files.map(file => path.relative(root, file)).sort(), [
+    "nested/route.ts", "nested/view.tsx", "reader.ts",
+  ]);
+  // Positive control: the same collector and parser used by the real boundary must see violations.
+  const offenders = files.flatMap(file => importSpecifiers({ source: fs.readFileSync(file, "utf8") }, { fileName: file })
+    .filter(specifier => SITE_KEY_ENSURE_SPECIFIER.test(specifier))
+    .map(specifier => ({ file: path.relative(root, file), specifier })));
+  assert.deepEqual(offenders.sort((left, right) => left.file.localeCompare(right.file)), [
+    { file: "nested/route.ts", specifier: "../site-key-ensure.js" },
+    { file: "nested/view.tsx", specifier: "@jini-ai/platform/secrets/root-key/ensure" },
+  ]);
+});
 
 test("no production file under server/inbound/ imports site-key-ensure (the one site-key writer)", () => {
   const files: string[] = [];

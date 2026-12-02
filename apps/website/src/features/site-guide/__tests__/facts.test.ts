@@ -42,6 +42,33 @@ test("guide facts deny before reading registries or installed plugins", async ()
   assert.deepEqual(facts, { themes: { status: "forbidden" }, plugins: { status: "forbidden" }, widgets: { status: "forbidden" }, forms: { status: "forbidden" }, members: { status: "forbidden" } });
   assert.deepEqual(f.reads, []);
 });
+
+for (const [topic, permission, read, data] of [
+  ["widgets", "widgets.read", "widgets", { types: ["contact-form"] }],
+  ["forms", "admin.forms.manage", "forms", { fieldTypes: ["text", "email"] }],
+  ["members", "member.manage", "members", { enabled: false }],
+] as const) {
+  test(`${topic} facts require ${permission} and recover after that grant is restored`, async () => {
+    const f = fixture();
+    const decisions: unknown[] = [];
+    const deps: SiteGuideFactsDeps = { ...f.deps, authorize: async input => {
+      decisions.push(input);
+      return f.deps.authorize(input);
+    } };
+    // All other permissions remain granted, so a wrong domain gate would allow the read.
+    f.grants.delete(permission);
+    assert.deepEqual(await readSiteGuideFacts({ deps, caller, topics: [topic] }), { [topic]: { status: "forbidden" } });
+    assert.deepEqual(f.reads, []);
+    f.grants.add(permission);
+    assert.deepEqual(await readSiteGuideFacts({ deps, caller, topics: [topic] }), { [topic]: { status: "ok", data } });
+    assert.deepEqual(f.reads, [read]);
+    assert.deepEqual(decisions, [
+      { principalId: "editor", workspaceId: "site-a", permission },
+      { principalId: "editor", workspaceId: "site-a", permission },
+    ]);
+  });
+}
+
 test("guide facts stay live and a failing membership read stays unknown", async () => {
   const f = fixture();
   await readSiteGuideFacts({ deps: f.deps, caller, topics: ["widgets", "members"] });

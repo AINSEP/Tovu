@@ -8,6 +8,42 @@ const step = unifyVaultCredentials({ checksum: "b".repeat(64) });
 type Row = Record<string, unknown>;
 const meta = (row: Row) => typeof row.meta === "string" ? JSON.parse(row.meta) : row.meta;
 for (const dialect of ["sqlite", "pglite"] as const) {
+  test(`${dialect}: normalized custom credentials pin old vault AAD and nest prior provenance without overriding identity`, async () => {
+    const { kernel } = await vaultFixture(dialect);
+    try {
+      await kernel.transaction(() => vaultStep.up(kernel, { note: () => {} }));
+      const previous = { table: "older_import", id: "wrong-id", mappedId: "wrong-map", workspaceId: "wrong-workspace" };
+      await kernel.execute(sql`UPDATE secrets_vault SET meta=${JSON.stringify({ category: "general", migration: previous })}
+        WHERE workspace_id='ws' AND id='custom'`);
+      const before = await kernel.query<Row>(sql`SELECT * FROM secrets_vault WHERE workspace_id='ws' AND id='custom'`);
+      await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+      const after = await kernel.query<Row>(sql`SELECT * FROM secrets_vault WHERE workspace_id='ws' AND id='custom'`);
+      const legacy = { table: "secrets_vault_custom_v1", workspaceId: "ws", id: "custom",
+        principalId: null, provider: null, serverId: null, aadVersion: 1 };
+      assert.deepEqual(after, [{ ...before[0], kind: "vendor", revision: Number(before[0]!.revision) + 1,
+        meta: after[0]!.meta }]);
+      assert.deepEqual(meta(after[0]!), { category: "general", credentialType: "custom", worksFor: [],
+        legacyAad: legacy, migration: { ...legacy, mappedId: "custom", mappedLabel: "Custom", previous } });
+      await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+      assert.deepEqual(await kernel.query(sql`SELECT * FROM secrets_vault WHERE workspace_id='ws' AND id='custom'`), after);
+    } finally { await kernel.close(); }
+  });
+
+  test(`${dialect}: a vendor without a provider gains no inferred binding from its label`, async () => {
+    const { kernel } = await vaultFixture(dialect);
+    try {
+      await kernel.transaction(() => vaultStep.up(kernel, { note: () => {} }));
+      await kernel.execute(sql`UPDATE secrets_vault SET provider=NULL,label='Vercel',meta='{}'
+        WHERE workspace_id='ws' AND id='collision'`);
+      await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+      const rows = await kernel.query<Row>(sql`SELECT kind,provider,label,revision,meta FROM secrets_vault
+        WHERE workspace_id='ws' AND id='collision'`);
+      assert.equal(rows.length, 1);
+      assert.deepEqual({ ...rows[0], meta: meta(rows[0]!) }, { kind: "vendor", provider: null,
+        label: "Vercel", revision: 2, meta: { credentialType: "vendor", worksFor: [] } });
+    } finally { await kernel.close(); }
+  });
+
   test(`${dialect}: data-only credential conversion preserves envelopes and identities and is idempotent`, async () => {
     const { kernel } = await vaultFixture(dialect);
     try {
@@ -54,3 +90,34 @@ for (const dialect of ["sqlite", "pglite"] as const) {
     } finally { await kernel.close(); }
   });
 }
+
+test("SQLite: a stale credential revision refuses conversion and rolls back earlier writes before retry", async () => {
+  const { kernel } = await vaultFixture("sqlite");
+  const query = kernel.query.bind(kernel);
+  try {
+    await kernel.transaction(() => vaultStep.up(kernel, { note: () => {} }));
+    const before = await kernel.query(sql`SELECT * FROM secrets_vault ORDER BY workspace_id,id`);
+    let conflicted = false;
+    // Make the second CAS stale after the first conversion, using real database writes.
+    kernel.query = async <Result>(statement: import("kysely").RawBuilder<Result>): Promise<Result[]> => {
+      const compiled = await kernel.run(db => statement.compile(db));
+      if (compiled.sql.startsWith("UPDATE secrets_vault SET kind='vendor',") && compiled.parameters.at(-2) === "custom") {
+        assert.deepEqual(compiled.parameters.slice(-3), ["ws", "custom", 1]);
+        await kernel.execute(sql`UPDATE secrets_vault SET revision=revision+1 WHERE workspace_id='ws' AND id='custom'`);
+        conflicted = true;
+      }
+      return query(statement);
+    };
+    await assert.rejects(kernel.transaction(() => step.up(kernel, { note: () => {} })),
+      { name: "Error", message: "credential unification revision conflict" });
+    assert.equal(conflicted, true);
+    assert.deepEqual(await kernel.query(sql`SELECT * FROM secrets_vault ORDER BY workspace_id,id`), before);
+    kernel.query = query;
+    await kernel.transaction(() => step.up(kernel, { note: () => {} }));
+    assert.deepEqual(await kernel.query(sql`SELECT id,kind,revision FROM secrets_vault WHERE workspace_id='ws' AND id IN ('collision','custom') ORDER BY id`),
+      [{ id: "collision", kind: "vendor", revision: 2 }, { id: "custom", kind: "vendor", revision: 2 }]);
+  } finally {
+    kernel.query = query;
+    await kernel.close();
+  }
+});

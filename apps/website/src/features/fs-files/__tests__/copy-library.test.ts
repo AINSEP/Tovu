@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { buildMediaRegistrations, MAX_DOCUMENT_BYTES } from '@jini-ai/cms/media';
+import { buildMediaRegistrations, MAX_DOCUMENT_BYTES, type DocumentArchiveReaderPort } from '@jini-ai/cms/media';
 import { buildFilesCopyRegistrations } from '@jini-ai/cms/asset-transfer/copy-tool';
 import { downloadDocuments } from '../../media/__tests__/download-documents.fixture.js';
 import { assetToolHarness } from './asset-tool-fixture.js';
@@ -61,6 +61,33 @@ test('Library copies retain PDF and Office bytes through the existing archive va
     const [rendition] = await h.deps.assetRenditionRepo.listByAsset({ workspaceId: 'ws', assetId: row!.id });
     assert.deepEqual(Buffer.from(await h.deps.blobStore.get({ storageKey: rendition!.storageKey })), bytes);
   }
+});
+
+test('Library copies honor an injected archive reader refusal before saving any document', async t => {
+  let archiveReads = 0;
+  const archiveReader: DocumentArchiveReaderPort = { async *entries() {
+    archiveReads++;
+    throw new Error('fixture archive reader unavailable');
+  } };
+  const h = await assetToolHarness(t, { toolId: 'files_copy', build: (deps, surfaces) => {
+    const bound = bindFilesCopyToolDeps({ deps: { ...deps, documentArchiveReader: archiveReader },
+      videoImport: { ports: {}, reportNote: () => assert.fail('documents do not use video conversion') } });
+    assert.equal(bound.documentArchiveReader, archiveReader);
+    return buildFilesCopyRegistrations({ deps: bound, surfaces,
+      catalog: buildFilesCopyAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION }),
+      approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) } });
+  } });
+  const bytes = await buildZipFixture([
+    { path: '[Content_Types].xml', content: '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
+    { path: '_rels/.rels', content: '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+    { path: 'word/document.xml', content: '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>' },
+  ]);
+  fs.writeFileSync(path.join(h.picked, 'brand.docx'), bytes);
+  await assert.rejects(h.call({ sources: [{ root: 'picked', path: 'brand.docx' }], destination }),
+    { message: /This file isn't a valid Word file \(or it's password-protected\)\./ });
+  assert.equal(archiveReads, 1);
+  assert.deepEqual(await h.deps.mediaRepo.list({ workspaceId: 'ws' }), []);
+  assert.deepEqual(fs.readFileSync(path.join(h.picked, 'brand.docx')), bytes);
 });
 
 test('Library glob copies flatten folder paths and validate the whole batch before any save', async t => {

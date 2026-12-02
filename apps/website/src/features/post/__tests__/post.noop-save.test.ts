@@ -103,12 +103,14 @@ describeEachDialect("no-op saves: SQL", {
   tables: ["posts", "post_revisions"], make: (kernel) => postRepoFor({ kernel, mediaAccessEvidence: createMediaAccessEvidence() }, {}),
 }, (repo) => saveContract(repo));
 
-test("no-op saves skip both write ports and revision append, with or without expectedVersion", async () => {
+test("no-op saves skip both write ports and revision append, with or without expectedVersion; a changed save writes once", async () => {
   class CountingRepo extends InMemoryPostRepo {
     writes = 0;
     appends = 0;
+    conditionalWrites: Array<Parameters<PostRepoPort["saveIfVersion"]>[0]> = [];
     override async save(record: PostRecord): Promise<void> { this.writes++; await super.save(record); }
     override async saveIfVersion(input: Parameters<PostRepoPort["saveIfVersion"]>[0]) {
+      this.conditionalWrites.push(input);
       this.writes++;
       return super.saveIfVersion(input);
     }
@@ -124,6 +126,24 @@ test("no-op saves skip both write ports and revision append, with or without exp
     await updatePost({ deps: {reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual,  repo, clock, outbox: new InMemoryOutbox() }, input: inputFor(post, { expectedVersion }) });
     assert.deepEqual([repo.writes, repo.appends], before);
   }
+
+  // Prove the counters observe a real write, so the zero-write checks cannot pass vacuously.
+  const beforeChange = { writes: repo.writes, appends: repo.appends };
+  const changed = await updatePost({
+    deps: { reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual, repo, clock, outbox: new InMemoryOutbox() },
+    input: inputFor(post, { title: "Changed after no-op saves" }),
+  });
+  assert.deepEqual([repo.writes, repo.appends], [beforeChange.writes + 1, beforeChange.appends + 1]);
+  assert.deepEqual(repo.conditionalWrites, [{ record: changed.post, ifVersion: post.version }]);
+  const stored = await repo.findById(key);
+  assert.equal(stored?.title, "Changed after no-op saves");
+  assert.equal(stored?.version, post.version + 1);
+  assert.deepEqual(stored, changed.post);
+  const revisions = await repo.listRevisions(revisionKey);
+  assert.deepEqual(revisions.map(revision => [revision.seq, revision.op]), [[1, "create"], [2, "update"]]);
+  assert.equal(revisions[1]?.id, changed.revisionId);
+  assert.equal(changed.previousRevisionId, revisions[0]?.id);
+  assert.deepEqual(revisions[1]?.stateJson, stored);
 });
 
 test("an unchanged request rechecks its version after an awaited plugin hook", async () => {

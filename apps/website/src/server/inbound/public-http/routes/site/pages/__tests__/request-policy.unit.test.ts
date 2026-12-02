@@ -4,7 +4,7 @@ import type { Request } from "express";
 
 import { portFake } from "#src/server/__tests__/helpers/port-fake";
 import { listingState } from "@jini-ai/cms/public-http/routes/site/pages/listing/listing-state";
-import { redirectLookupPath, resolveRequestedSlug } from "../request-policy.js";
+import { isStaticExportRequest, redirectLookupPath, resolveRequestedSlug } from "../request-policy.js";
 
 /** Runs the gate for one `:slug` param and records whether it fell through to the next handler. */
 function resolve(slug: string | undefined, _options = {}) {
@@ -39,3 +39,16 @@ test("redirect rules match a numbered listing page's own URL, never the page its
   assert.equal(redirectLookupPath({ req: rewritten }), "/old/page/3");
   assert.equal(redirectLookupPath({ req: { path: "/about" } as Request }), "/about", "an ordinary request matches its own path");
 });
+
+for (const [value, expected] of [[undefined, false], ["", false], ["1", true], ["0", true], ["false", true]] as const) {
+  test(`static export uses the exporter header's presence rather than parsing ${JSON.stringify(value)} as a boolean`, () => {
+    const headersRead: string[] = [];
+    const req = portFake<Request>({ header: ((name: string) => {
+      headersRead.push(name);
+      return name === "x-tovu-static-export" ? value : undefined;
+    }) as Request["header"] });
+
+    assert.equal(isStaticExportRequest(req), expected);
+    assert.deepEqual(headersRead, ["x-tovu-static-export"]);
+  });
+}

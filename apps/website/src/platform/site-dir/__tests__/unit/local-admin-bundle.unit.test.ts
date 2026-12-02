@@ -359,3 +359,59 @@ test("another starting site waits past 125 seconds and reuses the active builder
   assert.equal(elapsed, 225_000);
   assert.equal(fs.existsSync(lockPath), false);
 });
+
+test("a failed stale-build inspection preserves that tree while reclaiming other dead owners and building the active bundle", async t => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "admin-cleanup-entry-fault-"));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const runtimeDir = path.join(tempRoot, `tovu-local-sites-${process.pid}-Active`);
+  const protectedDir = path.join(tempRoot, "tovu-local-sites-2147483647-Bad001");
+  const staleDir = path.join(tempRoot, "tovu-local-sites-2147483647-Good01");
+  for (const dir of [runtimeDir, protectedDir, staleDir]) fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(protectedDir, "canary"), "preserved after failed probe");
+  const nativeLstat = fsp.lstat;
+  const fault = t.mock.method(fsp, "lstat", async (file: fs.PathLike) => {
+    if (file === protectedDir) throw Object.assign(new Error("stale metadata unavailable"), { code: "EIO" });
+    return nativeLstat(file);
+  });
+  syncBuiltinESMExports();
+  const warnings = t.mock.method(console, "warn", () => {});
+  const output = path.join(runtimeDir, "admin-build", "dist");
+  try {
+    assert.equal(await journeyAdminBundle({ runtimeDir, repoRoot: "/repo" }, { tempRoot, env: {},
+      build: async required => {
+        assert.deepEqual(required, { repoRoot: "/repo", output, env: { NODE_ENV: "production" } });
+        fs.mkdirSync(output, { recursive: true });
+        fs.writeFileSync(path.join(output, "admin.js"), "new active bundle");
+      },
+    }), output);
+  } finally {
+    fault.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(fs.readFileSync(path.join(protectedDir, "canary"), "utf8"), "preserved after failed probe");
+  assert.equal(fs.existsSync(staleDir), false);
+  assert.equal(fs.readFileSync(path.join(output, "admin.js"), "utf8"), "new active bundle");
+  assert.equal(fs.readFileSync(path.join(runtimeDir, "admin-build", "ready"), "utf8"), "ready");
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [
+    ["tovu local sites: could not reclaim an unused admin build: Error: stale metadata unavailable"],
+  ]);
+});
+
+test("readiness uses the default 500 ms polling delay before observing a newly ready bundle", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "admin-default-poll-"));
+  t.after(() => fs.rmSync(runtimeDir, { recursive: true, force: true }));
+  let finished = false;
+  const pending = waitForLocalAdminBuild({ runtimeDir, exited: () => false }, { monotonicMs: () => 0 })
+    .then(() => { finished = true; });
+  const root = path.join(runtimeDir, "admin-build");
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, "ready"), "ready");
+
+  t.mock.timers.tick(499);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(finished, false);
+  t.mock.timers.tick(1);
+  await pending;
+  assert.equal(finished, true);
+});
