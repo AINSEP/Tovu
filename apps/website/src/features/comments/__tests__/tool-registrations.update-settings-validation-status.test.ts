@@ -140,3 +140,35 @@ test("comments_update_settings passes a non-validation failure (a denied write) 
 test("contributeCommentsTools contributes the comments domain builder and its risk table", () => {
   assert.deepEqual(contributeCommentsTools(), { domain: "comments", build: buildCommentsRegistrations, risk: commentsDerivedRisk });
 });
+
+test("comments settings tools use a replacement ledger and authorization port after construction", async () => {
+  const deps = await makeDeps();
+  const originalRepo = deps.settingsRepo;
+  const registrations = buildCommentsRegistrations(deps);
+  const read = registrations.find(r => r.descriptor.id === "comments_get_settings");
+  const update = registrations.find(r => r.descriptor.id === "comments_update_settings");
+  assert.ok(read);
+  assert.ok(update);
+  const defaults = { enabled: true, requireModeration: true, maxDepth: 5, closeAfterDays: null, spamAutoRejectScore: 0.5, maxPerIpPerHour: 20 };
+  await update.handler(ctxWithInput({ maxDepth: 2 }));
+  assert.deepEqual(await read.handler(ctxWithInput({})), { settings: { ...defaults, maxDepth: 2 } });
+
+  const replacement = await makeDeps();
+  deps.settingsRepo = replacement.settingsRepo;
+  deps.principalRepo = replacement.principalRepo;
+  deps.idGen = replacement.idGen;
+  assert.deepEqual(await read.handler(ctxWithInput({})), { settings: defaults });
+  assert.deepEqual(await update.handler(ctxWithInput({ maxDepth: 9 })), { settings: { ...defaults, maxDepth: 9 } });
+  assert.deepEqual(await read.handler(ctxWithInput({})), { settings: { ...defaults, maxDepth: 9 } });
+  assert.deepEqual(await getCommentsSettings({ settingsRepo: originalRepo }, { workspaceId: "ws-settings" }), { ...defaults, maxDepth: 2 });
+  assert.deepEqual(await getCommentsSettings({ settingsRepo: replacement.settingsRepo }, { workspaceId: "ws-settings" }), { ...defaults, maxDepth: 9 });
+
+  deps.authorize = async () => ({ allowed: false, reason: "insufficient_permission" });
+  await assert.rejects(update.handler(ctxWithInput({ enabled: false })), (error: unknown) => {
+    assert.ok(error instanceof ToolInputError);
+    assert.equal(error.message, "COMMENTS_FORBIDDEN: principal 'p1' is not authorized for 'comments.configure' (insufficient_permission)");
+    return true;
+  });
+  assert.deepEqual(await getCommentsSettings({ settingsRepo: replacement.settingsRepo }, { workspaceId: "ws-settings" }), { ...defaults, maxDepth: 9 });
+  assert.deepEqual(await getCommentsSettings({ settingsRepo: originalRepo }, { workspaceId: "ws-settings" }), { ...defaults, maxDepth: 2 });
+});

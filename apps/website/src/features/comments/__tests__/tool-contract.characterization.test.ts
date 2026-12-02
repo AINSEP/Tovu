@@ -246,6 +246,29 @@ test("(e) comments_set_provider confirmed runs the write once", async () => {
   assert.equal(fixture.selections.count, 1);
 });
 
+test("(e) disabling public comments preserves stored comments, moderation access and configured settings", async () => {
+  const fixture = await makeFixture();
+  const { store } = newSurfaceStore();
+  const call = caller(buildThroughContributor(fixture.deps, store));
+  await call("comments_update_settings", { maxDepth: 4 });
+  const before = structuredClone(await fixture.commentRepo.findById({ workspaceId: WORKSPACE_ID, id: "comment-1" }));
+  assert.equal(before?.status, "pending");
+  assert.deepEqual(await call("comments_set_provider", providerInput, { emitSurface: confirmedEmit(store) }), { changed: true, providerId: null });
+
+  assert.deepEqual(await call("comments_get_provider", {}), {
+    providerId: null, revision: 1, ready: false, pendingCount: 4,
+    note: "Public comments are off. Stored comments, settings and the moderation queue are kept; select built-in to show them again.",
+  });
+  assert.deepEqual(await call("comments_get_settings", {}), { settings: { ...DEFAULT_SETTINGS, maxDepth: 4 } });
+  const queue = await call("comments_list_moderation_queue", {}) as { items: Array<{ id: string }>; nextCursor: unknown };
+  assert.deepEqual(queue.items.map(item => item.id).sort(), ["comment-1", "comment-2", "comment-3", "comment-4"]);
+  assert.equal(queue.nextCursor, null);
+  assert.deepEqual(await call("comments_get_comment", { commentId: "comment-1" }), { comment: moderationView("comment-1", "pending", 1) });
+  assert.deepEqual(await fixture.commentRepo.findById({ workspaceId: WORKSPACE_ID, id: "comment-1" }), before);
+  assert.equal(fixture.selections.count, 1);
+  assert.equal(store.size(), 0);
+});
+
 test("(e) comments_set_provider declined returns the not-confirmed result and writes nothing", async () => {
   const fixture = await makeFixture();
   const { store } = newSurfaceStore();
