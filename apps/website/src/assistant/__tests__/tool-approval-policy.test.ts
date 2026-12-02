@@ -374,3 +374,28 @@ test('federated restore-over-existing description: verb forms and the bounded ga
     `Restores a dump that replaces ${'y'.repeat(45)} existing rows.`, `Restores ${'x'.repeat(90)} over existing data.`,
   ]) assert.equal(cls(description), 'edit', description);
 });
+
+test('theme activation escalates only an explicit boolean activation flag', () => {
+  const policy = { class: 'edit', confirmation: 'policy', rule: 'theme-activation' } as const;
+  assert.equal(approvalClassFor({ toolId: 'theme_import', input: { activate: true } }, { policy }), 'publish');
+  for (const input of [{ activate: false }, { activate: 'true' }, {}, null]) {
+    assert.equal(approvalClassFor({ toolId: 'theme_import', input }, { policy }), 'edit');
+  }
+});
+
+test('a failed locale read still asks in English and cancellation never executes the proposal', async () => {
+  const toolId = 'publish_content_publish';
+  const f = fixture(toolId, { localeFor: async () => { throw new Error('private locale storage failure'); } });
+  const card = await cardFor(f, toolId, { id: 'post-9' });
+  try {
+    assert.match(card.html, /data-mcpui-action="confirm"[^>]*>Confirm<\/button>/);
+    assert.match(card.html, /data-mcpui-action="cancel"[^>]*>Cancel<\/button>/);
+    assert.doesNotMatch(card.html, /private locale storage failure/);
+    assert.equal(f.calls(), 0);
+  } finally {
+    f.surfaces.surfaceExchanges.deliver({ exchangeId: card.exchangeId, principalId: 'owner', params: { decision: 'cancel' } }, { toolId });
+    await card.pending;
+  }
+  assert.equal(f.calls(), 0);
+  assert.equal(f.surfaces.surfaceExchanges.size(), 0);
+});

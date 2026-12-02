@@ -311,3 +311,29 @@ it("does not read the document placeholder when an HTML entry has no HTML", asyn
     slug: "empty-html", title: "empty-html", updatedAt: "2026-01-01", type: "page", text: "",
   });
 });
+
+it("an omitted, non-string or whitespace-only search lists public entries without a filter", async () => {
+  const tools = createSiteAssistantTools(makeDeps({ postRepo: fakePort([
+    row({ slug: "first", title: "First entry", status: "published" }),
+    row({ slug: "hidden", status: "draft" }),
+    row({ slug: "second", title: "Second entry", status: "published" }),
+  ]).port as never }));
+  for (const input of [undefined, null, {}, { query: 0 }, { query: " \t " }]) {
+    assert.deepEqual(await tools.search_published_entries(input as Parameters<typeof tools.search_published_entries>[0]), {
+      entries: [
+        { slug: "first", title: "First entry", updatedAt: "2026-01-01", type: "post" },
+        { slug: "second", title: "Second entry", updatedAt: "2026-01-01", type: "post" },
+      ], truncated: false,
+    });
+  }
+});
+
+it("an explicit zero result ceiling returns no entries and still reports the visible matching count", async () => {
+  const tools = createSiteAssistantTools(makeDeps({ maxResults: 0, postRepo: fakePort([
+    row({ slug: "public", status: "published" }), row({ slug: "draft", status: "draft" }),
+  ]).port as never }));
+  assert.deepEqual(await tools.search_published_entries({}), {
+    entries: [], truncated: true,
+    more: "Showing 0 of 1 matching published entries. Narrow the search to see a different set.",
+  });
+});

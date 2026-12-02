@@ -155,3 +155,19 @@ test("the permissions source distinguishes a saved snapshot, a saved legacy gran
     assert.equal(result.enabled, enabled);
   }
 });
+
+test("a definition-default CLI snapshot reports the legacy default source when a source callback is supplied", async () => {
+  const sources: unknown[] = [];
+  const keys: string[] = [];
+  const required = cliRequired({});
+  required.getEffective = async ({ key }) => {
+    keys.push(key);
+    if (key === ASSISTANT_CLI_PERMISSIONS_KEY) return { value: null, sourceLayer: "default", defVersion: 1 };
+    assert.equal(key, ASSISTANT_SUBAGENTS_KEY);
+    return { value: false, sourceLayer: "default", defVersion: 1 };
+  };
+  const result = await readAssistantCliPermissions(required, { onSource: source => { sources.push(source); } });
+  assert.equal(result.enabled, false);
+  assert.deepEqual(keys, [ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY]);
+  assert.deepEqual(sources, [{ source: "default" }]);
+});

@@ -17,3 +17,36 @@ test('visitor navigation requires published public IDs and rejects encoded reser
     await assert.rejects(resolveVisitorPageTarget({ deps, input }));
   }
 });
+
+test('published entity aliases and an empty query resolve the same server-owned target', async () => {
+  const deps = { postRepo: new InMemoryPostRepo({}), workspaceId: 'ws', listPublishedPosts, memberAccess: anonymousMemberAccess() };
+  const pages = [{ id: 'page-9', label: 'Contact us', path: '/contact' }];
+  const checked: unknown[] = [];
+  for (const type of ['post', 'page', 'entry']) {
+    assert.deepEqual(await resolveVisitorPageTarget({ deps, input: { entity: { type, id: 'page-9' }, page: 'wrong-id', query: {} } }, {
+      pages, assertPath: async args => { checked.push(args); },
+    }), { id: 'page-9', label: 'Contact us', path: '/contact' });
+  }
+  assert.deepEqual(checked, [{ path: '/contact' }, { path: '/contact' }, { path: '/contact' }]);
+});
+
+for (const path of ['/contact?redirect=/admin', '/contact#private', '/%61dmin/settings']) {
+  test(`a listed page with unsafe path ${path} is refused before the host path check`, async () => {
+    const deps = { postRepo: new InMemoryPostRepo({}), workspaceId: 'ws', listPublishedPosts, memberAccess: anonymousMemberAccess() };
+    const checked: unknown[] = [];
+    await assert.rejects(resolveVisitorPageTarget({ deps, input: { page: 'p' } }, {
+      pages: [{ id: 'p', label: 'Unsafe', path }], assertPath: async args => { checked.push(args); },
+    }), { name: 'Error', message: 'Reserved page' });
+    assert.deepEqual(checked, []);
+  });
+}
+
+test('a host path veto propagates unchanged instead of returning the published target', async () => {
+  const deps = { postRepo: new InMemoryPostRepo({}), workspaceId: 'ws', listPublishedPosts, memberAccess: anonymousMemberAccess() };
+  const failure = new Error('Page access revoked');
+  const checked: unknown[] = [];
+  await assert.rejects(resolveVisitorPageTarget({ deps, input: { page: 'p' } }, {
+    pages: [{ id: 'p', label: 'Contact', path: '/contact' }], assertPath: async args => { checked.push(args); throw failure; },
+  }), error => error === failure);
+  assert.deepEqual(checked, [{ path: '/contact' }]);
+});

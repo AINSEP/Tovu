@@ -190,3 +190,41 @@ test("a call whose arguments cannot be detached is refused before policy, audit 
   assert.equal((f.errors[0] as Error).name, "DataCloneError");
   assert.deepEqual(await f.executor.invoke(call), { kind: "ok", result: call.input, directive: undefined });
 });
+
+test("rollback refuses page capabilities without running their handlers", async () => {
+  const f = fixture();
+  const executor = createVisitorExecutor({ capabilities: [{ ...f.capabilities[0], name: 'page.navigate' }] });
+  assert.deepEqual(await executor.invoke({ ...call, name: 'page.navigate' }), refused);
+  assert.equal(f.calls(), 0);
+  assert.equal(f.charges(), 0);
+});
+
+test("a failing handler in rollback returns the executor error without requiring an error reporter", async () => {
+  const f = fixture({ failHandler: true });
+  const executor = createVisitorExecutor({ capabilities: f.capabilities });
+  assert.deepEqual(await executor.invoke(call), { kind: 'error', error: 'private provider failure' });
+  assert.equal(f.calls(), 1);
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.events, []);
+});
+
+test("an input validator refusal consumes an attempt but never charges or calls the handler", async () => {
+  const f = fixture();
+  const inputs: unknown[] = [];
+  const capabilities = [{ ...f.capabilities[0], acceptsInput: ({ input }: { input: unknown }) => {
+    inputs.push(input);
+    return typeof input === 'object' && input !== null && 'category' in input;
+  } }];
+  const executor = createVisitorExecutor({ capabilities }, { ports: f.ports });
+  assert.deepEqual(await executor.invoke(call), refused);
+  assert.deepEqual(inputs, [{ query: 'secret' }]);
+  assert.equal(f.charges(), 0);
+  assert.equal(f.calls(), 0);
+  assert.deepEqual(f.events.map(event => event.phase), ['requested', 'denied']);
+  assert.deepEqual(await executor.invoke({ ...call, input: { category: 'News' } }), {
+    kind: 'ok', result: { category: 'News' }, directive: undefined,
+  });
+  assert.deepEqual(inputs, [{ query: 'secret' }, { category: 'News' }]);
+  assert.equal(f.charges(), 1);
+  assert.equal(f.calls(), 1);
+});

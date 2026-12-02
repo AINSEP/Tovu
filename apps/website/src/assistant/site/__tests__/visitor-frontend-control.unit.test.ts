@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import { openFetchFrontendStream } from '@jini-ai/chat/browser/frontend-session-bridge';
-import { createVisitorFrontendControl } from '../visitor-frontend-control.js';
+import { createVisitorFrontendControl, type VisitorRoutePorts } from '../visitor-frontend-control.js';
 import { projectVisitorBrowserInvocation } from '../visitor-browser-invocation.js';
 import { allowsVisitorRequestOrigin } from '../visitor-request-origin.js';
 import { publishVisitorPage } from '#src/features/theme/visitor-publication';
@@ -438,4 +438,52 @@ test('browser delivery requires a run ID and an object argument record', () => {
   assert.deepEqual(calls, []);
   assert.equal(projectVisitorBrowserInvocation({ runId: 'run-20', invocation: valid, writer }), true);
   assert.deepEqual(calls, [{ toolCallId: 'inv-20', toolCallName: 'tovu.page_action', args: '{"runId":"run-20","invocationId":"inv-20","capabilityId":"page.click","input":{"handle":"menu"}}' }]);
+});
+
+test('unbound chat cleanup is safe, and approval ownership survives a missing page publication', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_700_000_000_000 });
+  const { app, frontend } = policyFixture();
+  app.post('/binding-probe', async (req, res) => {
+    const approval = await frontend.resolveApprovalOwner(requestHookInput({ req }));
+    const binding = await frontend.bindRequest({ req, signal: new AbortController().signal, runId: 'unbound-run' });
+    binding.release();
+    binding.release();
+    res.json({ approvalOwner: approval !== null, pageOwner: binding.owner !== null, publication: binding.publication });
+  });
+  const headers = { host: 'public.test', origin: 'https://public.test', 'x-forwarded-proto': 'https', 'sec-fetch-site': 'same-origin' };
+  const absent = await dispatchHttpRequest({ app, method: 'POST', url: '/binding-probe', headers });
+  assert.deepEqual(JSON.parse(absent.body), { approvalOwner: false, pageOwner: false, publication: null });
+  const issued = await dispatchHttpRequest({ app, method: 'POST', url: '/api/site-assistant/frontend-sessions/credentials', headers });
+  assert.equal(issued.status, 200);
+  const tab = { ...headers, cookie: String(issued.headers['set-cookie']).split(';')[0]!,
+    'x-frontend-tab': (JSON.parse(issued.body) as { tabCredential: string }).tabCredential };
+  const noPublication = await dispatchHttpRequest({ app, method: 'POST', url: '/binding-probe', headers: tab });
+  assert.deepEqual(JSON.parse(noPublication.body), { approvalOwner: true, pageOwner: false, publication: null });
+  const html = publishVisitorPage({ workspaceId: 'origin-policy-test', html: '<html><body><div id="tovu-site-assistant-root"></div></body></html>' });
+  const revision = /data-agent-publication="([^"]+)"/.exec(html)![1]!;
+  // A real owner plus a real publication still cannot bind without an attached session's token.
+  const noToken = await dispatchHttpRequest({ app, method: 'POST', url: '/binding-probe', headers: { ...tab, 'x-visitor-publication': revision } });
+  assert.deepEqual(JSON.parse(noToken.body), { approvalOwner: true, pageOwner: true, publication: null });
+});
+
+test('the mounted frontend origin policy reads Headers and array-valued headers with the same strict verdict', () => {
+  let originPolicy: Parameters<VisitorRoutePorts['routeHost']>[0]['context']['originPolicy'] | undefined;
+  const frontend = createVisitorFrontendControl({ workspaceId: 'headers-test', enabled: async () => true,
+    clock: { nowMs: () => 0 }, reportError: ({ error }) => { throw error; },
+    canonicalOrigin: async () => ({ scheme: 'https', host: 'public.test', source: 'workspace-setting', verifiedAt: '2026-10-31' }),
+    ports: { ...TEST_PORTS, routeHost: required => { originPolicy = required.context.originPolicy; return TEST_PORTS.routeHost(required); } },
+  });
+  frontend.mount({ app: express() });
+  const cases = [
+    { headers: new Headers({ origin: 'https://public.test', 'sec-fetch-site': 'same-origin' }), allowed: true },
+    { headers: new Headers({ 'sec-fetch-site': 'same-origin' }), allowed: false },
+    { headers: new Headers({ origin: 'https://public.test' }), allowed: false },
+    { headers: { origin: ['https://public.test'], 'sec-fetch-site': ['same-origin', 'cross-site'] }, allowed: true },
+    { headers: { origin: ['https://public.test'], 'sec-fetch-site': ['cross-site', 'same-origin'] }, allowed: false },
+    { headers: { origin: [], 'sec-fetch-site': ['same-origin'] }, allowed: false },
+  ];
+  for (const { headers, allowed } of cases) {
+    const req = { headers } as unknown as Parameters<NonNullable<typeof originPolicy>['isSameOrigin']>[0]['req'];
+    assert.equal(originPolicy!.isSameOrigin({ req }), allowed);
+  }
 });
