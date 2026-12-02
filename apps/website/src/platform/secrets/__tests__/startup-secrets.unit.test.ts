@@ -120,6 +120,76 @@ test('a second initializeStartupSecrets call returns the same promise', async ()
   await first;
 });
 
+test('a scoped secret environment is a detached snapshot of only that scope', () => {
+  const env = { TOVU_AGENT_DAEMON_TOKEN: 'scoped-daemon-token', PUBLIC_SETTING: 'scoped-setting' };
+  const snapshot = startupSecretEnvironment({ env }, {});
+  assert.deepEqual(snapshot, { TOVU_AGENT_DAEMON_TOKEN: 'scoped-daemon-token', PUBLIC_SETTING: 'scoped-setting' });
+  snapshot.TOVU_AGENT_DAEMON_TOKEN = 'changed-token';
+  snapshot.PUBLIC_SETTING = 'changed-setting';
+  assert.deepEqual(env, { TOVU_AGENT_DAEMON_TOKEN: 'scoped-daemon-token', PUBLIC_SETTING: 'scoped-setting' });
+  assert.deepEqual(startupSecretEnvironment({ env }), { TOVU_AGENT_DAEMON_TOKEN: 'scoped-daemon-token', PUBLIC_SETTING: 'scoped-setting' });
+});
+
+test('unexpected startup IPC keys reject the whole delivery and keep initialization failed', { timeout: 30_000 }, async t => {
+  const moduleUrl = new URL('../startup-secrets.ts', import.meta.url).href;
+  const script = `
+    import assert from 'node:assert/strict';
+    const { initializeStartupSecrets, startupSecretEnvironment } = await import(${JSON.stringify(moduleUrl)});
+    const pending = initializeStartupSecrets();
+    assert.equal(initializeStartupSecrets({}, {}), pending);
+    await assert.rejects(pending, { name: 'Error', message: 'Unexpected startup credential keys' });
+    assert.equal(initializeStartupSecrets(), pending);
+    await assert.rejects(initializeStartupSecrets(), { name: 'Error', message: 'Unexpected startup credential keys' });
+    assert.equal(startupSecretEnvironment({ env: process.env }).TOVU_AGENT_DAEMON_TOKEN, 'inherited-token');
+    assert.equal('UNEXPECTED_STARTUP_KEY' in startupSecretEnvironment({ env: process.env }), false);
+    assert.equal('TOVU_AGENT_DAEMON_TOKEN' in process.env, false);
+    assert.equal(${JSON.stringify(STARTUP_SECRETS_ENV)} in process.env, false);
+    console.log('unexpected-startup-keys-refused');
+    process.disconnect();
+  `;
+  const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
+    cwd: process.cwd(), env: { ...process.env, TOVU_AGENT_DAEMON_TOKEN: 'inherited-token', [STARTUP_SECRETS_ENV]: '1' },
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+  t.after(() => { child.kill(); });
+  const delivery = provideNodeStartupSecrets({ peer: child, secrets: {
+    TOVU_AGENT_DAEMON_TOKEN: 'rejected-replacement', UNEXPECTED_STARTUP_KEY: 'private-unexpected-value',
+  } });
+  t.after(() => delivery.dispose({}));
+  let stdout = ''; let stderr = '';
+  child.stdout!.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+  child.stderr!.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  const status = await new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
+  assert.equal(status, 0, stderr);
+  assert.equal(stdout.trim(), 'unexpected-startup-keys-refused');
+});
+
+test('a startup IPC marker without a channel rejects instead of booting from inherited credentials', { timeout: 30_000 }, async t => {
+  const moduleUrl = new URL('../startup-secrets.ts', import.meta.url).href;
+  const script = `
+    import assert from 'node:assert/strict';
+    const { initializeStartupSecrets } = await import(${JSON.stringify(moduleUrl)});
+    const pending = initializeStartupSecrets();
+    await assert.rejects(pending, { name: 'Error', message: 'IPC disconnected' });
+    assert.equal(initializeStartupSecrets(), pending);
+    await assert.rejects(initializeStartupSecrets(), { name: 'Error', message: 'IPC disconnected' });
+    assert.equal('TOVU_AGENT_DAEMON_TOKEN' in process.env, false);
+    assert.equal(${JSON.stringify(STARTUP_SECRETS_ENV)} in process.env, false);
+    console.log('missing-startup-channel-refused');
+  `;
+  const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], {
+    cwd: process.cwd(), env: { ...process.env, TOVU_AGENT_DAEMON_TOKEN: 'inherited-without-channel', [STARTUP_SECRETS_ENV]: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  t.after(() => { child.kill(); });
+  let stdout = ''; let stderr = '';
+  child.stdout!.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+  child.stderr!.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  const status = await new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
+  assert.equal(status, 0, stderr);
+  assert.equal(stdout.trim(), 'missing-startup-channel-refused');
+});
+
 // The child reads its state synchronously right after the call: the IPC answer is a later event-loop
 // turn, so `before` shows exactly what the module did before any startup IPC reply could arrive.
 test('inherited credentials are adopted before the startup IPC answer, and every case variant is scrubbed', { timeout: 30_000 }, async t => {
