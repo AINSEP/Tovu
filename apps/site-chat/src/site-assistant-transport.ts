@@ -27,6 +27,7 @@
  * which the server still serves to any request without the AG-UI range.
  */
 import { EventType } from "@ag-ui/core";
+import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
 import type { AGUIEvent, Message, RunAgentInput } from "@ag-ui/core";
 import { assistantContentFromEvents, latestUserPromptFromHistory } from "@jini-ai/chat/core";
 import type { ChatMessage } from "@jini-ai/chat/core";
@@ -146,6 +147,7 @@ export interface VisitorFrontend {
 
 /** The only tool call this transport hands to the page; every other tool call name is ignored. */
 const PAGE_ACTION_TOOL_NAME = "tovu.page_action";
+const PAGE_ACTION_CAPABILITIES: ReadonlySet<string> = new Set(PAGE_CAPABILITIES.map(({ id }) => id));
 /** Matches the page bridge's own response cap: a reviewed page action is small. */
 const MAX_PAGE_ACTION_ARGS_CHARS = 96_000;
 
@@ -346,8 +348,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * binding key), not this segment's AG-UI run id, which the client chose and a resume replaces.
  */
 function readPageAction({ toolCallId, value }: { toolCallId: string; value: unknown }, _options = {}): { runId: string; action: ChatPaneAgentToolAction } | undefined {
-  if (!isRecord(value) || value.invocationId !== toolCallId || typeof value.runId !== "string") return undefined;
-  if (typeof value.capabilityId !== "string" || !isRecord(value.input)) return undefined;
+  if (!isRecord(value) || !toolCallId.trim() || value.invocationId !== toolCallId) return undefined;
+  if (typeof value.runId !== "string" || !value.runId.trim()) return undefined;
+  // Validate the host's page catalog before pinning: a non-page action must not strand this
+  // turn on a foreign logical run and suppress a later registry-delivered page action.
+  if (typeof value.capabilityId !== "string" || !PAGE_ACTION_CAPABILITIES.has(value.capabilityId) || !isRecord(value.input)) return undefined;
   return { runId: value.runId, action: { invocationId: toolCallId, capabilityId: value.capabilityId, input: value.input } };
 }
 
