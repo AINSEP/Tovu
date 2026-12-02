@@ -264,6 +264,80 @@ test("the only-copy guard resolves static imports, re-exports and dynamic import
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("the require scanner follows module namespace aliases but rejects unrelated factories", () => {
+  assert.deepEqual(findFirstPartyRequires("x.ts", `
+    import "node:module";
+    import * as mod from "module";
+    const alias = mod;
+    const { createRequire: make, builtinModules } = alias;
+    make(import.meta.url)("./aliased.js");
+    alias.createRequire(import.meta.url)("./namespaced.js");
+  `), ["./aliased.js", "./namespaced.js"]);
+  assert.deepEqual(findFirstPartyRequires("x.ts", `
+    import { createRequire as make } from "unrelated-package";
+    import { builtinModules } from "node:module";
+    make(import.meta.url)("./not-a-module-factory.js");
+    const fs = process.getBuiltinModule("node:fs");
+    fs.createRequire(import.meta.url)("./not-a-module-namespace.js");
+    const dynamic = process.getBuiltinModule(moduleName);
+    dynamic.createRequire(import.meta.url)("./unknown-namespace.js");
+    const absent = process.getBuiltinModule();
+    absent.createRequire(import.meta.url)("./missing-module-name.js");
+    const unrelated = anotherFactory("module");
+    unrelated.createRequire(import.meta.url)("./unrelated-factory.js");
+  `), []);
+  assert.deepEqual(findFirstPartyRequires("x.ts", "require()"), ["<non-literal>"]);
+});
+
+test("the runtime import scanner distinguishes mixed runtime bindings from type-only exports", () => {
+  assert.deepEqual(firstPartyRuntimeImports("x.tsx", `
+    import "./side-effect.js";
+    import Default, { type T } from "./default.js";
+    import { type U, value } from "./mixed.js";
+    export * from "./star.js";
+    export { type V, value } from "./mixed-export.js";
+    export type { T } from "./types.js";
+    export { type U } from "./inline-types.js";
+    export type * from "./type-star.js";
+    const local = 1; export { local };
+    import("./dynamic.js");
+    import(variable);
+    import("node:fs");
+  `), ["./side-effect.js", "./default.js", "./mixed.js", "./star.js", "./mixed-export.js", "./dynamic.js", "<non-literal>"]);
+});
+
+test("the source scanner descends into source folders while pruning dependencies, output and tests", (t) => {
+  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "tovu-require-tree-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of ["nested", "node_modules", "dist", "__tests__"]) {
+    fs.mkdirSync(path.join(dir, name));
+    fs.writeFileSync(path.join(dir, name, "entry.ts"), "");
+  }
+  for (const name of ["entry.cts", "entry.mts", "view.tsx", "readme.md", "view.test.tsx", "types.d.mts", "types.d.cts"]) {
+    fs.writeFileSync(path.join(dir, name), "");
+  }
+  assert.deepEqual(listSourceFiles(dir), [
+    path.join(dir, "entry.cts"), path.join(dir, "entry.mts"),
+    path.join(dir, "nested", "entry.ts"), path.join(dir, "view.tsx"),
+  ]);
+});
+
+test("the only-copy guard ignores unresolved imports and resolved imports of another leaf", (t) => {
+  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "tovu-leaf-resolution-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const target = path.join(dir, "leaf.ts");
+  fs.writeFileSync(target, "export const value = 1;");
+  fs.writeFileSync(path.join(dir, "other.ts"), "export const value = 2;");
+  const importer = path.join(dir, "importer.ts");
+  fs.writeFileSync(importer, `
+    import { value } from "./other.js";
+    import "./missing.js";
+    export { value as leafValue } from "./leaf.js";
+  `);
+  assert.deepEqual(runtimeImportersOf(target, [importer]), [importer]);
+  assert.deepEqual(runtimeImportersOf(path.join(dir, "missing.ts"), [importer]), []);
+});
+
 test("no source file under apps/website/src require()s a first-party module except the allowlist", () => {
   const violations: Record<string, string[]> = {};
   for (const file of listSourceFiles(SCAN_ROOT)) {

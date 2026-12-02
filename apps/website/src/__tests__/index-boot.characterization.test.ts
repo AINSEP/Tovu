@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { claimServingSite } from "../platform/site-dir/site-running.js";
 
 // Run the real entrypoint functions with boot ports replaced; never import the
 // self-starting module, arm its watchdog, open a database, or bind a socket.
@@ -33,6 +34,11 @@ function bootHarness(required: {
   };
   const context = {
     useMemory: required.memory,
+    bootEnv: {},
+    // The real lease waiter consumes injected time and claim ports, so boot stays deterministic.
+    claimServingSite,
+    sleep: async () => { throw new Error("boot fixture must not wait on maintenance"); },
+    performance: { now: () => 0 },
     devTls: { active: required.tls === true, credentials: required.tls ? { cert: "certificate" } : undefined },
     port: 4321, bindHost: "localhost", autoStartPort: true,
     process: { env, exit: (code: number) => { exits.push(code); throw exit; } },
