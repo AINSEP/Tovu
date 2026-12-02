@@ -1,5 +1,6 @@
-import { useAssistantTransport, type AssistantTransportInput, type AssistantTransportOptions } from "@jini-ai/admin/shell/components/AssistantDock/hooks/assistant-transport.hooks";
+import { useAssistantTransport, useLocalCliDaemonPrewarm, type AssistantTransportInput, type AssistantTransportOptions } from "@jini-ai/admin/shell/components/AssistantDock/hooks/assistant-transport.hooks";
 
+import { activateAssistantDaemon } from "@/lib/assistant-daemon-activation";
 import { createTovuAssistantTransport } from "@/lib/assistant-transport";
 import { isAgUiTransportEnabled } from "@/lib/assistant-transport-ag-ui";
 import { selectedLocalCliReasoning } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
@@ -14,6 +15,7 @@ export const tovuAssistantTransportOptions: AssistantTransportOptions = {
   // `CreateTovuAssistantTransportOptions.ensureConversationId` for the full mechanism and the
   // amnesia it caused.
   createTransport: createTovuAssistantTransport,
+  activate: activateAssistantDaemon,
   getAgUiEnabled: isAgUiTransportEnabled,
   // Which Local CLI agentIds carry their own multi-turn memory — see this file's own
   // `getResumeCapableAgentIds` doc, and `assistant-transport.ts`'s
@@ -30,4 +32,9 @@ export const tovuAssistantTransportOptions: AssistantTransportOptions = {
 /** `useAssistantTransport` bound to Tovu's collaborators; `options` overrides individual ones (tests inject a fake factory). */
 export function useTovuAssistantTransport(input: AssistantTransportInput, options: Partial<AssistantTransportOptions> = {}) {
   return useAssistantTransport(input, { ...tovuAssistantTransportOptions, ...options });
+}
+
+/** The shared wake hook gets its activation policy from the host, just like first send. */
+export function useTovuLocalCliDaemonPrewarm(requiredArgs: Omit<Parameters<typeof useLocalCliDaemonPrewarm>[0], "activate">, optionalArgs: { activate?: typeof activateAssistantDaemon } = {}): string | null {
+  return useLocalCliDaemonPrewarm({ ...requiredArgs, activate: optionalArgs.activate ?? activateAssistantDaemon });
 }

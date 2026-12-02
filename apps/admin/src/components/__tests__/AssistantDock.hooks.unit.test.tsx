@@ -1,3 +1,5 @@
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { isTerminalRunStatus } from "@jini-ai/chat/core";
 import { publishContentRefresh } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 import { act, waitFor } from "@testing-library/react";
@@ -104,7 +106,7 @@ import { useAssistantDockChrome, useChatI18n, useChatsSeam } from "../AssistantD
 import { useAttachmentUploader, useWorkingDirectoryAccess, useWorkingDirectoryAccessSeam, useFolderDropBridge } from "../AssistantDock/hooks/composer-files.hooks";
 import { useComposerDiscoverySelect } from "../AssistantDock/hooks/composer-discovery.hooks";
 import { useSelectedAgentPlugins, useSelectedPluginChips } from "@jini-ai/admin/shell/components/AssistantDock/hooks/selected-agent-plugins.hooks";
-import { useLocalCliDaemonPrewarm } from "@jini-ai/admin/shell/components/AssistantDock/hooks/assistant-transport.hooks";
+import { useTovuLocalCliDaemonPrewarm as useLocalCliDaemonPrewarm } from "../AssistantDock/hooks/assistant-transport.binding";
 import { useTovuAssistantTransport as useAssistantTransport } from "../AssistantDock/hooks/assistant-transport.binding";
 import { useAgentsPlaceholder, useRuntimeAccess } from "../AssistantDock/hooks/runtime-access.hooks";
 import { getResumeCapableAgentIds } from "../AssistantDock/hooks/agents-inventory.hooks";
@@ -250,13 +252,16 @@ describe("useExecutionConfig", () => {
   });
 
   it("falls back to the default config and logs, rather than throwing, when the load rejects", async () => {
-    mockLoadExecutionConfig.mockRejectedValue(new Error("server down: private-config-detail"));
+    const failure = new Error("server down: config-detail password=CONFIG_SECRET tovu_ak_0123456789ab.ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    mockLoadExecutionConfig.mockRejectedValue(failure);
 
     const { result } = renderHook(() => useExecutionConfig({}), { wrapper: FetchQueryProvider });
 
     await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalledExactlyOnceWith(
-      "[AssistantDock] failed to load execution config",
+      "[AssistantDock] failed to load execution config", formatErrorForLog({ error: failure }, TOVU_ERROR_REDACTION_OPTIONS),
     ));
+    expect(consoleErrorSpy.mock.calls[0][1]).toContain("config-detail");
+    expect(consoleErrorSpy.mock.calls[0][1]).not.toMatch(/CONFIG_SECRET|ABCDEFGHIJKLMNOPQRSTUVWXYZ/);
     expect(result.current.executionConfig).toEqual(DEFAULT_EXECUTION_CONFIG);
   });
 
@@ -455,15 +460,18 @@ describe("useExecutionConfig", () => {
   });
 
   it("hasStoredAdminKey falls back to false and logs, rather than throwing, when the credential load rejects", async () => {
-    mockLoadAdminExecutionCredential.mockRejectedValue(new Error("credential fetch failed: private-credential-detail"));
+    const failure = new TypeError("credential fetch failed: credential-detail password=CREDENTIAL_SECRET tovu_ak_0123456789ab.ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    mockLoadAdminExecutionCredential.mockRejectedValue(failure);
 
     const { result } = renderHook(() => useExecutionConfig({}), { wrapper: FetchQueryProvider });
 
     await waitFor(() =>
       expect(consoleErrorSpy).toHaveBeenCalledExactlyOnceWith(
-        "[AssistantDock] failed to load stored BYOK credential state",
+        "[AssistantDock] failed to load stored BYOK credential state", formatErrorForLog({ error: failure }, TOVU_ERROR_REDACTION_OPTIONS),
       ),
     );
+    expect(consoleErrorSpy.mock.calls[0][1]).toContain("credential-detail");
+    expect(consoleErrorSpy.mock.calls[0][1]).not.toMatch(/CREDENTIAL_SECRET|ABCDEFGHIJKLMNOPQRSTUVWXYZ/);
     expect(result.current.hasStoredAdminKey).toBe(false);
   });
 

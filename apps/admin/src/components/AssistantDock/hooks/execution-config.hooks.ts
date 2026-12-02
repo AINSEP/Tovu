@@ -1,3 +1,5 @@
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { useCachedLoader, useInvalidate } from "@jini-ai/ui/fetch-query";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import { subscribeToSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
@@ -20,8 +22,8 @@ export const useExecutionConfig = bindExecutionConfig({
     namespace: EXECUTION_NAMESPACE,
     refresh: { window, document, subscribeToSettingsRefresh, EXECUTION_NAMESPACE },
     retry: retryWhileUnreachable,
-    onConfigLoadFailure: () => console.error("[AssistantDock] failed to load execution config"),
-    onStoredKeyLoadFailure: () => console.error("[AssistantDock] failed to load stored BYOK credential state"),
+    onConfigLoadFailure: (error) => console.error("[AssistantDock] failed to load execution config", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)),
+    onStoredKeyLoadFailure: (error) => console.error("[AssistantDock] failed to load stored BYOK credential state", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)),
     applyChange: applyExecutionConfigChange,
     persistWrite: persistExecutionConfigWrite,
     modeFailureLog: "[AssistantDock] failed to save execution mode",

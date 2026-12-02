@@ -16,12 +16,13 @@ import { useTovuDockExecution } from "../../hooks/use-tovu-execution-adapters.ho
 import { selectedAgentWarning, isDesktopAdmin } from "../../features/settings/ai-agent-presentation";
 import { useAdminBrowserAgentSettings } from "../../features/webmcp/browser-agent-settings.hooks";
 import { useSkillInstall } from "../../features/skills/skills-host.hooks";
+import { VOICE_INPUT_ENABLED } from "../../features/voice-input/voice-input-config";
 import { useComposerVoiceInput } from "../../features/voice-input/hooks/use-composer-voice-input.hooks";
 import { createExecutionPort } from "../../lib/execution-settings";
 import { useAssistantDockChrome, resolveAssistantConversationTitle, useChatsSeam } from "./hooks/dock-chrome.hooks";
 import { useAttachmentUploaderSeam, useAttachmentValidatorSeam, useFolderDropBridge, TOVU_LEGACY_MANIFEST_NAMES } from "./hooks/composer-files.hooks";
 import { useComposerCapabilitiesSeam, useComposerDiscoverySelect } from "./hooks/composer-discovery.hooks";
-import { useTovuAssistantTransport } from "./hooks/assistant-transport.binding";
+import { useTovuAssistantTransport, useTovuLocalCliDaemonPrewarm } from "./hooks/assistant-transport.binding";
 import { useAgentsPlaceholder, useRuntimeAccess } from "./hooks/runtime-access.hooks";
 import { useByokRuntimeSeam } from "./hooks/byok-runtime.hooks";
 import { useExecutionConfig } from "./hooks/execution-config.hooks";
@@ -42,7 +43,7 @@ export const AssistantDock = bindAssistantDockShell({
       useChatSettingsDialog, useDockAgentPermissions, useExecutionConfig, useDockExecutionPolicy: useTovuDockExecution, useByokRuntimeSeam,
       useLocalCliSelectionSeam, useChatsSeam, useAssistantTransport: useTovuAssistantTransport, useAttachmentUploaderSeam, useAttachmentValidatorSeam,
       useSkillInstall, useRuntimeAccess, useAgentsPlaceholder, useComposerCapabilitiesSeam, useDiscoverySelect: useComposerDiscoverySelect,
-      useComposerVoiceInput, useDropBridge: useFolderDropBridge },
+      useComposerVoiceInput, usePrewarm: useTovuLocalCliDaemonPrewarm, useDropBridge: useFolderDropBridge },
     deps: { agUiApprovals: agUiApprovalPoster, translateMedia, legacyManifestNames: TOVU_LEGACY_MANIFEST_NAMES, createExecutionPort,
       selectedAgentWarning, nativeFolderPickerDeps, MESSAGE_CHANGE_DEPS: { isTerminalRunStatus }, publishMessages: (messages) => window.__tovuAssistantMessages = messages,
       resolveAssistantConversationTitle, defaultAssistantChatsPort, lookupOwnedConversation, assistantTitleKey: "Tovu assistant" },
@@ -52,7 +53,7 @@ export const AssistantDock = bindAssistantDockShell({
       ChatCleanupSelectionActions: (props) => <ChatCleanupSelectionActions {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} /> },
     hooks: { useDockChatCleanup, useWiredAssistantSubagentsSettings },
     deps: { createAdminTypedAnswerPoster, createMidRunMessagePoster, fetch, baseUrl: "", onSecretRedacted: onTovuSecretRedacted,
-      translateAiAssistant, skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, isDesktopAdmin,
+      translateAiAssistant, voiceInputEnabled: VOICE_INPUT_ENABLED, skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, isDesktopAdmin,
       assistantTitleKey: "Tovu assistant", folderWindowNoteKey: "Folder window opened on the computer running Tovu", localCliDataAttribute: "data-tovu-local-cli" },
   },
 });
