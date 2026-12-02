@@ -15,6 +15,7 @@ import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { prepareShareContent } from "../share-preparation.js";
 import { captureDatabaseSnapshot } from "../sources.js";
 import { createCopyCoordinator } from "../../../platform/db/sqlite/copy-coordinator.js";
+import { siteTempRoot, SITE_TEMP_PREFIXES, type OwnedTempRootScope } from "../../../platform/temp/site-temp-roots.js";
 
 /** Every path under `dir`, relative and sorted, so before/after listings compare exactly. */
 function listTree(dir: string): string[] {
@@ -79,5 +80,54 @@ test("a missing snapshot root refuses with the caller-safe message and captures 
   assert.equal(result.ok, false);
   assert.equal(result.ok ? "" : result.message, "the database snapshot failed; nothing was backed up");
   assert.match(result.ok ? "" : result.logDetail ?? "", /ENOENT/);
+  assert.deepEqual(h.captured, []);
+});
+
+test("an injected owned snapshot scope takes precedence over snapshotRoot and cleans up after reading", async t => {
+  const h = await sourceSite(t);
+  const roots: string[] = [];
+  const owned = siteTempRoot({ parent: h.snapshotRoot, prefix: SITE_TEMP_PREFIXES.snapshot });
+  const tempRoot: OwnedTempRootScope = ({ work }) => owned({ work: async ({ root }) => {
+    roots.push(root);
+    return work({ root });
+  } });
+  // A missing fallback parent distinguishes using the supplied scope from creating another one.
+  const unused = path.join(h.root, "unused-parent");
+  const result = await captureDatabaseSnapshot({ dbOps: h.dbOps, scopeId: "owned-copy" }, { tempRoot, snapshotRoot: unused });
+
+  assert.equal(result.ok, true);
+  if (!result.ok) assert.fail(result.message);
+  assert.equal(result.bytes.subarray(0, 16).toString("utf8"), "SQLite format 3\u0000");
+  assert.equal(roots.length, 1);
+  assert.equal(h.captured.length, 1);
+  assert.equal(path.dirname(h.captured[0]!), roots[0]);
+  assert.equal(path.dirname(roots[0]!), h.snapshotRoot);
+  assert.deepEqual(fs.readdirSync(h.snapshotRoot), []);
+  assert.equal(fs.existsSync(unused), false);
+});
+
+test("an injected owned snapshot scope removes partial files when capture fails", async t => {
+  const h = await sourceSite(t);
+  const directories: string[] = [];
+  const failing: DbOpsPort = { ...h.dbOps, captureRestorePoint: async (required, optional) => {
+    assert.deepEqual(required, { scopeId: "owned-failure" });
+    const directory = optional?.directory;
+    assert.equal(typeof directory, "string");
+    if (directory === undefined) assert.fail("capture must receive the owned directory");
+    directories.push(directory);
+    fs.writeFileSync(path.join(directory, "partial.db"), "partial snapshot");
+    throw new Error("disk full");
+  } };
+  const result = await captureDatabaseSnapshot({ dbOps: failing, scopeId: "owned-failure" }, {
+    tempRoot: siteTempRoot({ parent: h.snapshotRoot, prefix: SITE_TEMP_PREFIXES.snapshot }),
+  });
+
+  assert.equal(result.ok, false);
+  if (result.ok) assert.fail("capture must fail");
+  assert.equal(result.message, "the database snapshot failed; nothing was backed up");
+  assert.equal(directories.length, 1);
+  assert.equal(path.dirname(directories[0]!), h.snapshotRoot);
+  assert.equal(fs.existsSync(directories[0]!), false);
+  assert.deepEqual(fs.readdirSync(h.snapshotRoot), []);
   assert.deepEqual(h.captured, []);
 });

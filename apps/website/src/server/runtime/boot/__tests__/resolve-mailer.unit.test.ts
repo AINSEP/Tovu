@@ -412,6 +412,77 @@ test("capabilities() before any resolution reports console and starts resolving 
   assert.equal(mailer.capabilities().driver, "resend");
 });
 
+test("the first send waits for a pending credential read and uses the selected hosted provider", { timeout: 5000 }, async (t) => {
+  const credentials = makeCredentialWriteDeps();
+  await saveResendKey(credentials);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(release);
+  const httpClient = new FakeHttpClient();
+  const resolved = createResolvedMailer(makeResolveDeps({
+    customCredentialRepo: new DelayedListRepo(credentials.repo, held), sealer: credentials.sealer,
+    httpClient, providerSetting: memorySetting({ transactional: "resend", bulk: null }),
+  }));
+  let settled = false;
+  const sending = resolved.mailer.send(MESSAGE, OPTIONS).then((result) => { settled = true; return result; });
+  t.after(async () => { release(); await Promise.allSettled([sending, resolved.ready]); });
+  try {
+    // Drain queued continuations while the credential read remains explicitly held.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(settled, false, "send must not return a console result or a refusal during startup");
+    assert.deepEqual(httpClient.calls, [], "the provider cannot send before the key resolves");
+    assert.equal(resolved.mailer.capabilities().driver, "console");
+  } finally {
+    release();
+  }
+  assert.deepEqual(await sending, { ok: true, providerMessageId: "fixture-id", acceptedAt: "2026-10-22T00:00:00Z" });
+  await resolved.ready;
+  assert.equal(resolved.mailer.capabilities().driver, "resend");
+  assert.deepEqual(httpClient.calls, [{
+    method: "POST", url: "https://mail.example/send", idleTimeoutMs: 1000,
+    headers: { Authorization: "Bearer re_live_key" },
+  }]);
+});
+
+test("the first batch waits for credentials and delivers every message through the selected SMTP provider", { timeout: 5000 }, async (t) => {
+  const credentials = makeCredentialWriteDeps();
+  await saveSmtpKey(credentials);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(release);
+  const subjects: string[] = [];
+  const resolved = createResolvedMailer(makeResolveDeps({
+    customCredentialRepo: new DelayedListRepo(credentials.repo, held), sealer: credentials.sealer,
+    loadMailAdapters: async () => EMPTY_REGISTRY, providerSetting: memorySetting({ transactional: "smtp", bulk: null }),
+    createSmtpTransport: (config) => {
+      assert.deepEqual(config, { host: "smtp.example.com", port: 465, secure: true, auth: { user: "mailer@example.com", pass: "app-password" } });
+      return { sendMail: async ({ mail }) => {
+        assert.ok(["first", "second", "third"].includes(mail.subject));
+        subjects.push(mail.subject);
+        return { messageId: `smtp-${mail.subject}` };
+      } };
+    },
+  }));
+  let settled = false;
+  const sending = resolved.mailer.sendBatch(["first", "second", "third"].map((subject) => ({ ...MESSAGE, subject })), OPTIONS)
+    .then((results) => { settled = true; return results; });
+  t.after(async () => { release(); await Promise.allSettled([sending, resolved.ready]); });
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(settled, false, "a startup batch must await its lane instead of falling back");
+    assert.deepEqual(subjects, []);
+  } finally {
+    release();
+  }
+  const results = await sending;
+  assert.deepEqual(results.map((result) => result.ok ? { ok: true, id: result.providerMessageId } : result), [
+    { ok: true, id: "smtp-first" }, { ok: true, id: "smtp-second" }, { ok: true, id: "smtp-third" },
+  ]);
+  assert.deepEqual([...subjects].sort(), ["first", "second", "third"]);
+  await resolved.ready;
+  assert.equal(resolved.mailer.capabilities().driver, "smtp");
+});
+
 test("a saved but undecryptable key for the selected provider refuses with the decrypt reason", async () => {
   const warnings: string[] = [];
   const credentialDeps = makeCredentialWriteDeps();

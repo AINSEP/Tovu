@@ -8,7 +8,7 @@ import { restorePostForward } from "@jini-ai/cms/posts/post-trash";
 
 import { ContentTypeAlreadyExistsError, NoopContentTypeIndexProvisioner } from "@jini-ai/cms/content-types";
 import { VersionConflictError } from "@jini-ai/cms/entries";
-import { buildWidgetHostPorts, buildWidgetsDeps, buildWidgetsRegionDeps, READ_ONLY_WIDGET_POST_WRITES, type WidgetsRouteDeps } from "../../deps.js";
+import { buildWidgetHostPorts, buildWidgetsDeps, buildWidgetsRegionDeps, READ_ONLY_WIDGET_POST_WRITES, type WidgetPostWrites, type WidgetsRouteDeps } from "../../deps.js";
 import { PostNotFoundError, PostVersionConflictError, type PostRepoPort, type PublicPostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "../../../post/repo.memory.js";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
@@ -211,3 +211,80 @@ test("region operations can use the bound host reader without exposing the host 
   assert.deepEqual(seen, ["region:findBySlug:s-1"]);
   assert.equal(Object.keys(region).includes("host"), false);
 });
+
+for (const bound of [true, false]) {
+  test(`buildWidgetHostPorts: update forwards all write arguments and failures with a ${bound ? "bound" : "caller"} repo`, async () => {
+    const callerRepo = new InMemoryPostRepo({});
+    const boundRepo = new InMemoryPostRepo({});
+    const calls: Array<{ required: Parameters<WidgetPostWrites["updatePost"]>[0]; optional: Record<string, never> | undefined }> = [];
+    const failure = new PostVersionConflictError({ message: "embed version changed", expectedVersion: 3, currentVersion: 4 });
+    const postWrites: WidgetPostWrites = {
+      ...READ_ONLY_WIDGET_POST_WRITES,
+      updatePost: async (required, optional) => { calls.push({ required, optional }); throw failure; },
+    };
+    const host = buildWidgetHostPorts({ postWrites, ...(bound ? { postRepo: boundRepo } : {}) }, {});
+    const deps = {
+      repo: callerRepo, clock: { nowMs: () => 123 }, outbox: new InMemoryOutbox(),
+      beforeSaveHook: async () => ({ title: "Hook title" }),
+    };
+    const input = {
+      workspaceId: "ws-arguments", id: "post-arguments", title: "Updated embed", slug: "updated-embed",
+      status: "draft" as const, bodyJson: { type: "doc", content: [] }, expectedVersion: 3,
+      actorId: "editor-arguments", delegatedByWorkspaceId: "delegating-workspace", delegatedById: "delegating-editor",
+    };
+    const options = {};
+
+    await assert.rejects(host.posts.updatePost({ deps, input }, options), (error: unknown) => error === failure);
+    await assert.rejects(host.posts.updatePost({ deps, input }), (error: unknown) => error === failure);
+
+    assert.equal(calls.length, 2);
+    for (const { required, optional } of calls) {
+      assert.deepEqual(required, { deps: { ...deps, repo: bound ? boundRepo : callerRepo }, input });
+      assert.equal(required.deps.repo, bound ? boundRepo : callerRepo);
+      assert.equal(required.deps.beforeSaveHook, deps.beforeSaveHook);
+      assert.equal(required.input, input);
+      assert.deepEqual(optional, {});
+    }
+    assert.equal(calls[0]?.optional, options);
+    assert.equal(deps.repo, callerRepo);
+  });
+
+  test(`buildWidgetHostPorts: restore forwards all rollback arguments and failures with a ${bound ? "bound" : "caller"} repo`, async () => {
+    const callerRepo = new InMemoryPostRepo({});
+    const boundRepo = new InMemoryPostRepo({});
+    const calls: Array<{ required: Parameters<WidgetPostWrites["restorePostForward"]>[0]; optional: Record<string, never> | undefined }> = [];
+    const failure = new PostNotFoundError("rollback target disappeared");
+    const postWrites: WidgetPostWrites = {
+      ...READ_ONLY_WIDGET_POST_WRITES,
+      restorePostForward: async (required, optional) => { calls.push({ required, optional }); throw failure; },
+    };
+    const host = buildWidgetHostPorts({ postWrites, ...(bound ? { postRepo: boundRepo } : {}) }, {});
+    const deps = {
+      repo: callerRepo, clock: { nowMs: () => 456 }, outbox: new InMemoryOutbox(),
+      beforeSaveHook: async () => ({ title: "Restored hook title" }),
+      forgetRemoved: async () => assert.fail("argument forwarding must not remove a post"),
+    };
+    const prior: PublicPostRecord = {
+      id: "rollback-post", workspaceId: "ws-rollback", title: "Before embed", slug: "before-embed",
+      status: "draft", kind: "post", bodyFormat: "doc", bodyJson: { type: "doc", content: [] },
+      bodyHtml: null, updatedAt: "2026-01-01T00:00:00.000Z", version: 3,
+    };
+    const input = { prior, actorId: "rollback-editor", delegatedByWorkspaceId: "delegating-workspace", delegatedById: "delegating-editor" };
+    const options = {};
+
+    await assert.rejects(host.posts.restorePostForward({ deps, input }, options), (error: unknown) => error === failure);
+    await assert.rejects(host.posts.restorePostForward({ deps, input }), (error: unknown) => error === failure);
+
+    assert.equal(calls.length, 2);
+    for (const { required, optional } of calls) {
+      assert.deepEqual(required, { deps: { ...deps, repo: bound ? boundRepo : callerRepo }, input });
+      assert.equal(required.deps.repo, bound ? boundRepo : callerRepo);
+      assert.equal(required.deps.forgetRemoved, deps.forgetRemoved);
+      assert.equal(required.deps.beforeSaveHook, deps.beforeSaveHook);
+      assert.equal(required.input.prior, prior);
+      assert.deepEqual(optional, {});
+    }
+    assert.equal(calls[0]?.optional, options);
+    assert.equal(deps.repo, callerRepo);
+  });
+}

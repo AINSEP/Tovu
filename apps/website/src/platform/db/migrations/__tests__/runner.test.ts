@@ -7,9 +7,9 @@ import { listTables } from "@jini-ai/db/kernel";
 import { openPgliteKernel } from "../../kernel/drivers/pglite.js";
 import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { runMigrations } from "../runner.js";
+import { LEDGER_TABLE, runMigrations } from "../runner.js";
 import { type MigrationStep } from "@jini-ai/core/contracts/storage";
-import { assertValidSteps, MigrationChecksumError, UnknownAppliedMigrationError } from "@jini-ai/db/migrate";
+import { assertValidSteps, hasLedger, MigrationChecksumError, UnknownAppliedMigrationError } from "@jini-ai/db/migrate";
 
 /**
  * @file The migration runner's rules on every embedded dialect: pending steps apply in order and
@@ -69,6 +69,23 @@ for (const { name, open } of dialects) {
       const again = await runMigrations({ kernel, steps });
       assert.deepEqual(again.applied, []);
       assert.deepEqual(again.alreadyApplied, ["0001_first", "0002_second"]);
+    });
+
+    test("a custom ledger does not make hasLedger report a content history", async () => {
+      const kernel = fresh();
+      const step = tableStep("0001_custom", "custom_t");
+      assert.equal(await hasLedger({ kernel, ledgerTable: LEDGER_TABLE }, {}), false);
+      assert.deepEqual(await runMigrations({ kernel, steps: [step] }, { ledgerTable: "tovu_project_migrations" }), {
+        applied: ["0001_custom"], alreadyApplied: [], notes: [],
+      });
+      assert.equal(await hasLedger({ kernel, ledgerTable: LEDGER_TABLE }), false);
+      assert.deepEqual(await kernel.query(sql`SELECT id, checksum FROM tovu_project_migrations`), [
+        { id: "0001_custom", checksum: "a".repeat(64) },
+      ]);
+      await runMigrations({ kernel, steps: [tableStep("0001_content", "content_t")] });
+      assert.equal(await hasLedger({ kernel, ledgerTable: LEDGER_TABLE }), true);
+      assert.deepEqual(await kernel.query(sql`SELECT id FROM tovu_migrations`), [{ id: "0001_content" }]);
+      assert.deepEqual((await runMigrations({ kernel, steps: [step] }, { ledgerTable: "tovu_project_migrations" })).alreadyApplied, ["0001_custom"]);
     });
 
     test("a failing step rolls back its own changes, is not recorded, and stops later steps", async () => {

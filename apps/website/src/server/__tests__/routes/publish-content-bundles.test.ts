@@ -94,7 +94,7 @@ test("POST .../publish-content/bundles is 401 without a credential", async (t) =
   assert.equal(res.status, 401);
 });
 
-test("POST .../publish-content/bundles refuses a signed-in principal without publish_content.apply before staging", async (t) => {
+test("POST .../publish-content/bundles refuses an unprivileged principal before staging and persists an owner's bundle", async (t) => {
   const { deps, server, baseUrl } = await startServer();
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const cookie = await loginAsBarePrincipal(deps, baseUrl, { username: "bare-bundle" });
@@ -112,6 +112,30 @@ test("POST .../publish-content/bundles refuses a signed-in principal without pub
   assert.equal(body.code, "FORBIDDEN");
   assert.equal(body.details.permission, "publish_content.apply");
   assert.equal(saves, 0);
+
+  // Prove the same recorder sees a real save, so the denial's zero is meaningful.
+  const ownerCookie = await loginAsOwner(baseUrl);
+  const owner = await deps.userRepo.findByUsername({ workspaceId: WORKSPACE, username: "admin" });
+  assert.ok(owner);
+  const entities = [{ entityType: "post", id: "owner-post", schemaVersion: 2, contentHash: "owner-hash",
+    hashVersion: CONTENT_HASH_VERSION, requiredBlobs: [], state: { title: "Owner's staged post" } }];
+  const accepted = await fetch(`${baseUrl}/api/admin/v1/workspaces/${WORKSPACE}/publish-content/bundles`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: ownerCookie },
+    body: JSON.stringify(validBundleBody({ entities, sourcePrincipalId: "forged-principal" })),
+  });
+  assert.equal(accepted.status, 201, await accepted.clone().text());
+  const receipt = await accepted.json() as { bundleId: string; expiresAt: string };
+  assert.equal(saves, 1);
+  const stored = await loadActiveBundle({ repo: deps.publishContentBundleRepo, workspaceId: WORKSPACE,
+    id: receipt.bundleId, now: deps.clock.nowIso() });
+  assert.ok(stored);
+  assert.equal(stored.sourcePrincipalId, owner.principalId, "the authenticated owner, never the body, owns the bundle");
+  assert.equal(stored.workspaceId, WORKSPACE);
+  assert.equal(stored.expiresAt, receipt.expiresAt);
+  assert.deepEqual(JSON.parse(stored.entitiesJson), [{ entityType: "post", id: "owner-post", schemaVersion: 2,
+    contentHash: "owner-hash", hashVersion: CONTENT_HASH_VERSION, requiredBlobs: [], state: { title: "Owner's staged post" } }]);
+  assert.deepEqual(JSON.parse(stored.blobManifestJson), []);
 });
 
 test("POST .../publish-content/bundles stages a bundle and returns {bundleId, expiresAt} in the future", async (t) => {

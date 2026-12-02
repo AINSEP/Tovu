@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { assistantCliPermissions, fullCliEnvLock, isHostedAssistantRuntime, resolveAssistantCliPermissions, resolveAssistantDisallowedTools, resolveFullCliAccess } from "../assistant-native-fallbacks.js";
+import { ASSISTANT_DISALLOWED_TOOLS, TOOLS_FIRST_RULE, assistantCliPermissions, fullCliEnvLock, isHostedAssistantRuntime, resolveAssistantCliPermissions, resolveAssistantDisallowedTools, resolveAssistantNativeFallbacks, resolveFullCliAccess } from "../assistant-native-fallbacks.js";
 import { ASSISTANT_CLI_CAPABILITIES, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_SUBAGENTS_NAMESPACE, CLI_CAPABILITY_KEYS } from "../assistant-subagents-policy.js";
 import { evaluateHostSignals, selectCoreHostSignalDeclaration, type HostSignalDeclaration } from "../host-signals.js";
 
@@ -103,4 +103,126 @@ test("the Full CLI settings catalog maps each unique capability to display copy 
     assert.notEqual(label.trim(), "", key);
     assert.notEqual(description.trim(), "", key);
   }
+});
+
+test("permission snapshots default every capability from the master and remain independent across calls", () => {
+  const disabled = {
+    enabled: false,
+    capabilities: { shell: false, fileWrite: false, userMcp: false, subagents: false, userSettings: false, web: false, workflows: false, loginEnvironment: false },
+  };
+  assert.deepEqual(assistantCliPermissions({ enabled: false }), disabled);
+  const first = assistantCliPermissions({ enabled: true });
+  first.capabilities.shell = false;
+  first.capabilities.userMcp = false;
+  const next = assistantCliPermissions({ enabled: true });
+  assert.deepEqual(next, {
+    enabled: true,
+    capabilities: { shell: true, fileWrite: true, userMcp: true, subagents: true, userSettings: true, web: true, workflows: true, loginEnvironment: true },
+  });
+  assert.deepEqual(assistantCliPermissions({ enabled: false }), disabled);
+});
+
+test("explicit capability choices override the master without modifying the supplied choices", () => {
+  const capabilities = Object.freeze({ shell: false, userMcp: false, web: true });
+  const required = Object.freeze({ enabled: true, capabilities });
+  assert.deepEqual(assistantCliPermissions(required), {
+    enabled: true,
+    capabilities: { shell: false, fileWrite: true, userMcp: false, subagents: true, userSettings: true, web: true, workflows: true, loginEnvironment: true },
+  });
+  assert.deepEqual(capabilities, { shell: false, userMcp: false, web: true });
+});
+
+test("each explicit machine lock independently denies a local owner grant", () => {
+  const locks = [
+    ["TOVU_AGENT_PERMISSION_MODE", "restricted"],
+    ["TOVU_AGENT_FORBID_BASH", "1"],
+    ["TOVU_AGENT_FULL_CLI_ACCESS", "0"],
+    ["TOVU_AGENT_FULL_CLI_ACCESS", "false"],
+    ["TOVU_AGENT_NATIVE_FALLBACKS", "0"],
+    ["TOVU_AGENT_NATIVE_FALLBACKS", "false"],
+  ] as const;
+  assert.equal(fullCliEnvLock({ env: {} }), undefined);
+  assert.equal(resolveFullCliAccess({ isOwner: true, setting: true, env: {} }), true);
+  for (const [key, value] of locks) {
+    const env = { [key]: value };
+    assert.equal(fullCliEnvLock({ env }), key, `${key}=${value}`);
+    assert.equal(resolveFullCliAccess({ isOwner: true, setting: true, env }), false, `${key}=${value}`);
+  }
+  const env = { TOVU_AGENT_FULL_CLI_ACCESS: "true", TOVU_AGENT_NATIVE_FALLBACKS: "1" };
+  assert.equal(fullCliEnvLock({ env }), undefined);
+  assert.equal(resolveFullCliAccess({ isOwner: true, setting: true, env }), true);
+});
+
+test("the legacy native-fallback alias preserves owner, setting, machine and injected host gates", () => {
+  assert.equal(resolveAssistantNativeFallbacks, resolveFullCliAccess);
+  assert.equal(resolveAssistantNativeFallbacks({ isOwner: true, env: {} }), true);
+  assert.equal(resolveAssistantNativeFallbacks({ isOwner: false, setting: true, env: {} }), false);
+  assert.equal(resolveAssistantNativeFallbacks({ isOwner: true, setting: false, env: {} }), false);
+  assert.equal(resolveAssistantNativeFallbacks({ isOwner: true, env: { TOVU_AGENT_NATIVE_FALLBACKS: "0" } }), false);
+  assert.equal(resolveAssistantNativeFallbacks({ isOwner: true, env: { TOVU_HOSTED: "1" } }), false);
+  assert.equal(resolveAssistantNativeFallbacks({ isOwner: true, env: {} }, {
+    hostSignals: { hosted: false, nativeToolsRestricted: true, labels: ["Restricted host"] },
+  }), false);
+});
+
+test("hosted public URL matching respects scheme, host boundaries, case and optional ports", () => {
+  const cases = [
+    ["http://tovu.dev", true],
+    ["https://tovu.dev/", true],
+    ["HTTPS://SITE.TOVU.DEV:443/blog", true],
+    ["https://tovu.dev.example.test/", false],
+    ["https://nottovu.dev/", false],
+    ["https://example.test/tovu.dev/", false],
+    ["prefixhttps://tovu.dev/", false],
+    ["ftp://tovu.dev/", false],
+    ["", false],
+  ] as const;
+  for (const [url, expected] of cases) {
+    const env = { TOVU_PUBLIC_URL: url };
+    assert.equal(isHostedAssistantRuntime({ env }), expected, url);
+    assert.equal(resolveFullCliAccess({ isOwner: true, env }), !expected, url);
+  }
+  assert.equal(isHostedAssistantRuntime({ env: {} }), false);
+});
+
+test("owner and machine gates discard persisted per-agent opt-ins before capability projection", () => {
+  const settings = assistantCliPermissions({ enabled: true, byAgent: { reviewer: { enabled: true, capabilities: { shell: true } } } });
+  const cases = [
+    { isOwner: false, env: {} },
+    { isOwner: true, env: { TOVU_AGENT_PERMISSION_MODE: "restricted" } },
+    { isOwner: true, env: { TOVU_AGENT_FORBID_BASH: "1" } },
+    { isOwner: true, env: { TOVU_AGENT_FULL_CLI_ACCESS: "false" } },
+  ];
+  for (const required of cases) {
+    assert.deepEqual(resolveAssistantCliPermissions({ ...required, settings, agentId: "reviewer" }), {
+      enabled: false,
+      capabilities: { shell: false, fileWrite: false, userMcp: false, subagents: false, userSettings: false, web: false, workflows: false, loginEnvironment: false },
+    });
+  }
+  assert.deepEqual(resolveAssistantCliPermissions({ isOwner: true, env: {}, settings, agentId: "reviewer" }), settings);
+});
+
+test("locked native tool policy denies every mutating and workflow tool regardless of legacy grants", () => {
+  const denied = [
+    "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "BashOutput", "KillShell", "Task", "Agent",
+    "CronCreate", "CronDelete", "CronList", "EnterWorktree", "ExitWorktree", "RemoteTrigger", "Workflow",
+    "Read(//**/.tovu/**)", "Read(~/.tovu/**)", "Read(//**/*-key*.hex)", "Read(//proc/**)",
+  ];
+  assert.deepEqual(ASSISTANT_DISALLOWED_TOOLS, denied);
+  assert.deepEqual(resolveAssistantDisallowedTools({}), denied);
+  assert.deepEqual(resolveAssistantDisallowedTools({ nativeToolAccess: false, agentId: "reviewer", subagentsEnabled: true }), denied);
+  assert.deepEqual(resolveAssistantDisallowedTools({ nativeToolAccess: true, agentId: "reviewer", subagentsEnabled: false }), [
+    "Read(//**/.tovu/**)", "Read(~/.tovu/**)", "Read(//**/*-key*.hex)", "Read(//proc/**)",
+  ]);
+});
+
+test("tools-first prompt requires discovery, auditable fallback queries and stopping after a permission refusal", () => {
+  assert.match(TOOLS_FIRST_RULE, /Before any shell command or direct file read\/edit\/write of site files \(themes, content, config\), call search_tools describing the job; if no candidate fits, retry with different phrasing or a higher limit\./);
+  assert.match(TOOLS_FIRST_RULE, /Only if those searches find no suitable Tovu tool may you use native fallbacks\./);
+  assert.match(TOOLS_FIRST_RULE, /Include the queries you searched in <what you needed>\./);
+  assert.match(TOOLS_FIRST_RULE, /After ONE "Operation not permitted" or permission refusal, do not retry the same kind of command, even with another shell, flags or path spelling\./);
+  assert.match(TOOLS_FIRST_RULE, /Switch to the mapped tool; otherwise stop and tell the owner in one line:/);
+  assert.match(TOOLS_FIRST_RULE, /page HTML\/localhost routes → fetch_published_page \(site path, never curl\)/);
+  assert.match(TOOLS_FIRST_RULE, /literal paths inside granted roots, no paths computed at run time, no CLI spill-file reads\./);
+  assert.match(TOOLS_FIRST_RULE, /Applies to every agent CLI\.$/);
 });

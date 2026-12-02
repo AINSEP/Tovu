@@ -12,7 +12,7 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { readSchemaShape } from "@jini-ai/db/kernel";
 import { CONTENT_MIGRATIONS, migrateContentDatabase } from "../index.js";
 import { LEDGER_TABLE, runMigrations } from "../runner.js";
-import { applyLegacyEntries, FROZEN_CHAIN, readFrozenChain, LegacyHistoryError } from "../legacy-sqlite.js";
+import { adoptLegacySqlite, applyLegacyEntries, FROZEN_CHAIN, readFrozenChain, LegacyHistoryError } from "../legacy-sqlite.js";
 import { hasLedger } from "@jini-ai/db/migrate";
 import { openLegacyContentDb } from "./legacy-content-db.fixture.js";
 
@@ -104,6 +104,46 @@ describe("0000_legacy_baseline on SQLite", () => {
     assert.equal(await drizzleRows(kernel), 78);
     assert.ok(report.notes.some((note) => note.includes("0058_keen_mauler") && note.includes("0077_external_mcp_tool_approvals") && note.includes("(20)")));
     assert.deepEqual(await ledgerIds(kernel), CONTENT_MIGRATIONS.map(step => step.id));
+  });
+
+  test("duplicate legacy hashes count once and timestamps never decide the missing tail", async () => {
+    const kernel = await partial(3);
+    await kernel.execute(sql`UPDATE __drizzle_migrations SET created_at = 9999999999999`);
+    for (const entry of chain.slice(0, 3)) {
+      await kernel.execute(sql`INSERT INTO __drizzle_migrations (hash, created_at) VALUES (${entry.hash}, -1)`);
+    }
+    const before = await kernel.query<{ hash: string; created_at: number }>(sql`SELECT hash, created_at FROM __drizzle_migrations ORDER BY hash, created_at`);
+    const notes: string[] = [];
+    await adoptLegacySqlite({ kernel, note: (message) => notes.push(message) }, {});
+    assert.deepEqual(notes, [`applied legacy migrations ${chain[3].tag} … ${chain.at(-1)!.tag} (${chain.length - 3})`]);
+    const after = await kernel.query<{ hash: string; created_at: number }>(sql`SELECT hash, created_at FROM __drizzle_migrations ORDER BY hash, created_at`);
+    const originalHashes = new Set(chain.slice(0, 3).map(entry => entry.hash));
+    assert.deepEqual(after.filter(row => originalHashes.has(row.hash)), before, "existing duplicate rows and timestamps are preserved");
+    assert.equal(after.length, chain.length + 3);
+    for (const entry of chain.slice(3)) {
+      assert.deepEqual(after.filter(row => row.hash === entry.hash), [{ hash: entry.hash, created_at: entry.when }]);
+    }
+  });
+
+  test("the content ledger alone is fresh but an empty Drizzle ledger is recognized as existing history", async () => {
+    const shapes = [];
+    for (const existingHistory of [false, true]) {
+      const kernel = memory();
+      await kernel.execute(sql`CREATE TABLE tovu_migrations (id text PRIMARY KEY)`);
+      if (existingHistory) {
+        await applyLegacyEntries({ kernel, entries: [] }, {});
+        assert.deepEqual(await kernel.query(sql`SELECT hash, created_at FROM __drizzle_migrations`), []);
+      }
+      const notes: string[] = [];
+      await adoptLegacySqlite({ kernel, note: (message) => notes.push(message) });
+      assert.deepEqual(notes, existingHistory
+        ? [`applied legacy migrations ${chain[0].tag} … ${chain.at(-1)!.tag} (${chain.length})`]
+        : []);
+      assert.equal(await drizzleRows(kernel), chain.length);
+      assert.deepEqual(await kernel.query(sql`SELECT id FROM tovu_migrations`), []);
+      shapes.push(await readSchemaShape({ kernel }, { exclude: BOOKKEEPING }));
+    }
+    assert.deepEqual(shapes[0], shapes[1]);
   });
 
   test("a recorded hash that is not in the chain stops adoption, nothing recorded", async () => {

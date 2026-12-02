@@ -50,3 +50,25 @@ test("adopted SQLite parity", async () => {
     assert.deepEqual(adopted.prepare("SELECT count(*) AS n FROM pragma_table_info('ai_chats') WHERE name='pinned_at'").get(), { n: 1 });
   } finally { adopted.close(); }
 });
+
+test("adding pin support preserves unpinned chat rows and a later pin survives reapplication", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await sqliteChatTables("baseline").up(kernel, context);
+  await kernel.execute(sql`INSERT INTO ai_chats (id, scope_id, owner_kind, owner_id, created_at, updated_at)
+    VALUES ('old-chat', 'workspace', 'user', 'owner', 11, 22)`);
+
+  const step = chatPinned({ checksum: "pin" });
+  await step.up(kernel, context);
+  assert.deepEqual(await kernel.query(sql`SELECT id, created_at, updated_at, pinned_at FROM ai_chats`), [
+    { id: "old-chat", created_at: 11, updated_at: 22, pinned_at: null },
+  ]);
+  assert.deepEqual(await kernel.query(sql`SELECT name FROM pragma_index_info('idx_ai_chats_owner_cleanup') ORDER BY seqno`), [
+    { name: "scope_id" }, { name: "owner_kind" }, { name: "owner_id" }, { name: "pinned_at" }, { name: "updated_at" },
+  ]);
+  await kernel.execute(sql`UPDATE ai_chats SET pinned_at = 33 WHERE id = 'old-chat'`);
+  await step.up(kernel, context);
+  assert.deepEqual(await kernel.query(sql`SELECT id, created_at, updated_at, pinned_at FROM ai_chats`), [
+    { id: "old-chat", created_at: 11, updated_at: 22, pinned_at: 33 },
+  ]);
+});

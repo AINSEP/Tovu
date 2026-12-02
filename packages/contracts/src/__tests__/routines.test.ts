@@ -9,10 +9,12 @@ test("the routine rollout remains opt-in", () => {
 
 test("wake reconciliation accepts only the exact private IPC message", () => {
   const wake = { type: "routines.reconcile", reason: "wake" };
-  assert.equal(isRoutineReconcileMessage(wake), true);
-  for (const invalid of [null, "wake", Object.assign([], wake), { ...wake, siteId: "other" },
+  assert.equal(isRoutineReconcileMessage({ value: wake }), true);
+  assert.equal(isRoutineReconcileMessage({ value: wake }, {}), true);
+  for (const invalid of [undefined, null, "wake", 0, true, {}, [], Object.assign([], wake),
+    { type: "routines.reconcile" }, { reason: "wake" }, { ...wake, siteId: "other" },
     { ...wake, type: "routines.run" }, { ...wake, reason: "startup" }]) {
-    assert.equal(isRoutineReconcileMessage(invalid), false);
+    assert.equal(isRoutineReconcileMessage({ value: invalid }), false);
   }
 });
 
@@ -28,6 +30,37 @@ test("routine startup beacons reject malformed data and retain the committed cou
   }
 });
 
+test("routine startup beacons preserve positive counts and safe integer boundaries", () => {
+  assert.deepEqual(parseRoutineBeacon({ text: '{"v":1,"enabled":3,"updatedAt":1730000000123}' }),
+    { v: 1, enabled: 3, updatedAt: 1_730_000_000_123 });
+  assert.deepEqual(parseRoutineBeacon({ text: '{"v":1,"enabled":9007199254740991,"updatedAt":9007199254740991}' }),
+    { v: 1, enabled: 9_007_199_254_740_991, updatedAt: 9_007_199_254_740_991 });
+  assert.deepEqual(parseRoutineBeacon({ text: '{"v":1,"enabled":1,"updatedAt":0}' }),
+    { v: 1, enabled: 1, updatedAt: 0 });
+});
+
+test("routine startup beacons reject each invalid field without coercion", () => {
+  const beacon = { v: 1, enabled: 3, updatedAt: 1_730_000_000_123 };
+  const cases = [
+    { field: "v", value: "1" },
+    { field: "v", value: undefined },
+    { field: "enabled", value: 9_007_199_254_740_992 },
+    { field: "enabled", value: "3" },
+    { field: "enabled", value: true },
+    { field: "enabled", value: null },
+    { field: "enabled", value: undefined },
+    { field: "updatedAt", value: 1.5 },
+    { field: "updatedAt", value: "1730000000123" },
+    { field: "updatedAt", value: false },
+    { field: "updatedAt", value: null },
+    { field: "updatedAt", value: undefined },
+  ];
+  for (const { field, value } of cases) {
+    const text = JSON.stringify({ ...beacon, [field]: value });
+    assert.equal(parseRoutineBeacon({ text }), null, text);
+  }
+});
+
 test("routine markers reject extra, missing or invalid fields without accepting a partial marker", () => {
   const marker = { routineId: "daily", runId: "run-37", catchUp: true, slotAt: 1_730_000_000_000 };
   assert.deepEqual(parseRoutineRunMarker({ value: marker }), marker);
@@ -38,6 +71,33 @@ test("routine markers reject extra, missing or invalid fields without accepting 
     { ...marker, catchUp: 1 }, { ...marker, slotAt: "1730000000000" },
     { ...marker, slotAt: Infinity }]) {
     assert.equal(parseRoutineRunMarker({ value }), null);
+  }
+});
+
+test("routine markers preserve false catch-up and finite zero, negative and fractional slots", () => {
+  for (const slotAt of [0, -1, 1.5]) {
+    const value = Object.freeze({ slotAt, catchUp: false, runId: "run-38", routineId: "weekly" });
+    assert.deepEqual(parseRoutineRunMarker({ value }, {}),
+      { routineId: "weekly", runId: "run-38", catchUp: false, slotAt });
+  }
+});
+
+test("routine markers reject independently invalid slot and metadata types", () => {
+  const marker = { routineId: "daily", runId: "run-37", catchUp: true, slotAt: 1_730_000_000_000 };
+  const cases = [
+    { field: "slotAt", value: undefined },
+    { field: "slotAt", value: NaN },
+    { field: "slotAt", value: -Infinity },
+    { field: "slotAt", value: false },
+    { field: "slotAt", value: {} },
+    { field: "routineId", value: null },
+    { field: "runId", value: null },
+    { field: "catchUp", value: "false" },
+    { field: "catchUp", value: null },
+  ];
+  for (const { field, value } of cases) {
+    assert.equal(parseRoutineRunMarker({ value: { ...marker, [field]: value } }), null,
+      `${field}=${String(value)}`);
   }
 });
 

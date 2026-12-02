@@ -112,6 +112,21 @@ if (process.env.TOVU_SITE_EVIDENCE_BROWSER_REQUIRED === "1") {
 }
 const skip = availability.available ? false : `no headless browser on this machine: ${availability.reason}`;
 
+test("the fixture records real POSTs so the no-submit assertion can detect a submitted form", async () => {
+  const { server, port, posts } = await startFixtureServer();
+  try {
+    assert.deepEqual(posts, []);
+    // A positive control prevents a broken recorder from making the browser's negative check pass.
+    const response = await fetch(`http://127.0.0.1:${port}/subscribe`, {
+      method: "POST", body: "email=fixture@example.test", headers: { connection: "close" }, signal: AbortSignal.timeout(5_000),
+    });
+    assert.equal(response.status, 204);
+    assert.deepEqual(posts, ["/subscribe"]);
+  } finally {
+    server.close();
+  }
+});
+
 test("observes real rendered evidence from a real page", { skip }, async () => {
   const { server, port, posts } = await startFixtureServer();
   try {

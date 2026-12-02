@@ -11,6 +11,7 @@ import { registerAuthRoutes, requireAdminSession } from "../../inbound/admin-htt
 import { registerAdminDatabaseRestorePointsCreateRoute, registerAdminDatabaseRestorePointsListRoute } from "../../runtime/composition/modules/database-recovery.js";
 import type { RouteDeps } from "../../routes/types.js";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
+import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
 
 /**
  * @file design-spec.md §3.8 backend-gap closure — route-level tests for Database's restore-points
@@ -28,6 +29,43 @@ function buildTestApp(): { app: express.Express; deps: RouteDeps } {
   registerAdminDatabaseRestorePointsCreateRoute({ errors: createRouteIncidentReporter().errors, app, deps });
   return { app, deps };
 }
+
+test("restore-point mounts use the replacement authorizer, workspace, clock, database and repository", async () => {
+  const deps = createRouteDeps(), replacement = createRouteDeps();
+  const originalRepo = deps.restorePointsRepo;
+  deps.authorize = async () => ({ allowed: false, reason: "old policy" });
+  const app = express();
+  app.use((_req, res, next) => { res.locals.principal = { id: "recovery-owner" }; next(); });
+  const errors = createRouteIncidentReporter().errors;
+  registerAdminDatabaseRestorePointsCreateRoute({ app, deps, errors });
+  registerAdminDatabaseRestorePointsListRoute({ app, deps, errors });
+
+  const authorizations: unknown[] = [], captures: unknown[] = [];
+  deps.authorize = async input => { authorizations.push(input); return { allowed: true, reason: "new policy" }; };
+  deps.workspaceId = "replacement-site";
+  deps.clock = { nowIso: () => "2026-11-01T12:00:00.000Z", nowMs: () => 1793534400000 };
+  deps.restorePointsRepo = replacement.restorePointsRepo;
+  deps.dbOps = replacement.dbOps;
+  deps.dbOps.captureRestorePoint = async input => {
+    captures.push(input); return { artifactRef: "/snapshots/replacement.db", watermarkAtCapture: 91 };
+  };
+  const created = await dispatchJsonRequest(app, "POST", "/api/admin/v1/database/restore-points", {
+    trigger: "before-import", idempotencyKey: "replacement-capture",
+  });
+  assert.equal(created.status, 201);
+  const { restorePoint } = created.body as { restorePoint: { id: string; costClass: string; kind: string } };
+  assert.deepEqual({ costClass: restorePoint.costClass, kind: restorePoint.kind }, { costClass: "cheap", kind: "file-snapshot" });
+  assert.deepEqual(await dispatchJsonRequest(app, "GET", "/api/admin/v1/database/restore-points"), { status: 200, body: { items: [{
+    id: restorePoint.id, trigger: "before-import", costClass: "cheap", kind: "file-snapshot", watermarkAtCapture: 91,
+    createdAt: "2026-11-01T12:00:00.000Z", artifactRef: "/snapshots/replacement.db",
+  }] } });
+  assert.deepEqual(await originalRepo.list(), []);
+  assert.deepEqual(captures, [{ scopeId: "replacement-site" }]);
+  assert.deepEqual(authorizations, [
+    { principalId: "recovery-owner", permission: "backup.create", workspaceId: "replacement-site", entityType: "restore-point" },
+    { principalId: "recovery-owner", permission: "database.read", workspaceId: "replacement-site", entityType: "restore-point" },
+  ]);
+});
 
 test("database restore-points routes: create -> list golden path, persists the real captured watermark (REQ-22/AC-26/AC-27)", async (t) => {
   const { app, deps } = buildTestApp();

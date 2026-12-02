@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import express from "express";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
 import { EgressRefusedError, type HttpClientPort, type HttpResponse } from "#src/platform/http/index";
 import { registerAdminMediaImportUrlRoute } from "#src/server/runtime/composition/modules/media";
 
@@ -85,6 +86,30 @@ test("SSRF refusals expose only the caller-safe message and persist nothing", as
   assert.ok(!JSON.stringify(json).includes("10.1.2.3"));
   assert.match(logs[0]!, /10\.1\.2\.3/);
   assert.deepEqual(await deps.mediaRepo.list({ workspaceId: deps.workspaceId }), []);
+});
+
+test("URL import without a log port sends the DNS diagnosis only to the operator console", async t => {
+  const warnings: unknown[][] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  const deps = createRouteDeps();
+  const requests: unknown[] = [];
+  deps.authorize = async () => ({ allowed: true, reason: "fixture" });
+  deps.mediaImportHttpClient = { send: async request => {
+    requests.push(request);
+    throw new EgressRefusedError({ message: "internal.example resolves to 10.1.2.3" }, { callerSafeMessage: "Target is not public" });
+  } };
+  const app = express();
+  app.use((_req, res, next) => { res.locals.principal = { id: "import-owner" }; next(); });
+  registerAdminMediaImportUrlRoute({ errors: createRouteIncidentReporter().errors, app, deps });
+  assert.deepEqual(await dispatchJsonRequest(app, "POST", `/api/admin/v1/workspaces/${deps.workspaceId}/media/import-url`, {
+    url: "https://internal.example/a.png",
+  }), { status: 400, body: { error: "Target is not public" } });
+  assert.deepEqual(requests, [{ method: "GET", url: "https://internal.example/a.png",
+    headers: { Accept: "image/*, video/*" }, timeoutMs: 20_000,
+  }]);
+  assert.deepEqual(warnings, [["[media-import] admin URL import refused: internal.example resolves to 10.1.2.3"]]);
+  assert.deepEqual(await deps.mediaRepo.list({ workspaceId: deps.workspaceId }), []);
+  assert.deepEqual(await deps.assetBlobRepo.list({ workspaceId: deps.workspaceId }), []);
 });
 
 // Owner rule 2026-10-31 applies to EVERY path that stores a video, not only the direct upload: a video over

@@ -16,7 +16,7 @@ import { createBackstopAuditSqlPort } from "@jini-ai/cms/publish/transfer/sql/ba
 import { PUBLISH_BACKSTOP_TABLES } from "#src/platform/db/publish-backstop-tables";
 import { tableExists } from "@jini-ai/db/kernel";
 import type { HttpClientPort } from "#src/platform/http/index";
-import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
+import { dispatchHttpRequest, dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 
 import { registerPublishBackstopRoutes } from "#src/server/runtime/composition/modules/publish-content-backstop";
@@ -111,6 +111,32 @@ class ThrowingValuePeerRepo extends InMemoryPublishContentPeerRepo {
 test("status reports installed:true once the audit table exists", async (t) => {
   const app = routeApp(registerPublishBackstopRoutes, await backstopDeps({ contentKernel: backstopKernel(t) }));
   assert.deepEqual(await dispatchJsonRequest(app, "GET", `${BASE}/backstop/status`), { status: 200, body: { allowed: true, installed: true } });
+});
+
+test("backstop status ignores orphaned roles and requires a built-in admin rather than an admin-named custom role", async () => {
+  const authorizations: unknown[] = [];
+  const deps = routeDeps({ ownerPrincipalId: Promise.resolve("owner"), authorize: async input => {
+    authorizations.push(input); return { allowed: true, reason: "fixture" };
+  } });
+  await deps.roleRepo.save({ id: "custom-admin", workspaceId: "ws", name: "admin", isBuiltin: false, version: 1 });
+  for (const roleId of ["missing-role", "custom-admin"]) {
+    await deps.principalRoleRepo.save({ id: `link-${roleId}`, workspaceId: "ws", principalId: "recovery-admin", roleId });
+  }
+  const app = routeApp(registerPublishBackstopRoutes, deps);
+  const request = { app, method: "GET", url: `${BASE}/backstop/status`, headers: { "x-principal": "recovery-admin" } };
+  const denied = await dispatchHttpRequest(request);
+  assert.equal(denied.status, 403);
+  assert.deepEqual(JSON.parse(denied.body), { error: "Only the owner and built-in admins can send items by hand.", code: "FORBIDDEN" });
+
+  await deps.roleRepo.save({ id: "builtin-admin", workspaceId: "ws", name: "admin", isBuiltin: true, version: 1 });
+  await deps.principalRoleRepo.save({ id: "link-builtin-admin", workspaceId: "ws", principalId: "recovery-admin", roleId: "builtin-admin" });
+  const admitted = await dispatchHttpRequest(request);
+  assert.equal(admitted.status, 200);
+  assert.deepEqual(JSON.parse(admitted.body), { allowed: true, installed: false });
+  assert.deepEqual(authorizations, [
+    { principalId: "recovery-admin", permission: "publish.backstop", workspaceId: "ws" },
+    { principalId: "recovery-admin", permission: "publish.backstop", workspaceId: "ws" },
+  ]);
 });
 
 test("status answers its own 500 when authorization fails", async () => {

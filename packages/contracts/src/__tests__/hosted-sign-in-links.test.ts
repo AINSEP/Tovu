@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { isHostedMcpSignInLinkPath as isPackagedHostedMcpSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 import { isHostedMcpSignInLinkPath, isHostedSignInLinkPath } from "../hosted-sign-in-links.js";
 
 /**
@@ -35,4 +36,36 @@ test("an MCP sign-in path is recognized only with exactly one server segment and
   assert.equal(isHostedMcpSignInLinkPath({ pathname: "/api/admin/v1/workspaces/w1/mcp-servers//oauth/sign-in" }), false);
   assert.equal(isHostedMcpSignInLinkPath({ pathname: "/api/admin/v1/workspaces/w1/mcp-servers/s1/oauth/sign-ins" }), false);
   assert.equal(isHostedMcpSignInLinkPath({ pathname: "/x/api/admin/v1/workspaces/w1/mcp-servers/s1/oauth/sign-in" }), false);
+});
+
+// Consumers resolve this public export to dist; a source-only test does not exercise that artifact.
+test("the packaged MCP recognizer accepts one-character and longer workspace and server ids", () => {
+  assert.equal(isPackagedHostedMcpSignInLinkPath({ pathname: "/api/admin/v1/workspaces/w/mcp-servers/s/oauth/sign-in" }), true);
+  assert.equal(isPackagedHostedMcpSignInLinkPath({ pathname: "/api/admin/v1/workspaces/team-42/mcp-servers/calendar_7/oauth/sign-in" }), true);
+});
+
+test("the packaged MCP recognizer refuses empty or nested workspace and server ids", () => {
+  for (const pathname of [
+    "/api/admin/v1/workspaces//mcp-servers/calendar_7/oauth/sign-in",
+    "/api/admin/v1/workspaces/team/42/mcp-servers/calendar_7/oauth/sign-in",
+    "/api/admin/v1/workspaces/team-42/mcp-servers//oauth/sign-in",
+    "/api/admin/v1/workspaces/team-42/mcp-servers/calendar/7/oauth/sign-in",
+  ]) {
+    assert.equal(isPackagedHostedMcpSignInLinkPath({ pathname }), false, pathname);
+  }
+});
+
+test("the packaged MCP recognizer requires the complete case-sensitive path without a prefix or suffix", () => {
+  for (const pathname of [
+    "",
+    "/x/api/admin/v1/workspaces/team-42/mcp-servers/calendar_7/oauth/sign-in",
+    "/api/admin/v1/workspaces/team-42/mcp-servers/calendar_7/oauth/sign-in/",
+    "/api/admin/v1/workspaces/team-42/mcp-servers/calendar_7/oauth/sign-ins",
+    "/api/admin/v1/workspaces/team-42/mcp-servers/calendar_7/oauth/sign-in?code=abc",
+    "/api/admin/v1/workspaces/team-42/mcp-servers/calendar_7/sign-in",
+    "/api/admin/v1/workspaces/team-42/mcp-servers/calendar_7/oauth/sign-in/extra",
+    "/api/admin/v1/workspaces/team-42/mcp-servers/calendar_7/oauth/Sign-in",
+  ]) {
+    assert.equal(isPackagedHostedMcpSignInLinkPath({ pathname }), false, pathname);
+  }
 });

@@ -15,6 +15,8 @@ import { refuseArchive, sha256Hex } from "@jini-ai/devops/backup/site/import-ver
 
 import type { DocumentAdmission } from "@jini-ai/devops/backup/site/import-verifier-projection";
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
+import { buildZipFixture } from "#src/features/agent-plugins/__tests__/fixtures/build-zip";
+
 // Match the production document ingress policy, including its bounded archive reader.
 const projectionDeps = {
   validateSharePath, refuseArchive, sha256Hex,
@@ -466,4 +468,26 @@ test("the document admission port receives the original filename and the verifie
   const seen: { filename: string; bytes: Buffer }[] = [], doc = Buffer.from("# Notes\n");
   await admitProjectedDocuments({ files: new Map([["uploads/d1", doc]]), documents: [{ storageKey: "d1", sha256: sha(doc), originalFilename: "notes.md" }] }, { admitDocument: async required => { seen.push(required); } });
   assert.deepEqual(seen, [{ filename: "notes.md", bytes: doc }]);
+});
+
+test("default document admission refuses a checksum-valid counterfeit PDF", async () => {
+  const bytes = Buffer.from("Plain notes pretending to be a PDF");
+  const files = new Map([["uploads/counterfeit", bytes]]);
+  await assert.rejects(admitProjectedDocuments({ files, documents: [{
+    storageKey: "counterfeit", sha256: sha(bytes), originalFilename: "report.pdf",
+  }] }), INVALID("Invalid Library document: document bytes do not have a PDF signature"));
+  assert.deepEqual([...files], [["uploads/counterfeit", Buffer.from("Plain notes pretending to be a PDF")]]);
+});
+
+test("default document admission reads Pages packages and refuses a checksum-valid macro entry", async () => {
+  const marker = { path: "Index/Document.iwa", content: Buffer.from([0, 1, 2]) };
+  const valid = await buildZipFixture([marker]);
+  await admitProjectedDocuments({ files: new Map([["uploads/valid", valid]]), documents: [{
+    storageKey: "valid", sha256: sha(valid), originalFilename: "notes.pages",
+  }] });
+
+  const unsafe = await buildZipFixture([marker, { path: "vbaProject.bin", content: "macro fixture" }]);
+  await assert.rejects(admitProjectedDocuments({ files: new Map([["uploads/unsafe", unsafe]]), documents: [{
+    storageKey: "unsafe", sha256: sha(unsafe), originalFilename: "notes.pages",
+  }] }), INVALID("Invalid Library document: PAGES contains a macro or embedded payload"));
 });

@@ -332,6 +332,20 @@ test("many kept-off pages share a bounded notice", async t => {
   assert.equal(notices.at(-1), "5 more pages hold their own code and were imported as drafts.");
 });
 
+test("exactly one page beyond the notice cap gets the singular notice and every page is drafted", async t => {
+  const pages: PageRow[] = Array.from({ length: 21 }, (_, index) => ({
+    title: `Script page ${index}`, body_format: "html", body_html: "<script>example()</script>", status: "published",
+  }));
+  const h = await restore(t, {}, { pages });
+
+  assert.deepEqual(pageStatuses(h.dbPath), Object.fromEntries(
+    Array.from({ length: 21 }, (_, index) => [`Script page ${index}`, "draft"]),
+  ));
+  const notices = stagedImportWarnings({ root: h.root });
+  assert.equal(notices.length, 21);
+  assert.equal(notices.at(-1), "1 more page holds its own code and was imported as a draft.");
+});
+
 test("restore refuses to overwrite an existing database file", async t => {
   const h = harness(t);
   stageVerifiedImport({ themeChecks: THEME_PLACEMENT_CHECKS, root: h.root, verified: { warnings: [], modified: new Set(), plugins: [], trustedPlugins: [], name: "Copy", database: databaseBytes([]), files: new Map() } });
