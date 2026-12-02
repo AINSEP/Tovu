@@ -267,3 +267,31 @@ test("purgeSelected does not fire onChanged when a version-changed race stands t
   assert.deepEqual(report.results, [{ id: "trash-1", outcome: "version-changed" }]);
   assert.deepEqual(events, []);
 });
+
+test("without notification hooks, trash, restore and purge still persist their index changes", async (t) => {
+  const { trash, repo, client } = harness();
+  t.after(() => client.close());
+  const target = { workspaceId: WS, entityType: STUB_ENTITY_TYPE, entityId: "without-hooks" };
+  const removal = { ...target, actor: ACTOR, display: { title: "Without hooks" }, at: AT, expectedVersion: 1 };
+
+  assert.equal(await repo.findByEntity(target), null);
+  assert.deepEqual(await trash.trash(removal), { ok: true, version: 2 });
+  const indexed = await repo.findByEntity(target);
+  assert.ok(indexed);
+  assert.equal(indexed.entityId, "without-hooks");
+  assert.equal(indexed.entityVersion, 2);
+  assert.equal(indexed.displayTitle, "Without hooks");
+
+  assert.equal(await trash.restore({ ...target, at: AT }), "restored");
+  assert.equal(await repo.findByEntity(target), null);
+
+  assert.deepEqual(await trash.trash(removal), { ok: true, version: 2 });
+  const reindexed = await repo.findByEntity(target);
+  assert.ok(reindexed);
+  assert.notEqual(reindexed.id, indexed.id);
+  assert.deepEqual(await trash.purgeSelected({
+    workspaceId: WS, ids: [reindexed.id], actor: ACTOR, authorizeItem: ALLOW_ALL,
+  }), { purged: 1, results: [{ id: reindexed.id, outcome: "purged" }] });
+  assert.equal(await repo.findByEntity(target), null);
+  assert.deepEqual(await trash.list({ workspaceId: WS, now: AT, limit: 10 }), { items: [], nextCursor: null });
+});

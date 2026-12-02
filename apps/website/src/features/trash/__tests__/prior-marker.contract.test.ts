@@ -28,23 +28,32 @@ const STUB_ENTITY_TYPE = "stub-status";
 function harness(
   hideResult: TrashMarkerResult,
   onUnhide: (required: { priorMarker?: string | null }) => void = () => {}
-): { trash: TrashPort; client: Database.Database } {
+): {
+  trash: TrashPort;
+  client: Database.Database;
+  unhideCalls: Parameters<TrashAdapter["unhide"]>[];
+  purgeCalls: Parameters<TrashAdapter["purge"]>[];
+} {
   const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: Database.Database }).$client;
   client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)
     .run(WS, WS, WS, "2026-01-01T00:00:00.000Z");
 
+  const unhideCalls: Parameters<TrashAdapter["unhide"]>[] = [];
+  const purgeCalls: Parameters<TrashAdapter["purge"]>[] = [];
   const adapter: TrashAdapter = {
     entityType: STUB_ENTITY_TYPE,
     async hide() {
       return hideResult;
     },
     async unhide(required, optional = {}) {
+      unhideCalls.push([required, optional]);
       onUnhide(optional);
       return { ok: true, version: (required.expectedVersion ?? 0) + 1 };
     },
-    async purge() {
+    async purge(required, optional = {}) {
+      purgeCalls.push([required, optional]);
       return "purged";
     },
   };
@@ -58,7 +67,7 @@ function harness(
     transaction: ({ work }) => (createContentDbTransactionRunner({ store: client }))(work),
     entityPolicy: ({ entityType }) => (new Map([[STUB_ENTITY_TYPE, adapter]])).has(entityType)
   }, { retentionDays: TRASH_RETENTION_DAYS, onError: ({ error }) => console.error("[trash] onChanged hook failed; the trash/restore/purge it followed already committed", error) });
-  return { trash, client };
+  return { trash, client, unhideCalls, purgeCalls };
 }
 
 test("trash() persists the adapter's priorMarker on the TrashItem row", async () => {
@@ -165,4 +174,53 @@ test("bindRemoveEntity passes a domain's priorMarker through, and restore hands 
 
   assert.equal(await trash.restore({ workspaceId: WS, entityType: STUB_ENTITY_TYPE, entityId: "e-6", at: AT }), "restored");
   assert.equal(seen[0]?.priorMarker, "active");
+});
+
+test("restore forwards null version and marker for an unversioned entity and removes its index", async (t) => {
+  const { trash, client, unhideCalls } = harness({ ok: true, version: null });
+  t.after(() => client.close());
+  const target = { workspaceId: WS, entityType: STUB_ENTITY_TYPE, entityId: "unversioned" };
+  assert.deepEqual(await trash.trash({
+    ...target, actor: ACTOR, display: { title: "Unversioned entity" }, at: AT, expectedVersion: null,
+  }), { ok: true, version: null });
+  assert.deepEqual(client.prepare("SELECT entity_id, entity_version, prior_marker FROM trashed_items").all(), [
+    { entity_id: "unversioned", entity_version: null, prior_marker: null },
+  ]);
+
+  assert.equal(await trash.restore({ ...target, at: AT }), "restored");
+  assert.deepEqual(unhideCalls, [[
+    { workspaceId: WS, entityId: "unversioned", at: AT, expectedVersion: null },
+    { priorMarker: null },
+  ]]);
+  assert.deepEqual(client.prepare("SELECT id FROM trashed_items").all(), []);
+  assert.deepEqual(await trash.list({ workspaceId: WS, now: AT, limit: 10 }), { items: [], nextCursor: null });
+});
+
+test("purging a prior-marker row forwards its saved version and actor and preserves the other row", async (t) => {
+  const { trash, client, purgeCalls } = harness({ ok: true, version: 8, priorMarker: "draft" });
+  t.after(() => client.close());
+  for (const entityId of ["purge-me", "keep-me"]) {
+    assert.deepEqual(await trash.trash({
+      workspaceId: WS, entityType: STUB_ENTITY_TYPE, entityId,
+      actor: ACTOR, display: { title: entityId }, at: AT, expectedVersion: 7,
+    }), { ok: true, version: 8, priorMarker: "draft" });
+  }
+  const before = client.prepare("SELECT * FROM trashed_items WHERE entity_id = ?").get("keep-me");
+  assert.ok(before);
+  assert.deepEqual(client.prepare("SELECT entity_id FROM trashed_items ORDER BY entity_id").all(), [
+    { entity_id: "keep-me" }, { entity_id: "purge-me" },
+  ]);
+
+  assert.deepEqual(await trash.purgeSelected({
+    workspaceId: WS, ids: ["trash-1"], actor: ACTOR, authorizeItem: async () => true,
+  }), { purged: 1, results: [{ id: "trash-1", outcome: "purged" }] });
+  assert.deepEqual(purgeCalls, [[
+    { workspaceId: WS, entityId: "purge-me", expectedVersion: 8 }, { actor: ACTOR },
+  ]]);
+  assert.equal(client.prepare("SELECT id FROM trashed_items WHERE entity_id = ?").get("purge-me"), undefined);
+  assert.deepEqual(client.prepare("SELECT * FROM trashed_items WHERE entity_id = ?").get("keep-me"), before);
+  const page = await trash.list({ workspaceId: WS, now: AT, limit: 10 });
+  assert.deepEqual(page.items.map(({ entityId, entityVersion, priorMarker }) => ({ entityId, entityVersion, priorMarker })), [
+    { entityId: "keep-me", entityVersion: 8, priorMarker: "draft" },
+  ]);
 });
