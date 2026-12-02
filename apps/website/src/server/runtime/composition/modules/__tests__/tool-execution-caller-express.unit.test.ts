@@ -36,3 +36,10 @@ test("with no token variable named and the default variable unset, the gate refu
   assert.notEqual(answer.status, 200);
   assert.match(JSON.stringify(answer.body), /JINI_TOOL_EXEC_TOKEN is not set/);
 });
+
+test("a configured gate refuses a request with no authorization header", async (t) => {
+  const baseUrl = await gatedApp(t, { JINI_TOOL_EXEC_TOKEN: "tok-a" });
+  const answer = await probe(baseUrl);
+  assert.equal(answer.status, 401);
+  assert.match(JSON.stringify(answer.body), /Bearer <JINI_TOOL_EXEC_TOKEN> required/);
+});
