@@ -61,6 +61,14 @@ test("source digests only refine ledger checksums of TS steps", () => {
   }
 });
 
+test("the checksum catalog has exactly the registered migration keys and lowercase SHA-256 values", () => {
+  // The manifests are the independent inventory; an orphan pin would otherwise evade the source check above.
+  assert.deepEqual(Object.keys(MIGRATION_CHECKSUMS).sort(), PINNED.map(([id]) => id).sort());
+  for (const [id, checksum] of Object.entries(MIGRATION_CHECKSUMS)) {
+    assert.match(checksum, /^[0-9a-f]{64}$/, `${id} must contain a lowercase SHA-256 digest`);
+  }
+});
+
 test("the legacy drizzle chain is frozen", () => {
   const sqlFiles = fs.readdirSync(LEGACY_DRIZZLE_DIR).filter((name) => name.endsWith(".sql"));
   assert.equal(sqlFiles.length, FROZEN_CHAIN.length, "no new drizzle migrations: write a TS step in platform/db/migrations");

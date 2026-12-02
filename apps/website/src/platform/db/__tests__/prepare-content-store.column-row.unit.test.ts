@@ -36,3 +36,23 @@ test("supplied values map to driver values under real column names; null passes 
     id: "t-2", token: "given", touched_at: "given-stamp", both: "given-both", enabled: 1, meta: '{"a":1}', note: null,
   });
 });
+
+test("explicit null and falsy values bypass defaults without mutating the seed object", () => {
+  const value = { id: "t-3", token: null, touchedAt: null, both: "", enabled: false, meta: null, note: "" };
+  assert.deepEqual(columnRow({ table: things, value }, {}), {
+    id: "t-3", token: null, touched_at: null, both: "", enabled: 0, meta: null, note: "",
+  });
+  assert.deepEqual(value, { id: "t-3", token: null, touchedAt: null, both: "", enabled: false, meta: null, note: "" });
+});
+
+test("a nullish default falls back to onUpdate while zero and empty-string defaults take precedence", () => {
+  const defaults = sqliteTable("defaults", {
+    fallback: text("fallback_value").$type<string | null>().$defaultFn(() => null).$onUpdateFn(() => "update-fallback"),
+    zero: integer("zero_value").$defaultFn(() => 0).$onUpdateFn(() => 7),
+    empty: text("empty_value").$defaultFn(() => "").$onUpdateFn(() => "update-loses"),
+    omitted: text("omitted_value"),
+  });
+  assert.deepEqual(columnRow({ table: defaults, value: {} }), {
+    fallback_value: "update-fallback", zero_value: 0, empty_value: "",
+  });
+});

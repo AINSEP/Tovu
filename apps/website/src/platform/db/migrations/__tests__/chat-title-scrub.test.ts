@@ -84,4 +84,26 @@ describeEachDialect("historical chat title scrub", { tables: [], make: () => und
       await store.kernel.close();
     }
   });
+
+  test("padded and whitespace-only titles are trimmed once while empty and clean titles are not rewritten", async () => {
+    const store = await scratchChatStore({ dialect });
+    try {
+      await store.addChat("padded", "  Project plan \n", "manual");
+      await store.addChat("whitespace", " \t\n ", "generated");
+      await store.addChat("empty", "", "fallback");
+      await store.addChat("clean", "Already clean", "manual");
+      assert.deepEqual((await migrateChatDatabase({ kernel: store.kernel })).applied, [SCRUB_ID]);
+      assert.deepEqual(await store.chats(), [
+        { id: "clean", title: "Already clean", title_source: "manual", created_at: 1790000000123, updated_at: 1790000000456 },
+        { id: "empty", title: "", title_source: "fallback", created_at: 1790000000123, updated_at: 1790000000456 },
+        { id: "padded", title: "Project plan", title_source: "manual", created_at: 1790000000123, updated_at: 1790000000456 },
+        { id: "whitespace", title: "", title_source: "generated", created_at: 1790000000123, updated_at: 1790000000456 },
+      ]);
+      assert.deepEqual(await store.writes(), ["padded", "whitespace"]);
+      await scrubStep().up(store.kernel, migrationContext);
+      assert.deepEqual(await store.writes(), ["padded", "whitespace"]);
+    } finally {
+      await store.kernel.close();
+    }
+  });
 });

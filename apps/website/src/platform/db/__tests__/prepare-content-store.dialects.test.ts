@@ -79,6 +79,20 @@ test("the watermark row and the demo seed are the same rows on SQLite and PGlite
 for (const [dialect, makeKernel] of [
   ["sqlite", freshSqliteContentKernel], ["pglite", () => emptiedPgContentKernel(["posts", "presentation_settings", "workspaces", "database_write_watermark"])],
 ] as const) {
+  test(`preparing without demo data preserves an existing watermark and leaves content empty [${dialect}]`, async t => {
+    const kernel = makeKernel();
+    if (dialect === "sqlite") t.after(() => kernel.close());
+    await kernel.run(db => db.deleteFrom("database_write_watermark").execute());
+    await prepareContentStore({ kernel });
+    assert.deepEqual(await snapshot(kernel), { watermark: [{ id: 1, value: 0, last_stamped_at: null }], workspaces: [], posts: [], presentation: [] });
+    await kernel.run(db => db.updateTable("database_write_watermark")
+      .set({ value: 7, last_stamped_at: "2026-10-01T01:02:03.000Z" }).where("id", "=", 1).execute());
+    await prepareContentStore({ kernel }, {});
+    assert.deepEqual(await snapshot(kernel), {
+      watermark: [{ id: 1, value: 7, last_stamped_at: "2026-10-01T01:02:03.000Z" }], workspaces: [], posts: [], presentation: [],
+    });
+  });
+
   test(`prepare preserves a stamped watermark and operator edits after a workspace slug rename [${dialect}]`, async () => {
     const kernel = makeKernel();
     await prepareContentStore({ kernel }, { seed });
