@@ -1,10 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowsLocalOwnerSignInRequest, consumeLocalOwnerSignIn, resolveLocalOwnerSignIn, warnOnLocalOwnerSignIn } from "../local-owner-signin.js";
+import { allowsLocalOwnerSignInRequest, consumeLocalOwnerSignIn, isLocalAdminUrl, resolveLocalOwnerSignIn, warnOnLocalOwnerSignIn } from "../local-owner-signin.js";
 
 /** devsignin: production/LAN/deployed configurations never enable browser owner bootstrap. */
 const dev = { NODE_ENV: "development", TOVU_DEV_OWNER_SIGNIN: "1", TOVU_HOST: "127.0.0.1", TOVU_DEV_SUPERVISOR_PID: "42" };
 const noContainer = { pathExists: () => false };
+
+test("local admin URLs reject a username and a password independently", () => {
+  assert.equal(isLocalAdminUrl({ url: new URL("http://localhost:3000") }), true);
+  for (const origin of ["http://owner@localhost:3000", "http://:secret@localhost:3000"]) {
+    assert.equal(isLocalAdminUrl({ url: new URL(origin) }), false, origin);
+    assert.deepEqual(resolveLocalOwnerSignIn({ env: { ...dev, TOVU_PUBLIC_URL: origin } }, noContainer), {
+      enabled: false,
+      routineDesktopEligible: false,
+      warning: "[local-owner-signin] WARNING: TOVU_DEV_OWNER_SIGNIN is disabled: public origin is not loopback. Local owner sign-in requires a loopback dev launcher; deployed sites keep per-site accounts.",
+    });
+  }
+});
 
 test("owner sign-in warning uses stderr by default and stays silent without an opt-in", (t) => {
   const warn = t.mock.method(console, "warn", () => {});

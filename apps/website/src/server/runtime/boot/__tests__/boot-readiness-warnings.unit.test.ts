@@ -41,6 +41,21 @@ test("detectDeploymentSignals: names every deployment fact it found, in a fixed 
   assert.deepEqual(probed, ["/.dockerenv", "/run/.containerenv"]);
 });
 
+for (const scenario of [
+  { name: "Docker marker", marker: "/.dockerenv", env: {}, expected: "container (/.dockerenv)" },
+  { name: "Podman marker", marker: "/run/.containerenv", env: {}, expected: "container (/run/.containerenv)" },
+  { name: "Kubernetes environment", marker: undefined, env: { KUBERNETES_SERVICE_HOST: "10.0.0.1" }, expected: "Kubernetes (KUBERNETES_SERVICE_HOST)" },
+] as const) {
+  test(`detectDeploymentSignals: ${scenario.name} alone identifies a deployment without NODE_ENV`, () => {
+    const probed: string[] = [];
+    assert.deepEqual(detectDeploymentSignals({ env: scenario.env }, {
+      hostSignals: noHostSignals,
+      pathExists: (marker) => { probed.push(marker); return marker === scenario.marker; },
+    }), [scenario.expected]);
+    assert.deepEqual(probed, ["/.dockerenv", "/run/.containerenv"]);
+  });
+}
+
 test("collectBootReadinessWarnings: deployed + local mode warns, naming the bypass agent mode", () => {
   assert.deepEqual(
     collectBootReadinessWarnings({ env: {}, mode: "local", deploymentSignals: ["NODE_ENV=production", "container (/.dockerenv)"], agentPermissionMode: "bypass" }, { hostSignals: noHostSignals }),

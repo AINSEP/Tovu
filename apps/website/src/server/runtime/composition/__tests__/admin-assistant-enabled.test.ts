@@ -16,6 +16,26 @@ test("default (var unset) leaves the admin assistant ENABLED — absent config i
   assert.equal(isAdminAssistantEnabled({}), true);
 });
 
+test("omitted environment options follow the process master switch while preserving external MCP", (t) => {
+  const previous = process.env.TOVU_ADMIN_ASSISTANT;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_ADMIN_ASSISTANT;
+    else process.env.TOVU_ADMIN_ASSISTANT = previous;
+  });
+  for (const scenario of [
+    { value: undefined, enabled: true },
+    { value: " OFF ", enabled: false },
+    { value: "on", enabled: true },
+  ]) {
+    if (scenario.value === undefined) delete process.env.TOVU_ADMIN_ASSISTANT;
+    else process.env.TOVU_ADMIN_ASSISTANT = scenario.value;
+    assert.equal(isAdminAssistantEnabled(), scenario.enabled);
+    assert.equal(shouldStartAgentDaemon({ externalMcpConfigured: false }), scenario.enabled);
+    assert.equal(shouldStartAgentDaemon({ externalMcpConfigured: false }, {}), scenario.enabled);
+    assert.equal(shouldStartAgentDaemon({ externalMcpConfigured: true }), true);
+  }
+});
+
 test('only the exact value "off" disables — case-insensitive and whitespace-tolerant', () => {
   for (const value of ["off", "OFF", "Off", "  off  "]) {
     assert.equal(isAdminAssistantEnabled({ TOVU_ADMIN_ASSISTANT: value }), false, `expected ${JSON.stringify(value)} to disable`);
