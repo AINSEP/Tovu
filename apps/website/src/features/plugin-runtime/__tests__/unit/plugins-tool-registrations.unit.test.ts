@@ -251,6 +251,24 @@ test("the injected provider link refuses a face before identity, confirmation or
   assert.deepEqual(h.events, ["assertWritable"]);
 });
 
+test("a linked Agent Plugin uses the owner's default switch guidance before confirmation or write", async () => {
+  const links: unknown[] = [];
+  const h = harness({ providerFaces: {
+    linkedProvider: async (input) => { links.push(input); return "image-provider"; },
+  } });
+  const result = await h.tool("plugins_set_enabled").handler(context(AGENT_ENABLE), { emitSurface: noDialog });
+  assert.deepEqual(result, {
+    changed: false, cancelled: false, family: "agent-plugin", pluginId: "higgsfield",
+    restartRequired: false, reason: "linked", code: "AGENT_PLUGIN_LINKED", providerPluginId: "image-provider",
+    note: "Nothing changed. 'higgsfield' is part of the 'image-provider' plugin and turns on and off with it. " +
+      "Switch 'image-provider' instead: Add-Ons → Plugins, or plugins_set_enabled with family 'site-runtime' and pluginId 'image-provider'.",
+  });
+  assert.deepEqual(links, [{ pluginId: "higgsfield" }]);
+  assert.deepEqual(h.events, ["assertWritable"]);
+  assert.deepEqual(h.policyCalls, []);
+  assert.equal(await h.activationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: "higgsfield" }), null);
+});
+
 test("a Soon plugin is refused in plain words before confirmation or write; a linked Soon face says not-ready, not linked", async () => {
   const failure = { code: "AGENT_PLUGIN_NOT_READY", message: "Higgsfield isn't ready yet, so it can't be turned on. You can still view its files." };
   const expected = { changed: false, cancelled: false, family: "agent-plugin", pluginId: "higgsfield", restartRequired: false, reason: "not-ready", code: failure.code,
