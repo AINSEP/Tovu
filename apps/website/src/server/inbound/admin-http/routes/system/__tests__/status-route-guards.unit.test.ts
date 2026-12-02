@@ -11,7 +11,7 @@ import { createCapturingResponse, extractRouteHandler } from "#src/server/__test
 import type { ServerLogEntry } from "@jini-ai/core/contracts/site/platform-server-logs";
 import type { PositionalMailer as MailerPort } from "@jini-ai/platform/mail";
 import { registerAdminAssistantDaemonRoutes } from "#src/server/runtime/composition/http-app/mount-admin-system";
-import { registerAdminMailStatusRoute } from "#src/server/runtime/composition/modules/system-mail";
+import { registerAdminMailStatusRoute, type AdminMailStatusDeps } from "#src/server/runtime/composition/modules/system-mail";
 import { registerAdminModuleStatusRoute } from "#src/server/runtime/composition/http-app/mount-admin-system";
 import { registerAdminObservabilityStatusRoute } from "#src/server/runtime/composition/http-app/mount-admin-system";
 import { registerAdminServerLogsRoute } from "#src/server/runtime/composition/http-app/mount-admin-system";
@@ -40,6 +40,33 @@ const untouchedMailer: MailerPort = {
   send: async () => { throw new Error("mail-status never sends"); },
   sendBatch: async () => { throw new Error("mail-status never sends"); },
 };
+
+test("mail-status reads the boot-swapped mailer, status source and authorizer on the next request", async () => {
+  const options: unknown[] = [];
+  const asked: unknown[] = [];
+  const deps: AdminMailStatusDeps = { workspaceId: WS, authorize: allow, mailer: {
+    ...untouchedMailer,
+    capabilities: () => ({ driver: "console", supportsIdempotencyKey: false, supportsWebhookFeedback: false, maxBatchSize: 1, supportsAttachments: false }),
+  } };
+  const app = express();
+  registerAdminMailStatusRoute({ errors: createRouteIncidentReporter().errors, app, deps });
+  const invoke = async (query: Record<string, string>) => {
+    const { res, capture } = createCapturingResponse();
+    res.locals.principal = { id: "owner" };
+    await extractRouteHandler(app, "get", "/api/admin/v1/workspaces/:workspaceId/system/mail-status")(
+      { params: { workspaceId: WS }, query }, res);
+    return capture;
+  };
+  assert.deepEqual(await invoke({}), { statusCode: 200, jsonBody: { mailDeliveryAvailable: false } });
+  deps.mailer = { ...deps.mailer, capabilities: () => ({ driver: "smtp", supportsIdempotencyKey: true, supportsWebhookFeedback: false, maxBatchSize: 1, supportsAttachments: false }) };
+  deps.mailStatus = async (input) => { options.push(input); return { state: "ready", lanes: [], warnings: [], providers: [], refusals: [], checkedAt: "2026-11-01T00:00:00.000Z" }; };
+  deps.authorize = async (input) => { asked.push(input); return allow(); };
+  assert.deepEqual(await invoke({ refresh: "1" }), { statusCode: 200, jsonBody: {
+    mailDeliveryAvailable: true, state: "ready", lanes: [], warnings: [], providers: [], refusals: [], checkedAt: "2026-11-01T00:00:00.000Z",
+  } });
+  assert.deepEqual(options, [{ refresh: true }]);
+  assert.deepEqual(asked, [{ principalId: "owner", permission: "admin.forms.manage", workspaceId: WS, entityType: "mail" }]);
+});
 
 type Register = (app: express.Express, deps: { workspaceId: string; authorize: typeof allow | typeof reject }, errors: RouteErrorPorts) => void;
 

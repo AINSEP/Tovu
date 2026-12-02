@@ -134,6 +134,18 @@ test("share refusals retain their public diagnosis and do not log an internal in
   assert.deepEqual(logs, []);
 });
 
+test("a non-Error share backend rejection is redacted and recorded once", async () => {
+  const sinks = recordingComposedReporter();
+  const response = await request(appFor("private backend rejection", sinks), "GET", "");
+  assert.equal(response.status, 500);
+  assert.equal(response.body.code, "SHARE_FAILED");
+  assert.equal(JSON.stringify(response.body).includes("private backend rejection"), false);
+  assert.equal(sinks.records.length, 1);
+  assert.equal(sinks.reports.length, 1);
+  assert.equal(recordMeta(sinks).errorId, response.body.errorId);
+  assert.match(recordMeta(sinks).diagnostic, /private backend rejection/);
+});
+
 test("shared diagnostics remain correlated without a telemetry provider", t => {
   const logs: unknown[][] = [];
   const reporter = createTovuErrorReporter({

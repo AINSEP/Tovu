@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { FEATURED_IMAGE_MARKER_TYPE, markersOfType } from "@jini-ai/cms/widgets/markers";
-import { injectFeaturedImage, type StaticFeaturedImage } from "../static-render-content.js";
+import { injectFeaturedImage, renderCoverImageTag, type StaticFeaturedImage } from "../static-render-content.js";
 
 /**
  * @file A post's featured image on a STATIC-tier post template (2026-10-05). The templated tiers
@@ -40,6 +40,13 @@ test("other markers are left alone", () => {
   const html = `<div data-embed-config='{"type":"content"}'></div>`;
   assert.equal(injectFeaturedImage({ html, image: IMAGE }), html);
   assert.equal(injectFeaturedImage({ html, image: null }), html);
+});
+
+test("cover markup escapes attributes and handles each unknown dimension independently", () => {
+  assert.equal(renderCoverImageTag({ image: { url: '/cover?x="&y=1', alt: 'A "cover" < B', width: null, height: 640 } }, { loading: "lazy" }),
+    '<img src="/cover?x=&quot;&amp;y=1" alt="A &quot;cover&quot; &lt; B" height="640" decoding="async" loading="lazy">');
+  assert.equal(renderCoverImageTag({ image: { url: "/wide.jpg", alt: "Wide", width: 1200, height: null } }),
+    '<img src="/wide.jpg" alt="Wide" width="1200" decoding="async" fetchpriority="high">');
 });
 
 const STATIC_THEMES_DIR = path.resolve(import.meta.dirname, "../../../../../../content/themes/static");

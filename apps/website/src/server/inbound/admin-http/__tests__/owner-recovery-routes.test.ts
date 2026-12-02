@@ -9,10 +9,36 @@ import { registerOwnerRecoveryRoutes } from '../owner-recovery-routes.js';
 import type { RouteDeps } from '#src/server/routes/types';
 import { createInMemoryIdentityRouteDeps } from '#src/features/identity/wiring';
 import { createPermissionGrantRegistry } from '@jini-ai/user-management/identity/permission-grants';
+import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 
 let savedOrigin: string | undefined;
 beforeEach(() => { savedOrigin = process.env.TOVU_PUBLIC_URL; delete process.env.TOVU_PUBLIC_URL; });
 afterEach(() => { if (savedOrigin === undefined) delete process.env.TOVU_PUBLIC_URL; else process.env.TOVU_PUBLIC_URL = savedOrigin; });
+
+test('desktop recovery refuses a local owner when no launch-proof verifier is configured', async t => {
+  const app = express();
+  app.use(express.json());
+  const writes: unknown[] = [];
+  const deps = { workspaceId: 'workspace', identityReady: Promise.resolve(), ownerPrincipalId: Promise.resolve('owner'),
+    recoveryCodes: { clear: async (input: unknown) => { writes.push(input); } },
+  } as unknown as RouteDeps;
+  registerOwnerRecoveryRoutes({ errors: createRouteIncidentReporter().errors, app, deps, desktopOwnerReset: true,
+    authenticate: async () => ({ id: 'owner' }),
+    limiter: { check: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
+  });
+  const base = await startTestServer(app, t);
+  const response = await fetch(`${base}/api/admin/v1/auth/reset-owner`, {
+    method: 'POST', headers: { origin: base, 'content-type': 'application/json', 'x-tovu-desktop-owner-signin': 'launch-proof' },
+    body: JSON.stringify({ password: 'private-password' }),
+  });
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), {
+    error: 'Sign in as the site owner to use this recovery action. On desktop, reopen the site to restore your owner session.',
+    code: 'RECOVERY_REFUSED', details: { operation: 'owner-recovery-reset' },
+  });
+  assert.deepEqual(writes, []);
+});
 
 // Driven through a real Express app over HTTP (not a hand-rolled req/res double), so the assertions
 // hold for whatever writes the reply: the status, the JSON body, the headers and what was read before it.

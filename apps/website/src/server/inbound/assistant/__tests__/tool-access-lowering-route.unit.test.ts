@@ -8,8 +8,9 @@ import { NO_INCIDENT_REPORTER } from '#src/server/__tests__/helpers/composed-rep
 
 test('lowering control rejects unauthenticated requests and caller-selected identities', async t => {
   const app = express(); let calls = 0;
+  const lowered: unknown[] = [];
   app.use(requireAgentDaemonToken({ env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: 'control-key' } }, {})); app.use(express.json());
-  registerToolAccessLoweringRoute({ app, reporter: NO_INCIDENT_REPORTER, lower: async () => { calls++; return { stoppedRunIds: [], failedRunIds: [] }; } });
+  registerToolAccessLoweringRoute({ app, reporter: NO_INCIDENT_REPORTER, lower: async input => { calls++; lowered.push(input); return { stoppedRunIds: [], failedRunIds: [] }; } });
   const base = await startTestServer(app, t);
   assert.equal((await fetch(base + TOOL_ACCESS_LOWERING_PATH, { method: 'POST' })).status, 401);
   const scoped = createRunScopedCredentials({ principalOfLiveRun: () => 'owner' });
@@ -17,6 +18,13 @@ test('lowering control rejects unauthenticated requests and caller-selected iden
   assert.equal((await fetch(base + TOOL_ACCESS_LOWERING_PATH, { method: 'POST', headers: { authorization: `Bearer ${token}` } })).status, 401);
   const response = await fetch(base + TOOL_ACCESS_LOWERING_PATH, { method: 'POST', headers: { authorization: 'Bearer control-key', 'content-type': 'application/json' }, body: JSON.stringify({ agentIds: ['claude'], siteId: 'foreign' }) });
   assert.equal(response.status, 400); assert.equal(calls, 0);
+  const accepted = await fetch(base + TOOL_ACCESS_LOWERING_PATH, { method: 'POST', headers: {
+    authorization: 'Bearer control-key', 'content-type': 'application/json',
+  }, body: JSON.stringify({ agentIds: ['claude'] }) });
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(await accepted.json(), { ok: true, stoppedRunIds: [], failedRunIds: [] });
+  assert.equal(calls, 1);
+  assert.deepEqual(lowered, [{ agentIds: ['claude'] }]);
 });
 
 test('cleanup failure returns 503 and successful control waits for cleanup', async t => {

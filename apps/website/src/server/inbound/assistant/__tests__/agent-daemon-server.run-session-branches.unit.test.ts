@@ -63,3 +63,69 @@ test("a durable attempt resumes its own attempt locator, not the conversation's 
   assert.deepEqual(attemptLookups, [{ runId: "durable-attempt" }]);
   assert.deepEqual(conversationLookups, []);
 });
+
+test('an early session-save failure releases its hold and a later locator is still persisted', async () => {
+  const runId = 'session-save-retry';
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  await lifecycle.start({ contextRef: 'fixture' }, { runId });
+  const errors: string[] = [];
+  const writes: unknown[] = [];
+  let stored = 'old-locator';
+  let failSave = true;
+  let holds = 0;
+  const sessions: AgentSessionStore = {
+    getSessionId: async () => stored,
+    setSessionId: async input => {
+      writes.push(input);
+      if (failSave) throw new Error('session store offline');
+      stored = input.sessionId;
+    },
+    clearSessionId: async () => assert.fail('a status event must not clear the session'),
+  };
+  await captureDaemonRun({ conversationId: CONVERSATION, prompt: 'Continue' }, { runId, lifecycle,
+    bindings: { ...conversationBindings(sessions, errors), idlePark: { hold: () => { holds++; return () => { holds--; }; } } },
+  });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const baselineHolds = holds;
+  await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'initializing', sessionId: 'failed-locator' } } });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(holds, baselineHolds);
+  assert.equal(await sessions.getSessionId({ conversationId: CONVERSATION, agentId: 'claude' }), 'old-locator');
+  assert.deepEqual(errors, [`[agent-daemon] run ${runId}: failed to persist agent session id Error: session store offline`]);
+  failSave = false;
+  await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'ready', sessionId: 'confirmed-locator' } } });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(await sessions.getSessionId({ conversationId: CONVERSATION, agentId: 'claude' }), 'confirmed-locator');
+  assert.deepEqual(writes, [
+    { conversationId: CONVERSATION, agentId: 'claude', sessionId: 'failed-locator' },
+    { conversationId: CONVERSATION, agentId: 'claude', sessionId: 'confirmed-locator' },
+  ]);
+  assert.equal(holds, baselineHolds);
+  await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: true }, { sessionRef: 'confirmed-locator' });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(holds, 0);
+});
+
+test('session subscriptions send protocol errors to stderr and successful terminal outcomes to stdout', async () => {
+  const runId = 'session-protocol-log';
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  await lifecycle.start({ contextRef: 'fixture' }, { runId });
+  const errors: string[] = [];
+  const logs: string[] = [];
+  const sessions: AgentSessionStore = {
+    getSessionId: async () => null, setSessionId: async () => {}, clearSessionId: async () => assert.fail('successful session must not be cleared'),
+  };
+  await captureDaemonRun({ conversationId: CONVERSATION, prompt: 'Continue' }, { runId, lifecycle,
+    bindings: { ...conversationBindings(sessions, errors), console: {
+      error: (...args: unknown[]) => { errors.push(args.map(String).join(' ')); },
+      log: (line: string) => { logs.push(line); }, warn() {},
+    } },
+  });
+  await lifecycle.emit({ runId, input: { event: 'error', data: {
+    message: 'Bridge failed\nSee diagnostics', error: { code: 'MCP_BRIDGE_UNAVAILABLE', message: 'Bridge failed', details: { stderrTail: 'missing package\nbridge stopped' } },
+  } } });
+  await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: true }, { sessionRef: 'confirmed-locator' });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(errors, ['[agent-daemon] run session-protocol-log error: MCP_BRIDGE_UNAVAILABLE: Bridge failed | See diagnostics | missing package | bridge stopped']);
+  assert.deepEqual(logs, ['[agent-daemon] run session-protocol-log ended: succeeded (code=0, signal=none, resumable=true, agent=claude, conversation=conv-session, resumeAttempted=false)']);
+});

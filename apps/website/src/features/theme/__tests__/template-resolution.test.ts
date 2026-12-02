@@ -229,3 +229,19 @@ test("a Post-authored template and a Page-authored template resolve identically 
   assert.equal(postResult.kind, "template");
   assert.equal(pageResult.kind, "template");
 });
+
+test("an empty first manifest template is diagnostic rather than searching later entries", () => {
+  const theme = makeTheme({ templates: ["", "blog-post.html"] });
+  assert.deepEqual(resolveTemplate({ theme, templateChoice: null }), { kind: "diagnostic" });
+});
+
+test("an existing legacy template wins over its renamed alias even when both are usable", () => {
+  const legacy = `<article>Legacy${CONTENT_SLOT}</article>`;
+  const renamed = `<main>Renamed${CONTENT_SLOT}</main>`;
+  const theme = makeTheme({ templates: ["posts-default.html"], pages: {
+    "blog-post": legacy, "posts-default": renamed,
+  } });
+  assert.deepEqual(resolveTemplate({ theme, templateChoice: "blog-post.html" }), {
+    kind: "template", pageId: "blog-post", html: legacy,
+  });
+});

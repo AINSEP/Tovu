@@ -75,3 +75,29 @@ ${STYLESHEET_SENTINEL}
 test("a page id the theme does not have renders null (the caller's fallback body), with no override", () => {
   assert.equal(renderStaticPage({ theme: makeTheme("<html></html>"), pageId: "missing" }), null);
 });
+
+test("an explicitly empty HTML override renders empty content rather than the saved page", (t) => {
+  const warnings = t.mock.method(console, "warn", () => undefined);
+  assert.equal(renderStaticPage({ theme: makeTheme("<main>Saved content</main>"), pageId: "index", htmlOverride: "" }), "");
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [[
+    "[theme] static page 'sentinel-test/index' is missing the exact token stylesheet sentinel; design tokens were not injected",
+  ]]);
+});
+
+test("the default color mode preserves html attributes and respects an authored mode", (t) => {
+  t.mock.method(console, "warn", () => undefined);
+  const theme = makeTheme('<html lang="fr"><body>Content</body></html>');
+  theme.manifest = { ...theme.manifest, defaultMode: "light" };
+  assert.equal(renderStaticPage({ theme, pageId: "index" }),
+    '<html lang="fr" data-theme="light"><body>Content</body></html>');
+  assert.equal(renderStaticPage({ theme, pageId: "index", htmlOverride: '<html lang="fr" data-theme="dark"><body>Content</body></html>' }),
+    '<html lang="fr" data-theme="dark"><body>Content</body></html>');
+});
+
+test("page links route home and sibling pages while preserving path-qualified and fragment links", (t) => {
+  t.mock.method(console, "warn", () => undefined);
+  const theme = makeTheme('<a href="index.html">Home</a><a href="about-us.html">About</a>' +
+    '<a href="nested/about.html">Nested</a><a href="#about">Section</a>');
+  assert.equal(renderStaticPage({ theme, pageId: "index" }),
+    '<a href="/">Home</a><a href="/about-us">About</a><a href="nested/about.html">Nested</a><a href="#about">Section</a>');
+});

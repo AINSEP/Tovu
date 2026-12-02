@@ -218,6 +218,24 @@ test("findKeyDependentData: no paths means nothing to scan", async () => {
   assert.equal(await findKeyDependentData({ dbPaths: [] }), false);
 });
 
+test("findKeyDependentData: an empty string in a later sealed column still counts after an all-NULL column", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tovu-key-dependent-columns-"));
+  try {
+    const dbPath = join(dir, "content.db");
+    const db = new Database(dbPath);
+    try {
+      db.exec("CREATE TABLE plugin_credentials (id INTEGER PRIMARY KEY, note TEXT, sealed_ciphertext TEXT, oauth_sealed_ciphertext TEXT)");
+      db.exec("INSERT INTO plugin_credentials VALUES (1, 'metadata only', NULL, NULL)");
+      assert.equal(await findKeyDependentData({ dbPaths: [dbPath] }), false);
+      db.exec("UPDATE plugin_credentials SET oauth_sealed_ciphertext = '' WHERE id = 1");
+      assert.equal(await findKeyDependentData({ dbPaths: [dbPath] }), true);
+      assert.deepEqual(db.prepare("SELECT sealed_ciphertext, oauth_sealed_ciphertext FROM plugin_credentials WHERE id = 1").get(), {
+        sealed_ciphertext: null, oauth_sealed_ciphertext: "",
+      });
+    } finally { db.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("scanOpenedKernel: an open that throws fails closed without a kernel to close", async () => {
   assert.equal(await scanOpenedKernel({ open: () => { throw new Error("cannot open"); } }), true);
 });

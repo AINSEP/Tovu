@@ -147,11 +147,17 @@ test("Create: the new site is made under the served tree's sites/, not the cwd's
 
 test("Activate: a served-tree site is found and the choice is written to the served tree's .env", async (t) => {
   const { served, wrong, binding } = setupTrees(t);
+  // Start from a different selection so omitting persistence cannot pass this test.
+  fs.writeFileSync(path.join(served, ".env"), "TOVU_SITE=alpha\n");
+  assert.equal(fs.readFileSync(path.join(served, ".env"), "utf8"), "TOVU_SITE=alpha\n");
   const capture = await invoke(routeDeps(binding), "post", `${SITES}/:name/activate`, { params: { name: "beta" } });
 
   assert.equal(capture.statusCode, 200);
   assert.equal(fs.readFileSync(path.join(served, ".env"), "utf8"), "TOVU_SITE=beta\n");
   assert.equal(fs.readFileSync(path.join(wrong, ".env"), "utf8"), "TOVU_SITE=gamma\n", "the cwd's .env is never touched");
+  const listing = await invoke(routeDeps(binding), "get", SITES);
+  assert.equal(listing.statusCode, 200);
+  assert.equal((listing.jsonBody as { persistedSiteName: string }).persistedSiteName, "beta");
 });
 
 test("Activate: a site that exists only under the cwd's sites/ is a 404, and nothing is written", async (t) => {

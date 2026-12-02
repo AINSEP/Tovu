@@ -89,6 +89,19 @@ test("migration staging prefix keeps its persisted historical spelling", () => {
   assert.equal(MIGRATION_STAGING_DIR_PREFIX, ".tovu-migrate-staging-");
 });
 
+test("discovery excludes named directories and regular files and preserves the source label", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-discover-filter-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const id of ["zeta", "middle", "alpha"]) writeThemeJson(path.join(dir, id), id);
+  writeThemeJson(path.join(dir, "excluded"), "excluded");
+  fs.writeFileSync(path.join(dir, "notes.txt"), "not a theme directory");
+
+  assert.deepEqual(discoverThemes({ dir, source: "site", exclude: ["excluded"] })
+    .map(theme => ({ id: theme.manifest.id, source: theme.source })), [
+    { id: "alpha", source: "site" }, { id: "middle", source: "site" }, { id: "zeta", source: "site" },
+  ]);
+});
+
 for (const source of ["built-in", "site"] as const) {
   for (const location of ["root", "static"] as const) {
     test(`discoverAllBuiltInThemes: excludes dot-folders at ${location} for ${source} themes`, () => {

@@ -211,3 +211,12 @@ test("a peer's tool deps turn the site switcher off and carry no peer reads of t
   assert.equal(deps.isSiteSwitcherEnabled?.(), false);
   assert.equal(deps.peerSiteReads, undefined);
 });
+
+test("a peer with no uploads directory reports missing blobs without creating a directory", async t => {
+  const { f, deps } = await resolveDeps(t);
+  const uploads = path.join(f.b.dir, 'uploads');
+  fs.rmSync(uploads, { recursive: true, force: true });
+  assert.equal(await deps.blobStore.exists({ storageKey: 'missing.bin' }), false);
+  assert.equal(await deps.blobStore.sizeOf({ storageKey: 'missing.bin' }), null);
+  assert.equal(fs.existsSync(uploads), false);
+});

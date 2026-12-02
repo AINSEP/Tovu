@@ -23,6 +23,9 @@ import { openProjectStore } from "../project-store.js";
 import { createOtherSiteKeys } from "../other-site-keys.js";
 import { composeProviderConfig } from "../site-deps/provider-identity.js";
 import { attachedVaultPolicy } from "#src/features/project-keys/vault-policy";
+import { createSourceControlCredential } from "#src/features/source-control/store";
+import { InMemorySourceControlCredentialSetRepo } from "#src/features/source-control/repo.memory";
+import { exampleProvidersWithoutProbe } from "#src/features/source-control/__tests__/fixtures/example-provider";
 
 const stamp = "2026-11-08T12:00:00.000Z";
 const FAKE_TOKEN = "fake-vercel-token-not-real-1234";
@@ -168,6 +171,65 @@ test("a key that still needs its site's upgrade says so and is not added", async
     assert.match(row.locked ?? "", /update this key/);
     await assert.rejects(f.keysOnB.use({ keyId: row.keyId, use: true }), /update this key/);
     assert.deepEqual(await f.projectRows(), []);
+  } finally { await f.close(); }
+});
+
+for (const meta of [
+  { ...vendorMeta, legacyAad: false },
+  { worksFor: ["vercel"] },
+  { credentialType: "vendor", worksFor: "vercel" },
+]) {
+  test(`saved vendor metadata ${JSON.stringify(meta)} requires an upgrade before adoption`, async () => {
+    const f = await fixture();
+    try {
+      await f.save(f.a, "vercel-a", "Deploy");
+      await f.a.kernel.execute(sql`UPDATE secrets_vault SET meta=${JSON.stringify(meta)} WHERE id='vercel-a'`);
+      const row = siteRow(await f.siteKeys.list({}), "Vercel, Deploy, site-a");
+      const message = "Open site-a once in Tovu so it can update this key, then try again. Details: P25_SITE_KEY_NEEDS_UPGRADE.";
+      assert.equal(row.locked, message);
+      await assert.rejects(f.siteKeys.adopt({ keyId: row.keyId }), { name: "ToolInputError", message });
+      assert.deepEqual(await f.projectRows(), []);
+    } finally { await f.close(); }
+  });
+}
+
+test("a key deleted after the picker opened cannot be adopted into Shared Keys", async () => {
+  const f = await fixture();
+  try {
+    await f.save(f.a, "vercel-a", "Deploy");
+    const row = siteRow(await f.siteKeys.list({}), "Vercel, Deploy, site-a");
+    await f.a.service.delete({ workspaceId: f.a.id, id: "vercel-a", kind: "vendor", ownerKey: "tovu", principalId: null, binding: null, expectedRevision: 1 });
+    await assert.rejects(f.siteKeys.adopt({ keyId: row.keyId }), {
+      name: "ToolInputError", message: "This saved key is no longer on site-a. Open Use a saved key again.",
+    });
+    assert.deepEqual(await f.projectRows(), []);
+  } finally { await f.close(); }
+});
+
+test("a source-control key needs no vendor metadata to be offered and adopted", async () => {
+  const f = await fixture();
+  try {
+    const keyring = new FixedSiteKeyKeyring({ hex: fs.readFileSync(f.a.keyPath, "utf8") });
+    const token = "fake-source-control-token-not-real-9876";
+    // The existing adapter accepts a vault port; borrow the fixture's real SQL vault.
+    await createSourceControlCredential({ deps: {
+      repo: new InMemorySourceControlCredentialSetRepo({ vault: vaultRepo(f.a.kernel) }),
+      keyring, sealer: new AesGcmSecretSealer({ keyring }),
+      clock: { nowMs: () => Date.parse(stamp), nowIso: () => stamp }, idGen: { newId: () => "git-key" },
+      httpClient: { send: async () => assert.fail("the probe-free provider must not make a request") },
+      loadSourceControlProviders: exampleProvidersWithoutProbe,
+    }, input: { workspaceId: f.a.id, label: "Git access", connection: { providerId: "example-git", token } } });
+    const row = siteRow(await f.siteKeys.list({}), "Example-git, Git access, site-a");
+    const metadata = await f.siteKeys.find({ keyId: row.keyId });
+    assert.equal(metadata?.kind, "source-control");
+    assert.equal(metadata?.meta.credentialType, undefined);
+    assert.equal(metadata?.meta.worksFor, undefined);
+    assert.equal(row.locked, undefined);
+    const adopted = await f.siteKeys.adopt({ keyId: row.keyId });
+    assert.equal(adopted.keyId, "git-key");
+    const shared = await f.project.get({ workspaceId: "project", id: adopted.keyId, kind: "source-control", ownerKey: "tovu", principalId: null, binding: null });
+    assert.equal(shared?.summary.kind, "source-control");
+    assert.equal(shared?.payload?.token, token);
   } finally { await f.close(); }
 });
 

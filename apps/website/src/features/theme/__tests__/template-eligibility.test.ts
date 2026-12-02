@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isBarePageChoice, isEligibleForTemplateBranch } from "../static-template-choice.js";
+import { isBarePageChoice, isEligibleForTemplateBranch, resolveTemplateBranchChoice } from "../static-template-choice.js";
 import type { DiscoveredTheme } from "../theme.js";
 
 /**
@@ -187,4 +187,22 @@ test("a theme with an empty templates array is NOT eligible", () => {
     isEligibleForTemplateBranch({ theme, post: post }),
     false
   );
+});
+
+test("only an explicitly empty Page choice is bare; unset and named choices retain theme behavior", () => {
+  assert.equal(isBarePageChoice({ kind: "page" }), false);
+  assert.equal(isBarePageChoice({ kind: "page", templateChoice: null }), false);
+  assert.equal(isBarePageChoice({ kind: "page", templateChoice: "legal.html" }), false);
+  assert.equal(isBarePageChoice({ kind: "page", templateChoice: "" }), true);
+  assert.equal(isBarePageChoice({ kind: "post", templateChoice: "" }), false);
+});
+
+test("template branch resolution is ineligible without templates or a canonical page shell", (t) => {
+  t.mock.method(console, "warn", () => undefined);
+  const theme = makeTheme({ templates: [] });
+  for (const kind of ["post", "page"] as const) {
+    assert.deepEqual(resolveTemplateBranchChoice({
+      theme, post: { kind, bodyFormat: "doc", templateChoice: null },
+    }), { kind: "ineligible" });
+  }
 });

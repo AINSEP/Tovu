@@ -3,7 +3,7 @@ import test from "node:test";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 
 import { renderStaticPage, renderStaticPartial } from "../static-render.js";
-import { scanMenuEmbedIds, type StaticMenuItem } from "../static-render-menus.js";
+import { injectMenuEmbeds, scanMenuEmbedIds, type StaticMenuItem } from "../static-render-menus.js";
 import type { DiscoveredTheme } from "../theme.js";
 import { withoutVisitorToolMarks } from "./visitor-tool-marks.fixture.js";
 
@@ -580,4 +580,39 @@ test("every rendered menu control carries its visitor tool mark, label escaped",
   const dropdown = renderStaticPage({ theme: dropdownTheme(), pageId: "index", menus: { [HEADER_ID]: items(
     { label: "Gone", children: items({ label: "Kid", href: "/kid" }) }) } }) ?? "";
   assert.match(dropdown, /<button data-toolname="jini-submenu-\d+" data-tooldescription="Gone submenu" data-tool-action="menu" type="button"/);
+});
+
+test("flat menus omit both unavailable URLs and available items without a URL", () => {
+  const html = injectMenuEmbeds({
+    html: `<nav data-embed-config='{"type":"menu","id":"mixed"}'>Fallback</nav>`,
+    menus: { mixed: items(
+      { label: "Unpublished", href: "/unpublished", available: false },
+      { label: "Unresolved", href: null, available: true },
+      { label: "Live", href: "/live" },
+    ) },
+  });
+  assert.equal(withoutVisitorToolMarks(html),
+    `<nav data-embed-config='{"type":"menu","id":"mixed"}'><a href="/live">Live</a></nav>`);
+});
+
+test("dropdowns whose descendants all disappear render the parent link without an empty toggle", () => {
+  const html = injectMenuEmbeds({
+    html: `<nav data-embed-config='{"type":"menu","id":"mixed","variant":"dropdown"}'>Fallback</nav>`,
+    menus: { mixed: items({ label: "Section", href: "/section", children: items(
+      { label: "Unpublished", href: "/unpublished", available: false },
+      { label: "Unresolved", href: null, available: true },
+    ) }) },
+  });
+  assert.equal(withoutVisitorToolMarks(html),
+    `<nav data-embed-config='{"type":"menu","id":"mixed","variant":"dropdown"}'><ul class="menu-list depth-0" data-jini-dropdown><li class="menu-item depth-0 has-children"><a href="/section">Section</a></li></ul></nav>`);
+});
+
+test("menu scanning ignores anonymous markers while retaining and deduplicating ids across partials", () => {
+  const theme = makeTheme(`<nav data-embed-config='{"type":"menu"}'>Anonymous</nav>` +
+    `<nav data-embed-config='{"type":"menu","id":"header"}'></nav>`);
+  theme.partials.footer = `<nav data-embed-config='{"type":"menu","id":"footer"}'></nav>` +
+    `<nav data-embed-config='{"type":"menu","id":"header"}'></nav>`;
+  assert.deepEqual(scanMenuEmbedIds(theme).slice().sort(), ["footer", "header"]);
+  const anonymous = `<nav data-embed-config='{"type":"menu"}'>Anonymous</nav>`;
+  assert.equal(injectMenuEmbeds({ html: anonymous, menus: { header: items({ label: "Home", href: "/" }) } }), anonymous);
 });

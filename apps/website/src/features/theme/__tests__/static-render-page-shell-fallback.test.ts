@@ -328,3 +328,31 @@ test("a resolvable page shell, and every arm that never consults the shell at al
 
   assert.deepEqual(warnings, [], "a non-static tier, a Post, a doc Page, and a successful resolve are all silent");
 });
+
+test("two slotless shells diagnose the preferred filename and leave the Page unresolved", () => {
+  const theme = makeTheme({ id: "gap-both-slotless", pages: {
+    "pages-default": "<main>New shell without a slot</main>",
+    "page-shell": "<article>Legacy shell without a slot</article>",
+  } });
+  const warnings = capturingWarnings(() => {
+    assert.equal(resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } }), undefined);
+  });
+  assert.deepEqual(warnings, [[
+    `[theme] static theme 'gap-both-slotless' ships a 'pages-default.html' with no {"type":"content"} slot; untemplated html Pages render in Tovu's generic chrome instead of this theme's own document`,
+  ]]);
+});
+
+test("a changed shell miss reason warns again for the same theme and deduplicates each reason", () => {
+  const theme = makeTheme({ id: "gap-changed-shell-reason", pages: {} });
+  const post = { kind: "page", bodyFormat: "doc" } as const;
+  const warnings = capturingWarnings(() => {
+    assert.equal(resolveStaticTierPageShellFallback({ theme, post }), undefined);
+    theme.pages["pages-default"] = "<main>No content slot</main>";
+    assert.equal(resolveStaticTierPageShellFallback({ theme, post }), undefined);
+    assert.equal(resolveStaticTierPageShellFallback({ theme, post }), undefined);
+  });
+  assert.deepEqual(warnings, [
+    ["[theme] static theme 'gap-changed-shell-reason' ships none of 'pages-default.html', 'page-shell.html'; untemplated html Pages render in Tovu's generic chrome instead of this theme's own document"],
+    [`[theme] static theme 'gap-changed-shell-reason' ships a 'pages-default.html' with no {"type":"content"} slot; untemplated html Pages render in Tovu's generic chrome instead of this theme's own document`],
+  ]);
+});

@@ -183,6 +183,11 @@ test("capture records a fatal uncaught exception without handling it, tagged wit
   assert.equal(last.spanId, trace.spanId);
   assert.match(last.message, new RegExp(`^\\[uncaughtException\\] Error: fatal-${process.pid}`));
   assert.equal(process.listenerCount("uncaughtExceptionMonitor"), listenersBefore);
+  getServerLogBuffer().append({ level: "info", source: "daemon", message: "outside the completed trace" });
+  const outside = getServerLogBuffer().entries().at(-1)!;
+  assert.equal(outside.message, "outside the completed trace");
+  assert.equal(outside.traceId, undefined, "a later entry must not inherit the completed trace");
+  assert.equal(outside.spanId, undefined);
 });
 
 test("a disabled sink drops later entries even if the filesystem recovers", () => {

@@ -5,7 +5,8 @@ import test, { describe } from "node:test";
 import type { prepareMessageAttachments } from "@jini-ai/daemon";
 import type { AttachmentStore } from "@jini-ai/core/contracts/site/daemon-http";
 import { agentReceivesImageAttachments } from "@jini-ai/daemon/run-start-decisions";
-import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { createDiskAttachmentStore } from '@jini-ai/daemon/http';
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -47,6 +48,38 @@ function resolver({ claim, def, attachmentStoreMissing = false }: {
 }
 
 const claimedBatch: Claim = async () => ({ batchDirectory: "/batch", attachments: [{ path: "/batch/a.png", name: "a.png", kind: "image" }] });
+
+test('default staging copies exact image bytes into the site and registered cleanup removes only the copy', async t => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'default-attachment-staging-')));
+  const store = await createDiskAttachmentStore({ uploadDirectory: join(directory, 'uploads') });
+  t.after(async () => { await store.dispose(); await rm(directory, { recursive: true, force: true }); });
+  const batch = await store.createBatchDirectory({ batchId: 'original' }, {});
+  const source = join(batch, 'screen.png');
+  const bytes = Buffer.from('iVBORw0KGgoB', 'base64');
+  await writeFile(source, bytes);
+  const attachment = await store.register({ input: { batchId: 'original', path: source, name: 'screen.png', kind: 'image', size: bytes.length } }, {});
+  const cleanups = new Map<string, () => Promise<void>>();
+  const resolve = createAttachmentRunFieldsResolver({
+    getAttachmentStore: () => store, routeDeps: { siteBinding: { dir: directory } },
+    stagedAttachmentCleanupByRunId: cleanups, defaultAgentId: 'claude',
+    getAgentDef: () => ({ imageDelivery: 'native' }),
+    failRunBeforeStart: async () => assert.fail('valid staged PNG must be readable'),
+  });
+  const result = await resolve({ run: RUN, attachmentIds: [attachment.path], runLifecycle: LIFECYCLE }, {});
+  assert.ok(result);
+  assert.equal(result.imagePaths?.length, 1);
+  const staged = result.imagePaths![0]!;
+  assert.notEqual(staged, source);
+  assert.equal(staged.startsWith(directory + '/'), true);
+  assert.equal(result.uploadRoot, staged.slice(0, staged.lastIndexOf('/')));
+  assert.deepEqual(await readFile(staged), bytes);
+  assert.deepEqual(result.imageContents, [{ mimeType: 'image/png', data: 'iVBORw0KGgoB' }]);
+  const cleanup = cleanups.get(RUN.id);
+  assert.equal(typeof cleanup, 'function');
+  await cleanup!();
+  await assert.rejects(readFile(staged), { code: 'ENOENT' });
+  assert.deepEqual(await readFile(source), bytes);
+});
 
 test("a staged video is sniffed from a prefix without reading its payload; PNG pixels stay exact", async t => {
   const directory = await mkdtemp(join(tmpdir(), "staged-prefix-"));

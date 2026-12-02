@@ -60,6 +60,24 @@ test("site-registry creation shares init's explicit/default owner contract", asy
   }
 });
 
+test("a legacy site without storage metadata reopens SQLite and preserves its explicit owner password", async () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-legacy-site-owner-"));
+  const dir = path.join(parent, "legacy-site");
+  const password = "legacy-owner-password-fixture";
+  try {
+    await initSite({ dir, adminPassword: password, storage: { kind: "sqlite" } });
+    const metaPath = path.join(dir, ".site-meta.json");
+    const meta: Record<string, unknown> = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    delete meta.storage;
+    fs.writeFileSync(metaPath, JSON.stringify(meta));
+    await assertSiteOwnerLogin({ dir, password, rejectedPassword: "tovu-dev" }, {});
+    const after: Record<string, unknown> = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    assert.equal(Object.hasOwn(after, "storage"), false, "login must read the legacy metadata without rewriting it");
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 test("new-site password validation reuses the current policy and never discloses rejected values", async () => {
   assert.equal(resolveNewSiteAdminPassword({}), "tovu-dev");
   assert.equal(resolveNewSiteAdminPassword({ adminPassword: "a" }), "a");

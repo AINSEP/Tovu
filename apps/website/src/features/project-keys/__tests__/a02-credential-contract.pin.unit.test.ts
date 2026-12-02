@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { InMemoryVaultRepo } from '@jini-ai/platform/secrets/credential-sets';
-import type { ApiConnectionRecord } from '@jini-ai/integrations/api-connections';
+import { ApiConnectionError, type ApiConnectionRecord } from '@jini-ai/integrations/api-connections';
 import { attachedOnlyVault } from '@jini-ai/user-management/project-keys/attached-vault';
 import { disconnectSharedOAuth, inspectSharedOAuthDisconnect } from '../shared-oauth-disconnect.js';
 import type { SharedOAuthDisconnectContext, SharedOAuthDisconnectStorage } from '@jini-ai/integrations/api-connections/shared-oauth-disconnect';
@@ -67,6 +67,17 @@ test('A02 pin: an ungranted site never reads the owner vault, even through a sta
   assert.equal(reads.mock.callCount(), 0, 'no owner-vault read for a site without a grant');
   assert.equal(lists.mock.callCount(), 0, 'inventory never lists the owner vault');
   assert.deepEqual(f.grantChecks, [{ siteId: 'site-ungranted', keyId: 'key-a' }, { siteId: 'site-ungranted', keyId: 'key-a' }]);
+});
+
+test('A02 pin: an unknown label cannot fall back to an attached default or read the owner vault', async t => {
+  const f = await grantedVaultFixture();
+  await f.attachments.attach({ siteId: 'site-granted', siteName: 'Granted', keyId: 'key-a' });
+  const reads = t.mock.method(f.vault, 'find');
+  const view = attachedOnlyVault({ vault: f.vault, siteId: 'site-granted', attachments: f.attachments, policy: attachedVaultPolicy });
+
+  assert.equal(await view.findByLabel!({ workspaceId: PROJECT, label: 'key-a' }), null);
+  assert.equal(reads.mock.callCount(), 0);
+  assert.deepEqual(f.grantChecks, []);
 });
 
 type DisconnectRecords = SharedOAuthDisconnectStorage['records'];
@@ -143,4 +154,20 @@ test('A02 pin: a shared-owner disconnect through the explicit storage contract a
   assert.equal(f.touched.some(entry => entry.includes(f.owners.b) || entry.endsWith('account-b')), false,
     `the seam only addressed owner A: ${f.touched.join(', ')}`);
   assert.ok(f.touched.includes('tokensFor:account-a'), 'tokens are bound to the context the storage returned for owner A');
+});
+
+test('A02 pin: inspecting a missing OAuth owner refuses before reading tokens or changing grants', async () => {
+  const f = await twoOwnerFixture();
+  const beforeRecords = structuredClone([...f.records]);
+  const beforeTokens = structuredClone([...f.tokens]);
+
+  await assert.rejects(inspectSharedOAuthDisconnect({ ...f.required, credentialId: 'missing-owner' }), (error: unknown) =>
+    error instanceof ApiConnectionError && error.code === 'storage-conflict'
+      && error.message === 'This saved connection or its site grants changed. Review the disconnect confirmation again.');
+
+  assert.deepEqual(f.touched, ['context:missing-owner', 'record.read:missing-owner']);
+  assert.deepEqual([...f.records], beforeRecords);
+  assert.deepEqual([...f.tokens], beforeTokens);
+  assert.deepEqual(await f.required.attachments.keysFor({ siteId: 'site-1' }), ['owner-a-oauth', 'owner-b-oauth']);
+  assert.deepEqual(await f.required.attachments.keysFor({ siteId: 'site-2' }), ['owner-b-oauth']);
 });

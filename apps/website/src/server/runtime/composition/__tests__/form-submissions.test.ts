@@ -8,7 +8,7 @@ import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-b
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
-import { createCustomCredential, InMemoryCustomCredentialSetRepo, type CustomCredentialWriteDeps } from "#src/features/custom-credentials/index";
+import { createCustomCredential, InMemoryCustomCredentialSetRepo, listCustomCredentials, resolveCustomCredentialByLabel, type CustomCredentialWriteDeps } from "#src/features/custom-credentials/index";
 import type { PluginDeployHostKit as DeployHostKit } from "@jini-ai/devops/deploy";
 import { FORM_DESTINATION_KEY_LABEL_PREFIX } from "#src/features/form-destinations/key-store";
 import type { FormDestinationPage, FormDestinationRegistry, FormDestinationKit } from "@jini-ai/cms/forms";
@@ -388,6 +388,25 @@ test("a pull that counted no rows reads no form definitions for ids", async () =
   assert.deepEqual([result.ran, result.forms, lists], [true, [], 0]);
 });
 
+test("previously receipted rows are counted and acknowledged without another submission or notification", async () => {
+  const s = setup({ hosts: { h: { pages: [page(["old-1", "old-2", "old-3"])] } } });
+  await s.save("h", "https://h.example");
+  // Receipts outlive a locally deleted submission: replaying those remote IDs must not recreate it.
+  s.deps = { ...s.deps, receipts: { claim: async () => false } };
+  const composed = composeFormSubmissions(s.deps, { kit: {} as DeployHostKit });
+
+  const result = await composed.pull.pull({ workspaceId: W });
+  await composed.autoPull.drained();
+
+  assert.deepEqual(result.forms, [{ formId: "f1", formSlug: "waitlist", imported: 0, alreadyImported: 3, unmapped: 0, failed: 0 }]);
+  assert.deepEqual(result.totals, { imported: 0, alreadyImported: 3, unmapped: 0, failed: 0 });
+  assert.deepEqual(result.destinations.map(({ targetId, pulled, imported, duplicates, acknowledged }) => ({ targetId, pulled, imported, duplicates, acknowledged })),
+    [{ targetId: "h", pulled: 3, imported: 0, duplicates: 3, acknowledged: 3 }]);
+  assert.deepEqual(s.acks, { h: ["old-1", "old-2", "old-3"] });
+  assert.deepEqual(s.rows, []);
+  assert.deepEqual(s.outboxReads, []);
+});
+
 test("security: a pull that one receiver's lease refused while another ran reports ran, with the refusal on that receiver", async () => {
   const held = heldHost();
   const s = setup({ hosts: { "a-held": held.host, "b-free": { pages: [page(["b1"])] } } });
@@ -444,6 +463,41 @@ test("a co-hosted publish reuses this site's saved receiver key from its own cre
 
   assert.deepEqual(plan.hosting?.forms.map((form) => form.slug), ["waitlist"]);
   assert.equal(plan.hosting?.secret, "k".repeat(43));
+});
+
+test("the composed publish port saves a new receiver key only after publication and reuses it on republish", async () => {
+  const s = setup({ hosts: {} });
+  const entry: NonNullable<ReturnType<FormDestinationRegistry["get"]>> = {
+    descriptor: { id: "receiver", label: "Receiver", module: "receiver.mjs", receive: "co-hosted", hosts: ["host-new"] },
+    pluginId: "receiver-plugin", module: {},
+  };
+  const loads: unknown[] = [];
+  s.deps = { ...s.deps, loadFormDestinations: async input => {
+    loads.push(input);
+    return { list: () => [entry], get: id => id === "receiver" ? entry : undefined,
+      resolve: ({ scope }) => scope === "host-new" ? entry : undefined, refusals: [] };
+  } };
+  const destination = composeFormSubmissions(s.deps).destination;
+  const input = { workspaceId: W, hostingTargetId: "host-new", projectName: "launch", kit: {} as DeployHostKit };
+  const first = await destination.prepare(input);
+  assert.deepEqual(first.hosting?.forms.map(form => form.slug), ["waitlist"]);
+  const secret = first.hosting?.secret;
+  assert.equal(typeof secret, "string");
+  assert.match(secret!, /^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(await listCustomCredentials(s.deps.credentials, { workspaceId: W }), []);
+
+  await first.save!({ url: "https://new.example/contact" });
+  const saved = await resolveCustomCredentialByLabel(s.deps.credentials, { workspaceId: W, label: "Form submissions key: host-new" });
+  assert.deepEqual({ token: saved?.connection.token, baseUrl: saved?.baseUrl, category: saved?.category },
+    { token: secret, baseUrl: "https://new.example", category: "hosting" });
+  const second = await destination.prepare(input);
+  assert.equal(second.hosting?.secret, secret);
+  await second.save!({ url: "https://renamed.example/forms" });
+  const renamed = await resolveCustomCredentialByLabel(s.deps.credentials, { workspaceId: W, label: "Form submissions key: host-new" });
+  assert.deepEqual({ id: renamed?.id, token: renamed?.connection.token, baseUrl: renamed?.baseUrl },
+    { id: saved!.id, token: secret, baseUrl: "https://renamed.example" });
+  assert.equal((await listCustomCredentials(s.deps.credentials, { workspaceId: W })).length, 1);
+  assert.deepEqual(loads, [{ workspaceId: W }, { workspaceId: W }]);
 });
 
 test("an external receiver's saved connection without a username reaches its preview without a username field", async () => {

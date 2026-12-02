@@ -36,3 +36,16 @@ test("with no token variable named and the default variable unset, the gate refu
   assert.notEqual(answer.status, 200);
   assert.match(JSON.stringify(answer.body), /JINI_TOOL_EXEC_TOKEN is not set/);
 });
+
+test("a named token variable exclusively controls the internal route", async (t) => {
+  const app = express();
+  app.get("/internal/probe", requireToolExecutionCallerExpress(
+    { env: { JINI_TOOL_EXEC_TOKEN: "default-token", PRIVATE_RPC_TOKEN: "private-token" } },
+    { tokenEnvVar: "PRIVATE_RPC_TOKEN" },
+  ), (_req, res) => { res.json({ reached: true }); });
+  const baseUrl = await startTestServer(app, t);
+  assert.deepEqual(await probe(baseUrl, "Bearer private-token"), { status: 200, body: { reached: true } });
+  const wrong = await probe(baseUrl, "Bearer default-token");
+  assert.equal(wrong.status, 401);
+  assert.match(JSON.stringify(wrong.body), /Bearer <PRIVATE_RPC_TOKEN> required/);
+});

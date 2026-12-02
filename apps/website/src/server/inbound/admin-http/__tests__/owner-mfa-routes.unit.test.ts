@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { registerOwnerMfaRoutes } from '../owner-mfa-routes.js';
 import type { RouteDeps } from '#src/server/routes/types';
+import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 
 // Driven through a real Express app over HTTP (not a hand-rolled req/res double), so the assertions
 // hold for whatever writes the reply: the status, the JSON body and what was read before it.
@@ -114,4 +115,24 @@ test('owner enrollment looks up the owner by the server-selected principal befor
     assert.equal((JSON.parse(text) as { code?: string }).code, 'MFA_UNAVAILABLE');
     assert.ok(!text.includes('pw-a'));
   } finally { server.close(); }
+});
+
+test('MFA status reads the current workspace, owner and factor store after registration', async t => {
+  const app = express();
+  const reads: unknown[] = [];
+  const deps = { workspaceId: 'old-site', ownerPrincipalId: Promise.resolve('old-owner'),
+    mfaStore: { factor: async () => { throw new Error('obsolete store'); } },
+  } as unknown as RouteDeps;
+  registerOwnerMfaRoutes({ errors: createRouteIncidentReporter().errors, app, deps,
+    authenticate: async () => ({ principal: { id: 'new-owner' }, kind: 'session' }),
+    limiter: { check: async () => { throw new Error('status must not consume attempts'); } },
+  });
+  deps.workspaceId = 'new-site';
+  deps.ownerPrincipalId = Promise.resolve('new-owner');
+  deps.mfaStore = { factor: async input => { reads.push(input); return null; } } as NonNullable<RouteDeps['mfaStore']>;
+  const base = await startTestServer(app, t);
+  const response = await fetch(`${base}/api/admin/v1/auth/mfa`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { isOwner: true, available: true, enrolled: false });
+  assert.deepEqual(reads, [{ workspaceId: 'new-site', principalId: 'new-owner' }]);
 });

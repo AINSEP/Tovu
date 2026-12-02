@@ -33,6 +33,7 @@ test('canonical API key binding wins over stale source-control copies and revoca
   assert.equal((await findDefaultSourceControlCredential(deps, input))?.id, 'one-owner-entry');
   assert.equal((await resolveDefaultForSourceControl(deps, input))?.connection.token, token);
   granted = false;
+  assert.equal(await findDefaultSourceControlCredential(deps, input), null);
   assert.equal(await resolveDefaultForSourceControl(deps, input), null);
   assert.equal(legacyReads, 0);
 });

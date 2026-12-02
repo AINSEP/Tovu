@@ -72,6 +72,21 @@ test("a contextRef that is not JSON binds no tab and reports no bind error", asy
   assert.match(result.status === "failed" ? result.error ?? "" : "", /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
 });
 
+for (const [label, token] of [['missing', undefined], ['empty', ''], ['numeric', 7], ['null', null]] as const) {
+  test(`${label === 'empty' ? 'an' : 'a'} ${label} frontend token leaves the run disconnected without reporting a stale binding`, async t => {
+    const errors = captureConsoleErrors(t);
+    const { frontendControl, executor } = scope();
+    const { lifecycle, run } = await startedRun();
+    try {
+      frontendControl.bindOnStarted({ request: { contextRef: JSON.stringify({ principalId: 'owner', frontendBindToken: token }) }, run, lifecycle });
+      const result = await executor.execute({ principal: { id: 'owner' }, run: { id: run.id }, toolId: 'page.scroll_to', input: { handle: 'top' } });
+      assert.equal(result.status, 'failed');
+      assert.match(result.status === 'failed' ? result.error ?? '' : '', /^frontend_disconnected \(retryable\): no admin tab is connected to this run/);
+      assert.deepEqual(errors, []);
+    } finally { await lifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false }); }
+  });
+}
+
 test("a tab's frontend stream is owned by the forwarded admin principal and tab; another admin cannot answer on it", async t => {
   const { frontendControl } = scope();
   const app = express();

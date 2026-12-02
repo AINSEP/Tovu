@@ -3,6 +3,7 @@ import test from 'node:test';
 import { DaemonCoreError } from '#src/assistant/daemon-core-protocol';
 import type { AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import { createDaemonCoreClient } from '../agent-daemon-core-client.js';
+import { assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
 
 /**
  * @file The daemon's private retained-state client beyond settings reads: the durable run-store
@@ -178,4 +179,43 @@ test('a setting with no stored value reads back as null, not as a parsed record'
   const coordinate = { namespace: 'core.interface', key: 'replyLength', scopeContext: { workspaceId: 'ws-1', principalId: 'owner' } };
   assert.equal(await client.getEffective({ deps: { repo: {} as never }, ...coordinate }), null);
   assert.deepEqual(sent, [{ operation: 'getEffective', input: coordinate }]);
+});
+
+test('consent RPCs preserve the run, agent, revision and selected keys and return the owner decision', async () => {
+  const snapshot = { allowed: true, revisionSeq: 19, permissions: assistantCliPermissions({ enabled: false }) };
+  const { sent, fetch } = rpc(({ operation }) => {
+    if (operation === 'cliConsentSnapshot') return { value: snapshot };
+    if (operation === 'cliConsentAllow') return { value: false };
+    assert.fail(`unexpected RPC operation: ${operation}`);
+  });
+  const client = createDaemonCoreClient(BASE, { fetch });
+  assert.deepEqual(await client.readToolConsentSnapshot({ runId: 'run-consent', agentId: 'codex' }), snapshot);
+  const keys = Object.freeze(['web', 'subagents']);
+  assert.equal(await client.allowRunTools({ runId: 'run-consent', agentId: 'codex', expectedRevisionSeq: 19, keys }), false);
+  assert.deepEqual(sent, [
+    { operation: 'cliConsentSnapshot', input: { runId: 'run-consent', agentId: 'codex' } },
+    { operation: 'cliConsentAllow', input: { runId: 'run-consent', agentId: 'codex', expectedRevisionSeq: 19, keys: ['web', 'subagents'] } },
+  ]);
+});
+
+test('consent RPCs reject malformed owner snapshots and non-boolean grant receipts', async () => {
+  const { fetch } = rpc(({ operation }) => ({ value: operation === 'cliConsentSnapshot'
+    ? { allowed: 'yes', revisionSeq: 19, permissions: assistantCliPermissions({ enabled: true }) }
+    : { allowed: true } }));
+  const client = createDaemonCoreClient(BASE, { fetch });
+  await assert.rejects(client.readToolConsentSnapshot({ runId: 'run-consent', agentId: 'codex' }),
+    (error: unknown) => error instanceof Error && error.name === 'ZodError' && error.message.includes('allowed'));
+  await assert.rejects(client.allowRunTools({ runId: 'run-consent', agentId: 'codex', expectedRevisionSeq: 19, keys: ['web'] }),
+    (error: unknown) => error instanceof Error && error.name === 'ZodError' && error.message.includes('boolean'));
+});
+
+test('a retained head may omit runStatus but still preserves its validated authority', async () => {
+  const head = { ...HEAD, principalId: 'owner-17', message: {} };
+  const { sent, fetch } = rpc(({ operation }) => {
+    assert.equal(operation, 'find');
+    return { value: head };
+  });
+  const client = createDaemonCoreClient(BASE, { fetch });
+  assert.deepEqual(await client.durable.find({ runId: 'run-1', principalId: 'owner-17' }, {}), head);
+  assert.deepEqual(sent, [{ operation: 'find', input: { runId: 'run-1', principalId: 'owner-17' } }]);
 });

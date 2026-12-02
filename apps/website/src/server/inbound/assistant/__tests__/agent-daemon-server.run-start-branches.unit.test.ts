@@ -351,6 +351,56 @@ describe("terminal waits — a lost completion signal still releases and cleans 
       "[agent-daemon] run daemon-test-run: could not wait for completion before releasing activity: Error",
     ]);
   });
+
+  test('a rejected staged cleanup still cleans claimed uploads and releases every activity hold', async () => {
+    const run = conversationRun();
+    let finish!: () => void;
+    const terminal = new Promise<void>(resolve => { finish = resolve; });
+    const cleaned: string[] = [];
+    const stagedAttachmentCleanupByRunId = new Map([['daemon-test-run', async () => {
+      cleaned.push('staged'); throw new Error('copy removal failed');
+    }]]);
+    let holds = 0;
+    await start({ prompt: 'go' }, { ...run, lifecycle: { ...run.lifecycle, waitForTerminal: () => terminal } }, {
+      stagedAttachmentCleanupByRunId,
+      idlePark: { hold: () => { holds++; return () => { holds--; }; } },
+      attachmentStore: { cleanupRun: async (input: unknown) => {
+        assert.deepEqual(input, { runId: 'daemon-test-run' }); cleaned.push('claimed');
+      } },
+    });
+    finish();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(cleaned, ['staged', 'claimed']);
+    assert.deepEqual(run.calls.errors, ['[agent-daemon] staged attachment cleanup failed']);
+    assert.equal(stagedAttachmentCleanupByRunId.has('daemon-test-run'), false);
+    assert.equal(holds, 0);
+  });
+
+  test('terminal cleanup retains run ownership until the configured retention timer expires', async () => {
+    const run = conversationRun();
+    let finish!: () => void;
+    const terminal = new Promise<void>(resolve => { finish = resolve; });
+    const owned = new Set<string>();
+    const cleanupFailures = new Set(['daemon-test-run']);
+    const ownerRetentionTimers = new Set<unknown>();
+    const timers: Array<{ callback: () => void; ms: number }> = [];
+    const timer = { unref() { return this; } };
+    await start({ prompt: 'go' }, { ...run, lifecycle: { ...run.lifecycle, waitForTerminal: () => terminal } }, {
+      cleanupFailures, ownerRetentionTimers, RUN_OWNER_RETENTION_MS: 321,
+      runOwners: { record: ({ runId }: { runId: string }) => owned.add(runId), forget: ({ runId }: { runId: string }) => owned.delete(runId) },
+      setTimeout: (callback: () => void, ms: number) => { timers.push({ callback, ms }); return timer; },
+    });
+    finish();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual([...owned], ['daemon-test-run']);
+    assert.deepEqual([...cleanupFailures], ['daemon-test-run']);
+    assert.deepEqual([...ownerRetentionTimers], [timer]);
+    assert.deepEqual(timers.map(entry => entry.ms), [321]);
+    timers[0]!.callback();
+    assert.deepEqual([...owned], []);
+    assert.deepEqual([...cleanupFailures], []);
+    assert.deepEqual([...ownerRetentionTimers], []);
+  });
 });
 
 describe("onStarted — trace input, decode failures and run telemetry", () => {

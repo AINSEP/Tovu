@@ -19,7 +19,7 @@ import {
   toRouteTemplate,
 } from '@jini-ai/cms/admin-http/routes/system/browser-telemetry';
 import { createTovuErrorReporter } from '#src/server/runtime/composition/error-reporter';
-import { registerAdminBrowserTelemetryRoute } from '#src/server/runtime/composition/modules/system-telemetry';
+import { createBrowserTelemetryLimiter, registerAdminBrowserTelemetryRoute } from '#src/server/runtime/composition/modules/system-telemetry';
 
 /**
  * @file Browser telemetry. Error-report ownership (P4-T5): the browser event's tracker report has its own owner
@@ -38,6 +38,20 @@ function fakePorts() {
 }
 
 const allowAll: RateLimiter = { check: async () => ({ allowed: true, retryAfterSeconds: 0 }) } as unknown as RateLimiter;
+
+test('the browser telemetry budget allows sixty events per principal and resets at sixty seconds', async () => {
+  let now = 0;
+  const limiter = createBrowserTelemetryLimiter({ clock: { nowMs: () => now, nowIso: () => new Date(now).toISOString() } });
+  for (let attempt = 1; attempt <= 60; attempt++) {
+    assert.equal((await limiter.check({ key: 'owner-a' })).allowed, true, `attempt ${attempt}`);
+  }
+  assert.deepEqual(await limiter.check({ key: 'owner-a' }), { allowed: false, retryAfterSeconds: 60 });
+  assert.equal((await limiter.check({ key: 'owner-b' })).allowed, true);
+  now = 59_999;
+  assert.deepEqual(await limiter.check({ key: 'owner-a' }), { allowed: false, retryAfterSeconds: 1 });
+  now = 60_000;
+  assert.equal((await limiter.check({ key: 'owner-a' })).allowed, true);
+});
 
 /** Runs only the route callback: no listener, no app. */
 async function post(body: unknown, options: {

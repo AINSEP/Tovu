@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { FIELD_TYPES } from "@jini-ai/cms/forms";
 import { WIDGET_TYPE_REGISTRATIONS } from "@jini-ai/cms/widgets";
@@ -73,4 +76,37 @@ test("an agent-plugin inventory above the 256-record read limit is refused befor
   const { facts, reads } = harness(many, {});
   await assert.rejects(facts.readAgentPlugins(), (error: unknown) => error instanceof ToolInputError && /exceeds the 256-record read limit/.test((error as Error).message));
   assert.equal(reads.some((read) => read.startsWith("activation:")), false);
+});
+
+test("exactly 256 installed agent plugins remain readable, including the last plugin's activation", async () => {
+  const installed = Array.from({ length: 256 }, (_, index) => ({ pluginId: `boundary-${index}` }));
+  const { facts, reads } = harness(installed, { "boundary-255": "active" });
+  const plugins = await facts.readAgentPlugins();
+  assert.equal(plugins.length, 256);
+  assert.deepEqual(plugins.find(plugin => plugin.pluginId === "boundary-255"), {
+    id: "boundary-255", name: "boundary-255", version: null, enabled: true,
+    pluginId: "boundary-255", description: null, provides: [],
+  });
+  assert.deepEqual(reads.filter(read => read.startsWith("activation:")),
+    installed.map(plugin => `activation:/plugins/ws-1:${plugin.pluginId}`));
+});
+
+test("the default guide identity reader preserves legacy plugin maturity under Tovu's compatibility policy", async t => {
+  const root = await mkdtemp(join(tmpdir(), "guide-identity-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "plugin.json"), JSON.stringify({ name: "legacy-guide", version: "1.0.0",
+    extensions: { tovu: { id: "example/legacy-guide", maturity: "soon" } } }));
+  t.mock.method(console, "warn", () => {});
+  const plugin = { pluginId: "legacy-guide", packageRoot: root };
+  const lifecycle = {
+    listInstalledPlugins: async () => [plugin],
+    readBundledAgentPluginDigests: async () => [],
+    preferBundledAgentPluginDigests: (installed: typeof plugin[]) => installed,
+    resolveAgentPluginActivation: async () => ({ verdict: "inactive" }),
+  };
+  type Required = Parameters<typeof siteGuideFactDeps>[0];
+  const facts = siteGuideFactDeps({ deps: { workspaceId: "ws-legacy",
+    agentPluginLayout: { forWorkspace: () => ({ root }) } }, lifecycle } as unknown as Required);
+  assert.deepEqual(await facts.readAgentPlugins(), [{ id: "legacy-guide", name: "legacy-guide", version: null,
+    enabled: false, maturity: "soon", pluginId: "legacy-guide", description: null, provides: [] }]);
 });

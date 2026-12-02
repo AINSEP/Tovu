@@ -10,7 +10,7 @@ import { PGlite } from "@electric-sql/pglite";
 import Database from "better-sqlite3";
 import { sql } from "kysely";
 import { sqliteKernel as jiniSqliteKernel } from "@jini-ai/db/kernel/sqlite";
-import { openMemorySqliteKernel, sqliteKernel, sqliteClientOf, sqliteConnectionOf } from "../drivers/sqlite.js";
+import { openMemorySqliteKernel, openNativeSqlite, openSqliteSnapshot, sqliteKernel, sqliteClientOf, sqliteConnectionOf } from "../drivers/sqlite.js";
 import { openPgliteKernel } from "../drivers/pglite.js";
 import { openPostgresKernel } from "../drivers/postgres.js";
 import { defaultPgliteSocketDir, acquireOwnerLock, OWNER_LOCK_FILE, PgliteOwnerLockedError } from "../drivers/pglite-owner.js";
@@ -20,6 +20,80 @@ import { type MigrationStep } from "@jini-ai/core/contracts/storage";
 import { hasLedger, MigrationChecksumError, UnknownAppliedMigrationError } from "@jini-ai/db/migrate";
 import { kernelSessionPoolMax, withKernelSessionLock, type KyselyKernel } from "@jini-ai/db/kernel";
 import { contentKernel, schemaErasedKernel } from "../../content-kernel.js";
+
+test("the native SQLite opener supports default options and independent serialized copies", () => {
+  const source = openNativeSqlite(":memory:");
+  try {
+    source.exec("CREATE TABLE probe (id TEXT PRIMARY KEY, value INTEGER); INSERT INTO probe VALUES ('source', 17)");
+    const copy = openNativeSqlite(source.serialize());
+    try {
+      assert.deepEqual(copy.prepare("SELECT id, value FROM probe").all(), [{ id: "source", value: 17 }]);
+      copy.exec("UPDATE probe SET value = 29 WHERE id = 'source'");
+      assert.deepEqual(copy.prepare("SELECT id, value FROM probe").all(), [{ id: "source", value: 29 }]);
+      assert.deepEqual(source.prepare("SELECT id, value FROM probe").all(), [{ id: "source", value: 17 }]);
+    } finally { copy.close(); }
+  } finally { source.close(); }
+});
+
+test("the native SQLite opener forwards readonly and fileMustExist without creating a missing file", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "native-sqlite-options-"));
+  try {
+    const file = path.join(dir, "source.db");
+    const source = openNativeSqlite(file);
+    try { source.exec("CREATE TABLE probe (value TEXT); INSERT INTO probe VALUES ('kept')"); }
+    finally { source.close(); }
+    const reader = openNativeSqlite(file, { readonly: true, fileMustExist: true });
+    try {
+      assert.deepEqual(reader.prepare("SELECT value FROM probe").all(), [{ value: "kept" }]);
+      assert.throws(() => reader.prepare("INSERT INTO probe VALUES ('lost')").run(), {
+        name: "SqliteError", code: "SQLITE_READONLY", message: "attempt to write a readonly database",
+      });
+      assert.deepEqual(reader.prepare("SELECT value FROM probe").all(), [{ value: "kept" }]);
+    } finally { reader.close(); }
+    const missing = path.join(dir, "missing.db");
+    assert.throws(() => openNativeSqlite(missing, { fileMustExist: true }), {
+      name: "SqliteError", code: "SQLITE_CANTOPEN", message: "unable to open database file",
+    });
+    assert.equal(fs.existsSync(missing), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the snapshot driver preserves ordered raw cells, exact integers and the captured database state", () => {
+  const source = new Database(":memory:");
+  try {
+    source.exec(`CREATE TABLE probe (id INTEGER PRIMARY KEY, label TEXT, payload BLOB, note TEXT);
+      INSERT INTO probe VALUES (9007199254740993, 'last', X'00ff', NULL), (2, 'middle', X'0102', 'kept'), (1, 'first', X'', NULL)`);
+    const bytes = source.serialize();
+    const before = Buffer.from(bytes);
+    source.exec("UPDATE probe SET label = 'changed after capture'");
+    const snapshot = openSqliteSnapshot({ data: bytes });
+    try {
+      const statement = snapshot.prepare("SELECT id, label, payload, note FROM probe ORDER BY id").raw().safeIntegers();
+      assert.deepEqual([...statement.iterate()], [
+        [1n, "first", Buffer.alloc(0), null],
+        [2n, "middle", Buffer.from([1, 2]), "kept"],
+        [9007199254740993n, "last", Buffer.from([0, 255]), null],
+      ]);
+      assert.deepEqual(bytes, before, "opening and reading a snapshot must not mutate the caller's bytes");
+    } finally { snapshot.close(); }
+  } finally { source.close(); }
+});
+
+test("the snapshot driver refuses writes and closing it invalidates its prepared statements", () => {
+  const source = new Database(":memory:");
+  try {
+    source.exec("CREATE TABLE probe (id TEXT); INSERT INTO probe VALUES ('kept')");
+    const snapshot = openSqliteSnapshot({ data: source.serialize() });
+    const read = snapshot.prepare("SELECT id FROM probe");
+    try {
+      assert.throws(() => snapshot.prepare("INSERT INTO probe VALUES ('lost') RETURNING id").all(), {
+        name: "SqliteError", code: "SQLITE_READONLY", message: "attempt to write a readonly database",
+      });
+      assert.deepEqual(read.all(), [{ id: "kept" }]);
+    } finally { snapshot.close(); }
+    assert.throws(() => read.all(), { name: "TypeError", message: "The database connection is not open" });
+  } finally { source.close(); }
+});
 
 test("the configured Postgres pool limit is part of session-owner admission", async t => {
   const kernel = openPostgresKernel<unknown>({ connectionString: "postgres://unused:unused@127.0.0.1:1/unused", max: 1 });
