@@ -214,6 +214,30 @@ test("planning in-site placement brings app-data databases into the moved site f
   } finally { f.cleanup(); }
 });
 
+test("planning preserves existing app-data database paths without treating their own files as collisions", () => {
+  const f = fixture();
+  try {
+    f.workspace.updateConfig({ patch: { databases: "appData" } });
+    const appData = path.join(f.workspace.config({}).appData, "databases", "alpha-id");
+    fs.mkdirSync(appData, { recursive: true });
+    for (const name of ["content.db", "chat.db"]) fs.renameSync(path.join(f.dir, name), path.join(appData, name));
+    const before = fs.readFileSync(path.join(appData, "content.db"));
+
+    const plans = planSitesMove({ repoRoot: f.repoRoot }, { workspace: f.workspace });
+
+    assert.equal(plans.length, 1);
+    assert.deepEqual(plans[0]?.databases, [
+      { from: path.join(appData, "content.db"), to: path.join(appData, "content.db") },
+      { from: path.join(appData, "chat.db"), to: path.join(appData, "chat.db") },
+    ]);
+    assert.equal(plans[0]?.from, f.dir);
+    assert.equal(plans[0]?.to, f.to);
+    assert.deepEqual(fs.readFileSync(path.join(appData, "content.db")), before);
+    assert.equal(fs.existsSync(f.dir), true);
+    assert.equal(fs.existsSync(f.to), false);
+  } finally { f.cleanup(); }
+});
+
 test("planning a site without databases plans no database moves", () => {
   const f = fixture();
   try {

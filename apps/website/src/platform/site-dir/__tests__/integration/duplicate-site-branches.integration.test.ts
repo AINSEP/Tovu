@@ -123,3 +123,22 @@ test("an unlistable source directory is surfaced, not copied as empty", async (t
     assert.equal(fs.existsSync(f.targetDir), false);
   } finally { f.cleanup(); }
 });
+
+test("portable trees keep ordinary assets but exclude nested storage secrets and their backup copies", async () => {
+  const f = await fixture();
+  try {
+    const assets = path.join(f.sourceDir, "themes", "client", "assets");
+    fs.mkdirSync(assets, { recursive: true });
+    fs.writeFileSync(path.join(assets, "logo.svg"), "client logo bytes");
+    fs.writeFileSync(path.join(assets, ".storage-secret.json"), "sealed source password");
+    fs.writeFileSync(path.join(assets, ".storage-secret.json.bak"), "older sealed password");
+
+    await duplicateSite({ sourceDir: f.sourceDir, targetDir: f.targetDir });
+
+    const copied = path.join(f.targetDir, "themes", "client", "assets");
+    assert.deepEqual(fs.readdirSync(copied), ["logo.svg"]);
+    assert.equal(fs.readFileSync(path.join(copied, "logo.svg"), "utf8"), "client logo bytes");
+    assert.equal(fs.readFileSync(path.join(assets, ".storage-secret.json"), "utf8"), "sealed source password");
+    assert.equal(fs.readFileSync(path.join(assets, ".storage-secret.json.bak"), "utf8"), "older sealed password");
+  } finally { f.cleanup(); }
+});

@@ -56,3 +56,28 @@ for (const corrupt of ["{", "null", "[]", '{}', '{"session":1,"sites":{}}', '{"s
     assert.equal(createLocalSiteIntentStore({ servingSiteDir }).read(), undefined);
   });
 }
+
+test("warm history accepts the inclusive lower and exclusive upper port boundaries with a 100-character site name", t => {
+  const servingSiteDir = mkdtempSync(join(tmpdir(), "site-intent-boundaries-"));
+  t.after(() => rmSync(servingSiteDir, { recursive: true, force: true }));
+  const longName = "a".repeat(100);
+  const intent = { session: "bounds", sites: { active: { port: 3101 } },
+    ports: { active: { port: 3101 }, [longName]: { port: 4100 } } };
+  createLocalSiteIntentStore({ servingSiteDir }).write({ intent });
+  assert.deepEqual(createLocalSiteIntentStore({ servingSiteDir }).read(), intent);
+});
+
+test("a malformed warm-history record rejects the whole intent even when active sites are valid", t => {
+  const servingSiteDir = mkdtempSync(join(tmpdir(), "site-intent-invalid-history-"));
+  t.after(() => rmSync(servingSiteDir, { recursive: true, force: true }));
+  mkdirSync(join(servingSiteDir, "ops"));
+  const file = join(servingSiteDir, "ops/local-sites-intent.json");
+  const store = createLocalSiteIntentStore({ servingSiteDir });
+  const invalidRecords: unknown[] = [null, [], "history", { archive: false }, { archive: { port: 3100 } },
+    { archive: { port: 4101 } }, { archive: { port: 3101.5 } }, { archive: { port: "3200" } },
+    { "": { port: 3200 } }, { ["a".repeat(101)]: { port: 3200 } }, { "../archive": { port: 3200 } }];
+  for (const ports of invalidRecords) {
+    writeFileSync(file, JSON.stringify({ session: "bounds", sites: { active: { port: 3101 } }, ports }));
+    assert.equal(store.read(), undefined, JSON.stringify(ports));
+  }
+});

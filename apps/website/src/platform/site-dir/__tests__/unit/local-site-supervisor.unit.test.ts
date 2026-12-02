@@ -343,3 +343,20 @@ test("startLocalSiteWhenRunning returns a crash without a link and uses the real
   assert.equal(state.adminUrl, null);
   assert.equal(state.status, "crashed");
 });
+
+test("startLocalSiteWhenRunning selects the requested site from a multi-site readiness list", async () => {
+  const starting: LocalSiteState = { name: "target", status: "starting", pid: 41,
+    port: 3201, daemonPort: 3202, adminUrl: "http://localhost:3201/admin/" };
+  const running: LocalSiteState = { ...starting, status: "running" };
+  const sleeps: number[] = [];
+  const starts: Array<{ name: string }> = [];
+  const state = await startLocalSiteWhenRunning({ name: "target", supervisor: {
+    start: async required => { starts.push(required); return starting; },
+    list: () => [foreignState("other-first"), foreignState("other-middle"), running],
+  } }, { intervalMs: 17, sleep: async ms => { sleeps.push(ms); } });
+
+  assert.deepEqual(starts, [{ name: "target" }]);
+  assert.deepEqual(sleeps, [17]);
+  assert.deepEqual(state, { name: "target", status: "running", pid: 41,
+    port: 3201, daemonPort: 3202, adminUrl: "http://localhost:3201/admin/" });
+});

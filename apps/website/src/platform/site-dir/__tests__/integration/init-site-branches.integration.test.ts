@@ -9,7 +9,7 @@ import test, { type TestContext } from "node:test";
 
 import Database from "better-sqlite3";
 
-import { cleanupAndRethrow, type InitSiteRestorePort } from "../../init-site.js";
+import { cleanupAndRethrow, cleanupFailedSite, type InitSiteRestorePort } from "../../init-site.js";
 import { initSite } from "#src/server/runtime/composition/site-dir";
 import { InitDirNotEmptyError, InternalError, ValidationError } from "../../errors.js";
 import { createSitesWorkspace } from "../../sites-home.js";
@@ -276,6 +276,32 @@ for (const err of [new ValidationError({ message: "bad name" }), new InitDirNotE
       fs.mkdirSync(f.target);
       assert.throws(() => cleanupAndRethrow({ err, target: f.target, wroteAnything: false }), (thrown: unknown) => thrown === err);
       assert.equal(fs.existsSync(f.target), true);
+    } finally { f.cleanup(); }
+  });
+}
+
+for (const createdExternalDbDir of [false, true]) {
+  test(`abort cleanup preserves the cancellation and removes only owned database folders (created=${createdExternalDbDir})`, () => {
+    const f = fixture();
+    try {
+      fs.mkdirSync(f.target);
+      fs.writeFileSync(path.join(f.target, "config.json"), "partial config");
+      const externalDbDir = path.join(f.parent, "external-db");
+      fs.mkdirSync(externalDbDir);
+      fs.writeFileSync(path.join(externalDbDir, "content.db"), "database bytes");
+      const abort = Object.assign(new Error("import cancelled by operator"), { name: "AbortError" });
+
+      assert.throws(() => cleanupFailedSite({ err: abort, target: f.target, externalDbDir,
+        progress: { wroteAnything: true, createdExternalDbDir } }), (error: unknown) => {
+        assert.equal(error, abort, "cancellation must retain its identity for the caller");
+        return true;
+      });
+
+      assert.equal(fs.existsSync(f.target), false);
+      assert.equal(fs.existsSync(externalDbDir), !createdExternalDbDir);
+      if (!createdExternalDbDir) {
+        assert.equal(fs.readFileSync(path.join(externalDbDir, "content.db"), "utf8"), "database bytes");
+      }
     } finally { f.cleanup(); }
   });
 }
