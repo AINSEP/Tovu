@@ -212,3 +212,87 @@ test('retained form-delivery snapshots and opaque restore points keep files with
     } finally { f.db.$client.close(); }
   }
 });
+
+for (const change of ['removed', 'replaced'] as const) {
+  test(`maintenance keeps an uncertain candidate ${change} after paging and before inspection`, async t => {
+    const f = await fixture();
+    try {
+      await f.prove();
+      const original = f.media.mediaRepo.findById.bind(f.media.mediaRepo);
+      const requests: unknown[] = [];
+      const read = t.mock.method(f.media.mediaRepo, 'findById', async (input: Parameters<typeof original>[0]) => {
+        requests.push(input);
+        // The page already captured the old identity; commit the competing writer before inspection.
+        if (change === 'removed') f.db.$client.prepare("DELETE FROM media WHERE id = 'm' AND workspace_id = 'w'").run();
+        else f.db.$client.prepare("UPDATE media SET source_sha256 = 'replacement-hash' WHERE id = 'm' AND workspace_id = 'w'").run();
+        return original(input);
+      });
+      const result = await runFormFileMaintenance(f, { apply: true });
+      read.mock.restore();
+      assert.deepEqual(result.results, [{ mediaId: 'm', outcome: 'kept', reason: 'unknown' }]);
+      assert.deepEqual(requests, [{ workspaceId: 'w', id: 'm' }]);
+      const kept = await f.media.mediaRepo.findById({ workspaceId: 'w', id: 'm' });
+      if (change === 'removed') assert.equal(kept, null);
+      else {
+        assert.equal(kept?.source.sha256, 'replacement-hash');
+        assert.equal(kept?.source.private, undefined);
+        assert.equal(kept?.status, 'active');
+      }
+      assert.deepEqual((await f.kernel.run(db => db.selectFrom('outbox_events').select('id').execute())).map(row => row.id), ['forms:file:cleanup:w:m']);
+    } finally { f.db.$client.close(); }
+  });
+}
+
+test('a featured image alone retains media while empty post metadata permits orphan cleanup', async () => {
+  const f = await fixture();
+  try {
+    await f.prove();
+    const insert = f.db.$client.prepare(`INSERT INTO posts (id,workspace_id,title,slug,status,updated_at,version,body_format,body_html,featured_media_id) VALUES (?,'w',?,?,'draft',?,1,'html','',?)`);
+    insert.run('a', 'Empty', 'empty', at, null);
+    insert.run('b', 'Unrelated', 'unrelated', at, 'unrelated-asset');
+    insert.run('c', 'Featured', 'featured', at, 'm');
+    assert.deepEqual((await runFormFileMaintenance(f, { apply: true })).results, [{ mediaId: 'm', outcome: 'kept', reason: 'owned' }]);
+    const kept = await f.media.mediaRepo.findById({ workspaceId: 'w', id: 'm' });
+    assert.equal(kept?.status, 'active');
+    assert.equal(kept?.source.private, undefined);
+
+    f.db.$client.prepare("UPDATE posts SET featured_media_id = NULL WHERE id = 'c'").run();
+    assert.deepEqual((await runFormFileMaintenance(f, { apply: true })).results, [{ mediaId: 'm', outcome: 'queued', reason: 'proven-orphan' }]);
+    assert.equal(await f.media.mediaRepo.findById({ workspaceId: 'w', id: 'm' }), null);
+  } finally { f.db.$client.close(); }
+});
+
+test('legacy null source metadata becomes private even when subsequent cleanup fails', async t => {
+  const f = await fixture();
+  try {
+    await f.prove();
+    f.db.$client.prepare("UPDATE media SET source_metadata_json = NULL WHERE id = 'm'").run();
+    t.mock.method(f.media.renditionRepo, 'removeByAsset', async () => { throw new Error('rendition storage unavailable'); });
+    assert.deepEqual((await runFormFileMaintenance(f, { apply: true })).results, [{ mediaId: 'm', outcome: 'kept', reason: 'cleanup-failed' }]);
+    const kept = await f.media.mediaRepo.findById({ workspaceId: 'w', id: 'm' });
+    assert.equal(kept?.status, 'active');
+    assert.equal(kept?.source.private, true);
+    const row = f.db.$client.prepare("SELECT source_metadata_json FROM media WHERE id = 'm'").get() as { source_metadata_json: string };
+    assert.deepEqual(JSON.parse(row.source_metadata_json), { private: true });
+  } finally { f.db.$client.close(); }
+});
+
+test('indexed asset ownership retains by slug and ignores other workspaces and reference kinds', async () => {
+  const f = await fixture();
+  try {
+    await f.prove();
+    const insert = f.db.$client.prepare(`INSERT INTO entry_refs (workspace_id,source_entry_id,source_kind,field_path,target_kind,target_id) VALUES (?,'entry','entry','cover',?,?)`);
+    insert.run('other', 'asset', 'photo');
+    insert.run('w', 'post', 'photo');
+    insert.run('w', 'asset', 'unrelated');
+    insert.run('w', 'asset', 'photo');
+    assert.deepEqual((await runFormFileMaintenance(f, { apply: true })).results, [{ mediaId: 'm', outcome: 'kept', reason: 'owned' }]);
+    const kept = await f.media.mediaRepo.findById({ workspaceId: 'w', id: 'm' });
+    assert.equal(kept?.source.private, undefined);
+    assert.equal(kept?.status, 'active');
+
+    f.db.$client.prepare("DELETE FROM entry_refs WHERE workspace_id = 'w' AND target_kind = 'asset' AND target_id = 'photo'").run();
+    assert.deepEqual((await runFormFileMaintenance(f, { apply: true })).results, [{ mediaId: 'm', outcome: 'queued', reason: 'proven-orphan' }]);
+    assert.equal(await f.media.mediaRepo.findById({ workspaceId: 'w', id: 'm' }), null);
+  } finally { f.db.$client.close(); }
+});
