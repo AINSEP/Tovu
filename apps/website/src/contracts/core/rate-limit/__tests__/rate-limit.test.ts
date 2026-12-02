@@ -13,7 +13,9 @@ import {
   EXTERNAL_MCP_OAUTH_PER_IP,
   EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP,
   ADMIN_SURFACE_FILES_PER_IP,
+  ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL,
 } from "../rate-limit.js";
+import { createMemoryCounterStore } from "@jini-ai/http-kit/rate-limit";
 import type { RateLimitProfile } from "@jini-ai/core/contracts/site/http-kit-rate-limit";
 
 /**
@@ -361,3 +363,90 @@ for (const [name, profile] of [["OUTBOUND_CALL_PER_IP", OUTBOUND_CALL_PER_IP], [
     assert.equal((await limiter.check({ key: "ip-2" })).allowed, true, "another IP has its own budget");
   });
 }
+
+test("createRateLimiter: a live max changes the budget without resetting the injected store", async () => {
+  const { clock } = fakeClock("2026-01-01T00:00:00.000Z");
+  const store = createMemoryCounterStore({});
+  const calls: unknown[] = [];
+  let max = 1;
+  const limiter = createRateLimiter({ profile: { windowSeconds: 60, max: 9, burst: 1 }, clock }, {
+    store,
+    getMax: (required, optional) => { calls.push([required, optional]); return max; },
+  });
+
+  assert.deepEqual(await limiter.check({ key: "principal" }), { allowed: true });
+  assert.deepEqual(await limiter.check({ key: "principal" }), { allowed: true });
+  assert.deepEqual(await limiter.check({ key: "principal" }), { allowed: false, retryAfterSeconds: 60 });
+  max = 2;
+  assert.deepEqual(await limiter.check({ key: "principal" }), { allowed: true });
+  assert.deepEqual(await limiter.check({ key: "principal" }), { allowed: false, retryAfterSeconds: 60 });
+  max = 0;
+  assert.deepEqual(await limiter.check({ key: "principal" }), { allowed: false, retryAfterSeconds: 60 });
+  assert.deepEqual(await store.get({ key: "principal" }), { windowStartMs: 1767225600000, count: 3 });
+  assert.deepEqual(calls, [
+    [{ key: "principal" }, {}], [{ key: "principal" }, {}], [{ key: "principal" }, {}],
+    [{ key: "principal" }, {}], [{ key: "principal" }, {}], [{ key: "principal" }, {}],
+  ]);
+});
+
+for (const mode of ["throw Error", "throw string", "reject promise"] as const) {
+  test(`createRateLimiter: a max resolver that can ${mode} fails closed and permits recovery`, async () => {
+    const { clock } = fakeClock("2026-01-01T00:00:00.000Z");
+    const store = createMemoryCounterStore({});
+    const failure = mode === "throw string" ? "budget unavailable" : new Error("budget unavailable");
+    const calls: unknown[] = [];
+    let failing = true;
+    const limiter = createRateLimiter({ profile: { windowSeconds: 60, max: 9, burst: 0 }, clock }, {
+      store,
+      getMax: (required, optional) => {
+        calls.push([required, optional]);
+        if (!failing) return Promise.resolve(1);
+        if (mode === "reject promise") return Promise.reject(failure);
+        throw failure;
+      },
+    });
+
+    await assert.rejects(limiter.check({ key: "client" }), error => error === failure);
+    assert.equal(await store.size({}), 0, "a resolver failure must not consume or authorize an attempt");
+    failing = false;
+    assert.deepEqual(await limiter.check({ key: "client" }), { allowed: true });
+    assert.deepEqual(await limiter.check({ key: "client" }), { allowed: false, retryAfterSeconds: 60 });
+    assert.deepEqual(await store.get({ key: "client" }), { windowStartMs: 1767225600000, count: 1 });
+    assert.deepEqual(calls, [[{ key: "client" }, {}], [{ key: "client" }, {}], [{ key: "client" }, {}]]);
+  });
+}
+
+test("createRateLimiter: default stores isolate the same client across limiter instances", async () => {
+  const { clock } = fakeClock("2026-01-01T00:00:00.000Z");
+  const profile = { windowSeconds: 60, max: 1, burst: 0 };
+  const first = createRateLimiter({ profile, clock });
+  const second = createRateLimiter({ profile, clock }, {});
+  assert.deepEqual(await first.check({ key: "same-client" }), { allowed: true });
+  assert.deepEqual(await first.check({ key: "same-client" }), { allowed: false, retryAfterSeconds: 60 });
+  assert.deepEqual(await second.check({ key: "same-client" }), { allowed: true });
+  assert.deepEqual(await second.check({ key: "same-client" }), { allowed: false, retryAfterSeconds: 60 });
+});
+
+test("ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL: the 61st event is denied without spending another principal's budget", async () => {
+  assert.deepEqual(ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL, { windowSeconds: 60, max: 60, burst: 0 });
+  const { clock, advanceMs } = fakeClock("2026-01-01T00:00:00.000Z");
+  const limiter = createRateLimiter({ profile: ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL, clock });
+  for (let i = 0; i < 60; i++) assert.deepEqual(await limiter.check({ key: "owner" }), { allowed: true });
+  assert.deepEqual(await limiter.check({ key: "owner" }), { allowed: false, retryAfterSeconds: 60 });
+  assert.deepEqual(await limiter.check({ key: "editor" }), { allowed: true });
+  advanceMs(59_999);
+  assert.deepEqual(await limiter.check({ key: "owner" }), { allowed: false, retryAfterSeconds: 1 });
+  advanceMs(1);
+  assert.deepEqual(await limiter.check({ key: "owner" }), { allowed: true });
+});
+
+test("resolveClientIp: empty forwarded hops use Express's address and empty Express addresses use the socket peer", () => {
+  for (const forwarded of ["", "   ", ", 198.51.100.7"]) {
+    assert.equal(resolveClientIp({
+      ip: "203.0.113.19", socket: { remoteAddress: "10.0.0.1" }, headers: { "x-forwarded-for": forwarded },
+    }, ["10.0.0.1"]), "203.0.113.19");
+    assert.equal(resolveClientIp({
+      ip: "", socket: { remoteAddress: "10.0.0.1" }, headers: { "x-forwarded-for": forwarded },
+    }, ["10.0.0.1"]), "10.0.0.1");
+  }
+});

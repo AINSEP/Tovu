@@ -10,29 +10,63 @@ import { createHostPluginInstallSource } from "#src/features/plugin-runtime/host
 const { readRequest: readPluginInstallRequest, readArchive: readPluginInstallArchive } = createHostPluginInstallSource({});
 import { CHAT_ATTACHMENT_REF_PATTERN } from '@jini-ai/core/contracts/headless/chat-attachment';
 
+// Production scans and positive controls share the parser so a blind scanner cannot pass silently.
+function contractBoundaryViolations({ file, source }: { file: string; source: string }, _optional = {}): string[] {
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const sourceRoot = path.resolve(path.dirname(file), '../..');
+  const violations: string[] = [];
+  function visit({ node }: { node: ts.Node }, _options = {}): void {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const specifier = node.moduleSpecifier.text;
+      if (specifier.startsWith('.') || specifier.startsWith('#src/')) {
+        const target = specifier.startsWith('.') ? path.relative(sourceRoot, path.resolve(path.dirname(file), specifier)) : specifier.slice('#src/'.length);
+        if (target.split('/').some(segment => ['features', 'server', 'apps', 'admin', 'desktop', 'site-chat'].includes(segment))) violations.push(specifier);
+      }
+    }
+    ts.forEachChild(node, child => visit({ node: child }));
+  }
+  visit({ node: ast });
+  return violations;
+}
+
 /** `plugin-host`, `plugin-export-catalog` and `chat-attachment` moved to `@jini-ai/core/contracts/headless/*`, where the
  * core contract check (XP4) admits only relative type imports inside core, a stricter rule than this one. */
 for (const filename of ['plugin-install-source.ts']) {
   test(`fxpid: ${filename} has no imports or re-exports into feature/server/app layers`, async () => {
     const url = new URL(`../${filename}`, import.meta.url);
     const file = fileURLToPath(url);
-    const ast = ts.createSourceFile(file, await readFile(url, 'utf8'), ts.ScriptTarget.Latest, true);
-    const violations: string[] = [];
-    function visit(node: ts.Node): void {
-      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-        const specifier = node.moduleSpecifier.text;
-        if (specifier.startsWith('.') || specifier.startsWith('#src/')) {
-          const sourceRoot = path.resolve(path.dirname(file), '../..');
-          const target = specifier.startsWith('.') ? path.relative(sourceRoot, path.resolve(path.dirname(file), specifier)) : specifier.slice('#src/'.length);
-          if (target.split('/').some(segment => ['features', 'server', 'apps', 'admin', 'desktop', 'site-chat'].includes(segment))) violations.push(specifier);
-        }
-      }
-      ts.forEachChild(node, visit);
-    }
-    visit(ast);
-    assert.deepEqual(violations, []);
+    assert.deepEqual(contractBoundaryViolations({ file, source: await readFile(url, 'utf8') }), []);
   });
 }
+
+test('the contract boundary scanner detects relative imports and aliased re-exports into every forbidden layer', () => {
+  const file = fileURLToPath(new URL('../plugin-install-source.ts', import.meta.url));
+  const source = `
+    import { feature } from '../../features/plugin-runtime/index.js';
+    export { server } from '#src/server/runtime/index';
+    export * from '#src/apps/shell';
+    import type { Admin } from '#src/admin/contracts';
+    export type { Desktop } from '#src/desktop/contracts';
+    import { chat } from '../../site-chat/index.js';
+  `;
+  assert.deepEqual(contractBoundaryViolations({ file, source }), [
+    '../../features/plugin-runtime/index.js', '#src/server/runtime/index', '#src/apps/shell',
+    '#src/admin/contracts', '#src/desktop/contracts', '../../site-chat/index.js',
+  ]);
+});
+
+test('the contract boundary scanner accepts shared contracts and ignores import-shaped comments and strings', () => {
+  const file = fileURLToPath(new URL('../plugin-install-source.ts', import.meta.url));
+  const source = `
+    import { schema } from '@jini-ai/core/contracts/headless/plugin-install-source';
+    export { core } from '#src/contracts/core/index';
+    export type { Shared } from './plugin-host.js';
+    // import { ignored } from '#src/features/forbidden';
+    const example = "export * from '#src/server/forbidden'";
+    export { example };
+  `;
+  assert.deepEqual(contractBoundaryViolations({ file, source }, {}), []);
+});
 
 test('fxpid: moved attachment vocabulary still validates and reads opaque install refs', async () => {
   const ref = 'attachment:12345678';
