@@ -353,3 +353,73 @@ test("a saved credential's maxTokens reaches the provider request", async t => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0]!.max_tokens, 777);
 });
+
+for (const failure of [new Error("tool catalog unavailable"), "tool catalog unavailable"]) {
+  test(`a legacy surface catalog failure ends the turn with its error and no provider call (${typeof failure})`, async t => {
+    const deps = createRouteDeps();
+    const surface = createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
+    const legacy = { ...surface };
+    // Older injected surfaces predate createRun; the route explicitly supports their meta-tool port.
+    Reflect.deleteProperty(legacy, "createRun");
+    const app = express();
+    app.use(express.json());
+    registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
+    createAssistantByokModule({ routeDeps: deps, reporter: testToolReporter() }, { toolSurface: legacy }).registerRoutes!({ app });
+    Object.defineProperty(legacy, "metaTools", { get: () => { throw failure; } });
+    const { baseUrl, cookie } = await bootAuthenticated(app, t);
+    let providerCalls = 0;
+    const providerUrl = await startStubProviderServer(t, () => { providerCalls++; return { status: 200, body: FIXTURE_REPLY }; });
+    const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "Draft the note" }],
+        byok: { protocol: "anthropic", apiKey: "fixture-key", model: "fixture", baseUrl: providerUrl } }) });
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), 'event: error\ndata: {"type":"error","message":"tool catalog unavailable"}\n\nevent: end\ndata: {"reason":"error"}\n\n');
+    assert.equal(providerCalls, 0);
+  });
+}
+
+test("a legacy surface executes the provider's exact meta-tool call with the turn's surface emitter", async t => {
+  const deps = createRouteDeps();
+  const surface = createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
+  const calls: unknown[] = [];
+  const signals: AbortSignal[] = [];
+  const legacy: ByokToolSurface = { ...surface, executeMetaTool: async (required, optional) => {
+    calls.push(required);
+    signals.push(optional!.signal!);
+    await optional!.emitSurface!({ channel: "user_message", payload: { text: "Inspecting the note" } });
+    return { content: "legacy-result" };
+  } };
+  Reflect.deleteProperty(legacy, "createRun");
+  const app = express(); app.use(express.json());
+  registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
+  createAssistantByokModule({ routeDeps: deps, reporter: testToolReporter() }, { toolSurface: legacy }).registerRoutes!({ app });
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const requests: Record<string, unknown>[] = [];
+  const providerUrl = await startStubProviderServer(t, (count, body) => {
+    requests.push(body);
+    if (count !== 1) return { status: 200, body: FIXTURE_REPLY };
+    const frames = [
+      ["message_start", { type: "message_start", message: { id: "tool-reply", type: "message", role: "assistant", content: [], model: "fixture", usage: { input_tokens: 1, output_tokens: 0 } } }],
+      ["content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "legacy-call", name: "search_tools", input: {} } }],
+      ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"query":"notes"}' } }],
+      ["content_block_stop", { type: "content_block_stop", index: 0 }],
+      ["message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 2 } }],
+      ["message_stop", { type: "message_stop" }],
+    ];
+    return { status: 200, body: frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("") };
+  });
+  const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Find notes" }], byok: { protocol: "anthropic", apiKey: "fixture-key", model: "fixture", baseUrl: providerUrl } }) });
+  assert.equal(response.status, 200);
+  const wire = await response.text();
+  assert.match(wire, /event: agent\ndata: \{"text":"Inspecting the note","type":"user_message"\}/);
+  assert.match(wire, /event: end\ndata: \{"reason":"stop"\}/);
+  assert.equal(calls.length, 1);
+  assert.deepEqual((calls[0] as { call: unknown }).call, { id: "legacy-call", name: "search_tools", input: { query: "notes" } });
+  assert.deepEqual((calls[0] as { principal: unknown }).principal, { id: await deps.ownerPrincipalId });
+  assert.match((calls[0] as { run: { id: string } }).run.id, /^[0-9a-f-]{36}$/);
+  assert.equal(signals[0]?.aborted, false);
+  assert.equal(requests.length, 2);
+  const messages = requests[1]!.messages as Array<{ role: string; content: unknown }>;
+  assert.deepEqual(messages.at(-1), { role: "user", content: [{ type: "tool_result", tool_use_id: "legacy-call", content: "legacy-result" }] });
+});

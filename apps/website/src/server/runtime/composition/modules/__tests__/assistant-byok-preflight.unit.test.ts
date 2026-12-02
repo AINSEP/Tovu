@@ -6,7 +6,7 @@ import type { ExecutionCredentialPort, ResolvedProviderCredential } from "@jini-
 import type { ByokToolSurface } from "#src/assistant/index";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { createRouteDeps } from "../../app.js";
-import { FEDERATION_TURN_WAIT_MS, SYSTEM_PREAMBLE, prepareByokTurnSetup } from "../assistant-byok-preflight.js";
+import { FEDERATION_STILL_CONNECTING_NOTE, FEDERATION_TURN_WAIT_MS, SYSTEM_PREAMBLE, prepareByokTurnSetup } from "../assistant-byok-preflight.js";
 import type { ByokTurnContext } from "../assistant-byok-turn.js";
 
 // Direct calls into the turn setup: the abort controller is the turn's own, so each cancellation
@@ -100,6 +100,37 @@ test("picked folders that are not a list are a 400 before any credential is reso
   const { result, answers, resolved } = await setup({ body: { ...userTurn, folders: "not-a-list" }, toolSurface });
   assert.equal(result, null);
   assert.deepEqual(answers, [{ status: 400, body: { error: "Invalid picked folders", code: "VALIDATION_ERROR" } }]);
+  assert.deepEqual(resolved, []);
+  assert.deepEqual(federationWaits, []);
+});
+
+test("a timed-out federation boot explains missing tools after its refusal prefix", async () => {
+  const { toolSurface: base } = surface({ refusalPrefix: () => "Mail tools withheld until sign-in." });
+  const waits: unknown[] = [];
+  const toolSurface: ByokToolSurface = { ...base, awaitFederation: async required => { waits.push(required); return { settled: false }; } };
+  const { result, answers } = await setup({ body: userTurn, toolSurface });
+  assert.deepEqual(answers, []);
+  assert.deepEqual(waits, [{ timeoutMs: 5000 }]);
+  assert.equal(result?.system, `${SYSTEM_PREAMBLE}\n\nMail tools withheld until sign-in.\n\n${FEDERATION_STILL_CONNECTING_NOTE}`);
+  assert.deepEqual(result?.messages, [{ role: "user", content: "Hello there" }]);
+});
+
+test("a close during federation leaves no prepared turn even when federation settles", async () => {
+  const abort = new AbortController();
+  let prefixes = 0;
+  const { toolSurface, federationWaits } = surface({ onFederation: () => abort.abort(), refusalPrefix: () => { prefixes++; return "do not read"; } });
+  const { result, answers } = await setup({ body: userTurn, toolSurface, abort });
+  assert.equal(result, null);
+  assert.deepEqual(answers, []);
+  assert.deepEqual(federationWaits, [{ timeoutMs: 5000 }]);
+  assert.equal(prefixes, 0);
+});
+
+test("an omitted body returns the history validation error before credentials or federation", async () => {
+  const { toolSurface, federationWaits } = surface({});
+  const { result, answers, resolved } = await setup({ body: undefined, toolSurface });
+  assert.equal(result, null);
+  assert.deepEqual(answers, [{ status: 400, body: { error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" } }]);
   assert.deepEqual(resolved, []);
   assert.deepEqual(federationWaits, []);
 });

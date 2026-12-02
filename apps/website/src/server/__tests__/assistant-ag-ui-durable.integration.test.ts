@@ -412,6 +412,46 @@ test("a malformed durable identity keeps the legacy per-request start and accept
   for (const messageId of ["msg-legacy-1", "msg-legacy-2"]) assert.equal(await ledger.load({ messageId }, {}), null, `${messageId} was not durably accepted`);
 });
 
+test("each durable id is independently bounded and rejects empty or unsafe text", { timeout: 60_000 }, async t => {
+  const ctx = await boot(t);
+  for (const [conversationId, messageId] of [
+    ["", "msg-empty-conversation"],
+    ["conv-legacy-1", ""],
+    ["c".repeat(129), "msg-long-conversation"],
+    ["conv-legacy-1", "unsafe/message"],
+  ]) {
+    launches = [];
+    const response = await postAttachment(ctx, agUiBody({ conversationId, messageId, agentId: "claude" }));
+    assert.equal(response.status, 200);
+    const events = parse(await response.text());
+    assert.equal(events.find(event => event.type === "RUN_STARTED")?.runId, "client-segment-1");
+    assert.equal(events.find(event => event.type === "TEXT_MESSAGE_CONTENT")?.delta, "Durable answer.");
+    assert.equal(launches.length, 1);
+    assert.equal(launches[0]?.idempotencyKey, undefined);
+    const context = JSON.parse(launches[0]!.contextRef!) as Record<string, unknown>;
+    assert.equal(Object.hasOwn(context, "conversationId"), false);
+    assert.equal(Object.hasOwn(context, "assistantMessageId"), false);
+  }
+});
+
+for (const length of [127, 128]) test(`${length}-character durable ids retain acceptance and the persisted run identity`, { timeout: 60_000 }, async t => {
+  const ctx = await boot(t);
+  const conversationId = "c".repeat(length);
+  const messageId = "m".repeat(length);
+  const userId = await ctx.deps.ownerPrincipalId;
+  await ctx.deps.chatHistory({ kind: "user", workspaceId: ctx.deps.workspaceId, userId }).create({ id: conversationId });
+  const response = await postAttachment(ctx, agUiBody({ conversationId, messageId, agentId: "claude" }));
+  assert.equal(response.status, 200);
+  const events = parse(await response.text());
+  const accepted = await ctx.deps.chatRunLedger.durable!.load({ messageId }, {});
+  assert.ok(accepted);
+  assert.equal(accepted.conversationId, conversationId);
+  assert.equal(events.find(event => event.type === "RUN_STARTED")?.runId, accepted.runId);
+  assert.equal(events.find(event => event.type === "RUN_STARTED")?.threadId, conversationId);
+  assert.equal(launches.length, 1);
+  assert.equal(launches[0]?.runId, accepted.runId);
+});
+
 test("a durable reader that leaves while the daemon's event stream is still connecting detaches it without a Stop", { timeout: 60_000 }, async (t) => {
   const ctx = await boot(t);
   eventsMode = "late-headers";

@@ -43,6 +43,24 @@ test("a non-array history is empty and a long one keeps only the newest 40 turns
   assert.deepEqual([kept[0]?.content, kept.at(-1)?.content], ["turn 5", "turn 44"]);
 });
 
+test("malformed trailing user entries cannot steal the current turn's credential notice", () => {
+  const raw = [
+    { role: "assistant", content: "Previous answer" },
+    { role: "user", content: "Publish the draft", secretRedacted: true },
+    { role: "user", content: "" },
+    { role: "user", content: null },
+    { role: "user" },
+  ];
+  const before = structuredClone(raw);
+  const result = resolveMessages({ raw });
+  assert.equal(result.length, 2);
+  assert.deepEqual(result[0], { role: "assistant", content: "Previous answer" });
+  assert.equal(result[1]?.role, "user");
+  assert.match(result[1]!.content, /Publish the draft/);
+  assert.equal(result[1]!.content.includes(CREDENTIAL_PASTE_MODEL_NOTE), true);
+  assert.deepEqual(raw, before, "sanitizing wire history must not rewrite the caller's entries");
+});
+
 test("a surface emission's own type/toolUseId never leak; only mcp-ui carries the route's tool-use id", () => {
   const payload = { type: "spoofed", toolUseId: "spoofed-id", html: "<b>ok</b>" };
   assert.deepEqual(toWireSurfacePayload({ emission: { channel: "mcp-ui", payload } as never, toolUseId: "tool-1" }), { html: "<b>ok</b>", type: "mcp-ui", toolUseId: "tool-1" });

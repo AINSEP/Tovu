@@ -8,6 +8,7 @@ import test from "node:test";
 import express from "express";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { registerAdminChatAttachmentReadRoute } from "../assistant-attachment-read.js";
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 /**
  * @file The attachment read route is a bridged Jini route; Express's `res.send` used to add an ETag
@@ -124,4 +125,35 @@ test("attachment read: with no injected reader the filesystem reader answers a m
   const missing = await fetch(`${base}/${encodeURIComponent("attachment:11111111-2222-3333-4444-555555555555")}`);
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get("content-type")?.startsWith("application/json"), true);
+});
+
+test("attachment reader faults return a correlated private JSON failure through the Express bridge", async (t) => {
+  const incidents = createRouteIncidentReporter();
+  const failure = new Error("ATTACHMENT_PRIVATE_PATH /srv/private/upload");
+  const reads: unknown[] = [];
+  const app = express();
+  app.use((_req, res, next) => {
+    res.locals.principal = { id: "attachment-owner" };
+    res.locals.failureReporter = incidents.reporter;
+    next();
+  });
+  registerAdminChatAttachmentReadRoute({ app, deps: {
+    uploadDirectory: "/private/attachment-store",
+    readChatAttachmentForOwner: async (required, optional) => { reads.push({ required, optional }); throw failure; },
+  } });
+  const base = await startTestServer(app, t);
+  const response = await rawGet(`${base}/api/attachments/broken`, {});
+  assert.equal(response.status, 500);
+  assert.equal(response.headers["content-type"], "application/json; charset=utf-8");
+  assert.equal(Number(response.headers["content-length"]), Buffer.byteLength(response.text));
+  const body = JSON.parse(response.text) as { code: string; errorId: string; error: string };
+  assert.equal(body.code, "INTERNAL_ERROR");
+  assert.equal(body.errorId, "ERR-7E57-0000-0000-0000");
+  assert.match(body.error, /ERR-7E57-0000-0000-0000/);
+  assert.doesNotMatch(response.text, /ATTACHMENT_PRIVATE_PATH|\/srv\/private/);
+  assert.equal(incidents.entries.length, 1);
+  assert.equal((incidents.entries[0]?.meta as { step: string }).step, "routes/assistant/get-chat-attachment");
+  assert.equal(reads.length, 1);
+  assert.deepEqual((reads[0] as { required: unknown }).required,
+    { uploadDirectory: "/private/attachment-store", ref: "broken", ownerId: "attachment-owner" });
 });
