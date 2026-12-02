@@ -1175,6 +1175,95 @@ test("an external Stop that fails surfaces main's sentence and keeps the lease",
   assert.equal(handleList(deps).find((row) => row.id === site)?.status, "running");
 });
 
+test("Stop without an external stopper refuses the other app's server and preserves its lease", async (t) => {
+  const { site, deps, calls, lease } = externalLeaseFixture(t);
+  t.after(() => fs.rmSync(path.dirname(deps.statePath), { recursive: true, force: true }));
+  deps.externalSites = undefined;
+  deps.cancelPreviewCapture = () => assert.fail("a refused Stop must not cancel the preview");
+  deps.recordSiteClosed = () => assert.fail("a refused Stop must not close a crash-recovery row");
+
+  await assert.rejects(handleStop({ id: site, deps }), {
+    name: "Error",
+    message: "Running in Web (port 4555). Stop it in that app.",
+  });
+
+  assert.equal(deps.sharedSites.running({ path: site }).read({})?.token, lease.record.token);
+  assert.equal(deps.openSites.has(site), false);
+  assert.equal(deps.transitions.get({ key: site }), null);
+  const record = handleList(deps).find((row) => row.id === site);
+  assert.equal(record?.status, "running");
+  assert.equal(record?.port, 4555);
+  assert.equal(record?.statusDetail, "Running in Web (port 4555)");
+  assert.deepEqual(calls, []);
+});
+
+test("external Stop rereads the current lease after replacement and release", async (t) => {
+  const { site, deps, lease } = externalLeaseFixture(t);
+  t.after(() => fs.rmSync(path.dirname(deps.statePath), { recursive: true, force: true }));
+  let stops = 0;
+  deps.externalSites = {
+    launcherOf: () => "other",
+    stop: async ({ lease: seen, readLease }) => {
+      stops++;
+      assert.deepEqual(seen, lease.record);
+      assert.deepEqual(readLease(), lease.record);
+      deps.sharedSites.running({ path: site }).release({ token: lease.record.token });
+      assert.equal(readLease(), null);
+      const replacement = deps.sharedSites.claim({ path: site, app: "Zana", port: 4666 });
+      try {
+        assert.notEqual(replacement.record.token, lease.record.token);
+        assert.deepEqual(readLease(), replacement.record);
+      } finally {
+        deps.sharedSites.running({ path: site }).release({ token: replacement.record.token });
+      }
+      assert.equal(readLease(), null);
+    },
+  };
+
+  const record = await handleStop({ id: site, deps });
+
+  assert.equal(stops, 1);
+  assert.equal(record.id, site);
+  assert.equal(record.status, "stopped");
+  assert.equal(record.port, 0);
+  assert.equal(deps.sharedSites.running({ path: site }).read({}), null);
+});
+
+test("a failed Stop restores the live entry so a retry can drain it and close only its pid", async (t) => {
+  const closed: unknown[][] = [];
+  const failure = new Error("forced Stop did not observe exit");
+  let stops = 0;
+  const deps = baseDeps({
+    transitions: createChildTransitions({}),
+    recordSiteClosed: (...args) => { closed.push(args); },
+  });
+  t.after(() => fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }));
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir: "/sites/retry" });
+  const entry = { server: { port: 4777, pid: 717, stop: async () => {
+    stops++;
+    if (stops === 1) throw failure;
+  } } };
+  deps.openSites.set("/sites/retry", entry);
+
+  await assert.rejects(handleStop({ id: "/sites/retry", deps }), (error) => error === failure);
+
+  assert.equal(deps.openSites.get("/sites/retry"), entry);
+  assert.deepEqual(closed, []);
+  assert.equal(deps.transitions.get({ key: "/sites/retry" }), null);
+  const afterFailure = handleList(deps).find((row) => row.id === "/sites/retry");
+  assert.equal(afterFailure?.status, "running");
+  assert.equal(afterFailure?.port, 4777);
+
+  const record = await handleStop({ id: "/sites/retry", deps });
+
+  assert.equal(stops, 2);
+  assert.equal(deps.openSites.has("/sites/retry"), false);
+  assert.equal(record.status, "stopped");
+  assert.equal(record.port, 0);
+  assert.deepEqual(closed, [[{ registryDir: deps.registryPath, siteDir: "/sites/retry" }, { pid: 717 }]]);
+  assert.equal(deps.transitions.get({ key: "/sites/retry" }), null);
+});
+
 test("a site this window serves itself never takes the external path, and gets no externalLauncher", async (t) => {
   const { site, deps, calls, lease } = externalLeaseFixture(t);
   let drained = 0;
