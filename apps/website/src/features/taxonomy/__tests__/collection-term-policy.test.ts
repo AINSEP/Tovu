@@ -23,11 +23,20 @@ test("content target lookup routes posts and entries to their workspace-scoped r
   const ports = createContentTargetPorts({ workspaceId: "ws-policy",
     postRepo: { findById: async (p) => { calls.push(["post", p]); return { workspaceId: "ws-policy", kind: "page" }; } },
     entryRepo: { findById: async (p) => { calls.push(["entry", p]); return { workspaceId: "ws-policy", type: "recipe" }; } },
-    contentTypeRepo: { findByKey: async () => ({ status: "active" }) },
+    contentTypeRepo: { findByKey: async (p) => { calls.push(["collection", p]); return { status: "active" }; } },
   });
   assert.deepEqual(await ports.contentLookup.resolve({ contentType: "page", contentId: "page-7" }), { workspaceId: "ws-policy", kind: "page" });
   assert.deepEqual(await ports.contentLookup.resolve({ contentType: "recipe", contentId: "entry-9" }), { workspaceId: "ws-policy", kind: "recipe" });
   assert.deepEqual(calls, [["post", { workspaceId: "ws-policy", id: "page-7" }], ["entry", { workspaceId: "ws-policy", id: "entry-9" }]]);
+  // The factory returns the assignment policy as well as the lookup; both must share the workspace.
+  assert.equal(await ports.contentTypeTaxonomyPolicy.taxonomiesFor({ contentType: "recipe" }), "all");
+  assert.equal(await ports.contentTypeTaxonomyPolicy.taxonomiesFor({ contentType: "widget" }), null);
+  assert.equal(await ports.contentTypeTaxonomyPolicy.taxonomiesFor({ contentType: "widget_area" }), null);
+  assert.deepEqual(calls, [
+    ["post", { workspaceId: "ws-policy", id: "page-7" }],
+    ["entry", { workspaceId: "ws-policy", id: "entry-9" }],
+    ["collection", { workspaceId: "ws-policy", key: "recipe" }],
+  ]);
 });
 
 test("editing permissions distinguish post/page from collections and a denial carries the exact permission", async () => {

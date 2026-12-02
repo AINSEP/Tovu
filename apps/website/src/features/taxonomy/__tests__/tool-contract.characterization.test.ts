@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { PlanStaleError } from "@jini-ai/core/gated-mutations";
+import { ForbiddenError } from "@jini-ai/cms/core";
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
@@ -243,5 +244,38 @@ test("(g) assigning to a content type off the allow-list is refused", async () =
     assert.equal(error.message, "content type 'widget' does not support taxonomy assignments. Use post, page, or a live collection key.");
     return true;
   });
+});
+
+test("built registrations read replacement repositories, clock, ids and authorizer at call time", async () => {
+  const fixture = makeFixture();
+  await fixture.call("taxonomy_create_taxonomy", { name: "Original store" });
+  const originalRepo = fixture.deps.taxonomyRepo;
+  const replacementRepo = new InMemoryTaxonomyRepo();
+  const later = "2026-08-03T04:05:06.000Z";
+  let sequence = 0;
+  fixture.deps.taxonomyRepo = replacementRepo;
+  fixture.deps.clock = { nowMs: () => Date.parse(later) };
+  fixture.deps.idGen = { newId: () => `replacement-${++sequence}` };
+
+  const taxonomy = { id: "replacement-1", name: "Replacement store", hierarchical: true, status: "active", updatedAt: later, version: 1 };
+  assert.deepEqual(await fixture.call("taxonomy_create_taxonomy", { name: "Replacement store", hierarchical: true }), { taxonomy });
+  assert.deepEqual(await fixture.call("taxonomy_list", {}), { items: [{ taxonomy, terms: [] }] });
+  assert.deepEqual(await replacementRepo.list(), [taxonomy]);
+  assert.deepEqual((await originalRepo.list()).map((row) => row.name), ["Original store"]);
+
+  const requests: unknown[] = [];
+  fixture.deps.authorize = async (request) => {
+    requests.push(request);
+    return { allowed: false, reason: "revoked after registration" };
+  };
+  await assert.rejects(() => fixture.call("taxonomy_list", {}), (error: unknown) => {
+    assert(error instanceof ForbiddenError);
+    assert.equal(error.message, `principal '${PRINCIPAL_ID}' is not authorized for 'admin.taxonomy.manage' (revoked after registration)`);
+    assert.equal(error.permission, "admin.taxonomy.manage");
+    assert.equal(error.reason, "revoked after registration");
+    return true;
+  });
+  assert.deepEqual(requests, [{ principalId: PRINCIPAL_ID, permission: "admin.taxonomy.manage", workspaceId: WORKSPACE_ID, entityType: "taxonomy" }]);
+  assert.deepEqual(await replacementRepo.list(), [taxonomy]);
 });
 
