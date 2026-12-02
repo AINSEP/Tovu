@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ToolInputError } from '@jini-ai/core';
 import { InMemoryVaultRepo, buildVaultAad } from '@jini-ai/platform/secrets/credential-sets';
 import { siteGrantedSealer, ownerKeyHandleOnly } from '@jini-ai/user-management/project-keys/site-sealer';
 import { keyringPolicy, sealerPolicy } from '../vault-policy.js';
@@ -33,7 +34,10 @@ test('a site receives only an active owner key handle and cannot derive owner ke
     derive: async () => { derivations++; return new Uint8Array(32); },
     deriveSigningSecret: async () => { derivations++; return new Uint8Array(32); } } });
   assert.deepEqual(await keyring.activeKey({}), { keyId: 'v1' });
-  await assert.rejects(keyring.derive({ workspaceId: 'project', purpose: 'secrets', info: 'anything' }));
+  await assert.rejects(keyring.derive({ workspaceId: 'project', purpose: 'secrets', info: 'anything' }), (error: unknown) =>
+    error instanceof ToolInputError && error.message === 'Owner key derivation is private to Shared Keys. Use the saved credential through its site grant.');
+  await assert.rejects(keyring.deriveSigningSecret({ workspaceId: 'project', subscriptionId: 'webhook-1', version: 1 }), (error: unknown) =>
+    error instanceof ToolInputError && error.message === 'Owner key derivation is private to Shared Keys. Use the saved credential through its site grant.');
   assert.equal(derivations, 0);
 });
 
