@@ -43,8 +43,13 @@ async function boot({ t }: { t: import("node:test").TestContext }, _options = {}
   const deps = createRouteDeps();
   await deps.siteTitleReady;
   let providerCalls = 0;
-  const endpoint = await startStubProviderServer(t, () => {
+  const endpoint = await startStubProviderServer(t, (_call, _body, request) => {
     providerCalls++;
+    const target = new URL(request.url, "http://127.0.0.1");
+    assert.equal(request.method, "POST");
+    assert.equal(target.pathname, "/v1beta/models/saved-model:streamGenerateContent");
+    assert.deepEqual([...target.searchParams], [["alt", "sse"]]);
+    assert.equal(request.headers["x-goog-api-key"], "visitorai-test-key");
     return { status: 200, body: 'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"configured reply"}]},"finishReason":"STOP","index":0}]}\n\n' };
   });
   const app = express();
@@ -70,6 +75,37 @@ async function boot({ t }: { t: import("node:test").TestContext }, _options = {}
 
 function put({ baseUrl, cookie, path, body }: { baseUrl: string; cookie: string; path: string; body: unknown }, _options = {}) {
   return fetch(baseUrl + BASE + path, { method: "PUT", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) });
+}
+
+for (const widget of ["react", "vanilla"] as const) {
+  test(`visitorai: valid saved credentials enable the ${widget} widget and deliver the provider reply`, async t => {
+    useSiteChatBuild({ test: t, ready: true });
+    const f = await boot({ t });
+    await saveCredential({ deps: f.deps });
+    const enabled = await put({ ...f, path: "/assistant/settings", body: { publicEnabled: true, widget } });
+    assert.equal(enabled.status, 200);
+    const settings = await fetch(f.baseUrl + BASE + "/assistant/settings", { headers: { cookie: f.cookie } });
+    assert.equal(settings.status, 200);
+    assert.deepEqual((await settings.json()).data, { publicEnabled: true, widget });
+    const page = await fetch(f.baseUrl + "/");
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /Visitor readiness page/);
+    assert.match(html, /data-jini-chat-loader/);
+    const chat = await fetch(f.baseUrl + "/api/site-assistant/chat", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "Hello" }), signal: AbortSignal.timeout(10_000),
+    });
+    assert.equal(chat.status, 200);
+    assert.match(chat.headers.get("content-type") ?? "", /text\/event-stream/);
+    // Drain the stream before observing the provider: headers arrive before the upstream call.
+    const stream = await chat.text();
+    const deltas = stream.split("\n\n").filter(frame => frame.startsWith("event: text\n"))
+      .map(frame => (JSON.parse(frame.slice(frame.indexOf("data: ") + 6)) as { delta: string }).delta);
+    assert.equal(deltas.join(""), "configured reply");
+    assert.match(stream, /event: end\n/);
+    assert.equal(f.providerCalls(), 1);
+  });
 }
 
 for (const missing of ["key", "model", "unreadable-key", "unsupported-provider"] as const) {
