@@ -4,6 +4,7 @@ import {
   createMediaWire,
   mediaProviderRegistryId,
   PROVIDER_CREDENTIAL_ENV_VARS,
+  type MediaProviderContribution,
   type MediaProviderRegistry,
 } from "@jini-ai/integrations/media-providers";
 import { createXaiMediaContribution, XAI_MEDIA_PROVIDER_ALIASES, XAI_MEDIA_PROVIDER_ID } from "@jini-ai/provider-plugins/xai/media";
@@ -25,9 +26,15 @@ export const MEDIA_PROVIDER_ENV_VARS: Readonly<Record<string, readonly string[]>
   [XAI_MEDIA_PROVIDER_ID]: ["XAI_API_KEY"],
 };
 
-/** A fresh registry of built-in and host-mounted vendors, in that order. */
+/** Built-in contributions followed by the host-mounted plugin contributions. @complexity O(p + m).
+ *  RESTORED (w2-198 cut): media-provider-registry.test.ts pins this ordered list directly. */
+export function hostMediaProviderContributions(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): MediaProviderContribution[] {
+  return [...builtinMediaProviderContributions(), createXaiMediaContribution({ mediaWire: createMediaWire() })];
+}
+
+/** A fresh registry over {@link hostMediaProviderContributions}, resolving {@link MEDIA_PROVIDER_ALIASES}. */
 export function createHostMediaProviderRegistry(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): MediaProviderRegistry {
-  return createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), createXaiMediaContribution({ mediaWire: createMediaWire() })], aliases: MEDIA_PROVIDER_ALIASES });
+  return createMediaProviderRegistry({}, { contributions: hostMediaProviderContributions(), aliases: MEDIA_PROVIDER_ALIASES });
 }
 
 /** The registry key for a public id, legacy aliases included. @complexity O(n) in id length. */

@@ -14,4 +14,6 @@ const routing = createRouting({ ports: {
   },
 } });
 
-export const { entryPublicPath, getNamedRoute, getSlugChangeCapture, postPublicPath, registerResolvePhase, registerSlugChangeCapture, runPostContentPhase, runPreContentPhase, urlFor, resetRoutingRegistrationsForTests } = routing;
+// RESTORED (w2-211 cut): isActive, registerNamedRoute, resolve and unregisterResolvePhaseOwner are
+// consumed by routing.wiring.test.ts, which pins the host binding's full routing surface.
+export const { entryPublicPath, getNamedRoute, getSlugChangeCapture, isActive, postPublicPath, registerNamedRoute, registerResolvePhase, registerSlugChangeCapture, resolve, runPostContentPhase, runPreContentPhase, unregisterResolvePhaseOwner, urlFor, resetRoutingRegistrationsForTests } = routing;
