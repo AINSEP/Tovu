@@ -41,3 +41,26 @@ Publish gates so far: `pnpm guard:plugins` exit 0; `pnpm test:agent-plugins:cont
 - Scripts suite on head: vitest 73/73 files, 1125 passed / 34 skipped, but exit 1 from 2 "[vitest-worker]: Timeout calling onTaskUpdate" unhandled errors (machine at load ~8 on 4 CPUs while the baseline suite ran) — ENV-ONLY (load). `pnpm test:scripts:node` 53/53 pass.
 - Baseline `pnpm -r --no-bail test` on UNMODIFIED BRANCH b3eb2c7a8 (worktree, concurrency 2, under load): 41 packages ran; failures = cms 8 files + search 1 file (all `[pglite]` cases, "Test timed out in 5000ms") and admin source-control.test.tsx (mock-call assertion) — admin file passes 3/3 alone → load flake. So none of these come from this run's edits.
 - Now running the full suite on head after `pnpm --no-bail -r build`.
+
+## 2026-12-02T18:22:07Z — DONE
+
+**Jini `codex/fix-guard-si` head 717d6986a (pushed, remote == local). `pnpm guard`: exit 0, zero violations** (was 30 on b3eb2c7a8; R13 skipped per brief).
+
+Since the last entry:
+- HW3 `agent-runtime/src/acp-model-probe.ts:22` (previously left as REAL): reconsidered. runtime-state.ts states the repo rule "Compatibility functions use defaultRuntimeState", so the setAcpModelProbe probe now lives in a dedicated `unboundAcpModelProbe` slot on AgentRuntimeState (defaultRuntimeState unless `{ state }` is passed). It is separate from the host-selected `acpModelProbe`, so hosts are still independent of the setter. Signatures are additive-compatible. New test for per-state isolation; agent-runtime full suite 226 files / 4858 passed / 1 skipped; state + api spec updated → 717d6986a.
+- Full suite on head 87fb20772 (after `pnpm --no-bail -r build` exit 0): `pnpm -r --no-bail test` **TEST EXIT 0, 41 packages, no failing files**. After 717d6986a: agent-runtime + ui and all their dependents rebuilt (exit 0); `pnpm api:check` exit 0.
+- Publish gates (head 87fb20772): guard:plugins 0, guard:plugins:catalog 0 (no regen diff, 69/69), test:agent-plugins:content 1490/1490, guard:plugins:packed 0. No agent-plugin shipped files changed → no plugin.json bump.
+- Scripts: `pnpm test:scripts` vitest 1125 passed / 34 skipped, 73/73 files (exit 1 only from 2 load-induced vitest-worker RPC timeouts → ENV-ONLY); `test:scripts:node` 53/53. check-env-access 8/8, check-hardwiring (node) 4/4 after the debt edits.
+
+**Debt files (all shrank or swapped; none grew):** vendor-neutral-debt tightened (3 counts lower); hardwiring-debt 98 → 95 (2 stale HW8 + 1 stale HW3 removed); env-access-debt 79 → 78 (resource-paths: USER + LOGNAME named entries → 1 bare-env entry; json-ipc: named JINI_JSON_IPC_TRACE → 1 bare-env entry, count unchanged — **owner may want to eyeball this fingerprint swap**).
+
+**For owner review (behaviour notes):**
+- desktop-host Tauri window labels: the sequence is now per lifecycle port. Two ports in one app no longer share one counter unless they get distinct `labelPrefix` values. Nothing builds two ports today. (1dc075c5a)
+- New additive exports: platform createManagedDownloadRegistry/defaultManagedDownloadRegistry; sidecar createJsonIpcTracer; agent-runtime createAnthropicLiveModelCache, DEFAULT_ANTHROPIC_BASE_URL (providers); agentic GITHUB_API_ORIGIN/gitHubRepoApiBase; ui createCodeHighlighter/CodeHighlighter + observability `target?: Window`; agent-runtime AgentRuntimeState.unboundAcpModelProbe. api-baseline files NOT regenerated (api:check exit 0; changesets/coordinator own that).
+- Codex's jini.isolation shared/entry declarations: reviewed, all honest, unchanged (see 17:2x entry).
+
+**ENV-ONLY:** baseline-run flakes under load (cms ×8 + search ×1 `[pglite]` 5000ms timeouts, admin source-control.test.tsx; admin passes 3/3 alone). None reproduce in the head run. Scripts vitest RPC timeouts (load).
+**REAL BUG left red:** none. **Not reached:** nothing in scope.
+**Incident:** coordinator `git stash` at ~17:14 in the shared worktree (fully recovered; see earlier entry); subagent B also used `pull --rebase --autostash` once before the no-stash rule (re-applied cleanly).
+
+Jini commits this run (b3eb2c7a8..717d6986a): bfcd397fd 2e71d63b9 17d34906c e6e52db6c f24804645 3009f1fbb a0cf4e943 de1ae1214 563ed1170 1dc075c5a eb5d1c7f6 904c0a4aa 3bdf3aec1 bd026ef13 7deed7dbc 7e5c37909 9156af000 453e6ba8f 44957bfd4 87fb20772 717d6986a.
