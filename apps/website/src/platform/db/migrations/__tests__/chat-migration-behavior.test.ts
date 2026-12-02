@@ -8,6 +8,7 @@ import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
 import { activeRunIndex } from "../chat/0003_active_run_index.js";
 import { chatBaseline } from "../chat/0000_chat_baseline.js";
 import { sqliteChatTables } from "../chat/0001_sqlite_chat_tables.js";
+import { durableRunAttempts } from "../chat/0002_durable_run_attempts.js";
 import type { MigrationContext } from "@jini-ai/core/contracts/storage";
 
 /** These steps take no backup and report nothing, so the runner's context is inert here. */
@@ -162,3 +163,111 @@ for (const fixture of cases) {
     } finally { await kernel.close(); }
   });
 }
+
+for (const fixture of cases) {
+  test(`${fixture.name} durable attempts preserve defaults, recovery metadata and millisecond times across reapplication`, async () => {
+    const kernel: KyselyKernel<unknown> = fixture.open();
+    const chats = sql.table(`${fixture.prefix}ai_chats`);
+    const messages = sql.table(`${fixture.prefix}ai_chat_messages`);
+    const attempts = sql.table(`${fixture.prefix}assistant_run_attempts`);
+    try {
+      await fixture.step.up(kernel, migrationContext);
+      const step = durableRunAttempts({ checksum: "durable-literal" });
+      assert.equal(step.id, "0002_durable_run_attempts");
+      assert.equal(step.checksum, "durable-literal");
+      await step.up(kernel, migrationContext);
+      await kernel.execute(sql`INSERT INTO ${chats} (id, scope_id, owner_kind, owner_id, created_at, updated_at)
+        VALUES ('chat', 'workspace', 'user', 'owner', 1790000000123, 1790000000456)`);
+      await kernel.execute(sql`INSERT INTO ${messages} (id, conversation_id, role, content, position, created_at)
+        VALUES ('answer', 'chat', 'assistant', 'partial answer', 0, 1790000000123)`);
+      await kernel.execute(sql`INSERT INTO ${attempts} (message_id, engine, accepted_json, attempt_started_at, last_progress_at)
+        VALUES ('answer', 'local', '{"prompt":"continue"}', 1790000000123, 1790000000456)`);
+      const defaults = {
+        message_id: "answer", engine: "local", accepted_json: '{"prompt":"continue"}',
+        recovery_count: 0, recovery_deadline: null, recovery_elapsed_ms: 0,
+        attempt_started_at: 1790000000123, last_progress_at: 1790000000456,
+        cancel_reason: null, session_id: null, session_confirmed: 0,
+        child_pid: null, child_started_at: null, attempt_base_json: "[]",
+      };
+      assert.deepEqual(await kernel.query(sql`SELECT * FROM ${attempts} WHERE message_id = 'answer'`), [defaults]);
+      await kernel.execute(sql`UPDATE ${attempts} SET recovery_count = 2, recovery_deadline = 1790000300123,
+        recovery_elapsed_ms = 6543, session_id = 'native-session', session_confirmed = 1,
+        child_pid = 4321, child_started_at = '2026-10-04T00:00:00.000Z', cancel_reason = 'shutdown',
+        attempt_base_json = '[{"kind":"text","text":"saved progress"}]' WHERE message_id = 'answer'`);
+      await step.up(kernel, migrationContext);
+      assert.deepEqual(await kernel.query(sql`SELECT * FROM ${attempts} WHERE message_id = 'answer'`), [{
+        ...defaults, recovery_count: 2, recovery_deadline: 1790000300123, recovery_elapsed_ms: 6543,
+        session_id: "native-session", session_confirmed: 1, child_pid: 4321,
+        child_started_at: "2026-10-04T00:00:00.000Z", cancel_reason: "shutdown",
+        attempt_base_json: '[{"kind":"text","text":"saved progress"}]',
+      }]);
+    } finally { await kernel.close(); }
+  });
+
+  test(`${fixture.name} durable attempts reject orphans and duplicates and cascade only with their own conversation`, async () => {
+    const kernel: KyselyKernel<unknown> = fixture.open();
+    const chats = sql.table(`${fixture.prefix}ai_chats`);
+    const messages = sql.table(`${fixture.prefix}ai_chat_messages`);
+    const attempts = sql.table(`${fixture.prefix}assistant_run_attempts`);
+    try {
+      await fixture.step.up(kernel, migrationContext);
+      await durableRunAttempts({ checksum: "durable-constraints" }, {}).up(kernel, migrationContext);
+      await kernel.execute(sql`INSERT INTO ${chats} (id, scope_id, owner_kind, owner_id, created_at, updated_at)
+        VALUES ('first', 'workspace', 'user', 'owner', 100, 100), ('second', 'workspace', 'guest', 'other', 200, 200)`);
+      await kernel.execute(sql`INSERT INTO ${messages} (id, conversation_id, role, content, position, created_at)
+        VALUES ('answer-first', 'first', 'assistant', 'first answer', 0, 100),
+          ('answer-second', 'second', 'assistant', 'second answer', 0, 200)`);
+      await kernel.execute(sql`INSERT INTO ${attempts} (message_id, engine, accepted_json, attempt_started_at, last_progress_at)
+        VALUES ('answer-first', 'local', '{"prompt":"first"}', 100, 101),
+          ('answer-second', 'remote', '{"prompt":"second"}', 200, 201)`);
+      const before = [
+        { message_id: "answer-first", engine: "local", accepted_json: '{"prompt":"first"}' },
+        { message_id: "answer-second", engine: "remote", accepted_json: '{"prompt":"second"}' },
+      ];
+      assert.deepEqual(await kernel.query(sql`SELECT message_id, engine, accepted_json FROM ${attempts} ORDER BY message_id`), before);
+      await assert.rejects(kernel.execute(sql`INSERT INTO ${attempts}
+        (message_id, engine, accepted_json, attempt_started_at, last_progress_at) VALUES ('absent', 'local', '{}', 300, 301)`),
+        fixture.name === "SQLite"
+          ? { code: "SQLITE_CONSTRAINT_FOREIGNKEY", message: /FOREIGN KEY constraint failed/ }
+          : { code: "23503", message: /violates foreign key constraint/ });
+      await assert.rejects(kernel.execute(sql`INSERT INTO ${attempts}
+        (message_id, engine, accepted_json, attempt_started_at, last_progress_at) VALUES ('answer-first', 'local', '{}', 300, 301)`),
+        fixture.name === "SQLite"
+          ? { code: "SQLITE_CONSTRAINT_PRIMARYKEY", message: /UNIQUE constraint failed: assistant_run_attempts.message_id/ }
+          : { code: "23505", message: /duplicate key value violates unique constraint/ });
+      assert.deepEqual(await kernel.query(sql`SELECT message_id, engine, accepted_json FROM ${attempts} ORDER BY message_id`), before);
+      await kernel.execute(sql`DELETE FROM ${chats} WHERE id = 'first'`);
+      assert.deepEqual(await kernel.query(sql`SELECT message_id, engine, accepted_json FROM ${attempts}`), [
+        { message_id: "answer-second", engine: "remote", accepted_json: '{"prompt":"second"}' },
+      ]);
+      await kernel.execute(sql`DELETE FROM ${messages} WHERE id = 'answer-second'`);
+      assert.deepEqual(await kernel.query(sql`SELECT message_id FROM ${attempts}`), []);
+    } finally { await kernel.close(); }
+  });
+}
+
+test("SQLite active-run probes use the covering partial index and return only queued or running assistant messages", async () => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  try {
+    await sqliteChatTables("active-probe-tables").up(kernel, migrationContext);
+    await activeRunIndex({ checksum: "active-probe-index" }, {}).up(kernel, migrationContext);
+    await kernel.execute(sql`INSERT INTO ai_chats (id, scope_id, owner_kind, owner_id, created_at, updated_at)
+      VALUES ('chat', 'workspace', 'user', 'owner', 100, 100)`);
+    await kernel.execute(sql`INSERT INTO ai_chat_messages (id, conversation_id, role, content, run_status, position, created_at)
+      VALUES ('queued', 'chat', 'assistant', 'queued content', 'queued', 0, 100),
+        ('running', 'chat', 'assistant', 'running content', 'running', 1, 101),
+        ('finished', 'chat', 'assistant', 'finished content', 'succeeded', 2, 102),
+        ('user-queued', 'chat', 'user', 'user content', 'queued', 3, 103),
+        ('no-status', 'chat', 'assistant', 'idle content', NULL, 4, 104)`);
+    assert.deepEqual(await kernel.query(sql`SELECT name, partial FROM pragma_index_list('ai_chat_messages')
+      WHERE name = 'idx_ai_chat_messages_active'`), [{ name: "idx_ai_chat_messages_active", partial: 1 }]);
+    assert.deepEqual(await kernel.query(sql`SELECT name FROM pragma_index_info('idx_ai_chat_messages_active') ORDER BY seqno`),
+      [{ name: "role" }, { name: "run_status" }, { name: "id" }]);
+    // Force this index so losing either active status makes SQLite refuse the probe plan.
+    const probe = sql`SELECT id FROM ai_chat_messages INDEXED BY idx_ai_chat_messages_active
+      WHERE role = 'assistant' AND run_status IN ('queued', 'running') ORDER BY id`;
+    const plan = await kernel.query<{ detail: string }>(sql`EXPLAIN QUERY PLAN ${probe}`);
+    assert.equal(plan.some(row => row.detail.includes("USING COVERING INDEX idx_ai_chat_messages_active")), true);
+    assert.deepEqual(await kernel.query(probe), [{ id: "queued" }, { id: "running" }]);
+  } finally { await kernel.close(); }
+});
