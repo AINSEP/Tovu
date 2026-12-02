@@ -370,6 +370,132 @@ test("a destroyed window stops receiving pushes and its subscription is dropped"
   assert.equal(activeSubscriptions(), 0);
 });
 
+for (const failure of [{ label: "Error", value: new Error("frame disappeared") }, { label: "non-Error", value: "frame disappeared" }]) {
+  test(`a send failure (${failure.label}) releases the live stream and permits subscription ID reuse`, async () => {
+    const listeners = new Map<string, Set<(event: RunProtocolEvent) => void>>();
+    const released: string[] = [];
+    const attempts: { channel: string; message: WorkspaceChatEventMessage }[] = [];
+    const { invoke, calls, activeSubscriptions } = setup({ stream: async ({ runId, onEvent }) => {
+      const callbacks = listeners.get(runId) ?? new Set<(event: RunProtocolEvent) => void>();
+      callbacks.add(onEvent);
+      listeners.set(runId, callbacks);
+      return { kind: "ok", unsubscribe: () => {
+        released.push(runId);
+        callbacks.delete(onEvent);
+        if (callbacks.size === 0) listeners.delete(runId);
+      } };
+    } });
+    const brokenSender: EventSink = {
+      isDestroyed: () => false,
+      // Electron can lose the frame after admission succeeds but before send returns.
+      send: (channel, message) => { attempts.push({ channel, message }); throw failure.value; },
+    };
+    await invoke(WORKSPACE_CHAT_IPC.reattach, brokenSender, { subscriptionId: "s-send", runId: "broken" });
+    assert.deepEqual([...listeners.keys()], ["broken"]);
+    assert.equal(activeSubscriptions(), 1);
+
+    for (const onEvent of listeners.get("broken")!) onEvent(ev("text"));
+
+    assert.deepEqual(attempts, [{ channel: "workspace:chat:event", message: { subscriptionId: "s-send", kind: "event", event: ev("text") } }]);
+    assert.deepEqual(released, ["broken"]);
+    assert.deepEqual([...listeners.keys()], []);
+    assert.equal(activeSubscriptions(), 0);
+    const replacement = fakeSender();
+    await invoke(WORKSPACE_CHAT_IPC.reattach, replacement.sender, { subscriptionId: "s-send", runId: "replacement", afterCursor: "c9" });
+    assert.deepEqual(calls.stream, [{ runId: "broken", afterCursor: null }, { runId: "replacement", afterCursor: "c9" }]);
+    assert.deepEqual([...listeners.keys()], ["replacement"]);
+    for (const onEvent of listeners.get("replacement")!) onEvent(ev("text"));
+    assert.deepEqual(replacement.sent, [{ subscriptionId: "s-send", kind: "event", event: ev("text") }]);
+    await invoke(WORKSPACE_CHAT_IPC.detach, replacement.sender, { subscriptionId: "s-send" });
+    assert.deepEqual(released, ["broken", "replacement"]);
+    assert.deepEqual([...listeners.keys()], []);
+    assert.equal(activeSubscriptions(), 0);
+  });
+}
+
+test("a send failure during synchronous replay releases the handle returned after closure", async () => {
+  const released: string[] = [];
+  const attempts: { channel: string; message: WorkspaceChatEventMessage }[] = [];
+  const { invoke, calls, activeSubscriptions } = setup({ stream: async ({ runId, onEvent }) => {
+    onEvent(ev("end"));
+    return { kind: "ok", unsubscribe: () => { released.push(runId); } };
+  } });
+  const sender: EventSink = {
+    isDestroyed: () => false,
+    send: (channel, message) => { attempts.push({ channel, message }); throw new Error("replay frame disappeared"); },
+  };
+
+  await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s-replay", runId: "finished", afterCursor: "c8" });
+
+  assert.deepEqual(attempts, [{ channel: "workspace:chat:event", message: { subscriptionId: "s-replay", kind: "event", event: ev("end") } }]);
+  assert.deepEqual(calls.stream, [{ runId: "finished", afterCursor: "c8" }]);
+  assert.deepEqual(released, ["finished"]);
+  assert.equal(activeSubscriptions(), 0);
+  await invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId: "s-replay" });
+  assert.deepEqual(released, ["finished"], "a second detach cannot release the late handle twice");
+});
+
+for (const channel of [WORKSPACE_CHAT_IPC.start, WORKSPACE_CHAT_IPC.reattach]) {
+  test(`detach before runtime readiness prevents ${channel} from opening a stream`, async () => {
+    const ready = deferred<void>();
+    const { invoke, calls, activeSubscriptions } = setup({ ready: ready.promise });
+    const { sender, sent } = fakeSender();
+    const input = channel === WORKSPACE_CHAT_IPC.start
+      ? { subscriptionId: "s-boot", prompt: "queued prompt", agentId: "claude" }
+      : { subscriptionId: "s-boot", runId: "queued-run", afterCursor: "c4" };
+    const waiting = invoke(channel, sender, input);
+    assert.equal(activeSubscriptions(), 1);
+    assert.deepEqual(calls.stream, []);
+
+    await invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId: "s-boot" });
+    assert.equal(activeSubscriptions(), 0);
+    ready.resolve(undefined);
+    const result = await waiting;
+
+    assert.deepEqual(result, channel === WORKSPACE_CHAT_IPC.start ? { runId: "run-1" } : undefined);
+    // Detach drops the renderer subscription; cancelling a turn is the separate stop contract.
+    assert.deepEqual(calls.startTurn, channel === WORKSPACE_CHAT_IPC.start
+      ? [{ required: { prompt: "queued prompt", agentId: "claude" }, optional: { scope: null } }] : []);
+    assert.deepEqual(calls.stream, []);
+    assert.deepEqual(calls.unsubscribe, []);
+    assert.deepEqual(calls.cancel, []);
+    assert.deepEqual(sent, []);
+    await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s-boot", runId: "replacement", afterCursor: "c9" });
+    assert.deepEqual(calls.stream, [{ runId: "replacement", afterCursor: "c9" }]);
+    assert.equal(activeSubscriptions(), 1);
+    await invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId: "s-boot" });
+    assert.deepEqual(calls.unsubscribe, ["replacement"]);
+    assert.equal(activeSubscriptions(), 0);
+  });
+}
+
+for (const failure of [{ label: "Error", value: new Error("bind failed") }, { label: "non-Error", value: "bind failed" }]) {
+  test(`a runtime ${failure.label} rejection stays offline and releases failed start and reattach reservations`, async () => {
+    const { invoke, calls, activeSubscriptions } = setup({ ready: Promise.reject(failure.value) });
+    const { sender, sent } = fakeSender();
+    const requests: [string, unknown][] = [
+      [WORKSPACE_CHAT_IPC.start, { subscriptionId: "s-offline", prompt: "hi", agentId: "claude" }],
+      [WORKSPACE_CHAT_IPC.reattach, { subscriptionId: "s-offline", runId: "known" }],
+      [WORKSPACE_CHAT_IPC.start, { subscriptionId: "s-offline", prompt: "retry", agentId: "claude" }],
+      [WORKSPACE_CHAT_IPC.stop, { runId: "known" }],
+      [WORKSPACE_CHAT_IPC.status, { runId: "known" }],
+    ];
+
+    for (const [channel, input] of requests) {
+      await assert.rejects(async () => invoke(channel, sender, input), (error: unknown) => {
+        assert(error instanceof Error);
+        assert.equal(error.message, "The desktop assistant is offline.");
+        return true;
+      });
+      assert.equal(activeSubscriptions(), 0);
+    }
+
+    assert.equal(await invoke(AGENT_INVENTORY_IPC.daemonOnline, sender), false);
+    assert.deepEqual(calls, { startTurn: [], stream: [], cancel: [], get: [], unsubscribe: [], listAgents: [], pick: [], resolve: [] });
+    assert.deepEqual(sent, []);
+  });
+}
+
 test("stop cancels the run with the operator reason; status maps a known run and answers null otherwise", async () => {
   const { invoke, calls } = setup();
   const { sender } = fakeSender();
