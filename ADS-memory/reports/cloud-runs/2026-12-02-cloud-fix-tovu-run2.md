@@ -15,3 +15,9 @@ TARGET=tovu BRANCH=integ/all-1202-tovu RUN=2 HARD-STOP=20:00 UTC.
 - Full admin vitest and full root `npm run test:ci` (TEST_CONCURRENCY=2) running in background to get the real local failure list.
 - `tsc -p tsconfig.tests.json` (exit 2, 239 errors total; most are type-only and may pre-exist on main) used to enumerate missing exports/modules.
 - Fixed + pushed to integ/all-1202-tovu: 0ef30a6012 (routing adapter / project-key host / media contributions), plus a second commit: tests retargeted at cut owners, export modifiers restored, pre-consent-cache seam restored. 14 root test files now pass locally.
+
+## 2026-12-02T17:30:24Z — PROGRESS
+
+- Admin full vitest (pre-fix): 13027 tests, 183 failed across 68 files. Admin assistant-transport cluster (48 tests, 9 files) fixed by subagent, commit 66e41a51dc: Jini chat 0.7.5 (bbb3970b, owner-approved "agui-default") makes AG-UI the default when `getAgUiEnabled` is absent; production passes isAgUiTransportEnabled (false by default) so the Local CLI tests now build the transport via a `createLocalCliTransport` helper with `getAgUiEnabled: () => false`. No assertions changed.
+- Root: retargeted chat-attachment-directory + route-helpers tests at the live owners (commit ac49c505dd).
+- Running the 91 mapped root files: 1756 tests, 142 fail. Now 2 subagents: (1) admin remaining 59 files, (2) root features/** + platform/**. Coordinator takes root server/**, assistant/**, cli/**.
