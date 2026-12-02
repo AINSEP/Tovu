@@ -1,11 +1,13 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
 import { createProgram } from "../../program.js";
+import { claimSiteRunning } from "../../../platform/site-dir/site-running.js";
 
 /**
  * @file Every `tovu` subcommand's action forwards its parsed arguments to its command module. Each
@@ -123,3 +125,46 @@ test("commander's own error output is suppressed; an unknown option surfaces onl
   } finally { t.mock.restoreAll(); }
   assert.deepEqual(written.filter((chunk) => chunk.includes("no-such-flag")), []);
 });
+
+for (const write of [false, true]) {
+  test(`plugin integrity dispatch ${write ? "with --write updates" : "without --write preserves"} the legacy manifest`, async (t) => {
+    const dir = mkdtempSync(path.join(root, "integrity-"));
+    const original = JSON.stringify({ id: "dispatch-integrity", integrity: {} });
+    writeFileSync(path.join(dir, "tovu.plugin.json"), original);
+    const code = "throw new Error('integrity must inspect bytes without executing them');";
+    writeFileSync(path.join(dir, "index.mjs"), code);
+    const output = await captureStdout(t, () => parse(["plugin", "integrity", dir, ...(write ? ["--write"] : [])]));
+    const expected = { "index.mjs": `sha256-${createHash("sha256").update(code).digest("hex")}` };
+    assert.deepEqual(JSON.parse(output), expected);
+    assert.equal(readFileSync(path.join(dir, "tovu.plugin.json"), "utf8"), original);
+    assert.deepEqual(readdirSync(dir).sort(), write
+      ? ["index.mjs", "jini.plugin.json", "tovu.plugin.json"]
+      : ["index.mjs", "tovu.plugin.json"]);
+    if (write) assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "jini.plugin.json"), "utf8")), { id: "dispatch-integrity", integrity: expected });
+  });
+}
+
+for (const { flags, dryRun } of [
+  { flags: [], dryRun: true },
+  { flags: ["--apply"], dryRun: false },
+  { flags: ["--apply", "--dry-run"], dryRun: true },
+]) {
+  test(`storage clean dispatch ${JSON.stringify(flags)} reports a busy site and replaces the process exit code`, async (t) => {
+    const dir = mkdtempSync(path.join(root, "clean-"));
+    writeFileSync(path.join(dir, "config.json"), JSON.stringify({ name: "Clean dispatch", domain: null, port: null }));
+    writeFileSync(path.join(dir, ".site-meta.json"), JSON.stringify({ siteId: path.basename(dir), templateId: "blank", templateVersion: "1", schemaVersion: 0, schemaTag: "test", createdAt: "2026-11-29" }));
+    // Hold the real maintenance lease so this test never runs machine-wide retention policies.
+    const lease = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { log: () => {} });
+    t.after(() => lease.release());
+    assert.equal(lease.attached, null);
+    mkdirSync(path.join(dir, "assets"));
+    writeFileSync(path.join(dir, "assets", "keep.txt"), "owner asset");
+    const previousExitCode = process.exitCode;
+    t.after(() => { process.exitCode = previousExitCode; });
+    process.exitCode = 73;
+    const output = await captureStdout(t, () => parse(["storage", "clean", dir, "--json", ...flags]));
+    assert.deepEqual(JSON.parse(output), { exitCode: 3, status: "busy", dryRun, policies: [], message: "This website's storage is already being cleaned; try again when that finishes." });
+    assert.equal(process.exitCode, 3);
+    assert.equal(readFileSync(path.join(dir, "assets", "keep.txt"), "utf8"), "owner asset");
+  });
+}

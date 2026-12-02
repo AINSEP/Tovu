@@ -70,3 +70,30 @@ test("import-local dispatches stdin to its own validator and emits no success re
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /import-local: stdin must contain one JSON request object\./);
 });
+
+test("subcommand help exits successfully with usage only on stdout", () => {
+  const result = runCli(["import", "--help"]);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /^Usage: tovu import \[options\]/);
+  assert.match(result.stdout, /--server <origin>/);
+  assert.match(result.stdout, /--workspace <id>/);
+  assert.equal(result.stderr, "");
+});
+
+test("a missing required option emits one validation line without usage", () => {
+  const result = runCli(["import", "--server", "https://admin.example"]);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "tovu: VALIDATION: required option '--workspace <id>' not specified\n");
+});
+
+test("an unknown command emits one validation line followed by usage on stderr", () => {
+  const result = runCli(["unknown-gap-fill-command"]);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, "");
+  const [diagnostic, ...usage] = result.stderr.split("\n");
+  assert.equal(diagnostic, "tovu: VALIDATION: unknown command 'unknown-gap-fill-command'");
+  assert.match(usage.join("\n"), /^Usage: tovu \[options\] \[command\]/);
+  assert.match(usage.join("\n"), /init/);
+  assert.equal(result.stderr.split("tovu: VALIDATION:").length, 2);
+});
