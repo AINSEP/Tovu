@@ -1,5 +1,5 @@
 import { bindPosts } from "@jini-ai/admin/posts/Posts";
-import { Posts as HostPosts } from "../index";
+import { Posts as HostPosts } from "../Posts";
 import {
   DEFAULT_ADMIN_POST_SORT, compareAdminPostsByTitle, compareAdminPostsBySlug,
   compareAdminPostsByStatus, compareAdminPostsByUpdated, columnSortLabel, updatedColumnSortLabel,

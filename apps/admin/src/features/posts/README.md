@@ -4,10 +4,13 @@ The Posts list and the Post editor — the two screens behind the sidebar's **Co
 
 | file | what it is |
 |---|---|
-| `index.ts` | Public host composition: binds the Jini Posts screen to Tovu paths, translation, locale, status labels, and publish controls. |
+| `Posts.ts` | Public host composition: binds the Jini Posts screen to Tovu paths, translation, locale, status labels, and publish controls. |
 | `PostEditor.tsx` | The Tiptap editor. Owns the `WidgetEmbed` node and the unsaved-changes guard (`useDirtyGuard`). |
 
 ## Wiring
+
+- `panel-pages.ts` lazy-loads `Posts.ts` and `PostEditor.tsx` independently so opening the list
+  leaves the editor and its TipTap dependencies unloaded.
 
 - `hooks/use-post-editor.hooks.ts` passes the shell's `unchangedSaveHandlers`
   (`@jini-ai/admin/shell/lib/unchanged-save-warning`) into `usePostEditorUi`.
@@ -24,7 +27,7 @@ The Posts list and the Post editor — the two screens behind the sidebar's **Co
   editor's `.editor-template-picker`.
 - `editor/toolbar/Toolbar.tsx` renders `@jini-ai/admin`'s `ToolbarCharacterCount` with its toolbar
   state; `styles.css` styles it by `.jini-post-toolbar__count`.
-- `index.ts` passes this app's `posts-i18n` lookup as the required `translate` field of
+- `Posts.ts` passes this app's `posts-i18n` lookup as the required `translate` field of
   `@jini-ai/admin/posts/Posts.hooks`'s `createPostsTranslator({ locale, translate })` (K3: the
   dictionary stays here).
 - `PostSettingsDialog.tsx` binds Core's `agentHandle` into `@jini-ai/admin/posts`'s

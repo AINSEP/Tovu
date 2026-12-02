@@ -20,7 +20,8 @@ const ROUTE_FEATURES = [
   { modulePath: "../../features/dashboard", moduleId: "dashboard", exports: ["Dashboard"] },
   { modulePath: "../../features/import-export", moduleId: "import-export", exports: ["ImportExport"] },
   { modulePath: "../../integrations/jini-admin/consent-screen", moduleId: "consent", exports: ["CookieConsent"] },
-  { modulePath: "../../features/posts", moduleId: "posts", exports: ["PostEditor", "Posts"] },
+  { modulePath: "../../features/posts/Posts", moduleId: "posts", exports: ["Posts"] },
+  { modulePath: "../../features/posts/PostEditor", moduleId: "post-editor", exports: ["PostEditor"] },
   { modulePath: "../../features/pages", moduleId: "pages", exports: ["PageEditor", "Pages"] },
   { modulePath: "@jini-ai/user-management/react", moduleId: "members", exports: ["Members"] },
   { modulePath: "@jini-ai/admin/screens/comments", moduleId: "comments", exports: ["Comments"] },
@@ -131,6 +132,7 @@ describe("admin routes load only the page being visited", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Cargando Tovu…");
     expect(screen.getByText("Admin navigation")).toBeVisible();
     await screen.findByRole("heading", { name: "Posts list" });
+    expect(loaded.has("post-editor")).toBe(false);
     expect([...loaded].sort()).toEqual([...EAGER_MODULES, "posts"].sort());
 
     const settings = ADMIN_PANELS.find(panel => panel.id === "settings")!;
@@ -206,8 +208,8 @@ describe("admin routes load only the page being visited", () => {
     ["/sites", "Sites", "sites"],
     ["/media", "Media null null", "media"],
     ["/integrations/sub-1", "IntegrationDeliveries", "integrations"],
-    ["/posts/hello", "Post hello", "posts"],
-    ["/posts?create=1", "Post ", "posts"],
+    ["/posts/hello", "Post hello", "post-editor"],
+    ["/posts?create=1", "Post ", "post-editor"],
     ["/pages/about-us", "Page about-us", "pages"],
     ["/media?tab=videos&id=asset-1", "Media videos asset-1", "media"],
     ["/settings?tab=interface", "Settings interface", "settings"],

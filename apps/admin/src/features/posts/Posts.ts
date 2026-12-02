@@ -1,10 +1,6 @@
 /**
- * @file Public surface of the `posts` feature.
- *
- * `panels.tsx` imports from HERE, never from a file inside this folder. That indirection is the
- * point of the feature boundary: everything below can be split, renamed, or grown a `hooks/`
- * directory without the router noticing. Adding a file to this feature is not an API change unless
- * it is exported from this line.
+ * @file Host composition for the Posts list, loaded only when its route renders.
+ * Keep this entry separate from PostEditor so opening the list never imports TipTap.
  */
 import { bindPosts } from "@jini-ai/admin/posts/Posts";
 import { t as translateForPosts } from "./posts-i18n";
@@ -20,8 +16,6 @@ import {
   DEFAULT_ADMIN_POST_SORT, compareAdminPostsByTitle, compareAdminPostsBySlug,
   compareAdminPostsByStatus, compareAdminPostsByUpdated, columnSortLabel, updatedColumnSortLabel,
 } from "@jini-ai/admin/shell/lib/admin-post-list-sort";
-
-export { PostEditor } from "./PostEditor";
 
 export const Posts = bindPosts({
   hooks: { usePostsHook: useWiredPosts, useLocaleHook: useWiredAdminLocale },
