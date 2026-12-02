@@ -148,6 +148,27 @@ const SECRET_STORE_UNAVAILABLE_MESSAGE =
 
 const VALID_WRITE_FILES_INPUT = { owner: "octo", repo: "demo", branch: "main", commitMessage: "deploy", files: [{ path: "example-host.toml", content: "app = 'demo'" }] };
 
+test("an authorized GET returns the provider response through the delegated transport without exposing the saved token", async () => {
+  const { deps, httpClient } = await makeRouteDeps();
+  const harness = await buildHarness(deps);
+  const incidents = createRouteIncidentReporter();
+
+  const result = await call(harness, "custom_credential_make_request", {
+    label: "example-host.io", method: "GET", url: "https://api.example-host.io/v1/apps",
+  }, incidents);
+
+  assert.ok(result.ok, JSON.stringify(result));
+  const output = result.value.result.output as { executed: boolean; status: number; bodyText: string };
+  assert.equal(output.executed, true);
+  assert.equal(output.status, 200);
+  assert.equal(output.bodyText, "ok");
+  assert.deepEqual(httpClient.calls.map(request => ({
+    method: request.method, url: request.url, authorization: request.headers.Authorization,
+  })), [{ method: "GET", url: "https://api.example-host.io/v1/apps", authorization: `Bearer ${SEEDED_TOKEN}` }]);
+  assert.deepEqual(incidents.entries, []);
+  assert.equal(JSON.stringify(result).includes(SEEDED_TOKEN), false);
+});
+
 /* ------------------------------------------------------------------------------------------------
  * Authorization — the arm `requireToolPermission` shares with every other domain
  * ---------------------------------------------------------------------------------------------- */

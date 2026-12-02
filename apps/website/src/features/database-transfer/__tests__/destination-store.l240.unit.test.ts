@@ -33,6 +33,31 @@ test('recordRun without a destination does not create a vault row', async () => 
   assert.equal(repo.attempts, 0);
   assert.equal(await repo.findOne(scope), null);
 });
+
+test('a later run replaces earlier failure metadata without changing the saved destination', async () => {
+  const { repo, store } = fixture();
+  await store.save('ws', destination);
+  const original = await repo.findOne(scope);
+  assert.ok(original);
+  assert.equal(await store.lastRun('ws'), null);
+  const failure = { copied: false as const, snapshotAt: '2026-10-01T12:00:00.000Z',
+    code: 'COPY_FAILED', message: 'The destination refused the copy.' };
+
+  await store.recordRun('ws', failure);
+  assert.deepEqual(await store.lastRun('ws'), failure);
+  await store.recordRun('ws', run);
+
+  assert.deepEqual(await store.lastRun('ws'), {
+    copied: true, snapshotAt: '2026-10-02T00:00:00.000Z', tableCount: 1, rowCount: 2,
+  });
+  assert.equal(repo.attempts, 2);
+  const current = await repo.findOne(scope);
+  assert.ok(current);
+  assert.deepEqual(current.sealed, original.sealed);
+  assert.deepEqual(await store.get('ws'), destination);
+  assert.equal(await store.lastRun('other-workspace'), null);
+});
+
 for (const conflicts of [0, 1, 2, 3]) {
   test(`recordRun retries at most three times (${conflicts} conflicts)`, async () => {
     const { repo, store } = fixture();
