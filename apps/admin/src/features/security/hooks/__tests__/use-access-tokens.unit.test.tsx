@@ -459,7 +459,7 @@ describe("useAccessTokens: setExistingField", () => {
     expect(row?.name).toBe("Production");
   });
 
-  it("seeds a blank name/username when the edited row id has no persisted row to fall back to (a stale or since-removed row id), proven via replaceToken's own write payload", async () => {
+  it("drops an edit whose row id has no persisted row (a stale or since-removed row id) rather than seeding a blank draft, proven via replaceToken writing nothing", async () => {
     const update = vi.fn().mockResolvedValue(customCredential({ id: "no-such-row" }));
     const port = fakePort({ custom: { update } });
     const { result } = renderHook(() => useAccessTokens({ hooks: HOOKS, deps: DEPS, port, t: T, locale: "en" }), { wrapper });
@@ -496,7 +496,12 @@ describe("useAccessTokens: setExistingField", () => {
     // buildCustomCredentialUpdatePatch's own `.trim()` call before this assertion could even run).
     // "" differs from handBuiltRow.username, so the update patch clears it via the server's `null`
     // sentinel — this exact patch shape is only reachable if the fallback actually produced "".
-    expect(update).toHaveBeenCalledWith({ id: "no-such-row", input: { label: "Recovered Name", connection: { token: "tok" }, username: null } });
+    // Jini JB22 (b13c6660, 2026-11-29): setExistingField now ignores an id with no persisted row —
+    // "before the stores arrive there is no metadata to seed; a blank draft would hide the saved
+    // name". No draft is created, so replaceToken sees the hand-built row's own unchanged fields,
+    // its ready-to-save gate fails, and nothing is written.
+    expect(update).not.toHaveBeenCalled();
+    expect(findRow(result.current.groups, "no-such-row")).toBeUndefined();
   });
 });
 
@@ -1700,7 +1705,7 @@ describe("useAccessTokens: actions called before the initial load resolves (defe
     expect(result.current.loadError).toBeNull();
   });
 
-  it("replaceToken (publish) proceeds through accessTokenNameTaken's rows-not-yet-loaded fallback when a draft already exists for a row this hook has never actually loaded", async () => {
+  it("replaceToken (publish) writes nothing for a row this hook has never loaded, because the earlier edit was dropped instead of drafted", async () => {
     const update = vi.fn().mockResolvedValue(publishCredential({ id: "cred-x", label: "Renamed" }));
     const port = neverResolvingPort({ publish: { update } });
     const { result } = renderHook(() => useAccessTokens({ hooks: HOOKS, deps: DEPS, port, t: T, locale: "en" }), { wrapper });
@@ -1718,10 +1723,14 @@ describe("useAccessTokens: actions called before the initial load resolves (defe
     act(() => result.current.setExistingField({ rowId: "cred-x", patch: { name: "Renamed", token: "tok" } }));
     await act(() => result.current.replaceToken(handBuiltRow));
 
-    expect(update).toHaveBeenCalledTimes(1);
+    // Jini JB22 (b13c6660, 2026-11-29): setExistingField now ignores an id with no persisted row —
+    // "before the stores arrive there is no metadata to seed; a blank draft would hide the saved
+    // name". No draft is created, so replaceToken sees the hand-built row's own unchanged fields,
+    // its ready-to-save gate fails, and nothing is written.
+    expect(update).not.toHaveBeenCalled();
   });
 
-  it("replaceCustomCredential proceeds through customCredentialNameTaken's and the custom-store's own not-yet-loaded fallbacks", async () => {
+  it("replaceCustomCredential writes nothing for a custom row this hook has never loaded, because the earlier edit was dropped instead of drafted", async () => {
     const update = vi.fn().mockResolvedValue(customCredential({ id: "custom-x", username: "new-user" }));
     const port = neverResolvingPort({ custom: { update } });
     const { result } = renderHook(() => useAccessTokens({ hooks: HOOKS, deps: DEPS, port, t: T, locale: "en" }), { wrapper });
@@ -1740,7 +1749,11 @@ describe("useAccessTokens: actions called before the initial load resolves (defe
     act(() => result.current.setExistingField({ rowId: "custom-x", patch: { name: "Custom X", username: "new-user" } }));
     await act(() => result.current.replaceToken(handBuiltRow));
 
-    expect(update).toHaveBeenCalledWith({ id: "custom-x", input: { username: "new-user" } });
+    // Jini JB22 (b13c6660, 2026-11-29): setExistingField now ignores an id with no persisted row —
+    // "before the stores arrive there is no metadata to seed; a blank draft would hide the saved
+    // name". No draft is created, so replaceToken sees the hand-built row's own unchanged fields,
+    // its ready-to-save gate fails, and nothing is written.
+    expect(update).not.toHaveBeenCalled();
   });
 });
 
