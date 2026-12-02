@@ -83,7 +83,9 @@ export function createAdminAgUiApprovals(
       const claimed = registry.claim({ input, ownerKey: owner });
       if (!claimed) return "expired";
       const { threadId, parentRunId, state: { daemonRunId, card, cursor } } = claimed.entry;
-      const answered = await answerExchange({ owner, toolId: card.toolId, exchangeId: card.exchangeId, allow: claimed.decision === "allow" });
+      // Claim first: a transport failure must never leave a replayable right to answer.
+      const answered = await answerExchange({ owner, toolId: card.toolId, exchangeId: card.exchangeId,
+        allow: claimed.decision === "allow" }).catch(() => false);
       if (!answered) return "expired";
       return { kind: "resumed", runId: claimed.runId,
         checkpoint: { owner, threadId, parentRunId, daemonRunId, ...(cursor ? { cursor } : {}) } };

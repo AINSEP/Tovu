@@ -45,6 +45,7 @@ import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observabil
  * extension point. Jini's `resolveAgUiRunInput` (`@jini-ai/chat/server/ag-ui/run-input`) reads it.
  */
 import { randomUUID } from "node:crypto";
+import { confirmationInterrupt, createConfirmationDelivery } from "@tovu/contracts/ag-ui-confirmation";
 
 import type { Express, NextFunction, Request, Response } from "express";
 
@@ -225,7 +226,7 @@ function createAdminPauseHook(
     const interruptId = approvals.parkAdminApproval({ ...segment, card, ...(cursor ? { cursor } : {}) });
     if (!interruptId) return undefined;
     // The browser uses the exchange ID to match the already-rendered card, never as authority.
-    return { id: interruptId, reason: "confirmation", message: card.message, metadata: { exchangeId: card.exchangeId } };
+    return confirmationInterrupt({ id: interruptId, message: card.message, exchangeId: card.exchangeId });
   };
 }
 
@@ -248,10 +249,15 @@ async function followDaemonRun(
   const { writeEvent } = beginAgUiStream({ req, res, requestId });
   writeEvent({ event: { type: EventType.RUN_STARTED, threadId, runId, ...(parentRunId ? { parentRunId } : {}) } });
   const pauseOn = approvals && createAdminPauseHook({ approvals, segment: { threadId, runId, daemonRunId, owner } });
+  const delivery = createConfirmationDelivery({
+    write: ({ event }: { event: AgUiEvent }) => { if (!detached) writeEvent({ event }); },
+    isConfirmation: ({ event }: { event: AgUiEvent }) => Boolean(approvals) && isNativeConfirmation({ req, event }),
+    pauseOn: (frame: { event: AgUiEvent; cursor: string | undefined }) => detached ? undefined : pauseOn?.(frame),
+  });
   await drainRunFramesToAgUi({ reader, threadId, runId, state: createAgUiTranslationState(AG_UI_TRANSLATION),
-    notices: RUN_NOTICES, write: (event) => { if (!detached) writeEvent({ event }); } }, {
+    notices: RUN_NOTICES, write: (event) => delivery.write({ event }) }, {
     interruptionMessage: AG_UI_INTERRUPTION_MESSAGE, failureMessage: AG_UI_FAILURE_MESSAGE,
-    pauseOn: (frame) => detached ? undefined : pauseOn?.(frame),
+    pauseOn: delivery.pauseOn,
   });
   reader = null; // The drain owns cancellation and lock release once it has the reader.
   if (!detached) res.end();
@@ -269,13 +275,37 @@ async function releaseUndrainedReader(
  *  as the parked owner: the bearer says "Tovu's proxy", the principal header says "for this admin",
  *  and the daemon compares it with the exchange's binding. `cancel` is the daemon's deny path.
  * @complexity O(1) plus one daemon request. */
-export const answerDaemonApprovalExchange: AnswerAdminExchange = async ({ owner, toolId, exchangeId, allow }) => {
-  const token = assistantDaemonToken({}, {});
-  const response = await fetch(`${getAgentDaemonUrl()}${MCP_UI_TOOL_CALLS_PATH}`, { method: "POST",
-    headers: { "content-type": "application/json", [RUN_PRINCIPAL_HEADER]: owner, ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ toolName: toolId, params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: allow ? "confirm" : "cancel" } }) }).catch(() => null);
-  return response?.ok === true;
-};
+export function createDaemonApprovalAnswer(
+  { endpoint, token, post }: {
+    endpoint: () => string; token: () => string | undefined;
+    post: (required: { url: string; init: RequestInit }, optional?: Record<string, never>) => Promise<globalThis.Response>;
+  }, _optional = {},
+): AnswerAdminExchange {
+  return async ({ owner, toolId, exchangeId, allow }, _optional = {}) => {
+    try {
+      const bearer = token();
+      const response = await post({ url: endpoint(), init: { method: "POST",
+        headers: { "content-type": "application/json", [RUN_PRINCIPAL_HEADER]: owner, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+        body: JSON.stringify({ toolName: toolId, params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: allow ? "confirm" : "cancel" } }) } });
+      // Only delivery is acknowledged here; execution remains the held ToolExecutor call's job.
+      await response.body?.cancel().catch(() => undefined);
+      return response.ok;
+    } catch { return false; }
+  };
+}
+
+export const answerDaemonApprovalExchange = createDaemonApprovalAnswer({
+  endpoint: () => `${getAgentDaemonUrl()}${MCP_UI_TOOL_CALLS_PATH}`,
+  token: () => assistantDaemonToken({}, {}), post: ({ url, init }) => fetch(url, init),
+});
+
+/** One-release compatibility: old tabs keep their CUSTOM card; native interrupt clients opt out.
+ * Ordinary MCP forms still stream because they do not represent an allow/deny approval. */
+function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }, _optional = {}): boolean {
+  if (req.get("x-ag-ui-confirmations") !== "interrupts") return false;
+  return Boolean(readAgUiApprovalCard({ event, extensionPrefix: AG_UI_TRANSLATION.customEventNames.extensionPrefix,
+    fallbackMessage: "Approve this action?" }));
+}
 
 /**
  * The resume branch of the AG-UI route, before any run start or acceptance. The approval owner is
