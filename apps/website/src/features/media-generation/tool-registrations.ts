@@ -22,5 +22,11 @@ export const { buildMediaGenerationRegistrations, contributeMediaGenerationTools
   uploadMedia, uploadCaps: UPLOAD_CAPS, credentialBindings: MEDIA_CREDENTIAL_BINDINGS,
   getMediaProviderCredentials, resolveMediaProviderCredential, resolveProviderCredentialsFromEnv,
   readEnvironment: () => process.env, envVars: MEDIA_PROVIDER_ENV_VARS, aliases: MEDIA_PROVIDER_ALIASES,
-  buildNoCredentialError, issueCredentialSetup, defaultGenerateMedia,
+  // Keep the picker-first guidance and secure-card payload together in the host that owns them.
+  missingCredential: ({ providerId, registry }, _optional = {}) => ({
+    generated: false,
+    message: `${buildNoCredentialError({ providerId, registry }).message} Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind media-provider with credential_save.`,
+    credentialSetup: issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "media-provider", target: providerId } }, {}),
+  }),
+  defaultGenerateMedia,
 });
