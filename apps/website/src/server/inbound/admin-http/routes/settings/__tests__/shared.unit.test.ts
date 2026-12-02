@@ -1,12 +1,18 @@
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { InMemorySettingsRepo } from "@jini-ai/core/settings";
+import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 
+import { createFakeClock } from "#src/__tests__/support/fake-clock";
+import { createSettingsPrincipalLookup } from "#src/features/settings/index";
 import { createCapturingResponse } from "#src/server/__tests__/helpers/http-test-server";
+import type { SettingsRouteDeps } from "../deps.js";
 import {
   CROSS_PRINCIPAL_SETTINGS_READ_PERMISSION,
   resolveUserLayerReadTarget,
   respondToSettingsError,
+  toWriteServiceDeps,
 } from "../shared.js";
 
 /**
@@ -16,6 +22,34 @@ import {
  */
 
 const deps = { workspaceId: "workspace-local" };
+
+test("toWriteServiceDeps: binds host ports, a live millisecond clock and workspace-scoped principal lookup", async () => {
+  const clock = createFakeClock({ startIso: "2000-01-01T00:00:00.000Z" });
+  const repo = new InMemoryPrincipalRepo({}, { initialRows: [{
+    id: "target", workspaceId: "workspace-local", kind: "user", displayName: "Target",
+    status: "active", createdAt: "2000-01-01T00:00:00.000Z",
+  }] });
+  const authorizationCalls: unknown[] = [];
+  const routeDeps: SettingsRouteDeps = {
+    ...deps, clock, settingsReady: Promise.resolve(), settingsRepo: new InMemorySettingsRepo(),
+    idGen: { newId: () => "host-setting-id" },
+    principalRepo: Object.assign(repo, createSettingsPrincipalLookup({ repo })),
+    authorize: async input => { authorizationCalls.push(input); return { allowed: false, reason: "revoked" }; },
+  };
+  const adapted = toWriteServiceDeps(routeDeps, {});
+  assert.equal(adapted.repo, routeDeps.settingsRepo);
+  assert.equal(adapted.ids, routeDeps.idGen);
+  assert.equal(adapted.ids.newId(), "host-setting-id");
+  assert.equal(adapted.authorize, routeDeps.authorize);
+  const request = { principalId: "caller", workspaceId: "workspace-local", permission: "settings.user.write", entityType: "setting-value" };
+  assert.deepEqual(await adapted.authorize(request), { allowed: false, reason: "revoked" });
+  assert.deepEqual(authorizationCalls, [request]);
+  assert.equal(adapted.clock.nowMs(), 946684800000);
+  clock.advanceMs(1750);
+  assert.equal(adapted.clock.nowMs(), 946684801750);
+  assert.deepEqual(await adapted.principals.findActiveById({ workspaceId: "workspace-local", id: "target" }), { id: "target" });
+  assert.equal(await adapted.principals.findActiveById({ workspaceId: "workspace-other", id: "target" }), null);
+});
 
 test("resolveUserLayerReadTarget: reading your own layer (or none) never asks authorize", async () => {
   let calls = 0;
@@ -57,13 +91,18 @@ class SecondError extends Error {}
 
 test("respondToSettingsError: the first matching mapping wins and carries the error's own message", () => {
   const { res, capture } = createCapturingResponse();
-  respondToSettingsError({ res, err: new SecondError("definition 'x' is gone"), mappings: [
-    { matches: (e) => e instanceof FirstError, status: 404, code: "FIRST" },
-    { matches: (e) => e instanceof SecondError, status: 409, code: "SECOND" },
+  const mappings = [
+    { matches: (e: unknown) => e instanceof FirstError, status: 404, code: "FIRST" },
+    { matches: (e: unknown) => e instanceof SecondError, status: 409, code: "SECOND" },
     { matches: () => true, status: 400, code: "CATCH_ALL" },
-  ] });
+  ];
+  respondToSettingsError({ res, err: new SecondError("definition 'x' is gone"), mappings });
   assert.equal(capture.statusCode, 409);
   assert.deepEqual(capture.jsonBody, { error: "definition 'x' is gone", code: "SECOND" });
+  const fallback = createCapturingResponse();
+  respondToSettingsError({ res: fallback.res, err: new Error("unsupported setting operation"), mappings });
+  assert.equal(fallback.capture.statusCode, 400);
+  assert.deepEqual(fallback.capture.jsonBody, { error: "unsupported setting operation", code: "CATCH_ALL" });
 });
 
 test("respondToSettingsError: an unmapped error is a fixed 500 that never echoes its message", () => {

@@ -95,3 +95,24 @@ test("lifecycle missing workspace parameter remains a 404", async (t) => {
   await extractRouteHandler(f.app, "post", `${ROOT}/:name/start`)({ params: {}, body: {} }, res);
   assert.equal(capture.statusCode, 404); assert.deepEqual(capture.jsonBody, { error: "workspace was not found" }); assert.deepEqual(f.calls, []);
 });
+
+test("permanent Trash deletion requires both confirmations and forwards the exact stopped-site removal request", async (t) => {
+  const f = await fixture({ t });
+  const id = "alpha--00000000-0000-0000-0000-000000000000";
+  const suffix = `/trash/${id}/delete`;
+  const authorized = ["authorize", { principalId: "operator", permission: "system.write", workspaceId: "ws", entityType: "site-registry" }];
+  for (const [checked, confirmed] of [[false, false], [false, true], [true, false]]) {
+    assert.deepEqual(await f.request({ suffix, body: { checked, confirmed } }), {
+      status: 400, body: { code: "SITE_CONFIRM_REQUIRED", error: "SITE_CONFIRM_REQUIRED" },
+    });
+  }
+  assert.deepEqual(f.calls, [authorized, authorized, authorized]);
+
+  assert.deepEqual(await f.request({ suffix, body: { checked: true, confirmed: true } }), {
+    status: 200, body: { ok: true },
+  });
+  assert.deepEqual(f.calls, [authorized, authorized, authorized, authorized,
+    ["stopped", "alpha"],
+    ["remove", { base: "/repo", id, checked: true, confirmed: true }],
+  ]);
+});
