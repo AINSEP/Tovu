@@ -118,3 +118,17 @@ test('listTokenSignInPlugins: a non-zero exit fails with the trimmed stderr, and
   await assert.rejects(listTokenSignInPlugins({ repoRoot: fakeRepoRoot(t), baseEnv: {}, spawnFn }), { message: 'tovu agent-plugins token-sign-in failed: boom' });
   assert.deepEqual(scratchDirs(), []);
 });
+
+test('listTokenSignInPlugins reports only the structured CLI diagnosis amid stderr noise, and removes its scratch site', async t => {
+  privateTmpdir(t);
+  const { spawnFn } = fakeSpawn({
+    code: 2,
+    stdout: '{"plugins":[]}\n',
+    stderr: 'loading plugins\ntovu: PLUGIN_LOAD_FAILED: Could not load the service catalog.\nshutdown diagnostics\n',
+  });
+  await assert.rejects(listTokenSignInPlugins({ repoRoot: fakeRepoRoot(t), baseEnv: {}, spawnFn }), {
+    name: 'Error',
+    message: 'tovu agent-plugins token-sign-in failed: PLUGIN_LOAD_FAILED: Could not load the service catalog.',
+  });
+  assert.deepEqual(scratchDirs(), []);
+});
