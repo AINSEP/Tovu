@@ -1,11 +1,12 @@
 import { browserDurableSubscriptionPorts as createBrowserPorts, browserTimeoutSchedule, followDurableRun as follow } from "@jini-ai/chat/transports/http";
-import type { DurableRunBinding, DurableSubscriptionPorts } from "@jini-ai/chat/transports/http";
+import type { DurableSubscriptionPorts } from "@jini-ai/chat/transports/http";
 import { RUN_NOTICES } from "@tovu/assistant-run-events";
-import { followDurableRun as followWithActivity } from "@jini-ai/admin/shell/lib/stream-activity";
-export const durableRunBindings = new Map<string, DurableRunBinding>();
-export function followDurableRun(required: Omit<Parameters<typeof follow>[0], "notices" | "bindings">, optional = {}): () => void {
-  return followWithActivity({ ...required, deps: { follow: (input, options) => follow({ ...input, notices: RUN_NOTICES, bindings: durableRunBindings }, options) } }, optional);
-}
+import { bindDurableRunSubscription } from "@jini-ai/admin/shell/lib/durable-run-subscription";
+
+export const { durableRunBindings, followDurableRun } = bindDurableRunSubscription({
+  notices: RUN_NOTICES,
+  deps: { follow },
+});
 
 export function browserDurableSubscriptionPorts(_required = {}, {
   request = fetch, open = (url: string) => new EventSource(url),
