@@ -153,6 +153,33 @@ test("end to end: a submission is planned, delivered through the OAuth connectio
   assert.equal(provider.rows.length, 1, "no second row");
 });
 
+test("an expired OAuth token refreshes before delivery and the next submission reuses the fresh token", async () => {
+  const { site } = await connectedSite({ accountId: "acct-alice" });
+  assert.equal(provider.tokens.size, 1);
+  const [expired] = provider.tokens.keys();
+  site.clock.advanceMs(2 * 60 * 60_000);
+  await site.submit({ submissionId: "sub-refresh", answers: { email: "refresh@example.test" } });
+  await site.drain();
+  // A stale bearer cannot accidentally satisfy the fake API after the refresh.
+  provider.tokens.delete(expired!);
+  await site.drain();
+
+  assert.equal(provider.tokens.size, 1, "exactly one replacement token was minted");
+  assert.equal(provider.tokens.has(expired!), false);
+  assert.deepEqual([...provider.tokens.values()], ["alice"]);
+  assert.deepEqual(site.jobsFor({ submissionId: "sub-refresh" }).map(({ status, attempts }) => ({ status, attempts })), [{ status: "delivered", attempts: 1 }]);
+  assert.deepEqual(provider.rows, [{ table: "Leads", idempotencyKey: '["sub-refresh","b1"]', account: "alice",
+    values: { _submission_id: "sub-refresh", submitted_at: "2026-10-20T12:00:00.000Z", Email: "refresh@example.test", Message: "" } }]);
+
+  await site.submit({ submissionId: "sub-fresh", answers: { email: "fresh@example.test" } });
+  await site.drain();
+  await site.drain();
+  assert.equal(provider.tokens.size, 1, "a still-fresh token needs no second refresh");
+  assert.deepEqual(site.jobsFor({ submissionId: "sub-fresh" }).map(({ status, attempts }) => ({ status, attempts })), [{ status: "delivered", attempts: 1 }]);
+  assert.deepEqual(provider.rows.map(row => [row.account, row.values._submission_id, row.idempotencyKey]),
+    [["alice", "sub-refresh", '["sub-refresh","b1"]'], ["alice", "sub-fresh", '["sub-fresh","b1"]']]);
+});
+
 test("an account switch after planning: the frozen job is refused (authorization-required, kept), never delivered to the new account", async () => {
   const { site } = await connectedSite();
   await site.submit({ submissionId: "sub-1", answers: { email: "ada@example.test" } });
