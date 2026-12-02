@@ -21,3 +21,9 @@ test('createdTokensNote: saved says it connects on first start; failed says to a
   assert.equal(createdTokensNote({ record: {} }), null);
   assert.equal(createdTokensNote({ record: null }), null);
 });
+
+test('createdTokensNote: an empty token receipt adds no connection notice for either save outcome', () => {
+  for (const status of ['saved', 'failed'] as const) {
+    assert.equal(createdTokensNote({ record: { agentPluginTokens: { status, pluginIds: [] } } }), null, status);
+  }
+});

@@ -88,3 +88,20 @@ test('a refused presence report does not prevent the next complete report', asyn
   assert.deepEqual(logged.mock.calls.map(({ arguments: args }) => args), [['[tovu-desktop] report open site tabs:', failure]]);
   assert.equal(hook.current().activeTab, 'orders');
 });
+
+test('an older preload without presence reporting still opens and closes project tabs', (t) => {
+  const getBridge = () => ({});
+  const hook = renderHook(t, () => useProjectTabs({}, { getBridge }));
+  act(() => hook.current().openProjectTab({ id: 'catalog' }, { adminPage: { page: 'import' } }));
+  act(() => hook.current().openProjectTab({ id: 'orders' }));
+  assert.deepEqual(hook.current().openTabs, ['catalog', 'orders']);
+  assert.equal(hook.current().activeTab, 'orders');
+  act(() => hook.current().closeProjectTab({ id: 'orders' }));
+  assert.deepEqual(hook.current().openTabs, ['catalog']);
+  assert.equal(hook.current().activeTab, 'catalog');
+  assert.deepEqual(hook.current().adminPages, { catalog: { page: 'import' } });
+  act(() => hook.current().closeProjectTab({ id: 'catalog' }));
+  assert.deepEqual(hook.current().openTabs, []);
+  assert.equal(hook.current().activeTab, null);
+  assert.deepEqual(hook.current().adminPages, {});
+});

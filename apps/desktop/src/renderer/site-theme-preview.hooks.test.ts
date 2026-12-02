@@ -95,3 +95,41 @@ test('a malformed escape in a tool path, or an unparseable guest URL, is refused
     guest: { reloadIgnoringCache: () => {}, loadURL: async () => {} }, dispatch: () => {},
   }), undefined);
 });
+
+test('an aborted preview navigation stays quiet and a later load failure is reported on the same subscription', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const listeners = new Set<(frame: SiteThemePreviewRefresh) => void>();
+  const requests: unknown[] = [], actions: unknown[] = [];
+  let failure = new Error('ERR_ABORTED (-3)');
+  const off = subscribeWorkspaceThemePreview({
+    bridge: { watchSitePreview: ({ siteDir, listener }) => {
+      assert.equal(siteDir, '/sites/shop');
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    } },
+    siteDir: '/sites/shop', port: 4300, running: true, url: 'http://127.0.0.1:4300/about',
+    guest: {
+      reloadIgnoringCache: () => assert.fail('a tool path must navigate'),
+      loadURL: async (url, options) => { requests.push([url, options]); throw failure; },
+    },
+    dispatch: (action) => actions.push(action),
+  });
+  t.after(() => off?.());
+  assert.equal(listeners.size, 1);
+  for (const listener of listeners) listener({ siteDir: '/sites/shop', revision: 'aborted', path: '/menu' });
+  await Promise.resolve();
+  assert.deepEqual(requests, [['http://127.0.0.1:4300/menu', { extraHeaders: 'pragma: no-cache\n' }]]);
+  assert.deepEqual(logged.mock.calls.map((call) => call.arguments), []);
+
+  failure = new Error('ERR_CONNECTION_REFUSED (-102)');
+  for (const listener of listeners) listener({ siteDir: '/sites/shop', revision: 'refused', path: '/contact' });
+  await Promise.resolve();
+  assert.deepEqual(requests, [
+    ['http://127.0.0.1:4300/menu', { extraHeaders: 'pragma: no-cache\n' }],
+    ['http://127.0.0.1:4300/contact', { extraHeaders: 'pragma: no-cache\n' }],
+  ]);
+  assert.deepEqual(actions, [{ type: 'soft-load' }, { type: 'soft-load' }]);
+  assert.deepEqual(logged.mock.calls.map((call) => call.arguments), [
+    ['[theme-preview] Could not refresh the page', 'Error'],
+  ]);
+});

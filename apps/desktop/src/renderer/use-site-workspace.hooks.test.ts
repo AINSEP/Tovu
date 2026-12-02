@@ -512,6 +512,14 @@ test('shared running websites retain their HTTPS origin for both admin and publi
   assert.equal(siteSurfaceUrl({ port: 3456, view: 'site', status: 'running', externalUrl }), 'https://localhost:3456/');
 });
 
+test('a shared website opens its requested import page on its own origin while the public surface stays at the root', () => {
+  const externalUrl = 'https://localhost:3456/admin/';
+  const adminPage = { page: 'import' as const, liveAddress: 'https://shop.example/catalog?lang=fr' };
+  assert.equal(siteSurfaceUrl({ port: 3456, view: 'admin', externalUrl, adminPage }),
+    'https://localhost:3456/admin/import-export?tab=import&liveImport=https%3A%2F%2Fshop.example%2Fcatalog%3Flang%3Dfr');
+  assert.equal(siteSurfaceUrl({ port: 3456, view: 'site', externalUrl, adminPage }), 'https://localhost:3456/');
+});
+
 
 test('a foreign workspace waits for main to attach before using its URL', async () => {
   const project = { id: '/outside/site', externalUrl: 'https://localhost:3456/admin/' };

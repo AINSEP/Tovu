@@ -239,3 +239,25 @@ test('a parked route applies its saved scroll and reports an unexpected guest fa
   assert.equal(scripts.length, 1);
   assert.equal(logs.length, 1);
 });
+
+test('changing the shared website ignores the previous attachment when it resolves last', async (t) => {
+  const fake = workspaceBridge();
+  let project = FOREIGN;
+  const hook = renderHook({ t, useHook: () => useSiteWorkspace({ project, hidden: false }, { getBridge: fake.getBridge }) });
+  const oldAttach = fake.next();
+  project = { ...FOREIGN, id: '/outside/c', port: 4567, externalUrl: 'https://localhost:4567/admin/' };
+  hook.rerender();
+  const currentAttach = fake.next();
+  assert.equal(hook.current().src, '');
+  currentAttach.resolve(project);
+  await settle();
+  assert.equal(hook.current().src, 'https://localhost:4567/admin/');
+
+  oldAttach.resolve(FOREIGN);
+  await settle();
+  assert.equal(hook.current().src, 'https://localhost:4567/admin/');
+  assert.equal(hook.current().displayUrl, 'https://localhost:4567/admin/');
+  assert.equal(hook.current().running, true);
+  assert.equal(hook.current().attachError, null);
+  assert.deepEqual(fake.calls.filter((call) => call.startsWith('start:')), ['start:/outside/b', 'start:/outside/c']);
+});
