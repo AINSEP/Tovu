@@ -432,6 +432,8 @@ test('browser delivery requires a run ID and an object argument record', () => {
   const { calls, writer } = recordingToolCallWriter();
   const valid = { invocationId: 'inv-20', capabilityId: 'page.click', input: { handle: 'menu' } };
   assert.equal(projectVisitorBrowserInvocation({ runId: '', invocation: valid, writer }), false);
+  assert.equal(projectVisitorBrowserInvocation({ runId: '   ', invocation: valid, writer }), false);
+  assert.equal(projectVisitorBrowserInvocation({ runId: 'run-20', invocation: { ...valid, invocationId: '   ' }, writer }), false);
   for (const invocation of [null, 'page.click', { ...valid, capabilityId: 17 }, { ...valid, input: null }, { ...valid, input: ['menu'] }]) {
     assert.equal(projectVisitorBrowserInvocation({ runId: 'run-20', invocation, writer }), false);
   }
