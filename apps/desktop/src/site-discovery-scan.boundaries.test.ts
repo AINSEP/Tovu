@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runDesktopDiscovery } from './site-discovery-scan.ts';
 import { removeDirectoryTree } from '@jini-ai/platform/fs';
+import type { DesktopDiscoveryInput } from './site-discovery.ts';
 
 function tempRoot(t: { after: (fn: () => void) => void }, prefix: string): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -26,6 +27,26 @@ test('the real discovery scan of an explicit, empty, specific root finds nothing
   fs.mkdirSync(scanRoot, { recursive: true });
   const result = runDesktopDiscovery({ input: { statePath: path.join(home, 'missing-state.json'), scanRoots: [scanRoot], workspaceOptions: { homeDir: home, env: {} } } });
   assert.deepEqual(result, { found: [] });
+});
+
+test('the real discovery scan uses workspace roots only when scanRoots is omitted', t => {
+  const home = fs.realpathSync(tempRoot(t, 'tovu-discovery-workspace-'));
+  const sitesHome = path.join(home, 'work', 'sites');
+  const siteDir = path.join(sitesHome, 'alpha');
+  fs.mkdirSync(siteDir, { recursive: true });
+  fs.writeFileSync(path.join(siteDir, 'config.json'), JSON.stringify({ name: 'Alpha' }));
+  fs.writeFileSync(path.join(siteDir, '.site-meta.json'), JSON.stringify({ siteId: 'alpha-id' }));
+  const input: DesktopDiscoveryInput = {
+    statePath: path.join(home, 'missing-state.json'),
+    workspaceOptions: {
+      homeDir: home, cwd: home, sourceRoots: [], platform: 'linux',
+      env: { TOVU_SITES_HOME: sitesHome, TOVU_DESKTOP_USER_DATA_DIR: path.join(home, 'profile') },
+    },
+  };
+
+  // No MRU or catalog entry points at alpha: only scanning the configured root can find it.
+  assert.deepEqual(runDesktopDiscovery({ input }), { found: [siteDir] });
+  assert.deepEqual(runDesktopDiscovery({ input: { ...input, scanRoots: [] } }), { found: [] });
 });
 
 test('the real discovery scan refuses a broad root with the policy message instead of scanning it', t => {
