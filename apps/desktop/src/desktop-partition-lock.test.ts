@@ -49,7 +49,8 @@ function fixture({ catalog, retirement, sessionData, openMaintenance, fromPartit
   const logs: string[] = [], invalidated: string[] = [];
   let tokens = 0;
   const binding = bindDesktopPartitions<{ name: string }>({
-    app: { getPath: (name) => name === "sessionData" && sessionData ? sessionData : userData },
+    // Resolve relative fixture paths under the fresh profile, as Electron returns absolute paths.
+    app: { getPath: (name) => name === "sessionData" && sessionData ? path.resolve(userData, sessionData) : userData },
     session: { fromPartition: fromPartition ?? ((partition) => ({ name: partition })) },
     fs: nodePartitionFs({ fs }), fileLock: { withFileLock },
     clock: { mono: () => performance.now(), now: () => Date.now() },
@@ -147,6 +148,30 @@ test("a sessionData root outside this profile blocks automatic maintenance", () 
   const shared = fixture({ sessionData: path.join(os.tmpdir(), "shared-session-root") });
   assert.equal(shared.binding.automaticMaintenance, false);
   assert.ok(shared.logs.includes("maintenance-blocked:"));
+});
+
+test("a sessionData directory beneath the profile permits maintenance on the acquired site's session", async (t) => {
+  const opened: MaintenanceInput[] = [];
+  const f = fixture({
+    sessionData: path.join("browser", "sessions"),
+    openMaintenance: async (input) => { opened.push(input); },
+  });
+  t.after(() => {
+    f.binding.unregisterHolder();
+    fs.rmSync(f.root, { recursive: true, force: true });
+  });
+  writeProjects(f, []);
+  const siteDir = path.join(f.root, "site-nested-session-root");
+  const partition = sitePartition({ siteDir });
+
+  assert.equal(f.binding.automaticMaintenance, true);
+  assert.deepEqual(opened, []);
+  assert.equal((await f.binding.acquireSite({ siteDir })).state, "held");
+  assert.deepEqual(opened, [{
+    partition: partition.replace(/^persist:/, ""), subjectDir: siteDir, session: { name: partition },
+  }]);
+  assert.deepEqual(f.binding.heldSiteSession({ partition }), { name: partition });
+  assert.equal(f.logs.includes("maintenance-blocked:"), false);
 });
 
 test("a refused window acquire says busy, refused or unknown in plain words", () => {
