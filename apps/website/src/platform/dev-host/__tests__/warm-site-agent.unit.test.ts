@@ -45,5 +45,37 @@ test("the agent sends an authenticated local start request and maps the host's s
   assert.equal(await warm({ name: "ready" }), "http://localhost:3142/admin/");
   await assert.rejects(warm({ name: "busy" }), { name: "LocalSiteError", code: "SITE_LIMIT", message: "SITE_LIMIT" });
   await assert.rejects(warm({ name: "malformed" }), { name: "LocalSiteError", code: "SITE_START_FAILED", message: "SITE_START_FAILED" });
-  assert.deepEqual(requested, [{ name: "ready" }, { name: "busy" }, { name: "malformed" }]);
+  await assert.rejects(warm({ name: "unknown" }), { name: "LocalSiteError", code: "BAD_FIXTURE_REQUEST", message: "BAD_FIXTURE_REQUEST" });
+  assert.equal(await warm({ name: "ready" }), "http://localhost:3142/admin/");
+  assert.deepEqual(requested, [{ name: "ready" }, { name: "busy" }, { name: "malformed" }, { name: "unknown" }, { name: "ready" }]);
+});
+
+test("the default process environment enables a configured channel and disables it when switched off", async t => {
+  const keys = ["TOVU_DEV_WARM_SITES", "TOVU_DEV_WARM_CONTROL_TOKEN", "TOVU_DEV_WARM_HOST_URL", "TOVU_DISABLE_DEV_TLS"] as const;
+  const previous = keys.map(key => [key, process.env[key]] as const);
+  t.after(() => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const app = express();
+  const requested: unknown[] = [];
+  app.post("/internal/dev-warm-site", express.json(), (req, res) => {
+    assert.equal(req.get("x-tovu-warm-control"), "ambient-token");
+    requested.push(req.body);
+    res.json({ url: "http://localhost:3142/admin/" });
+  });
+  process.env.TOVU_DEV_WARM_SITES = "1";
+  process.env.TOVU_DEV_WARM_CONTROL_TOKEN = "ambient-token";
+  process.env.TOVU_DEV_WARM_HOST_URL = await startTestServer(app, t);
+  process.env.TOVU_DISABLE_DEV_TLS = "1";
+  const warm = warmSiteServerForAgent({});
+  assert.ok(warm);
+  assert.equal(await warm({ name: "ambient-site" }), "http://localhost:3142/admin/");
+  assert.deepEqual(requested, [{ name: "ambient-site" }]);
+  process.env.TOVU_DEV_WARM_SITES = "0";
+  assert.equal(warmSiteServerForAgent({}), undefined);
+  delete process.env.TOVU_DEV_WARM_SITES;
+  assert.equal(warmSiteServerForAgent({}), undefined);
 });

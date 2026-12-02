@@ -96,3 +96,54 @@ test("the original handler stays reachable so direct-call test helpers can await
   await extractRouteHandler(app, "get", "/first")({}, {});
   assert.equal(finished, true, "awaiting the helper's result waits for the handler, not just the wrapper");
 });
+
+for (const reason of [undefined, null]) {
+  test(`a ${String(reason)} rejection reaches the error handler with the fallback explanation`, async t => {
+    const app = express();
+    const failures: unknown[] = [];
+    app.get("/reject", asyncRoute({ handler: () => Promise.reject(reason) }));
+    app.get("/reject", (_req, res) => { res.json({ reached: "next route" }); });
+    app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      failures.push(error);
+      res.status(503).json({ message: error instanceof Error ? error.message : String(error) });
+    });
+    const response = await fetch(`${await startTestServer(app, t)}/reject`, within());
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { message: "The request handler stopped without saying why." });
+    assert.equal(failures.length, 1);
+    assert.ok(failures[0] instanceof Error);
+  });
+}
+
+test("a rejected Error reaches next unchanged, preserving its identity and diagnostic fields", async t => {
+  const app = express();
+  const failure = Object.assign(new Error("store disconnected"), { code: "STORE_OFFLINE" });
+  const failures: unknown[] = [];
+  app.get("/reject", asyncRoute({ handler: () => Promise.reject(failure) }, {}));
+  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    failures.push(error);
+    res.status(503).json({ error: "STORE_OFFLINE" });
+  });
+  const response = await fetch(`${await startTestServer(app, t)}/reject`, within());
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "STORE_OFFLINE" });
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0], failure);
+});
+
+for (const reason of [false, 0, "", "route", "router"]) {
+  test(`a rejected ${JSON.stringify(reason)} is an error rather than an Express routing instruction`, async t => {
+    const app = express();
+    let handled = 0;
+    app.get("/reject", asyncRoute({ handler: () => Promise.reject(reason) }));
+    app.get("/reject", (_req, res) => { res.json({ reached: "next route" }); });
+    app.use((_error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      handled += 1;
+      res.status(503).json({ error: "HANDLER_REJECTED" });
+    });
+    const response = await fetch(`${await startTestServer(app, t)}/reject`, within());
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "HANDLER_REJECTED" });
+    assert.equal(handled, 1);
+  });
+}

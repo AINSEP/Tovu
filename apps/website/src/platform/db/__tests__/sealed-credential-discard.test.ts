@@ -131,6 +131,27 @@ for (const each of eachDialect({ tables: ["workspaces"], make: kernel => kernel 
   });
 
   for (const action of ["discard", "reseal"] as const) {
+    test(`a credential deleted after snapshot is neither counted nor recreated by ${action} [${each.name}]`, async () => {
+      const fx = await fixture(each.make());
+      const record = await fx.put({ id: "deleted-during-open", key: fx.wrong });
+      const rotations: unknown[] = [];
+      let deleted = false;
+      const sealer = { seal: fx.right.sealer.seal.bind(fx.right.sealer), open: async (...args: Parameters<typeof fx.right.sealer.open>) => {
+        deleted = await fx.repo.delete({ workspaceId: WS, id: record.id, expectedRevision: record.revision });
+        return fx.right.sealer.open(...args);
+      } };
+      const deps = { kernel: fx.kernel, sealer };
+      if (action === "discard") {
+        assert.deepEqual(await discardVaultCredentialsNotOpening(deps), { discarded: 0, kept: 1 });
+      } else {
+        assert.deepEqual(await resealVaultCredentialsOpeningUnder({ ...deps, key: await fx.right.keyring.activeKey(), previous: fx.wrong.sealer,
+          resealRecord: async input => { rotations.push(input); } }), { resealed: 0, unreadable: 0 });
+      }
+      assert.equal(deleted, true, "the row existed in the snapshot and disappeared before the revision recheck");
+      assert.deepEqual(rotations, []);
+      assert.equal(await fx.repo.find(record), null);
+    });
+
     test(`a metadata revision change after snapshot survives ${action} [${each.name}]`, async () => {
       const fx = await fixture(each.make());
       const record = await fx.put({ id: "stale", key: fx.wrong });
@@ -255,6 +276,22 @@ for (const each of eachDialect({ tables: ["workspaces"], make: kernel => kernel 
       assert.deepEqual(await fx.kernel.query(sql`SELECT * FROM recovery_unknown_partial`), [{ sealed_ciphertext: null, sealed_nonce: null, setting: "keep" }]);
     } finally {
       await fx.kernel.execute(sql`DROP TABLE recovery_unknown_partial`);
+    }
+  });
+
+  test(`discard clears every prefixed envelope hint and retains unrelated settings [${each.name}]`, async () => {
+    const fx = await fixture(each.make());
+    await fx.kernel.execute(sql`CREATE TABLE recovery_prefixed_hints (oauth_sealed_ciphertext text, oauth_sealed_key_id text,
+      oauth_sealed_nonce text, oauth_sealed_alg text, oauth_masked text, oauth_key_tail text, oauth_token_tail text, masked text, setting text)`);
+    try {
+      await fx.kernel.execute(sql`INSERT INTO recovery_prefixed_hints VALUES ('opaque','old-key','old-nonce','aes-256-gcm',
+        'old-mask','key-tail','token-tail','unrelated-mask','keep-setting')`);
+      assert.deepEqual(await discardVaultCredentialsNotOpening({ kernel: fx.kernel, sealer: fx.right.sealer }), { discarded: 1, kept: 0 });
+      assert.deepEqual(await fx.kernel.query(sql`SELECT * FROM recovery_prefixed_hints`), [{ oauth_sealed_ciphertext: null,
+        oauth_sealed_key_id: null, oauth_sealed_nonce: null, oauth_sealed_alg: null, oauth_masked: null,
+        oauth_key_tail: null, oauth_token_tail: null, masked: "unrelated-mask", setting: "keep-setting" }]);
+    } finally {
+      await fx.kernel.execute(sql`DROP TABLE recovery_prefixed_hints`);
     }
   });
 

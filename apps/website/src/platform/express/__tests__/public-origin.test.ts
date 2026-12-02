@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { Request } from "express";
 
-import { isHttpsRequest, resolvePublicOrigin, resolveProtocol } from "../../express/public-origin.js";
+import { isHttpsRequest, resolvePublicOrigin, resolvePublicOriginFor, resolveProtocol } from "../../express/public-origin.js";
 
 /**
  * @file Unit coverage for `resolveProtocol`/`isHttpsRequest`/`resolvePublicOrigin`, tested in
@@ -134,4 +134,56 @@ test("resolvePublicOrigin: with no Host header at all, falls back to localhost",
     if (original === undefined) delete process.env.TOVU_PUBLIC_URL;
     else process.env.TOVU_PUBLIC_URL = original;
   }
+});
+
+for (const row of [
+  { name: "http overrides a secure socket", forwardedProto: " HTTP , https", protocol: "https", expected: "http" },
+  { name: "an empty first hop ignores later https", forwardedProto: ",https", protocol: "http", expected: "http" },
+  { name: "an invalid first hop ignores later https", forwardedProto: "ftp,https", protocol: "http", expected: "http" },
+  { name: "an invalid first array entry ignores later https", forwardedProto: ["ftp", "https"], protocol: "http", expected: "http" },
+  { name: "a blank header preserves a secure socket", forwardedProto: "  ", protocol: "https", expected: "https" },
+]) {
+  test(`resolveProtocol: ${row.name}`, () => {
+    const req = fakeRequest(row);
+    assert.equal(resolveProtocol(req), row.expected);
+    assert.equal(isHttpsRequest(req), row.expected === "https");
+  });
+}
+
+test("resolvePublicOriginFor uses the supplied facts and defaults a missing host to localhost", t => {
+  const previous = process.env.TOVU_PUBLIC_URL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
+    else process.env.TOVU_PUBLIC_URL = previous;
+  });
+  delete process.env.TOVU_PUBLIC_URL;
+  assert.equal(resolvePublicOriginFor({ protocol: "https", host: "facts.example:8443" }), "https://facts.example:8443");
+  assert.equal(resolvePublicOriginFor({ protocol: "https", host: undefined }, {}), "https://localhost");
+  assert.equal(resolvePublicOrigin(fakeRequest({ host: "default.example" })), "http://default.example");
+});
+
+test("resolvePublicOriginFor trims a pinned HTTP URL and removes credentials, path, query and fragment", t => {
+  const previous = process.env.TOVU_PUBLIC_URL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
+    else process.env.TOVU_PUBLIC_URL = previous;
+  });
+  process.env.TOVU_PUBLIC_URL = "  http://operator:secret@pinned.example:8080/base?tab=1#section  ";
+  assert.equal(resolvePublicOriginFor({ protocol: "https", host: "untrusted.example" }), "http://pinned.example:8080");
+});
+
+test("resolvePublicOriginFor rejects unsupported schemes and malformed URLs with specific errors", t => {
+  const previous = process.env.TOVU_PUBLIC_URL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
+    else process.env.TOVU_PUBLIC_URL = previous;
+  });
+  process.env.TOVU_PUBLIC_URL = "  ftp://files.example  ";
+  assert.throws(() => resolvePublicOriginFor({ protocol: "https", host: "fallback.example" }), {
+    name: "TypeError", message: 'TOVU_PUBLIC_URL must be an http(s) URL, got "ftp://files.example"',
+  });
+  process.env.TOVU_PUBLIC_URL = "http://[";
+  assert.throws(() => resolvePublicOriginFor({ protocol: "https", host: "fallback.example" }), {
+    name: "TypeError", code: "ERR_INVALID_URL",
+  });
 });
