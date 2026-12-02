@@ -1,6 +1,6 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -26,6 +26,9 @@ function fixture({ t }: { t: TestContext }, _optional: Record<string, never> = {
   t.after(() => {
     if (previous === undefined) delete process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
     else process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = previous;
+    // Installed plugin packages are frozen read-only (0o555/0o444); a non-root runner cannot remove
+    // them until the tree is writable again (root ignores the modes, so this only fails in CI).
+    for (const entry of readdirSync(base, { recursive: true }) as string[]) chmodSync(path.join(base, entry), 0o700);
     rmSync(base, { recursive: true, force: true });
   });
   const defaultSource = path.join(base, "default"), explicitSource = path.join(base, "explicit");
