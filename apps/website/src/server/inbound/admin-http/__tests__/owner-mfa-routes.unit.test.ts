@@ -60,6 +60,13 @@ test('owner status discloses enrollment without sealed factor or a challenge', a
   assert.ok(!JSON.stringify(response.body).includes('never-return-this'));
 });
 
+test('owner status reports MFA available but unenrolled when no factor exists', async () => {
+  const f = fixture({ caller: 'owner', enrolled: false });
+  const response = await f.invoke('');
+  assert.deepEqual(response, { status: 200, body: { isOwner: true, available: true, enrolled: false } });
+  assert.equal(f.factorReads(), 1);
+});
+
 test('every MFA reply is no-store: origin 403, 429 with Retry-After, status 200 and the redacted 500', async () => {
   const app = express();
   app.use(express.json());

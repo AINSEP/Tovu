@@ -338,3 +338,19 @@ test("a public JSON route that asks for same-origin writes is refused at registr
   t.after(server.close);
   assert.equal((await fetch(`${server.base}/public/same-origin`, { method: "POST", body: "{}" })).status, 404);
 });
+
+test("a public JSON mount ignores workspaceId when its path has no workspace parameter", async t => {
+  const app = express();
+  const spec = defineJsonRoute<void, { title: string }, object>({
+    method: "get", path: "/public/site-title",
+    parse: () => ok({ value: undefined }),
+    handle: async () => ok({ value: { title: "The public site" } }),
+  });
+  mountPublicJsonRoute({ app, spec, deps: {}, workspaceId: "local",
+    errors: createRouteIncidentReporter().errors,
+    failure: { operation: "public:site-title", visitorError: "Could not load the title." },
+  });
+  const server = await listen({ app });
+  t.after(server.close);
+  assert.deepEqual(await server.call("/public/site-title"), { status: 200, body: { title: "The public site" } });
+});
