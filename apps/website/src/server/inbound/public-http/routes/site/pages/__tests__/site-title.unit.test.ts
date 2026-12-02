@@ -7,7 +7,11 @@ import { htmlEmbedHostDeps } from "../render-context/site-title.js";
 type RenderSession = NonNullable<RouteDeps["pluginExportRender"]>;
 
 test("htmlEmbedHostDeps: an unwired host leaves plugin exports unavailable and omits the time-zone port", () => {
-  assert.deepEqual(htmlEmbedHostDeps({ workspaceId: "embed-workspace" }), { pluginExports: undefined });
+  // w2-213 folded the embed resolver's repository ports into htmlEmbedHostDeps, so the result now also
+  // carries the read ports; the two host-optional ports stay absent for an unwired host.
+  const result = htmlEmbedHostDeps({ deps: portFake<RouteDeps>({ workspaceId: "embed-workspace" }) });
+  assert.equal(result.pluginExports, undefined);
+  assert.equal("siteTimeZone" in result, false);
 });
 
 test("htmlEmbedHostDeps: a supplied request session is reused without opening a live session", () => {
@@ -18,8 +22,8 @@ test("htmlEmbedHostDeps: a supplied request session is reused without opening a 
     pluginExports: { forRender: () => assert.fail("A request session must retain its mode and stylesheet collector") },
   });
 
-  assert.equal(htmlEmbedHostDeps(deps).pluginExports, session);
-  assert.equal(htmlEmbedHostDeps(deps).pluginExports, session);
+  assert.equal(htmlEmbedHostDeps({ deps }).pluginExports, session);
+  assert.equal(htmlEmbedHostDeps({ deps }).pluginExports, session);
 });
 
 test("htmlEmbedHostDeps: without a request session each render opens a fresh live session", () => {
@@ -36,8 +40,8 @@ test("htmlEmbedHostDeps: without a request session each render opens a fresh liv
     } },
   });
 
-  assert.equal(htmlEmbedHostDeps(deps).pluginExports, first);
-  assert.equal(htmlEmbedHostDeps(deps).pluginExports, second);
+  assert.equal(htmlEmbedHostDeps({ deps }).pluginExports, first);
+  assert.equal(htmlEmbedHostDeps({ deps }).pluginExports, second);
   assert.deepEqual(calls, [{ mode: "live" }, { mode: "live" }]);
 });
 
@@ -47,7 +51,7 @@ test("htmlEmbedHostDeps: a request session works without a runtime and preserves
     resolveTimeZone: async () => "Pacific/Auckland",
   };
 
-  const result = htmlEmbedHostDeps({ workspaceId: "embed-workspace", pluginExportRender: session, siteTimeZone });
+  const result = htmlEmbedHostDeps({ deps: portFake<RouteDeps>({ workspaceId: "embed-workspace", pluginExportRender: session, siteTimeZone }) });
 
   assert.equal(result.pluginExports, session);
   assert.equal(result.siteTimeZone, siteTimeZone);

@@ -269,12 +269,14 @@ async function userReturningResults(harness: Harness): Promise<Array<{ toolId: s
 
   const created = (await wired(deps, "identity_user_create").handler(
     ...asOwner(ownerPrincipalId, { username: "projection-subject", email: "a@b.test" }),
-  )) as { user: { principalId: string } };
+  )) as { user: { principalId: string; version: number } };
   const principalId = created.user.principalId;
+  // Identity edits save against the version they read (Jini p10-s2 optimistic concurrency).
+  const expectedVersion = created.user.version;
 
   return [
     { toolId: "identity_user_create", payload: created },
-    { toolId: "identity_user_update_email", payload: await wired(deps, "identity_user_update_email").handler(...asOwner(ownerPrincipalId, { principalId, email: "c@d.test" })) },
+    { toolId: "identity_user_update_email", payload: await wired(deps, "identity_user_update_email").handler(...asOwner(ownerPrincipalId, { principalId, email: "c@d.test", expectedVersion })) },
     { toolId: "identity_user_disable", payload: await wired(deps, "identity_user_disable").handler(...asOwner(ownerPrincipalId, { principalId })) },
     { toolId: "identity_user_enable", payload: await wired(deps, "identity_user_enable").handler(...asOwner(ownerPrincipalId, { principalId })) },
     { toolId: "identity_user_list", payload: await wired(deps, "content_read.identity_user").handler(...asOwner(ownerPrincipalId, {})) },
@@ -315,7 +317,8 @@ test("a user view carries exactly the keys the model needs, and email only when 
   const withoutEmail = (await wired(deps, "identity_user_create").handler(...asOwner(ownerPrincipalId, { username: "no-email" }))) as {
     user: Record<string, unknown>;
   };
-  assert.deepEqual(Object.keys(withoutEmail.user).sort(), ["principalId", "roleIds", "status", "username"]);
+  // `version` is the edit basis the model must send back (Jini p10-s2 optimistic concurrency).
+  assert.deepEqual(Object.keys(withoutEmail.user).sort(), ["principalId", "roleIds", "status", "username", "version"]);
   assert.equal("email" in withoutEmail.user, false, "a user without an email must carry no always-undefined key");
 
   const withEmail = (await wired(deps, "identity_user_create").handler(...asOwner(ownerPrincipalId, { username: "with-email", email: "a@b.test" }))) as {
@@ -544,17 +547,17 @@ test("the email round-trips: set, changed, then cleared by omitting it", async (
   const { deps, repos, ownerPrincipalId } = await buildHarness();
 
   const { user } = (await wired(deps, "identity_user_create").handler(...asOwner(ownerPrincipalId, { username: "mailer", email: "first@example.test" }))) as {
-    user: { principalId: string; email?: string };
+    user: { principalId: string; email?: string; version: number };
   };
   assert.equal(user.email, "first@example.test");
 
-  const changed = (await wired(deps, "identity_user_update_email").handler(...asOwner(ownerPrincipalId, { principalId: user.principalId, email: "second@example.test" }))) as {
-    user: { email?: string };
+  const changed = (await wired(deps, "identity_user_update_email").handler(...asOwner(ownerPrincipalId, { principalId: user.principalId, email: "second@example.test", expectedVersion: user.version }))) as {
+    user: { email?: string; version: number };
   };
   assert.equal(changed.user.email, "second@example.test");
   assert.equal((await repos.users.findByPrincipalId({ workspaceId: WORKSPACE_ID, principalId: user.principalId }))?.email, "second@example.test");
 
-  const cleared = (await wired(deps, "identity_user_update_email").handler(...asOwner(ownerPrincipalId, { principalId: user.principalId }))) as {
+  const cleared = (await wired(deps, "identity_user_update_email").handler(...asOwner(ownerPrincipalId, { principalId: user.principalId, expectedVersion: changed.user.version }))) as {
     user: Record<string, unknown>;
   };
   assert.equal("email" in cleared.user, false, "omitting email clears it, exactly as the tool description tells the model");

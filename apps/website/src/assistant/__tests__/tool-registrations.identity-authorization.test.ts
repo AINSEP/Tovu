@@ -226,13 +226,14 @@ function declaredPermissions(toolId: string): string[] {
  * rows behind it — a not-found target would short-circuit before the gate on some transitions and
  * make a "refused" assertion prove nothing.
  */
+// expectedVersion: identity edits save against the read version (Jini p10-s2); the seeded target is v1.
 const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   identity_user_list: {},
   identity_role_list: {},
   identity_policy_list: {},
   identity_user_create: { username: "newcomer" },
-  identity_user_update_email: { principalId: "target-principal", email: "a@b.test" },
-  identity_user_change_username: { principalId: "target-principal", username: "renamed-target" },
+  identity_user_update_email: { principalId: "target-principal", email: "a@b.test", expectedVersion: 1 },
+  identity_user_change_username: { principalId: "target-principal", username: "renamed-target", expectedVersion: 1 },
   identity_user_disable: { principalId: "target-principal" },
   identity_user_enable: { principalId: "target-principal" },
   identity_role_create: { name: "Custom Role" },
