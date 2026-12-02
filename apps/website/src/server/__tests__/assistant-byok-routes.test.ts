@@ -1326,6 +1326,9 @@ test('BYOK uses the client redaction signal and leaves placeholder prose and ass
 
 async function grantChatDeletes(deps: ReturnType<typeof createRouteDeps>) {
   await deps.identityReady; await deps.settingsUiTabsReady;
+  // Boot keeps writing settings after settingsUiTabsReady (the other boot chains); the in-memory
+  // repo is not reentrant, so this test write waits for every boot chain that writes settings.
+  await Promise.all([deps.assistantSettingsReady, deps.analyticsSettingsReady, deps.siteConsentReady, deps.newsletterReady, deps.commentsReady, deps.pluginRuntimeReady]);
   await setSiteSetting({ deps: toWriteServiceDeps(deps), input: {
     namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE, key: ASSISTANT_PERMANENT_DELETES_KEY,
     scope: "workspace", value: ALL_CHAT_DELETE_TOOLS, workspaceId: deps.workspaceId,
