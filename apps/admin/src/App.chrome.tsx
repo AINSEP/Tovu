@@ -5,11 +5,13 @@ import type { useApplyConversationDeepLink } from "@jini-ai/admin/shell/hooks/us
 import type { FrontendSessionBridge } from "@jini-ai/chat/react";
 import { Toast } from "@jini-ai/ui";
 import { ScrollJumpButtons } from "@jini-ai/ui/admin-widgets";
-import { KitProvider } from "@jini-ai/ui-kit/react";
+import { Dialog, KitProvider } from "@jini-ai/ui-kit/react";
 import type { useAdminThemeBoundary } from "./admin-themes/use-admin-theme.hooks";
 import { AssistantDock } from "./components/AssistantDock/AssistantDock";
 import { DockHeaderTip } from "@jini-ai/admin/shell/components/AssistantDock/DockHeaderTip";
-import { PublishContentDialog } from "./features/publish-content/PublishContentDialog";
+import { PublishContentDialog } from "@jini-ai/cms/react/publish-content/PublishContentDialog";
+import { usePublishContentConfirm } from "./features/publish-content/hooks/publish-content-dependencies.hooks";
+import "./styles/native-domain-dialogs.css";
 import { closePublishRequest, type usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
 import { t as tApp } from "./app-i18n";
@@ -237,7 +239,7 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
     {/* publish-criteria-tool-webmcp-plan-2026-09-24.md §4 S2 — `key={requestId}` remounts the
         dialog fresh per request, so a stale instance can never call a newer request's own
         `resolve` (see `publish-request.store.ts`'s header). `port` is left `undefined`: this is
-        the one real (non-test) mount, so the dialog resolves its own default port itself. */}
+        the one real (non-test) mount, so the injected hook resolves the host's default port. */}
     {openPublishRequest ? (
       <PublishContentDialog
         key={openPublishRequest.requestId}
@@ -247,6 +249,9 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
         onCancel={closePublishRequest}
         t={(key) => dashboardT({ key })}
         port={undefined}
+        kit={{ Dialog }}
+        hooks={{ usePublishContentConfirmHook: usePublishContentConfirm }}
+        deps={{ formRecipientNotice: "Form notification recipients stay local on each site; copying a form does not copy them." }}
       />
     ) : null}
     </>

@@ -2,7 +2,11 @@ import type { PublishContentPeerView, PublishDestinationView as AdminPublishDest
 import type { PublishContentConfirmResult, PublishContentExecuteResult, PublishContentPlanResult, PublishContentReport, PublishScope } from "@jini-ai/cms/publish/content/ui";
 
 import { createPublishContentApi } from "@jini-ai/cms/react/publish-content/api/publish-content-api";
-import { request } from "@/lib/admin-http/request";
+import { bindPublishContentConfirm } from "@jini-ai/cms/react/publish-content/hooks/use-publish-content-confirm.hooks";
+import { publishScopeDescriptionKey, publishScopeTitleKey } from "@jini-ai/admin/publish-content/screen/publish-scope";
+import { applyPublishCriteria, preparePublishConfirmation, toPublishReportRows, publishEntityTypePluralLabel, publishSectionForEntityTypes } from "@tovu/publish-content-ui";
+import { describeApiError, request } from "@/lib/admin-http/request";
+import { useWiredAdminLocale } from "../../../hooks/use-admin-locale.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 
 import type { PublishContentPort } from "@jini-ai/cms/react/publish-content/hooks/publish-content-port.hooks";
@@ -25,6 +29,18 @@ export const defaultPublishContentPort: PublishContentPort = {
   confirmPublish: (input, _options = {}) => publishContentApi.confirmPublishContent(input),
   executePublish: (input, _options = {}) => publishContentApi.executePublishContent(input),
 };
+
+// Bind the host's HTTP port, policy, locale and clock once; Jini owns the publish ceremony.
+export const usePublishContentConfirm = bindPublishContentConfirm({
+  port: defaultPublishContentPort,
+  hooks: { useLocaleHook: useWiredAdminLocale },
+  deps: {
+    applyPublishCriteria, preparePublishConfirmation, toPublishReportRows, publishEntityTypePluralLabel,
+    publishSectionForEntityTypes, publishScopeDescriptionKey, publishScopeTitleKey, describeApiError,
+    now: () => performance.now(),
+    overwriteUnavailableKey: "is on an older Tovu and can't overwrite these yet. Update it, then publish again.",
+  },
+});
 
 /** Seed state for {@link createFakePublishContentPort}. Every stage can be made to fail
  *  independently, because the three stages fail for genuinely different reasons in production —

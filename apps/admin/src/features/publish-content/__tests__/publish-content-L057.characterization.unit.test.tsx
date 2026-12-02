@@ -1,4 +1,4 @@
-import { usePublishContentConfirm as useHostPublishConfirm } from "../hooks/use-publish-content-confirm.hooks";
+import { usePublishContentConfirm as useHostPublishConfirm } from "../hooks/publish-content-dependencies.hooks";
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { describe, expect, it, vi } from "vitest";
 import type { PublishContentReport } from "@jini-ai/cms/publish/content/ui";

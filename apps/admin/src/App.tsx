@@ -52,7 +52,6 @@ import { ChatFab } from "@jini-ai/admin/shell/components/ChatFab/ChatFab";
 import { FAB_POSITION_STORAGE_KEY } from "./lib/chat-fab-storage-key";
 import { useListTableCellLabels } from "@jini-ai/admin/shell/hooks/use-list-table-cell-labels.hooks";
 import { useDockAutoRail } from "@jini-ai/admin/shell/hooks/use-dock-auto-rail.hooks";
-import { PublishContentDialog } from "./features/publish-content/PublishContentDialog";
 import { closePublishRequest, usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { t as translateDashboard } from "./features/dashboard/dashboard-i18n";
 import {
