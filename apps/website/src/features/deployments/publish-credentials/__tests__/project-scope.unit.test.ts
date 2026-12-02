@@ -128,7 +128,8 @@ test("publish-host card (vercel): a save lands in the project store and every si
 
   const b = site(project);
   assert.deepEqual(await resolveDefaultForPublish(b.deps, { workspaceId: SITE_B, providerId: "vercel" }),
-    { id: saved.id, label: "default", connection: { providerId: "vercel", token } });
+    // Jini 0.7.5 resolution also returns the vault revision (the basis a later account-label heal needs).
+    { id: saved.id, revision: stored!.revision, label: "default", connection: { providerId: "vercel", token } });
 });
 
 test("local publish-host credentials override a granted owner key", async () => {
@@ -219,7 +220,10 @@ test("update, heal and delete change a project row where it lives, through the a
   assert.deepEqual([updated.label, updated.scope], ["renamed", "project"]);
   assert.deepEqual((await resolveDefaultForPublish(site(project).deps, { workspaceId: SITE_B, providerId: "vercel" }))?.connection, { providerId: "vercel", token: secret("second") });
 
-  await healAccountLabel(a.deps, { workspaceId: SITE_A, id: saved.id, accountLabel: "acme" });
+  // Jini 0.7.5 heals only against the verifier's basis; the row lives in the project vault.
+  const projectRow = await project.vault.find({ workspaceId: "project", id: saved.id });
+  assert.ok(projectRow);
+  await healAccountLabel(a.deps, { workspaceId: SITE_A, id: saved.id, accountLabel: "acme", expectedBasis: { id: saved.id, revision: projectRow.revision } });
   assert.equal((await findPublishCredentialRecord(a.deps, { workspaceId: SITE_A, id: saved.id }))?.accountLabel, "acme");
 
   await deletePublishCredential(guarded, { workspaceId: SITE_A, id: saved.id });

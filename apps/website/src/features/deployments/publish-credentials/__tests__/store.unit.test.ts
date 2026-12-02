@@ -58,6 +58,14 @@ function makeDeps(overrides: Partial<PublishCredentialWriteDeps> = {}): PublishC
   };
 }
 
+/** Jini 0.7.5's healAccountLabel only writes against the verifier's read basis (id + vault revision);
+ * a call without one is a deliberate no-op, so the tests read the current basis the way the verifier does. */
+async function basisOf(deps: PublishCredentialWriteDeps, { workspaceId, id }: { workspaceId: string; id: string }) {
+  const row = await (deps.repo as InMemoryVendorCredentialSetRepo).vault!.find({ workspaceId, id });
+  assert.ok(row, `no stored row for ${id}`);
+  return { id, revision: row.revision };
+}
+
 /** A registry holding one host that only a plugin declares: nothing in core knows its id or fields. */
 function pluginOnlyHostRegistry(): DeployTargetRegistry {
   const target: LoadedDeployTarget = {
@@ -398,7 +406,7 @@ test("resolve/update/delete/heal cannot access another workspace's credential", 
   assert.deepEqual(await deps.repo.findById({ workspaceId: WORKSPACE, id: created.id }), before);
   await deletePublishCredential(deps, foreign);
   assert.deepEqual(await deps.repo.findById({ workspaceId: WORKSPACE, id: created.id }), before);
-  await healAccountLabel(deps, { ...foreign, accountLabel: "intruder" });
+  await healAccountLabel(deps, { ...foreign, accountLabel: "intruder", expectedBasis: await basisOf(deps, { workspaceId: WORKSPACE, id: created.id }) });
   assert.deepEqual(await deps.repo.findById({ workspaceId: WORKSPACE, id: created.id }), before);
   assert.equal((await resolveForPublish(deps, { workspaceId: WORKSPACE, id: created.id }))?.connection.token, "private-token");
 });
@@ -695,7 +703,7 @@ test("healAccountLabel persists a real value, readable back through listPublishC
   const created = await createPublishCredential(deps, { workspaceId: WORKSPACE, label: "x", connection: { providerId: "github-pages", token: "t" } });
   assert.equal(created.accountLabel, null);
 
-  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: created.id, accountLabel: "leonaburime-ucla" });
+  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: created.id, accountLabel: "leonaburime-ucla", expectedBasis: await basisOf(deps, { workspaceId: WORKSPACE, id: created.id }) });
 
   const described = await describeCredential(deps, { workspaceId: WORKSPACE, id: created.id });
   assert.equal(described?.accountLabel, "leonaburime-ucla");
@@ -710,7 +718,7 @@ test("healAccountLabel never disturbs the sealed connection, isDefault, or updat
   const before = await deps.repo.findById({ workspaceId: WORKSPACE, id: created.id });
 
   now = "2026-08-20T00:00:00.000Z";
-  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: created.id, accountLabel: "leonaburime-ucla" });
+  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: created.id, accountLabel: "leonaburime-ucla", expectedBasis: await basisOf(deps, { workspaceId: WORKSPACE, id: created.id }) });
 
   const after = await deps.repo.findById({ workspaceId: WORKSPACE, id: created.id });
   assert.deepEqual(after?.sealed, before?.sealed);
@@ -724,14 +732,14 @@ test("healAccountLabel on a non-existent id is a harmless no-op (matches this po
   const deps = makeDeps();
   await createPublishCredential(deps, { workspaceId: WORKSPACE, label: "survivor", connection: { providerId: "vercel", token: "untouched" } });
   const before = structuredClone(await deps.repo.listByWorkspace({ workspaceId: WORKSPACE }));
-  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: "no-such-id", accountLabel: "someone" });
+  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: "no-such-id", accountLabel: "someone", expectedBasis: { id: "no-such-id", revision: 1 } });
   assert.deepEqual(await deps.repo.listByWorkspace({ workspaceId: WORKSPACE }), before);
 });
 
 test("updatePublishCredential with connection OMITTED preserves a previously-healed accountLabel", async () => {
   const deps = makeDeps();
   const created = await createPublishCredential(deps, { workspaceId: WORKSPACE, label: "x", connection: { providerId: "github-pages", token: "t" } });
-  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: created.id, accountLabel: "leonaburime-ucla" });
+  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: created.id, accountLabel: "leonaburime-ucla", expectedBasis: await basisOf(deps, { workspaceId: WORKSPACE, id: created.id }) });
 
   const updated = await updatePublishCredential(deps, { workspaceId: WORKSPACE, id: created.id, label: "renamed" });
   assert.equal(updated.accountLabel, "leonaburime-ucla", "a label-only rename must not clear a healed account label");
@@ -740,7 +748,7 @@ test("updatePublishCredential with connection OMITTED preserves a previously-hea
 test("updatePublishCredential with a NEW connection resets accountLabel back to null — a stale label naming the OLD token's account must not survive", async () => {
   const deps = makeDeps();
   const created = await createPublishCredential(deps, { workspaceId: WORKSPACE, label: "x", connection: { providerId: "github-pages", token: "old-token" } });
-  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: created.id, accountLabel: "leonaburime-ucla" });
+  await healAccountLabel(deps, { workspaceId: WORKSPACE, id: created.id, accountLabel: "leonaburime-ucla", expectedBasis: await basisOf(deps, { workspaceId: WORKSPACE, id: created.id }) });
 
   const updated = await updatePublishCredential(deps, {
     workspaceId: WORKSPACE,
@@ -856,7 +864,7 @@ for (const selectDefault of [false, true]) {
     const original = await createPublishCredential(deps, { workspaceId: WORKSPACE, label: "Moving", connection: { providerId: "github-pages", token: "original-secret" } });
     const sibling = await createPublishCredential(deps, { workspaceId: WORKSPACE, label: "Remaining", connection: { providerId: "github-pages", token: "remaining-secret" } });
     const destination = await createPublishCredential(deps, { workspaceId: WORKSPACE, label: "Destination", connection: { providerId: "vercel", token: "destination-secret" } });
-    await healAccountLabel(deps, { workspaceId: WORKSPACE, id: original.id, accountLabel: "old-account" });
+    await healAccountLabel(deps, { workspaceId: WORKSPACE, id: original.id, accountLabel: "old-account", expectedBasis: await basisOf(deps, { workspaceId: WORKSPACE, id: original.id }) });
     const before = await deps.repo.vault!.find({ workspaceId: WORKSPACE, id: original.id });
     const noCrypto = { seal: async () => { throw new Error("move must not seal"); }, open: async () => { throw new Error("move must not open"); } };
     const moved = await updatePublishCredential({ ...deps, keyring: new BrokenKeyring(), sealer: noCrypto },
@@ -985,7 +993,7 @@ for (const token of [undefined, "", "new-value", "   "]) {
   test(`L106 same-vendor edits with token ${JSON.stringify(token)} preserve only blank secrets and update companion fields`, async () => {
     const deps = makeDeps({ loadDeployTargets: async () => pluginOnlyHostRegistry() });
     const saved = await createPublishCredential(deps, { workspaceId: WORKSPACE, label: "Pin", connection: { providerId: "fixture-host", apiKey: "original", zone: "old" } });
-    await healAccountLabel(deps, { workspaceId: WORKSPACE, id: saved.id, accountLabel: "verified" });
+    await healAccountLabel(deps, { workspaceId: WORKSPACE, id: saved.id, accountLabel: "verified", expectedBasis: await basisOf(deps, { workspaceId: WORKSPACE, id: saved.id }) });
     const before = await deps.repo.vault!.find({ workspaceId: WORKSPACE, id: saved.id });
     const edit = () => updatePublishCredential(deps, { workspaceId: WORKSPACE, id: saved.id, connection: { providerId: "fixture-host", apiKey: token, zone: " new " } });
     if (token === "   ") {
