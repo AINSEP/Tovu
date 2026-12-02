@@ -9,8 +9,11 @@ import { getAgentDef } from "@jini-ai/agent-runtime";
 import { readAssistantToolConsentSnapshot, allowAssistantRunTools } from "#src/server/inbound/assistant/assistant-tool-access";
 import type { RouteDeps } from "#src/server/routes/types";
 
+// `authorize`/`settingsReady`: `cliConsentAllow` writes through `allowAssistantRunTools`, which
+// authorizes the settings write itself (AssistantOwnerGrantDeps); a narrower Pick let it read undefined.
 type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" |
-  "agentSessions" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo">;
+  "agentSessions" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
+  "authorize" | "settingsReady">;
 
 /** Reuse the server's real attempt/settings/provider owners, with no second ledger or boot.
  * Private daemon credentials alone can call it; run/CLI credentials cannot. Calls never retry.

@@ -6,7 +6,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createDesktopSiteToolSessions, registerDesktopSiteToolSessionRoutes } from "./desktop-site-tool-sessions.js";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
-import type { Express, RequestHandler, Router } from "express";
+import type { RequestHandler } from "express";
 import type { RouteDeps } from "#src/server/routes/types";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedCredentialKind, getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
@@ -92,9 +92,16 @@ function bindOwnerRequest({ route, principals }: { route: ServerRoute; principal
   };
 }
 
+/** The two `use` forms this module and its lazy mounter call. Why: `.use` on an `Express | Router`
+ * union resolves against neither type's overload set (TS2769), while both satisfy this shape. */
+type MountTarget = {
+  use(path: string, ...handlers: RequestHandler[]): unknown;
+  use(handler: RequestHandler): unknown;
+};
+
 /** Bind process-local desktop grants to the site's live authenticated owner session. */
 export function registerDesktopSiteToolRoutes({ app, deps, reporter, calls }: {
-  app: Express | Router; deps: DesktopSiteToolDeps; reporter: ErrorReporter; calls: SiteCalls;
+  app: MountTarget; deps: DesktopSiteToolDeps; reporter: ErrorReporter; calls: SiteCalls;
 }, { now = () => Date.parse(deps.clock.nowIso()), ttlMs = GRANT_TTL_MS }: { now?: () => number; ttlMs?: number } = {}) {
   const host = daemonRouteHost({ context: adminBrowserWriteOrigin, parserLimitBytes: 1024 * 1024,
     errors: { reporter, observability: NO_OPERATION_TRACKING } }, {});

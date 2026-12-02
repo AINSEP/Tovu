@@ -1,6 +1,7 @@
 import { createContentTargetPorts } from "@jini-ai/cms/taxonomy/site/content-targets";
 import type { ContentPublishSources, TovuPublishPorts } from "#src/features/publish-content/tovu-publish-ports";
 import type { TaxonomyPublishPorts } from "@jini-ai/cms/taxonomy/publish-ports";
+import type { PostRepoPort } from "@jini-ai/cms/posts/post";
 import type { WidgetPublishPorts } from "@jini-ai/cms/widgets/publish-ports";
 import { bindForgetRemovedEntity, bindRemoveEntity, type TrashPort, type TrashRepoPort } from "@jini-ai/cms/trash";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";

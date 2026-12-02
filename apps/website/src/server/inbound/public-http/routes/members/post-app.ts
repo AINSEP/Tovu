@@ -11,7 +11,8 @@ export function memberPostApp({ app, preflight }: {
   const register = memberPreflightApp<Request, Response, NextFunction>({
     register: ({ path, handler }) => app.post(path, handler), preflight,
   });
-  const view = Object.setPrototypeOf((req: Request, res: Response, next?: NextFunction) => app(req, res, next), app) as Express;
+  // Why: the 3-argument Express call signature requires `next`; a bare server call has none.
+  const view = Object.setPrototypeOf((req: Request, res: Response, next?: NextFunction) => (next ? app(req, res, next) : app(req, res)), app) as Express;
   view.post = ((path: string, handler: RequestHandler) => register({ path, handler })) as Express["post"];
   return view;
 }
