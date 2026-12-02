@@ -25,7 +25,7 @@ import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { buildSiteBackupRegistrations, contributeSiteBackupTools, siteBackupAgentToolCatalog } from "../tool-registrations.js";
 import { siteBackupDerivedRisk } from "@jini-ai/devops/backup/site/tool-registrations";
 import type { PushResult } from "@jini-ai/devops/backup/site/backup-service";
-import type { SiteBackupToolDeps } from "../backup-service.js";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
 import type { SourceControlProviderDescriptor } from "../../source-control/provider-registry.js";
 import type { SourceControlProviderOperations } from "@jini-ai/devops/source-control/site/provider-module";
 import { githubFromSource } from "../../source-control/__tests__/fixtures/github-from-source.js";
