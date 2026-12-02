@@ -9,6 +9,7 @@ import {
   isRedeemable,
 } from "@jini-ai/core/gated-mutations";
 import {
+  adaptTokenStore,
   InMemoryTokenStore,
   expireToken,
   mintToken,
@@ -227,4 +228,34 @@ test('expireToken reports missing atomic expiry without changing the minted toke
     message: "atomic confirmation-token expiry is not configured",
   });
   assert.deepEqual(await store.findByToken({ token: minted.confirmationToken }), minted);
+});
+
+test('the token-store adapter preserves save, lookup, atomic redemption and expiry across the two port shapes', async () => {
+  const store = new InMemoryTokenStore();
+  const adapted = adaptTokenStore({ store });
+  const record: ConfirmationTokenRecord = {
+    confirmationToken: 'ctok_adapter', planHash: 'hash-adapter', scopeId: 'workspace-adapter',
+    confirmerPrincipalId: 'operator-adapter', status: 'minted', createdAt: NOW, expiresAt: TEN_MIN_LATER,
+  };
+  assert.equal(await adapted.findByToken({ token: record.confirmationToken }), null);
+  await adapted.save({ record });
+  assert.deepEqual(await store.findByToken({ token: record.confirmationToken }), record);
+  assert.deepEqual(await adapted.findByToken({ token: record.confirmationToken }), record);
+  assert.deepEqual(await adapted.tryRedeem({ token: record.confirmationToken, now: TEN_MIN_ONE_SEC_LATER }), {
+    redeemed: false, record,
+  });
+  assert.deepEqual(await adapted.tryRedeem({ token: record.confirmationToken, now: TEN_MIN_LATER }), {
+    redeemed: true, record: { ...record, status: 'redeemed' },
+  });
+  await adapted.expire({ token: record.confirmationToken });
+  assert.deepEqual(await store.findByToken({ token: record.confirmationToken }), { ...record, status: 'redeemed' });
+
+  const revocable = { ...record, confirmationToken: 'ctok_revocable' };
+  await adapted.save({ record: revocable });
+  await adapted.expire({ token: revocable.confirmationToken });
+  assert.deepEqual(await store.findByToken({ token: revocable.confirmationToken }), { ...revocable, status: 'expired' });
+  assert.deepEqual(await adapted.tryRedeem({ token: revocable.confirmationToken, now: NOW }), {
+    redeemed: false, record: { ...revocable, status: 'expired' },
+  });
+  assert.equal(await store.count(), 2);
 });

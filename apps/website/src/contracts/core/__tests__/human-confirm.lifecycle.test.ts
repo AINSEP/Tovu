@@ -382,3 +382,58 @@ test('a grant revoked while a real host card is displayed prevents the writer', 
   assert.equal(writes, 0);
   assert.equal(h.calls.length, 2);
 });
+
+for (const omitMail of [false, true]) {
+  test(`the confirmation card ${omitMail ? 'omits already-stated access rows' : 'includes every access row by default'} and preserves domain details`, async t => {
+    const h = harness(t);
+    const spec: HumanConfirmSpec = { ...h.spec, access: { resources: [
+      { id: 'mail', label: 'Mail tools', scope: { personId: 'operator-9' }, previous: 'mail-blocked', proposed: 'mail-readable', revision: 'mail-r1' },
+      { id: 'calendar', label: 'Calendar tools', scope: { personId: 'operator-9' }, previous: 'calendar-blocked', proposed: 'calendar-readable', revision: 'calendar-r2' },
+    ] }, ...(omitMail ? { accessRowsStatedInDetails: ['mail'] } : {}) };
+    const pending = requireHumanConfirm({ ctx: h.ctx, surfaces: { surfaceExchanges: h.store }, spec }, { emitSurface: h.emitSurface });
+    await turn();
+    assert.equal(h.emitted.length, 1);
+    const { resource } = h.emitted[0].payload as { resource: { resource: { text: string } } };
+    const rows = [...resource.resource.text.matchAll(/<dt>([^<]+)<\/dt><dd>([\s\S]*?)<\/dd>/g)];
+    assert.deepEqual(rows.map(row => row[1]), omitMail
+      ? ['Resource', 'Calendar tools', 'File']
+      : ['Resource', 'Mail tools', 'Resource', 'Calendar tools', 'File']);
+    const values = new Map(rows.map(row => [row[1], row[2]]));
+    assert.equal(values.get('File'), 'notes.txt');
+    assert.equal(values.get('Resource'), 'Calendar tools');
+    const changes = rows.filter(row => row[1] !== 'Resource' && row[1] !== 'File').map(row => [row[1],
+      [...row[2].matchAll(/<span class="mcpui-hint">(Before|After)<\/span>([^<]*)/g)].map(match => [match[1], match[2]]),
+    ]);
+    const calendarChange = ['Calendar tools', [['Before', 'calendar-blocked'], ['After', 'calendar-readable']]];
+    assert.deepEqual(changes, omitMail ? [calendarChange] : [
+      ['Mail tools', [['Before', 'mail-blocked'], ['After', 'mail-readable']]], calendarChange,
+    ]);
+    assert.deepEqual(h.answer({ decision: 'cancel' }), { ok: true });
+    assert.deepEqual(await pending, { confirmed: false, reason: 'declined' });
+    assert.equal(h.store.size(), 0);
+  });
+}
+
+test('the confirmation card retains the technical disclosure and escapes its neutral notice', async t => {
+  const h = harness(t);
+  const spec: HumanConfirmSpec = { ...h.spec,
+    detailDisclosure: { label: 'Review technical details', details: [{ label: 'Audit code', value: 'request-17' }] },
+    notice: 'Only <selected> targets & no others.',
+  };
+  const pending = requireHumanConfirm({ ctx: h.ctx, surfaces: { surfaceExchanges: h.store }, spec }, { emitSurface: h.emitSurface });
+  await turn();
+  assert.equal(h.emitted.length, 1);
+  const { resource } = h.emitted[0].payload as { resource: { resource: { text: string } } };
+  const html = resource.resource.text;
+  const disclosure = /<details class="mcpui-detail-disclosure mcpui-technical-details">([\s\S]*?)<\/details>/.exec(html);
+  assert.ok(disclosure, 'the technical details must remain in their disclosure');
+  assert.match(disclosure[1], /<summary aria-expanded="false">Review technical details<\/summary>/);
+  assert.match(disclosure[1], /<dt>Audit code<\/dt><dd>request-17<\/dd>/);
+  assert.match(html, /<dt>File<\/dt><dd>notes\.txt<\/dd>/);
+  const notice = /<p class="mcpui-notice"[^>]*>([\s\S]*?)<\/p>/.exec(html);
+  assert.ok(notice, 'the neutral explanation must reach the emitted card');
+  assert.equal(notice[1], 'Only &lt;selected&gt; targets &amp; no others.');
+  assert.deepEqual(h.answer({ decision: 'cancel' }), { ok: true });
+  assert.deepEqual(await pending, { confirmed: false, reason: 'declined' });
+  assert.equal(h.store.size(), 0);
+});

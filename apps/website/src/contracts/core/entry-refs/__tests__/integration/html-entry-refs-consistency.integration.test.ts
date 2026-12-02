@@ -39,6 +39,8 @@ const FIXTURES: readonly string[] = [
   // Theme-owned types share the vocabulary but not this index — the scanner sees them, the
   // extractor has no target kind for them, and neither treats that as an error.
   `<div data-embed-config='{"type":"partial","id":"nav","current":"index"}'></div><div data-embed-config='{"type":"widget","id":"w1"}'></div>`,
+  // An unresolved slug must not hide the concrete references following it in the same page.
+  `<div data-embed-config='{"type":"widget","slug":"contact-form"}'></div><div data-embed-config='{"type":"media","id":"asset-2"}'></div><div data-embed-config='{"type":"widget","id":"w2"}'></div>`,
 ];
 
 // Independently authored expectations keep a dropped projection from passing vacuously.
@@ -46,11 +48,13 @@ const EXPECTED_INDEXED: readonly (readonly string[])[] = [
   ["widget:widget-1"], [], ["media:asset-1"], ["widget:w1", "media:asset-1"],
   ["widget:w1"], ["widget:w1"], ["widget:w1"], [],
   ["widget:w1", "widget:w1", "media:asset-1"], [], ["widget:w1"],
+  ["media:asset-2", "widget:w2"],
 ];
 const EXPECTED_SCANNED: readonly (readonly string[])[] = [
   ["widget:widget-1"], ["form:form-1"], ["media:asset-1"], ["widget:w1", "media:asset-1"],
   ["widget:w1"], ["widget:w1"], ["widget:w1"], [],
   ["widget:w1", "media:asset-1"], [], ["partial:nav", "widget:w1"],
+  ["media:asset-2", "widget:w2"],
 ];
 
 /** The extractor's locator format, `bodyHtml[embed:<type>#<occurrence>]`. Parsed here only to

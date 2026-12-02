@@ -56,3 +56,23 @@ test("the host scheduler defers a zero-delay callback and cancels it without run
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(ran, 0, "a cancelled timer never fires");
 });
+
+test("the host scheduler runs each uncancelled callback once at its own deadline", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { scheduler } = createOutboxHostServices({});
+  const received: string[] = [];
+  const later = scheduler.schedule({ delayMs: 37, callback: () => { received.push("later"); } });
+  const earlier = scheduler.schedule({ delayMs: 11, callback: () => { received.push("earlier"); } });
+  t.after(() => { earlier.cancel(); later.cancel(); });
+  assert.deepEqual(received, [], "scheduling must defer both callbacks");
+  t.mock.timers.tick(10);
+  assert.deepEqual(received, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(received, ["earlier"]);
+  t.mock.timers.tick(25);
+  assert.deepEqual(received, ["earlier"]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(received, ["earlier", "later"]);
+  t.mock.timers.tick(1_000);
+  assert.deepEqual(received, ["earlier", "later"], "callbacks are one-shot");
+});
