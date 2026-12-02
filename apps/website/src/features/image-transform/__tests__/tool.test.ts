@@ -40,17 +40,19 @@ const SOURCE = { root: "site", path: "logo.png" };
 const FAVICONS = [{ path: "favicon.ico", format: "ico", icoSizes: [16, 32, 48] }, { path: "apple-touch-icon.png", format: "png", resize: { width: 180, height: 180, fit: "contain" } }];
 const listing = (dir: string) => fs.readdirSync(dir, { recursive: true }).map(String).sort();
 
-test("catalog, risk, metadata and contributor agree", () => {
-  assert.equal(imageTransformDerivedRisk.get(IMAGE_TRANSFORM_TOOL_ID), "mutates-durable-state");
-  assert.deepEqual(nativeToolMetadata.byId[IMAGE_TRANSFORM_TOOL_ID]?.approval, { class: "edit", confirmation: "policy" });
-  assert.equal(contributeImageTransformTools({ catalog: buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: 'content.read' }),
+const contributor = contributeImageTransformTools({ catalog: buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: 'content.read' }),
     approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) },
     destinationKit: { requireAssetDestination, prepareAssetWrites, writeAssetFiles },
     bindDeps: ({ deps }: { deps: AssetToolDeps & { imageCodec: SharpImageTransformer } }) => ({ destination: bindAssetDestinationDeps({ deps }),
       source: { readAsset: input => readAssetSource({ deps, ...input }) }, imageCodec: deps.imageCodec, refuseUnexpectedKeys,
       isFsShapeRejection: ({ error }) => error instanceof FsFilePathError || error instanceof FsWriteInputError,
       isThemeShapeRejection: input => deps.assetHost.isThemeShapeRejection(input), isImportShapeRejection }),
-  }).domain, "image-transform");
+  });
+
+test("catalog, risk, metadata and contributor agree", () => {
+  assert.equal(imageTransformDerivedRisk.get(IMAGE_TRANSFORM_TOOL_ID), "mutates-durable-state");
+  assert.deepEqual(nativeToolMetadata.byId[IMAGE_TRANSFORM_TOOL_ID]?.approval, { class: "edit", confirmation: "policy" });
+  assert.equal(contributor.domain, "image-transform");
 });
 
 test("inspect (no outputs) reads the source, reports sizes, and writes nothing anywhere", async (t) => {
@@ -221,4 +223,53 @@ test('site prepared writer reports a named partial failure after confirmation', 
   assert.deepEqual(result.written, ['a.png']);
   assert.equal(result.failed.path, 'b.png');
   assert.deepEqual(result.notWritten, []);
+});
+
+
+test("contributor-built image tools inspect sources and attach schemas to source and theme refusals", async t => {
+  const h = await assetToolHarness(t, {
+    toolId: IMAGE_TRANSFORM_TOOL_ID,
+    build: (deps, surfaces) => contributor.build({ ...deps, imageCodec: new SharpImageTransformer() }, surfaces),
+  });
+  const source = { root: "site", path: "contributor-source.png" };
+  const png = await sharp(h.png).resize(72, 36).png().toBuffer();
+  fs.writeFileSync(path.join(h.site, source.path), png);
+  const before = listing(h.base);
+  const result = await h.call({ source }) as { source: unknown; applied: boolean; outputs: unknown[] };
+  assert.deepEqual(result.source, {
+    format: "png", width: 72, height: 36, hasAlpha: true,
+    bytes: png.length,
+  });
+  assert.equal(result.applied, false);
+  assert.deepEqual(result.outputs, []);
+  for (const input of [
+    { source: { root: "site", path: "../outside.png" } },
+    { source: SOURCE, outputs: [{ path: "assets/out.png", format: "png" }], destination: { kind: "theme", themeId: "missing-theme" } },
+  ]) {
+    await assert.rejects(h.call(input), new RegExp(`Schema for '${IMAGE_TRANSFORM_TOOL_ID}'`));
+  }
+  assert.deepEqual(listing(h.base), before);
+  assert.deepEqual(h.emitted, []);
+});
+
+test("contributor-built image tools describe approval and write the requested resized image on confirmation", async t => {
+  const h = await assetToolHarness(t, {
+    toolId: IMAGE_TRANSFORM_TOOL_ID,
+    build: (deps, surfaces) => contributor.build({ ...deps, imageCodec: new SharpImageTransformer() }, surfaces),
+  });
+  const pending = h.call({
+    source: SOURCE,
+    outputs: [{ path: "public/contributor.png", format: "png", resize: { width: 60 } }],
+    destination: { kind: "site" },
+  });
+  await until(() => h.emitted.length > 0);
+  assert.equal(h.emitted.length, 1);
+  assert.match(JSON.stringify(h.emitted[0]!.payload), /public\/contributor\.png/);
+  assert.equal(fs.existsSync(path.join(h.site, "public/contributor.png")), false);
+  h.answer("confirm");
+  const result = await pending as { applied: boolean; written: string[] };
+  assert.equal(result.applied, true);
+  assert.deepEqual(result.written, ["public/contributor.png"]);
+  const meta = await sharp(path.join(h.site, "public/contributor.png")).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ["png", 60, 30]);
 });
