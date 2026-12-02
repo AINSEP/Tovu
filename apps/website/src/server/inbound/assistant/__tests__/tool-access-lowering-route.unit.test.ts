@@ -68,3 +68,43 @@ test('the lowering route accepts exactly 1 KiB but does not dispatch a one-byte-
   } });
   assert.deepEqual(lowered, [input]);
 });
+
+test('empty lowering selectors are rejected without dispatching cleanup', async t => {
+  const app = express();
+  app.use(express.json());
+  const lowered: unknown[] = [];
+  registerToolAccessLoweringRoute({ app, reporter: NO_INCIDENT_REPORTER, lower: async input => {
+    lowered.push(input);
+    return { stoppedRunIds: [], failedRunIds: [] };
+  } });
+  const base = await startTestServer(app, t);
+  for (const input of [{}, { agentIds: [] }, { serverIds: [] }, { pluginIds: [] },
+    { agentIds: [], serverIds: [], pluginIds: [] }]) {
+    const response = await fetch(base + TOOL_ACCESS_LOWERING_PATH, { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      error: 'Tool access changes require agent, server, or plugin IDs in a control payload at most 1 KiB.',
+    });
+    assert.deepEqual(lowered, []);
+  }
+});
+
+test('each lowering selector independently forwards its exact IDs and returns the cleanup result', async t => {
+  const app = express();
+  app.use(express.json());
+  const lowered: unknown[] = [];
+  registerToolAccessLoweringRoute({ app, reporter: NO_INCIDENT_REPORTER, lower: async input => {
+    lowered.push(input);
+    return { stoppedRunIds: ['affected-answer'], failedRunIds: [] };
+  } });
+  const base = await startTestServer(app, t);
+  const inputs = [{ agentIds: ['claude'] }, { serverIds: ['mail'] }, { pluginIds: ['calendar'] }];
+  for (const input of inputs) {
+    const response = await fetch(base + TOOL_ACCESS_LOWERING_PATH, { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, stoppedRunIds: ['affected-answer'], failedRunIds: [] });
+  }
+  assert.deepEqual(lowered, inputs);
+});

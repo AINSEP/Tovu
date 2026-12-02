@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getAgentDef } from '@jini-ai/agent-runtime';
+import { InMemorySettingsRepo } from '@jini-ai/core/settings';
+import { assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
+import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY } from '@tovu/contracts/assistant-subagents-policy';
 import { assistantRunPlan, assistantToolSetupMessage, readAssistantRunToolPolicy, type AssistantRunToolPolicyInput } from '../assistant-run-tool-policy.js';
 
 test('setup distinguishes an uninstalled CLI from an installed CLI that needs a sign-in', () => {
@@ -41,3 +45,62 @@ test('a non-owner whose agent definition is missing gets SETUP not_installed wit
   assert.equal(snapshot.policy.nativeToolAccess, false);
   assert.deepEqual(assistantRunPlan({ snapshot, installed: true, auth: 'ok' }), { verdict: 'SETUP', reason: 'not_installed' });
 });
+
+test('a saved owner snapshot reports site provenance and applies only the selected agent override', async () => {
+  const reads: unknown[] = [];
+  const snapshot = await readAssistantRunToolPolicy({
+    deps: {
+      settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
+      workspaceId: 'site-one', ownerPrincipalId: Promise.resolve('owner'),
+      getEffective: async ({ deps: _deps, ...input }) => {
+        reads.push(input);
+        assert.equal(input.key, ASSISTANT_CLI_PERMISSIONS_KEY, 'a saved snapshot must bypass the legacy grant');
+        return { sourceLayer: 'user', defVersion: 1, value: {
+          enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true }).capabilities },
+          byAgent: { claude: { capabilities: { shell: false } }, codex: { capabilities: { web: false } } },
+        } };
+      },
+    },
+    principalId: 'owner', agentId: 'claude', env: {}, getDef: ({ id }) => getAgentDef({ id }) ?? null,
+  });
+  assert.deepEqual(reads, [{ namespace: ASSISTANT_SUBAGENTS_NAMESPACE, key: ASSISTANT_CLI_PERMISSIONS_KEY,
+    scopeContext: { workspaceId: 'site-one', principalId: 'owner' } }]);
+  assert.equal(snapshot.settingsSource, 'site');
+  assert.equal(snapshot.lock, undefined);
+  assert.equal(snapshot.effective.enabled, true);
+  assert.equal(snapshot.effective.capabilities.shell, false);
+  assert.equal(snapshot.effective.capabilities.web, true);
+  assert.equal(snapshot.settings.capabilities.shell, true, 'the agent override must not rewrite the site defaults');
+});
+
+for (const { sourceLayer, expectedSource } of [
+  { sourceLayer: 'workspace', expectedSource: 'site' },
+  { sourceLayer: 'default', expectedSource: 'default' },
+] as const) {
+  test(`a legacy ${sourceLayer} denial reports its provenance and disables the launch`, async () => {
+    const reads: unknown[] = [];
+    const snapshot = await readAssistantRunToolPolicy({
+      deps: {
+        settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
+        workspaceId: 'site-one', ownerPrincipalId: Promise.resolve('owner'),
+        getEffective: async ({ deps: _deps, ...input }) => {
+          reads.push(input);
+          assert.equal(input.namespace, ASSISTANT_SUBAGENTS_NAMESPACE);
+          if (input.key === ASSISTANT_CLI_PERMISSIONS_KEY) return null;
+          assert.equal(input.key, ASSISTANT_SUBAGENTS_KEY);
+          return { sourceLayer, defVersion: 1, value: false };
+        },
+      },
+      principalId: 'owner', agentId: 'claude', env: {}, getDef: ({ id }) => getAgentDef({ id }) ?? null,
+    });
+    assert.deepEqual(reads, [
+      { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, key: ASSISTANT_CLI_PERMISSIONS_KEY,
+        scopeContext: { workspaceId: 'site-one', principalId: 'owner' } },
+      { namespace: ASSISTANT_SUBAGENTS_NAMESPACE, key: ASSISTANT_SUBAGENTS_KEY, scopeContext: { workspaceId: 'site-one' } },
+    ]);
+    assert.equal(snapshot.settingsSource, expectedSource);
+    assert.equal(snapshot.lock, undefined);
+    assert.equal(snapshot.effective.enabled, false);
+    assert.equal(snapshot.policy.nativeToolAccess, false);
+  });
+}

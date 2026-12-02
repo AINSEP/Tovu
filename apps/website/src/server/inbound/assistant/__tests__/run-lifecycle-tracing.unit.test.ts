@@ -18,6 +18,17 @@ test("no AI-trace provider configured: the lifecycle is returned untouched", () 
   dispose();
 });
 
+test("without a trace provider, late-bound prompts and teardown preserve a run's successful outcome", async () => {
+  const base = lifecycle();
+  const { lifecycle: served, noteRunInput, dispose } = traceRunLifecycle({ lifecycle: base, sink: undefined });
+  assert.strictEqual(served, base);
+  const { run } = await served.start({ contextRef: "untraced-chat" }, { agentId: "claude" });
+  noteRunInput({ runId: run.id, input: "A prompt with no trace destination" });
+  dispose();
+  await served.finish({ runId: run.id, ...success });
+  assert.equal((await served.get({ runId: run.id }))?.state, "succeeded");
+});
+
 test("a configured sink records each run from start to its terminal outcome", async () => {
   const sink = createRecordingAiTraceSink();
   const { lifecycle: served, dispose } = traceRunLifecycle({ lifecycle: lifecycle(), sink });
