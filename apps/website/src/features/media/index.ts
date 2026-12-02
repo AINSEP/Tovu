@@ -121,4 +121,4 @@ export { MAX_DOCUMENT_BYTES, DOCUMENT_CONTENT_TYPES, documentContentType, valida
 export type { MediaKind, DocumentArchiveReaderPort } from "@jini-ai/cms/media";
 
 // The one post-store video conversion every import path shares (media-import uses it through this public entry).
-export { createConvertingUploader, type VideoImportOptions } from "./import-video-conversion.js";
+export { createConvertingUploader } from "./import-video-conversion.js";

@@ -1,3 +1,4 @@
+import type { VideoImportHostOptions as VideoImportOptions } from "@jini-ai/cms/media/site/import-video-conversion";
 import { parseTovuStoreMeta } from "#src/platform/secrets/vault-kinds";
 import { createHash } from "node:crypto";
 import { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
@@ -30,7 +31,7 @@ import type { MediaAssetLookups, MediaErrorMapping } from "@jini-ai/cms/admin-ht
 import { mediaTrashRoute } from "@jini-ai/cms/admin-http/routes/media/trash";
 import { mediaUpdateRoute } from "@jini-ai/cms/admin-http/routes/media/update";
 import type { MediaRecord } from "#src/features/media/index";
-import { createConvertingUploader, type VideoImportOptions } from "#src/features/media/import-video-conversion";
+import { createConvertingUploader } from "#src/features/media/import-video-conversion";
 import { toAdminMediaResponse } from "@jini-ai/cms/admin-http/http/media";
 import { readRecordedContentType } from "@jini-ai/cms/media/site/content-type-resolution";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
@@ -230,7 +231,6 @@ function uploadedMediaKind(required: { kind: string; contentType: string }, _opt
   return "other";
 }
 
-export type { VideoImportOptions };
 
 /**
  * `upload`: Jini `mediaUploadRoute` with the host's upload pipeline (50 MiB owner cap, document archive

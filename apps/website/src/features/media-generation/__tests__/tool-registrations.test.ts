@@ -35,7 +35,7 @@ import { assertRiskMetadataIsWirable, buildAssistantToolRegistrations } from "..
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { persistImportedMedia } from "../../media-import/tool-registrations.js";
-import { buildMediaGenerationRegistrations, contributeMediaGenerationTools, type MediaGenerationToolDeps } from "../tool-registrations.js";
+import { buildMediaGenerationRegistrations, contributeMediaGenerationTools } from "../tool-registrations.js";
 import { type AgentToolDefinition } from "@jini-ai/core";
 import { buildMediaGenerationAgentToolCatalog } from "@jini-ai/cms/media/site-generation/agent-tools";
 import { IMAGE_MODEL_IDS } from "@jini-ai/integrations/media-providers/catalog";
@@ -78,8 +78,8 @@ class BrokenKeyring implements KeyringPort {
 /**
  * Covers `media_generate_asset`: catalog completeness, the "no credential configured" fail-closed
  * path (nothing written, nothing generated), the real decrypt -> generate -> upload -> publicUrl
- * pipeline against a FAKE `generateMedia` (never a real network call — see `tool-registrations.ts`'s
- * own `MediaGenerationToolDeps.generateMedia` doc for why this seam exists), default-vs-explicit
+ * pipeline against a FAKE `generateMedia` (never a real network call — see Jini's
+ * `MediaGenerationHostToolDeps.generateMedia` contract for why this seam exists), default-vs-explicit
  * model selection, and the authorization half (this domain's own inline `requireToolPermission`
  * call, mirroring `tool-registrations.media.test.ts`'s identical structure for the sibling domain).
  */
