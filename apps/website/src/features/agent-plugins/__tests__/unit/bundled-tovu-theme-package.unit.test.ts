@@ -66,6 +66,37 @@ function unknownToolIds(name: string, ids: Iterable<string>, declared: ReadonlyS
   return unknown;
 }
 
+// Negative controls keep a broken scanner from silently accepting invalid skill guidance (F5.6).
+test("tool citation scanner reads inline names, inline calls and fenced calls without counting plain prose", () => {
+  const markdown = [
+    "Use `theme_duplicate`, then `theme_write_file { themeId: copy }`.",
+    "Read `content_read.theme` and call `theme_duplicate` again.",
+    "```text",
+    '  web_screenshot_page { sitePath: "/", viewport: "mobile" }',
+    "```",
+    "The prose mentions ignored_tool_name without citing a tool.",
+  ].join("\n");
+  assert.deepEqual([...citedToolIds(markdown)].sort(), [
+    "content_read.theme", "theme_duplicate", "theme_write_file", "web_screenshot_page",
+  ]);
+  assert.deepEqual([...citedToolIds("Plain prose about ignored_tool_name.")], []);
+});
+
+test("tool citation check rejects retired and unknown ids while accepting declared and per-plugin tools", () => {
+  const markdown = [
+    "`content_post_list` `missing_native_tool` `theme_duplicate` `content_read.content_post`",
+    "`agent_plugin_acme_theme` `rogue_agent_plugin_theme` `agent_plugin_theme.extra`",
+  ].join("\n");
+  // The pre-collapse catalog still declares the retired id; membership must not make it usable.
+  const declared = new Set(["content_post_list", "theme_duplicate", "content_read.content_post"]);
+  assert.deepEqual(unknownToolIds("fixture.md", citedToolIds(markdown), declared), [
+    "fixture.md: content_post_list (retired — use content_read.content_post)",
+    "fixture.md: missing_native_tool",
+    "fixture.md: rogue_agent_plugin_theme",
+    "fixture.md: agent_plugin_theme.extra",
+  ]);
+});
+
 const themeSkill = () => readFile(path.join(THEME_SKILL_DIR, "SKILL.md"), "utf8");
 
 test("tovu-theme and site-import load ui-ux-design before designing themes or writing page layouts", async () => {
