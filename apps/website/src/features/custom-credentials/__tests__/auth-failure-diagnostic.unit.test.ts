@@ -317,7 +317,8 @@ test("missing credentials still offer setup when the request URL cannot supply a
   const result = await withCustomCredentialSetup({ issueCredentialSetup, label: "Example provider", url: "not an absolute URL",
     invoke: async () => { throw new CustomCredentialNotFoundError("credential not found"); },
   }, {});
-  assert.deepEqual(result, { executed: false, credentialSetup: {
+  // @jini-ai/integrations 0.7.5 adds the copy-first guidance every credential setup reply now carries.
+  assert.deepEqual(result, { executed: false, message: "Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.", credentialSetup: {
     setupToolId: "credential_save", remedyToolId: "credential_save", prefill: { kind: "api", label: "Example provider" },
     hint: "A missing or rejected credential may be fixed by saving it through the secure card.",
   } });
