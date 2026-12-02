@@ -1,10 +1,47 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ToolInputError } from "@jini-ai/core";
-import { boundContext, runDeploy, runDeployOps } from "../run-ops.js";
+import { CredentialedRequestValidationError } from "@jini-ai/integrations/credentialed-http";
+import { CustomCredentialNotFoundError } from "../../../custom-credentials/store.js";
+import { bindDeployOpsRuntime, boundContext, runDeploy, runDeployOps } from "../run-ops.js";
 import { MAX_RESPONSE_CHARS } from '@jini-ai/devops/deploy';
 import { fixture } from "./example-ops-fixture.js";
 import { AT } from "./module-fixture.js";
+
+test("the bound credential target port resolves primary and additional saved hosts without HTTP", async () => {
+  const f = await fixture();
+  const runtime = bindDeployOpsRuntime(f.deps);
+  const primary = await runtime.credentials.resolveTarget({ workspaceId: "ws", label: "ops", url: "https://api.example-host.dev/v1/targets/shop" });
+  const additional = await runtime.credentials.resolveTarget({ workspaceId: "ws", label: "ops", url: "https://logs.example-host.dev/v1/targets/shop/logs" }, {});
+  assert.deepEqual(primary, { label: "ops", url: new URL("https://api.example-host.dev/v1/targets/shop") });
+  assert.deepEqual(additional, { label: "ops", url: new URL("https://logs.example-host.dev/v1/targets/shop/logs") });
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.audit.entries, []);
+});
+
+test("the bound credential target port preserves workspace isolation and saved-host refusals", async () => {
+  const f = await fixture();
+  const runtime = bindDeployOpsRuntime(f.deps);
+  await assert.rejects(runtime.credentials.resolveTarget({ workspaceId: "another-workspace", label: "ops", url: "https://api.example-host.dev/v1/targets" }), error => {
+    assert.ok(error instanceof CustomCredentialNotFoundError);
+    assert.equal(error.message, "no custom credential labeled 'ops' in this workspace");
+    return true;
+  });
+  await assert.rejects(runtime.credentials.resolveTarget({ workspaceId: "ws", label: "ops", url: "https://unlisted.example.test/v1/targets" }, {}), error => {
+    assert.ok(error instanceof CredentialedRequestValidationError);
+    assert.equal(error.message, "url 'https://unlisted.example.test/v1/targets' resolves to origin 'https://unlisted.example.test', which is not one of this credential's saved hosts (https://api.example-host.dev, https://logs.example-host.dev) — add it to this credential in the Access Tokens form first");
+    return true;
+  });
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.audit.entries, []);
+});
+
+test("the bound runtime names the missing credential and its repair selector", async () => {
+  const f = await fixture();
+  const runtime = bindDeployOpsRuntime(f.deps);
+  assert.equal(runtime.messages.noSavedCredential({ label: "production-ops" }), "No saved custom credential labeled 'production-ops'. Choose another credentialLabel.");
+  assert.equal(runtime.messages.noSavedCredential({ label: "preview-ops" }), "No saved custom credential labeled 'preview-ops'. Choose another credentialLabel.");
+});
 
 test("T20: bodyless POST and DELETE omit content-type while JSON writes retain it", async () => {
   const f = await fixture();

@@ -110,6 +110,56 @@ test("portable vendor aliases take precedence while legacy-only manifests retain
   assert.throws(() => loadVendorRules({ vocabulary: {} }, { repoRoot }), /vendorAliases/);
 });
 
+test("a directory without a manifest does not hide a neighbouring vendor's aliases", t => {
+  const { repoRoot, write } = fixture(t);
+  write("content/agent-plugins/empty/readme.txt", "No manifest here");
+  write("content/agent-plugins/valid/plugin.json", JSON.stringify({ name: "valid-vendor", extensions: { jini: { vendorAliases: ["valid.example"] } } }));
+  write("content/agent-plugins/notes.txt", "Not a plugin directory");
+  const fixtureRules = loadVendorRules({ vocabulary: {} }, { repoRoot });
+  assert.deepEqual(fixtureRules.map(rule => rule.id), ["valid-vendor"]);
+  assert.deepEqual(countVendors({ text: "valid.example valid-vendor", rules: fixtureRules }), { "valid-vendor": 2 });
+});
+
+test("manifest names must be nonempty lowercase plugin ids", t => {
+  const { repoRoot, write } = fixture(t);
+  const file = "content/agent-plugins/probe/plugin.json";
+  for (const name of [undefined, null, 7, "", "UPPER", "bad/name"]) {
+    write(file, JSON.stringify({ name }));
+    assert.throws(() => loadVendorRules({ vocabulary: {} }, { repoRoot }), {
+      name: "TypeError", message: `Invalid plugin name: ${path.join(repoRoot, file)}`,
+    });
+  }
+});
+
+test("first-party product plugins are excluded while a vendor still contributes its vocabulary", t => {
+  const { repoRoot, write } = fixture(t);
+  for (const name of ["tovu-theme", "site-import", "ui-ux-design", "site-compliance", "how-tovu-works", "deploy", "jev", "probe-vendor"]) {
+    write(`content/agent-plugins/${name}/plugin.json`, JSON.stringify({ name, extensions: { jini: { vendorAliases: [`${name}.example`] } } }));
+  }
+  const fixtureRules = loadVendorRules({ vocabulary: {} }, { repoRoot });
+  assert.deepEqual(fixtureRules.map(rule => rule.id), ["probe-vendor"]);
+  assert.deepEqual(countVendors({ text: "tovu-theme.example site-import.example ui-ux-design.example site-compliance.example how-tovu-works.example deploy.example jev.example probe-vendor.example", rules: fixtureRules }), { "probe-vendor": 1 });
+});
+
+test("a policy requires an outsideScan array independently of valid vocabulary and exceptions", t => {
+  const { repoRoot, write } = fixture(t);
+  const file = path.join(repoRoot, "policy.json");
+  for (const outsideScan of [undefined, null, {}, "release"]) {
+    write("policy.json", JSON.stringify({ vocabulary: {}, exceptions: [], outsideScan }));
+    assert.throws(() => loadVendorPolicy({ file }), { name: "TypeError", message: "Invalid vendor policy" });
+  }
+});
+
+test("outside-scan documentation cannot turn an existing source file into a release allowance", t => {
+  const { repoRoot, write } = fixture(t);
+  const file = "apps/website/src/release.ts";
+  write(file, 'const provider = "github";');
+  const fixturePolicy: VendorPolicy = { vocabulary: {}, exceptions: [], outsideScan: [{ vendor: "github", path: file, reason: "Attempted source allowance" }] };
+  assert.throws(() => validateOutsideScan({ policy: fixturePolicy, rules }, { repoRoot }), {
+    name: "TypeError", message: `Invalid outside-scan entry: ${file}`,
+  });
+});
+
 test("deploy hosts, source-control IDs and dormant deployment symbols retain detection everywhere", () => {
   assert.deepEqual(count("env.FLY_APP_NAME || env.FLY_MACHINE_ID || env.FLY_ALLOC_ID"), { fly: 3 });
   for (const text of ["fly.io flyctl fly.toml machines.dev flyv1", "railway netlify vercel", "pages.dev workers.dev", "github_pages github pages githubpages github.io", "s3-compatible amazonaws backblaze wasabi digitaloceanspaces"]) {

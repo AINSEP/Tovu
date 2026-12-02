@@ -12,7 +12,7 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { InMemoryCustomCredentialSetRepo } from "../../../custom-credentials/repo.memory.js";
 import { forceRemove } from "../../../agent-plugins/__tests__/fixtures/force-remove.js";
 import { loadDeployOpsRegistryFromSource } from "../registry.js";
-import { collectTypedDeploySecret } from "../typed-secret-card.js";
+import { bindDeploySecretCards, collectTypedDeploySecret } from "../typed-secret-card.js";
 import { fixture, execution } from "./example-ops-fixture.js";
 
 /**
@@ -22,6 +22,21 @@ import { fixture, execution } from "./example-ops-fixture.js";
 const API = "https://api.example-host.dev/v1/targets/shop/secrets";
 const STORAGE = "The credential could not be saved or unlocked. Check the site credential store.";
 type Route = { status: number; body: unknown };
+
+test("the bound secret card localizes outcome copy and keeps its multiline value protected", async () => {
+  const f = await fixture();
+  const cards = bindDeploySecretCards(f.deps);
+  assert.equal(cards.text({ id: "savedTitle", locale: "es" }), "Guardado.");
+  assert.equal(cards.text({ id: "storage", locale: "es" }), "No se pudo guardar o desbloquear la credencial. Revisa el almacén de credenciales del sitio.");
+  assert.deepEqual(cards.form({ locale: "es", title: "STRIPE_KEY en shop" }), {
+    title: "STRIPE_KEY en shop",
+    description: "Introduce el valor en este formulario seguro.",
+    submitLabel: "Guardar secreto",
+    text: { showSecret: "Mostrar", hideSecret: "Ocultar" },
+    fields: [{ kind: "string", name: "value", label: "Valor secreto", secret: true, multiline: true, required: true }],
+    cancelLabel: "Cancelar",
+  });
+});
 
 async function harness(table: Record<string, Route>) {
   const f = await fixture();
