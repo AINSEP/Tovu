@@ -151,6 +151,28 @@ describe("transcript-storage", () => {
       assert.deepEqual(loadPersistedState(storage), state);
     });
 
+    it("propagates circular serialization errors, preserves the saved transcript, and allows a later save", () => {
+      const storage = new FakeStorage();
+      const previous = { open: true, messages: [message("saved", "user", "keep this conversation")] };
+      savePersistedState({ storage, state: previous });
+      const circular: Record<string, unknown> = {};
+      circular.self = circular;
+      // Extra message fields pass through the host allowlist and can fail JSON serialization.
+      const unsavable = { ...message("circular", "assistant", "cannot persist"), extraData: circular };
+
+      assert.throws(
+        () => savePersistedState({ storage, state: { open: false, messages: [unsavable] } }),
+        { name: "TypeError", message: /circular/i },
+      );
+      assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), JSON.stringify(previous));
+      assert.deepEqual(loadPersistedState(storage), previous);
+
+      const recovered = { open: false, messages: [message("recovered", "assistant", "a serializable reply")] };
+      savePersistedState({ storage, state: recovered });
+      assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), JSON.stringify(recovered));
+      assert.deepEqual(loadPersistedState(storage), recovered);
+    });
+
     it("drops the oldest messages first once the count cap is exceeded", () => {
       const storage = new FakeStorage();
       const messages = Array.from({ length: 60 }, (_, i) => message(`${i}`, "user", `turn ${i}`));
