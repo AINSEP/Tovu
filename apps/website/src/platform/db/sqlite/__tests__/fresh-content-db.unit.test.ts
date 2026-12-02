@@ -38,6 +38,26 @@ test("0036 records the Postgres-only conversion while SQLite keeps nullable conf
   assert.deepEqual(entry, { id: step.id, checksum: step.checksum });
 }));
 
+test("0048 builds a GC journal with retry defaults and a workspace-scoped storage key", () => withDb(db => {
+  assert.equal(bootstrapFreshContentDb({ db }), true);
+  const purgeReason = db.$client.prepare("SELECT type, [notnull] FROM pragma_table_info('asset_blobs') WHERE name = 'purge_reason'").get();
+  assert.deepEqual(purgeReason, { type: "TEXT", notnull: 0 });
+  const insert = db.$client.prepare(`INSERT INTO blob_gc_journal
+    (workspace_id, storage_key, sha256, kind, reason, journaled_at) VALUES (?, 'same-key', 'hash-a', 'media', 'trash-ttl', '2026-11-01T00:00:00.000Z')`);
+  insert.run("ws-a");
+  insert.run("ws-b");
+  assert.throws(() => insert.run("ws-a"), {
+    code: "SQLITE_CONSTRAINT_PRIMARYKEY",
+    message: "UNIQUE constraint failed: blob_gc_journal.workspace_id, blob_gc_journal.storage_key",
+  });
+  assert.deepEqual(db.$client.prepare("SELECT * FROM blob_gc_journal ORDER BY workspace_id").all(), [
+    { workspace_id: "ws-a", storage_key: "same-key", sha256: "hash-a", kind: "media", reason: "trash-ttl",
+      journaled_at: "2026-11-01T00:00:00.000Z", attempts: 0, next_attempt_at: null, last_error: null },
+    { workspace_id: "ws-b", storage_key: "same-key", sha256: "hash-a", kind: "media", reason: "trash-ttl",
+      journaled_at: "2026-11-01T00:00:00.000Z", attempts: 0, next_attempt_at: null, last_error: null },
+  ]);
+}));
+
 test("0006 relaxes form_submissions.source_ip and keeps the table's indexes", () => withDb(db => {
   bootstrapFreshContentDb({ db });
   const sourceIp = (db.$client.prepare("PRAGMA table_info(form_submissions)").all() as Array<{ name: string; notnull: number }>).find(column => column.name === "source_ip");

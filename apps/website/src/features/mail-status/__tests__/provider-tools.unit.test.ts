@@ -204,3 +204,33 @@ test("mail discovery lists disabled mail plugins in the mounted workspace withou
   const other = providerTools({ workspaceId: "88888888-8888-4888-8888-888888888888", agentPluginLayout: layout });
   assert.deepEqual(await other.call("mail_list_providers"), { ...report([PROVIDER]), availablePlugins: [] });
 });
+
+test("mail discovery preserves a plugin's declared description", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "mail-provider-description-"));
+  t.after(() => forceRemove(root));
+  const workspaceId = "77777777-7777-4777-8777-777777777777";
+  const layout = resolveAgentPluginLayout({ siteDir: root }, { env: {} });
+  const archive = Buffer.from("described-mail fixture");
+  const entries = [
+    ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+      name: "described-mail", version: "1.0.0", description: "Send receipts with Described Mail",
+      extensions: { jini: { id: "jini/described-mail", provides: ["outbound-mail"] } } })],
+    ["skills/described-mail/SKILL.md", "---\nname: described-mail\n---\n# Described Mail\nSend receipts."],
+  ] as const;
+  const installed = await installAgentPlugin({
+    archive, expectedSha256: createHash("sha256").update(archive).digest("hex"), layout, workspaceId,
+    archiveReader: { async *entries({ archive: supplied }): AsyncGenerator<AgentPluginArchiveEntry> {
+      assert.deepEqual(Buffer.from(supplied), archive);
+      for (const [entryPath, text] of entries) {
+        const bytes = Buffer.from(text);
+        yield { entryPath, kind: "file", declaredSize: bytes.byteLength, executable: false,
+          async *openReadStream() { yield bytes; } };
+      }
+    } },
+  });
+  assert.equal(installed.pluginId, "described-mail");
+  const mounted = providerTools({ workspaceId, agentPluginLayout: layout });
+  assert.deepEqual(await mounted.call("mail_list_providers"), {
+    ...report([PROVIDER]), availablePlugins: [{ pluginId: "described-mail", description: "Send receipts with Described Mail", enabled: true, mcpServers: [] }],
+  });
+});

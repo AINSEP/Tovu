@@ -254,6 +254,35 @@ test("formatOrphanedChatRowsWarning renders nothing-to-say state as an empty str
   assert.equal(empty, "", "a clean site has no message; the emitter relies on this to stay silent");
 });
 
+test("without an injected logger, orphan detection emits one stderr warning and returns the counts", async t => {
+  const { tmpDir, contentDbPath, chatDbPath } = makeFixture();
+  const contentDb = openChatDb({ filePath: contentDbPath });
+  const messages: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => { messages.push(args); });
+  try {
+    seedChatRows(contentDb, 2, "stderr");
+
+    const check = await warnOnOrphanedChatRows({ contentDb, contentDbPath, chatDbPath });
+
+    assert.deepEqual(check, {
+      counts: { aiChats: 2, aiChatMessages: 2, assistantAgentSessions: 2 }, total: 6, orphaned: true,
+    });
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0]!.length, 1);
+    const warning = messages[0]![0];
+    assert.equal(typeof warning, "string");
+    assert.match(String(warning), /UNMIGRATED CONVERSATIONS — 2 conversation\(s\)/);
+    assert.deepEqual(String(warning).split("\n").filter(line => line.trimStart().startsWith("npx tsx ")), [
+      `    npx tsx development/scripts/split-chat-data-into-chat-db.ts --db "${contentDbPath}"`,
+      `    npx tsx development/scripts/split-chat-data-into-chat-db.ts --db "${contentDbPath}" --apply`,
+    ]);
+    assert.deepEqual(contentDb.prepare("SELECT count(*) AS n FROM ai_chats").get(), { n: 2 });
+  } finally {
+    contentDb.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 /**
  * The dominant defect shape in this repo is a correct primitive with an unwired call site, so this
  * asserts the composition root actually invokes the check — a green unit test on

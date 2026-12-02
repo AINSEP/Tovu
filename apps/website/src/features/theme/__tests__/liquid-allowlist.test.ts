@@ -139,3 +139,28 @@ test("an oversized range nested inside an if/for body is still caught (nested AS
   assert.equal(violations.length, 1);
   assert.match(violations[0], /for-loop range \(1\.\.2000000000\)/);
 });
+
+for (const [lhs, rhs, expected] of [
+  [1, 1_000_000, []],
+  [1, 1_000_001, []],
+  [1, 1_000_002, ['for-loop range (1..1000002) exceeds the maximum allowed span of 1000000']],
+  [1_000_002, 1, ['for-loop range (1000002..1) exceeds the maximum allowed span of 1000000']],
+] as const) {
+  test(`literal range (${lhs}..${rhs}) enforces the span limit in either direction`, () => {
+    // Lint only: rendering these ranges would allocate a large array.
+    assert.deepEqual(lintLiquidTemplate({ source: `{% for i in (${lhs}..${rhs}) %}{{ i }}{% endfor %}` }), expected);
+  });
+}
+
+for (const range of ["start..1000002", "1..finish"]) {
+  test(`a dynamic range (${range}) is not mistaken for an oversized literal`, () => {
+    assert.deepEqual(lintLiquidTemplate({ source: `{% for i in (${range}) %}{{ i }}{% endfor %}` }), []);
+  });
+}
+
+test("comments, raw text and string literals cannot masquerade as disallowed Liquid syntax", () => {
+  const source = '{% comment %}{% include "private" %}{{ value | sha256 }}{% endcomment %}' +
+    '{% raw %}{% render "private" %}{{ value | hmac_sha256 }}{% endraw %}' +
+    '{{ "sha256" | escape }}{% render_block component: "tovu/site-header", compact: true %}';
+  assert.deepEqual(lintLiquidTemplate({ source }), []);
+});

@@ -7,6 +7,7 @@ import {
   listMigrationCopies,
   pruneMigrationCopies,
   quickCheckSqliteCopy,
+  sqliteCopyPorts,
   type DatabaseCopyFs,
   type PruneMigrationCopiesRequired,
   type ReadonlySqliteOpener,
@@ -156,4 +157,82 @@ test("a verifier that throws counts as an unrecoverable anchor and removes nothi
   const args = pruneArgs(fs, { verify: async () => { throw new Error("SQLITE_CORRUPT"); } });
   assert.deepEqual(await pruneMigrationCopies(args), { removed: 0, freedBytes: 0 });
   assert.deepEqual(unlinked, []);
+});
+
+test("a failed held restore releases the copy before the next publication", async () => {
+  const coordinator = createCopyCoordinator({}, {});
+  const file = path.join(OPS, B);
+  const failure = new Error("restore read failed");
+  let heldDuringRestore: string[] = [];
+
+  await assert.rejects(coordinator.holdCopy({ path: file, work: async () => {
+    heldDuringRestore = [...coordinator.held()];
+    throw failure;
+  } }), error => error === failure);
+
+  assert.deepEqual(heldDuringRestore, [file]);
+  assert.deepEqual([...coordinator.held()], []);
+  const result = await coordinator.withCopyPublication({ opsDir: OPS, work: async () => {
+    return { held: [...coordinator.held()], published: "replacement" };
+  } });
+  assert.deepEqual(result, { held: [], published: "replacement" });
+});
+
+test("quick_check read failure closes its read-only handle and reports the copy unrecoverable", async () => {
+  const calls: unknown[] = [];
+  const failure = new Error("malformed database page");
+  const open: ReadonlySqliteOpener = (file, options) => {
+    calls.push({ file, options });
+    return {
+      pragma: (source, pragmaOptions) => { calls.push({ source, options: pragmaOptions }); throw failure; },
+      prepare: () => { throw new Error("quick_check must use pragma"); },
+      close: () => { calls.push("closed"); },
+    };
+  };
+
+  assert.equal(await quickCheckSqliteCopy({ path: "/copies/unreadable.db", open }), false);
+  assert.deepEqual(calls, [
+    { file: "/copies/unreadable.db", options: { readonly: true, fileMustExist: true } },
+    { source: "quick_check", options: { simple: true } },
+    "closed",
+  ]);
+});
+
+test("copy ports verify the requested copy without opening a missing journal", async () => {
+  const calls: unknown[] = [];
+  const copies = createCopyCoordinator({}, {});
+  const ports = sqliteCopyPorts({
+    copies, journalPath: "/copies/missing-journal.db",
+    exists: file => { calls.push({ exists: file }); return false; },
+    open: (file, options) => {
+      calls.push({ file, options });
+      return {
+        pragma: (source, pragmaOptions) => { calls.push({ source, options: pragmaOptions }); return "ok"; },
+        prepare: () => { throw new Error("a missing journal must not be queried"); },
+        close: () => { calls.push("closed"); },
+      };
+    },
+  });
+
+  assert.equal(ports.copies, copies);
+  assert.equal(await ports.verify({ path: "/copies/chosen.db" }), true);
+  assert.deepEqual(await ports.listProtected(), []);
+  assert.deepEqual(calls, [
+    { file: "/copies/chosen.db", options: { readonly: true, fileMustExist: true } },
+    { source: "quick_check", options: { simple: true } },
+    "closed",
+    { exists: "/copies/missing-journal.db" },
+  ]);
+});
+
+test("non-file sidecars contribute no bytes while both regular sidecars are counted", async () => {
+  const { fs } = fakeFs({
+    [A]: { size: 100 }, [`${A}-wal`]: { size: 7 }, [`${A}-shm`]: { size: 11 },
+    [B]: { size: 50 }, [`${B}-wal`]: { size: 999, file: false }, [`${B}-shm`]: { size: 888, file: false },
+  });
+
+  assert.deepEqual(await listMigrationCopies({ opsDir: OPS, fs }), [
+    { filePath: path.join(OPS, A), createdAt: Date.parse("2026-01-02T03:04:05.006Z"), bytes: 118 },
+    { filePath: path.join(OPS, B), createdAt: Date.parse("2026-01-01T00:00:00.000Z"), bytes: 50 },
+  ]);
 });

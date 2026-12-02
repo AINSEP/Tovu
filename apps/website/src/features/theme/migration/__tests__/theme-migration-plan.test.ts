@@ -223,7 +223,7 @@ function bareThemeDir(t: test.TestContext, tier: string, files: Record<string, s
 test("a non-static theme with no templates/ folder plans no moves", (t) => {
   const dir = bareThemeDir(t, "declarative");
   const plan = planV2Migration({ themeDir: dir, tier: "declarative" });
-  assert.deepEqual(plan.moves.filter((move) => move.from.startsWith("templates/")), []);
+  assert.deepEqual(plan.moves, []);
   assert.deepEqual(plan.unrecognized, []);
 });
 

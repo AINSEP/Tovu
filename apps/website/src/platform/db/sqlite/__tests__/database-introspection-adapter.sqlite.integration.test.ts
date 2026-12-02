@@ -210,6 +210,33 @@ test("real content.db: a .site-meta.json missing schemaVersion/schemaTag is trea
   }
 });
 
+for (const stamp of [
+  { label: "invalid version with valid tag", schemaVersion: "0", schemaTag: "known-first" },
+  { label: "valid version with invalid tag", schemaVersion: 0, schemaTag: 17 },
+] as const) {
+  test(`a persisted stamp with ${stamp.label} falls back to the bundled identity`, async () => {
+    const entries = [{ idx: 0, when: 1000, tag: "known-first" }];
+    const { dir, dbPath, db } = migrateRealDb(entries);
+    const { migrationsDir, journalPath } = buildSyntheticMigrationsFixture(entries);
+    try {
+      writeSiteMeta(dir, { schemaVersion: stamp.schemaVersion, schemaTag: stamp.schemaTag });
+      const adapter = new SqliteDatabaseIntrospectionAdapter({ db, dbPath, journalPath });
+
+      assert.deepEqual(await adapter.getSchemaState(), {
+        status: "in-sync", siteMeta: null, runtime: { version: 0, tag: "known-first" },
+      });
+      assert.deepEqual(await adapter.getHealth(), { canOpenDb: true, migrationsTableReadable: true, driftStatus: "in-sync" });
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, ".site-meta.json"), "utf8")), {
+        schemaVersion: stamp.schemaVersion, schemaTag: stamp.schemaTag,
+      });
+    } finally {
+      db.$client.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(migrationsDir, { recursive: true, force: true });
+    }
+  });
+}
+
 test("real content.db: canOpenDb is false once the connection is closed", async () => {
   const { dir, dbPath, db } = openRealContentDb();
   const adapter = new SqliteDatabaseIntrospectionAdapter({ db, dbPath });

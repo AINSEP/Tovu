@@ -369,6 +369,28 @@ test("a file swapped for a symlink between readdir and lstat is dropped", async 
   assert.deepEqual((entities[0]!.state.files as { path: string }[]).map((f) => f.path), ["theme.json"]);
 });
 
+test("a file replaced by a directory during packing is neither read nor indexed", async t => {
+  const themesDir = themesWith(t, { "static/basic/theme.json": "{}", "static/basic/css/a.css": "a{}" });
+  const replacedFile = path.join(themesDir, "static/basic/css/a.css");
+  const realLstat = fsPromises.lstat;
+  mockFs(t, "lstat", (async (file: string) => {
+    if (file === replacedFile) {
+      rmSync(file);
+      mkdirSync(file);
+    }
+    return realLstat(file);
+  }) as typeof fsPromises.lstat);
+  const fileBlobIndex = createFileBlobIndex();
+  const { entities, skipped } = await packThemeFilesEntities({ themesDir, fileBlobIndex });
+  assert.deepEqual(skipped, []);
+  assert.deepEqual(entities.map(entity => entity.id), ["static/basic"]);
+  assert.deepEqual((entities[0].state.files as { path: string }[]).map(file => file.path), ["theme.json"]);
+  const manifestSha = createHash("sha256").update("{}").digest("hex");
+  assert.deepEqual(entities[0].requiredBlobs, [manifestSha]);
+  assert.equal(fileBlobIndex.size, 1);
+  assert.deepEqual(fileBlobIndex.get({ sha256: manifestSha }), { absPath: path.join(themesDir, "static/basic/theme.json"), size: 2 });
+});
+
 test("a sub-folder that vanishes mid-walk is treated as empty; any other readdir error fails the pack", async (t) => {
   const themesDir = themesWith(t, { "static/basic/theme.json": "{}", "static/basic/css/a.css": "a{}" });
   const realReaddir = fsPromises.readdir;

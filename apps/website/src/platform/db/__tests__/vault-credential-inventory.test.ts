@@ -196,6 +196,41 @@ test("a device table missing server_id, or a prefixed column in it, is not read 
   });
 });
 
+test("a device table missing workspace_id keeps its envelope visible without claiming a device owner", async () => {
+  await withFixture(async fx => {
+    await fx.kernel.execute(sql`DROP TABLE oauth_device_authorizations`);
+    await fx.kernel.execute(sql`CREATE TABLE oauth_device_authorizations (server_id text, sealed_ciphertext text,
+      sealed_key_id text, sealed_nonce text, sealed_alg text)`);
+    await fx.kernel.execute(sql`INSERT INTO oauth_device_authorizations VALUES ('server-without-workspace','opaque','key-a','nonce-a','aes-256-gcm')`);
+
+    const inventory = await inventoryVaultCredentials(depsFor(fx));
+
+    assert.deepEqual(inventory.entries, [{ table: "oauth_device_authorizations", column: "sealed_ciphertext",
+      workspaceId: null, rowId: null, label: "Unclassified oauth_device_authorizations.sealed_ciphertext",
+      sealedKeyId: "key-a", opensUnderActiveKey: "unknown", unknownReason: "no-descriptor" }]);
+    assert.deepEqual(inventory.totals, { sealed: 1, opens: 0, doesNotOpen: 0, unknown: 1 });
+  });
+});
+
+test("a device row with a workspace but no string server id cannot select device AAD", async () => {
+  await withFixture(async fx => {
+    await fx.kernel.execute(sql`DROP TABLE oauth_device_authorizations`);
+    await fx.kernel.execute(sql`CREATE TABLE oauth_device_authorizations (workspace_id text, server_id text, sealed_ciphertext text,
+      sealed_key_id text, sealed_nonce text, sealed_alg text)`);
+    await fx.kernel.execute(sql`INSERT INTO oauth_device_authorizations VALUES ('ws-present',NULL,'opaque','key-a','nonce-a','aes-256-gcm')`);
+
+    const snapshot = await snapshotVaultCredentials(keyDeps(fx));
+
+    assert.equal(snapshot.values.length, 1);
+    const entry = snapshot.values.find(item => item.ref.table === "oauth_device_authorizations")!;
+    assert.equal(entry.aad, undefined);
+    assert.equal(entry.device, undefined);
+    assert.equal(entry.reason, "no-descriptor");
+    assert.deepEqual(entry.entry, { table: "oauth_device_authorizations", column: "sealed_ciphertext", workspaceId: null,
+      rowId: null, label: "Unclassified oauth_device_authorizations.sealed_ciphertext", sealedKeyId: "key-a" });
+  });
+});
+
 test("a prefixed column in a table with workspace_id and server_id is not read as a device code", async () => {
   await withFixture(async fx => {
     await fx.kernel.execute(sql`DROP TABLE oauth_device_authorizations`);

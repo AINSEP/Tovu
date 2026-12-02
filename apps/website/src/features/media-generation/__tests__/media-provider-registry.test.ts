@@ -9,7 +9,7 @@ import { loadMediaProviderRegistry, parseMediaProvidersFile } from "@jini-ai/cms
 import { contributeProviders, defineProviderContribution, type ProviderContributionDescriptor } from "@jini-ai/agent-plugins/lifecycle";
 import { MEDIA_PROVIDER_CONTRACT, type MediaProviderContribution } from "@jini-ai/integrations/media-providers";
 import type { HttpClientPort, HttpRequest } from "@jini-ai/core/primitives";
-import { buildNoCredentialError, createHostMediaProviderRegistry, defaultGenerateMedia, hostMediaProviderRegistryId } from "../host-media-providers.js";
+import { buildNoCredentialError, createHostMediaProviderRegistry, defaultGenerateMedia, hostMediaProviderContributions, hostMediaProviderRegistryId, MEDIA_PROVIDER_ALIASES, MEDIA_PROVIDER_ENV_VARS } from "../host-media-providers.js";
 
 /** Host binding, as in composition `deps.ts`: Tovu names the manifest file and supplies the cross-package seams. */
 const MEDIA_PROVIDERS_FILENAME = "tovu-media-providers.json";
@@ -137,7 +137,7 @@ function vendorExport(providerId: string): unknown {
   return {
     provider: { id: providerId, label: providerId, hint: "", integrated: true },
     models: [{ id: `${providerId}-1`, label: providerId, hint: "", provider: providerId, caps: ["t2i"], surface: "image" }],
-    adapters: { image: { buildRequest: () => ({ url: "https://api.acme.example/v1", init: {}, meta: undefined }), parseResponse: async () => ({ bytes: new Uint8Array(), providerNote: "x" }) } },
+    adapters: { image: { buildRequest: () => ({ url: "https://api.acme.example/v1", init: {}, meta: undefined }), parseResponse: async ({ resp }: { resp: Response }) => ({ bytes: new Uint8Array(await resp.arrayBuffer()), providerNote: "x" }) } },
   };
 }
 
@@ -153,6 +153,46 @@ test("an unreadable manifest or a module I/O fault refuses only that plugin; hea
   assert.equal(registry.findProvider({ id: "alpha-media" })?.label, "alpha-media");
   assert.equal(registry.findProvider({ id: "delta-media" })?.label, "delta-media");
   assert.equal(registry.findProvider({ id: "charlie-media" }), null);
+});
+
+test("a healthy vendor remains dispatchable after a sibling plugin import fails", async () => {
+  const { registry, refusals } = await loadMediaProviderRegistry({ workspaceId: "ws", ...mediaProviderPorts,
+    loadContributions: fakeLoader([{ pluginId: "broken", importFault: true }, { pluginId: "healthy" }]),
+  });
+  assert.deepEqual(refusals, ["media provider 'broken_media' from 'broken' was not loaded: module could not be read or imported"]);
+  const sent: Array<{ method: string; url: string }> = [];
+  const httpClient: HttpClientPort = { send: async ({ request }) => {
+    assert.equal(request.method, "GET");
+    assert.equal(request.url, "https://api.acme.example/v1");
+    sent.push({ method: request.method, url: request.url });
+    return { status: 200, headers: { "content-type": "image/png" }, bodyText: "", bodyBytes: new Uint8Array([21, 34, 55]), finalUrl: request.url };
+  } };
+
+  const result = await defaultGenerateMedia({
+    request: { surface: "image", model: "healthy-media-1", prompt: "a blue boat" }, credentials: {},
+    options: { providerId: "healthy-media", allowStubFallback: false, httpClient, registry },
+  });
+  assert.deepEqual(sent, [{ method: "GET", url: "https://api.acme.example/v1" }]);
+  assert.deepEqual([...result.bytes], [21, 34, 55]);
+  assert.equal(result.providerId, "healthy-media");
+  assert.equal(result.providerNote, "x");
+  assert.equal(result.usedStubFallback, false);
+  assert.equal(registry.findProvider({ id: "broken-media" }), null);
+});
+
+test("the host mounts xAI once under its saved id and resolves its legacy alias", () => {
+  const contributions = hostMediaProviderContributions({}, {});
+  assert.deepEqual(contributions.filter(item => item.provider.id === "grok").map(item => item.provider.label), ["xAI Grok Imagine"]);
+  assert.deepEqual(MEDIA_PROVIDER_ALIASES, { "xai-grok-imagine": "grok" });
+  assert.deepEqual(MEDIA_PROVIDER_ENV_VARS.grok, ["XAI_API_KEY"]);
+  assert.equal(hostMediaProviderRegistryId({ id: "xai-grok-imagine" }, {}), "grok");
+  assert.equal(hostMediaProviderRegistryId({ id: "acme-media" }), "acme_media");
+
+  const registry = createHostMediaProviderRegistry({}, {});
+  assert.equal(registry.findProvider({ id: "xai-grok-imagine" })!.id, "grok");
+  assert.equal(registry.findModel({ id: "grok-imagine-image" })!.provider, "grok");
+  assert.equal(registry.listProviders().filter(provider => provider.id === "grok").length, 1);
+  assert.equal(typeof registry.get({ providerId: "xai-grok-imagine", routeKey: "image" })!.buildRequest, "function");
 });
 
 test("a vendor that throws in Tovu's own id check is one plugin's refusal; later plugins still load", async () => {

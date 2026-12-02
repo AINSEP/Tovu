@@ -212,3 +212,22 @@ test("a database with none of the three tables is left untouched rather than fai
     await kernel.close();
   }
 });
+
+test("a legacy copy with values but no definitions clears markers without guessing which values are pins", async () => {
+  const kernel = openSqliteFileKernel<unknown>({ filePath: ":memory:" });
+  try {
+    await kernel.execute(sql`CREATE TABLE site_title_preexisting_workspaces (workspace_id TEXT PRIMARY KEY, preserved_at TEXT)`);
+    await kernel.execute(sql`CREATE TABLE setting_values_workspace (setting_id TEXT, workspace_id TEXT, updated_by TEXT, value_json TEXT)`);
+    await kernel.execute(sql`INSERT INTO site_title_preexisting_workspaces VALUES ('ws-legacy', NULL)`);
+    await kernel.execute(sql`INSERT INTO setting_values_workspace VALUES ('unknown-definition', 'ws-legacy', 'system-settings-migration', '"Keep me"')`);
+
+    assert.deepEqual(await resetLegacySiteTitlePin({ db: kernel as ContentKernel }), { markerRowsDeleted: 1, pinRowsDeleted: 0 });
+
+    assert.deepEqual(await kernel.query(sql`SELECT * FROM site_title_preexisting_workspaces`), []);
+    assert.deepEqual(await kernel.query(sql`SELECT * FROM setting_values_workspace`), [{
+      setting_id: "unknown-definition", workspace_id: "ws-legacy", updated_by: "system-settings-migration", value_json: '"Keep me"',
+    }]);
+  } finally {
+    await kernel.close();
+  }
+});
