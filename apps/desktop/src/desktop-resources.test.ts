@@ -423,6 +423,80 @@ test('S2 packaged daemon (Electron as node) shares the server executable name an
   assert.deepEqual(result.sites[0]!.processes.map((row) => row.role), ['site-server', 'daemon', 'process']);
 });
 
+test('daemon attribution accepts exact Node executable names and only the first matching direct child', async () => {
+  for (const name of ['node', 'NODE', 'node.exe', 'Node.EXE']) {
+    const f = fixture({ platform: 'win32' });
+    f.sites([{ id: '/one', pid: 10 }]);
+    f.rows([usage(1, 0, 100, 0, 'Tovu.exe'), usage(2, 1), usage(10, 1, 100, 0, 'Tovu.exe'),
+      usage(11, 10, 100, 0, 'shell'), usage(12, 11, 100, 0, name),
+      usage(13, 10, 100, 0, 'nodejs'), usage(14, 10, 100, 0, 'mynode'),
+      usage(15, 10, 100, 0, 'node.exe.bak'), usage(16, 10, 100, 0, name), usage(17, 10, 100, 0, name)]);
+    const result = await f.monitor.get({ panelOpen: true });
+    const site = result.sites.find(group => group.siteId === '/one');
+    assert.deepEqual(Object.fromEntries(site?.processes.map(row => [row.pid, row.role]) ?? []), {
+      10: 'site-server', 11: 'process', 12: 'process', 13: 'process', 14: 'process',
+      15: 'process', 16: 'daemon', 17: 'process',
+    }, name);
+    assert.equal(result.app.processes.find(row => row.pid === 1)?.role, 'app');
+    assert.equal(result.app.processes.find(row => row.pid === 2)?.role, 'process');
+  }
+});
+
+test('foreign site handles and descendants of the usage probe never enter owned memory requests or totals', async () => {
+  const requests: number[][] = [];
+  const monitor = createDesktopResources({
+    desktopPid: 1, platform: 'darwin', now: () => 100_000, totalMem: () => 10_000,
+    openSites: () => [{ id: '/owned', pid: 10 }, { id: '/foreign', pid: 90 }],
+    listUsage: async () => [usage(1, 0, 100), usage(10, 1, 200), usage(11, 10, 300),
+      usage(50, 1, 9000, 0, 'ps'), usage(51, 50, 8000), usage(90, 0, 7000), usage(91, 90, 6000)],
+    samplePrivateMemory: async ({ pids }) => {
+      requests.push([...pids]);
+      return { metric: 'physical-footprint', readings: [
+        { pid: 1, bytes: 10 }, { pid: 10, bytes: 20 }, { pid: 11, bytes: 30 },
+      ] };
+    },
+  });
+  const result = await monitor.get({ panelOpen: true });
+  assert.deepEqual(requests, [[1, 10, 11]]);
+  assert.equal(result.status, 'available');
+  assert.equal(result.total.rssBytes, 60);
+  assert.equal(result.total.memoryMetric, 'physical-footprint');
+  assert.deepEqual(result.app.processes.map(row => row.pid), [1]);
+  const owned = result.sites.find(group => group.siteId === '/owned');
+  assert.deepEqual(owned?.processes.map(row => row.pid), [10, 11]);
+  assert.equal(owned?.rssBytes, 50);
+  const foreign = result.sites.find(group => group.siteId === '/foreign');
+  assert.deepEqual(foreign?.processes, []);
+  assert.equal(foreign?.rssBytes, null);
+  assert.equal(foreign?.cpuPercent, null);
+  assert.equal(foreign?.memoryWarning, false);
+  assert.equal(foreign?.cpuWarning, false);
+});
+
+test('one new PID makes aggregate CPU unknown in every row position until its next observation', async () => {
+  for (const position of [0, 1, 2]) {
+    const f = fixture();
+    f.rows([usage(1, 0, 100, 10), usage(2, 1, 100, 20)]);
+    await f.monitor.get({ panelOpen: true });
+    f.advance(5000);
+    const rows = [usage(1, 0, 100, 11), usage(2, 1, 100, 22)];
+    rows.splice(position, 0, usage(3, 1, 100, 30));
+    f.rows(rows);
+    const partial = await f.monitor.get({ panelOpen: true });
+    assert.equal(partial.app.processes.find(row => row.pid === 1)?.cpuPercent, 20);
+    assert.equal(partial.app.processes.find(row => row.pid === 2)?.cpuPercent, 40);
+    assert.equal(partial.app.processes.find(row => row.pid === 3)?.cpuPercent, null);
+    assert.equal(partial.app.cpuPercent, null);
+    assert.equal(partial.total.cpuPercent, null);
+    f.advance(5000);
+    f.rows([usage(1, 0, 100, 12), usage(2, 1, 100, 24), usage(3, 1, 100, 33)]);
+    const measured = await f.monitor.get({ panelOpen: true });
+    assert.equal(measured.app.cpuPercent, 120);
+    assert.equal(measured.total.cpuPercent, 120);
+    assert.equal(measured.total.cpuWarning, false);
+  }
+});
+
 test('S2 overlapping site roots cannot double-count a pid in the total', async () => {
   const f = fixture();
   f.sites([{ id: '/one', pid: 10 }, { id: '/duplicate-handle', pid: 10 }]);
