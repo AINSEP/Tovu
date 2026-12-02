@@ -72,6 +72,20 @@ test("an admin nobody has configured reads as not-set, with sensible defaults", 
   });
 });
 
+test("empty execution metadata survives a settings-only update without reverting to defaults", async () => {
+  const { deps } = makeDeps();
+  const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
+  await setExecutionCredential(deps, { ...scope, protocol: "openai", baseUrl: "https://example.test", model: "first" });
+  const cleared = await setExecutionCredential(deps, { ...scope, protocol: "", baseUrl: "", model: "" });
+  const expected = {
+    isSet: false, masked: null, tokenHint: null, protocol: "", providerId: null,
+    baseUrl: "", model: "", maxTokens: null, updatedAt: clock.nowIso(),
+  };
+  assert.deepEqual(cleared, expected);
+  assert.deepEqual(await getExecutionCredential(deps, scope), expected);
+  assert.deepEqual(await setExecutionCredential(deps, { ...scope, providerId: "custom" }), { ...expected, providerId: "custom" });
+});
+
 // ---------------------------------------------------------------------------
 // setExecutionCredential
 // ---------------------------------------------------------------------------

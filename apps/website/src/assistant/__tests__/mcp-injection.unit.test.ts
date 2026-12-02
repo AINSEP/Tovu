@@ -136,3 +136,27 @@ test("stateless HTTP support is refused before minting a callback credential", a
   await assert.rejects(injection.prepareHttp!({ runId: "run-42" }), /session support unavailable/);
   assert.deepEqual(minted, []);
 });
+
+test("an explicitly disabled HTTP session capability refuses preparation before minting or starting a server", async () => {
+  const minted: string[] = [];
+  const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: runId => {
+    minted.push(runId);
+    return `credential-for-${runId}`;
+  } }, { runtime: {
+    execPath: "/node", electronVersion: undefined, env: {},
+    loadHttpMcp: async () => ({
+      MCP_HTTP_SESSION_MODE_SUPPORTED: false,
+      assembleRunToolHost: async () => assert.fail("disabled HTTP must not assemble tools"),
+      startMcpHttpToolServer: async () => assert.fail("disabled HTTP must not open a listener"),
+    }),
+  } });
+
+  await assert.rejects(injection.prepareHttp!({ runId: "run-disabled" }), {
+    name: "Error", message: "MCP HTTP session support unavailable",
+  });
+  assert.deepEqual(minted, []);
+  assert.equal(injection.command, "/node");
+  assert.deepEqual(injection.args, [SERVE_JS]);
+  assert.equal(await injection.credential!({ runId: "run-disabled" }), "credential-for-run-disabled");
+  assert.deepEqual(minted, ["run-disabled"]);
+});

@@ -10,6 +10,8 @@ import {
 } from "../external-mcp-connection-source.js";
 import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
+import { saveExternalMcpServer } from "../../features/external-mcp/external-mcp-store.js";
+import { DESKTOP_MCP_ID } from "../desktop-mcp-runtime.js";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
@@ -156,4 +158,63 @@ test("legacy desktop cleanup keeps suppression and emits redacted cause", async 
   assert.deepEqual(await source.resolve(), []);
   assert.match(warnings.join(" "), /legacy desktop MCP cleanup.*legacy lookup context/);
   assert.doesNotMatch(warnings.join(" "), /MCP_CLEANUP_CANARY/);
+});
+
+for (const scenario of [
+  { name: "owned stdio", desktopOwned: true, transport: "stdio", deleted: true, admitted: false },
+  { name: "unowned stdio", desktopOwned: false, transport: "stdio", deleted: false, admitted: false },
+  { name: "owned HTTP", desktopOwned: true, transport: "streamable_http", deleted: false, admitted: true },
+  { name: "missing desktop row", desktopOwned: true, transport: null, deleted: false, admitted: false },
+] as const) {
+  test(`legacy desktop cleanup respects exact identity and transport: ${scenario.name}`, async t => {
+    const repo = new InMemoryExternalMcpServerRepo();
+    const keyring = new InMemoryKeyring();
+    const sealer = new AesGcmSecretSealer({ keyring });
+    const clock = { nowMs: () => 1_790_000_000_000, nowIso: () => "2026-09-22T14:13:20.000Z" };
+    const deps = { repo, keyring, sealer, clock };
+    const common = { workspaceId: WORKSPACE, label: "Tovu Desktop", authMode: "none" as const, enabled: true,
+      url: "https://example.test/mcp", command: "node", args: "", allowedToolNames: "ping", writeAllowedToolNames: "", principalId: "owner" };
+    await saveExternalMcpServer(deps, { ...common, serverId: "unrelated", transport: "stdio" });
+    if (scenario.transport !== null) {
+      await saveExternalMcpServer(deps, { ...common, serverId: DESKTOP_MCP_ID, transport: scenario.transport });
+    }
+    const key = { workspaceId: WORKSPACE, serverId: DESKTOP_MCP_ID };
+    const before = await repo.findByServerId(key);
+    const unrelated = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "unrelated" });
+    const lookup = t.mock.method(repo, "findByServerId");
+    const deletion = t.mock.method(repo, "deleteByServerId");
+    const source = createStoredExternalMcpConnectionSource(testSiteLayoutContext({ repo, sealer,
+      workspaceId: WORKSPACE, log: "[legacy-test]", desktopOwned: scenario.desktopOwned, isPluginEnabled: async () => true }));
+
+    assert.deepEqual((await source.resolve()).map(c => c.config.connectionId).sort(),
+      scenario.admitted ? [DESKTOP_MCP_ID, "unrelated"].sort() : ["unrelated"]);
+    assert.deepEqual(source.failures(), []);
+    assert.deepEqual(lookup.mock.calls.map(call => call.arguments), scenario.desktopOwned ? [[key]] : []);
+    assert.deepEqual(deletion.mock.calls.map(call => call.arguments), scenario.deleted ? [[key]] : []);
+    assert.deepEqual(await repo.findByServerId(key), scenario.deleted ? null : before);
+    assert.deepEqual(await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "unrelated" }), unrelated);
+  });
+}
+
+test("a failed legacy desktop deletion still suppresses stdio admission and leaves other servers usable", async t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const repo = new InMemoryExternalMcpServerRepo();
+  const keyring = new InMemoryKeyring();
+  const sealer = new AesGcmSecretSealer({ keyring });
+  const clock = { nowMs: () => 1_790_000_000_000, nowIso: () => "2026-09-22T14:13:20.000Z" };
+  for (const serverId of [DESKTOP_MCP_ID, "usable"]) {
+    await saveExternalMcpServer({ repo, keyring, sealer, clock }, { workspaceId: WORKSPACE, serverId,
+      transport: "stdio", authMode: "none", enabled: true, command: "node", url: "", args: "",
+      allowedToolNames: "ping", writeAllowedToolNames: "", principalId: "owner" });
+  }
+  const deletion = t.mock.method(repo, "deleteByServerId", async () => { throw new Error("database locked"); });
+  const source = createStoredExternalMcpConnectionSource(testSiteLayoutContext({ repo, sealer, workspaceId: WORKSPACE,
+    desktopOwned: true, log: "[delete-test]", isPluginEnabled: async () => true }));
+
+  assert.deepEqual((await source.resolve()).map(c => c.config.connectionId), ["usable"]);
+  assert.deepEqual(source.failures(), []);
+  assert.deepEqual(deletion.mock.calls.map(call => call.arguments), [[{ workspaceId: WORKSPACE, serverId: DESKTOP_MCP_ID }]]);
+  assert.equal((await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DESKTOP_MCP_ID }))?.transport, "stdio");
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0]!.arguments[0]), /legacy desktop MCP cleanup unavailable; stdio admission suppressed.*database locked/);
 });

@@ -179,3 +179,26 @@ test("a plugin-provisioned stdio server is never sent to manifest resolution", a
   await source.resolve();
   assert.deepEqual(serverIds, ["remote"]);
 });
+
+test("each roster resolution rechecks plugin activation without hiding manually configured servers", async () => {
+  const deps = await harness();
+  let enabled = false;
+  const activations: string[] = [];
+  const manifests: string[] = [];
+  const source = createStoredExternalMcpConnectionSource(testSiteLayoutContext({ ...siteLayouts.deps, ...deps, workspaceId, log: "[activation-test]",
+    isPluginEnabled: async id => { activations.push(id); return enabled; },
+    resolvePluginReadOnlyRemoteNames: async input => { manifests.push(input.serverId); return new Set(["inspect"]); },
+  }));
+
+  assert.deepEqual((await source.resolve()).map(c => c.config.connectionId), ["url-only"]);
+  assert.deepEqual(manifests, []);
+  enabled = true;
+  const admitted = await source.resolve();
+  assert.deepEqual(admitted.map(c => c.config.connectionId).sort(), ["remote", "url-only"]);
+  assert.deepEqual([...admitted.find(c => c.config.connectionId === "remote")!.config.readOnlyRemoteNames!], ["inspect"]);
+  enabled = false;
+  assert.deepEqual((await source.resolve()).map(c => c.config.connectionId), ["url-only"]);
+  assert.deepEqual(activations, [pluginId, pluginId, pluginId]);
+  assert.deepEqual(manifests, ["remote"]);
+  assert.deepEqual(source.failures(), []);
+});

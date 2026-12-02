@@ -8,8 +8,8 @@ import { buildPluginCapabilityToolRegistrations } from '../../features/plugin-ru
 import { requiredPostReader } from '../../features/plugin-runtime/__tests__/fixtures/plugin-post-read.js';
 import { buildPluginMemoryRegistrations } from '../../features/agent-plugins/memory-tools.js';
 import { withExtensionApprovalPolicy, toolApprovalPolicyFor } from '../assistant-tool-approval-policy.js';
-import { createToolRegistry, type ToolRegistration } from '@jini-ai/core';
-import { attachAssistantToolExtensions } from '../installed-extension-tools.js';
+import { createToolRegistry, toolRegistryRevision, type ToolRegistration } from '@jini-ai/core';
+import { attachAssistantToolExtensions, type InstalledExtensionRegistrar } from '../installed-extension-tools.js';
 
 const siteLayouts = createTempSiteLayoutFixture({});
 after(siteLayouts.cleanup);
@@ -35,6 +35,36 @@ test('extension registrations reject unclassified behavior families',()=>{
   assert.throws(()=>withExtensionApprovalPolicy({registration,family:family as never}),
    {message:'new_dynamic_tool has no approval classification'});
  }
+});
+
+test('empty plugin replacements preserve native tools before first admission and remove only plugin tools afterwards', async () => {
+  const registry = createToolRegistry({});
+  const native: ToolRegistration = { descriptor: { id: 'native_tool' }, handler: async () => 'native', policy: { authorize: () => 'allow' } };
+  const plugin = withExtensionApprovalPolicy({ registration: {
+    descriptor: { id: 'plugin_guide' }, handler: async () => 'guide', policy: { authorize: () => 'allow' },
+  }, family: 'installed-guidance' });
+  registry.register(native);
+  const nativeRevision = toolRegistryRevision({ registry });
+  const extensions = attachAssistantToolExtensions({ registry, deps: testSiteLayoutContext({ ...siteLayouts.deps,
+    workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'matched' }), postRepo: {} as never,
+    pluginActivationRepo: {} as never, discoverPlugins: async () => [],
+    federation: { deps: { workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'matched' }) }, resolveConnections: async () => [] },
+    registerInstalled: async ({ registry: target }: Parameters<InstalledExtensionRegistrar>[0]) => {
+      target.replaceAgentPluginRegistrations!({ registrations: [] });
+      assert.deepEqual(registry.list({}).map(tool => tool.id), ['native_tool']);
+      assert.equal(toolRegistryRevision({ registry }), nativeRevision, 'an initial empty plugin roster must not invalidate discovery');
+      target.replaceAgentPluginRegistrations!({ registrations: [plugin] });
+      assert.deepEqual(registry.list({}).map(tool => tool.id).sort(), ['native_tool', 'plugin_guide']);
+      target.replaceAgentPluginRegistrations!({ registrations: [] });
+      assert.deepEqual(registry.list({}).map(tool => tool.id), ['native_tool']);
+      target.replaceAgentPluginRegistrations!({ registrations: [plugin] });
+    },
+  }), log: '[empty-plugin-test]' });
+
+  await extensions.installed;
+  assert.equal(registry.has({ toolId: 'plugin_guide' }), true);
+  assert.equal(registry.has({ toolId: 'native_tool' }), true);
+  assert.deepEqual(registry.list({}).find(tool => tool.id === 'plugin_guide'), plugin.descriptor);
 });
 
 test('installed registration rejects a new unclassified family and admits explicit behavior metadata',async()=>{

@@ -724,6 +724,33 @@ test("an unreachable or broken remote is stepped over — Tovu's own catalog is 
   assert.ok(messages.some((message) => message.includes("failed, continuing without its tools")));
 });
 
+test("a non-Error connection rejection is reported with its reason while a healthy connection still registers", async () => {
+  const registry = fakeRegistry();
+  const { messages, logger } = collectingLogger();
+  const session = sessionFor();
+  const connected: string[] = [];
+  const result = await attachFederatedMcpTools({ presetRegistry, registry, deps: fakeDeps().deps, logger,
+    connections: [
+      { config: { ...CONFIG, connectionId: "offline" }, launch: FAKE_LAUNCH },
+      { config: { ...CONFIG, connectionId: "healthy" }, launch: FAKE_LAUNCH },
+    ],
+    connect: async ({ config }) => {
+      connected.push(config.connectionId);
+      if (config.connectionId === "offline") throw "transport offline";
+      return session;
+    },
+  });
+
+  try {
+    assert.deepEqual(connected, ["offline", "healthy"]);
+    assert.deepEqual(result.connectFailures, [{ connectionId: "offline", reason: "transport offline" }]);
+    assert.deepEqual(result.reports.map(report => report.connectionId), ["healthy"]);
+    assert.deepEqual(result.registeredToolIds, ["mcp__healthy__list_tables", "mcp__healthy__get_advisors"]);
+    assert.deepEqual(registry.registered.map(registration => registration.descriptor.id), result.registeredToolIds);
+    assert.equal(messages.includes("warn:mcp-federation: 'offline' failed, continuing without its tools — transport offline"), true);
+  } finally { await Promise.all(result.sessions.map(open => open.close({}))); }
+});
+
 test("a remote that connects but cannot enumerate is stepped over, and its session is closed", async () => {
   const registry = fakeRegistry();
   const { logger } = collectingLogger();

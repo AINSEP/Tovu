@@ -4,6 +4,7 @@ import test from "node:test";
 import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
 
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
+import { ScriptedMcpStdioChannel } from "../mcp-federation/adapter.memory.js";
 import { McpLaunchUnavailableError, type McpStdioLaunchResolver, type ResolvedStdioLaunch } from "@jini-ai/mcp/federation/stdio";
 import type {
   FederatedCallTarget,
@@ -41,6 +42,30 @@ import type {
  */
 
 const WORKSPACE_ID = "ws-timeouts";
+
+test("the federation console logger preserves the prefix and original error argument for both levels", async t => {
+  const { createFederationConsoleLogger } = await import("../mcp-federation/bootstrap.js");
+  const info = t.mock.method(console, "log", () => {});
+  const warn = t.mock.method(console, "warn", () => {});
+  const logger = createFederationConsoleLogger({ prefix: "[logger-test]" });
+  const error = new Error("handshake refused");
+
+  logger.info({ message: "registered" });
+  logger.info({ message: "diagnostic" }, { error });
+  logger.info({ message: "explicit undefined" }, { error: undefined });
+  logger.warn({ message: "refused" });
+  logger.warn({ message: "failed" }, { error });
+  logger.warn({ message: "non-Error cause" }, { error: null });
+
+  assert.deepEqual(info.mock.calls.map(call => call.arguments), [
+    ["[logger-test] registered"], ["[logger-test] diagnostic", error], ["[logger-test] explicit undefined"],
+  ]);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+    ["[logger-test] refused"], ["[logger-test] failed", error], ["[logger-test] non-Error cause", null],
+  ]);
+  assert.equal(info.mock.calls[1]!.arguments[1], error);
+  assert.equal(warn.mock.calls[1]!.arguments[1], error);
+});
 
 const CONFIG: FederatedMcpConnectionConfig = {
   connectionId: "hosted-vendor",
@@ -242,6 +267,31 @@ test("createDefaultConnect: a resolved stdio launch is handed to the injected sp
   const connect = createDefaultConnect({ resolver: { resolve: () => resolved } }, { spawnChannel: closingChannel, logger });
   await assert.rejects(connect({ config: { ...CONFIG, connectionId: "closing-vendor" }, launch: { command: "vendor-mcp", args: ["--stdio"], env: {} } }));
   assert.deepEqual(spawned, [resolved], "the resolver's launch, not the raw spec, is what gets spawned");
+});
+
+test("createDefaultConnect forwards a resolver warning to the host once across successful reconnects", async () => {
+  const { createDefaultConnect } = await import("../mcp-federation/bootstrap.js");
+  const resolved: ResolvedStdioLaunch = { command: "/fixture/node", args: ["server.js"], env: {}, launchEnv: {},
+    warning: "fixture toolchain fallback" };
+  const spawned: ResolvedStdioLaunch[] = [];
+  const { messages, logger } = collectingLogger();
+  const connect = createDefaultConnect({ resolver: { resolve: () => resolved } }, { logger, spawnChannel: launch => {
+    spawned.push(launch);
+    return new ScriptedMcpStdioChannel({ respond: message => {
+      if (message.method === "initialize") return { jsonrpc: "2.0", id: message.id,
+        result: { protocolVersion: "2025-06-18", serverInfo: { name: "fixture", version: "1" } } };
+      assert.equal(message.method, "notifications/initialized");
+      return undefined;
+    } });
+  } });
+  const connection: ResolvedFederatedConnection = { config: CONFIG, launch: { command: "node", args: ["server.js"], env: {} } };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const session = await connect(connection);
+    await session.close({});
+  }
+  assert.deepEqual(spawned, [resolved, resolved]);
+  assert.deepEqual(messages, ["warn:fixture toolchain fallback"]);
 });
 
 test("attachFederatedMcpTools without a logger reports through the console with the agent-daemon prefix", async (t) => {

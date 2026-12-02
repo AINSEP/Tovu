@@ -370,6 +370,26 @@ test("G3 card: a server-marked read-only tool runs with no card", async () => {
   assert.deepEqual(h.sent, [{ name: "list_tables", args: {} }]);
 });
 
+for (const [approvalClass, action, danger] of [
+  ["publish", "publishes, unpublishes or deploys content", false],
+  ["trash", "moves data to Trash", true],
+  ["restore-over-existing", "restores over existing data", true],
+] as const) {
+  test(`G3 card: ${approvalClass} describes the actual action and permits only this call`, () => {
+    const spec = buildFederatedCallConfirmSpec({
+      toolId: "mcp__supabase__action", remoteName: "action", connectionId: "supabase", connectionLabel: "Supabase",
+      arguments: { id: "one" }, destructive: true, approvalClass, declaredAnnotations: undefined,
+      origin: undefined, description: "", inputSchema: {}, writeShapedInputs: [],
+    }, { offerChat: true, offerAlways: true });
+
+    assert.equal(spec.title, "Run action on Supabase?");
+    assert.equal(spec.danger, danger);
+    assert.equal(spec.warning, `This action ${action} in Supabase. Approval applies to this call only.`);
+    assert.equal(spec.confirmLabel, "Allow");
+    assert.equal(spec.alternatives, undefined);
+  });
+}
+
 test("G3 card: with no way to ask a human (no emitSurface), a confirm-gated tool is refused and nothing is sent", async () => {
   const h = harness();
   await assert.rejects(

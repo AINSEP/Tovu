@@ -9,6 +9,7 @@ import * as shared from "@jini-ai/mcp/federation";
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import type { FederatedMcpConnectionConfig, McpHttpLaunchSpec } from "@jini-ai/mcp/federation";
 import { createFederationReloadCoordinator as createTovuReloadCoordinator, type FederationReloadCoordinatorDeps } from "../mcp-federation/reload-adapter.js";
+import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
 
 // Exercise the daemon's reload-adapter binding with Tovu registration/attach ports.
 const selectUnadmittedConnections = (allConnections: readonly ResolvedFederatedConnection[], admittedConnectionIds: ReadonlySet<string>) =>
@@ -90,6 +91,63 @@ async function admitAllImpl(params: AttachFederatedMcpToolsParams): Promise<Atta
 }
 
 const FEDERATION_DEPS = { authorize: async () => ({ allowed: true, reason: "matched" }), workspaceId: "ws-reload" };
+
+test("reload's default connector refuses an incomplete desktop toolchain before launching a command", async t => {
+  const savedToolchain = process.env.TOVU_NODE_TOOLCHAIN_DIR;
+  const savedNpmRoot = process.env.TOVU_BUNDLED_NPM_ROOT;
+  t.after(() => {
+    if (savedToolchain === undefined) delete process.env.TOVU_NODE_TOOLCHAIN_DIR;
+    else process.env.TOVU_NODE_TOOLCHAIN_DIR = savedToolchain;
+    if (savedNpmRoot === undefined) delete process.env.TOVU_BUNDLED_NPM_ROOT;
+    else process.env.TOVU_BUNDLED_NPM_ROOT = savedNpmRoot;
+  });
+  process.env.TOVU_NODE_TOOLCHAIN_DIR = "/unused/incomplete-toolchain";
+  delete process.env.TOVU_BUNDLED_NPM_ROOT;
+  const warn = t.mock.method(console, "warn", () => {});
+  const registry = fakeRegistry();
+  const stored = { ...connection("incomplete"), launch: { command: "cov-gap-fill-never-spawn", args: [], env: {} } };
+  const coordinator = createFederationReloadCoordinator({ registry, deps: FEDERATION_DEPS,
+    resolveConnections: async () => [stored] }, []);
+
+  assert.deepEqual(await coordinator.reload(), {
+    newlyAdmittedConnectionIds: [], reports: [], connectFailures: [{ connectionId: "incomplete",
+      reason: "mcp-federation: TOVU_NODE_TOOLCHAIN_DIR and TOVU_BUNDLED_NPM_ROOT must both be set to non-empty paths." }],
+  });
+  assert.deepEqual([...coordinator.admittedConnectionIds()], []);
+  assert.deepEqual(registry.registered, []);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(warn.mock.calls[0]!.arguments[0], "[agent-daemon] mcp-federation: 'incomplete' failed, continuing without its tools");
+});
+
+test("reload forwards its host logger and connector while reporting admitted and refused tools", async () => {
+  const registry = fakeRegistry();
+  const base = connection("logged");
+  const stored = { ...base, config: { ...base.config, allowedToolNames: ["ping"] } };
+  const session = new InMemoryMcpSession({ tools: [
+    { name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+    { name: "unexpected", inputSchema: { type: "object" } },
+  ] });
+  const connected: ResolvedFederatedConnection[] = [];
+  const messages: Array<{ level: string; message: string }> = [];
+  const coordinator = createFederationReloadCoordinator({ registry, deps: FEDERATION_DEPS,
+    resolveConnections: async () => [stored], connect: async input => { connected.push(input); return session; },
+    logger: { info: ({ message }) => { messages.push({ level: "info", message }); },
+      warn: ({ message }) => { messages.push({ level: "warn", message }); } },
+  }, []);
+
+  try {
+    const result = await coordinator.reload();
+    assert.deepEqual(result.newlyAdmittedConnectionIds, ["logged"]);
+    assert.deepEqual(result.connectFailures, []);
+    assert.deepEqual(result.reports[0]!.report.refused, [{ remoteName: "unexpected", reason: "not-in-operator-allowlist" }]);
+    assert.deepEqual(connected, [stored]);
+    assert.deepEqual(messages, [
+      { level: "info", message: "mcp-federation: 'logged' registered 1 federated tool(s): mcp__logged__ping" },
+      { level: "warn", message: "mcp-federation: 'logged' refused remote tool 'unexpected' — not-in-operator-allowlist" },
+    ]);
+    assert.deepEqual(registry.registered.map(r => r.descriptor.id), ["mcp__logged__ping"]);
+  } finally { await session.close({}); }
+});
 
 test("selectUnadmittedConnections keeps only connections whose id is not already admitted", () => {
   const all = [connection("a"), connection("b"), connection("c")];
