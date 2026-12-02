@@ -15,7 +15,7 @@ import { readCommerceStatus } from "@jini-ai/commerce";
  */
 
 /** Dependencies required by the Commerce status transport adapter. */
-export type AdminCommerceStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & { lipay?: import("@jini-ai/commerce").CommercePaymentRuntimePort };
+type AdminCommerceStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & { lipay?: import("@jini-ai/commerce").CommercePaymentRuntimePort };
 
 /**
  * Registers the authenticated, workspace-scoped Commerce operational-status endpoint.

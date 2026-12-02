@@ -3,7 +3,16 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-test("retired compaction-recovery has no production entry points", () => {
+/** Files allowed to import the restore flow: the flow's own modules and the storage CLI. */
+const ALLOWED = new Set([
+  "features/storage/compaction-recovery.ts",
+  "features/storage/compaction-recovery-ports.ts",
+  "features/storage/compaction-recovery.types.ts",
+  "cli/commands/storage-maintenance.ts",
+  "cli/program.ts",
+]);
+
+test("compaction-recovery is imported only by the storage CLI", () => {
   const root = path.resolve(import.meta.dirname, "../../..");
   const importers: string[] = [];
   const pending = [root];
@@ -18,5 +27,5 @@ test("retired compaction-recovery has no production entry points", () => {
     }
   }
   // The server and boot graph never reach it: a restore replaces a live database file.
-  assert.deepEqual(importers, []);
+  assert.deepEqual(importers.filter((file) => !ALLOWED.has(file)), []);
 });
