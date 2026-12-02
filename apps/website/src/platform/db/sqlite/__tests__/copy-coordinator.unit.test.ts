@@ -172,7 +172,8 @@ test("a failed held restore releases the copy before the next publication", asyn
 
   assert.deepEqual(heldDuringRestore, [file]);
   assert.deepEqual([...coordinator.held()], []);
-  const result = await coordinator.withCopyPublication({ opsDir: OPS, work: async () => {
+  // w2-209 cut withCopyPublication (a pure forward); runExclusive is the same publication lane.
+  const result = await coordinator.runExclusive({ opsDir: OPS, work: async () => {
     return { held: [...coordinator.held()], published: "replacement" };
   } });
   assert.deepEqual(result, { held: [], published: "replacement" });

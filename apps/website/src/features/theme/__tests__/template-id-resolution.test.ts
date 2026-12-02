@@ -130,10 +130,11 @@ test("resolveTemplateId (Handlebars): route 'post' resolves to null when neither
 });
 
 test("empty Liquid and Handlebars overrides fall through to entry, then to no template", () => {
-  assert.equal(resolveLiquidTemplateId({ route: "post", liquidTemplates: { post: "", entry: "<article>{{ post.title }}</article>" } }), "entry");
-  assert.equal(resolveLiquidTemplateId({ route: "post", liquidTemplates: { post: "", entry: "" } }), null);
-  assert.equal(resolveHandlebarsTemplateId({ route: "post", handlebarsTemplates: { post: "", entry: "<article>{{post.title}}</article>" } }), "entry");
-  assert.equal(resolveHandlebarsTemplateId({ route: "post", handlebarsTemplates: { post: "", entry: "" } }), null);
+  // w2-205 cut the Liquid/Handlebars field-name wrappers; resolveTemplateId is the live owner both engines use.
+  assert.equal(resolveTemplateId({ route: "post", templates: { post: "", entry: "<article>{{ post.title }}</article>" } }), "entry");
+  assert.equal(resolveTemplateId({ route: "post", templates: { post: "", entry: "" } }), null);
+  assert.equal(resolveTemplateId({ route: "post", templates: { post: "", entry: "<article>{{post.title}}</article>" } }), "entry");
+  assert.equal(resolveTemplateId({ route: "post", templates: { post: "", entry: "" } }), null);
   assert.equal(resolveTemplateId({ route: "post", templates: { post: null, entry: { type: "doc", content: [] } } }), "entry");
   assert.equal(resolveTemplateId({ route: "post", templates: { post: null, entry: null } }), null);
 });

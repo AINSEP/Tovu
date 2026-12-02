@@ -229,7 +229,8 @@ test("workspace home returns the shared creation home", (t) => {
 });
 
 test("resolveSitesHome without options uses the isolated process home rather than the checkout", () => {
-  assert.equal(resolveSitesHome({}), path.join(isolatedCatalogHome, "Documents", "Tovu"));
+  // w2-212 cut resolveSitesHome (a one-line wrapper); the live owner is the workspace's own home().
+  assert.equal(createSitesWorkspace({}).home({}), path.join(isolatedCatalogHome, "Documents", "Tovu"));
 });
 
 test("reportSitesSyncWarning names both remedies for a synced sites home", (t) => {

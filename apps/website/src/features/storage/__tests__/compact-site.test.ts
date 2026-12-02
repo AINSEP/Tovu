@@ -183,7 +183,8 @@ test("selecting chat converts only that database under the publication mutex and
   const result = await compactStoppedSite({
     ...required,
     claim: () => ({ attached: null, isHeld: () => true, release: () => { events.push("release"); } }),
-    copyMutex: { withCopyPublication: async ({ opsDir, work }) => {
+    // w2-209: compaction now takes the lock through runExclusive (withCopyPublication was cut).
+    copyMutex: { runExclusive: async ({ opsDir, work }) => {
       assert.equal(opsDir, dir);
       events.push("lock");
       const outcome = await work();
