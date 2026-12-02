@@ -1,3 +1,4 @@
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 import { ForbiddenError, ValueValidationFailedError } from "@jini-ai/core/settings";
@@ -25,7 +26,7 @@ import { VisitorToolPolicyValidationError } from "#src/contracts/site-assistant/
 import type { VisitorToolsManagementPort } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
 import { VisitorToolsRevisionConflictError } from "@jini-ai/cms/settings/site/visitor-tools-write";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { adminRouteMountOptions, adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 

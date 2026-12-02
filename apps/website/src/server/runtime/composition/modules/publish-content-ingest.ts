@@ -1,4 +1,5 @@
-import { adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
+import { adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { bundleCreateRoute, type BundleCreateRouteDeps } from "@jini-ai/cms/admin-http/routes/publish-content/bundle-create";
 import { capabilitiesRoute, type CapabilitiesRouteDeps } from "@jini-ai/cms/admin-http/routes/publish-content/capabilities";
 import { PUBLISH_CONTENT_BUNDLE_MAX_BODY_BYTES } from "@jini-ai/cms/publish/transfer";

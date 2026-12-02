@@ -9,7 +9,7 @@ import type { Express } from "express";
 
 import type { RouteDeps } from "#src/server/routes/types";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
 /**

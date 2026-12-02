@@ -3,7 +3,8 @@ import { mountJsonRoute, type JsonRouteSpec, type RouteDepsSource } from "@jini-
 import type { OriginContext, RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { OperatorPrincipalRecord } from "./dev-auth.js";
 import { adminBrowserWriteOrigin, registeringThroughAsyncRoute } from "../shared/admin-route-mount-support.js";
-import { adminPortsFor, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type RequestDepsMountOption } from "./admin-request-ports.js";
+import { adminPortsFor, type AdminJsonRouteMountOptions, type RequestDepsMountOption } from "./admin-request-ports.js";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { createPublicJsonRoutePorts, preflightReadHeaders, requireRouteErrors, routeAdapterFor, routeMountOptionsFor, type PublicRouteFailure } from "../shared/route-mount-support.js";
 
 

@@ -1,3 +1,4 @@
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { Express } from "express";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { registerPublicNewsletterConfirmRoute } from "#src/server/inbound/public-http/routes/site/newsletter-confirm";
@@ -32,7 +33,6 @@ import { archiveList, saveList } from "@jini-ai/user-management/newsletter/lists
 import { authorizeSend, claimBatch, freezeAudience, pauseCampaign, resumeCampaign, sendTestCampaign, type SendPipelineDeps } from "@jini-ai/user-management/newsletter/send-pipeline";
 import { importSubscriptions, saveSubscription, unsubscribeSubscription } from "@jini-ai/user-management/newsletter/subscriptions";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { toCampaignWriteServiceDeps, toListsDeps, toSendPipelineDeps, toUnsubscribeSubscriptionDeps, type NewsletterRouteDeps } from "#src/server/inbound/admin-http/routes/newsletter/deps";
 import { buildConfirmationDeps, buildSubscriptionsDeps } from "#src/features/newsletter/deps-builders";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";

@@ -1,3 +1,4 @@
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
@@ -23,7 +24,7 @@ import { buildMergeTermHooks } from "#src/features/taxonomy/gated-hooks";
 import type { TaxonomyRouteDeps } from "#src/server/inbound/admin-http/routes/taxonomy/deps";
 import type { RouteDeps } from "#src/server/routes/types";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { actorForMutation } from "../mutation-actor.js";
 

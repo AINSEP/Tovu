@@ -8,7 +8,7 @@ import type { RoutineRunHandler } from "@jini-ai/daemon";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { holdsSiteOwnerAuthority } from "#src/server/inbound/admin-http/dev-auth";
 import type { RoutineAccess } from "#src/features/routines/routine-commands";
 import { installRoutineWakeReceiver, type RoutineWakeChannel } from "#src/features/routines/routine-wake-receiver";

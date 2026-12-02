@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
 import { defineJsonRoute, err, ok, type RouteInputContext } from "@jini-ai/core/contracts/server";
-import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { CONTENT_ENTRY_MAX_BODY_BYTES } from "@jini-ai/cms/admin-http/limits";
 
 import { rejectOversizedJsonBody } from "#src/server/inbound/shared/body-size-limit";
@@ -337,4 +337,15 @@ test("a public JSON route that asks for same-origin writes is refused at registr
   const server = await listen({ app });
   t.after(server.close);
   assert.equal((await fetch(`${server.base}/public/same-origin`, { method: "POST", body: "{}" })).status, 404);
+});
+
+test("Tovu's binding preserves the absent workspace ID fallback and default 404 envelope", () => {
+  const raw: RouteInputContext = { params: {}, query: {}, body: {} };
+  const deps = { workspaceId: "", authorize: async () => ({ allowed: true, reason: "ok" }) };
+  assert.doesNotThrow(() => adminJsonRoutePorts.workspace({ raw, deps }));
+  assert.throws(() => adminJsonRoutePorts.workspace({ raw, deps: { ...deps, workspaceId: "local" } }), error => {
+    assert.ok(error instanceof RouteRefusalError);
+    assert.deepEqual(error.response, { status: 404, body: { error: "workspace was not found" } });
+    return true;
+  });
 });

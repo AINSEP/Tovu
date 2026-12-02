@@ -4,7 +4,8 @@ import type { Express } from "express";
 import { API_KEY_SESSION_CREDENTIAL_GATE } from "@jini-ai/user-management/admin-http/routes/api-keys/shared";
 import { identityReposFrom } from "../users/deps.js";
 import type { ApiKeyServiceDeps } from "@jini-ai/user-management/identity/api-key-service";
-import type { AdminJsonRouteMountOptions, AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import type { AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { IdentityRouteDepsSlice } from "#src/features/identity/wiring";
 

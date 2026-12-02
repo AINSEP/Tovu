@@ -1,4 +1,5 @@
-import { adminRouteMountOptions, adminRoutePortsWithoutEntity, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
+import { adminRouteMountOptions, adminRoutePortsWithoutEntity } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 

@@ -3,7 +3,6 @@ import test from "node:test";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { mountAdminJsonRoute } from "../admin-json-route-ports.js";
-import { createAdminJsonRoutePorts } from "../admin-request-ports.js";
 import { fakeAdminApp } from "./fixtures/port-harness.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
@@ -19,7 +18,6 @@ const spec = defineJsonRoute<unknown, unknown, Deps, { id: string }>({ method: "
 
 test("deferMissingPrincipal + sessionCredentialOnly is refused at registration", () => {
   assert.throws(() => mountAdminJsonRoute({ errors: createRouteIncidentReporter().errors, app: fakeAdminApp(), spec: spec as never, deps }, { deferMissingPrincipal: true, sessionCredentialOnly: gate }), /deferMissingPrincipal.*sessionCredentialOnly/);
-  assert.throws(() => createAdminJsonRoutePorts({ deferMissingPrincipal: true, sessionCredentialOnly: gate }), /deferMissingPrincipal.*sessionCredentialOnly/);
 });
 
 test("each option alone still mounts", () => {

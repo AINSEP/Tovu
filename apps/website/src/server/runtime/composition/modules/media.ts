@@ -1,5 +1,6 @@
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
-import { adminRouteMountOptions, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
 import { createHash } from "node:crypto";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 /**

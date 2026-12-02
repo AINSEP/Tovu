@@ -5,7 +5,7 @@ import type { OriginContext, RouteErrorPorts, RouteHostContext, RouteInputContex
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { captureRequestFacts } from "#src/platform/express/request-facts";
-import type { AdminMountPreflight } from "../admin-http/admin-request-ports.js";
+import type { AdminMountPreflight } from "@jini-ai/http-kit/admin/request-ports";
 import { failureReporterOf, reportServerFailure } from "./admin-failure.js";
 import { servingOriginFor } from "./serving-origin.js";
 

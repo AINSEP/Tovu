@@ -1,4 +1,5 @@
-import { adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
+import { adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { bytesMatchSha256 } from "@jini-ai/cms/publish/transfer/blob-staging";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { blobGetRoute, type BlobGetRouteDeps } from "@jini-ai/cms/admin-http/routes/publish-content/blob-get";
