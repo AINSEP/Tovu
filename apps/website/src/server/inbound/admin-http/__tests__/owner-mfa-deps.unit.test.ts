@@ -57,3 +57,42 @@ test('MFA resolves late-bound ports and preserves the exact owner scope AAD for 
   });
   assert.equal(f.calls.length, 3, 'open must recheck both ports even after earlier successful actions');
 });
+
+test('MFA reads storage and the server-selected owner after identity bootstrap completes', async () => {
+  const f = fixture();
+  let finishBootstrap!: () => void;
+  f.deps.identityReady = new Promise<void>(resolve => { finishBootstrap = resolve; });
+  const store = f.deps.mfaStore;
+  let currentStore: typeof store = undefined;
+  let storageReads = 0;
+  Object.defineProperty(f.deps, 'mfaStore', { get: () => { storageReads++; return currentStore; } });
+  const composing = ownerMfaDepsFrom({ deps: f.deps });
+  try {
+    await Promise.resolve();
+    assert.equal(storageReads, 0, 'authenticator storage must not be read while bootstrap is pending');
+  } finally {
+    currentStore = store;
+    f.deps.ownerPrincipalId = Promise.resolve('bootstrapped-owner');
+    f.deps.clock = { nowIso: () => '2026-11-01T12:00:00.000Z', nowMs: () => 0 };
+    finishBootstrap();
+  }
+
+  const mfa = await composing;
+  assert.equal(mfa.store, store);
+  assert.equal(mfa.auth.mfaStore, store);
+  assert.equal(mfa.seededOwnerPrincipalId, 'bootstrapped-owner');
+  assert.equal(mfa.auth.clock.nowMs(), 1793534400000);
+  assert.deepEqual(f.calls, [], 'bootstrap does not need to open or seal a secret');
+});
+
+test('MFA refuses absent authenticator storage after bootstrap, before resolving the owner or crypto', async () => {
+  const f = fixture();
+  f.deps.mfaStore = undefined;
+  let ownerReads = 0;
+  Object.defineProperty(f.deps, 'ownerPrincipalId', { get: () => { ownerReads++; return Promise.resolve('owner'); } });
+  await assert.rejects(ownerMfaDepsFrom({ deps: f.deps }), {
+    name: 'Error', message: 'Owner authenticator storage is unavailable',
+  });
+  assert.equal(ownerReads, 0);
+  assert.deepEqual(f.calls, []);
+});

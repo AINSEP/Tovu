@@ -14,6 +14,7 @@ import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-no
 import { ProviderConfigUnreadableError, ProviderStoreUnavailableError, withAttachedProject, withUnavailableProject } from "#src/server/runtime/composition/provider-config-source";
 import type { ProviderConfigSource, ProviderPluginConfig } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import { registerPluginProviderSettingsRoutes, type ProviderSettingsRouteDeps } from "#src/server/runtime/composition/modules/plugins";
+import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
 
 /**
  * @file The provider plugin's settings card route with DI fakes: declared fields from the manifest, public
@@ -61,6 +62,64 @@ const RECORDS = [
   { id: "ph", name: "Ph", version: "1.0.0", source: "site", status: "valid", errors: [], manifest: HOST_MANIFEST },
   { id: "plain", name: "Plain", version: "1.0.0", source: "site", status: "valid", errors: [] },
 ] as unknown as PluginDiscoveryRecord[];
+
+test("provider cards read a replaced store, apply status and legacy-key port after registration", async () => {
+  const original = memoryConfig(), replacement = memoryConfig();
+  original.saved.set("obs", { settings: { endpoint: "https://old.example.test" }, secrets: {} });
+  const deps: ProviderSettingsRouteDeps = { workspaceId: WS, discoverPlugins: async () => RECORDS,
+    authorize: async () => ({ allowed: true, reason: "fixture" }), providerConfig: original };
+  const app = express();
+  app.use((_req, res, next) => { res.locals.principal = { id: "owner" }; next(); });
+  registerPluginProviderSettingsRoutes({ errors: createRouteIncidentReporter().errors, app, deps });
+  const path = `/api/admin/v1/workspaces/${WS}/plugins/obs/provider-settings`;
+  const before = await dispatchJsonRequest(app, "GET", path);
+  assert.equal(before.status, 200);
+  assert.deepEqual((before.body as { fields: unknown[] }).fields, [
+    { name: "endpoint", label: "OTLP endpoint", hint: "https://…", secret: false, required: true, saved: true, value: "https://old.example.test" },
+    { name: "headers", label: "OTLP headers", secret: true, required: false, saved: false },
+  ]);
+  const reads: unknown[] = [];
+  deps.providerConfig = replacement;
+  deps.providerAppliesAt = input => { reads.push(["apply", input]); return "restart"; };
+  deps.legacyProviderCredential = async input => { reads.push(["legacy", input]); return true; };
+  assert.deepEqual(await dispatchJsonRequest(app, "GET", path), { status: 200, body: {
+    pluginId: "obs", store: "project", usedByThisSite: false, usedBy: [], projectAvailable: true,
+    appliesAt: "restart", legacyCredential: true, fields: [
+      { name: "endpoint", label: "OTLP endpoint", hint: "https://…", secret: false, required: true, saved: false },
+      { name: "headers", label: "OTLP headers", secret: true, required: false, saved: false },
+    ],
+  } });
+  assert.deepEqual(reads, [["apply", { pluginId: "obs" }], ["legacy", { pluginId: "obs" }]]);
+});
+
+test("provider saves use tracker and project-key ports attached after registration", async () => {
+  const config = memoryConfig();
+  const deps: ProviderSettingsRouteDeps = { workspaceId: WS, discoverPlugins: async () => RECORDS,
+    authorize: async () => ({ allowed: true, reason: "fixture" }), providerConfig: config };
+  const app = express();
+  app.use((_req, res, next) => { res.locals.principal = { id: "owner" }; next(); });
+  registerPluginProviderSettingsRoutes({ errors: createRouteIncidentReporter().errors, app, deps });
+  const events: unknown[] = [], attachments: unknown[] = [];
+  deps.tracker = { ...createNoopTracker({}), capture: (...args: unknown[]) => { events.push(args); } };
+  deps.projectKeys = {
+    list: async () => [], listChoices: async () => [], listGranted: async () => [],
+    permissionFor: async () => assert.fail("a settings save must not look up a key permission"),
+    use: async () => assert.fail("a settings save must not grant a key"),
+    savedResult: async ({ result }) => { attachments.push(result); return { ...(result as object), appliesAt: "now", message: "Applied the attached key." }; },
+  };
+  const response = await dispatchJsonRequest(app, "PUT", `/api/admin/v1/workspaces/${WS}/plugins/obs/provider-settings`, {
+    values: { endpoint: "https://new.example.test", headers: "private-fixture" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal((response.body as { appliesAt: string }).appliesAt, "now");
+  assert.equal((response.body as { message: string }).message, "Applied the attached key.");
+  assert.deepEqual(config.saved.get("obs"), { settings: { endpoint: "https://new.example.test" }, secrets: { headers: "private-fixture" } });
+  assert.deepEqual(attachments, [{ saved: true, configured: true, store: "project", usedByThisSite: true, usedBy: [], appliesAt: "restart" }]);
+  assert.deepEqual(events, [[{ name: "provider_configured", userId: "owner" }, {
+    properties: { contract: "observability", pluginId: "obs", action: "save" },
+  }]]);
+  assert.doesNotMatch(JSON.stringify(response.body), /private-fixture/);
+});
 
 function memoryConfig(): ProviderConfigSource & { saved: Map<string, ProviderPluginConfig> } {
   const saved = new Map<string, ProviderPluginConfig>();

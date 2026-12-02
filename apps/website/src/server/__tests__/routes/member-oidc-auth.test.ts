@@ -578,6 +578,35 @@ test("S3 /me still lists linked identities (labelled by provider id) when the pr
   assert.deepEqual((await me.json() as { identities: unknown }).identities, [{ providerId: "google", label: "google" }]);
 });
 
+test("/me labels only this member's current links and keeps a disconnected provider available for unlink", async t => {
+  const f = fixture();
+  const member = await f.seed();
+  const sessionCookie = await f.memberCookie(member);
+  for (const [providerId, memberId, unlinked] of [
+    ["google", member.id, false], ["retired", member.id, true],
+    ["disconnected", member.id, false], ["email", member.id, false], ["foreign", "another-member", false],
+  ] as const) {
+    await f.identities.save({ id: `identity-${providerId}`, workspaceId: "ws", memberId, providerId,
+      issuer: `https://${providerId}.example`, subject: `private-subject-${providerId}`, linkedAt: f.clock.nowIso(),
+      ...(unlinked ? { unlinkedAt: f.clock.nowIso() } : {}),
+    });
+  }
+  const providerReads: unknown[] = [];
+  f.deps.listProviders = async input => {
+    providerReads.push(input);
+    return [{ ...provider, label: "Current Google label" }, { ...provider, id: "email", label: "Email provider" }];
+  };
+  const base = await startTestServer(f.app, t);
+  const response = await fetch(`${base}${BASE}/me`, { headers: { cookie: sessionCookie } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    member: { id: "member", email: "person@gmail.com", status: "active" },
+    identities: [{ providerId: "disconnected", label: "disconnected" }, { providerId: "email", label: "Email provider" },
+      { providerId: "google", label: "Current Google label" }],
+  });
+  assert.deepEqual(providerReads, [{ workspaceId: "ws" }]);
+});
+
 
 test('S3 a session lost after the unlink lock refuses without a replacement cookie or identity change', async t => {
   const f = fixture(), member = await f.seed(), base = await startTestServer(f.app, t);
