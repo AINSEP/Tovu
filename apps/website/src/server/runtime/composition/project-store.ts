@@ -1,7 +1,7 @@
 import { providerKeyId } from "@jini-ai/user-management/project-keys/service";
 import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
 import { sql, type RawBuilder } from "kysely";
-import { openSqliteConnection } from "@jini-ai/db/sqlite";
+import { DEFAULT_PRAGMAS } from "@jini-ai/db/sqlite";
 import type { KeyAttachments, ProjectKeyTransaction } from "@jini-ai/core/contracts/site/project-key-attachments";
 import { createKeyAttachments, type AttachmentSqlPort } from "@jini-ai/user-management/project-keys/sql/attachments";
 import { createHash } from "node:crypto";
@@ -176,7 +176,9 @@ function enableProjectWal({ db }: { db: ReturnType<typeof openNativeSqlite> }, _
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (let attempt = 0; ; attempt++) {
     try {
-      openSqliteConnection({ filePath: db.name, open: () => db });
+      // Applied to the retained handle: Jini's openSqliteConnection (0.7.5) closes the handle on a
+      // pragma failure, which would turn this retry into "database connection is not open".
+      for (const pragma of DEFAULT_PRAGMAS) db.pragma(pragma);
       return;
     } catch (error) {
       if ((error as { code?: string } | null)?.code !== "SQLITE_BUSY" || attempt >= 20) throw error;

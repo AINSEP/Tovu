@@ -64,9 +64,11 @@ function openRetentionFixture({ filePath }: { filePath: string }, _optional = {}
   const registry = buildTrashRegistry();
   const trashRepo = new SqliteTrashRepo({ store: db.$client });
   const trashAdapters = new Map([["member", createMemberTrashAdapter({
-    adapter: createTableTrashAdapter({ entry: registry.get("member")!, kernel, tables: TRASH_TABLES }), db: kernel,
+    // Same extracted-adapter wiring as the test above: Jini's member adapter takes its table names.
+    adapter: createTableTrashAdapter({ entry: registry.get("member")!, kernel, tables: TRASH_TABLES }), db: schemaErasedKernel({ store: kernel }), tables: { members: "members", sessions: "member_sessions", tokens: "member_magic_tokens" },
   })]]);
   const composed = composeTrashService({
+    idGen: { newId: () => "retention-trash-row" },
     kernel: kernel as never, trashRepo, trashAdapters, workspaceId: WS,
     postRepo: (() => ({})) as never, pluginTrashAdapter: {} as never,
     mediaAccessEvidence: { invalidate: () => {} } as never,

@@ -142,6 +142,7 @@ test("vault preservation rejects changed provider metadata even when the ciphert
   try {
     assertVaultPreserved(pair);
     pair.migrated.prepare("UPDATE secrets_vault SET meta = ?").run(JSON.stringify({ ...pair.meta, maxTokens: 9999 }));
-    assert.throws(() => assertVaultPreserved(pair), { code: "ERR_ASSERTION", actual: 9999, expected: 1234, message: "site_assistant_credentials.max_tokens" });
+    // Node 24 appends the value diff to a custom assertion message, so pin the label as the prefix.
+    assert.throws(() => assertVaultPreserved(pair), { code: "ERR_ASSERTION", actual: 9999, expected: 1234, message: /^site_assistant_credentials\.max_tokens\n/ });
   } finally { pair.original.close(); pair.migrated.close(); }
 });
