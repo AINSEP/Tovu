@@ -287,3 +287,62 @@ test("evicting the oldest tracked run expires its pending approval and ignores a
   assert.equal((await h.row()).approvalState, "expired");
   assert.equal(h.observer.bindingFor({ ctx: { run: { id: "run-2" }, principal: { id: OWNER } } })?.restorable, false);
 });
+
+test("replayed opens and terminal answers never rewrite an already projected approval", async () => {
+  const h = harness();
+  const writes: unknown[] = [];
+  const persist = h.routines.setApproval.bind(h.routines);
+  h.routines.setApproval = async (required, optional) => {
+    writes.push({ required, optional });
+    return persist(required, optional);
+  };
+  const run = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1" };
+  const open = { kind: "open", exchangeId: "card-replayed" };
+  await h.observer.observe({ ...run, events: [open, open] });
+  assert.deepEqual(writes, [{ required: { runId: "rr-1", state: "waiting" }, optional: { ref: "card-replayed", since: 1000 } }]);
+  const waiting = await h.row();
+  assert.deepEqual([waiting.approvalState, waiting.approvalRef, waiting.approvalSince], ["waiting", "card-replayed", 1000]);
+
+  await h.observer.observe({ ...run, events: [
+    { kind: "answered", exchangeId: "card-replayed", confirmed: true },
+    { kind: "answered", exchangeId: "card-replayed", confirmed: false }, open,
+  ] });
+
+  assert.deepEqual(writes, [
+    { required: { runId: "rr-1", state: "waiting" }, optional: { ref: "card-replayed", since: 1000 } },
+    { required: { runId: "rr-1", state: "approved" }, optional: { expectedRef: "card-replayed" } },
+  ]);
+  assert.equal((await h.row()).approvalState, "approved");
+  await h.observer.untrack({ agentRunId: "run-1" });
+  assert.equal(writes.length, 2, "settlement must not expire an answered approval");
+  assert.equal((await h.row()).approvalState, "approved");
+});
+
+test("without a custom logger a failed projection does not poison later receipts", async () => {
+  const h = harness();
+  const persist = h.routines.setApproval.bind(h.routines);
+  const writes: unknown[] = [];
+  const observer = createRoutineApprovalObserver({
+    persistence: { setApproval: async (required, optional) => {
+      writes.push({ required, optional });
+      if (optional?.ref === "failed-card") throw new Error("store temporarily busy");
+      return persist(required, optional);
+    } },
+    now: () => 1200, readRunEvents: async () => [], policy: { workspaceId: "ws-1" },
+  });
+  observer.track(TRACKED);
+  const run = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1" };
+  assert.deepEqual(await observer.observe({ ...run, events: [{ kind: "open", exchangeId: "failed-card" }] }), { cursor: 1 });
+  assert.equal((await h.row()).approvalState, "none");
+
+  assert.deepEqual(await observer.observe({ ...run, events: [{ kind: "open", exchangeId: "next-card" }], cursor: 1 }), { cursor: 2 });
+
+  const row = await h.row();
+  assert.deepEqual([row.approvalState, row.approvalRef, row.approvalSince], ["waiting", "next-card", 1200]);
+  assert.deepEqual(writes, [
+    { required: { runId: "rr-1", state: "waiting" }, optional: { ref: "failed-card", since: 1200 } },
+    { required: { runId: "rr-1", state: "waiting" }, optional: { ref: "next-card", since: 1200 } },
+  ]);
+  await observer.untrack({ agentRunId: "run-1" });
+  assert.equal((await h.row()).approvalState, "expired");
+});

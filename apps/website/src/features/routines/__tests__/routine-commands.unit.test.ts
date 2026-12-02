@@ -90,7 +90,7 @@ function makeHarness(options: { allow?: boolean; availability?: RoutineAvailabil
     rows.set(row.id, row);
     return row;
   };
-  return { commands, events, calls, accessCalls, seed, rows };
+  return { commands, events, calls, accessCalls, seed, rows, store, service };
 }
 
 test("create stamps the creator from the trusted actor and ignores any owner in the body", async () => {
@@ -244,4 +244,35 @@ test("runNow starts the run and returns only the run's public ids", async () => 
   const result = await h.commands.runNow({ actor: OWNER, id: "r1" });
   assert.deepEqual(result, { ok: true, run: { projectId: "p", conversationId: "c", agentRunId: "a" } });
   assert.deepEqual(h.events, ["runNow:r1"]);
+});
+
+test("a rejected asynchronous commit hook leaves the saved routine readable and emits the default diagnostic", async (t) => {
+  const h = makeHarness();
+  h.seed();
+  const warnings: unknown[][] = [];
+  const hooks: unknown[] = [];
+  const failure = new Error("beacon unavailable after commit");
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  const commands = createRoutineCommands({
+    store: h.store as never, service: h.service as never,
+    access: async () => true, availability: () => "ready", target: { mode: "create_each_run" },
+    onCommandCommitted: async (required, optional) => { hooks.push({ required, optional }); throw failure; },
+  });
+  const before = await commands.get({ actor: OWNER, id: "r1" });
+  assert.equal(before.ok, true);
+  if (!before.ok) assert.fail("the seeded routine must be readable");
+  assert.equal(before.routine.name, "Daily");
+
+  const result = await commands.update({ actor: OWNER, id: "r1", patch: { name: "Evening digest" } }, { expectedRevision: 3 });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(result.ok, true);
+  const read = await commands.get({ actor: OWNER, id: "r1" });
+  assert.equal(read.ok, true);
+  if (!read.ok) assert.fail("a rejected beacon hook must not hide the committed row");
+  assert.equal(read.routine.name, "Evening digest");
+  assert.equal(read.routine.revision, 4);
+  assert.deepEqual(h.events, ["commit:update", "reschedule:r1"]);
+  assert.deepEqual(hooks, [{ required: { kind: "update", routineId: "r1" }, optional: {} }]);
+  assert.deepEqual(warnings, [["[routines]", "routine-commit-hook-failed", failure]]);
 });

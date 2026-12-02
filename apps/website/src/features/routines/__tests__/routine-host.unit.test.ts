@@ -195,3 +195,31 @@ test("the default beacon filesystem writes a readable beacon and removes its tem
   assert.equal(readFileSync(child, "utf8"), "untouched");
   assert.equal(existsSync(`${occupied}.tmp`), false);
 });
+
+test("failed beacon cleanup preserves the previous beacon and reports the original failure with the default logger", async (t) => {
+  const root = tempSite(t);
+  const beacon = path.join(root, "routines-beacon.json");
+  const previous = '{"v":1,"enabled":2,"updatedAt":700}';
+  writeFileSync(beacon, previous);
+  const replacementError = new Error("replacement refused");
+  const cleanupError = new Error("temp file is locked");
+  const warnings: unknown[][] = [];
+  const removals: string[] = [];
+  const replacements: unknown[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  const fs = {
+    mkdir: fsPromises.mkdir,
+    writeFile: async (file: string, text: string) => { await fsPromises.writeFile(file, text); },
+    rename: async (from: string, to: string) => { replacements.push({ from, to }); throw replacementError; },
+    rm: async (file: string) => { removals.push(file); throw cleanupError; },
+  };
+
+  const result = await writeRoutineBeacon({ path: beacon, enabled: 9, now: () => 800, fs });
+
+  assert.deepEqual(result, { ok: false });
+  assert.deepEqual(warnings, [["[routines]", "routine-beacon-write-failed", replacementError]]);
+  assert.deepEqual(replacements, [{ from: `${beacon}.tmp`, to: beacon }]);
+  assert.deepEqual(removals, [`${beacon}.tmp`]);
+  assert.equal(readFileSync(beacon, "utf8"), previous);
+  assert.deepEqual(JSON.parse(readFileSync(`${beacon}.tmp`, "utf8")), { v: 1, enabled: 9, updatedAt: 800 });
+});
