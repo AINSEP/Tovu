@@ -218,6 +218,33 @@ test("a transport failure aborts the request as 'failed' and does not count as a
   assert.equal(r.report().navigationRefused, false);
 });
 
+for (const navigation of [false, true]) {
+  test(`an unresolved ${navigation ? "main-frame navigation" : "subresource"} fails before transport and releases its fetch slot`, { timeout: 2000 }, async () => {
+    const { client, sent } = guardedClient();
+    const r = router(client, { maxConcurrent: 1 });
+    const missing = fakeRoute("https://unresolved.example/missing", {
+      resourceType: navigation ? "document" : "image", navigation,
+    });
+
+    await r.handle(missing.route);
+
+    assert.deepEqual(missing.outcome, { aborted: "failed" });
+    assert.deepEqual(sent, [], "a failed DNS lookup must never open a connection");
+    assert.deepEqual(r.report(), { fulfilled: 0, blocked: 1, navigationRefused: false, bytes: 0 });
+    assert.equal(r.takeNavigationRedirect(), undefined);
+
+    // One slot makes a leaked permit observable: the next request could never finish.
+    const next = fakeRoute("https://public.example/recovered.png");
+    await r.handle(next.route);
+
+    assert.deepEqual(sent, ["GET https://public.example/recovered.png @93.184.216.34"]);
+    assert.deepEqual(next.outcome, {
+      fulfilled: { status: 200, headers: { "content-type": "text/html" }, body: "<p>ok</p>" },
+    });
+    assert.deepEqual(r.report(), { fulfilled: 1, blocked: 1, navigationRefused: false, bytes: 9 });
+  });
+}
+
 test("at most maxConcurrent fetches are in flight at once", async () => {
   let inFlight = 0;
   let peak = 0;
