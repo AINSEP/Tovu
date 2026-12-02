@@ -188,3 +188,30 @@ test('workflow declarations use the installed active contribution gate and prese
   assert.equal(calls, 1);
   assert.deepEqual(await loadDeployWorkflowFiles({ workspaceId: 'ws', loadContributions: async () => ({ items: [], refusals: [] }) }), []);
 });
+
+test("installed workflow refusals reach the host logger once each without inventing workflow choices", async (t) => {
+  const warnings: unknown[][] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  let loads = 0;
+  const files = await loadDeployWorkflowFiles({
+    workspaceId: "ws-refused-workflows",
+    loadContributions: async (input, options) => {
+      loads++;
+      assert.equal(input.workspaceId, "ws-refused-workflows");
+      assert.equal(input.definition.filename, "jini-deploy-configs.json");
+      assert.equal(input.definition.kind, "data");
+      assert.deepEqual(options, { requireActive: true, orderByPluginId: true });
+      return { items: [], refusals: [
+        "deploy workflows from 'broken' were not loaded: invalid manifest",
+        "deploy workflows from 'untrusted' were not loaded: digest mismatch",
+      ] };
+    },
+  });
+
+  assert.equal(loads, 1);
+  assert.deepEqual(files, []);
+  assert.deepEqual(warnings, [
+    ["deploy workflows from 'broken' were not loaded: invalid manifest"],
+    ["deploy workflows from 'untrusted' were not loaded: digest mismatch"],
+  ]);
+});
