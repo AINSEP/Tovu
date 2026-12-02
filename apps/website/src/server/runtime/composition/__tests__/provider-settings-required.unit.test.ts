@@ -9,7 +9,7 @@ import { buildProviderSettingsForm } from "@jini-ai/integrations/custom-credenti
 import type { ProviderConfigSource, ProviderPluginConfig } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import { tovuProviderSettingsCardIdentity } from "#src/features/custom-credentials/tovu-credential-card-identity";
 import { providerInputOf } from "../provider-plugins.js";
-import { ProviderConfigUnreadableError } from "../provider-config-source.js";
+import { ProviderConfigUnreadableError, ProviderStoreUnavailableError } from "../provider-config-source.js";
 import { bindProviderSettingsCardPorts, currentProviderConfig, declaredProviderSettingFields, listProviderStatuses, providerSettingsStatus, saveProviderSettings } from "../provider-settings-save.js";
 
 const pluginId = "observability-opentelemetry";
@@ -254,4 +254,37 @@ test("provider_status rows skip plugins without settings and carry appliesAt and
     [pluginId, true, "failed", "crashed on boot"], ["second", false, "restart", undefined],
   ]);
   assert.deepEqual(rows[1]?.fields.map((field) => field.required), [true, false]);
+});
+
+test("a refused owner-store write returns its guidance and never reapplies or reports a save", async () => {
+  const f = fixture();
+  f.config.write = async () => { throw new ProviderStoreUnavailableError({ reason: "fixture disk unavailable" }); };
+  const tracker = { capture: () => assert.fail("a refused save must not emit telemetry") } as unknown as Tracker;
+  const result = await saveProviderSettings({ config: f.config, pluginId, fields, values: { endpoint, auth: "none" },
+    reapply: async () => assert.fail("a refused write must not restart the provider"),
+    telemetry: { tracker, userId: "owner", contracts: ["observability"] } });
+  assert.deepEqual(result, { refusal: { code: "PROVIDER_SETTINGS_UNAVAILABLE", error: "Project settings can't be saved right now: fixture disk unavailable" } });
+  assert.equal(f.saved(), null);
+  assert.equal(f.writes(), 0);
+});
+
+test("an unexpected write failure surfaces unchanged and leaves the old provider config active", async () => {
+  const original = { settings: { endpoint, auth: "none" }, secrets: {} };
+  const f = fixture(original), failure = new Error("fixture write failed");
+  f.config.write = async () => { throw failure; };
+  await assert.rejects(saveProviderSettings({ config: f.config, pluginId, fields, values: { endpoint: "http://changed.example.test", auth: "none" },
+    reapply: async () => assert.fail("a failed write must not reapply") }), error => error === failure);
+  assert.deepEqual(await f.config.read({ pluginId }), original);
+  assert.equal(f.writes(), 0);
+});
+
+test("the card fields and usage ports preserve plugin identity without opening secret values", async () => {
+  const f = fixture(), requests: unknown[] = [];
+  f.config.usage = async input => { requests.push(input); return { keyId: "owner-key", store: "project", usedByThisSite: true, usedBy: ["Site A", "Site B"] }; };
+  f.config.read = async () => assert.fail("metadata ports must not open credentials");
+  const ports = bindProviderSettingsCardPorts({ config: f.config, discoverPlugins: async () => [pluginRecord(pluginId, [declaration])] });
+  assert.deepEqual(await ports.fields({ pluginId }), fields);
+  assert.deepEqual(await ports.usage({ pluginId }), { keyId: "owner-key", store: "project", usedByThisSite: true, usedBy: ["Site A", "Site B"] });
+  assert.deepEqual(requests, [{ pluginId }]);
+  assert.equal(await ports.readSettings({ pluginId }), null);
 });

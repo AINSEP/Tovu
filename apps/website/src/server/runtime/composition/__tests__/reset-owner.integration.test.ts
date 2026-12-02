@@ -70,3 +70,26 @@ test("a site without exactly one stored owner is refused and nothing is reset", 
   await assert.rejects(resetSelfHostedOwner({ dir, password: "new-pass-c3" }), { message: "The site must have exactly one stored owner" });
   assert.deepEqual(ownerRows(contentDbPath), []);
 });
+
+test("host owner recovery revokes existing sessions and clears the previous recovery kit", { timeout: 60_000 }, async t => {
+  const { dir, contentDbPath } = await seededSite();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const before = ownerRows(contentDbPath)[0]!;
+  const now = "2026-12-01T12:00:00.000Z";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(now) });
+  const db = new Database(contentDbPath);
+  try {
+    const owner = db.prepare("SELECT workspace_id, principal_id FROM identity_users WHERE username = ?").get(before.username) as { workspace_id: string; principal_id: string };
+    db.prepare("INSERT INTO sessions (id, workspace_id, principal_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("owner-session", owner.workspace_id, owner.principal_id, "fixture-session-hash", now, "2030-01-01T00:00:00.000Z");
+    db.prepare("INSERT INTO owner_recovery_codes (workspace_id, principal_id, code_hash) VALUES (?, ?, ?)")
+      .run(owner.workspace_id, owner.principal_id, "fixture-old-code-hash");
+  } finally { db.close(); }
+  assert.equal(await resetSelfHostedOwner({ dir, password: "recovered-password-42" }), before.username);
+  const read = new Database(contentDbPath, { readonly: true });
+  try {
+    assert.deepEqual(read.prepare("SELECT id, revoked_at FROM sessions WHERE id = 'owner-session'").get(), { id: "owner-session", revoked_at: now });
+    assert.deepEqual(read.prepare("SELECT code_hash FROM owner_recovery_codes").all(), []);
+    assert.notEqual(ownerRows(contentDbPath)[0]!.password_hash, before.password_hash);
+  } finally { read.close(); }
+});

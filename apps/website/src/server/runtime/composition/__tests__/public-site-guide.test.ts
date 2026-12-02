@@ -9,6 +9,7 @@ import { VISITOR_TOOL_PRESENTATION } from "#src/assistant/site/visitor-tool-pres
 import { SITE_GUIDE_SCHEMA } from "../site-guide-tools.js";
 import { SYSTEM_PREAMBLE as VISITOR_SYSTEM_PREAMBLE } from "../modules/site-assistant-turn.js";
 import { runPublicSiteGuide } from "../public-site-guide.js";
+import type { SiteGuideEngine } from "#src/features/site-guide/index";
 
 // The reviewed visitor catalog, not a hand-copied id list: dfea76018 renamed the page-action tools
 // (navigate_to_entry/scroll_to_entry/highlight_entry -> page.*), which left literal lists here stale.
@@ -114,4 +115,19 @@ test("an anonymous search matches only the public content card, by every word, a
   for (const topic of ["plugins", "published plugins", "admin"]) {
     assert.deepEqual(await runPublicSiteGuide({ input: { operation: "search", topic } }), { operation: "search", topics: [], facts: {}, enrichment: "ok" }, topic);
   }
+});
+
+test("the public engine denies every permission and loads no plugin contributions", async () => {
+  const engine: SiteGuideEngine = {
+    parseGuideTopics: () => assert.fail("public guide must not parse installed plugin topics"),
+    createSiteGuide: ports => ({ run: async ({ caller }) => {
+      const permissions = await Promise.all(["content.read", "plugins.manage", "*"].map(permission => ports.authorize({ caller, permission })));
+      return { caller, permissions, contributions: await ports.loadContributions({ caller }),
+        facts: await ports.facts.read({ caller, topics: ["content"] }) };
+    } }),
+  };
+  assert.deepEqual(await runPublicSiteGuide({ input: { operation: "explain", topic: "content" } }, { engine }), {
+    caller: { principalId: "anonymous-visitor" }, permissions: [false, false, false], contributions: { items: [], refusals: [] },
+    facts: { content: { status: "ok", data: { visibility: "published-only", administration: false } } },
+  });
 });

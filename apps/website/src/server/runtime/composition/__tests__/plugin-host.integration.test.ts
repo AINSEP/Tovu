@@ -574,3 +574,29 @@ test('an injected toggle that turns a plugin off lowers it in the MCP roster; tu
   assert.deepEqual(notices, [{ lowered: { pluginIds: ['github'] } }]);
   assert.deepEqual(toggles, [['github', true, true], ['github', false, true]]);
 });
+
+test('the default lifecycle toggle persists disable and lowers exactly that plugin in the roster', async t => {
+  const ctx = await fixture(t);
+  const sourceDir = path.join(ctx.root, 'toggle-source');
+  await mkdir(sourceDir);
+  await writeFile(path.join(sourceDir, 'plugin.json'), JSON.stringify({
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'toggle-fixture', version: '1.0.0',
+  }));
+  const packed = await packAgentPluginDirectory({ sourceDir });
+  try {
+    await installAgentPlugin({ archive: packed.bytes, expectedSha256: packed.sha256,
+      archiveReader: createBundledSourceArchiveReader(), layout: ctx.deps.agentPluginLayout, workspaceId: 'site' });
+    const notices: unknown[] = [];
+    const deps = { ...ctx.deps, mcp: { ...ctx.deps.mcp, notifyRosterChanged: async (...args: Parameters<TovuPluginHostDeps['mcp']['notifyRosterChanged']>) => { notices.push(args); } } };
+    const workspaceRoot = deps.agentPluginLayout.forWorkspace({ workspaceId: 'site' }).root;
+    await agentPluginActivations.setAgentPluginActivation({ workspaceRoot, pluginId: 'toggle-fixture', enabled: true, actor: 'owner' });
+    const capability = createTovuPluginHost({ deps }, { warn: () => {} }).getHostCapability({ capability: 'agent-plugin-lifecycle' })!;
+    const result = await capability.setEnabled({ workspaceId: 'site', pluginId: 'toggle-fixture', enabled: false, actor: 'owner' });
+    assert.equal(result.enabled, false);
+    assert.deepEqual(notices, [[{ lowered: { pluginIds: ['toggle-fixture'] } }]]);
+    assert.equal((await agentPluginActivations.resolveAgentPluginActivation({ workspaceRoot, pluginId: 'toggle-fixture' })).verdict, 'inactive');
+  } finally {
+    // Published packages are read-only; thaw them before the fixture's ordinary directory cleanup.
+    await forceRemove(path.join(ctx.root, 'ws'));
+  }
+});

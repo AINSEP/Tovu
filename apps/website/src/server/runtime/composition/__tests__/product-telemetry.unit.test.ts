@@ -8,12 +8,25 @@ import { fileURLToPath } from 'node:url';
 import { isNoopProductAnalytics } from '@jini-ai/analytics/product';
 import { type ProductEvent, createNoopObservabilityPort, isNoopObservabilityPort, type ErrorReport, type MetricInput, type MetricOptions } from '@jini-ai/core/contracts/observability';
 import { bootProductTelemetry, bootProductTelemetryFromEnv, createProductConsentReader, loadProductProviders, type ProductConsent, type ProductProviderInput, type ProductTelemetry } from '../product-telemetry.js';
-import { PRODUCT_EVENTS, projectProductEvent } from '../product-events.js';
+import { PRODUCT_EVENTS, productAdminScreen, projectProductEvent } from '../product-events.js';
 
 const INSTALL = '00000000-0000-4000-8000-000000000001';
 const CONFIG = { observability: { plugin: 'fake-errors', input: { key: 'FAKE_ERROR_KEY', environment: 'test' } },
   productAnalytics: { plugin: 'fake-usage', input: { apiKey: 'FAKE_USAGE_KEY', personProfiles: 'never' } } };
 const granted: ProductConsent = { crashes: true, usage: true, installationId: INSTALL };
+
+test('admin pageviews retain the admin root but discard non-admin and malformed routes', () => {
+  for (const route of ['/admin', '/admin/', '/admin?private=value', '/admin#private']) {
+    assert.deepEqual(projectProductEvent({ event: { name: 'admin_pageview', userId: 'private-user', properties: { route } }, installationId: INSTALL }), {
+      name: 'admin_screen_viewed', userId: INSTALL, properties: { screen: '/admin' },
+    });
+  }
+  for (const route of [42, true, '/administrator/private', '/public', 'admin/pages']) {
+    assert.equal(projectProductEvent({ event: { name: 'admin_pageview', userId: 'private-user', properties: { route } }, installationId: INSTALL }), undefined);
+  }
+  for (const route of [undefined, null]) assert.equal(productAdminScreen({ route }), undefined);
+  assert.equal(projectProductEvent({ event: { name: 'admin_pageview', userId: 'private-user' }, installationId: INSTALL }), undefined);
+});
 
 test('memory gauges follow usage consent with fixed labels; warnings retain crash consent and severity', async () => {
   const f = await fixture();
@@ -60,6 +73,24 @@ test('memory gauges follow usage consent with fixed labels; warnings retain cras
     const pendingAdmission = Promise.resolve(false);
     f.raw.observability.reportError = () => pendingAdmission;
     assert.equal(product.observability.reportError(report()), pendingAdmission);
+  } finally { await f.close(); }
+});
+
+test('errors without a stack and non-Error failures retain safe text and discard invalid context attributes', async () => {
+  const f = await fixture();
+  try {
+    const product = await bootProductTelemetry(f.required, { ...f.options, readConsent: () => granted });
+    const error = new TypeError('safe failure');
+    error.stack = undefined;
+    product.observability.reportError({ error, context: { operation: 'fixture', attributes: { process: Infinity, code: NaN, signal: NaN } } });
+    product.observability.reportError({ error: 'safe rejection', context: { operation: 'fixture' } });
+    assert.equal(f.errors.length, 2);
+    const typed = f.errors[0]!.error as Error, untyped = f.errors[1]!.error as Error;
+    assert.deepEqual({ name: typed.name, message: typed.message, stack: typed.stack }, { name: 'TypeError', message: 'safe failure', stack: '' });
+    assert.deepEqual(f.errors.map(report => report.context), [{ operation: 'fixture', attributes: {} }, { operation: 'fixture', attributes: {} }]);
+    assert.equal(untyped.name, 'Error');
+    assert.equal(untyped.message, 'safe rejection');
+    await product.dispose();
   } finally { await f.close(); }
 });
 

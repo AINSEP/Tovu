@@ -21,6 +21,7 @@ import { PROJECT_VAULT_STATEMENTS } from "#src/platform/db/migrations/project/00
 import { PROJECT_CREDENTIAL_KINDS_STATEMENTS } from "#src/platform/db/migrations/project/0001_project_credential_kinds";
 import { PROJECT_LEDGER_TABLE } from "#src/platform/db/migrations/index";
 import { UnknownAppliedMigrationError } from "@jini-ai/db/migrate";
+import { vaultRow } from "#src/features/project-keys/__tests__/helpers";
 
 /**
  * @file `project.db` on a real filesystem (temp dirs only): it and its key live in
@@ -430,4 +431,51 @@ test("the Shared Key label lookup finds one project key by kind and label, and r
     db.exec("UPDATE copy SET id = 'cred-3'; INSERT INTO secrets_vault SELECT * FROM copy;");
   } finally { db.close(); }
   await assert.rejects(store.findByLabel({ label: "hosting", kind: "api-connection" }), { message: "More than one Shared Key has this label. Rename the conflicting key in Shared Keys and try again." });
+});
+
+test("owner inventory projects credential metadata and omits ciphertext and private metadata", async t => {
+  const store = await openProjectStore(dirs(t));
+  try {
+    assert.deepEqual(await store.inventory!({}), []);
+    await store.config.write({ pluginId: "obs", config: { settings: {}, secrets: { token: "private-fixture" } } });
+    const record = (await store.vault.repo.find({ workspaceId: "project", id: "plugin-state:obs:provider.config" }))!;
+    assert.notEqual(record.sealed, null);
+    await store.vault.repo.put({ record: { ...record, label: "Public label", revision: record.revision + 1,
+      meta: { credentialType: "custom", credentialFormat: "token", privateNote: "do not expose" } }, expectedRevision: record.revision });
+    assert.deepEqual(await store.inventory!({}), [{ workspaceId: "project", id: "plugin-state:obs:provider.config", kind: "api-connection", label: "Public label",
+      ownerKey: "tovu", principalId: null, binding: null, provider: null, isDefault: false, revision: 1,
+      sealed: null, last4: null, tokenLength: null, meta: { credentialType: "custom", credentialFormat: "token" }, createdAt: "", updatedAt: "" }]);
+  } finally { store.close({}); }
+});
+
+test("the owner picker accepts fifty keys and refuses a fifty-first instead of silently truncating", async t => {
+  const store = await openProjectStore(dirs(t));
+  try {
+    for (let index = 0; index < 50; index++) {
+      const id = `key-${String(index).padStart(2, "0")}`;
+      await store.vault.repo.put({ record: { ...vaultRow({ id, kind: "custom" }), label: id, isDefault: false, meta: {} }, expectedRevision: null });
+    }
+    const rows = await store.inventory!({});
+    assert.deepEqual(rows.map(row => row.id), Array.from({ length: 50 }, (_, index) => `key-${String(index).padStart(2, "0")}`));
+    assert.deepEqual(rows.map(row => row.meta), Array.from({ length: 50 }, () => ({})));
+    await store.vault.repo.put({ record: { ...vaultRow({ id: "overflow", kind: "custom" }), label: "Overflow", isDefault: false }, expectedRevision: null });
+    await assert.rejects(store.inventory!({}), { message: "Shared Keys has more than 50 entries. Narrow the saved keys in Shared Keys before opening this picker." });
+  } finally { store.close({}); }
+});
+
+test("a failed project transaction rolls back a new site grant", async t => {
+  const store = await openProjectStore(dirs(t));
+  const keyId = "plugin-state:obs:provider.config";
+  const failure = new Error("abort fixture transaction");
+  try {
+    await store.config.write({ pluginId: "obs", config: { settings: {}, secrets: { token: "fixture-only" } } });
+    await assert.rejects(store.transaction({ run: async () => {
+      await store.attachments.attach({ siteId: "site-a", siteName: "Site A", keyId });
+      assert.equal(await store.attachments.isAttached({ siteId: "site-a", keyId }), true);
+      throw failure;
+    } }), error => error === failure);
+    assert.deepEqual(await store.attachments.usersOf({ keyId }), []);
+    assert.deepEqual(await store.providerRevisions({ siteId: "site-a" }), []);
+    assert.deepEqual(await store.config.read({ pluginId: "obs" }), { settings: {}, secrets: { token: "fixture-only" } });
+  } finally { store.close({}); }
 });
