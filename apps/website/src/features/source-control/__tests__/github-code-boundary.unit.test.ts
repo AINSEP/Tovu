@@ -71,3 +71,37 @@ test("the pattern does catch the calls it guards against", () => {
     assert.match(line, GITHUB_API_CODE);
   }
 });
+
+test("the guard detects a GitHub destination in a template without substitutions", () => {
+  assert.deepEqual(githubCodeLines('fetch(`https://api.github.com/user`);'), [1]);
+  assert.deepEqual(githubCodeLines('fetch(`https://api.github.com.evil.test/user`);'), []);
+});
+
+test("the guard detects a GitHub REST path in a template middle segment", () => {
+  const source = [
+    'const owner = "acme";',
+    'const route = `${owner}/git/trees${suffix}`;',
+  ].join("\n");
+  // The forbidden path is between substitutions; neither the head nor the tail can detect it.
+  assert.deepEqual(githubCodeLines(source), [2]);
+  assert.deepEqual(githubCodeLines('const route = `${owner}/content/trees${suffix}`;'), []);
+});
+
+test("the guard detects a GitHub REST path in a template tail segment", () => {
+  const source = [
+    'const owner = "acme";',
+    'const route = `${owner}/git/refs`;',
+  ].join("\n");
+  assert.deepEqual(githubCodeLines(source), [2]);
+  assert.deepEqual(githubCodeLines('const route = `${owner}/content/refs`;'), []);
+});
+
+test("the guard reports each offending source line once and retains later violations", () => {
+  const source = [
+    '// Documentation may mention https://api.github.com without making a request.',
+    'fetch("https://api.github.com/user", { headers: { "X-GitHub-Api-Version": "2022-11-28", accept: "application/vnd.github+json" } });',
+    'const description = "For example, use https://api.github.com";',
+    'const route = `${owner}/git/commits`;',
+  ].join("\n");
+  assert.deepEqual(githubCodeLines(source), [2, 4]);
+});
