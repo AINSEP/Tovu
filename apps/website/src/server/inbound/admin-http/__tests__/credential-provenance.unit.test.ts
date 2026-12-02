@@ -83,6 +83,26 @@ test("a publishing installation may confirm its own gated import", async () => {
   assert.equal(saved.length, 1);
 });
 
+test("a publishing credential without apply permission cannot mint a confirmation token", async () => {
+  const { deps, saved } = makeGatewayDeps(false);
+  const checks: unknown[] = [];
+  const deny = deps.authorize;
+  deps.authorize = async (input) => { checks.push(input); return deny(input); };
+
+  await assert.rejects(confirm({
+    deps,
+    principalId: "pub:install-a",
+    principalKind: gatedPrincipalKindFor("publish_key"),
+    hooks: hooks(),
+    planId: "plan-1",
+    planHash: "sha256:" + "a".repeat(64),
+  }), (error: unknown) => error instanceof ForbiddenError
+    && error.reasonCode === "NOT_AUTHORIZED"
+    && error.message === "principal 'pub:install-a' is not authorized for 'publish_content.apply' (denied)");
+  assert.deepEqual(checks, [{ principalId: "pub:install-a", permission: "publish_content.apply", workspaceId: "ws-1" }]);
+  assert.deepEqual(saved, [], "a refused confirmation must not persist a token");
+});
+
 test("widening PrincipalKind did not open the agent-confirm arm", async () => {
   const { deps } = makeGatewayDeps(true);
   await assert.rejects(

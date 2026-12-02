@@ -54,6 +54,16 @@ test("the wrappers forward the host origin context: same-origin reaches the hand
   assert.deepEqual(s.calls, ["/api/admin/v1/workspaces/:workspaceId/guarded", "/public/guarded"]);
 });
 
+test("both raw wrappers let the supplied host policy admit requests without an Origin header", async (t) => {
+  const s = await guardedServers();
+  t.after(s.close);
+  for (const path of ["/api/admin/v1/workspaces/local/guarded", "/public/guarded"]) {
+    const response = await s.post(path);
+    assert.deepEqual({ status: response.status, body: await response.text() }, { status: 200, body: "ok" }, path);
+  }
+  assert.deepEqual(s.calls, ["/api/admin/v1/workspaces/:workspaceId/guarded", "/public/guarded"]);
+});
+
 
 test("same-origin raw mounts still reject a missing explicit origin at registration", () => {
   const errors = createRouteIncidentReporter().errors;

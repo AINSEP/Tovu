@@ -154,3 +154,15 @@ test("an unknown post is a plain JSON 404 with no render detail", async (t) => {
   assert.equal(typeof (await res.json()).error, "string");
   void embeds;
 });
+
+test("embed inspection reports an unexpected render lookup failure as a private internal error", async t => {
+  const { deps, baseUrl, embeds } = await boot(t);
+  const cookie = await loginAsOwner(baseUrl);
+  t.mock.method(deps.postRepo, 'findById', async () => { throw new Error('PRIVATE_POST_STORAGE_FAILURE'); });
+  const res = await embeds({ cookie });
+  assert.equal(res.status, 500);
+  const body = await res.json() as { code: string; error: string };
+  assert.equal(body.code, 'INTERNAL_ERROR');
+  assert.match(body.error, /\(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
+  assert.doesNotMatch(JSON.stringify(body), /PRIVATE_POST_STORAGE_FAILURE/);
+});

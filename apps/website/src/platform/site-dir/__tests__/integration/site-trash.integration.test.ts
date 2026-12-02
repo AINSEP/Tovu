@@ -498,3 +498,52 @@ test("B229: boot-time identity reservation happens only inside the app-data iden
   assert.deepEqual(seen, [{ appData }]);
   assert.deepEqual(workspace.registry({}).list({}).map((entry) => entry.id), [SITE_ID]);
 });
+
+for (const field of ["siteId", "siteKeyId"] as const) {
+  test(`permanent delete preserves databases claimed by a repairable Trash entry's ${field}`, (t) => {
+    const { base, options, databases } = appDataFixture(t);
+    const deleted = writeAppDataTrashedSite({ base });
+    const other = writeSite({ dir: trashFolder({ base, id: `beta--${OTHER_ID}` }) });
+    const metadata = JSON.stringify({ [field]: SITE_ID });
+    fs.writeFileSync(path.join(other, ".site-meta.json"), metadata);
+    // A broken config must not hide the recoverable entry's database ownership.
+    fs.rmSync(path.join(other, "config.json"));
+    const dbDir = writeAppDataDatabases({ databases, siteId: SITE_ID });
+    permanentlyDeleteTrashedSite({ base, id: `alpha--${SITE_ID}`, checked: true, confirmed: true }, options);
+    assert.equal(fs.existsSync(deleted), false);
+    assert.equal(fs.readFileSync(path.join(other, ".site-meta.json"), "utf8"), metadata);
+    assert.equal(fs.readFileSync(path.join(dbDir, "content.db"), "utf8"), `content of ${SITE_ID}`);
+    assert.equal(fs.readFileSync(path.join(dbDir, "chat.db"), "utf8"), `chat of ${SITE_ID}`);
+  });
+}
+
+for (const [label, metadata] of [
+  ["unreadable JSON", "{ torn"],
+  ["null metadata", "null"],
+  ["no identity", "{}"],
+  ["a different siteId with a matching legacy key", JSON.stringify({ siteId: OTHER_ID, siteKeyId: SITE_ID })],
+] as const) {
+  test(`permanent delete ignores another Trash entry with ${label} when checking database ownership`, (t) => {
+    const { base, options, databases } = appDataFixture(t);
+    const deleted = writeAppDataTrashedSite({ base });
+    const other = writeSite({ dir: trashFolder({ base, id: `beta--${OTHER_ID}` }) });
+    fs.writeFileSync(path.join(other, ".site-meta.json"), metadata);
+    const dbDir = writeAppDataDatabases({ databases, siteId: SITE_ID });
+    permanentlyDeleteTrashedSite({ base, id: `alpha--${SITE_ID}`, checked: true, confirmed: true }, options);
+    assert.equal(fs.existsSync(deleted), false);
+    assert.equal(fs.existsSync(dbDir), false);
+    assert.equal(fs.readFileSync(path.join(other, ".site-meta.json"), "utf8"), metadata);
+    assert.equal(fs.readFileSync(path.join(other, "content.db"), "utf8"), "precious content");
+  });
+}
+
+test("a folder without a valid Trash id cannot claim another entry's app-data databases", (t) => {
+  const { base, options, databases } = appDataFixture(t);
+  const deleted = writeAppDataTrashedSite({ base });
+  const unmanaged = writeSite({ dir: trashFolder({ base, id: "operator-backup" }), siteId: SITE_ID });
+  const dbDir = writeAppDataDatabases({ databases, siteId: SITE_ID });
+  permanentlyDeleteTrashedSite({ base, id: `alpha--${SITE_ID}`, checked: true, confirmed: true }, options);
+  assert.equal(fs.existsSync(deleted), false);
+  assert.equal(fs.existsSync(dbDir), false);
+  assert.equal(fs.readFileSync(path.join(unmanaged, "content.db"), "utf8"), "precious content");
+});

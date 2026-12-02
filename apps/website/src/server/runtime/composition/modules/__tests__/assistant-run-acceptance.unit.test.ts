@@ -277,3 +277,23 @@ test("the production owner-chat cancel reads a head-less store by load and recov
   assert.equal(await cancelOwnedRun({ principalId: "owner", workspaceId: "ws", messageId: "m-gone", conversationId: "c1", ports }), false);
   assert.equal(cancels.length, 1);
 });
+
+test("settlement without polling rereads the owned head after a running message and forwards cancellation to sleep", async () => {
+  const reads: unknown[] = [];
+  const heads = [
+    { ...base, message: { runStatus: 'running', content: 'Working' } },
+    { ...base, message: { runStatus: 'succeeded', content: 'Done' } },
+  ];
+  const sleeps: unknown[] = [];
+  const acceptance = createOwnerChatAcceptance({
+    store: { head: async (...args: unknown[]) => { reads.push(args); return heads.shift() ?? null; } } as never,
+    now: () => 1, mintRunId: () => 'unused', launch: async () => assert.fail('watch must not launch'),
+    attach: () => assert.fail('watch must not attach'), recover: async () => assert.fail('watch must not recover'),
+    sleep: async (...args) => { sleeps.push(args); },
+  });
+  const scope = { principalId: 'owner', workspaceId: 'ws', messageId: 'm1' };
+  const signal = new AbortController().signal;
+  assert.deepEqual(await acceptance.watchSettlement(scope, { cursor: 'checkpoint:1', signal }), { status: 'completed', text: 'Done' });
+  assert.deepEqual(reads, [[{ messageId: 'm1' }, {}], [{ messageId: 'm1' }, {}]]);
+  assert.deepEqual(sleeps, [[{ ms: 1000, signal }, {}]]);
+});

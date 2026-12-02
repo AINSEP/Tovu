@@ -32,6 +32,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -273,4 +274,99 @@ test("the neutral publish-content-ui closure the host binding imports is itself 
   }
   assert.deepEqual(escapes, [], "the neutral module may not depend on anything outside its folder at runtime");
   assert.ok(visited.size >= 6, `expected the neutral index to reach its modules, walked only ${visited.size}`);
+});
+
+test("the client boundary distinguishes erased named imports from mixed and default value imports", () => {
+  const cases = [
+    ['import { type A, type B } from "../server.js";', true],
+    ['import { type A, B } from "../server.js";', false],
+    ['import { A, type B } from "../server.js";', false],
+    ['import Default, { type A } from "../server.js";', false],
+    ['import Default from "../server.js";', false],
+    ['import * as server from "../server.js";', false],
+    ['import {} from "../server.js";', false],
+    ['import type * as Server from "../server.js";', true],
+  ] as const;
+  for (const [source, typeOnly] of cases) {
+    assert.deepEqual(edgesInSource(source), [{ specifier: "../server.js", typeOnly }], source);
+  }
+});
+
+test("the client boundary distinguishes erased re-exports from mixed and namespace value exports", () => {
+  const cases = [
+    ['export { type A, type B } from "../server.js";', true],
+    ['export { type A, B } from "../server.js";', false],
+    ['export { A, type B } from "../server.js";', false],
+    ['export type { A } from "../server.js";', true],
+    ['export type * from "../server.js";', true],
+    ['export * as server from "../server.js";', false],
+    ['export {} from "../server.js";', false],
+  ] as const;
+  for (const [source, typeOnly] of cases) {
+    assert.deepEqual(edgesInSource(source), [{ specifier: "../server.js", typeOnly }], source);
+  }
+  assert.deepEqual(edgesInSource("const local = 1; export { local }; export type Local = number;"), []);
+});
+
+test("the client boundary sees nested literal dynamic imports and import types without reading strings as code", () => {
+  const source = [
+    "export async function load() { return import(`node:fs`); }",
+    'type Element = import("react").ReactElement;',
+    'const example = "import(\'node:os\')";',
+    '/* export * from "../planner.js"; */',
+  ].join("\n");
+  assert.deepEqual(edgesInSource(source), [
+    { specifier: "node:fs", typeOnly: false },
+    { specifier: "react", typeOnly: true },
+  ]);
+});
+
+test("the client boundary resolves TypeScript and extensionless edges and leaves bare imports unresolved", () => {
+  assert.equal(resolveRelative(INDEX_FILE, "./criteria.ts"), path.join(UI_ROOT, "criteria.ts"));
+  assert.equal(resolveRelative(INDEX_FILE, "./nested/../criteria"), path.join(UI_ROOT, "criteria.ts"));
+  assert.equal(resolveRelative(INDEX_FILE, "../planner"), path.resolve(UI_ROOT, "../planner.ts"));
+  for (const specifier of ["node:fs", "react", "#src/platform/db", NEUTRAL_UI_SPECIFIER]) {
+    assert.equal(resolveRelative(INDEX_FILE, specifier), null, specifier);
+  }
+});
+
+test("the client boundary recognizes each forbidden server package without matching similar names", () => {
+  const cases = [
+    ["node:crypto", ["a node: builtin"]],
+    ["#src/platform/db", ["a #src/… server subpath"]],
+    ["better-sqlite3", ["better-sqlite3"]],
+    ["better-sqlite3/lib/database", ["better-sqlite3"]],
+    ["@jini-ai/cms/publish/content/planner", ["a @jini-ai/… package"]],
+    ["node-like", []],
+    ["#src-like/platform", []],
+    ["better-sqlite3-browser", []],
+    ["@jini-ai-like/cms", []],
+  ] as const;
+  for (const [specifier, expected] of cases) {
+    assert.deepEqual(SERVER_VALUE_IMPORT_PATTERNS.filter(rule => rule.test(specifier)).map(rule => rule.label), expected, specifier);
+  }
+});
+
+test("the client boundary recognizes React entrypoints and subpaths without banning similarly named packages", () => {
+  for (const specifier of ["react", "react/jsx-runtime", "react-dom", "react-dom/client"]) {
+    assert.equal(REACT_SPECIFIER_PATTERN.test(specifier), true, specifier);
+  }
+  for (const specifier of ["preact", "reactive", "react-domestic", "@example/react"]) {
+    assert.equal(REACT_SPECIFIER_PATTERN.test(specifier), false, specifier);
+  }
+});
+
+test("the client boundary discovers nested source files and skips test directories and non-code files", t => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), "publish-ui-boundary-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const names = ["index.ts", "types.d.ts", "nested/view.tsx", "nested/runtime.js", "notes.txt", "package.json", "__tests__/ignored.ts", "nested/__tests__/ignored.js"];
+  for (const name of names) {
+    const file = path.join(root, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "");
+  }
+  const files: string[] = [];
+  collectUiFiles(root, files);
+  assert.deepEqual(files.sort(), ["index.ts", "types.d.ts", "nested/view.tsx", "nested/runtime.js"].map(name => path.join(root, name)).sort());
+  assert.equal(relative(path.join(UI_ROOT, "nested", "view.tsx")), path.join("nested", "view.tsx"));
 });

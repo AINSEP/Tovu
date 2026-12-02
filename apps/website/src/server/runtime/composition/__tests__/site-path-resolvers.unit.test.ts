@@ -1,6 +1,6 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -8,9 +8,13 @@ import test from "node:test";
 import {
   assertContentDbFileName,
   builtInContentSeedDbPath,
+  builtInThemesDir,
+  defaultContentDbPath,
+  defaultDatabaseJournalDbPath,
   defaultChatDbPath,
   builtInSeedUploadsDir,
   mediaUploadsDir,
+  isInsideAny,
   pluginsInstallDir,
   resolveExportOutputRootDir,
   resolvePublishOutputRootDir,
@@ -171,4 +175,67 @@ test("resolveShareDirectory: refuses a share folder inside a served content root
     message: "A site's ops/shares must not be inside a served content folder; give its database its own folder.",
   });
   assert.equal(existsSync(path.join(site, "ops")), false);
+});
+
+function withPathEnvironment<T>({ env, run }: { env: NodeJS.ProcessEnv; run: () => T }, _options = {}): T {
+  const saved = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+  try { return run(); } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+}
+
+test("stock seed and theme overrides stay independent of the site's writable theme tree", () => {
+  withPathEnvironment({ env: { TOVU_STOCK_THEMES_DIR: "stock-themes", TOVU_STOCK_CONTENT_SEED_DIR: "stock-seeds", TOVU_THEMES_DIR: "edited-themes" }, run: () => {
+    assert.equal(builtInThemesDir(), "stock-themes");
+    assert.equal(siteThemesDir(), "edited-themes");
+    assert.equal(builtInContentSeedDbPath({ siteName: "client-b" }), path.join("stock-seeds", "client-b", "content.seed.db"));
+    assert.equal(builtInSeedUploadsDir({ siteName: "client-b" }), path.join("stock-seeds", "client-b", "uploads"));
+  } });
+});
+
+test("content and journal defaults preserve separate overrides and derive the journal from the chosen DB", () => {
+  const contentDbPath = path.join(SITE, "private-db", "content.db");
+  withPathEnvironment({ env: { TOVU_CONTENT_DB: contentDbPath, TOVU_DATABASE_JOURNAL_DB: undefined }, run: () => {
+    assert.equal(defaultContentDbPath(), contentDbPath);
+    assert.equal(defaultDatabaseJournalDbPath(), path.join(SITE, "private-db", "ops", "database-journal.db"));
+    assert.equal(defaultDatabaseJournalDbPath({}, { contentDbPath: path.join(SITE, "other", "content.db") }), path.join(SITE, "other", "ops", "database-journal.db"));
+  } });
+  withPathEnvironment({ env: { TOVU_CONTENT_DB: contentDbPath, TOVU_DATABASE_JOURNAL_DB: "separate-journal.db" }, run: () => {
+    assert.equal(defaultDatabaseJournalDbPath(), "separate-journal.db");
+    assert.equal(defaultContentDbPath(), contentDbPath);
+  } });
+});
+
+test("containment matches roots and descendants but refuses prefix siblings, including a later matching root", t => {
+  const root = mkdtempSync(path.join(tmpdir(), "path-containment-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const publicRoot = path.join(root, "public");
+  const roots = [path.join(root, "first"), publicRoot, path.join(root, "last")];
+  assert.equal(isInsideAny({ target: publicRoot, roots }), true);
+  assert.equal(isInsideAny({ target: path.join(publicRoot, "nested", "asset"), roots }), true);
+  assert.equal(isInsideAny({ target: path.join(root, "last", "asset"), roots }), true);
+  assert.equal(isInsideAny({ target: path.join(root, "public-copy", "asset"), roots }), false);
+  assert.equal(isInsideAny({ target: root, roots }), false);
+  assert.equal(isInsideAny({ target: publicRoot, roots: [] }), false);
+});
+
+test("share storage follows the disk DB and refuses a content root's symlink alias before creating ops", t => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "share-realpath-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const databaseDir = path.join(root, "database");
+  const alias = path.join(root, "public-alias");
+  mkdirSync(databaseDir);
+  symlinkSync(databaseDir, alias, "dir");
+  const required = { siteDir: path.join(root, "served-site"), dbPath: path.join(databaseDir, "content.db"), contentRoots: [alias] };
+  assert.throws(() => resolveShareDirectory(required), {
+    message: "A site's ops/shares must not be inside a served content folder; give its database its own folder.",
+  });
+  assert.equal(existsSync(path.join(databaseDir, "ops")), false);
+  assert.equal(resolveShareDirectory({ ...required, contentRoots: [] }), path.join(realpathSync(databaseDir), "ops", "shares"));
+  assert.equal(existsSync(path.join(root, "served-site")), false);
 });

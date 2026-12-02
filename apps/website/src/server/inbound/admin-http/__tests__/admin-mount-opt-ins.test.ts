@@ -149,6 +149,11 @@ test("requestDeps hands each request its own bound deps through the admin and pu
     [await read(at("-j"), "ada"), await read(at("-j"), "bob"), await read(at("-r"), "ada"), await read("/pub-j", "cy"), await read("/pub-r", "di"), await read("/pub-plain", "ed")],
     ["ada", "bob", "ada", "cy", "di", "nobody"],
   );
+  // A missing header on a later request must neither reuse the last binding nor fall back to mounted deps.
+  for (const route of [at("-j"), at("-r"), "/pub-j", "/pub-r"]) {
+    assert.deepEqual(await server.call(route), { status: 200, body: { who: "" } }, route);
+    assert.deepEqual(await server.call(route, { headers: { "x-who": "eve" } }), { status: 200, body: { who: "eve" } }, route);
+  }
 });
 
 /** A JSON mount whose `handle` records itself, asks the host to authorize, then crashes when the body says so. */

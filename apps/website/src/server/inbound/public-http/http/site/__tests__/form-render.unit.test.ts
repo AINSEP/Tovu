@@ -166,6 +166,25 @@ test("inject: a one-second rate limit says 'second', not 'seconds'", () => {
   );
 });
 
+test("inject: multi-second rate limits show the supplied delay with plural seconds", () => {
+  for (const [retryAfterSeconds, message] of [
+    [2, "Too many submissions — please try again in 2 seconds."],
+    [37, "Too many submissions — please try again in 37 seconds."],
+  ] as const) {
+    assert.equal(
+      injectFormSubmissionResultIntoHtml({
+        html: htmlModeFormPage,
+        result: { kind: "rate-limited", slug: "s", retryAfterSeconds },
+        markup: FORM_RESULT_MARKUP,
+        feedback: FORM_FEEDBACK,
+      }),
+      '<div data-jini-form-success data-form-slug="s" hidden>Thanks</div>' +
+        '<form data-tovu-form="s" data-form-slug="s"><div data-tovu-form-error data-form-slug="s">' +
+        message + '</div></form>',
+    );
+  }
+});
+
 
 test("encode flash: multibyte values obey the byte budget and preserve the earliest fields", () => {
   const value = "界".repeat(300);

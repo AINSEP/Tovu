@@ -13,9 +13,10 @@
  * walked; package imports (`@jini-ai/*`, `node:*`, npm) are leaves.
  */
 import assert from "node:assert/strict";
-import { readFileSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import ts from "typescript";
 
 const SRC = path.resolve(import.meta.dirname, "../../../..");
@@ -156,6 +157,79 @@ test("type-only imports and dynamic import() are not runtime edges; every other 
     'export { i } from "./value-reexport.js";',
   ].join("\n") });
   assert.deepEqual(specifiers, ["./mixed.js", "./default.js", "./namespace.js", "./side-effect.js", "./star.js", "./value-reexport.js"]);
+});
+
+test("empty named imports and a default import alongside inline types remain runtime edges", () => {
+  const specifiers = runtimeSpecifiers({ fileName: "probe.ts", text: [
+    'import {} from "./empty.js";',
+    'import Default, { type Shape } from "./default-with-types.js";',
+    'import { type Shape } from "./erased.js";',
+  ].join("\n") });
+  assert.deepEqual(specifiers, ["./empty.js", "./default-with-types.js"]);
+});
+
+test("empty, namespace and mixed re-exports remain runtime edges while local exports add none", () => {
+  const specifiers = runtimeSpecifiers({ fileName: "probe.ts", text: [
+    'export {} from "./empty.js";',
+    'export * as namespace from "./namespace.js";',
+    'export { type Shape, value } from "./mixed.js";',
+    'export { type Shape } from "./erased.js";',
+    'const local = 1; export { local };',
+  ].join("\n") });
+  assert.deepEqual(specifiers, ["./empty.js", "./namespace.js", "./mixed.js"]);
+});
+
+/** Real files keep the guard's parser and resolver in the self-test; cleanup is per test. */
+function graphFixture({ t, files }: { t: TestContext; files: Record<string, string> }, _optional = {}): string {
+  const directory = mkdtempSync(path.join(tmpdir(), "daemon-import-graph-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(files)) writeFileSync(path.join(directory, name), text);
+  return directory;
+}
+
+test("the walk deduplicates cycles, keeps the shortest importer and treats non-TS files as leaves", (t) => {
+  const directory = graphFixture({ t, files: {
+    "entry.ts": 'import "./long.js"; import "./short.js"; import "./runtime.js"; import "node:fs";',
+    "long.ts": 'import "./middle.js";',
+    "middle.ts": 'import "./leaf.js";',
+    "short.ts": 'import "./leaf.js";',
+    "leaf.ts": 'import "./entry.js";',
+    // A non-TS leaf contains an import so removing the TS-only boundary fails this test.
+    "runtime.js": 'import "./not-in-the-typescript-graph.js";',
+  } });
+  const entry = path.join(directory, "entry.ts");
+  const importers = walkRuntimeGraph({ entry });
+  assert.deepEqual([...importers], [
+    [entry, null],
+    [path.join(directory, "long.ts"), entry],
+    [path.join(directory, "short.ts"), entry],
+    [path.join(directory, "runtime.js"), entry],
+    [path.join(directory, "middle.ts"), path.join(directory, "long.ts")],
+    [path.join(directory, "leaf.ts"), path.join(directory, "short.ts")],
+  ]);
+  const prefix = path.relative(SRC, directory).split(path.sep).join("/");
+  assert.equal(importChain({ file: path.join(directory, "leaf.ts"), importers }),
+    `${prefix}/leaf.ts <- ${prefix}/short.ts <- ${prefix}/entry.ts`);
+});
+
+test("an unresolved local import fails the walk with its specifier and importer while packages are leaves", (t) => {
+  const directory = graphFixture({ t, files: {
+    "entry.ts": 'import "uninstalled-package"; import "./missing.js";',
+  } });
+  const entry = path.join(directory, "entry.ts");
+  assert.equal(resolveSpecifier({ from: entry, specifier: "uninstalled-package" }), undefined);
+  assert.throws(() => walkRuntimeGraph({ entry }), {
+    name: "Error", message: `unresolved import "./missing.js" in ${entry}`,
+  });
+});
+
+test("a directory cannot satisfy a local source import and silently hide its graph", (t) => {
+  const directory = graphFixture({ t, files: { "entry.ts": 'import "./directory";' } });
+  mkdirSync(path.join(directory, "directory"));
+  const entry = path.join(directory, "entry.ts");
+  assert.throws(() => walkRuntimeGraph({ entry }), {
+    name: "Error", message: `unresolved import "./directory" in ${entry}`,
+  });
 });
 
 test("the forbidden list matches the ADR's modules and nothing next to them", () => {

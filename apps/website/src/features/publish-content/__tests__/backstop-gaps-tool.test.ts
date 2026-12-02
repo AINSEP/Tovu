@@ -70,3 +70,29 @@ test("the tool contributor reads the mounted workspace's audit through the injec
   assert.deepEqual(projected, [deps]);
   assert.deepEqual(auditReads, [{ workspaceId }]);
 });
+
+test("the tool contributor preserves the host's audit projection when no adapter is supplied", async () => {
+  const auditReads: unknown[] = [];
+  let projections = 0;
+  const gaps = [{ label: "table:custom_footer", count: 2, lastReason: "Repair footer", lastAt: "2026-10-04T00:00:00.000Z" }];
+  const deps = {
+    workspaceId: "site-south", authorize: async () => ({ allowed: true, reason: "fixture" }), publishTrustProvisioning: {},
+    makePublishContentDeps: () => {
+      projections++;
+      return { backstop: { audit: {
+        ready: async () => true,
+        gaps: async (input: unknown) => { auditReads.push(input); return gaps; },
+      } } } as unknown as PublishContentDeps;
+    },
+  } as unknown as PublishContentToolDeps;
+  const contributor = contributePublishContentTools();
+  const registration = contributor.build(deps, {} as never).find(entry => entry.descriptor.id === "publish_backstop_gaps");
+  assert.ok(registration);
+  assert.equal(projections, 0, "catalog discovery must not read workspace state");
+  const result = await registration.handler({
+    executionId: "exec", run: { id: "run" }, principal: { id: "assistant" }, signal: new AbortController().signal, input: {},
+  });
+  assert.deepEqual(result, { gaps });
+  assert.equal(projections, 1);
+  assert.deepEqual(auditReads, [{ workspaceId: "site-south" }]);
+});

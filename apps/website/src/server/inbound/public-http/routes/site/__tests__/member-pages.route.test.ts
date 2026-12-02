@@ -12,6 +12,8 @@ import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo.memory";
 import { MEMBER_SESSION_COOKIE } from "#src/server/inbound/public-http/http/members";
 import { InMemoryPostRepo } from "#src/features/post/index";
+import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
+import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { loadTheme } from "#src/features/theme/index";
 import { createSeoPostPort } from "#src/features/seo/index";
 import { SITE_CONSENT_DEFAULTS } from "@jini-ai/cookie-consent/site/config";
@@ -211,6 +213,26 @@ test("GET /signin with no themes installed answers like any other page", async (
   const res = await fetch(`${baseUrl}/signin`);
   assert.equal(res.status, 500);
   assert.match(await res.text(), /No themes installed/);
+});
+
+test("GET /signin with the theme disabled renders the virtual page through the generic host adapter", async (t) => {
+  const deps = createRouteDeps();
+  const { server, baseUrl } = await startServer({
+    themes: [],
+    postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
+    presentationRepo: new InMemoryPresentationSettingsRepo({}, { initialRows: [{
+      workspaceId: deps.workspaceId, activeThemeId: NO_THEME_ID, updatedAt: "2026-11-20T00:00:00.000Z",
+    }] }),
+  });
+  t.after(() => closeServer(server));
+
+  const response = await fetch(`${baseUrl}/signin`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.ok(html.includes(MEMBER_PAGES["/signin"]!.body), "The virtual sign-in body must reach the generic page");
+  assert.match(html, /<h1>Sign in<\/h1>/);
+  assert.equal(html.match(/<script data-tovu-member-auth>/g)?.length, 1);
+  assert.doesNotMatch(html, /data-theme=|No themes installed/);
 });
 
 /** The handler's 404 and render-failure arms are unreachable over HTTP with a working app, so call

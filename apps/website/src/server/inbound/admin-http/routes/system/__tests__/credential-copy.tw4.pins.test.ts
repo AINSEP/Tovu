@@ -91,3 +91,36 @@ test("the selected key's instance permission is checked before granting", async 
   assert.equal((await f.request({ method: 'post', body: selection })).statusCode, 403);
   assert.equal(f.calls.some(call => typeof call === 'object'), false);
 });
+
+test("matching browser origins can browse and grant; foreign origins stop before saved-key access", async () => {
+  for (const method of ["get", "post"] as const) {
+    const accepted = fixture();
+    const response = await accepted.request({ method, body: selection, origin: "http://127.0.0.1:4242" });
+    assert.deepEqual(response, { statusCode: 200, jsonBody: method === "get"
+      ? { sources: [{ siteId: "shared-keys", name: "Shared Keys", keys: [{ kind: "vendor", id: "key", label: "Saved key", provider: null, worksFor: [], siteName: "Source site", omittedCount: 2 }] }] }
+      : { results: [{ kind: "reference", id: "key", status: "granted" }] } });
+    assert.deepEqual(accepted.calls, method === "get"
+      ? ["rbac", "instance", "list"]
+      : ["rbac", "instance", "rbac", "instance", { keyId: "key", use: true }]);
+    // Sockets, Host, owner and permissions stay valid; only the browser Origin differs.
+    for (const origin of ["http://attacker.example", "http://127.0.0.1:4243", "https://127.0.0.1:4242", "null"]) {
+      const refused = fixture();
+      assert.deepEqual(await refused.request({ method, body: selection, origin }), {
+        statusCode: 403, jsonBody: { reasonCode: "local-host-only" },
+      }, `${method}: ${origin}`);
+      assert.deepEqual(refused.calls, ["rbac", "instance"], "origin refusal must precede discovery and key use");
+    }
+  }
+});
+
+test("an absent optional instance authorizer still permits owner discovery and a key grant", async () => {
+  const f = fixture({ instance: false });
+  assert.deepEqual(await f.request({ method: "get" }), { statusCode: 200, jsonBody: {
+    sources: [{ siteId: "shared-keys", name: "Shared Keys", keys: [{ kind: "vendor", id: "key", label: "Saved key", provider: null, worksFor: [], siteName: "Source site", omittedCount: 2 }] }],
+  } });
+  assert.deepEqual(f.calls, ["rbac", "list"]);
+  assert.deepEqual(await f.request({ method: "post", body: selection }), {
+    statusCode: 200, jsonBody: { results: [{ kind: "reference", id: "key", status: "granted" }] },
+  });
+  assert.deepEqual(f.calls, ["rbac", "list", "rbac", "rbac", { keyId: "key", use: true }]);
+});

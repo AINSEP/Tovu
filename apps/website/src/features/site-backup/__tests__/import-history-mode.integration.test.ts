@@ -616,3 +616,22 @@ test("retire under legacy authority removes nothing and reports unfinished", asy
   assert.equal(exists(snapshot), true);
   assert.equal(exists(indexStatePaths({ root }).state), false);
 });
+
+test("quarantine refuses a symlink sidecar before moving the main DB or touching the link target", async (t) => {
+  const { root, quarantine } = await corruptCutover({ t });
+  const target = path.join(root, "unrelated-wal");
+  const sidecar = path.join(root, `${DB}-wal`);
+  fs.writeFileSync(target, "unrelated bytes", { mode: 0o600 });
+  fs.symlinkSync(target, sidecar);
+  const binding = bind({ root, cutoverPolicy: "rollback" });
+
+  await assert.rejects(binding.history.locked({ run: async () => assert.fail("damaged history must not be served") }),
+    { code: "IMPORT_HISTORY_DAMAGED", status: 503, message: DAMAGED_MESSAGE });
+
+  assert.equal(binding.refusal({}), undefined, "a pre-write recovery failure can be retried");
+  assert.equal(fs.lstatSync(sidecar).isSymbolicLink(), true);
+  assert.equal(fs.readFileSync(target, "utf8"), "unrelated bytes");
+  assert.deepEqual(fs.readFileSync(path.join(root, DB)), Buffer.alloc(8192, 0x78));
+  assert.deepEqual(fs.readdirSync(quarantine), []);
+  assert.equal(readState(root).mode, "cutover");
+});

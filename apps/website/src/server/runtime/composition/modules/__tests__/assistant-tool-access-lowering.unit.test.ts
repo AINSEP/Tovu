@@ -3,6 +3,32 @@ import test from 'node:test';
 import { lowerAssistantToolAccess } from '../assistant-tool-access-lowering.js';
 import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 
+test('lowering uses the configured site daemon origin when no URL port is supplied', async t => {
+  const previous = process.env.JINI_AGENT_DAEMON_URL;
+  process.env.JINI_AGENT_DAEMON_URL = 'http://127.0.0.1:43127/s/site-lowering';
+  t.after(() => { if (previous === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = previous; });
+  const requests: unknown[] = [];
+  await lowerAssistantToolAccess({ serverIds: ['calendar'] }, {
+    isReady: () => true, token: () => 'site-capability', send: async (url, init) => {
+      requests.push([String(url), init?.method, init?.headers, init?.body]);
+      return Response.json({ ok: true });
+    },
+  });
+  assert.deepEqual(requests, [['http://127.0.0.1:43127/s/site-lowering/api/tool-access/lower', 'POST',
+    { authorization: 'Bearer site-capability', 'content-type': 'application/json' }, '{"serverIds":["calendar"]}']]);
+});
+
+test('a successful HTTP status cannot certify lowering when its JSON response is malformed', async () => {
+  let sends = 0;
+  await assert.rejects(lowerAssistantToolAccess({ agentIds: ['claude'] }, {
+    isReady: () => true, token: () => 'capability', daemonUrl: () => 'http://daemon',
+    send: async () => { sends++; return new Response('not JSON'); },
+  }), error => error instanceof ToolAccessLoweringError
+    && error.code === 'TOOL_ACCESS_STOP_FAILED'
+    && error.message === 'Tool access changed, but affected answers could not be confirmed stopped.');
+  assert.equal(sends, 1, 'a failed cleanup acknowledgement is never retried');
+});
+
 test('tool lowering is cold-safe and sends the site capability without caller identity fields', async () => {
   let calls = 0;
   await lowerAssistantToolAccess({ agentIds: ['claude'] }, { isReady: () => false, send: async () => { calls++; throw new Error(); } });

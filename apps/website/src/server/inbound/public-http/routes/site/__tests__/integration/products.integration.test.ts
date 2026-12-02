@@ -48,6 +48,22 @@ test("products: a store-plugin product renders through the real composed app", a
   assert.match(await detail.text(), /Integration Tee/);
 });
 
+test("products: a detail URL resolves a slug distinct from the product id", async (t) => {
+  const products: Product[] = [
+    { id: "prod-before", slug: "before", title: "Before Lookup Product", price: 100, stock: 1 },
+    { id: "prod-slug-target", slug: "field-notes-mug", title: "Field Notes Mug", price: 2400, stock: 3 },
+    { id: "prod-after", slug: "after", title: "After Lookup Product", price: 300, stock: 2 },
+  ];
+  const app = createApp(testDeps({ commerceCatalog: fakeStore({ products }) }));
+  const baseUrl = await startTestServer(app, t);
+
+  const response = await fetch(`${baseUrl}/products/field-notes-mug`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Field Notes Mug/);
+  assert.doesNotMatch(html, /Before Lookup Product|After Lookup Product/);
+});
+
 test("products: the sample store plugin catalog renders through the composed app", async (t) => {
   const app = createApp(
     testDeps({
