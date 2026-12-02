@@ -214,6 +214,29 @@ test("without a verified workspace origin the live preview keeps a relative cano
   assert.doesNotMatch(html, /tovu-preview\.invalid|localhost:3000\/about/);
 });
 
+test("ordinary and cookie-only preview requests do not reissue the preview choice cookie", async t => {
+  const f = await fixture(t);
+  await f.save();
+  const url = await startTestServer(createApp(f.deps), t);
+
+  const ordinary = await fetch(`${url}/about`);
+  assert.equal(ordinary.status, 200);
+  assert.match(await ordinary.text(), /<h1>preview-one<\/h1>/);
+  assert.equal(ordinary.headers.get("set-cookie"), null);
+
+  const selected = await fetch(`${url}/about?theme=preview-two`);
+  assert.equal(selected.status, 200);
+  assert.match(await selected.text(), /<h1>preview-two<\/h1>/);
+  const setCookie = selected.headers.get("set-cookie");
+  assert.ok(setCookie);
+  assert.match(setCookie, /tovu_theme_preview=preview-two/);
+  const reused = await fetch(`${url}/about`, { headers: { cookie: setCookie.split(";")[0]! } });
+  assert.equal(reused.status, 200);
+  assert.match(await reused.text(), /<h1>preview-two<\/h1>/);
+  assert.equal(reused.headers.get("cache-control"), "private, no-store");
+  assert.equal(reused.headers.get("set-cookie"), null);
+});
+
 test("portable static copies export only the active theme when the preview switcher is enabled", async t => {
   const f = await fixture(t);
   await f.save();

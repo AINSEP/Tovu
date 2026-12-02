@@ -49,6 +49,36 @@ describeEachDialect(
   "OAuth device store",
   { tables: ["workspaces", "oauth_device_authorizations"], make: makeFixture },
   (makeFx) => {
+    test("a rolled-back device replacement preserves the previous attempt; retry stamps the injected clock", async () => {
+      const fx = makeFx();
+      const store = createSqlDeviceAuthorizationStore({ ...fx, workspaceId: WORKSPACE });
+      const first = {
+        deviceCode: "original-device-secret", userCode: "ORIG-1234",
+        verificationUri: "https://provider.example/device", verificationUriComplete: null,
+        expiresAt: "2026-09-10T12:10:00.000Z", intervalSeconds: 5,
+      };
+      await store.put("connection", first);
+      const createdAt = () => fx.kernel.run(db => db.selectFrom("oauth_device_authorizations")
+        .select("created_at").where("workspace_id", "=", WORKSPACE)
+        .where("server_id", "=", "connection").executeTakeFirstOrThrow());
+      assert.deepEqual(await createdAt(), { created_at: "2026-09-10T12:00:00.000Z" });
+      fx.clock.advance(45_000);
+      const second = { ...first, deviceCode: "replacement-device-secret", userCode: "NEXT-5678",
+        verificationUriComplete: "https://provider.example/device?code=NEXT-5678", intervalSeconds: 9 };
+      const failure = new Error("device replacement transaction refused");
+      await assert.rejects(fx.kernel.transaction(async () => {
+        await store.put("connection", second);
+        throw failure;
+      }), error => error === failure);
+      const reopened = createSqlDeviceAuthorizationStore({ ...fx, workspaceId: WORKSPACE });
+      assert.deepEqual(await reopened.get("connection"), first);
+      assert.deepEqual(await createdAt(), { created_at: "2026-09-10T12:00:00.000Z" });
+
+      await reopened.put("connection", second);
+      assert.deepEqual(await store.get("connection"), second);
+      assert.deepEqual(await createdAt(), { created_at: "2026-09-10T12:00:45.000Z" });
+    });
+
       test("device ciphertext is bound independently to workspace and connection", async () => {
         const fx = makeFx();
         const otherWorkspace = "ws-oauth-other";

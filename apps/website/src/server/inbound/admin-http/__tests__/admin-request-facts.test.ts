@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createCapturingResponse } from "#src/server/__tests__/helpers/http-test-server";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { mountAdminJsonRoute } from "../admin-json-route-ports.js";
-import { adminPublishTrustFor, adminRequestFactsFor, type AdminRequestFacts } from "../admin-request-facts.js";
+import { adminPublishTrustFor, adminRequestFactsFor, recordAdminRequestFacts, type AdminRequestFacts } from "../admin-request-facts.js";
 import { routeRequestFactsFor } from "../../shared/route-mount-support.js";
 import type { OperatorPrincipalRecord } from "../dev-auth.js";
 import { PROBE_GRANT, fakeAdminApp, listen } from "./fixtures/port-harness.js";
@@ -150,4 +151,34 @@ test("request facts leave out a user agent and host the request never sent", asy
   });
   assert.match(reply, /^HTTP\/1\.[01] 200/);
   assert.deepEqual(JSON.parse(reply.slice(reply.indexOf("\r\n\r\n") + 4)), { keys: ["clientAddress", "protocol"], protocol: "http" });
+});
+
+test("facts recorded without an Express request deny local-admin authority and stay non-enumerable", () => {
+  const { res } = createCapturingResponse();
+  const principal = { id: "detached", workspaceId: "local", kind: "user", status: "active",
+    displayName: "Detached request", createdAt: "2026-11-01T00:00:00Z" } satisfies OperatorPrincipalRecord;
+  res.locals.authCredentialKind = "session";
+  recordAdminRequestFacts({ principal, res });
+  const facts = adminRequestFactsFor({ context: principal });
+  assert.equal(facts.localAdmin, false);
+  assert.deepEqual(Object.keys(facts), ["credentialKind", "publishTrust"]);
+  assert.equal(JSON.stringify(facts), '{"credentialKind":"session","publishTrust":null}');
+  assert.equal(adminPublishTrustFor({ context: principal }), null);
+});
+
+test("recording new facts replaces only that request context and leaves another context intact", () => {
+  const { res } = createCapturingResponse();
+  const first = { id: "same-operator", workspaceId: "local", kind: "user", status: "active",
+    displayName: "Operator", createdAt: "2026-11-01T00:00:00Z" } satisfies OperatorPrincipalRecord;
+  const second = { ...first };
+  res.locals.authCredentialKind = "session";
+  recordAdminRequestFacts({ principal: first, res });
+  res.locals.authCredentialKind = "publish_key";
+  res.locals.publishTrust = PROBE_GRANT;
+  recordAdminRequestFacts({ principal: second, res });
+  assert.deepEqual(adminRequestFactsFor({ context: first }), { credentialKind: "session", publishTrust: null });
+  assert.deepEqual(adminRequestFactsFor({ context: second }), { credentialKind: "publish_key", publishTrust: PROBE_GRANT });
+  recordAdminRequestFacts({ principal: first, res });
+  assert.deepEqual(adminRequestFactsFor({ context: first }), { credentialKind: "publish_key", publishTrust: PROBE_GRANT });
+  assert.strictEqual(adminPublishTrustFor({ context: second }), PROBE_GRANT);
 });

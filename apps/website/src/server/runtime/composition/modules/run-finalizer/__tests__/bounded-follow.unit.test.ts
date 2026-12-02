@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { RunDaemonClient } from "../../run-daemon-http-client.js";
-import { createFollower, type FollowerPorts } from "../bounded-follow.js";
+import { createFollower, probeRun, type FollowerPorts } from "../bounded-follow.js";
+import { deferred, flush, manualScheduler } from "../../../../../__tests__/run-finalizer-characterization.fixture.js";
 import type { StreamResult } from "../stream.js";
 import { makeWatch, type Watch } from "../watch-state.js";
 
@@ -64,4 +65,44 @@ test("an end frame that lands during the deadline probe outranks the probe's fai
   const outcome = await createFollower(ports).follow({ watch });
   assert.equal(outcome, "succeeded");
   assert.deepEqual(calls, ["settle:succeeded"]);
+});
+
+test("an overdue status probe resolves at a zero-delay deadline and aborts its request", async () => {
+  const pending = deferred<number | null>();
+  const timer = manualScheduler();
+  const requests: unknown[] = [];
+  let signal: AbortSignal | undefined;
+  const client: RunDaemonClient = {
+    openEvents: async () => { throw new Error("a status probe must not open events"); },
+    runStatus: (required, optional) => { requests.push(required); signal = optional?.signal; return pending.promise; },
+  };
+  const result = probeRun({ timers: timer.scheduler, statusTimeoutMs: -7, client, run: { runId: "late/run", principalId: "owner" } });
+  assert.deepEqual(requests, [{ runId: "late/run", principalId: "owner" }]);
+  assert.deepEqual(timer.armed().map(({ delayMs }) => delayMs), [0]);
+  assert.equal(signal?.aborted, false);
+
+  timer.fireWhere(({ delayMs }) => delayMs === 0);
+  assert.equal(await result, null);
+  assert.equal(signal?.aborted, true);
+  assert.deepEqual(timer.armed(), []);
+  pending.resolve(200);
+  await flush(1);
+  assert.equal(await result, null, "a late live response cannot replace the timeout verdict");
+});
+
+test("a rejected status probe returns uncertainty and cancels its deadline", async () => {
+  const timer = manualScheduler();
+  const requests: unknown[] = [];
+  let signal: AbortSignal | undefined;
+  const client: RunDaemonClient = {
+    openEvents: async () => { throw new Error("a status probe must not open events"); },
+    runStatus: async (required, optional) => {
+      requests.push(required); signal = optional?.signal;
+      throw new Error("daemon connection reset");
+    },
+  };
+  assert.equal(await probeRun({ timers: timer.scheduler, statusTimeoutMs: 37, client, run: { runId: "reset/run", principalId: "owner" } }), null);
+  assert.deepEqual(requests, [{ runId: "reset/run", principalId: "owner" }]);
+  assert.equal(signal?.aborted, true);
+  assert.deepEqual(timer.armed(), []);
 });

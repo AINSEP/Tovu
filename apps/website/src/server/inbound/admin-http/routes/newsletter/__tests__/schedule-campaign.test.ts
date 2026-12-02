@@ -169,6 +169,28 @@ test("schedule-campaign: a caller-supplied scheduledAt string is honored verbati
   assert.equal(body.data.scheduledAt, requested);
 });
 
+test("schedule-campaign: an HTTP request with no body schedules the draft at the injected clock time", async (t) => {
+  const fixedNow = "2026-10-02T08:15:30.000Z";
+  const base = createRouteDeps();
+  const { app, deps } = buildApp({ clock: { ...base.clock, nowIso: () => fixedNow } });
+  const campaign = await seedDraftCampaign(deps, { id: "bodyless-schedule", subject: "Bodyless schedule target" });
+  assert.equal(campaign.status, "draft");
+  assert.equal(campaign.scheduledAt, null);
+
+  const { status, json } = await post(t, app, `/api/admin/v1/workspaces/${WORKSPACE_ID}/newsletter/campaigns/${campaign.id}/schedule`);
+
+  assert.equal(status, 200, JSON.stringify(json));
+  const body = json as { data: CampaignRecord };
+  assert.equal(body.data.id, "bodyless-schedule");
+  assert.equal(body.data.status, "scheduled");
+  assert.equal(body.data.scheduledAt, fixedNow);
+  const stored = await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: campaign.id });
+  assert.ok(stored);
+  assert.equal(stored.status, "scheduled");
+  assert.equal(stored.scheduledAt, fixedNow);
+  assert.equal(stored.subject, "Bodyless schedule target");
+});
+
 test("schedule-campaign: unknown campaign id -> 404 NEWSLETTER_CAMPAIGN_NOT_FOUND", async (t) => {
   const { app } = buildApp();
   const { status, json } = await post(t, app, `/api/admin/v1/workspaces/${WORKSPACE_ID}/newsletter/campaigns/does-not-exist/schedule`, {});

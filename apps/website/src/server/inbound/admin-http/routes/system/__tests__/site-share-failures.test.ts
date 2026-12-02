@@ -57,6 +57,26 @@ test("an archive failure returns the actual job step and redacted copyable detai
   }
 });
 
+test("download preserves an export failure's job diagnostics instead of replacing them with a download error", async () => {
+  const sinks = recordingComposedReporter();
+  const failure = new SiteShareExportFailure({ step: "archive", cause: new Error("ZIP failed password=DOWNLOAD_CANARY"),
+    appVersion: "download-app", jiniVersion: "download-jini", time: "2026-11-04T12:00:00.000Z" });
+  const response = await request(appFor(failure, sinks), "GET", "/share/download");
+  assert.equal(response.status, 500);
+  assert.equal(response.cacheControl, "no-store");
+  assert.equal(response.body.code, "SHARE_FAILED");
+  assert.partialDeepStrictEqual(response.body.details.failure, {
+    message: "The export stopped while building the ZIP.",
+    action: "Copy details and report this problem. Check export history before starting another export.",
+    step: "archive", appVersion: "download-app", jiniVersion: "download-jini", time: "2026-11-04T12:00:00.000Z",
+  });
+  assert.equal(response.body.details.failure.errorId, response.body.errorId);
+  assert.equal(sinks.records.length, 1);
+  assert.equal(sinks.reports.length, 1);
+  assert.equal(recordMeta(sinks).errorId, response.body.errorId);
+  assert.doesNotMatch(JSON.stringify(response.body) + JSON.stringify(sinks.records) + sinks.reports[0]![0].error.message, /DOWNLOAD_CANARY/);
+});
+
 const root = "/api/admin/v1/workspaces/ws/site-shares";
 
 /** Exercise Express routing/auth/catches without a listening socket. */

@@ -87,6 +87,23 @@ test("a browser that leaves while the system prompt is composed gets no turn", a
   assert.deepEqual(prefixReads, ["read"]);
 });
 
+test("a browser that leaves while federation settles gets no prompt composition and no turn", async () => {
+  const abort = new AbortController();
+  const prefixReads: string[] = [];
+  const { toolSurface, federationWaits } = surface({
+    onFederation: () => abort.abort(),
+    refusalPrefix: () => { prefixReads.push("read"); return "PREFIX"; },
+  });
+
+  const { result, answers } = await setup({ body: userTurn, toolSurface, abort });
+
+  assert.equal(abort.signal.aborted, true);
+  assert.deepEqual(federationWaits, [{ timeoutMs: 5_000 }]);
+  assert.deepEqual(prefixReads, []);
+  assert.equal(result, null);
+  assert.deepEqual(answers, []);
+});
+
 test("an attachment reference the store does not hold is a 400 that asks to reattach", async () => {
   const { toolSurface, federationWaits } = surface({});
   const { result, answers } = await setup({ body: { ...userTurn, attachmentIds: ["att-missing"] }, toolSurface });

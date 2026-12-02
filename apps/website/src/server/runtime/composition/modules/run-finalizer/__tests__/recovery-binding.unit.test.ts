@@ -119,3 +119,18 @@ test("a daemon without a continuation port records an unconfirmed start that nam
   assert.equal(unconfirmed?.kind, "status");
   assert.match(unconfirmed?.kind === "status" ? unconfirmed.detail ?? "" : "", /Startup stage: recovery launch\nCause: daemon continuation port is unavailable/);
 });
+
+test("canceling an adopted run never fences the current daemon when its holder lacks a cancel port", async () => {
+  const { ledger, message } = interruptedRun({ overrides: { cancelReason: "user" } });
+  const { daemon, launched, canceled } = recordingDaemon();
+  const finalizer = createAssistantRunFinalizer({ ledger, daemon,
+    recoveryDaemon: { ...daemon, cancel: undefined }, now: () => 1234 });
+
+  assert.equal(await finalizer.recover({ messageId: "answer", trigger: "boot", expectedRunId: "old" }, {}), "finalized");
+  assert.equal(message.runStatus, "canceled");
+  assert.equal(message.content, "Partial");
+  assert.deepEqual(message.events, [{ kind: "text", text: "Partial" }, { kind: "status", label: "Stopped. Saved work is above." }]);
+  assert.deepEqual(launched, []);
+  assert.deepEqual(canceled, [], "a missing port on the holder must not redirect cancellation to another process");
+  assert.equal(await finalizer.recover({ messageId: "answer", trigger: "boot" }, {}), "terminal");
+});

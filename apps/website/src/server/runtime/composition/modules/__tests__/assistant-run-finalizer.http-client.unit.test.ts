@@ -242,3 +242,34 @@ test("runStatus returns unknown and probes neither endpoint when prior daemon di
   assert.deepEqual(currentUrls, []);
   assert.deepEqual(calls, []);
 });
+
+test("the default transport reads global fetch at request time and forwards the caller's abort signal", async (t) => {
+  const run = { runId: "global/run", principalId: "global-owner" };
+  const staleFetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("the transport captured a stale fetch"); });
+  const client = createHttpRunDaemonClient({ observability }, {
+    previousDaemon: async () => ({ url: "http://127.0.0.1:4100", pid: 812, token: "prior-capability" }),
+    isAlive: ({ pid }) => { assert.equal(pid, 812); return true; },
+  });
+  const response = new Response(null, { status: 204 });
+  const { calls, fetch } = recordingFetch(() => response);
+  const signals: (AbortSignal | null | undefined)[] = [];
+  // Replace the transport after construction; neither version can reach the network.
+  staleFetch.mock.restore();
+  t.mock.method(globalThis, "fetch", (async (url, init) => {
+    signals.push(init?.signal);
+    return fetch(url, init);
+  }) as typeof globalThis.fetch);
+  const abort = new AbortController();
+
+  assert.equal(await client.runStatus(run, { signal: abort.signal }), 204);
+  assert.equal(await client.openEvents(run), response);
+  assert.deepEqual(calls, [
+    { url: "http://127.0.0.1:4100/api/runs/global%2Frun", method: "GET", headers: {
+      "x-tovu-principal-id": "global-owner", Accept: "text/event-stream", Authorization: "Bearer prior-capability",
+    } },
+    { url: "http://127.0.0.1:4100/api/runs/global%2Frun/events", method: "GET", headers: {
+      "x-tovu-principal-id": "global-owner", Accept: "text/event-stream", Authorization: "Bearer prior-capability",
+    } },
+  ]);
+  assert.deepEqual(signals, [abort.signal, undefined]);
+});

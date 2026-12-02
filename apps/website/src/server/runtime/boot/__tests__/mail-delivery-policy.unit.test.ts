@@ -94,6 +94,48 @@ test("a suppressed recipient is refused before dispatch", async () => {
   assert.equal(inner.calls.length, 0);
 });
 
+test("a rebuilt provider retries a definite failure under the same key, then replays its successful receipt", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-21T00:00:00.000Z") });
+  const { ledger, wrap } = wrapper();
+  const refused = { ok: false as const, retryable: true, errorCode: "provider_unavailable", message: "Provider refused before acceptance" };
+  const failed = recordingMailer(refused);
+  const first = wrap({ providerId: "fixture", provider: provider(), mailer: failed });
+  const rowKey = "ws-1|k1|reader@example.com";
+  assert.equal(ledger.rows.size, 0);
+  assert.deepEqual(await first.send(MESSAGE, OPTIONS), refused);
+  assert.equal(ledger.rows.get(rowKey)?.outcome, "failed");
+  assert.deepEqual(failed.calls, [{ message: MESSAGE, options: OPTIONS }]);
+
+  // Rebuilding a provider must retain the shared ledger, including a failed reservation's retry.
+  const recovered = recordingMailer();
+  const retry = wrap({ providerId: "fixture", provider: provider(), mailer: recovered });
+  const receipt = { ok: true, providerMessageId: "pm-1", acceptedAt: "2026-10-21T00:00:00.000Z" };
+  assert.deepEqual(await retry.send(MESSAGE, OPTIONS), receipt);
+  assert.equal(ledger.rows.get(rowKey)?.outcome, "sent");
+  assert.equal(ledger.rows.get(rowKey)?.providerMessageId, "pm-1");
+  assert.deepEqual(await retry.send(MESSAGE, OPTIONS), receipt);
+  assert.deepEqual(recovered.calls, [{ message: MESSAGE, options: OPTIONS }]);
+  assert.equal(ledger.rows.size, 1);
+});
+
+test("forms with an unknown delivery outcome never dispatch again under the same key", async (t) => {
+  const { ledger, wrap } = wrapper();
+  const reserve = t.mock.method(ledger, "reserve");
+  const uncertain = { ok: false as const, retryable: false, unknown: true, errorCode: "MAIL_OUTCOME_UNKNOWN", message: "Connection closed after dispatch" };
+  const inner = recordingMailer(uncertain);
+  const mailer = wrap({ providerId: "fixture", provider: provider(), mailer: inner });
+  assert.deepEqual(await mailer.send(MESSAGE, OPTIONS), uncertain);
+  assert.equal(ledger.rows.get("ws-1|k1|reader@example.com")?.outcome, "unknown");
+  assert.deepEqual(await mailer.send(MESSAGE, OPTIONS), {
+    ok: false, retryable: false, unknown: true, errorCode: "MAIL_OUTCOME_UNKNOWN",
+    message: "an earlier attempt with this key has an unknown outcome",
+  });
+  assert.deepEqual(inner.calls, [{ message: MESSAGE, options: OPTIONS }]);
+  assert.deepEqual(reserve.mock.calls.map(call => call.arguments[1]), [{ reclaimUnknown: false }, { reclaimUnknown: false }]);
+  assert.equal(ledger.rows.size, 1);
+  assert.equal(ledger.rows.get("ws-1|k1|reader@example.com")?.outcome, "unknown");
+});
+
 test("redirect test mode rewrites the recipient to the operator address", async () => {
   const inner = recordingMailer();
   const mailer = wrapper({ testMode: { mode: "redirect", to: "owner@example.com" } }).wrap({ providerId: "fixture", provider: provider(), mailer: inner });

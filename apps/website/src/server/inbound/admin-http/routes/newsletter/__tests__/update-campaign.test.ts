@@ -150,6 +150,34 @@ test("update-campaign: direct-invoke with an undefined body hits `(req.body ?? {
   assert.equal(body.data.version, campaign.version + 1, "still writes a new revision, per saveCampaign's own contract");
 });
 
+test("update-campaign: an HTTP request with no body preserves the draft and writes the next revision", async (t) => {
+  const fixedNow = "2026-10-02T08:15:30.000Z";
+  const base = createRouteDeps();
+  const { app, deps } = buildApp({ clock: { ...base.clock, nowIso: () => fixedNow } });
+  const campaign = await seedCampaign(deps, {
+    id: "bodyless-update", subject: "Keep this authored subject", version: 4,
+    bodyJson: { type: "doc", content: [{ type: "text", text: "Keep this authored content" }] },
+    createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z",
+  });
+  // The memory repository returns references, so capture the expected document before the write.
+  const expected = structuredClone({ ...campaign, version: 5, updatedAt: fixedNow });
+
+  const { status, json } = await patch(t, app, `/api/admin/v1/workspaces/${WORKSPACE_ID}/newsletter/campaigns/${campaign.id}`);
+
+  assert.equal(status, 200, JSON.stringify(json));
+  const body = json as { data: CampaignRecord };
+  assert.equal(body.data.id, "bodyless-update");
+  assert.equal(body.data.subject, "Keep this authored subject");
+  assert.equal(body.data.version, 5);
+  const stored = await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: campaign.id });
+  assert.deepEqual(stored, expected);
+  const revisions = await deps.newsletterCampaignRepo.listRevisions({ workspaceId: WORKSPACE_ID, campaignId: campaign.id });
+  assert.equal(revisions.length, 1);
+  assert.deepEqual(revisions[0].state, stored);
+  assert.equal(revisions[0].actorId, "test-principal");
+  assert.equal(revisions[0].recordedAt, fixedNow);
+});
+
 test("update-campaign: a non-string value for a patchable field -> 400 VALIDATION_ERROR, write service never called", async (t) => {
   const { app } = buildApp();
   const { status, json } = await patch(t, app, `/api/admin/v1/workspaces/${WORKSPACE_ID}/newsletter/campaigns/camp-1`, {

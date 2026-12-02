@@ -38,8 +38,8 @@ function rig(overrides: Overrides = {}) {
     list: async () => { events.push("list"); return { ok: true as const, routines: [row], availability: "ready" as const }; },
     get: async () => { events.push("get"); return { ok: true as const, routine: row }; },
     create: async ({ draft }: { draft: unknown }) => { events.push("create"); return { ok: true as const, routine: { ...row, ...(draft as object) } }; },
-    setEnabled: async ({ enabled }: { enabled: boolean }) => { events.push("setEnabled"); if (overrides.writeError) throw overrides.writeError; return { ok: true as const, routine: { ...row, enabled } }; },
-    delete: async () => { events.push("delete"); if (overrides.writeError) throw overrides.writeError; return { ok: true as const }; },
+    setEnabled: async ({ enabled }: { enabled: boolean }) => { events.push("setEnabled"); if (Object.hasOwn(overrides, "writeError")) throw overrides.writeError; return { ok: true as const, routine: { ...row, enabled } }; },
+    delete: async () => { events.push("delete"); if (Object.hasOwn(overrides, "writeError")) throw overrides.writeError; return { ok: true as const }; },
   };
   const cards: string[] = [];
   const cardSpecs: HumanConfirmSpec[] = [];
@@ -297,4 +297,80 @@ test("unexpected confirmation and storage errors reach the caller instead of bec
   const write = rig({ writeError: storeError });
   await assert.rejects(() => write.call("routine_delete", { id: "r1", revision: 3 }), (error: unknown) => error === storeError);
   assert.deepEqual(write.events, ["get", "card", "delete"]);
+});
+
+test("non-stale thrown values propagate unchanged without retry", async () => {
+  for (const writeError of [
+    null, undefined, "ROUTINE_CHANGED", {}, { apiError: null }, { apiError: {} },
+    { apiError: { details: null } }, { apiError: { details: {} } },
+    { apiError: { details: { reason: "ROUTINE_BUSY" } } },
+  ]) {
+    for (const [tool, input, write] of [
+      ["routine_delete", { id: "r1", revision: 3 }, "delete"],
+      ["routine_set_enabled", { id: "r1", revision: 3, enabled: false }, "setEnabled"],
+    ] as const) {
+      const h = rig({ writeError });
+      await assert.rejects(() => h.call(tool, input), (error: unknown) => error === writeError);
+      assert.deepEqual(h.events, ["get", "card", write]);
+    }
+  }
+});
+
+test("a non-Error confirmation failure cannot impersonate a missing confirmation channel", async () => {
+  const failure = "ROUTINES_NO_CONFIRMATION_CHANNEL";
+  const h = rig({ confirm: async () => { throw failure; } });
+
+  await assert.rejects(() => h.call("routine_create", CREATE_INPUT), (error: unknown) => error === failure);
+
+  assert.deepEqual(h.events, ["card"]);
+});
+
+test("a non-Error schedule failure gives the owner the safe correction and never opens a card", async () => {
+  const h = rig();
+  const validations: unknown[] = [];
+  const contributor = contributeRoutineTools({
+    ...h.host,
+    validateSchedule: (required, optional) => { validations.push({ required, optional }); throw "internal validator failure"; },
+    requireHumanConfirm: async () => assert.fail("an invalid schedule must never reach confirmation"),
+  });
+  const registrations = contributor.build({ workspaceId: "ws-1", authorize: async () => ({ allowed: true }) } as never, {} as never);
+  const create = registrations.find(({ descriptor }) => descriptor.id === "routine_create")!;
+
+  const result = await create.handler({ input: CREATE_INPUT, principal: { id: OWNER.principalId } } as never, {});
+
+  assert.deepEqual(result, { created: false, error: "That schedule is not valid: check the time and timezone." });
+  assert.deepEqual(validations, [{ required: { schedule: { kind: "hourly", minute: 5 } }, optional: {} }]);
+  assert.deepEqual(h.events, []);
+});
+
+test("routine tool schemas require revision coordinates and constrain the writable fields", () => {
+  const { registrations } = rig();
+  const schemas = Object.fromEntries(registrations.map(({ descriptor }) => [descriptor.id, descriptor.inputSchema]));
+
+  assert.deepEqual(schemas, {
+    routine_list: { type: "object", additionalProperties: false, properties: {} },
+    routine_create: {
+      type: "object", additionalProperties: false, required: ["name", "prompt", "schedule"],
+      properties: {
+        name: { type: "string" }, prompt: { type: "string" }, agentId: { type: "string" }, model: { type: "string" },
+        schedule: {
+          type: "object",
+          description: "hourly needs `minute` (0-59, a minute past the hour). daily and weekdays need `time` (HH:MM) and an IANA `timezone`. weekly also needs `weekday`.",
+          properties: {
+            kind: { enum: ["hourly", "daily", "weekdays", "weekly"] }, minute: { type: "integer" },
+            time: { type: "string" }, timezone: { type: "string" }, weekday: { type: "string" },
+          },
+          required: ["kind"],
+        },
+      },
+    },
+    routine_set_enabled: {
+      type: "object", additionalProperties: false, required: ["id", "enabled", "revision"],
+      properties: { id: { type: "string" }, enabled: { type: "boolean" }, revision: { type: "integer" } },
+    },
+    routine_delete: {
+      type: "object", additionalProperties: false, required: ["id", "revision"],
+      properties: { id: { type: "string" }, revision: { type: "integer" } },
+    },
+  });
 });

@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
-import { DELIVERY_STATUS_MAX_LIMIT, FormFieldValidationError, InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo, type FieldDescriptor, type FormSubmissionRecord } from "@jini-ai/cms/forms";
+import { createFormCollectionRegistry, DELIVERY_STATUS_MAX_LIMIT, FormFieldValidationError, InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo, type FieldDescriptor, type FormSubmissionRecord } from "@jini-ai/cms/forms";
 
 import { executeCommand, InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { createFormDefinition } from "../index.js";
@@ -262,4 +262,30 @@ test("(l) contributeFormsDuplicateHandlers contributes the 'form' resource gated
   const contributors = contributeFormsDuplicateHandlers({ deriveDuplicateName });
   assert.deepEqual(contributors.map((contributor) => contributor.resource), ["form"]);
   assert.equal(contributors[0]!.build((await makeFixture()).deps).permission, "admin.forms.manage");
+});
+
+test("provider discovery follows a replaced route registry without rebuilding tool registrations", async () => {
+  const fixture = await makeFixture();
+  fixture.deps.formCollectionProviders = () => createFormCollectionRegistry({});
+  const call = caller(build(fixture.deps));
+  const before = await call("forms_list_providers", {}) as { providers: Array<{ id: string }> };
+  assert.deepEqual(before.providers.map(provider => provider.id), ["builtin"]);
+
+  const replacement = createFormCollectionRegistry({});
+  const builtin = replacement.get({ id: "builtin" });
+  assert.ok(builtin);
+  replacement.contribute({ pluginId: "fixture", definition: { id: "remote", provider: {
+    ...builtin.provider,
+    describe: () => ({ label: "Remote inbox", fields: [], answers: "Stored remotely", validation: "Provider validates", frameOrigins: ["https://forms.example.test"] }),
+  } } });
+  fixture.deps.formCollectionProviders = () => replacement;
+  const after = await call("forms_list_providers", {}) as { providers: Array<{ id: string }> };
+  assert.deepEqual(after.providers.map(provider => provider.id), ["builtin", "remote"]);
+  assert.deepEqual(after.providers.find(provider => provider.id === "remote"), {
+    id: "remote", available: true, label: "Remote inbox", fields: [], answers: "Stored remotely",
+    validation: "Provider validates", frameOrigins: ["https://forms.example.test"],
+  });
+  delete fixture.deps.formCollectionProviders;
+  const cleared = await call("forms_list_providers", {}) as { providers: Array<{ id: string }> };
+  assert.deepEqual(cleared.providers.map(provider => provider.id), ["builtin"]);
 });

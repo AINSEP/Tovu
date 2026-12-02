@@ -5,7 +5,7 @@ import { flush, unhandledRejections } from "../../../../../__tests__/run-finaliz
 import type { RunDaemonClient } from "../../run-daemon-http-client.js";
 import { createCheckpointer, type CheckpointerPorts } from "../checkpointer.js";
 import type { RunLogPort, RunTimerPort } from "@jini-ai/chat/core/durable-runs/run-finalizer";
-import { interruptionEvents, makeWatch } from "../watch-state.js";
+import { interruptionEvents, makeWatch, stopWatch } from "../watch-state.js";
 
 /**
  * @file The checkpointer against fakes of its four ports (ledger, clock, timer, log). The cadence
@@ -130,4 +130,34 @@ test("an interrupted replay cannot replace a longer checkpoint with an equal eve
 
   watch.retainedEvents.push({ kind: "text", text: "!" });
   assert.deepEqual(interruptionEvents({ watch }), [{ kind: "text", text: "Draft saved before restart" }, { kind: "text", text: "!" }]);
+});
+
+test("stopping a watch cancels its trailing checkpoint and fences a callback already queued", async () => {
+  const writes: unknown[] = [];
+  const reports: unknown[] = [];
+  const ledger: CheckpointerPorts["ledger"] = { checkpoint: async (progress) => { writes.push(progress); return true; } };
+  const { timers, armed } = manualTimers();
+  const checkpointer = createCheckpointer({ ledger, now: () => NOW, checkpointTimers: timers,
+    log: { error: (required) => { reports.push(required); } }, checkpointIntervalMs: 1_000 });
+  const watch = quietWatch();
+  watch.events.push({ kind: "text", text: "first" });
+  checkpointer.onFrame({ watch });
+  await flush();
+  watch.events.push({ kind: "text", text: " trailing" });
+  checkpointer.onFrame({ watch });
+  assert.deepEqual(armed().map(({ delayMs }) => delayMs), [1_000]);
+  const queued = armed()[0]!;
+
+  stopWatch({ watch });
+  assert.deepEqual(armed(), []);
+  assert.equal(queued.state, "canceled");
+  queued.run();
+  checkpointer.onFrame({ watch });
+  await flush();
+
+  assert.deepEqual(writes, [{ conversationId: "chat", messageId: "answer", runId: RUN,
+    content: "first", events: [{ kind: "text", text: "first" }] }]);
+  assert.deepEqual(reports, []);
+  assert.deepEqual(armed(), []);
+  assert.equal(watch.abortStream.signal.aborted, true);
 });

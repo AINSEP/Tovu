@@ -200,16 +200,34 @@ test("purge removes the form and every one of its submissions", async () => {
   assert.equal(submissionRowCount(h, "f2"), 1, "another form's submissions are untouched");
 });
 
-test("a form_submission moved to the Trash shows the form's name and the time, never the data, and leaves the Forms list", async () => {
+test("a submission-only actor cannot trash its form; trashed submissions show the form name and time, never the data, and leave the Forms list", async (t) => {
   const h = harness();
+  t.after(() => h.db.$client.close());
   seedFormWithSubmissions(h, "f1", 2);
   h.db.$client.prepare(`UPDATE form_submissions SET data_json = '{"email":"ada@example.com"}'`).run();
 
-  const outcome = await moveToTrash({ workspaceId: WS, entityType: "form_submission", entityId: "f1-sub-0", actor: ACTOR }, { registry: h.registry, trash: h.trash, authorize: async (params) =>
-        params.permission === "admin.forms.submissions.delete"
+  const authorizations: unknown[] = [];
+  const moveDeps: Parameters<typeof moveToTrash>[1] = {
+    registry: h.registry, trash: h.trash, authorize: async (params) => {
+      authorizations.push(params);
+      return params.permission === "admin.forms.submissions.delete"
           ? { allowed: true, reason: "matched" }
-          : { allowed: false, reason: `missing ${params.permission}` }, clock: { nowIso: () => AT }, readLiveSnapshot: input => readLiveSnapshot(input, { kernel: contentKernel({ store: h.db }), registry: h.registry }) });
+          : { allowed: false, reason: `missing ${params.permission}` };
+    }, clock: { nowIso: () => AT }, readLiveSnapshot: input => readLiveSnapshot(input, { kernel: contentKernel({ store: h.db }), registry: h.registry }),
+  };
+  assert.deepEqual(await moveToTrash({ workspaceId: WS, entityType: "form", entityId: "f1", actor: ACTOR }, moveDeps), {
+    ok: false, reason: "forbidden", permission: "admin.forms.manage",
+  });
+  assert.equal((await h.definitions.findById({ workspaceId: WS, id: "f1" }))?.version, 1);
+  assert.equal(submissionRowCount(h, "f1"), 2);
+  assert.deepEqual((await h.trash.list({ workspaceId: WS, now: AT, limit: 50 })).items, []);
+
+  const outcome = await moveToTrash({ workspaceId: WS, entityType: "form_submission", entityId: "f1-sub-0", actor: ACTOR }, moveDeps);
   assert.deepEqual(outcome, { ok: true, version: 2 });
+  assert.deepEqual(authorizations, [
+    { principalId: "admin-1", workspaceId: WS, entityType: "form", entityId: "f1", permission: "admin.forms.manage" },
+    { principalId: "admin-1", workspaceId: WS, entityType: "form_submission", entityId: "f1-sub-0", permission: "admin.forms.submissions.delete" },
+  ]);
 
   const page = await h.trash.list({ workspaceId: WS, now: AT, limit: 50 });
   const item = page.items.find((row) => row.entityId === "f1-sub-0");

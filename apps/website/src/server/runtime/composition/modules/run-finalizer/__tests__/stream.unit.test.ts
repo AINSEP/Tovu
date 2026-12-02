@@ -52,3 +52,18 @@ test("a stream aborted while a frame is being checkpointed applies no later fram
   assert.equal(watch.terminal, false, "the end frame after the abort never settled the watch");
   assert.equal(watch.events.length, 1, "only the first frame's event was applied");
 });
+
+test("a successful replay clears an earlier connection's failure and checkpoints only its new projection", async () => {
+  const projections: unknown[] = [];
+  const checkpointer: Checkpointer = { onFrame: ({ watch }) => { projections.push(structuredClone(watch.events)); } };
+  const watch = watchOver(text(RUN, "replayed answer") + end(RUN, "succeeded"));
+  watch.failed = true;
+  watch.events = [{ kind: "text", text: "earlier partial" }];
+  watch.attemptBase.push({ kind: "text", text: "saved base: " });
+
+  assert.deepEqual(await createStreamReader({ checkpointer }).read({ watch }), { kind: "ended", status: "succeeded" });
+  assert.deepEqual(projections, [[{ kind: "text", text: "saved base: " }, { kind: "text", text: "replayed answer" }]]);
+  assert.equal(watch.failed, false);
+  assert.equal(watch.terminal, true);
+  assert.deepEqual(watch.retainedEvents, [{ kind: "text", text: "earlier partial" }]);
+});

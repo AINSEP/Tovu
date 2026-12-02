@@ -87,6 +87,63 @@ function lost(before: Counts, after: Counts, baseline: Counts = new Map()): stri
 
 const corpus = CORPUS.map(file => ({ file, html: readFileSync(path.join(ROOT, file), "utf8") }));
 
+// Positive controls keep a broken scanner from making the corpus checks below vacuously green.
+test("the drop scanner counts repeated elements, template contents and namespaced attributes", () => {
+  const html = '<section data-body="yes">text<!-- ignored --><p title="one">First</p><p title="two">Second</p>' +
+    '<template><span data-inside="">Kept</span></template><svg><use xlink:href="#icon"></use></svg>' +
+    '<math><mi>x</mi></math></section>';
+
+  assert.deepEqual(countNodes(parseFragment(html)), new Map([
+    ["section", 1], ["section@data-body", 1], ["p", 2], ["p@title", 2],
+    ["template", 1], ["span", 1], ["span@data-inside", 1],
+    ["svg:svg", 1], ["svg:use", 1], ["svg:use@xlink:href", 1],
+    ["math:math", 1], ["math:mi", 1],
+  ]));
+});
+
+test("the widget drop policy distinguishes denied attributes from safe attributes", () => {
+  const cases: Array<[Element["attrs"][number], string | undefined]> = [
+    [{ name: "ONclick", value: "run()" }, "event handler"],
+    [{ name: "href", value: "#icon", namespace: "http://www.w3.org/1999/xlink" }, "namespaced (xlink:href loads; xmlns is implied by inline SVG)"],
+    [{ name: "href", value: "#icon", prefix: "xlink" }, "namespaced (xlink:href loads; xmlns is implied by inline SVG)"],
+    [{ name: "href", value: " \tJaVaScRiPt:run()" }, "script URL"],
+    [{ name: "href", value: "vbscript:run()" }, "script URL"],
+    [{ name: "href", value: "https://example.test/javascript:guide" }, undefined],
+    [{ name: "title", value: "Keep this" }, undefined],
+    [{ name: "data-note", value: "" }, undefined],
+  ];
+
+  for (const [attr, expected] of cases) {
+    assert.equal(widgetAttributeDenied(attr), expected, `${attr.name}=${attr.value}`);
+  }
+});
+
+test("the drop scanner omits reviewed subtrees and denied attributes while retaining safe attributes", () => {
+  const html = '<section title="Kept"><script data-denied="">run()</script>' +
+    '<div data-drop-subtree=""><span title="Dropped">Ignored</span></div>' +
+    '<p title="Kept" onclick="run()" style="color:red">Visible</p></section>';
+  const counts = countNodes(parseFragment(html),
+    element => Object.hasOwn(WIDGET_DENY_ELEMENTS, elementKey(element)) || element.attrs.some(attr => attr.name === "data-drop-subtree"),
+    attr => widgetAttributeDenied(attr) !== undefined);
+
+  assert.deepEqual(counts, new Map([
+    ["section", 1], ["section@title", 1], ["p", 1], ["p@title", 1], ["p@style", 1],
+  ]));
+});
+
+test("the drop detector reports missing elements and attributes after subtracting the page shell", () => {
+  const before = countNodes(parseFragment('<section data-body="yes"><p title="one">First</p><p title="two">Second</p></section>'));
+  const baseline = countNodes(parse('<html><head></head><body><p title="shell">Navigation</p></body></html>'));
+  const after = countNodes(parse('<html><head></head><body><p title="shell">Navigation</p><section data-body="yes"><p>First</p></section></body></html>'));
+
+  // Shell <p> and title must not conceal one lost body <p> and both lost body titles.
+  assert.deepEqual(lost(before, after, baseline), ["<p> before 2 after 1", "<p@title> before 2 after 0"]);
+  assert.deepEqual(lost(before, countNodes(parseFragment('<section data-body="yes"></section>'))), [
+    "<p> before 2 after 0", "<p@title> before 2 after 0",
+  ]);
+  assert.deepEqual(lost(before, before), []);
+});
+
 test("the corpus is real and non-trivial (a moved fixture must not empty this guard)", () => {
   // e2fc970d4 removed four stock themes. Guard each required source instead of a stale total.
   for (const prefix of ["content/legal/", "content/themes/static/", "content/themes/__original-themes__/static/", "development/docs/themes/scaffolds/"]) {

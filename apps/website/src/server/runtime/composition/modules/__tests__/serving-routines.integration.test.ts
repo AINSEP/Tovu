@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express, { Router } from "express";
+import { parseRoutineBeacon } from "@tovu/contracts/routines";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { createRoutinesNotReadyStarter, startServingRoutines, ROUTINES_NOT_READY, writeRoutineBeaconAtomically } from "../serving-routines.js";
 import type { SiteStoreHooks } from "../../site-deps/store-close-hooks.js";
@@ -136,4 +137,37 @@ test("a failed production beacon replacement preserves the previous entry and re
   writeFileSync(child, "untouched");
   await assert.rejects(writeRoutineBeaconAtomically({ path: occupied, enabled: 0, now: () => 732 }));
   assert.equal(readFileSync(child, "utf8"), "untouched");
+});
+
+// Beacon coverage follows the production writer after its removal from routine-host.
+test("the default beacon filesystem writes a readable beacon and refuses an occupied replacement", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "serving-routine-beacon-default-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "ops");
+  const beacon = path.join(dir, "routines-beacon.json");
+  await writeRoutineBeaconAtomically({ path: beacon, enabled: 3, now: () => 731 });
+  assert.deepEqual(parseRoutineBeacon({ text: readFileSync(beacon, "utf8") }), { v: 1, enabled: 3, updatedAt: 731 });
+  assert.deepEqual(readdirSync(dir), ["routines-beacon.json"]);
+
+  const occupied = path.join(dir, "occupied");
+  mkdirSync(occupied);
+  const child = path.join(occupied, "keep.txt");
+  writeFileSync(child, "untouched");
+  // The production writer rejects; the composition layer owns the diagnostic.
+  await assert.rejects(writeRoutineBeaconAtomically({ path: occupied, enabled: 0, now: () => 732 }));
+  assert.equal(readFileSync(child, "utf8"), "untouched");
+});
+
+test("a failed beacon update preserves the previous beacon and propagates the original failure", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "serving-routine-beacon-original-error-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const beacon = path.join(root, "routines-beacon.json");
+  const previous = '{"v":1,"enabled":2,"updatedAt":700}';
+  writeFileSync(beacon, previous);
+  const failure = new Error("clock unavailable");
+
+  await assert.rejects(writeRoutineBeaconAtomically({ path: beacon, enabled: 9, now: () => { throw failure; } }), error => error === failure);
+
+  assert.equal(readFileSync(beacon, "utf8"), previous);
+  assert.deepEqual(readdirSync(root), ["routines-beacon.json"]);
 });

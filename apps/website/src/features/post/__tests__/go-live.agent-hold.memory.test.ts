@@ -40,3 +40,19 @@ test("released (reader says null) or no reader: nothing is filtered", async () =
     assert.equal((await repo.listPublishedPreviews({ workspaceId: WS, limit: 10, nowIso: NOW })).length, 4);
   }
 });
+
+test("a workspace hold does not hide another workspace's scheduled agent posts", async () => {
+  const otherWorkspace = "ws-unheld";
+  const foreignRows = ROWS.map(post => ({ ...post, id: `other-${post.id}`, workspaceId: otherWorkspace }));
+  const repo = new InMemoryPostRepo({}, { initialRows: [...ROWS, ...foreignRows], agentHold: heldAt(HELD_SINCE) });
+
+  assert.deepEqual(ids(await repo.listGoLiveCandidates({ workspaceId: WS, nowIso: NOW })), [
+    "agent-live-before-pause", "owner-scheduled-in-pause",
+  ]);
+  assert.deepEqual(ids(await repo.listGoLiveCandidates({ workspaceId: otherWorkspace, nowIso: NOW })), [
+    "other-agent-live-before-pause", "other-agent-scheduled-in-pause", "other-owner-scheduled-in-pause",
+  ]);
+  assert.deepEqual(ids(await repo.listPublishedPreviews({ workspaceId: otherWorkspace, limit: 10, nowIso: NOW })), [
+    "other-agent-live-before-pause", "other-agent-scheduled-in-pause", "other-agent-unscheduled", "other-owner-scheduled-in-pause",
+  ]);
+});

@@ -10,14 +10,85 @@ import type { InMemoryNavLocationBindingRepo } from "@jini-ai/cms/navigation";
 import type { TrashAwareInMemoryMenuRepo } from "@jini-ai/cms/navigation/site/trash-aware-memory-menu-repo";
 import type { InMemoryCommentRepo } from "@jini-ai/cms/comments";
 import type { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
+import { InMemoryPostRepo } from "#src/features/post/repo.memory";
+import type { PostRecord } from "@jini-ai/cms/posts/post";
+import { InMemoryRedirectRepo, type RedirectRecord } from "@jini-ai/cms/redirects";
 import {
   memoryFormSubmissionTrashAdapter, memoryFormTrashAdapter, memoryMenuTrashAdapter, memoryWidgetTrashAdapter,
 } from "../slices/trash-adapters-forms-widgets.js";
-import { memoryCommentTrashAdapter, memoryMediaTrashAdapter } from "../slices/trash-adapters-content.js";
+import { memoryCommentTrashAdapter, memoryMediaTrashAdapter, memoryPostTrashAdapter, memoryRedirectTrashAdapter } from "../slices/trash-adapters-content.js";
 
 const WS = "site-a";
 const AT = "2026-11-27T10:00:00.000Z";
 type Row = { id: string; version: number } & Record<string, unknown>;
+
+const POST: PostRecord = {
+  id: "post-1", workspaceId: WS, title: "Keep this post", slug: "keep-this-post",
+  bodyFormat: "doc", bodyHtml: null, bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
+  status: "published", kind: "post", version: 4, deletedAt: null, updatedAt: "2026-11-26T10:00:00.000Z",
+};
+
+test("post trash changes only the deletion marker, timestamp and version, and restore preserves published content", async () => {
+  const postRepo = new InMemoryPostRepo({}, { initialRows: [structuredClone(POST)] });
+  const adapter = memoryPostTrashAdapter({ postRepo });
+  const key = { workspaceId: WS, id: POST.id };
+  const request = { workspaceId: WS, entityId: POST.id, at: AT };
+
+  assert.equal(adapter.entityType, "post");
+  assert.deepEqual(await adapter.hide({ ...request, expectedVersion: 4 }), { ok: true, version: 5 });
+  assert.deepEqual(await postRepo.findById(key), { ...POST, deletedAt: AT, updatedAt: AT, version: 5 });
+  assert.deepEqual(await adapter.hide({ ...request, expectedVersion: 5 }), { ok: true, version: 5, noop: true });
+  const restoredAt = "2026-11-28T10:00:00.000Z";
+  assert.deepEqual(await adapter.unhide({ ...request, at: restoredAt, expectedVersion: 5 }), { ok: true, version: 6 });
+  assert.deepEqual(await postRepo.findById(key), { ...POST, deletedAt: null, updatedAt: restoredAt, version: 6 });
+});
+
+test("post purge deletes the row, revision ledger and parked autosave while preserving another post", async () => {
+  const removed = { ...POST, deletedAt: AT };
+  const kept = { ...POST, id: "post-kept", slug: "post-kept" };
+  const postRepo = new InMemoryPostRepo({}, { initialRows: structuredClone([removed, kept]) });
+  const key = { workspaceId: WS, id: POST.id };
+  const snapshot = { title: "Unsaved edit", slug: POST.slug, bodyFormat: "doc" as const, bodyJson: POST.bodyJson,
+    baseVersion: 4, savedAt: AT, savedByPrincipalId: "editor" };
+  await postRepo.appendRevision({ workspaceId: WS, postId: POST.id, seq: 4, op: "update", stateJson: removed, actorId: "editor", recordedAt: AT });
+  assert.deepEqual(await postRepo.writeAutosave({ ...key, snapshot }), { applied: true });
+  assert.deepEqual((await postRepo.listRevisions({ workspaceId: WS, postId: POST.id })).map(row => row.seq), [4]);
+  assert.deepEqual(await postRepo.readAutosave(key), snapshot);
+  assert.deepEqual(await postRepo.findById(key), removed);
+  const adapter = memoryPostTrashAdapter({ postRepo });
+
+  assert.equal(await adapter.purge({ workspaceId: WS, entityId: POST.id, expectedVersion: 4 }), "purged");
+  assert.equal(await postRepo.findById(key), null);
+  assert.deepEqual(await postRepo.listRevisions({ workspaceId: WS, postId: POST.id }), []);
+  assert.equal(await postRepo.readAutosave(key), null);
+  assert.deepEqual(await postRepo.findById({ workspaceId: WS, id: kept.id }), kept);
+});
+
+test("redirect trash disables live lookup and restore reactivates the same target without a paired revision write", async () => {
+  const redirectRepo = new InMemoryRedirectRepo();
+  const record: RedirectRecord = {
+    id: "redirect-1", workspaceId: WS, matchType: "exact", fromPattern: "/old-page", toTarget: "/new-page",
+    statusCode: 301, status: "active", override: false, priority: 7, source: "manual",
+    createdByPrincipal: "editor", createdAt: "2026-11-26T10:00:00.000Z", updatedAt: "2026-11-26T10:00:00.000Z", version: 2,
+  };
+  await redirectRepo.insertRedirect(record);
+  const adapter = memoryRedirectTrashAdapter({ redirectRepo });
+  const key = { workspaceId: WS, id: record.id };
+  const lookup = { workspaceId: WS, path: "/old-page", includeOverrideOnly: false };
+  const request = { workspaceId: WS, entityId: record.id, at: AT };
+
+  assert.equal(adapter.entityType, "redirect");
+  assert.deepEqual(await redirectRepo.lookupExact(lookup), record);
+  assert.deepEqual(await adapter.hide({ ...request, expectedVersion: 2 }), { ok: true, version: 3 });
+  assert.deepEqual(await redirectRepo.findById(key), { ...record, status: "disabled", updatedAt: AT, version: 3 });
+  assert.equal(await redirectRepo.lookupExact(lookup), null);
+  assert.deepEqual(await adapter.hide({ ...request, expectedVersion: 3 }), { ok: true, version: 3, noop: true });
+  const restoredAt = "2026-11-28T10:00:00.000Z";
+  assert.deepEqual(await adapter.unhide({ ...request, at: restoredAt, expectedVersion: 3 }), { ok: true, version: 4 });
+  assert.deepEqual(await redirectRepo.findById(key), { ...record, status: "active", updatedAt: restoredAt, version: 4 });
+  assert.deepEqual(await redirectRepo.lookupExact(lookup), { ...record, updatedAt: restoredAt, version: 4 });
+  assert.deepEqual(redirectRepo.listRevisionsForTests({ redirectId: record.id }), []);
+});
 
 /** A Map-backed record store that logs every write, so cascade order is observable. */
 function rows(initial: Row[], log: unknown[][], name: string) {

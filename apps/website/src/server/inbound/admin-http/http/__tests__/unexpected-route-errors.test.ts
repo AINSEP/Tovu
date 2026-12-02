@@ -265,3 +265,43 @@ test("peers: pull uses the composed reporter and keeps the backend failure priva
   assert.equal(records.length, 1);
   assert.equal(reports.length, 1);
 });
+
+test("the direct-500 guard exempts only the three typed refusals in their own if branch", () => {
+  for (const [code, expected] of [
+    ["res.status(500).json({ error: 'private' });", false],
+    ["function handler() { res.status(500); }", false],
+    ["if (err instanceof PluginLoadError) { res.status(500); }", true],
+    ["if (error instanceof PublishTrustConnectError) { res.status(500); }", true],
+    ["if (err instanceof ToolInputError) { res.status(500); }", true],
+    ["if (err instanceof Error) { res.status(500); }", false],
+    ["if (err instanceof PluginLoadError) { function nested() { res.status(500); } }", false],
+  ] as const) {
+    const source = ts.createSourceFile("routes/probe.ts", code, ts.ScriptTarget.Latest, true);
+    const exemptions: boolean[] = [];
+    const visit = (node: ts.Node) => {
+      if (isDirect500(node, source)) exemptions.push(isExpectedRefusal(node, source));
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    assert.deepEqual(exemptions, [expected], code);
+  }
+});
+
+test("the returned-500 guard rejects raw failures but permits classified hook envelopes", () => {
+  for (const [code, expected] of [
+    ["({ status: 500, body: { error: 'private' } })", true],
+    ["({ status: 400, body: { error: 'invalid' } })", false],
+    ["({ status: 500 })", false],
+    ["({ status: 500, body: pluginHookFailedBody(error) })", false],
+    ["({ ...reply })", false],
+  ] as const) {
+    const source = ts.createSourceFile("http/probe.ts", code, ts.ScriptTarget.Latest, true);
+    const violations: boolean[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isObjectLiteralExpression(node)) violations.push(isUnreported500Body(node, source));
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    assert.equal(violations[0], expected, code);
+  }
+});

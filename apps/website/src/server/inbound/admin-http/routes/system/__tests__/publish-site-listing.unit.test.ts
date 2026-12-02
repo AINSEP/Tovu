@@ -97,6 +97,52 @@ test("publish-targets: refusals are logged, never returned; optional descriptor 
   assert.deepEqual(warned.mock.calls.map((c) => c.arguments), [[`[publish-site] ${REFUSAL}`]]);
 });
 
+test("publish trigger logs registry refusals privately while rejecting an unavailable target before export", async (t) => {
+  const warned = t.mock.method(console, "warn", () => {});
+  const loads: unknown[] = [];
+  const { app, deps, register } = setup({
+    loadDeployTargets: async input => {
+      loads.push(input);
+      return { get: id => id === "fixture" ? credentialTarget : undefined, list: () => [credentialTarget], refusals: [REFUSAL] };
+    },
+    exportSiteBound: async () => assert.fail("an unavailable target must never export the site"),
+  });
+  register();
+  const { res, capture } = createCapturingResponse();
+  res.locals.principal = { id: "owner" };
+  await extractRouteHandler(app, "post", ROOT + "/publish")({
+    params: { workspaceId: deps.workspaceId }, body: { projectName: "site", target: "missing" },
+  }, res);
+  assert.deepEqual(capture, { statusCode: 400, jsonBody: {
+    error: "publish target 'missing' is not available; choose one of: fixture",
+  } });
+  assert.deepEqual(loads, [{ workspaceId: deps.workspaceId }]);
+  assert.deepEqual(warned.mock.calls.map(call => call.arguments), [[`[publish-site] ${REFUSAL}`]]);
+});
+
+test("publish trigger reports a registry failure once with a correlated private 500 and starts no export", async () => {
+  const incidents = createRouteIncidentReporter();
+  const { app, deps, register } = setup({
+    loadDeployTargets: async () => { throw new Error("registry unavailable password=PUBLISH_CANARY"); },
+    exportSiteBound: async () => assert.fail("a registry failure must never export the site"),
+  }, incidents);
+  register();
+  const { res, capture } = createCapturingResponse();
+  res.locals.principal = { id: "owner" };
+  await extractRouteHandler(app, "post", ROOT + "/publish")({
+    params: { workspaceId: deps.workspaceId }, body: { projectName: "site", target: "fixture" },
+  }, res);
+  assert.equal(capture.statusCode, 500);
+  const body = capture.jsonBody as { code: string; error: string; errorId: string; details: { failure: { errorId: string } } };
+  assert.equal(body.code, "INTERNAL_ERROR");
+  assert.equal(body.errorId, "ERR-7E57-0000-0000-0000");
+  assert.equal(body.details.failure.errorId, body.errorId);
+  assert.match(body.error, /ERR-7E57-0000-0000-0000/);
+  assert.deepEqual(assertIncidentDiagnostics({ incidents, step: "routes/system/publish-site", diagnostics: [/registry unavailable/] }), [body.errorId]);
+  assert.equal(incidents.reports.length, 1);
+  assert.doesNotMatch(JSON.stringify(body) + JSON.stringify(incidents.entries), /PUBLISH_CANARY/);
+});
+
 test("publish-targets and destinations: a request with no :workspaceId param 404s (direct handler call)", async () => {
   const { app, register } = setup();
   register();

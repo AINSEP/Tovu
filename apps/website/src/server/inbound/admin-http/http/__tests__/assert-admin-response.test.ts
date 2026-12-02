@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertAdminResponse } from "./assert-admin-response.js";
+import { assertAdminDiagnostics, assertAdminResponse } from "./assert-admin-response.js";
 
 test("share incident snapshots require a valid correlated ID, exact public text and no leaked fields", () => {
   const errorId = "ERR-0000-0000-0000-0001";
@@ -72,4 +72,31 @@ test("anonymous failure snapshots require exact safe text and reject any extra d
   const failure = { ...failureCopy, discloseDetails: false };
   assert.doesNotThrow(() => assertAdminResponse({ actual, expected }, { failure }));
   assert.throws(() => assertAdminResponse({ actual: { ...actual, details: { failure: { cause: "SECRET_CANARY" } } }, expected }, { failure }));
+});
+
+test("diagnostic assertions accept correlated reports and reject malformed or leaking sink arguments", () => {
+  const calls = [
+    ["pages.load", { errorId: "ERR-0000-0000-0000-0001", diagnostic: "database unavailable" }],
+    ["pages.load", { errorId: "ERR-0000-0000-0000-0002", diagnostic: "storage unavailable" }],
+  ];
+  const expected = { operation: "pages.load", diagnostics: [/^database unavailable$/, /^storage unavailable$/] };
+  assertAdminDiagnostics({ calls, ...expected });
+  for (const invalid of [
+    calls.slice(0, 1),
+    [["wrong.operation", calls[0][1]], calls[1]],
+    [["pages.load", { errorId: "invalid", diagnostic: "database unavailable" }], calls[1]],
+    [["pages.load", { errorId: incidentId, diagnostic: "wrong diagnosis" }], calls[1]],
+    [["pages.load", { errorId: incidentId, diagnostic: "database unavailable", error: new Error("private cause") }], calls[1]],
+    [[...calls[0], "unexpected third argument"], calls[1]],
+  ]) {
+    assert.throws(() => assertAdminDiagnostics({ calls: invalid, ...expected }), { code: "ERR_ASSERTION" });
+  }
+});
+
+test("nested response assertions retain ordinary values and reject mismatches when actual children are absent", () => {
+  const expected = { results: [{ count: 0, message: "ordinary response" }, null, "", false] };
+  assertAdminResponse({ actual: { results: [{ count: 0, message: "ordinary response" }, null, "", false] }, expected });
+  for (const actual of [undefined, {}, { results: [] }, { results: [{ count: 1, message: "ordinary response" }, null, "", false] }]) {
+    assert.throws(() => assertAdminResponse({ actual, expected }), { code: "ERR_ASSERTION" });
+  }
 });
