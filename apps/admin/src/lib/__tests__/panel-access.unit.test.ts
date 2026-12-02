@@ -178,8 +178,9 @@ const SERVER_EVIDENCE: Record<string, string> = {
   redirects: cmsRoute("redirects/list", "shared.js"),
   // The recent-hits route is a Jini spec behind `mountAdminJsonRoute` now; `analytics.read` ships in the package.
   analytics: "@jini-ai/analytics/admin-http/routes/recent-hits",
-  // The active OAuth mounts bind the same permission as the landing External MCP specs.
-  providers: `${ROUTES}/external-mcp/oauth.ts`,
+  // The active OAuth mounts bind the same permission as the landing External MCP specs. The
+  // extract2-admin-http merge moved `routes/external-mcp/oauth.ts` into the runtime composition.
+  providers: "../../../../website/src/server/runtime/composition/admin-http/external-mcp-oauth.ts",
   // The routable-only webhook deliveries drill-down (`/admin/integrations/:subscriptionId`).
   integrations: `${CMS_ROUTES}/integrations/shared.js`,
 };
