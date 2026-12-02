@@ -3,10 +3,11 @@ import test from "node:test";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createSystemClock } from "@jini-ai/platform/system";
 import { createCleanupPreviewStore } from "@jini-ai/platform/retention";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
+import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import { createStorageCleanupGate } from "../cleanup-gate.js";
+import type { StoragePassView } from "../cleanup-gate.js";
 import { createStorageToolContributor } from "../tool-registrations.js";
 
 const COPY = { protectedContent: "Tovu never cleans up your chats, revisions, screenshots or media automatically.", cardTitle: "Clean up old copies?", confirmLabel: "Clean up" };
@@ -15,21 +16,26 @@ const COPY = { protectedContent: "Tovu never cleans up your chats, revisions, sc
  * The real approval lifecycle over a real exchange store and the real cleanup gate; `log` records card
  * and runner order. `onCard` runs while the card is open (the window a plan can change in).
  */
-function harness({ onCard = () => {} }: { onCard?: (h: { storage: { bytes: number }; gate: ReturnType<typeof createStorageCleanupGate> }) => void | Promise<void> } = {}) {
+function harness({ onCard = () => {}, pass }: { onCard?: (h: { storage: { bytes: number }; gate: ReturnType<typeof createStorageCleanupGate> }) => void | Promise<void>; pass?: StoragePassView } = {}) {
   let count = 0;
   let tokens = 0;
   const log: string[] = [];
+  const descriptions: HumanConfirmSpec[] = [];
   const storage = { bytes: 5 };
   const gate = createStorageCleanupGate({
-    runOnce: async ({ dryRun }) => { log.push(`runOnce:${dryRun}`); return { status: "completed", dryRun, policies: [{ id: "share-files", bytes: storage.bytes, items: 1 }] }; },
+    runOnce: async ({ dryRun }) => { log.push(`runOnce:${dryRun}`); return pass ?? { status: "completed", dryRun, policies: [{ id: "share-files", bytes: storage.bytes, items: 1 }] }; },
     previewStore: createCleanupPreviewStore({ randomToken: () => `grant-${++tokens}`, mono: () => 0 }),
   }, {});
-  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => `exchange-${++count}` }, defaultChannel: "mcp-ui" });
+  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: { nowMs: () => 1_000_000 }, idGenerator: { newId: () => `exchange-${++count}` }, defaultChannel: "mcp-ui" });
   const contributor = createStorageToolContributor({
     measure: async (required, optional) => { log.push("measure"); assert.deepEqual([required, optional], [{}, {}]); return { totalBytes: 10 }; },
     cleanup: gate,
     authorizeOwner: async ({ principalId }) => { if (principalId !== "owner") throw new Error("Only the site owner can clean up storage."); },
-    approval: { handler: approvalToolHandler }, copy: COPY,
+    approval: { handler: (required, optional) => approvalToolHandler({ ...required, describe: async input => {
+      const description = await required.describe(input);
+      descriptions.push(description);
+      return description;
+    } }, optional) }, copy: COPY,
   }, {});
   const tools = contributor.build(undefined, { surfaceExchanges: store });
   const cleanup = tools.find(r => r.descriptor.id === "site_storage_cleanup")!;
@@ -39,7 +45,7 @@ function harness({ onCard = () => {} }: { onCard?: (h: { storage: { bytes: numbe
     store.deliver({ exchangeId: `exchange-${count}`, principalId: "owner", params: { decision } }, { toolId: "site_storage_cleanup" });
   } });
   const ctx = (input: unknown, principal = "owner"): ToolExecutionContext => ({ executionId: "e", principal: { id: principal }, run: { id: "r" }, input, signal: new AbortController().signal });
-  return { log, tools, report: (input: unknown, principal?: string) => {
+  return { log, tools, descriptions, report: (input: unknown, principal?: string) => {
     const report = tools.find(r => r.descriptor.id === "site_storage_report");
     assert.ok(report);
     return report.handler(ctx(input, principal));
@@ -124,4 +130,28 @@ test("cleanup rejects malformed arguments before measuring and accepts a dry run
     cleaned: false, dryRun: true, pass: { status: "completed", dryRun: true, policies: [{ id: "share-files", bytes: 5, items: 1 }] },
   });
   assert.deepEqual(h.log, ["runOnce:true"]);
+});
+
+test("a preview without policies still opens a cancellable approval card with no fabricated details", async () => {
+  const h = harness({ pass: { status: "completed", dryRun: true } });
+  const result = await h.call({ dryRun: false }, "cancel") as { cleaned: boolean };
+  assert.equal(result.cleaned, false);
+  assert.deepEqual(h.descriptions.map(({ toolId, title, confirmLabel, details }) => ({ toolId, title, confirmLabel, details })), [{
+    toolId: "site_storage_cleanup", title: "Clean up old copies?", confirmLabel: "Clean up", details: [],
+  }]);
+  assert.deepEqual(h.log, ["runOnce:true", "card"]);
+});
+
+test("approval details preserve zero counts and distinguish unknown policy sizes and item counts", async () => {
+  const h = harness({ pass: { status: "completed", dryRun: true, policies: [
+    { id: "unknown" }, { id: "empty", bytes: 0, items: 0 }, { id: "measured", bytes: 91, items: 3 },
+  ] } });
+  const result = await h.call({ dryRun: false }, "cancel") as { cleaned: boolean };
+  assert.equal(result.cleaned, false);
+  assert.deepEqual(h.descriptions.map(description => description.details), [[
+    { label: "unknown", value: { bytes: null, items: null } },
+    { label: "empty", value: { bytes: 0, items: 0 } },
+    { label: "measured", value: { bytes: 91, items: 3 } },
+  ]]);
+  assert.deepEqual(h.log, ["runOnce:true", "card"]);
 });

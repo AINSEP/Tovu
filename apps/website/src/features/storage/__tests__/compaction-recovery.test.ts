@@ -354,3 +354,80 @@ test("SQLite admission preserves an open failure rather than calling a missing d
   });
   assert.equal(await nodeRestoreFs.lstatKind(missing), "missing");
 });
+
+for (const failure of ["unreadable", "different-checksum"] as const) {
+  test(`staged ledger ${failure} refuses publication even when bytes and integrity match`, async t => {
+    const s = await site(t);
+    const reads: string[] = [];
+    const required: ResolveCompactionAttentionRequired = { ...s.required, readLedger: ({ path: file }) => {
+      reads.push(file);
+      if (file !== `${s.mainPath}.restore.partial`) return s.required.readLedger({ path: file });
+      return failure === "unreadable" ? { kind: "unreadable" } : {
+        kind: "ok", steps: KNOWN.map(id => ({ id, checksum: "changed-after-copy" })),
+      };
+    } };
+    assert.deepEqual(await resolveCompactionAttention(required), {
+      status: "refused", reason: "verify-failed",
+      message: "The restored file did not match the recovery copy, so it was not used. Nothing was deleted.",
+    });
+    assert.deepEqual(reads, [s.copy, `${s.mainPath}.restore.partial`]);
+    assert.equal(await nodeRestoreFs.identity(s.mainPath), s.oldIdentity);
+    assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+    assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+    assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+    assert.equal(await s.required.journal.read(), undefined);
+    assert.equal(s.marker()?.state, "needs-attention");
+    assert.equal(s.lease.released, 1);
+  });
+}
+
+test("a live database replaced during staging invalidates confirmation before publication", async t => {
+  const s = await site(t);
+  const replacement = path.join(s.dir, "replacement.db");
+  writeDb(replacement, { rows: 9, steps: KNOWN });
+  const replacementIdentity = await nodeRestoreFs.identity(replacement);
+  const replacementSha = await nodeRestoreFs.sha256(replacement);
+  const required = withFs(s.required, { copyExclusive: async (from, to) => {
+    await nodeRestoreFs.copyExclusive(from, to);
+    await fs.rename(replacement, s.mainPath);
+  } });
+  assert.deepEqual(await resolveCompactionAttention(required), {
+    status: "refused", reason: "stale",
+    message: "The database changed after you confirmed. Open the storage panel again and review it.",
+  });
+  assert.notEqual(replacementIdentity, s.oldIdentity);
+  assert.equal(await nodeRestoreFs.identity(s.mainPath), replacementIdentity);
+  assert.equal(await nodeRestoreFs.sha256(s.mainPath), replacementSha);
+  assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+  assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+  assert.equal(await s.required.journal.read(), undefined);
+  assert.equal(s.marker()?.state, "needs-attention");
+  assert.equal(s.lease.released, 1);
+});
+
+for (const suffix of ["-wal", "-shm"]) {
+  test(`a ${suffix} appearing during staging blocks publication independently of admission`, async t => {
+    const s = await site(t);
+    const admissions: unknown[] = [];
+    // Admission succeeded, but a sidecar may still arrive before the final filesystem check.
+    const required: ResolveCompactionAttentionRequired = { ...withFs(s.required, {
+      copyExclusive: async (from, to) => {
+        await nodeRestoreFs.copyExclusive(from, to);
+        await fs.writeFile(`${s.mainPath}${suffix}`, "concurrent writer");
+      },
+    }), admitStopped: input => { admissions.push(input); return "stopped"; } };
+    assert.deepEqual(await resolveCompactionAttention(required), {
+      status: "refused", reason: "busy",
+      message: "Another program has this database open. Close it, then try again.",
+    });
+    assert.deepEqual(admissions, [{ path: s.mainPath }, { path: s.mainPath }]);
+    assert.equal(await nodeRestoreFs.identity(s.mainPath), s.oldIdentity);
+    assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+    assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+    assert.equal(await fs.readFile(`${s.mainPath}${suffix}`, "utf8"), "concurrent writer");
+    assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+    assert.equal(await s.required.journal.read(), undefined);
+    assert.equal(s.marker()?.state, "needs-attention");
+    assert.equal(s.lease.released, 1);
+  });
+}
