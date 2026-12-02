@@ -42,10 +42,7 @@ function buildApp(depsOverrides: Partial<RedirectRouteDeps> = {}): express.Expre
     redirectHitSink: {
       getStats: async (input: { redirectId: string; workspaceId: string }) => {
         assert.deepEqual(input, { redirectId: "red-1", workspaceId: "ws-1" });
-        if (input.redirectId === "red-1") {
-          return { redirectId: "red-1", workspaceId: "ws-1", hitCount: 42, lastHitAt: "2026-01-02T00:00:00Z" };
-        }
-        return null;
+        return { redirectId: "red-1", workspaceId: "ws-1", hitCount: 42, lastHitAt: "2026-01-02T00:00:00Z" };
       },
     } as any,
     ...depsOverrides,

@@ -66,7 +66,10 @@ async function startServer(t: { after: (fn: () => Promise<void>) => void }): Pro
     body: JSON.stringify({ username: "admin", password: "tovu-dev" }),
   });
   assert.equal(login.status, 200);
-  const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const setCookie = login.headers.get("set-cookie");
+  assert.ok(setCookie, "login must establish an authenticated session");
+  const [cookie] = setCookie.split(";");
+  assert.ok(cookie, "login must supply a non-empty session cookie");
   return { baseUrl, cookie };
 }
 

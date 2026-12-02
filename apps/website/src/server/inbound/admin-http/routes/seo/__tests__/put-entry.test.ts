@@ -77,7 +77,7 @@ async function put(t: import("node:test").TestContext, app: express.Express, bod
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const json = await res.json().catch(() => ({}));
+  const json = await res.json();
   return { status: res.status, json };
 }
 
@@ -210,7 +210,7 @@ test("put-entry: a request with no body at all still succeeds as a real empty pa
   // never leaves `req.body` as `undefined` -- so this exercises the same "value present" branch
   // outcome as every other test here, just via an empty object instead of an empty JSON body.
   const res = await fetch(`${baseUrl}${PATH}`, { method: "PUT" });
-  const json = (await res.json().catch(() => ({}))) as { data?: { title?: string } };
+  const json = (await res.json()) as { data?: { title?: string } };
   assert.equal(res.status, 200, JSON.stringify(json));
   assert.ok(json.data, "an empty patch must still return the entry's current (unchanged) meta");
 });
