@@ -19,6 +19,7 @@
  * catalog ordering through `planImport`; invalid catalog cases live in `type-registry.test.ts`.
  */
 import { repoPublishBindings, termSyncBindings } from "#src/server/runtime/composition/publish-content-manifest";
+import { mediaPublishBindings } from "#src/features/media/publish-content";
 import { applyRunActor } from "@jini-ai/cms/publish/content/repo-handler";
 import { withTermIds } from "@jini-ai/cms/taxonomy/site/publish-term-ids";
 import type { TovuPublishPorts } from "../tovu-publish-ports.js";
@@ -994,9 +995,9 @@ test("a contributor registered AFTER an earlier planImport call is picked up by 
 test("real post contributor: created + byte-identical destination", async () => {
   const { InMemoryPostRepo } = await import("../../post/repo.memory.js");
   const { contributePostPublish } = await import("@jini-ai/cms/posts/publish-content");
-  const { contributeMediaPublish } = await import("../../media/publish-content.js");
+  const { createBoundMediaPublishContributor: contributeMediaPublish } = await import("@jini-ai/cms/media/site/publish-content");
   const { contributeTaxonomyPublish, contributeTermPublish } = await import("@jini-ai/cms/taxonomy/site/publish-content");
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
   registerPublishContentContributor({ contributor: contributeTaxonomyPublish(repoPublishBindings) });
   registerPublishContentContributor({ contributor: contributeTermPublish(repoPublishBindings) });
   registerPublishContentContributor({ contributor: contributePostPublish(postBindings) });
@@ -1042,9 +1043,9 @@ test("real post contributor: created + byte-identical destination", async () => 
 test("real post contributor: blocked on a genuine slug collision against a DIFFERENT existing post", async () => {
   const { InMemoryPostRepo } = await import("../../post/repo.memory.js");
   const { contributePostPublish } = await import("@jini-ai/cms/posts/publish-content");
-  const { contributeMediaPublish } = await import("../../media/publish-content.js");
+  const { createBoundMediaPublishContributor: contributeMediaPublish } = await import("@jini-ai/cms/media/site/publish-content");
   const { contributeTaxonomyPublish, contributeTermPublish } = await import("@jini-ai/cms/taxonomy/site/publish-content");
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
   registerPublishContentContributor({ contributor: contributeTaxonomyPublish(repoPublishBindings) });
   registerPublishContentContributor({ contributor: contributeTermPublish(repoPublishBindings) });
   registerPublishContentContributor({ contributor: contributePostPublish(postBindings) });

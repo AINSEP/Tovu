@@ -37,7 +37,8 @@ import { removeVia } from "#src/features/post/__tests__/remove-post-double";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
 import { InMemoryAssetBlobRepo, InMemoryBlobStore, computeBlobStorageKey, type MediaRecord } from "#src/features/media/index";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
-import { contributeMediaPublish } from "#src/features/media/publish-content";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "#src/features/media/publish-content";
 import { contributeTaxonomyPublish, contributeTermPublish } from "@jini-ai/cms/taxonomy/site/publish-content";
 
 import { type MenuRepoPort, InMemoryMenuRepo, InMemoryNavLocationBindingRepo, type NavMenuEntry } from "@jini-ai/cms/navigation";
@@ -184,7 +185,7 @@ function makeHarness(
   getSeedHash?: (args: { entityType: string; entityId: string }) => Promise<string | null>
 ) {
   resetPublishContentContributorsForTests();
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
   registerPublishContentContributor({ contributor: contributePostPublish(postBindings) });
   registerTermTypes(); // post dependsOn term (termIds, plan §3.7)
 
@@ -1009,7 +1010,7 @@ test("a media row blocked at apply time downgrades that ONE row and the rest of 
   resetPublishContentContributorsForTests();
   registerPublishContentContributor({ contributor: contributePostPublish(postBindings) });
   registerTermTypes(); // post dependsOn term (termIds, plan §3.7)
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
 
   const postRepo = new InMemoryPostRepo({}, { initialRows: [] });
   const mediaRepo = new InMemoryVersionedMediaRepo({});
@@ -1149,7 +1150,7 @@ test("a media row blocked at apply time downgrades that ONE row and the rest of 
 // live silently broken. The run still completes (the content landed), and the result names it.
 test("after applying, the run reports a published media item whose poster is not on the site", async () => {
   resetPublishContentContributorsForTests();
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
 
   const mediaRepo = new InMemoryVersionedMediaRepo({});
   const assetBlobRepo = new InMemoryAssetBlobRepo({});
@@ -1231,7 +1232,7 @@ test("a write refused permission blocks that ONE row with the refusal as its rea
   resetPublishContentContributorsForTests();
   registerPublishContentContributor({ contributor: contributePostPublish(postBindings) });
   registerTermTypes();
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
 
   const postRepo = new InMemoryPostRepo({}, { initialRows: [] });
   const mediaRepo = new InMemoryVersionedMediaRepo({});
@@ -1414,7 +1415,7 @@ function makeMenuRow(overrides: { id: string; entryId: string; version?: number 
  *  to wire `menuRepo`/`navLocationBindingRepo` for this bag — without hand-rolling a fake handler. */
 function makeMenuHarness(rows: PostRecord[] = [], options: { menuRepo?: MenuRepoPort; wireMenuDeps?: boolean } = {}) {
   resetPublishContentContributorsForTests();
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
   registerPublishContentContributor({ contributor: contributePostPublish(postBindings) });
   registerTermTypes(); // post dependsOn term (termIds, plan §3.7)
   registerPublishContentContributor({ contributor: contributePagePublish(postBindings) }); // menu's own MENU_DEPENDS_ON names it

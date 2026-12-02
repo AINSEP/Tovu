@@ -50,7 +50,8 @@ import type { PublishContentDeps } from "#src/features/publish-content/type-regi
 import type { MediaAssetRenderMeta } from "@jini-ai/core/contracts/site/cms-media";
 import { renderDocNode } from "#src/server/inbound/public-http/http/site/render/content-html";
 
-import { contributeMediaPublish } from "../publish-content.js";
+import { createBoundMediaPublishContributor as contributeMediaPublish } from "@jini-ai/cms/media/site/publish-content";
+import { mediaPublishBindings } from "../publish-content.js";
 import { MediaApplyBlockedError, MediaApplyConflictError } from "@jini-ai/cms/media/site/publish-content";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
@@ -146,7 +147,7 @@ async function stageBlobBytes(blobStore: InMemoryBlobStore, sha256: string, byte
 }
 
 function handlerFor(deps: PublishContentDeps) {
-  return contributeMediaPublish().build(deps);
+  return contributeMediaPublish(mediaPublishBindings).build(deps);
 }
 
 // ---------------------------------------------------------------------------
@@ -654,7 +655,7 @@ test("bug 44: video and poster published between disposable SQLite sites immedia
   t.after(() => closeSqliteConnection({ source: destinationDb }));
   resetPublishContentContributorsForTests();
   t.after(resetPublishContentContributorsForTests);
-  registerPublishContentContributor({ contributor: contributeMediaPublish() });
+  registerPublishContentContributor({ contributor: contributeMediaPublish(mediaPublishBindings) });
   const videoBytes = new TextEncoder().encode("disposable video bytes for the publish hashing contract");
   const videoSha = createHash("sha256").update(videoBytes).digest("hex");
   const poster = makeMediaRecord({ id: "poster", slug: "poster", createdBy: "source-owner",
