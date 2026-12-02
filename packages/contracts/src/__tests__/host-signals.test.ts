@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { assistantCliPermissions, fullCliEnvLock, isHostedAssistantRuntime, resolveAssistantCliPermissions, resolveAssistantDisallowedTools, resolveFullCliAccess } from "../assistant-native-fallbacks.js";
-import { ASSISTANT_CLI_CAPABILITIES, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_SUBAGENTS_NAMESPACE, CLI_CAPABILITY_KEYS } from "../assistant-subagents-policy.js";
+import { ASSISTANT_CLI_CAPABILITIES, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON, CLI_CAPABILITY_KEYS } from "../assistant-subagents-policy.js";
 import { evaluateHostSignals, selectCoreHostSignalDeclaration, type HostSignalDeclaration } from "../host-signals.js";
 
 const legacy: HostSignalDeclaration = {
@@ -103,4 +103,22 @@ test("the Full CLI settings catalog maps each unique capability to display copy 
     assert.notEqual(label.trim(), "", key);
     assert.notEqual(description.trim(), "", key);
   }
+});
+
+test("Full CLI capability descriptions preserve what each owner-controlled setting grants and its limits", () => {
+  assert.deepEqual(ASSISTANT_CLI_CAPABILITIES, [
+    { key: "shell", label: "Bash/shell", description: "Run terminal commands such as git, npm or scripts." },
+    { key: "fileWrite", label: "File edit/write", description: "Create and edit files with the CLI's file tools." },
+    { key: "userMcp", label: "Your MCP servers", description: "Use the MCP servers set up in your own CLI. Off may not block servers added by your organization's policy." },
+    { key: "subagents", label: "Subagents/Task", description: "Hand parts of a task to other agents." },
+    { key: "userSettings", label: "Your skills and settings", description: "Load your own CLI skills, settings, hooks and plugins." },
+    { key: "web", label: "Web fetch/search", description: "Use the CLI's web fetch and web search." },
+    { key: "workflows", label: "Workflows", description: "Use scheduled tasks, worktrees and remote workflows." },
+    { key: "loginEnvironment", label: "Your shell environment", description: "Start runs with your login shell's PATH and environment." },
+  ]);
+});
+
+test("Full CLI write refusal directs the owner to Admin AI Assistant settings", () => {
+  assert.equal(ASSISTANT_SUBAGENTS_WRITE_REASON,
+    "Only the owner can change Full CLI access through Admin AI Assistant settings.");
 });
