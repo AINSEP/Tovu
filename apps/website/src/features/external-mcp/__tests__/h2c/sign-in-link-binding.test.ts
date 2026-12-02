@@ -62,4 +62,7 @@ test("createTovuSignInPorts binds the supplied link and nothing else changes per
   assert.equal(b.signInLink, hostedMcpSignInLink);
   assert.equal(a.copy, b.copy);
   assert.equal(a.errors, b.errors);
+  const input = { callbackUrl: "https://host.example.com/callback/docs", workspaceId: WS, serverId: SERVER };
+  assert.equal(a.signInLink(input), "/x");
+  assert.equal(b.signInLink(input), `https://host.example.com/api/admin/v1/workspaces/${WS}/mcp-servers/docs-ws3/oauth/sign-in`);
 });
