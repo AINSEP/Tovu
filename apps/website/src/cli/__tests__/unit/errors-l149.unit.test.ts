@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CommanderError } from "commander";
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
@@ -43,4 +44,26 @@ test("an error name cannot impersonate a domain class", () => {
   const error = new Error("foreign");
   error.name = "ValidationError";
   assert.deepEqual(mapErrorToCliOutcome({ err: error }), { exitCode: 1, stderrLine: "tovu: INTERNAL: foreign" });
+});
+
+for (const err of [
+  new Error("Cannot open /site/content.db: tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"),
+  new ValidationError({ message: "Invalid credential tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET" }),
+  new CommanderError(2, "commander.invalidArgument", "error: tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"),
+  "Cannot open /site/content.db: tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET",
+]) {
+  test(`CLI diagnostics redact application-key secrets for ${typeof err === "string" ? "string failures" : err.constructor.name}`, () => {
+    const outcome = mapErrorToCliOutcome({ err });
+    assert.doesNotMatch(outcome.stderrLine ?? "", /SECRETSECRETSECRETSECRET/);
+    assert.match(outcome.stderrLine ?? "", /tovu_ak_0123456789ab\./, "the public key identifier remains useful");
+    assert.match(outcome.stderrLine ?? "", /REDACTED/);
+    assert.ok(outcome.exitCode > 0);
+  });
+}
+
+test("one-shot commands install console redaction before parsing or running the command", () => {
+  const source = readFileSync(new URL("../../main.ts", import.meta.url), "utf8");
+  const capture = source.indexOf("installServerLogCapture({");
+  assert.ok(capture >= 0, "one-shot commands can log failures outside the final error mapper");
+  assert.ok(capture < source.indexOf("createProgram();"));
 });

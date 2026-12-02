@@ -70,6 +70,11 @@ jobs:
       - name: Build packages/sdk (workspace prerequisite for typecheck)
         run: npm run build --workspace=packages/sdk
 
+      # The provider package can resolve cleanly while its versioned payload no longer matches
+      # Tovu's compiled approval. Catch that before a Jini bump can deploy broken charts.
+      - name: Verify approved Recharts package and payload
+        run: node --import tsx --test apps/website/src/server/runtime/composition/__tests__/recharts-package-pin.unit.test.ts
+
       # `continue-on-error` + captured output, not a bare `run:` -- this step's own failure must
       # not short-circuit the admin typecheck below or skip the diagnosis step; both projects'
       # results need to reach that one step so it can report on whichever failed (or both).

@@ -70,3 +70,22 @@ test("export composes against the site's own content database with the booted st
   assert.equal(seen.overrides?.workspaceId, "ws");
   assert.equal(seen.overrides?.themesDir, "/tmp/site/themes");
 });
+
+test("export redacts provider failure reasons before writing its terminal report", async t => {
+  const stderr = t.mock.method(process.stderr, "write", () => true);
+  t.mock.method(process.stdout, "write", () => true);
+  const secret = "tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET";
+  await assert.rejects(runExportCommand({ dir: "/tmp/site" }, {
+    registerPluginSdkResolver: () => {}, bootSiteDir: async () => ({ workspaceId: "ws" }) as Boot,
+    createSiteRouteDeps: async () => ({ workspaceId: "ws", exportOutputRootDir: "/tmp/export" }) as Deps,
+    reconcileInterruptedMigrationOnBoot: async () => ({ blocked: false }),
+    exportSite: async () => ({ outputDir: "/tmp/export", routes: { succeeded: [], failed: [] },
+      assets: { succeeded: [], failed: [{ url: "/media/photo.png", reason: `Provider refused ${secret}` }] },
+      skippedManifestEntries: [], unreferencedThemeFiles: [] }),
+    closeSiteDirBoot: async () => {},
+  }), /export finished with/);
+  const output = stderr.mock.calls.map(call => String(call.arguments[0])).join("");
+  assert.match(output, /FAILED asset \/media\/photo.png: Provider refused/);
+  assert.match(output, /tovu_ak_0123456789ab\./);
+  assert.doesNotMatch(output, /SECRETSECRETSECRETSECRET/);
+});

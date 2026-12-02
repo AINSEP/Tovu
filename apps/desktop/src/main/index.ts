@@ -1,4 +1,5 @@
 import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
+import { installServerLogCapture } from "../../../website/src/platform/server-logs/index.ts";
 import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
 import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from "../shared-sites.ts";
 /**
@@ -228,6 +229,8 @@ import { appWideMenuTemplate, disposeDesktopAgentRuntime, openSingleWindow, runD
 
 /** `apps/desktop` (the `.asar` root when packaged). This file lives two levels below it, in
  *  `src/main/`; every bundled path below — preloads, renderer, icon, MCP bridge — is resolved from here. */
+// Desktop has no serving site's console tee; install the shared Tovu policy before boot can fail.
+installServerLogCapture({ environment: "desktop" });
 // Consume operator-supplied capabilities before runtime probes, git helpers or site children
 // can inherit them. Per-site serve/render capabilities are delivered privately at each launch.
 await initializeStartupSecrets({}, {});

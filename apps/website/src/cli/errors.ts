@@ -1,4 +1,5 @@
 import { CommanderError } from "commander";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
 
 import {
@@ -111,7 +112,8 @@ const OUTCOME_BY_REPAIR_REFUSAL: Record<SiteRepairRefusalReason, "SITE_DIR_INVAL
 };
 
 function stderrLine({ code, message }: { code: string; message: string }, _options = {}): string {
-  return `tovu: ${code}: ${message}`;
+  // Raw stderr writes bypass console capture; redact at the terminal boundary as well.
+  return redactSecretShapes({ text: `tovu: ${code}: ${message}` }).text;
 }
 
 /** commander error codes that are usage-class failures — errors.spec.md's `VALIDATION` (exit 2). */

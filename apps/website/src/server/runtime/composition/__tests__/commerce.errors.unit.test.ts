@@ -137,3 +137,15 @@ test('a payment alert with no payment id is de-duplicated by its kind and detail
   assert.deepEqual(warnings.filter(line => line.startsWith('Payment settlement needs attention: ')).map(line => JSON.parse(line.slice('Payment settlement needs attention: '.length)) as { kind: string; detail: string })
     .map(({ kind, detail }) => `${kind}/${detail}`), ['inbox-dead-letter/row-a', 'inbox-dead-letter/row-b', 'quarantine/row-a']);
 });
+
+test('payment alert details are redacted before reaching the host warning sink', async t => {
+  reset(); capturedAlerts = undefined;
+  const { warnings } = fixture(t); await settled();
+  const alerts = capturedAlertPort(); assert.ok(alerts);
+  await alerts.raise({ alert: { kind: 'quarantine', workspaceId: 'ws', mode: 'live', paymentId: 'pay-secret',
+    detail: 'Provider refused tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET' } });
+  const warning = warnings.find(line => line.startsWith('Payment settlement needs attention: '));
+  assert.match(warning ?? '', /Provider refused tovu_ak_0123456789ab\./);
+  assert.doesNotMatch(warning ?? '', /SECRETSECRETSECRETSECRET/);
+  assert.match(warning ?? '', /REDACTED/);
+});

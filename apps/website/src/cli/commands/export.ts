@@ -13,6 +13,7 @@ import { awaitBootWorkWithinBound } from "@jini-ai/server/shutdown/boot-work";
 import { reconcileInterruptedMigrationOnBoot } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
 import { ExportIncompleteError, ExportBlockedPendingRecoveryError } from "../errors.js";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
 const consoleLogger = createConsoleLogger({ prefix: "" });
 
@@ -62,24 +63,24 @@ function resolveExportOutputDir({ input, exportOutputRootDir }: { input: RunExpo
 
 /** Formats the honest-reporting contract the brief for this feature requires: route/asset counts
  *  written to stdout, every failure (never silently absent) written to stderr. */
-function printExportReport(report: ExportReport): void {
+function printExportReport({ report }: { report: ExportReport }, _optional = {}): void {
   const routeTotal = report.routes.succeeded.length + report.routes.failed.length;
   const assetTotal = report.assets.succeeded.length + report.assets.failed.length;
   process.stdout.write(
-    `tovu export: wrote ${report.routes.succeeded.length}/${routeTotal} routes and ${report.assets.succeeded.length}/${assetTotal} assets to ${report.outputDir}\n`
+    redactSecretShapes({ text: `tovu export: wrote ${report.routes.succeeded.length}/${routeTotal} routes and ${report.assets.succeeded.length}/${assetTotal} assets to ${report.outputDir}\n` }).text
   );
 
   for (const skip of report.skippedManifestEntries) {
-    process.stderr.write(`tovu export: skipped (${skip.reason}): ${skip.detail}\n`);
+    process.stderr.write(redactSecretShapes({ text: `tovu export: skipped (${skip.reason}): ${skip.detail}\n` }).text);
   }
   for (const reference of report.droppedReferences ?? []) {
-    process.stderr.write(`tovu export: warning: dropped ${reference.attribute} on ${reference.page}: ${reference.url} (${reference.reason})\n`);
+    process.stderr.write(redactSecretShapes({ text: `tovu export: warning: dropped ${reference.attribute} on ${reference.page}: ${reference.url} (${reference.reason})\n` }).text);
   }
   for (const failure of report.routes.failed) {
-    process.stderr.write(`tovu export: FAILED route ${failure.path} (${failure.kind}): ${failure.reason}\n`);
+    process.stderr.write(redactSecretShapes({ text: `tovu export: FAILED route ${failure.path} (${failure.kind}): ${failure.reason}\n` }).text);
   }
   for (const failure of report.assets.failed) {
-    process.stderr.write(`tovu export: FAILED asset ${failure.url}: ${failure.reason}\n`);
+    process.stderr.write(redactSecretShapes({ text: `tovu export: FAILED asset ${failure.url}: ${failure.reason}\n` }).text);
   }
   if (report.unreferencedThemeFiles.length > 0) {
     process.stderr.write(
@@ -87,14 +88,14 @@ function printExportReport(report: ExportReport): void {
         "(template shells, build/preview artifacts, and anything a theme's own JS builds a path to at runtime all look identical from here):\n"
     );
     for (const file of report.unreferencedThemeFiles) {
-      process.stderr.write(`  - ${file}\n`);
+      process.stderr.write(redactSecretShapes({ text: `  - ${file}\n` }).text);
     }
   }
   if (report.basePath) {
-    process.stdout.write(`tovu export: rewrote root-relative links/assets for base path '${report.basePath}'\n`);
+    process.stdout.write(redactSecretShapes({ text: `tovu export: rewrote root-relative links/assets for base path '${report.basePath}'\n` }).text);
   }
   if (report.basePathRewriteWarning) {
-    process.stderr.write(`tovu export: warning: ${report.basePathRewriteWarning}\n`);
+    process.stderr.write(redactSecretShapes({ text: `tovu export: warning: ${report.basePathRewriteWarning}\n` }).text);
   }
 }
 
@@ -184,7 +185,7 @@ export async function runExportCommand(input: RunExportCommandInput, optional: R
     }
 
     const report = await (optional.exportSite ?? exportSite)({ routeDeps, outputDir, clean: input.clean ?? false, basePath: input.basePath, publicUrl: input.publicUrl });
-    printExportReport(report);
+    printExportReport({ report });
     assertExportComplete({ report });
   } finally {
     await closeExportBoot({ routeDeps: routeDepsForCleanup, bootResult, composedStore }, optional);

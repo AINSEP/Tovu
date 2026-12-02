@@ -2,6 +2,7 @@
 import { mapErrorToCliOutcome } from "./errors.js";
 import { printBareUsageAndExit, printUsageToStderr } from "./help.js";
 import { createProgram } from "./program.js";
+import { installServerLogCapture } from "../platform/server-logs/index.js";
 
 /**
  * @file SPEC-003 — the `tovu` bin's process entrypoint (C-001/C-002/C-003).
@@ -21,6 +22,8 @@ import { createProgram } from "./program.js";
  * role for the legacy env-var boot.
  */
 async function main(): Promise<void> {
+  // One-shot commands also log through injected Jini services before the final error mapper runs.
+  installServerLogCapture({});
   const program = createProgram();
   const argv = process.argv.slice(2);
 

@@ -1,7 +1,7 @@
 import { type ProviderConfigSource } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import type { ToolRegistration } from "@jini-ai/core";
 import { formatErrorForLog } from "@jini-ai/core";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { redactSecretShapes, TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { buildRegistrations as buildCommerceStatusTools, buildCommerceCatalogRegistrations } from "@jini-ai/commerce/tools";
@@ -76,7 +76,9 @@ export function composeCommerce(required: ComposeCommerceRequired, optional: { w
   };
   close(): Promise<void>;
 } {
-  const warn = optional.warn ?? (message => console.warn(`[commerce] ${message}`));
+  const writeWarning = optional.warn ?? (message => console.warn(`[commerce] ${message}`));
+  // Provider alert details are arbitrary text too; cover every sink, including injected loggers.
+  const warn = (message: string) => writeWarning(redactSecretShapes({ text: message }).text);
   const isActive = createCommerceActivation(required, warn);
   const ports = createCommercePorts(required);
   const { providers, orders, orderPayments, ledger, catalog, storage } = ports;
