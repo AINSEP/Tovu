@@ -9,11 +9,31 @@ import { MIGRATION_CHECKSUMS } from '../checksums.js';
 import { SqlMediaRepo } from '../../repos/media-repo.js';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
 import type { ContentKernel } from '../../content-kernel.js';
+import { openMemorySqliteKernel } from '../../kernel/drivers/sqlite.js';
+import { mediaDescription } from '../0046_media_description.js';
 
 /** P10-M5.T: migration 0046 adds one nullable `media.description` column — additive only, applied
  *  once, pinned checksum, no backfill — on SQLite and PGlite alike. A row written before it reads
  *  back as never described, with its captions and source metadata intact. */
 const ID = '0046_media_description';
+
+test('0046 reports a missing media table and can retry without fabricating descriptions', async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  const step = mediaDescription({ checksum: 'description-retry-pin' }, {});
+  assert.equal(step.id, '0046_media_description');
+  assert.equal(step.checksum, 'description-retry-pin');
+  await assert.rejects(step.up(kernel, { note: assert.fail }), {
+    name: 'SqliteError', code: 'SQLITE_ERROR', message: 'no such table: media',
+  });
+  await kernel.execute(sql`CREATE TABLE media (id text PRIMARY KEY, title text NOT NULL)`);
+  await kernel.execute(sql`INSERT INTO media VALUES ('legacy', 'Original title')`);
+  await step.up(kernel, { note: assert.fail });
+  assert.deepEqual(await kernel.query(sql`SELECT id, title, description FROM media`),
+    [{ id: 'legacy', title: 'Original title', description: null }]);
+  await kernel.execute(sql`UPDATE media SET description = '' WHERE id = 'legacy'`);
+  assert.deepEqual(await kernel.query(sql`SELECT id, description FROM media`), [{ id: 'legacy', description: '' }]);
+});
 
 for (const adapter of eachDialect({ tables: ['media'], make: kernel => kernel })) {
   test(`[${adapter.name}] legacy media opens with no description after migration`, async t => {

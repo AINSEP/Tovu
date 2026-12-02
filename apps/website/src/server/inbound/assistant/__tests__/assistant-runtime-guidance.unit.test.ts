@@ -136,6 +136,9 @@ test("launch: the host's own def lookup decides runtime support", async () => {
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }), agentId: "host-cli" }, { getDef, ...probed }),
     { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
   assert.deepEqual(seen, ["host-cli", "host-cli"]);
+  assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({ useClaudeInChrome: true }), agentId: "removed-host-cli" }, { getDef, ...probed }),
+    { guidance: { preferSubagents: false, claudeInChrome: false, replyLength: "normal" }, runOptions: {} });
+  assert.deepEqual(seen, ["host-cli", "host-cli", "removed-host-cli", "removed-host-cli"]);
 });
 
 test("launch: a declared-but-unprobed or probe-rejected CLI gets no Chrome guidance, no Chrome tools and no flag", async () => {

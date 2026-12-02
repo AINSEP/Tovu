@@ -137,9 +137,18 @@ test("trashSite moves the site into site-trash under a <name>--<uuid> id", (t) =
 
 test("trashSite drops the trashed site from the catalog", (t) => {
   const { base, options, home } = fixture(t);
-  const dir = writeSite({ dir: path.join(home, "alpha") });
+  const dir = writeSite({ dir: path.join(home, "alpha"), siteId: SITE_ID });
+  const sibling = writeSite({ dir: path.join(home, "beta"), siteId: "beta-id" });
+  const workspace = createSitesWorkspace({}, { ...options, cwd: base });
+  workspace.registry({}).merge({ entries: [
+    { id: SITE_ID, name: "Alpha", path: dir, createdBy: "test", lastOpened: null },
+    { id: "beta-id", name: "Beta", path: sibling, createdBy: "test", lastOpened: null },
+  ] });
+  assert.deepEqual(workspace.registry({}).list({}).map((entry) => entry.path).sort(), [dir, sibling].sort());
   trashSite({ base, name: "alpha" }, options);
   assert.equal(createSitesWorkspace({}, { ...options, cwd: base }).registry({}).list({}).some((entry) => entry.path === dir), false);
+  assert.deepEqual(createSitesWorkspace({}, { ...options, cwd: base }).registry({}).list({}).map((entry) => entry.path), [sibling]);
+  assert.equal(fs.readFileSync(path.join(sibling, "content.db"), "utf8"), "precious content");
 });
 
 test("listSiteTrash returns no rows when there is no site-trash folder", (t) => {

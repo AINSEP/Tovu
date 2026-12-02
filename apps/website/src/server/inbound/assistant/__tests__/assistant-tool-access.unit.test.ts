@@ -9,7 +9,7 @@ import { readCliPermissionLayer } from '#src/assistant/cli-permission-layer';
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY } from '@tovu/contracts/assistant-subagents-policy';
 import { set } from '#src/features/settings/index';
 import { toWriteServiceDeps } from '#src/server/inbound/admin-http/routes/settings/shared';
-import { allowAssistantRunTools, readAssistantToolConsentSnapshot } from '../assistant-tool-access.js';
+import { allowAssistantRunTools, readAssistantToolConsentSnapshot, readAssistantRunToolPolicy, assistantRunPlan } from '../assistant-tool-access.js';
 
 type Input = Parameters<typeof allowAssistantRunTools>[0];
 const DEFAULT_PERMISSIONS = { enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true }).capabilities } };
@@ -47,6 +47,17 @@ test('Allow patches only selected keys while preserving raw fields, site default
   assert.equal(result, true);
   assert.deepEqual((await f.layer()).raw, { ...raw, byAgent: { ...raw.byAgent,
     antigravity: { ...raw.byAgent.antigravity, capabilities: { web: false, userMcp: true } } } });
+});
+
+test('an agent removed from the registry needs setup even when the owner has enabled CLI access', async () => {
+  const f = await fixture();
+  await f.seed({ ...DEFAULT_PERMISSIONS });
+  const before = await f.layer();
+  const policy = await readAssistantRunToolPolicy({ ...f.base, agentId: 'removed-agent' });
+  assert.equal(policy.def, null);
+  assert.equal(policy.effective.enabled, true);
+  assert.deepEqual(assistantRunPlan({ snapshot: policy, installed: true }), { verdict: 'SETUP', reason: 'not_installed' });
+  assert.deepEqual(await f.layer(), before);
 });
 
 for (const scenario of [

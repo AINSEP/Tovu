@@ -67,7 +67,7 @@ function buildApp(depsOverrides: Partial<SeoRouteDeps> = {}): express.Express {
 async function post(t: import("node:test").TestContext, app: express.Express, path = PATH) {
   const baseUrl = await startTestServer(app, t);
   const res = await fetch(`${baseUrl}${path}`, { method: "POST" });
-  const json = await res.json().catch(() => ({}));
+  const json = await res.json();
   return { status: res.status, json };
 }
 

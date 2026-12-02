@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
+import { readVisitorPagePublication } from '#src/features/theme/visitor-publication';
 import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 import { applyPublishedWebMcp } from '../published-webmcp.js';
 
@@ -48,6 +49,48 @@ test('an unavailable visitor publication policy keeps serving the page without p
   assert.equal(recovered.status, 200);
   assert.match(await recovered.text(), /tovu-visitor-publication/);
   assert.deepEqual(calls, [{ path: '/story' }, { path: '/story' }]);
+});
+
+test('each response honors explicit publication denial, permission and subsequent revocation', async t => {
+  const app = express();
+  const calls: { path: string }[] = [];
+  let allowed = false;
+  applyPublishedWebMcp({
+    app, workspaceId: 'ws-publication-policy', readEnabled: async () => false,
+    allowsVisitorPublication: async input => { calls.push(input); return allowed; },
+  });
+  const html = '<html><body><section data-visitor-scope data-toolname="summary" data-tooldescription="Story summary" data-tool-action="read">A reviewed story</section><div id="tovu-site-assistant-root"></div></body></html>';
+  app.get('/story', (_req, res) => res.type('html').send(html));
+  const url = `${await startTestServer(app, t)}/story?edition=7`;
+
+  const denied = await fetch(url);
+  assert.equal(denied.status, 200);
+  assert.equal(await denied.text(), html);
+  assert.deepEqual(calls, [{ path: '/story' }]);
+
+  allowed = true;
+  const permitted = await fetch(url);
+  assert.equal(permitted.status, 200);
+  const body = await permitted.text();
+  const manifest = /<script type="application\/json" id="tovu-visitor-publication">([^<]*)<\/script>/.exec(body);
+  assert.ok(manifest, 'an allowed response publishes its reviewed visitor actions');
+  const { revision, ...publication } = JSON.parse(manifest[1]!);
+  assert.match(revision, /^[a-f0-9]{64}$/);
+  const expectedPublication = {
+    elements: [{ handle: 'visitor-summary', label: 'Story summary', action: 'read' }],
+    path: '/story', workspaceId: 'ws-publication-policy',
+  };
+  assert.deepEqual(publication, expectedPublication);
+  assert.deepEqual(readVisitorPagePublication({ revision, workspaceId: 'ws-publication-policy' }), { revision, ...expectedPublication });
+  assert.equal(readVisitorPagePublication({ revision, workspaceId: 'other-workspace' }), null);
+  assert.match(body, /data-agent-element="visitor-summary"/);
+  assert.doesNotMatch(body, /data-tovu-webmcp-script/);
+
+  allowed = false;
+  const revoked = await fetch(url);
+  assert.equal(revoked.status, 200);
+  assert.equal(await revoked.text(), html);
+  assert.deepEqual(calls, [{ path: '/story' }, { path: '/story' }, { path: '/story' }]);
 });
 
 test('public pages honor the server gate, including native forms, while APIs and admin stay outside it', async (t) => {

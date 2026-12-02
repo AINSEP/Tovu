@@ -484,13 +484,26 @@ test("taxonomy routes: a collection entry is tagged, read back and untagged", as
   assert.deepEqual((await assignedTerms(baseUrl, cookie)).body, { termIds: [vegan] });
 });
 
-test("taxonomy routes: tagging an entry needs the collections permission too, and its collection must be live", async (t) => {
+test("taxonomy routes: denying collections permission still permits taxonomy creation, but tagging needs permission and a live collection", async (t) => {
   const { app, deps } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const [quick] = await seedTaggableEntry(deps, baseUrl, cookie);
 
   const realAuthorize = deps.authorize;
   deps.authorize = async (params) => (params.permission === "admin.collections.manage" ? { allowed: false, reason: "test_denied" } : realAuthorize(params));
+  // A collection-specific refusal must still delegate other permissions to the real authorizer.
+  const created = await fetch(`${baseUrl}/api/admin/v1/taxonomy`, {
+    method: "POST", headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ name: "collection-independent", hierarchical: false }),
+  });
+  assert.equal(created.status, 201);
+  const { taxonomy } = await created.json() as { taxonomy: { id: string } };
+  const listed = await fetch(`${baseUrl}/api/admin/v1/taxonomy`, { headers: { cookie } });
+  assert.equal(listed.status, 200);
+  const { items } = await listed.json() as { items: Array<{ taxonomy: { id: string; name: string; hierarchical: boolean } }> };
+  const persisted = items.find((item) => item.taxonomy.id === taxonomy.id);
+  assert.equal(persisted?.taxonomy.name, "collection-independent");
+  assert.equal(persisted?.taxonomy.hierarchical, false);
   for (const path of ["assign-terms", "unassign-terms"]) {
     const res = await postTerms(baseUrl, cookie, path, [quick!]);
     assert.equal(res.status, 403);

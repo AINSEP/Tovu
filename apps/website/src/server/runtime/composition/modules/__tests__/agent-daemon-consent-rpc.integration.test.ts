@@ -39,7 +39,7 @@ async function fixture(t: import('node:test').TestContext) {
   const client = createDaemonCoreClient({ baseUrl, token });
   const target = { runId: run.runId, agentId: 'antigravity' };
   const layer = () => readCliPermissionLayer({ settingsRepo, workspaceId: deps.workspaceId, principalId: 'owner' });
-  return { run, client, target, layer, baseUrl, token, settingsRepo, refusals, sessionLookups,
+  return { run, client, target, layer, baseUrl, token, settingsRepo, refusals, sessionLookups, ledger,
     dropAttemptAuthority: () => { delete ledger.durable; }, setActor: (value: typeof actor) => { actor = value; } };
 }
 
@@ -73,6 +73,42 @@ test('cancellation after the settings append rolls the private RPC grant back be
   assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['userMcp'], expectedRevisionSeq: 0 }), false);
   assert.equal((await f.layer()).revisionSeq, 0);
   assert.equal((await f.layer()).raw.byAgent, undefined);
+});
+
+test('an attempt disappearing after the settings append rolls back the private RPC grant', async t => {
+  const f = await fixture(t);
+  const append = f.settingsRepo.appendRevision.bind(f.settingsRepo);
+  let appends = 0;
+  f.settingsRepo.appendRevision = async record => {
+    const seq = await append(record);
+    appends++;
+    f.ledger.durable!.find = async () => null;
+    return seq;
+  };
+  assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), false);
+  assert.equal(appends, 1, 'the grant reaches the write before the attempt disappears');
+  const layer = await f.layer();
+  assert.equal(layer.revisionSeq, 0);
+  assert.equal(layer.raw.byAgent, undefined);
+  assert.deepEqual(f.refusals, [], 'a lost live fence is a refused grant, not an RPC incident');
+});
+
+test('a principal replacement after the settings append cannot commit the former owner grant', async t => {
+  const f = await fixture(t);
+  const append = f.settingsRepo.appendRevision.bind(f.settingsRepo);
+  let appends = 0;
+  f.settingsRepo.appendRevision = async record => {
+    const seq = await append(record);
+    appends++;
+    f.run.principalId = 'replacement-owner';
+    return seq;
+  };
+  assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), false);
+  assert.equal(appends, 1, 'the owner changes only after the grant reaches the write');
+  const layer = await f.layer();
+  assert.equal(layer.revisionSeq, 0);
+  assert.equal(layer.raw.byAgent, undefined);
+  assert.deepEqual(f.refusals, []);
 });
 
 test('foreign, terminal, cancelled and unknown accepted attempts cannot approve any grant', async t => {

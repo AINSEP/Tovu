@@ -113,6 +113,32 @@ test("final verification failure is wrapped as InternalError with the ledger dia
   assert.deepEqual(await read(targetDataDir, (db) => db.query(sql`SELECT id FROM tovu_migrations`)), []);
 });
 
+test("a chat schema containing only its ledger and a view keeps both and copies the view's content", async (t) => {
+  const root = fixture(t);
+  const sourceDataDir = path.join(root, "ledger-and-view");
+  const targetDataDir = path.join(root, "ledger-and-view-copy");
+  await seedLedger(sourceDataDir);
+  await read(sourceDataDir, async (db) => {
+    await db.execute(sql`CREATE SCHEMA ai_chat`);
+    await db.execute(sql`CREATE TABLE ai_chat.tovu_chat_migrations (id text PRIMARY KEY)`);
+    await db.execute(sql`INSERT INTO ai_chat.tovu_chat_migrations VALUES ('chat-ledger-kept')`);
+    await db.execute(sql`CREATE TABLE public.client_records (id text PRIMARY KEY, note text NOT NULL)`);
+    await db.execute(sql`INSERT INTO public.client_records VALUES ('client-42', 'keep this content')`);
+    await db.execute(sql`CREATE VIEW ai_chat."content preview" AS SELECT id, note FROM public.client_records`);
+  });
+
+  await duplicatePgliteStore({ sourceDataDir, targetDataDir });
+
+  for (const dataDir of [targetDataDir, sourceDataDir]) {
+    await read(dataDir, async (db) => {
+      assert.deepEqual(await db.query(sql`SELECT id FROM ai_chat.tovu_chat_migrations`), [{ id: "chat-ledger-kept" }]);
+      assert.deepEqual(await db.query(sql`SELECT id, note FROM ai_chat."content preview"`), [{ id: "client-42", note: "keep this content" }]);
+      assert.deepEqual(await db.query(sql`SELECT id, note FROM public.client_records`), [{ id: "client-42", note: "keep this content" }]);
+      assert.deepEqual(await db.query(sql`SELECT id FROM tovu_migrations`), [{ id: "fixture-migration" }]);
+    });
+  }
+});
+
 test("a locked source yields ValidationError and never creates a target or removes the other owner's lock", async (t) => {
   const root = fixture(t);
   const sourceDataDir = path.join(root, "locked");

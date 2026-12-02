@@ -9,6 +9,18 @@ import { nodeRestoreFs } from "../compaction-recovery-ports.js";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { processCopyCoordinator } from "#src/platform/db/sqlite/copy-coordinator";
 
+function stoppedSiteArgs({ dir }: { dir: string }, _optional: Record<string, never> = {}): Omit<Parameters<typeof compactStoppedSite>[0], "claim" | "convert"> {
+  return {
+    dir,
+    resolvePaths: () => ({ storage: { kind: "sqlite" }, contentDbPath: path.join(dir, "content.db"), chatDbPath: path.join(dir, "chat.db") }),
+    open: openNativeSqlite,
+    markerStore: ({ opsDir, lease }) => compactionMarkerStore({ opsDir, files: fs, lease }),
+    fs: { ...nodeRestoreFs, lstat: fs.lstat, realpath: fs.realpath, deviceOf: async () => "device", publish: nodeRestoreFs.renameAtomic, tempDirectory: os.tmpdir },
+    copyMutex: processCopyCoordinator,
+    now: () => 71,
+  };
+}
+
 test("refused while the site is running", async () => {
   let released = 0;
   const result = await compactStoppedSite({ dir: "/site",
@@ -146,4 +158,65 @@ test("a plain file behind a linked parent remains unmanaged even with a single l
   assert.equal((await fs.stat(original)).nlink, 1);
   assert.equal(await fs.readFile(original, "utf8"), "outside the managed path");
   assert.equal(released, true);
+});
+
+test("non-SQLite storage refuses before opening markers and releases its maintenance lease", async () => {
+  let releases = 0;
+  const required = stoppedSiteArgs({ dir: "/site" });
+  await assert.rejects(compactStoppedSite({
+    ...required,
+    claim: () => ({ attached: null, isHeld: () => true, release: () => { releases++; } }),
+    resolvePaths: () => ({ storage: { kind: "pglite" }, contentDbPath: "/unused", chatDbPath: "/unused" }),
+    markerStore: () => assert.fail("unsupported storage must not create markers"),
+    convert: async () => assert.fail("unsupported storage must not convert"),
+  }), { name: "Error", message: "Compaction is only available for SQLite websites." });
+  assert.equal(releases, 1);
+});
+
+test("selecting chat converts only that database under the publication mutex and reports done", async t => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "compact-chat-only-")));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const required = stoppedSiteArgs({ dir });
+  const chat = path.join(dir, "chat.db");
+  await fs.writeFile(chat, "chat bytes");
+  const events: string[] = [];
+  const result = await compactStoppedSite({
+    ...required,
+    claim: () => ({ attached: null, isHeld: () => true, release: () => { events.push("release"); } }),
+    copyMutex: { withCopyPublication: async ({ opsDir, work }) => {
+      assert.equal(opsDir, dir);
+      events.push("lock");
+      const outcome = await work();
+      events.push("unlock");
+      return outcome;
+    } },
+    convert: async ({ filePath, open, holdsRunningLease, now }, optional) => {
+      assert.equal(filePath, chat);
+      assert.equal(open, openNativeSqlite);
+      assert.equal(holdsRunningLease(), true);
+      assert.equal(now?.(), 71);
+      assert.deepEqual(optional, {});
+      events.push("convert");
+      return { status: "already-converted", message: "Chat ready" };
+    },
+  }, { databases: ["chat"] });
+  assert.deepEqual(result, { status: "done", databases: [{ name: "chat", outcome: { status: "already-converted", message: "Chat ready" } }] });
+  assert.deepEqual(events, ["lock", "convert", "unlock", "release"]);
+  assert.equal(await fs.readFile(chat, "utf8"), "chat bytes");
+  assert.equal(await nodeRestoreFs.exists(path.join(dir, "content.db")), false);
+});
+
+test("a conversion failure propagates unchanged and releases the maintenance lease", async t => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "compact-failed-convert-")));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.writeFile(path.join(dir, "content.db"), "original content");
+  const failure = new Error("conversion port failed");
+  let releases = 0;
+  await assert.rejects(compactStoppedSite({
+    ...stoppedSiteArgs({ dir }),
+    claim: () => ({ attached: null, isHeld: () => true, release: () => { releases++; } }),
+    convert: async () => { throw failure; },
+  }, { databases: ["content"] }), error => error === failure);
+  assert.equal(releases, 1);
+  assert.equal(await fs.readFile(path.join(dir, "content.db"), "utf8"), "original content");
 });

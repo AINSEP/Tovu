@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import express from "express";
 
 import { createCapturingResponse } from "#src/server/__tests__/helpers/http-test-server";
+import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import { readRouteParam, rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
+import { respondWithError } from "../peer-transport.js";
 
 import {
   acceptOverwriteEntityKeys,
@@ -54,12 +59,12 @@ test("acceptOverwriteEntityKeys accepts exactly 1000 string entries", () => {
   assert.deepEqual(capture, { statusCode: 200, jsonBody: undefined });
 });
 
-test("acceptOverwriteEntityKeys sends the exact 400 for malformed ticks and never asks the rule", () => {
+test("acceptOverwriteEntityKeys sends the exact 400 for malformed ticks and never asks the rule", (t) => {
   const { res, capture } = createCapturingResponse();
-  let asked = false;
-  const result = acceptOverwriteEntityKeys({ res, raw: "post:1", mayOverwrite: () => { asked = true; return true; } });
+  const mayOverwrite = t.mock.fn(allowAll);
+  const result = acceptOverwriteEntityKeys({ res, raw: "post:1", mayOverwrite });
   assert.equal(result, OVERWRITE_REFUSED);
-  assert.equal(asked, false);
+  assert.equal(mayOverwrite.mock.callCount(), 0);
   assert.deepEqual(capture, { statusCode: 400, jsonBody: { error: "'overwriteEntityKeys' must be an array of strings", code: "VALIDATION_ERROR" } });
 });
 
@@ -74,4 +79,34 @@ test("acceptOverwriteEntityKeys passes the read ticks to the rule and returns th
   assert.deepEqual(acceptOverwriteEntityKeys({ res, raw: ["post:1"], mayOverwrite: ({ overwriteEntityKeys }, _options = {}) => { seen.push(overwriteEntityKeys); return true; } }), ["post:1"]);
   assert.equal(acceptOverwriteEntityKeys({ res, raw: undefined, mayOverwrite: ({ overwriteEntityKeys }, _options = {}) => { seen.push(overwriteEntityKeys); return true; } }), null);
   assert.deepEqual(seen, [["post:1"], null]);
+});
+
+test("respondWithError uses publishing read copy for a real RegExp route and records one private incident", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-01T00:00:00.000Z") });
+  const incidents = createRouteIncidentReporter();
+  const app = express();
+  app.get(/^\/peer-failure$/, (_req, res) => {
+    res.locals.principal = { id: "owner" };
+    res.locals.failureReporter = incidents.reporter;
+    // Express permits RegExp paths; only a string template belongs in failure-copy routing.
+    respondWithError({ res, err: new Error("private peer diagnostic") });
+  });
+
+  const response = await dispatchJsonRequest(app, "GET", "/peer-failure");
+
+  assertAdminResponse({ actual: response, expected: { status: 500, body: { error: "internal error", code: "INTERNAL_ERROR" } } }, {
+    failure: {
+      message: "The publishing information could not be loaded.",
+      action: "Try loading them again. If it still fails, copy details and report this problem.",
+      step: "Load publishing information",
+    },
+  });
+  const body = response.body as { errorId: string; details: { failure: { time: string } } };
+  assert.equal(body.errorId, "ERR-7E57-0000-0000-0000");
+  assert.equal(body.details.failure.time, "2026-01-01T00:00:00.000Z");
+  assert.equal(JSON.stringify(response.body).includes("private peer diagnostic"), false);
+  assert.equal(incidents.reports.length, 1);
+  assert.deepEqual(assertIncidentDiagnostics({ incidents, step: "routes/publish-content/route-helpers", diagnostics: [/private peer diagnostic/] }), [
+    "ERR-7E57-0000-0000-0000",
+  ]);
 });

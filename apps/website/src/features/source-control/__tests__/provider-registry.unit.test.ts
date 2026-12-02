@@ -380,3 +380,33 @@ test('bundled malformed data drops only its package, while valid sources remain 
     assert.match(registry.refusals[0]!, /example-bad/);
   } finally { await forceRemove(sourceRoot); }
 });
+
+test("an active pre-rename package is refused with a reinstall remedy instead of loading its old provider", async () => {
+  await withWorkspace(async workspaceRoot => {
+    const digest = await installPackage("fixture-git", {
+      "tovu-source-control.json": descriptorJson([{ id: "fixture-git", label: "Fixture Git", apiOrigin: "https://git.fixture.test", module: "source-control/fixture.mjs" }]),
+      "source-control/fixture.mjs": 'throw new Error("legacy provider must never execute");',
+    });
+    await markBundled(workspaceRoot, "fixture-git", digest);
+    const registry = await loadSourceControlProviderRegistry({ workspaceId: WORKSPACE_ID }, {
+      loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions,
+    });
+    assert.deepEqual(registry.list(), []);
+    assert.equal(registry.get({ providerId: "fixture-git" }), undefined);
+    assert.deepEqual(registry.refusals, ["source-control providers from 'fixture-git' were not loaded: this is the copy installed before the plugin's publisher-ID rename and this build no longer reads it; reinstall the plugin from Agent Plugins"]);
+  });
+});
+
+test("a switched-off package with malformed declarations does not advertise providers it cannot prove", async () => {
+  await withWorkspace(async workspaceRoot => {
+    const digest = await installPackage("fixture-git", { [SOURCE_CONTROL_PROVIDERS_FILENAME]: "{broken" });
+    await markBundled(workspaceRoot, "fixture-git", digest, false);
+    const registry = await loadSourceControlProviderRegistry({ workspaceId: WORKSPACE_ID }, {
+      loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions,
+    });
+    assert.deepEqual(registry.list(), []);
+    assert.deepEqual([...(registry.switchedOff ?? [])], []);
+    assert.deepEqual(registry.refusals, []);
+    assert.equal(noSourceControlProviderMessage({ registry }, { providerId: "fixture-git" }), "No enabled Agent Plugin provides 'fixture-git' source control, and no installed one declares it. Open the admin's Add-Ons > Agent Plugins screen to install or turn on a plugin that provides it.");
+  });
+});

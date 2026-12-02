@@ -65,10 +65,20 @@ test("the secret file is not a portable site entry", () => {
 test("duplicateSite of a SQLite site never carries a .storage-secret.json from the source's root", async (t) => {
   const { parent, dir } = await siteWithSecret(t, "source-site");
   const target = path.join(parent, "copy-site");
+  const ordinaryThemeFile = path.join("themes", "stray", "ordinary.css");
+  fs.writeFileSync(path.join(dir, ordinaryThemeFile), "body { color: #2468ac; }\n");
+  const sourceSecrets = [STORAGE_SECRET_FILENAME, path.join("themes", "stray", STORAGE_SECRET_FILENAME)].sort();
+  // Prove the absence scanner sees the planted canaries before trusting the copy's empty result.
+  assert.deepEqual(secretTraces(dir).sort(), sourceSecrets);
+  assert.equal(fs.existsSync(target), false);
   await duplicateSite({ sourceDir: dir, targetDir: target, name: "Copy Site" });
   assert.equal(fs.existsSync(path.join(target, STORAGE_SECRET_FILENAME)), false, "the root secret stays with the source");
   assert.equal(fs.existsSync(path.join(target, "themes", "stray")), true, "sanity: the portable folder was copied");
+  assert.equal(fs.readFileSync(path.join(target, ordinaryThemeFile), "utf8"), "body { color: #2468ac; }\n", "secret exclusion must preserve ordinary neighboring theme bytes");
   assert.deepEqual(secretTraces(target), [], "not even the stray copy inside themes/ follows the duplicate");
+  assert.deepEqual(secretTraces(dir).sort(), sourceSecrets, "duplication must leave the source secrets in place");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, STORAGE_SECRET_FILENAME), "utf8")), { version: 1, sealed: { ciphertext: SECRET_MARKER } });
+  assert.equal(fs.readFileSync(path.join(dir, "themes", "stray", STORAGE_SECRET_FILENAME), "utf8"), SECRET_MARKER);
 });
 
 test("duplicateSite of a postgres site is refused before anything is written (no copy shares the source's database secret)", async (t) => {

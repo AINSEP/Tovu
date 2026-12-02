@@ -293,6 +293,38 @@ test("apply() downgrades a refused write (disallowed target) to a blocked row in
   );
 });
 
+test("apply() accepts an allowlisted external destination and refuses lookalike hosts without writing", async () => {
+  const writeDeps = makeWriteDeps({ redirectAllowlist: ["partner.example"] });
+  const handler = contributeRedirectPublish({ createRepoPublishHandler, redirectsTable: REDIRECT_TABLES.redirects }).build(makePublishDeps(writeDeps));
+  const state = { matchType: "exact", fromPattern: "/partner", toTarget: "https://partner.example/landing",
+    statusCode: 307, status: "active", override: true, priority: 19 };
+  const request = { entity: packedEntity("exact:/partner", state), expectedVersion: undefined,
+    principalId: "operator-1", idempotencyKey: "allowlisted-target" };
+
+  assert.equal(await handler.precheck({ entity: request.entity }), null);
+  const { changeSetId } = await handler.apply(request);
+  const landed = await writeDeps.repo.findById({ workspaceId: WORKSPACE_ID, id: changeSetId });
+  assert.ok(landed);
+  assert.deepEqual({ fromPattern: landed.fromPattern, toTarget: landed.toTarget, statusCode: landed.statusCode,
+    status: landed.status, override: landed.override, priority: landed.priority, createdByPrincipal: landed.createdByPrincipal },
+  { fromPattern: "/partner", toTarget: "https://partner.example/landing", statusCode: 307,
+    status: "active", override: true, priority: 19, createdByPrincipal: "operator-1" });
+
+  for (const host of ["evil-partner.example", "partner.example.evil.test"]) {
+    const target = `https://${host}/landing`;
+    const entity = packedEntity("exact:/lookalike", { ...state, fromPattern: "/lookalike", toTarget: target });
+    const message = `toTarget '${target}' is not an allowed redirect destination`;
+    assert.equal(await handler.precheck({ entity }), message);
+    await assert.rejects(() => handler.apply({ ...request, entity, idempotencyKey: host }), (error: unknown) => {
+      assert.ok(error instanceof PublishContentApplyRowError);
+      assert.equal(error.rowOutcome, "blocked");
+      assert.equal(error.message, message);
+      return true;
+    });
+    assert.deepEqual(await writeDeps.repo.list({ workspaceId: WORKSPACE_ID }), [landed]);
+  }
+});
+
 test("apply() reports a conflict when the destination row disappeared between plan and apply", async () => {
   const writeDeps = makeWriteDeps();
   const handler = contributeRedirectPublish({ createRepoPublishHandler, redirectsTable: REDIRECT_TABLES.redirects }).build(makePublishDeps(writeDeps));

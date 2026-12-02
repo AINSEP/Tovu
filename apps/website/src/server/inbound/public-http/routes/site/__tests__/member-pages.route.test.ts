@@ -271,3 +271,28 @@ test('account is private before the session lookup can deny it', async () => {
   await current.run('/account', memberCookie);
   assert.deepEqual(current.sent, { cacheControl: 'private, no-store', status: 303, location: '/signin#redirect=%2Faccount' });
 });
+
+test("a failed account session lookup reports the original fault and returns a private HTML 500", async (t) => {
+  const deps = authenticatedDeps();
+  const failure = new Error("member session store unavailable");
+  const lookups: unknown[] = [];
+  const now = "2026-11-01T12:00:00.000Z";
+  const logs = t.mock.method(console, "error", () => {});
+  const current = captureHandler({ ...deps, clock: { ...deps.clock, nowIso: () => now, nowMs: () => Date.parse(now) },
+    memberSessionRepo: { ...deps.memberSessionRepo,
+      findByTokenHash: async (input: Parameters<RouteDeps["memberSessionRepo"]["findByTokenHash"]>[0]) => {
+        lookups.push(input);
+        assert.equal(current.sent.cacheControl, "private, no-store");
+        throw failure;
+      },
+    } as RouteDeps["memberSessionRepo"],
+  });
+
+  await current.run("/account", memberCookie);
+
+  assert.deepEqual(lookups, [{ workspaceId: deps.workspaceId,
+    tokenHash: createHash("sha256").update(memberToken).digest("hex") }]);
+  assert.deepEqual(current.sent, { cacheControl: "private, no-store", status: 500, body: "<h1>Site error</h1>" });
+  assert.deepEqual(logs.mock.calls.map(call => call.arguments), [["[member-pages] render failed:", failure]]);
+  assert.equal(logs.mock.calls[0]?.arguments[1], failure);
+});
