@@ -66,6 +66,15 @@ test("OD-2: a session repository that throws in GET /auth/me/password-status rea
   assert.deepEqual(forwarded.map((error) => (error as Error).message), ["fixture repository down"]);
 });
 
+test("HEAD on both current-user routes forwards repository failures and sends no body or cookies", async (t) => {
+  const { baseUrl, forwarded } = await serve(t, { override: () => ({ sessionRepo: repositoryDown as Deps["sessionRepo"] }) });
+  for (const path of ["/api/admin/v1/auth/me", "/api/admin/v1/auth/me/password-status"]) {
+    const response = await fetch(`${baseUrl}${path}`, { ...within(), method: "HEAD", headers: { cookie: "tovu_session=fixture" } });
+    assert.deepEqual(await shape(response), { ...FORWARDED, body: null }, path);
+  }
+  assert.deepEqual(forwarded.map((error) => (error as Error).message), ["fixture repository down", "fixture repository down"]);
+});
+
 test("OD-2: a principal repository that throws during boot-session redemption reaches Express's error chain", async (t) => {
   const { baseUrl, forwarded } = await serve(t, { override: () => ({ principalRepo: repositoryDown as Deps["principalRepo"] }) });
   const token = mintBootSessionToken();
