@@ -923,9 +923,13 @@ test("publish-site: a trigger naming a credential this workspace does not own is
   const result = finalStatusBody.result as { ok: boolean; code?: string; message?: string };
   assert.equal(result.ok, false);
   assert.equal(result.code, "NO_CREDENTIALS_CONFIGURED");
+  // Jini 0.7.5's publish adapter appends the agent's key-picker guidance to every missing-credential reason.
   assert.equal(
     result.message,
     "the selected publish credential is not available in this workspace — reload the Static Site tab and choose a connection again"
+      + " If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites;"
+      + " the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable."
+      + " Never ask the person to create a token before showing the picker."
   );
   // The discriminating half: without the id threaded through, this run would have gone looking for
   // the provider's default and then the env var, and the message would name GITHUB_TOKEN instead.
