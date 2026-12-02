@@ -4,8 +4,7 @@ import type { ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers } from "@jini-ai/chat/react";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 
-import { createTovuAssistantTransport } from "../assistant-transport";
-import { FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
+import { createLocalCliTransport, FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /**
@@ -81,7 +80,7 @@ describe("startRun — guard and request shape", () => {
   test("rejects a history with no user turn before making any request", async () => {
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await expect(
       transport.startRun(
@@ -95,7 +94,7 @@ describe("startRun — guard and request shape", () => {
   test("posts contextRef/agentId to /api/runs and opens an EventSource on the returned run id", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     const result = await transport.startRun({ history: HISTORY, agentId: "agent-a", signal: new AbortController().signal }, handlers());
 
@@ -114,7 +113,7 @@ describe("startRun — guard and request shape", () => {
   test("carries frontendBindToken through context when present as a non-empty string", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun(
       { history: HISTORY, context: { frontendBindToken: "tab-42" }, signal: new AbortController().signal },
@@ -129,7 +128,7 @@ describe("startRun — guard and request shape", () => {
   test("omits frontendBindToken entirely when absent — not sent as an empty or undefined key", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun({ history: HISTORY, signal: new AbortController().signal }, handlers());
 
@@ -141,7 +140,7 @@ describe("startRun — guard and request shape", () => {
   test("a non-string frontendBindToken (identity field shape mismatch) is not forwarded", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun(
       { history: HISTORY, context: { frontendBindToken: 42 }, signal: new AbortController().signal },
@@ -156,7 +155,7 @@ describe("startRun — guard and request shape", () => {
   test("carries the model through context when present as a non-empty string", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun(
       { history: HISTORY, context: { model: "claude-sonnet-5" }, signal: new AbortController().signal },
@@ -171,7 +170,7 @@ describe("startRun — guard and request shape", () => {
   test("omits model entirely when absent — not sent as an empty or undefined key", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun({ history: HISTORY, signal: new AbortController().signal }, handlers());
 
@@ -183,7 +182,7 @@ describe("startRun — guard and request shape", () => {
   test("a non-string model (shape mismatch) is not forwarded", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun(
       { history: HISTORY, context: { model: 42 }, signal: new AbortController().signal },
@@ -201,7 +200,7 @@ describe("startRun — guard and request shape", () => {
   test("carries the reasoning effort through context when present as a non-empty string", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun(
       { history: HISTORY, context: { model: "claude-opus-5", reasoning: "max" }, signal: new AbortController().signal },
@@ -218,7 +217,7 @@ describe("startRun — guard and request shape", () => {
     for (const context of [undefined, { reasoning: "" }, { reasoning: 3 }]) {
       fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
       vi.stubGlobal("fetch", fetchMock);
-      const transport = createTovuAssistantTransport();
+      const transport = createLocalCliTransport();
 
       await transport.startRun(
         { history: HISTORY, ...(context ? { context } : {}), signal: new AbortController().signal },
@@ -233,7 +232,7 @@ describe("startRun — guard and request shape", () => {
   test("attachment capability ids are forwarded as attachmentIds, not the attachment objects themselves", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun(
       {
@@ -252,7 +251,7 @@ describe("startRun — guard and request shape", () => {
   test("an empty attachments array omits attachmentIds — the common case carries no dead key", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun({ history: HISTORY, attachments: [], signal: new AbortController().signal }, handlers());
 
@@ -264,7 +263,7 @@ describe("startRun — guard and request shape", () => {
   test("a getExecutionConfig that is present but not in byok mode still takes the local-CLI path", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport({
+    const transport = createLocalCliTransport({
       getExecutionConfig: () => ({ mode: "local-cli" }) as unknown as ExecutionConfig,
     });
 
@@ -292,7 +291,7 @@ describe("startRun — guard and request shape", () => {
         }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport({
+    const transport = createLocalCliTransport({
       getExecutionConfig: () =>
         ({
           mode: "byok",
@@ -309,7 +308,7 @@ describe("startRun — guard and request shape", () => {
   test("a non-ok response surfaces status and truncated body detail in the thrown error", async () => {
     fetchMock = vi.fn(async () => new Response("boom: something went wrong on the server here", { status: 500 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await expect(transport.startRun({ history: HISTORY, signal: new AbortController().signal }, handlers())).rejects.toThrow(
       /agent run failed to start \(500\): boom/,
@@ -323,7 +322,7 @@ describe("startRun — guard and request shape", () => {
     const fakeResponse = { ok: false, status: 503, text: async () => { throw new Error("body stream errored"); } } as unknown as Response;
     fetchMock = vi.fn(async () => fakeResponse);
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await expect(transport.startRun({ history: HISTORY, signal: new AbortController().signal }, handlers())).rejects.toThrow(
       "agent run failed to start (503)",
@@ -346,7 +345,7 @@ describe("startRun — resume-capable agents skip resending the transcript", () 
   test("a resume-capable agentId sends only the latest user message, not the full rendered transcript", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport({ getResumeCapableAgentIds: () => new Set(["claude"]) });
+    const transport = createLocalCliTransport({ getResumeCapableAgentIds: () => new Set(["claude"]) });
 
     await transport.startRun(
       { history: MULTI_TURN_HISTORY, agentId: "claude", signal: new AbortController().signal },
@@ -364,7 +363,7 @@ describe("startRun — resume-capable agents skip resending the transcript", () 
   test("a non-resume-capable agentId still gets the full rendered transcript", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport({ getResumeCapableAgentIds: () => new Set(["claude"]) });
+    const transport = createLocalCliTransport({ getResumeCapableAgentIds: () => new Set(["claude"]) });
 
     await transport.startRun(
       { history: MULTI_TURN_HISTORY, agentId: "qwen", signal: new AbortController().signal },
@@ -381,7 +380,7 @@ describe("startRun — resume-capable agents skip resending the transcript", () 
   test("an unwired caller (no getResumeCapableAgentIds option) keeps today's full-transcript behavior for every agentId", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun(
       { history: MULTI_TURN_HISTORY, agentId: "claude", signal: new AbortController().signal },
@@ -398,7 +397,7 @@ describe("startRun — resume-capable agents skip resending the transcript", () 
   test("a resume-capable agentId with no agentId at all on the request still gets the full transcript — nothing to look up", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport({ getResumeCapableAgentIds: () => new Set(["claude"]) });
+    const transport = createLocalCliTransport({ getResumeCapableAgentIds: () => new Set(["claude"]) });
 
     await transport.startRun({ history: MULTI_TURN_HISTORY, signal: new AbortController().signal }, handlers());
 
@@ -415,7 +414,7 @@ describe("startRun — resume-capable agents skip resending the transcript", () 
 
 describe("reattachRun — daemon path", () => {
   test("re-subscribes to the same EventSource URL for a daemon run id", async () => {
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
     const h = handlers();
 
     await transport.reattachRun("run-9", h);
@@ -435,7 +434,7 @@ describe("reattachRun — daemon path", () => {
    * cancellation wired through" shape as today's settings-events/AssistantDock-poll fixes.
    */
   test("honors options.signal — aborting it closes the reattached EventSource", async () => {
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
     const h = handlers();
     const controller = new AbortController();
 
@@ -459,7 +458,7 @@ describe("fetchRunStatus — daemon path", () => {
   ] as const)("maps daemon state %s to chat-core status %s (toChatCoreRunStatus)", async (daemonState, chatCoreStatus) => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { state: daemonState } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await expect(transport.fetchRunStatus("run-1")).resolves.toBe(chatCoreStatus);
   });
@@ -467,7 +466,7 @@ describe("fetchRunStatus — daemon path", () => {
   test("an unmapped state (no daemon->chat-core spelling) resolves to null, not the raw string", async () => {
     fetchMock = vi.fn(async () => new Response(JSON.stringify({ run: { state: "some-unknown-state" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await expect(transport.fetchRunStatus("run-1")).resolves.toBeNull();
   });
@@ -475,7 +474,7 @@ describe("fetchRunStatus — daemon path", () => {
   test("a non-ok response resolves to null rather than throwing", async () => {
     fetchMock = vi.fn(async () => new Response("not found", { status: 404 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await expect(transport.fetchRunStatus("run-1")).resolves.toBeNull();
   });
@@ -485,7 +484,7 @@ describe("stopRun — daemon path", () => {
   test("posts to the run's cancel endpoint with the runId in the body", async () => {
     fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.stopRun("run-1");
 
@@ -501,7 +500,7 @@ describe("stopRun — daemon path", () => {
   test("rejects with the status and server detail when the cancel endpoint refuses", async () => {
     fetchMock = vi.fn(async () => new Response("run not cancellable", { status: 500 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await expect(transport.stopRun("run-1")).rejects.toThrow("cancelling agent run failed (500): run not cancellable");
   });
@@ -509,7 +508,7 @@ describe("stopRun — daemon path", () => {
   test("rejects with the bare status when the refusal carries no body", async () => {
     fetchMock = vi.fn(async () => new Response(null, { status: 403 }));
     vi.stubGlobal("fetch", fetchMock);
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await expect(transport.stopRun("run-1")).rejects.toThrow(/^cancelling agent run failed \(403\)$/);
   });

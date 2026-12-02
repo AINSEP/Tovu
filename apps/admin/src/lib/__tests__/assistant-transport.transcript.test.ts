@@ -2,8 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { buildTranscript, latestUserPromptFromHistory, type ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers } from "@jini-ai/chat/react";
-import { createTovuAssistantTransport } from "../assistant-transport";
-import { FakeEventSource } from "./assistant-transport.test-helpers";
+import { createLocalCliTransport, FakeEventSource } from "./assistant-transport.test-helpers";
 
 /**
  * @file The prompt-assembly contract behind the admin assistant's conversation memory.
@@ -30,7 +29,7 @@ async function postedTranscript(history: ChatMessage[]): Promise<string> {
   const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ run: { id: "run-1" } }), { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("EventSource", FakeEventSource);
-  const transport = createTovuAssistantTransport({ getResumeCapableAgentIds: () => new Set<string>() });
+  const transport = createLocalCliTransport({ getResumeCapableAgentIds: () => new Set<string>() });
   await transport.startRun(
     { history, agentId: "stateless-agent", signal: new AbortController().signal },
     { onEvent: () => {}, onError: () => {}, onDone: () => {} } as RunHandlers,

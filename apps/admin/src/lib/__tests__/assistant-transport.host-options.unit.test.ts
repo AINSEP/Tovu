@@ -5,7 +5,7 @@ import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 
 import { createTovuAssistantTransport } from "../assistant-transport";
 import { createStreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
-import { flushMicrotasks } from "./assistant-transport.test-helpers";
+import { createLocalCliTransport, flushMicrotasks } from "./assistant-transport.test-helpers";
 
 /**
  * @file Pins how `createTovuAssistantTransport` hands the dock's host callbacks to Jini's transport
@@ -105,7 +105,7 @@ describe("pending-turn cancel port", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const cancel = new AbortController();
-    const started = createTovuAssistantTransport().startRun({
+    const started = createLocalCliTransport().startRun({
       history: [{ id: "u1", role: "user", content: "hi" }],
       agentId: "claude",
       context: { conversationId: "conv-1" },

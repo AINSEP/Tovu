@@ -3,12 +3,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers } from "@jini-ai/chat/react";
 
-import {
-  createTovuAssistantTransport,
-} from "../assistant-transport";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 
-import { FakeEventSource, resetFakeEventSource, streamFromChunks } from "./assistant-transport.test-helpers";
+import { createLocalCliTransport, FakeEventSource, resetFakeEventSource, streamFromChunks } from "./assistant-transport.test-helpers";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /**
@@ -88,7 +85,7 @@ afterEach(() => {
 describe("startRun — the prompt that actually reaches the wire", () => {
   test("a non-resume-capable agent receives a labeled failure rather than an empty completed answer", async () => {
     stubRunsOk();
-    const transport = createTovuAssistantTransport({ getResumeCapableAgentIds: () => new Set<string>() });
+    const transport = createLocalCliTransport({ getResumeCapableAgentIds: () => new Set<string>() });
 
     await transport.startRun(
       { history: HISTORY_WITH_A_FAILED_TURN, agentId: "stateless-agent", context: { conversationId: "c1" }, signal: new AbortController().signal },
@@ -103,7 +100,7 @@ describe("startRun — the prompt that actually reaches the wire", () => {
 
   test("a resume-capable agent is sent the undelivered turns, not only the newest one", async () => {
     stubRunsOk();
-    const transport = createTovuAssistantTransport({ getResumeCapableAgentIds: () => new Set(["claude"]) });
+    const transport = createLocalCliTransport({ getResumeCapableAgentIds: () => new Set(["claude"]) });
 
     await transport.startRun(
       { history: HISTORY_WITH_A_FAILED_TURN, agentId: "claude", context: { conversationId: "c1" }, signal: new AbortController().signal },
@@ -125,7 +122,7 @@ describe("startRun — Defect 2: the user turn is made durable before the run is
     stubRunsOk();
     const userMessage: ChatMessage = { id: "first-user", role: "user", content: "Install the zip", createdAt: 1791327806142,
       attachments: [{ path: "attachment:zip", name: "site.zip", kind: "file" }] };
-    const transport = createTovuAssistantTransport({ ensureConversationId: async () => "new-chat",
+    const transport = createLocalCliTransport({ ensureConversationId: async () => "new-chat",
       persistUserTurn: async () => { throw new Error("PUT failed"); },
     });
     await transport.startRun({ history: [userMessage], agentId: "claude", signal: new AbortController().signal }, handlers());
@@ -148,7 +145,7 @@ describe("startRun — Defect 2: the user turn is made durable before the run is
       order.push("persist");
     });
 
-    const transport = createTovuAssistantTransport({ persistUserTurn });
+    const transport = createLocalCliTransport({ persistUserTurn });
     await transport.startRun(
       { history: HISTORY_WITH_A_FAILED_TURN, agentId: "claude", context: { conversationId: "c1" }, signal: new AbortController().signal },
       handlers(),
@@ -160,7 +157,7 @@ describe("startRun — Defect 2: the user turn is made durable before the run is
   test("persistUserTurn receives the conversation id and the exact ChatMessage being sent", async () => {
     stubRunsOk();
     const persistUserTurn = vi.fn(async () => undefined);
-    const transport = createTovuAssistantTransport({ persistUserTurn });
+    const transport = createLocalCliTransport({ persistUserTurn });
 
     await transport.startRun(
       { history: HISTORY_WITH_A_FAILED_TURN, agentId: "claude", context: { conversationId: "c1" }, signal: new AbortController().signal },
@@ -178,7 +175,7 @@ describe("startRun — Defect 2: the user turn is made durable before the run is
     const persistUserTurn = vi.fn(async () => {
       throw new Error("PUT /messages 503");
     });
-    const transport = createTovuAssistantTransport({ persistUserTurn });
+    const transport = createLocalCliTransport({ persistUserTurn });
 
     const result = await transport.startRun(
       { history: HISTORY_WITH_A_FAILED_TURN, agentId: "claude", context: { conversationId: "c1" }, signal: new AbortController().signal },
@@ -191,7 +188,7 @@ describe("startRun — Defect 2: the user turn is made durable before the run is
   test("is not called when there is no conversation to write into", async () => {
     stubRunsOk();
     const persistUserTurn = vi.fn(async () => undefined);
-    const transport = createTovuAssistantTransport({ persistUserTurn });
+    const transport = createLocalCliTransport({ persistUserTurn });
 
     await transport.startRun(
       { history: HISTORY_WITH_A_FAILED_TURN, agentId: "claude", signal: new AbortController().signal },
@@ -203,7 +200,7 @@ describe("startRun — Defect 2: the user turn is made durable before the run is
 
   test("a transport built without the option still dispatches — every existing consumer keeps working", async () => {
     stubRunsOk();
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     const result = await transport.startRun(
       { history: HISTORY_WITH_A_FAILED_TURN, agentId: "claude", context: { conversationId: "c1" }, signal: new AbortController().signal },
@@ -226,7 +223,7 @@ describe("startByokRun — Defect 3 on the second route", () => {
       byok: { protocol: "anthropic", providerId: "anthropic", apiKey: "sk-test", baseUrl: "", model: "m" },
       localCli: {} as ExecutionConfig["localCli"],
     } as ExecutionConfig;
-    const transport = createTovuAssistantTransport({ getExecutionConfig: () => byokConfig });
+    const transport = createLocalCliTransport({ getExecutionConfig: () => byokConfig });
 
     await transport.startRun(
       {

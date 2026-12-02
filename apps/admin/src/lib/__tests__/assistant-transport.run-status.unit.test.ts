@@ -6,11 +6,10 @@ import type { ChatMessage } from "@jini-ai/chat/core";
 import type { ChatTransport, RunHandlers } from "@jini-ai/chat/react";
 import { useConversation } from "@jini-ai/chat/react";
 
-import { createTovuAssistantTransport } from "../assistant-transport";
 import { terminalFailureError } from "@jini-ai/chat/core/run-events";
 import { persistableMessages } from "@jini-ai/chat/transports/http";
 import { shouldPublishOnMessagesChange } from "@jini-ai/admin/shell/components/AssistantDock/hooks/messages-change.hooks";
-import { FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
+import { createLocalCliTransport, FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
 import { durableRunBindings } from "../durable-run-subscription";
 import { translateRunFrame } from "@tovu/assistant-run-events";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -86,7 +85,7 @@ function saveTerminalProjection(payload: Record<string, unknown>, events: AgentE
 async function startWithHandlers(handlers: RunHandlers): Promise<void> {
   const abort = new AbortController();
   subscriptions.push(abort);
-  await createTovuAssistantTransport().startRun({ history: HISTORY, signal: abort.signal }, handlers);
+  await createLocalCliTransport().startRun({ history: HISTORY, signal: abort.signal }, handlers);
 }
 
 beforeEach(() => {
@@ -215,7 +214,7 @@ async function runOneTurnEndingWith(endPayload: Record<string, unknown>): Promis
   assistant: ChatMessage;
   isStreaming: boolean;
 }> {
-  const transport: ChatTransport = createTovuAssistantTransport();
+  const transport: ChatTransport = createLocalCliTransport();
   const { result } = renderHook(() => useConversation({ transport }));
 
   await act(async () => {
@@ -308,7 +307,7 @@ describe("what the server's saved outcome displays (real useConversation, no moc
   });
 
   test("an attempt failure leaves the pane active until a later saved terminal checkpoint arrives", async () => {
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
     const { result } = renderHook(() => useConversation({ transport }));
     await act(async () => { await result.current.sendMessage("where do I write an article?"); });
     const partial: AgentEvent[] = [{ kind: "text", text: "Saved partial answer" }];

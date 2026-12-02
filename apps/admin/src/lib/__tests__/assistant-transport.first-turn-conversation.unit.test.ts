@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers } from "@jini-ai/chat/react";
 
-import { createTovuAssistantTransport } from "../assistant-transport";
-import { FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
+import { createLocalCliTransport, FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /**
@@ -69,7 +68,7 @@ describe("startRun — turn 1 must carry a conversation id", () => {
   test("resolves one via ensureConversationId when the caller's context has none", async () => {
     stubRunsOk();
     const ensureConversationId = vi.fn(async () => "conv-adopted");
-    const transport = createTovuAssistantTransport({ ensureConversationId });
+    const transport = createLocalCliTransport({ ensureConversationId });
 
     await transport.startRun({ history: HISTORY, agentId: "claude", signal: new AbortController().signal }, handlers());
 
@@ -80,7 +79,7 @@ describe("startRun — turn 1 must carry a conversation id", () => {
   test("does not adopt when the context already names a conversation — turn 2 onward", async () => {
     stubRunsOk();
     const ensureConversationId = vi.fn(async () => "conv-adopted");
-    const transport = createTovuAssistantTransport({ ensureConversationId });
+    const transport = createLocalCliTransport({ ensureConversationId });
 
     await transport.startRun(
       { history: HISTORY, agentId: "claude", context: { conversationId: "conv-existing" }, signal: new AbortController().signal },
@@ -96,7 +95,7 @@ describe("startRun — turn 1 must carry a conversation id", () => {
     const ensureConversationId = vi.fn(async () => {
       throw new Error("POST /conversations 500");
     });
-    const transport = createTovuAssistantTransport({ ensureConversationId });
+    const transport = createLocalCliTransport({ ensureConversationId });
 
     const result = await transport.startRun(
       { history: HISTORY, agentId: "claude", signal: new AbortController().signal },
@@ -109,7 +108,7 @@ describe("startRun — turn 1 must carry a conversation id", () => {
 
   test("omits the key entirely when no resolver is wired at all", async () => {
     stubRunsOk();
-    const transport = createTovuAssistantTransport();
+    const transport = createLocalCliTransport();
 
     await transport.startRun({ history: HISTORY, agentId: "claude", signal: new AbortController().signal }, handlers());
 

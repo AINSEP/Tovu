@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunHandlers } from "@jini-ai/chat/react";
-import { createTovuAssistantTransport } from "../assistant-transport";
-import { FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
+import { createLocalCliTransport, FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";
 
 beforeEach(() => {
   resetFakeEventSource();
@@ -19,7 +18,7 @@ describe("abandoned run subscriptions", () => {
     controller.abort();
     const callbacks = handlers();
 
-    await createTovuAssistantTransport().reattachRun("run-1", callbacks, { signal: controller.signal });
+    await createLocalCliTransport().reattachRun("run-1", callbacks, { signal: controller.signal });
 
     expect(FakeEventSource.instances).toEqual([]);
     expect(callbacks.onEvent).not.toHaveBeenCalled();
@@ -34,7 +33,7 @@ describe("abandoned run subscriptions", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json })));
     const controller = new AbortController();
     const callbacks = handlers();
-    const started = createTovuAssistantTransport().startRun({
+    const started = createLocalCliTransport().startRun({
       agentId: "claude-code",
       history: [{ id: "user-1", role: "user", content: "hello" }],
       signal: controller.signal,

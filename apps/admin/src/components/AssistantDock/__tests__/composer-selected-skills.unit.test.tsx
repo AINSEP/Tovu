@@ -8,8 +8,7 @@ import { projectComposerCapabilities } from "@jini-ai/admin/screens/plugins/comp
 import { useComposerDiscoverySelect } from "../hooks/composer-discovery.hooks";
 import { useSelectedSkills, useComposerDiscoveryDraft, useSkillOnlySend } from "@jini-ai/admin/screens/plugins/composer-skills.hooks";
 import { SelectedAgentPluginTray } from "@jini-ai/admin/shell/components/AssistantDock/SelectedAgentPluginTray";
-import { FakeEventSource } from "@/lib/__tests__/assistant-transport.test-helpers";
-import { createTovuAssistantTransport } from "@/lib/assistant-transport";
+import { createLocalCliTransport, FakeEventSource } from "@/lib/__tests__/assistant-transport.test-helpers";
 import { promptWithSelectedSkills } from "@jini-ai/admin/screens/plugins/selected-skills";
 
 const guidance = 'Use and follow the "ui-ux-design" skill for this task.\n\nKeep focus visible.\n\nRead bundled files with fs_read_file as needed:\n[{"kind":"references","root":"site","path":"skills/ws/workspace-local/ui-ux-design/references/check.md"}]\n\nTask: ';
@@ -124,7 +123,7 @@ it("dispatch augments the prompt while durable user history remains free of skil
   const fetchRun = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({ run: { id: "run" } }));
   vi.stubGlobal("fetch", fetchRun);
   const persistUserTurn = vi.fn(async () => {});
-  const transport = createTovuAssistantTransport({ ensureConversationId: async () => "conversation", persistUserTurn, getResumeCapableAgentIds: () => new Set(["test"]) });
+  const transport = createLocalCliTransport({ ensureConversationId: async () => "conversation", persistUserTurn, getResumeCapableAgentIds: () => new Set(["test"]) });
   const history = [{ id: "u", role: "user" as const, content: "Redesign the menu" }];
   await transport.startRun({ signal: new AbortController().signal, agentId: "test", history, context: { selectedSkills: [{ toolId: "skill_ui_ux_design", name: "ui-ux-design", guidance }] } }, { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() });
   const body = JSON.parse(fetchRun.mock.calls[0][1]!.body as string);

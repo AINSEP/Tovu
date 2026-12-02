@@ -6,6 +6,8 @@
  * identical across the daemon and BYOK paths rather than drifting between hand-rolled copies.
  */
 
+import { createTovuAssistantTransport } from "../assistant-transport";
+
 /**
  * A controllable `EventSource` stand-in. jsdom has no native `EventSource`, and even where one
  * exists it offers no way to inject frames from a test — so `subscribeToRun`'s tests construct one
@@ -80,4 +82,21 @@ export function streamFromChunks(chunks: string[]): ReadableStream<Uint8Array> {
  *  a test asserts on their side effects. */
 export async function flushMicrotasks(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * `createTovuAssistantTransport` pinned to the Local CLI (`/api/runs`) path, for suites that drive
+ * that path's fakes (`FakeEventSource`, a stubbed `fetch` on `/api/runs`).
+ *
+ * Why the explicit opt-out: `@jini-ai/chat` 0.7.5 made AG-UI the default protocol whenever
+ * `getAgUiEnabled` is absent (Jini bbb3970b), so a bare `createTovuAssistantTransport()` no longer
+ * reaches `/api/runs`. Production is unaffected — `assistant-transport.binding.ts` always passes
+ * `isAgUiTransportEnabled`, which is `false` unless the canary opts in — so these suites mirror that
+ * production default rather than the library default. A caller's own `getAgUiEnabled` still wins.
+ */
+export function createLocalCliTransport(
+  options: Parameters<typeof createTovuAssistantTransport>[0] = {},
+  ports: Parameters<typeof createTovuAssistantTransport>[1] = {},
+): ReturnType<typeof createTovuAssistantTransport> {
+  return createTovuAssistantTransport({ getAgUiEnabled: () => false, ...options }, ports);
 }

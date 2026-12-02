@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTovuAssistantTransport } from '../assistant-transport';
 import type { ChatMessage } from '@jini-ai/chat/core';
-import { FakeEventSource, resetFakeEventSource, streamFromChunks, flushMicrotasks } from './assistant-transport.test-helpers';
+import { createLocalCliTransport, FakeEventSource, resetFakeEventSource, streamFromChunks, flushMicrotasks } from './assistant-transport.test-helpers';
 
 const handlers = () => ({ onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() });
 const key = 'jini:chat-agent-plugins:chat';
@@ -25,7 +24,7 @@ describe('plugin state on every assistant turn', () => {
     const abort = new AbortController();
     const observed = { ...handlers(), onCheckpoint: vi.fn() };
     try {
-      await createTovuAssistantTransport({}).reattachRun!('pending-ask', observed, { signal: abort.signal });
+      await createLocalCliTransport({}).reattachRun!('pending-ask', observed, { signal: abort.signal });
       await vi.advanceTimersByTimeAsync(1_000);
       expect(observed.onCheckpoint).toHaveBeenCalled();
       expect(writes).toHaveBeenCalledTimes(1);
@@ -67,14 +66,14 @@ describe('plugin state on every assistant turn', () => {
       expect(JSON.parse(localStorage.getItem(key)!)).toEqual(decided);
     }) };
     try {
-      await createTovuAssistantTransport({}).reattachRun!('pending-ask', observed, { signal: pending.signal });
+      await createLocalCliTransport({}).reattachRun!('pending-ask', observed, { signal: pending.signal });
       FakeEventSource.instances.at(-1)?.emit('agent', JSON.stringify({ kind: 'agent', payload: { type: 'agent_plugins', conversationId: 'chat', state: decided, plugins: [] } }));
       await vi.advanceTimersByTimeAsync(1_000);
       expect(observed.onCheckpoint).toHaveBeenCalledWith(message);
       expect(observed.onEvent).not.toHaveBeenCalled();
       expect(JSON.parse(localStorage.getItem(key)!)).toEqual(decided);
       pending.abort();
-      await createTovuAssistantTransport({}).startRun({ history: [{ id: 'u', role: 'user', content: 'continue' }], context: { conversationId: 'chat' }, signal: next.signal }, handlers());
+      await createLocalCliTransport({}).startRun({ history: [{ id: 'u', role: 'user', content: 'continue' }], context: { conversationId: 'chat' }, signal: next.signal }, handlers());
       const dispatch = fetcher.mock.calls.find(([input, init]) => String(input) === '/api/runs' && init?.method === 'POST');
       expect(dispatch).toBeDefined();
       expect(JSON.parse(JSON.parse(String(dispatch![1]?.body)).contextRef).agentPluginState).toEqual(decided);
@@ -83,7 +82,7 @@ describe('plugin state on every assistant turn', () => {
   it('CLI sends the current conversation state and stores returned decisions', async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ run: { id: 'r' } }), { status: 200 }));
     vi.stubGlobal('fetch', fetcher);
-    const transport = createTovuAssistantTransport({});
+    const transport = createLocalCliTransport({});
     await transport.startRun({ history: [{ id: 'u', role: 'user', content: 'design a theme' }], context: { conversationId: 'chat' }, signal: new AbortController().signal }, handlers());
     const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
     expect(JSON.parse(body.contextRef)).toMatchObject({ agentPluginState: state, conversationId: 'chat', userPrompt: 'design a theme' });
@@ -95,7 +94,7 @@ describe('plugin state on every assistant turn', () => {
   it('persists an Ask answer received after reload and sends it on the next turn', async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ run: { id: 'next' } }), { status: 200 }));
     vi.stubGlobal('fetch', fetcher);
-    const reloaded = createTovuAssistantTransport({});
+    const reloaded = createLocalCliTransport({});
     const observed = handlers();
     const pending = new AbortController();
     await reloaded.reattachRun!('pending-ask', observed, { signal: pending.signal });
@@ -105,14 +104,14 @@ describe('plugin state on every assistant turn', () => {
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(decided);
     pending.abort();
     const next = new AbortController();
-    await createTovuAssistantTransport({}).startRun({ history: [{ id: 'u', role: 'user', content: 'continue' }], context: { conversationId: 'chat' }, signal: next.signal }, handlers());
+    await createLocalCliTransport({}).startRun({ history: [{ id: 'u', role: 'user', content: 'continue' }], context: { conversationId: 'chat' }, signal: next.signal }, handlers());
     expect(JSON.parse(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)).contextRef).agentPluginState).toEqual(decided);
     next.abort();
   });
   it('BYOK adopts identity before dispatch and sends the same state', async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(streamFromChunks(['event: end\ndata: {"reason":"done"}\n\n']), { status: 200 }));
     vi.stubGlobal('fetch', fetcher);
-    const transport = createTovuAssistantTransport({ ensureConversationId: async () => 'chat', getExecutionConfig: () => ({ mode: 'byok', localCli: { agentId: null }, byok: { protocol: 'anthropic', providerId: 'anthropic', apiKey: '', baseUrl: '', model: 'fixture', maxTokens: 512 } }) });
+    const transport = createLocalCliTransport({ ensureConversationId: async () => 'chat', getExecutionConfig: () => ({ mode: 'byok', localCli: { agentId: null }, byok: { protocol: 'anthropic', providerId: 'anthropic', apiKey: '', baseUrl: '', model: 'fixture', maxTokens: 512 } }) });
     await transport.startRun({ history: [{ id: 'u', role: 'user', content: 'design a theme' }], signal: new AbortController().signal }, handlers());
     expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({ conversationId: 'chat', agentPluginState: state });
     await flushMicrotasks();
