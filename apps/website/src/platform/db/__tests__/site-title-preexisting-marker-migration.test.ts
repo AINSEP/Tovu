@@ -3,12 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+import Database from "better-sqlite3";
 
 import { readTemplate } from "#src/platform/site-dir/read-template";
 import { contentKernel } from "../content-kernel.js";
 import { prepareContentStore } from "../prepare-content-store.js";
 import { openContentDb, type ContentDb } from "../sqlite/content-db.js";
-import { migrateToBeforeSiteTitleMarker, readRealJournal, siteTitleMarkerEntry } from "./helpers/pre-site-title-marker-db.js";
+import { copyRowsIntoOlderSchema, migrateToBeforeSiteTitleMarker, readRealJournal, siteTitleMarkerEntry } from "./helpers/pre-site-title-marker-db.js";
 
 /**
  * @file SPEC-050 v0.2.0 REQ-06, NC-3 = A: the schema migration that records which workspace rows
@@ -97,4 +98,85 @@ test("the marker migration's journal timestamp is later than every earlier entry
   for (const entry of journal.entries.filter((candidate) => candidate.idx < marker.idx)) {
     assert.ok(marker.when > entry.when, `${marker.tag} (when=${marker.when}) must be later than ${entry.tag} (when=${entry.when})`);
   }
+});
+
+test("the pre-title fixture refuses journals without the exact marker suffix", () => {
+  for (const tag of ["unrelated_migration", "0063_site_title_preexisting_workspaces_backup"]) {
+    assert.throws(() => siteTitleMarkerEntry({
+      version: "7", dialect: "sqlite",
+      entries: [{ idx: 63, version: "6", when: 123, tag, breakpoints: true }],
+    }), { name: "Error", message: "no migration tagged *_site_title_preexisting_workspaces in the real journal" });
+  }
+  assert.throws(() => siteTitleMarkerEntry({ version: "7", dialect: "sqlite", entries: [] }), {
+    name: "Error", message: "no migration tagged *_site_title_preexisting_workspaces in the real journal",
+  });
+});
+
+test("the pre-title fixture accepts an omitted population callback and leaves the marker unapplied", async (t) => {
+  const dbPath = tempDbPath(t);
+  const last = await migrateToBeforeSiteTitleMarker(dbPath);
+  const sqlite = new Database(dbPath, { readonly: true });
+  try {
+    const journal = readRealJournal();
+    const marker = siteTitleMarkerEntry(journal);
+    assert.deepEqual(last, journal.entries[journal.entries.indexOf(marker) - 1]);
+    assert.deepEqual(sqlite.prepare('SELECT created_at FROM "__drizzle_migrations" ORDER BY created_at DESC LIMIT 1').get(), {
+      created_at: last.when,
+    });
+    assert.deepEqual(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'site_title_preexisting_workspaces'").all(), []);
+    assert.deepEqual(sqlite.prepare("SELECT count(*) AS n FROM workspaces").get(), { n: 0 });
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("the pre-title fixture awaits population rejection and closes the callback's database", async (t) => {
+  const failure = new Error("async pre-title population failed");
+  let populated: ContentDb | undefined;
+  await assert.rejects(() => migrateToBeforeSiteTitleMarker(tempDbPath(t), async (db) => {
+    populated = db;
+    await Promise.resolve();
+    throw failure;
+  }), failure);
+  assert.ok(populated, "the population callback must have run");
+  assert.equal(populated.$client.open, false);
+});
+
+test("older-schema row copying preserves all shared cells, omits future columns and retains target defaults", async (t) => {
+  const target = openContentDb({ filePath: ":memory:" });
+  t.after(() => target.$client.close());
+  target.$client.exec(`CREATE TABLE fixture_rows (id TEXT PRIMARY KEY, title TEXT, legacy TEXT DEFAULT 'old-default');
+    CREATE TABLE fixture_empty (id TEXT PRIMARY KEY);`);
+  let populated: ContentDb | undefined;
+  await copyRowsIntoOlderSchema({ target, tables: ["fixture_rows", "fixture_empty"], populate: async (current) => {
+    populated = current;
+    await Promise.resolve();
+    current.$client.exec(`CREATE TABLE fixture_rows (id TEXT PRIMARY KEY, title TEXT, future TEXT);
+      CREATE TABLE fixture_empty (id TEXT PRIMARY KEY);
+      INSERT INTO fixture_rows VALUES ('c', NULL, 'discard-c'), ('a', 'Alpha', 'discard-a'), ('b', '', 'discard-b');`);
+  } });
+  assert.deepEqual(target.$client.prepare("SELECT * FROM fixture_rows ORDER BY id").all(), [
+    { id: "a", title: "Alpha", legacy: "old-default" },
+    { id: "b", title: "", legacy: "old-default" },
+    { id: "c", title: null, legacy: "old-default" },
+  ]);
+  assert.deepEqual(target.$client.prepare("SELECT * FROM fixture_empty").all(), []);
+  assert.ok(populated);
+  assert.equal(populated.$client.open, false);
+});
+
+test("older-schema row copying propagates population failure, closes its source and leaves the target unchanged", async (t) => {
+  const target = openContentDb({ filePath: ":memory:" });
+  t.after(() => target.$client.close());
+  target.$client.exec("CREATE TABLE fixture_rows (id TEXT PRIMARY KEY); INSERT INTO fixture_rows VALUES ('keep');");
+  const failure = new Error("cannot populate current schema");
+  let populated: ContentDb | undefined;
+  await assert.rejects(() => copyRowsIntoOlderSchema({ target, tables: ["fixture_rows"], populate: async (current) => {
+    populated = current;
+    await Promise.resolve();
+    throw failure;
+  } }), failure);
+  assert.deepEqual(target.$client.prepare("SELECT * FROM fixture_rows").all(), [{ id: "keep" }]);
+  assert.ok(populated);
+  assert.equal(populated.$client.open, false);
 });

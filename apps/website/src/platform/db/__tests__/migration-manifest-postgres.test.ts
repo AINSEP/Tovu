@@ -281,6 +281,32 @@ test("CANONICAL_PID_SUFFIX: matches only a bare decimal pid shape; rejects every
   }
 });
 
+test("stale-fixture database quoting escapes embedded quotes without changing the identifier", () => {
+  assert.equal(quotePgIdentifier("fixture_plain"), '"fixture_plain"');
+  assert.equal(quotePgIdentifier('fixture_"quoted"'), '"fixture_""quoted"""');
+  assert.equal(quotePgIdentifier('fixture_"; DROP DATABASE unrelated; --'), '"fixture_""; DROP DATABASE unrelated; --"');
+});
+
+test("a denied process-existence probe keeps a sibling fixture alive and sends no signal", (t) => {
+  const probe = t.mock.method(process, "kill", () => {
+    throw Object.assign(new Error("process probe not permitted"), { code: "EPERM" });
+  });
+  t.after(() => probe.mock.restore());
+  assert.equal(isProcessAlive(45678), true);
+  assert.deepEqual(probe.mock.calls.map(call => call.arguments), [[45678, 0]]);
+});
+
+test("waiting for a live fixture process stops at its deadline instead of hanging cleanup", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
+  const probe = t.mock.method(process, "kill", (): true => true);
+  t.after(() => { probe.mock.restore(); t.mock.timers.reset(); });
+  const waiting = waitUntilProcessDead(45678);
+  const rejected = assert.rejects(waiting, { name: "Error", message: "process 45678 did not die within 2000ms" });
+  t.mock.timers.tick(2001);
+  await rejected;
+  assert.deepEqual(probe.mock.calls.map(call => call.arguments), [[45678, 0], [45678, 0]]);
+});
+
 // --- 1. 64-bit IDs: int4 genuinely rejects 2,147,483,648; int8 genuinely accepts it -------------
 
 test("int4 rejects 2147483648 on a live server; int8 accepts the identical value", () => {

@@ -944,3 +944,37 @@ test("plugin transfer refuses a column kind from a newer or incompatible declara
   const decl = { name: "payload", type: "DECIMAL" } as unknown as ColumnDecl;
   assert.throws(() => classifyPluginColumn(decl), { message: 'unmapped plugin column type "DECIMAL"' });
 });
+
+test("schema scanner reports shorthand, spread and qualified column references by table and property", () => {
+  const scanned = scanSchemaTables(`const probes = sqliteTable("probes", {
+    inline: text("inline"),
+    sharedColumn,
+    ...sharedColumns,
+    qualified: columns.shared,
+    chained: columns.shared.notNull(),
+  });`);
+  assert.deepEqual(scanned.declarations.map(column => column.qualifiedName), ["probes.inline"]);
+  assert.deepEqual(scanned.unresolved, [
+    "probes.sharedColumn (ShorthandPropertyAssignment)",
+    "probes.<spread> (SpreadAssignment)",
+    "probes.qualified (initializer is a bare reference, not a builder call)",
+    "probes.chained (initializer is a bare reference, not a builder call)",
+  ]);
+});
+
+test("schema scanner reports missing and computed text names while retaining adjacent literal columns", () => {
+  const scanned = scanSchemaTables(`const probes = sqliteTable("probes", {
+    computed: text(columnName).notNull(),
+    missing: text(),
+    configured: text('configured', { enum: ['one', 'two'] }).notNull(),
+    count: integer('count').notNull(),
+  });`);
+  assert.deepEqual(scanned.unresolved, [
+    "probes.computed (text() called with a non-literal name)",
+    "probes.missing (text() called with a non-literal name)",
+  ]);
+  assert.deepEqual(scanned.declarations, [{
+    sqlTableName: "probes", sqlColumnName: "configured", qualifiedName: "probes.configured",
+    docComment: "", declLine: "text('configured', { enum: ['one', 'two'] }).notNull()",
+  }]);
+});
