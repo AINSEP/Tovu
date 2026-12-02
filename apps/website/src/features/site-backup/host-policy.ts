@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { SiteBackupRequestDeps } from "@jini-ai/devops/backup/site/backup-service";
 import type { SiteBackupServiceBindings } from "@jini-ai/devops/backup/site/service-bindings";
+import { SITE_BACKUP_DATABASE_PATH } from "@jini-ai/devops/backup/site/sources";
 import type { SourceControlCredentialSetRepoPort } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import type { HttpClientPort } from "#src/platform/http/index";
@@ -85,11 +86,13 @@ export const TOVU_SITE_BACKUP_POLICY = {
   runtimeSchemaVersion,
   defaultCommitMessage: DEFAULT_COMMIT_MESSAGE,
   manifestName: SITE_BACKUP_MANIFEST_PATH,
+  // Planning and the upload policy must use the same archive database path.
+  siteBackupDatabasePath: SITE_BACKUP_DATABASE_PATH,
   captureDatabaseSnapshot, collectSiteBackupFiles, checkSiteBackupLimits, readPlannedFile,
   requireShareSecretFree, backupPushUploadPolicy, cancelled: CANCELLED,
 } satisfies Pick<SiteBackupServiceBindings<SiteBackupSources, SiteBackupPlanContent, TovuSiteBackupDeps>,
   "siteBackupSanitize" | "siteBackupPlanStore" | "siteBackupSiteKeyStatus" | "serverSiteKeyStatus"
   | "siteBackupFailureLog" | "siteBackupNow" | "credentialMessages" | "completePlanContent"
   | "siteFolderName" | "readConfigText" | "runtimeSchemaVersion" | "defaultCommitMessage"
-  | "manifestName" | "captureDatabaseSnapshot" | "collectSiteBackupFiles" | "checkSiteBackupLimits"
+  | "manifestName" | "siteBackupDatabasePath" | "captureDatabaseSnapshot" | "collectSiteBackupFiles" | "checkSiteBackupLimits"
   | "readPlannedFile" | "requireShareSecretFree" | "backupPushUploadPolicy" | "cancelled">;
