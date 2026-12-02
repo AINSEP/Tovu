@@ -1,0 +1,2 @@
+# Tovu CI 46981825899 on integ/all-1202-tovu 18cc0753d9 (Jini 0.7.5-next.3): 663 failing, 14 of them pass on main (tovu-ci-fails-run4.txt).
+Leftover 0.7.5-next.2 strings after the bump (likely pins): apps/website/src/server/runtime/composition/__tests__/product-telemetry.unit.test.ts, apps/website/src/server/runtime/composition/charts-recharts-source.ts, packages/sdk/src/__tests__/unit/sdk-public-api.unit.test.ts

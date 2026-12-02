@@ -1,0 +1,14 @@
+Admin tests | lib/i18n-common.ts tPlugins has no untranslated copy
+Admin tests | src/lib/__tests__/untranslated-copy.unit.test.ts > admin dictionaries: no copy left in English > lib/i18n-common.ts tPlugins has no untranslated copy
+Root tests | account-label healing failure after the row committed still reports the key as saved and logs the error class only (B231, 12fa4b0ea)
+Root tests | admin failure operations preserve phase-specific messages, recovery actions and step labels
+Root tests | apps/website/src/server/__tests__/integration/collections-entries-real-composition.unrun.integration.test.ts
+Root tests | handlebars-worker.ts loads no database, blob-store or agent packages
+Root tests | launch: defaults on Claude Code for the owner — delegation guidance on, Chrome off (OD-4, 2026-11-17)
+Root tests | liquid-worker.ts loads no database, blob-store or agent packages
+Root tests | plugin restore seeds default host sources and carries activation onto that local code
+Root tests | plugin restore seeds explicit host sources and carries activation onto that local code
+Root tests | publish list logs a failed after-response account-label heal through the route's bound reporter — the heal is verifyAfterSave verbatim, so a failed label write is logged by class only (B231, 12fa4b0ea)
+Root tests | the locked bundled chart initializes once without warnings, and repeated reads use the admitted snapshot
+Root tests | the production provider resolver re-reads the installed packages on every call and admits nothing without the site's bundled pin
+Root tests | the sets/ re-export shells are gone; the moved code imports nothing but @jini-ai/core subpaths and same-directory files
