@@ -76,6 +76,29 @@ test('no artifact store bound: the artifacts capability is absent, so a tool can
   assert.equal('artifacts' in portFor().port({ pluginId: PLUGIN, workspaceId: WORKSPACE }), false);
 });
 
+test('plugin settings reads use the calling workspace and plugin and preserve the requested key', async () => {
+  const scopes: Array<{ workspaceId: string; pluginId: string }> = [];
+  const keys: string[] = [];
+  const saved = new Map([[`${WORKSPACE}\u0000${PLUGIN}\u0000table`, 'Leads']]);
+  const state: AgentPluginStateReaderFor = scope => {
+    scopes.push(scope);
+    return { get: async ({ key }) => {
+      keys.push(key);
+      return saved.get(`${scope.workspaceId}\u0000${scope.pluginId}\u0000${key}`) ?? null;
+    } };
+  };
+  const { port } = portFor(fakeHttp().http, state);
+  assert.equal(await port({ pluginId: PLUGIN, workspaceId: WORKSPACE }).state.get({ key: 'table' }), 'Leads');
+  assert.equal(await port({ pluginId: 'other-plugin', workspaceId: WORKSPACE }).state.get({ key: 'table' }), null);
+  assert.equal(await port({ pluginId: PLUGIN, workspaceId: 'other-workspace' }).state.get({ key: 'table' }), null);
+  assert.deepEqual(scopes, [
+    { workspaceId: WORKSPACE, pluginId: PLUGIN },
+    { workspaceId: WORKSPACE, pluginId: 'other-plugin' },
+    { workspaceId: 'other-workspace', pluginId: PLUGIN },
+  ]);
+  assert.deepEqual(keys, ['table', 'table', 'table']);
+});
+
 test('an artifact store bound: a write is stored under the calling plugin and workspace, never ones the plugin names', async () => {
   const written: unknown[] = [];
   const { connections } = fakeConnections({ accountId: 'alice' });
@@ -94,6 +117,18 @@ test('a write call refuses when no human can be asked, and nothing runs', async 
   assert.equal(result.status, 'failed');
   assert.match(String(result.error), /NO_CONFIRMATION_CHANNEL/);
   assert.equal(fixture.calls.length, 0);
+});
+
+test('an active authorized read returns rows directly without a token, HTTP request or approval card', async () => {
+  const fixture = await bootFixture();
+  try {
+    const result = await fixture.executor.execute({ toolId: READ, principal: { id: 'owner' }, run: { id: 'read' }, input });
+    assert.equal(result.status, 'completed');
+    assert.deepEqual(result.output, { rows: [] });
+    assert.deepEqual(fixture.calls, [{ input, token: '' }]);
+    assert.deepEqual(fixture.tokenRequests, []);
+    assert.deepEqual(fixture.requests, []);
+  } finally { fixture.registered.dispose(); }
 });
 
 test('a cancelled write call changes nothing and requests no token', async () => {

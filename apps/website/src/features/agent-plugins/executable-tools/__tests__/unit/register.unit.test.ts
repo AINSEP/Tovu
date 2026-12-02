@@ -19,6 +19,11 @@ import { allowAll, fakeConnections, fakeHttp, PLUGIN, WORKSPACE } from '../fixtu
 
 const schema = { type: 'object', additionalProperties: true, properties: { connectionRef: { type: 'string' } } };
 const confirmingModule: AgentPluginToolModule = { async invoke() { return { done: true }; }, describeAffectedResources: () => ['row 1'] };
+const exportingModule: AgentPluginToolModule = {
+  async invoke({ capabilities }) {
+    return capabilities.artifacts ? capabilities.artifacts.write({ name: 'rows.csv', mediaType: 'text/csv', content: 'a,b' }) : { missing: true };
+  },
+};
 
 function tool(name: string, effect: LoadedAgentPluginTool['descriptor']['effect'], module: AgentPluginToolModule = confirmingModule): LoadedAgentPluginTool {
   return { pluginId: PLUGIN, module, descriptor: { name, description: `The ${name} tool.`, effect, module: `tools/${name}.mjs`, inputSchema: schema } };
@@ -109,13 +114,19 @@ test('loader refusals and projection refusals are both returned, and a refused t
 test('a bound artifact writer reaches the tool, scoped to the calling plugin and workspace', async () => {
   const writes: Array<Parameters<AgentPluginArtifactWriter['write']>[0]> = [];
   const artifacts: AgentPluginArtifactWriter = { async write(input) { writes.push(input); return { artifactRef: 'artifact-1' }; } };
-  const exporter: AgentPluginToolModule = {
-    async invoke({ capabilities }) { return capabilities.artifacts ? capabilities.artifacts.write({ name: 'rows.csv', mediaType: 'text/csv', content: 'a,b' }) : { missing: true }; },
-  };
-  const { registry } = await register([tool('export_rows', 'read', exporter)], { artifacts });
+  const { registry } = await register([tool('export_rows', 'read', exportingModule)], { artifacts });
   const result = await createToolExecutor({ registry }).execute({ toolId: 'p_acme_office__export_rows', principal: { id: 'owner' }, run: { id: 'run' }, input: {} });
   assert.equal(result.status, 'completed');
   assert.deepEqual(writes, [{ name: 'rows.csv', mediaType: 'text/csv', content: 'a,b', workspaceId: WORKSPACE, pluginId: PLUGIN }]);
+});
+
+test('a read tool without an artifact writer can return its missing-storage outcome', async () => {
+  const { registry, registered } = await register([tool('export_rows', 'read', exportingModule)]);
+  try {
+    const result = await createToolExecutor({ registry }).execute({ toolId: 'p_acme_office__export_rows', principal: { id: 'owner' }, run: { id: 'run' }, input: {} });
+    assert.equal(result.status, 'completed');
+    assert.deepEqual(result.output, { missing: true });
+  } finally { registered.dispose(); }
 });
 
 test('dispose removes every plugin tool from the registry', async () => {

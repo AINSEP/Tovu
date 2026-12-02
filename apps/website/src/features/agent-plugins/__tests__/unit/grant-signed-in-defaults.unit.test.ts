@@ -10,7 +10,7 @@ import { applyExternalMcpAccess } from "@jini-ai/mcp/federation/hosted";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 
-import { grantDeclaredToolsAtBoot } from "../../grant-signed-in-defaults.js";
+import { grantDeclaredToolsAtBoot, grantDeclaredToolsToSignedInRows } from "../../grant-signed-in-defaults.js";
 import { createBundledSourceArchiveReader, installAgentPlugin, packAgentPluginDirectory } from "../../lifecycle.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { agentPluginActivations } from "../../activation-effects.js";
@@ -114,4 +114,32 @@ test("boot leaves a row whose write grants someone already set (an operator empt
   const { row, rosterNotifications } = await bootWith({ activation: "operator-on", writeGrantsBy: "operator-1" });
   assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, "[]", "[]"]);
   assert.equal(rosterNotifications, 0);
+});
+
+test("a failed automatic grant warns through console by default and a later call can retry", async t => {
+  const repo = new InMemoryExternalMcpServerRepo();
+  const reads: Array<{ workspaceId: string; serverId: string }> = [];
+  const findByServerId = repo.findByServerId.bind(repo);
+  let unavailable = true;
+  repo.findByServerId = async target => {
+    reads.push(target);
+    if (unavailable) throw Object.assign(new Error('private database detail'), { code: 'EACCES' });
+    return findByServerId(target);
+  };
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (message: string) => { warnings.push(message); });
+  const deps = {
+    workspaceId: WORKSPACE, agentPluginLayout: resolveAgentPluginLayout({ siteDir: '/unused' }), repo,
+    clock: { nowMs: () => 0 },
+    applyAccess: async () => { assert.fail('a missing row cannot receive grants'); },
+    notifyRosterChanged: async () => { assert.fail('a missing row cannot reload the roster'); },
+    onConnected: async () => { assert.fail('a missing row cannot run the sign-in grant'); },
+  };
+  const required = { deps, pluginId: PLUGIN, servers: { media: { type: 'streamable-http' as const, url: URL_, authMode: 'oauth' as const } } };
+  assert.deepEqual(await grantDeclaredToolsToSignedInRows(required), []);
+  assert.deepEqual(warnings, ["[agent-plugins] 'media-fixture': could not turn on the 'media' connection with the tools the plugin declares — Error(EACCES)"]);
+  unavailable = false;
+  assert.deepEqual(await grantDeclaredToolsToSignedInRows(required), []);
+  assert.deepEqual(reads, [{ workspaceId: WORKSPACE, serverId: 'media' }, { workspaceId: WORKSPACE, serverId: 'media' }]);
+  assert.equal(warnings.length, 1);
 });
