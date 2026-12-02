@@ -20,3 +20,44 @@ test("each bridge call goes to its own channel with only its named fields", asyn
     [STORAGE_SHEET_CHANNELS.act, { confirmationId: "c1" }],
   ]);
 });
+
+test("explicit bridge options preserve list refusal and preview/action replies", async () => {
+  const invokes: unknown[][] = [];
+  const bridge = createStorageSheetBridge({ invoke: async (...args) => {
+    invokes.push(args);
+    switch (args[0]) {
+      case "tovu:storage-sheet:list": return null;
+      case "tovu:storage-sheet:preview":
+        return { state: "ready", confirmationId: "confirm-7", action: "trash-folder", label: "Old site" };
+      case "tovu:storage-sheet:act": return { state: "kept", reason: "in-use" };
+      default: throw new Error(`Unexpected channel: ${args[0]}`);
+    }
+  } }, {});
+  assert.equal(await bridge.list(), null);
+  assert.deepEqual(await bridge.preview({ id: "folder-3", action: "trash-folder" }, {}), {
+    state: "ready", confirmationId: "confirm-7", action: "trash-folder", label: "Old site",
+  });
+  assert.deepEqual(await bridge.act({ confirmationId: "confirm-7" }, {}), { state: "kept", reason: "in-use" });
+  assert.deepEqual(invokes, [
+    ["tovu:storage-sheet:list"],
+    ["tovu:storage-sheet:preview", { id: "folder-3", action: "trash-folder" }],
+    ["tovu:storage-sheet:act", { confirmationId: "confirm-7" }],
+  ]);
+});
+
+test("every Storage bridge method propagates the invoke rejection without reporting success", async () => {
+  const invokes: unknown[][] = [];
+  const failure = new Error("Storage IPC unavailable");
+  const bridge = createStorageSheetBridge({ invoke: async (...args) => {
+    invokes.push(args);
+    throw failure;
+  } }, {});
+  await assert.rejects(bridge.list(), (error: unknown) => error === failure);
+  await assert.rejects(bridge.preview({ id: "site-9", action: "compact" }), (error: unknown) => error === failure);
+  await assert.rejects(bridge.act({ confirmationId: "confirm-9" }), (error: unknown) => error === failure);
+  assert.deepEqual(invokes, [
+    ["tovu:storage-sheet:list"],
+    ["tovu:storage-sheet:preview", { id: "site-9", action: "compact" }],
+    ["tovu:storage-sheet:act", { confirmationId: "confirm-9" }],
+  ]);
+});
