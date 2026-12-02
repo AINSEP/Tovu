@@ -549,3 +549,20 @@ test("a scheduled slot whose starter throws is reported through the composed log
     assert.doesNotMatch(JSON.stringify(logged), /starter down/, "only the error's type reaches the log");
   } finally { await h.close(); }
 });
+
+test("non-object routine drafts are rejected without creating a routine or starting a run", async t => {
+  const h = harness(t);
+  try {
+    await h.compose();
+    for (const body of [null, undefined, 23]) {
+      const result = await h.call(`post ${ROUTINE_ROUTE_BASE}`, { body });
+      if (result.ok) assert.fail('a non-object draft must be refused');
+      assert.equal(result.error.code, 'BAD_REQUEST');
+      assert.equal(result.error.message, 'body must be a JSON object');
+    }
+    const listed = await h.call(`get ${ROUTINE_ROUTE_BASE}`);
+    if (!listed.ok) assert.fail(JSON.stringify(listed.error));
+    assert.deepEqual((listed.value as { routines: unknown[] }).routines, []);
+    assert.deepEqual(h.starts, []);
+  } finally { await h.close(); }
+});

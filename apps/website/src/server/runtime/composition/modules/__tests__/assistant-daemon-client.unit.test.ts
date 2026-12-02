@@ -9,6 +9,8 @@ import type { Request, Response } from "express";
 
 import {
   cancelDaemonRunBestEffort,
+  outboundHeaders,
+  awaitDaemonForResponse,
   fetchAgentDaemon as demandFetch,
   fetchAgentDaemonEventStream as demandStream,
   forwardToAgentDaemon as demandForward,
@@ -511,4 +513,25 @@ test("a ready frontend stream keeps the response untouched for the normal proxy"
   const { res, sent } = fakeRes();
   assert.equal(parkColdFrontendStream({ res, isReady: () => true }), false);
   assert.deepEqual(sent, {});
+});
+
+test("daemon headers distinguish the browser cursor, a saved checkpoint, and explicit cursor suppression", t => {
+  withEnv(t, { [TOKEN_ENV]: 'cursor-test-token' });
+  const request = fakeReq({ originalUrl: '/events', method: 'GET', headers: { 'last-event-id': 'browser:9', 'x-frontend-tab-id': 'tab-7' } });
+  const { res } = fakeRes();
+  const common = { 'Content-Type': 'application/json', Authorization: 'Bearer cursor-test-token',
+    'x-frontend-tab-id': 'tab-7', 'x-tovu-principal-id': 'principal-7' };
+  assert.deepEqual(outboundHeaders(request, res), { ...common, 'Last-Event-ID': 'browser:9' });
+  assert.deepEqual(outboundHeaders(request, res, { cursorOverride: 'saved:42' }), { ...common, 'Last-Event-ID': 'saved:42' });
+  assert.deepEqual(outboundHeaders(request, res, { cursorOverride: null }), common);
+});
+
+test("an empty readiness error returns the safe refusal without inventing a detail", async t => {
+  t.mock.method(console, 'error', () => {});
+  const { res, sent } = fakeRes();
+  assert.equal(await awaitDaemonForResponse({ res }, { ensureReady: async () => { throw ''; } }), false);
+  assert.deepEqual(sent, { status: 503, body: {
+    error: 'The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.',
+    code: 'AGENT_DAEMON_UNAVAILABLE',
+  } });
 });

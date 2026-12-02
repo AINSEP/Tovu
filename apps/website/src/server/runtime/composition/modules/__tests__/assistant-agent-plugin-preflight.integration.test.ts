@@ -18,6 +18,32 @@ import { createAssistantByokModule } from "../assistant-byok.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { createDaemonSiteTools } from "#src/server/inbound/assistant/agent-daemon-site-tools";
+import { acceptToolRun } from "./assistant-tool-exec.fixture.js";
+
+for (const configuredStore of [false, true]) {
+  test(`preflight without a plugin controller returns ${configuredStore ? 'unavailable for a live run' : 'not found without a run store'} for every operation`, async t => {
+    const deps = createRouteDeps();
+    if (configuredStore) await acceptToolRun({ deps, runId: 'no-controller', principalId: 'member' });
+    const app = express();
+    registerAssistantToolExecRoutes({ router: app, workspaceId: deps.workspaceId,
+      runStore: configuredStore ? deps.chatRunLedger.durable : undefined,
+      toolSurface: { daemonCalls: { listToolsFor: async () => [], executor: {
+        execute: async () => assert.fail('preflight must not execute tools'), cancel() {}, getAuditRecord: () => null,
+        resumeConfirmation: () => assert.fail('preflight must not resume tools'),
+      } } }, reporter: createRouteIncidentReporter().reporter });
+    const baseUrl = await startTestServer(app, t);
+    for (const body of [{ runId: 'no-controller' }, { op: 'offer', runId: 'no-controller' },
+      { op: 'commit', runId: 'no-controller', offerId: 'offer-1', deliveredIds: [] }]) {
+      const response = await fetch(`${baseUrl}/internal/agent-plugin-preflight`, { method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${ensureToolExecToken({}, {})}` }, body: JSON.stringify(body) });
+      assert.equal(response.status, configuredStore ? 503 : 404);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await response.json(), { error: configuredStore
+        ? { code: 'SERVICE_UNAVAILABLE', message: 'plugin preflight is unavailable' }
+        : { code: 'NOT_FOUND', message: 'a live site run is required' } });
+    }
+  });
+}
 
 test("preflight keeps pinned guidance when its credential-bearing controller fails", async (t) => {
   const source = ts.createSourceFile("assistant-tool-exec.ts", readFileSync(new URL("../assistant-tool-exec.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest);

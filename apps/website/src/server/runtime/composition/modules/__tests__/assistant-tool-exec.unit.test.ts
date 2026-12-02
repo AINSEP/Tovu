@@ -1,5 +1,6 @@
 import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,7 +9,11 @@ import express from "express";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { createRouteDeps } from "../../app.js";
 import { createAssistantByokModule } from "../assistant-byok.js";
-import { createDaemonApprovalMemory, createDaemonAwareInstallAttachmentReader, publishDaemonPluginEvent } from "../assistant-tool-exec.js";
+import { buildDaemonAttachmentTools, createDaemonApprovalMemory, createDaemonAwareInstallAttachmentReader, publishDaemonPluginEvent } from "../assistant-tool-exec.js";
+import { ToolInputError, type ToolRegistration } from "@jini-ai/core";
+import { AttachmentRejectedError } from "@jini-ai/daemon/http";
+import { buildMediaRegistrations } from "@jini-ai/cms/media";
+import { libraryContext, libraryFixture } from "#src/features/media/__tests__/library.fixture";
 import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import { ensureToolExecToken } from "../../../../../assistant/daemon-access.js";
 import { acceptToolRun } from "./assistant-tool-exec.fixture.js";
@@ -119,4 +124,87 @@ test("plugin events: no daemon token or an oversized payload never send; a refus
   assert.equal(await publishDaemonPluginEvent(event, { connection: { url, token: "tok-a" } }), undefined);
   const expected = { url: "/s/site/internal/agent-plugin-events", auth: "Bearer tok-a", body: JSON.stringify(event) };
   assert.deepEqual(seen, [expected, expected]);
+});
+
+test("daemon media promotion reads the issued file and passes its sniffed type and base64 bytes to the upload port", async t => {
+  const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'daemon-promote-')));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'pixel.png');
+  const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+  await writeFile(file, bytes);
+  const calls: unknown[] = [];
+  const upload: ToolRegistration = { descriptor: { id: 'media_upload_asset' }, policy: { authorize: () => 'allow' },
+    handler: async (...args) => { calls.push(['upload', ...args]); return { media: { id: 'media-7' } }; } };
+  const tools = buildDaemonAttachmentTools({ deps: {} as never, registrations: [upload] }, { getLookup: () => ({
+    resolveForRun: async input => { calls.push(['resolve', input]); return { path: file, name: 'pixel.png', kind: 'image' }; },
+    listPendingForOwner: async () => [],
+  }) });
+  const promote = tools.find(tool => tool.descriptor.id === 'media_promote_chat_attachment');
+  assert.ok(promote);
+  const ctx = { executionId: 'exec-7', principal: { id: 'owner-7' }, run: { id: 'run-7' },
+    signal: new AbortController().signal, input: { attachmentRef: 'attachment:pixel', alt: 'Logo pixel' } };
+  const result = await runWithDaemonCallContext({ context: { attachmentRefs: ['attachment:pixel'] }, fn: () => promote.handler(ctx, {}) });
+  assert.deepEqual(result, { media: { id: 'media-7' } });
+  assert.deepEqual(calls, [['resolve', { ref: 'attachment:pixel', runId: 'run-7' }], ['upload', {
+    executionId: 'exec-7', principal: { id: 'owner-7' }, run: { id: 'run-7' }, signal: ctx.signal,
+    input: { filename: 'pixel.png', contentType: 'image/png', dataBase64: 'iVBORw0KGgoAAAAA', alt: 'Logo pixel' },
+  }, {}]]);
+});
+
+test("daemon media promotion maps an attachment integrity refusal to the safe tool input error", async () => {
+  let uploads = 0;
+  const tools = buildDaemonAttachmentTools({ deps: {} as never, registrations: [{
+    descriptor: { id: 'media_upload_asset' }, policy: { authorize: () => 'allow' },
+    handler: async () => { uploads++; return {}; },
+  }] }, { getLookup: () => ({
+    resolveForRun: async input => {
+      assert.deepEqual(input, { ref: 'attachment:changed', runId: 'run-7' });
+      throw new AttachmentRejectedError({ reason: 'attachment-integrity', message: 'PRIVATE_FILE_PATH' });
+    }, listPendingForOwner: async () => [],
+  }) });
+  const promote = tools.find(tool => tool.descriptor.id === 'media_promote_chat_attachment');
+  assert.ok(promote);
+  await assert.rejects(runWithDaemonCallContext({ context: {}, fn: () => promote.handler({ executionId: 'exec',
+    principal: { id: 'owner' }, run: { id: 'run-7' }, signal: new AbortController().signal, input: { attachmentRef: 'attachment:changed' } }) }),
+  error => error instanceof ToolInputError && error.message === "attachment 'attachment:changed' is unknown or already claimed by a different run");
+  assert.equal(uploads, 0);
+});
+
+test("the daemon Library binding preserves generated UTF-8 text as a private document readable by a later chat", async () => {
+  const fixture = libraryFixture();
+  const deps = { ...fixture.deps, createHash };
+  const tools = buildDaemonAttachmentTools({ deps, registrations: [] }, { getLookup: () => assert.fail('generated text must not read attachments') });
+  const save = tools.find(tool => tool.descriptor.id === 'library_save_attachment');
+  assert.ok(save);
+  const content = 'Café 🌍\n';
+  const result = await save.handler(libraryContext({ name: 'notes.md', content })) as { document: { id: string; filename: string; byteSize: number; publicUrl: null } };
+  assert.deepEqual({ filename: result.document.filename, byteSize: result.document.byteSize, publicUrl: result.document.publicUrl },
+    { filename: 'notes.md', byteSize: 11, publicUrl: null });
+  const row = await deps.mediaRepo.findById({ workspaceId: 'site-a', id: result.document.id });
+  assert.ok(row);
+  assert.equal(row.kind, 'document');
+  assert.equal(row.createdBy, 'owner');
+  const blob = await deps.assetBlobRepo.findByHash({ workspaceId: 'site-a', sha256: row.source.sha256 });
+  assert.equal(blob?.documentOwned, true);
+  const read = buildMediaRegistrations(deps).find(tool => tool.descriptor.id === 'library_read');
+  assert.ok(read);
+  const document = await read.handler(libraryContext({ documentId: result.document.id }, 'later-chat')) as { text: string; untrusted: boolean };
+  assert.equal(document.text, 'Café 🌍\n');
+  assert.equal(document.untrusted, true);
+});
+
+test("the daemon Library binding rejects an integrity failure without creating a document", async () => {
+  const fixture = libraryFixture();
+  const tools = buildDaemonAttachmentTools({ deps: { ...fixture.deps, createHash }, registrations: [] }, { getLookup: () => ({
+    resolveForRun: async input => {
+      assert.deepEqual(input, { ref: 'attachment:changed', runId: 'run-a' });
+      throw new AttachmentRejectedError({ reason: 'attachment-integrity', message: 'PRIVATE_LIBRARY_PATH' });
+    }, listPendingForOwner: async () => [],
+  }) });
+  const save = tools.find(tool => tool.descriptor.id === 'library_save_attachment');
+  assert.ok(save);
+  await assert.rejects(runWithDaemonCallContext({ context: { attachmentRefs: ['attachment:changed'] },
+    fn: () => save.handler(libraryContext({ attachmentRef: 'attachment:changed' })) }),
+  error => error instanceof ToolInputError && error.message === "attachment 'attachment:changed' is unknown or already claimed by a different run");
+  assert.deepEqual(await fixture.deps.mediaRepo.list({ workspaceId: 'site-a' }), []);
 });

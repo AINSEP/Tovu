@@ -128,3 +128,37 @@ test("activation keeps the upstream refusal status and redacted recovery details
   assert.match(JSON.stringify(result.body()), /DAEMON_TOKEN_MISSING/);
   assert.doesNotMatch(JSON.stringify(result.body()), /secret-token-value/);
 });
+
+test("activation reports a non-JSON upstream refusal using only its HTTP status", async t => {
+  const previous = process.env.JINI_AGENT_DAEMON_URL;
+  process.env.JINI_AGENT_DAEMON_URL = 'http://127.0.0.1:12345';
+  t.after(() => { if (previous === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = previous; });
+  const sends: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    sends.push([String(url), init?.method]);
+    return new Response('<html>PRIVATE_UPSTREAM_PAGE</html>', { status: 502 });
+  });
+  const result = response();
+  await assistantModule.activateFrontendDaemon({ req: req('POST', '/activate'), res: result.res }, { ensureReady: async () => {} });
+  assert.equal(result.status(), 502);
+  assert.deepEqual(result.body(), {
+    error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
+    code: 'FRONTEND_ACTIVATION_FAILED', detail: 'GET /api/active: HTTP 502; {"status":502}',
+  });
+  assert.deepEqual(sends, [['http://127.0.0.1:12345/api/active', 'GET']]);
+});
+
+test("activation leaves the readiness refusal intact and never sends an upstream request", async t => {
+  let sends = 0;
+  t.mock.method(globalThis, 'fetch', async () => { sends++; throw new Error('must not send'); });
+  const result = response();
+  await assistantModule.activateFrontendDaemon({ req: req('POST', '/activate'), res: result.res }, {
+    ensureReady: async () => { throw new Error('service unavailable'); },
+  });
+  assert.equal(result.status(), 503);
+  assert.deepEqual(result.body(), {
+    error: 'The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.',
+    code: 'AGENT_DAEMON_UNAVAILABLE', detail: 'service unavailable',
+  });
+  assert.equal(sends, 0);
+});
