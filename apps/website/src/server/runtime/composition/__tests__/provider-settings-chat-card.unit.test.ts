@@ -7,7 +7,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import type { ToolExecutionContext, ToolHandler } from "@jini-ai/core";
+import { createContributionRegistry, type ToolContributor, type DerivedToolContributor, type ToolExecutionContext, type ToolHandler } from "@jini-ai/core";
+import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { createTempSiteLayoutFixture } from "#src/__tests__/fixtures/site-layout-context";
+import { installFirstPartyToolContributors } from "../tool-catalog-manifest.js";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
@@ -66,6 +70,106 @@ const bundledCards = () => {
 };
 
 const refuse: ToolHandler = async () => { throw new Error("wrong save kind"); };
+
+function installedDomain({ domain, deps, surfaces }: {
+  domain: string; deps: AssistantToolRegistryDeps; surfaces: AssistantSurfaceDeps;
+}, _options = {}) {
+  const contributions = {
+    contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor<AssistantToolRegistryDeps, AssistantSurfaceDeps> }) => contribution.domain }),
+    derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor<AssistantToolRegistryDeps, AssistantSurfaceDeps> }) => contribution.domain }),
+  };
+  installFirstPartyToolContributors({ contributions });
+  const contributor = contributions.contributors.list({}).find(candidate => candidate.domain === domain);
+  assert.ok(contributor, `${domain} must be installed in the production catalog`);
+  return contributor.build(deps, surfaces);
+}
+
+function catalogSurfaces(_required: Record<string, never>, _options = {}) {
+  let sequence = 0;
+  return { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}),
+    clock: { nowMs: () => Date.UTC(2026, 10, 1) }, idGenerator: { newId: () => `catalog-exchange-${++sequence}` }, defaultChannel: "mcp-ui" }) };
+}
+
+test("the installed credential-save contributor saves provider settings through project custody and returns project usage", async t => {
+  const layout = createTempSiteLayoutFixture({}); t.after(layout.cleanup);
+  const project = fakeState(); const attachments = fakeAttachments();
+  const config = createVaultProviderConfigSource({ state: project.state, workspaceId: "project", scope: "project" });
+  const vault = new InMemoryVaultRepo({});
+  await vault.put({ record: { ...vaultRow({ id: `plugin-state:${PLUGIN}:provider.config`, kind: "api-connection" }), isDefault: false }, expectedRevision: null });
+  const applied: unknown[] = []; const authorized: unknown[] = [];
+  const apply = async () => { applied.push(await config.read({ pluginId: PLUGIN })); return "restart" as const; };
+  const providerUsage = async ({ pluginId }: { pluginId: string }) => {
+    const users = await attachments.usersOf({ keyId: `plugin-state:${pluginId}:provider.config` });
+    return { store: "project" as const, usedByThisSite: users.some(user => user.siteId === "site-a"), usedBy: users.map(user => user.siteName) };
+  };
+  const projectKeys = createProjectKeys({ vault, attachments, siteId: "site-a", siteName: "A", providerUsage, transaction: async ({ run }) => run(), reapply: apply });
+  assert.deepEqual(await attachments.usersOf({ keyId: `plugin-state:${PLUGIN}:provider.config` }), []);
+  const deps = { ...layout.deps, workspaceId: "ws", providerConfig: config, projectKeys, discoverPlugins: async () => [record],
+    authorize: async (input: unknown) => { authorized.push(input); return { allowed: true, reason: "matched" }; },
+    reapplyProvider: apply,
+  } as unknown as AssistantToolRegistryDeps;
+  const { surfaceExchanges } = catalogSurfaces({});
+  const registration = installedDomain({ domain: "credential-save", deps, surfaces: { surfaceExchanges } }).find(item => item.descriptor.id === "credential_save");
+  assert.ok(registration);
+  const input = { kind: "provider-settings", target: PLUGIN }; const submitted = { host: "https://eu.i.posthog.com", apiKey: "composition-fixture-key" };
+  let cards = 0; const transcript: string[] = [];
+  const result = await registration.handler({ executionId: "composed-save", principal: { id: "owner" }, run: { id: "run" }, input, signal: new AbortController().signal }, {
+    emitSurface: async surface => {
+      transcript.push(JSON.stringify(surface));
+      const resource = surface.payload.resource as { resource: { text: string } };
+      const exchange = resource.resource.text.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
+      if (!exchange) { assert.equal(cards, 1, "an outcome follows the answered card"); return; }
+      cards++;
+      assert.deepEqual(surfaceExchanges.deliver({ exchangeId: exchange[1]!, principalId: "owner", params: submitted }, { toolId: "credential_save" }), { ok: true });
+    },
+  });
+  assert.equal(cards, 1);
+  assert.deepEqual(result, { saved: true, configured: false, pluginId: PLUGIN, store: "project", keyId: `plugin-state:${PLUGIN}:provider.config`, usedByThisSite: true, usedBy: ["A"], appliesAt: "restart" });
+  assert.deepEqual(project.rows.get(`project/${PLUGIN}/provider.config`), { settings: { host: submitted.host }, secrets: { apiKey: submitted.apiKey } });
+  assert.deepEqual(applied, [{ settings: { host: submitted.host }, secrets: { apiKey: submitted.apiKey } }]);
+  assert.deepEqual(await attachments.usersOf({ keyId: `plugin-state:${PLUGIN}:provider.config` }), [{ siteId: "site-a", siteName: "A" }]);
+  assert.deepEqual(authorized, [{ workspaceId: "ws", principalId: "owner", permission: "admin.plugins.enable", entityType: "plugin" }]);
+  assert.equal(JSON.stringify([result, ...transcript, input]).includes(submitted.apiKey), false);
+});
+
+test("the installed provider-status contributor authorizes an unconfigured site and propagates permission refusal before discovery", async () => {
+  const authorized: unknown[] = []; let allowed = true;
+  const deps = { workspaceId: "ws-status", discoverPlugins: async () => assert.fail("no provider config to discover"),
+    authorize: async (input: unknown) => { authorized.push(input); return { allowed, reason: "catalog-test" }; },
+  } as unknown as AssistantToolRegistryDeps;
+  const { surfaceExchanges } = catalogSurfaces({});
+  const registration = installedDomain({ domain: "provider-status", deps, surfaces: { surfaceExchanges } }).find(item => item.descriptor.id === "provider_status");
+  assert.ok(registration);
+  const ctx = { executionId: "status", principal: { id: "reader" }, run: { id: "run" }, input: {}, signal: new AbortController().signal };
+  assert.deepEqual(await registration.handler(ctx, {}), { providers: [] });
+  allowed = false;
+  await assert.rejects(registration.handler(ctx, {}), { message: "principal 'reader' is not authorized for 'admin.plugins.read' (catalog-test)" });
+  assert.deepEqual(authorized, Array(2).fill({ workspaceId: "ws-status", principalId: "reader", permission: "admin.plugins.read", entityType: "plugin" }));
+});
+
+test("the installed provider-status contributor scopes activation to its workspace and returns safe live application status", async () => {
+  const config = createVaultProviderConfigSource({ state: fakeState().state, workspaceId: "ws-status", scope: "site" });
+  await config.write({ pluginId: PLUGIN, config: { settings: { host: "https://private-host.example.test" }, secrets: { apiKey: "status-private-key" } } });
+  const activationReads: unknown[] = []; const applyReads: unknown[] = [];
+  const deps = { workspaceId: "ws-status", providerConfig: config, discoverPlugins: async () => [record],
+    authorize: async () => ({ allowed: true, reason: "matched" }),
+    pluginActivationRepo: { getActivation: async (input: unknown) => { activationReads.push(input); return { enabled: false, quarantineReason: "Manual hold" }; } },
+    providerAppliesAt: (input: unknown) => { applyReads.push(input); return "restart" as const; },
+  } as unknown as AssistantToolRegistryDeps;
+  const { surfaceExchanges } = catalogSurfaces({});
+  const registration = installedDomain({ domain: "provider-status", deps, surfaces: { surfaceExchanges } }).find(item => item.descriptor.id === "provider_status");
+  assert.ok(registration);
+  const result = await registration.handler({ executionId: "status", principal: { id: "reader" }, run: { id: "run" }, input: { pluginId: PLUGIN }, signal: new AbortController().signal }, {});
+  assert.deepEqual(result, { providers: [{ pluginId: PLUGIN, fields: [
+    { name: "host", label: "Region / host", required: true, default: "https://us.i.posthog.com", allowCustom: true,
+      options: [{ value: "https://us.i.posthog.com", label: "US Cloud" }, { value: "https://eu.i.posthog.com", label: "EU Cloud" }] },
+    { name: "apiKey", label: "Project API key", secret: true, required: true },
+  ], settingsCard: { tool: "credential_save", input: { kind: "provider-settings", target: PLUGIN } }, enabled: false,
+  configured: true, store: "site", keyId: `plugin-state:${PLUGIN}:provider.config`, usedByThisSite: true, usedBy: [], appliesAt: "restart", missing: [], quarantine: "Manual hold" }] });
+  assert.deepEqual(activationReads, [{ workspaceId: "ws-status", pluginId: PLUGIN }]);
+  assert.deepEqual(applyReads, [{ pluginId: PLUGIN }]);
+  assert.doesNotMatch(JSON.stringify(result), /status-private-key|private-host/);
+});
 
 test("browser restart after a committed attached save produces a success card with reload guidance", async () => {
   const f = await fixture({ saved: { settings: { host: "https://eu.i.posthog.com" }, secrets: { apiKey: secret } },
