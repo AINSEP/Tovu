@@ -36,8 +36,58 @@ const WIDGET_ENTITY_TYPE: TrashEntityType = "widget";
 const ASSISTANT_ACTOR_PLUGIN_ID = "assistant";
 
 /** Retain the host's schema-typed kernel while Jini owns the shared tool contract. */
-export type TrashItemToolDeps = TrashItemHostDeps<TrashDb>;
-export type TrashItemDelegate = TrashItemHostDelegate<TrashDb>;
+export interface TrashItemToolDeps extends TrashItemHostDeps<TrashDb> {
+  postRepo: { findById(required: { workspaceId: string; id: string }): Promise<{ kind: string } | null> };
+  commentRepo: { findById(required: { workspaceId: string; id: string }): Promise<{ version: number } | null> };
+  commentsReady: Promise<unknown>;
+}
+
+/**
+ * Delegate permissions match their catalogs, pinned by
+ * `assistant/__tests__/tool-registrations.trash-item.test.ts`. Jini pre-checks them before these
+ * resolvers read a row, so denied callers learn nothing about its existence or open a dialog.
+ * Generic registry kinds without a registered delegate use the same `moveToTrash` function as
+ * `POST /trash/items` (`routes/trash/items.ts`), preserving its permission and version checks.
+ */
+export type TrashItemDelegate = TrashItemHostDelegate<TrashItemToolDeps>;
+
+/** Resolve only the selected kind's own table; its delegate retains mutation ownership. */
+async function postDelegateInput(
+  { deps, entityId }: Parameters<TrashItemDelegate["toDelegateInput"]>[0],
+  _optional = {},
+): ReturnType<TrashItemDelegate["toDelegateInput"]> {
+  // The row's own `kind`, so a page is deleted as a page and the delegate's kind guard applies.
+  const row = await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: entityId });
+  // Templates use the Post storage/trash owner; never hand an unsupported editor kind to its tool.
+  return row ? { id: entityId, kind: row.kind === "email-template" ? "post" : row.kind } : null;
+}
+
+async function commentDelegateInput(
+  { deps, entityId }: Parameters<TrashItemDelegate["toDelegateInput"]>[0],
+  _optional = {},
+): ReturnType<TrashItemDelegate["toDelegateInput"]> {
+  // The delegate requires `expectedVersion`. The version read here is the one the dialog is shown
+  // against; if the comment moves before the human confirms, `applyModeration` refuses.
+  await deps.commentsReady;
+  const row = await deps.commentRepo.findById({ workspaceId: deps.workspaceId, id: entityId });
+  return row ? { commentId: entityId, expectedVersion: row.version } : null;
+}
+
+const TRASH_ITEM_HOST_DELEGATES: ReadonlyMap<TrashEntityType, TrashItemDelegate> = new Map([
+  [POST_ENTITY_TYPE, { entityType: POST_ENTITY_TYPE, toolId: "content_post_delete", permission: "content.write", toDelegateInput: postDelegateInput }],
+  [COMMENT_ENTITY_TYPE, { entityType: COMMENT_ENTITY_TYPE, toolId: "comments_trash_comment", permission: "comments.delete", toDelegateInput: commentDelegateInput }],
+  // These delegates read their own rows after their own permission checks, so no resolve is needed.
+  [MEDIA_ENTITY_TYPE, { entityType: MEDIA_ENTITY_TYPE, toolId: "media_trash_asset", permission: "media.delete",
+    toDelegateInput: async ({ entityId }, _optional = {}) => ({ mediaId: entityId }) }],
+  [REDIRECT_ENTITY_TYPE, { entityType: REDIRECT_ENTITY_TYPE, toolId: "redirects_tombstone", permission: "admin.redirects.manage",
+    toDelegateInput: async ({ entityId }, _optional = {}) => ({ id: entityId }) }],
+  // The widget delegate's raw entryRepo.findById resolves not-found without parsing the payload.
+  [WIDGET_ENTITY_TYPE, { entityType: WIDGET_ENTITY_TYPE, toolId: "widgets_trash_instance", permission: "widgets.delete",
+    toDelegateInput: async ({ entityId }, _optional = {}) => ({ widgetInstanceId: entityId }) }],
+  // The theme id IS the entity id; theme_trash resolves its registry and owns active-theme refusal.
+  [THEME_ENTITY_TYPE, { entityType: THEME_ENTITY_TYPE, toolId: "theme_trash", permission: "theme.edit",
+    toDelegateInput: async ({ entityId }, _optional = {}) => ({ themeId: entityId }) }],
+]);
 
 const TRASH_ITEM_PRESENTATION = {
     description:
@@ -52,16 +102,9 @@ const TRASH_ITEM_PRESENTATION = {
   aliases: new Map([["page", POST_ENTITY_TYPE]]),
 };
 
-export const { TRASH_ITEM_DELEGATES, getTrashItemAgentToolCatalog, deriveTrashItemRegistrations } = bindTrashItemTool({
-  kinds: { post: POST_ENTITY_TYPE, comment: COMMENT_ENTITY_TYPE, media: MEDIA_ENTITY_TYPE, redirect: REDIRECT_ENTITY_TYPE, widget: WIDGET_ENTITY_TYPE, theme: THEME_ENTITY_TYPE, user: USER_ENTITY_TYPE },
-  delegates: new Map([
-    [POST_ENTITY_TYPE, { entityType: POST_ENTITY_TYPE, toolId: "content_post_delete", permission: "content.write" }],
-    [COMMENT_ENTITY_TYPE, { entityType: COMMENT_ENTITY_TYPE, toolId: "comments_trash_comment", permission: "comments.delete" }],
-    [MEDIA_ENTITY_TYPE, { entityType: MEDIA_ENTITY_TYPE, toolId: "media_trash_asset", permission: "media.delete" }],
-    [REDIRECT_ENTITY_TYPE, { entityType: REDIRECT_ENTITY_TYPE, toolId: "redirects_tombstone", permission: "admin.redirects.manage" }],
-    [WIDGET_ENTITY_TYPE, { entityType: WIDGET_ENTITY_TYPE, toolId: "widgets_trash_instance", permission: "widgets.delete" }],
-    [THEME_ENTITY_TYPE, { entityType: THEME_ENTITY_TYPE, toolId: "theme_trash", permission: "theme.edit" }],
-  ]),
+export const { TRASH_ITEM_DELEGATES, getTrashItemAgentToolCatalog, deriveTrashItemRegistrations } = bindTrashItemTool<TrashItemToolDeps>({
+  userKind: USER_ENTITY_TYPE,
+  delegates: TRASH_ITEM_HOST_DELEGATES,
   actorPluginId: ASSISTANT_ACTOR_PLUGIN_ID, presentation: TRASH_ITEM_PRESENTATION, metadata: toolMetadata,
   readLiveSnapshot, moveToTrash,
 });
