@@ -18,12 +18,14 @@ import { composeTrashService } from "../trash-service.js";
 type Required = Parameters<typeof composeTrashService>[0];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-function adapter(entityType: string, hide: TrashAdapter["hide"], unhides: unknown[]): TrashAdapter {
+function adapter({ entityType, hide, unhides, purges }: {
+  entityType: string; hide: TrashAdapter["hide"]; unhides: unknown[]; purges: unknown[];
+}, _optional = {}): TrashAdapter {
   return {
     entityType,
     hide,
     unhide: async (required, optional) => { unhides.push([required, optional]); return { ok: true, version: 1 }; },
-    purge: async () => "purged",
+    purge: async (required, optional) => { purges.push([required, optional]); return "purged"; },
   };
 }
 
@@ -36,19 +38,20 @@ function rig(options: { hide?: TrashAdapter["hide"] } = {}) {
   const trashRepo = new SqliteTrashRepo({ store: kernel });
   const invalidations: unknown[] = [];
   const unhides: unknown[] = [];
+  const purges: unknown[] = [];
   const posts = { name: "post-repo-late" };
   let postRepoReads = 0;
   const hide = options.hide ?? (async () => ({ ok: true as const, version: 4, priorMarker: "published" }));
   const deps = composeTrashService({
     kernel,
     trashRepo,
-    trashAdapters: new Map([["widget", adapter("widget", hide, unhides)]]),
+    trashAdapters: new Map([["widget", adapter({ entityType: "widget", hide, unhides, purges })]]),
     postRepo: () => { postRepoReads += 1; return posts; },
     pluginTrashAdapter: {},
     workspaceId: "site-7",
     mediaAccessEvidence: { invalidate: (input: unknown) => { invalidations.push(input); } },
   } as unknown as Required);
-  return { deps, trashRepo, invalidations, unhides, posts, postRepoReads: () => postRepoReads };
+  return { deps, trashRepo, invalidations, unhides, purges, posts, db, postRepoReads: () => postRepoReads };
 }
 
 const trashInput = (entityId: string, entityType = "widget") => ({
@@ -115,4 +118,23 @@ test("isInTrash answers from this workspace's user index rows only", async () =>
   assert.equal(await deps.isInTrash({ principalId: "member-3" }), false, "another workspace's row does not count");
   assert.equal(await deps.isInTrash({ principalId: "member-4" }), false, "a non-user row does not count");
   assert.equal(await deps.isInTrash({ principalId: "member-5" }), false);
+});
+
+test("purging a selected row removes its index entry and invalidates media evidence again", async t => {
+  const { deps, trashRepo, invalidations, posts, postRepoReads, purges, db } = rig();
+  t.after(() => db.$client.close());
+  await deps.trash.trash(trashInput("w-purge"));
+  const query = { workspaceId: "site-7", entityType: "widget", entityId: "w-purge" };
+  const row = await trashRepo.findByEntity(query);
+  assert.ok(row, "the selected entity starts in the Trash");
+  assert.equal(postRepoReads(), 1);
+
+  assert.deepEqual(await deps.trash.purgeSelected({
+    workspaceId: "site-7", ids: [row.id], actor: { principalId: "owner-1" },
+    authorizeItem: async () => true,
+  }), { purged: 1, results: [{ id: row.id, outcome: "purged" }] });
+  assert.deepEqual(purges, [[{ workspaceId: "site-7", entityId: "w-purge", expectedVersion: 4 }, { actor: { principalId: "owner-1" } }]]);
+  assert.equal(await trashRepo.findByEntity(query), null);
+  assert.deepEqual(invalidations, [{ owner: posts }, { owner: posts }]);
+  assert.equal(postRepoReads(), 2, "each completed transaction reads the current post repo");
 });

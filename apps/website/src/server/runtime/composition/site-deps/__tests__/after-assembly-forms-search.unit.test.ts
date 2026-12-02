@@ -39,7 +39,12 @@ mock.module("@jini-ai/user-management/members/access-resolver", { namedExports: 
     resolveContext(input: unknown) { this.entry.inputs.push(input); return Promise.resolve({ member: "ctx" }); } } } });
 const { wireFormsAndSearch } = await import("../after-assembly-forms-search.js");
 
-const lifecycle = { loadPluginContributions: async () => [], resolveAgentPluginActivation: async () => ({ verdict: "active" }) };
+const activationReads: unknown[] = [];
+const layoutReads: unknown[] = [];
+const lifecycle = { loadPluginContributions: async () => [], resolveAgentPluginActivation: async (input: unknown) => {
+  activationReads.push(input);
+  return { verdict: "active" };
+} };
 const customCredentialSetRepo = { repo: "credentials" };
 const siteAssistantSecretSealer = { sealer: "site" };
 
@@ -51,7 +56,7 @@ function wire() {
     routeDeps, workspaceId: "site-7", kernel: contentKernel({ store: openContentDb({ filePath: ":memory:" }) }), outbox: {}, bus: {}, clock: { nowMs: () => 7 }, idGen: {},
     customCredentialSetRepo, siteAssistantSecretSealer, siteAssistantSecretKeyring: {}, agentPluginLifecycle: lifecycle, settingsRepo: {},
     observability: undefined, formDeliveryRepo: {}, agentPluginConnections: { apiConnections: {} }, identity: { authorize: async () => ({ allowed: true }) },
-    settingsPrincipals: {}, agentPluginLayout: { forWorkspace: () => ({ root: "/roots/site-7" }) },
+    settingsPrincipals: {}, agentPluginLayout: { forWorkspace: (input: unknown) => { layoutReads.push(input); return { root: "/roots/site-7" }; } },
     consoleLogger: { info: ({ message }: { message: string }) => logs.push({ level: "info", message }), error: ({ message }: { message: string }) => logs.push({ level: "error", message }) },
   } as unknown as Parameters<typeof wireFormsAndSearch>[0]);
   return { result, logs, routeDeps };
@@ -99,4 +104,20 @@ test("site search resolves credentials by label from the composed repo and membe
   routeDeps.memberSessionRepo = { s: "late" };
   assert.deepEqual(await ports.resolveMemberContext({ sessionToken: "tok-a" }), { member: "ctx" });
   assert.deepEqual(resolvers, [{ deps: { sessions: { s: "late" }, subscriptions: { s: 2 }, tiers: { s: 3 } }, inputs: [{ sessionToken: "tok-a" }] }]);
+});
+
+test("the wired search activity port checks each provider in this site's workspace root", async () => {
+  adoption = async () => ({ adopted: [] });
+  const { result } = wire();
+  activationReads.length = 0;
+  layoutReads.length = 0;
+  const ports = handed.searchPorts as { isPluginActive: (input: { pluginId: string }) => Promise<boolean> };
+  assert.equal(await ports.isPluginActive({ pluginId: "search-a" }), true);
+  assert.equal(await ports.isPluginActive({ pluginId: "search-b" }), true);
+  assert.deepEqual(activationReads, [
+    { workspaceRoot: "/roots/site-7", pluginId: "search-a" },
+    { workspaceRoot: "/roots/site-7", pluginId: "search-b" },
+  ]);
+  assert.deepEqual(layoutReads, [{ workspaceId: "site-7" }, { workspaceId: "site-7" }]);
+  await result.widgetAdoptionReady;
 });

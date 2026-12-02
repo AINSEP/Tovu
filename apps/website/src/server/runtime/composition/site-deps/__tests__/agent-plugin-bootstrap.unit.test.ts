@@ -57,7 +57,7 @@ function compose(t: TestContext, routeDeps: () => unknown) {
   } as unknown as Required);
   const optional = handed.lifecycle;
   assert.ok(optional, "the lifecycle was composed");
-  return { result, optional, tracker, lifecycleTracker, routeDepsGetter, dir };
+  return { result, optional, tracker, lifecycleTracker, routeDepsGetter, dir, closers };
 }
 
 test("the lifecycle's product tracker and MCP provisioning deps are read through their getters only at call time", t => {
@@ -90,4 +90,15 @@ test("install identity admission refuses while no plugin host is composed", t =>
   assert.ok(admit, "identity admission is handed to the lifecycle");
   assert.throws(() => admit({ id: "gallery", localId: "local-gallery", run: async () => "installed" } as Parameters<typeof admit>[0]),
     { message: "agent plugin installation has no plugin host" });
+});
+
+test("the registered store closer disposes this composition's assistant inventory", async t => {
+  const f = compose(t, () => ({}));
+  const dispose = t.mock.method(f.result.assistantAgentInventory, "dispose");
+  assert.equal(f.closers.length, 1);
+  assert.equal(dispose.mock.callCount(), 0);
+  const [close] = f.closers.splice(0);
+  await close!();
+  assert.deepEqual(dispose.mock.calls.map(call => call.arguments), [[{}]]);
+  assert.equal(dispose.mock.calls[0]!.this, f.result.assistantAgentInventory);
 });

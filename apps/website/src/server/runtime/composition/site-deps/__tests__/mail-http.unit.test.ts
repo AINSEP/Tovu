@@ -11,12 +11,14 @@ import { EgressRefusedError } from "#src/platform/http/index";
  * The site mailer, mail-sender read, outbox readiness and plugin enable are recorders.
  */
 
-type MailerRequired = { readSenderEmail: () => Promise<string>; readConfiguredSender: (required: { workspaceId: string }) => Promise<unknown> };
+type MailerRequired = { readSenderEmail: () => Promise<string>; readConfiguredSender: (required: { workspaceId: string }) => Promise<unknown>;
+  resolve: { loadMailAdapters: () => Promise<{ list: () => unknown[]; refusals: string[] }> } };
 type MailerOptional = { durableOutboxReady: (required: unknown) => unknown; setAgentPluginEnabled: (input: unknown) => unknown };
 const handed: { required?: MailerRequired; optional?: MailerOptional } = {};
 const senderReads: Array<{ settingsRepo: unknown; workspaceId: string; getEffective: unknown }> = [];
 const outboxReads: unknown[] = [];
 const enables: unknown[][] = [];
+const adapterLoads: unknown[][] = [];
 mock.module(new URL("../../site-mailer.js", import.meta.url).href, { namedExports: {
   createSiteMailer: (required: MailerRequired, optional: MailerOptional) => { handed.required = required; handed.optional = optional; return { mailer: "recorded" }; },
 } });
@@ -33,6 +35,13 @@ mock.module("#src/features/agent-plugins/set-enabled", { namedExports: { ...setE
   setAgentPluginEnabled: (...args: unknown[]) => { enables.push(args); return Promise.resolve({ enabled: true }); },
 } });
 const { getEffective } = await import("@jini-ai/core/settings");
+const adapters = await import("#src/features/agent-plugins/mail-adapter-registry");
+mock.module("#src/features/agent-plugins/mail-adapter-registry", { namedExports: { ...adapters,
+  loadMailAdapterRegistry: async (...args: unknown[]) => {
+    adapterLoads.push(args);
+    return { list: () => [{ id: "mail-a" }], refusals: ["mail-b: unavailable"] };
+  },
+} });
 const { composeMailHttp } = await import("../mail-http.js");
 
 type Required = Parameters<typeof composeMailHttp>[0];
@@ -79,4 +88,16 @@ test("an injected publish peer client is used as-is; without one a guarded clien
   // The built client applies the peer egress policy: a private address is refused before any connection.
   await assert.rejects(built.send({ method: "GET", url: "https://10.0.0.1/api/peer", headers: {}, timeoutMs: 1000 }),
     { constructor: EgressRefusedError, message: "egress to '10.0.0.1' (10.0.0.1) rejected: resolved address is private" });
+});
+
+test("mail adapters load lazily for the composed workspace through its plugin lifecycle", async () => {
+  adapterLoads.length = 0;
+  compose({});
+  assert.deepEqual(adapterLoads, [], "adapter discovery waits until the mailer needs it");
+  const required = handed.required;
+  assert.ok(required, "the site mailer was composed");
+  const registry = await required.resolve.loadMailAdapters();
+  assert.deepEqual(registry.list(), [{ id: "mail-a" }]);
+  assert.deepEqual(registry.refusals, ["mail-b: unavailable"]);
+  assert.deepEqual(adapterLoads, [[{ workspaceId: "site-7" }, { loadContributions: lifecycle.loadPluginContributions }]]);
 });
