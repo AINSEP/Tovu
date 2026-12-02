@@ -108,6 +108,20 @@ test("GET /blog: exactly 24 posts is one page, with no nav", async (t) => {
   assert.equal((await fetch(`${baseUrl}/blog/page/2`)).status, 404);
 });
 
+test("GET /blog: an empty paged listing keeps its authored fallback with no cards, navigation or page 2", async (t) => {
+  const baseUrl = await boot(t, 0);
+  const response = await fetch(`${baseUrl}/blog`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, />No posts yet\.<\/div>/);
+  assert.equal(cardCount(html), 0);
+  assert.doesNotMatch(html, /jini-pagination/);
+
+  const nextPage = await fetch(`${baseUrl}/blog/page/2`);
+  assert.equal(nextPage.status, 404);
+  assert.match(await nextPage.text(), /404/);
+});
+
 test("GET /page/2: the home page's own paged listing is served at /page/2", async (t) => {
   const baseUrl = await boot(t, 25, { index: `<html><body>${PAGED}</body></html>` });
   const res = await fetch(`${baseUrl}/page/2/`);

@@ -97,6 +97,25 @@ test("GET /products with the theme off serves the storefront, unstyled", async (
   assert.match(html, /href="\/products\/themeless-canvas-tote"/);
 });
 
+test("themeless product details resolve ids and slugs but an unknown product still returns 404", async (t) => {
+  const { server, baseUrl } = await startThemelessServer();
+  t.after(() => closeServer(server));
+
+  for (const key of ["themeless-product", "missing-product", "themeless-canvas-tote"]) {
+    const response = await fetch(`${baseUrl}/products/${key}`);
+    const html = await response.text();
+    if (key === "missing-product") {
+      assert.equal(response.status, 404);
+      assert.equal(html, "<h1>404 — product not found</h1><p><a href='/products'>All products</a></p>");
+    } else {
+      assert.equal(response.status, 200, key);
+      assert.match(html, /Themeless Canvas Tote/);
+      assert.match(html, /\$27\.00/);
+      assert.doesNotMatch(html, /data-theme=|theme-badge|No themes installed/);
+    }
+  }
+});
+
 test("a themeless public page emits no `data-theme` and no theme badge on ANY route", async (t) => {
   const { server, baseUrl } = await startThemelessServer();
   t.after(() => closeServer(server));

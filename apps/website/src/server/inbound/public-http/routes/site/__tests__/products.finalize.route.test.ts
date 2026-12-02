@@ -56,3 +56,20 @@ for (const path of ["/products", "/products/prod-1"]) {
     assert.equal(res.headers.get("cache-control"), CACHE_CONTROL_PRIVATE_MEMBER_RESPONSE);
   });
 }
+
+test("an unknown product returns the product 404 before plugin head finalization", async (t) => {
+  const { server, baseUrl } = await startServer();
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  const control = await fetch(`${baseUrl}/products/prod-1`);
+  assert.equal(control.status, 200);
+  const controlHtml = await control.text();
+  assert.match(controlHtml, /Classic Boxy Tee/);
+  assert.ok(controlHtml.includes(PLUGIN_HEAD), "the installed plugin head must reach a real product");
+
+  const response = await fetch(`${baseUrl}/products/missing-product`);
+  assert.equal(response.status, 404);
+  const html = await response.text();
+  assert.equal(html, "<h1>404 — product not found</h1><p><a href='/products'>All products</a></p>");
+  assert.doesNotMatch(html, /b230-plugin-head|Classic Boxy Tee/);
+});

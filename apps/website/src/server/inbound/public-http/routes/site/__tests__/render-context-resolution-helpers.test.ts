@@ -51,7 +51,7 @@ function postRecord(overrides: Partial<PublicPostRecord> = {}): PublicPostRecord
   } as PublicPostRecord;
 }
 
-test("the render time zone is read for the requested workspace, and an unwired host remains on UTC", async () => {
+test("the render time zone is read for the requested workspace, and an unwired or failing host remains on UTC", async () => {
   const resolve = async ({ workspaceId }: { workspaceId: string }) => {
     if (workspaceId === "west") return "America/Los_Angeles";
     if (workspaceId === "east") return "Asia/Tokyo";
@@ -61,6 +61,8 @@ test("the render time zone is read for the requested workspace, and an unwired h
   assert.equal(await resolveSiteTimeZoneForRender({ workspaceId: "west", siteTimeZone }), "America/Los_Angeles");
   assert.equal(await resolveSiteTimeZoneForRender({ workspaceId: "east", siteTimeZone }), "Asia/Tokyo");
   assert.equal(await resolveSiteTimeZoneForRender({ workspaceId: "west" }), "UTC");
+  assert.equal(await resolveSiteTimeZoneForRender({ workspaceId: "unknown", siteTimeZone }), "UTC");
+  assert.equal(await resolveSiteTimeZoneForRender({ workspaceId: "west", siteTimeZone }), "America/Los_Angeles");
 });
 
 test("resolveHtmlEmbedsForRender: an undefined post short-circuits to undefined, never touching resolveHtmlPageEmbeds", async () => {
