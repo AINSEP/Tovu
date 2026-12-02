@@ -149,6 +149,19 @@ test("a bare {{render_block}} with no params/hash at all is still allowed — is
   assert.deepEqual(lintHandlebarsTemplate({ source: "{{render_block}}" }), []);
 });
 
+test("a hash-only call to an unknown helper is rejected even with no positional arguments", () => {
+  assert.deepEqual(lintHandlebarsTemplate({ source: '{{lookup key="title"}}' }), ['disallowed helper "lookup"']);
+});
+
+test("helper hash values are checked for forbidden paths even when the helper itself is allowed", () => {
+  assert.deepEqual(lintHandlebarsTemplate({ source: '{{render_block region=site.constructor}}' }),
+    ['disallowed path segment "constructor" in "site.constructor"']);
+});
+
+test("a quoted literal mustache is not treated as a prototype path", () => {
+  assert.deepEqual(lintHandlebarsTemplate({ source: '{{"constructor"}}' }), []);
+});
+
 // ---------------------------------------------------------------------------
 // Nested rejection — the walk descends into block bodies, inverse ({{else}})
 // branches, helper params, and hash values, not just the top level.

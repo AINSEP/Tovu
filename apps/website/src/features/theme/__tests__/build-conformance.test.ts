@@ -453,3 +453,49 @@ test("an unreadable generated tree is not reported as an empty valid inventory",
     themeId: "release", themeDir: notDirectory, pages: {}, partials: {}, artifactHashes: {},
   }), { code: "ENOTDIR", path: notDirectory });
 });
+
+test("asset-less v2 pages report the scripts folder for their own contract", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-conformance-v2-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const issues = checkBuiltThemeConformance({ themeId: "v2", themeDir: root,
+    pages: { home: "<html><head></head><body>Welcome</body></html>" }, partials: {}, artifactHashes: {}, apiVersion: 2 });
+  assert.deepEqual(issues.map(({ page, rule }) => ({ page, rule })), [
+    { page: "home", rule: "stylesheet-sentinel" }, { page: "home", rule: "asset-path" },
+  ]);
+  assert.equal(issues[1].message, "page ships no '../css/' or '../scripts/' asset references at all — this check has nothing to verify, which is not the same as verifying the page's assets are correct");
+});
+
+test("island text can contain literal angle brackets without being mistaken for empty markup", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-conformance-text-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const issues = checkBuiltThemeConformance({ themeId: "text", themeDir: root, pages: {},
+    partials: {
+      comparison: '<section data-tovu-island="price">2 > 1</section>',
+      brackets: '<section data-tovu-island="price"><></section>',
+      empty: '<section data-tovu-island="price"><span></span></section>',
+    }, artifactHashes: {} });
+  assert.deepEqual(issues.map(({ page, rule }) => ({ page, rule })), [{ page: "empty", rule: "island-content" }]);
+});
+
+for (const prefix of ["", "sha256:", "sha256-"]) {
+  test(`artifact hashes accept uppercase hex with prefix ${JSON.stringify(prefix)}`, t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-conformance-hash-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(root, "bundle.js"), "console.log('release')");
+    assert.deepEqual(checkBuiltThemeConformance({ themeId: "hash", themeDir: root, pages: {}, partials: {},
+      artifactHashes: { "bundle.js": prefix + sha256("console.log('release')").toUpperCase() } }), []);
+  });
+}
+
+test("generated inventory excludes recovery and authored subtrees without excluding similarly named output", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-conformance-boundary-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const dir of [".trash/revisions/123", "src/components", ".trash-assets", "src-built"]) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    fs.writeFileSync(path.join(root, dir, "file.txt"), "retained bytes");
+  }
+  const issues = checkBuiltThemeConformance({ themeId: "boundary", themeDir: root, sourceDir: "src", pages: {}, partials: {}, artifactHashes: {} });
+  assert.deepEqual(issues.map(({ page, rule }) => ({ page, rule })).sort((a, b) => a.page.localeCompare(b.page)), [
+    { page: ".trash-assets/file.txt", rule: "artifact-hash" }, { page: "src-built/file.txt", rule: "artifact-hash" },
+  ]);
+});
