@@ -4,6 +4,7 @@ import { InMemorySettingsRepo } from '@jini-ai/core/settings';
 import { openMemorySqliteKernel } from '#src/platform/db/kernel/drivers/sqlite';
 
 const failure = () => Object.assign(new Error('boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET'), { code: 'EIO' });
+const unavailable = { active: false, ready: false, reason: 'Commerce configuration could not be read; checkout is unavailable while the site remains online.' };
 let paymentMigrations = 0; let paymentMigrationFailures = 0;
 let workerRun: (() => Promise<void>) | undefined;
 let activeFailure = false; let probeFailure = false; let configFailure = false; let ledgerFailure = false; let storageExists = false;
@@ -12,15 +13,13 @@ mock.module('@jini-ai/db/kernel', { namedExports: { ...database, tableExists: as
 const activation = await import('@jini-ai/agent-plugins/site/activation-effects');
 mock.module('@jini-ai/agent-plugins/site/activation-effects', { namedExports: { ...activation, createAgentPluginEnabledReader: () => async () => { if (activeFailure) throw failure(); return false; } } });
 const repo = await import('@jini-ai/commerce/repo');
-mock.module('@jini-ai/commerce/repo', { namedExports: { ...repo, commerceStorefrontFor: () => ({
+mock.module('@jini-ai/commerce/repo', { namedExports: { ...repo, readCommerceDrain: async () => null, commerceStorefrontFor: () => ({
   listProducts: async () => { throw failure(); }, findProduct: async () => { throw failure(); },
 }) } });
 const sql = await import('@jini-ai/commerce/payments/ledger/sql');
 mock.module('@jini-ai/commerce/payments/ledger/sql', { namedExports: { ...sql,
   migrateCommercePayments: async () => { paymentMigrations += 1; if (paymentMigrationFailures > 0) { paymentMigrationFailures -= 1; throw failure(); } }, sqlPaymentsLedger: () => ({ transaction: async () => { if (ledgerFailure) throw failure(); return false; } }),
 } });
-const drain = await import('../commerce-drain.js');
-mock.module(new URL('../commerce-drain.js', import.meta.url).href, { namedExports: { ...drain, readCommerceDrain: async () => null } });
 const worker = await import('../commerce-worker.js');
 mock.module(new URL('../commerce-worker.js', import.meta.url).href, { namedExports: { ...worker, createCommerceWorker: (options: { run: () => Promise<void> }) => { workerRun = options.run; return { kick: async () => {}, close: async () => {} }; } } });
 const settings = await import('@jini-ai/commerce');
@@ -84,7 +83,8 @@ test('configuration read failure retains the status refusal and a safe diagnosti
   const { runtime } = fixture(t); await settled(); configFailure = true;
   const status = await runtime.commerce.status();
   assert.match(status.reason ?? '', /Commerce configuration could not be read/);
-  const entry = logs.mock.calls.find(call => String(call.arguments[0]).includes('Commerce configuration could not be read'));
+  assert.deepEqual(status, { ...unavailable, needsAttention: [] });
+  const entry = logs.mock.calls.find(call => call.arguments[0] === '[commerce] Commerce configuration could not be read; checkout remains unavailable.');
   assert.ok(entry, 'configuration failure is logged'); assert.match(String(entry.arguments[1]), /Error.*EIO/);
   assert.doesNotMatch(JSON.stringify(entry.arguments), /boom|SECRETSECRETSECRETSECRET/);
 });
@@ -94,7 +94,8 @@ test('attention scan failure retains the status refusal and a safe diagnostic', 
   const { runtime } = fixture(t); await settled(); ledgerFailure = true;
   const status = await runtime.commerce.status();
   assert.match(status.reason ?? '', /Commerce configuration could not be read/);
-  const entry = logs.mock.calls.find(call => String(call.arguments[0]).includes('Commerce status could not be read'));
+  assert.deepEqual(status, unavailable);
+  const entry = logs.mock.calls.find(call => call.arguments[0] === '[commerce] Commerce status could not be read; checkout remains unavailable.');
   assert.ok(entry, 'attention scan failure is logged'); assert.match(String(entry.arguments[1]), /Error.*EIO/);
   assert.doesNotMatch(JSON.stringify(entry.arguments), /boom|SECRETSECRETSECRETSECRET/);
 });

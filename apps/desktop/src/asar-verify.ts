@@ -40,9 +40,8 @@
  */
 import path from "node:path";
 import * as asar from "@electron/asar";
-import { filesUnderPrefixes as files, verifyAsarAgainstSource as verify, toArchiveEntryPath as entryPath, isEmptyVerification as empty, bundledNpmFailures as npmFailures, createNodePackagingFilesystem, createAsarArchiveReader } from "@jini-ai/devops/packaging/electron";
-import type { AsarHeaderNode, AsarMismatch, AsarVerification } from "@jini-ai/core/contracts/site/packaging-electron";
-export type { AsarHeaderNode, AsarMismatch, AsarVerification };
+import { verifyAsarAgainstSource as verify, bundledNpmFailures as npmFailures, createNodePackagingFilesystem, createAsarArchiveReader } from "@jini-ai/devops/packaging/electron";
+import type { AsarMismatch, AsarVerification } from "@jini-ai/core/contracts/site/packaging-electron";
 /**
  * What the packaging backstop verifies, matched as `app.asar` entries (a top-level directory, or a file path
  * inside one): the shell's own code — `src/` (main process + the unsandboxed and sandboxed preload sources),
@@ -103,9 +102,6 @@ export function verifyAsarAgainstSource({ asarPath, sourceRoot, prefixes }: { as
     contentMismatchMessage: "content differs from source (sizes can still match — this is compared byte-for-byte, never by length)",
   });
 }
-export const filesUnderPrefixes = ({ headerFiles, prefixes }: { headerFiles: Record<string, AsarHeaderNode> | undefined; prefixes: string[] }, _options = {}) => files({ headerFiles, prefixes });
-export const isEmptyVerification = ({ checkedCount }: { checkedCount: number }, _options = {}) => empty({ checkedCount });
-export const toArchiveEntryPath = ({ relPath }: { relPath: string }, { sep = path.sep }: { sep?: string } = {}) => entryPath({ relPath, separator: sep });
 /**
  * The bundled npm's missing load-bearing files across `resourcesDirs`, as report lines — checked on
  * disk, not in the asar, because `extraResources` ships `Resources/npm/` as real files outside it

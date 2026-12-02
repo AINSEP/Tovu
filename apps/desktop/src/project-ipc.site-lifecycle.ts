@@ -1,3 +1,5 @@
+import type { ChildExit } from "@jini-ai/sidecar/supervisor";
+import type { ProjectIpcDeps } from "./project-ipc.types.ts";
 /**
  * @file The per-site respawn / idle-sleep / memory-cap engine behind `registerSiteIpcHandlers`
  * (`project-ipc.ts`), split out so that file stays under the size limits. Every function takes the
@@ -11,14 +13,6 @@ import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import type { ResourcesSnapshot } from "./contracts/resources.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
 
-/** How a site's server exited. Mirrors `@jini-ai/sidecar/supervisor`'s own `ServerExit` structurally rather
- *  than importing it — this file's `openSites` contract is a plain duck type on purpose, never
- *  coupled to the concrete supervisor. */
-interface ServerExitLike {
-  code: number | null;
-  signal: string | null;
-}
-
 /** One `openSites` entry. Every field is optional: a caller — `project-ipc.ts`'s own tests included — only
  *  ever fills in what the handler under test actually reads. The real production shape
  *  (`main.ts`'s `openSiteServer`) always sets `server.port`/`pid`/`stop` and `window` only for an
@@ -30,7 +24,7 @@ interface OpenSiteEntry {
     pid?: number;
     origin?: string;
     stop?: () => Promise<unknown>;
-    onExit?: (required: { listener: (exit: ServerExitLike) => void }) => void;
+    onExit?: (required: { listener: (exit: ChildExit) => void }) => void;
     stopIfIdle?: (required?: {}, optional?: {}) => Promise<boolean>;
     outputTail?: (required?: {}, optional?: {}) => string;
   };
@@ -63,13 +57,10 @@ interface SiteLifecycleOptions {
 }
 
 /** The slice of the host's `deps` the engine reads. */
-interface LifecycleDeps {
-  projectsPath: string;
-  openSites: { get(siteDir: string): OpenSiteEntry | undefined; has(siteDir: string): boolean };
-  serializer: { run<T>(required: { key: string; fn: () => T | PromiseLike<T> }, optional?: {}): T | PromiseLike<T> };
-  pendingTeardowns?: { track(required: { promise: PromiseLike<unknown> }): Promise<void> };
-  onRestartStopped?: (input: { siteDir: string; detail: string }) => void;
-  onServerRestarted?: (input: { siteDir: string }) => Promise<void>;
+interface LifecycleDeps extends Pick<ProjectIpcDeps,
+  "projectsPath" | "serializer" | "pendingTeardowns" | "onRestartStopped" | "onServerRestarted"
+> {
+  openSites: Pick<ProjectIpcDeps["openSites"], "get" | "has">;
 }
 
 /** `project-ipc.ts`'s Start/Stop handlers, injected so there is no import back into it. */
@@ -133,7 +124,7 @@ function currentSiteRss({ snapshot, siteDir, pid, at }: {
 
 /** Final error is selectable plain text. Redact again at this IPC boundary and retain only a tail. */
 function siteFailureDetails({ exit, server, error }: {
-  exit?: ServerExitLike; server?: OpenSiteEntry["server"]; error?: unknown;
+  exit?: ChildExit; server?: OpenSiteEntry["server"]; error?: unknown;
 }, _options = {}): string {
   const reason = exit ? `Exit code: ${exit.code ?? "none"}; signal: ${exit.signal ?? "none"}.` : String(error instanceof Error ? error.message : error);
   return redactSecrets({ input: `${reason}\n${server?.outputTail?.({}, {}) ?? ""}` }, { redactPii: false }).slice(-16_384);
@@ -260,7 +251,7 @@ function recordFailure<TDeps extends LifecycleDeps>(
 
 /** Main has already removed the exited child and done PID-specific cleanup. Sleep isn't failure. */
 function onServerExit<TDeps extends LifecycleDeps>({ ctx, siteDir, exit, server }: {
-  ctx: SiteLifecycleCtx<TDeps>; siteDir: string; exit: ServerExitLike; server: OpenSiteEntry["server"];
+  ctx: SiteLifecycleCtx<TDeps>; siteDir: string; exit: ChildExit; server: OpenSiteEntry["server"];
 }, _options = {}): void {
   if (ctx.disposed || server.external) return;
   const state = stateFor({ ctx, siteDir });
@@ -341,7 +332,7 @@ async function maintainSite<TDeps extends LifecycleDeps>(
 function createLifecycleApi<TDeps extends LifecycleDeps>({ ctx }: { ctx: SiteLifecycleCtx<TDeps> }, _optional = {}) {
   return {
     keepAwake: () => { ctx.keptAwake = true; },
-    onServerExit: (input: { siteDir: string; exit: ServerExitLike; server: OpenSiteEntry["server"] }, _options = {}) => onServerExit({ ctx, ...input }),
+    onServerExit: (input: { siteDir: string; exit: ChildExit; server: OpenSiteEntry["server"] }, _options = {}) => onServerExit({ ctx, ...input }),
     manualStart: ({ siteDir }: { siteDir: string }, _options = {}) => manualStart({ ctx, siteDir }),
     cancel: ({ siteDir, forget }: { siteDir: string; forget?: boolean }, _options = {}) => cancel({ ctx, siteDir, forget }),
     onBootFailure({ siteDir, error }: { siteDir: string; error: unknown }, _options = {}): void {
@@ -361,4 +352,4 @@ function createLifecycleApi<TDeps extends LifecycleDeps>({ ctx }: { ctx: SiteLif
 }
 
 export { cancel, createLifecycleApi, createSiteLifecycleCtx, notePresence, siteFailureDetails, stateFor, startSite, manualStart };
-export type { LifecycleDeps, LifecyclePorts, OpenSiteEntry, ServerExitLike, SiteLifecycleCtx, SiteLifecycleOptions, SiteRuntime };
+export type { LifecycleDeps, OpenSiteEntry, SiteLifecycleCtx, SiteLifecycleOptions, SiteRuntime };

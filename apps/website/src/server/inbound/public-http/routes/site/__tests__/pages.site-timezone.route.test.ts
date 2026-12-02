@@ -12,7 +12,7 @@ import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 
 /**
  * @file Bug D (2026-10-22): public post dates are the SITE's calendar day (`core.site.timezone`),

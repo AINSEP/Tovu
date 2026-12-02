@@ -2,7 +2,7 @@
  * @file Direct tests for `site-dir-store.ts`.
  *
  * The `tovu init` path is exercised against a real CLI in one test and a fake `spawnFn` everywhere
- * else, so the decision logic in `resolveSiteDir` is asserted without paying for a site creation per
+ * else, so the folder validation is asserted without paying for a site creation per
  * case. Nothing here touches the repo's own `sites/`.
  */
 import test from "node:test";
@@ -16,8 +16,7 @@ import { DatabaseSync } from "node:sqlite";
 import { PassThrough, Writable } from "node:stream";
 import { validatePasswordPolicy } from "@jini-ai/user-management/server";
 
-import { SiteDirSelectionCancelled, stateFilePath, rememberSiteDir, existingRecentSiteDirs, classifySiteDir, classifySiteDirSafely, resolveDevFallback, initSiteDir, resolveOrInitSiteDir, adoptSiteDir, resolveSiteDir } from "./site-dir-store.ts";
-import type { RejectedDevFallback } from "./site-dir-store.ts";
+import { stateFilePath, rememberSiteDir, existingRecentSiteDirs, classifySiteDir, classifySiteDirSafely, initSiteDir, resolveOrInitSiteDir, adoptSiteDir } from "./site-dir-store.ts";
 import { createSitesWorkspace } from "./shared-sites.ts";
 
 function tempDir(): string {
@@ -129,235 +128,12 @@ test("classifySiteDir calls a folder with only .site-meta.json incomplete too", 
   assert.equal(classifySiteDir({ dir }), "incomplete");
 });
 
-test("resolveDevFallback reports nothing to try when there is no devFallbackDir at all", () => {
-  assert.deepEqual(resolveDevFallback({ devFallbackDir: undefined }), { useDir: null, rejected: null });
-});
-
-test("resolveDevFallback returns useDir directly for a real site, with no rejected reason", () => {
-  const dir = fakeSiteDir();
-  assert.deepEqual(resolveDevFallback({ devFallbackDir: dir }), { useDir: dir, rejected: null });
-});
-
-test("resolveDevFallback rejects a non-site folder and names which marker file(s) are missing", () => {
-  const dir = tempDir();
-  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ name: "half" }));
-  assert.deepEqual(resolveDevFallback({ devFallbackDir: dir }), { useDir: null, rejected: { dir, kind: "incomplete", missing: [".site-meta.json"] } });
-});
-
 test("existingRecentSiteDirs drops folders that were moved or deleted since they were remembered", () => {
   const statePath = tempStatePath();
   const alive = fakeSiteDir();
   rememberSiteDir({ statePath, dir: "/gone/for/good" });
   rememberSiteDir({ statePath, dir: alive });
   assert.deepEqual(existingRecentSiteDirs({ statePath }), [alive]);
-});
-
-test("resolveSiteDir lets TOVU_DESKTOP_SITE_DIR win over everything, without asking", async () => {
-  let asked = false;
-  const override = fakeSiteDir();
-  const dir = await resolveSiteDir({
-    envDir: override,
-    onMissingSite: "fail",
-    statePath: tempStatePath(),
-    devFallbackDir: fakeSiteDir(),
-    repoRoot: fakeRepoRoot(),
-    pickDir: () => {
-      asked = true;
-      return null;
-    },
-  });
-  assert.equal(dir, override);
-  assert.equal(asked, false);
-});
-
-test('resolveSiteDir fails fast, with a specific reason, when TOVU_DESKTOP_SITE_DIR names an empty folder under the "fail" policy', async () => {
-  const empty = tempDir();
-  await assert.rejects(
-    resolveSiteDir({
-      envDir: empty,
-      onMissingSite: "fail",
-      statePath: tempStatePath(),
-      repoRoot: fakeRepoRoot(),
-      pickDir: () => assert.fail("an env override must never fall through to the picker"),
-    }),
-    /has no Tovu site in it yet/,
-  );
-  // Refusing to init means refusing to init — no marker files appear.
-  assert.equal(fs.existsSync(path.join(empty, "config.json")), false);
-});
-
-test('resolveSiteDir DOES initialize an empty TOVU_DESKTOP_SITE_DIR under the "init" policy — the policy is what decides, not the branch', async () => {
-  const empty = tempDir();
-  let args: string[] | undefined;
-  const dir = await resolveSiteDir({
-    envDir: empty,
-    onMissingSite: "init",
-    statePath: tempStatePath(),
-    repoRoot: fakeRepoRoot(),
-    spawnFn: (_command, spawnArgs) => {
-      args = spawnArgs;
-      return fakeInitChild(0);
-    },
-    pickDir: () => assert.fail("an env override must never fall through to the picker"),
-  });
-  assert.equal(dir, empty);
-  assert.deepEqual(args!.slice(1), ["init", empty, "--create-input-stdin"]);
-});
-
-test("resolveSiteDir still refuses an occupied or half-initialized TOVU_DESKTOP_SITE_DIR under either policy", async () => {
-  const occupied = tempDir();
-  fs.writeFileSync(path.join(occupied, "taxes.pdf"), "");
-  for (const onMissingSite of ["init", "fail"] as const) {
-    await assert.rejects(
-      resolveSiteDir({ envDir: occupied, onMissingSite, statePath: tempStatePath(), repoRoot: fakeRepoRoot() }),
-      /is not a Tovu site and is not empty/,
-    );
-  }
-});
-
-test("resolveSiteDir requires an explicit onMissingSite when envDir is set — no silent default", async () => {
-  await assert.rejects(
-    resolveSiteDir({ envDir: fakeSiteDir(), statePath: tempStatePath(), repoRoot: fakeRepoRoot() }),
-    /onMissingSite must be "init" or "fail"/,
-  );
-});
-
-test("resolveSiteDir reuses the most recent remembered site, so the user is asked exactly once", async () => {
-  const statePath = tempStatePath();
-  const first = fakeSiteDir();
-  const second = fakeSiteDir();
-  rememberSiteDir({ statePath, dir: first });
-  rememberSiteDir({ statePath, dir: second });
-
-  const dir = await resolveSiteDir({
-    statePath,
-    repoRoot: fakeRepoRoot(),
-    pickDir: () => assert.fail("should not have prompted"),
-  });
-  assert.equal(dir, second);
-});
-
-test("resolveSiteDir falls back to the repo's own sites/ dir in a checkout", async () => {
-  const fallback = fakeSiteDir();
-  const dir = await resolveSiteDir({
-    statePath: tempStatePath(),
-    devFallbackDir: fallback,
-    repoRoot: fakeRepoRoot(),
-    pickDir: () => assert.fail("should not have prompted"),
-  });
-  assert.equal(dir, fallback);
-});
-
-test("resolveSiteDir ignores a dev fallback that is not actually a site — the packaged case", async () => {
-  const picked = fakeSiteDir();
-  const dir = await resolveSiteDir({
-    statePath: tempStatePath(),
-    devFallbackDir: path.join(tempDir(), "no-such-sites-dir"),
-    repoRoot: fakeRepoRoot(),
-    pickDir: () => picked,
-  });
-  assert.equal(dir, picked);
-});
-
-test("resolveSiteDir tells pickDir which dev fallback it rejected and why — absent dir", async () => {
-  const fallback = path.join(tempDir(), "no-such-sites-dir");
-  let received: RejectedDevFallback | null | undefined;
-  await assert.rejects(
-    resolveSiteDir({
-      statePath: tempStatePath(),
-      devFallbackDir: fallback,
-      repoRoot: fakeRepoRoot(),
-      pickDir: ({ rejectedDefault }) => {
-        received = rejectedDefault;
-        return null;
-      },
-    }),
-    SiteDirSelectionCancelled,
-  );
-  assert.deepEqual(received, { dir: fallback, kind: "empty" });
-});
-
-test("resolveSiteDir tells pickDir which dev fallback it rejected and why — real folder, no marker files at all (sites/tovu-com's actual shape)", async () => {
-  const fallback = tempDir();
-  fs.writeFileSync(path.join(fallback, "content.db"), "");
-  let received: RejectedDevFallback | null | undefined;
-  await assert.rejects(
-    resolveSiteDir({
-      statePath: tempStatePath(),
-      devFallbackDir: fallback,
-      repoRoot: fakeRepoRoot(),
-      pickDir: ({ rejectedDefault }) => {
-        received = rejectedDefault;
-        return null;
-      },
-    }),
-    SiteDirSelectionCancelled,
-  );
-  assert.deepEqual(received, { dir: fallback, kind: "occupied", missing: ["config.json", ".site-meta.json"] });
-});
-
-test("resolveSiteDir tells pickDir which single marker file is missing — the half-initialized case", async () => {
-  const fallback = tempDir();
-  fs.writeFileSync(path.join(fallback, "config.json"), JSON.stringify({ name: "fixture" }));
-  fs.writeFileSync(path.join(fallback, "content.db"), "");
-  let received: RejectedDevFallback | null | undefined;
-  await assert.rejects(
-    resolveSiteDir({
-      statePath: tempStatePath(),
-      devFallbackDir: fallback,
-      repoRoot: fakeRepoRoot(),
-      pickDir: ({ rejectedDefault }) => {
-        received = rejectedDefault;
-        return null;
-      },
-    }),
-    SiteDirSelectionCancelled,
-  );
-  assert.deepEqual(received, { dir: fallback, kind: "incomplete", missing: [".site-meta.json"] });
-});
-
-test("resolveSiteDir passes null to pickDir when there is nothing to reject (no devFallbackDir)", async () => {
-  let received: RejectedDevFallback | null | string = "not called";
-  await assert.rejects(
-    resolveSiteDir({
-      statePath: tempStatePath(),
-      repoRoot: fakeRepoRoot(),
-      pickDir: ({ rejectedDefault }) => {
-        received = rejectedDefault;
-        return null;
-      },
-    }),
-    SiteDirSelectionCancelled,
-  );
-  assert.equal(received, null);
-});
-
-test("resolveSiteDir fails with a specific reason when nothing is remembered and there is no folder picker", async () => {
-  const statePath = tempStatePath();
-  await assert.rejects(
-    resolveSiteDir({ statePath, repoRoot: fakeRepoRoot() }),
-    { message: "site directory selection has no folder picker" },
-  );
-  assert.equal(fs.existsSync(statePath), false);
-});
-
-test("resolveSiteDir remembers what the user picked, so the next launch does not ask", async () => {
-  const statePath = tempStatePath();
-  const picked = fakeSiteDir();
-  await resolveSiteDir({ statePath, repoRoot: fakeRepoRoot(), pickDir: () => picked });
-  assert.deepEqual(JSON.parse(fs.readFileSync(statePath, "utf8")), { recentSiteDirs: [picked] });
-});
-
-test("resolveSiteDir reports a cancelled picker (null or no value) as a cancellation, not a failure, and remembers nothing", async () => {
-  for (const cancelled of [null, undefined]) {
-    const statePath = tempStatePath();
-    await assert.rejects(
-      resolveSiteDir({ statePath, repoRoot: fakeRepoRoot(), pickDir: async () => cancelled }),
-      SiteDirSelectionCancelled,
-      String(cancelled),
-    );
-    assert.equal(fs.existsSync(statePath), false, String(cancelled));
-  }
 });
 
 test('resolveOrInitSiteDir returns an already-valid site unchanged under either policy', async () => {
@@ -686,18 +462,6 @@ test("existingRecentSiteDirs skips a remembered path that is now a FILE instead 
   assert.deepEqual(existingRecentSiteDirs({ statePath }), [alive]);
 });
 
-test("resolveDevFallback reports an unreadable candidate as rejected rather than throwing", () => {
-  // D-01, arm 3: own-server mode's `resolveStartupSiteDirs` runs this in the same boot chain. A
-  // candidate nobody picked must be turned DOWN, not allowed to take the launch with it.
-  const notADirectory = path.join(tempDir(), "sites-tovu-com-is-a-file-now");
-  fs.writeFileSync(notADirectory, "x");
-
-  const resolved = resolveDevFallback({ devFallbackDir: notADirectory });
-
-  assert.equal(resolved.useDir, null);
-  assert.equal(resolved.rejected!.kind, "unreadable");
-  assert.equal(resolved.rejected!.dir, notADirectory);
-});
 
 // ---------------------------------------------------------------------------------------------
 // A damaged recent-sites file (2026-09-20). A convenience cache, so it may start over — but never

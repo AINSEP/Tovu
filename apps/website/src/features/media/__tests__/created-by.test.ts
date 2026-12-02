@@ -5,17 +5,12 @@ import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { SqlMediaRepo, SqlAssetBlobRepo } from "#src/platform/db/repos/media-repo";
 import { listColumns } from "@jini-ai/db/kernel";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo,
-  InMemoryBlobStore, uploadMedia, updateMediaMetadata, type MediaRecord } from "../index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, uploadMedia, updateMediaMetadata, type MediaRecord } from "@jini-ai/cms/media";
 import { toAdminMediaResponse } from "@jini-ai/cms/admin-http/http/media";
 import { duplicateMediaAsset } from "@jini-ai/cms/media/site/duplicate-asset";
 import { deriveDuplicateName } from "#src/features/content-duplication/copy-naming-policy";
 import { buildMediaRegistrationsForTovu } from "../tool-registrations.js";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { InMemoryVersionedMediaRepo, uploadMedia as packageUploadMedia } from "@jini-ai/cms/media";
-import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-
 
 test("the host uses Jini's canonical upload service without a release adapter", () => {
   assert.equal(uploadMedia, packageUploadMedia);
@@ -86,7 +81,7 @@ test("one registered upload handler isolates attribution between concurrent acto
     blobStore: new InMemoryBlobStore(), authorize: async () => ({ allowed: true, reason: "matched" }),
     removeMedia: async () => { assert.fail("unexpected removal"); },
   };
-  const upload = buildMediaRegistrationsForTovu({ routeDeps: deps, surfaces: { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) } })
+  const upload = buildMediaRegistrationsForTovu({ routeDeps: deps })
     .find(tool => tool.descriptor.id === "media_upload_asset");
   assert.ok(upload);
   await Promise.all(["owner", "plugin-agent"].map(async actor => {

@@ -1,7 +1,8 @@
+import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-warnings";
 import { useEffect, useRef, useState } from "react";
 
 import { describeApiError } from "@/lib/admin-http/request";
-import type { CredentialWarning, ShareDownloadRefusal, SiteShare, SiteTransferPort } from "./site-transfer-dependencies.hooks";
+import type { ShareDownloadRefusal, SiteShare, SiteTransferPort } from "./site-transfer-dependencies.hooks";
 
 import { type Translate } from '@jini-ai/core/text';
 /**
@@ -22,12 +23,6 @@ export interface CredentialGate {
 /** A refusal with warnings takes precedence; an empty refusal still uses the saved share snapshot. */
 function credentialGateWarnings({ refusal, share }: { refusal: ShareDownloadRefusal | undefined; share: SiteShare }): readonly CredentialWarning[] {
   return refusal?.credentialWarnings.length ? refusal.credentialWarnings : share.credentialWarnings ?? [];
-}
-
-function withoutKey<T>({ record, key }: { record: Readonly<Record<string, T>>; key: string }, _optional = {}): Record<string, T> {
-  const next = { ...record };
-  delete next[key];
-  return next;
 }
 
 /**
@@ -86,7 +81,11 @@ export function useShareCredentialGate({ port, t, refresh, onDownloadError }: {
       await port.acknowledgeShare({ shareId: share.shareId });
       if (!alive.current) return;
       setAcknowledged(previous => new Set(previous).add(share.shareId));
-      setRefusals(previous => withoutKey({ record: previous, key: share.shareId }));
+      setRefusals(previous => {
+        const next = { ...previous };
+        delete next[share.shareId];
+        return next;
+      });
       if (pendingDownload.current === share.shareId) {
         pendingDownload.current = null;
         await download(share);

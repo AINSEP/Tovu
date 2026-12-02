@@ -5,7 +5,7 @@ import { agentPluginSourceDir } from "../../../../../../development/test-support
 import test from "node:test";
 
 import { parseFormDestinationsFile } from "@jini-ai/cms/forms";
-import { loadFormDestinationRegistryFromSource } from "../registry.js";
+import { sourceFormDestinationRegistry } from "./source-registry.fixture.js";
 import type { FormDestinationDescriptor, FormDestinationModule, LoadedFormDestination } from "@jini-ai/cms/forms";
 
 /** @file The form destination category's parse, module-shape and cross-plugin rules, and the real bundled file. */
@@ -45,7 +45,7 @@ test("invalid files are refused with the field that is wrong", () => {
 });
 
 test("the bundled plugin's real file loads and resolves its hosting target to the D1 destination", async () => {
-  const registry = await loadFormDestinationRegistryFromSource({ pluginId: "cloudflare", packageRoot: PLUGIN_ROOT });
+  const registry = await sourceFormDestinationRegistry({ plugin: { pluginId: "cloudflare", packageRoot: PLUGIN_ROOT } });
   assert.deepEqual(registry.refusals, []);
   assert.deepEqual(registry.list().map((entry) => [entry.pluginId, entry.descriptor]), [["cloudflare", {
     id: "cloudflare-d1", label: "Cloudflare (D1 in your account)", module: "form-destinations/cloudflare-d1.mjs", receive: "co-hosted", hosts: ["cloudflare-workers"],
@@ -63,11 +63,11 @@ test("a destination module whose default export is not an object is refused by n
   try {
     await writeFile(path.join(root, "jini-form-destinations.json"), file([{ id: "bad", label: "Bad", module: "bad.mjs", receive: "external", credentialLabel: "Key" }]));
     await writeFile(path.join(root, "bad.mjs"), "export default 42;\n");
-    const registry = await loadFormDestinationRegistryFromSource({ pluginId: "relay", packageRoot: root }, {});
+    const registry = await sourceFormDestinationRegistry({ plugin: { pluginId: "relay", packageRoot: root } });
     assert.deepEqual(registry.refusals, ["form destination 'bad' from 'relay' was not loaded: its module's default export is not an object"]);
     await writeFile(path.join(root, "jini-form-destinations.json"), file([{ id: "incomplete", label: "Incomplete", module: "incomplete.mjs", receive: "external" }]));
     await writeFile(path.join(root, "incomplete.mjs"), "export default {};\n");
-    const incomplete = await loadFormDestinationRegistryFromSource({ pluginId: "relay", packageRoot: root }, {});
+    const incomplete = await sourceFormDestinationRegistry({ plugin: { pluginId: "relay", packageRoot: root } });
     assert.deepEqual(incomplete.list(), []);
     assert.deepEqual(incomplete.refusals, ["form destination 'incomplete' from 'relay' was not loaded: a destination that receives submissions needs pull() and ack()"]);
   } finally { await rm(root, { recursive: true, force: true }); }

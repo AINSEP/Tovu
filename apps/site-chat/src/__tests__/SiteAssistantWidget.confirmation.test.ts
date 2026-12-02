@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { React, act, createRoot, installDom } from './react-dom-harness';
-import { loadSiteAssistantState } from '../session-store';
+import { siteAssistantSessionStore } from '../session-store';
 import type { AnswerToolConfirmation } from '../tool-confirmation';
 
 const { SiteAssistantWidget } = await import('../SiteAssistantWidget');
@@ -63,7 +63,7 @@ for (const allow of [true, false]) test(`React held turn waits for visitor click
   assert.equal(button('Allow').type, 'button');
   assert.equal(dom.window.document.activeElement, button('Cancel'));
   assert.equal(requests.length, 1, 'model text cannot post an approval');
-  assert.doesNotMatch(JSON.stringify(loadSiteAssistantState()), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
+  assert.doesNotMatch(JSON.stringify(siteAssistantSessionStore.load({})), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
   await act(async () => { button(allow ? 'Allow' : 'Cancel').click(); });
   assert.equal(requests.length, 2, 'one decision posts exactly one resume');
   assert.deepEqual(requests[1], { url: '/api/site-assistant/chat', body: {
@@ -72,7 +72,7 @@ for (const allow of [true, false]) test(`React held turn waits for visitor click
     resume: [{ interruptId: directive.challengeId, status: 'resolved', payload: allow ? 'allow' : 'deny' }],
   } });
   assert.equal(container.querySelector('.tovu-site-assistant__proposal'), null);
-  assert.doesNotMatch(JSON.stringify(loadSiteAssistantState()), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
+  assert.doesNotMatch(JSON.stringify(siteAssistantSessionStore.load({})), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
 });
 
 test('unmount aborts the browser page attachment while credentials are still pending', { timeout: 3_000 }, async t => {

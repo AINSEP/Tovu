@@ -88,15 +88,8 @@ type ClassifySiteDirFn = (input: { dir: string }) => SiteClassification | "unrea
 /** One row as {@link readTrackedSites} returns it. `siteId` is set only per {@link buildTrackedRow}'s doc.
  *  `relocationId` is how the row finds its folder again after a move — `tracked-site-relocation.ts` owns it,
  *  and it grants nothing: the delete guard reads `siteId` alone. */
-interface TrackedSiteRow {
-  siteDir: string;
-  createdAt: string;
+interface TrackedSiteRow extends WritableTrackedRow {
   origin: SiteOrigin;
-  siteId?: string;
-  relocationId?: string;
-  displayName?: string;
-  /** Shell-only disambiguation: adopted website contents must stay unchanged. */
-  displayNameAlias?: string;
 }
 
 /** The raw shape parsed off disk, before {@link readProjectsFile} validates it. */
@@ -258,27 +251,7 @@ function readTrackedSites({ projectsPath }: { projectsPath: string }, _options =
 }
 
 /**
- * Directories the operator has REMOVED on purpose — the tombstone list, and the reason a removal
- * survives the row it removed.
- *
- * Nothing automatic may ever add a directory named here: not {@link seedDevFallbackSite}, not
- * {@link adoptDiscoveredSites} on boot, not a rescan. Only {@link trackSite} — the explicit
- * adder, reached by the operator picking the folder themselves — clears an entry.
- *
- * A file with no `dismissed` key at all reads as an empty list here rather than as something
- * inferred, because the inference is not this function's to make: see
- * {@link migrateLegacyDismissals}, which converts a pre-dismissals file exactly once and leaves
- * every later reader looking at one uniform shape.
- *
- * @returns the dismissed site dirs, in the order they were removed.
- * @complexity O(n) in file size.
- */
-function readDismissedSites({ projectsPath }: { projectsPath: string }, _options = {}): string[] {
-  return readProjectsFile({ projectsPath }).dismissed;
-}
-
-/**
- * A row as {@link writeTrackedSites} accepts it: `origin` is optional here even though
+ * A row accepted by the locked writer: `origin` is optional here even though
  * {@link readTrackedSites} always returns one — {@link normalizeOrigin} fills the gap on read, so a
  * hand-built row (or one written before provenance existed) is a valid thing to persist.
  */
@@ -325,19 +298,6 @@ function updateProjectsFile({ projectsPath, change, beforeAddedRows }: { project
     writeJsonFileAtomic({ filePath: projectsPath, value: { projects: next.rows, dismissed: next.dismissed } });
     return next;
   } });
-}
-
-/**
- * Replace the rows outright.
- *
- * @param options.dismissed the tombstone list to write. Defaults to whatever is already on disk — read
- *   inside the same lock as the write, so a caller that only means to change the ROWS cannot
- *   silently erase the operator's removals, which would quietly resurrect every dismissed project
- *   on the next scan.
- * @complexity O(n) in the row count.
- */
-function writeTrackedSites({ projectsPath, rows, beforeAddedRows }: { projectsPath: string; rows: WritableTrackedRow[]; beforeAddedRows: BeforeAddedRows }, { dismissed }: { dismissed?: string[] } = {}): void {
-  updateProjectsFile({ projectsPath, beforeAddedRows, change: (current) => ({ rows, dismissed: dismissed ?? current.dismissed }) });
 }
 
 /** {@link trackSite}'s own extra, provenance-only field. See its param doc. */
@@ -408,7 +368,7 @@ function untrackSite({ projectsPath, siteDir }: { projectsPath: string; siteDir:
     rows = current.rows.filter((row) => row.siteDir !== siteDir);
     // The removal is RECORDED, not just applied. Dropping the row alone was enough while the list was
     // the only thing that could add a project; with a boot scan and a rescan also adding, a bare
-    // deletion would be undone by the very next one. See {@link readDismissedSites}.
+    // deletion would be undone by the very next one. See {@link readProjectsFile}.
     return { rows, dismissed: [...new Set([...current.dismissed, siteDir])] };
   } });
   return rows;
@@ -423,15 +383,8 @@ function untrackSite({ projectsPath, siteDir }: { projectsPath: string; siteDir:
  * @complexity O(n) in the row + dismissal count.
  */
 function isSiteDirKnown({ projectsPath, siteDir }: { projectsPath: string; siteDir: string }, _options = {}): boolean {
-  return isKnownIn({ file: readProjectsFile({ projectsPath }), siteDir });
-}
-
-/** {@link isSiteDirKnown} against a file already read — the form {@link adoptDiscoveredSites} needs,
- *  so its check and its add are one decision inside one lock rather than two a sibling process can
- *  slip a removal between.
- *  @complexity O(n) in the row + dismissal count. */
-function isKnownIn({ file, siteDir }: { file: ProjectsFile; siteDir: string }, _options = {}): boolean {
-  return file.rows.some((row) => row.siteDir === siteDir) || file.dismissed.includes(siteDir);
+  const { rows, dismissed } = readProjectsFile({ projectsPath });
+  return rows.some((row) => row.siteDir === siteDir) || dismissed.includes(siteDir);
 }
 
 /**
@@ -706,24 +659,19 @@ function adoptDiscoveredSites({ projectsPath, siteDirs, beforeAddedRows }: { pro
 
 export {
   ADDS_NO_ROWS,
-  SITES_FILE_NAME,
   SITE_ORIGIN,
   normalizeOrigin,
   sitesFilePath,
   readTrackedSites,
-  writeTrackedSites,
   trackSite,
   untrackSite,
   seedDevFallbackSite,
   retireDevFallbackSite,
-  readDismissedSites,
   isSiteDirKnown,
   migrateLegacyDismissals,
   discoverSiteDirs,
-  isDiscoverableSite,
-  classifiesAsSite,
   adoptDiscoveredSites,
   updateProjectsFile,
   readProjectsFile,
 };
-export type { TrackedSiteRow, WritableTrackedRow, ProjectsFile, ProjectsUpdate, BeforeAddedRows };
+export type { TrackedSiteRow, WritableTrackedRow, BeforeAddedRows };

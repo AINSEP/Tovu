@@ -1,3 +1,4 @@
+import { PLUGINS_UNINSTALL_TOOL_ID } from "@jini-ai/plugins/runtime/uninstall-confirmation-ui";
 import { memoryText } from "@jini-ai/agent-plugins/site/memory-i18n";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 
@@ -20,13 +21,6 @@ import type { AgentPluginUninstallPreview } from "@jini-ai/core/contracts/site/a
  * subject is an `AgentPluginUninstallPreview`, which carries no host path by construction, and the
  * exchange id goes into the two button params and nowhere else.
  */
-
-/** The tool id the dialog asks the Host to call back — the ONE `plugins_uninstall` id both plugin
- *  families redeem through (S4). Named separately from `plugin-runtime/uninstall-confirmation-ui.ts`'s
- *  identical constant rather than imported from it: that file's own header explains why the two
- *  dialogs stay separate modules (differing wording/warnings/preview shapes) even though the id they
- *  both target has converged. */
-export const PLUGINS_UNINSTALL_TOOL_ID = "plugins_uninstall";
 
 /**
  * Describes the uninstall-confirmation dialog for the shared approval transport.

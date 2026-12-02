@@ -5,7 +5,7 @@ import type { ExportEngine } from "@jini-ai/devops/deploy/site/export-run";
 import type { RouteDeps } from "../../../../routes/types.js";
 // 2026-09-05 (fix-cycle) — used to be a lazy `require()` here; see `runExportSite`'s doc below for
 // why a plain static import is now correct.
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 import { createStaticSitePackager } from "#src/features/site-backup/static-site-packager";
 import { bindStaticSiteContext } from "../../static-site-context.js";
 import { bindCredentialsHostPorts } from "../../credentials-host-ports.js";
@@ -42,7 +42,7 @@ import type { MemoryRootContext, MemoryRouteDeps } from "./context.js";
  *
  * THE CYCLE THIS USED TO BREAK, AND WHY IT'S GONE. The original justification (2026-08-15, this
  * doc's own prior text): `features/site-export/site-exporter.ts` imported `createApp` from THIS file, so
- * a static `import { exportSite } from "#src/features/site-export/index"` here would have closed
+ * a static `import { exportSite } from "#src/features/site-export/site-exporter"` here would have closed
  *
  *     server/app.ts -> export/index.ts -> export/site-exporter.ts -> server/app.ts
  *
@@ -144,7 +144,10 @@ export function memoryPublishExportDeps(required: MemoryRootContext, _optional =
     //
     // 2026-08-20 (RouteDeps-narrowing pass 2) — same nullary-closure conversion as `createSiteApp`
     // immediately above, same reasoning, same TEST GOTCHA.
-    resolveStorefrontProducts: () => ((deps) => resolveStorefrontProducts({ list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog) }))(routeDeps()),
+    resolveStorefrontProducts: () => {
+      const deps = routeDeps();
+      return resolveStorefrontProducts({ list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog) });
+    },
     // 2026-09-03 — see `routes/types.ts`'s `resolveActiveThemeId`/`listPublishedPosts` docs: closes
     // the `platform <-> features/presentation`/`platform <-> features/post` module cycles
     // `check:architecture` flagged (`features/site-export/route-manifest.ts` no longer imports either
@@ -191,7 +194,7 @@ export function memoryDeployRegistryDeps(_required: MemoryRootContext, _optional
     // deliberately never DB-backed) instance.
     publishCredentialVerificationCache: new InMemoryPublishCredentialVerificationCache(),
     // 2026-08-15 — hermetic double for `apps/website/src/server/runtime/composition/deps.ts`'s real
-    // `SqliteSourceControlCredentialSetRepo`; see `routes/types.ts`'s
+    // `SqlSourceControlCredentialSetRepo`; see `routes/types.ts`'s
     // `sourceControlCredentialSetRepo` doc.
     sourceControlCredentialSetRepo: new InMemorySourceControlCredentialSetRepo(),
     // Read ONCE here rather than deep in `source-control/commit-site.ts` — see `apps/website/src/server/runtime/composition/deps.ts`'s
@@ -199,7 +202,7 @@ export function memoryDeployRegistryDeps(_required: MemoryRootContext, _optional
     // doc.
     sourceControlExportRootDir: resolveSourceControlExportRootDir({ siteDir: describeSiteBinding().dir }),
     // 2026-08-16 (Phase 3) — hermetic double for `apps/website/src/server/runtime/composition/deps.ts`'s real
-    // `SqliteVendorCredentialSetRepo`; see `routes/types.ts`'s `vendorCredentialSetRepo` doc.
+    // `SqlVendorCredentialSetRepo`; see `routes/types.ts`'s `vendorCredentialSetRepo` doc.
     vendorCredentialSetRepo: new InMemoryVendorCredentialSetRepo({}),
   } satisfies Partial<MemoryRouteDeps>;
 }

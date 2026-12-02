@@ -38,16 +38,16 @@ function trashRig() {
     deleteById: async (input: unknown) => { deletedRows.push(input); },
   };
   const trashAdapters = new Map<string, Adapter>([["widget", { purge: async (input) => { purged.push(input); return "purged"; } }]]);
-  const shared = { registry: { name: "registry-1" }, db: { name: "trash-db-1" }, postRepo: { name: "posts-1" }, mediaAccessEvidence: { name: "evidence-1" },
+  const kernel = contentKernel({ store: openContentDb({ filePath: ":memory:" }) });
+  const shared = { registry: { name: "registry-1" }, db: kernel, postRepo: { name: "posts-1" }, mediaAccessEvidence: { name: "evidence-1" },
     pluginExports: { name: "exports-1" }, assistantAgentInventory: { name: "agents-1" } };
   const deps = routeDepsContentTrash({
     ...shared,
     resolvedSiteBinding: { dir: "/nonexistent/site-7", name: "site-7" },
-    kernel: contentKernel({ store: openContentDb({ filePath: ":memory:" }) }),
+    kernel,
     workspaceId: "site-7",
     postSearchBackfillReady: Promise.resolve(),
     trashRegistry: shared.registry,
-    sqliteTrashDb: shared.db,
     trashRepo,
     trashAdapters,
     trashTransaction: async (work: () => Promise<unknown>) => { transactions += 1; return work(); },
@@ -59,20 +59,15 @@ function trashRig() {
 const removal = (id: string) => ({ workspaceId: "site-7", id, actor: { principalId: "owner-1" }, display: { title: `Title ${id}` }, at: "2031-02-03T04:05:06.000Z", expectedVersion: 4 });
 const trashedAs = (entityType: string, id: string) => ({ workspaceId: "site-7", entityType, entityId: id, actor: { principalId: "owner-1" }, display: { title: `Title ${id}` }, at: "2031-02-03T04:05:06.000Z", expectedVersion: 4 });
 
-// Mutations: `removeComment` binds POST_ENTITY_TYPE (l.93); `removeWidget` uses `bindRemoveEntity({ trash, entityType: "widget" })`
-// (l.103, the prior marker is dropped); `removeRedirect` binds MEDIA_ENTITY_TYPE (l.101).
+// The widget removal port must carry its prior marker.
 test("each removal port trashes only its own entity type, and the widget port carries its prior marker", async () => {
   const { deps, trashed } = trashRig();
   assert.deepEqual(await deps.removePost(removal("p-1")), { ok: true, version: 2 });
-  await deps.removeComment(removal("c-1"));
   await deps.removeMedia(removal("m-1"));
-  await deps.removeRedirect(removal("r-1"));
   await deps.removeWidget({ ...removal("w-1"), priorMarker: "published" });
   assert.deepEqual(trashed, [
     [trashedAs("post", "p-1"), {}],
-    [trashedAs("comment", "c-1"), {}],
     [trashedAs("media", "m-1"), {}],
-    [trashedAs("redirect", "r-1"), {}],
     [trashedAs("widget", "w-1"), { priorMarker: "published" }],
   ]);
 });

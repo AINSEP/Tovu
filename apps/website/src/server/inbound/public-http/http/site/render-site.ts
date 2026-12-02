@@ -2,7 +2,7 @@ import { renderSite as renderSiteWithPorts, type RenderSiteRequired as JiniRende
 import type { StaticMenuMap } from "../../routes/site/pages/render-context/static-menus.js";
 import { renderScriptAssets } from "@jini-ai/cookie-consent/render";
 import type { DiscoveredTheme } from "#src/features/theme/index";
-import { resolveTemplateId, resolveLiquidTemplateId, resolveHandlebarsTemplateId } from "#src/features/theme/render-contract";
+import { resolveTemplateId } from "#src/features/theme/render-contract";
 import { renderStaticPage } from "#src/features/theme/static-render";
 import { injectSiteAssistantIntoStaticPage } from "./render/site-assistant-mount.js";
 import { pageShell } from "./render/document-shell.js";
@@ -24,10 +24,10 @@ export const renderSite = (required: RenderSiteRequired): Promise<string> => ren
   footerCredit: "powered by Tovu",
   renderScriptAssets,
   resolveTemplateId,
-  resolveLiquidTemplateId,
-  resolveHandlebarsTemplateId,
-  loadLiquidSandbox: () => import("./liquid-sandbox.js"),
-  loadHandlebarsSandbox: () => import("./handlebars-sandbox.js"),
+  resolveLiquidTemplateId: ({ route, liquidTemplates }) => resolveTemplateId({ route, templates: liquidTemplates }),
+  resolveHandlebarsTemplateId: ({ route, handlebarsTemplates }) => resolveTemplateId({ route, templates: handlebarsTemplates }),
+  loadLiquidSandbox: () => import("./worker-sandbox.js"),
+  loadHandlebarsSandbox: () => import("./worker-sandbox.js"),
   renderBlock,
   renderStaticPage: input => renderStaticPage({ ...input, theme: required.theme! }) ?? undefined,
   injectSiteAssistantIntoStaticPage,

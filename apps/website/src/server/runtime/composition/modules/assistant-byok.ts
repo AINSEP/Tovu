@@ -1,3 +1,4 @@
+import { writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 import type { SiteStoragePort } from "./storage-routes.js";
@@ -60,7 +61,6 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 
 import type { NextFunction, Request, Response } from "express";
 
-
 import {
   createStoredExecutionCredentialPort,
   createByokToolSurface,
@@ -83,7 +83,7 @@ import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { AttachmentLookup } from "@jini-ai/daemon/http";
 
-import { handleTurn, sse, rememberByokSources, type ByokTurnContext, type LiveByokToolRun } from "./assistant-byok-turn.js";
+import { handleTurn, rememberByokSources, type ByokTurnContext, type LiveByokToolRun } from "./assistant-byok-turn.js";
 
 export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
 
@@ -230,7 +230,7 @@ function byokModuleHandle({ routeDeps, reporter, resolvedToolSurface, automaticP
         return handleTurn({ req, res, context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns } }).catch((error: unknown) => {
           console.error("[assistant-byok] unhandled error", error);
           if (res.headersSent) {
-            sse({ res, event: "error", data: { message: "assistant failed" } });
+            writeStreamEvent({ res, event: "error", data: { message: "assistant failed" } });
             res.end();
           } else {
             next(error);
@@ -274,20 +274,23 @@ function byokSurfaceOptions(routeDeps: RouteDeps & ByokToolSurfaceDeps, contribu
     };
 }
 
-
 /** Abort is the provider turn's existing Stop path and closes its signal-bound cards/tools.
    * No credentials are minted for provider-direct execution. Await the existing turn finally.
    * @complexity O(live runs), no I/O besides the existing Stop/cleanup paths. */
 async function lowerLocal(change: ToolAccessChange, { liveToolRuns, resolvedToolSurface, automaticPluginRuns }: Pick<ByokTurnContext, "liveToolRuns" | "resolvedToolSurface" | "automaticPluginRuns">): Promise<void> {
     const selected = new Map(liveToolRuns);
+    const selectedRun = ({ runId, action }: { runId: string; action: string }, _optional = {}) => {
+      const entry = selected.get(runId);
+      if (!entry) throw new Error(`tool access change has no selected run to ${action}`);
+      return entry;
+    };
     const current = admittedToolSources({ tools: resolvedToolSurface.registry.list({}) });
     for (const run of selected.values()) rememberByokSources(run, current);
     const result = await stopRunsForToolAccessChange({ runs: [...selected.values()], change,
-      revoke: ({ runId }) => { const entry = selected.get(runId); if (!entry) throw new Error("tool access change has no selected run to revoke"); entry.lowered = true; entry.abort.abort(); },
+      revoke: ({ runId }) => { const entry = selectedRun({ runId, action: "revoke" }); entry.lowered = true; entry.abort.abort(); },
       cancel: async ({ runId }) => { automaticPluginRuns.forget({ runId }); },
-      waitForCleanup: ({ runId }) => { const entry = selected.get(runId); if (!entry) throw new Error("tool access change has no selected run to await"); return awaitByokCleanup({ done: entry.done }); },
-      notice: async ({ runId, message }) => { const entry = selected.get(runId); if (!entry) throw new Error("tool access change has no selected run to notify"); const response = entry.res; sse({ res: response, event: 'agent', data: { type: 'status', label: message } }); sse({ res: response, event: 'agent', data: { type: 'text_delta', delta: `\n\n${message}` } }); },
+      waitForCleanup: ({ runId }) => { const entry = selectedRun({ runId, action: "await" }); return awaitByokCleanup({ done: entry.done }); },
+      notice: async ({ runId, message }) => { const entry = selectedRun({ runId, action: "notify" }); const response = entry.res; writeStreamEvent({ res: response, event: 'agent', data: { type: 'status', label: message } }); writeStreamEvent({ res: response, event: 'agent', data: { type: 'text_delta', delta: `\n\n${message}` } }); },
     }, {});
     if (result.failedRunIds.length) throw new ToolAccessLoweringError();
   }
-

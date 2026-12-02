@@ -196,9 +196,8 @@ export async function prepareByokTurnSetup({ req, res, context, abort }: {
     // `search_tools`/`describe_tool` catalog rebuilt to include them — see `ByokToolSurface.ready`'s
     // own doc. Awaited here, once per turn, so `search_tools` can find a just-registered extension
     // tool before the model's first tool call this turn, not only after it. Resolves instantly for
-    // every turn after the first (the promise is already settled) and for a caller-supplied
-    // `toolSurface` that predates this field, which has no `ready` to wait on at all.
-    await (resolvedToolSurface.ready ?? Promise.resolve());
+    // every turn after the first (the promise is already settled).
+    await resolvedToolSurface.ready;
     if (abort.signal.aborted) return null;
 
     // Starts (or awaits) this surface's lazy federation boot pass, bounded to
@@ -217,4 +216,3 @@ export async function prepareByokTurnSetup({ req, res, context, abort }: {
     });
     return abort.signal.aborted ? null : { ...inputs, system };
   }
-

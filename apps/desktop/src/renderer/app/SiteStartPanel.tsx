@@ -1,4 +1,4 @@
-import { startThenNotify, useSiteStart } from '../App.hooks.js';
+import { startThenNotify, useSiteStart } from '../use-site-start.hooks.js';
 import { sitePortPresentation } from '../site-port.rules.js';
 import type { SiteRecord } from '../../contracts/project.js';
 import { Spinner } from '@jini-ai/ui';

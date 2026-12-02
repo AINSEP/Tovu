@@ -1,3 +1,4 @@
+import { assertSocketPathFits, ensurePrivateDir, pgliteLowMemoryStartParams } from "@jini-ai/db/pglite";
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -15,11 +16,8 @@ import { toBool } from "@jini-ai/core/contracts/storage";
 import { jsonText, listTables } from "@jini-ai/db/kernel";
 import {
   acquireOwnerLock,
-  assertSocketPathFits,
   defaultPgliteSocketDir,
-  ensurePrivateDir,
   OWNER_LOCK_FILE,
-  PGLITE_LOW_MEMORY_START_PARAMS,
   PGLITE_SOCKET_FILE,
   type PgliteOwner,
   PgliteOwnerLockedError,
@@ -44,7 +42,7 @@ const template = join(scratch, "template");
 let copies = 0;
 
 before(async () => {
-  const db = await PGlite.create({ dataDir: template, startParams: [...PGLITE_LOW_MEMORY_START_PARAMS] });
+  const db = await PGlite.create({ dataDir: template, startParams: [...pgliteLowMemoryStartParams({ pglite: PGlite })] });
   await db.close();
 });
 

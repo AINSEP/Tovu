@@ -129,12 +129,7 @@ export function useTemplateSource(
  * @returns The current {@link TemplateSourceFetchState}.
  */
 export function useWiredTemplateSource(
-  { themeId, themeTier, themeApiVersion, templateFilename }: {
-    themeId: string;
-    themeTier: ThemeTier | null;
-    themeApiVersion: 2 | undefined;
-    templateFilename: string;
-  },
+  { themeId, themeTier, themeApiVersion, templateFilename }: Omit<Parameters<typeof useTemplateSource>[0], "port">,
   _options: Record<string, never> = {},
 ): TemplateSourceFetchState {
   return useTemplateSource({ themeId, themeTier, themeApiVersion, templateFilename, port: defaultTemplateSourcePort });

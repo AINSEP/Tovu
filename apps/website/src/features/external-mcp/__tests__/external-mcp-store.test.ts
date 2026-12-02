@@ -1,8 +1,9 @@
-import { externalMcpStorePorts } from '#src/features/external-mcp/external-mcp-store';
+import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
+import { normalizeExternalMcpAccessToken } from "@jini-ai/mcp/federation/hosted";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { randomUUID } from "node:crypto";
 import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
-import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../external-mcp-vault.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -10,7 +11,7 @@ import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import { InMemoryExternalMcpServerRepo } from "../external-mcp-store.memory.js";
-import { listExternalMcpServerViews, normalizeExternalMcpAccessToken, openExternalMcpOAuthPayload, readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../external-mcp-store.js";
+import { listExternalMcpServerViews, externalMcpStorePorts, openExternalMcpOAuthPayload, readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../external-mcp-store.js";
 import { parseEnvBlock } from "@jini-ai/mcp/federation/hosted";
 import { ExternalMcpSecretStoreUnconfiguredError, ExternalMcpValidationError, deleteExternalMcpServer, externalMcpAdmissionRevision, parseAllowedToolNames, parseArgs, parseWriteAllowedToolNames, toResolvedFederatedConnections, deleteExternalMcpVaultEnvelope, externalMcpVaultEnvelope } from "@jini-ai/mcp/federation/hosted";
 import { FEDERATED_CONNECTION_DEFAULTS, admitRemoteTools, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
@@ -84,9 +85,9 @@ function validInput(overrides: Partial<Parameters<typeof saveExternalMcpServer>[
 }
 
 test("access-token normalization trims edges and applies the hosted character rule only to hosted transports", () => {
-  assert.equal(normalizeExternalMcpAccessToken({ value: "  ascii-key  ", transport: "streamable_http" }), "ascii-key");
-  assert.equal(normalizeExternalMcpAccessToken({ value: "  clé locale  ", transport: "stdio" }), "clé locale");
-  assert.throws(() => normalizeExternalMcpAccessToken({ value: "clé locale", transport: "streamable_http" }), (error: unknown) =>
+  assert.equal(normalizeExternalMcpAccessToken({ credential: externalMcpStorePorts.credential, value: "  ascii-key  ", transport: "streamable_http" }), "ascii-key");
+  assert.equal(normalizeExternalMcpAccessToken({ credential: externalMcpStorePorts.credential, value: "  clé locale  ", transport: "stdio" }), "clé locale");
+  assert.throws(() => normalizeExternalMcpAccessToken({ credential: externalMcpStorePorts.credential, value: "clé locale", transport: "streamable_http" }), (error: unknown) =>
     error instanceof ExternalMcpValidationError && error.field === "accessToken" &&
     error.message === "Hosted tokens must use visible ASCII characters (0x21–0x7E).");
 });
@@ -914,15 +915,15 @@ test("readEnabledExternalMcpConfigs reports a stored row with an unsupported tra
 
 test("the vault refuses a non-object env payload before it can replace a server", async () => {
   const { sealer, keyring } = makeDeps();
-  await assert.rejects(sealExternalMcpVaultPayload({ deps: { sealer, keyring }, identity: { workspaceId: WORKSPACE, serverId: "weird-payload" },
+  await assert.rejects(sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring }, identity: { workspaceId: WORKSPACE, serverId: "weird-payload" },
     kind: "mcp-env", payload: ["not", "an", "object"] as unknown as Record<string, string> }));
 });
 
 test("an MCP vault row without ciphertext exposes no envelope", async () => {
   const { sealer, keyring } = makeDeps();
   const identity = { workspaceId: WORKSPACE, serverId: "empty-envelope" };
-  const sealed = await sealExternalMcpVaultPayload({ deps: { sealer, keyring }, identity, kind: "mcp-env", payload: { API_KEY: "secret" } });
-  const record = externalMcpVaultRecord({ sealed, identity, kind: "mcp-env" });
+  const sealed = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring }, identity, kind: "mcp-env", payload: { API_KEY: "secret" } });
+  const record = externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed, identity, kind: "mcp-env" });
 
   assert.equal(externalMcpVaultEnvelope({ record: { ...record, sealed: null } }), null);
 });
@@ -930,7 +931,7 @@ test("an MCP vault row without ciphertext exposes no envelope", async () => {
 test("MCP payload staging refuses a non-MCP vault kind", async () => {
   const { sealer, keyring } = makeDeps();
   await assert.rejects(sealExternalMcpVaultPayload({
-    deps: { sealer, keyring }, identity: { workspaceId: WORKSPACE, serverId: "wrong-kind" },
+    deps: { ...externalMcpVaultPorts, sealer, keyring }, identity: { workspaceId: WORKSPACE, serverId: "wrong-kind" },
     kind: "vendor" as Parameters<typeof sealExternalMcpVaultPayload>[0]["kind"], payload: { API_KEY: "secret" },
   }), { name: "VaultError", code: "context" });
 });
@@ -1094,7 +1095,7 @@ test("a hosted row with no URL fails with a reason naming the URL, not a missing
 
 test("a hosted row's pasted env block is NOT promoted into request headers", async () => {
   const { repo, sealer, keyring } = makeDeps();
-  const sealed = await sealExternalMcpVaultPayload({ deps: { sealer, keyring }, identity: { workspaceId: WORKSPACE, serverId: "higgsfield" }, kind: "mcp-env", payload: { SOME_LOCAL_VAR: "value" } });
+  const sealed = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring }, identity: { workspaceId: WORKSPACE, serverId: "higgsfield" }, kind: "mcp-env", payload: { SOME_LOCAL_VAR: "value" } });
   await seedHostedRow(repo, { envNames: JSON.stringify(["SOME_LOCAL_VAR"]), sealedEnv: sealed });
 
   const { configs } = await readEnabledExternalMcpConfigs({ deps: { repo, sealer, oauth: fakeTokenResolver().port }, workspaceId: WORKSPACE });
@@ -1164,7 +1165,7 @@ async function seedConnectedOAuthRow(
   sealer: AesGcmSecretSealer,
   keyring: InMemoryKeyring,
 ): Promise<void> {
-  const sealedOAuth = await sealExternalMcpVaultPayload({ deps: { sealer, keyring },
+  const sealedOAuth = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring },
     identity: { workspaceId: WORKSPACE, serverId: "own-endpoint-server" }, kind: "mcp-auth", payload: {
       clientSecret: "dcr-minted-secret", tokens: { accessToken: "at-1", refreshToken: "rt-1", tokenType: "Bearer", scopes: [], expiresAt: null },
     } });

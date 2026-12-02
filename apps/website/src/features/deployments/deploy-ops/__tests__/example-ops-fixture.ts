@@ -2,7 +2,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "../../../webhooks/keyring.env.js";
 import { InMemoryCustomCredentialSetRepo } from "../../../custom-credentials/repo.memory.js";
 import { createCustomCredential } from "../../../custom-credentials/store.js";
-import { InMemoryCredentialedRequestAuditLog } from "../../../custom-credentials/credentialed-request.js";
+import { InMemoryCredentialedRequestAuditLog } from "#src/features/custom-credentials/__tests__/credentialed-request-audit.support";
 import { loadDeployOpsRegistryFromSource } from "../registry.js";
 import { fileURLToPath } from "node:url";
 import { AT } from "./module-fixture.js";

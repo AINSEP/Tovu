@@ -7,8 +7,7 @@ import { createDomPageDriver } from "@jini-ai/agentic/dom";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { CollectionEntryEditor } from "../collection-entry-panel";
-import { CollectionEntries } from "../CollectionEntriesScreen";
-import { Collections } from "../CollectionsScreen";
+import { CollectionEntries, Collections } from "..";
 import type { CollectionsController } from "@jini-ai/admin/screens/collections/hooks/use-collections.hooks";
 import type { AdminContentType } from "@jini-ai/admin/screens/collections/api/collections-api.types";
 

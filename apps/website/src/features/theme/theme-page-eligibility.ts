@@ -67,10 +67,16 @@ export function isPublishableThemePageCandidate({ theme, pageId }: { theme: Disc
  */
 export function isStandaloneThemePage({ theme, pageId }: { theme: DiscoveredTheme; pageId: string }, _optional = {}): boolean {
   if (!isPublishableThemePageCandidate({ theme, pageId })) return false;
+  return isThemePagePublished({ theme, pageId });
+}
+
+/** Membership only: callers that enumerate candidates have already checked page eligibility. */
+export function isThemePagePublished(
+  { theme, pageId }: { theme: DiscoveredTheme; pageId: string },
+  _optional: Record<string, never> = {}
+): boolean {
   const { publishedPages } = theme.manifest;
-  // No recorded decision on this theme at all — off by default (2026-08-30 owner correction,
-  // applied retroactively to every theme, not only ones touched after this date). See
-  // `ThemeManifest.publishedPages`'s own doc for the full history and the owner's own reasoning.
+  // An absent publication list means off; a recorded list is the explicit allowlist.
   if (publishedPages === undefined) return false;
   return publishedPages.includes(pageId);
 }

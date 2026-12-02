@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useCreateWebsiteForm` rendered from its real module under jsdom, with the two credential
  * inputs rendered from the hook's own refs so the read-then-wipe of each secret is observed on real
@@ -9,15 +10,15 @@ import test from 'node:test';
 import { act, createElement } from 'react';
 import type { CreateSiteInput } from '../contracts/project.js';
 import { SITE_NAME_ERROR } from '../contracts/site-name.js';
-import { deferred, renderHookWithView as renderHook, settle, type TestContext } from './app-hooks.test-support.js';
+import { deferred, settle, type TestContext } from './app-hooks.test-support.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import { useCreateWebsiteForm } from './use-create-website-form.hooks.js';
 import { canSubmitRename, renameSubmission } from './use-site-rename.hooks.js';
 
 function formHarness(t: TestContext, onCreate: (input: CreateSiteInput) => Promise<void>, { withInputs = true } = {}) {
-  const hook = renderHook(t, () => useCreateWebsiteForm({ onCreate }), (form) => (withInputs ? createElement('div', null,
+  const hook = renderHook({ t, useHook: () => useCreateWebsiteForm({ onCreate }), view: (form) => (withInputs ? createElement('div', null,
     createElement('input', { id: 'supabase-key', ref: form.supabaseKeyRef }),
-    createElement('input', { id: 'custom-credential', ref: form.customCredentialRef })) : null));
+    createElement('input', { id: 'custom-credential', ref: form.customCredentialRef })) : null) });
   const submit = () => {
     let prevented = 0;
     act(() => { void hook.current().handleSubmit({ preventDefault: () => { prevented++; } } as never); });
@@ -36,7 +37,7 @@ test('useCreateWebsiteForm: an invalid name explains itself on submit and an emp
   act(() => hook.current().setName('   '));
   assert.equal(hook.current().nameError, SITE_NAME_ERROR);
   act(() => hook.current().setName('!!!'));
-  assert.deepEqual([hook.current().slug, hook.current().canCreate], ['', false]);
+  assert.equal(hook.current().canCreate, false);
   submit();
   await settle();
   assert.deepEqual(created, [], 'a name with no letters or digits cannot be created');
@@ -68,7 +69,7 @@ test('useCreateWebsiteForm: a custom provider needs a label and a connection; a 
   const { hook, submit, field } = formHarness(t, async () => { throw new Error("Error invoking remote method 'site:create': Error: folder exists"); });
   act(() => { hook.current().setName('Shop'); hook.current().setDatabase('custom'); hook.current().setCustomProvider('Neon'); });
   assert.equal(hook.current().canCreate, false);
-  act(() => { hook.current().setCustomConnection('postgres://db'); hook.current().setHasCustomCredential(true); });
+  act(() => { hook.current().setCustomConnection('postgres://db'); });
   assert.equal(hook.current().canCreate, true);
   field('custom-credential').value = 'custom-from-dom';
   submit();
@@ -92,18 +93,18 @@ test('useCreateWebsiteForm: a valid name shows no error, and Create stays off un
   const created: CreateSiteInput[] = [];
   const { hook, submit } = formHarness(t, async (input) => { created.push(input); });
   act(() => { hook.current().setName('Shop'); hook.current().setDatabase('supabase'); });
-  assert.deepEqual([hook.current().nameError, hook.current().slug, hook.current().canCreate], [null, 'shop', false]);
+  assert.deepEqual([hook.current().nameError, hook.current().canCreate], [null, false]);
   assert.equal(submit(), 1);
   await settle();
   assert.deepEqual([created, hook.current().formError, hook.current().isSubmitting], [[], null, false],
     'a submit before the form is ready does nothing and explains nothing');
 });
 
-test('useCreateWebsiteForm: a name over the length limit is refused even though it has a usable slug', async (t) => {
+test('useCreateWebsiteForm: a name over the length limit is refused even though it has usable letters', async (t) => {
   const created: CreateSiteInput[] = [];
   const { hook, submit } = formHarness(t, async (input) => { created.push(input); });
   act(() => hook.current().setName('a'.repeat(201)));
-  assert.equal(hook.current().slug.length, 201);
+  assert.equal(hook.current().name.length, 201);
   assert.deepEqual([hook.current().nameError, hook.current().canCreate], [SITE_NAME_ERROR, false]);
   submit();
   await settle();

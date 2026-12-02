@@ -1,4 +1,4 @@
-import { createGoToTemplateInEditor } from "./TemplateSourceModal.hooks";
+import { goToTemplateInEditor } from "./TemplateSourceModal.hooks";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { CodeWithLines, CodeWrapToggle, useCodeWrap } from "@jini-ai/ui";
 import { CODE_PREVIEW_MODAL_ICONS } from "@jini-ai/admin/shell/components/CodeView/preview-modal-icons";
@@ -54,7 +54,7 @@ import { type Translate } from '@jini-ai/core/text';
  * one.
  */
 
-export interface TemplateSourceModalProps {
+interface TemplateSourceModalProps {
   /** The workspace's active theme id — used to build the fetch URL, not for display logic beyond
    *  that (the subtitle below names it for the operator's benefit). */
   readonly themeId: string;
@@ -102,8 +102,6 @@ export function TemplateSourceModal({
   // Wrap on by default, same toggle as the plugin files viewer (owner, 2026-10-10).
   const { wrap, toggleWrap } = useCodeWrapHook();
 
-  const goToTemplateInEditor = createGoToTemplateInEditor({ themeId, templateFilename, confirmLeave, onClose });
-
   let stageContent;
   if (themeTier === null) {
     stageContent = (
@@ -146,7 +144,7 @@ export function TemplateSourceModal({
         ) : null}
         <button
           type="button"
-          onClick={goToTemplateInEditor}
+          onClick={() => goToTemplateInEditor({ themeId, templateFilename, confirmLeave, onClose })}
           title={t("Edit")}
           {...agentHandle({ handle: editAgentHandleId }, {
             role: "button",

@@ -44,8 +44,8 @@ function fixture(t: test.TestContext) {
     idGenerator: { newId: () => 'approval' }, defaultChannel: 'mcp-ui' });
   t.after(() => { controller.abort(); fs.rmSync(root, { recursive: true, force: true }); });
   const registrations = applyBatchInputs({ registrations: [
-    ...buildThemesRegistrations(deps, { surfaceExchanges: store }),
-    ...buildImportThemeFileRegistrations(deps, { surfaceExchanges: store }),
+    ...buildThemesRegistrations(deps),
+    ...buildImportThemeFileRegistrations(deps),
   ].map(registration => applyToolApprovalPolicy({ registration, surfaces: { surfaceExchanges: store } })) });
   const run = (toolId: string, input: unknown, emitSurface?: () => Promise<void>) => {
     const ctx: ToolExecutionContext = { executionId: 'exec', run: { id: 'run' }, principal: { id: 'owner' }, input, signal: controller.signal };

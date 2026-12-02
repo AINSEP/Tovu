@@ -95,3 +95,34 @@ describe("THEMES_DICT: t() falls back to COMMON_I18N", () => {
     expect(t({ locale: "de", key: "Cancel" })).toBe(COMMON_I18N.de.Cancel);
   });
 });
+
+
+describe("Themes common actions retain their resolved translations", () => {
+  it.each([
+    ["es", "Eliminar", "Guardar", "Guardando…"],
+    ["id", "Hapus", "Simpan", "Menyimpan…"],
+    ["de", "Löschen", "Speichern", "Wird gespeichert…"],
+    ["zh-CN", "删除", "保存", "正在保存…"],
+    ["zh-TW", "刪除", "儲存", "正在儲存…"],
+    ["pt-BR", "Excluir", "Salvar", "Salvando…"],
+    ["ru", "Удалить", "Сохранить", "Сохранение…"],
+    ["fa", "حذف", "ذخیره", "در حال ذخیره‌سازی…"],
+    ["ar", "حذف", "حفظ", "جارٍ الحفظ…"],
+    ["ja", "削除", "保存", "保存中…"],
+    ["ko", "삭제", "저장", "저장 중…"],
+    ["pl", "Usuń", "Zapisz", "Zapisywanie…"],
+    ["hu", "Törlés", "Mentés", "Mentés…"],
+    ["fr", "Supprimer", "Enregistrer", "Enregistrement…"],
+    ["uk", "Видалити", "Зберегти", "Збереження…"],
+    ["tr", "Sil", "Kaydet", "Kaydediliyor…"],
+    ["th", "ลบ", "บันทึก", "กำลังบันทึก…"],
+    ["it", "Elimina", "Salva", "Salvataggio in corso…"],
+    ["hi", "हटाएं", "सहेजें", "सहेजा जा रहा है…"],
+    ["ur", "حذف کریں", "محفوظ کریں", "محفوظ ہو رہا ہے…"],
+    ["bn", "মুছুন", "সংরক্ষণ করুন", "সংরক্ষণ হচ্ছে…"],
+  ])("keeps Delete, Save and Saving… text in %s", (locale, remove, save, saving) => {
+    expect(t({ locale, key: "Delete" })).toBe(remove);
+    expect(t({ locale, key: "Save" })).toBe(save);
+    expect(t({ locale, key: "Saving…" })).toBe(saving);
+  });
+});

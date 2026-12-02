@@ -22,7 +22,7 @@
  *
  * ## So the denominator is DISK, never lcov
  *
- * {@link evaluateArea} takes the files found on disk and the coverage records separately. Anything
+ * {@link coverage.evaluateDiskArea} takes the files found on disk and the coverage records separately. Anything
  * on disk with no coverage record is UNMEASURED, and an unmeasured file that is not on the area's
  * declared `knownUnmeasured` list fails the gate by name. Percentages are computed over what was
  * actually measured; the unmeasured set is reported alongside, every run, so a gap is a listed,
@@ -70,16 +70,9 @@
  * NAME in `debt`, each at its own number, the same ratchet as `knownUnmeasured`.
  */
 
-import * as coverage from "@jini-ai/devops/checks/coverage";
+import type * as coverage from "@jini-ai/devops/checks/coverage";
+import { isInExcludedDir, pct } from "@jini-ai/devops/checks/coverage";
 export type { LcovCounters, CoverageAxis, CoverageArea, RunnerGlobs, TestPass } from "@jini-ai/devops/checks/coverage";
-export type AreaResult = coverage.DiskAreaResult;
-export const pct = ({ hit, found }: { hit: number; found: number }, _options = {}) => coverage.pct({ hit, found });
-export const isMeasurableSource = ({ relPath }: { relPath: string }, _options = {}) => coverage.isMeasurableSource({ file: relPath });
-export const isInExcludedDir = ({ relPath }: { relPath: string }, { excludeDirs = [] }: { excludeDirs?: readonly string[] } = {}) => coverage.isInExcludedDir({ file: relPath, excludeDirs });
-export const parseNodeTestScript = ({ script }: { script: string }, _options = {}) => coverage.parseNodeTestScript({ script });
-export const runnerSplitDrift = ({ passes, scriptPasses }: { passes: readonly coverage.RunnerGlobs[]; scriptPasses: readonly coverage.RunnerGlobs[] }, _options = {}) => coverage.runnerSplitDrift({ passes, scriptPasses });
-export const evaluateArea = ({ area, onDisk, records }: { area: coverage.CoverageArea; onDisk: readonly string[]; records: ReadonlyMap<string, coverage.LcovCounters> }, _options = {}) => coverage.evaluateDiskArea({ area, onDisk, coverage: records });
-export const formatArea = ({ result, area }: { result: AreaResult; area: coverage.CoverageArea }, _options = {}) => coverage.formatDiskArea({ result, area }, { noFloorMessage: "(no floor — see coverage-floors.json)" });
 
 /** Where the source inventory is walked (recursively), relative to the desktop root. The desktop
  *  root itself is scanned too, but only one level deep: that is where the Electron entry `main.ts`
@@ -109,7 +102,7 @@ export function isProductionSource({ file }: { file: string }): boolean {
 export function areaOwns({ area, file }: { area: coverage.CoverageArea; file: string }): boolean {
   if (!(area.extensions ?? []).some((ext) => file.endsWith(ext))) return false;
   // isInExcludedDir is a plain "is this path at or under one of these directories" test.
-  return isInExcludedDir({ relPath: file }, { excludeDirs: area.dirs ?? [] }) && !isInExcludedDir({ relPath: file }, { excludeDirs: area.excludeDirs ?? [] });
+  return isInExcludedDir({ file, excludeDirs: area.dirs ?? [] }) && !isInExcludedDir({ file, excludeDirs: area.excludeDirs ?? [] });
 }
 
 /** One `excluded` entry in `coverage-floors.json`: a source file deliberately outside every area. */

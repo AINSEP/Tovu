@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { THEME_FILE_GROUPS, isThemeFileModified, type ThemeExploreFile, type ThemeFileGroup } from "./use-theme-explore.hooks";
+import type { ThemeFileGroup } from "../api/themes-api.types";
+import { THEME_FILE_GROUPS, isThemeFileModified, type ThemeExploreFile } from "./use-theme-explore.hooks";
 
 /**
  * @file The Explore screen's file picker state: which group tab is showing, and whether a long group
@@ -20,11 +21,9 @@ import { THEME_FILE_GROUPS, isThemeFileModified, type ThemeExploreFile, type The
 /** A long group (assets, mostly) shows this many chips until "Show all" is pressed. */
 export const THEME_EXPLORE_COLLAPSED_FILE_LIMIT = 10;
 
-/** One group tab. `id` repeats `key` for `useTabBarKeyboard`/`resolveTabBarTabIndex`; `label` is the
- *  untranslated group name the caller passes through `t()`. */
-export interface ThemeExploreFileGroupTab {
+/** One group tab. The caller translates the group label. */
+interface ThemeExploreFileGroupTab {
   id: ThemeFileGroup;
-  key: ThemeFileGroup;
   label: string;
   count: number;
   /** Some file in the group differs from its catalog original, so the dot stays visible on a tab
@@ -45,12 +44,12 @@ export function themeExploreFileGroupTabs({ files }: { files: readonly ThemeExpl
   }
   return THEME_FILE_GROUPS.flatMap(({ key, label }) => {
     const entry = counts.get(key);
-    return entry ? [{ id: key, key, label, count: entry.count, modified: entry.modified }] : [];
+    return entry ? [{ id: key, label, ...entry }] : [];
   });
 }
 
 /** A group tab the operator picked, and the file that was highlighted when they picked it. */
-export interface ThemeExploreGroupChoice {
+interface ThemeExploreGroupChoice {
   group: ThemeFileGroup;
   forPath: string | null;
 }
@@ -73,11 +72,11 @@ export function themeExploreActiveGroup({
   highlightedPath: string | null;
   choice: ThemeExploreGroupChoice | null;
 }): ThemeFileGroup | null {
-  const hasGroup = (group: ThemeFileGroup | undefined): group is ThemeFileGroup => group !== undefined && tabs.some((tab) => tab.key === group);
+  const hasGroup = (group: ThemeFileGroup | undefined): group is ThemeFileGroup => group !== undefined && tabs.some((tab) => tab.id === group);
   if (choice && choice.forPath === highlightedPath && hasGroup(choice.group)) return choice.group;
   const selectedKind = files.find((file) => file.path === highlightedPath)?.kind;
   if (hasGroup(selectedKind)) return selectedKind;
-  return tabs[0]?.key ?? null;
+  return tabs[0]?.id ?? null;
 }
 
 /**

@@ -97,8 +97,7 @@ const PORTABLE_ENTRY_NAMES: ReadonlySet<string> = new Set([
 /**
  * The ONE path inside a portable entry that a duplicate must still leave behind:
  * `uploads/chat-attachments`, where the agent daemon stages a conversation's uploaded bytes
- * (`server/inbound/assistant/chat-attachment-directory.ts`'s default —
- * `<dirname of content.db>/uploads/chat-attachments`).
+ * (`resolveSiteStoragePaths`'s default under the served site folder).
  *
  * WHY AN EXCEPTION AT ALL, when this file's whole design is a top-level allowlist: `uploads` is
  * portable because it holds the site's MEDIA LIBRARY, which a duplicate genuinely needs. Chat
@@ -111,8 +110,7 @@ const PORTABLE_ENTRY_NAMES: ReadonlySet<string> = new Set([
  * Name-scoped to the `uploads` root, deliberately: a media asset that happens to live in a folder
  * an operator named `chat-attachments` deeper in the tree is ordinary media and is still carried.
  *
- * Expressed as a name here rather than by calling `resolveChatAttachmentUploadDirectory()`: that
- * resolver lives in `server/`, which `site-dir` domain logic must not import (INV-06). The consequence is disclosed rather than assumed away — an operator who has
+ * Composition imports this layout name when resolving the default staging path (INV-06). An operator who has
  * relocated staging with `TOVU_CHAT_ATTACHMENTS_DIR` to a DIFFERENT name inside `uploads/` is
  * outside this rule, exactly as they are outside every other default this file encodes.
  */

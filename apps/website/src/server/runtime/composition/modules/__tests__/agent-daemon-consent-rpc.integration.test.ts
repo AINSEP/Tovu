@@ -4,7 +4,7 @@ import express from 'express';
 import { ensureSettingDefinitions, getEffective, InMemorySettingsRepo } from '@jini-ai/core/settings';
 import { ensureExecutionSettingDefinitions } from '#src/assistant/execution-mode-settings';
 import { readCliPermissionLayer } from '#src/assistant/cli-permission-layer';
-import { ensureToolExecToken } from '#src/assistant/daemon-access';
+import { currentToolExecToken, TOOL_EXEC_TOKEN_ENV_VAR, ensureToolExecToken } from '#src/assistant/daemon-access';
 import { createDaemonCoreClient } from '#src/server/inbound/assistant/agent-daemon-core-client';
 import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 import { registerAgentDaemonCoreRoutes } from '../agent-daemon-core-rpc.js';
@@ -33,7 +33,7 @@ async function fixture(t: import('node:test').TestContext) {
   } as unknown as Deps;
   const refusals: string[] = [];
   const token = ensureToolExecToken({}, {});
-  const app = express(); registerAgentDaemonCoreRoutes({ router: app, deps });
+  const app = express(); registerAgentDaemonCoreRoutes({ router: app, deps, env: { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } } });
   app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => { refusals.push(error.message); res.status(409).json({ error: error.name }); });
   const baseUrl = await startTestServer(app, t);
   const client = createDaemonCoreClient({ baseUrl, token });

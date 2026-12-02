@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Liquid } from "liquidjs";
 
 import type { PublicPostRecord } from "@jini-ai/cms/posts/post";
-import { renderLiquidInSandbox } from "../liquid-sandbox.js";
+import { renderLiquidInSandbox } from "../worker-sandbox.js";
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
 

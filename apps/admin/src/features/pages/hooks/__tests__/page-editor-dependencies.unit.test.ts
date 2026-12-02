@@ -30,7 +30,8 @@ vi.mock("../../api/pages-api", async (importOriginal) => {
   return { ...actual, pagesApi: { ...actual.pagesApi, deletePage, updatePageHtml } };
 });
 
-const { createFakePageEditorPort, defaultPageEditorPort } = await import("../page-editor-dependencies.hooks");
+const { defaultPageEditorPort } = await import("../page-editor-dependencies.hooks");
+const { createFakePageEditorPort } = await import("@/features/pages/__tests__/support/page-editor-fake-port");
 
 const PAGE: AdminPost = {
   id: "page-1",

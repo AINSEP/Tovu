@@ -1,3 +1,4 @@
+import { createInMemoryAgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import { isDeepStrictEqual } from "node:util";
 import { postPublicPath } from "#src/platform/routing/index";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
@@ -10,8 +11,6 @@ import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { seededWorkspace } from "../../../configuration/seed.js";
 import { type TrashKindMover } from "@jini-ai/core/contracts/site/cms-trash";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
-import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
-import { COMMENT_ENTITY_TYPE } from "#src/features/trash/index";
 import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
 import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { bindWidgetRemoval } from "@jini-ai/cms/trash/site/widget-removal";
@@ -21,7 +20,7 @@ import { InMemoryPostSearchIndex } from "@jini-ai/cms/posts/search-index.memory"
 import { getSlugChangeCapture } from "#src/platform/routing/adapter";
 import { renderDocBodyAsPageHtml } from "#src/server/inbound/public-http/http/site/render/content-html";
 import { InMemoryPagesHtmlDocumentStore } from "@jini-ai/cms/pages/html-document-store.memory";
-import { createInMemoryAgentSessionStore, createInMemoryConversationToolApprovalStore, resolvePublicAssistantAvailability } from "../../../../../assistant/index.js";
+import { createInMemoryConversationToolApprovalStore, resolvePublicAssistantAvailability } from "../../../../../assistant/index.js";
 import { getEffective, set, INSTRUCTIONS_NAMESPACE } from "#src/features/settings/index";
 import { preparePreviewSwitcherWrite } from "#src/features/theme/preview-switcher";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
@@ -76,18 +75,10 @@ export function memoryTrashRemoverDeps(required: MemoryRootContext, _optional = 
       trash: trash,
       entityType: POST_ENTITY_TYPE
     }) }),
-    removeComment: bindRemoveEntity({
-      trash: trash,
-      entityType: COMMENT_ENTITY_TYPE
-    }),
     removeMedia: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
       trash: trash,
       entityType: MEDIA_ENTITY_TYPE
     }) }),
-    removeRedirect: bindRemoveEntity({
-      trash: trash,
-      entityType: REDIRECT_ENTITY_TYPE
-    }),
     removeWidget: removeEntityWithoutBlocker({ remove: bindWidgetRemoval({ trash }) }),
     removeMenu: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
       trash: trash,
@@ -188,7 +179,7 @@ export function memoryPostChatDeps(required: MemoryRootContext, _optional = {}) 
     // Same "no in-memory reimplementation needed" situation as `chatHistory` above, but this port
     // has no `ai_chats` foreign key or isolation predicate to get right, so a plain map (no `db`
     // at all) is the whole double — see `agent-session-store.ts`'s own doc.
-    agentSessions: createInMemoryAgentSessionStore(),
+    agentSessions: createInMemoryAgentSessionStore({}),
     conversationToolApprovals: createInMemoryConversationToolApprovalStore(),
     ...(options.nativeApprovalMemory ? { nativeApprovalMemory: options.nativeApprovalMemory } : {}),
     ...(options.approvalIdentityForRun ? { approvalIdentityForRun: options.approvalIdentityForRun } : {}),

@@ -2,8 +2,11 @@ import { fireEvent, render } from "@/__tests__/render-with-jini-kits";
 import { describe, expect, it, vi } from "vitest";
 import type { AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
 import { adminSitePreviewUrl } from "@jini-ai/admin/shell/lib/admin-http/urls";
-import { AllSitesTab, type AllSitesTabProps } from "../sites-list-tabs";
+import { AllSitesTab } from "../sites-list-tabs";
+import type { ComponentProps } from "react";
 import { staticListPrefs } from "./site-list-prefs.fixture";
+
+type AllSitesTabProps = ComponentProps<typeof AllSitesTab>;
 
 /**
  * @file Sites card preview (2026-10-08): the URL carries the capture version, a site without a

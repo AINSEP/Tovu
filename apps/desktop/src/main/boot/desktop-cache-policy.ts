@@ -21,6 +21,8 @@ import {
   type SizeRead, type StrictRead, type TimeoutClock,
 } from "@jini-ai/desktop-host/electron/partitions";
 
+import { nodePartitionFs } from "../../desktop-partition-lock.ts";
+
 const MiB = 2 ** 20;
 type Measure = (required: { path: string }) => Promise<SizeRead>;
 type BootInput = Parameters<PartitionMaintenance>[0];
@@ -52,24 +54,18 @@ export function evidenceForElectron(
 
 /** The per-profile maintenance record, `<userData>/partition-maintenance.json`. @complexity O(1). */
 export function desktopMaintenanceMarker({ userDataDir, fs }: { userDataDir: string; fs: typeof fsModule }, _optional: Record<string, never> = {}): MaintenanceMarker {
+  const base = nodePartitionFs({ fs });
   return createMaintenanceMarker({ file: path.join(userDataDir, "partition-maintenance.json"), fs: {
-    readFile: ({ path: file }) => fs.promises.readFile(file, "utf8"),
-    writeFile: async ({ path: file, data }) => {
-      const handle = await fs.promises.open(file, "w");
-      try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
-    },
-    rename: ({ oldPath, newPath }) => fs.promises.rename(oldPath, newPath),
+    readFile: base.readFile, writeFile: base.writeFile, rename: base.rename,
   } });
 }
 
 /** Node `fs` as the cache and code-cache port. @complexity O(1) per call. */
 export function nodeCacheFs({ fs }: { fs: typeof fsModule }, _optional: Record<string, never> = {}): CodeCacheFsPort {
+  const base = nodePartitionFs({ fs });
   return {
     mkdir: async ({ path: dir }) => { await fs.promises.mkdir(dir, { recursive: true }); },
-    rename: ({ oldPath, newPath }) => fs.promises.rename(oldPath, newPath),
-    readdir: ({ path: dir }) => fs.promises.readdir(dir),
-    lstat: ({ path: file }) => fs.promises.lstat(file),
-    realpath: ({ path: file }) => fs.promises.realpath(file),
+    rename: base.rename, readdir: base.readdir, lstat: base.lstat, realpath: base.realpath,
   };
 }
 

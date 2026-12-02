@@ -1,4 +1,4 @@
-import type { ThemeFileGroup } from "./theme-explore-port.hooks";
+import type { ThemeFileGroup } from "../api/themes-api.types";
 
 /**
  * @file One resolver for Explore's two read-side URL params (`?file=`, `?page=`) plus the one
@@ -43,13 +43,13 @@ export interface ThemeExploreSelectableFile {
 }
 
 /** Raw `?file=`/`?page=` values off the address bar, before resolution. */
-export interface ThemeExploreSelectionRequest {
+interface ThemeExploreSelectionRequest {
   fileId?: string;
   pageId?: string;
 }
 
 /** What {@link resolveRequestedThemeExploreSelection} found. */
-export interface ThemeExploreSelectionResolution {
+interface ThemeExploreSelectionResolution {
   /** The resolved file's path, or `null` if neither param named anything in `files` at all — the
    *  caller falls back to its own ordinary default in that case. */
   path: string | null;

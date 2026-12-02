@@ -2,10 +2,9 @@ import Handlebars from "handlebars";
 
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { lintHandlebarsTemplate } from "#src/features/theme/handlebars-allowlist";
-import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { renderBlockSeam } from "./render/blocks.js";
-import { buildTemplateRenderData } from "./render/template-render-data.js";
-import type { HandlebarsWorkerInput, HandlebarsWorkerResult } from "./handlebars-sandbox.js";
+import { buildTemplateRenderData, readSandboxRenderInput } from "./render/template-render-data.js";
+import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
 
 /**
  * @file The Handlebars environment and the render logic `handlebars-worker.ts` runs (ADR-020
@@ -123,15 +122,6 @@ const RUNTIME_OPTIONS = {
   allowProtoMethodsByDefault: false,
 } as const;
 
-function isHandlebarsWorkerInput(value: unknown): value is HandlebarsWorkerInput {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { source?: unknown }).source === "string" &&
-    typeof (value as { ctx?: unknown }).ctx === "object"
-  );
-}
-
 /**
  * Run one sandboxed Handlebars render from the worker's `workerData`. Never touches `parentPort`,
  * so `handlebars-worker.ts` stays a thin message shim and this logic is importable (and measurable)
@@ -145,11 +135,12 @@ function isHandlebarsWorkerInput(value: unknown): value is HandlebarsWorkerInput
 export function runHandlebarsRender(
   { workerData }: { workerData: unknown },
   { lint = (source: string) => lintHandlebarsTemplate({ source }) }: { lint?: (source: string) => string[] } = {},
-): HandlebarsWorkerResult {
-  if (!isHandlebarsWorkerInput(workerData)) {
+): SandboxRenderResult {
+  const input = readSandboxRenderInput({ workerData });
+  if (!input) {
     return { ok: false, error: "handlebars-worker received malformed workerData" };
   }
-  const { source, ctx } = workerData;
+  const { source, ctx } = input;
 
   // Defensive re-check (belt-and-suspenders): `loadTheme()` already linted this
   // source at discovery time; re-lint here in case the file changed on disk
@@ -168,14 +159,13 @@ export function runHandlebarsRender(
   // is never placed anywhere a template could name at all — strictly less
   // exposed than the Liquid tier, not merely equivalent. Safe because a worker
   // serves exactly one render and then exits.
-  const siteCtx: SiteRenderContext = ctx;
   env.registerHelper("render_block", function renderBlockHelper(options: { hash: Record<string, unknown> }) {
-    return new env.SafeString(renderBlockSeam({ ctx: siteCtx, props: options.hash as JsonObject }));
+    return new env.SafeString(renderBlockSeam({ ctx, props: options.hash as JsonObject }));
   });
 
   try {
     const template = env.compile(source, COMPILE_OPTIONS);
-    const html = template(buildTemplateRenderData(siteCtx), RUNTIME_OPTIONS);
+    const html = template(buildTemplateRenderData(ctx), RUNTIME_OPTIONS);
     return { ok: true, html };
   } catch (err) {
     return { ok: false, error: (err as Error).message };

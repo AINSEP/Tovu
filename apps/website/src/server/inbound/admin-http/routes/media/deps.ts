@@ -20,7 +20,7 @@ export type MediaRouteRegistrar = (required: { errors: RouteErrorPorts; app: Exp
 /**
  * Widened (not narrowed) slice for the TWO public routes typed against it via
  * {@link MediaRenditionRouteRegistrar} below (`routes/site/media-rendition.ts`'s
- * `registerMediaRenditionRoute`/`registerMediaOriginalVideoRoute`) — deliberately kept separate
+ * `registerPublicMediaRoutes`) — deliberately kept separate
  * from {@link MediaRouteDeps} rather than widening that shared type, so the 6 ADMIN media routes
  * (list/upload/update/trash/delete/original — all still typed against `MediaRouteDeps` above via
  * `MediaRouteRegistrar`) never gain unused `postRepo`/member-repo fields on their own composition

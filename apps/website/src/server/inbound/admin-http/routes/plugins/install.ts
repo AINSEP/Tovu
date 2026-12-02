@@ -13,15 +13,20 @@ import { localPluginInstaller, type LocalInstallerDeps } from "./local-installer
 /** The deps the install routes read. */
 export type PluginInstallRouteDeps = Pick<PluginsRouteDeps, "workspaceId" | "authorize" | "tracker"> & LocalInstallerDeps;
 
+/** Both transports preserve the route's refusal ladder and the composed reporter. */
+function installFailureOptions({ route, errors }: { route: Pick<Parameters<Parameters<typeof registerInstall>[0]["mountJson"]>[0], "failure">; errors: RouteErrorPorts }, _optional = {}) {
+  return { failureWriter: ({ res, error }: { res: import("express").Response; error: unknown }) => route.failure({ error,
+    principalId: () => getAuthedPrincipal(res).id,
+    json: (body, status) => { res.status(status).json(body); },
+    incident: (error, options) => { sendAdminFailure({ res, error, reporter: errors.reporter }, options); },
+  }) };
+}
+
 /** Local sources are explicitly opt-in, even for admins. ZIP parsing follows authorization. */
 export const registerPluginInstallRoutes = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: PluginInstallRouteDeps }, _optional: Record<string, never> = {}): void => registerInstall({
   mountJson: route => mountAdminJsonRoute({ errors, app, spec: route.spec,
     deps: { ...route.deps, workspaceId: deps.workspaceId, authorize: deps.authorize },
-  }, { failureWriter: ({ res, error }) => route.failure({ error,
-    principalId: () => getAuthedPrincipal(res).id,
-    json: (body, status) => { res.status(status).json(body); },
-    incident: (error, options) => { sendAdminFailure({ res, error, reporter: errors.reporter }, options); },
-  }) }),
+  }, installFailureOptions({ route, errors })),
   mountRaw: route => mountAdminRawRoute({ errors, app, spec: route.spec,
     depsForRequest: ({ req, res }) => ({ workspaceId: deps.workspaceId, authorize: deps.authorize,
       ...route.requestDeps({
@@ -31,11 +36,7 @@ export const registerPluginInstallRoutes = ({ errors, app, deps }: { errors: Rou
         isBuffer: Buffer.isBuffer,
       }),
     }),
-  }, { failureWriter: ({ res, error }) => route.failure({ error,
-    principalId: () => getAuthedPrincipal(res).id,
-    json: (body, status) => { res.status(status).json(body); },
-    incident: (error, options) => { sendAdminFailure({ res, error, reporter: errors.reporter }, options); },
-  }) }),
+  }, installFailureOptions({ route, errors })),
   parserFactory: raw,
   installer: () => localPluginInstaller(deps),
   onInstalled: ({ actorId, pluginId }) => {

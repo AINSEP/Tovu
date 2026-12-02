@@ -1,3 +1,5 @@
+import { buildPluginMemoryRegistrations } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import { withExtensionApprovalPolicy } from "../../../../assistant/assistant-tool-approval-policy.js";
 import { containAgentPluginStatePath } from "#src/features/agent-plugins/lifecycle";
 import assert from "node:assert/strict";
@@ -5,7 +7,7 @@ import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { mock } from "node:test";
-import { buildPluginMemoryRegistrations } from "../../memory-tools.js";
+
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { forceRemove } from "../fixtures/force-remove.js";
 import type { ToolExecutionContext } from "@jini-ai/core";
@@ -19,10 +21,10 @@ test("L025b memory pairs pin scoped read/write schemas, validation and revocatio
   const owners: string[] = [];
   const classify = mock.fn(withExtensionApprovalPolicy);
   const layout = resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: root } });
-  const registrations = buildPluginMemoryRegistrations({ withExtensionApprovalPolicy: classify, workspaceId: "workspace-local", agentPluginLayout: layout,
+  const registrations = buildPluginMemoryRegistrations(hostToolContext({ withExtensionApprovalPolicy: classify, workspaceId: "workspace-local", agentPluginLayout: layout,
     sources: [{ id: "agent_plugin_pinned", pluginId: "pinned", archiveDigest: "a".repeat(64) }],
     gate: { isCallable: async owner => { owners.push(owner.pluginId); return callable; } },
-  });
+  }));
   assert.equal(registrations.length, 2);
   assert.deepEqual(classify.mock.calls.map(call => call.arguments[0].family), ["plugin-memory-read", "plugin-memory-write"]);
   registrations.forEach((registration, index) => assert.equal(registration, classify.mock.calls[index]!.result));

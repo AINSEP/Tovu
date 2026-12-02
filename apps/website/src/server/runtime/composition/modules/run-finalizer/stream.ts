@@ -1,5 +1,6 @@
 import type { RunSettlement } from "#src/assistant/index";
-import { readSseFrames, translateRunFrame } from "#src/contracts/core/assistant-run-events";
+import { translateRunFrame } from "#src/contracts/core/assistant-run-events";
+import { readSseFrames } from "@jini-ai/chat/core/run-events";
 
 import type { Checkpointer } from "./checkpointer.js";
 import { interruptionEvents, type Watch } from "./watch-state.js";
@@ -53,7 +54,7 @@ async function readStream({ checkpointer, watch }: { checkpointer: Checkpointer;
   watch.failed = false;
   // Cancel the reader as well as HTTP when a bounded resolution settles the row. Fakes may
   // ignore the request signal; late frames must not change a settled watch's checkpoint.
-  for await (const frame of readSseFrames(response.body.pipeThrough(new TransformStream(), { signal }))) {
+  for await (const frame of readSseFrames({ body: response.body.pipeThrough(new TransformStream(), { signal }) })) {
     if (signal.aborted) return { kind: "dropped" };
     const result = applyStreamFrame({ checkpointer, watch, frame });
     if (result) return result;

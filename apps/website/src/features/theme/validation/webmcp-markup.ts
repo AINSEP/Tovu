@@ -1,5 +1,8 @@
+import { attr } from "@jini-ai/platform/web";
+import { isValidWebMcpToolName } from "@jini-ai/agentic/core";
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import type { ThemeValidationIssue } from "@jini-ai/cms/themes/manifest-v2";
+import { isSiteRelative } from '#src/platform/html/menu-render';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -12,7 +15,6 @@ type ElementCheck = {
   issue: (required: { ruleId: string; message: string }, optional?: Record<string, never>) => void;
 };
 
-const NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 const FORM_NAMES = new Set(['toolname', 'tooldescription', 'toolautosubmit']);
 const PARAM_NAMES = new Set(['toolparamtitle', 'toolparamdescription']);
 const ACTION_NAMES = new Set(['data-toolname', 'data-tooldescription']);
@@ -25,17 +27,9 @@ const SUBMITTERS = new Set(['input', 'button']);
 // "tool"/"data-tool" prefix also matched ordinary theme attributes (data-tooltip, data-toolbar)
 // and refused those themes as "unsupported WebMCP annotation".
 const WEBMCP_LIKE = /^(?:data-)?tool(?:name|desc|auto|param)/;
-const isLocal = (
-  { value }: { value: string },
-  _optional = {}
-) => value.length > 0 && !/^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(value) && !/[\\\u0000- ]/.test(value);
 const isTemplated = ({ value }: { value: string }, _optional = {}) => /{{|{%/.test(value);
 /** Template expressions resolve at render time, so only literal targets must be site-relative. */
-const isExposableTarget = ({ value }: { value: string }, _optional = {}) => isTemplated({ value }) || isLocal({ value });
-const attr = (
-  { element, name }: { element: Element; name: string },
-  _optional = {}
-) => element.attrs.find(attribute => attribute.name === name)?.value;
+const isExposableTarget = ({ value }: { value: string }, _optional = {}) => isTemplated({ value }) || isSiteRelative({ href: value });
 const inputType = (element: Element) => (attr({ element, name: 'type' }) ?? '').toLowerCase();
 const hasAttrIn = ({ element, names }: { element: Element; names: ReadonlySet<string> }) => element.attrs.some(attribute => names.has(attribute.name));
 
@@ -94,7 +88,7 @@ function checkToolIdentity({ names, issue, name, description }: ElementCheck & {
   // Templates may carry a dynamic name/description; validate the concrete
   // grammar only for literal values, while still requiring both attributes.
   const dynamicName = isTemplated({ value: name });
-  if (!dynamicName && !NAME.test(name)) issue({ ruleId: 'markup-webmcp-name', message: 'tool names require 1..128 ASCII letters, numbers, dot, underscore or hyphen' });
+  if (!dynamicName && !isValidWebMcpToolName({ name })) issue({ ruleId: 'markup-webmcp-name', message: 'tool names require 1..128 ASCII letters, numbers, dot, underscore or hyphen' });
   if (!description.trim()) issue({ ruleId: 'markup-webmcp-description', message: 'each tool requires a nonempty description' });
   if (name && !dynamicName) {
     if (names.has(name)) issue({ ruleId: 'markup-webmcp-duplicate-name', message: `tool name '${name}' is repeated in this file` });
@@ -159,14 +153,9 @@ function checkSubmitterOverrides({ element, ids, issue }: ElementCheck): void {
   if (attr({ element: form, name: 'toolautosubmit' }) !== undefined && method !== undefined && method.toLowerCase() !== 'get') issue({ ruleId: 'markup-webmcp-autosubmit', message: 'automatic form submitters cannot override GET with a write method' });
 }
 
-const isSupportedAnnotation = (
-  { name }: { name: string },
-  _optional = {}
-) => FORM_NAMES.has(name) || PARAM_NAMES.has(name) || ACTION_NAMES.has(name);
-
 function checkUnknownAttributes({ element, issue }: ElementCheck): void {
   for (const attribute of element.attrs) {
-    if (WEBMCP_LIKE.test(attribute.name) && !isSupportedAnnotation({ name: attribute.name })) issue({ ruleId: 'markup-webmcp-attribute', message: `unsupported WebMCP annotation '${attribute.name}'` });
+    if (WEBMCP_LIKE.test(attribute.name) && !FORM_NAMES.has(attribute.name) && !PARAM_NAMES.has(attribute.name) && !ACTION_NAMES.has(attribute.name)) issue({ ruleId: 'markup-webmcp-attribute', message: `unsupported WebMCP annotation '${attribute.name}'` });
   }
 }
 

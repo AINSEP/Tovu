@@ -1,3 +1,4 @@
+import type { RouteDeps } from "#src/server/routes/types";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
@@ -13,7 +14,6 @@ import {
   registerAdminRedirectListRoute,
   registerAdminRedirectTombstoneRoute,
   registerAdminRedirectUpdateRoute,
-  type RedirectRouteDeps,
 } from "#src/server/runtime/composition/modules/redirects";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 
@@ -25,7 +25,7 @@ import { createRouteDeps } from "#src/server/runtime/composition/app";
  */
 async function serve() {
   const calls: Array<Record<string, unknown>> = [];
-  const deps: RedirectRouteDeps = {
+  const deps: RouteDeps = {
     ...createRouteDeps(),
     workspaceId: "ws-1",
     authorize: async (params) => { calls.push({ ...params }); return { allowed: false, reason: "pinned" }; },

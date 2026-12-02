@@ -8,13 +8,13 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { InMemoryCustomCredentialSetRepo } from "../repo.memory.js";
 import { createCustomCredential, CustomCredentialNotFoundError, CustomCredentialValidationError, type CustomCredentialWriteDeps } from "../store.js";
 import {
-  InMemoryCredentialedRequestAuditLog,
   makeCredentialedRequest,
   probeCredentialConnection,
   resolveRequestTarget,
   verifyCustomCredential,
   type CredentialedRequestDeps,
 } from "../credentialed-request.js";
+import { InMemoryCredentialedRequestAuditLog } from "./credentialed-request-audit.support.js";
 import { CredentialedRequestTransportError, CredentialedRequestValidationError } from "@jini-ai/integrations/credentialed-http";
 import { bindCredentialedRequestPort } from "@jini-ai/integrations/custom-credentials/credential-ports";
 import { EgressRefusedError, type HttpClientPort, type HttpRequest, type HttpResponse } from "../../../platform/http/index.js";

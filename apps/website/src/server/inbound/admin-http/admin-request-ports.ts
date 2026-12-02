@@ -6,7 +6,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { wasAdmittedInRequest } from "#src/server/inbound/shared/request-admissions";
 import type { RouteDeps } from "#src/server/routes/types";
 import { failureReporterOf, adminFailureResponse, sendAdminFailure, type FailureOptions } from "#src/server/inbound/shared/admin-failure";
-import { getAuthedPrincipal } from "./admin-request-auth.js";
+import { getAuthedPrincipal, MISSING_ADMIN_PRINCIPAL, permissionForbiddenBody } from "./admin-request-auth.js";
 import type { OperatorPrincipalRecord } from "./dev-auth.js";
 import { recordAdminRequestFacts, refuseUnlessSessionCredential, type SessionCredentialGate } from "./admin-request-facts.js";
 import { routeRequestFactsFor, writeRefusal, writeReturnedFailure } from "../shared/route-mount-support.js";
@@ -23,6 +23,32 @@ import { getPublishTrustContext, publishTrustAuthorizeFor } from "./publish-trus
 /** The only `RouteDeps` fields the ports read; a mount passes these plus its route's own deps. */
 export interface AdminJsonRoutePortDeps { workspaceId: string; authorize: RouteDeps["authorize"] }
 
+/** Capture workspace at mount time, but invoke the current authorizer on its original receiver. */
+export function adminRoutePortDeps({ deps }: { deps: AdminJsonRoutePortDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
+  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
+}
+
+/** These CMS routes historically omitted entity type; forwarding it could admit scoped grants. */
+export function adminRoutePortsWithoutEntityType({ deps }: { deps: AdminJsonRoutePortDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
+  return { workspaceId: deps.workspaceId, authorize: ({ entityType: _entityType, ...params }) => deps.authorize(params) };
+}
+
+/** Plugin and peer-transport checks historically authorized only principal, permission and workspace. */
+export function adminRoutePortsWithoutEntity({ deps }: { deps: AdminJsonRoutePortDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
+  return { workspaceId: deps.workspaceId, authorize: ({ entityType: _entityType, entityId: _entityId, ...params }) => deps.authorize(params) };
+}
+
+/** Database mounts read both fields at request time, including workspace swaps after registration. */
+export function withRequestTimePorts<T extends object>(
+  required: { deps: AdminJsonRoutePortDeps; own: T },
+  _optional: Record<string, never> = {},
+): T & AdminJsonRoutePortDeps {
+  return Object.defineProperties(required.own, {
+    workspaceId: { enumerable: true, get: () => required.deps.workspaceId },
+    authorize: { enumerable: true, get: () => required.deps.authorize },
+  }) as T & AdminJsonRoutePortDeps;
+}
+
 // A publishing credential authorizes from its grant's closed capability set, never from RBAC
 // (`authorize-guard.ts`). The authorize port has no `res`, so the decision is resolved when the
 // principal is read and keyed on that request's own principal copy — never shared across requests.
@@ -32,6 +58,14 @@ const publishTrustByContext = new WeakMap<OperatorPrincipalRecord, ReturnType<ty
  * `"direct"` is `authorizeDirectOrRespond`, for routes that never consulted that override —
  * switching them is an authorization change for the owner, not part of a move. */
 export type AdminRouteAuthorization = "guarded" | "direct";
+
+/** Bind the host failure contract while each route chooses its authorization mode explicitly. */
+export function adminRouteMountOptions(
+  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
+  { message, ...options }: Pick<FailureOptions, "message"> & Omit<AdminJsonRouteMountOptions, "authorization" | "failure"> = {},
+): AdminJsonRouteMountOptions {
+  return { authorization, failure: { operation, code: "INTERNAL_ERROR", ...(message === undefined ? {} : { message }) }, ...options };
+}
 
 /** Per-mount port choices. Every field defaults to the behaviour the hand-written routes had. */
 export interface AdminJsonRouteMountOptions {
@@ -143,7 +177,7 @@ function createAuthorizationPhaseTracker(): AuthorizationPhaseTracker {
 
 /** What a {@link AdminMountPreflight.check} is given: its declared headers (lower-cased keys, an absent
  *  header has no key) and the mount's port deps. */
-export interface AdminPreflightArgs { headers: Readonly<Record<string, string>>; deps: AdminJsonRoutePortDeps }
+interface AdminPreflightArgs { headers: Readonly<Record<string, string>>; deps: AdminJsonRoutePortDeps }
 
 /** Per-request host deps for one mount (http-kit `RouteMountOptions.requestDeps`): the host binds the
  *  facts only a request holds (socket addresses, a consent cookie, the failure tracker on `res.locals`)
@@ -176,10 +210,10 @@ function runPreflight(
 }
 
 /** What a {@link AdminJsonRouteMountOptions.workspaceRefusal} override is given. */
-export interface AdminWorkspaceRefusalArgs { workspaceId: string; requested: string }
+interface AdminWorkspaceRefusalArgs { workspaceId: string; requested: string }
 
 /** A legacy workspace refusal: no `body` is `sendStatus`'s text reply, a `body` is written as JSON. */
-export interface AdminWorkspaceRefusalReply { status: number; body?: unknown }
+interface AdminWorkspaceRefusalReply { status: number; body?: unknown }
 
 /** Thrown by the workspace check when the mount overrides the refusal; written by `onError` as-is. */
 class AdminWorkspaceRefusal extends Error {
@@ -206,7 +240,7 @@ function writeWorkspaceRefusal({ res, reply }: { res: Response; reply: AdminWork
 }
 
 /** The denied decision a {@link AdminJsonRouteMountOptions.forbidden} override answers. */
-export interface AdminForbiddenArgs { principalId: string; permission: string; entityType?: string; entityId?: string; reason: string }
+interface AdminForbiddenArgs { principalId: string; permission: string; entityType?: string; entityId?: string; reason: string }
 
 /** The mode one permission is answered by: its override, else the mount default (`"guarded"`).
  * @complexity O(1). */
@@ -238,7 +272,7 @@ async function authorizeWithPorts(
   // Read off the args object (not destructured with a type) so this compiles whether the adapter's
   // `entityType` is required or optional; the key is forwarded only when the spec named one.
   const entityType: string | undefined = args.entityType;
-  if (!context) throw new Error("getAuthedPrincipal: no principal on res.locals — requireAdminSession must run before this route");
+  if (!context) throw new Error(MISSING_ADMIN_PRINCIPAL);
   // Per permission: a `"direct"` check never consults the grant even when another check on
   // this mount does (Menus update-tree asks one of each).
   const grant = authorizationFor({ options, permission }) === "guarded" ? publishTrustByContext.get(context) : undefined;
@@ -248,10 +282,7 @@ async function authorizeWithPorts(
   if (result.allowed) return;
   if (options.forbidden) throw new RouteRefusalError(options.forbidden({ principalId: context.id, permission, ...entity, reason: result.reason }));
   // Same 403 body `authorizeOrRespond` writes (authorize-guard.ts `writeForbidden`).
-  rejectRoute({
-    status: 403, error: `principal '${context.id}' is not authorized for '${permission}' (${result.reason})`,
-    code: "FORBIDDEN", details: { permission, reason: result.reason },
-  });
+  throw new RouteRefusalError({ status: 403, body: permissionForbiddenBody({ principalId: context.id, permission, reason: result.reason }) });
 }
 
 /** Per-error copy takes precedence over the authorize phase and the mount default. */

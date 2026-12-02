@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import test from "node:test";
 import type { ToolExecutionContext } from "@jini-ai/core";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "../../media/index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import type { HttpClientPort, HttpResponse } from "#src/platform/http/index";

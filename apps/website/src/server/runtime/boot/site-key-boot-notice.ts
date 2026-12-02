@@ -40,7 +40,7 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 
 /** The reader and the writer, injected so this is testable without a real environment, a real
  *  `~/.tovu`, or a captured console. */
-export interface SiteKeyBootNoticeDeps {
+interface SiteKeyBootNoticeDeps {
   /** Defaults to `inspectSiteKeyMaterial` — the SAME function the admin Secrets page reports and
    *  the production gate checks, so these three can never disagree about what "has a key" means. */
   inspect?: () => SiteKeyStatus;

@@ -42,7 +42,7 @@ export const defaultPostEditorPort: PostEditorPort = {
 export const defaultFeaturedImageRenditionUrl = ({ id }: { id: string }, _optional = {}): string => mediaApi.mediaPreviewRenditionUrl({ id });
 
 /** Seed state for {@link createFakePostEditorPort}. */
-export interface FakePostEditorPortOptions {
+interface FakePostEditorPortOptions {
   post?: AdminPost;
   presentation?: {
     settings?: Partial<PresentationSettings>;

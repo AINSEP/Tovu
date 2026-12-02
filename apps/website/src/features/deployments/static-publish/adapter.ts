@@ -6,13 +6,15 @@ import { publicPageSecurityHeaders } from '#src/features/theme/public-page-secur
 import { createDeployHostKit } from '../deploy-targets/host-kit-binding.js';
 import { createNoopTracker } from '@jini-ai/diagnostics/observability';
 import { rewriteFormActions } from '@jini-ai/cms/forms/destinations/rewrite-actions';
-import { firstExportFailure } from '#src/features/site-export/export-failure-summary';
+import { firstExportFailure } from '@jini-ai/devops/static-export/failure-summary';
 import { redactSecretShapes } from '@tovu/contracts/secret-redaction';
-import { publishJobs } from './publish-jobs.js';
+import { createPublishJobStore } from '@jini-ai/devops/deploy';
+import type { StaticPublishOutcome } from '@jini-ai/devops/deploy/site/static-publish/types';
 
 export const staticPublishPorts = {
-  get publishJobs() { return publishJobs; }, redactSecretShapes, createNoopTracker, createDeployHostKit,
-  defaultPublicPageSecurityHeaders: () => publicPageSecurityHeaders({}), firstExportFailure,
+  publishJobs: createPublishJobStore<StaticPublishOutcome>({}), redactSecretShapes, createNoopTracker, createDeployHostKit,
+  defaultPublicPageSecurityHeaders: () => publicPageSecurityHeaders({}),
+  firstExportFailure: (report: Parameters<JiniStaticPublishDeps["firstExportFailure"]>[0]) => firstExportFailure({ report }),
   rmSync, warn: console.warn, rewriteFormActions, issueCredentialSetup,
 };
 export type StaticPublishDeps = Omit<JiniStaticPublishDeps, keyof typeof staticPublishPorts>;

@@ -110,15 +110,11 @@ export const STATIC_TIER_PAGE_SHELL_TEMPLATES: readonly string[] = ["pages-defau
  * @param required.bodyFormat - The page's `bodyFormat`. `"doc"` — including "page not loaded yet", the
  *   caller's own conservative default — never triggers the fallback.
  * @returns The `templateChoice` to actually pass to {@link useThemeCanvasStyling}.
- * @complexity O(1) — one truthiness check, no I/O.
+ * @complexity O(1) — fixed null/format checks, no I/O.
  */
 export function resolveCanvasTemplateChoice({ templateChoice, bodyFormat }: { templateChoice: string | null; bodyFormat: "doc" | "html" }, _options = {}): string | null {
-  // `""` (bare page, owner ruling 2026-09-23) is deliberately excluded from the `if (templateChoice)`
-  // falsy check below: unlike `null`, it must NOT resolve to the page-shell fallback any more — it
-  // renders NO theme chrome at all, and `useThemeCanvasStyling`'s own bare short-circuit (above)
-  // reads this exact `""` to mean "no canvas styling, don't fetch". Passed straight through here.
-  if (templateChoice === "") return templateChoice;
-  if (templateChoice) return templateChoice;
+  // An empty string explicitly requests a bare page; only null uses the fallback.
+  if (templateChoice !== null) return templateChoice;
   return bodyFormat === "html" ? STATIC_TIER_PAGE_SHELL_TEMPLATES[0] : templateChoice;
 }
 
@@ -138,7 +134,7 @@ function isSafeToken([name, value]: [string, string]): boolean {
 
 /**
  * Builds the `:root` custom-property block the canvas needs, mirroring what
- * `features/theme/static-render.ts`'s `tokensToRootCss` emits into every real rendered page —
+ * `features/theme/static-asset-contract.ts`'s `formatTokenCss` emits into every real rendered page —
  * default-mode tokens on bare `:root`, light-mode tokens behind `[data-theme="light"]`. The canvas
  * document sets no `data-theme`, so it renders in the theme's default mode, exactly as an
  * un-toggled first visit to the live site does.
@@ -162,7 +158,7 @@ export function tokensToCanvasCss({ tokens, lightTokens }: { tokens: ThemeTokens
  *  would get an unstyled canvas permanently. `ready` covers success AND every failure: on failure
  *  `styling` is `{}`, which reproduces the pre-existing unstyled canvas rather than blocking the
  *  tab on a theme asset the operator cannot do anything about. */
-export type ThemeCanvasStylingState = { status: "pending" } | { status: "ready"; styling: CanvasStyling };
+type ThemeCanvasStylingState = { status: "pending" } | { status: "ready"; styling: CanvasStyling };
 
 /** What a theme with no usable tokens resolves to — the exact behavior every caller had before this
  *  hook existed. */
@@ -263,39 +259,18 @@ export function useThemeCanvasStyling(
 
   useEffect(() => {
     if (themeId === null) return undefined; // Still `pending` — presentation settings have not landed yet.
-    if (!themeId) {
-      // Presentation settings have landed but no theme is configured (`themeId === ""`) — there is
-      // nothing to fetch, so this resolves immediately instead of sitting `pending` until the Slice B2
-      // timeout below, which exists to bound a real in-flight fetch, not an empty theme id.
-      logCanvasStylingSettle({ phase: "styling:empty-theme" });
+    if (!themeId || templateChoice === "") {
+      // Loaded without a theme, or explicitly bare: settle without fetching theme assets.
+      logCanvasStylingSettle({ phase: !themeId ? "styling:empty-theme" : "styling:bare-page" });
       setState(NO_CANVAS_STYLING);
       return undefined;
     }
-    if (templateChoice === "") {
-      // Bare page (owner ruling 2026-09-23, S6): no theme chrome at all, so there is nothing for the
-      // canvas to style — resolved immediately, same as the `!themeId` branch above, rather than
-      // fetching this theme's tokens/stylesheet/template markup only to discard them. Deliberately
-      // NOT reached via `themeId = null` (that means "still pending", per this function's own doc) —
-      // a real, loaded theme with a bare Page selected is a settled state, not a waiting one.
-      logCanvasStylingSettle({ phase: "styling:bare-page" });
-      setState(NO_CANVAS_STYLING);
-      return undefined;
-    }
-    // Declared fresh inside the effect body on every run (not a ref/module-level flag) so it is
-    // naturally reset on each mount, including StrictMode's dev-mode mount->unmount->mount — see
-    // apps/admin/INFO.md's "disposed flag" trap.
-    let cancelled = false;
-    // Bug B, Slice B2: `cancelled` means "this effect run was torn down" (unmount or a dependency
-    // change re-ran it); `settled` means "this mount already produced its one final state". The
-    // timeout below and the `Promise.all` chain race each other, and whichever lands first must stop
-    // the other from overwriting it — see the plan's "a timed-out styling is final for that mount".
-    let settled = false;
+    // Each effect run owns this flag. Completion or cleanup revokes later promise callbacks.
+    let inactive = false;
     setState({ status: "pending" });
     const timeoutId = setTimeout(() => {
-      // No `cancelled || settled` early return here: both settle paths below and the effect's
-      // cleanup `clearTimeout(timeoutId)` before setting those flags, so this callback only ever
-      // runs while neither is set.
-      settled = true;
+      // Completion and cleanup clear this timer before it can run.
+      inactive = true;
       // Same outcome a fetch REJECTION already produces — see `CANVAS_STYLING_TIMEOUT_MS`'s own doc.
       logCanvasStylingSettle({ phase: "styling:timeout" });
       setState(NO_CANVAS_STYLING);
@@ -325,8 +300,8 @@ export function useThemeCanvasStyling(
       port.warmStylesheet({ url: themeStylesheetUrl({ themeId, apiVersion }) }).catch(() => undefined),
     ])
       .then(([tokens, lightTokens, markup]) => {
-        if (cancelled || settled) return;
-        settled = true;
+        if (inactive) return;
+        inactive = true;
         clearTimeout(timeoutId);
         const css = tokensToCanvasCss({ tokens, lightTokens });
         if (!css) {
@@ -344,14 +319,14 @@ export function useThemeCanvasStyling(
         });
       })
       .catch(() => {
-        if (cancelled || settled) return;
-        settled = true;
+        if (inactive) return;
+        inactive = true;
         clearTimeout(timeoutId);
         logCanvasStylingSettle({ phase: "styling:fetch-error" });
         setState(NO_CANVAS_STYLING);
       });
     return () => {
-      cancelled = true;
+      inactive = true;
       clearTimeout(timeoutId);
     };
   }, [themeId, apiVersion, port, templateChoice]);

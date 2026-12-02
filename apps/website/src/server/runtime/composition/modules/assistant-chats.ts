@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { readPickedFolders } from "#src/assistant/run-page-context";
 /**
@@ -33,7 +34,7 @@ import type { ChatHistoryStore, ChatMessage } from "@jini-ai/chat/core";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-import { runEventsForSave } from "#src/contracts/core/assistant-run-events";
+import { runEventsForSave } from "@jini-ai/chat/core/run-events";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { type AssistantRunFinalizer } from "./run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
@@ -57,14 +58,6 @@ import type { ChatBulkDeletion, OpenConversations } from "#src/assistant/persist
  * the shared heuristic; injected guidance never enters the stored user message. */
 function deriveAssistantConversationTitle({ text }: { text: string }, _optional = {}): string {
   return deriveContentConversationTitle({ prompt: text, deriveFallback: deriveConversationTitle });
-}
-
-/** Rejects a body that is not a plain object, so `req.body.title` can never be an array or null. */
-function bodyOf(req: Request): Record<string, unknown> {
-  const body = req.body as unknown;
-  return body !== null && typeof body === "object" && !Array.isArray(body)
-    ? (body as Record<string, unknown>)
-    : {};
 }
 
 /**
@@ -101,7 +94,7 @@ async function maybeNameFromFirstUserMessage(
   }
 }
 
-export interface AssistantChatsModuleOptions {
+interface AssistantChatsModuleOptions {
   /** Tests inject one with a fake daemon; production builds the real one over `deps.chatRunLedger`. */
   readonly finalizer?: AssistantRunFinalizer;
   /** Only the site-serving composition opts in; export apps must never repair live turns. */
@@ -160,10 +153,11 @@ function buildChatsFinalizer({ deps, options }: { deps: RouteDeps; options: Assi
  * daemon (and eagerly on importing app.ts); those are not restarts and must never sweep.
  */
 function startBootReconcile({ finalizer, options }: { finalizer: AssistantRunFinalizer; options: AssistantChatsModuleOptions }): Promise<void> {
+  if (!options.recoverInterrupted) return Promise.resolve();
   const boot = options.routineBoot;
   // Routine runs the previous process left are recorded first, so repair sees a settled routine side.
-  const barrier = options.recoverInterrupted && boot?.isLeaseOwner() ? boot.whenInterrupted().catch(() => undefined) : Promise.resolve();
-  const reconciled = (options.recoverInterrupted ? barrier.then(() => finalizer.reconcileInterrupted({}, {})) : Promise.resolve(0)).then(
+  const barrier = boot?.isLeaseOwner() ? boot.whenInterrupted().catch(() => undefined) : Promise.resolve();
+  const reconciled = barrier.then(() => finalizer.reconcileInterrupted({}, {})).then(
     (repaired) => {
       if (repaired > 0) console.log(`[assistant-chats] dispatched ${repaired} unfinished chat turn(s) to recovery`);
     },
@@ -173,7 +167,7 @@ function startBootReconcile({ finalizer, options }: { finalizer: AssistantRunFin
       console.error("[assistant-chats] boot-time repair of interrupted chat turns failed", error);
     }
   );
-  if (options.recoverInterrupted) options.onBootWork?.({ work: reconciled });
+  options.onBootWork?.({ work: reconciled });
   return reconciled;
 }
 
@@ -188,7 +182,7 @@ function listChatsRoute({ deps }: ChatsRouteContext): ChatRoute {
 
 function createChatRoute({ deps }: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
-    const body = bodyOf(req);
+    const body = chatPatchFields({ body: req.body });
     const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
     // A title derived from the first prompt, when the client sends one. Local and synchronous
     // — a conversation needs a name the moment it appears in the list, and a model call to
@@ -238,11 +232,12 @@ function readChatPatch({ body }: { body: unknown }, _optional = {}): { title?: s
 }
 
 function chatPatchFields({ body }: { body: unknown }): Record<string, unknown> {
-  return body !== null && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  const candidate = { value: body };
+  return isNonArrayRecord(candidate) ? candidate.value : {};
 }
 
 /** Who a cleanup/patch request acts for. */
-export interface ChatCleanupOwner { principal: string; scope: ChatOwnerScope }
+interface ChatCleanupOwner { principal: string; scope: ChatOwnerScope }
 
 /**
  * The owner of a chat cleanup request: the authenticated session principal (the admin ports'
@@ -297,7 +292,7 @@ function ownedSpec<I, O, D extends ChatCleanupOwner>(
 }
 
 /** Required collaborators of {@link mountChatCleanup}. */
-export interface MountChatCleanupRequired {
+interface MountChatCleanupRequired {
   app: Express;
   /** The owner-scoped store (rename/pin) and bulk deletion for exactly this owner. */
   ownerStoreFor: (required: ChatCleanupOwner & { openConversations: OpenConversations }) => { store: Pick<ChatStore, "updateConversation">; bulkDeletion: ChatBulkDeletion };
@@ -409,7 +404,7 @@ function parseSavedMessage({ body, messageId }: { body: Record<string, unknown>;
     ...sent,
     id: messageId,
     // Streamed text deltas saved as one event per run, the same shape the server finalizer writes.
-    ...(Array.isArray(sent.events) ? { events: runEventsForSave(sent.events) } : {}),
+    ...(Array.isArray(sent.events) ? { events: runEventsForSave({ events: sent.events }) } : {}),
   } }).message;
   return { message };
 }
@@ -434,7 +429,7 @@ function saveChatMessageRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
     const { id, messageId } = req.params;
     if (id === undefined || messageId === undefined) { res.status(404).json({ error: "not found" }); return; }
-    const parsed = parseSavedMessage({ body: bodyOf(req), messageId });
+    const parsed = parseSavedMessage({ body: chatPatchFields({ body: req.body }), messageId });
     if ("error" in parsed) {
       res.status(400).json({ error: parsed.error, code: "VALIDATION_ERROR" });
       return;

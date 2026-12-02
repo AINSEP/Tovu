@@ -22,8 +22,3 @@ export const IDLE_SITE_SLEEP_CHANNELS = {
 export function idleSiteSleepChoice({ value }: { value: unknown }, _options = {}): IdleSiteSleepMinutes | undefined {
   return IDLE_SITE_SLEEP.choices.find(choice => choice === value);
 }
-
-/** Clamp a whole number into 1–5; callers validate that it IS a whole number first. O(1). */
-export function clampLiveSiteViews({ value }: { value: number }, _options = {}): number {
-  return Math.min(LIVE_SITE_VIEWS.max, Math.max(LIVE_SITE_VIEWS.min, value));
-}

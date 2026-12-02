@@ -53,7 +53,7 @@ export const HOST_DEPLOY_ENV: Readonly<Record<string, string>> = Object.freeze({
  *  {@link buildDeploymentDescriptor}'s reads). */
 const OVERLAYS_DIR = "content/agent-plugin-overlays";
 
-export interface HostDeployNotesPorts extends HostDeployNotesReadPorts {
+interface HostDeployNotesPorts extends HostDeployNotesReadPorts {
   /** Overlay root; defaults to `content/agent-plugin-overlays` under `process.cwd()`. */
   readonly overlaysDir?: string;
 }
@@ -117,9 +117,9 @@ export function createDeployConfigKit(): DeployConfigKit {
  * not the persistent volume — `keyring.env.ts`'s own header). Reclassified to "boot-blocking" below,
  * backed by a real gate check (`production-readiness-gate.ts`'s `hasMissingIntegrationsSiteKey`).
  *
- * `production-readiness-gate.ts`'s `collectUnsafeDefaultFailures` reads exactly five `EnvSnapshot`
+ * `production-readiness-gate.ts`'s `collectUnsafeDefaultFailures` reads three `EnvSnapshot`
  * fields; `boot-readiness-gate.ts`'s `runProductionReadinessGateOrExit` is the ONE place that
- * computes all five for a real boot. Enumerated here exhaustively, not just the ones that happened
+ * computes all three for a real boot. Enumerated here exhaustively, not just the ones that happened
  * to need an entry:
  *
  * 1. `hasDevSecretPlaceholder` ("dev-secret-placeholder") — `boot-readiness-gate.ts`:
@@ -127,21 +127,14 @@ export function createDeployConfigKit(): DeployConfigKit {
  *    (`registerAnalyticsIngestRoute`'s wiring in `app.ts` falls back to the literal dev placeholder
  *    `"dev-only-insecure-seed"` whenever this is unset) — covered by the `ANALYTICS_ROOT_KEY_SEED`
  *    entry below.
- * 2. `hasLocalhostEgressAllowance` ("localhost-egress-allowance") — `boot-readiness-gate.ts`:
- *    hardcoded `false`, unconditionally, for every real boot. That file's own comment on the field
- *    discloses why: `deps.ts` seeds a hardcoded `localhost`/`example.com` origin+egress-allowlist
- *    with no env var escape hatch yet, so this check cannot currently distinguish a real deploy
- *    from a dev one. No env var gates it today — nothing for this list to declare. NOT a secret
- *    this module can surface; flagged here so a future fix to that gap doesn't silently need a
- *    `REQUIRED_SECRETS` update this comment failed to anticipate.
- * 3. `hasAlwaysOnAnalyticsStub` ("always-enabled-analytics-stub") — `boot-readiness-gate.ts`:
- *    hardcoded `false`, unconditionally (ADR-046 Phase 1's analytics slice wired the durable
- *    `SqliteBufferSink` for every composition root). No env var gates it today either — nothing for
- *    this list to declare.
- * 4. `hasDefaultOwnerPassword` ("default-owner-password") — `boot-readiness-gate.ts`:
+ * Egress-default detection is still a disclosed gap: no environment-backed boot check is
+ * wired for the origin/egress allowlist. Analytics uses the durable SqliteBufferSink; there is
+ * no synthetic always-on-stub boot flag. Neither case names a secret for this list.
+ *
+ * 2. `hasDefaultOwnerPassword` ("default-owner-password") — `boot-readiness-gate.ts`:
  *    `(process.env.TOVU_ADMIN_PASSWORD ?? DEFAULT_OWNER_PASSWORD) === DEFAULT_OWNER_PASSWORD`. Boot-
  *    blocking — covered by the `TOVU_ADMIN_PASSWORD` entry below.
- * 5. `hasMissingIntegrationsSiteKey` ("missing-site-key") — `boot-readiness-gate.ts`:
+ * 3. `hasMissingSiteKey` ("missing-site-key") — `boot-readiness-gate.ts`:
  *    `!process.env.TOVU_SITE_KEY`. Boot-blocking as of this pass — covered by the
  *    `TOVU_SITE_KEY` entry below.
  *
@@ -208,11 +201,11 @@ const REQUIRED_SECRETS: readonly DeploymentSecret[] = [
  * "drizzle migrations stay under `dist/src/db/`" — the build script's literal `cp -R
  * apps/website/src/platform/db/drizzle/. dist/src/platform/db/drizzle/`), and `CMD ["node",
  * "dist/src/index.js"]` boots the exact same `openContentDb()` path. Worth stating explicitly now:
- * the SPEC-022 durability fix (gated-mutations' new durable `SqliteTokenStore`) added a
+ * the SPEC-022 durability fix (gated-mutations' new durable `createSqliteTokenStore`) added a
  * `gated_mutation_tokens` table via migration `0052` — the first deploy after that fix creates it
  * with no manual migration command required, and this note is what tells a deployer that.
  */
-export const MIGRATIONS_NOTE =
+const MIGRATIONS_NOTE =
   "content.db's schema (including new tables — e.g. gated_mutation_tokens, added by the SPEC-022 gated-mutations durability fix, migration 0052) migrates automatically on every boot. No separate migration command is needed before or after this deploy.";
 
 /** The readiness route whose `app.get("<path>")` is the deploy health-check path. */

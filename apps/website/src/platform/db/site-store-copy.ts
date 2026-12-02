@@ -2,16 +2,12 @@
 import * as copy from "@jini-ai/db/kernel/store-copy";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { isVaultRestoreArtifact } from "#src/platform/db/vault-credential-inventory";
-export { BATCH_ROWS, StoreCopyError } from "@jini-ai/db/kernel/store-copy";
-export type { CatalogTable, CopiedTable } from "@jini-ai/db/kernel/store-copy";
-export const MOVED_SCHEMAS = ["public", "ai_chat"] as const;
-/** Migration ledgers are compared, never copied: both stores are already at head. */
-export const LEDGERS = [{ schema: "public", name: "tovu_migrations" }, { schema: "ai_chat", name: "tovu_chat_migrations" }];
-const scope: copy.StoreCopyScope = {
-  schemas: MOVED_SCHEMAS, ledgers: LEDGERS,
+export const SITE_STORE_COPY_SCOPE: copy.StoreCopyScope = {
+  schemas: ["public", "ai_chat"],
+  // Migration ledgers are compared, never copied: both stores are already at head.
+  ledgers: [{ schema: "public", name: "tovu_migrations" }, { schema: "ai_chat", name: "tovu_chat_migrations" }],
   // Migration restore copies stay in place; their ledger rows are not live site data.
   excludeTable: ({ name }, _options = {}) => isVaultRestoreArtifact({ table: name }),
 };
-export const readCatalog = ({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}) => copy.readCatalog({ kernel, scope });
-export const nonEmptyTables = ({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}) => copy.nonEmptyTables({ kernel, scope });
-export const copyPgStore = ({ source, target }: { source: KyselyKernel<unknown>; target: KyselyKernel<unknown> }, optional: { onCopied?: () => Promise<void> } = {}) => copy.copyPgStore({ source, target, scope }, optional);
+export const nonEmptyTables = ({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}) => copy.nonEmptyTables({ kernel, scope: SITE_STORE_COPY_SCOPE });
+export const copyPgStore = ({ source, target }: { source: KyselyKernel<unknown>; target: KyselyKernel<unknown> }, optional: { onCopied?: () => Promise<void> } = {}) => copy.copyPgStore({ source, target, scope: SITE_STORE_COPY_SCOPE }, optional);

@@ -53,4 +53,4 @@ function salvageJsonPrefix({ text }: { text: string }, _optional = {}): unknown 
 }
 
 export { desktopJsonFile, readJsonFile, tempPathFor, writeJsonFileAtomic, quarantineUnreadableFile, withFileLock, salvageJsonPrefix };
-export type { FileLockOptions, JsonFileRead, QuarantineNotice };
+export type { QuarantineNotice };

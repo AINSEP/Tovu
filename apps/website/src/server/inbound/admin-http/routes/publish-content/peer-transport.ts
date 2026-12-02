@@ -1,7 +1,6 @@
 import { planPublishToPeer } from "#src/features/publish-content/push-plan";
-import type { Response } from "express";
 
-import { respondWithPeerActionError, createPeerCallResolver, registerPublishContentPeerPushRoutes as registerPushRoutes } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
+import { createPeerCallResolver, registerPublishContentPeerPushRoutes as registerPushRoutes } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
 import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
 import { refuseUnlessSessionCredential } from "../../admin-request-facts.js";
 import { confirmPeerImport, executePeerImport } from "#src/features/publish-content/peer-transport-binding";
@@ -14,7 +13,7 @@ import {
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 
 import { toPublishContentDeps, type PublishContentRouteRegistrar } from "./deps.js";
-import { failureReporterOf, adminFailureResponse } from "#src/server/inbound/shared/admin-failure";
+import { adminFailureResponse } from "#src/server/inbound/shared/admin-failure";
 
 /**
  * @file Task 10 of the publish-content (Publish Content) feature —
@@ -66,17 +65,6 @@ import { failureReporterOf, adminFailureResponse } from "#src/server/inbound/sha
  * whose message is derived from the PEER's response, never from the request.
  */
 
-export function respondWithError({ res, err }: { res: Response; err: unknown }, { message }: { message?: string } = {}): void {
-  return respondWithPeerActionError({ err,
-    json: (body, status) => { res.status(status).json(body); },
-    incident: (error, facts) => adminFailureResponse({ error, reporter: failureReporterOf({ res }) }, facts),
-    operation: "routes/publish-content/route-helpers",
-    method: res.req?.method,
-    route: typeof res.req?.route?.path === "string" ? res.req.route.path : undefined,
-    discloseDetails: !res.req || !!res.locals?.principal,
-  }, { message });
-}
-
 /** The three push routes, in their registered order; the pull spec follows them
  *  (`modules/publish-content-transport.ts`'s `registerPublishContentPeerTransportRoutes`). */
 export const registerPublishContentPeerPushRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => registerPushRoutes({
@@ -93,9 +81,7 @@ export const registerPublishContentPeerPushRoutes: PublishContentRouteRegistrar 
   }) }),
   openPeer: createPeerCallResolver({
     workspaceId: deps.workspaceId,
-    resolveCredential: input => resolvePublishDestinationCredential({
-      deps: { repo: deps.publishContentPeerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, httpClient: deps.publishContentPeerHttpClient }, input,
-    }),
+    resolveCredential: input => resolvePublishDestinationCredential({ deps, input }),
     httpClient: deps.publishContentPeerHttpClient,
     publishHistory: { store: deps.publishHistoryStore, clock: deps.clock },
   }),

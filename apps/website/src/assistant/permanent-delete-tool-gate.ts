@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ToolCatalogQuery } from "@jini-ai/daemon/http";
-import { DEFAULT_PERMANENT_DELETES_POLICY, PERMANENT_DELETE_TOOLS } from "../contracts/headless/index.js";
+import { DEFAULT_PERMANENT_DELETES_POLICY, PERMANENT_DELETE_TOOLS, PERMANENT_DELETE_TOOL_IDS } from "../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
 /** The complete boot catalog contains eligible handlers, never the two forbidden ones. */
-export const ALL_CHAT_DELETE_TOOLS = { enabled: true, allowedToolIds: PERMANENT_DELETE_TOOLS.map(tool => tool.id) };
+export const ALL_CHAT_DELETE_TOOLS = { enabled: true, allowedToolIds: [...PERMANENT_DELETE_TOOL_IDS] };
 /** Filter discovery before results/schemas reach the model. Overfetch the bounded withheld set
  * so a disabled candidate does not hide a lower-ranked permitted result.
  * @param required - Existing catalog owner and the current async-context policy reader.

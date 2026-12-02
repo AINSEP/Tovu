@@ -9,7 +9,7 @@ import { setPublicAssistantSettings, setSiteAssistantCredential } from "../../as
 import type { SiteAssistantErrorLogEntry } from "../../assistant/index.js";
 import { createRouteDeps } from "../runtime/composition/app.js";
 import { createSiteAssistantModule } from "../runtime/composition/modules/site-assistant.js";
-import { beginStream } from "../runtime/composition/modules/site-assistant-turn.js";
+import { beginStream } from "../runtime/composition/stream-response.js";
 import { startTestServer } from "./helpers/http-test-server.js";
 import { startStubProviderServer, type StubProviderReply } from "./helpers/stub-provider-server.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
@@ -140,7 +140,7 @@ function recordingResponse({ flush }: { flush: boolean }) {
 
 test("beginStream sends no connection header on HTTP/2 and tolerates a response without flushHeaders", () => {
   const { res, seen } = recordingResponse({ flush: false });
-  beginStream({ httpVersionMajor: 2 } as Request, res);
+  beginStream({ req: { httpVersionMajor: 2 } as Request, res });
   assert.equal(seen.status, 200);
   assert.deepEqual(seen.headers, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" });
   assert.equal(seen.flushed, 0);
@@ -148,7 +148,7 @@ test("beginStream sends no connection header on HTTP/2 and tolerates a response 
 
 test("beginStream keeps keep-alive on HTTP/1.1 and flushes the headers at once", () => {
   const { res, seen } = recordingResponse({ flush: true });
-  beginStream({ httpVersionMajor: 1 } as Request, res);
+  beginStream({ req: { httpVersionMajor: 1 } as Request, res });
   assert.deepEqual(seen.headers, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
   assert.equal(seen.flushed, 1);
 });

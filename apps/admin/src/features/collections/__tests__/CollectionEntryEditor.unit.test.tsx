@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { CollectionEntryEditor } from "../collection-entry-panel";
-import type { CollectionEntryEditorController } from "../hooks/use-collection-entry-editor.hooks";
+
+type CollectionEntryEditorController = ReturnType<typeof useWiredCollectionEntryEditor>;
 
 const requiredCollectionEntryEditorHooks = {
   useCollectionEntryEditorHook: useWiredCollectionEntryEditor,

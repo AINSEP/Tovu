@@ -1,3 +1,4 @@
+import { loadSourceSearchProviders } from "../fixtures/source-search-providers.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
@@ -8,7 +9,7 @@ import type { SearchProvider } from "@jini-ai/core/contracts/site/search";
 import { createFakeHttpClient, createUnavailableHttpClient, runSearchProviderConformance } from "@jini-ai/search/testkit";
 
 import { createMeilisearchEmulator } from "../fixtures/meilisearch-emulator.js";
-import { loadSearchProviderContributionsFromSource } from "../../search-provider-registry.js";
+
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 
 /**
@@ -28,7 +29,7 @@ const API_KEY = "conformance-master-key";
 /** The workspace the conformance kit writes its documents under (its `WORKSPACE`, not exported). */
 const KIT_WORKSPACE = "ws_conformance";
 
-const loaded = await loadSearchProviderContributionsFromSource({ pluginId: "meilisearch", packageRoot: PACKAGE_ROOT });
+const loaded = await loadSourceSearchProviders({ plugin: { pluginId: "meilisearch", packageRoot: PACKAGE_ROOT } });
 assert.deepEqual(loaded.refusals, [], "the bundled manifest and module must load with no refusal");
 const provider: SearchProvider = (loaded.items[0] as (typeof loaded.items)[number]).definition.provider;
 

@@ -6,10 +6,10 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { InitDirNotEmptyError, ValidationError } from "../../errors.js";
 import type { InitSiteRestorePort } from "../../init-site.js";
-import type { initSite } from "#src/server/runtime/composition/site-dir";
+import { initSite } from "#src/server/runtime/composition/site-dir";
 import { describeSiteBinding, includeServingSite, listSites, listSitesForBinding, reconcileSiteCreation } from "../../site-registry.js";
 import type { SiteCreationAllocation } from "@jini-ai/core/contracts/site/platform-site-dir";
-import { createSite } from "#src/server/runtime/composition/site-dir";
+import { createSite } from "../../site-registry.js";
 import { resolveSiteDatabasePaths } from "../../site-databases.js";
 import { SITE_SELECTION_PINNED_ENV } from "../../site-root.js";
 import { createSitesWorkspace, type SitesWorkspace } from "../../sites-home.js";
@@ -104,7 +104,7 @@ test("createSite passes the display name and onAllocated with the picked folder 
   const root = tempRoot(t);
   const { init, names } = fakeInit({ siteId: "alpha-id" });
   const allocated: SiteCreationAllocation[] = [];
-  const result = await createSite({ name: "alpha", displayName: "Alpha Site" }, { ...workspaceOptions(root), initSite: init, onAllocated: (allocation, _optional = {}) => { allocated.push(allocation); } });
+  const result = await createSite({ name: "alpha", displayName: "Alpha Site", deps: { initSite: init } }, { ...workspaceOptions(root), onAllocated: (allocation, _optional = {}) => { allocated.push(allocation); } });
   assert.deepEqual(names, ["Alpha Site"]);
   assert.deepEqual(allocated, [{ siteId: "alpha-id", dir: result.dir, dbPath: path.join(result.dir, "data.nosync", "content.db"), name: "alpha" }]);
 });
@@ -112,7 +112,7 @@ test("createSite passes the display name and onAllocated with the picked folder 
 test("createSite without onAllocated still creates and registers the site", async (t) => {
   const root = tempRoot(t);
   const workspace = createSitesWorkspace({}, workspaceOptions(root));
-  const result = await createSite({ name: "alpha" }, { workspace, initSite: fakeInit({ siteId: "alpha-id" }).init });
+  const result = await createSite({ name: "alpha", deps: { initSite: fakeInit({ siteId: "alpha-id" }).init } }, { workspace });
   assert.deepEqual(workspace.registry({}).list({}).map((entry) => [entry.id, entry.name]), [["alpha-id", "alpha"]]);
   assert.equal(result.name, "alpha");
 });
@@ -120,14 +120,14 @@ test("createSite without onAllocated still creates and registers the site", asyn
 test("createSite refuses an unavailable sites home volume before creating anything", async (t) => {
   const root = tempRoot(t);
   const workspace: SitesWorkspace = { ...createSitesWorkspace({}, workspaceOptions(root)), homeAvailable: () => false };
-  await assert.rejects(createSite({ name: "alpha" }, { workspace }), { name: "ValidationError", message: `Sites home volume is unavailable: ${path.join(root, "home")}. Mount it or choose a local folder in Sites settings.` });
+  await assert.rejects(createSite({ name: "alpha", deps: { initSite } }, { workspace }), { name: "ValidationError", message: `Sites home volume is unavailable: ${path.join(root, "home")}. Mount it or choose a local folder in Sites settings.` });
   assert.equal(fs.existsSync(path.join(root, "home")), false);
 });
 
 test("an ordinary create whose catalog write fails keeps the committed site (no verified restore)", async (t) => {
   const root = tempRoot(t);
   const failure = new Error("catalog write failed");
-  await assert.rejects(createSite({ name: "alpha" }, { ...workspaceOptions(root), initSite: fakeInit({ siteId: "alpha-id" }).init, beforeRegister: () => { throw failure; } }), (error) => error === failure);
+  await assert.rejects(createSite({ name: "alpha", deps: { initSite: fakeInit({ siteId: "alpha-id" }).init } }, { ...workspaceOptions(root), beforeRegister: () => { throw failure; } }), (error) => error === failure);
   assert.equal(fs.existsSync(path.join(root, "home", "alpha", ".site-meta.json")), true);
 });
 
@@ -140,7 +140,7 @@ test("a verified import whose catalog write fails rolls back the site and its ex
   assert.equal(external.startsWith(dir + path.sep), false);
   fs.mkdirSync(external, { recursive: true });
   const failure = new Error("catalog write failed");
-  await assert.rejects(createSite({ name: "alpha" }, { workspace, initSite: fakeInit({ siteId: "alpha-id" }).init, verifiedRestore: restore,
+  await assert.rejects(createSite({ name: "alpha", deps: { initSite: fakeInit({ siteId: "alpha-id" }).init } }, { workspace, verifiedRestore: restore,
     beforeRegister: () => { throw failure; } }), (error) => error === failure);
   assert.deepEqual([fs.existsSync(dir), fs.existsSync(external)], [false, false]);
   assert.deepEqual(workspace.registry({}).list({}), []);
@@ -151,7 +151,7 @@ test("a verified import rollback keeps no stray in-site database folder", async 
   const workspace = createSitesWorkspace({}, workspaceOptions(root));
   workspace.updateConfig({ patch: { databases: "inSite" } });
   const failure = new Error("catalog write failed");
-  await assert.rejects(createSite({ name: "alpha" }, { workspace, initSite: fakeInit({ siteId: "alpha-id" }).init, verifiedRestore: restore,
+  await assert.rejects(createSite({ name: "alpha", deps: { initSite: fakeInit({ siteId: "alpha-id" }).init } }, { workspace, verifiedRestore: restore,
     beforeRegister: () => { throw failure; } }), (error) => error === failure);
   assert.equal(fs.existsSync(path.join(root, "home", "alpha")), false);
 });
@@ -161,7 +161,7 @@ test("collision-safe creation picks the next free suffix past existing folders a
   const workspace = createSitesWorkspace({}, workspaceOptions(root));
   fs.mkdirSync(path.join(root, "home", "alpha"), { recursive: true });
   workspace.registry({}).merge({ entries: [{ id: "other", name: "alpha-2", path: path.join(root, "elsewhere"), createdBy: "test", lastOpened: null }] });
-  const result = await createSite({ name: "alpha" }, { workspace, collisionSafe: true, initSite: fakeInit({ siteId: "alpha-id" }).init });
+  const result = await createSite({ name: "alpha", deps: { initSite: fakeInit({ siteId: "alpha-id" }).init } }, { workspace, collisionSafe: true });
   assert.equal(result.name, "alpha-3");
 });
 
@@ -174,14 +174,14 @@ test("collision-safe creation retries the next suffix when initSite finds the fo
     if (tried.length === 1) throw new InitDirNotEmptyError({ message: "occupied by a concurrent create" });
     return commit(required, optional);
   };
-  const result = await createSite({ name: "alpha" }, { ...workspaceOptions(root), collisionSafe: true, initSite: init });
+  const result = await createSite({ name: "alpha", deps: { initSite: init } }, { ...workspaceOptions(root), collisionSafe: true });
   assert.deepEqual([tried, result.name], [["alpha", "alpha-2"], "alpha-2"]);
 });
 
 test("collision-safe creation rethrows a failure that is not an occupied folder", async (t) => {
   const root = tempRoot(t);
   const failure = new Error("template unreadable");
-  await assert.rejects(createSite({ name: "alpha" }, { ...workspaceOptions(root), collisionSafe: true, initSite: async () => { throw failure; } }), (error) => error === failure);
+  await assert.rejects(createSite({ name: "alpha", deps: { initSite: async () => { throw failure; } } }, { ...workspaceOptions(root), collisionSafe: true }), (error) => error === failure);
 });
 
 test("collision-safe creation moves on when an ordinary create filled the folder while it waited for the lock", async (t) => {
@@ -192,11 +192,11 @@ test("collision-safe creation moves on when an ordinary create filled the folder
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const { init: commit } = fakeInit({ siteId: "ordinary-id" });
   // The ordinary creator holds alpha's per-name lock and only writes the folder once released.
-  const ordinary = createSite({ name: "alpha" }, { workspace, initSite: async (required, optional) => { entered(); await gate; return commit(required, optional); } });
+  const ordinary = createSite({ name: "alpha", deps: { initSite: async (required, optional) => { entered(); await gate; return commit(required, optional); } } }, { workspace });
   await ordinaryEntered;
   const tried: string[] = [];
   const { init: importCommit } = fakeInit({ siteId: "import-id" });
-  const imported = createSite({ name: "alpha" }, { workspace, collisionSafe: true, initSite: async (required, optional) => { tried.push(path.basename(required.dir)); return importCommit(required, optional); } });
+  const imported = createSite({ name: "alpha", deps: { initSite: async (required, optional) => { tried.push(path.basename(required.dir)); return importCommit(required, optional); } } }, { workspace, collisionSafe: true });
   setTimeout(release, 100);
   const [first, second] = await Promise.all([ordinary, imported]);
   assert.deepEqual([first.name, second.name, tried], ["alpha", "alpha-2", ["alpha-2"]]);
@@ -208,7 +208,7 @@ test("collision-safe creation gives up when every suffix is taken", async (t) =>
   const entries = Array.from({ length: 10_000 }, (_, index) => ({ id: `taken-${index + 1}`, name: index === 0 ? "alpha" : `alpha-${index + 1}`,
     path: path.join(root, "taken", String(index + 1)), createdBy: "test", lastOpened: null }));
   workspace.registry({}).merge({ entries });
-  await assert.rejects(createSite({ name: "alpha" }, { workspace, collisionSafe: true }), { name: "ValidationError", message: "No collision-free import site name is available." });
+  await assert.rejects(createSite({ name: "alpha", deps: { initSite } }, { workspace, collisionSafe: true }), { name: "ValidationError", message: "No collision-free import site name is available." });
 });
 
 async function allocate(t: TestContext): Promise<{ root: string; workspace: SitesWorkspace; allocation: SiteCreationAllocation }> {
@@ -287,7 +287,7 @@ test("listSitesForBinding uses the real listSites for a switchable binding by de
 });
 
 test("a ValidationError is the refusal type for an invalid name", async () => {
-  await assert.rejects(createSite({ name: "Bad Name" }), (error) => error instanceof ValidationError && error.message === "createSite: name must be 1..100 lowercase letters, digits, and dashes");
+  await assert.rejects(createSite({ name: "Bad Name", deps: { initSite } }), (error) => error instanceof ValidationError && error.message === "createSite: name must be 1..100 lowercase letters, digits, and dashes");
 });
 
 test("includeServingSite dates an unregistered served folder by mtime when the filesystem has no birth time", (t) => {

@@ -1,21 +1,22 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@jini-ai/cms/publish/transfer/blob-staging";
 import { constants as fsConstants, type Dirent, type Stats } from "node:fs";
 import { chmod, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { executeCommand } from "@jini-ai/cms/core";
 
-import { computeBlobStorageKey, isDocumentOnlyBlob, MAX_DOCUMENT_BYTES } from "#src/features/media/index";
+import { computeBlobStorageKey, isDocumentOnlyBlob, MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";
 import { contentHash, CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash";
 import { applyRunActor } from "@jini-ai/cms/publish/content/repo-handler";
 import { checkTreeFiles, checkTreePath, isIgnoredTreeFileName, MAX_SECRET_SCAN_BYTES, normalizeMode, resolveTreeRelativePath, wrapTreePolicyReason, type FileTreeFileInput } from "@jini-ai/cms/publish/content/file-tree-policy";
 import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
-import type { FileBlobIndexPort } from "@jini-ai/cms/publish/transfer";
-import type {
-  PackedEntity, PublishContentContributor, PublishContentDeps, PublishContentHandler, SkippedPackEntity,
-} from "#src/features/publish-content/type-registry";
+import type { FileBlobIndexPort, PackedEntity } from "@jini-ai/cms/publish/transfer";
+import type { PublishContentContributor, PublishContentDeps } from "#src/features/publish-content/type-registry";
+
+import type { PublishContentHandler, SkippedPackEntity } from "@jini-ai/cms/publish/content/type-registry";
+
 
 import { MIGRATION_STAGING_DIR_PREFIX, PUBLISH_PREVIOUS_DIR, PUBLISH_STAGING_DIR } from "./theme-discovery.js";
 import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
@@ -79,38 +80,15 @@ interface ThemeTreeLocation {
   readonly absDir: string;
 }
 
-/** @complexity O(1). */
-function isMissing({ err }: { err: unknown }, _optional = {}): boolean {
-  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
-}
-
-/** `readdir` with file types, or `[]` when the folder does not exist; any other error propagates.
- * @complexity O(entries). */
-async function readDirIfPresent({ absDir }: { absDir: string }): Promise<Dirent[]> {
+/** Use each caller's absence value only for ENOENT; all other thrown values propagate. */
+async function ifPresent<T, Missing>(
+  { pending, missing }: { pending: Promise<T>; missing: Missing },
+  _optional: Record<string, never> = {}
+): Promise<T | Missing> {
   try {
-    return await readdir(absDir, { withFileTypes: true });
+    return await pending;
   } catch (err) {
-    if (isMissing({ err })) return [];
-    throw err;
-  }
-}
-
-/** `lstat`, or `null` when nothing is there; any other error propagates. @complexity O(1). */
-async function lstatIfPresent({ absPath }: { absPath: string }): Promise<Stats | null> {
-  try {
-    return await lstat(absPath);
-  } catch (err) {
-    if (isMissing({ err })) return null;
-    throw err;
-  }
-}
-
-/** `realpath`, or `null` when nothing is there; any other error propagates. @complexity O(path depth). */
-async function realpathIfPresent({ absPath }: { absPath: string }): Promise<string | null> {
-  try {
-    return await realpath(absPath);
-  } catch (err) {
-    if (isMissing({ err })) return null;
+    if (typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT") return missing;
     throw err;
   }
 }
@@ -119,16 +97,6 @@ async function realpathIfPresent({ absPath }: { absPath: string }): Promise<stri
  *  `Array.prototype.sort` dictates the signature. @complexity O(1) per comparison. */
 function compareAscending<T extends string | bigint>(a: T, b: T): number {
   return Number(a > b) - Number(a < b);
-}
-
-/** A tier-folder entry that is a theme tree: a real directory that is not migration scratch output. */
-function isThemeTreeEntry({ entry }: { entry: Dirent }): boolean {
-  return !entry.name.startsWith(MIGRATION_STAGING_DIR_PREFIX) && entry.isDirectory();
-}
-
-/** Tier first, then id, both by locale. */
-function compareTreeLocations(a: ThemeTreeLocation, b: ThemeTreeLocation): number {
-  return a.tier === b.tier ? a.id.localeCompare(b.id) : a.tier.localeCompare(b.tier);
 }
 
 /**
@@ -143,11 +111,11 @@ async function discoverThemeTreeDirs({ themesDir }: { themesDir: string }, _opti
   const found: ThemeTreeLocation[] = [];
   for (const tier of THEME_FILE_TREE_TIERS) {
     const tierDir = path.join(themesDir, tier);
-    for (const entry of await readDirIfPresent({ absDir: tierDir })) {
-      if (isThemeTreeEntry({ entry })) found.push({ tier, id: entry.name, absDir: path.join(tierDir, entry.name) });
+    for (const entry of await ifPresent({ pending: readdir(tierDir, { withFileTypes: true }), missing: [] })) {
+      if (!entry.name.startsWith(MIGRATION_STAGING_DIR_PREFIX) && entry.isDirectory()) found.push({ tier, id: entry.name, absDir: path.join(tierDir, entry.name) });
     }
   }
-  return found.sort(compareTreeLocations);
+  return found.sort((a, b) => a.tier === b.tier ? a.id.localeCompare(b.id) : a.tier.localeCompare(b.tier));
 }
 
 /** One real file {@link walkThemeTree} found and read. `textSample` is the whole file decoded as
@@ -162,11 +130,6 @@ interface WalkedThemeFile {
   readonly sha256: string;
   readonly absPath: string;
   readonly textSample?: string;
-}
-
-/** @complexity O(1). */
-function childRelPath({ relDir, name }: { relDir: string; name: string }): string {
-  return relDir.length > 0 ? `${relDir}/${name}` : name;
 }
 
 /** What {@link walkThemeTree} does with one directory entry: skip it, descend into it, or read it. */
@@ -193,7 +156,7 @@ async function readWalkedFile({ absPath, relPath }: { absPath: string; relPath: 
     path: relPath,
     size: bytes.length,
     mode: normalizeMode({ mode: info.mode }),
-    sha256: sha256Of(bytes),
+    sha256: sha256Hex({ bytes }),
     absPath,
     textSample: bytes.length <= MAX_SECRET_SCAN_BYTES ? bytes.toString("utf8") : undefined,
   };
@@ -214,9 +177,9 @@ async function walkThemeTree({ absTreeDir }: { absTreeDir: string }, _optional =
   const files: WalkedThemeFile[] = [];
 
   async function recurse({ absDir, relDir }: { absDir: string; relDir: string }, _optional = {}): Promise<void> {
-    for (const entry of await readDirIfPresent({ absDir })) {
+    for (const entry of await ifPresent({ pending: readdir(absDir, { withFileTypes: true }), missing: [] })) {
       const absPath = path.join(absDir, entry.name);
-      const relPath = childRelPath({ relDir, name: entry.name });
+      const relPath = relDir.length > 0 ? `${relDir}/${entry.name}` : entry.name;
       const step = walkStep({ entry, relPath });
       if (step === "descend") await recurse({ absDir: absPath, relDir: relPath });
       if (step !== "read") continue;
@@ -231,7 +194,7 @@ async function walkThemeTree({ absTreeDir }: { absTreeDir: string }, _optional =
 
 /** One tree {@link packOneThemeTree} could not pack — the WHOLE tree, never a per-file entry (this
  *  file's own header). */
-export interface SkippedThemeTree {
+interface SkippedThemeTree {
   readonly treeKey: string;
   readonly reason: string;
   /** The tree's `theme.json` name, when it has one — see {@link themeDisplayName}. */
@@ -402,7 +365,7 @@ function parseTreeAddress({ id }: { id: string }, _optional = {}): ThemeTreeAddr
  * @complexity O(files under `absDir`) reads + hashes.
  */
 async function hashTreeAt({ absDir, treeKey }: { absDir: string; treeKey: string }, _optional = {}): Promise<string | null> {
-  const info = await lstatIfPresent({ absPath: absDir });
+  const info = await ifPresent({ pending: lstat(absDir), missing: null });
   if (!info?.isDirectory()) return null;
   const walked = await walkThemeTree({ absTreeDir: absDir });
   return contentHash({ entityType: THEME_FILES_KIND, state: buildTreeState({ treeKey, sortedFiles: sortByPath(walked) }) });
@@ -417,7 +380,7 @@ async function hashTreeAt({ absDir, treeKey }: { absDir: string; treeKey: string
  * @complexity O(1) — at most 5 `lstat`/`stat` calls.
  */
 async function checkDestinationLinks({ themesDir, address }: { themesDir: string; address: ThemeTreeAddress }, _optional = {}): Promise<string | null> {
-  const rootReal = await realpathIfPresent({ absPath: themesDir });
+  const rootReal = await ifPresent({ pending: realpath(themesDir), missing: null });
   if (rootReal === null) return null;
   if (rootReal !== path.resolve(themesDir)) return LINK_REASON;
   const rootDev = (await stat(themesDir)).dev;
@@ -428,7 +391,7 @@ async function checkDestinationLinks({ themesDir, address }: { themesDir: string
     path.join(themesDir, PUBLISH_PREVIOUS_DIR),
   ];
   for (const component of components) {
-    const reason = componentLinkReason({ info: await lstatIfPresent({ absPath: component }), rootDev });
+    const reason = componentLinkReason({ info: await ifPresent({ pending: lstat(component), missing: null }), rootDev });
     if (reason) return reason;
   }
   return null;
@@ -475,10 +438,9 @@ function isIncomingFileShape(raw: unknown): raw is IncomingThemeFile {
 /** True when this site cannot vouch that `sha256` is not a library document: no media port wired,
  *  or media's own ownership policy says the blob is document-only.
  * @complexity O(workspace media rows), plus one indexed asset lookup. */
-async function isBlockedLibraryBlob({ deps, sha256 }: { deps: PublishContentDeps; sha256: string }): Promise<boolean> {
-  const media = deps.ports.media;
+async function isBlockedLibraryBlob({ media, workspaceId, sha256 }: { media: PublishContentDeps["ports"]["media"]; workspaceId: string; sha256: string }, _optional: Record<string, never> = {}): Promise<boolean> {
   return !media || isDocumentOnlyBlob({ deps: { mediaRepo: media.repo, blobRepo: media.assetBlobRepo },
-    input: { workspaceId: deps.workspaceId, sha256 } });
+    input: { workspaceId, sha256 } });
 }
 
 /** Reads one staged blob, or `null` when this destination never received it.
@@ -487,21 +449,15 @@ async function isBlockedLibraryBlob({ deps, sha256 }: { deps: PublishContentDeps
 async function readBlob({ deps, sha256 }: { deps: PublishContentDeps; sha256: string },
   _optional: Record<string, never> = {}): Promise<Uint8Array | null> {
   // All readers share media's policy, including the authoritative read just before staging.
-  if (await isBlockedLibraryBlob({ deps, sha256 })) {
+  const media = deps.ports.media;
+  if (!media || await isBlockedLibraryBlob({ media, workspaceId: deps.workspaceId, sha256 })) {
     throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: "Library documents cannot be published" });
   }
-  const media = deps.ports.media;
-  if (!media) throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: "Theme publishing has no media store" });
   const { blobStore } = media;
   const workspaceId = deps.workspaceId;
   const storageKey = computeBlobStorageKey({ workspaceId, sha256 });
   if (!(await blobStore.exists({ storageKey }))) return null;
   return blobStore.get({ storageKey });
-}
-
-/** @complexity O(bytes). */
-function sha256Of(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
 }
 
 /**
@@ -548,7 +504,7 @@ async function incomingPolicyInputs({ deps, files }: { deps: PublishContentDeps;
   const inputs: FileTreeFileInput[] = [];
   for (const file of files) {
     // Check even files too large for the secret scan, before staging creates any files.
-    if (await isBlockedLibraryBlob({ deps, sha256: file.sha256 })) return { reason: "Library documents cannot be published" };
+    if (await isBlockedLibraryBlob({ media: deps.ports.media, workspaceId: deps.workspaceId, sha256: file.sha256 })) return { reason: "Library documents cannot be published" };
     inputs.push({ path: file.path, size: file.size, mode: file.mode, textSample: await incomingTextSample({ deps, file }) });
   }
   return { inputs };
@@ -644,15 +600,14 @@ function swapPaths({ themesDir, address, keyHash }: { themesDir: string; address
    * @complexity O(files) plus O(bytes) for the text files small enough to scan.
    */
   async function precheck({ deps, themePort, entity }: { deps: PublishContentDeps; themePort: PublishContentDeps["ports"][typeof THEME_FILES_KIND]; entity: PackedEntity }): Promise<string | null> {
-    const checked = await precheckIncoming({ deps, themePort, entity });
+    const checked = await precheckIncoming({ deps, themePort, entity, address: parseTreeAddress({ id: entity.id }) });
     return "reason" in checked ? checked.reason : null;
   }
 
   /** {@link precheck}'s whole pass, returning the validated files on success so `apply()` stages
    *  exactly what was checked. */
-  async function precheckIncoming({ deps, themePort, entity }: { deps: PublishContentDeps; themePort: PublishContentDeps["ports"][typeof THEME_FILES_KIND]; entity: PackedEntity }): Promise<{ reason: string } | { files: readonly IncomingThemeFile[] }> {
+  async function precheckIncoming({ deps, themePort, entity, address }: { deps: PublishContentDeps; themePort: PublishContentDeps["ports"][typeof THEME_FILES_KIND]; entity: PackedEntity; address: ThemeTreeAddress | null }, _optional: Record<string, never> = {}): Promise<{ reason: string } | { files: readonly IncomingThemeFile[]; address: ThemeTreeAddress }> {
     const title = treeTitle({ treeKey: entity.id });
-    const address = parseTreeAddress({ id: entity.id });
     if (!address) return { reason: `${title} was not published: '${entity.id}' is not a valid theme tree address` };
     if (!themePort) return { reason: `${title} was not published: this site has no themes folder` };
     const incoming = readIncomingFiles(entity);
@@ -664,7 +619,7 @@ function swapPaths({ themesDir, address, keyHash }: { themesDir: string; address
     const policy = await incomingPolicyInputs({ deps, files: incoming.files });
     if ("reason" in policy) return policy;
     const policyReason = checkTreeFiles({ scanTextForSecrets, maxFileBytes: MAX_DOCUMENT_BYTES, kind: THEME_FILES_KIND, files: policy.inputs });
-    return policyReason ? { reason: wrapTreePolicyReason({ title, reason: policyReason }) } : incoming;
+    return policyReason ? { reason: wrapTreePolicyReason({ title, reason: policyReason }) } : { ...incoming, address };
   }
 
   async function stageFiles({ deps, files, stagingRoot, stagingDir, title, entity }: { deps: PublishContentDeps; files: readonly IncomingThemeFile[]; stagingRoot: string; stagingDir: string; title: string; entity: PackedEntity }): Promise<void> {
@@ -674,7 +629,7 @@ function swapPaths({ themesDir, address, keyHash }: { themesDir: string; address
       for (const file of files) {
         const bytes = await readBlob({ deps, sha256: file.sha256 });
         if (!bytes) return blockThemePublish({ reason: `${title} was not published: the bytes for "${file.path}" never reached this site` });
-        if (sha256Of(bytes) !== file.sha256) blockThemePublish({ reason: `${title} was not published: the bytes for "${file.path}" do not match their checksum` });
+        if (sha256Hex({ bytes }) !== file.sha256) blockThemePublish({ reason: `${title} was not published: the bytes for "${file.path}" do not match their checksum` });
         const abs = path.join(stagingDir, ...file.path.split("/"));
         await mkdir(path.dirname(abs), { recursive: true });
         const handle = await open(abs, fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_WRONLY | fsConstants.O_NOFOLLOW, file.mode);
@@ -692,7 +647,7 @@ function swapPaths({ themesDir, address, keyHash }: { themesDir: string; address
 
 async function swapIntoPlace({ target, previousPath, stagingDir }: { target: string; previousPath: string; stagingDir: string }): Promise<{ previous: string | null }> {
       await mkdir(path.dirname(target), { recursive: true });
-      const hadTarget = (await lstatIfPresent({ absPath: target })) !== null;
+      const hadTarget = (await ifPresent({ pending: lstat(target), missing: null })) !== null;
       if (hadTarget) {
         await rm(previousPath, { recursive: true, force: true });
         await mkdir(path.dirname(previousPath), { recursive: true });
@@ -717,9 +672,8 @@ async function swapIntoPlace({ target, previousPath, stagingDir }: { target: str
         captureInverse: async () => ({ treeKey: entity.id, previousPath: previousPath || null }),
         execute: async (): Promise<{ previous: string | null }> => {
           // Authoritative re-check inside the gateway, after `authorize` (same order as media).
-          const incoming = await precheckIncoming({ deps, themePort, entity });
+          const incoming = await precheckIncoming({ deps, themePort, entity, address });
           if ("reason" in incoming) return blockThemePublish({ reason: incoming.reason });
-          if (!address) return blockThemePublish({ reason: `${title} was not published: '${entity.id}' is not a valid theme tree address` });
           try {
             await stageFiles({ deps, files: incoming.files, stagingRoot, stagingDir, title, entity });
             swapped = await swapIntoPlace({ target, previousPath, stagingDir });
@@ -727,7 +681,7 @@ async function swapIntoPlace({ target, previousPath, stagingDir }: { target: str
             await rm(stagingDir, { recursive: true, force: true });
             throw err;
           }
-          await prunePreviousCopies({ themesDir, address });
+          await prunePreviousCopies({ themesDir, address: incoming.address });
           // The renderer serves partials/pages from memory, not disk — re-read them now.
           await themePort?.onReplaced?.();
           return swapped;
@@ -763,7 +717,7 @@ async function swapIntoPlace({ target, previousPath, stagingDir }: { target: str
     const { entity } = input;
     const title = treeTitle({ treeKey: entity.id });
     const address = parseTreeAddress({ id: entity.id });
-    const keyHash = createHash("sha256").update(input.idempotencyKey).digest("hex").slice(0, 32);
+    const keyHash = sha256Hex({ bytes: Buffer.from(input.idempotencyKey, "utf8") }).slice(0, 32);
     const stagingRoot = path.join(themesDir, PUBLISH_STAGING_DIR);
     const stagingDir = path.join(stagingRoot, keyHash);
     const { target, previousPath } = swapPaths({ themesDir, address, keyHash });

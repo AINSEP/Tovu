@@ -21,7 +21,7 @@ import { InMemorySiteStatusRepo } from "@jini-ai/db/site/repo.memory";
 import { RECHARTS_DEFAULT_PROVIDER } from "../charts-recharts-source.js";
 import { RestorePointDeepLinkLookup } from "@jini-ai/db/recovery/lookup-adapters";
 import { SITE_ASSISTANT_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
-import { SqliteTokenStore } from "#src/platform/db/sqlite/gated-mutation-token-repo.sqlite";
+import { createSqliteTokenStore } from "#src/platform/db/sqlite/gated-mutation-token-repo.sqlite";
 import { SqliteToolAttemptAuditSink, createSqliteToolGapReader } from "#src/features/tool-audit/repo.sqlite";
 import { bindRemoveEntity } from "@jini-ai/cms/trash";
 import { buildGatewayDeps } from "#src/contracts/core/gated-mutations/composition";
@@ -40,7 +40,7 @@ import { resolveExportOutputRootDir } from "../site-paths.js";
 import { resolveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
 import { withToolUseEvents } from "../tool-use-events.js";
 // Historical cycle context; shared resolvers now live in site-paths.ts.
-// Kept LAST on purpose. `app.ts` imports this file back (`builtInThemesDir` and the three
+// Kept LAST on purpose. `app.ts` imports this file back (`stockThemesDir` and the three
 // `resolve*RootDir` functions), so `createApp` below closes the `deps.ts` <-> `app.ts` cycle that
 // `.dependency-cruiser.mjs`'s `no-circular` header records. It is safe because neither module's
 // top level uses the other's exports: this file's top level declares only functions. Keeping these
@@ -50,7 +50,7 @@ import { withToolUseEvents } from "../tool-use-events.js";
 // copy of that module and its whole graph, so the site app built here read empty copies of the
 // routing, page-head and event-subscription registries — exports and site inspection served no
 // redirects. `src/__tests__/no-first-party-require.boundary.test.ts` now forbids that pattern.
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 import { createApp } from "../app.js";
 
 interface RouteDepsTaxonomyCommentsRequired {
@@ -161,7 +161,7 @@ export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsReq
     // SPEC-016 (`core/gated-mutations`'s gateway, ADR-041 §5) — composed into a real composition
     // root for the first time this dispatch (Session 5's own disclosure: "a token-store-backed
     // primitive composed into ZERO composition roots in this codebase as of this session"). One
-    // process-lifetime `GatewayDeps`. `tokens: new SqliteTokenStore({ store: kernel })` (SPEC-022 durability fix —
+    // process-lifetime `GatewayDeps`. `tokens: createSqliteTokenStore({ store: kernel })` (SPEC-022 durability fix —
     // see `core/gated-mutations/composition.ts`'s file header): this composition root is the real
     // production one, so its `gated-mutations` capability must be durable, unlike `apps/website/src/server/runtime/composition/app.ts`'s
     // hermetic in-memory composition which still gets the default `InMemoryTokenStore`.
@@ -175,7 +175,7 @@ export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsReq
         idGen,
         authorize: identity.authorize,
         authorizeInstance: buildOwnerOnlyInstanceAuthorize({ ownerPrincipalId: identity.ownerPrincipalId }),
-        tokens: new SqliteTokenStore({ store: kernel }),
+        tokens: createSqliteTokenStore({ store: kernel }),
       }),
     },
     commentRepo: commentsModule.commentRepo,
@@ -239,11 +239,8 @@ export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequire
     // `routes/types.ts`'s `publishContentPeerRepo`/`publishContentPeerHttpClient` docs.
     publishContentPeerRepo,
     publishContentPeerHttpClient,
-    // 2026-08-15 — the real export engine, bound here rather than imported inside
-    // `features/deployments/export-run.ts`/`export-site.ts` — see `routes/types.ts`'s
-    // `runExportSite` doc for why that indirection exists (a real circular-load crash it began as a
-    // fix for, now history; it stays to keep `features/deployments` off the export engine's graph).
-    runExportSite: (options, _optional = {}) => exportSite(options),
+    // Keep deployment consumers behind the export engine's injected host boundary.
+    runExportSite: exportSite,
     // Read ONCE here rather than deep in `export-run.ts`/`cli/commands/export.ts` — see
     // `resolveExportOutputRootDir`'s own doc immediately above and `routes/types.ts`'s
     // `exportOutputRootDir` doc.
@@ -260,7 +257,10 @@ export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequire
     siteAppBootWork,
     // 2026-08-20 (RouteDeps-narrowing pass 2) — same nullary-closure conversion, same reasoning, same
     // TEST GOTCHA.
-    resolveStorefrontProducts: () => ((deps) => resolveStorefrontProducts({ list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog) }))(routeDeps()),
+    resolveStorefrontProducts: () => {
+      const deps = routeDeps();
+      return resolveStorefrontProducts({ list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog) });
+    },
     // 2026-09-03 — see `routes/types.ts`'s `resolveActiveThemeId`/`listPublishedPosts` docs and
     // `apps/website/src/server/runtime/composition/app.ts`'s identical binding. Same nullary-closure-over-`routeDeps` shape as
     // `resolveStorefrontProducts` immediately above.

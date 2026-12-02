@@ -1,7 +1,7 @@
 import { useWiredMediaEditDialog } from "@/components/MediaEditDialog/MediaEditDialog.hooks";
 import { Dialog } from "@jini-ai/ui-kit/react";
 import "@/styles/native-domain-dialogs.css";
-import { createWidgetEmbedTranslator } from "./widget-embed-extension.hooks";
+import { createWidgetEmbedTranslator, newPlacementId } from "./widget-embed-extension.hooks";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import type { AdminWidget } from "@jini-ai/admin/screens/widgets/api/widgets-api.types";
@@ -16,7 +16,6 @@ import "../styles/media-content-editor.css";
 import { HtmlAttributeRows } from "../components/WidgetConfigFields/HtmlAttributeRows";
 import { t as sharedComponentsT } from "@jini-ai/admin/shell/components/shared-components-i18n";
 import { useWiredAdminLocale } from "../hooks/use-admin-locale.hooks";
-import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 
 /**
  * @file The shared TipTap `widgetEmbed` node extension (SPEC-043 REQ-18, `ui.spec.md` §3.10/§4.9) —
@@ -39,10 +38,6 @@ declare module "@tiptap/core" {
       insertWidgetEmbed: (attrs: { placementId: string; widgetEntryId: string; content?: Record<string, unknown> }, optional?: Record<string, never>) => ReturnType;
     };
   }
-}
-
-function newPlacementId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `placement-${uniqueId()}`;
 }
 
 /** The type-option label for a resolved widget's `widgetType`, falling back to the raw type string

@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { JsonObject } from '@jini-ai/core/primitives';
 import express from 'express';
 import { InMemoryEntryRepo } from '@jini-ai/cms/entries';
-import { InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from '#src/features/media/index';
+import { InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from '@jini-ai/cms/media';
 import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from '#src/features/widgets/deps';
 import { InMemoryPresentationSettingsRepo } from '#src/features/presentation/index';
 import { buildWidgetInstanceFieldsJson, resolvePageWidgets, InMemoryWidgetRegionBindingRepo } from '@jini-ai/cms/widgets';

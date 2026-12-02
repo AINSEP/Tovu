@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { InMemoryMcpSession } from "../adapter.memory.js";
-import { federateSession } from "../registrations.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
+import { federateSession } from "./support/federate-session.js";
 import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
 
 async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean>, allow = true) {

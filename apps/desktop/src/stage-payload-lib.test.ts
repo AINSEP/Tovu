@@ -13,6 +13,7 @@
  * assertion an EXACT equality — never "greater than 0" or "changed" — without depending on which
  * millisecond values happen to survive the round trip on this filesystem.
  */
+import { createNodePackagingFilesystem, stagePayloadFiles, diskBytes, resolveTargets } from "@jini-ai/devops/packaging/electron";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -24,24 +25,22 @@ import { agentPluginSourceDir } from "../../../development/test-support/agent-pl
 import {
   assertClosureComplete,
   declaredDependencies,
-  stagePayloadFiles,
-  diskBytes,
+  STAGED_SHELLS,
   ensurePtyHelpersExecutable,
   findPackageDir,
   hasNativeBinaryMagic,
   installElectronDist,
   newestMtime,
-  parseNpmLsPaths,
   prebuildTarget,
   pruneNativePrebuilds,
-  resolveNpmLsCommand,
-  resolveTargets,
   stageBundledNpm,
   stageDir,
   stageTransitiveDependencies,
   strippableReason,
   stripNonRuntimeFiles,
 } from "./stage-payload-lib.ts";
+
+const packagingFs = createNodePackagingFilesystem({});
 
 test("desktop payload ships the Fly host-signal declaration as unchanged plain data", t => {
   const repoRoot = tempDir();
@@ -55,7 +54,7 @@ test("desktop payload ships the Fly host-signal declaration as unchanged plain d
   fs.writeFileSync(path.join(repoRoot, "dist/content/agent-plugins/fly/plugin.json"), sourceManifest);
   const outDir = path.join(repoRoot, "staged");
   fs.mkdirSync(outDir);
-  stagePayloadFiles({ repoRoot, outDir });
+  stagePayloadFiles({ repoRoot, outDir, fs: packagingFs, relativePaths: ["package.json", "dist", ...STAGED_SHELLS.map(shell => shell.relative)] });
   const staged = fs.readFileSync(path.join(outDir, "dist/content/agent-plugins/fly/plugin.json"), "utf8");
   assert.equal(staged, sourceManifest);
   assert.deepEqual(readAgentPluginMetadata({ value: JSON.parse(staged) }).metadata.hostSignals, [
@@ -643,20 +642,20 @@ test("prebuildTarget: an unrecognized shape is undefined, never a guessed platfo
 });
 
 test("resolveTargets: defaults to the host, which is what electron-builder packs with no arch flag", () => {
-  assert.deepEqual(resolveTargets({ env: {}, host: { platform: "darwin", arch: "x64" } }), [{ platform: "darwin", arch: "x64" }]);
-  assert.deepEqual(resolveTargets({ env: {}, host: { platform: "darwin", arch: "arm64" } }), [{ platform: "darwin", arch: "arm64" }]);
+  assert.deepEqual(resolveTargets({ host: { platform: "darwin", arch: "x64" } }), [{ platform: "darwin", arch: "x64" }]);
+  assert.deepEqual(resolveTargets({ host: { platform: "darwin", arch: "arm64" } }), [{ platform: "darwin", arch: "arm64" }]);
 });
 
 test("resolveTargets: an explicit env target overrides the host, so a cross-arch build is not packed for the wrong machine", () => {
   // The case the brief named: an x64 host building for arm64 must NOT keep the host's x64 binary.
-  assert.deepEqual(resolveTargets({ env: { TOVU_TARGET_ARCH: "arm64" }, host: { platform: "darwin", arch: "x64" } }), [{ platform: "darwin", arch: "arm64" }]);
-  assert.deepEqual(resolveTargets({ env: { TOVU_TARGET_PLATFORM: "linux", TOVU_TARGET_ARCH: "x64" }, host: { platform: "darwin", arch: "arm64" } }), [
+  assert.deepEqual(resolveTargets({ host: { platform: "darwin", arch: "x64" } }, { arch: "arm64" }), [{ platform: "darwin", arch: "arm64" }]);
+  assert.deepEqual(resolveTargets({ host: { platform: "darwin", arch: "arm64" } }, { platform: "linux", arch: "x64" }), [
     { platform: "linux", arch: "x64" },
   ]);
 });
 
 test("resolveTargets: universal keeps BOTH macOS architectures", () => {
-  assert.deepEqual(resolveTargets({ env: { TOVU_TARGET_ARCH: "universal" }, host: { platform: "darwin", arch: "x64" } }), [
+  assert.deepEqual(resolveTargets({ host: { platform: "darwin", arch: "x64" } }, { arch: "universal" }), [
     { platform: "darwin", arch: "x64" },
     { platform: "darwin", arch: "arm64" },
   ]);
@@ -689,7 +688,7 @@ test("pruneNativePrebuilds: a universal target keeps both macOS binaries and not
   const outDir = path.join(tempDir(), "out");
   const modulesDir = stageNativePackages(outDir);
 
-  pruneNativePrebuilds({ outDir, targets: resolveTargets({ env: { TOVU_TARGET_ARCH: "universal" }, host: { platform: "darwin", arch: "x64" } }) });
+  pruneNativePrebuilds({ outDir, targets: resolveTargets({ host: { platform: "darwin", arch: "x64" } }, { arch: "universal" }) });
 
   assert.deepEqual(listPrebuilds(modulesDir, "better-sqlite3"), ["darwin-arm64.node", "darwin-x64.node"]);
 });
@@ -781,8 +780,8 @@ test("diskBytes: a single file returns its on-disk block size, not its apparent 
 
   // Reference value taken from the SAME stat call diskBytes makes, not a hardcoded block size —
   // see the file header on why this suite never assumes a filesystem's block size.
-  assert.equal(diskBytes({ abs: file }), fs.lstatSync(file).blocks * 512);
-  assert.ok(diskBytes({ abs: file }) > fs.readFileSync(file).length, 'a tiny ordinary file occupies more disk space than its content');
+  assert.equal(diskBytes({ absolutePath: file, fs: packagingFs }), fs.lstatSync(file).blocks * 512);
+  assert.ok(diskBytes({ absolutePath: file, fs: packagingFs }) > fs.readFileSync(file).length, 'a tiny ordinary file occupies more disk space than its content');
 });
 
 test("diskBytes: a directory sums the on-disk size of its files, recursing into subdirectories", () => {
@@ -794,42 +793,8 @@ test("diskBytes: a directory sums the on-disk size of its files, recursing into 
   fs.writeFileSync(nested, "deep-content");
 
   const expected = fs.lstatSync(top).blocks * 512 + fs.lstatSync(nested).blocks * 512;
-  assert.equal(diskBytes({ abs: dir }), expected);
-  assert.equal(diskBytes({ abs: dir }), diskBytes({ abs: top }) + diskBytes({ abs: nested }));
-});
-
-test("resolveNpmLsCommand: prefers execPath + npm_execpath when npm set it, on every platform", () => {
-  const win = resolveNpmLsCommand({ execPath: "/usr/bin/node", platform: "win32", env: { npm_execpath: "/usr/lib/npm-cli.js" } });
-  assert.deepEqual(win, { command: "/usr/bin/node", args: ["/usr/lib/npm-cli.js", "ls", "--omit=dev", "--parseable", "--all"], shell: false });
-
-  const mac = resolveNpmLsCommand({ execPath: "/usr/bin/node", platform: "darwin", env: { npm_execpath: "/usr/lib/npm-cli.js" } });
-  assert.deepEqual(mac, { command: "/usr/bin/node", args: ["/usr/lib/npm-cli.js", "ls", "--omit=dev", "--parseable", "--all"], shell: false });
-});
-
-test("resolveNpmLsCommand: falls back to a shell-less npm off win32 when npm_execpath is unset", () => {
-  assert.deepEqual(resolveNpmLsCommand({ execPath: "/usr/bin/node", platform: "darwin", env: {} }), {
-    command: "npm",
-    args: ["ls", "--omit=dev", "--parseable", "--all"],
-    shell: false,
-  });
-});
-
-test("resolveNpmLsCommand: falls back to npm through the platform shell on win32 when npm_execpath is unset", () => {
-  assert.deepEqual(resolveNpmLsCommand({ execPath: "C:\\node.exe", platform: "win32", env: {} }), {
-    command: "npm",
-    args: ["ls", "--omit=dev", "--parseable", "--all"],
-    shell: true,
-  });
-});
-
-test("parseNpmLsPaths reads LF output: unique, sorted, relative to node_modules, other lines ignored", () => {
-  const stdout = ["/repo", "/repo/node_modules/zod", "/repo/node_modules/@scope/pkg", "/repo/node_modules/zod", ""].join("\n");
-  assert.deepEqual(parseNpmLsPaths({ stdout, modulesDir: "/repo/node_modules", sep: "/" }), ["@scope/pkg", "zod"]);
-});
-
-test("parseNpmLsPaths reads CRLF output (npm on Windows) without a trailing carriage return on any name", () => {
-  const stdout = ["C:\\repo", "C:\\repo\\node_modules\\zod", "C:\\repo\\node_modules\\@scope\\pkg", ""].join("\r\n");
-  assert.deepEqual(parseNpmLsPaths({ stdout, modulesDir: "C:\\repo\\node_modules", sep: "\\" }), ["@scope\\pkg", "zod"]);
+  assert.equal(diskBytes({ absolutePath: dir, fs: packagingFs }), expected);
+  assert.equal(diskBytes({ absolutePath: dir, fs: packagingFs }), diskBytes({ absolutePath: top, fs: packagingFs }) + diskBytes({ absolutePath: nested, fs: packagingFs }));
 });
 
 // --- hasNativeBinaryMagic ---------------------------------------------------------------------
@@ -961,7 +926,7 @@ test("stageBundledNpm returns the staged file count and on-disk byte size", () =
   assert.ok(result.fileCount > 0);
   assert.ok(result.bytes > 0);
   assert.equal(result.fileCount, 5);
-  assert.equal(result.bytes, diskBytes({ abs: outDir }));
+  assert.equal(result.bytes, diskBytes({ absolutePath: outDir, fs: packagingFs }));
 });
 
 

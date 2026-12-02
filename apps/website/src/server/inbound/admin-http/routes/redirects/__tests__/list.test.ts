@@ -1,3 +1,4 @@
+import type { RouteDeps } from "#src/server/routes/types";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
@@ -15,7 +16,6 @@ import {
   startTestServer,
 } from "#src/server/__tests__/helpers/http-test-server";
 import { registerAdminRedirectListRoute } from "#src/server/runtime/composition/modules/redirects";
-import type { RedirectRouteDeps } from "#src/server/runtime/composition/modules/redirects";
 
 const WORKSPACE_ID = "workspace-local";
 const ROUTE_PATH = `/api/admin/v1/workspaces/:workspaceId/redirects`;
@@ -26,10 +26,10 @@ const rules: RedirectRecord[] = [
   { id: "redirect-two", workspaceId: WORKSPACE_ID, matchType: "prefix", fromPattern: "/legacy/", toTarget: "https://example.com/current/", statusCode: 302, status: "disabled", override: true, priority: 11, source: "import", sourceEntryId: "post-2", fromPathAtCapture: "/legacy/", toPathAtCapture: "/current/", createdByPrincipal: "editor", createdByPluginId: "importer", createdAt: "2026-09-03T00:00:00.000Z", updatedAt: "2026-09-04T00:00:00.000Z", version: 3 },
 ];
 
-function buildApp(depsOverrides: Partial<RedirectRouteDeps> = {}): { app: express.Express; deps: RedirectRouteDeps } {
+function buildApp(depsOverrides: Partial<RouteDeps> = {}): { app: express.Express; deps: RouteDeps } {
   const routeErrors = createRouteIncidentReporter().errors;
   const base = createRouteDeps();
-  const deps: RedirectRouteDeps = {
+  const deps: RouteDeps = {
     ...base,
     authorize: async () => ({ allowed: true, reason: "owner_wildcard" }),
     ...depsOverrides,
@@ -81,7 +81,7 @@ test("LIST_REDIRECTS route: 200 success without filters", async (t) => {
   let capturedQuery: unknown;
   const { app } = buildApp({ redirectRepo: {
     list: async (query: unknown) => { capturedQuery = query; return rules; },
-  } as RedirectRouteDeps["redirectRepo"] });
+  } as RouteDeps["redirectRepo"] });
   const baseUrl = await startTestServer(app, t);
 
   const res = await fetch(`${baseUrl}${URL_BASE}`);
@@ -101,7 +101,7 @@ test("LIST_REDIRECTS route: 200 success with status, source, and matchType filte
     },
   };
   const { app } = buildApp({
-    redirectRepo: mockRepo as unknown as RedirectRouteDeps["redirectRepo"],
+    redirectRepo: mockRepo as unknown as RouteDeps["redirectRepo"],
   });
   const baseUrl = await startTestServer(app, t);
 
@@ -124,7 +124,7 @@ test("LIST_REDIRECTS route: 500 on unexpected repository error", async (t) => {
     },
   };
   const { app } = buildApp({
-    redirectRepo: throwingRepo as unknown as RedirectRouteDeps["redirectRepo"],
+    redirectRepo: throwingRepo as unknown as RouteDeps["redirectRepo"],
   });
   const baseUrl = await startTestServer(app, t);
 
@@ -139,7 +139,7 @@ test("LIST_REDIRECTS route (Bug B): a rule in the Trash is not listed; a rule me
   const trashCalls: unknown[] = [];
   const base = createRouteDeps();
   const { app } = buildApp({
-    redirectRepo: { list: async () => rules } as unknown as RedirectRouteDeps["redirectRepo"],
+    redirectRepo: { list: async () => rules } as unknown as RouteDeps["redirectRepo"],
     redirectsWriteDeps: {
       ...base.redirectsWriteDeps,
       isInTrash: async (required: { workspaceId: string; id: string }) => {

@@ -31,7 +31,7 @@ function catalogPayload({ record }: { record: Record<string, unknown> }, _option
 }
 
 /** Exact shape and bounded strings; malformed input is dropped, never echoed. O(k), k <= 3. */
-export function shellTelemetryPayload({ input }: { input: unknown }, _options = {}): ShellTelemetryPayload | undefined {
+function shellTelemetryPayload({ input }: { input: unknown }, _options = {}): ShellTelemetryPayload | undefined {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return;
   const record = input as Record<string, unknown>;
   return record.kind === 'error' ? errorPayload({ record }) : catalogPayload({ record });

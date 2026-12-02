@@ -9,7 +9,7 @@ import { createCustomCredential, updateCustomCredential } from "#src/features/cu
 import { buildVaultAad } from "@jini-ai/platform/secrets/credential-sets";
 import { type VaultMeta } from "@jini-ai/core/contracts/vault";
 import { loadBundledDeployTargets } from "../../deploy-targets/__tests__/bundled-deploy-targets.fixture.js";
-import { createDbPublishCredentialSource } from "../../static-publish/credentials.js";
+import { createDbPublishCredentialSource } from '#src/features/deployments/static-publish/__tests__/credential-bindings.support';
 import { invalidatePublishCredentialCompatibility, createPublishCredential, listPublishCredentials, resolveForPublish } from "../store.js";
 import { PublishCredentialSecretStoreUnconfiguredError } from "@jini-ai/devops/deploy/site/publish-credentials/store";
 
@@ -173,7 +173,7 @@ test('new Workers connection stores an explicit Workers grant on the same Cloudf
 });
 
 test('plugin compatibility checks deny malformed metadata without treating a label as authority', async () => {
-  const { publishHostsForCredential } = await import('../store.js');
+  const { publishHostsForCredential } = await import('./credential-hosts.support.js');
   const registry = await loadBundledDeployTargets();
   for (const meta of [{ credentialType: 'vendor' }, { credentialType: 'vendor', worksFor: 'cloudflare-workers' }, { credentialType: 'vendor', worksFor: [123] }] as VaultMeta[]) {
     assert.deepEqual(publishHostsForCredential({ registry, credential: { kind: 'vendor', provider: 'cloudflare', label: 'Cloudflare Workers', meta } }), []);

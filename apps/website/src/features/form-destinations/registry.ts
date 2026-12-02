@@ -1,5 +1,5 @@
 import { asFormDestinationModule, buildFormDestinationRegistry, parseFormDestinationsFile } from "@jini-ai/cms/forms";
-import { defineExecutablePluginContribution, type LoadPluginContributions, loadPluginContributionsFromSource, type TrustedPluginPackage } from "#src/features/agent-plugins/lifecycle";
+import { defineExecutablePluginContribution, type LoadPluginContributions } from "#src/features/agent-plugins/lifecycle";
 
 import type { FormDestinationDescriptor, FormDestinationModule, FormDestinationRegistry } from "@jini-ai/cms/forms";
 
@@ -40,17 +40,6 @@ const destinationContribution = defineExecutablePluginContribution<FormDestinati
  */
 export async function loadFormDestinationRegistry(ctx: { readonly workspaceId: string }, required: { readonly loadContributions: LoadPluginContributions }): Promise<FormDestinationRegistry> {
   const load = await required.loadContributions({ ...ctx, definition: destinationContribution }, { orderByPluginId: true });
-  return buildFormDestinationRegistry({ loaded: load.items, refusals: load.refusals });
-}
-
-/**
- * A registry read straight from a plugin's SOURCE directory, with no install, activation or digest
- * gate. For tests only, where the directory is this product's own `content/agent-plugins/<id>/`.
- *
- * @complexity O(d) destinations, one import each.
- */
-export async function loadFormDestinationRegistryFromSource(plugin: TrustedPluginPackage, _optional: Record<string, never> = {}): Promise<FormDestinationRegistry> {
-  const load = await loadPluginContributionsFromSource({ plugin, definition: destinationContribution });
   return buildFormDestinationRegistry({ loaded: load.items, refusals: load.refusals });
 }
 

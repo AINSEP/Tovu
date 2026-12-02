@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { seededPosts, seededPresentation, seededWorkspace } from "#src/server/runtime/configuration/seed";
 import type { ContentDatabase } from "../content-database.generated.js";
 import type { ContentKernel } from "../content-kernel.js";
-import { openPostgresKernel } from "../kernel/index.js";
+import { openPostgresKernel } from "../kernel/drivers/postgres.js";
 import { type KyselyKernel } from "@jini-ai/db/kernel";
 import { migrateContentDatabase } from "../migrations/index.js";
 import { prepareContentStore } from "../prepare-content-store.js";

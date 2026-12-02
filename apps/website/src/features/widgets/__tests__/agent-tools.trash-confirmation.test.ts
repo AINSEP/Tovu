@@ -16,7 +16,8 @@ import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
 import { buildWidgetsDeps, READ_ONLY_WIDGET_POST_WRITES } from "../deps.js";
 import { createWidgetInstance } from "@jini-ai/cms/widgets";
 import type { WidgetInstanceEntry } from "@jini-ai/cms/widgets";
-import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../tool-registrations.js";
+import { buildWidgetsRegistrations } from "../tool-registrations.js";
+import type { WidgetsRouteDeps } from "../deps.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -28,7 +29,7 @@ const PRINCIPAL_ID = "principal-under-test";
 const NOW = "2026-08-20T00:00:00.000Z";
 const TRASH_TOOL_ID = "widgets_trash_instance";
 
-function makeDeps(options: { allow?: boolean; entryRepo?: TrashAwareInMemoryEntryRepo } = {}): WidgetsToolDeps {
+function makeDeps(options: { allow?: boolean; entryRepo?: TrashAwareInMemoryEntryRepo } = {}): WidgetsRouteDeps {
   let counter = 0;
   const trash = memoryWidgetTrash(options.entryRepo);
   const authorize = options.allow === false ? (async () => ({ allowed: false, reason: "insufficient_permission" as const })) : PRE_AUTHORIZED;
@@ -55,7 +56,7 @@ function makeDeps(options: { allow?: boolean; entryRepo?: TrashAwareInMemoryEntr
  *  `widgets_create_instance`'s own handler does — matches `tool-registrations.shape-rejection.test.ts`'s
  *  own discipline of using the real function rather than hand-rolling entry rows, which would risk
  *  drifting from `createWidgetInstance`'s own field-shape/registered-content-type requirements. */
-async function seedWidgetInstance(deps: WidgetsToolDeps, overrides: { title?: string } = {}): Promise<WidgetInstanceEntry> {
+async function seedWidgetInstance(deps: WidgetsRouteDeps, overrides: { title?: string } = {}): Promise<WidgetInstanceEntry> {
   const { instance } = await createWidgetInstance({
     deps: buildWidgetsDeps(deps),
     input: {
@@ -69,7 +70,7 @@ async function seedWidgetInstance(deps: WidgetsToolDeps, overrides: { title?: st
   return instance;
 }
 
-function buildRegistrations(deps: WidgetsToolDeps, surfaceExchanges: SurfaceExchangeStore): Map<string, ToolRegistration> {
+function buildRegistrations(deps: WidgetsRouteDeps, surfaceExchanges: SurfaceExchangeStore): Map<string, ToolRegistration> {
   return new Map(buildWidgetsRegistrations(deps, { surfaceExchanges }).map((r) => [r.descriptor.id, r]));
 }
 

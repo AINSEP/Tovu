@@ -54,7 +54,7 @@ function pruneRestoredThemeTrash(
       const relativePath = requireString({ input: input, key: "path" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_trash_file", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "theme_trash_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const theme = findThemeOrThrow({ routeDeps, themeId });
 
         ctx.signal.throwIfAborted();
@@ -82,7 +82,7 @@ function pruneRestoredThemeTrash(
       const explicitRestoreTo = optionalString({ input: input, key: "restoreTo" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_restore_trashed_file", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => restoreTrashedFileForTool({ routeDeps, themeId, trashedPath, explicitRestoreTo, ctx }) });
+      return withSchemaOnRejection({ toolId: "theme_restore_trashed_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => restoreTrashedFileForTool({ routeDeps, themeId, trashedPath, explicitRestoreTo, ctx }) });
     }
 
 function restoreTrashedFileForTool(

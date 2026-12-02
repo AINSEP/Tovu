@@ -1,3 +1,6 @@
+import { SqlMemberRepo, SqlMemberTierRepo, SqlMemberSubscriptionRepo } from "@jini-ai/user-management/members/repo";
+import { SqlMemberSessionRepo, SqlMagicLinkTokenRepo } from "@jini-ai/user-management/members/repo.sessions";
+import { SqlMemberConsentRepo } from "@jini-ai/user-management/members/repo";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -10,14 +13,7 @@ import {
   InMemoryMemberSubscriptionRepo,
   InMemoryMemberTierRepo,
 } from "@jini-ai/user-management/members/repo.memory";
-import {
-  SqliteMagicLinkTokenRepo,
-  SqliteMemberConsentRepo,
-  SqliteMemberRepo,
-  SqliteMemberSessionRepo,
-  SqliteMemberSubscriptionRepo,
-  SqliteMemberTierRepo,
-} from "../repo.sqlite.js";
+import { memberSqlDeps } from "../repo.sqlite.js";
 import type {
   MagicLinkTokenRepoPort,
   MemberConsentRepoPort,
@@ -446,19 +442,19 @@ function runMemberConsentRepoContractSuite(adapterName: string, makeRepo: () => 
 }
 
 runMemberRepoContractSuite("InMemoryMemberRepo", () => new InMemoryMemberRepo());
-runMemberRepoContractSuite("SqliteMemberRepo", () => new SqliteMemberRepo({ store: openContentDb({ filePath: ":memory:" }) }));
+runMemberRepoContractSuite("SqlMemberRepo", () => new SqlMemberRepo(memberSqlDeps({ store: openContentDb({ filePath: ":memory:" }) })));
 
 runMemberTierRepoContractSuite("InMemoryMemberTierRepo", () => new InMemoryMemberTierRepo());
-runMemberTierRepoContractSuite("SqliteMemberTierRepo", () => new SqliteMemberTierRepo({ store: openContentDb({ filePath: ":memory:" }) }));
+runMemberTierRepoContractSuite("SqlMemberTierRepo", () => new SqlMemberTierRepo(memberSqlDeps({ store: openContentDb({ filePath: ":memory:" }) })));
 
 runMemberSubscriptionRepoContractSuite("InMemoryMemberSubscriptionRepo", () => new InMemoryMemberSubscriptionRepo());
-runMemberSubscriptionRepoContractSuite("SqliteMemberSubscriptionRepo", () => new SqliteMemberSubscriptionRepo({ store: openContentDb({ filePath: ":memory:" }) }));
+runMemberSubscriptionRepoContractSuite("SqlMemberSubscriptionRepo", () => new SqlMemberSubscriptionRepo(memberSqlDeps({ store: openContentDb({ filePath: ":memory:" }) })));
 
 runMemberSessionRepoContractSuite("InMemoryMemberSessionRepo", () => new InMemoryMemberSessionRepo());
-runMemberSessionRepoContractSuite("SqliteMemberSessionRepo", () => new SqliteMemberSessionRepo({ store: openContentDb({ filePath: ":memory:" }) }));
+runMemberSessionRepoContractSuite("SqlMemberSessionRepo", () => new SqlMemberSessionRepo(memberSqlDeps({ store: openContentDb({ filePath: ":memory:" }) })));
 
 runMagicLinkTokenRepoContractSuite("InMemoryMagicLinkTokenRepo", () => new InMemoryMagicLinkTokenRepo());
-runMagicLinkTokenRepoContractSuite("SqliteMagicLinkTokenRepo", () => new SqliteMagicLinkTokenRepo({ store: openContentDb({ filePath: ":memory:" }) }));
+runMagicLinkTokenRepoContractSuite("SqlMagicLinkTokenRepo", () => new SqlMagicLinkTokenRepo(memberSqlDeps({ store: openContentDb({ filePath: ":memory:" }) })));
 
 runMemberConsentRepoContractSuite("InMemoryMemberConsentRepo", () => new InMemoryMemberConsentRepo());
-runMemberConsentRepoContractSuite("SqliteMemberConsentRepo", () => new SqliteMemberConsentRepo({ store: openContentDb({ filePath: ":memory:" }) }));
+runMemberConsentRepoContractSuite("SqliteMemberConsentRepo", () => new SqlMemberConsentRepo(memberSqlDeps({ store: openContentDb({ filePath: ":memory:" }) })));

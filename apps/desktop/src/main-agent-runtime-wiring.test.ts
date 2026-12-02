@@ -12,8 +12,8 @@ import { pathToFileURL } from "node:url";
 import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
-import { isSitesHomeMainFrame } from "./main/boot/storage-sheet-binding.ts";
-import { sourceFunction } from "./renderer/source-test-harness.ts";
+import { isSitesHomeMainFrame } from "./main/boot/sites-home-sender.ts";
+import { sourceFunction } from "./renderer/source.test-support.ts";
 import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
 
 const source = fs.readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
@@ -124,7 +124,6 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     lastWindowQuit: { onQuitStarted: () => { quitNotifications++; } },
     stopSiteLifecycle: () => { lifecycleStops++; },
     siteDiscovery: { abortAll: () => {} },
-    disposeDesktopRoutines: () => {},
     quitPhase: "idle", openSites: new Map(),
     pendingTeardowns: createShutdownTracker({}), decideBeforeQuit,
     desktopChatHost: hostBoot.promise, disposeDesktopAgentRuntime,
@@ -135,7 +134,7 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     stopRunningImports: async () => { shutdownOrder.push("imports"); importStops++; },
     desktopAgentService: { shutdown: () => { shutdownOrder.push("agent-service"); agentShutdowns++; return agentShutdown; } },
     siteThemePreviews: { dispose: () => { shutdownOrder.push("previews"); } },
-    finalQuitHeldForUpdate: () => false,
+    desktopUpdater: { finalQuitHeldForUpdate: () => false },
     QUIT_DEADLINE_MS: 30_000,
     setTimeout: () => ({ unref: () => {} }), clearTimeout: () => {},
     app: {

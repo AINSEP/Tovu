@@ -18,7 +18,7 @@ import {
   type AdminSurfaceSource,
 } from "#src/features/agent-plugins/admin-surfaces/surfaces";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { AgentPluginsRouteDeps, AgentPluginsRouteRegistrar } from "#src/server/inbound/admin-http/routes/agent-plugins/deps";
 
 /**
@@ -60,11 +60,6 @@ function hostFor(deps: AgentPluginsRouteDeps): AdminSurfaceHost {
   return deps.adminSurfaceHost ?? NO_ADMIN_SURFACE_HOST;
 }
 
-/** The two port fields; `authorize` is read per request (tests reassign it). */
-function portDeps({ deps }: { deps: AgentPluginsRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
 /** Both writes resolve the URL's surface among the admitted ones. */
 function findSurfaceFor({ deps }: { deps: AgentPluginsRouteDeps }, _optional: Record<string, never> = {}) {
   return ({ workspaceId, pluginId, surfaceId }: { workspaceId: string; pluginId: string; surfaceId: string }) => findAdminSurface({ source: sourceFor(deps), workspaceId, pluginId, surfaceId });
@@ -73,15 +68,15 @@ function findSurfaceFor({ deps }: { deps: AgentPluginsRouteDeps }, _optional: Re
 /** The surface list, bootstrap and action routes, GET then the two POSTs as before. */
 export const registerAgentPluginAdminSurfaceRoutes: AgentPluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: routes.list, deps: {
-    ...portDeps({ deps }), listSurfaces: (args) => sourceFor(deps).list(args), surfaceFileUrl: adminSurfaceFileUrl,
+    ...adminRoutePortDeps({ deps }), listSurfaces: (args) => sourceFor(deps).list(args), surfaceFileUrl: adminSurfaceFileUrl,
   } }, SURFACE_FAILURE);
   mountAdminJsonRoute({ errors, app, spec: routes.bootstrap, deps: {
-    ...portDeps({ deps }), findSurface: findSurfaceFor({ deps }),
+    ...adminRoutePortDeps({ deps }), findSurface: findSurfaceFor({ deps }),
     bootstrapData: (args) => hostFor(deps).bootstrapData(args),
     createBootstrap: createAdminSurfaceBootstrap, bootstrapHeaders: () => adminSurfaceBootstrapHeaders(), nowMs: () => deps.clock.nowMs(),
   } }, SURFACE_WRITE_GATES);
   mountAdminJsonRoute({ errors, app, spec: routes.action, deps: {
-    ...portDeps({ deps }), findSurface: findSurfaceFor({ deps }),
+    ...adminRoutePortDeps({ deps }), findSurface: findSurfaceFor({ deps }),
     dispatcherFor: ({ surface }) => createAdminSurfaceActionDispatcher({ descriptor: surface.descriptor, handlers: hostFor(deps).handlersFor({ pluginId: surface.plugin.pluginId, surfaceId: surface.descriptor.id }) }, {
       // Only the error's class reaches the log: a handler's message could quote provider detail.
       onHandlerError: ({ surfaceId, action, error }) => console.error("[admin-surfaces] action handler failed", { pluginId: surface.plugin.pluginId, surfaceId, action, error: error instanceof Error ? error.name : typeof error }),

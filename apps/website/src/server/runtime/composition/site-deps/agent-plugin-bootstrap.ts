@@ -1,4 +1,4 @@
-import { builtInThemesDir } from "../site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { bundledAgentPluginsDir } from "../site-paths.js";
 import { createAssistantAgentInventory } from "#src/assistant/agents";
 import { createDeferredAgentPluginUpdateEffects } from "#src/features/agent-plugins/update-effects";
@@ -41,16 +41,16 @@ export function composeAgentPluginBootstrap(required: ComposeAgentPluginBootstra
   const agentPluginLayout = resolveAgentPluginLayout({ siteDir: resolvedSiteBinding.dir });
   const agentPluginLifecycle = createTovuAgentPluginLifecycle({ layout: agentPluginLayout }, {
     bundledSourceRoot: bundledAgentPluginsDir(),
-    productTracker: () => lifecycleTracker(),
+    productTracker: lifecycleTracker,
     identityAdmission: agentPluginIdentityAdmission({ pluginHost: () => routeDeps().pluginHost }),
     // Boot recovery re-provisions a restored revision's MCP servers through the same store; read
     // lazily because that store is composed below.
-    mcpProvisioning: createDeferredAgentPluginUpdateEffects({ resolveDeps: () => routeDeps() }),
+    mcpProvisioning: createDeferredAgentPluginUpdateEffects({ resolveDeps: routeDeps }),
   });
   const federatedMcpPresetRegistry = createFederatedMcpPresetRegistry({});
   const skillLayout = resolveSkillLayout({ siteDir: resolvedSiteBinding.dir, host: SKILL_SITE_HOST });
   const resolvedThemesDir = resolveThemesDirOverride(resolvedSiteBinding, overrides);
-  seedSiteThemes({ stockDir: builtInThemesDir(), siteThemesDir: resolvedThemesDir, siteRoot: resolvedSiteBinding.dir });
+  seedSiteThemes({ stockDir: stockThemesDir(), siteThemesDir: resolvedThemesDir, siteRoot: resolvedSiteBinding.dir });
   return { assistantAgentInventory, resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, federatedMcpPresetRegistry, skillLayout, resolvedThemesDir };
 }
 

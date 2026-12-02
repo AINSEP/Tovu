@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { writeFileSync } from 'node:fs';
+import { unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSiteChatAssetReadiness, renderLazySiteChatMarkup } from '../site-chat-markup.js';
 import { renderSite } from '../render-site.js';
-import { injectSiteAssistantIntoStaticPage } from '../render/site-assistant-mount.js';
+import { injectSiteAssistantIntoStaticPage, siteAssistantMarkup } from '../render/site-assistant-mount.js';
 import { useSiteChatBuild } from './site-chat.fixture.js';
 
 for (const variant of ['react', 'vanilla'] as const) test(`${variant}: enabled public markup includes only bubble CSS and the tiny loader`, () => {
-  const markup = renderLazySiteChatMarkup({ enabled: true, variant, assetsReady: true, mountId: 'tovu-site-assistant-root' })!;
+  const markup = renderLazySiteChatMarkup({ variant })!;
   assert.match(markup.head, /data-jini-chat-bubble/);
   assert.doesNotMatch(markup.head, /<link/);
   assert.match(markup.body, /<button type="button" class="jini-chat-bubble"/);
@@ -20,9 +20,11 @@ for (const variant of ['react', 'vanilla'] as const) test(`${variant}: enabled p
   assert.match(markup.body, /<script defer src="\/site-chat\/site-assistant-loader\.js"><\/script>/);
   assert.doesNotMatch(markup.head + markup.body, /remixicon|src="\/site-chat\/site-assistant(?:-vanilla)?\.js"/);
 });
-test('disabled emits nothing; missing build artifacts signal an unavailable lazy widget', () => {
-  assert.deepEqual(renderLazySiteChatMarkup({ enabled: false, variant: 'vanilla', assetsReady: true, mountId: 'tovu-site-assistant-root' }), { head: '', body: '' });
-  assert.equal(renderLazySiteChatMarkup({ enabled: true, variant: 'react', assetsReady: false, mountId: 'tovu-site-assistant-root' }), null);
+test('disabled and missing build artifacts emit no widget at the host entry', t => {
+  useSiteChatBuild({ test: t, ready: true });
+  assert.deepEqual(siteAssistantMarkup({ enabled: false }), { head: '', body: '' });
+  unlinkSync(path.join(process.env.TOVU_SITE_CHAT_DIST!, 'site-assistant-loader.js'));
+  assert.deepEqual(siteAssistantMarkup({ enabled: 'react' }), { head: '', body: '' });
 });
 
 for (const selection of [true, 'react', 'vanilla'] as const) {
@@ -60,7 +62,7 @@ test('legacy boolean callers keep the default React widget', t => {
 
 
 test('the host chat bubble and loader are untagged necessary features', () => {
-  const markup = renderLazySiteChatMarkup({ enabled: true, variant: 'vanilla', assetsReady: true, mountId: 'tovu-site-assistant-root' })!;
+  const markup = renderLazySiteChatMarkup({ variant: 'vanilla' })!;
   assert.equal(markup.body.includes('<button type="button" class="jini-chat-bubble" data-jini-chat-loader'), true);
   assert.equal(markup.body.includes('<script defer src="/site-chat/site-assistant-loader.js"></script>'), true);
 });

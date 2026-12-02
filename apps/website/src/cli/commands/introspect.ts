@@ -1,6 +1,6 @@
 import { ValidationError } from "../../platform/site-dir/index.js";
-import type { CliManifest } from "../introspect.js";
-import { toMcpTools } from "../introspect.js";
+import type { CliManifest } from "@jini-ai/cli/introspection";
+import { toMcpTools } from "@jini-ai/cli/introspection";
 
 /**
  * @file SPEC-003 (added 2026-07-29, `CLI_INTROSPECT`) — formats `introspectProgram()`'s output
@@ -18,11 +18,6 @@ export interface RunIntrospectCommandInput {
 }
 
 const VALID_FORMATS = new Set(["commander", "mcp"]);
-
-/** Default output port, wired at this composition edge; tests inject their own. */
-const writeStdout = ({ message }: { message: string }, _optional = {}): void => {
-  process.stdout.write(message);
-};
 
 /**
  * Run `tovu introspect [--format <commander|mcp>]`: print a JSON description of this CLI's real
@@ -42,6 +37,6 @@ export async function runIntrospectCommand(
     throw new ValidationError({ message: `--format must be one of: commander, mcp (got "${format}")` });
   }
 
-  const output = format === "mcp" ? toMcpTools(input.manifest) : input.manifest;
-  (optional.output ?? writeStdout)({ message: `${JSON.stringify(output, null, 2)}\n` });
+  const output = format === "mcp" ? toMcpTools({ manifest: input.manifest, toolNamePrefix: "tovu_" }) : input.manifest;
+  (optional.output ?? (({ message }: { message: string }, _optional = {}) => { process.stdout.write(message); }))({ message: `${JSON.stringify(output, null, 2)}\n` });
 }

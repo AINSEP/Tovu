@@ -38,21 +38,15 @@ export interface DesktopRetirementPort {
   invalidate(required: { partition: string; subjectDir: string; reason: "reacquired" }): Promise<void>;
   invalidateSync(required: { partition: string; subjectDir: string; reason: "tracked-again" }): void;
 }
-/**
- * The explicit no-op until the erase arm records retirements (ST-2b.T). With no record ever written
- * there is nothing to invalidate, so this is exact, not a bypass; ST-2b.T replaces it with the ledger.
- */
-export const NO_RETIREMENT: DesktopRetirementPort = { invalidate: async () => {}, invalidateSync: () => {} };
-
 /** Platform's async `withFileLock`, which takes the owner token so the fence can name its holder. */
-export interface DesktopFileLockPort {
+interface DesktopFileLockPort {
   withFileLock<T>(
     required: { lockPath: string; run: (lock: { assertHeld(required: Record<string, never>): Promise<void> }) => Promise<T> },
     options: { staleMs: number; timeoutMs: number; createParent: boolean; token: () => string },
   ): Promise<T>;
 }
 
-export interface DesktopPartitionsRequired<S> {
+interface DesktopPartitionsRequired<S> {
   app: { getPath(name: "userData" | "sessionData"): string };
   session: { fromPartition(partition: string): S };
   fs: PartitionFsPort;
@@ -79,8 +73,8 @@ const MESSAGES = {
 const UNKNOWN_OPEN_FAILURE = "Tovu could not open this website's sign-in data. Try opening it again; if it keeps happening, restart Tovu.";
 
 /** Why a window could not hold its site's partition: a cleanup is running, safety unconfirmed, or unexpected. */
-export type PartitionOpenFailureKind = "busy" | "refused" | "unknown";
-export class SitePartitionOpenError extends Error {
+type PartitionOpenFailureKind = "busy" | "refused" | "unknown";
+class SitePartitionOpenError extends Error {
   override name = "SitePartitionOpenError";
   readonly kind: PartitionOpenFailureKind;
   constructor(kind: PartitionOpenFailureKind, message: string, options: { cause: unknown }) { super(message, options); this.kind = kind; }
@@ -100,8 +94,9 @@ export function partitionOpenFailure({ error }: { error: unknown }, _optional: R
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 const describe = (error: unknown) => String(errorCode(error) ?? (error as Error)?.message ?? error);
 
-/** Node `fs` as the interlock's port; async writes fsync before resolving. @complexity O(bytes). */
-export function nodePartitionFs({ fs }: { fs: typeof fsModule }, _optional: Record<string, never> = {}): PartitionFsPort {
+/** Node `fs` as the interlock's port; async writes fsync before resolving. @complexity O(bytes).
+ * Keep native stat fields in the inferred result: the partition pass also checks the device. */
+export function nodePartitionFs({ fs }: { fs: typeof fsModule }, _optional: Record<string, never> = {}) {
   return {
     mkdirSync: ({ path: dir }, { recursive } = {}) => fs.mkdirSync(dir, { recursive }),
     writeFileSync: ({ path: file, data }) => fs.writeFileSync(file, data),
@@ -116,7 +111,7 @@ export function nodePartitionFs({ fs }: { fs: typeof fsModule }, _optional: Reco
     readdir: ({ path: dir }) => fs.promises.readdir(dir),
     lstat: ({ path: file }) => fs.promises.lstat(file),
     realpath: ({ path: file }) => fs.promises.realpath(file),
-  };
+  } satisfies PartitionFsPort;
 }
 
 /** Owner of a platform JSON lock file: live/dead only when it is on this host, else unknown. @complexity O(1). */
@@ -257,4 +252,3 @@ export function bindDesktopPartitions<S>(required: DesktopPartitionsRequired<S>,
     withPartitionWriter: <T>({ run }: { run: (context: PartitionWriterContext) => Promise<T> }) => interlock.withPartitionWriter({ run }),
   };
 }
-export type DesktopPartitions<S> = ReturnType<typeof bindDesktopPartitions<S>>;

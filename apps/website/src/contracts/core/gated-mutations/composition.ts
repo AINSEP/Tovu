@@ -3,65 +3,26 @@ import { createHash } from "node:crypto";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { GatewayDeps } from "./gateway.js";
-import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
-import { InMemoryTokenStore } from "./token.js";
-import type { TokenStorePort } from "./token.js";
-import type { InstanceAuthorizeFn, PrincipalKind } from "./ports.js";
+import { InMemoryTokenStore, type GatedMutationHooks, type InstanceAuthorizeFn, type PrincipalKind } from "@jini-ai/core/gated-mutations";
+import type { CountedTokenStore } from "./token.js";
 
-/**
- * @file Composes `core/gated-mutations`'s `plan()`/`confirm()`/`execute()` primitive into this
- * codebase's real and hermetic-test composition roots.
- *
- * Purpose:
- * `buildGatewayDeps` builds the one shared `GatewayDeps` (clock/idGen/authorize/authorizeInstance/
- * tokens) every ceremony needs. `buildOwnerOnlyInstanceAuthorize` is the minimal binding for
- * `authorizeInstance` — every RBAC table (`principals`/`roles`/`policies`/...) is
- * `workspace_id NOT NULL` (`db/schema.sqlite.ts`), so an instance-wide ceremony (one whose blast radius
- * crosses every workspace in `content.db`, e.g. a whole-database migration) cannot be authorized
- * through the ordinary workspace-scoped `authorize()` without either denying every principal or
- * letting a single workspace's admin approve a cross-tenant operation; this closes that gap by
- * granting instance scope to exactly the seeded owner principal, mirroring how `setting_values_global`
- * sits alongside `setting_values_workspace` as a genuinely separate surface rather than an overloaded
- * scope value. `resolveActorClassIdentity` and `buildConfirmOnlyHooks` are the two pieces every
- * ceremony's hooks reuse. Domain-specific hooks live in their owning taxonomy, database and
- * recovery modules, each importing these shared contracts. This keeps features from reaching
- * back into `server/` for domain logic. Hooks close over request identifiers, so routes construct
- * them per request.
- *
- * Production readiness requires durable confirmation tokens (SPEC-022). The real SQLite root
- * passes `SqliteTokenStore`; the hermetic in-memory root omits the override and keeps the
- * in-memory default because it is not a production composition.
- *
- * Architectural role:
- * `core/gated-mutations`'s own composition helper — generic across every ceremony, holding no
- * domain-specific type or logic (this is why it is safe for `core/gated-mutations` to own it
- * directly rather than a server-side composition root). `server/runtime/composition/deps.ts`/`server/runtime/composition/app.ts` bind
- * `buildGatewayDeps` to `identity.authorize()`; each domain's `gated-hooks.ts` binds
- * `resolveActorClassIdentity`/`planHashOf` into its own ceremony-specific hooks. Note for future
- * packaging: this file uses `node:crypto` (`createHash`), which is acceptable for Tovu's `core`
- * host adapter; the runtime-agnostic approval ceremony now lives in `@jini-ai/core/gated-mutations`.
+/** Compose one gateway per site. The production root supplies durable tokens (SPEC-022);
+ * hermetic and read-only roots may use the default memory store. Authorization stays
+ * separate for workspace and instance scope because workspace RBAC cannot grant instance access.
  */
-
-/** One process-lifetime `GatewayDeps` — constructed once per composition root (mirrors every
- * other singleton this codebase's `deps.ts`/`app.ts` already construct once, e.g. `formsRateLimiter`).
- * `authorizeInstance` is optional and additive (`GatewayDeps.authorizeInstance`'s own doc comment)
- * — a caller that omits it gets exactly the pre-existing three-field signature's behavior.
- * `tokens` defaults to `InMemoryTokenStore` (this function's pre-existing behavior, still correct
- * for `server/runtime/composition/app.ts`'s hermetic in-memory composition); pass a durable `TokenStorePort` — see this
- * file's own header — for a production composition root. */
 export function buildGatewayDeps(params: {
   clock: ClockPort;
   idGen: IdGeneratorPort;
   authorize: AuthorizeFn;
   authorizeInstance?: InstanceAuthorizeFn;
-  tokens?: TokenStorePort;
+  tokens?: CountedTokenStore;
 }, _optional: Record<string, never> = {}): GatewayDeps {
   return {
     clock: params.clock,
     idGen: params.idGen,
     authorize: params.authorize,
     authorizeInstance: params.authorizeInstance,
-    tokens: params.tokens ?? new InMemoryTokenStore(),
+    tokens: params.tokens ?? new InMemoryTokenStore({}),
   };
 }
 

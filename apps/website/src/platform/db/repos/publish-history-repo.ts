@@ -55,24 +55,8 @@ function providerFields(
   };
 }
 
-function publishLocationValues({ entry }: { entry: PublishHistoryEntry }, _options = {}) {
-  return {
-    owner: entry.owner ?? null,
-    repo: entry.repo ?? null,
-    base_path: entry.basePath ?? null,
-  };
-}
-
-function publishDeploymentValues({ entry }: { entry: PublishHistoryEntry }, _options = {}) {
-  return {
-    deployment_id: entry.deploymentId ?? null,
-    commit_sha: entry.commitSha ?? null,
-    branch: entry.branch ?? null,
-  };
-}
-
 /** @complexity O(1). */
-function toValues(workspaceId: UUID, entry: PublishHistoryEntry): Insertable<PublishHistoryTable> {
+function toValues({ workspaceId, entry }: { workspaceId: UUID; entry: PublishHistoryEntry }, _optional = {}): Insertable<PublishHistoryTable> {
   return {
     workspace_id: workspaceId,
     kind: entry.kind ?? "static",
@@ -84,8 +68,12 @@ function toValues(workspaceId: UUID, entry: PublishHistoryEntry): Insertable<Pub
     credential_id: entry.credentialId ?? null,
     config_fields_json: entry.configFields === undefined ? null : JSON.stringify(entry.configFields),
     published_at: entry.publishedAt,
-    ...publishLocationValues({ entry }),
-    ...publishDeploymentValues({ entry }),
+    owner: entry.owner ?? null,
+    repo: entry.repo ?? null,
+    base_path: entry.basePath ?? null,
+    deployment_id: entry.deploymentId ?? null,
+    commit_sha: entry.commitSha ?? null,
+    branch: entry.branch ?? null,
     triggered_by: entry.triggeredBy,
   };
 }
@@ -144,6 +132,6 @@ export class SqlPublishHistoryStore implements PublishHistoryStore {
   /** Append-only insert, no transaction control of its own: a single-row append has no group
    *  invariant to protect. */
   async recordSuccess(input: { workspaceId: UUID; entry: PublishHistoryEntry }): Promise<void> {
-    await this.kernel.run((db) => db.insertInto("publish_history").values(toValues(input.workspaceId, input.entry)).execute());
+    await this.kernel.run((db) => db.insertInto("publish_history").values(toValues(input)).execute());
   }
 }

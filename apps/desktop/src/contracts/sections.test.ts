@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { findSection, runnerToolNames, sectionsInGroup, visibleSections } from './sections.js';
+import { findSection, runnerToolNames, visibleSections } from './sections.js';
 
 // Author Checklist: reject removing the hidden filter, making lookup case-insensitive,
 // or flattening visible sections only when advertising tools. Expectations are public literals.
 // F1.6/F4.1: public section IDs/labels are literals; hidden navigation must not remove tools.
-test('visible navigation retains declaration order and filters hidden sections in each group', () => {
+test('visible navigation retains declaration order and filters hidden sections', () => {
   assert.deepEqual(visibleSections().map(({ id, label }) => [id, label]), [
     ['home', 'Home'], ['projects', 'Websites'], ['marketplace', 'Marketplace'],
     ['generation', 'Media'], ['activity', 'Activity'], ['updates', 'Updates'],
   ]);
-  assert.deepEqual(sectionsInGroup({ group: 'workspace' }).map(({ id }) => id), ['home', 'projects', 'marketplace']);
-  assert.deepEqual(sectionsInGroup({ group: 'work' }).map(({ id }) => id), ['generation']);
-  assert.deepEqual(sectionsInGroup({ group: 'operations' }).map(({ id }) => id), ['activity', 'updates']);
-  assert.deepEqual(sectionsInGroup({ group: 'access' }), []);
 });
 
 test('hidden tasks remain addressable while unknown IDs have no fallback section', () => {

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { computeBlobStorageKey } from "@jini-ai/cms/media";
 import type { ToolExecutionContext } from "@jini-ai/core";
-import { InMemoryTokenStore } from "../../../contracts/core/gated-mutations/token.js";
+import { InMemoryTokenStore } from "@jini-ai/core/gated-mutations";
 import { InMemoryPublishContentBundleRepo } from "@jini-ai/cms/publish/transfer";
 import { InMemoryPublishContentBaselineRepo } from "@jini-ai/cms/publish/content/baseline-repo";
 import { InMemoryPublishContentPeerRepo } from "../peers.js";
@@ -60,7 +60,7 @@ export async function fixture(entities: PackedEntity[] = [packed("new")]) {
     workspaceId: "local", clock, idGen, authorize, pluginBeforeSaveHook: undefined, outbox: undefined,
     publishContentPeerRepo: peerRepo, workspaceRepo: { findById: async () => ({ name: "Local" }) },
     siteAssistantSecretSealer: { open: async () => JSON.stringify({ apiKey: "private-key" }) }, siteAssistantSecretKeyring: {} as never,
-    findPublishCandidate: async () => null, publishTrustProvisioning: {} as never, publishContentPorts: {},
+    findPublishCandidate: async () => null, publishTrustProvisioning: {} as never,
     publishContentBundleRepo: bundleRepo, publishContentRunRepo: runRepo, publishContentBaselineRepo: baselineRepo,
     publishContentPeerHttpClient: { send: async (request: HttpRequest) => {
       requests.push(request);
@@ -86,7 +86,7 @@ export async function fixture(entities: PackedEntity[] = [packed("new")]) {
         return { storageKey, written: true };
       },
     },
-    gatedMutations: { gatewayDeps: { clock, idGen, authorize, tokens: new InMemoryTokenStore() } },
+    gatedMutations: { gatewayDeps: { clock, idGen, authorize, tokens: new InMemoryTokenStore({}) } },
     dbOps: { getCapabilities: async () => ({ restorePoint: { costClass: "cheap" } }), captureRestorePoint: async () => ({ artifactRef: "backup", watermarkAtCapture: 3 }) },
     restorePointsRepo: { save: async (record: { restorePointId: string }) => { restorePoints.set(record.restorePointId, record); } },
     publishContentApplyPort: { applyReport: async (args: any) => {

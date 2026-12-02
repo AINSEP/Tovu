@@ -8,7 +8,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { createSiteImportBackend } from "../import-backend.js";
 import { parseSiteImportInput } from "@jini-ai/devops/backup/site/import-backend";
-import { SHARE_LIMITS } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import type { HttpResponse } from "../../../platform/http/index.js";
 import { importFixture, OWNER_PASSWORD } from "./import.fixture.js";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";

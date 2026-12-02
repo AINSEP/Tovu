@@ -4,7 +4,6 @@ import ts from "typescript";
 import type { Express, Request, Response, NextFunction } from "express";
 import { createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
 import type { DurableRun, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
-import type { ChatRunLedger } from "#src/assistant/persistence/run-ledger";
 import { registerDurableToolGuard } from "../durable-run-routes.js";
 import { captureDaemonRun, statementsFor, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 
@@ -31,7 +30,7 @@ test("the real durable guard binds live attempt message ids, fences deleted rows
   let stored: DurableRun | null = { message: { runStatus: "running" }, cancelReason: null } as DurableRun;
   let guarded = 0;
   const durable = { find: async () => stored, guardTool: async () => { guarded++; return "allowed"; } } as unknown as DurableRunStore;
-  const ledger = { durable } as ChatRunLedger;
+  const ledger = { durable };
   let route: ((req: Request, res: Response, next: NextFunction) => void) | undefined;
   const app = { post: (path: string, handler: typeof route) => {
     assert.equal(path, "/api/delegated-tool-calls"); route = handler;

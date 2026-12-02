@@ -85,7 +85,6 @@ export function MainArea({
         projects={projects}
         activeLabel={active?.label ?? ''}
         activeDescription={active?.agentDescription ?? ''}
-        onCreateWebsite={onCreateWebsite}
         onOpenProject={onOpenProject}
         onDeleteProject={onDeleteProject}
         onSiteUpdated={onSiteUpdated}

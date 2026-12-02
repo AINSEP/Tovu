@@ -19,7 +19,7 @@ export const defaultTrashPort: TrashPort = {
 };
 
 /** Seed state for {@link createFakeTrashPort}. */
-export interface FakeTrashPortOptions {
+interface FakeTrashPortOptions {
   items?: AdminTrashItemDto[];
   nextCursor?: string | null;
   listError?: Error;

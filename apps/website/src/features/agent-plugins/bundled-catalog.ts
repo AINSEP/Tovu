@@ -117,41 +117,10 @@ export function toAgentPluginToolId({ pluginId }: { pluginId: string }, _optiona
   return `agent_plugin_${pluginId.replace(/-/g, "_")}`;
 }
 
-/**
- * Explicit skill/file requests use the shared loader so supporting reads need no per-plugin tool.
- *
- * `pointer` delivery — the ~400-byte replacement for the ~15KB `inject` section above.
- *
- * Two properties are load-bearing, each one bought with a measurement rather than reasoned from
- * first principles:
- *
- * 1. **It is mandatory, and says so.** The owner's framing is "the chip shouldn't inject anything, let
- *    the AI know what to look at" — right in substance, with one precision that must not be lost: this
- *    cannot inject NOTHING, because a tool can simply be ignored. The 2026-08-21 run read 0 of 30
- *    files listed as optional, and read exactly the 4 that SKILL.md named once the wrapper stopped
- *    hedging. Injection's one real virtue is that it is guaranteed; that virtue is kept here for the
- *    ~400 bytes and dropped for the 15KB.
- *
- * 2. **It names the bridge call, not just the tool.** Neither `agent_plugin_<pluginId>` nor its
- *    now-removed predecessor `capability_get` is in the spawned agent's own tool namespace —
- *    measured live 2026-08-22 (`ADS-memory/reports/2026-08-22-capability-tools-first-live-run.md`):
- *    the agent reaches Tovu tools only through Jini's MCP proxy, and burned five discovery hops
- *    (`ToolSearch` x3, `search_tools`, `describe_tool` x2) locating that route on a prompt that
- *    named both tools explicitly and did nothing else. A pointer saying only "call
- *    agent_plugin_<pluginId>" would name a tool that does not exist from the agent's side. The
- *    plain name is given FIRST and the proxied form second, so a Jini rename degrades this to the
- *    still-workable "search for it" case rather than to a call that hard-fails.
- *
- * REDIRECTED 2026-08-26 (owner call, `ADS-memory/knowledge/2026-08-26-removed-capability-search.md`):
- * this used to name `capability_get({ "id": <capability-id.ts's card id> })`. That tool pair is gone;
- * `agent_plugin_<pluginId>` called with NO argument already returns exactly the same content — the
- * plugin's own eponymous skill (`tool-registrations.ts`'s `loadInstalledAgentPluginToolSources`
- * documents that default) — so the redirect changes delivery, never content. The eponymous-skill
- * existence check below is unchanged from before this redirect: it is what makes "no argument"
- * exactly correct rather than a guess.
- *
- * Deliberately points at the plugin's own EPONYMOUS skill, exactly what `inject` sends, so arm 2 and
- * arm 3 of the A/B differ in delivery alone and not in content.
+/** Default reads require the plugin’s eponymous instructions; named skill/file reads use the loader.
+ * Keep the call mandatory: the 2026-08-21 run ignored all 30 optional files, but read the four named
+ * by SKILL.md. Keep the plain tool ID and proxy spelling: spawned agents reach host tools through
+ * Jini’s MCP proxy (measured 2026-08-22), and naming only the tool caused repeated discovery hops.
  */
 export function formatPluginToolPointer({ pluginId: pluginRefId, skill, file }: { readonly pluginId: string; readonly skill?: string; readonly file?: string }, _optional = {}): string {
   if (skill !== undefined || file !== undefined) return `load_agent_plugin(${JSON.stringify({ pluginId: pluginRefId, ...(skill === undefined ? {} : { skill }), ...(file === undefined ? {} : { file }) })})`;

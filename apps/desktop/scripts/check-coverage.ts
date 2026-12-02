@@ -55,19 +55,17 @@ import { gateOutputExcerpt } from "../src/gate-output.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { evaluateDiskArea, formatDiskArea, isInExcludedDir } from "@jini-ai/devops/checks/coverage";
 import {
   INVENTORY_DIRS,
   LINE_ACCURATE_PASS_ID,
   SOURCE_EXTENSIONS,
   TEST_PASSES,
-  evaluateArea,
   evaluatePerFileBranch,
   foreignImageFunctions,
-  formatArea,
   imageCounters,
   formatPerFileBranch,
   inventoryFailures,
-  isInExcludedDir,
   isProductionSource,
   readLcovImage,
   unionLcovImages,
@@ -116,7 +114,7 @@ function filesOnDisk({ dir, exts, excludeDirs, desktopRoot }: { dir: string; ext
       const next = path.join(abs, entry.name);
       const rel = path.relative(desktopRoot, next).split(path.sep).join("/");
       if (entry.isDirectory()) {
-        if (entry.name === "node_modules" || entry.name.startsWith(".") || isInExcludedDir({ relPath: rel }, { excludeDirs })) continue;
+        if (entry.name === "node_modules" || entry.name.startsWith(".") || isInExcludedDir({ file: rel, excludeDirs })) continue;
         walk({ abs: next });
         continue;
       }
@@ -231,8 +229,8 @@ function evaluateAreas({ config, coverage, ctx }: { config: CoverageConfig; cove
     // !: every area entry in coverage-floors.json sets both dirs and extensions; the type leaves
     // them optional because CoverageArea also describes narrower future config shapes.
     const onDisk = area.dirs!.flatMap((dir) => filesOnDisk({ dir, exts: area.extensions!, excludeDirs: area.excludeDirs ?? [], desktopRoot: ctx.root }));
-    const result = evaluateArea({ area, onDisk, records: coverage });
-    ctx.out(`${formatArea({ result, area })}\n`);
+    const result = evaluateDiskArea({ area, onDisk, coverage });
+    ctx.out(`${formatDiskArea({ result, area }, { noFloorMessage: "(no floor — see coverage-floors.json)" })}\n`);
     if (result.failures.length > 0) failed = true;
     files.push(...onDisk);
   }

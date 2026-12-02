@@ -18,25 +18,13 @@ import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 type OnStartedContext = Parameters<RunStartHandler>[0];
 /** The extra `AgentExecutor.run()` fields a claimed attachment batch contributes. */
 export type AttachmentRunFields = { imagePaths?: readonly string[]; imageContents?: readonly MessageAttachmentImage[]; attachmentNotice?: string;
-  extraAllowedDirs?: readonly string[]; uploadRoot?: string };
-/**
- * Total bytes one composer turn's staged attachments may sum to (`createDiskAttachmentStore`'s
- * `maxBatchBytes`, `@jini-ai/http-kit`'s own default is 20 MB). Kept ABOVE the largest per-file cap (since
- * 2026-11-24: one 500 MiB video plus one 50 MiB file, `MAX_UPLOAD_BATCH_BYTES`) rather than left equal to
- * it, so a turn with one file at the cap still has room for a second small one; that default's own
- * doc says the per-file cap "should be at or below" this value, and an exact match would leave zero
- * headroom for any additional attachment in the same turn. Owner-directed (2026-09-21): the
- * per-file cap rose to 50 MiB alongside the media upload cap it mirrors, so this rose to 100 MiB to
- * keep that headroom.
- */
-const ATTACHMENT_MAX_BATCH_BYTES = MAX_UPLOAD_BATCH_BYTES;
-
+  uploadRoot?: string };
 /** The staged-attachment limits, from the one upload-limit source (video 500 MiB, everything else 50 MiB, owner
  *  2026-11-24). The batch cap now covers one largest video plus one other full-size file, so it never refuses a
  *  file the per-file cap allows. The per-file cap is chosen by file name because nothing is sniffed until the
  *  attachment is promoted to media, where the real bytes are held to 50 MiB unless they are truly a video. */
 export const SCOPE_ATTACHMENT_LIMITS = {
-  maxBatchBytes: ATTACHMENT_MAX_BATCH_BYTES,
+  maxBatchBytes: MAX_UPLOAD_BATCH_BYTES,
   maxAttachmentBytesFor: ({ name }: { name: string }): number => uploadLimitForFile({ name, type: "" }),
 } as const;
 
@@ -54,7 +42,7 @@ export function createAttachmentRunFieldsResolver(ports: AttachmentPorts, _optio
 
 /**
  * Claims `attachmentIds` against `attachmentStore` and resolves the extra `AgentExecutor.run()`
- * fields the claimed batch contributes (`imagePaths`/`extraAllowedDirs`/`uploadRoot`). Returns
+ * fields the claimed batch contributes (`imagePaths`/`imageContents`/`uploadRoot`). Returns
  * `null` when the run should be aborted instead — this function has already called
  * `runLifecycle.finish({status: "failed", ...})` and logged why in that case, mirroring the
  * severity {@link onStarted}'s malformed-`contextRef` branch already gives a failure this early.
@@ -195,7 +183,7 @@ export function openScopeAttachments({ ATTACHMENT_UPLOAD_DIRECTORY }: { ATTACHME
     uploadDirectory: ATTACHMENT_UPLOAD_DIRECTORY,
   }, {
     retainAcrossRestarts: true,
-    maxBatchBytes: ATTACHMENT_MAX_BATCH_BYTES,
+    maxBatchBytes: MAX_UPLOAD_BATCH_BYTES,
     maxStoredBytes: MAX_UPLOAD_BATCH_BYTES,
   });
 }

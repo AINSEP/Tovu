@@ -15,10 +15,10 @@ import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { InMemoryCustomCredentialSetRepo, listCustomCredentials, resolveCustomCredentialByLabel, type CustomCredentialWriteDeps } from "#src/features/custom-credentials/index";
 import type { DeployTargetRegistry, LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
-import { publishStaticSite } from "#src/features/deployments/static-publish/adapter";
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { listFormDestinations } from "../key-store.js";
-import { loadFormDestinationRegistryFromSource } from "../registry.js";
+import { sourceFormDestinationRegistry } from "./source-registry.fixture.js";
 import { formDestinationKey } from "@jini-ai/cms/forms/destinations/pull";
 import { createFormDestinationPort } from "@jini-ai/cms/forms/destinations/port";
 import type { FormDestinationForm } from "@jini-ai/core/contracts/site/cms-forms";
@@ -55,7 +55,7 @@ function credentials(): CustomCredentialWriteDeps {
 }
 
 async function republish(required: { creds: CustomCredentialWriteDeps; newSecret: () => string }) {
-  const registry = await loadFormDestinationRegistryFromSource({ pluginId: "cloudflare", packageRoot: PLUGIN_ROOT });
+  const registry = await sourceFormDestinationRegistry({ plugin: { pluginId: "cloudflare", packageRoot: PLUGIN_ROOT } });
   const formDestination = createFormDestinationPort({ listForms: async () => BYHO_FORMS, hasExistingKey: async ({ workspaceId, hostingTargetId }) => (await listCustomCredentials(required.creds, { workspaceId })).some(item => item.label === `Form submissions key: ${hostingTargetId}`),
     readExistingKey: async ({ workspaceId, hostingTargetId }) => (await resolveCustomCredentialByLabel(required.creds, { workspaceId, label: `Form submissions key: ${hostingTargetId}` }))?.connection.token,
     resolveCredential: async input => {
@@ -106,7 +106,7 @@ test("BYHO's saved key still pulls through the same receiver client, with the sa
   assert.deepEqual(pending, [{ scope: HOST, destination: { url: ORIGIN, secret: KEY } }]);
   assert.equal(formDestinationKey({ scope: HOST, url: pending[0]!.destination.url }), "cloudflare-workers:https://byho.io");
 
-  const registry = await loadFormDestinationRegistryFromSource({ pluginId: "cloudflare", packageRoot: PLUGIN_ROOT });
+  const registry = await sourceFormDestinationRegistry({ plugin: { pluginId: "cloudflare", packageRoot: PLUGIN_ROOT } });
   const lib = await import(pathToFileURL(path.join(PLUGIN_ROOT, "lib/forms.mjs")).href) as { pullFormSubmissions: unknown; acknowledgeFormSubmissions: unknown };
   const module = registry.resolve({ scope: HOST })?.module;
   assert.equal(module?.pull, lib.pullFormSubmissions);

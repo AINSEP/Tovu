@@ -19,7 +19,7 @@ import type { SiteStorage } from "./types.js";
 export const SITE_META_FILENAME = ".site-meta.json";
 
 /** The storage every site has unless its meta file says otherwise. */
-export const DEFAULT_SITE_STORAGE: SiteStorage = Object.freeze({ kind: "sqlite" }) as SiteStorage;
+const DEFAULT_SITE_STORAGE: SiteStorage = Object.freeze({ kind: "sqlite" }) as SiteStorage;
 
 /** Keys that would put a connection secret in the meta file; O3 keeps it sealed or in the environment. */
 const SECRET_BEARING_KEYS = ["connectionString", "url", "password"] as const;

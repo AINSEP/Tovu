@@ -19,9 +19,11 @@ import { spawnSync, type StdioOptions } from "node:child_process";
 import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
-import { createNodePackagingFilesystem, isBundleInput, missingClosureDependencies, stageTransitiveDependencies as stageClosure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
+import { createNodePackagingFilesystem, diskBytes, isBundleInput, missingClosureDependencies, stageTransitiveDependencies as stageClosure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
 
 import { lacksExecuteBits, ptyHelperPaths } from "@jini-ai/desktop-host/shell/pty-helpers";
+
+const packagingFs = createNodePackagingFilesystem({});
 
 const NODE_MODULES = "node_modules";
 const PACKAGE_JSON = "package.json";
@@ -30,22 +32,6 @@ const PACKAGE_JSON = "package.json";
 interface Target {
   platform: string;
   arch: string;
-}
-
-/** The two fields {@link resolveTargets} reads off its `host` argument — real callers pass `process`
- *  itself, tests pass a plain object, and both satisfy this shape structurally. */
-interface HostInfo {
-  platform: string;
-  arch: string;
-}
-
-/** The fields {@link resolveNpmLsCommand} reads off its `host` argument — real callers pass
- *  `process` itself (whose `execPath`/`platform`/`env` all satisfy this shape structurally), tests
- *  pass a plain object. */
-interface NpmLsHost {
-  execPath: string;
-  platform: string;
-  env: { npm_execpath?: string };
 }
 
 /** Byte/count tally shared by {@link stripGeneratedFiles} and {@link stripCoverageReports}, returned
@@ -89,12 +75,6 @@ interface PrebuildBuilt {
  *   compiled code imports it. `@jini-ai/ui` 0.3.7 and earlier still declare it.
  */
 export const EXCLUDED_PACKAGES = new Set(["@playwright", "@oven", "@rollup", "lucide-react"]);
-
-export function isExcluded({ name }: { name: string }, _optional = {}): boolean {
-  // `split` always returns a first element, even when the name contains no separator.
-  const head = name.split(path.sep, 1).join("");
-  return EXCLUDED_PACKAGES.has(head) || EXCLUDED_PACKAGES.has(name);
-}
 
 /** Copies a package tree, always omitting browser downloads and optionally nested dependencies.
  * Filesystem failures propagate to staging; source files are never modified.
@@ -256,17 +236,6 @@ export function strippableReason({ relPath }: { relPath: string }, _optional = {
   return SOURCE_MAP_KEEP_SCOPES.has(relPath.split("/", 1).join("")) ? undefined : "sourceMap";
 }
 
-/** On-disk bytes of a file or tree — `st_blocks`, not `st_size`, because that is what the installed
- *  app costs. The payload's declarations average 4 KB apparent but a full block each.
- *  @complexity O(n) in entries walked. */
-export function diskBytes({ abs }: { abs: string }, _optional = {}): number {
-  const stat = lstatSync(abs);
-  if (!stat.isDirectory()) return stat.blocks * 512;
-  let total = 0;
-  for (const entry of readdirSync(abs)) total += diskBytes({ abs: path.join(abs, entry) });
-  return total;
-}
-
 /** Deletes every file under `modulesDir` that {@link strippableReason} condemns, tallying by reason.
  *  @complexity O(n) in entries walked. */
 function stripGeneratedFiles({ modulesDir, tally }: { modulesDir: string; tally: StripTally }, _optional = {}): void {
@@ -279,7 +248,7 @@ function stripGeneratedFiles({ modulesDir, tally }: { modulesDir: string; tally:
       }
       const reason = strippableReason({ relPath: path.relative(modulesDir, full).split(path.sep).join("/") });
       if (reason !== undefined) {
-        tally.bytes += diskBytes({ abs: full });
+        tally.bytes += diskBytes({ absolutePath: full, fs: packagingFs });
         tally[reason] += 1;
         rmSync(full, { force: true });
       }
@@ -304,7 +273,7 @@ function stripCoverageReports({ modulesDir, tally }: { modulesDir: string; tally
   for (const packageDir of stagedPackageDirs({ modulesDir })) {
     const coverage = path.join(packageDir, "coverage");
     if (!existsSync(coverage) || !statSync(coverage).isDirectory()) continue;
-    tally.bytes += diskBytes({ abs: coverage });
+    tally.bytes += diskBytes({ absolutePath: coverage, fs: packagingFs });
     tally.coverage += 1;
     rmSync(coverage, { recursive: true, force: true });
   }
@@ -382,53 +351,6 @@ function prebuildServesTarget({ built, targets }: { built: PrebuildBuilt; target
 }
 
 /**
- * The architectures a staging run must keep prebuilds for.
- *
- * electron-builder decides the architecture at PACK time, from its CLI flags, and
- * `electron-builder.yml` declares no `arch` to read. Staging runs first (`package.json`'s `package`
- * script: `... npm run stage && electron-builder --mac`), so it cannot ask electron-builder what it
- * is about to build. With no flag, electron-builder packs for the host — confirmed on
- * `release-probe2/mac/Tovu.app`, whose `Contents/MacOS/Tovu` is `lipo`-reported `x86_64` on this
- * `x86_64` machine — and the host is therefore the default here too.
- *
- * A cross-architecture or universal build MUST say so: `TOVU_TARGET_ARCH=arm64`, or
- * `TOVU_TARGET_ARCH=universal` for `electron-builder --universal`, which needs BOTH macOS
- * architectures. Getting this wrong does not produce a warning — it produces an app whose
- * `better-sqlite3` cannot find its binding on the other half of the fleet — which is why
- * {@link pruneNativePrebuilds} refuses a target it cannot serve rather than shipping one.
- *
- * @complexity O(1).
- */
-export function resolveTargets({ env, host }: { env: NodeJS.ProcessEnv; host: HostInfo }, _options = {}): Target[] {
-  const platform = env.TOVU_TARGET_PLATFORM || host.platform;
-  const arch = env.TOVU_TARGET_ARCH || host.arch;
-  if (arch === "universal") return [{ platform, arch: "x64" }, { platform, arch: "arm64" }];
-  return [{ platform, arch }];
-}
-
-/**
- * How to invoke `npm ls`, portably. Plain `execFileSync("npm", …)` fails on Windows: the real
- * binary is `npm.cmd`, which `execFileSync` cannot exec directly (ENOENT), and even a shell-less
- * `.cmd` throws EINVAL on Node >= 18.20 without `shell: true`.
- *
- * Preferred, on every platform: when npm invoked this script as an npm script, npm has already set
- * `npm_execpath` to ITS OWN `npm-cli.js` — a plain JS file, not a `.cmd`/`.sh` wrapper — so
- * re-invoking that same file under this process's own `execPath` needs no shell at all.
- *
- * Fallback, only reached with no `npm_execpath` (e.g. this script run directly with
- * `node scripts/stage-payload.ts`, outside npm): run `npm` through the platform shell on win32,
- * where a shell is what resolves `npm` to `npm.cmd`. Elsewhere a shell changes nothing, since a
- * bare `npm` already execs directly — so it stays off there rather than added for no reason.
- *
- * @complexity O(1).
- */
-export function resolveNpmLsCommand(host: NpmLsHost): { command: string; args: string[]; shell: boolean } {
-  const lsArgs = ["ls", "--omit=dev", "--parseable", "--all"];
-  if (host.env.npm_execpath) return { command: host.execPath, args: [host.env.npm_execpath, ...lsArgs], shell: false };
-  return { command: "npm", args: lsArgs, shell: host.platform === "win32" };
-}
-
-/**
  * Inputs `node-gyp` reads to compile an addon from source. With a matching prebuild present, and
  * `electron-builder.yml`'s `npmRebuild: false`, nothing ever compiles — so these can never be read.
  * `better-sqlite3/deps/` alone is 9.8 MB: the SQLite amalgamation plus its gyp files.
@@ -447,7 +369,7 @@ function prunePrebuildDir({ packageDir, targets, modulesDir, tally }: { packageD
       servesTarget = true;
     } else {
       const full = path.join(prebuildsDir, entry);
-      tally.bytes += diskBytes({ abs: full });
+      tally.bytes += diskBytes({ absolutePath: full, fs: packagingFs });
       tally.prebuilds += 1;
       rmSync(full, { recursive: true, force: true });
     }
@@ -483,7 +405,7 @@ export function pruneNativePrebuilds({ outDir, targets }: { outDir: string; targ
     for (const input of NATIVE_BUILD_INPUTS) {
       const full = path.join(packageDir, input);
       if (!existsSync(full)) continue;
-      tally.bytes += diskBytes({ abs: full });
+      tally.bytes += diskBytes({ absolutePath: full, fs: packagingFs });
       tally.buildInputs += 1;
       rmSync(full, { recursive: true, force: true });
     }
@@ -509,27 +431,6 @@ export function newestMtime({ abs }: { abs: string }, _optional = {}): number {
     if (isWalkable({ entry })) newest = Math.max(newest, newestMtime({ abs: path.join(abs, entry.name) }));
   }
   return newest;
-}
-
-/**
- * The package paths in `npm ls --parseable` output that live under `modulesDir`, relative to it,
- * de-duplicated and sorted.
- *
- * Splits on `/\r?\n/`, not `"\n"`: npm on Windows can end lines with CRLF, and a `"\n"` split
- * would leave a `\r` on every name — a path that does not exist, so the package would silently
- * fail to stage.
- *
- * @param required.sep the platform path separator between `modulesDir` and each package path; production
- *   passes `path.sep`, tests pass either platform's.
- * @complexity O(n log n) in the number of lines.
- */
-export function parseNpmLsPaths({ stdout, modulesDir, sep }: { stdout: string; modulesDir: string; sep: string }, _optional = {}): string[] {
-  const prefix = `${modulesDir}${sep}`;
-  const names = stdout
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith(prefix))
-    .map((line) => line.slice(prefix.length));
-  return [...new Set(names)].sort();
 }
 
 /** {@link stageBundledNpm}'s input. */
@@ -644,7 +545,7 @@ export function stageBundledNpm({ npmSrc, outDir }: StageBundledNpmInput): Stage
 
   assertNoNativeBinaries({ root: outDir });
 
-  return { fileCount: countFiles({ dir: outDir }), bytes: diskBytes({ abs: outDir }) };
+  return { fileCount: countFiles({ dir: outDir }), bytes: diskBytes({ absolutePath: outDir, fs: packagingFs }) };
 }
 
 /**
@@ -679,6 +580,17 @@ function countFiles({ dir }: { dir: string }, _optional = {}): number {
   return count;
 }
 
+/** One `STAGED_SHELLS` entry. `sourceDirs`/`sourceFiles` stay optional to match the defensive
+ *  source-freshness reads in the staging runner. */
+export interface ShellEntry extends StalenessShell {
+  sourceDirs?: string[];
+  sourceFiles?: string[];
+  /** Files besides `marker` the server needs from this build; a dist missing one is refused. */
+  requiredFiles?: string[];
+  /** Plain-words consequence of a missing `requiredFiles` entry, for the refusal message. */
+  missingMeans?: string;
+}
+
 /**
  * The two SPA builds, staged at their checkout-relative paths so one `path.join` serves both modes.
  *
@@ -688,7 +600,7 @@ function countFiles({ dir }: { dir: string }, _optional = {}): number {
  * bundle loaded by a `<script>` tag, not an app with client-side routing (`app.ts:1336-1338`).
  * Asserting the wrong marker would have hard-failed staging on a perfectly good build.
  */
-export const STAGED_SHELLS: (StalenessShell & { sourceDirs?: string[]; sourceFiles?: string[]; requiredFiles?: string[]; missingMeans?: string })[] = [
+export const STAGED_SHELLS: ShellEntry[] = [
   {
     relative: path.join("apps", "admin", "dist"),
     marker: "index.html",
@@ -716,12 +628,3 @@ export const STAGED_SHELLS: (StalenessShell & { sourceDirs?: string[]; sourceFil
     sourceFiles: [path.join("apps", "site-chat", PACKAGE_JSON)],
   },
 ];
-
-/** Copy the runtime files at the same relative paths consumed by the packaged server. */
-export function stagePayloadFiles({ repoRoot, outDir }: { repoRoot: string; outDir: string }): void {
-  cpSync(path.join(repoRoot, PACKAGE_JSON), path.join(outDir, PACKAGE_JSON));
-  cpSync(path.join(repoRoot, "dist"), path.join(outDir, "dist"), { recursive: true, dereference: true });
-  for (const shell of STAGED_SHELLS) {
-    cpSync(path.join(repoRoot, shell.relative), path.join(outDir, shell.relative), { recursive: true, dereference: true });
-  }
-}

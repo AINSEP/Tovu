@@ -8,7 +8,7 @@ import { createFormFileStorage } from "@jini-ai/cms/forms/site/form-file-storage
 import { sniffContentType, uploadMedia, trashMedia } from "@jini-ai/cms/media";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import type { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { DEFAULT_GC_GRACE_MS } from "#src/features/media/index";
+import { DEFAULT_GC_GRACE_MS } from "@jini-ai/cms/media";
 import type { InMemoryPostRepo } from "#src/features/post/index";
 import type { ByokToolSurfaceDeps } from "#src/assistant/index";
 import type { NewsletterRouteDeps } from "../../../../inbound/admin-http/routes/newsletter/deps.js";

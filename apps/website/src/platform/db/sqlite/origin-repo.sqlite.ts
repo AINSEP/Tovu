@@ -6,7 +6,7 @@ import type { VerifiedOrigin } from "@jini-ai/core/contracts/server/verified-ori
 import { type ConfiguredOriginWriteResult, registerConfiguredOrigin as registerConfiguredOriginRow, SqlOriginSettingRepo } from "@jini-ai/db/verified-origin";
 
 /** Tovu owns the persisted name; the origin reads, the writer and the dev seed use the same wiring. */
-export const ORIGIN_TABLES = { origins: "origin_settings" } as const;
+const ORIGIN_TABLES = { origins: "origin_settings" } as const;
 
 /**
  * @file ADR-046 Phase 1 — the origin setting store on a site's SQLite `content.db`: {@link

@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useAddSite` rendered from its real module under jsdom, with the bridge injected through its
  * `getBridge` port: what the operator sees after the folder picker closes without an error —
@@ -8,7 +9,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act, useState } from 'react';
 import type { SiteRecord } from '../contracts/project.js';
-import { renderHookWithView as renderHook, site, type TestContext } from './app-hooks.test-support.js';
+import { site, type TestContext } from './app-hooks.test-support.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import { useAddSite } from './use-add-site.hooks.js';
 
@@ -22,7 +23,7 @@ function useAddWithProjects(initial: readonly SiteRecord[], options: NonNullable
 function addHarness(t: TestContext, { initial, addSite }: { initial: readonly SiteRecord[]; addSite: RunnerInventoryBridge['addSite'] }) {
   const opened: string[] = [];
   const getBridge = () => ({ addSite });
-  const hook = renderHook(t, () => useAddWithProjects(initial, { getBridge, onAlreadyTracked: (id) => { opened.push(id); } }));
+  const hook = renderHook({ t, useHook: () => useAddWithProjects(initial, { getBridge, onAdded: ({ added: { id } }) => { opened.push(id); } }) });
   return { hook, opened };
 }
 

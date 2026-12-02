@@ -1,3 +1,4 @@
+import type { ApplyAgentPluginApproval } from "@jini-ai/agent-plugins/connect/executable";
 import { withExtensionApprovalPolicy } from "../../../../../assistant/assistant-tool-approval-policy.js";
 /**
  * @file Unit tests for `register.ts`: how each admitted plugin tool is projected onto the registry
@@ -13,7 +14,7 @@ import { createToolExecutor } from '@jini-ai/daemon';
 import { createIssuedTokenMemories, type AgentPluginToolModule, type LoadedAgentPluginTool } from '@jini-ai/agent-plugins/lifecycle/tools';
 
 import { registerAgentPluginExecutableTools } from '../../register.js';
-import { AGENT_PLUGIN_TOOLS_FILENAME, type AgentPluginExecutableToolHost, type ApplyAgentPluginApproval } from '../../host-bindings.js';
+import { AGENT_PLUGIN_TOOLS_FILENAME, type AgentPluginExecutableToolHost } from '../../host-bindings.js';
 import type { AgentPluginArtifactWriter } from '@jini-ai/agent-plugins/connect/executable';
 import { allowAll, fakeConnections, fakeHttp, PLUGIN, WORKSPACE } from '../fixtures.js';
 

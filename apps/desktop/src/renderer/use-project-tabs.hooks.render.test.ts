@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useProjectTabs` rendered from its real module under jsdom. Moved from
  * `App.hooks.render.test.ts` with the split.
@@ -5,11 +6,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
-import { renderHookWithView as renderHook, settle } from './app-hooks.test-support.js';
+import { settle } from './app-hooks.test-support.js';
 import { useProjectTabs } from './use-project-tabs.hooks.js';
 
 test('useProjectTabs: opening adds once and selects, remembers an admin page, and closing picks a neighbour', (t) => {
-  const hook = renderHook(t, () => useProjectTabs());
+  const hook = renderHook({ t, useHook: () => useProjectTabs() });
   act(() => hook.current().openProjectTab({ id: 'a' }));
   act(() => hook.current().openProjectTab({ id: 'b' }, { adminPage: { page: 'import' } }));
   act(() => hook.current().openProjectTab({ id: 'c' }));
@@ -30,7 +31,7 @@ test('useProjectTabs: opening adds once and selects, remembers an admin page, an
 });
 
 test('useProjectTabs: closing a tab that is not selected keeps the selection where it is', (t) => {
-  const hook = renderHook(t, () => useProjectTabs());
+  const hook = renderHook({ t, useHook: () => useProjectTabs() });
   act(() => hook.current().openProjectTab({ id: 'a' }));
   act(() => hook.current().openProjectTab({ id: 'b' }));
   act(() => hook.current().closeProjectTab({ id: 'a' }));
@@ -40,7 +41,7 @@ test('useProjectTabs: closing a tab that is not selected keeps the selection whe
 });
 
 test('useProjectTabs: closing the selected middle tab selects its right neighbour, then the left one when none is to its right', (t) => {
-  const hook = renderHook(t, () => useProjectTabs());
+  const hook = renderHook({ t, useHook: () => useProjectTabs() });
   for (const id of ['a', 'b', 'c']) act(() => hook.current().openProjectTab({ id: id }));
   act(() => hook.current().setActiveTab('b'));
   act(() => hook.current().closeProjectTab({ id: 'b' }));
@@ -50,7 +51,7 @@ test('useProjectTabs: closing the selected middle tab selects its right neighbou
 });
 
 test('useProjectTabs: reopening a tab without a page keeps the admin page it was sent to', (t) => {
-  const hook = renderHook(t, () => useProjectTabs());
+  const hook = renderHook({ t, useHook: () => useProjectTabs() });
   act(() => hook.current().openProjectTab({ id: 'a' }, { adminPage: { page: 'import' } }));
   act(() => hook.current().openProjectTab({ id: 'b' }));
   assert.deepEqual([hook.current().adminPages, hook.current().activeTab], [{ a: { page: 'import' } }, 'b']);
@@ -61,7 +62,7 @@ test('useProjectTabs: reopening a tab without a page keeps the admin page it was
 test('useProjectTabs reports complete open lists initially and after changes, including hidden tabs', (t) => {
   const reports: string[][] = [];
   const getBridge = () => ({ reportOpenSiteTabs: async ({ siteIds }: { siteIds: readonly string[] }) => { reports.push([...siteIds]); } });
-  const hook = renderHook(t, () => useProjectTabs({}, { getBridge }));
+  const hook = renderHook({ t, useHook: () => useProjectTabs({}, { getBridge }) });
   act(() => hook.current().openProjectTab({ id: 'a' }));
   act(() => hook.current().openProjectTab({ id: 'b' }));
   act(() => hook.current().setActiveTab(null));
@@ -78,7 +79,7 @@ test('a refused presence report does not prevent the next complete report', asyn
     calls.push(input);
     if (input.siteIds.length === 1) throw failure;
   } });
-  const hook = renderHook(t, () => useProjectTabs({}, { getBridge }));
+  const hook = renderHook({ t, useHook: () => useProjectTabs({}, { getBridge }) });
   act(() => hook.current().openProjectTab({ id: 'catalog' }));
   await settle();
   assert.deepEqual(hook.current().openTabs, ['catalog']);

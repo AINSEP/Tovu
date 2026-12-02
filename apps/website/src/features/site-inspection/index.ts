@@ -16,11 +16,10 @@
  */
 
 export {
-  toSiteCapabilitiesDeps,
   toSiteProfileDeps,
   type SiteInspectionToolDeps,
   type SiteProfileSourceDeps,
 } from "./deps.js";
 
 
-export { buildSiteInspectionRegistrations, contributeSiteInspectionTools } from "./tool-registrations.js";
+export { contributeSiteInspectionTools } from "./tool-registrations.js";

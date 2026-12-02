@@ -13,7 +13,6 @@ const MIGRATION_COPY_NAME = /^pre-migrations-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})
 const COPY_SIDECARS = ["-wal", "-shm"] as const;
 
 export interface CopyCoordinator {
-  withCopyPublication<T>(required: { opsDir: string; work: () => Promise<T> }, optional?: Record<string, never>): Promise<T>;
   holdCopy<T>(required: { path: string; work: () => Promise<T> }, optional?: Record<string, never>): Promise<T>;
   runExclusive<T>(required: { opsDir: string; work: () => Promise<T> }, optional?: Record<string, never>): Promise<T>;
   held(): ReadonlySet<string>;
@@ -37,7 +36,6 @@ export function createCopyCoordinator(_required: Record<string, never>, _optiona
   };
   return {
     runExclusive,
-    withCopyPublication: ({ opsDir, work }, _o = {}) => runExclusive({ opsDir, work }),
     async holdCopy({ path: file, work }, _o = {}) {
       const key = path.resolve(file);
       await runExclusive({ opsDir: path.dirname(key), work: async () => { holds.set(key, (holds.get(key) ?? 0) + 1); } });
@@ -57,7 +55,7 @@ export interface DatabaseCopyFs {
   unlink(file: string): Promise<void>;
 }
 
-export interface ListedCopy extends DatabaseCopy { readonly bytes: number }
+interface ListedCopy extends DatabaseCopy { readonly bytes: number }
 
 /** Only the exact filenames this writer owns enter the shared retention policy (ISO stamps give the
  * order); a removed copy takes any `-wal`/`-shm` a reader left beside it. Foreign files are left alone.

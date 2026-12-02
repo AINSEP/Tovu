@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { checkBuiltThemeConformance } from "./build-conformance.js";
 import { resolveThemeLayout, THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 import { stockThemesDir } from "../../platform/site-dir/product-root.js";
-import { readJson, isObject } from "./theme-manifest-fields.js";
+import { loadThemeTokens } from "./theme-manifest-fields.js";
 import { loadStaticTierAssets, inheritBundledTemplates, validateTemplateDeclarations } from "./theme-static-assets.js";
 import { parseThemeManifest } from "./theme-manifest.js";
 import { loadTemplateSources, validateRequiredTemplates } from "./theme-template-sources.js";
@@ -98,24 +98,7 @@ function readBundledTemplateFallback(
   const themeDir = join(packageThemesDir, THEME_CATALOG_DIR, manifest.tier, manifest.id);
   if (!existsSync(join(themeDir, "theme.json"))) return undefined;
   const bundled = loadTheme({ themeDir, id: manifest.id, source: "built-in" }, { packageThemesDir: null });
-  return matchesSiteTheme({ bundled, manifest }) ? bundled : undefined;
-}
-
-/** A package original stands in only when it is valid and has the site theme's tier and API version. */
-function matchesSiteTheme({ bundled, manifest }: { bundled: DiscoveredTheme; manifest: ThemeManifest }, _options: Record<string, never> = {}): boolean {
-  return bundled.status === "valid" && bundled.manifest.tier === manifest.tier && bundled.manifest.apiVersion === manifest.apiVersion;
-}
-
-/** Read `tokens.json`. Never throws — a read/parse failure degrades to an empty token map plus
- * one error, the same REQ-10 contract {@link parseThemeManifest} follows for `theme.json`. */
-function loadThemeTokens({ themeDir }: { themeDir: string }, _optional = {}): { tokens: ThemeTokens; errors: string[] } {
-  try {
-    const raw = readJson({ path: join(themeDir, "tokens.json") });
-    if (!isObject(raw)) throw new Error("tokens.json is not an object");
-    return { tokens: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)])), errors: [] };
-  } catch (err) {
-    return { tokens: {}, errors: [`tokens.json: ${(err as Error).message}`] };
-  }
+  return bundled.status === "valid" && bundled.manifest.tier === manifest.tier && bundled.manifest.apiVersion === manifest.apiVersion ? bundled : undefined;
 }
 
 /**
@@ -146,8 +129,9 @@ function checkCompiledBuildConformance({ manifest, themeDir, pages, partials }: 
  * every tier gets the `css/` folder rather than just static.
  */
 function loadThemeCss({ themeDir, manifest }: { themeDir: string; manifest: ThemeManifest }, _optional = {}): string {
-  let cssFile = "css/theme.css";
-  if (manifest.apiVersion !== 2) cssFile = manifest.tier === "static" ? "css/styles.css" : "styles.css";
+  const cssFile = manifest.apiVersion !== 2 && manifest.tier !== "static"
+    ? "styles.css"
+    : resolveThemeLayout({}, { apiVersion: manifest.apiVersion }).stylesheetPath;
   const cssPath = join(themeDir, cssFile);
   return existsSync(cssPath) ? readFileSync(cssPath, "utf8") : "";
 }
@@ -199,7 +183,7 @@ export function loadTheme(
   const { manifest: siteManifest, errors: manifestErrors } = parseThemeManifest({ themeDir, id });
   errors.push(...manifestErrors);
 
-  const { tokens, errors: tokenErrors } = loadThemeTokens({ themeDir });
+  const { tokens, errors: tokenErrors } = loadThemeTokens({ themeDir, filename: "tokens.json" });
   errors.push(...tokenErrors);
 
   const { manifest, tokensLight, pages, partials, inheritedTemplateSources, errors: assetErrors } = loadThemeAssets({

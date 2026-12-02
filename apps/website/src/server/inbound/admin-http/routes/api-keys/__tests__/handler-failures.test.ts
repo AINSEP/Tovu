@@ -56,6 +56,23 @@ async function invoke(register: ApiKeysRouteRegistrar, deps: ApiKeysRouteDeps, p
   return capture;
 }
 
+test("the bound issuer keeps the persisted Tovu prefix and secret shape", async () => {
+  const deps = await depsForHandler();
+  const capture = await invoke(registerAdminApiKeyIssueRoute, deps, "/api/admin/v1/api-keys", {
+    principalId: "machine-3", label: "Export", policyIds: ["manage-keys"],
+  });
+  assert.equal(capture.statusCode, 201);
+  const issued = (capture.jsonBody as { apiKey: { id: string; rawKey: string } }).apiKey;
+  const [prefix, secret] = issued.rawKey.split(".");
+  const stored = await deps.apiKeyRepo.findById({ workspaceId: deps.workspaceId, id: issued.id });
+  assert.ok(stored);
+  assert.match(stored.prefix, /^tovu_ak_[0-9a-f]{12}$/);
+  assert.match(secret, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(issued.rawKey, `${stored.prefix}.${secret}`);
+  assert.equal(prefix, stored.prefix);
+  assert.match(issued.rawKey, /^tovu_ak_[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/);
+});
+
 const fail = async () => { throw new Error("db fault /private/keys.db with raw secret"); };
 
 // F3.4/F4.4: real route + service + permission repositories; only the failed I/O is replaced.

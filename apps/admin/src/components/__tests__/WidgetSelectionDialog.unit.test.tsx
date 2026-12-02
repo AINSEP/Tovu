@@ -6,6 +6,8 @@ import { WidgetAddControl, WidgetPickerDialog, WidgetSelectionDialog } from "../
 import { useWidgetAddControl, useWidgetPickerDialog } from "../WidgetPickerDialog/WidgetPickerDialog.hooks";
 import { createFakeWidgetPickerPort } from "../WidgetPickerDialog/widget-picker-dependencies.hooks";
 
+const useEnglishLocale = () => "en";
+
 const existing = {
   id: "hero", workspaceId: "ws1", slug: "hero", title: "Hero banner", status: "active" as const,
   widgetType: "text" as const, config: { body: "Welcome" }, updatedAt: "2026-10-08", version: 1,
@@ -15,7 +17,7 @@ function renderSelection({ port = createFakeWidgetPickerPort(), onResolved = vi.
   const useAddControl: NonNullable<Parameters<typeof WidgetSelectionDialog>[0]["useAddControl"]> =
     props => useWidgetAddControl(props, { port, locale: "en" });
   const useDialog: NonNullable<Parameters<typeof WidgetPickerDialog>[0]["useDialog"]> =
-    props => useWidgetPickerDialog(props, { port, locale: "en" });
+    props => useWidgetPickerDialog(props, { port, useAdminLocaleHook: useEnglishLocale });
   function Host() {
     const [open, setOpen] = useState(true);
     return open ? <WidgetSelectionDialog useAddControl={useAddControl} useDialog={useDialog}
@@ -106,7 +108,7 @@ describe("picker presentation compatibility", () => {
     const onCancel = vi.fn();
     render(<WidgetPickerDialog widgetType="text" presentation="inline" onCancel={onCancel}
       onUseExisting={vi.fn()} onCreateNew={vi.fn()}
-      useDialog={props => useWidgetPickerDialog(props, { port, locale: "en" })} />);
+      useDialog={props => useWidgetPickerDialog(props, { port, useAdminLocaleHook: useEnglishLocale })} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByLabelText("Title")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

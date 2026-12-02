@@ -39,7 +39,7 @@ import { FORM_FLASH_COOKIE_NAME, FORM_RESULT_QUERY_KEYS } from "../../http/site/
  * this travels via a cookie rather than the query string.
  */
 
-export interface RegisterFormsSubmitRouteDeps extends VisitorAnalyticsDeps<Request> {
+interface RegisterFormsSubmitRouteDeps extends VisitorAnalyticsDeps<Request> {
   workspaceId: string;
   submitForm: SubmitFormDeps;
   formSubmissionAttempts?: SubmissionAttempts;

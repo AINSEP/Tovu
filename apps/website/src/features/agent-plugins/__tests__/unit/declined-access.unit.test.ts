@@ -1,3 +1,5 @@
+import { previewAgentPluginEnableAccess } from "@jini-ai/agent-plugins/connect";
+import { enableAccessContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { InMemoryKeyring } from '../../../webhooks/keyring.env.js';
@@ -6,7 +8,7 @@ import { InMemoryExternalMcpServerRepo } from '../../../external-mcp/external-mc
 import { saveExternalMcpServer } from '../../../external-mcp/external-mcp-store.js';
 import { applyExternalMcpAccess } from '@jini-ai/mcp/federation/hosted';
 import { createApplyConnectDefaults } from '../../apply-connect-defaults.js';
-import { previewAgentPluginEnableAccess } from '../../enable-access.js';
+
 import { resolveAgentPluginLayout } from '../../layout.js';
 import type { McpServerConfig } from '@jini-ai/agent-plugins/lifecycle';
 
@@ -26,7 +28,7 @@ async function fixture() {
 test('one approved operator source stays approved through its expected plugin adoption', async () => {
   const f = await fixture();
   await f.repo.upsert({ ...await f.row(), provisionedByPluginId: null });
-  const preview = await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo });
+  const preview = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }));
   await f.repo.upsert({ ...await f.row(), provisionedByPluginId: 'images' });
   const apply = createApplyConnectDefaults({ ...f, workspaceId: 'ws', agentPluginLayout: resolveAgentPluginLayout({ siteDir: '/unused' }),
     resolveServers: async () => servers, isPluginOffByOperator: async () => false, enablePlugin: async () => true, notifyRosterChanged: async () => {},
@@ -36,14 +38,13 @@ test('one approved operator source stays approved through its expected plugin ad
   assert.deepEqual(JSON.parse((await f.row()).writeAllowedToolNames!), ['generate']);
 });
 
-
-
 for (const existingApprover of [null, 'prior-owner']) test(`a declined review preserves earlier decisions: ${existingApprover}`, async () => {
   const f = await fixture();
   await f.repo.upsert({ ...await f.row(), allowedToolNames: '[]', writeGrantsUpdatedByPrincipalId: existingApprover });
-  const preview = await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo });
-  const { recordAgentPluginAccessDeclined } = await import('../../apply-connect-defaults.js');
-  await recordAgentPluginAccessDeclined({ applyAccess: f.applyAccess, workspaceId: 'ws', accessKey: preview.key });
+  const preview = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }));
+  const { recordAgentPluginAccessDeclined } = await import('@jini-ai/agent-plugins/connect');
+  const { CONNECT_DECLINED_ACTOR } = await import('../../apply-connect-defaults.js');
+  await recordAgentPluginAccessDeclined({ actorId: CONNECT_DECLINED_ACTOR, applyAccess: f.applyAccess, workspaceId: 'ws', accessKey: preview.key });
   const after = await f.row();
   assert.equal(after.writeGrantsUpdatedByPrincipalId, existingApprover ?? 'system:connect-declined');
   assert.equal(after.enabled, false);
@@ -57,11 +58,10 @@ for (const existingApprover of [null, 'prior-owner']) test(`a declined review pr
   assert.equal((await f.row()).enabled, false);
 });
 
-
 test('approval cannot adopt the reviewed operator source into a different plugin', async () => {
   const f = await fixture();
   await f.repo.upsert({ ...await f.row(), provisionedByPluginId: null });
-  const preview = await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo });
+  const preview = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }));
   await f.repo.upsert({ ...await f.row(), provisionedByPluginId: 'different-plugin' });
   const apply = createApplyConnectDefaults({ ...f, workspaceId: 'ws', agentPluginLayout: resolveAgentPluginLayout({ siteDir: '/unused' }),
     resolveServers: async () => servers, isPluginOffByOperator: async () => false, enablePlugin: async () => true, notifyRosterChanged: async () => {},
@@ -73,9 +73,10 @@ test('approval cannot adopt the reviewed operator source into a different plugin
 test('a declined proposal keeps the approver of the live write list', async () => {
   const f = await fixture();
   await f.repo.upsert({ ...await f.row(), writeAllowedToolNames: '["existing"]', writeGrantsUpdatedByPrincipalId: 'prior-owner', writeGrantsUpdatedAt: '2026-11-01T12:00:00Z' });
-  const preview = await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo });
-  const { recordAgentPluginAccessDeclined } = await import('../../apply-connect-defaults.js');
-  await recordAgentPluginAccessDeclined({ applyAccess: f.applyAccess, workspaceId: 'ws', accessKey: preview.key });
+  const preview = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }));
+  const { recordAgentPluginAccessDeclined } = await import('@jini-ai/agent-plugins/connect');
+  const { CONNECT_DECLINED_ACTOR } = await import('../../apply-connect-defaults.js');
+  await recordAgentPluginAccessDeclined({ actorId: CONNECT_DECLINED_ACTOR, applyAccess: f.applyAccess, workspaceId: 'ws', accessKey: preview.key });
   assert.deepEqual((await f.row()).writeAllowedToolNames, '["existing"]');
   assert.equal((await f.row()).writeGrantsUpdatedByPrincipalId, 'prior-owner');
   assert.equal((await f.row()).writeGrantsUpdatedAt, '2026-11-01T12:00:00Z');

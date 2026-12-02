@@ -6,27 +6,13 @@ import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { MAX_THEME_FILE_BYTES, readThemeFile } from "./theme-files.js";
 import { resetThemeFileToOriginal } from "@jini-ai/cms/themes/files/originals";
 import { themeOriginalFilePorts } from "./theme-file-write-ports.js";
-import { resolveThemeOriginalSource, hasThemeOriginalLayoutMismatch, type ThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
+import { hasThemeOriginalLayoutMismatch } from "@jini-ai/cms/themes/files/original-source";
 import { ORIGINAL_LAYOUT_MISMATCH_REFUSAL } from "./theme-file-errors.js";
+import { originalSourceFor } from "./theme-original-source.js";
 import { type DiscoveredTheme } from "./theme.js";
 import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
 import { toThemeToolView } from "./theme-tool-view.js";
 
-
-/**
- * Where `theme_reset_file` reads its original from and compares against: the site's own catalog
- * copy, or — since Design C, only when the site has none at all — the package's own
- * read-only catalog. See `resolveThemeOriginalSource`'s own doc (`theme-files.ts`) for the full
- * rationale; `routeDeps.packageThemesDir` is `undefined` for any caller that predates that field,
- * which resolves the identical "no fallback" answer this tool always got before.
- */
-function originalSourceForTool(routeDeps: ThemeToolDeps, theme: DiscoveredTheme): ThemeOriginalSource | null {
-  return resolveThemeOriginalSource({
-    manifest: theme.manifest,
-    siteThemesRoot: routeDeps.themesDir,
-    packageThemesRoot: routeDeps.packageThemesDir,
-  });
-}
 
 /**
  * Restore `relativePath` from the originals catalog for `theme_reset_file`, byte for byte, through
@@ -48,12 +34,13 @@ function resetFromOriginalForTool(
   { routeDeps, theme, relativePath }: { routeDeps: ThemeToolDeps; theme: DiscoveredTheme; relativePath: string },
   _optional = {}
 ): { wasModified: boolean; bytes: number } {
-  const originalSource = originalSourceForTool(routeDeps, theme);
+  const originalSource = originalSourceFor({ deps: routeDeps, theme });
   if (!originalSource) {
     throw new ThemeFileNoOriginalError({ message: `theme '${theme.manifest.id}' has no stored original, so nothing can be reset` });
   }
-  const refusal = hasThemeOriginalLayoutMismatch({ themeDir: theme.dir, originalDir: originalSource.originalDir, maxManifestBytes: MAX_THEME_FILE_BYTES }) ? ORIGINAL_LAYOUT_MISMATCH_REFUSAL : null;
-  if (refusal) throw new ThemeOriginalLayoutMismatchError({ message: refusal.message });
+  if (hasThemeOriginalLayoutMismatch({ themeDir: theme.dir, originalDir: originalSource.originalDir, maxManifestBytes: MAX_THEME_FILE_BYTES })) {
+    throw new ThemeOriginalLayoutMismatchError({ message: ORIGINAL_LAYOUT_MISMATCH_REFUSAL.message });
+  }
   const reset = resetThemeFileToOriginal({ ports: themeOriginalFilePorts,
     themeDir: theme.dir,
     themesRoot: routeDeps.themesDir,
@@ -90,7 +77,7 @@ function resetFromOriginalForTool(
       const relativePath = requireString({ input: input, key: "path" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_reset_file", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "theme_reset_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const theme = findThemeOrThrow({ routeDeps, themeId });
 
         // Same three refusals theme_write_file/theme_edit_file check — a reset is still a write, and

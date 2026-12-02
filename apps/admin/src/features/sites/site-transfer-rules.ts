@@ -20,12 +20,12 @@ export function formatTransferBytes({ bytes }: { bytes: number | null | undefine
  * expiry existed and peer-uploaded rows have no `expiresAt`, and a missing date says nothing about
  * whether a link should stop, so it never reads as expired (owner rule (c): live links never break).
  */
-export function isExpiredShare({ share }: { share: Pick<SiteShare, "status" | "expiresAt"> }, _optional = {}): boolean {
+export function isExpiredShare({ share }: { share: Pick<SiteShare, "status"> }, _optional = {}): boolean {
   return share.status === "expired";
 }
 
 /** The export rows the list draws: all of them, or all but the expired ones when the owner hides those. O(n). */
-export function visibleShares<T extends Pick<SiteShare, "status" | "expiresAt">>({ shares, showExpired }: { shares: readonly T[]; showExpired: boolean }, _optional = {}): readonly T[] {
+export function visibleShares<T extends Pick<SiteShare, "status">>({ shares, showExpired }: { shares: readonly T[]; showExpired: boolean }, _optional = {}): readonly T[] {
   return showExpired ? shares : shares.filter(share => !isExpiredShare({ share }));
 }
 
@@ -34,7 +34,7 @@ export function visibleShares<T extends Pick<SiteShare, "status" | "expiresAt">>
  * `"dismissed"`. Dismissing hides the notice only; the row keeps the server's status, so an expired
  * link can never read as live again. O(1).
  */
-export function expiryNoticeStatus({ share, acknowledgedId }: { share: Pick<SiteShare, "shareId" | "status" | "expiresAt"> | undefined; acknowledgedId: string | null }, _optional = {}): string {
+export function expiryNoticeStatus({ share, acknowledgedId }: { share: Pick<SiteShare, "shareId" | "status"> | undefined; acknowledgedId: string | null }, _optional = {}): string {
   if (!share) return "none";
   if (!isExpiredShare({ share })) return share.status;
   return share.shareId === acknowledgedId ? "dismissed" : "expired";

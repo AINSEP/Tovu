@@ -1,4 +1,5 @@
 import { dirname, join } from "node:path";
+import { ROUTINE_BEACON_RELATIVE_PATH } from "@tovu/contracts/routines";
 
 /**
  * @file Where a site's routine sidecar and beacon live.
@@ -11,7 +12,7 @@ import { dirname, join } from "node:path";
  */
 
 /** The routine files for one site: the `ops/` folder, the sidecar database, and the desktop beacon. */
-export interface RoutinesPaths {
+interface RoutinesPaths {
   readonly dir: string;
   readonly db: string;
   readonly beacon: string;
@@ -19,5 +20,5 @@ export interface RoutinesPaths {
 
 export function routinesPaths({ contentDbPath }: { contentDbPath: string }, _optional: Record<string, never> = {}): RoutinesPaths {
   const dir = join(dirname(contentDbPath), "ops");
-  return { dir, db: join(dir, "routines.db"), beacon: join(dir, "routines-beacon.json") };
+  return { dir, db: join(dir, "routines.db"), beacon: join(dirname(contentDbPath), ROUTINE_BEACON_RELATIVE_PATH) };
 }

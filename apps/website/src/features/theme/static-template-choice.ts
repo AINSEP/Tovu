@@ -2,6 +2,31 @@ import type { DiscoveredTheme } from "./theme.js";
 import { resolveStaticTierPageShellFallback } from "./static-page-shell.js";
 
 
+
+/**
+ * Identifies a **bare page** — the owner's 2026-09-23 ruling for `templateChoice: ""` on a
+ * `kind: "page"` row: serve the Page's own HTML only, with no theme CSS/JS, header, or footer.
+ *
+ * Pure, and deliberately checked BEFORE any template-branch gate: `renderTemplateBranchIfEligible`
+ * (`routes/site/pages.ts`) must call this first, ahead of the `theme === null` early return and
+ * either template-branch gate, because a bare Page renders identically whether or not a theme is even
+ * active. {@link isEligibleForTemplateBranch} and {@link resolveStaticTierPageShellFallback}
+ * separately also refuse a bare Page's `""` on their own — belt-and-suspenders, not this predicate's
+ * job — so a caller that skips this check still cannot land a bare Page in the template branch or
+ * under a static theme's page shell. This predicate exists for the caller that needs to route to the
+ * SEPARATE bare-rendering path, not merely to exclude bare Pages from this one.
+ *
+ * A Post is excluded by construction (`post.kind === "page"`): a Post's `""` keeps its own, unrelated
+ * meaning — the diagnostic page, see {@link resolveTemplate} — untouched by this ruling.
+ *
+ * @param post - The record being rendered. Only `kind` and `templateChoice` are read.
+ * @returns `true` only for a `kind: "page"` row whose `templateChoice` is the empty string.
+ * @complexity O(1) — two field comparisons, no I/O.
+ */
+export function isBarePageChoice(post: { kind: "post" | "page"; templateChoice?: string | null }): boolean {
+  return post.kind === "page" && post.templateChoice === "";
+}
+
 /**
  * Gates whether a `posts`-table record should even be routed into the template render branch
  * (`renderViaTemplate` in `apps/website/src/server/inbound/public-http/routes/site/pages.ts`) — a decision distinct from, and prior to,
@@ -50,7 +75,7 @@ import { resolveStaticTierPageShellFallback } from "./static-page-shell.js";
  *   divergence either way: a **bare page** ({@link isBarePageChoice}), serving the Page's own HTML
  *   with no theme chrome at all. A bare Page must never enter this template branch regardless of
  *   which body format it happens to be saved as, which is exactly what retires the divergence — both
- *   formats now agree, and `isPageTemplateChoiceEligible` below no longer even branches on
+ *   formats now agree, and `isEligibleForTemplateBranch` below no longer even branches on
  *   `bodyFormat`.
  *
  *   CORRECTION (2026-09-02): "fully-functional" above was false for a `static`-tier active theme.
@@ -66,47 +91,10 @@ import { resolveStaticTierPageShellFallback } from "./static-page-shell.js";
  *
  * @complexity O(1) — field comparisons only, no I/O or iteration.
  */
-/**
- * The `kind: "page"` half of {@link isEligibleForTemplateBranch} — split out purely to keep that
- * function's own branch count proportional to "which gate applies", not also this gate's own checks.
- *
- * Format-independent since the owner's 2026-09-23 bare-page ruling: `""` is ineligible in BOTH
- * `bodyFormat`s now (a bare Page, see {@link isBarePageChoice}), which retires the doc/html
- * divergence this function used to preserve verbatim — `bodyFormat` is accepted only because callers
- * pass whole records, and is no longer read. See the caller's own doc for the full history.
- */
-function isPageTemplateChoiceEligible(post: { bodyFormat: "doc" | "html"; templateChoice?: string | null }): boolean {
-  return post.templateChoice !== null && post.templateChoice !== undefined && post.templateChoice !== "";
-}
-
-/**
- * Identifies a **bare page** — the owner's 2026-09-23 ruling for `templateChoice: ""` on a
- * `kind: "page"` row: serve the Page's own HTML only, with no theme CSS/JS, header, or footer.
- *
- * Pure, and deliberately checked BEFORE any template-branch gate: `renderTemplateBranchIfEligible`
- * (`routes/site/pages.ts`) must call this first, ahead of the `theme === null` early return and
- * either template-branch gate, because a bare Page renders identically whether or not a theme is even
- * active. {@link isPageTemplateChoiceEligible} and {@link resolveStaticTierPageShellFallback}
- * separately also refuse a bare Page's `""` on their own — belt-and-suspenders, not this predicate's
- * job — so a caller that skips this check still cannot land a bare Page in the template branch or
- * under a static theme's page shell. This predicate exists for the caller that needs to route to the
- * SEPARATE bare-rendering path, not merely to exclude bare Pages from this one.
- *
- * A Post is excluded by construction (`post.kind === "page"`): a Post's `""` keeps its own, unrelated
- * meaning — the diagnostic page, see {@link resolveTemplate} — untouched by this ruling.
- *
- * @param post - The record being rendered. Only `kind` and `templateChoice` are read.
- * @returns `true` only for a `kind: "page"` row whose `templateChoice` is the empty string.
- * @complexity O(1) — two field comparisons, no I/O.
- */
-export function isBarePageChoice(post: { kind: "post" | "page"; templateChoice?: string | null }): boolean {
-  return post.kind === "page" && post.templateChoice === "";
-}
-
 export function isEligibleForTemplateBranch(
   required: {
     theme: DiscoveredTheme;
-    post: { kind: "post" | "page"; bodyFormat: "doc" | "html"; templateChoice?: string | null };
+    post: { kind: "post" | "page"; templateChoice?: string | null };
   },
   _optional: Record<string, never> = {}
 ): boolean {
@@ -119,7 +107,8 @@ export function isEligibleForTemplateBranch(
   if (post.kind === "post") return true;
 
   // kind === "page" — no "never chosen" fallback arm, ever (see this function's own doc for why).
-  return isPageTemplateChoiceEligible(post);
+  const { templateChoice } = post;
+  return templateChoice !== null && templateChoice !== undefined && templateChoice !== "";
 }
 
 /**
@@ -165,7 +154,7 @@ export type TemplateBranchChoice =
  *
  * @param required.theme - The active theme, already resolved (never `null` here; a caller with no
  *   theme has nothing to render through and must short-circuit before calling).
- * @param required.post - The record being rendered. Only `kind`, `bodyFormat` and `templateChoice`
+ * @param required.post - The record being rendered. Only `kind` and `templateChoice`
  *   are read; a shallow clone carrying a PENDING `templateChoice` (the admin preview's override) is
  *   an intended input, not a misuse.
  * @returns Which template branch applies, per {@link TemplateBranchChoice}.
@@ -175,7 +164,7 @@ export type TemplateBranchChoice =
 export function resolveTemplateBranchChoice(
   required: {
     theme: DiscoveredTheme;
-    post: { kind: "post" | "page"; bodyFormat: "doc" | "html"; templateChoice?: string | null };
+    post: { kind: "post" | "page"; templateChoice?: string | null };
   },
   _optional: Record<string, never> = {}
 ): TemplateBranchChoice {

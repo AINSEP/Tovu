@@ -15,15 +15,11 @@ import { buildMediaRegistrations, mediaDerivedRisk, type MediaRecord, type Media
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { requireInputRecord, requireString, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
-import { sniffContentType } from "./index.js";
+import { sniffContentType } from "@jini-ai/cms/media";
 import { resolveMediaPublicUrls } from "./public-urls.js";
 import { assertAllowedSniffedContentType } from "@jini-ai/cms/media/site/upload-content-type";
-import { mediaPublicPath, mediaUrlKey } from "@jini-ai/cms/media/site/public-path";
 import type { MediaPublicUrlDeps, RemoveMediaFn } from "@jini-ai/cms/media/site/contracts";
-import { MAX_DOCUMENT_BYTES as TOVU_MAX_UPLOAD_BYTES } from "@jini-ai/cms/media";
 import type { StagedMediaTranscoderPort } from "@jini-ai/core/contracts/site/cms-media";
-
-export { buildMediaRegistrations, mediaDerivedRisk, type MediaToolDeps };
 
 /**
  * `media_upload_asset`'s real `recordUploadContentType` implementation for this host — sniffs the
@@ -73,17 +69,6 @@ function buildRecordUploadContentType(
 export interface MediaConversionPorts { transcoder?: MediaTranscoderPort; stagedTranscoder?: StagedMediaTranscoderPort; videoCodecProbe?: VideoCodecProbePort }
 
 const MEDIA_TRASH_TOOL_ID = "media_trash_asset";
-
-const toolMetadata = { ...jiniMediaMetadata, ...videoConversionMetadata };
-
-/** Jini's conversion tool ships its own card text; this host re-declares it (with search words) in
- * `contracts/core/tool-metadata`, and the declaration there must be the only one, so the copy that
- * came with the tool is dropped before `withToolMetadata` applies the host's. */
-function withHostDeclaredMetadata(registration: ToolRegistration): ToolRegistration {
-  if (registration.descriptor.id !== CONVERT_VIDEO_TOOL_ID) return registration;
-  const { metadata: _shipped, ...descriptor } = registration.descriptor;
-  return { ...registration, descriptor };
-}
 
 /** See `trash/trash-item-tool.ts`'s identical constant's doc — duplicated here rather than
  *  imported, the same "structurally typed, no `features/trash` import" convention this file's own
@@ -155,13 +140,13 @@ function buildMediaTrashHandler(
  * through.
  *
  * Exported (2026-09-08) so a test can call it directly with a fake `MediaToolDeps &
- * MediaPublicUrlDeps` and a real `SurfaceExchangeStore`, mirroring every sibling domain's own
+ * MediaPublicUrlDeps` mirroring every sibling domain's own
  * `build<Domain>Registrations` export (`buildWidgetsRegistrations`, `buildRedirectsRegistrations`,
  * ...) — `media/__tests__/agent-tools.trash-confirmation.test.ts` is what needed it.
  *
- * `maxUploadBytes: TOVU_MAX_UPLOAD_BYTES` (2026-09-21): every OTHER upload path into this package
+ * `UPLOAD_CAPS` (2026-09-21): every OTHER upload path into this package
  * (the admin HTTP upload route, `duplicate-asset.ts`, `media-generation`'s and `media-import`'s own
- * tool registrations) already calls `uploadMedia` with this host's `TOVU_MAX_UPLOAD_BYTES` override
+ * tool registrations) already calls `uploadMedia` with this host's upload-limit override
  * instead of `@jini-ai/cms/media`'s 10 MiB `DEFAULT_MAX_UPLOAD_BYTES` — this was the one remaining
  * upload path (and the one a chat attachment promoted into the library also goes through) still
  * silently stuck at 10 MiB, because `MediaToolDeps` had no field to carry a cap until
@@ -172,7 +157,6 @@ function buildMediaTrashHandler(
 export function buildMediaRegistrationsForTovu(
   { routeDeps }: {
     routeDeps: MediaToolDeps & MediaPublicUrlDeps & MediaTrashToolDeps & { imageCodec?: ImageCodecPort };
-    surfaces: AssistantSurfaceDeps;
   },
   { transcoder }: MediaConversionPorts = {},
 ): ToolRegistration[] {
@@ -189,7 +173,11 @@ export function buildMediaRegistrationsForTovu(
     ...(transcoder ? { videoConversion: { transcoder, linkDerivedMedia: createDerivedMediaLink({ mediaRepo: routeDeps.mediaRepo, clock: routeDeps.clock, description: ({ title }) => `Web-playable copy of "${title}".`, refusal: "The converted video could not be linked to its original, so it was not kept." }) } } : {}),
   });
 
-  return withToolMetadata({ registrations: registrations.map(withHostDeclaredMetadata), metadata: toolMetadata }).map((registration): ToolRegistration => {
+  return withToolMetadata({ registrations, metadata: jiniMediaMetadata }).map((registration): ToolRegistration => {
+    // Replace the shipped card with the same declaration plus this host's search words.
+    if (registration.descriptor.id === CONVERT_VIDEO_TOOL_ID) {
+      return { ...registration, descriptor: { ...registration.descriptor, metadata: videoConversionMetadata[CONVERT_VIDEO_TOOL_ID] } };
+    }
     if (registration.descriptor.id === "media_upload_asset") {
       return { ...registration, handler: async (ctx, optional = {}) => {
         const result = await registration.handler(ctx, optional) as { media: { title: string; publicUrl: string | null } };
@@ -219,5 +207,5 @@ export function contributeMediaTools(ports: MediaConversionPorts = {}): ToolCont
   // `media_convert_video` is wired exactly when a transcoder is injected, so it is classified exactly
   // then: it writes a new derived asset (Jini's own classification of the same handler).
   const risk = ports.transcoder ? new Map([...mediaDerivedRisk, [CONVERT_VIDEO_TOOL_ID, "mutates-durable-state" as const]]) : mediaDerivedRisk;
-  return { domain: "media", build: (routeDeps, surfaces) => buildMediaRegistrationsForTovu({ routeDeps, surfaces }, ports), risk };
+  return { domain: "media", build: (routeDeps) => buildMediaRegistrationsForTovu({ routeDeps }, ports), risk };
 }

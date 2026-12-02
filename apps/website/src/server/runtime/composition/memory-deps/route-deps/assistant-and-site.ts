@@ -1,8 +1,9 @@
+import { MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
 import { InMemoryAdminExecutionCredentialRepo, InMemoryExternalMcpToolApprovalRepo } from "../../../../../assistant/index.js";
 import { TurnLock } from "@jini-ai/db/kernel";
-import { parseTovuStoreMeta } from "#src/platform/secrets/vault-kinds";
 import { InMemoryMediaProviderCredentialRepo } from "@jini-ai/cms/media/site/provider-credential-store.memory";
-import { bundledAgentPluginsDir, builtInThemesDir, resolveSiteStoragePaths, defaultContentDbPath, mediaUploadsDir } from "../../site-paths.js";
+import { bundledAgentPluginsDir, resolveSiteStoragePaths, defaultContentDbPath, mediaUploadsDir } from "../../site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { composeAgentPluginPreferences, composePluginProviderFaces } from "../../agent-plugin-service-ports.js";
 import { getEffective, set } from "#src/features/settings/index";
 import { seededWorkspace } from "../../../configuration/seed.js";
@@ -27,9 +28,6 @@ import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observabili
 import { createLocalAnalyticsSink } from "@jini-ai/analytics/site/jini-adapters";
 import { createSettingsAnalyticsConfig } from "@jini-ai/analytics/site/config.settings";
 import type { MemoryRootContext, MemoryRouteDeps } from "./context.js";
-
-const MEDIA_CREDENTIAL_POLICY = { ownerKey: "tovu", legacyIds: { grok: ["xai-grok-imagine"] },
-  parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: "media-provider", meta }) as { baseUrl: string | null; model: string | null } };
 
 /** Site-assistant credentials and the external MCP repos, preferences and provider faces. */
 export function memoryAssistantCredentialDeps(required: MemoryRootContext, _optional = {}) {
@@ -199,7 +197,7 @@ export function memorySiteBindingDeps(required: MemoryRootContext, _optional = {
   } = required;
   return {
     themes: siteThemes,
-    themesDir: builtInThemesDir(),
+    themesDir: stockThemesDir(),
     siteBinding,
     createSite,
     federatedMcpPresetRegistry,

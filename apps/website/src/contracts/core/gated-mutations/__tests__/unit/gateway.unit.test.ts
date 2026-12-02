@@ -1,17 +1,13 @@
+import { mintToken } from "#src/__tests__/support/confirmation-token";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  ForbiddenError,
-  PlanStaleError,
-  UnauthenticatedError,
   confirm,
   execute,
   plan,
 } from "../../gateway.js";
-import { InMemoryTokenStore, mintToken } from "../../token.js";
-import { TokenAlreadyRedeemedError, TokenExpiredError, isRedeemable } from "@jini-ai/core/gated-mutations";
-import type { PrincipalKind } from "../../ports.js";
+import { ForbiddenError, InMemoryTokenStore, PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError, isRedeemable, type PrincipalKind } from "@jini-ai/core/gated-mutations";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
 /**
@@ -39,7 +35,7 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
  *   clock: ClockPort;
  *   idGen: IdGeneratorPort;
  *   authorize: AuthorizeFn;
- *   tokens: TokenStorePort; // from token.ts
+ *   tokens: CountedTokenStore; // from token.ts
  * }
  *
  * export async function plan(required: { deps: GatewayDeps; principalId: string;
@@ -105,7 +101,7 @@ function makeDeps(overrides: Partial<Record<string, unknown>> = {}) {
     clock,
     idGen: counterIdGen(),
     authorize: alwaysAllow(),
-    tokens: new InMemoryTokenStore(),
+    tokens: new InMemoryTokenStore({}),
     ...overrides,
   };
 }
@@ -127,7 +123,7 @@ test("AC-10: plan() succeeds for a principal holding only {domain}.read and prod
   assert.ok(result.planHash);
   assert.equal(result.planHash, "sha256:" + "1".repeat(64));
   assert.equal(hooks.mutationRuns, 0, "plan() must never invoke the domain mutation");
-  assert.equal(await deps.tokens.count(), 0, "plan() must not mint a confirmation token");
+  assert.equal(await deps.tokens.count({}), 0, "plan() must not mint a confirmation token");
 });
 
 test("AC-11: plan() returns an identical planHash for user, agent, and api_key principal kinds holding the same permission", async () => {
@@ -159,7 +155,7 @@ test("AC-09: plan() rejects when the caller lacks {domain}.read", async () => {
 test("architectural guard (AC-09): gateway.ts exposes no direct single-call mutation entry point beyond plan/confirm/execute", async () => {
   const gatewayModule = await import("../../gateway.js");
   assert.deepEqual(Object.keys(gatewayModule).sort(), [
-    "ForbiddenError", "PlanStaleError", "UnauthenticatedError", "authorizeForHooks", "confirm", "execute", "plan",
+    "authorizeForHooks", "confirm", "execute", "plan",
   ], "new runtime exports must be reviewed for a direct mutation entry point");
 });
 
@@ -182,7 +178,7 @@ test("AC-12: an agent principal calling confirm() is rejected regardless of any 
 
 test("AC-13 / INV-04: a user lacking the gated mutation's permission calling confirm() is rejected and no token is minted", async () => {
   const hooks = makeHooks();
-  const tokens = new InMemoryTokenStore();
+  const tokens = new InMemoryTokenStore({});
   const deps = makeDeps({ authorize: alwaysDeny(), tokens });
 
   await assert.rejects(
@@ -190,7 +186,7 @@ test("AC-13 / INV-04: a user lacking the gated mutation's permission calling con
     (err: unknown) => err instanceof ForbiddenError
   );
 
-  assert.equal(await tokens.count(), 0, "INV-04: no token may exist for a principal that failed authorize() at mint time");
+  assert.equal(await tokens.count({}), 0, "INV-04: no token may exist for a principal that failed authorize() at mint time");
 });
 
 test("AC-14: an authorized user's confirm() mints a token with exactly a 600-second TTL bound to (planHash, scopeId, confirmerPrincipalId)", async () => {
@@ -225,7 +221,7 @@ test("AC-14: a confirmed token cannot execute in another scope with the same pri
 // ---------------------------------------------------------------------------
 
 async function mintValidToken(overrides: Partial<Record<string, unknown>> = {}) {
-  const tokens = new InMemoryTokenStore();
+  const tokens = new InMemoryTokenStore({});
   const record = mintToken({
     planId: "p1",
     planHash: "sha256:" + "1".repeat(64),
@@ -234,7 +230,7 @@ async function mintValidToken(overrides: Partial<Record<string, unknown>> = {}) 
     now: NOW,
     ...overrides,
   });
-  await tokens.save(record);
+  await tokens.save({ record });
   return { tokens, record };
 }
 
@@ -521,7 +517,7 @@ test("instance scope: a workspace-scoped admin (deps.authorize always allows) is
 
 test("instance scope: a workspace-scoped admin is REFUSED at confirm() too, and no token is minted for it", async () => {
   const hooks = makeInstanceHooks();
-  const tokens = new InMemoryTokenStore();
+  const tokens = new InMemoryTokenStore({});
   const deps = makeDeps({
     authorize: alwaysAllow(),
     authorizeInstance: async () => ({ allowed: false, reason: "not_instance_owner" }),
@@ -539,7 +535,7 @@ test("instance scope: a workspace-scoped admin is REFUSED at confirm() too, and 
     }),
     (err: unknown) => err instanceof ForbiddenError
   );
-  assert.equal(await tokens.count(), 0, "no token may exist for a principal authorizeInstance refused");
+  assert.equal(await tokens.count({}), 0, "no token may exist for a principal authorizeInstance refused");
 });
 
 test("instance scope: execute() re-checks the instance evaluator fresh and refuses a workspace-scoped admin even for an otherwise-valid token", async () => {

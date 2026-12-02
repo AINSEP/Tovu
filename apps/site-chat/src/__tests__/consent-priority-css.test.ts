@@ -6,7 +6,7 @@ import { renderLazySiteChatMarkup } from '../../../website/src/server/inbound/pu
 
 for (const variant of ['react', 'vanilla'] as const) {
   test(`${variant}: consent controls both the pre-load bubble and the mounted chat container`, () => {
-    const markup = renderLazySiteChatMarkup({ enabled: true, variant, assetsReady: true, mountId: 'tovu-site-assistant-root' })!;
+    const markup = renderLazySiteChatMarkup({ variant })!;
     const dom = new JSDOM(`<!doctype html><html><head>${markup.head}</head><body>${markup.body}</body></html>`);
     try {
       const rules = Array.from(dom.window.document.querySelector('style')!.sheet!.cssRules) as CSSStyleRule[];

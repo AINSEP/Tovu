@@ -1,3 +1,4 @@
+import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
 import { randomUUID } from "node:crypto";
 import fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,9 +20,6 @@ export const SITE_TEMP_PREFIXES = {
   transferChat: "tovu-transfer-chat-",
 } as const;
 export type SiteTempPrefix = (typeof SITE_TEMP_PREFIXES)[keyof typeof SITE_TEMP_PREFIXES];
-
-/** Runs `work` inside one fresh owned root; the root (and its lock) live exactly as long as `work`. */
-export type OwnedTempRootScope = <T>(required: { work: (owned: { root: string }) => Promise<T> }) => Promise<T>;
 
 /** `withFileLock` with its default (real) process liveness port, shaped as the owned-root lock adapter. */
 export const siteTempRootLock: OwnedTempRootLock = (required, options) => withFileLock(required, { ...options });

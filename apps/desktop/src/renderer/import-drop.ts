@@ -4,7 +4,7 @@
  */
 import { folderPathsFromDataTransfer } from '@jini-ai/ui/core';
 
-export type ImportDrop =
+type ImportDrop =
   | { kind: 'folder'; path: string }
   | { kind: 'archive'; path: string }
   | { kind: 'refused'; message: string };

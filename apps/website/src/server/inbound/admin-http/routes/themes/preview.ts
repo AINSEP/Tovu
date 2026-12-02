@@ -9,24 +9,24 @@ import { servingAddressOf } from "@jini-ai/cms/admin-http/routes/sites/site-prev
 import type { RouteDeps } from "#src/server/routes/types";
 import { SITE_PREVIEW_CONTENT_TYPE, type SitePreviewService } from "#src/features/sites/index";
 import { themeContentVersion, themePreviewImage } from "#src/features/theme/theme-preview-image";
-import { themePreviewServiceForHost } from "#src/server/runtime/lifecycle/theme-preview-host";
+import { themePreviewServiceForHost } from "#src/server/runtime/lifecycle/site-preview-host";
 import { mountAdminRawRoute } from "../../admin-raw-route-ports.js";
 
 /**
  * @file `GET /api/admin/v1/workspaces/:ws/themes/:themeId/preview`: the host binding of Jini's
  * `themePreviewRoute` (see its file doc for why the route exists and its wire contract). This file owns
- * what only this host knows: the capture queue per served site (`theme-preview-host.ts`), the theme
+ * what only this host knows: the capture queue per served site (`site-preview-host.ts`), the theme
  * content version and shipped-image lookups, the preview store's media type, and the request's own
  * serving address, bound per request by `requestDeps`.
  */
 
-export interface ThemePreviewRouteDeps extends Pick<RouteDeps, "workspaceId" | "authorize" | "themes"> {
+interface ThemePreviewRouteDeps extends Pick<RouteDeps, "workspaceId" | "authorize" | "themes"> {
   siteBinding?: RouteDeps["siteBinding"];
   /** The capture queue; `undefined` resolves it from `siteBinding`, `null` turns captures off. */
   themePreviews?: SitePreviewService | null;
 }
 
-export interface ThemePreviewRouteOptions {
+interface ThemePreviewRouteOptions {
   /** Longest an image request waits for a due capture before answering with the fallback. */
   waitMs?: number;
   contentVersion?: (required: { dir: string }) => number;

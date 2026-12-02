@@ -1,5 +1,5 @@
 import { createSeoFeaturedImagePort, seoSettingsHostBindings } from "../index.js";
-import { InMemoryMediaRepo } from "../../media/index.js";
+import { InMemoryMediaRepo } from "@jini-ai/cms/media";
 import assert from "node:assert/strict";
 import test from "node:test";
 

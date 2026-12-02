@@ -13,7 +13,7 @@ import { registerAdminMediaListRoute } from "../../inbound/admin-http/routes/med
 import { registerAdminMediaUpdateRoute } from "#src/server/runtime/composition/modules/media";
 import { registerAdminMediaUploadRoute } from "#src/server/runtime/composition/modules/media";
 import type { RouteDeps } from "../../routes/types.js";
-import { uploadMedia } from "#src/features/media/index";
+import { uploadMedia } from "@jini-ai/cms/media";
 
 /**
  * @file The admin media LIST response's `contentType` field — the data half of the Media screen's

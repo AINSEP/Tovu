@@ -10,7 +10,7 @@ test('desktop checks the real archive after packaging without staging a second c
   assert.ok(!existsSync(new URL('../scripts/stage-desktop-closure.ts', import.meta.url)));
   const verification = readFileSync(new URL('../scripts/verify-package.ts', import.meta.url), 'utf8');
   assert.match(verification, /scripts\/verify-staged-closure\.ts/);
-  assert.match(verification, /'--asar', archive!/);
+  assert.match(verification, /'--asar', verification\.asarPath/);
   assert.ok(manifest.scripts.package.indexOf('scripts/verify-package.ts') > manifest.scripts.package.indexOf('electron-builder'));
   const workflow = readFileSync(new URL('../../../.github/workflows/desktop-release.yml', import.meta.url), 'utf8');
   assert.ok(!workflow.includes('check:staged-closure'));

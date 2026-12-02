@@ -1,5 +1,5 @@
 /** The parts of a `spawnSync` result that decide the staged-closure check's verdict. */
-export interface ClosureCheckRun {
+interface ClosureCheckRun {
   status: number | null;
   signal: NodeJS.Signals | null;
   error?: Error & { code?: string };

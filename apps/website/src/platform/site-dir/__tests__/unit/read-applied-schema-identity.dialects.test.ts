@@ -8,7 +8,7 @@ import { sql } from "kysely";
 
 import { openPgliteKernel } from "#src/platform/db/kernel/drivers/pglite";
 import { sqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
-import { closeSqliteConnection } from "#src/platform/db/kernel/index";
+import { closeSqliteConnection } from "#src/platform/db/kernel/drivers/sqlite";
 import { CONTENT_MIGRATIONS } from "#src/platform/db/migrations/index";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { runtimeSchemaVersion } from "../../schema-guard.js";

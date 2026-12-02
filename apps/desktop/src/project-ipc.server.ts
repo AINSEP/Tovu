@@ -3,9 +3,10 @@ import { ensureIndependentSiteIdentity } from "./site-directory-identity.ts";
 import { classifySiteDirSafely, SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
 
 import fsp from "node:fs/promises";
-import { PROJECT_NOT_OPEN_MESSAGE } from "./contracts/project.ts";
+import { PROJECT_NOT_OPEN_MESSAGE, type OpenSiteSurfaceInput } from "./contracts/project.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
-import { type OpenSiteSurfaceInput, type ProjectIpcDeps, type SiteTransitionsLike } from "./project-ipc.types.ts";
+import type { ChildTransitions } from "@jini-ai/sidecar/supervisor";
+import { type ProjectIpcDeps } from "./project-ipc.types.ts";
 import { buildSiteRecord, type SharedRunning } from "./project-ipc.records.ts";
 
 
@@ -25,24 +26,6 @@ export async function handleOpenExternal(input: OpenSiteSurfaceInput, deps: Pick
   }
   const url = `${openEntry.server.origin}${input.view === "site" ? "/" : "/admin/"}`;
   await deps.shell.openExternal(url);
-}
-
-/**
- * One site's cached preview as a `data:` URL, fetched ON DEMAND rather than riding along on
- * `buildSiteRecord`'s `previewVersion` field — see that field's own doc, and `site-preview-store.ts`'s
- * header, on why the polled record and the actual bytes are deliberately two different round trips.
- *
- * No tracked-row check, unlike every other handler here: `id` only ever reaches this as an input to
- * a digest (`site-preview-store.ts`'s `previewPath`), never as a filesystem path this function opens
- * directly, and reading is the only thing it does — there is no write or delete for a stale or
- * foreign id to cause.
- *
- * @returns the URL, or `null` when no capture exists yet — the ordinary state for a site that has
- *   never been opened, not an error to surface.
- * @complexity O(1) beyond `readPreviewDataUrl`'s own cost.
- */
-export function handleGetPreview({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "readPreviewDataUrl"> }, _options = {}) {
-  return deps.readPreviewDataUrl({ id });
 }
 
 /**
@@ -148,11 +131,7 @@ async function explainMissingSiteDir({ siteDir, starting }: { siteDir: string; s
  * @complexity O(1) beyond `server.stop()`'s own drain (bounded by grace plus exit wait), plus however long
  *   an already-queued operation on the same site takes to settle.
  */
-export async function handleStop({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "serializer" | "projectsPath" | "openSites" | "cancelPreviewCapture" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "registryPath" | "recordSiteClosed" | "transitions" | "sharedSites" | "siteRuntime" | "pendingTeardowns" | "externalSites" | "routineWithdrawals"> }, _options = {}) {
-  // Recorded BEFORE the stop is queued, not inside it: a routine background start that is already
-  // past its first check re-checks withdrawal right before it starts, and must see this Stop even
-  // while the stop itself still waits for this site's serializer key.
-  deps.routineWithdrawals?.withdraw({ siteDir: id });
+export async function handleStop({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "serializer" | "projectsPath" | "openSites" | "cancelPreviewCapture" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "registryPath" | "recordSiteClosed" | "transitions" | "sharedSites" | "siteRuntime" | "pendingTeardowns" | "externalSites"> }, _options = {}) {
   return await deps.serializer.run({ key: id, fn: async () => {
     const row = readTrackedSites({ projectsPath: deps.projectsPath }).find((entry) => entry.siteDir === id);
     if (row === undefined) {
@@ -163,26 +142,11 @@ export async function handleStop({ id, deps }: { id: string; deps: Pick<ProjectI
     const externalSites = deps.externalSites;
     if (running && (!openEntry || openEntry.server.external) && externalSites) {
       await markTransition({ transitions: deps.transitions, siteDir: id, transition: "stopping", body: () => stopExternalServer({ id, lease: running, externalSites, deps }) });
-      return buildSiteRecord(row, deps);
+    } else {
+      if (running && !openEntry) throw new Error(`Running in ${running.app} (port ${running.port}). Stop it in that app.`);
+      await markTransition({ transitions: deps.transitions, siteDir: id, transition: "stopping", body: () => stopSiteServer({ id, deps }) });
     }
-    if (running && !openEntry) throw new Error(`Running in ${running.app} (port ${running.port}). Stop it in that app.`);
-    await markTransition({ transitions: deps.transitions, siteDir: id, transition: "stopping", body: () => stopSiteServer({ id, deps }) });
     return buildSiteRecord(row, deps);
-  } });
-}
-
-/**
- * A routine background start (P3-T1b.T). Why the withdrawal check lives INSIDE the site's serializer
- * key rather than before it: {@link handleStop} records withdrawal before queuing its own work, so a
- * start queued behind that Stop (or behind any other operation on the site) must re-ask at the only
- * instant the answer still holds when acted on. Explicit owner starts go through {@link handleStart},
- * which ignores withdrawal on purpose. Resolves `false` when it skipped the site.
- */
-export async function startRoutineSiteInBackground<TCtx>({ siteDir, deps }: { siteDir: string; deps: Pick<ProjectIpcDeps<TCtx>, "serializer" | "openSiteServer" | "ctx" | "openSites"> & { routineWithdrawals: { isWithdrawn(required: { siteDir: string }): boolean } } }, _options = {}): Promise<boolean> {
-  return await deps.serializer.run({ key: siteDir, fn: async () => {
-    if (deps.routineWithdrawals.isWithdrawn({ siteDir }) || deps.openSites.get(siteDir) !== undefined) return false;
-    await deps.openSiteServer({ siteDir, ctx: deps.ctx });
-    return true;
   } });
 }
 
@@ -241,7 +205,7 @@ async function stopSiteServer({ id, deps }: { id: string; deps: Pick<ProjectIpcD
  *
  * @complexity O(1) beyond `body`'s own cost.
  */
-function markTransition<T>({ transitions, siteDir, transition, body }: { transitions: SiteTransitionsLike | undefined; siteDir: string; transition: "starting" | "stopping"; body: () => Promise<T> }, _options = {}
+function markTransition<T>({ transitions, siteDir, transition, body }: { transitions: ChildTransitions | undefined; siteDir: string; transition: "starting" | "stopping"; body: () => Promise<T> }, _options = {}
 ): Promise<T> {
   return transitions === undefined ? body() : transitions.during({ key: siteDir, transition, body });
 }

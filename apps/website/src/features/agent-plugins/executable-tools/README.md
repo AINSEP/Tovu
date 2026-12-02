@@ -18,7 +18,7 @@ installed-extension pass (server/runtime/composition/installed-extension-tools.t
        plugin tool contract: p_<plugin>__<tool> ids, activation + permission recheck before the handler
        core registration scope on the assistant ToolRegistry (search_tools indexes it at boot)
        approval: contracts/headless/assistant-tool-approval-policy.ts families
-                 + assistant/tool-approval-policy.ts card                       approval.ts
+                 + assistant/tool-approval-policy.ts card                       Jini disclosure
        capabilities: connections / guarded HTTP / limiter / artifacts          host-capabilities.ts
 ```
 
@@ -95,15 +95,15 @@ connection, and receives the same ports. Provider endpoints, scopes and parsing 
 ## Wiring
 
 - `register.ts` composes `host-bindings.ts`'s `bindExecutableToolRegistration` with
-  `@jini-ai/agent-plugins/connect/executable`'s registrar. `AGENT_PLUGIN_TOOLS_FILENAME`,
-  `AgentPluginExecutableToolHost` and `ApplyAgentPluginApproval` are imported from `host-bindings.ts`
-  (their owner), not re-exported by `register.ts`.
+  `@jini-ai/agent-plugins/connect/executable`'s registrar. `AGENT_PLUGIN_TOOLS_FILENAME` and
+  `AgentPluginExecutableToolHost` are imported from `host-bindings.ts`; `ApplyAgentPluginApproval`
+  comes from `@jini-ai/agent-plugins/connect/executable`.
 - `approval-bindings.ts` supplies Tovu's approval-card copy (`AgentPluginDisclosureMessages`).
   (`../../api-connections/budgets.ts`).
 
 ## Wiring
 
-`approval.ts` binds the host's approval copy (`approval-bindings.ts`) into Jini's
-`createAgentPluginDisclosure` and keeps the old host signature. It forwards nothing: callers take
+The executable registrar receives the host’s approval copy from `approval-bindings.ts` and builds
+disclosure through Jini’s `createAgentPluginDisclosure`. Callers take
 `APPROVAL_FAMILY_BY_EFFECT` from `@jini-ai/agent-plugins/connect/executable` and
 `TOOL_WITHDRAWN_MESSAGE` / `NOT_CONNECTED_MESSAGE` from `./approval-bindings.js`.

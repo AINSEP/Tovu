@@ -55,7 +55,7 @@ function serveConfig(initial: SitesUserConfig) {
 it("edits extra folders and database placement, then shows the saved settings", async () => {
   const writes = serveConfig({ ...config, siteRoots: [], warning: null });
   const user = userEvent.setup();
-  render(<SitesHomeSetting home="/old" tabs={<nav aria-label="Site sections">All sites</nav>} />, { wrapper });
+  render(<SitesHomeSetting tabs={<nav aria-label="Site sections">All sites</nav>} />, { wrapper });
   expect(screen.getByRole("navigation", { name: "Site sections" })).toHaveTextContent("All sites");
   await user.click(screen.getByRole("button", { name: "Sites settings" }));
   const dialog = within(await screen.findByRole("dialog"));
@@ -82,7 +82,7 @@ it("edits extra folders and database placement, then shows the saved settings", 
 it("offers each sync remedy separately and explains the new-database safety change", async () => {
   const writes = serveConfig(config);
   const user = userEvent.setup();
-  render(<SitesHomeSetting home="/old" />, { wrapper });
+  render(<SitesHomeSetting />, { wrapper });
   const warning = await screen.findByRole("alert");
   expect(warning).toHaveTextContent("OneDrive syncs this folder. Store databases in app-data to prevent corruption.");
   await user.click(within(warning).getByRole("button", { name: "Store databases in app-data" }));
@@ -95,7 +95,7 @@ it("offers each sync remedy separately and explains the new-database safety chan
 it("shows why environment-pinned folders cannot be edited or moved", async () => {
   const writes = serveConfig({ ...config, overrides: { sitesHome: true, siteRoots: true } });
   const user = userEvent.setup();
-  render(<SitesHomeSetting home="/old" />, { wrapper });
+  render(<SitesHomeSetting />, { wrapper });
   const warning = await screen.findByRole("alert");
   expect(within(warning).getByRole("button", { name: "Use /user/Tovu" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Sites settings" }));
@@ -117,7 +117,7 @@ it("keeps configuration load errors visible inside and outside settings and disa
     return Response.json({ error: "Site configuration is unreadable." }, { status: 403 });
   });
   const user = userEvent.setup();
-  render(<SitesHomeSetting home="/old" />, { wrapper });
+  render(<SitesHomeSetting />, { wrapper });
   expect(await screen.findByRole("alert")).toHaveTextContent("Site configuration is unreadable.");
   await user.click(screen.getByRole("button", { name: "Sites settings" }));
   const dialog = within(await screen.findByRole("dialog"));

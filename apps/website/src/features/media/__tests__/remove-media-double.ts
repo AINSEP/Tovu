@@ -14,7 +14,7 @@ import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
 import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { createRecordStoreTrashAdapter } from "@jini-ai/cms/trash";
 
-import type { MediaRecord } from "../index.js";
+import type { MediaRecord } from "@jini-ai/cms/media";
 import type { RemoveMediaFn } from "@jini-ai/cms/media/site/contracts";
 
 /** One recorded call, in the shape a `trashed_items` row is built from. */

@@ -12,12 +12,12 @@ import { useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
  */
 
 /** The live implementation, as a module-level singleton. */
-export const defaultTimelineSectionPort: TimelineSectionPort = {
+const defaultTimelineSectionPort: TimelineSectionPort = {
   getDatabaseTimeline: (_required, { options } = {}) => databaseApi.getDatabaseTimeline(options),
 };
 
 /** Seed state for {@link createFakeTimelineSectionPort}. */
-export interface FakeTimelineSectionPortOptions {
+interface FakeTimelineSectionPortOptions {
   items?: AdminLedgerRow[];
   nextCursor?: string | null;
   /** When set, `getDatabaseTimeline({})` rejects with this instead of resolving — for load-failure
@@ -53,9 +53,9 @@ export function createFakeTimelineSectionPort(options: FakeTimelineSectionPortOp
  *  the fetch-query layer's cursor-pages hook (bound to the same provider the admin kit uses).
  *  Module-level, so the hook fields keep their identity. */
 export const TIMELINE_SECTION_HOST: TimelineSectionHost = {
-  useLocale: () => useWiredAdminLocale(),
-  describeError: (required) => describeApiError(required),
-  useCursorPages: (required) => useCursorPages(required),
+  useLocale: useWiredAdminLocale,
+  describeError: describeApiError,
+  useCursorPages,
 };
 
 /**

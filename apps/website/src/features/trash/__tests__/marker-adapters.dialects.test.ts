@@ -6,7 +6,7 @@ import type { ContentKernel } from "#src/platform/db/content-kernel";
 import { describeEachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 
 import { createMediaTrashAdapter } from "@jini-ai/cms/trash/site/adapters/media";
-import { MediaStillReferencedError } from "../../media/index.js";
+import { MediaStillReferencedError } from "@jini-ai/cms/media";
 import { createPostTrashAdapter } from "@jini-ai/cms/trash/site/adapters/post";
 import { createRedirectTrashAdapter } from "../adapters/redirect.js";
 

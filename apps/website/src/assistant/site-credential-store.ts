@@ -58,7 +58,7 @@ function siteMetadata({ input, existing }: { input: SetSiteAssistantCredentialIn
     model: input.model ?? meta?.model ?? null };
 }
 
-export interface SiteAssistantCredentialReadDeps { repo: SiteAssistantCredentialRepoPort; sealer?: SecretSealerPort; }
+interface SiteAssistantCredentialReadDeps { repo: SiteAssistantCredentialRepoPort; sealer?: SecretSealerPort; }
 
 /** Metadata survives an unavailable key; hints open the same snapshot at most once. */
 export async function getSiteAssistantCredential(deps: SiteAssistantCredentialReadDeps, input: { workspaceId: UUID }): Promise<SiteAssistantCredentialView> {
@@ -73,13 +73,13 @@ export class SiteAssistantCredentialValidationError extends Error {}
  *  SECRET_STORE_UNCONFIGURED` response rather than a `400`. */
 export class SiteAssistantSecretStoreUnconfiguredError extends Error {}
 
-export interface SiteAssistantCredentialWriteDeps extends SiteAssistantCredentialReadDeps {
+interface SiteAssistantCredentialWriteDeps extends SiteAssistantCredentialReadDeps {
   sealer: SecretSealerPort;
   keyring: KeyringPort;
   clock: ClockPort;
 }
 
-export interface SetSiteAssistantCredentialInput {
+interface SetSiteAssistantCredentialInput {
   workspaceId: UUID;
   /** Omitted = leave the stored key untouched. Empty string is rejected (use DELETE to clear). */
   apiKey?: string;

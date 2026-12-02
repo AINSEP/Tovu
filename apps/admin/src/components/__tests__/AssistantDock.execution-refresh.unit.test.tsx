@@ -1,3 +1,4 @@
+import { settingsRefreshPort } from "@/lib/shell-collaborators";
 import { act, cleanup, renderHook } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
@@ -11,7 +12,7 @@ import type { ExecutionConfigWrite } from "../AssistantDock/execution-config-wri
 import { DEFAULT_EXECUTION_CONFIG } from "../../lib/execution-settings";
 import { EXECUTION_NAMESPACE } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
 import { publishSettingsRefresh, resetSettingsRefreshBus } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
-import { SAVE_DEBOUNCE_MS, useSettingsSlice } from "../../hooks/use-settings-slice.hooks";
+import { SAVE_DEBOUNCE_MS, useSettingsSlice } from "@jini-ai/ui/panel-kit";
 import { writeAgentsSnapshot } from "../../lib/shell-collaborators";
 
 // Extends the dock hook contracts using IO fakes and the real settings bus; no module mocks.
@@ -62,7 +63,7 @@ function harness() {
     saveExternally(config: ExecutionConfig) { saved = config; },
     advanceClock(ms: number) { now += ms; },
     loadSaved: async () => saved,
-    saveSettings: vi.fn(async (next: ExecutionConfig, _previous: ExecutionConfig) => {
+    saveSettings: vi.fn(async ({ next }: { next: ExecutionConfig; previous: ExecutionConfig }, _optional = {}) => {
       saved = next;
       return ["localCli.agentId"];
     }),
@@ -215,6 +216,7 @@ describe("dock execution config freshness", () => {
       dock: fake.useDock(),
       // Exactly the execution slice wiring used by useSettingsUi, with fake ledger IO.
       settings: useSettingsSlice({
+        refreshPort: settingsRefreshPort,
         load: fake.loadSaved, save: fake.saveSettings,
         defaultValue: DEFAULT_EXECUTION_CONFIG, namespaces: [EXECUTION_NAMESPACE],
       }),
@@ -227,7 +229,7 @@ describe("dock execution config freshness", () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS); });
     await flush();
-    expect(fake.saveSettings).toHaveBeenCalledExactlyOnceWith(next, savedAgent("aider", "aider-model"));
+    expect(fake.saveSettings).toHaveBeenCalledExactlyOnceWith({ next, previous: savedAgent("aider", "aider-model") }, {});
     expect(result.current.dock.localCliSelection).toEqual({ agentId: "codex", model: "gpt-5", reasoning: "high" });
     expect(result.current.settings.saveState).toEqual({ status: "saved" });
   });

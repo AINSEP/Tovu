@@ -229,4 +229,4 @@ function openSitesHomeWindow<W extends SitesHomeWindow>(
 }
 
 export { openSitesHomeWindow, sitesHomeWindowOptions };
-export type { SitesHomePorts, SitesHomeOptions, SitesHomeWindow, SitesHomeWindowOptions, SitesHomeWebContents };
+export type { SitesHomePorts, SitesHomeWindow, SitesHomeWindowOptions, SitesHomeWebContents };

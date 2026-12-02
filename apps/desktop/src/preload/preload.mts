@@ -65,7 +65,6 @@ import {
 import type { RunnerSectionId } from '../contracts/sections.js';
 import { IMPORT_HANDOFF_CHANNELS, type ImportHandoffRequest } from '../contracts/import-handoff.js';
 import { PRODUCT_TELEMETRY_CHANNEL, type ShellTelemetryPayload } from '../contracts/product-telemetry.js';
-import { STORAGE_SHEET_ENABLED, createStorageSheetBridge } from '../contracts/storage-sheet.js';
 
 /**
  * Jini's subscriber drops the raw IPC event and returns a cleanup that removes exactly this
@@ -88,11 +87,6 @@ const ownerStoreBridge: OwnerStoreBridge = {
   disconnect: (input, _options = {}) => ipcRenderer.invoke(OWNER_STORE_CHANNELS.disconnect, input),
 };
 contextBridge.exposeInMainWorld('tovuOwnerStore', Object.freeze(ownerStoreBridge));
-// P11 ST-18a.T desktop Storage sheet: three fixed channels, each payload rebuilt from its named fields
-// (no generic invoke). DARK — with STORAGE_SHEET_ENABLED off the page gets no `tovuStorageSheet` at all.
-if (STORAGE_SHEET_ENABLED) {
-  contextBridge.exposeInMainWorld('tovuStorageSheet', Object.freeze(createStorageSheetBridge({ invoke: (channel, payload) => ipcRenderer.invoke(channel, payload) })));
-}
 contextBridge.exposeInMainWorld('tovuTelemetry', Object.freeze({
   report: ({ payload }: { payload: ShellTelemetryPayload }, _options = {}) => ipcRenderer.send(PRODUCT_TELEMETRY_CHANNEL, payload),
 }));
@@ -194,7 +188,6 @@ contextBridge.exposeInMainWorld(
     getPathForFile: (file: File) => webUtils.getPathForFile(file),
     pickWorkingDirectory: (_required: Record<string, never>, { currentDirectory }: { currentDirectory?: string } = {}) =>
       ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.pick, currentDirectory),
-    recentWorkingDirectories: () => ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.recent),
     workingDirectoryExists: ({ directory }: { directory: string }, _options = {}) =>
       ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.exists, directory),
     normalizeWorkingDirectory: ({ directory }: { directory: string }, _options = {}) =>

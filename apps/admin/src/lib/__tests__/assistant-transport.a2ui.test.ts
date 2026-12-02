@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { translateRunAgentPayload } from "../assistant-transport";
+import { translateRunAgentPayload } from "@jini-ai/chat/core/run-events";
 
 /**
  * @file The `"a2ui"` branch of `translateRunAgentPayload` — the unwrap `A2uiSurfaceCard` depends on.
@@ -13,7 +13,7 @@ import { translateRunAgentPayload } from "../assistant-transport";
 test("unwraps an a2ui run event to the bare AgentToRendererMessage, not the {type, message} wire envelope", () => {
   const message = { version: "v1.0", createSurface: { surfaceId: "s1", catalogId: "cat" } };
 
-  const translated = translateRunAgentPayload({ type: "a2ui", message });
+  const translated = translateRunAgentPayload({ payload: { type: "a2ui", message } });
 
   // `A2uiSurfaceCard`'s `extractSurfaceId`/`interpreter.applyAgentMessage` both read each event's
   // `data` as one spec-shaped envelope directly — handing them `{type: "a2ui", message}` instead
@@ -25,5 +25,5 @@ test("unwraps an a2ui run event to the bare AgentToRendererMessage, not the {typ
 test("falls through the default branch (the whole envelope as data) for an event type with no dedicated case", () => {
   const payload = { type: "surface_request", foo: "bar" };
 
-  expect(translateRunAgentPayload(payload)).toEqual({ kind: "ext", name: "surface_request", data: payload });
+  expect(translateRunAgentPayload({ payload })).toEqual({ kind: "ext", name: "surface_request", data: payload });
 });

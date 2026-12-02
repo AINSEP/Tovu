@@ -33,7 +33,7 @@ export interface WatchdogTimers {
 }
 export interface WatchdogHandle { unref(): unknown }
 
-export interface LocalSiteChildOptional {
+interface LocalSiteChildOptional {
   proc?: LocalSiteChildProcess;
   /** Stops this process's own tree; resolves once the stop was requested (failures exit 1). */
   reapOwnTree?: () => Promise<void>;
@@ -118,7 +118,7 @@ export async function runLocalSiteChild(
     importEntry = importModule, timers = NODE_TIMERS }: LocalSiteChildOptional = {},
 ): Promise<void> {
   const ownerPid = ownerPidFrom({ env: proc.env });
-  const reap = localSiteReaper({ proc, reapOwnTree });
+  const reap = reapOwnTree ?? createOwnTreeReaper({ proc });
   // Latched by the watchdog: a tree stop can settle before the OS ends this process, so a bundle
   // build that finishes after the owner is gone must not go on to boot the site.
   let ownerLost = false;
@@ -149,13 +149,6 @@ function requireLocalAdminBuildPaths(proc: LocalSiteChildProcess, timers: Watchd
   return { runtimeDir, repoRoot };
 }
 
-function localSiteReaper(
-  { proc, reapOwnTree }: { proc: LocalSiteChildProcess; reapOwnTree: LocalSiteChildOptional["reapOwnTree"] },
-  _optional = {},
-): () => Promise<void> {
-  return reapOwnTree ?? createOwnTreeReaper({ proc });
-}
-
 /** A failed boot reports and exits 1, as the uncaught rejection it replaces did, while still running
  * exit hooks (an uncaught rejection skips them). */
 function failBoot(error: unknown): void {
@@ -163,7 +156,7 @@ function failBoot(error: unknown): void {
   process.exit(1);
 }
 
-export interface EntrypointOptional {
+interface EntrypointOptional {
   /** Resolves symlinks the way the ESM loader does for the main module; throws when the path is gone. */
   realpath?: (file: string) => string;
 }

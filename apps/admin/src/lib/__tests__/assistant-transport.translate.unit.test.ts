@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { parseUsageEvent, translateRunAgentPayload } from "../assistant-transport";
+import { parseUsageEvent, translateRunAgentPayload } from "@jini-ai/chat/core/run-events";
 
 /**
  * @file The remaining `translateRunAgentPayload` branches — everything `assistant-transport.a2ui.test.ts`
@@ -14,23 +14,23 @@ import { parseUsageEvent, translateRunAgentPayload } from "../assistant-transpor
 
 describe("translateRunAgentPayload — status", () => {
   test("carries label and detail through", () => {
-    const translated = translateRunAgentPayload({ type: "status", label: "thinking", detail: "reading files" });
+    const translated = translateRunAgentPayload({ payload: { type: "status", label: "thinking", detail: "reading files" } });
     expect(translated).toEqual({ kind: "status", label: "thinking", detail: "reading files" });
   });
 
   test("omits detail when the wire payload has none — undefined, not a stringified 'undefined'", () => {
-    const translated = translateRunAgentPayload({ type: "status", label: "thinking" });
+    const translated = translateRunAgentPayload({ payload: { type: "status", label: "thinking" } });
     expect(translated).toEqual({ kind: "status", label: "thinking", detail: undefined });
   });
 });
 
 describe("translateRunAgentPayload — text and thinking deltas", () => {
   test("text_delta becomes a 'text' AgentEvent carrying the delta verbatim", () => {
-    expect(translateRunAgentPayload({ type: "text_delta", delta: "hello" })).toEqual({ kind: "text", text: "hello" });
+    expect(translateRunAgentPayload({ payload: { type: "text_delta", delta: "hello" } })).toEqual({ kind: "text", text: "hello" });
   });
 
   test("thinking_delta becomes a 'thinking' AgentEvent, not conflated with text_delta", () => {
-    expect(translateRunAgentPayload({ type: "thinking_delta", delta: "considering options" })).toEqual({
+    expect(translateRunAgentPayload({ payload: { type: "thinking_delta", delta: "considering options" } })).toEqual({
       kind: "thinking",
       text: "considering options",
     });
@@ -40,38 +40,38 @@ describe("translateRunAgentPayload — text and thinking deltas", () => {
 describe("translateRunAgentPayload — tool lifecycle", () => {
   test("tool_use carries id, name, and the raw input value through untouched", () => {
     const input = { path: "/posts/1" };
-    const translated = translateRunAgentPayload({ type: "tool_use", id: "t1", name: "open_post", input });
+    const translated = translateRunAgentPayload({ payload: { type: "tool_use", id: "t1", name: "open_post", input } });
     expect(translated).toEqual({ kind: "tool_use", id: "t1", name: "open_post", input });
   });
 
   test("tool_result with isError:true reports failure, not silently swallowed", () => {
-    const translated = translateRunAgentPayload({
+    const translated = translateRunAgentPayload({ payload: {
       type: "tool_result",
       toolUseId: "t1",
       content: "404: post not found",
       isError: true,
-    });
+    } });
     expect(translated).toEqual({ kind: "tool_result", toolUseId: "t1", content: "404: post not found", isError: true });
   });
 
   test("tool_result with no isError field defaults to false, not undefined", () => {
-    const translated = translateRunAgentPayload({ type: "tool_result", toolUseId: "t2", content: "ok" });
+    const translated = translateRunAgentPayload({ payload: { type: "tool_result", toolUseId: "t2", content: "ok" } });
     expect(translated).toEqual({ kind: "tool_result", toolUseId: "t2", content: "ok", isError: false });
   });
 
   test("tool_result with a media array forwards it verbatim", () => {
     const media = [{ type: "image", mimeType: "image/png", data: "AAAA" }];
-    const translated = translateRunAgentPayload({ type: "tool_result", toolUseId: "t3", content: "ok", media });
+    const translated = translateRunAgentPayload({ payload: { type: "tool_result", toolUseId: "t3", content: "ok", media } });
     expect(translated).toEqual({ kind: "tool_result", toolUseId: "t3", content: "ok", isError: false, media });
   });
 
   test("tool_result with no media field carries no media key at all — every pre-existing tool result is untouched", () => {
-    const translated = translateRunAgentPayload({ type: "tool_result", toolUseId: "t4", content: "ok" });
+    const translated = translateRunAgentPayload({ payload: { type: "tool_result", toolUseId: "t4", content: "ok" } });
     expect(translated).not.toHaveProperty("media");
   });
 
   test("tool_result with a malformed (non-array) media field drops it rather than forwarding garbage", () => {
-    const translated = translateRunAgentPayload({ type: "tool_result", toolUseId: "t5", content: "ok", media: "not-an-array" });
+    const translated = translateRunAgentPayload({ payload: { type: "tool_result", toolUseId: "t5", content: "ok", media: "not-an-array" } });
     expect(translated).not.toHaveProperty("media");
   });
 });
@@ -106,8 +106,8 @@ describe("translateRunAgentPayload — media survives a real SSE JSON round trip
       payload: { type: "tool_result", toolUseId: "call-1", content: "Generated a swatch.", media },
     });
 
-    const frame = JSON.parse(sseDataLine) as { payload: Parameters<typeof translateRunAgentPayload>[0] };
-    const translated = translateRunAgentPayload(frame.payload);
+    const frame = JSON.parse(sseDataLine) as { payload: Parameters<typeof translateRunAgentPayload>[0]["payload"] };
+    const translated = translateRunAgentPayload({ payload: frame.payload });
 
     expect(translated).toEqual({
       kind: "tool_result",
@@ -134,8 +134,8 @@ describe("translateRunAgentPayload — media survives a real SSE JSON round trip
       payload: { type: "tool_result", toolUseId: "call-2", content: "ok", media },
     });
 
-    const frame = JSON.parse(sseDataLine) as { payload: Parameters<typeof translateRunAgentPayload>[0] };
-    const translated = translateRunAgentPayload(frame.payload) as { media?: unknown };
+    const frame = JSON.parse(sseDataLine) as { payload: Parameters<typeof translateRunAgentPayload>[0]["payload"] };
+    const translated = translateRunAgentPayload({ payload: frame.payload }) as { media?: unknown };
 
     expect(translated.media).toEqual(media);
   });
@@ -143,27 +143,27 @@ describe("translateRunAgentPayload — media survives a real SSE JSON round trip
 
 describe("translateRunAgentPayload — usage", () => {
   test("numeric fields all present are passed through as numbers", () => {
-    const translated = translateRunAgentPayload({
+    const translated = translateRunAgentPayload({ payload: {
       type: "usage",
       usage: { input_tokens: 120, output_tokens: 45 },
       costUsd: 0.012,
       durationMs: 890,
-    });
+    } });
     expect(translated).toEqual({ kind: "usage", inputTokens: 120, outputTokens: 45, costUsd: 0.012, durationMs: 890 });
   });
 
   test("a missing usage object does not throw — every field falls back to undefined", () => {
-    const translated = translateRunAgentPayload({ type: "usage" });
+    const translated = translateRunAgentPayload({ payload: { type: "usage" } });
     expect(translated).toEqual({ kind: "usage", inputTokens: undefined, outputTokens: undefined, costUsd: undefined, durationMs: undefined });
   });
 
   test("non-numeric token/cost/duration fields are dropped rather than passed through as the wrong type", () => {
-    const translated = translateRunAgentPayload({
+    const translated = translateRunAgentPayload({ payload: {
       type: "usage",
       usage: { input_tokens: "120", output_tokens: null },
       costUsd: "0.01",
       durationMs: "890",
-    });
+    } });
     expect(translated).toEqual({ kind: "usage", inputTokens: undefined, outputTokens: undefined, costUsd: undefined, durationMs: undefined });
   });
 });
@@ -176,17 +176,17 @@ describe("translateRunAgentPayload — usage", () => {
  */
 describe("parseUsageEvent", () => {
   test("numeric fields all present are passed through as numbers", () => {
-    const event = parseUsageEvent({
+    const event = parseUsageEvent({ payload: {
       type: "usage",
       usage: { input_tokens: 120, output_tokens: 45 },
       costUsd: 0.012,
       durationMs: 890,
-    });
+    } });
     expect(event).toEqual({ kind: "usage", inputTokens: 120, outputTokens: 45, costUsd: 0.012, durationMs: 890 });
   });
 
   test("a missing usage object does not throw — every field falls back to undefined", () => {
-    expect(parseUsageEvent({ type: "usage" })).toEqual({
+    expect(parseUsageEvent({ payload: { type: "usage" } })).toEqual({
       kind: "usage",
       inputTokens: undefined,
       outputTokens: undefined,
@@ -196,33 +196,33 @@ describe("parseUsageEvent", () => {
   });
 
   test("non-numeric token/cost/duration fields are dropped rather than passed through as the wrong type", () => {
-    const event = parseUsageEvent({
+    const event = parseUsageEvent({ payload: {
       type: "usage",
       usage: { input_tokens: "120", output_tokens: null },
       costUsd: "0.01",
       durationMs: "890",
-    });
+    } });
     expect(event).toEqual({ kind: "usage", inputTokens: undefined, outputTokens: undefined, costUsd: undefined, durationMs: undefined });
   });
 });
 
 describe("translateRunAgentPayload — raw and surface events", () => {
   test("raw carries the line through asString", () => {
-    expect(translateRunAgentPayload({ type: "raw", line: "npm run build" })).toEqual({ kind: "raw", line: "npm run build" });
+    expect(translateRunAgentPayload({ payload: { type: "raw", line: "npm run build" } })).toEqual({ kind: "raw", line: "npm run build" });
   });
 
   test("a non-string raw line is JSON-stringified rather than dropped", () => {
-    expect(translateRunAgentPayload({ type: "raw", line: { code: 1 } })).toEqual({ kind: "raw", line: '{"code":1}' });
+    expect(translateRunAgentPayload({ payload: { type: "raw", line: { code: 1 } } })).toEqual({ kind: "raw", line: '{"code":1}' });
   });
 
   test("mcp-ui unwraps .resource, not the whole envelope — required by parseUIResource's bare-EmbeddedResource shape", () => {
     const resource = { type: "resource", resource: { uri: "ui://confirm", mimeType: "text/html", text: "<div/>" } };
-    const translated = translateRunAgentPayload({ type: "mcp-ui", resource });
+    const translated = translateRunAgentPayload({ payload: { type: "mcp-ui", resource } });
     expect(translated).toEqual({ kind: "ext", name: "mcp-ui", data: resource });
   });
 
   test("thinking_start is dropped (returns null) — no dedicated chat-core AgentEvent variant for it", () => {
-    expect(translateRunAgentPayload({ type: "thinking_start" })).toBeNull();
+    expect(translateRunAgentPayload({ payload: { type: "thinking_start" } })).toBeNull();
   });
 });
 
@@ -237,10 +237,10 @@ describe("translateRunAgentPayload — raw and surface events", () => {
  */
 describe("translateRunAgentPayload — slow_running falls through to the ext default branch", () => {
   test("becomes an ext event named 'slow_running', carrying the whole payload as data", () => {
-    const translated = translateRunAgentPayload({
+    const translated = translateRunAgentPayload({ payload: {
       type: "slow_running",
       detail: "Still working — this turn is taking longer than usual.",
-    });
+    } });
     expect(translated).toEqual({
       kind: "ext",
       name: "slow_running",

@@ -25,14 +25,7 @@ import { finishStaticTierDocument } from "../static-tier.js";
 // doc in `features/theme/theme.ts`) — shared with `@jini-ai/devops/static-export/site/route-manifest` rather than respelled
 // here, which is what let this route serve `/blog-post` and `/404` as 200s while the exporter
 // correctly omitted both.
-/** {@link resolveMarketingPageOrOverride}'s outcome — `"responded"` means the caller must send
- *  nothing further (the themed marketing page already went out), `"overridingPost"` means a real
- *  Post row at this slug won the slug collision and should render as a normal post, and
- *  `"fallthrough"` means neither applies and the caller should resolve `post` the ordinary way. */
-type MarketingPageResolution =
-  | { kind: "responded"; html: string }
-  | { kind: "overridingPost"; post: PostRecord }
-  | { kind: "fallthrough" };
+type MarketingPageResolution = Awaited<ReturnType<typeof resolveMarketing>>;
 
 /**
  * Resolves a `GET /:slug` request against a static theme's own fixed marketing pages, handling

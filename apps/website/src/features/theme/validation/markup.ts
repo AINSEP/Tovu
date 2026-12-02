@@ -1,4 +1,5 @@
 import { parseGalleryConfig, scanEmbedMarkers } from "@jini-ai/cms/widgets/markers";
+import { PAGE_EMBED_TYPES } from "@jini-ai/cms/widgets/page-embed-types";
 import type { ThemeValidationIssue } from "@jini-ai/cms/themes/manifest-v2";
 import { checkWebMcpMarkup } from './webmcp-markup.js';
 
@@ -15,20 +16,10 @@ import { checkWebMcpMarkup } from './webmcp-markup.js';
  * owner 2026-10-04, resolves through the contact-form widget path.
  */
 
-/** The complete, current `data-embed-config` `type` vocabulary — fourteen values, kept in sync with
- * `resolver-service.ts`'s `HTML_EMBED_RESOLVERS` (widget/form/taxonomy/media/post/content) plus
- * `THEME_OWNED_MARKER_TYPES` (menu/partial/post-previews/collection/featured-image/post-author/comments). Duplicated here rather than
- * imported: both are `resolver-service.ts`-internal (`const`, not exported), and this validator is a
- * different feature's territory to own — same reasoning `THEME_OWNED_MARKER_TYPES`'s own doc gives for
- * its own, independent duplication of the same literals. Re-verify against current `HEAD` if this drifts. */
+/** Preserve theme authoring's plugin exclusion and diagnostic order. Theme-owned types stay local
+ * because the resolver's set has a different order and importing it loads unrelated services. */
 const KNOWN_EMBED_TYPES: ReadonlySet<string> = new Set([
-  "widget",
-  "form",
-  "taxonomy",
-  "media",
-  "gallery",
-  "post",
-  "content",
+  ...PAGE_EMBED_TYPES.filter(type => type !== "plugin"),
   "menu",
   "partial",
   "post-previews",

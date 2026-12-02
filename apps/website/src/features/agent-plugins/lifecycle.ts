@@ -1,3 +1,4 @@
+import { toObjectArgArchiveReader, toZeroArgArchiveReader } from "@jini-ai/agent-plugins/site/install-upload";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 /** Tovu host binding for the single Jini lifecycle owner. Only ABI translation and product policy
@@ -33,7 +34,7 @@ import {
   type SupersessionManifestsPort,
 } from "@jini-ai/agent-plugins/site/supersession";
 import type {
-  AgentPluginArchiveEntry as JiniArchiveEntry, AgentPluginArchiveReaderPort as JiniArchiveReader,
+  AgentPluginArchiveEntry as JiniArchiveEntry,
   AgentPluginLayoutPort, UninstallAgentPluginRequired as JiniUninstallRequired,
   InstalledAgentPlugin as JiniInstalledAgentPlugin,
 } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
@@ -44,12 +45,7 @@ export {
   defineExecutablePluginContribution, defineProviderContribution, contributeProviders,
 } from "@jini-ai/agent-plugins/lifecycle";
 export type {
-  AgentPluginInstallErrorCode, InstallAgentPluginOptional, StagedTree, SeededAgentPluginOutcome,
-  SeedBundledAgentPluginsResult, RetiredAgentPluginOutcome, RetiredAgentPluginSuccessorOutcome,
-  RetireBundledAgentPluginsOptional, BundledAgentPluginDigests, SeededBundledAgentPluginDigest,
-  InstalledDigestIdentity, PackedAgentPluginArchive, AgentPluginSearchSkill,
-  AgentPluginSearchCandidate, AgentPluginSearchMatch, TrustedPluginPackage, TrustedPluginVerdict,
-  AgentPluginDeliveryMode, ResolveAgentPluginRefsResult, PluginContributionDefinition,
+  AgentPluginInstallErrorCode, AgentPluginSearchCandidate, TrustedPluginPackage, PluginContributionDefinition,
 } from "@jini-ai/agent-plugins/lifecycle";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "./identity-read-policy.js";
 export { BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED, RETIRED_BUNDLED_AGENT_PLUGINS } from "./bundled-catalog.js";
@@ -62,14 +58,14 @@ export interface AgentPluginArchiveReaderPort {
   entries(required: { archive: Uint8Array }, optional?: Record<string, never>): AsyncIterable<AgentPluginArchiveEntry>;
 }
 export type InstallAgentPluginRequired = Omit<JiniInstallRequired, "layout" | "archiveReader"> & { readonly layout: AgentPluginLayout; readonly archiveReader: AgentPluginArchiveReaderPort };
-export type UninstallAgentPluginRequired = Omit<JiniUninstallRequired, "layout"> & { readonly layout: AgentPluginLayout };
-export type SeedBundledAgentPluginsRequired = Omit<JiniSeedRequired, "layout"> & { readonly layout: AgentPluginLayout };
-export type RetireBundledAgentPluginsRequired = Omit<JiniRetireRequired, "layout"> & { readonly layout: AgentPluginLayout };
+type UninstallAgentPluginRequired = Omit<JiniUninstallRequired, "layout"> & { readonly layout: AgentPluginLayout };
+type SeedBundledAgentPluginsRequired = Omit<JiniSeedRequired, "layout"> & { readonly layout: AgentPluginLayout };
+type RetireBundledAgentPluginsRequired = Omit<JiniRetireRequired, "layout"> & { readonly layout: AgentPluginLayout };
 /** Jini's seed report plus this host's publisher-ID upgrade outcomes (`bundled-id-upgrade.ts`), when any ran. */
 export type TovuSeedBundledAgentPluginsResult = import("@jini-ai/agent-plugins/lifecycle").SeedBundledAgentPluginsResult & {
   readonly idUpgrades?: readonly BundledIdUpgradeOutcome[] | undefined;
 };
-export type TrustedPluginPackagesQuery = Omit<JiniTrustedQuery, "onInactive"> & { readonly onInactive?: (plugin: TrustedPluginPackage) => Promise<void> };
+type TrustedPluginPackagesQuery = Omit<JiniTrustedQuery, "onInactive"> & { readonly onInactive?: (plugin: TrustedPluginPackage) => Promise<void> };
 
 /** Adapt the host's validated workspace layout to the lifecycle owner's port. */
 function ownerLayout(layout: AgentPluginLayout): AgentPluginLayoutPort {
@@ -84,14 +80,6 @@ function hostLayout(layout: AgentPluginLayoutPort): AgentPluginLayout {
     return { ...workspace, pluginDataDir: ({ pluginId }, _optional = {}) => workspace.pluginDataDir({ pluginId }) };
   } };
 }
-function ownerReader(reader: AgentPluginArchiveReaderPort): JiniArchiveReader {
-  return { async *entries({ archive }) {
-    for await (const entry of reader.entries({ archive })) {
-      yield entry.kind === "file" ? { ...entry, openReadStream: (_input = {}) => entry.openReadStream() } : entry;
-    }
-  } };
-}
-
 /** Reads the delivery mode for this process. An unset or unrecognised value is inject — an A/B
  * affordance must never change production behaviour by typo. */
 export function resolveAgentPluginDeliveryMode(env: { readonly TOVU_AGENT_PLUGIN_DELIVERY?: string } = process.env): AgentPluginDeliveryMode {
@@ -204,9 +192,9 @@ async function seedWithIdUpgrade({ owner, filesystem }: { owner: LifecycleOwner;
   const contain = ({ root, entryPath }: { root: string; entryPath: string }) => owner.assertContainedOnDisk({ packageRoot: root, entryPath });
   await migrateSiblingAgentPluginLayouts({ contain, layout: input.layout, workspaceId: input.workspaceId });
   const port: BundledIdUpgradePort = {
-    listInstalledPlugins: ({ workspaceRoot }) => owner.listInstalledPlugins({ workspaceRoot }),
-    readBundledAgentPluginDigests: ({ workspaceRoot }) => owner.readBundledAgentPluginDigests({ workspaceRoot }),
-    packAgentPluginDirectory: ({ sourceDir }) => owner.packAgentPluginDirectory({ sourceDir }),
+    listInstalledPlugins: owner.listInstalledPlugins,
+    readBundledAgentPluginDigests: owner.readBundledAgentPluginDigests,
+    packAgentPluginDirectory: owner.packAgentPluginDirectory,
     readBundledSourceManifest: createBundledSourceManifestReader({ bundledSourceRoot: input.sourceRoot }),
     filesystem,
   };
@@ -220,8 +208,8 @@ async function seedWithIdUpgrade({ owner, filesystem }: { owner: LifecycleOwner;
 /** The owner's install-side writers, with this host's layout and archive reader adapted to the owner's ports. */
 function buildLayoutAdaptedMethods({ owner, filesystem }: { owner: LifecycleOwner; filesystem: BundledIdUpgradePort["filesystem"] }) {
   return {
-    installAgentPlugin: (input: InstallAgentPluginRequired, options: Parameters<typeof owner.installAgentPlugin>[1] = {}) => owner.installAgentPlugin({ ...input, layout: ownerLayout(input.layout), archiveReader: ownerReader(input.archiveReader) }, options),
-    updateAgentPlugin: (input: Omit<import("@jini-ai/agent-plugins/lifecycle").UpdateAgentPluginRequired, "layout" | "archiveReader"> & { layout: AgentPluginLayout; archiveReader: AgentPluginArchiveReaderPort }) => owner.updateAgentPlugin({ ...input, layout: ownerLayout(input.layout), archiveReader: ownerReader(input.archiveReader) }),
+    installAgentPlugin: (input: InstallAgentPluginRequired, options: Parameters<typeof owner.installAgentPlugin>[1] = {}) => owner.installAgentPlugin({ ...input, layout: ownerLayout(input.layout), archiveReader: toObjectArgArchiveReader({ reader: input.archiveReader }) }, options),
+    updateAgentPlugin: (input: Omit<import("@jini-ai/agent-plugins/lifecycle").UpdateAgentPluginRequired, "layout" | "archiveReader"> & { layout: AgentPluginLayout; archiveReader: AgentPluginArchiveReaderPort }) => owner.updateAgentPlugin({ ...input, layout: ownerLayout(input.layout), archiveReader: toObjectArgArchiveReader({ reader: input.archiveReader }) }),
     uninstallAgentPlugin: (input: UninstallAgentPluginRequired, options: Parameters<typeof owner.uninstallAgentPlugin>[1] = {}) => owner.uninstallAgentPlugin({ ...input, layout: ownerLayout(input.layout) }, options),
     previewAgentPluginUninstall: (input: UninstallAgentPluginRequired) => owner.previewAgentPluginUninstall({ ...input, layout: ownerLayout(input.layout) }),
     seedBundledAgentPlugins: (input: SeedBundledAgentPluginsRequired) => seedWithIdUpgrade({ owner, filesystem }, input),
@@ -232,27 +220,13 @@ function buildLayoutAdaptedMethods({ owner, filesystem }: { owner: LifecycleOwne
 /** Read-side and containment helpers re-exposed with object arguments. */
 function buildPassthroughMethods({ owner }: { owner: LifecycleOwner }) {
   return {
-    listInstalledPlugins: ({ workspaceRoot }: { workspaceRoot: string }, _optional: Record<string, never> = {}) => owner.listInstalledPlugins({ workspaceRoot }),
-    isInstalledDigestPresent: ({ packagesDir, archiveDigest }: { packagesDir: string; archiveDigest: string }, _optional: Record<string, never> = {}) => owner.isInstalledDigestPresent({ packagesDir, archiveDigest }),
-    indexInstalledRoot: ({ packageRoot, archiveDigest }: { packageRoot: string; archiveDigest: string }, _optional: Record<string, never> = {}) => owner.indexInstalledRoot({ packageRoot, archiveDigest }),
     maxAgentPluginInstallArchiveBytes: () => owner.maxAgentPluginInstallArchiveBytes({}),
-    normalizePackageEntryPath: ({ rawEntryPath }: { rawEntryPath: string }, _optional: Record<string, never> = {}) => owner.normalizePackageEntryPath({ rawEntryPath }),
-    assertContainedOnDisk: ({ packageRoot, entryPath }: { packageRoot: string; entryPath: string }, _optional: Record<string, never> = {}) => owner.assertContainedOnDisk({ packageRoot, entryPath }),
-    readBundledAgentPluginDigests: ({ workspaceRoot }: { workspaceRoot: string }, _optional: Record<string, never> = {}) => owner.readBundledAgentPluginDigests({ workspaceRoot }),
-    normalizeBundledDigests: ({ value }: { value: unknown }, _optional: Record<string, never> = {}) => owner.normalizeBundledDigests({ value }),
     preferBundledAgentPluginDigests: <T extends { readonly pluginId: string; readonly archiveDigest: string }>(installed: readonly T[], bundled: Parameters<typeof owner.preferBundledAgentPluginDigests>[0]['bundled']) => owner.preferBundledAgentPluginDigests({ installed, bundled }),
-    recordBundledAgentPluginDigests: (input: Parameters<typeof owner.recordBundledAgentPluginDigests>[0], optional: { readonly now?: () => Date } = {}) => owner.recordBundledAgentPluginDigests(input, optional),
-    rankInstalledAgentPlugins: ({ query, candidates, limit }: { query: string; candidates: Parameters<typeof owner.rankInstalledAgentPlugins>[0]['candidates']; limit: number }, optional: { automatic?: boolean } = {}) => owner.rankInstalledAgentPlugins({ query, candidates, limit }, optional),
-    packAgentPluginDirectory: ({ sourceDir }: { sourceDir: string }, _optional: Record<string, never> = {}) => owner.packAgentPluginDirectory({ sourceDir }),
     createBundledSourceArchiveReader: (): AgentPluginArchiveReaderPort => {
       const reader = owner.createBundledSourceArchiveReader({});
-      return { async *entries({ archive }) {
-        for await (const entry of reader.entries({ archive })) yield entry.kind === "file" ? { ...entry, openReadStream: () => entry.openReadStream({}) } : entry;
-      } };
+      return toZeroArgArchiveReader({ reader });
     },
     findTrustedPluginPackages: ({ onInactive, ...input }: TrustedPluginPackagesQuery) => owner.findTrustedPluginPackages(input, onInactive ? { onInactive: ({ plugin }) => onInactive(plugin) } : {}),
-    readTrustedPluginFile: ({ plugin, filename }: { plugin: TrustedPluginPackage; filename: string }, _optional: Record<string, never> = {}) => owner.readTrustedPluginFile({ plugin, filename }),
-    importContainedModule: ({ plugin, modulePath }: { plugin: TrustedPluginPackage; modulePath: string }, _optional: Record<string, never> = {}) => owner.importContainedModule({ plugin, modulePath }),
   };
 }
 
@@ -285,7 +259,7 @@ export function createTovuAgentPluginLifecycle(required: { layout: AgentPluginLa
   // Soon plugin off itself (`site-backup/import-plugin-state.ts`); boot's lock catches anything else.
   // Turning OFF is never refused.
   const soonCatalog: SoonCatalogPort<JiniInstalledAgentPlugin> = {
-    list: ({ workspaceRoot }) => owner.listInstalledPlugins({ workspaceRoot }),
+    list: owner.listInstalledPlugins,
     readManifest: ({ plugin }) => owner.readTrustedPluginFile({ plugin, filename: "plugin.json" }),
   };
   return {

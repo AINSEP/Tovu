@@ -28,8 +28,10 @@ export function createDatabaseTransferAdapters(_required = {}, _optional = {}): 
   };
 }
 
-/** The host's temp-dir prefix for the chat DB online backup (`captureSqliteBackupBytes`, `@jini-ai/db/transfer`). */
-export const CHAT_SNAPSHOT_TEMP_PREFIX = SITE_TEMP_PREFIXES.transferChat;
+/** Back up the caller's open chat handle in the host-owned temporary root. */
+export function captureChatBackup({ source }: Pick<Parameters<typeof captureSqliteBackupBytes>[0], "source">): Promise<Buffer> {
+  return captureSqliteBackupBytes({ source, tempDirPrefix: SITE_TEMP_PREFIXES.transferChat }, { withTempRoot: siteTempRoot({ prefix: SITE_TEMP_PREFIXES.transferChat }) });
+}
 
 /** Read-only online backup of the exact configured chat DB; never create a missing source. */
 async function captureChatSnapshot(deps: Pick<DatabaseTransferToolDeps, "db" | "databaseTransferChatSnapshot">, _optional = {}): Promise<Buffer> {
@@ -39,7 +41,7 @@ async function captureChatSnapshot(deps: Pick<DatabaseTransferToolDeps, "db" | "
   const path = process.env.TOVU_CHAT_DB ?? join(dirname(contentPath), "chat.db");
   const source = openSqliteFileKernel({ filePath: path }, { readOnly: true });
   try {
-    return await captureSqliteBackupBytes({ source, tempDirPrefix: CHAT_SNAPSHOT_TEMP_PREFIX }, { withTempRoot: siteTempRoot({ prefix: SITE_TEMP_PREFIXES.transferChat }) });
+    return await captureChatBackup({ source });
   } finally {
     await source.close();
   }

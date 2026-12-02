@@ -24,7 +24,7 @@ import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-ro
  * keeps `res.send`'s `Content-Length`, weak ETag and 304 (pinned in `files.wire.test.ts`).
  */
 
-export interface AdminSurfaceFilesRouteDeps {
+interface AdminSurfaceFilesRouteDeps {
   readonly clock: Clock;
   readonly workspaceId: string;
   readonly agentPluginLifecycle: Pick<TovuAgentPluginLifecycle, "loadPluginContributions" | "readTrustedPluginFile">;

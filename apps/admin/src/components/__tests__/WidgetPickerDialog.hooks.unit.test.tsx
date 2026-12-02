@@ -1,9 +1,26 @@
+import { useCallback } from "react";
+import { useFetchQuery } from "@jini-ai/ui/fetch-query";
+import { useExistingInstances as useJiniExistingInstances } from "@jini-ai/cms/react/widgets/WidgetPickerDialog/WidgetPickerDialog.hooks";
+import type { WidgetPickerPort } from "@jini-ai/admin/shell/components/WidgetPickerDialog/widget-picker-port.hooks";
+import { t as sharedComponentsT } from "@jini-ai/admin/shell/components/shared-components-i18n";
+import { describeApiError } from "../../lib/admin-http/request";
+import { DEFAULT_LOCALE } from "../../hooks/admin-locale-dependencies.hooks";
+import { defaultWidgetPickerPort } from "../WidgetPickerDialog/widget-picker-dependencies.hooks";
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createFakeWidgetPickerPort } from "../WidgetPickerDialog/widget-picker-dependencies.hooks";
-import { useExistingInstances, useWidgetAddControl, useWidgetPickerDialog } from "../WidgetPickerDialog/WidgetPickerDialog.hooks";
+import { useWidgetAddControl, useWidgetPickerDialog } from "../WidgetPickerDialog/WidgetPickerDialog.hooks";
 import type { AdminWidgetType } from "@jini-ai/admin/screens/widgets/api/widgets-api.types";
+
+function useExistingInstances(
+  { widgetType }: { widgetType: AdminWidgetType },
+  { port = defaultWidgetPickerPort, locale = DEFAULT_LOCALE }: { port?: WidgetPickerPort; locale?: string } = {},
+) {
+  return useJiniExistingInstances({ widgetType, deps: { port, locale, useFetchQuery, useQueryFetchCallback: useCallback, describeApiError, sharedComponentsT } }, {});
+}
+
+const useEnglishLocale = () => "en";
 
 /**
  * @file `useExistingInstances`/`useWidgetPickerDialog`/`useWidgetAddControl` — split out of
@@ -13,8 +30,8 @@ import type { AdminWidgetType } from "@jini-ai/admin/screens/widgets/api/widgets
  * the actual `<WidgetPickerDialog>` component; this file exercises the three hooks directly via
  * `renderHook`.
  *
- * All three `describe` blocks above drive the hooks with NO deps argument, so they exercise the
- * default-parameter fallback to `defaultWidgetPickerPort` — same shape as before this file's
+ * The standalone tests keep the default port and give the picker a fixed locale hook, exercising
+ * the fallback to `defaultWidgetPickerPort` — same shape as before this file's
  * `useWiredX` conversion pass, via the raw `fetch` stub already set up below. The "injected port"
  * block at the bottom is the new coverage that pass adds, proving `port` is a genuine seam rather
  * than a hardcoded reach for `lib/api`'s `api` — see `WidgetPickerDialog.hooks.tsx`'s own header
@@ -92,7 +109,7 @@ describe("useWidgetPickerDialog", () => {
 
   it("canceling an existing selection creates nothing and reopening restores the draft", async () => {
     const props = dialogProps();
-    const first = renderHook(() => useWidgetPickerDialog(props));
+    const first = renderHook(() => useWidgetPickerDialog(props, { useAdminLocaleHook: useEnglishLocale }));
     await waitFor(() => expect(first.result.current.instances).toHaveLength(1));
     const baseline = first.result.current.newConfig;
     act(() => {
@@ -104,7 +121,7 @@ describe("useWidgetPickerDialog", () => {
     expect(props.onCreateNew).not.toHaveBeenCalled();
     expect(props.onUseExisting).not.toHaveBeenCalled();
     first.unmount();
-    const reopened = renderHook(() => useWidgetPickerDialog(props));
+    const reopened = renderHook(() => useWidgetPickerDialog(props, { useAdminLocaleHook: useEnglishLocale }));
     await waitFor(() => expect(reopened.result.current.instances).toHaveLength(1));
     expect(reopened.result.current.selectedExistingId).toBe("");
     expect(reopened.result.current.newTitle).toBe("");
@@ -114,7 +131,7 @@ describe("useWidgetPickerDialog", () => {
 
   it("submitUseExisting rejects an empty selection and does not call onUseExisting", async () => {
     const props = dialogProps();
-    const { result } = renderHook(() => useWidgetPickerDialog(props));
+    const { result } = renderHook(() => useWidgetPickerDialog(props, { useAdminLocaleHook: useEnglishLocale }));
     await flush();
 
     act(() => result.current.submitUseExisting(fakeFormEvent()));
@@ -125,7 +142,7 @@ describe("useWidgetPickerDialog", () => {
 
   it("submitUseExisting forwards the selected id once one is chosen", async () => {
     const props = dialogProps();
-    const { result } = renderHook(() => useWidgetPickerDialog(props));
+    const { result } = renderHook(() => useWidgetPickerDialog(props, { useAdminLocaleHook: useEnglishLocale }));
     await flush();
 
     act(() => result.current.setSelectedExistingId("w1"));
@@ -137,7 +154,7 @@ describe("useWidgetPickerDialog", () => {
 
   it("submitCreateNew rejects a blank (or whitespace-only) title and does not call onCreateNew", async () => {
     const props = dialogProps();
-    const { result } = renderHook(() => useWidgetPickerDialog(props));
+    const { result } = renderHook(() => useWidgetPickerDialog(props, { useAdminLocaleHook: useEnglishLocale }));
     await flush();
 
     act(() => result.current.setNewTitle("   "));
@@ -149,7 +166,7 @@ describe("useWidgetPickerDialog", () => {
 
   it("submitCreateNew trims the title and forwards it with the current draft config", async () => {
     const props = dialogProps();
-    const { result } = renderHook(() => useWidgetPickerDialog(props));
+    const { result } = renderHook(() => useWidgetPickerDialog(props, { useAdminLocaleHook: useEnglishLocale }));
     await flush();
 
     expect(result.current.newConfig).toEqual({ body: "" });
@@ -162,7 +179,7 @@ describe("useWidgetPickerDialog", () => {
 
   it("typeLabel resolves the friendly label for a known widget type", async () => {
     const props = dialogProps();
-    const { result } = renderHook(() => useWidgetPickerDialog(props));
+    const { result } = renderHook(() => useWidgetPickerDialog(props, { useAdminLocaleHook: useEnglishLocale }));
     await flush();
 
     expect(result.current.typeLabel).toBe("Text");
@@ -176,7 +193,7 @@ describe("useWidgetPickerDialog", () => {
     // "real for externally-sourced data, impossible only by the static type" shape as
     // WidgetPickerDialog.tsx's own `instances ?? []` fallback.
     const props = { ...dialogProps(), widgetType: "future-widget-type" as unknown as AdminWidgetType };
-    const { result } = renderHook(() => useWidgetPickerDialog(props));
+    const { result } = renderHook(() => useWidgetPickerDialog(props, { useAdminLocaleHook: useEnglishLocale }));
     await flush();
 
     expect(result.current.typeLabel).toBe("future-widget-type");
@@ -319,7 +336,7 @@ describe("useExistingInstances / useWidgetPickerDialog / useWidgetAddControl —
   it("useWidgetPickerDialog's submitUseExisting reads existing instances from the injected port", async () => {
     const port = createFakeWidgetPickerPort({ widgets: [widget({ id: "w-text", widgetType: "text" })] });
     const props = { widgetType: "text" as const, onUseExisting: vi.fn(), onCreateNew: vi.fn(), onCancel: vi.fn() };
-    const { result } = renderHook(() => useWidgetPickerDialog(props, { port }));
+    const { result } = renderHook(() => useWidgetPickerDialog(props, { port, useAdminLocaleHook: useEnglishLocale }));
     await flush();
 
     act(() => result.current.setSelectedExistingId("w-text"));

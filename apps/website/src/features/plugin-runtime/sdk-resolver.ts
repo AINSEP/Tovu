@@ -22,7 +22,7 @@ export function resolveDefaultSdkModulePath(): string {
   return require.resolve(TOVU_LEGACY_PLUGIN_SDK_SPECIFIER); // legacy alias: the bundled backing package keeps its workspace name.
 }
 
-export interface RegisterPluginSdkResolverOptional {
+interface RegisterPluginSdkResolverOptional {
   /** Absolute path (or `file://` URL) to the runtime's own bundled `@tovu/sdk` build. Test seam —
    * a real composition root omits this and gets the runtime's actual built SDK path; the
    * certified test suite supplies a fixture path to prove resolution redirects there instead of

@@ -27,11 +27,11 @@ const consoleLogger = createConsoleLogger({ prefix: "" });
  * from `cli/**` or `express`.
  */
 
-export interface ResolveWorkspaceRequired {
+interface ResolveWorkspaceRequired {
   kernel: ContentKernel;
 }
 
-export interface ResolveWorkspaceOptions {
+interface ResolveWorkspaceOptions {
   /** Resolve this exact workspace id instead of the default (oldest) — `tovu serve --workspace <id>`. */
   workspaceId?: string;
 }
@@ -74,8 +74,8 @@ export async function resolveWorkspace(
     return only;
   }
 
-  // `rows` is non-empty (checked above), so the sorted copy always has a first element.
-  const [primary = only, ...rest] = [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  // `rows` is non-empty (checked above), so sorting this local array always yields a first element.
+  const [primary = only, ...rest] = rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   consoleLogger.warn({ message: `resolveWorkspace: content.db has ${rows.length} workspace rows; defaulting to the oldest (id="${primary.id}"). ` +
       `Pass --workspace <id> (tovu serve) to pick a different one — other ids: ${rest.map((w) => w.id).join(", ")}.` });
   return primary;

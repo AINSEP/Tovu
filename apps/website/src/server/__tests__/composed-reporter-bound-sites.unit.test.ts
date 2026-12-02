@@ -1,3 +1,4 @@
+import { dispatchMountedAdminError } from "#src/server/__tests__/helpers/mounted-admin-error";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 /**
  * @file Codex FIX 4 remainder: every former legacy-sink caller of `reportServerFailure` now records through
@@ -12,12 +13,11 @@ import { startTestServer } from "./helpers/http-test-server.js";
 import { dispatchHttpRequest } from "./helpers/in-process-http.js";
 import { portFake } from "./helpers/port-fake.js";
 import { composedReporterProbe, secretBearingError } from "./helpers/composed-reporter-probe.js";
-import { registerProductRoutes, type CommerceSiteAdapterDeps } from "../inbound/public-http/routes/site/products.js";
+import { registerProductRoutes } from "../inbound/public-http/routes/site/products.js";
 import { registerCommerceHttp } from "../runtime/composition/commerce-http.js";
 import { registerThemePagePreview } from "../inbound/public-http/middleware/theme-page-preview.js";
-import { registerFederationReloadRoute, FEDERATION_RELOAD_PATH } from "../inbound/assistant/federation-reload-route.js";
-import { respondToSignInError, reportMemberDeliveryFailure } from "../inbound/public-http/routes/members/sign-in.js";
-import { sendMemberAuthError } from "../inbound/public-http/routes/members/complete-sign-in.js";
+import { reportMemberDeliveryFailure } from "../inbound/public-http/routes/members/sign-in.js";
+import { memberAuthFailureApp } from "./helpers/member-auth-failure.js";
 import { createPublicJsonRoutePorts } from "../inbound/shared/route-mount-support.js";
 import { registerAdminSiteUpdateStatusRoute } from "../runtime/composition/http-app/mount-admin-system.js";
 import { registerAdminSiteShareRoutes } from "../runtime/composition/modules/system-site-shares.js";
@@ -29,9 +29,6 @@ import { createAdminJsonRoutePorts } from "../inbound/admin-http/admin-request-p
 import { registerAdminAnalyticsRecentHitsRoute, type AdminAnalyticsRecentHitsDeps } from "../inbound/admin-http/routes/analytics/recent-hits.js";
 import { registerAdminPostTemplatePreviewRoute } from "../inbound/admin-http/routes/posts/template-preview.js";
 import { mapWidgetErrorToResponse } from "../inbound/admin-http/http/widgets.js";
-import { installErrorResponse } from "../inbound/admin-http/routes/agent-plugins/install-response.js";
-import { importErrorResponse } from "../inbound/admin-http/routes/publish-content/import-errors.js";
-import { respondWithError } from "../inbound/admin-http/routes/publish-content/peer-transport.js";
 import { composeAssistantRoutines, ROUTINE_ROUTE_BASE, type ComposeAssistantRoutinesRequired, type MountRoutineAdminRoute } from "../runtime/composition/modules/assistant-routines.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { registerToolAccessLoweringRoute, TOOL_ACCESS_LOWERING_PATH } from "../inbound/assistant/tool-access-lowering-route.js";
@@ -53,7 +50,7 @@ for (const [route, operation] of [["/products", "catalog"], ["/products/:id", "d
   const handlers = new Map<string, (req: unknown, res: unknown) => Promise<void>>();
   const app = { get: (path: string, handler: (req: unknown, res: unknown) => Promise<void>) => { handlers.set(path, handler); } } as unknown as IRouter;
   const fail = async (): Promise<never> => { throw thrown; };
-  registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as CommerceSiteAdapterDeps });
+  registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as RouteDeps });
   const { res, out } = fakeRes(probe.reporter);
   await handlers.get(route)!({ params: { id: "item" } }, res);
   assert.equal(out.status, 500);
@@ -82,23 +79,13 @@ test("theme page preview: a render failure is one composed incident", async (t) 
   probe.assertOneIncident({ errorId: REF.exec(String(out.body))?.[1], thrown });
 });
 
-test("federation reload: a failed reload is one composed incident", async (t) => {
+
+for (const kind of ["sign-in", "complete"] as const) test(`mounted ${kind}: an unexpected member failure is one composed incident`, async (t) => {
   const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const app = express();
-  app.use((_req, res, next) => { res.locals.failureReporter = probe.reporter; next(); });
-  registerFederationReloadRoute({ app, reporter: probe.reporter, deps: { reload: async () => { throw thrown; } } });
-  const base = await startTestServer(app, t);
-  const response = await fetch(`${base}${FEDERATION_RELOAD_PATH}`, { method: "POST" });
+  const { app, url, body: requestBody } = memberAuthFailureApp({ kind, error: () => thrown, errors: { ...createRouteIncidentReporter().errors, reporter: probe.reporter } });
+  const response = await fetch(`${await startTestServer(app, t)}${url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(requestBody) });
   assert.equal(response.status, 500);
   probe.assertOneIncident({ errorId: ((await response.json()) as { errorId: string }).errorId, thrown });
-});
-
-for (const send of [respondToSignInError, sendMemberAuthError]) test(`${send.name}: an unexpected member failure is one composed incident`, async (t) => {
-  const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const { res, out } = fakeRes(probe.reporter);
-  send({ res: res as unknown as Response, error: thrown });
-  assert.equal(out.status, 500);
-  probe.assertOneIncident({ errorId: (out.body as { errorId: string }).errorId, thrown });
 });
 
 test("member delivery: a detached delivery failure records through the injected reporter", (t) => {
@@ -189,23 +176,14 @@ test("widgets error mapping: an unmapped failure is one composed incident", (t) 
   probe.assertOneIncident({ errorId: (out.body as { errorId: string }).errorId, thrown });
 });
 
-test("publish peer actions: an unmapped failure is one composed incident", (t) => {
-  const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const { res, out } = fakeRes(probe.reporter);
-  respondWithError({ res: res as unknown as Response, err: thrown });
-  assert.equal(out.status, 500);
-  probe.assertOneIncident({ errorId: (out.body as { errorId: string }).errorId, thrown });
-});
-
-for (const [name, map] of [
-  ["agent plugin install", (reporter: never, error: Error) => installErrorResponse({ error }, { reporter })],
-  ["content import", (reporter: never, error: Error) => importErrorResponse({ err: error }, { reporter })],
-] as const) test(`${name} error mapping: an unmapped failure records through the injected reporter`, (t) => {
-  const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const { status, body } = map(probe.reporter as never, thrown);
-  assert.equal(status, 500);
-  probe.assertOneIncident({ errorId: (body as { errorId: string }).errorId, thrown });
-});
+for (const surface of ["peers", "installation", "import"] as const) {
+  test(`${surface}: a mounted failure records through the injected reporter`, async t => {
+    const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
+    const { status, body } = await dispatchMountedAdminError({ surface, error: thrown }, { reporter: probe.reporter });
+    assert.equal(status, 500);
+    probe.assertOneIncident({ errorId: body.errorId, thrown });
+  });
+}
 
 // FIX 4 (rv1125a item 4): the routine store-open failure has no response of its own; composition injects the reporter.
 test("routines store-open: a sidecar open failure records through the injected reporter", async (t) => {

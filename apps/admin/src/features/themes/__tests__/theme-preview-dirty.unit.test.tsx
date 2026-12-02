@@ -6,8 +6,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@/__tests__/render-
 import { afterEach, expect, it, vi } from "vitest";
 import { PageEditor } from "../../pages/PageEditor";
 import { usePageEditor } from "../../pages/hooks/use-page-editor.hooks";
-import { createFakePageEditorPort } from "../../pages/hooks/page-editor-dependencies.hooks";
-import { createFakeThemeCanvasPort } from "../../pages/hooks/theme-canvas-dependencies.hooks";
+import { createFakePageEditorPort } from "@/features/pages/__tests__/support/page-editor-fake-port";
+import { createFakeThemeCanvasPort } from "@/features/pages/__tests__/support/theme-canvas-fake-port";
 import { publishThemePreviewRefresh, resetThemePreviewRefresh } from "../theme-preview-refresh";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 

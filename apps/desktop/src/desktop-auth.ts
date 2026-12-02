@@ -39,16 +39,11 @@
 import path from "node:path";
 import { assertLoopbackHttpUrl, ensureSession } from "@jini-ai/user-management/session-bootstrap";
 import {
-  armExactUrlHeader, exchangeSessionJson, exchangeSessionRequest, hasSessionCookie, persistentPartitionName, probeSession,
+  armExactUrlHeader, exchangeSessionJson, exchangeSessionRequest, persistentPartitionName, probeSession,
 } from "@jini-ai/desktop-host/electron/session-bootstrap";
 import type {
   CookieJarSession, HeaderArmingSession, SessionBodyRequest, SessionNet, SessionOutcome,
 } from "@jini-ai/desktop-host/electron/session-bootstrap";
-
-/** The owner account this shell seeds and logs in as. **Must stay Tovu's own default owner
- *  username** (`features/identity/wiring.ts:120`) — see this file's header for the measured reason
- *  a different one breaks the agent daemon on any already-seeded site. */
-const DESKTOP_OWNER_USERNAME = "admin";
 
 /** Tovu's boot-token redemption route (`registerAuthRoutes`, `dev-auth.ts`). */
 const BOOT_SESSION_PATH = "/api/admin/v1/auth/boot-session";
@@ -160,54 +155,18 @@ async function redeemBootSession<TSession>(deps: {
 }
 
 /**
- * Whether `deps.session`'s cookie jar already carries a session cookie for this site.
- *
- * A site already authenticated from a previous launch must not redeem another token:
- * {@link sitePartition} gives every site a `persist:`-prefixed
- * partition, so its cookies survive an app restart, and a still-valid one sitting unused in the jar
- * is exactly what let 30-day sessions pile up one per launch (713 live rows found in one site's
- * database) with no reuse and no revocation. Matched by NAME only (see `hasSessionCookie`): this
- * shell allocates a fresh port for the child on every launch.
- *
- * A cookie present here is not proof the session is still valid server-side, and **this function
- * must never be used as if it were** — that was DS-01. The old doc here claimed a stale cookie
- * "fails exactly like a missing one: the ordinary login screen shows". It shows, but it is not an
- * equivalent outcome, and the difference is the finding. A login form is exactly what the boot
- * token exists to spare this operator: they were never given a password. Since the LAN-bind fix
- * (2026-09-23), `tovu-server.ts`'s `buildCliEnv` seeds a random `TOVU_ADMIN_PASSWORD` into every
- * `init`/`serve` spawn and never shows it, so a site this shell created has no password anyone
- * knows. A site created BEFORE that fix was seeded with the build-time default
- * (`DEFAULT_OWNER_PASSWORD`, `features/identity/wiring.ts`) and keeps it, since seeding never
- * rotates an existing owner — a credential this app has never shown them either.
- * And the only automatic recovery (`endSiteSession` on quit) is wired solely to `openSiteWindow`'s `closed` event —
- * which the sites home `<webview>` path never reaches. A stale cookie there survives every relaunch and
- * re-forces that same manual login on a site the app itself just opened.
- *
- * So this is now strictly the CHEAP NEGATIVE inside {@link hasValidSession}: "is there even a
- * cookie worth asking the server about". Ask {@link hasValidSession} for the real answer.
- *
- * @param deps
- * @param deps.session the Electron `Session` to inspect.
- * @complexity O(1) — one cookie-store lookup.
- */
-async function hasActiveSessionCookie(deps: { session: CookieJarSession }): Promise<boolean> {
-  return hasSessionCookie({ session: deps.session, cookieName: SESSION_COOKIE_NAME });
-}
-
-/**
  * Whether this site's cookie jar carries a session the SERVER still honours — asked of the server,
  * not inferred from the jar (`probeSession`: cookie check first as a cheap negative, then this
  * site's "who am I" route through the session's own cookies; fails to `false`, never rejects).
  *
- * **DS-01, and the distinction is the whole finding.** {@link hasActiveSessionCookie} answers
+ * **DS-01, and the distinction is the whole finding.** The former cookie-only check answered
  * "is there a cookie", which `main.js` used to treat as "is there a session": it set
  * `emitBootToken: !alreadyAuthenticated` and skipped {@link redeemBootSession} entirely. A cookie
  * whose server-side row is gone — a restore-point rollback, a stale-session cleanup, any
  * server-side revoke this shell did not perform itself — then produced a 401 admin with **no boot
- * token minted**, and therefore a login form for a password this operator was never told (see
- * {@link hasActiveSessionCookie} for where the working credential actually comes from: the site's
- * own seeding default, not this shell). The in-file claim that the operator simply "meets the ordinary login
- * screen" assumed a recovery that the sites home path cannot reach: `endSiteSession` is wired only to
+ * token minted**, and therefore a login form for a password this operator was never told.
+ * The former claim that the operator simply "meets the ordinary login screen" assumed a recovery
+ * that the sites home path cannot reach: `endSiteSession` is wired only to
  * `openSiteWindow`'s `closed` event, so for a site opened from the Projects grid the stale cookie
  * is never cleared and every later launch repeats the same skip. Not a hard lockout — the seeding
  * default does work — but a dead end for anyone who has only ever used this app. That is why
@@ -238,7 +197,7 @@ async function hasValidSession<TSession>(deps: {
  * server still honours it, and redeeming a boot token when it does not.
  *
  * This is the decision `main.js` used to make inline, and making it inline is how DS-01 happened:
- * `startSiteBackend` asked {@link hasActiveSessionCookie} BEFORE spawning the child, and passed
+ * `startSiteBackend` asked the former cookie-only check BEFORE spawning the child, and passed
  * `emitBootToken: !alreadyAuthenticated`. Two things follow from that ordering, and both are wrong.
  * The check could only ever be about the JAR, because there is no server to ask yet. And the answer
  * was baked into a spawn ARGUMENT, so a wrong guess could not be revised once the server was up —
@@ -304,12 +263,9 @@ async function endSiteSession<TSession>(deps: {
 }
 
 export {
-  BOOT_SESSION_PATH,
-  LOGOUT_PATH,
   assertLoopbackAdminUrl,
   sitePartition,
   redeemBootSession,
-  hasActiveSessionCookie,
   hasValidSession,
   ensureSiteSession,
   endSiteSession,

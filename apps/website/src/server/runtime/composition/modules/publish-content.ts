@@ -1,6 +1,5 @@
-import { deployConfigGenerators } from "#src/features/deployments/index";
+import { composePublishDestination } from "../publish-destination.js";
 import { bundledAgentPluginsDir } from "#src/platform/site-dir/index";
-import path from "node:path";
 
 import { installFirstPartyPublishContentTypes } from "#src/server/runtime/composition/publish-content-manifest";
 import { registerPublishContentBlobsProbeRoute } from "#src/server/inbound/admin-http/routes/publish-content/blobs-probe";
@@ -9,15 +8,6 @@ import { registerPublishContentBundleCreateRoute, registerPublishContentCapabili
 import { registerPublishContentImportRoutes } from "./publish-content-import.js";
 import { registerPublishContentDestinationRoutes, registerPublishContentPeerRoutes, registerPublishContentPeerTransportRoutes } from "./publish-content-transport.js";
 import { registerPublishBackstopRoutes } from "./publish-content-backstop.js";
-import { findCandidateDestination } from "@jini-ai/devops/deploy/site/publish-candidate";
-import { PUBLISH_CANDIDATE_ORIGIN_KEY } from "#src/features/publish-trust/candidate-policy";
-import {
-  COMMITTED_JSON_CODEC,
-  createFileProvisioning,
-  PUBLISH_TRUST_CONFIG_PATH,
-} from "@jini-ai/cms/publish/trust/provisioning";
-import { nodeProvisioningFileIo } from "@jini-ai/cms/publish/trust/provisioning.node-io";
-import { resolveCommittedConfigRoot } from "#src/features/publish-trust/host-settings";
 import type { PublishContentRouteDeps } from "#src/server/inbound/admin-http/routes/publish-content/deps";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
@@ -56,15 +46,7 @@ export function createPublishContentModule(deps: PublishContentRouteDeps): Serve
   // primitive, unwired/misfed call site" defect class this file's own header warns about. See that
   // function's own doc for why `process.cwd()` is still its fallback (correct for a plain `tovu
   // serve` and for the deployed container) rather than `import.meta.dirname` arithmetic.
-  const repoRoot = resolveCommittedConfigRoot();
-  const provisioning = createFileProvisioning({
-    io: nodeProvisioningFileIo,
-    codec: COMMITTED_JSON_CODEC,
-    path: path.join(repoRoot, PUBLISH_TRUST_CONFIG_PATH),
-  });
-  const candidatePaths = deployConfigGenerators.readBundledDeployConfigCandidatePaths({ sourceRoot: bundledAgentPluginsDir() });
-  const findCandidate = () =>
-    findCandidateDestination({ io: nodeProvisioningFileIo, resolvePath: ({ relative }) => path.join(repoRoot, relative), publicOriginKey: PUBLISH_CANDIDATE_ORIGIN_KEY }, { candidatePaths });
+  const { provisioning, findCandidate } = composePublishDestination({ sourceRoot: bundledAgentPluginsDir, order: "provisioning-first" });
 
   return {
     name: "publish-content",

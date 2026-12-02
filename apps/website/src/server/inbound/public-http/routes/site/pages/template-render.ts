@@ -1,11 +1,7 @@
 import { renderCommentsMarkers } from "@jini-ai/cms/comments/site/public-markers";
 import type { SiteChatSelection } from "../../../http/site/site-chat-markup.js";
-import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
-import { createPublicPostReader } from "@jini-ai/cms/posts/post-read";
-import type { MemberContext } from "@jini-ai/user-management/members/types";
-import type { MemberAccessResolver } from "@jini-ai/user-management/members/ports";
 // Keep request rendering separate from theme installation, imports, and agent tools.
 import { renderStaticPage } from "#src/features/theme/static-render";
 import { injectCurrentEntityContentId, injectPageTitle } from "#src/features/theme/static-render-content";
@@ -85,27 +81,20 @@ function buildMissingTemplateHtml({ apiVersion }: { apiVersion: 2 | undefined },
   ].join("\n");
 }
 
-export async function renderViaTemplate({ deps, theme, post, staticMenus }: { deps: TemplateRenderDeps; theme: DiscoveredTheme; post: PostRecord; staticMenus: StaticMenuMap | undefined }, { pendingBodyJson, pendingBodyHtml, extraHead, siteAssistantEnabled = false, postPreviewsAccess }: { pendingBodyJson?: JsonObject; pendingBodyHtml?: string; extraHead?: string; siteAssistantEnabled?: SiteChatSelection; /* Post-previews marker (2026-09-03) — the member-access resolver/context for THIS request, ALREADY built by the caller (`registerSiteRoutes` reuses the same instances it built for the home/related-posts listing gate; the admin preview supplies anonymous visitor access). A direct caller that omits it leaves any `{"type":"post-previews"}` marker's authored fallback untouched, byte-identical to before this marker existed, rather than querying with no way to gate the result correctly. Preview used to omit it too, which hid real lists and their See more button. */ postPreviewsAccess?: { resolver: MemberAccessResolver; context: MemberContext } } = {}): Promise<string> {
+export async function renderViaTemplate({ deps, theme, post, staticMenus }: { deps: TemplateRenderDeps; theme: DiscoveredTheme; post: PostRecord; staticMenus: StaticMenuMap | undefined }, { pendingBodyJson, pendingBodyHtml, extraHead, siteAssistantEnabled = false, postPreviewsAccess }: { pendingBodyJson?: JsonObject; pendingBodyHtml?: string; extraHead?: string; siteAssistantEnabled?: SiteChatSelection; /* Post-previews marker (2026-09-03) — the member-access resolver/context for THIS request, ALREADY built by the caller (`registerSiteRoutes` reuses the same instances it built for the home/related-posts listing gate; the admin preview supplies anonymous visitor access). A direct caller that omits it leaves any `{"type":"post-previews"}` marker's authored fallback untouched, byte-identical to before this marker existed, rather than querying with no way to gate the result correctly. Preview used to omit it too, which hid real lists and their See more button. */ postPreviewsAccess?: PostPreviewsAccess } = {}): Promise<string> {
   return renderTemplateDocument<StaticMenuMap[string], PostPreviewsAccess>({ deps: {
     resolveTemplate: ({ templateChoice }) => resolveTemplate({ theme, templateChoice }),
     /**
      * The operator-facing "template not configured" page for a diagnostic template resolution, with the
      * theme's document assets folded into its head.
      */
-    // `renderStaticPage`'s `| null` return (static-render.ts) is exactly its own `source ===
-    // undefined` case, where `source = htmlOverride ?? theme.pages[pageId]` — reachable only when
-    // BOTH are undefined. `htmlOverride` here is `buildMissingTemplateHtml(...)`'s return value,
-    // typed `string` (never `undefined`), so `source` can never be undefined at this call site and
-    // `renderStaticPage` can never return `null` here. The `?? ""` below is accordingly unreachable
-    // dead code by construction, not merely untested — proper fix is narrowing `renderStaticPage`'s
-    // own return type via an overload keyed on a required `htmlOverride`, which lives outside this
-    // file (static-render.ts) and is out of this pass's scope.
+    // An explicit override always supplies the page source, even when the theme lacks this page ID.
     renderMissingTemplatePage: async ({ staticMenus }) => injectExtraHeadIntoStaticPage({ html: renderStaticPage({
       theme,
       pageId: "template-missing",
       htmlOverride: buildMissingTemplateHtml({ apiVersion: theme.manifest.apiVersion }),
       menus: staticMenus,
-    }) ?? "", extraHead: (await deps.documentAssets?.({ scripts: staticThemeScripts({ theme }), static: true }))?.head }),
+    }), extraHead: (await deps.documentAssets?.({ scripts: staticThemeScripts({ theme }), static: true }))?.head }),
     expandPartials: ({ html }) => expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html, theme }),
     injectPageTitle,
     injectCurrentEntityContentId,
@@ -113,21 +102,13 @@ export async function renderViaTemplate({ deps, theme, post, staticMenus }: { de
     placeAfterCurrentContent,
     resolveHtmlFormatContentMarkers: ({ html }, optional) => resolveHtmlFormatContentMarkers({ ports: contentMarkerPorts({ deps }), html, depth: 0, budget: { remaining: MAX_CONTENT_EMBED_FETCHES } }, optional),
     resolveHtmlPageEmbeds: ({ html, pendingContentOverride }) => resolveHtmlPageEmbeds({
-      deps: { host: buildWidgetHostPorts({ postRepo: deps.postRepo, postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}),
-        entryRepo: deps.entryRepo,
-        postRepo: createPublicPostReader({ repo: deps.postRepo }),
-        mediaRepo: deps.mediaRepo,
-        transformRepo: deps.transformDefinitionRepo,
-        mediaContentTypeStore: deps.mediaContentTypeStore,
-        taxonomyRepo: deps.taxonomyRepo,
-        termRepo: deps.termRepo,
-        ...htmlEmbedHostDeps(deps),
+      deps: { ...htmlEmbedHostDeps({ deps }),
         ...pendingContentOverride(),
       },
       input: { workspaceId: deps.workspaceId, html },
     }),
     renderHtmlPageBody,
-    finishStaticTierDocument: ({ input }, optional) => finishStaticTierDocument({ deps, input: { ...input, theme, postPreviewsAccess: input.postPreviewsAccess } }, optional),
+    finishStaticTierDocument: ({ input }, optional) => finishStaticTierDocument({ deps, input: { ...input, theme } }, optional),
     postPublicPath,
     resolveFeaturedImageForRender: ({ post }) => resolveFeaturedImageForRender({ deps, post }),
     injectSiteAssistantIntoStaticPage,

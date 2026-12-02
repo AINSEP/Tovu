@@ -22,7 +22,7 @@ export interface RespawnPolicyOptions extends SidecarRespawnPolicyOptions {
  * @throws RangeError for invalid retry budgets.
  * @complexity O(b) construction for b backoff entries; failure recording is O(w) retained failures.
  */
-export function createRespawnPolicy(options: RespawnPolicyOptions = {}): RespawnPolicy {
+export function createRespawnPolicy(options: RespawnPolicyOptions = {}, _optional: Record<string, never> = {}): RespawnPolicy {
   const { now = Date.now, ...budgets } = options;
   return createSidecarRespawnPolicy({ now }, {
     backoffScheduleMs: [1_000, 2_000, 4_000, 8_000, 16_000, 30_000],

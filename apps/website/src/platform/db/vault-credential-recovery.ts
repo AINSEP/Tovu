@@ -9,8 +9,7 @@ import { opensVaultCredential, snapshotVaultCredentials, siblingColumns,
  * Callers take a restore point. Unlike restore artifacts, unknown live columns remain in coverage.
  * The retained device store has no revision; it and unknown columns keep their full-envelope guard.
  */
-export type SealedCredentialKeyDeps = VaultCredentialKeyDeps;
-export interface ResealCredentialsDeps extends VaultCredentialKeyDeps {
+interface ResealCredentialsDeps extends VaultCredentialKeyDeps {
   sealer: Pick<SecretSealerPort, "seal" | "open">; key: RootKeyHandle; previous: Pick<SecretSealerPort, "open">;
   /** Host codec normalizes legacy rows or rotates ordinary rows through Jini, with CAS. */
   resealRecord: (input: { record: VaultRecord; previous: Pick<SecretSealerPort, "open"> }) => Promise<void>;
@@ -18,12 +17,12 @@ export interface ResealCredentialsDeps extends VaultCredentialKeyDeps {
 const OPTIONAL_ENVELOPES = new Set(["site-assistant", "personal-execution", "media-provider", "publish-peer"]);
 
 /** Lock workspaces in a deterministic order, matching every Jini vault writer and boot normalization. */
-async function lockWorkspaces({ deps, values }: { deps: SealedCredentialKeyDeps; values: VaultCredentialValue[] }): Promise<void> {
+async function lockWorkspaces({ deps, values }: { deps: VaultCredentialKeyDeps; values: VaultCredentialValue[] }): Promise<void> {
   const workspaces = values.flatMap(value => value.record ? [value.record.workspaceId] : []);
   for (const workspaceId of [...new Set(workspaces)].sort()) await deps.kernel.lockKey(`secrets_vault:${workspaceId}`);
 }
 /** Recheck all revisions BEFORE mutations: default promotion may legitimately advance later rows. */
-async function currentValues({ deps, values }: { deps: SealedCredentialKeyDeps; values: VaultCredentialValue[] }): Promise<VaultCredentialValue[]> {
+async function currentValues({ deps, values }: { deps: VaultCredentialKeyDeps; values: VaultCredentialValue[] }): Promise<VaultCredentialValue[]> {
   const repo = new SqlSecretsVaultRepo({ kernel: deps.kernel as unknown as KyselyKernel<SecretsVaultDatabase> });
   const current: VaultCredentialValue[] = [];
   for (const value of values) {
@@ -38,7 +37,7 @@ async function currentValues({ deps, values }: { deps: SealedCredentialKeyDeps; 
  * Each unlink advances `version`: a stored credential disappearing is an edit (lost-update rule M7), so a form
  * loaded before it conflicts instead of saving the old pointers back.
  */
-async function unlinkMcp({ deps, record }: { deps: SealedCredentialKeyDeps; record: VaultRecord }): Promise<void> {
+async function unlinkMcp({ deps, record }: { deps: VaultCredentialKeyDeps; record: VaultRecord }): Promise<void> {
   if (record.kind === "mcp-env") await deps.kernel.execute(sql`UPDATE external_mcp_servers SET env_secret_id=NULL, version=version+1
     WHERE workspace_id=${record.workspaceId} AND env_secret_id=${record.id}`);
   if (record.kind === "mcp-auth") await deps.kernel.execute(sql`UPDATE external_mcp_servers SET oauth_secret_id=NULL,
@@ -46,7 +45,7 @@ async function unlinkMcp({ deps, record }: { deps: SealedCredentialKeyDeps; reco
     WHERE workspace_id=${record.workspaceId} AND oauth_secret_id=${record.id}`);
 }
 /** Remove only a current record. Settings survive optional clears; hints and legacy markers do not. */
-async function discardVaultValue({ deps, value }: { deps: SealedCredentialKeyDeps; value: VaultCredentialValue }): Promise<number> {
+async function discardVaultValue({ deps, value }: { deps: VaultCredentialKeyDeps; value: VaultCredentialValue }): Promise<number> {
   if (!value.record) return mutateOther({ deps, value });
   const repo = new SqlSecretsVaultRepo({ kernel: deps.kernel as unknown as KyselyKernel<SecretsVaultDatabase> });
   const record = await repo.find(value.record);
@@ -64,7 +63,7 @@ async function discardVaultValue({ deps, value }: { deps: SealedCredentialKeyDep
  * Use RETURNING to report actual changes; concurrent replacement is never counted as discarded.
  */
 async function mutateOther({ deps, value, sealed }: {
-  deps: SealedCredentialKeyDeps; value: VaultCredentialValue; sealed?: { keyId: string; ciphertext: string; nonce: string; alg: string };
+  deps: VaultCredentialKeyDeps; value: VaultCredentialValue; sealed?: { keyId: string; ciphertext: string; nonce: string; alg: string };
 }): Promise<number> {
   const { ref } = value;
   const siblings = siblingColumns({ column: ref.column });
@@ -84,7 +83,7 @@ async function mutateOther({ deps, value, sealed }: {
   return (await deps.kernel.query(sql`UPDATE ${sql.id(ref.table)} SET ${assignments} WHERE ${match} RETURNING ${sql.id(ref.column)}`)).length;
 }
 /** Restore-point guarded discard; snapshot races survive and a later failure rolls back all writes. */
-export async function discardVaultCredentialsNotOpening(deps: SealedCredentialKeyDeps, _options = {}): Promise<{ discarded: number; kept: number }> {
+export async function discardVaultCredentialsNotOpening(deps: VaultCredentialKeyDeps, _options = {}): Promise<{ discarded: number; kept: number }> {
   const { values } = await snapshotVaultCredentials(deps);
   const unreadable: VaultCredentialValue[] = [];
   for (const value of values) if (!await opensVaultCredential({ value, sealer: deps.sealer })) unreadable.push(value);

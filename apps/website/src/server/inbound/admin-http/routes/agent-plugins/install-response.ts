@@ -1,4 +1,3 @@
-import { adminFailureResponse, type BoundFailurePorts } from "#src/server/inbound/shared/admin-failure";
 import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError, AgentPluginHostIncompatibleError, AgentPluginUpdateError } from "@jini-ai/agent-plugins/lifecycle";
 import { AgentPluginInstallError } from "../../../../../features/agent-plugins/lifecycle.js";
 import { AgentPluginUploadError } from "@jini-ai/agent-plugins/site/install-upload";
@@ -35,12 +34,4 @@ const INSTALL_LIFECYCLE_ERRORS: InstallLifecycleErrorPredicates = {
  */
 export function knownInstallRefusal({ error }: { error: unknown }, _optional: Record<string, never> = {}): InstallRefusal | undefined {
   return knownInstallRefusalFor({ error, classifyHostError: classifyInstallHostError, lifecycleErrors: INSTALL_LIFECYCLE_ERRORS });
-}
-
-/**
- * Maps a thrown install error to its HTTP refusal. Anything unrecognised is a redacted 500.
- * @complexity O(1).
- */
-export function installErrorResponse({ error }: { error: unknown }, options: BoundFailurePorts): InstallRefusal {
-  return knownInstallRefusal({ error }) ?? adminFailureResponse({ error: error, reporter: options.reporter }, { operation: "routes/agent-plugins/install-response" });
 }

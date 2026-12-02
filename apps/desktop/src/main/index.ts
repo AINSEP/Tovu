@@ -1,6 +1,4 @@
-import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
-import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
-import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from "../shared-sites.ts";
+import { errorMessageOf } from '@jini-ai/core/primitives';
 /**
  * @file `apps/desktop` — an Electron shell around the SAME Tovu that `npm run dev` boots, now
  * multi-site: several sites can be open, each in its own window, each spawning its own `tovu serve`.
@@ -106,18 +104,21 @@ import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from 
  * - `TOVU_DESKTOP_USER_DATA_DIR` — E2E-only. Overrides `app.getPath("userData")`. Unset in every
  *   real launch — see the constant's own doc for why this exists instead of scoping `HOME`.
  */
+import type { CliMode } from "../tovu-server.ts";
+import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
+import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
+import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from "../shared-sites.ts";
 import fs from "node:fs";
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { bindDesktopRetirement } from "../site-retirement.ts";
 import { desktopJsonFile } from "../durable-json-file.ts";
 import path from "node:path";
-import { app, BrowserWindow, dialog, shell, Menu, ipcMain, net, session, screen, crashReporter, webContents, powerMonitor, type MenuItemConstructorOptions, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, shell, Menu, ipcMain, net, session, screen, crashReporter, webContents, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import electronUpdater from "electron-updater";
 import { createElectronUrlCapturePool } from "@jini-ai/desktop-host/electron";
 
-import { startTovuServer, DEFAULT_STOP_GRACE_MS, buildCliEnv, buildCliSpawnPlan } from "../tovu-server.ts";
+import { startTovuServer, DEFAULT_STOP_GRACE_MS } from "../tovu-server.ts";
 import { startDesktopCaptureBridge } from "../desktop-capture.ts";
 import { initializeStartupSecrets } from '../../../website/src/platform/secrets/startup-secrets.ts';
 // The shared boot env schema: a side-effect-free module (it imports no website server entry).
@@ -129,8 +130,8 @@ import { resolveAdminDevProxyUrl } from "../admin-dev-proxy.ts";
 // live in `startup-env.ts`, where they are tested; this file passes `process.env` to them.
 import { isSupervisedSiteUrl } from "@jini-ai/desktop-host/shell/supervised-site-url";
 import { readSiteName as readSiteNameIn } from "../site-name.ts";
-import { isUnattendedSiteLaunch as isUnattendedSiteLaunchIn, resolveCliMode as resolveCliModeIn, type CliMode, type RejectedDefault } from "../startup-env.ts";
-import { resolveSiteDir, resolveOrInitSiteDir, adoptSiteDir, classifySiteDirSafely, stateFilePath, existingRecentSiteDirs, SiteDirSelectionCancelled } from "../site-dir-store.ts";
+import { isUnattendedSiteLaunch as isUnattendedSiteLaunchIn, resolveCliMode as resolveCliModeIn } from "../startup-env.ts";
+import { resolveOrInitSiteDir, adoptSiteDir, classifySiteDirSafely, stateFilePath, existingRecentSiteDirs } from "../site-dir-store.ts";
 import { registryDirPath, siteChildRegistry, readRegistry, isLiveServeRow, agentServiceRegistryPath } from "../site-child-registry.ts";
 import { createExternalSiteStopper } from "../external-site-stop.ts";
 import { createKeyedSerializer, createChildEntries, createChildTransitions } from "@jini-ai/sidecar/supervisor";
@@ -159,19 +160,15 @@ import { totalmem, hostname as osHostname } from "node:os";
 import { randomBytes } from "node:crypto";
 import { withFileLock } from "@jini-ai/platform/fs";
 import { readBootIdentity } from "@jini-ai/platform/fs/file-lock";
-import { presenceClaimSource, removeAmbiguousPartition, runPartitionPass, type PartitionMaintenance } from "@jini-ai/desktop-host/electron/partitions";
-import { STORAGE_SHEET_ENABLED } from "../contracts/storage-sheet.ts";
-import { registerStorageSheetIpc, type StorageSheetRequired, type StorageTarget } from "../storage/storage-sheet-ipc.ts";
-import { createStorageItemIds } from "../storage/storage-item-ids.ts";
-import { bindStorageSignInRemoval, isSitesHomeMainFrame, mountStorageSheet, storageConfirmDialog } from "./boot/storage-sheet-binding.ts";
-import { bindStorageSheetSources } from "./boot/storage-sheet-sources.ts";
-import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassRun } from "./boot/desktop-partition-pass.ts";
+import { presenceClaimSource, runPartitionPass, type PartitionMaintenance } from "@jini-ai/desktop-host/electron/partitions";
+import { isSitesHomeMainFrame } from "./boot/sites-home-sender.ts";
+import { nodePartitionPassFs, runDesktopPartitionPass } from "./boot/desktop-partition-pass.ts";
 import { bindDesktopPartitions, nodePartitionFs } from "../desktop-partition-lock.ts";
 import { bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron, measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE } from "./boot/desktop-cache-policy.ts";
 import { createUpdateCheckNow, type UpdateNotice as DesktopNotice } from "@jini-ai/desktop-host/electron/updates";
-import { describeUpdateErrorForLog, registerHostUpdateCheckIpc, updateCheckCopy, updateErrorMessage } from "../update-check-now.ts";
+import { describeUpdateErrorForLog, registerHostUpdateCheckIpc, updateCheckCopy } from "../update-check-now.ts";
 import { armDesktopOwnerSignIn, redeemBootSession, sitePartition, ensureSiteSession, endSiteSession } from "../desktop-auth.ts";
-import { sitesFilePath, seedDevFallbackSite, retireDevFallbackSite, migrateLegacyDismissals, readTrackedSites, readProjectsFile } from "../tracked-sites.ts";
+import { sitesFilePath, seedDevFallbackSite, retireDevFallbackSite, migrateLegacyDismissals, readTrackedSites } from "../tracked-sites.ts";
 import { writeSiteName } from "../site-config.ts";
 import { readPreviewVersion, readPreviewDataUrl, writePreview, deletePreview, sweepOrphanedPreviews } from "../site-preview-store.ts";
 import { trimRetiredSiteCacheIn } from "../site-cache-trim.ts";
@@ -180,7 +177,6 @@ import { registerSiteThemePreviewIpc } from "../site-theme-preview-ipc.ts";
 import { createPreviewScheduler } from "@jini-ai/desktop-host";
 import { registerSiteIpcHandlers } from "../project-ipc.ts";
 import { rescanSites } from "../project-ipc.catalog.ts";
-import type { ProjectSiteLifecycle } from "../project-ipc.types.ts";
 import { createSiteFolders } from "../site-folders.ts";
 import { discoverDesktopSites, startDesktopSiteDiscovery } from "../site-discovery.ts";
 import { addSitePointer } from "../add-site-pointer.ts";
@@ -195,8 +191,6 @@ import { readMaximumLiveSiteViews, writeMaximumLiveSiteViews, refreshMaximumLive
 import { SITE_VIEW_PREFERENCE_CHANNELS } from "../contracts/site-view-preference.ts";
 import { createLivePreviewGuests, isLivePreviewGuestAllowed } from "./boot/site-preview-guests.ts";
 import { presenceDirPath } from "@jini-ai/desktop-host/shell/instance-presence";
-// Owner 2026-10-06: DMG window already shows drag-to-Applications; prompt redundant.
-// Restore the removed prompt imports, helper and call from git history, then re-enable wiring tests.
 import type { SelftestTracker } from "@jini-ai/desktop-host/electron/selftest";
 // The decisions this file wires live beside it in src/main/: windows/ (window and navigation policy), boot/
 // (site spawn, previews, boot steps and failures), updates/ (updater, Settings menu, notices, telemetry).
@@ -208,11 +202,6 @@ import { openSiteWindow as openSiteWindowWith } from "./windows/site-window.ts";
 import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-navigation";
 import { adoptAndOpenSite as adoptAndOpenSiteWith, promptAndOpenNewSite as promptAndOpenNewSiteWith, type SiteOpenActionPorts } from "./windows/site-open-actions.ts";
 import { applyDockIcon as applyDockIconWith } from "./windows/dock-icon.ts";
-import { open as openFileHandle } from "node:fs/promises";
-import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
-import { armDesktopRoutines } from "./boot/routine-desktop.ts";
-import { createRoutineBeaconReader, createRoutineWithdrawals } from "./boot/routine-sites.ts";
-import { startRoutineSiteInBackground } from "../project-ipc.server.ts";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/desktop-updater.ts";
 import { explainOthersOpen, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
@@ -315,7 +304,7 @@ const DESKTOP_ROOTS = resolveDesktopRoots({
 // listener: a bad value (e.g. `TOVU_DESKTOP_PORT=70000`) stops boot naming the variable, never its
 // value. Listener identity, child inheritance, and allowed origins are independent policies, so the
 // desktop reads only its own scope of the shared schema; each site child validates its own.
-const DESKTOP_BOOT_ENV = readTovuBootEnv({ env: process.env, scope: "desktop", warn: ({ message }) => console.warn(message) });
+const DESKTOP_BOOT_ENV = readTovuBootEnv({ env: process.env, scope: "desktop" });
 
 // This launch's `userData`, and the E2E-only `TOVU_DESKTOP_USER_DATA_DIR` override that wins over it.
 // Must run before `app.whenReady()`; see `applyUserDataDir`'s doc (src/main/boot/boot-steps.ts) for why.
@@ -376,11 +365,9 @@ const desktopCacheHooks = desktopCacheMaintenance({
  * GO record for the bundled Electron every entry is a no-op, so this list never touches login state.
  */
 const bootPartitionMaintenance: readonly PartitionMaintenance[] = [desktopCacheHooks.boot];
-/** This profile boot's partition pass, retained so desktop Storage (ST-18a) can read `lastReport()`. */
-let desktopPartitionPass: DesktopPartitionPassRun | null = null;
 /** The ST-2c next-start pass for this profile — `runDesktopBoot` calls it once. */
 async function runPartitionPassOnBoot(): Promise<void> {
-  desktopPartitionPass = await runDesktopPartitionPass({
+  await runDesktopPartitionPass({
     partitionPass: runPartitionPass, claims: desktopPartitions, ledger: desktopRetirement.ledger,
     fs: nodePartitionPassFs({ fs }), root: { isManaged: desktopPartitions.isManaged }, maintenance: bootPartitionMaintenance,
     log: ({ event, detail }) => console.warn(`[partitions] ${event}${detail ? `: ${detail}` : ""}`),
@@ -430,12 +417,13 @@ const DEV_FALLBACK_SITE_DIR = DESKTOP_ROOTS.devFallbackSiteDir;
  */
 const SITE_SCAN_ROOTS = DESKTOP_ROOTS.siteScanRoots;
 // Resolve from the payload, not the launcher's cwd; only source checkouts scan repo sites by default.
-const sharedSites = createSitesWorkspace({}, { cwd: PAYLOAD_ROOT, sourceRoots: app.isPackaged ? [] : [path.join(REPO_ROOT, "sites")], catalogRecovery: true,
+const sourceRoots = app.isPackaged ? [] : [path.join(REPO_ROOT, "sites")];
+const sharedSites = createSitesWorkspace({}, { cwd: PAYLOAD_ROOT, sourceRoots, catalogRecovery: true,
   appDataDir: userDataProfile.overridden ? app.getPath("userData") : undefined,
 });
 /** The sites-home `discoverSites` lanes: picker validation and a rescan never cancel each other. */
 const siteDiscovery = createSiteDiscoveryLanes({ discover: ({ scanRoots, signal }) => discoverDesktopSites({ statePath: stateFilePath({ userDataDir: app.getPath("userData") }), scanRoots,
-  workspaceOptions: { cwd: PAYLOAD_ROOT, sourceRoots: app.isPackaged ? [] : [path.join(REPO_ROOT, "sites")] } }, { signal }) });
+  workspaceOptions: { cwd: PAYLOAD_ROOT, sourceRoots } }, { signal }) });
 
 // Only the payload child opens project.db or a legacy owner.db. Electron chooses the profile
 // (Roaming on Windows) and the native backup picker; no path comes from the renderer.
@@ -538,11 +526,6 @@ const siteThemePreviews = createSiteThemePreviewSubscriptions({ ports: {
 
 /** Serializes site opens PER SITE DIR — see this file's own header on why. */
 const serializer = createKeyedSerializer({});
-/** Sites the owner stopped this session: routine background starts skip them (P3-T1b.T); explicit starts do not. */
-const routineWithdrawals = createRoutineWithdrawals();
-/** Set once routines arm on desktop ready; `before-quit` removes the resume listener and its debounce. */
-let disposeDesktopRoutines: () => void = () => {};
-
 /** Which sites are mid-start or mid-stop right now — the fact {@link openSites} cannot express,
  *  since its answer is two-valued and both transitions take seconds of wall clock. Read by
  *  `project-ipc.ts`'s `buildSiteRecord`, written by its `handleStart`/`handleStop`; see
@@ -598,8 +581,8 @@ const QUIT_DEADLINE_MS = DEFAULT_STOP_GRACE_MS * 3;
 
 
 /** Ask the user which folder holds their site; cancelling returns `null`. See `site-folder-prompt.ts`. */
-function promptForSiteDir({ rejectedDefault }: { rejectedDefault: RejectedDefault | null }, _optional = {}): Promise<string | null> {
-  return promptForSiteFolder({ rejectedDefault, dialog: { showOpenDialog: (options) => dialog.showOpenDialog(options) }, selftest: SELFTEST });
+function promptForSiteDir(_required: Record<string, never>, _optional = {}): Promise<string | null> {
+  return promptForSiteFolder({ dialog: { showOpenDialog: (options) => dialog.showOpenDialog(options) }, selftest: SELFTEST });
 }
 
 
@@ -694,7 +677,7 @@ const siteBackend = createSiteBackend<TovuServerHandle>({ ports: {
 
 /** Resolve through the existing canonical site/server owner, never through a renderer claim. */
 const currentPreviewTarget = createPreviewTargetResolver({ ports: { openSite: ({ siteDir }) => openSites.get(siteDir),
-  readLease: ({ siteDir }) => sharedSites.running({ path: siteDir }).read({}), partitionFor: ({ siteDir }) => sitePartition({ siteDir }) } });
+  partitionFor: ({ siteDir }) => sitePartition({ siteDir }) } });
 const livePreviewGuests = createLivePreviewGuests<BrowserWindow, WebContents>({
   resolve: ({ url }) => {
     let origin: string;
@@ -800,7 +783,7 @@ function siteOpenPorts(ctx: SiteOpenCtx): SiteOpenActionPorts {
     adoptSiteDir: ({ dir }) => adoptSiteDir({ dir, sharedSites, repoRoot: PAYLOAD_ROOT, statePath: ctx.statePath, cliMode: ctx.cliMode }),
     openSiteWindow: ({ siteDir }) => openSiteWindow({ siteDir, ctx }),
     refreshAppMenu: () => refreshAppMenu(ctx),
-    promptForSiteDir: () => promptForSiteDir({ rejectedDefault: null }),
+    promptForSiteDir: () => promptForSiteDir({}),
     showErrorBox: ({ title, message }) => dialog.showErrorBox(title, message),
   };
 }
@@ -827,8 +810,8 @@ function refreshAppMenu(ctx: SiteOpenCtx): void {
 
 /** Report a boot failure where the user can actually see it — see `boot-failure.ts`. */
 function reportBootFailure({ error }: { error: Error }, _optional = {}): Promise<void> {
-  return reportBootFailureIn({ error, ports: { isSelectionCancelled: ({ error: candidate }) => candidate instanceof SiteDirSelectionCancelled, selftest: SELFTEST,
-    isUnattended: isUnattendedSiteLaunch, showInfo: (options) => dialog.showMessageBox(options),
+  return reportBootFailureIn({ error, ports: { selftest: SELFTEST,
+    isUnattended: isUnattendedSiteLaunch,
     showError: ({ title, content }) => dialog.showErrorBox(title, content), logError: ({ message }) => console.error(message),
     setExitCode: ({ code }) => { process.exitCode = code; }, openSiteCount: () => openSites.size, quit: () => app.quit(), exit: ({ code }) => app.exit(code) } });
 }
@@ -846,8 +829,8 @@ let selftestTracker: SelftestTracker | null = null;
 
 /** The site dir(s) own-server mode opens at launch — see `own-server-boot.ts`'s `resolveStartupSiteDirs`. */
 function resolveStartupSiteDirs(ctx: SiteOpenCtx): Promise<string[]> {
-  return resolveStartupSiteDirsIn({ ctx, ports: { env: process.env, repoRoot: PAYLOAD_ROOT, devFallbackDir: DEV_FALLBACK_SITE_DIR,
-    resolveOrInitSiteDir, resolveSiteDir: (input) => resolveSiteDir({ ...input, sharedSites }), pickDir: promptForSiteDir } });
+  return resolveStartupSiteDirsIn({ ctx, ports: { env: process.env, repoRoot: PAYLOAD_ROOT,
+    resolveOrInitSiteDir } });
 }
 
 /** The Tovu mark on the macOS dock tile — see `dock-icon.ts`. */
@@ -865,7 +848,8 @@ function reconcileOrphansOnBoot(): Promise<void> {
 /** Boot mode 2 — own server — see `own-server-boot.ts`. */
 async function bootOwnServerMode(): Promise<void> {
   registerProjectLifecycle(buildProjectDeps(sitesHomeCtx()));
-  const ctx: SiteOpenCtx = { cliMode: resolveCliMode(), statePath: stateFilePath({ userDataDir: app.getPath("userData") }), registryPath: registryDirPath({ userDataDir: app.getPath("userData") }) };
+  const { cliMode, statePath, registryPath } = sitesHomeCtx();
+  const ctx: SiteOpenCtx = { cliMode, statePath, registryPath };
   await bootOwnServerModeIn({ ctx, ports: { sitesConfigWarning: () => sharedSites.config({}).warning, warn: ({ message }) => console.warn(message),
     refreshAppMenu, resolveStartupSiteDirs, selftest: SELFTEST,
     installSelftestTracker: ({ expectedCount }) => { selftestTracker = buildSelftestTracker({ expectedCount }); },
@@ -895,7 +879,7 @@ const updateCheck = createUpdateCheckNow({
   showReadyPrompt: desktopUpdater.showReadyPrompt,
   notify: showDesktopNotice,
   log: ({ message }) => console.log(`[tovu-desktop] ${message}`),
-  copy: updateCheckCopy, describeErrorForLog: describeUpdateErrorForLog, describeErrorMessage: updateErrorMessage,
+  copy: updateCheckCopy, describeErrorForLog: describeUpdateErrorForLog, describeErrorMessage: errorMessageOf,
 });
 
 /** One native message box: the update check's notices and the legacy shared-key import notice. */
@@ -909,9 +893,8 @@ function desktopPreferencesPath(): string {
  *  value to every shell, and check the matching native radio. Answers with the saved value. */
 function saveMaximumLiveSiteViews({ maximumLiveSiteViews }: { maximumLiveSiteViews: number }): number {
   const saved = writeMaximumLiveSiteViews({ preferencePath: desktopPreferencesPath(), maximumLiveSiteViews });
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed() && window.webContents.getURL() === pathToFileURL(SITES_RENDERER_PATH).href)
-      window.webContents.send(SITE_VIEW_PREFERENCE_CHANNELS.changed, saved);
+  for (const window of openSitesHomeWindows()) {
+    window.webContents.send(SITE_VIEW_PREFERENCE_CHANNELS.changed, saved);
   }
   refreshMaximumLiveSiteViewsMenu({ menu: Menu, maximumLiveSiteViews: saved });
   return saved;
@@ -966,40 +949,6 @@ function registerAppWideIpc(): void {
   registerSiteThemePreviewIpc({ ipcMain, subscriptions: siteThemePreviews,
     allowed: ({ sender }) => !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,
   });
-  // P11 ST-18a.T desktop Storage sheet — DARK: STORAGE_SHEET_ENABLED is false, so nothing is built or registered.
-  mountStorageSheet({ enabled: STORAGE_SHEET_ENABLED, buildDeps: desktopStorageSheetDeps, register: registerStorageSheetIpc });
-}
-
-/**
- * The Storage sheet's main-process ports. Bound for real: the exact sites-home sender, the owner
- * confirm dialog, main-held IDs, sign-in removal through the boot pass's own interlock, ledger and fs,
- * and (`storage-sheet-sources.ts`) the strict tracked/dismissed list, the J3 inventory over the boot
- * pass's claim sources, the capped CLI report, tree measuring, labels and dismissed-folder OS Trash
- * under the per-folder add/open serializer. NOT YET BOUND, failing closed: T7 tidy capabilities.
- */
-function desktopStorageSheetDeps(): StorageSheetRequired {
-  const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
-  return {
-    ipcMain,
-    allowedSender: ({ sender }) => isSitesHomeMainFrame({ sender: sender as unknown as WebContents, shellUrl }),
-    removePartition: bindStorageSignInRemoval({ removeAmbiguousPartition, interlock: desktopPartitions, ledger: desktopRetirement.ledger,
-      fs: nodePartitionPassFs({ fs }), root: { isManaged: desktopPartitions.isManaged }, newToken: () => randomBytes(16).toString("hex") }),
-    confirmDialog: async (input) => (await dialog.showMessageBox(storageConfirmDialog(input))).response === 1,
-    itemIds: createStorageItemIds<StorageTarget>({ randomId: () => randomBytes(16).toString("hex"), now: () => Date.now() }),
-    reportError: ({ where, error }) => console.error(`[storage-sheet] ${where}: ${error instanceof Error ? error.message : String(error)}`),
-    now: () => new Date(),
-    ...bindStorageSheetSources({
-      projectsPath: sitesFilePath({ userDataDir: app.getPath("userData") }), readProjects: readProjectsFile, ledger: desktopRetirement.ledger, measure: cacheMeasure,
-      partitions: { sessionDataDir: app.getPath("sessionData"), fs: nodePartitionPassFs({ fs }), isManaged: desktopPartitions.isManaged, readClaims: desktopPartitions.readClaims },
-      cli: { planFor: ({ cliArgs }) => buildCliSpawnPlan({ repoRoot: PAYLOAD_ROOT, cliMode: resolveCliMode(), cliArgs: [...cliArgs] }),
-        spawn: ({ command, args }) => spawn(command, [...args], { env: buildCliEnv({}, { warn: () => {} }), stdio: ["ignore", "pipe", "ignore"] }) },
-      trash: { protectedRoots: [PAYLOAD_ROOT, app.getAppPath(), app.getPath("userData"), app.getPath("sessionData")],
-        fs: { lstat: (target) => fs.promises.lstat(target), realpath: (target) => fs.promises.realpath(target) },
-        siteActivity: ({ dir }) => (openSites.get(dir) ? "live" : siteTransitions.get({ key: dir }) ?? "idle"),
-        withAddOpenFence: ({ dir, run }) => serializer.run({ key: dir, fn: run }), trashItem: (target) => shell.trashItem(target) },
-    }),
-    tidyActions: async () => [],
-  };
 }
 
 /** The open sites home windows, matched by page the way the other sites-home-only channels are. */
@@ -1041,7 +990,6 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     dialog,
     shell,
     openSites,
-    routineWithdrawals,
     onRestartStopped: ({ siteDir, detail }: { siteDir: string; detail: string }) => {
       if (recoveringSiteWindows.has(siteDir)) dialog.showErrorBox("This site couldn’t stay running", detail);
     },
@@ -1110,7 +1058,7 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     addSitePointer,
     importSiteArchive,
     stopRunningImports,
-    openSiteServer: ({ siteDir, ctx }: { siteDir: string; ctx: SitesHomeCtx }) => siteBackend.openSiteServer({ siteDir, ctx }),
+    openSiteServer: siteBackend.openSiteServer,
     recordSiteClosed: ({ registryDir, siteDir }: { registryDir: string; siteDir: string }, options: { pid?: number } = {}) => siteChildRegistry.recordClosed({ registryDir, key: siteDir }, options),
     // How `handleDelete` sees a SIBLING app instance's open sites before erasing a directory —
     // `openSites` above is this process's own memory and cannot (D-08). See
@@ -1121,8 +1069,6 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     discoverSites: siteDiscovery.discoverSites,
     siteFolders: createSiteFolders({
       statePath: sitesCtx.statePath,
-      defaultRoots: SITE_SCAN_ROOTS,
-      home: () => sharedSites.home({}),
       workspace: sharedSites,
       createdSiteDirs: () => readTrackedSites({ projectsPath: sitesCtx.projectsPath })
         .filter((row) => row.origin === "created").map((row) => row.siteDir),
@@ -1258,47 +1204,7 @@ async function bootDesktop(): Promise<void> {
     bootAttachMode,
     bootOwnServerMode,
   } });
-  // Attach mode serves another app's site: it owns no children, so it starts and wakes nothing.
-  if (chooseBootMode({ env: process.env }).kind !== "attach") armRoutinesOnReady();
 }
-
-/** The registered inventory, read through the same workspace metadata the child uses for its content path. */
-function registeredSiteRow({ siteDir }: { siteDir: string }) {
-  const row = sharedSites.registry({}).list({}).find((entry) => entry.path === siteDir);
-  if (row === undefined) throw new Error(`site is no longer registered: ${siteDir}`);
-  return row;
-}
-
-/** Desktop ready: start registered sites with enabled routines and relay `resume` to owned children (P3-T1b.T). */
-function armRoutinesOnReady(): void {
-  const armed = armDesktopRoutines({
-    releaseEnabled: ROUTINES_RELEASE_ENABLED,
-    registeredSites: async () => sharedSites.registry({}).list({}).map((entry) => ({ siteDir: entry.path })),
-    readBeacon: createRoutineBeaconReader({ fs: { open: (filePath, flags) => openFileHandle(filePath, flags) },
-      resolveContentDbPath: async ({ siteDir }) => sharedSites.databasePath({ dir: siteDir, id: registeredSiteRow({ siteDir }).id, filename: "content.db" }) }),
-    backgroundStart: ({ siteDir }) => startRoutineSiteInBackground({ siteDir, deps: { serializer, openSites, routineWithdrawals, ctx: sitesHomeCtx(),
-      openSiteServer: ({ siteDir: dir, ctx }) => siteBackend.openSiteServer({ siteDir: dir, ctx }) } }),
-    isRunning: ({ siteDir }) => openSites.get(siteDir) !== undefined || Boolean(sharedSites.running({ path: siteDir }).read({})),
-    isWithdrawn: routineWithdrawals.isWithdrawn,
-    powerMonitor,
-    ownedRunningSites: () => [...openSites.values()].map((entry) => ({ siteDir: entry.siteDir, owned: entry.server.external !== true,
-      ...(entry.server.sendRoutineReconcile ? { sendRoutineReconcile: entry.server.sendRoutineReconcile.bind(entry.server) } : {}) })),
-    timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout) },
-    log: (entry) => console.warn("[tovu-desktop] routines:", entry),
-  });
-  disposeDesktopRoutines = armed.dispose;
-  void armed.booted.catch((error: unknown) => console.warn("[tovu-desktop] routines: background start failed", error));
-}
-
-/**
- * Offers to move a packaged macOS copy launched from outside Applications (a disk image, Downloads)
- * into it, once per version — every rule is in `move-to-applications.ts`; this only supplies
- * Electron. Runs before the updater and any site server, so a successful move (Electron relaunches
- * from Applications and quits this process) leaves nothing behind. Its caller logs any throw (an
- * unwritable `userData` on "Not Now") and boots on.
- */
-// Owner 2026-10-06: DMG window already shows drag-to-Applications; prompt redundant.
-// The disabled helper is recoverable with its imports and call from git history.
 
 app.whenReady().then(bootDesktop).catch((error: Error) => reportBootFailure({ error }));
 
@@ -1319,7 +1225,6 @@ app.whenReady().then(bootDesktop).catch((error: Error) => reportBootFailure({ er
 app.on("before-quit", (event) => {
   lastWindowQuit.onQuitStarted();
   stopSiteLifecycle();
-  disposeDesktopRoutines();
   siteDiscovery.abortAll();
   // Discovery can still be in flight even with no open sites; include its disposal in the same
   // awaited drain. Repeated quit attempts must not start another disposal while that drain runs.
@@ -1336,8 +1241,9 @@ app.on("before-quit", (event) => {
   // window left this reading "nothing open" while a `tovu serve` was still alive — and it is spawned
   // `detached`, so it outlives the app. See `shutdown-tracker.ts`'s own header.
   const action = decideBeforeQuit({ phase: quitPhase, nothingToDrain: openSites.size === 0 && pendingTeardowns.size === 0 });
+  // Only the final quit may be held while the updater stages and takes over app shutdown.
   if (action === "proceed") {
-    if (finalQuitHeldForUpdate()) event.preventDefault();
+    if (desktopUpdater.finalQuitHeldForUpdate()) event.preventDefault();
     return;
   }
   event.preventDefault();
@@ -1367,16 +1273,6 @@ app.on("before-quit", (event) => {
       app.quit();
     });
 });
-
-/**
- * The quit that actually ends the app, once nothing is left to drain. A downloaded update installs
- * here, and only when no other instance of the app is running (`update-policy.ts`'s
- * `decideFinalQuit`). When the install takes over (macOS staging, or Restart to update) it quits the
- * app itself, so this quit is held.
- */
-function finalQuitHeldForUpdate(): boolean {
-  return desktopUpdater.finalQuitHeldForUpdate();
-}
 
 app.on("will-quit", () => {
   desktopUpdater.willQuit();

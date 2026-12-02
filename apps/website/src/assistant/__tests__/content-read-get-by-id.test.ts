@@ -29,7 +29,7 @@ import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/regis
 
 import { buildFormsRegistrations } from "../../features/forms/tool-registrations.js";
 import { buildThemesRegistrations } from "../../features/theme/tool-registrations.js";
-import { buildMediaRegistrations } from "../../features/media/tool-registrations.js";
+import { buildMediaRegistrations } from "@jini-ai/cms/media";
 import { executeRegisteredTool } from "./fixtures/execute-registered-tool.js";
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";

@@ -16,7 +16,6 @@ import { desktopJsonFile } from "../../durable-json-file.ts";
 import { bindDesktopRetirement } from "../../site-retirement.ts";
 import { trackSite } from "../../tracked-sites.ts";
 import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassLogEvent, type DesktopPartitionPassRequired } from "./desktop-partition-pass.ts";
-import { bindStorageSignInRemoval } from "./storage-sheet-binding.ts";
 
 const sleep = ({ ms }: { ms: number }) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -95,7 +94,7 @@ test("a proven-retired partition is removed whole when nothing claims it", async
   assert.equal(report.result, "done");
   assert.deepEqual(report.removed, [path.basename(gone.partitionDir)]);
   assert.equal(fs.existsSync(gone.partitionDir), false);
-  assert.equal(run.lastReport(), report, "the last pass report is retained for desktop Storage");
+  assert.equal(await run.settled, report, "the settled promise retains the completed report");
 });
 
 test("T-2c.2 sibling starting during a sweep keeps its partition", async () => {
@@ -160,7 +159,7 @@ test("T-2c.7 damaged tracked list ⇒ pass skipped", async () => {
   assert.equal(fs.readFileSync(path.join(site.partitionDir, "Cookies"), "utf8"), "session=owner");
   assert.ok(fs.existsSync(path.join(site.partitionDir, "Cache")), "a skipped pass touches nothing");
   assert.deepEqual(f.logs, [{ event: "pass-skipped", detail: "unknown-claims" }], "logged once");
-  assert.equal(run.lastReport(), report);
+  assert.equal(await run.settled, report);
 });
 
 test("a session root outside the profile is never swept, and that is logged once", async () => {
@@ -188,7 +187,10 @@ test("the boot wait ends at bootWaitMs, but the writer keeps the fence until the
   const hook: PartitionMaintenance = () => new Promise<void>((done) => { release = done; });
   const run = await f.run({ maintenance: [hook], bootWaitMs: 30 });
   assert.equal(run.wait, "continuing", "the UI stops waiting at the budget");
-  assert.equal(run.lastReport(), null, "no report until the pass settles");
+  let settled = false;
+  void run.settled.then(() => { settled = true; });
+  await Promise.resolve();
+  assert.equal(settled, false, "the report stays pending until the pass settles");
   let acquired = false;
   const opening = f.binding.acquireSite({ siteDir }).then((result) => { acquired = true; return result; });
   await sleep({ ms: 150 });
@@ -205,15 +207,17 @@ test("T6 confirmed sign-in removal: a site added back after the owner confirmed 
   f.writeProjects([]);
   const unclaimed = (name: string) => { const siteDir = path.join(f.base, name); fs.mkdirSync(siteDir); return { siteDir, partitionDir: f.partitionFor(siteDir) }; };
   const raced = unclaimed("site-raced"), idle = unclaimed("site-idle");
-  const remove = (passFs: PartitionPassFsPort) => bindStorageSignInRemoval({ removeAmbiguousPartition, interlock: f.binding, ledger: f.retirement.ledger,
-    fs: passFs, root: { isManaged: f.binding.isManaged }, newToken: () => randomUUID().replace(/-/g, "") });
+  const remove = ({ passFs, partition }: { passFs: PartitionPassFsPort; partition: string }) => removeAmbiguousPartition({
+    partition, interlock: f.binding, ledger: f.retirement.ledger, fs: passFs, root: { isManaged: f.binding.isManaged },
+    newToken: () => randomUUID().replace(/-/g, ""), confirmation: { partition, confirmed: true, evidence: "owner-dialog" },
+  });
   // The owner confirmed in the Storage sheet; while the removal is mid-rename the site is added back.
   const racing = onAsideRename(nodePartitionPassFs({ fs }), () => trackSite({ projectsPath: f.projectsPath, siteDir: raced.siteDir, beforeAddedRows: f.binding.beforeAddedRows }));
-  const kept = await remove(racing)({ partition: path.basename(raced.partitionDir), confirmed: true, evidence: "owner-dialog" });
+  const kept = await remove({ passFs: racing, partition: path.basename(raced.partitionDir) });
   assert.notEqual(kept.state, "removed", "the post-rename claim recheck keeps a re-added site's sign-in");
   assert.equal(fs.readFileSync(path.join(raced.partitionDir, "Cookies"), "utf8"), "session=owner", "its login bytes are untouched");
-  // Control: the same binding removes an unclaimed sign-in when nothing races it.
-  assert.deepEqual(await remove(nodePartitionPassFs({ fs }))({ partition: path.basename(idle.partitionDir), confirmed: true, evidence: "owner-dialog" }), { state: "removed" });
+  // Control: the same operation removes an unclaimed sign-in when nothing races it.
+  assert.deepEqual(await remove({ passFs: nodePartitionPassFs({ fs }), partition: path.basename(idle.partitionDir) }), { state: "removed" });
   assert.equal(fs.existsSync(idle.partitionDir), false);
 });
 
@@ -231,12 +235,16 @@ test("a continuing pass that rejects records one failed report and never rejects
       return { state: "continuing", done };
     },
   });
-  assert.deepEqual([run.wait, run.waitedMs, run.lastReport()], ["continuing", 37, null]);
+  assert.deepEqual([run.wait, run.waitedMs], ["continuing", 37]);
+  let settled = false;
+  void run.settled.then(() => { settled = true; });
+  await Promise.resolve();
+  assert.equal(settled, false);
   assert.deepEqual(f.logs, [{ event: "pass-continuing", detail: "after 37 ms" }]);
   fail(Object.assign(new Error("partition storage disappeared"), { code: "EIO" }));
   const result = await run.settled;
   assert.deepEqual(result, { result: "failed", reason: "EIO", removed: [], cacheCleared: [], restored: [], kept: [], skipped: [] });
-  assert.equal(run.lastReport(), result);
+  assert.equal(await run.settled, result);
   assert.deepEqual(f.logs, [{ event: "pass-continuing", detail: "after 37 ms" }, { event: "pass-failed", detail: "EIO" }]);
 });
 
@@ -254,6 +262,6 @@ test("a pass implementation throwing before it returns is reported as finished a
   const run = await f.run({ mono: () => 100, partitionPass: () => { throw new Error("writer unavailable"); } });
   assert.deepEqual([run.wait, run.waitedMs], ["finished", 0]);
   assert.deepEqual(await run.settled, { result: "failed", reason: "writer unavailable", removed: [], cacheCleared: [], restored: [], kept: [], skipped: [] });
-  assert.deepEqual(run.lastReport(), await run.settled);
+  assert.equal((await run.settled).result, "failed");
   assert.deepEqual(f.logs, [{ event: "pass-failed", detail: "writer unavailable" }]);
 });

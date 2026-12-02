@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { forceRemove } from "../../../agent-plugins/__tests__/fixtures/force-remove.js";
 import { loadDeployOpsRegistryFromSource } from "../registry.js";
-import { runListSecrets, runSetSecret } from "../secrets.js";
+import { runListSecrets, runSetSecret } from '#src/features/deployments/deploy-ops/__tests__/ops-bindings.support';
 import { fixture } from "./example-ops-fixture.js";
 
 /**

@@ -1,4 +1,4 @@
-import { ApiConnectionError, resolveByoClient as resolveConnectionByoClient, type ApiConnectionByoCredentials, type ApiConnectionByoRefusal } from '@jini-ai/integrations/api-connections';
+import { ApiConnectionError, type ApiConnectionByoCredentials, type ApiConnectionByoRefusal } from '@jini-ai/integrations/api-connections';
 import type { KeyringPort, SecretSealerPort } from '@jini-ai/core/contracts/vault';
 import { allowedOriginsFor, resolveCustomCredentialByLabel, type CustomCredentialSetRepoPort } from '../custom-credentials/index.js';
 import type { DeclaredApiConnection } from '@jini-ai/integrations/api-connections';
@@ -27,9 +27,4 @@ export function createByoCredentials(required: { credentials: ByoClientCredentia
       return unusable({ connection: input.connection, label: input.label, problem });
     },
   };
-}
-
-/** Same positional object contract; the existing credential owner fulfills the Jini read port. */
-export function resolveByoClient(required: { readonly credentials: ByoClientCredentials; readonly workspaceId: string; readonly connection: DeclaredApiConnection }, _optional: Record<string, never> = {}) {
-  return resolveConnectionByoClient({ workspaceId: required.workspaceId, connection: required.connection, byoCredentials: createByoCredentials({ credentials: required.credentials }) });
 }

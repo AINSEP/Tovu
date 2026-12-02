@@ -3,7 +3,7 @@ import { NoopContentTypeIndexProvisioner, toContentTypeOutbox, type ContentTypeW
 import { registerContentType } from "#src/features/content-types/write-service";
 import type { ContentTypeRepoPort, IndexProvisionerPort } from "@jini-ai/cms/content-types";
 
-import type { DeclaredContentTypePorts } from "#src/features/plugin-runtime/declarative-content-types";
+import type { DeclaredContentTypeWritePorts } from "@jini-ai/plugins/host";
 
 export interface CreateDeclaredContentTypePortsRequired {
   readonly repo: ContentTypeRepoPort;
@@ -28,7 +28,7 @@ export interface CreateDeclaredContentTypePortsOptional {
 export function createDeclaredContentTypePorts(
   required: CreateDeclaredContentTypePortsRequired,
   optional: CreateDeclaredContentTypePortsOptional = {}
-): DeclaredContentTypePorts {
+): DeclaredContentTypeWritePorts {
   const { repo, clock, ids, outbox } = required;
   const indexProvisioner = optional.indexProvisioner ?? new NoopContentTypeIndexProvisioner();
   return {

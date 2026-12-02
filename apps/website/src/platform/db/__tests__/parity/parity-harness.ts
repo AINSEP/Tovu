@@ -14,7 +14,7 @@ import { CONTENT_MIGRATIONS } from "../../migrations/index.js";
 import { runMigrations } from "../../migrations/runner.js";
 import { seedParityRows, stamp, vaultFixture } from "../../migrations/__tests__/secrets-vault.fixture.js";
 import { normalizeVaultAtBoot } from "#src/server/runtime/composition/vault-boot";
-import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
+import { createTovuVaultKinds, type TovuVaultPolicy } from "#src/platform/secrets/vault-kinds";
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
 import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
 import { CompiledQuery, sql, type KyselyPlugin, type RootOperationNode } from "kysely";
@@ -77,7 +77,7 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.
       [name, typeof fn === "function" ? ({ deps, input }: Loose) => fn(deps, input) : fn])),
     destination: await load(root === CURRENT_SRC ? "features/database-transfer/destination-store-host.ts" : "features/database-transfer/destination-store.ts"),
-    destinationRepo: await load("features/database-transfer/destination-repo.ts"),
+    destinationRepo: root === CURRENT_SRC ? await import("@jini-ai/db/secrets-vault") : await load("features/database-transfer/destination-repo.ts"),
     source: await load("features/source-control/store.ts"),
     publish: await load("features/deployments/publish-credentials/store.ts"),
     mcp: await load("features/external-mcp/external-mcp-store.ts"),
@@ -122,14 +122,15 @@ export const PARITY_WORKSPACES = ["ws", "ws2", "ws-empty"] as const;
 
 /** The vault kinds as composition registers them, with the parity deploy targets as the legacy
  * publish-credential map (production reads the same map from the deploy-target registry). */
-export const parityVaultKinds = createTovuVaultKinds({ policy: {
+const parityVaultPolicy: TovuVaultPolicy = {
   validateMeta: ({ meta }) => meta,
   legacyPublishCredential: ({ providerId }) => {
     const credential = parityDeployTargets.get(providerId)?.descriptor.credential;
     return credential ? { vendorId: credential.vendorId, tokenField: credential.tokenField } : undefined;
   },
   tokenField: ({ kind }) => ["vendor", "source-control", "custom"].includes(kind) ? "token" : undefined,
-} });
+};
+export const parityVaultKinds = { ...createTovuVaultKinds({ policy: parityVaultPolicy }), policy: parityVaultPolicy };
 
 /** The legacy fixture plus parity rows, upgraded the way a live site is: the REAL pinned 0012 step
  * through the runner, then the boot re-seal for every workspace (clock = the seed stamp, so a
@@ -173,7 +174,7 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
     source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
     peer: { ...base, repo: new mods.peerRepo.SqlPublishContentPeerRepo(kernel) },
     mcp: { ...base, repo: new mods.mcpRepo.SqlExternalMcpServerRepo(kernel) },
-    destination: new mods.destination.SealedDatabaseDestinationStore({ ...base, repo: new mods.destinationRepo.DatabaseDestinationRepo(kernel) }),
+    destination: new mods.destination.SealedDatabaseDestinationStore({ ...base, repo: mods.current ? new mods.destinationRepo.SqlSecretsVaultRepo({ kernel }) : new mods.destinationRepo.DatabaseDestinationRepo(kernel) }),
   };
 }
 

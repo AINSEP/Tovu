@@ -13,7 +13,7 @@ import { createSitesWorkspace as createDesktopWorkspace } from "./shared-sites.t
 import { createSitesWorkspace } from "../../website/src/platform/site-dir/sites-home.ts";
 import { resolveSiteRoot } from "../../website/src/platform/site-dir/site-root.ts";
 // Runtime-only import: the mover's site-dir type graph reaches website DB code outside this strict desktop typecheck.
-const moverModule = new URL("../../website/src/platform/site-dir/move-sites-home.ts", import.meta.url).href;
+const moverModule = new URL("../../website/src/platform/site-dir/moves.ts", import.meta.url).href;
 const { moveLegacySite } = await import(moverModule) as { moveLegacySite: (required: { dir: string }, options: { workspace: unknown; repoRoot: string; projectsPaths: string[] }) => Promise<string> };
 import { migrateNestedSitesHome } from "./nested-sites-migration.ts";
 import { trackSite, readTrackedSites, SITE_ORIGIN } from "./tracked-sites.ts";

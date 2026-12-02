@@ -128,7 +128,7 @@ describe("Themes — Copy theme (card menu)", () => {
 
 describe("themes-i18n — duplicate keys", () => {
   it("every locale translates every key the Duplicate action introduced", () => {
-    const keys = ["Duplicate", "Duplicating…", "{name} copy", 'Duplicated as "{name}"', "failed to duplicate theme"];
+    const keys = ["Copy theme", "Duplicating…", "{name} copy", 'Duplicated as "{name}"', "failed to duplicate theme"];
     for (const [locale, dict] of Object.entries(THEMES_DICT)) {
       for (const key of keys) expect(dict[key], `${locale}: ${key}`).toBeTruthy();
       expect(dict["{name} copy"], locale).toContain("{name}");

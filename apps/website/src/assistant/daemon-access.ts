@@ -10,7 +10,7 @@ import type { RunOwnerRegistry, RunScopedCallerResolver } from "@jini-ai/daemon/
 import { attachmentLookupRoutes, ATTACHMENT_LOOKUP_ROUTE_PATH, type AttachmentLookup, type DaemonRouteHost } from "@jini-ai/daemon/http";
 import { createDaemonAuthMiddleware, createRunOwnershipMiddleware, createOwnedRunListHandler as createDaemonOwnedRunListHandler } from "@jini-ai/http-kit/middleware";
 export { createRunOwnerRegistry } from "@jini-ai/daemon/run-credentials";
-export type { RunOwnerRegistry, RunScopedCaller, RunScopedCredentials, RunScopedCallerResolver } from "@jini-ai/daemon/run-credentials";
+export type { RunOwnerRegistry, RunScopedCredentials } from "@jini-ai/daemon/run-credentials";
 export const AGENT_DAEMON_TOKEN_ENV_VAR = "TOVU_AGENT_DAEMON_TOKEN";
 /** The server's tool RPC secret (ADR-070), separate from the daemon token. */
 export const TOOL_EXEC_TOKEN_ENV_VAR = "TOVU_TOOL_EXEC_TOKEN";
@@ -66,10 +66,7 @@ export function registerDaemonAttachmentLookup({ app, store, host, mountRoutes }
   app.post(ATTACHMENT_LOOKUP_ROUTE_PATH, requireAgentDaemonToken({ env }, {}));
   mountRoutes({ routes: attachmentLookupRoutes({ store, host }) });
 }
-export function isRunScopedRoute(required: { method: string; path: string }, optional = {}): boolean {
-  return routes.allowsRunScoped(required, optional);
-}
-export interface AgentDaemonTokenGateOptions {
+interface AgentDaemonTokenGateOptions {
   env?: NodeJS.ProcessEnv; exemptPaths?: readonly string[]; runScopedCallers?: RunScopedCallerResolver; validateDelegatedRunId?: boolean;
 }
 export function requireAgentDaemonToken(required: AgentDaemonTokenGateOptions, optional = {}) {

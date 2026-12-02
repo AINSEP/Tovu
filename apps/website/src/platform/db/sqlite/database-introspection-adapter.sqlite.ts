@@ -9,6 +9,7 @@ import { getDriftStatus, type SchemaSnapshot } from "@jini-ai/db/recovery/drift"
 import { tableExists } from "@jini-ai/db/kernel";
 import { LEGACY_BASELINE_ID } from "../migrations/0000_legacy_baseline.js";
 import { CONTENT_MIGRATIONS } from "../migrations/index.js";
+import { DRIZZLE_TABLE, matchLegacyStamp, readLatestLegacyTimestamp, type LegacyJournal } from "../migrations/legacy-sqlite.js";
 import { LEDGER_TABLE } from "../migrations/runner.js";
 import type {
   DatabaseHealthSummary,
@@ -17,8 +18,6 @@ import type {
   SchemaStateSummary,
 } from "@jini-ai/core/contracts/site/database-introspection";
 import type { ContentDb } from "./content-db.js";
-
-const DRIZZLE_MIGRATIONS_TABLE = "__drizzle_migrations";
 
 /**
  * @file SPEC-017 C-102/C-110 / REQ-20–REQ-23 — the real backing adapter for
@@ -60,7 +59,7 @@ const DRIZZLE_MIGRATIONS_TABLE = "__drizzle_migrations";
  * (architecture SCC cut: `features/database → db` concentrated in this concrete class's `ContentDb`
  * import). The PORT (`DatabaseIntrospectionPort` + its summary types) stays domain-owned at
  * `features/database/adapter.sqlite.ts` — `tool-registrations.ts` and `repo.memory.ts` keep
- * importing it from that same path unchanged — mirroring `db/sqlite/vendor-credential-repo.sqlite.ts`'s
+ * importing it from that same path unchanged — mirroring `db/sqlite/vendor-credential-repo.ts`'s
  * split (port in the feature, concrete adapter in the outer persistence layer).
  *
  * `drift.ts` itself relocated here (`db/drift.ts`) in a second, later SCC cut the same day: this
@@ -73,19 +72,6 @@ const DRIZZLE_MIGRATIONS_TABLE = "__drizzle_migrations";
  * it here (rather than narrowing the import further) removes the edge outright. See
  * `db/drift.ts`'s own header (now Jini `@jini-ai/db/recovery/drift`) for the full trace.
  */
-
-/** One `db/drizzle/meta/_journal.json` entry — `idx`/`tag` identify the migration (RT-005);
- * `when` is the epoch-millis value `drizzle-orm`'s migrator stamps into `__drizzle_migrations.created_at`
- * verbatim when that migration is applied. */
-interface DrizzleJournalEntry {
-  idx: number;
-  when: number;
-  tag: string;
-}
-
-interface DrizzleJournal {
-  entries: DrizzleJournalEntry[];
-}
 
 /** Resolved from this file's own location: `src/platform/db/drizzle/meta/_journal.json` — the SAME file
  * `site-dir/schema-guard.ts`'s `runtimeSchemaVersion()` reads, but this adapter needs every entry
@@ -222,7 +208,7 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
 
   /** The dialect's migration ledger: `tovu_migrations` on Postgres/PGlite, `__drizzle_migrations` on SQLite. */
   private migrationsTable(): string {
-    return this.kernel.dialect === "postgres" ? LEDGER_TABLE : DRIZZLE_MIGRATIONS_TABLE;
+    return this.kernel.dialect === "postgres" ? LEDGER_TABLE : DRIZZLE_TABLE;
   }
 
   private async migrationsTableExists(): Promise<boolean> {
@@ -263,29 +249,23 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
    * Returns `null` when the table is unreadable, empty, or its latest row's `created_at` matches no
    * entry in the bundled journal (a divergent-lineage case this adapter refuses to guess at, rather
    * than fabricating a snapshot). */
-  private async readAppliedSnapshot({ journal }: { journal: DrizzleJournal | null }): Promise<SchemaSnapshot | null> {
+  private async readAppliedSnapshot({ journal }: { journal: LegacyJournal | null }): Promise<SchemaSnapshot | null> {
     if (this.kernel.dialect === "postgres") return this.readAppliedPostgresSnapshot({ journal });
-    if (!(await this.migrationsTableExists())) return null;
-
-    let latest: { hash: string; created_at: number | string } | undefined;
+    let latest: number | undefined;
     try {
-      [latest] = await this.kernel.query<{ hash: string; created_at: number | string }>(
-        sql`SELECT hash, created_at FROM ${sql.table(DRIZZLE_MIGRATIONS_TABLE)} ORDER BY created_at DESC LIMIT 1`
-      );
+      latest = await readLatestLegacyTimestamp({ kernel: this.kernel });
     } catch {
       return null;
     }
-    if (!latest) return null;
+    if (latest === undefined || journal === null) return null;
 
-    // Postgres returns a bigint column as a string.
-    const createdAt = Number(latest.created_at);
-    const matchingEntry = journal?.entries.find((entry) => entry.when === createdAt);
+    const matchingEntry = matchLegacyStamp({ timestamp: latest, journal });
     return matchingEntry ? { version: matchingEntry.idx, tag: matchingEntry.tag } : null;
   }
 
   /** Postgres/PGlite: the bundled journal's head once `0000_legacy_baseline` is in `tovu_migrations`
    * (the baseline is the whole frozen drizzle chain), else `null` (no ledger, or no baseline yet). */
-  private async readAppliedPostgresSnapshot({ journal }: { journal: DrizzleJournal | null }): Promise<SchemaSnapshot | null> {
+  private async readAppliedPostgresSnapshot({ journal }: { journal: LegacyJournal | null }): Promise<SchemaSnapshot | null> {
     if (!(await this.readLedgerIds()).has(LEGACY_BASELINE_ID)) return null;
     const head = journal?.entries.at(-1);
     return head ? { version: head.idx, tag: head.tag } : null;
@@ -306,7 +286,7 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
     if (!(await this.migrationsTableExists())) return new Set();
     try {
       const rows = await this.kernel.query<{ created_at: number | string }>(
-        sql`SELECT created_at FROM ${sql.table(DRIZZLE_MIGRATIONS_TABLE)}`
+        sql`SELECT created_at FROM ${sql.table(DRIZZLE_TABLE)}`
       );
       return new Set(rows.map((row) => Number(row.created_at)));
     } catch {
@@ -314,9 +294,9 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
     }
   }
 
-  private readJournal(): DrizzleJournal | null {
+  private readJournal(): LegacyJournal | null {
     try {
-      return JSON.parse(fs.readFileSync(this.journalPath, "utf8")) as DrizzleJournal;
+      return JSON.parse(fs.readFileSync(this.journalPath, "utf8")) as LegacyJournal;
     } catch {
       return null;
     }

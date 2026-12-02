@@ -23,7 +23,7 @@ const ports: PreviewExportManifestPorts<PreviewRouteDeps> = {
 };
 
 export async function buildPreviewExportManifest({ routeDeps }: {
-  routeDeps: RouteManifestDeps & { settingsRepo?: SettingsRepoPort; siteTitleReady?: Promise<void> };
+  routeDeps: PreviewRouteDeps;
 }, options: { includeThemePreviews?: boolean } = {}): Promise<{ manifest: RouteManifest; themeCount: number }> {
   return buildWithPorts({ routeDeps, ports }, options);
 }

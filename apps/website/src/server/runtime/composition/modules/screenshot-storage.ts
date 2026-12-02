@@ -30,7 +30,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 /** The writer fence: the same instance is injected into the capture writer and the cleanup. */
 export const captureWriterFence: CaptureRootLock = createCaptureRootFileLock({ withFileLock }, {});
 
-export const SCREENSHOT_CLEANUP_PATHS = {
+const SCREENSHOT_CLEANUP_PATHS = {
   preview: "/api/workspaces/:workspaceId/storage/screenshots/preview",
   apply: "/api/workspaces/:workspaceId/storage/screenshots/apply",
 } as const;
@@ -38,7 +38,7 @@ export const SCREENSHOT_CLEANUP_PATHS = {
 type Context = OperatorPrincipalRecord | undefined;
 
 /** Required collaborators of {@link mountScreenshotCleanup}. */
-export interface MountScreenshotCleanupRequired {
+interface MountScreenshotCleanupRequired {
   app: Express;
   /** The site's binding; its `authorizeOwner` refuses anyone but the installation owner. */
   retention: CaptureRetentionBinding<Context>;

@@ -7,9 +7,10 @@
 import type { JSX } from 'react';
 import { IconFrame } from '@jini-ai/ui';
 
-export type ToolIconKind = 'rescan' | 'keys' | 'import' | 'sliders' | 'memory' | 'power' | 'restart';
+type ToolIconKind = 'rescan' | 'keys' | 'sliders' | 'memory' | 'power' | 'restart';
 
 function toolPath({ kind }: { kind: ToolIconKind }, _options = {}): JSX.Element {
+  if (kind === 'keys' || kind === 'sliders') return sharedToolPath({ kind });
   return {
     // Two arrows chasing round a circle: "look again". The single circular arrow is already Updates
     // (nav) and Reload (tab toolbar), so Rescan must not borrow it.
@@ -19,29 +20,6 @@ function toolPath({ kind }: { kind: ToolIconKind }, _options = {}): JSX.Element 
         <path d="M2.3 15.6v-4.2h4.2" />
         <path d="M4.06 7.9a6.3 6.3 0 0 1 10.4-2.35L17.7 8.6" />
         <path d="M2.3 11.4l3.25 3.05A6.3 6.3 0 0 0 15.94 12.1" />
-      </>
-    ),
-    // The hidden API keys section's key: the visible nav has no key, so it cannot be confused.
-    keys: (
-      <>
-        <circle cx="7" cy="7" r="3.5" />
-        <path d="M9.5 9.5 17 17M13.5 14l-1.5 1.5M15.5 16l-1.5 1.5" />
-      </>
-    ),
-    // Deploy's upload arrow turned round: into the tray, not out of it.
-    import: (
-      <>
-        <path d="M10 3.5V13" />
-        <path d="M6.5 9.5 10 13l3.5-3.5" />
-        <path d="M3.5 13v3a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-3" />
-      </>
-    ),
-    // The hidden Settings section's sliders, so "Sites settings" is not a second gear beside the app's.
-    sliders: (
-      <>
-        <path d="M3 6h14M3 14h14" />
-        <circle cx="8" cy="6" r="2" />
-        <circle cx="13" cy="14" r="2" />
       </>
     ),
     // A chip with pins on every side.
@@ -66,6 +44,25 @@ function toolPath({ kind }: { kind: ToolIconKind }, _options = {}): JSX.Element 
         <path d="M17.9 1.9v3.6h-3.6" />
         <path d="M10 6.1v3.6" />
         <path d="M7.83 8.05a3.4 3.4 0 1 0 4.34 0" />
+      </>
+    ),
+  }[kind];
+}
+
+/** Render-time geometry also used by the navigation, with its original 20-unit frame. */
+export function sharedToolPath({ kind }: { kind: 'keys' | 'sliders' }, _options = {}): JSX.Element {
+  return {
+    keys: (
+      <>
+        <circle cx="7" cy="7" r="3.5" />
+        <path d="M9.5 9.5 17 17M13.5 14l-1.5 1.5M15.5 16l-1.5 1.5" />
+      </>
+    ),
+    sliders: (
+      <>
+        <path d="M3 6h14M3 14h14" />
+        <circle cx="8" cy="6" r="2" />
+        <circle cx="13" cy="14" r="2" />
       </>
     ),
   }[kind];

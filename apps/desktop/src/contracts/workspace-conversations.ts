@@ -2,6 +2,7 @@
  * Browser-safe IPC channels and DTOs for the desktop transcript store.
  * Conversation identity is independent of live runs and their app-wide context reference.
  */
+import type { ConversationSummary } from "@jini-ai/daemon/host";
 import type { ChatMessage } from "@jini-ai/chat/core";
 
 export const WORKSPACE_CONVERSATION_CHANNELS = {
@@ -16,14 +17,7 @@ export const WORKSPACE_CONVERSATION_CHANNELS = {
   saveMessage: 'workspace:conversations:save-message',
 } as const;
 
-export interface WorkspaceConversationSummary {
-  id: string;
-  /** `null` until a first user turn auto-titles it, or the operator renames it. */
-  title: string | null;
-  messageCount: number;
-  createdAt: number;
-  updatedAt: number;
-}
+export type WorkspaceConversationSummary = ConversationSummary;
 
 export interface RenameConversationInput {
   id: string;

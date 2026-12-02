@@ -8,7 +8,8 @@ import Database from "better-sqlite3";
 import { moveDirectoryVerified } from "@jini-ai/platform/fs";
 import type { DbIntegrityReport } from "@jini-ai/db/sqlite";
 import { createSitesWorkspace, type SitesWorkspace } from "../../sites-home.js";
-import { assertDatabaseStopped, inspectStoppedDatabase, moveLegacySite, moveSitesHome, planSitesMove } from "../../move-sites-home.js";
+import { assertDatabaseStopped, inspectStoppedDatabase } from "../../../db/kernel/stopped-database.js";
+import { moveLegacySite, moveSitesHome, planSitesMove } from "../../moves.js";
 
 /** One stopped nested-default site (Documents/Tovu/sites/<name>) with both SQLite databases. */
 function writeSite({ dir, siteId }: { dir: string; siteId: string }): void {
@@ -40,7 +41,7 @@ test("planning refuses a source root outside the former default sites folder", (
   const f = fixture();
   try {
     const local = path.join(f.root, "Tovu");
-    assert.throws(() => planSitesMove({ repoRoot: f.repoRoot }, { workspace: f.workspace, sourceRoots: [local] }), {
+    assert.throws(() => planSitesMove({ repoRoot: f.repoRoot }, { workspace: f.workspace, sourceRoot: local }), {
       message: "Only sites inside the former default sites/ folder can be moved to Documents/Tovu.",
     });
   } finally { f.cleanup(); }
@@ -69,7 +70,7 @@ test("planning skips a source root that already is the sites home", () => {
   const f = fixture();
   try {
     const workspace: SitesWorkspace = { ...f.workspace, home: () => f.nested };
-    assert.deepEqual(planSitesMove({ repoRoot: f.repoRoot }, { workspace, sourceRoots: [f.nested] }), []);
+    assert.deepEqual(planSitesMove({ repoRoot: f.repoRoot }, { workspace, sourceRoot: f.nested }), []);
   } finally { f.cleanup(); }
 });
 

@@ -64,7 +64,7 @@ test("the static header files carry exactly what the live server sends on a publ
 test("changing the shared header set changes the live response and every static carrier alike", async (t) => {
   const custom = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Test-Header": "a \"quoted\" value" };
   const app = express();
-  app.use(createPublicPageSecurityHeaders(custom));
+  app.use(createPublicPageSecurityHeaders({ readHeaders: () => custom }));
   app.get("/", (_req, res) => {
     res.send("ok");
   });

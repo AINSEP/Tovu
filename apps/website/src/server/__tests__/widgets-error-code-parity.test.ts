@@ -16,7 +16,8 @@ import { PRE_AUTHORIZED } from "@jini-ai/cms/widgets";
 import { WidgetEmbedGuardrailError, WidgetEmbedReorderCountMismatchError, WidgetReferencedError } from "@jini-ai/cms/widgets";
 import { WidgetAreaConflictError, WidgetAreaNotFoundError, WidgetEmbedHostNotFoundError, WidgetEmbedHostUnsupportedError, WidgetEmbedPlacementNotFoundError, WidgetForbiddenError, WidgetInstanceNotFoundError, WidgetVersionConflictError } from "@jini-ai/cms/widgets";
 import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
-import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../../features/widgets/tool-registrations.js";
+import { buildWidgetsRegistrations } from "../../features/widgets/tool-registrations.js";
+import type { WidgetsRouteDeps } from "../../features/widgets/deps.js";
 import { widgetErrorToResponse } from "../inbound/admin-http/http/widgets.js";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
@@ -70,7 +71,7 @@ test("widgetErrorToResponse maps embed-reorder, embed-guardrail and referenced e
   );
 });
 
-function makeRouteDeps(entryRepo: WidgetsToolDeps["entryRepo"]): WidgetsToolDeps {
+function makeRouteDeps(entryRepo: WidgetsRouteDeps["entryRepo"]): WidgetsRouteDeps {
   let counter = 0;
   return {
     workspaceId: WORKSPACE_ID,

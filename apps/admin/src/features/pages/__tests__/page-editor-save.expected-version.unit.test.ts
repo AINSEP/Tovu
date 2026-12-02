@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakePageEditorPort, defaultPageEditorPort } from "../hooks/page-editor-dependencies.hooks";
+import { defaultPageEditorPort } from "../hooks/page-editor-dependencies.hooks";
+import { createFakePageEditorPort } from "@/features/pages/__tests__/support/page-editor-fake-port";
 import { PageBodyWriteError, writePage } from "@jini-ai/cms/react/pages/hooks/page-editor-save";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import type { PageSavePlan } from "@jini-ai/admin/pages/page-editor-rules";

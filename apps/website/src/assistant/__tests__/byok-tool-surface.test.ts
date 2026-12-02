@@ -42,7 +42,7 @@ import { InMemoryKeyring } from "../../features/webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
 import { saveExternalMcpServer } from "../../features/external-mcp/external-mcp-store.js";
-import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import type { ExternalMcpOAuthService } from "@jini-ai/integrations/api-connections/hosted-mcp";
 import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
@@ -1224,12 +1224,6 @@ test("a descriptor-confirmation tool parks until the turn's signal aborts, then 
   const result = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "branch_pin_confirm_probe" }) }, { signal: controller.signal });
   clearTimeout(timer);
   assert.deepEqual(result, { content: 'tool "branch_pin_confirm_probe" was cancelled', isError: true });
-});
-
-test("registerFederationPresets runs exactly once, while the surface is built", () => {
-  let calls = 0;
-  createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { installExtensions: false, contributions, registerFederationPresets: () => { calls += 1; } });
-  assert.equal(calls, 1);
 });
 
 test("prepareGuidance is handed to the executor and consulted for a guidance-capable tool", async () => {

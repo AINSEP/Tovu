@@ -5,7 +5,7 @@ import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.ho
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
 import { useWiredAiAssistant, useAiAssistantTab } from "@/features/ai-assistant/hooks/use-ai-assistant.hooks";
 import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
-import { useWiredAiAssistantLocaleSync } from "@/features/ai-assistant/hooks/use-ai-assistant-locale-sync.hooks";
+import { useWiredSettingsLocaleSync } from "@/integrations/jini-admin/settings-locale-sync.hooks";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
 import { render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
@@ -26,7 +26,7 @@ const requiredAiAssistantHooks = {
   useAdminThemeBoundaryHook: useAdminThemeBoundary,
   useAiAssistantTabHook: useAiAssistantTab,
   useWiredAdminLocaleHook: useWiredAdminLocale,
-  useAiAssistantLocaleSyncHook: useWiredAiAssistantLocaleSync,
+  useAiAssistantLocaleSyncHook: useWiredSettingsLocaleSync,
 };
 
 /**

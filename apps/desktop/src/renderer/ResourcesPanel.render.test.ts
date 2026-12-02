@@ -121,13 +121,13 @@ test('chip is a focusable dialog trigger; all readers share data and close resto
 test('groups join by identity: Tovu app first, external/stopped sites excluded, stale process rows withdrawn', () => {
   const duplicateName = { ...SITE, id: '/sites/b' };
   const projects = [SITE, duplicateName, { ...SITE, id: '/external', externalUrl: 'http://localhost:4000' }, { ...SITE, id: '/stopped', status: 'stopped' as const }];
-  const groups = resourceGroups({ projects, snapshot: SNAPSHOT, statusOf: (site) => site.status });
+  const groups = resourceGroups({ projects, snapshot: SNAPSHOT, sites: new Map(SNAPSHOT.sites.map(group => [group.siteId, group])), statusOf: (site) => site.status });
   assert.deepEqual(groups.map((group) => group.id), ['tovu-app', SITE.id, duplicateName.id]);
   assert.equal(groups[0]!.stop, null);
   assert.deepEqual(groups[1]!.processes.map((row) => row.pid), [42]);
   assert.equal(groups[2]!.metrics, undefined);
   assert.deepEqual(groups[2]!.processes, []);
-  const unavailable = resourceGroups({ projects: [SITE], snapshot: { ...SNAPSHOT, status: 'unavailable' }, statusOf: (site) => site.status });
+  const unavailable = resourceGroups({ projects: [SITE], snapshot: { ...SNAPSHOT, status: 'unavailable' }, sites: new Map(), statusOf: (site) => site.status });
   assert.deepEqual(unavailable[1]!.processes, []);
   assert.deepEqual(unavailable[1]!.stop, { label: 'Stop', disabled: false });
 });
@@ -139,7 +139,7 @@ test('panel is a Process | PID | Memory | CPU table with a subtotal row per grou
       { pid: 23743, ppid: 1, name: 'Tovu', role: 'app', rssBytes: 110_000_000, cpuPercent: 2, cpuWarning: false },
       { pid: 23745, ppid: 23743, name: 'Tovu Helper', role: 'process', rssBytes: 112_000_000, cpuPercent: 1, cpuWarning: false }] } };
   const { host } = mount(t, createElement(ResourcesPanel, {
-    projects: [SITE], snapshot, onSiteUpdated() {}, onClose() {}, usePower: () => useSitePower({}, { onSiteUpdated: () => {}, getBridge: () => ({}) as never }), Shell, useTrap() {},
+    projects: [SITE], snapshot, sites: new Map(snapshot.sites.map(group => [group.siteId, group])), onSiteUpdated() {}, onClose() {}, usePower: () => useSitePower({}, { onSiteUpdated: () => {}, getBridge: () => ({}) as never }), Shell, useTrap() {},
   }));
   const table = host.querySelector('table.jini-resources-table')!;
   assert.deepEqual([...table.querySelectorAll('thead th')].map((th) => th.textContent), ['Process', 'PID', 'Memory', 'CPU', 'Actions']);
@@ -170,7 +170,7 @@ test('panel Stop reaches the existing stop API once, applies main record and sho
   };
   const usePower: typeof useSitePower = (_required, options) => useSitePower({}, { ...options, getBridge: () => bridge });
   const { host } = mount(t, createElement(ResourcesPanel, {
-    projects: [SITE], snapshot: SNAPSHOT, onSiteUpdated: (record) => updates.push(record), onClose() {}, usePower, Shell, useTrap() {},
+    projects: [SITE], snapshot: SNAPSHOT, sites: new Map(SNAPSHOT.sites.map(group => [group.siteId, group])), onSiteUpdated: (record) => updates.push(record), onClose() {}, usePower, Shell, useTrap() {},
   }));
   const stop = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Stop')!;
   act(() => { stop().click(); }); await settle();
@@ -249,7 +249,7 @@ test('the Resources panel focuses its first action and its default Stop updates 
     else Reflect.deleteProperty(dom, 'tovuRunner');
   });
   const { host } = mount(t, createElement(ResourcesPanel, {
-    projects: [SITE], snapshot: SNAPSHOT, onSiteUpdated: (record) => updates.push(record),
+    projects: [SITE], snapshot: SNAPSHOT, sites: new Map(SNAPSHOT.sites.map(group => [group.siteId, group])), onSiteUpdated: (record) => updates.push(record),
     onClose: () => {}, Shell, useTrap() {},
   }));
   const stop = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Stop');
@@ -269,8 +269,8 @@ test('ResourcesChip outside a ResourcesMonitor renders nothing', (t) => {
 
 test('ResourcesPanel: before any reading, or when readings are unavailable, the total says both are unavailable', (t) => {
   const props = { projects: [SITE], onSiteUpdated() {}, onClose() {}, usePower: () => useSitePower({}, { onSiteUpdated: () => {}, getBridge: () => ({}) as never }), Shell, useTrap() {} };
-  const { host, render } = mount(t, createElement(ResourcesPanel, { ...props, snapshot: null }));
+  const { host, render } = mount(t, createElement(ResourcesPanel, { ...props, snapshot: null, sites: new Map() }));
   assert.equal(host.querySelector('.resources-total')!.textContent, 'Total: Memory unavailable · CPU unavailable');
-  render(createElement(ResourcesPanel, { ...props, snapshot: { ...SNAPSHOT, status: 'unavailable' } }));
+  render(createElement(ResourcesPanel, { ...props, snapshot: { ...SNAPSHOT, status: 'unavailable' }, sites: new Map() }));
   assert.equal(host.querySelector('.resources-total')!.textContent, 'Total: Memory unavailable · CPU unavailable', 'an unavailable snapshot\'s stale total is not shown');
 });

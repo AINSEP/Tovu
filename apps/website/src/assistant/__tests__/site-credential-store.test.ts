@@ -540,9 +540,12 @@ test("public readiness refuses an unsupported provider, a missing or blank model
   }
   for (const provider of ["anthropic", "openai", "azure", "google"]) {
     const { deps } = makeDeps();
-    await setSiteAssistantCredential(deps, { workspaceId: WORKSPACE, apiKey: "ready-key-123456", provider, model: "m" } as never);
+    await setSiteAssistantCredential(deps, { workspaceId: WORKSPACE, apiKey: "ready-key-123456", provider, model: " m " } as never);
     const result = await resolvePublicAssistantAvailability({ ...deps, workspaceId: WORKSPACE });
     assert.equal(result.ready, true, provider);
+    if (!result.ready) assert.fail(`expected ${provider} to be ready`);
+    assert.equal(result.protocol, provider);
+    assert.equal(result.model, "m");
   }
   const { deps } = makeDeps();
   const unconfigured = await resolvePublicAssistantAvailability({ ...deps, workspaceId: WORKSPACE });

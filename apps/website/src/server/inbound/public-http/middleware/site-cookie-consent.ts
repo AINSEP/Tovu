@@ -30,10 +30,10 @@ import { asyncRoute } from "../../../../platform/express/async-route.js";
 import { browserDiagnosticsEnabled, siteBrowserDiagnosticsBridge, siteBrowserDiagnosticsModule } from '@jini-ai/diagnostics/browser-diagnostics';
 import { TELEMETRY_CONSENT } from '../../../runtime/composition/telemetry-consent.js';
 
-export const CONSENT_ENDPOINT = '/_consent';
+const CONSENT_ENDPOINT = '/_consent';
 const PLUGIN_BASE = `${CONSENT_ENDPOINT}/p`;
 const EXTENSION_SRC = '/_consent/extensions.min.js';
-export const CONSENT_LOADER_SRC = '/_consent/load.js';
+const CONSENT_LOADER_SRC = '/_consent/load.js';
 const http = createSiteConsentHttp({ endpoint: CONSENT_ENDPOINT, pluginBase: PLUGIN_BASE, regionCookieName: REGION_COOKIE, legacyCookieName: 'jini_consent' });
 const documentOwner = createSiteConsentDocumentOwner({
   schedule: (run, delayMs) => ((timer) => () => clearTimeout(timer))(setTimeout(run, delayMs)),
@@ -42,7 +42,7 @@ const documentOwner = createSiteConsentDocumentOwner({
 
 /** Adapters of the analytics plugins attached to this site, mounted under one path each.
  * A plugin that throws or is not configured contributes nothing. @complexity O(plugins). */
-export const siteConsentPlugins = ({ deps }: { deps: RouteDeps }, _optional = {}): readonly ConsentPluginContribution[] =>
+export const siteConsentPlugins = ({ deps }: { deps: Pick<RouteDeps, 'consentAdapters'> }, _optional = {}): readonly ConsentPluginContribution[] =>
   deps.consentAdapters?.({ base: PLUGIN_BASE }) ?? [];
 
 /** The site's receipt files: the same directory the old engine and readiness's storage check use. */
@@ -86,7 +86,7 @@ export const siteConsentDocumentAssets = ({ deps, request, scripts, static: stat
   documentAssets({ readPolicy: () => documentOwner.documentPolicy({ consent: deps.cookieConsent }), readDeclarations: () => documentOwner.documentDeclarations({ consent: deps.cookieConsent }),
     hasConsent: Boolean(deps.cookieConsent), preview: () => hasRequestRenderTheme({ response: request.res }),
     exporting: () => isStaticExportRequest(request), plugins: ({ live }) => documentPlugins({ live,
-      adapters: () => deps.consentAdapters?.({ base: PLUGIN_BASE }).map(item => item.adapter) ?? [],
+      adapters: () => siteConsentPlugins({ deps }).map(item => item.adapter),
       browserPlugins: () => deps.cookieConsent?.browserPlugins?.() ?? Promise.resolve([]),
       diagnosticsEnabled: () => browserDiagnosticsEnabled({ observability: deps.observability, consentSetting: TELEMETRY_CONSENT }, deps),
       diagnostics: () => ({ id: siteBrowserDiagnosticsBridge.id, kind: siteBrowserDiagnosticsBridge.kind, src: siteBrowserDiagnosticsBridge.src }),
@@ -96,7 +96,7 @@ export const siteConsentDocumentAssets = ({ deps, request, scripts, static: stat
   });
 
 /** JSON declaration URLs are invisible to an HTML crawler. No live collectors enter an export. */
-export const siteConsentExportAssets = ({ deps }: { deps: Pick<RouteDeps, 'cookieConsent'> }, _optional = {}): Promise<readonly string[]> =>
+const siteConsentExportAssets = ({ deps }: { deps: Pick<RouteDeps, 'cookieConsent'> }, _optional = {}): Promise<readonly string[]> =>
   exportAssets({ readPolicy: () => documentOwner.documentPolicy({ consent: deps.cookieConsent }),
     readDeclarations: () => documentOwner.documentDeclarations({ consent: deps.cookieConsent }), hasConsent: () => Boolean(deps.cookieConsent),
     client: () => documentOwner.client({ consent: deps.cookieConsent }), extensionSrc: EXTENSION_SRC,

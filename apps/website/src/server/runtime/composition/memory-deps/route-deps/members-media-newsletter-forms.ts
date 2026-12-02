@@ -8,7 +8,7 @@ import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { InMemoryWebhookSubscriptionRepo, InMemoryWebhookDeliveryRepo } from "@jini-ai/integrations/webhooks/site/repo.memory";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { createKeyringBackedSigner } from "@jini-ai/integrations/webhooks/site/signing.keyring";
-import { InMemoryImageTransformer } from "#src/features/media/index";
+import { InMemoryImageTransformer } from "@jini-ai/cms/media";
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { ensureDefaultList } from "@jini-ai/user-management/newsletter/lists";
 import { seededWorkspace } from "../../../configuration/seed.js";

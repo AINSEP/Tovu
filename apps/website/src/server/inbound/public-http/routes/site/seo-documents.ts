@@ -3,8 +3,8 @@ import { feedRoute, type FeedRouteDeps } from "@jini-ai/cms/public-http/routes/s
 import { llmsTxtRoute, type LlmsTxtRouteDeps } from "@jini-ai/cms/public-http/routes/site/llms";
 import { robotsRoute, type RobotsRouteDeps } from "@jini-ai/cms/public-http/routes/site/robots";
 import { sitemapRoute, type SitemapRouteDeps } from "@jini-ai/cms/public-http/routes/site/sitemap";
-import { resolveSiteTitle } from "@jini-ai/cms/settings/site/site-title";
-import { siteTitleHostBindings } from "#src/features/settings/site-title-legacy";
+import { resolveSiteTitleForWorkspace } from "./pages/render-context/site-title.js";
+import { CACHE_CONTROL_PUBLIC_PAGE } from "./pages/request-policy.js";
 import { mountPublicRawRoute, type PublicRawFailureWriter } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/admin-failure";
 import type { SeoRouteDeps, SeoRouteRegistrar } from "#src/server/runtime/composition/modules/seo";
@@ -16,11 +16,6 @@ import type { SeoRouteDeps, SeoRouteRegistrar } from "#src/server/runtime/compos
  * resolution, and the plain-text 500 (`textFailure`) — reported to the incident sink with the same operation and
  * copy the hand-written routes used. `modules/seo.ts` registers them ahead of the site's `/:slug` catch-all.
  */
-
-/** Owner decision (TM-TOVU-2026-08-12-A request-cost audit, Phase 2 change 2 of 2) — same header,
- *  same reasoning as `pages.ts`'s own `CACHE_CONTROL_PUBLIC_PAGE` (see that file's doc): this route
- *  uses the serving origin, so a cache must retain the request authority in its key. */
-const CACHE_CONTROL_PUBLIC_PAGE = "public, max-age=60, stale-while-revalidate=300";
 
 /** The text/plain 500 these routes always answered: the visitor sentence plus the incident's error ID.
  * @complexity O(1) plus the shared incident report.
@@ -44,14 +39,6 @@ function documentDeps<Extra extends object>({ deps, extra }: { deps: SeoRouteDep
     seoReady: { get: () => deps.seoReady, enumerable: true },
     seoDeps: { get: () => deps.seoDeps, enumerable: true },
   }) as Extra & { readonly cacheControl: string; readonly workspaceId: string; readonly seoReady: Promise<void>; readonly seoDeps: SeoRouteDeps["seoDeps"] };
-}
-
-/** The channel/index title: the site title with the host's settings, preservation store and fallbacks. */
-function siteTitleFor({ deps }: { deps: SeoRouteDeps }, _optional: Record<string, never> = {}): (required: { workspaceId: string }) => Promise<string> {
-  return ({ workspaceId }) => resolveSiteTitle(
-    { settingsRepo: deps.settingsRepo, preservationStore: deps.siteTitlePreservationStore, workspaceRepo: deps.workspaceRepo, siteDisplayName: deps.siteDisplayName, ...siteTitleHostBindings },
-    { workspaceId },
-  );
 }
 
 /** Mount one document spec with `bufferedReply`: these answers were `res.send(body)` on hand-written Express routes,
@@ -108,7 +95,7 @@ export const registerSeoRobotsRoute: SeoRouteRegistrar = ({ errors, app, deps },
  */
 export const registerLlmsTxtRoute: SeoRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   // Share sitemap/feed's serving origin; the exporter rewrites it for its destination.
-  const specDeps: LlmsTxtRouteDeps = documentDeps({ deps, extra: { resolveSiteTitle: siteTitleFor({ deps }) } });
+  const specDeps: LlmsTxtRouteDeps = documentDeps({ deps, extra: { resolveSiteTitle: ({ workspaceId }: { workspaceId: string }) => resolveSiteTitleForWorkspace({ deps, workspaceId }) } });
   mountDocument({ app, errors, spec: llmsTxtRoute, deps: specDeps, failure: textFailure({ operation: "public:llms", subject: "the site index" }) });
 };
 
@@ -117,6 +104,6 @@ export const registerLlmsTxtRoute: SeoRouteRegistrar = ({ errors, app, deps }, _
  * `sitemap.xml`, and registered with it by `modules/seo.ts`, ahead of the `/:slug` catch-all.
  */
 export const registerFeedRoute: SeoRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const specDeps: FeedRouteDeps = documentDeps({ deps, extra: { resolveSiteTitle: siteTitleFor({ deps }) } });
+  const specDeps: FeedRouteDeps = documentDeps({ deps, extra: { resolveSiteTitle: ({ workspaceId }: { workspaceId: string }) => resolveSiteTitleForWorkspace({ deps, workspaceId }) } });
   mountDocument({ app, errors, spec: feedRoute, deps: specDeps, failure: textFailure({ operation: "public:feed", subject: "the feed" }) });
 };

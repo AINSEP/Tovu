@@ -5,7 +5,6 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import type { SurfaceEmission, ToolExecutionContext } from "@jini-ai/core";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 
 import { discoverAllBuiltInThemes } from "../theme-discovery.js";
 import { buildThemesRegistrations } from "../tool-registrations.js";
@@ -40,12 +39,9 @@ function themesFixture(t: TestContext): { deps: ThemeToolDeps; themesDir: string
   return { deps, themesDir };
 }
 
-/** One registration bound to a deterministic exchange store; any confirmation emission fails. */
+/** Reversible writes run directly; any confirmation emission fails. */
 function harness(deps: ThemeToolDeps) {
-  let exchanges = 0;
-  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: { schedule: () => () => {} },
-    clock: { nowMs: () => 1_000_000 }, idGenerator: { newId: () => `theme-write-card-${++exchanges}` }, defaultChannel: "mcp-ui" });
-  const registrations = buildThemesRegistrations(deps, { surfaceExchanges });
+  const registrations = buildThemesRegistrations(deps);
   const handler = (id: string) => registrations.find((r) => r.descriptor.id === id)!.handler;
   const cards: SurfaceEmission[] = [];
   const call = (id: string, input: Record<string, unknown>, { withSurface = true }: { withSurface?: boolean } = {}) => {

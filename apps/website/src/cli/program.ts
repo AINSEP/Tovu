@@ -20,7 +20,7 @@ import { runThemeMigrateCommand } from "./commands/theme/migrate.js";
 import { runThemeNormalizeBuildCommand } from "./commands/theme/normalize-build.js";
 import { runThemeSyncOriginalsCommand } from "./commands/theme/sync-originals.js";
 import { runThemeValidateCommand } from "./commands/theme/validate.js";
-import { introspectProgram } from "./introspect.js";
+import { introspectProgram } from "@jini-ai/cli/introspection";
 
 const JSON_SUMMARY_DESCRIPTION = "print the full machine-readable result instead of a human-readable summary";
 function registerSiteCommands(program: Command): void {
@@ -115,8 +115,7 @@ function registerStorageCommands(program: Command): void {
       await runTokenSignInPluginsCommand({});
     });
 
-  // ST-7b.T: `compaction` is deliberately not bound. Until G1–G3 clear, the CLI has no `compact` command and
-  // `storage capabilities` does not advertise it, so neither the desktop app nor normal boot can start one.
+  // Compaction was never bound; the storage group exposes only its shipped operations.
   registerStorageGroup({ program, stdout: process.stdout, env: process.env, setExitCode: code => { process.exitCode = code; } }, {});
 
   // Registered next to `init` deliberately: the two are the only ways a directory becomes servable,
@@ -286,7 +285,7 @@ export function createProgram(): Command {
     .description("output a machine-readable JSON description of this CLI's own commands and options (for programmatic/agent callers, e.g. Tovu-Runner)")
     .option("--format <format>", 'output format: "commander" (raw command/option shape) or "mcp" (MCP tool definitions)', "commander")
     .action(async (options: { format?: string }) => {
-      await runIntrospectCommand({ manifest: introspectProgram(program), format: options.format });
+      await runIntrospectCommand({ manifest: introspectProgram({ program, excludedCommands: ["introspect", "help"] }), format: options.format });
     });
 
   return program;

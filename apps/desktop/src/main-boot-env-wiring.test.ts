@@ -24,7 +24,7 @@ const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8")
 const READ_CALL = 'readTovuBootEnv({ env: process.env, scope: "desktop"';
 
 function readDesktop(env: Record<string, string | undefined>) {
-  return readTovuBootEnv({ env, scope: "desktop", warn: () => assert.fail("no alias is declared for the desktop scope") });
+  return readTovuBootEnv({ env, scope: "desktop" });
 }
 
 test("a bad desktop port stops boot naming the variable but never its value", () => {

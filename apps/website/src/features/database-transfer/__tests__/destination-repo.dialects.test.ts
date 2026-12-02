@@ -4,7 +4,8 @@ import { sql } from "kysely";
 import { VaultError, type VaultRecord } from "@jini-ai/core/contracts/vault";
 import { describeEachDialect, heldUntil } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { ensureVaultRepoFixture } from "#src/platform/db/repos/__tests__/vault-repo.fixture";
-import { DatabaseDestinationRepo } from "../destination-repo.js";
+import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
 
 /** S3c: the destination's vault SQL adapter on SQLite and PGlite, including singleton and CAS. */
 const RECORD: VaultRecord = {
@@ -22,7 +23,7 @@ describeEachDialect("DatabaseDestinationRepo", { tables: ["workspaces"], make: (
     await base.execute(sql`DELETE FROM secrets_vault`);
     for (const id of ["ws-1", "ws-2"]) await base.execute(sql`INSERT INTO workspaces(id,name,slug,created_at) VALUES(${id},${id},${id},${RECORD.createdAt})`);
   });
-  return new DatabaseDestinationRepo(heldUntil(base, ready));
+  return new SqlSecretsVaultRepo({ kernel: heldUntil(base, ready) as unknown as KyselyKernel<SecretsVaultDatabase> });
 } }, (make) => {
   test("insert, replacement, and targeted lastRun patch preserve workspace scoping", async () => {
     const repo = make();

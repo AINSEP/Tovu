@@ -34,7 +34,7 @@ import {
 import { daemonConnection, siteIdleStopReply, daemonControlRequest } from "@tovu/contracts/daemon-connection";
 import { delegatedAssistantDaemonConnection, resetAssistantDaemonConnectionForTests, setAssistantDaemonConnection } from "./assistant-daemon-connection.js";
 import { createDaemonSupervisor as createSidecarSupervisor } from "@jini-ai/sidecar/supervisor";
-import type { DaemonSupervisorRequired, DaemonSupervisorState, SpawnedDaemonProcess as SidecarDaemonProcess, SupervisorScheduler } from "@jini-ai/sidecar/supervisor";
+import type { DaemonSupervisorRequired, DaemonSupervisor, DaemonSupervisorActionResult, SpawnedDaemonProcess as SidecarDaemonProcess, SupervisorScheduler } from "@jini-ai/sidecar/supervisor";
 import path from "node:path";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
 import { createRedactedOutputSink } from "@jini-ai/diagnostics/console-tee";
@@ -43,7 +43,7 @@ import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "./rea
 import { getAgentDaemonPortForSpawnEnv, refreshAgentDaemonPort } from "./agent-daemon-port.js";
 import { createAssistantDaemonRegistry, readPreviousAssistantDaemon } from "./assistant-daemon-registry.js";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
-import { createRespawnPolicy } from "#src/assistant/index";
+import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 import type { RespawnDecision, RespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 
 /** Platform's process functions behind core's port (node-adapters takes them injected). */
@@ -99,48 +99,6 @@ export interface DaemonSupervisorDeps {
   quietRoutineLifecycle?: boolean;
   /** Where lifecycle breadcrumbs go. Defaults to `console.log`; injected in tests. */
   log?: (line: string) => void;
-}
-
-/** Returned by both `restart()` and `ensureStarted()` — `reason` is present only when `ok` is
- *  `false`. */
-export interface DaemonSupervisorActionResult {
-  ok: boolean;
-  reason?: string;
-}
-
-export interface DaemonSupervisor {
-  getState(): DaemonSupervisorState;
-  markParking(required: { pid: number }, optional?: Record<string, never>): void;
-  /** Perform the first spawn attempt. Call exactly once per supervisor instance. */
-  start(): void;
-  isReady(): boolean;
-  ensureReady(required: Record<string, never>, optional?: { signal?: AbortSignal }): Promise<void>;
-  /**
-   * The manual restart seam — the piece that answers "a human's not gonna know how to restart a
-   * Node process": clears the respawn policy, cancels any pending scheduled retry, and spawns a
-   * replacement daemon, regardless of whether the crash-loop cap had tripped. If a daemon process
-   * is still alive, it is killed first and the replacement is spawned only after it actually
-   * exits — spawning immediately alongside a still-live daemon would just collide on the same
-   * port and fail with the exact EADDRINUSE this supervisor otherwise guards against.
-   *
-   * Refuses with `{ ok: false, reason: "shutting down" }` once `shutdown()` has run — a manual
-   * restart racing the process's own SIGTERM-driven teardown must never resurrect a daemon the
-   * process is actively trying to kill. See this file's own header for the terminating-vs-tripped
-   * distinction.
-   */
-  restart(): DaemonSupervisorActionResult;
-  /**
-   * The on-demand/lazy-start seam — see this file's own header for why automatic respawn alone
-   * does not cover every case this closes (a daemon that never started, or a cap that tripped long
-   * before anyone showed up). Single-flight and cooldown-guarded; safe to call from a hot request
-   * path. Refuses the same way `restart()` does once `shutdown()` has run.
-   */
-  ensureStarted(): DaemonSupervisorActionResult;
-  /** Deliberate shutdown: stops any future automatic respawn AND any future `restart()`/
-   *  `ensureStarted()` call, cancels a pending scheduled retry, and kills the currently-running
-   *  daemon (process-group kill, falling back to the direct child). Safe to call even when no
-   *  daemon is currently running. */
-  shutdown(): void;
 }
 
 /**
@@ -208,7 +166,7 @@ type DaemonHostOptions = Omit<DaemonSupervisorDeps, "spawnDaemonProcess">;
  * Supply Tovu's readiness and wording ports to Jini's supervisor without reproducing its state.
  * @param ports Explicit spawn and termination effects, owned by the host assembly.
  * @param options Tovu clock, retry profile, cooldown, scheduler and log settings.
- * @returns Lifecycle methods with Tovu's existing action-result wording.
+ * @returns Jini lifecycle methods with Tovu readiness and logging ports.
  * @throws RangeError for invalid retry/cooldown budgets.
  * @complexity O(1) assembly/event formatting, excluding the injected policy and process ports.
  */
@@ -237,16 +195,7 @@ function bindDaemonSupervisor(ports: DaemonProcessPorts, options: DaemonHostOpti
     quietRoutineLifecycle: options.quietRoutineLifecycle ?? isDaemonLifecycleLogQuiet(),
     formatGiveUp: ({ decision, lastReason }) => buildGiveUpReasonCode({ decision, lastReasonCode: lastReason, daemonPort }),
   });
-  return {
-    ...supervisor,
-    ensureStarted() {
-      const result = supervisor.ensureStarted();
-      if (result.reason === "cooling down before trying again") {
-        return { ok: false, reason: "an on-demand restart was already attempted recently — cooling down before trying again" };
-      }
-      return result;
-    },
-  };
+  return supervisor;
 }
 
 /**
@@ -366,28 +315,6 @@ export function buildDaemonSpawnEnvOverrides(input: DaemonSpawnEnvInput): NodeJS
  */
 export function buildDaemonSpawnArgs(input: { daemonPath: string; workspaceId: string }): string[] {
   return ["--optimize-for-size", input.daemonPath, "--workspace", input.workspaceId];
-}
-
-/**
- * Proves a live process's argv still belongs to `workspaceId` — an argv-substring match, the same
- * technique as Tovu-Runner's `isProjectSidecar` (`project-provisioner.ts:701-716`), adapted to a seam
- * that has nowhere yet to persist a daemon pid across a restart (see this file's own header). Pure
- * and synchronous: the caller supplies the live command line (e.g. from `ps -o command=`), never an
- * env dump — reading a child's environment via `ps eww`/`pgrep -fl` is banned in this codebase
- * because both can leak another process's live secrets.
- *
- * Checks the token's trailing boundary, not a bare `.includes()`: `--workspace workspace-70` would
- * otherwise satisfy a look-up for `workspace-7` too (a plain substring match), misidentifying a pid
- * that legitimately belongs to a different, similarly-prefixed workspace id.
- *
- * @complexity O(1) — one indexOf plus one boundary check.
- */
-export function isDaemonProcessForWorkspace({ commandLine, workspaceId }: { commandLine: string; workspaceId: string }, _optional = {}): boolean {
-  const token = `--workspace ${workspaceId}`;
-  const start = commandLine.indexOf(token);
-  if (start === -1) return false;
-  const boundaryIndex = start + token.length;
-  return boundaryIndex === commandLine.length || /\s/.test(commandLine[boundaryIndex]);
 }
 
 /**
@@ -699,15 +626,13 @@ export function shutdownAssistantDaemon(): Promise<void> {
   return daemonStopWork;
 }
 
-export type RestartAssistantDaemonResult = DaemonSupervisorActionResult;
-
 /**
  * The manual restart seam an admin action calls. Returns a result rather than throwing so a route
  * handler can report it back to the caller directly (`{ ok: true }`, or `{ ok: false, reason }` —
  * either because the daemon was never started this boot, or because the process is currently
  * shutting down; see `DaemonSupervisor.restart()`'s own doc for why that second case must refuse).
  */
-export function restartAssistantDaemon(): RestartAssistantDaemonResult {
+export function restartAssistantDaemon(): DaemonSupervisorActionResult {
   if (delegated) return ensureAssistantDaemonStarted();
   if (singleton === undefined) {
     return { ok: false, reason: "the assistant daemon was never started this process boot" };
@@ -718,8 +643,6 @@ export function restartAssistantDaemon(): RestartAssistantDaemonResult {
   return { ok: true };
 }
 
-export type EnsureAssistantDaemonStartedResult = DaemonSupervisorActionResult;
-
 /**
  * The on-demand/lazy-start seam — see this file's own header for the full rationale. Intended
  * caller: `apps/website/src/server/runtime/composition/modules/assistant.ts`'s daemon-proxy code, at the point it discovers the daemon
@@ -728,7 +651,7 @@ export type EnsureAssistantDaemonStartedResult = DaemonSupervisorActionResult;
  * restart action. Single-flight and cooldown-guarded — safe to call on every such request, not
  * just the first one.
  */
-export function ensureAssistantDaemonStarted(): EnsureAssistantDaemonStartedResult {
+export function ensureAssistantDaemonStarted(): DaemonSupervisorActionResult {
   if (delegated && !shutdownRequested) {
     void delegated.ready().catch((error: unknown) => recordAssistantDaemonFailure({ reasonCode: String(error) }));
     return { ok: true };

@@ -6,8 +6,8 @@ import type { KeyAttachments } from "@jini-ai/core/contracts/site/project-key-at
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
-import { readPromptFromFlags } from "@jini-ai/cli";
+import { join } from "node:path";
+import { readPromptFromFlags, parseRequestObject, assertKnownFields, requireObject, requireString, requireAbsolutePath, requirePositiveInt } from "@jini-ai/cli";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { ApiConnectionError } from '@jini-ai/integrations/api-connections';
 import { countLegacyOwnerStore, readLegacyOwnerStore } from "@jini-ai/server/owner-store";
@@ -43,18 +43,6 @@ import { EMPTY_IMPORT, importLegacyKeys, type LegacyImportReport } from "./owner
 export const OWNER_STORE_ACTIONS = ["status", "list", "put", "delete", "import", "disconnect"] as const;
 export type OwnerStoreAction = typeof OWNER_STORE_ACTIONS[number];
 
-/** Stdin contract for S3; kind defaults to vendor, ownership is always Tovu/site-wide.
- * Payload follows the plugin's existing vault format (for example {vendorId, token}).
- */
-export type OwnerStoreRequestByAction = {
-  status: { userDataDir: string };
-  list: { userDataDir: string; store?: 'project' };
-  put: { userDataDir: string; store?: 'project'; entry: Pick<VaultPutInput, "id" | "expectedRevision" | "label" | "meta"> & { kind?: VaultKind; provider: string | null; payload: VaultMeta } };
-  delete: { userDataDir: string; id: string; expectedRevision: number };
-  disconnect: { userDataDir: string; id: string; expectedRevision: number; apply: boolean; expectedDigest?: string };
-  import: { userDataDir: string; source: 'backup' | 'owner-store'; apply: boolean; filePath?: string; passphrase?: string; expectedDigest?: string };
-};
-
 /** Metadata exposed to S3. Deliberately excludes envelopes, payloads, arbitrary meta and last4. */
 export interface OwnerStoreEntry {
   id: string; kind: VaultKind; label: string; provider: string | null; revision: number;
@@ -77,6 +65,8 @@ class OwnerStoreInputError extends Error {
   constructor() { super("Provide a valid owner-store JSON request on stdin."); }
 }
 
+const invalidOwnerStoreRequest = (_required: Record<string, never> = {}, _optional: Record<string, never> = {}): Error => new OwnerStoreInputError();
+
 /** The import source no longer matches the dry run the apply names (replaced, or no digest given). */
 class ImportSourceChangedError extends Error {}
 class SharedKeyInUseError extends Error {}
@@ -96,9 +86,9 @@ export async function runOwnerStoreCommand(required: { action: OwnerStoreAction 
   let reply: OwnerStoreReply;
   try {
     const text = await readPromptFromFlags({ flags: { "prompt-file": "-" } }, { maxBytes: 64 * 1024, readStdin: optional.readRequest });
-    const request = requestObject({ text });
+    const request = parseRequestObject({ text }, { maxBytes: 64 * 1024, invalid: invalidOwnerStoreRequest });
     assertRequestFields({ action: required.action, request });
-    const userDataDir = absolutePath({ value: request.userDataDir });
+    const userDataDir = requireAbsolutePath({ value: request.userDataDir }, { invalid: invalidOwnerStoreRequest });
     // The desktop owns OS profile selection: accepting its resolved directory avoids a second
     // platform policy (especially LocalAppData vs Roaming) and keeps owner files outside sites.
     assertTestHomeIsolation({ homeDir: optional.home ?? homedir() }, { paths: [userDataDir] });
@@ -160,15 +150,15 @@ async function projectEntryView({ target, row }: { target: OwnerTarget; row: Vau
 
 /** Owner-only native confirmation is bound to the exact lifecycle revision and site-grant digest. */
 async function disconnectProjectOAuth({ target, request }: { target: OwnerTarget; request: Record<string, unknown> }): Promise<Record<string, unknown>> {
-  const credentialId = stringValue({ value: request.id });
-  const expectedRevision = revision({ value: request.expectedRevision });
+  const credentialId = requireString({ value: request.id }, { invalid: invalidOwnerStoreRequest });
+  const expectedRevision = requirePositiveInt({ value: request.expectedRevision }, { invalid: invalidOwnerStoreRequest });
   if (typeof request.apply !== 'boolean') throw new OwnerStoreInputError();
   const required = { storage: target.sharedOAuth, attachments: target.attachments, transaction: target.transaction,
     clock: { nowMs: () => Date.now() }, credentialId };
   const { report } = await inspectSharedOAuthDisconnect(required);
   if (report.revision !== expectedRevision) throw new SharedOAuthChangedError();
   if (!request.apply) return { ...report };
-  return { ...await disconnectSharedOAuth({ ...required, expectedRevision, expectedDigest: stringValue({ value: request.expectedDigest }) }) };
+  return { ...await disconnectSharedOAuth({ ...required, expectedRevision, expectedDigest: requireString({ value: request.expectedDigest }, { invalid: invalidOwnerStoreRequest }) }) };
 }
 
 /** Human replacement preserves the saved kind, metadata, companions and provider settings.
@@ -190,17 +180,17 @@ async function putProjectKey({ target, request }: { target: ProjectTarget; reque
 /** Provider state is one atomic settings/secrets pair, using the plugin-state owner's wire shape. */
 function replacementPayload({ kind, previous, incoming }: { kind: VaultKind; previous: VaultMeta | null; incoming: VaultMeta }): VaultMeta {
   if (kind !== "api-connection") return { ...previous, ...incoming };
-  const value = objectValue({ value: previous?.value });
-  const secrets = objectValue({ value: incoming.secrets });
+  const value = requireObject({ value: previous?.value }, { invalid: invalidOwnerStoreRequest });
+  const secrets = requireObject({ value: incoming.secrets }, { invalid: invalidOwnerStoreRequest });
   if (!Object.values(secrets).every(secret => typeof secret === "string")) throw new OwnerStoreInputError();
-  return { value: { ...value, secrets: { ...objectValue({ value: value.secrets }), ...secrets } } } as VaultMeta;
+  return { value: { ...value, secrets: { ...requireObject({ value: value.secrets }, { invalid: invalidOwnerStoreRequest }), ...secrets } } } as VaultMeta;
 }
 
 /** Owner deletion is atomic with its usage check; grants are never silently removed.
  * @complexity One selected metadata read, one key's usage and one CAS delete; no inventory read.
  */
 async function deleteProjectKey({ target, request }: { target: OwnerTarget; request: Record<string, unknown> }): Promise<Record<string, unknown>> {
-  const id = stringValue({ value: request.id }), expectedRevision = revision({ value: request.expectedRevision });
+  const id = requireString({ value: request.id }, { invalid: invalidOwnerStoreRequest }), expectedRevision = requirePositiveInt({ value: request.expectedRevision }, { invalid: invalidOwnerStoreRequest });
   return target.transaction({ run: async () => {
     if ((await target.attachments.usersOf({ keyId: id })).length) throw new SharedKeyInUseError();
     const row = await target.find({ id });
@@ -270,20 +260,12 @@ async function legacyStore({ request, userDataDir }: { request: Record<string, u
 /** The v1/v2 passphrase backup, read (never moved or deleted) and validated by Jini before use. */
 async function legacyBackup({ request }: { request: Record<string, unknown> }, _options = {}): Promise<LegacyOwnerSnapshot | null> {
   if (request.source !== 'backup') throw new OwnerStoreInputError();
-  const filePath = absolutePath({ value: request.filePath });
+  const filePath = requireAbsolutePath({ value: request.filePath }, { invalid: invalidOwnerStoreRequest });
   if (!filePath.endsWith(".tovu-owner-backup")) throw new OwnerStoreInputError();
-  const passphrase = stringValue({ value: request.passphrase });
+  const passphrase = requireString({ value: request.passphrase }, { invalid: invalidOwnerStoreRequest });
   const envelope = await readPromptFromFlags({ flags: { "prompt-file": filePath } }, { maxBytes: 32 * 1024 * 1024 });
   if (!envelope?.trim()) return null;
   return readLegacyOwnerBackup({ envelope, passphrase });
-}
-
-/** Parse bounded JSON without allowing parser diagnostics (which can quote secrets) to escape. */
-function requestObject({ text }: { text: string | null }, _options = {}): Record<string, unknown> {
-  try {
-    if (text === null || Buffer.byteLength(text) > 64 * 1024) throw new OwnerStoreInputError();
-    return objectValue({ value: JSON.parse(text) });
-  } catch { throw new OwnerStoreInputError(); }
 }
 
 /** Unknown fields fail before any file is opened; sensitive input cannot become an accidental
@@ -293,36 +275,8 @@ function assertRequestFields({ action, request }: { action: OwnerStoreAction; re
   const fields: Record<OwnerStoreAction, readonly string[]> = { status: [], list: ['store'], put: ["entry", 'store'], delete: ["id", "expectedRevision"],
     disconnect: ['id', 'expectedRevision', 'apply', 'expectedDigest'],
     import: ['source', 'apply', 'filePath', 'passphrase', 'expectedDigest'] };
-  assertFields({ record: request, fields: ["userDataDir", ...fields[action]] });
+  assertKnownFields({ record: request, fields: ["userDataDir", ...fields[action]] }, { invalid: invalidOwnerStoreRequest });
   if (request.store !== undefined && request.store !== 'project') throw new OwnerStoreInputError();
-}
-
-function assertFields({ record, fields }: { record: Record<string, unknown>; fields: readonly string[] }, _options = {}): void {
-  if (Object.keys(record).some(field => !fields.includes(field))) throw new OwnerStoreInputError();
-}
-
-function objectValue({ value }: { value: unknown }, _options = {}): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new OwnerStoreInputError();
-  return value as Record<string, unknown>;
-}
-
-function stringValue({ value }: { value: unknown }, _options = {}): string {
-  if (typeof value !== "string" || value.trim().length === 0 || value.includes("\0")) throw new OwnerStoreInputError();
-  return value;
-}
-
-/** Absolute and free of `..` segments on both separators, so a request cannot walk out of the
- * directory it names (Windows accepts `/` and `\`; drive and UNC roots stay absolute).
- */
-function absolutePath({ value }: { value: unknown }, _options = {}): string {
-  const path = stringValue({ value });
-  if (!isAbsolute(path) || path.split(/[\\/]/).includes("..")) throw new OwnerStoreInputError();
-  return path;
-}
-
-function revision({ value }: { value: unknown }, _options = {}): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) throw new OwnerStoreInputError();
-  return value;
 }
 
 /** Tovu's copyable feature scopes; personal/custom credentials never become shared keys.
@@ -331,19 +285,19 @@ function revision({ value }: { value: unknown }, _options = {}): number {
  * @complexity O(entry JSON); no I/O, new CRUD lifecycle or cipher implementation.
  */
 function putInput({ request }: { request: Record<string, unknown> }, _options = {}): Omit<VaultPutInput, "workspaceId" | "principalId"> {
-  const entry = objectValue({ value: request.entry });
-  assertFields({ record: entry, fields: ["id", "kind", "expectedRevision", "label", "provider", "meta", "payload"] });
+  const entry = requireObject({ value: request.entry }, { invalid: invalidOwnerStoreRequest });
+  assertKnownFields({ record: entry, fields: ["id", "kind", "expectedRevision", "label", "provider", "meta", "payload"] }, { invalid: invalidOwnerStoreRequest });
   const kind = (entry.kind ?? "vendor") as VaultKind;
   assertCopyableKind({ kind });
-  const label = stringValue({ value: entry.label });
-  const provider = entry.provider === null ? null : stringValue({ value: entry.provider });
+  const label = requireString({ value: entry.label }, { invalid: invalidOwnerStoreRequest });
+  const provider = entry.provider === null ? null : requireString({ value: entry.provider }, { invalid: invalidOwnerStoreRequest });
   assertCredentialFreeField({ value: label, field: "label" });
   if (provider !== null) assertCredentialFreeField({ value: provider, field: "provider" });
-  const expectedRevision = entry.expectedRevision === null ? null : revision({ value: entry.expectedRevision });
-  const id = entry.id === undefined ? undefined : stringValue({ value: entry.id });
+  const expectedRevision = entry.expectedRevision === null ? null : requirePositiveInt({ value: entry.expectedRevision }, { invalid: invalidOwnerStoreRequest });
+  const id = entry.id === undefined ? undefined : requireString({ value: entry.id }, { invalid: invalidOwnerStoreRequest });
   if (expectedRevision !== null && id === undefined) throw new OwnerStoreInputError();
-  const payload = objectValue({ value: entry.payload }) as VaultMeta;
-  const meta = objectValue({ value: entry.meta });
+  const payload = requireObject({ value: entry.payload }, { invalid: invalidOwnerStoreRequest }) as VaultMeta;
+  const meta = requireObject({ value: entry.meta }, { invalid: invalidOwnerStoreRequest });
 
   return { id, kind, ownerKey: "tovu", binding: null, expectedRevision, label, provider, meta, payload };
 }
@@ -360,7 +314,7 @@ function vaultRegistry({ owner }: { owner: boolean }, _options = {}): ReturnType
     validateMeta: ({ kind, meta }) => {
       if (owner && kind === "vendor" && meta.credentialType !== "vendor") throw new VaultError({ code: "invalid-meta" });
       return meta;
-    }, legacyPublishCredential: () => undefined, tokenField: () => undefined,
+    },
   } });
 }
 

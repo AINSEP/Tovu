@@ -9,8 +9,8 @@ import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { sourceControlCredentialSaveErrorMessage, sourceControlCredentialsLoadErrorMessage } from "@jini-ai/admin/source-control/source-control-i18n";
 import { t as defaultT } from "../source-control-host-i18n";
 import type { Translate } from "@jini-ai/core/text";
-import type { AdminSourceControlConnectionInput, AdminSourceControlCredentialsSnapshot, AdminSourceControlProvidersSnapshot } from "@jini-ai/admin/source-control/api/source-control-api.types";
-import { sourceControlApi } from "@/features/source-control/source-control-host-ports";
+import type { AdminSourceControlCredentialsSnapshot, AdminSourceControlProvidersSnapshot } from "@jini-ai/admin/source-control/api/source-control-api.types";
+import { sourceControlApi, sourceControlCredentials } from "@/features/source-control/source-control-host-ports";
 import type { SourceControlCredentialsPort } from "@jini-ai/admin/source-control/host/hooks/source-control-credentials-port.hooks";
 
 /**
@@ -31,24 +31,16 @@ import type { SourceControlCredentialsPort } from "@jini-ai/admin/source-control
  *  `publish-credentials-dependencies.hooks.ts`'s `defaultPublishCredentialsPort`. */
 export const defaultSourceControlCredentialsPort: SourceControlCredentialsPort = {
   listProviders: () => sourceControlApi.listSourceControlProviders(),
-  listCredentials: () => sourceControlApi.listSourceControlCredentials(),
-  createCredential: (input: { label: string; connection: AdminSourceControlConnectionInput; isDefault?: boolean }) =>
-    sourceControlApi.createSourceControlCredential(input).then((res) => res.credential),
-  updateCredential: ({ id, input }, _optional = {}) =>
-    sourceControlApi.updateSourceControlCredential({ id, input }).then((res) => res.credential),
-  deleteCredential: ({ id }, _optional = {}) => sourceControlApi.deleteSourceControlCredential({ id }),
+  listCredentials: sourceControlCredentials.list,
+  createCredential: sourceControlCredentials.create,
+  updateCredential: sourceControlCredentials.update,
+  deleteCredential: sourceControlCredentials.remove,
 };
 
 /** An in-memory {@link SourceControlCredentialsPort} for tests. Each of the four calls defaults to a
  *  neutral, overridable stub — matches `createFakePublishCredentialsPort`'s per-call override shape. */
 export function createFakeSourceControlCredentialsPort(
-  overrides: {
-    listProviders?: SourceControlCredentialsPort["listProviders"];
-    listCredentials?: SourceControlCredentialsPort["listCredentials"];
-    createCredential?: SourceControlCredentialsPort["createCredential"];
-    updateCredential?: SourceControlCredentialsPort["updateCredential"];
-    deleteCredential?: SourceControlCredentialsPort["deleteCredential"];
-  } = {}
+  overrides: Partial<SourceControlCredentialsPort> = {}
 ): SourceControlCredentialsPort {
   const emptySnapshot: AdminSourceControlCredentialsSnapshot = { credentials: [] };
   const noProviders: AdminSourceControlProvidersSnapshot = { providers: [], switchedOff: [], refusals: [] };

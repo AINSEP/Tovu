@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file The ask when a site's tab closes, from its real module under jsdom: when it asks, what each
  * answer does, and that a failed stop keeps the tab and says why.
@@ -6,7 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
 import type { SiteRecord } from '../contracts/project.js';
-import { deferred, renderHookWithView as renderHook } from './app-hooks.test-support.js';
+import { deferred } from './app-hooks.test-support.js';
 import { installDom } from './dom-hook-harness.js';
 import { tabCloseAsksToStop, tabCloseCopy, useTabCloseAsk } from './use-tab-close-ask.hooks.js';
 
@@ -16,17 +17,17 @@ function site(overrides: Partial<SiteRecord> = {}): SiteRecord {
   return { id: 'a', displayName: 'Shop', status: 'running', ...overrides } as SiteRecord;
 }
 
-function harness(t: Parameters<typeof renderHook>[0], { projects = [site()], stopSite = async (id: string) => site({ id, status: 'stopped' }) as SiteRecord, keepSiteRunning = async () => {} }: {
+function harness(t: Parameters<typeof renderHook>[0]['t'], { projects = [site()], stopSite = async (id: string) => site({ id, status: 'stopped' }) as SiteRecord, keepSiteRunning = async () => {} }: {
   projects?: readonly SiteRecord[]; stopSite?: (id: string) => Promise<SiteRecord>; keepSiteRunning?: () => Promise<void>;
 } = {}) {
   const closed: string[] = [];
   const keptRunning: string[] = [];
   const updated: SiteRecord[] = [];
   const stops: string[] = [];
-  const hook = renderHook(t, () => useTabCloseAsk(
+  const hook = renderHook({ t, useHook: () => useTabCloseAsk(
     { projects, closeTab: ({ id }) => closed.push(id), onSiteUpdated: (record) => updated.push(record) },
     { getBridge: () => ({ keepSiteRunning: async ({ id }: { id: string }) => { keptRunning.push(id); await keepSiteRunning(); }, startSite: async () => site(), stopSite: ({ id }: { id: string }, _options = {}) => { stops.push(id); return stopSite(id); } }) },
-  ));
+  ) });
   return { hook, closed, updated, stops, keptRunning };
 }
 
@@ -163,11 +164,11 @@ test('Keep running waits for main and preserves the tab with a reason when main 
 test('a stale preload cannot hold a site, and a tab missing from inventory closes without prompting', async (t) => {
   const closed: { id: string }[] = [];
   const updated: SiteRecord[] = [];
-  const hook = renderHook(t, () => useTabCloseAsk({
+  const hook = renderHook({ t, useHook: () => useTabCloseAsk({
     projects: [site()],
     closeTab: (input) => closed.push(input),
     onSiteUpdated: (record) => updated.push(record),
-  }));
+  }) });
   act(() => hook.current().requestClose({ id: 'gone' }));
   assert.deepEqual(closed, [{ id: 'gone' }]);
   assert.equal(hook.current().asking, null);

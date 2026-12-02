@@ -1,3 +1,4 @@
+import { pgliteLowMemoryStartParams } from "@jini-ai/db/pglite";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
@@ -9,7 +10,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { PgliteSocketServer } from "@jini-ai/db/pglite";
 import pg from "pg";
 
-import { PGLITE_LOW_MEMORY_START_PARAMS, PGLITE_SOCKET_FILE } from "../drivers/pglite-owner.js";
+import { PGLITE_SOCKET_FILE } from "../drivers/pglite-owner.js";
 
 /**
  * @file The vendored PGlite socket server's fixes from upstream (see `pglite-server/NOTICE.md`),
@@ -25,7 +26,7 @@ let server: PgliteSocketServer | undefined;
 const clients: pg.Client[] = [];
 
 before(async () => {
-  db = await PGlite.create({ startParams: [...PGLITE_LOW_MEMORY_START_PARAMS] });
+  db = await PGlite.create({ startParams: [...pgliteLowMemoryStartParams({ pglite: PGlite })] });
 });
 
 after(async () => {

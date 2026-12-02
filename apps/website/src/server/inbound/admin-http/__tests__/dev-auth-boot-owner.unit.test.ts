@@ -6,7 +6,7 @@ import type { PrincipalRecord } from "@jini-ai/core/contracts/site/user-manageme
 
 import { createCapturingResponse } from "../../../__tests__/helpers/http-test-server.js";
 import { createRouteDeps } from "../../../runtime/composition/app.js";
-import { currentCredential, holdsSiteOwnerAuthority, redeemOwnerBootSession } from "../dev-auth.js";
+import { currentCredential, holdsSiteOwnerAuthority, ownerBootRedemption } from "../dev-auth.js";
 
 function bootResponse({ cookie = "" }: { cookie?: string }, _options = {}) {
   const { res, capture } = createCapturingResponse();
@@ -29,25 +29,14 @@ test("boot redemption rejects an invalid token before reading the boot owner or 
   const save = t.mock.method(deps.sessionRepo, "save");
   const response = bootResponse({});
   const token = {};
-  const result = await redeemOwnerBootSession({ deps, res: response.res, token }, {
+  const result = await ownerBootRedemption({ deps, res: response.res, token }, {
     redeem: ({ rawToken: presented }) => { assert.strictEqual(presented, token); return false; },
   });
-  assert.equal(result, null);
-  assert.deepEqual(response.capture, { statusCode: 401, jsonBody: { error: "invalid or spent boot token", code: "UNAUTHENTICATED" } });
+  assert.deepEqual(result, { kind: "refused" });
   assert.equal(find.mock.callCount(), 0);
   assert.equal(save.mock.callCount(), 0);
   assert.deepEqual(response.cookies, []);
 });
-
-/** Why: the boot route is anonymous, so the reply carries only the approved copy plus an incident ID and no `details.failure` (see `sendAdminFailure`'s discloseDetails gate); the step/cause stay in the redacted server report. */
-function assertAnonymousFailure(body: unknown): void {
-  const reply = body as { code?: string; errorId?: string; error?: string; details?: unknown };
-  assert.equal(reply.code, "INTERNAL_ERROR");
-  assert.match(String(reply.errorId), /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
-  assert.match(String(reply.error), /Report this error ID\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-  assert.equal(reply.details, undefined, "an anonymous reply never discloses the failure step or cause");
-  assert.doesNotMatch(JSON.stringify(body), /Boot owner is unavailable|Boot session confirmation failed/);
-}
 
 for (const state of ["missing", "disabled", "member"] as const) {
   test(`boot redemption rejects a ${state} owner before minting a session`, async (t) => {
@@ -67,9 +56,10 @@ for (const state of ["missing", "disabled", "member"] as const) {
     });
     const save = t.mock.method(deps.sessionRepo, "save");
     const response = bootResponse({});
-    assert.equal(await redeemOwnerBootSession({ deps, res: response.res, token: undefined }, { redeem: () => true }), null);
-    assert.equal(response.capture.statusCode, 500);
-    assertAnonymousFailure(response.capture.jsonBody);
+    const result = await ownerBootRedemption({ deps, res: response.res, token: undefined }, { redeem: () => true });
+    assert.equal(result.kind, "failure");
+    if (result.kind !== "failure") assert.fail("an unavailable owner must fail closed");
+    assert.equal((result.error as Error).message, "Boot owner is unavailable");
     assert.equal(save.mock.callCount(), 0);
     assert.deepEqual(response.cookies, []);
   });
@@ -87,13 +77,15 @@ test("boot redemption consumes proof before awaiting identity readiness and owne
     return findById(input);
   });
   const response = bootResponse({});
-  const pending = redeemOwnerBootSession({ deps: { ...deps, identityReady }, res: response.res, token: undefined }, {
+  const pending = ownerBootRedemption({ deps: { ...deps, identityReady }, res: response.res, token: undefined }, {
     redeem: () => { events.push("redeem"); return true; }, cookieName: "tovu_session_local_303",
   });
   assert.deepEqual(events, ["redeem"]);
   ready();
-  const principal = await pending;
-  assert.equal(principal?.id, await deps.ownerPrincipalId);
+  const result = await pending;
+  assert.equal(result.kind, "session");
+  if (result.kind !== "session") assert.fail("an eligible owner must receive a session");
+  assert.equal(result.principal.id, await deps.ownerPrincipalId);
   assert.deepEqual(events, ["redeem", "owner", "owner"]);
   assert.equal(response.cookies.length, 1);
 });
@@ -112,7 +104,7 @@ for (const failure of ["identityReady", "ownerPrincipalId", "repository"] as con
     }
     const save = t.mock.method(deps.sessionRepo, "save");
     const response = bootResponse({});
-    await assert.rejects(redeemOwnerBootSession({ deps: failing, res: response.res, token: undefined }, { redeem: () => true }), error);
+    await assert.rejects(ownerBootRedemption({ deps: failing, res: response.res, token: undefined }, { redeem: () => true }), error);
     assert.equal(save.mock.callCount(), 0);
     assert.deepEqual(response.cookies, []);
   });
@@ -124,10 +116,11 @@ test("boot redemption refuses a minted session that Jini cannot validate before 
   const save = t.mock.method(deps.sessionRepo, "save");
   t.mock.method(deps.sessionRepo, "findByTokenHash", async () => null);
   const response = bootResponse({});
-  assert.equal(await redeemOwnerBootSession({ deps, res: response.res, token: undefined }, { redeem: () => true }), null);
+  const result = await ownerBootRedemption({ deps, res: response.res, token: undefined }, { redeem: () => true });
+  assert.equal(result.kind, "failure");
+  if (result.kind !== "failure") assert.fail("an unverifiable session must fail closed");
+  assert.equal((result.error as Error).message, "Boot session confirmation failed");
   assert.equal(save.mock.callCount(), 1);
-  assert.equal(response.capture.statusCode, 500);
-  assertAnonymousFailure(response.capture.jsonBody);
   assert.deepEqual(response.cookies, []);
 });
 
@@ -136,13 +129,16 @@ for (const cookieName of ["tovu_session", "tovu_session_local_303"]) {
     const deps = createRouteDeps();
     await deps.identityReady;
     const previous = bootResponse({});
-    await redeemOwnerBootSession({ deps, res: previous.res, token: undefined }, { redeem: () => true });
+    await ownerBootRedemption({ deps, res: previous.res, token: undefined }, { redeem: () => true });
     const oldToken = previous.cookies[0].value;
     const cookie = `tovu_session=${oldToken}; tovu_session_local_303=${oldToken}`;
     const response = bootResponse({ cookie });
     const revoke = t.mock.method(deps.sessionRepo, "revoke");
     const owner = await deps.principalRepo.findById({ workspaceId: deps.workspaceId, id: await deps.ownerPrincipalId });
-    const principal = await redeemOwnerBootSession({ deps, res: response.res, token: undefined }, { redeem: () => true, cookieName });
+    const result = await ownerBootRedemption({ deps, res: response.res, token: undefined }, { redeem: () => true, cookieName });
+    assert.equal(result.kind, "session");
+    if (result.kind !== "session") assert.fail("an eligible owner must receive a session");
+    const { principal } = result;
     assert.deepEqual(principal, owner);
     assert.equal(response.cookies.length, 1);
     const issued = response.cookies[0];
@@ -172,11 +168,13 @@ test("an enrolled owner boot proof returns pending MFA without a session or cook
   } as import('@jini-ai/user-management/server').MfaStore;
   const save = t.mock.method(deps.sessionRepo, 'save');
   const response = bootResponse({});
-  assert.equal(await redeemOwnerBootSession({ deps, res: response.res, token: 'launch-proof' }, { redeem: () => true }), null);
+  const result = await ownerBootRedemption({ deps, res: response.res, token: 'launch-proof' }, { redeem: () => true });
+  assert.equal(result.kind, "mfa");
+  if (result.kind !== "mfa") assert.fail("an enrolled owner must complete MFA");
   assert.deepEqual(response.cookies, []);
   assert.equal(save.mock.callCount(), 0);
-  assert.partialDeepStrictEqual(response.capture.jsonBody, { mfaRequired: true });
-  const body = response.capture.jsonBody as { pendingToken: string };
+  assert.partialDeepStrictEqual(result.body, { mfaRequired: true });
+  const body = result.body as { pendingToken: string };
   assert.equal(typeof body.pendingToken, 'string');
   assert.partialDeepStrictEqual(pending, { workspaceId: deps.workspaceId, principalId, purpose: 'login', attempts: 0 });
   assert.ok(!JSON.stringify(pending).includes(body.pendingToken));
@@ -193,8 +191,10 @@ test("boot proof for an owner without an enrolled factor still issues a verifiab
     savePending: async () => assert.fail("no factor means no pending MFA proof"),
   };
   const response = bootResponse({});
-  const signedIn = await redeemOwnerBootSession({ deps, res: response.res, token: "launch-proof" }, { redeem: () => true });
-  assert.equal(signedIn?.id, principalId);
+  const signedIn = await ownerBootRedemption({ deps, res: response.res, token: "launch-proof" }, { redeem: () => true });
+  assert.equal(signedIn.kind, "session");
+  if (signedIn.kind !== "session") assert.fail("an eligible owner must receive a session");
+  assert.equal(signedIn.principal.id, principalId);
   assert.deepEqual(lookups, [{ workspaceId: deps.workspaceId, principalId }]);
   assert.equal(response.cookies.length, 1);
   const issued = response.cookies[0]!;

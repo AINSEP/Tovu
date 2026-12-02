@@ -1,3 +1,4 @@
+import path from "node:path";
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 /** Serving-host ownership for admin Sites card previews: one service (one capture queue, one lazy
  * browser) per binding, the same lifetime rule `local-site-host.ts` applies to its supervisor. */
@@ -11,7 +12,8 @@ import {
   type SitePreviewService,
 } from "#src/features/sites/index";
 
-const hosts = new Map<string, SitePreviewService>();
+const siteHosts = new Map<string, SitePreviewService>();
+const themeHosts = new Map<string, SitePreviewService>();
 
 /**
  * Lazy; launches nothing until a running site is first listed. Off (`undefined`) wherever local
@@ -20,11 +22,23 @@ const hosts = new Map<string, SitePreviewService>();
  * @complexity O(1).
  */
 export function sitePreviewServiceForHost({ binding }: { binding: SiteBinding }, _optional = {}): SitePreviewService | undefined {
+  return previewServiceForHost({ binding, hosts: siteHosts, kind: "sites" });
+}
+
+/** Theme captures have their own queue/browser and per-site capture directory. */
+export function themePreviewServiceForHost({ binding }: { binding: SiteBinding }, _optional = {}): SitePreviewService | undefined {
+  return previewServiceForHost({ binding, hosts: themeHosts, kind: "themes" });
+}
+
+function previewServiceForHost({ binding, hosts, kind }: {
+  binding: SiteBinding; hosts: Map<string, SitePreviewService>; kind: "sites" | "themes";
+}, _optional = {}): SitePreviewService | undefined {
   if (!isSiteSwitcherEnabled()) return undefined;
-  const root = sitePreviewRoot({ binding });
-  if (root === null) return undefined;
+  const sitesRoot = sitePreviewRoot({ binding });
+  if (sitesRoot === null) return undefined;
   const existing = hosts.get(binding.dir);
   if (existing) return existing;
+  const root = kind === "themes" ? path.join(path.dirname(sitesRoot), "theme-previews", binding.name) : sitesRoot;
   const service = createSitePreviewService({ store: createSitePreviewStore({ root }), capture: createSitePreviewCaptureForHost({ imageCodec: new SharpImageTransformer() }) });
   hosts.set(binding.dir, service);
   return service;

@@ -1,11 +1,11 @@
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { homedir } from "node:os";
 import type { Express } from "express";
 
 import { deploymentOverviewRoute } from "@jini-ai/cms/admin-http/routes/system/deployment-overview";
 import type {
-  DeploymentEnvVarStatus as SpecDeploymentEnvVarStatus,
-  DeploymentOverviewSnapshot as SpecDeploymentOverviewSnapshot,
+  DeploymentEnvVarStatus,
+  DeploymentOverviewSnapshot,
 } from "@jini-ai/core/contracts/site/cms-system-deploy";
 import { exportSiteStatusRoute, exportSiteTriggerRoute } from "@jini-ai/cms/admin-http/routes/system/export-site";
 import { publishPreviewRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/preview";
@@ -14,12 +14,10 @@ import { publishTargetsRoute } from "@jini-ai/cms/admin-http/routes/system/publi
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { getExportRunSnapshot, startExportRun } from "#src/features/deployments/export-run-binding";
 import { getPublishRunSnapshot } from "#src/features/deployments/static-publish/publish-run";
-import { DEFAULT_OWNER_PASSWORD } from "#src/features/identity/wiring";
+import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { inspectSiteKeyMaterial, type SiteKeyStatus } from "#src/features/webhooks/keyring.env";
-import { siteKeySources } from "#src/features/webhooks/site-key-read-bindings";
 import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import {
   createPublishSiteContext, publishPreviewFor, publishTargetsFor, registerAdminPublishDestinationsRoute, registerAdminPublishTriggerRoute,
 } from "#src/server/inbound/admin-http/routes/system/publish-site";
@@ -37,18 +35,6 @@ import { isAssistantDaemonKnownFailed } from "#src/server/runtime/lifecycle/read
  * export run slot (`features/deployments/export-run.ts`, shared with the agent export tools).
  * Registration order is the original order (`mount-admin-system.ts`).
  */
-
-/** One required-for-production env var's presence, never its value (the site key row narrows `source`). */
-export interface DeploymentEnvVarStatus extends Omit<SpecDeploymentEnvVarStatus, "source"> {
-  /** site key row only: where the keyring's material came from. `set` there means "usable site key",
-   *  so a valid generated key file counts, and malformed env/file material does not. */
-  source?: SiteKeyStatus["source"];
-}
-
-/** The Overview tab's wire body, with Tovu's own site-key source vocabulary. */
-export interface DeploymentOverviewSnapshot extends Omit<SpecDeploymentOverviewSnapshot, "envVars"> {
-  envVars: DeploymentEnvVarStatus[];
-}
 
 /** The four env vars the brief calls out — order here is display order. */
 const REQUIRED_ENV_VAR_NAMES = [
@@ -82,7 +68,7 @@ function envVarStatus({ name, siteKey }: { name: (typeof REQUIRED_ENV_VAR_NAMES)
  *
  * @param input.defaultOwnerPasswordUnsafe the one field that needs the database, resolved by the
  * caller ({@link isOwnerOnDefaultPassword}) so this stays synchronous.
- * @param input.siteKey test seam; defaults to a live {@link inspectSiteKeyMaterial} read.
+ * @param input.siteKey the status inspected for the served site.
  * @param input.storagePaths the booted site's paths (`RouteDeps.siteStoragePaths`). Injected, never
  * re-derived here: this used to call `defaultContentDbPath()`/`mediaUploadsDir()`, which read
  * `TOVU_CONTENT_DB`/`siteDir()` — the env/cwd site, not necessarily the one this process serves
@@ -92,10 +78,9 @@ function envVarStatus({ name, siteKey }: { name: (typeof REQUIRED_ENV_VAR_NAMES)
 export function buildDeploymentOverviewSnapshot(input: {
   defaultOwnerPasswordUnsafe: boolean;
   storagePaths: Pick<SiteStoragePaths, "contentDbPath" | "mediaUploadsDir">;
-  siteKey?: SiteKeyStatus;
+  siteKey: SiteKeyStatus;
 }, _optional: Record<string, never> = {}): DeploymentOverviewSnapshot {
   const mode = resolveRuntimeMode();
-  const siteKey = input.siteKey ?? inspectSiteKeyMaterial({ sources: siteKeySources({ mode, env: process.env, home: homedir(), cwd: process.cwd() }) });
   return {
     // `resolveRuntimeMode()`'s own two-value type — deliberately not "development": Tovu's actual
     // runtime-mode signal is `"production" | "local"` (`core/runtime-mode.ts`), and echoing that
@@ -120,31 +105,12 @@ export function buildDeploymentOverviewSnapshot(input: {
     dbPath: input.storagePaths.contentDbPath,
     // `RouteDeps.siteStoragePaths.mediaUploadsDir` — the same path the blob store writes under.
     uploadsDir: input.storagePaths.mediaUploadsDir,
-    envVars: REQUIRED_ENV_VAR_NAMES.map((name) => envVarStatus({ name, siteKey })),
+    envVars: REQUIRED_ENV_VAR_NAMES.map((name) => envVarStatus({ name, siteKey: input.siteKey })),
   };
 }
 
-/** The two port fields every mount passes. `authorize` is read per request, as the hand-written
- *  routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function deployPortDeps({ deps }: { deps: Pick<RouteDeps, "workspaceId" | "authorize"> }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** Both routes answered unexpected failures with `sendAdminFailure`'s `INTERNAL_ERROR` under their own
- *  operation, and authorized `direct` (`authorizeDirectOrRespond`: no publishing-credential override). */
-/** The unexpected-failure copy key and authorization of each mount, exactly as each hand-written
- *  route had them: overview and export kept `authorizeDirectOrRespond` (`"direct"`), the publish
- *  routes `authorizeOrRespond` (`"guarded"`). Every one authorized before reading its body or
- *  query, so none opts into `deferMissingPrincipal`. */
-function mountOptions(
-  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
-  optional: Pick<AdminJsonRouteMountOptions, "authorizationByPermission" | "deferMissingPrincipal"> = {},
-): AdminJsonRouteMountOptions {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR" }, ...optional };
-}
-
 /** The deps `registerAdminDeploymentOverviewRoute` reads. */
-export type AdminDeploymentOverviewDeps = Pick<
+type AdminDeploymentOverviewDeps = Pick<
   RouteDeps,
   "workspaceId" | "authorize" | "identityReady" | "ownerPrincipalId" | "userRepo" | "passwordHasher" | "siteBinding" | "siteStoragePaths"
 >;
@@ -155,7 +121,7 @@ export type AdminDeploymentOverviewDeps = Pick<
  */
 export function registerAdminDeploymentOverviewRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminDeploymentOverviewDeps }, _optional: Record<string, never> = {}): void {
   mountAdminJsonRoute({ errors, app, spec: deploymentOverviewRoute, deps: {
-    ...deployPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     get identityReady() { return deps.identityReady; },
     get ownerPrincipalId() { return deps.ownerPrincipalId; },
     userRepo: { findByPrincipalId: (args) => deps.userRepo.findByPrincipalId(args) },
@@ -172,9 +138,8 @@ export function registerAdminDeploymentOverviewRoute({ errors, app, deps }: { er
     // @returns `false` when there is no owner user row to check (nothing can sign in with the default).
     // @complexity O(1) — one user lookup and one argon2id verify (tens of ms, by design of the hash).
     defaultOwnerPassword: DEFAULT_OWNER_PASSWORD,
-    // Site-key plan §A3b: resolve THIS site's own source order (the same `resolveSiteKeySources` seam
-    // `site-key.ts`'s GET/reveal/generate verbs use) rather than the snapshot builder's bare-default
-    // `inspectSiteKeyMaterial()`, so a site with a resolvable per-site key file
+    // Site-key plan §A3b: use the same source order as the site-key GET/reveal/generate routes.
+    // This makes a site with a resolvable per-site key file
     // (`~/.tovu/site-keys/<siteKeyId>.hex`) reports it here too, not just on the site key tab. A site
     // with no readable `.site-meta.json` (or production, which has no per-site file) falls back.
     buildSnapshot: ({ defaultOwnerPasswordUnsafe }) => buildDeploymentOverviewSnapshot({
@@ -182,11 +147,8 @@ export function registerAdminDeploymentOverviewRoute({ errors, app, deps }: { er
       storagePaths: deps.siteStoragePaths,
       siteKey: inspectSiteKeyMaterial({ sources: resolveSiteKeySources(deps).sources }),
     }),
-  } }, mountOptions({ operation: "routes/system/deployment-overview", authorization: "direct" }));
+  } }, adminRouteMountOptions({ operation: "routes/system/deployment-overview", authorization: "direct" }));
 }
-
-/** The deps `registerAdminExportSiteRoutes` reads (the run starter takes the whole bag as `routeDeps`). */
-export type AdminExportSiteDeps = RouteDeps;
 
 /**
  * @file Admin Deployment panel → Static Site tab backend.
@@ -238,23 +200,20 @@ export type AdminExportSiteDeps = RouteDeps;
  * continues in the background).
  * @complexity O(1) setup.
  */
-export function registerAdminExportSiteRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminExportSiteDeps }, _optional: Record<string, never> = {}): void {
+export function registerAdminExportSiteRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: RouteDeps }, _optional: Record<string, never> = {}): void {
   const getRunSnapshot = () => getExportRunSnapshot();
   mountAdminJsonRoute({ errors, app, spec: exportSiteTriggerRoute, deps: {
-    ...deployPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     getRunSnapshot,
     startRun: ({ clean, actorId }, { basePath }) => startExportRun({ routeDeps: deps, runExportSite: deps.runExportSite, clean }, { basePath,
       productEvent: { tracker: deps.tracker, userId: actorId, operationId: deps.idGen.newId(), source: "admin" } }),
-  } }, mountOptions({ operation: "routes/system/export-site", authorization: "direct" }));
-  mountAdminJsonRoute({ errors, app, spec: exportSiteStatusRoute, deps: { ...deployPortDeps({ deps }), getRunSnapshot } }, mountOptions({ operation: "routes/system/export-site", authorization: "direct" }));
+  } }, adminRouteMountOptions({ operation: "routes/system/export-site", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: exportSiteStatusRoute, deps: { ...adminRoutePortDeps({ deps }), getRunSnapshot } }, adminRouteMountOptions({ operation: "routes/system/export-site", authorization: "direct" }));
 }
-
-/** The deps `registerAdminPublishSiteRoutes` reads (the publish context and trigger take the whole bag). */
-export type AdminPublishSiteDeps = RouteDeps;
 
 /** Every publish route authorized `guarded` (`authorizeOrRespond`: a publishing credential answers from
  *  its grant) and answered unexpected failures under the one `routes/system/publish-site` operation. */
-const PUBLISH_MOUNT = mountOptions({ operation: "routes/system/publish-site", authorization: "guarded" });
+const PUBLISH_MOUNT = adminRouteMountOptions({ operation: "routes/system/publish-site", authorization: "guarded" });
 
 /**
  * `.../system/publish` (trigger, status, preview, destinations) and `.../system/publish-targets`, in the
@@ -262,12 +221,12 @@ const PUBLISH_MOUNT = mountOptions({ operation: "routes/system/publish-site", au
  * destinations listing stay hand-written in `routes/system/publish-site.ts` (see each registrar's doc).
  * @complexity O(1) setup.
  */
-export function registerAdminPublishSiteRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminPublishSiteDeps }, _optional: Record<string, never> = {}): void {
+export function registerAdminPublishSiteRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: RouteDeps }, _optional: Record<string, never> = {}): void {
   const context = createPublishSiteContext({ deps });
   registerAdminPublishTriggerRoute({ app, context, errors });
-  mountAdminJsonRoute({ errors, app, spec: publishStatusRoute, deps: { ...deployPortDeps({ deps }), getRunSnapshot: () => getPublishRunSnapshot() } }, PUBLISH_MOUNT);
-  mountAdminJsonRoute({ errors, app, spec: publishPreviewRoute, deps: { ...deployPortDeps({ deps }), previewPublish: publishPreviewFor({ context }) } }, PUBLISH_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: publishStatusRoute, deps: { ...adminRoutePortDeps({ deps }), getRunSnapshot: () => getPublishRunSnapshot() } }, PUBLISH_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: publishPreviewRoute, deps: { ...adminRoutePortDeps({ deps }), previewPublish: publishPreviewFor({ context }) } }, PUBLISH_MOUNT);
   registerAdminPublishDestinationsRoute({ app, context, errors });
   // The registry's targets, for the admin publish card to render from descriptors (deploy plan T7).
-  mountAdminJsonRoute({ errors, app, spec: publishTargetsRoute, deps: { ...deployPortDeps({ deps }), listTargets: publishTargetsFor({ deps }) } }, PUBLISH_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: publishTargetsRoute, deps: { ...adminRoutePortDeps({ deps }), listTargets: publishTargetsFor({ deps }) } }, PUBLISH_MOUNT);
 }

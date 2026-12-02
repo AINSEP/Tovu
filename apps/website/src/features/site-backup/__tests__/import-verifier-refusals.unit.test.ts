@@ -3,10 +3,29 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { verifySiteImport } from "../import-verifier.js";
-import { SHARE_LIMITS, type ShareDatabaseProjection, type ShareDatabaseSanitizer } from "../share-policy.js";
-import { admitProjectedDocuments } from "../import-verifier-projection.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
+import { type ShareDatabaseProjection, type ShareDatabaseSanitizer } from "../share-policy.js";
+import { admitProjectedDocuments as admit } from "@jini-ai/devops/backup/site/import-verifier-projection";
+import { validateDocumentIngress } from "@jini-ai/cms/media";
+import { createDocumentArchiveReader } from "@jini-ai/cms/media/site/document-archive";
+import * as yauzl from "yauzl";
+import { createYauzlAgentPluginArchiveReader, type YauzlPort } from "@jini-ai/agent-plugins/lifecycle/yauzl";
+import { validateSharePath } from "../share-file-policy.js";
+import { refuseArchive, sha256Hex } from "@jini-ai/devops/backup/site/import-verifier-inventory";
+
 import type { DocumentAdmission } from "@jini-ai/devops/backup/site/import-verifier-projection";
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
+// Match the production document ingress policy, including its bounded archive reader.
+const projectionDeps = {
+  validateSharePath, refuseArchive, sha256Hex,
+  createDocumentAdmission: () => {
+    const archiveReader = createDocumentArchiveReader({ yauzl: yauzl as unknown as YauzlPort, createArchiveReader: createYauzlAgentPluginArchiveReader });
+    return (required: Parameters<typeof validateDocumentIngress>[0]) => validateDocumentIngress(required, { archiveReader });
+  },
+};
+function admitProjectedDocuments(required: Omit<Parameters<typeof admit>[0], "deps">, optional: Parameters<typeof admit>[1] = {}) {
+  return admit({ ...required, deps: projectionDeps }, optional);
+}
 // The reader contract permits absent sizes and partial streams. Model those adapter
 // outcomes directly; real ZIP decoding and preflight are exercised in import-malicious.
 const schema = { index: 7, tag: "schema" };

@@ -18,10 +18,6 @@ test('an empty key list is not write access', () => {
   assert.equal(runHasWriteAccess({ keys: [] }), false);
 });
 
-test('the read-only key list is injectable', () => {
-  assert.equal(runHasWriteAccess({ keys: ['web'] }, { readOnlyKeys: [] }), true);
-});
-
 test('the disclosure names the CLI, the switches it turned on and their reach', () => {
   const text = readOnlyAccessDisclosure({ name: 'Cli', keys: ['web'] });
   assert.match(text, /^Cli runs with Web fetch\/search on\./);

@@ -1,4 +1,4 @@
-import { isMcpUiToolCallAllowed } from "#src/assistant/mcp-ui-tool-calls";
+import { MCP_UI_REDEEMABLE_TOOL_IDS } from "#src/assistant/mcp-ui-tool-calls";
 import { CREDENTIAL_SAVE_TOOL_ID } from "#src/contracts/headless/index";
 /**
  * @file The composition root's installed-extension pass registers executable Agent Plugin tools
@@ -126,9 +126,9 @@ test("every family that fails is logged once with the registrar's prefix, a non-
 });
 
 test("AC-08: the generic token form's tool id is redeemable; every deleted Supabase tool id is not", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: CREDENTIAL_SAVE_TOOL_ID }), true);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "supabase_set_access_token" }), false);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "supabase_set_project_scope" }), false);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "supabase_get_database" }), false);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "mcp__supabase__execute_sql" }), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(CREDENTIAL_SAVE_TOOL_ID), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("supabase_set_access_token"), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("supabase_set_project_scope"), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("supabase_get_database"), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("mcp__supabase__execute_sql"), false);
 });

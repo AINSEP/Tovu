@@ -3,7 +3,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { mock, test } from "node:test";
-import { readOutboxTraceParent } from "../../../../../contracts/core/events/outbox-trace-parent.js";
 import { TELEMETRY_TEST_ERROR_MESSAGE } from "../../../../../features/observability/test-error-message.js";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { contentKernel } from "#src/platform/db/content-kernel";
@@ -13,7 +12,7 @@ import { closeSqliteConnection } from "#src/platform/db/kernel/drivers/sqlite";
  * @file The ports `routeDepsSiteThemesTelemetry` and `routeDepsProviderAnalytics` build for `RouteDeps`: each
  * forwards to the injected provider plugins, kernel, plugin runtime or credential repo with the exact input, and
  * the backup sources take the media folder and product version from where the site actually serves them.
- * Boundary constructors (mail feedback route, change-set repo, analytics providers, product root) are recorders.
+ * Boundary constructors (mail feedback route, analytics providers, product root) are recorders.
  */
 
 const captured: Record<string, unknown> = {};
@@ -30,7 +29,6 @@ const credentials = await import("../../../../../features/custom-credentials/ind
 mock.module(new URL("../../../../../features/custom-credentials/index.js", import.meta.url).href, { namedExports: { ...credentials,
   listCustomCredentials: async (deps: unknown, input: unknown) => { credentialCalls.push(["list", deps, input]); return [{ label: "plugin:mail-x" }]; },
   resolveCustomCredentialByLabel: async (deps: unknown, input: unknown) => { credentialCalls.push(["resolve", deps, input]); return { id: "cred-1" }; } } });
-mock.module(new URL("../../../../../platform/db/sqlite/change-set-repo.sqlite.js", import.meta.url).href, { namedExports: { SqliteChangeSetRepo: class { constructor(input: unknown, options: unknown) { captured.changeSets = { input, options }; } } } });
 mock.module(new URL("../../analytics-providers.js", import.meta.url).href, { namedExports: { buildAnalyticsProviders: capture("analyticsProviders") } });
 
 const { routeDepsSiteThemesTelemetry, routeDepsProviderAnalytics } = await import("../route-deps-site-providers.js");
@@ -39,7 +37,6 @@ type Analytics = Parameters<typeof routeDepsProviderAnalytics>[0];
 /** Every port these builders return is set, so the test reads them as required. */
 type ThemesDeps = Required<ReturnType<typeof routeDepsSiteThemesTelemetry>>;
 type AnalyticsDeps = Required<ReturnType<typeof routeDepsProviderAnalytics>>;
-const TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
 const capturedInput = (name: string) => {
   assert.ok(name in captured, `${name} was not built`);
   return (captured[name] as { input: Record<string, unknown> }).input;
@@ -65,6 +62,7 @@ function themesTelemetry(t: test.TestContext, { mediaIsRemoteByEnv, observabilit
   resetCaptured();
   const calls: unknown[][] = [];
   const loadPluginContributions = async () => [];
+  const changeSets = { repo: "shared-change-sets" };
   const deps = routeDepsSiteThemesTelemetry({
     dbPath: "/site/content.db", resolvedSiteBinding: { dir: "/site", name: "Site" }, agentPluginLayout: { layout: 1 }, agentPluginLifecycle: { loadPluginContributions },
     federatedMcpPresetRegistry: {}, skillLayout: { root: "/site/skills" }, resolvedThemesDir: "/site/themes",
@@ -73,9 +71,9 @@ function themesTelemetry(t: test.TestContext, { mediaIsRemoteByEnv, observabilit
     clock: {}, idGen: {}, pluginRuntime: { discoverActivePlugins: async () => [{ id: "plugin-a" }] },
     siteTitlePreservationStore: {}, siteDisplayName: {}, siteTimeZone: {}, menuRepo: {}, outbox: {}, bus: {}, trashRepo: {},
     siteAssistantSecretSealer: { sealer: 1 }, providerConfigSource: {}, customCredentialSetRepo: { repo: 1 }, providerPlugins: providerPlugins(calls),
-    aiTraceSink: {}, observability, tracker: {}, postRepo: {}, siteThemes: {},
+    aiTraceSink: {}, observability, tracker: {}, postRepo: {}, changeSets, siteThemes: {},
   } as unknown as Themes) as ThemesDeps;
-  return { deps, calls, loadPluginContributions };
+  return { deps, calls, loadPluginContributions, changeSets };
 }
 
 test("the mail feedback route loads this workspace's mail adapters through the agent plugins and resolves secrets with the site sealer", async t => {
@@ -89,13 +87,9 @@ test("the mail feedback route loads this workspace's mail adapters through the a
   assert.deepEqual(credentialCalls, [["resolve", { deps: "d" }, { label: "mail-webhook:x" }]]);
 });
 
-test("change sets stamp the active trace parent on their co-persisted events, and none when observability has no reader", t => {
-  const event = { id: "evt-1", type: "post.updated", payload: {} };
-  const prepare = () => { assert.ok("changeSets" in captured, "no change-set repo was built"); return (captured.changeSets as { options: { prepareOutboxEvent: (input: { event: unknown }) => Parameters<typeof readOutboxTraceParent>[0]["event"] } }).options.prepareOutboxEvent({ event }); };
-  themesTelemetry(t, { mediaIsRemoteByEnv: false, observability: { activeTraceparent: () => TRACEPARENT } });
-  assert.equal(readOutboxTraceParent({ event: prepare() }), TRACEPARENT);
-  themesTelemetry(t, { mediaIsRemoteByEnv: false, observability: {} });
-  assert.deepEqual(prepare(), event);
+test("route changes use the existing publishing change-set repository", t => {
+  const { deps, changeSets } = themesTelemetry(t, { mediaIsRemoteByEnv: false, observability: {} });
+  assert.equal(deps.changeSets, changeSets);
 });
 
 test("revert transaction, telemetry flush and test, and provider reapply forward to the kernel and the provider plugins", async t => {

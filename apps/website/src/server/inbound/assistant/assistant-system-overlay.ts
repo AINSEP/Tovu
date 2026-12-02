@@ -1,7 +1,7 @@
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
-import { TOOLS_FIRST_RULE, ASSISTANT_DISALLOWED_TOOLS } from "@tovu/contracts/assistant-native-fallbacks";
+import { TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
 import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-content-guidance";
 import { ASSISTANT_CLI_CAPABILITIES, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 /**
@@ -33,12 +33,6 @@ export const BASH_PROHIBITION_BLOCK =
   "Tovu's own source to answer a code-level question is NOT an exception either — that carve-out used " +
   "to live here and has been deliberately removed. ";
 
-// Shared with the Electron host; the rationale travels with the policy declaration.
-export { ASSISTANT_DISALLOWED_TOOLS } from "@tovu/contracts/assistant-native-fallbacks";
-
-// One product-policy owner is shared with Electron; this re-export preserves the existing seam.
-export { resolveAssistantDisallowedTools } from "@tovu/contracts/assistant-native-fallbacks";
-
 /** Explain the same per-run grant enforced by the CLI, outside catalog discovery.
  * @param required - The native capabilities enforced for this launch, including host restrictions.
  * @returns Delegation guidance and the names of disabled native capabilities; no I/O or errors.
@@ -62,44 +56,15 @@ export function buildAssistantSubagentsOverlay(required: {
   return delegation + (disabled.length ? `Disabled native capabilities for this chat: ${disabled.join(", ")}. ` : "");
 }
 
-/**
- * Historical intent: the original `HEAD` steering text for the Bash slot was restored verbatim —
- * after a since-corrected change briefly dropped it in favor of an empty string when the
- * prohibition flag was off. This is the product default: it does not forbid Bash, it narrows it to
- * one purpose (reading Tovu's own source for a code-level question) and gives the model two
- * concrete tests for whether a shell command is the wrong move. Do not reword, soften, or otherwise
- * "clean up" this text, and do not collapse this back down to a single block — {@link
- * BASH_PROHIBITION_BLOCK} is a deliberately harsher, opt-in diagnostic variant, not a replacement
- * for this one (see {@link resolveBashProhibitionEnabled}'s doc for why both exist).
- * Task 21 corrects that old availability claim: the enforced disallow list now owns this wording.
- */
-
 /** Most tools take `items` by default (`assistant/batch-tool-inputs.ts`); one call beats dozens. */
 export const BATCH_GUIDANCE =
   "When doing the same operation to several items, pass them as items: [{...}, ...] in ONE call of that tool instead of one call per item. ";
 
-/** The default guidance shares the actual host-CLI tool grant's source of truth. Takes the grant as
- *  an argument so both arms are verifiable: today's grant always disallows Bash, which would
- *  otherwise leave the narrow-purpose text untestable until the grant changes.
- *  @complexity O(n) in the disallow-list length. */
-export function buildBashGuidanceBlock({ disallowedTools }: { disallowedTools: readonly string[] }, _optional: Record<string, never> = {}): string {
-  return disallowedTools.includes("Bash")
-  ? "Bash is unavailable because it is disabled for this assistant. " +
-    "Read remains available for reading Tovu's own source to answer a code-level question, and for supplied attachment or CLI saved-result paths. " +
-    "Never read config files to infer state a registered tool would report directly; use search_tools instead. "
-  : "Bash and " +
-  "file access remain available for one narrow purpose: reading Tovu's own source to answer a " +
-  "code-level question about how Tovu itself is implemented. They are not available for anything " +
-  "else — not for calling an external API (use the credentialed-request tools above), not for " +
-  "inspecting or changing this site's data or configuration, and not for reading config files to " +
-  "infer state a tool would report directly. Two tests before you run a shell command: could a " +
-  "registered tool do this, and would this command still work on a deployed Tovu with no source " +
-  "checkout and no CLI on the machine? If the answer to the first is yes, or the second is no, " +
-  "you are about to do it the wrong way — search_tools again instead. ";
-}
-
-/** The default guidance for the actual host-CLI tool grant. */
-export const BASH_GUIDANCE_BLOCK = buildBashGuidanceBlock({ disallowedTools: ASSISTANT_DISALLOWED_TOOLS });
+/** Locked chats always disable Bash in the shared CLI grant. */
+export const BASH_GUIDANCE_BLOCK =
+  "Bash is unavailable because it is disabled for this assistant. " +
+  "Read remains available for reading Tovu's own source to answer a code-level question, and for supplied attachment or CLI saved-result paths. " +
+  "Never read config files to infer state a registered tool would report directly; use search_tools instead. ";
 
 /**
  * Which of the `claude` CLI's own settings layers an assistant run loads — forwarded to

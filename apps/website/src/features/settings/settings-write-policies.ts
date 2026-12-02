@@ -1,8 +1,8 @@
 import type { JsonValue } from "@jini-ai/core/primitives";
-import { ForbiddenError, ValueValidationFailedError, resolveDefinitionRaw, type ClearValueRequired, type ResetNamespaceRequired, type SetValueRequired } from "@jini-ai/core/settings";
+import { ForbiddenError, ValueValidationFailedError, resolveDefinitionRaw, type ClearValueRequired, type SetValueRequired } from "@jini-ai/core/settings";
 import {
   clear as clearWithPolicies, dedicatedSettingsWriters, refuseDedicatedSettingClear as refuseClearWithPolicies,
-  refuseDedicatedSettingReset as refuseResetWithPolicies, resetNamespace as resetWithPolicies, set as setWithPolicies,
+  refuseDedicatedSettingReset as refuseResetWithPolicies, set as setWithPolicies,
   type SiteSettingsSetFn, type SiteSettingsWritePolicies,
 } from "@jini-ai/cms/settings/site/site-title-write";
 
@@ -16,8 +16,9 @@ import {
 /**
  * @file This host's settings write policy, bound once into the package chokepoint
  * (`@jini-ai/cms/settings/site/site-title-write`): the visitor-tools dedicated writer and its
- * stored-policy validation stay host contracts. Every host write path imports `set`/`clear`/
- * `resetNamespace` from this directory's barrel, so binding here keeps each caller's call shape.
+ * stored-policy validation stay host contracts. Host writes use the bound `set`/`clear`; the admin
+ * reset runs its dedicated-setting refusal before the CMS service, so every live write path
+ * applies this policy.
  */
 
 /** A dedicated permission cannot authorize a personal/global policy or invalid stored JSON. */
@@ -58,11 +59,6 @@ export function clear(required: ClearValueRequired, _optional = {}): Promise<{ r
   return clearWithPolicies({ ...required, writePolicies: SETTINGS_WRITE_POLICIES });
 }
 
-/** The guarded namespace reset with this host's write policy bound. @complexity As the package reset. */
-export function resetNamespace(required: ResetNamespaceRequired & { keysInNamespace: string[] }, _optional = {}): ReturnType<typeof resetWithPolicies> {
-  return resetWithPolicies({ ...required, writePolicies: SETTINGS_WRITE_POLICIES });
-}
-
 /** Refuse a generic clear of any dedicated writer's setting. @complexity One bounded alias resolution. */
 export function refuseDedicatedSettingClear(required: Omit<Parameters<typeof refuseClearWithPolicies>[0], "writePolicies">, _optional = {}): Promise<void> {
   return refuseClearWithPolicies({ ...required, writePolicies: SETTINGS_WRITE_POLICIES });
@@ -72,6 +68,3 @@ export function refuseDedicatedSettingClear(required: Omit<Parameters<typeof ref
 export function refuseDedicatedSettingReset(required: Omit<Parameters<typeof refuseResetWithPolicies>[0], "writePolicies">, _optional = {}): Promise<void> {
   return refuseResetWithPolicies({ ...required, writePolicies: SETTINGS_WRITE_POLICIES });
 }
-
-// Keep existing host imports compatible while the one table guards both dedicated settings.
-export { refuseDedicatedSettingClear as refuseCommentsProviderClear, refuseDedicatedSettingReset as refuseCommentsProviderReset };

@@ -19,7 +19,7 @@ function eagerReads(statements: readonly ts.Node[], getters: readonly string[]):
   const eager: string[] = [];
   const visit = (node: ts.Node, nested: boolean): void => {
     const parent = node.parent;
-    if (ts.isIdentifier(node) && getters.includes(node.text) && !nested && !(ts.isPropertyAccessExpression(parent) && parent.name === node) && !ts.isBindingElement(parent) && !ts.isPropertyAssignment(parent)) eager.push(node.text);
+    if (ts.isIdentifier(node) && getters.includes(node.text) && !nested && !(ts.isPropertyAccessExpression(parent) && parent.name === node) && !ts.isBindingElement(parent) && !ts.isPropertyAssignment(parent) && !ts.isShorthandPropertyAssignment(parent)) eager.push(node.text);
     ts.forEachChild(node, (child) => visit(child, nested || ts.isFunctionLike(child)));
   };
   for (const statement of statements) visit(statement, false);
@@ -79,17 +79,17 @@ test("R: each phase holds its root statements in root order", () => {
     "composeSiteServicesPhase": [
       "logMediaProviderRefusals({ refusals: mediaProviders.refusals });",
       "const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo } = compos",
-      "const { pluginRuntime } = composeSitePluginRuntime({ lifecycleTracker: () => lifecycleTracker, route",
+      "const { pluginRuntime } = composeSitePluginRuntime({ lifecycleTracker: lifecycleTracker, route",
       "const { identity, settingsPrincipals, adminPasswordResetReady, presentationRepo, settingsRepo, setti",
       "const { menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, co",
       "const { outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink",
-      "const { trashRegistry, sqliteTrashDb, trashRepo, taxonomyFollowUpTermRepo, taxonomyFollowUpRevisions",
-      "const { trashFollowUpHooks } = composeTrashFollowUpHooks({ kernel, mediaRepo: () => mediaRepo, works",
+      "const { entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark",
+      "const { trashRegistry, trashRepo, taxonomyFollowUpOutbox, formDeliveryRepo } = composeTrashStores(",
+      "const { trashFollowUpHooks } = composeTrashFollowUpHooks({ kernel, mediaRepo: mediaRepo, works",
       "const { pluginTrashAdapter, trashAdapters } = composeTrashAdapters({ pluginRuntime, pluginActivation",
       "const { trashTransaction, trash, removePlugin, removeUser, isInTrash } = composeTrashService({ kerne",
       "const { redirectsWriteDeps } = composeRedirects({ redirectRepo, trash, trashRepo, originRegistry, cl",
       "const { databaseLedgerRepo, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, dbOps, data",
-      "const { entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark",
       "const { formSubmissionRepo, contentTypeRepo, contentTypeIndexProvisioner, commentsModule, commentsCa",
       "const { runtimeMode, siteDirForKeyring, memberRepo, newsletterKeyring, newsletterSubscriberDirectory"
     ],

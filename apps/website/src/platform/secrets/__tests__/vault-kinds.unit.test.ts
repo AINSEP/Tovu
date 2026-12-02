@@ -1,3 +1,4 @@
+import { isCopyableKind } from "@jini-ai/platform/secrets/credential-sets";
 import "../../site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -13,10 +14,8 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { CUSTOM_CREDENTIAL_CATEGORIES } from "@jini-ai/core/contracts/site/core-custom-credential-categories";
 import { byVaultLabel, createTovuStoreVault, createTovuVaultKinds, parseTovuStoreMeta, type TovuVaultPolicy } from "../vault-kinds.js";
 
-const policy: TovuVaultPolicy = {
+const policy: Pick<TovuVaultPolicy, "validateMeta"> = {
   validateMeta: ({ meta }) => meta,
-  legacyPublishCredential: () => undefined,
-  tokenField: () => undefined,
 };
 
 const apiConnectionMeta = [
@@ -78,9 +77,9 @@ test("host metadata policy receives parsed fields and returns its catalog decisi
   assert.deepEqual(registry.metaParsers["media-provider"]({ meta }, {}), { ...meta, model: "catalog-model" });
   assert.deepEqual(seen, [{ kind: "media-provider", meta: { baseUrl: meta.baseUrl, model: "requested-model" } }]);
   // Unified credentials copy under vendor; legacy custom identities must migrate first.
-  assert.equal(registry.isCopyableKind.vendor, true);
-  assert.equal(registry.isCopyableKind.custom, false);
-  assert.equal(registry.isCopyableKind["personal-execution"], false);
+  assert.equal(isCopyableKind.vendor, true);
+  assert.equal(isCopyableKind.custom, false);
+  assert.equal(isCopyableKind["personal-execution"], false);
 });
 
 for (const normalization of ["missing-key", "unopenable", "invalid-meta", "catalog-unavailable", "conflict"]) {

@@ -25,7 +25,7 @@ import { InMemoryPostRepo } from "../../post/repo.memory.js";
 import { buildPublishContentCatalog, registerPublishContentContributor, resetPublishContentContributorsForTests } from "../type-registry.js";
 import { planHashOf, resolveActorClassIdentity } from "../../../contracts/core/gated-mutations/composition.js";
 import type { PublishContentHandler } from "@jini-ai/cms/publish/content/type-registry";
-import { InMemoryTokenStore } from "../../../contracts/core/gated-mutations/token.js";
+import { InMemoryTokenStore } from "@jini-ai/core/gated-mutations";
 import { plan } from "../../../contracts/core/gated-mutations/gateway.js";
 
 const WORKSPACE_ID = "ws-1";
@@ -84,7 +84,7 @@ async function planRowWithBaselineUnder({ baselinePeer }: { baselinePeer: string
     applyPort: { applyReport: async () => { throw new Error("planning must never apply"); } },
   });
   const planned = await plan({
-    deps: { clock, idGen, authorize: async () => ({ allowed: true, reason: "ok" }), tokens: new InMemoryTokenStore() },
+    deps: { clock, idGen, authorize: async () => ({ allowed: true, reason: "ok" }), tokens: new InMemoryTokenStore({}) },
     principalId: ADMIN_ID, principalKind: "user", hooks,
   });
   return (planned.details as PublishContentReport).rows[0];

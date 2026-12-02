@@ -97,7 +97,7 @@ export function SitesFoldersDialog({ settings, showTrigger, Shell = SettingsDial
             {view.showAppDataNote && <p className="sites-settings__note">App-data databases live outside the site folder. Copy them too when you move a site.</p>}
           </div>
 
-          <SitesFoldersError error={settings.error} />
+          {settings.error && <p role="alert" className="sites-settings__error">{settings.error}</p>}
           <footer className="sites-settings__footer">
             {settings.folders.configPath && <span className="sites-settings__saved jini-tooltip" data-tooltip={settings.folders.configPath}>Saved in {settings.folders.configPath}</span>}
             <div className="sites-settings__footer-actions">
@@ -118,12 +118,8 @@ function SitesFoldersWarning({ settings, view }: {
     <p>{settings.folders.warning.message}</p>
     <div className="sites-settings__warning-actions">
       <button type="button" className="button button--quiet" disabled={settings.busy} onClick={view.onUseAppData}>Store databases in app-data</button>
-      <button type="button" className="button button--quiet" disabled={view.homeDisabled} onClick={view.onUseLocalHome}>Choose a local folder</button>
+      <button type="button" className="button button--quiet" disabled={view.homeDisabled} onClick={view.onChooseHome}>Choose a local folder</button>
     </div>
     {settings.warningError && <p className="sites-settings__error">{settings.warningError}</p>}
   </div>;
-}
-
-function SitesFoldersError({ error }: { error: ReturnType<typeof useSiteStorageSettings>['error'] }) {
-  return error && <p role="alert" className="sites-settings__error">{error}</p>;
 }

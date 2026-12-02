@@ -13,7 +13,7 @@ import { createNodeSupervisorScheduler } from "@jini-ai/sidecar/supervisor/node"
 
 import { agentCarriesOwnMemory } from "#src/assistant/agent-session-preset";
 import { type ChatRunLedger, type RunSettlement } from "#src/assistant/index";
-import { runContentFromEvents, runEventsForSave } from "#src/contracts/core/assistant-run-events";
+import { runContentFromEvents, runEventsForSave } from "@jini-ai/chat/core/run-events";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { verifyAttemptChildDead } from "#src/server/inbound/assistant/attempt-process-identity";
 
@@ -169,8 +169,8 @@ async function settle(
     messageId: watch.messageId,
     runId: watch.runId,
     status,
-    content: runContentFromEvents(events),
-    events: runEventsForSave(events),
+    content: runContentFromEvents({ events }),
+    events: runEventsForSave({ events }),
     endedAt: ports.now(),
   });
 }
@@ -178,7 +178,7 @@ async function settle(
 async function recoverWatch({ ports, watch, trigger }: { ports: HandOffPorts; watch: Watch; trigger: RecoveryTrigger }, _optional = {}): Promise<void> {
   const events = interruptionEvents({ watch });
   stopWatch({ watch });
-  await ports.ledger.checkpoint({ ...watch, content: runContentFromEvents(events), events: runEventsForSave(events) });
+  await ports.ledger.checkpoint({ ...watch, content: runContentFromEvents({ events }), events: runEventsForSave({ events }) });
   if (!ports.recovery) {
     // Only a fresh status 404 selects "stream". Reconnect/deadline exhaustion is uncertain;
     // without durable recovery's budget and session quarantine, retain this run's saved row.
@@ -292,7 +292,7 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
         ...(options.admit ? { admit: options.admit } : {}),
       });
     },
-    watch: createRunWatcher({ active, registry, daemon, now, settings }),
+    watch: createRunWatcher({ registry, daemon, now, settings }),
     async idle() {
       while (active.size > 0) await Promise.all([...active.values()].map((entry) => entry.done));
     },
@@ -301,11 +301,11 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
   return finalizer;
 }
 
-function createRunWatcher({ active, registry, daemon, now, settings }: { active: Registry["active"]; registry: Registry; daemon: NonNullable<AssistantRunFinalizerOptions["daemon"]>; now: () => number; settings: ReturnType<typeof recoverySettings> }): AssistantRunFinalizer["watch"] {
+function createRunWatcher({ registry, daemon, now, settings }: { registry: Registry; daemon: NonNullable<AssistantRunFinalizerOptions["daemon"]>; now: () => number; settings: ReturnType<typeof recoverySettings> }, _optional = {}): AssistantRunFinalizer["watch"] {
   return function watch({ principalId, conversationId, message }, optional = {}) {
       const runId = message.runId;
       if (!watchable({ message }) || !runId) return;
-      const existing = active.get(runId);
+      const existing = registry.active.get(runId);
       if (existing && !existing.watch.terminal) return;
       startWatch({ registry, watch: makeWatch({
         principalId, conversationId, message, runId, daemon: optional.daemon ?? daemon, attemptBase: optional.attemptBase ?? [],

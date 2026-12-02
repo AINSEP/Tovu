@@ -6,9 +6,11 @@ import { isValidElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeToolPolicyInput } from "@jini-ai/core/contracts/agents";
 
-import { PushToTalkMicButton } from "../../../features/voice-input/PushToTalkMicButton";
 import { composerFooterLeading, executionChatPaneProps, folderWindowOpenElsewhere, optionalChatPaneProps, voiceFooterAccessory } from "@jini-ai/admin/shell/components/AssistantDock/assistant-dock-props";
 import { FolderPathButton } from "@jini-ai/admin/shell/components/AssistantDock/FolderPathButton";
+
+// The shared prop builder retains its generic slot; Tovu supplies an empty renderer.
+const PushToTalkMicButton = (_required: { onTranscript: (text: string) => void }, _optional = {}) => null;
 
 /**
  * @file The pure prop builders `AssistantDock.tsx` hands to `ChatPane` and its header, on every
@@ -52,7 +54,7 @@ describe("executionChatPaneProps", () => {
 });
 
 describe("voiceFooterAccessory", () => {
-  it("mounts the push-to-talk button, wired to the transcript sink, when voice input is on", () => {
+  it("passes the transcript sink to the required mic slot when voice input is on", () => {
     const onTranscript = vi.fn();
     const slot = voiceFooterAccessory({ kit: { PushToTalkMicButton }, enabled: true, onTranscript });
     expect(isValidElement(slot) && slot.type).toBe(PushToTalkMicButton);

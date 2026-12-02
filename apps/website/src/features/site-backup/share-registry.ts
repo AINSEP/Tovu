@@ -1,12 +1,13 @@
-import { SiteShareRegistry as JiniSiteShareRegistry } from "@jini-ai/devops/backup/site/share-registry";
-import { SHARE_LIMITS } from "./share-policy.js";
+import { SiteShareRegistry as JiniSiteShareRegistry, SHARE_TOKEN_PATTERN } from "@jini-ai/devops/backup/site/share-registry";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 
 export type { SiteShareRecord } from "@jini-ai/devops/backup/site/share-registry";
 
 /** @file Binds Jini's share registry to this host's artifact naming, public file-name shape and archive cap. */
 
 export const SHARE_ARTIFACT_SUFFIX = ".tovu.zip";
-const SHARE_ARTIFACT_KEY = new RegExp('^_share/[A-Za-z]{16}/[a-z0-9][a-z0-9-]{0,79}' + SHARE_ARTIFACT_SUFFIX.replace(/\./g, '\\.') + '$');
+export const SHARE_ARTIFACT_FILE_PATTERN = "[a-z0-9][a-z0-9-]{0,79}" + SHARE_ARTIFACT_SUFFIX.replace(/\./g, "\\.");
+const SHARE_ARTIFACT_KEY = new RegExp(`^_share/${SHARE_TOKEN_PATTERN}/${SHARE_ARTIFACT_FILE_PATTERN}$`);
 
 export function isShareArtifactKey({ key }: { readonly key: string }, _optional: Record<string, never> = {}): boolean {
   return SHARE_ARTIFACT_KEY.test(key);

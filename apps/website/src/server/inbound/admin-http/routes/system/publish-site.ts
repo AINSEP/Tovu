@@ -1,5 +1,5 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { createAdminPublishRead, publishTargetsFor as jiniPublishTargetsFor, credentialChoice } from "@jini-ai/devops/deploy/site/static-publish/admin-publish-read";
+import { createAdminPublishRead, publishTargetsFor as jiniPublishTargetsFor } from "@jini-ai/devops/deploy/site/static-publish/admin-publish-read";
 import { staticPublishPorts } from '#src/features/deployments/static-publish/adapter';
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { deploymentRefusal } from '#src/contracts/core/consent-refusal';
@@ -9,7 +9,8 @@ import type { Express } from "express";
 
 import { inspectStaticPublish } from "@jini-ai/devops/deploy/site/static-publish/inspection";
 import { composePublishCredentialSource } from "#src/features/deployments/static-publish/credentials";
-import { getPublishRunSnapshot, startPublishRun } from "#src/features/deployments/static-publish/publish-run";
+import { getPublishRunSnapshot } from "#src/features/deployments/static-publish/publish-run";
+import { createAdminPublishStart, startPublishRun } from "@jini-ai/devops/deploy/site/static-publish/publish-run";
 import { listPublishDestinations } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import { missingRequiredFieldMessage, planStaticPublish, readStaticPublishConfig, unknownTargetMessage } from "@jini-ai/devops/deploy/site/static-publish/adapter";
 import { type StaticPublishConfig, type PublishCredentialSource } from "@jini-ai/devops/deploy/site/static-publish/types";
@@ -80,7 +81,6 @@ const PUBLISH_PEER_HISTORY_KIND = "tovu-peer";
  * `GET .../system/publish/destinations` (`system.read`) derives saved destinations from successful
  * history for this site's workspace. It never resolves credentials; only POST executes a publish.
  */
-export type AdminPublishSiteDeps = RouteDeps;
 
 // `PublishRunStatus`/`PublishRunSnapshot` used to be declared here, backing a PRIVATE module-scope
 // `currentRun` this file alone could see or update. Both now live in `static-publish/publish-run.ts`,
@@ -95,7 +95,7 @@ export type AdminPublishSiteDeps = RouteDeps;
  *  {@link registerAdminPublishSiteRoutes} — see that function's own first lines for where this is now
  *  built. */
 
-async function readTargetConfig({ context, targetId, raw, blankAsAbsent }: { context: PublishSiteContext; targetId: string; raw: Record<string, unknown>; blankAsAbsent: boolean }, _optional = {}) {
+function publishReadFor({ context }: { context: PublishSiteContext }, _optional = {}) {
   const { deps, credentialSource } = context;
   return createAdminPublishRead({ credentialSource, deps: {
     workspaceId: deps.workspaceId, loadDeployTargets: deps.loadDeployTargets,
@@ -104,57 +104,35 @@ async function readTargetConfig({ context, targetId, raw, blankAsAbsent }: { con
     inspectStaticPublish: ({ input }) => inspectStaticPublish({
       deps: { credentialSource, loadDeployTargets: deps.loadDeployTargets, tracker: deps.tracker, observability: deps.observability, formDestination: deps.formDestination, ...staticPublishPorts }, input,
     }),
-  } }).readTargetConfig({ targetId, raw, blankAsAbsent });
+  } });
 }
 
-export type PublishSiteContext = { deps: AdminPublishSiteDeps; credentialSource: PublishCredentialSource };
+export type PublishSiteContext = { deps: RouteDeps; credentialSource: PublishCredentialSource };
 type PublishPrincipal = ReturnType<typeof getAuthedPrincipal>;
 
-function captureBlockedPublish({ deps, principal, reasonClass }: { deps: AdminPublishSiteDeps; principal: Pick<PublishPrincipal, "id">; reasonClass: string }): void {
+function captureBlockedPublish({ deps, principal, reasonClass }: { deps: RouteDeps; principal: Pick<PublishPrincipal, "id">; reasonClass: string }): void {
   void deps.tracker.capture({ name: "site_publish_blocked", userId: principal.id }, { properties: { reasonClass, source: "admin" } });
 }
 
 function startAdminPublish({ context, principal, parsed, config }: { context: PublishSiteContext; principal: Pick<PublishPrincipal, "id">; parsed: { projectName: string; credentialId?: unknown }; config: StaticPublishConfig }) {
   const { deps, credentialSource } = context;
-  // Deliberately not awaited — see this file's header for why the response returns before the
-  // publish finishes. `startPublishRun` itself keeps the shared slot in sync as the publish
-  // settles, so a poller can never observe a stale "running" snapshot after the promise has
-  // actually settled.
-  return startPublishRun({
-    deps: { credentialSource, loadDeployTargets: deps.loadDeployTargets, tracker: deps.tracker, observability: deps.observability, formDestination: deps.formDestination, publicPageSecurityHeaders: deps.publicPageSecurityHeaders, pluginExportHosts: deps.pluginExportHosts },
-    input: {
-      productEvent: { userId: principal.id, source: "admin" },
-      workspaceId: deps.workspaceId,
-      publishOutputRootDir: deps.publishOutputRootDir,
-      idGen: deps.idGen,
-      exportSiteBound: deps.exportSiteBound,
-      config,
-      projectName: parsed.projectName,
-      // The connection the operator actually chose in the Static Site tab. Never defaulted here:
-      // an absent id means "this caller has no chosen connection", which the credential source
-      // answers with its own default lookup — see `parsePublishRequestBody` above.
-      ...credentialChoice({ value: parsed.credentialId }),
-    },
+  // Build at the request's start point: host ports and the job store stay current.
+  return createAdminPublishStart({
+    start: startPublishRun,
+    deps: { credentialSource, loadDeployTargets: deps.loadDeployTargets, tracker: deps.tracker, observability: deps.observability, formDestination: deps.formDestination, publicPageSecurityHeaders: deps.publicPageSecurityHeaders, pluginExportHosts: deps.pluginExportHosts, ...staticPublishPorts },
+    input: { workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: deps.exportSiteBound },
     clock: deps.clock,
     historyStore: deps.publishHistoryStore,
-  });
+  })({ principal, parsed, config });
 }
 
 export function publishPreviewFor({ context }: { context: PublishSiteContext }, _optional: Record<string, never> = {}) {
-  const { deps, credentialSource } = context;
-  return createAdminPublishRead({ credentialSource, deps: {
-    workspaceId: deps.workspaceId, loadDeployTargets: deps.loadDeployTargets,
-    refusal: refusal => console.warn(`[publish-site] ${refusal}`), unknownTargetMessage, readStaticPublishConfig,
-    missingRequiredFieldMessage, planStaticPublish,
-    inspectStaticPublish: ({ input }) => inspectStaticPublish({
-      deps: { credentialSource, loadDeployTargets: deps.loadDeployTargets, tracker: deps.tracker, observability: deps.observability, formDestination: deps.formDestination, ...staticPublishPorts }, input,
-    }),
-  } }).publishPreview;
+  return publishReadFor({ context }).publishPreview;
 }
 
 /** The registry's public target descriptors for this workspace, bound into the `publish-targets` spec;
  *  registry refusals (a module that did not load) are logged, never returned. @complexity O(t). */
-export function publishTargetsFor({ deps }: { deps: AdminPublishSiteDeps }, _optional: Record<string, never> = {}) {
+export function publishTargetsFor({ deps }: { deps: RouteDeps }, _optional: Record<string, never> = {}) {
   return jiniPublishTargetsFor({ deps: { workspaceId: deps.workspaceId, loadDeployTargets: deps.loadDeployTargets,
     refusal: refusal => console.warn(`[publish-site] ${refusal}`),
   } });
@@ -164,7 +142,7 @@ export function publishTargetsFor({ deps }: { deps: AdminPublishSiteDeps }, _opt
  *  step), bound to `deps.workspaceId` — see `static-publish/credentials.ts`'s
  *  `composePublishCredentialSource` header for the DB-first, env-fallback-only-when-self-hosted
  *  composition this performs. @complexity O(1). */
-export function createPublishSiteContext({ deps }: { deps: AdminPublishSiteDeps }, _optional: Record<string, never> = {}): PublishSiteContext {
+export function createPublishSiteContext({ deps }: { deps: RouteDeps }, _optional: Record<string, never> = {}): PublishSiteContext {
   const credentialSource = composePublishCredentialSource({
     workspaceId: deps.workspaceId,
     executionMode: deps.publishExecutionMode,
@@ -182,7 +160,7 @@ export function registerAdminPublishTriggerRoute({ app, context, errors }: { app
       }),
       failureWriter: ({ res, error }) => route.failure({ error, incident: (error, options) => { sendAdminFailure({ res, error, reporter: errors.reporter }, options); } }),
     }),
-    readConfig: required => readTargetConfig({ context, ...required }),
+    readConfig: required => publishReadFor({ context }).readTargetConfig(required),
     plan: planStaticPublish,
     start: required => startAdminPublish({ context, ...required }),
     snapshot: () => getPublishRunSnapshot(),

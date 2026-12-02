@@ -15,7 +15,6 @@
 import { useMemo } from 'react';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import {
-  parseSiteListPrefs,
   useSiteListPrefs,
   type SiteListPrefs,
   type SiteListPrefsPort,
@@ -40,20 +39,11 @@ const windowStorage: SiteListStorage = {
  * JSON gives `null` (nothing stored), so it can never blank the grid.
  * @returns The parsed JSON, or `null`. @complexity O(n) stored bytes.
  */
-export function readStoredSiteListPrefs({ storage }: { storage: SiteListStorage }, _options = {}): unknown {
+function readStoredSiteListPrefs({ storage }: { storage: SiteListStorage }, _options = {}): unknown {
   return orFallbackSync({ work: () => {
     const stored = storage.getItem({ key: SITE_LIST_STORAGE_KEY });
     return stored === null ? null : JSON.parse(stored) as unknown;
   }, fallback: null, step: 'Read desktop site list preferences' });
-}
-
-/**
- * Reads the stored choices. Storage that is denied or holds damaged JSON gives the defaults, so it
- * can never blank the grid.
- * @returns Valid preferences. @complexity O(n) stored ids.
- */
-export function readSiteListPrefs({ storage }: { storage: SiteListStorage }, _options = {}): SiteListPrefs {
-  return parseSiteListPrefs({ stored: readStoredSiteListPrefs({ storage }) });
 }
 
 /** Saves the choices. A denied store keeps them for this session only: they are still on screen, and
@@ -65,7 +55,7 @@ export function writeSiteListPrefs({ storage, prefs }: { storage: SiteListStorag
   }, fallback: undefined, step: 'Save desktop site list preferences' });
 }
 
-export interface SiteListPrefsState {
+interface SiteListPrefsState {
   prefs: SiteListPrefs;
   onPrefsChange: (next: SiteListPrefs) => void;
 }

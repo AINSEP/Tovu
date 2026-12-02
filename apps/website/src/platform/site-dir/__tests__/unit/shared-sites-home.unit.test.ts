@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { createSitesWorkspace } from "../../sites-home.js";
 import { listSites, describeSiteBinding, switcherBaseForBinding, siteCreationBaseForBinding } from "../../site-registry.js";
-import { createSite } from "#src/server/runtime/composition/site-dir";
+import { createSite } from "../../site-registry.js";
 import { resolveSiteRoot, pinDefaultSiteRoot } from "../../site-root.js";
 import { createLocalSiteSupervisor } from "../../local-site-supervisor.js";
 import { claimSiteRunning } from "../../site-running.js";
@@ -24,9 +24,9 @@ test("Web creation uses the home, shared external registrations appear, and lega
     const options = { cwd, homeDir: root, env: {} };
     const workspace = createSitesWorkspace({}, options);
     assert.equal(resolveSiteRoot(options), path.join(cwd, "sites", "tovu-dev"));
-    const created = await createSite({ name: "alpha" }, { ...options, initSite: async ({ dir, name }) => {
+    const created = await createSite({ name: "alpha", deps: { initSite: async ({ dir, name }) => {
       writeSite(dir, "11111111-1111-4111-8111-111111111111", name); return { dir, siteId: "11111111-1111-4111-8111-111111111111" };
-    } });
+    } } }, { ...options });
     assert.equal(created.dir, path.join(root, "Documents", "Tovu", "alpha"));
     assert.equal(fs.existsSync(path.join(cwd, "sites")), false);
     assert.equal(workspace.registry({}).list({})[0]?.createdBy, "Web");
@@ -132,7 +132,7 @@ test("Web creation refuses an unavailable home volume before initialization", as
   try {
     const options = { cwd: root, homeDir: root, env: {}, platform: "linux" as const }, home = path.join(root, "missing-volume", "Sites");
     createSitesWorkspace({}, options).setHome({ path: home }); let inits = 0;
-    await assert.rejects(createSite({ name: "alpha" }, { ...options, initSite: async () => { inits++; throw new Error("must not initialize"); } }), {
+    await assert.rejects(createSite({ name: "alpha", deps: { initSite: async () => { inits++; throw new Error("must not initialize"); } } }, { ...options }), {
       message: `Sites home volume is unavailable: ${home}. Mount it or choose a local folder in Sites settings.`,
     });
     assert.equal(inits, 0); assert.equal(fs.existsSync(path.dirname(home)), false);

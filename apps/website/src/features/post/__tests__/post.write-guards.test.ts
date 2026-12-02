@@ -12,7 +12,7 @@ import test from "node:test";
 import type { OutboxPort } from "@jini-ai/core/contracts/events";
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { deletePost } from "@jini-ai/cms/posts/post-trash";
-import type { RemovePostFn } from "#src/platform/publish-contracts";
+import type { RemovePostFn } from "@jini-ai/cms/posts/post-trash";
 import { findPublishedPostBySlug } from "@jini-ai/cms/posts/post-read";
 import { importPostEntity } from "@jini-ai/cms/posts/post-import";
 import { normalizeFeaturedMediaId } from "@jini-ai/cms/posts/post-write-fields";

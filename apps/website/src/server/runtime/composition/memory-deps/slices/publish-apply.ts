@@ -1,25 +1,24 @@
 import { bindForgetRemovedEntity, bindRemoveEntity, type InMemoryTrashRepo, type TrashPort } from "@jini-ai/cms/trash";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
-import { createPublishContentApplyPort, toPublishContentApplyDeps } from "#src/features/publish-content/apply-port";
+import { createPublishContentApplyPort, type PublishContentApplyDeps } from "#src/features/publish-content/apply-port";
 import { buildContentPublishPorts } from "../../content-publish-ports.js";
 import { rescanThemes, type discoverAllBuiltInThemes } from "#src/features/theme/index";
 import type { InMemoryPostRepo } from "#src/features/post/index";
 import type { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import type { InMemoryAssetBlobRepo, InMemoryBlobStore } from "#src/features/media/index";
+import type { InMemoryAssetBlobRepo, InMemoryBlobStore } from "@jini-ai/cms/media";
 import type { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import type { InMemoryNavLocationBindingRepo } from "@jini-ai/cms/navigation";
 import type { TrashAwareInMemoryMenuRepo } from "@jini-ai/cms/navigation/site/trash-aware-memory-menu-repo";
 import type { RedirectsWriteDeps } from "@jini-ai/cms/redirects";
-import { builtInThemesDir } from "../../site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 
 // The in-memory composition root's publish-content apply port. Hoisted out of the root's literal for the
 // reason the root documents: the apply loop must read and write the SAME in-memory stores the routes
 // expose, never a second disconnected instance. Both functions only assemble; every store comes in.
 // (The SQLite root builds the same port set over its own repos; sharing one factory waits on design 01.)
 
-type ApplyDeps = Parameters<typeof toPublishContentApplyDeps>[0];
-type ApplyPorts = ApplyDeps["ports"];
+type ApplyPorts = PublishContentApplyDeps["ports"];
 
 export interface MemoryPublishPortsInput {
   postRepo: InMemoryPostRepo;
@@ -62,15 +61,15 @@ export function memoryPublishContentPorts(required: MemoryPublishPortsInput, _op
       // S19 (S-F4) — same value `routeDeps.themesDir` (below) resolves to. See
       // `routes/types.ts`'s `themesDir` doc and `deps.ts`'s identical addition to this same
       // apply bag.
-      themesDir: builtInThemesDir(),
+      themesDir: stockThemesDir(),
       onReplaced: () => {
-        rescanThemes({ themes: siteThemes, dir: builtInThemesDir() });
+        rescanThemes({ themes: siteThemes, dir: stockThemesDir() });
       },
     },
   };
 }
 
-export interface MemoryPublishApplyInput extends Pick<ApplyDeps, "workspaceId" | "clock" | "idGen" | "outbox" | "changeSets" | "authorize"> {
+export interface MemoryPublishApplyInput extends Pick<PublishContentApplyDeps, "workspaceId" | "clock" | "idGen" | "outbox" | "changeSets" | "authorize"> {
   bundleRepo: Parameters<typeof createPublishContentApplyPort>[0]["bundleRepo"];
   baselineRepo: Parameters<typeof createPublishContentApplyPort>[0]["baselineRepo"];
   runRepo: Parameters<typeof createPublishContentApplyPort>[0]["runRepo"];
@@ -84,7 +83,7 @@ export function memoryPublishContentApplyPort(required: MemoryPublishApplyInput,
     bundleRepo: required.bundleRepo,
     baselineRepo: required.baselineRepo,
     runRepo: required.runRepo,
-    publishContentDeps: toPublishContentApplyDeps({
+    publishContentDeps: {
       workspaceId: required.workspaceId,
       clock: required.clock,
       idGen: required.idGen,
@@ -92,7 +91,7 @@ export function memoryPublishContentApplyPort(required: MemoryPublishApplyInput,
       changeSets: required.changeSets,
       authorize: required.authorize,
       ports: required.ports,
-    }),
+    } satisfies PublishContentApplyDeps,
     clock: required.clock,
     idGen: required.idGen,
     getSeedHash: required.getSeedHash,

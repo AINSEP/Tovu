@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { currentToolIdFor, deriveContentReadRegistrations } from "#src/assistant/content-read-tool";
-import { buildRegistrations, type Deps } from "../list-tool.js";
+import { buildSitesReadRegistrations as buildRegistrations, type SitesReadToolDeps as Deps } from "../tool-registrations.js";
 
 test("site card remaps eval ground truth and reads by folder name with serving context preserved", async () => {
   let reads = 0;

@@ -2,10 +2,10 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 /** CMS local-site lifecycle policy. Effects stay behind the host process port; no spawn on import.
  * Capacity and folder mutations share one lane so concurrent requests cannot trash a starting site.
  */
-import { SITE_NAME_PATTERN } from "./site-registry.js";
-import type { LocalSiteIntentPort } from "./local-site-intent.js";
+import { isSiteFolderName } from "./site-registry.js";
+import { FIRST_LOCAL_SITE_PORT, LAST_LOCAL_SITE_PORT, type LocalSiteIntentPort } from "./local-site-intent.js";
 
-export type LocalSiteStatus = "starting" | "running" | "stopped" | "crashed";
+type LocalSiteStatus = "starting" | "running" | "stopped" | "crashed";
 export interface LocalSiteState {
   name: string; status: LocalSiteStatus; pid: number | null; port: number | null;
   daemonPort: number | null; adminUrl: string | null;
@@ -55,7 +55,7 @@ interface Entry { state: LocalSiteState; child?: LocalSiteProcess; cancel?: () =
 
 /** Validate before a name reaches a path or command. @complexity O(n), bounded to 100 chars. */
 export function assertLocalSiteName({ name }: { name: string }, _optional = {}): void {
-  if (name.length < 1 || name.length > 100 || !SITE_NAME_PATTERN.test(name)) throw new LocalSiteError({ code: "VALIDATION_ERROR" });
+  if (!isSiteFolderName({ name })) throw new LocalSiteError({ code: "VALIDATION_ERROR" });
 }
 
 /** Create a host-owned lifecycle with a bounded scan and DI effects. @complexity O(s) per list/cap. */
@@ -64,7 +64,13 @@ export function createLocalSiteSupervisor(
   { maxConcurrent = 3, excludedPorts = [], readyAttempts = 240, devSession, evictIdle = false, intentPort = { read: () => undefined, write: () => {} } }:
   { maxConcurrent?: number; excludedPorts?: readonly number[]; readyAttempts?: number; devSession?: string; evictIdle?: boolean; intentPort?: LocalSiteIntentPort } = {},
 ): LocalSiteSupervisorPort {
-  const supervisorState = createLocalSupervisorState({ processPort, servingName, scheme }, { maxConcurrent, excludedPorts, readyAttempts, devSession, evictIdle, intentPort });
+  assertSiteLimit({ maxConcurrent });
+  const apiPorts = rememberedApiPorts({ intentPort, devSession, evictIdle });
+  const supervisorState: LocalSupervisorState = {
+    processPort, servingName, scheme, maxConcurrent, readyAttempts, devSession, evictIdle, intentPort,
+    entries: new Map(), apiPorts, reserved: new Set([3000, 5173, 4319, ...excludedPorts, ...apiPorts.values()]),
+    closed: false, resumed: false, opened: 0, lane: Promise.resolve(),
+  };
   return createLocalSupervisorOperations(supervisorState);
 }
 
@@ -77,12 +83,12 @@ function assertSiteLimit({ maxConcurrent }: { maxConcurrent: number }, _optional
  * @complexity O(s) for s persisted ports.
  */
 function rememberedApiPorts(
-  { intentPort }: { intentPort: LocalSiteIntentPort },
-  { devSession, evictIdle = false }: { devSession?: string; evictIdle?: boolean } = {},
+  { intentPort, devSession, evictIdle }: { intentPort: LocalSiteIntentPort; devSession: string | undefined; evictIdle: boolean },
+  _optional = {},
 ): Map<string, number> {
   const stored = devSession && evictIdle ? intentPort.read() : undefined;
-  return new Map<string, number>(stored?.session === devSession
-    ? Object.entries(stored?.ports ?? {}).map(([name, site]) => [name, site.port]) : []);
+  return new Map(stored && stored.session === devSession
+    ? Object.entries(stored.ports ?? {}).map(([name, site]) => [name, site.port]) : []);
 }
 
 /** Readiness failures are bounded local misses, never a crash on their own. */
@@ -120,20 +126,12 @@ export async function startLocalSiteWhenRunning(
   return state;
 }
 
-function createLocalSupervisorState({ processPort, servingName, scheme }: { processPort: LocalSiteProcessPort; servingName: string; scheme: "http" | "https" }, { maxConcurrent = 3, excludedPorts = [], readyAttempts = 240, devSession, evictIdle = false, intentPort = { read: () => undefined, write: () => {} } }:
-  { maxConcurrent?: number; excludedPorts?: readonly number[]; readyAttempts?: number; devSession?: string; evictIdle?: boolean; intentPort?: LocalSiteIntentPort } = {}) {
-  assertSiteLimit({ maxConcurrent });
-  const entries = new Map<string, Entry>();
-  const apiPorts = rememberedApiPorts({ intentPort }, { devSession, evictIdle });
-  const reserved = new Set([3000, 5173, 4319, ...excludedPorts, ...apiPorts.values()]);
-  let closed = false;
-  let resumed = false;
-  let opened = 0;
-  let lane: Promise<unknown> = Promise.resolve();
-  return { processPort, servingName, scheme, maxConcurrent, readyAttempts, devSession, evictIdle, intentPort, entries, apiPorts, reserved, closed, resumed, opened, lane };
+interface LocalSupervisorState {
+  processPort: LocalSiteProcessPort; servingName: string; scheme: "http" | "https";
+  maxConcurrent: number; readyAttempts: number; devSession: string | undefined; evictIdle: boolean;
+  intentPort: LocalSiteIntentPort; entries: Map<string, Entry>; apiPorts: Map<string, number>;
+  reserved: Set<number>; closed: boolean; resumed: boolean; opened: number; lane: Promise<unknown>;
 }
-
-type LocalSupervisorState = ReturnType<typeof createLocalSupervisorState>;
 
   function serial<T>(supervisorState: LocalSupervisorState, { task }: { task: () => Promise<T> }, _optional = {}): Promise<T> {
     const next = supervisorState.lane.then(task);
@@ -153,7 +151,7 @@ type LocalSupervisorState = ReturnType<typeof createLocalSupervisorState>;
       supervisorState.reserved.add(preferred);
       return preferred;
     }
-    for (let port = 3101; port < 4101; port++) {
+    for (let port = FIRST_LOCAL_SITE_PORT; port <= LAST_LOCAL_SITE_PORT; port++) {
       if (supervisorState.reserved.has(port) || !(await supervisorState.processPort.isPortFree({ port }))) continue;
       supervisorState.reserved.add(port);
       return port;
@@ -239,7 +237,7 @@ type LocalSupervisorState = ReturnType<typeof createLocalSupervisorState>;
   async function start(supervisorState: LocalSupervisorState, { name }: { name: string }, { preferred }: { preferred?: number } = {}): Promise<LocalSiteState> {
     checkName(supervisorState, { name });
     const current = currentState(supervisorState, { name });
-    if (current) return touchCurrentSite(supervisorState, name, current);
+    if (current) return current;
     try { await makeRoom(supervisorState); } catch (error) {
       // Admission failures also withdraw a pending request, before there is an Entry to reap.
       updateIntent(supervisorState, { name });
@@ -264,9 +262,13 @@ type LocalSupervisorState = ReturnType<typeof createLocalSupervisorState>;
   function currentState(supervisorState: LocalSupervisorState, { name }: { name: string }, _optional = {}): LocalSiteState | undefined {
     const foreign = supervisorState.processPort.existing?.({ name });
     const previous = supervisorState.entries.get(name);
-    if (foreign && !previous?.child) return foreign;
+    if (foreign && !previous?.child) {
+      if (previous) previous.opened = ++supervisorState.opened;
+      return foreign;
+    }
     if (!previous?.child) return undefined;
     if (previous.state.status === "crashed") throw new LocalSiteError({ code: "SITE_STOP_FAILED" });
+    previous.opened = ++supervisorState.opened;
     return { ...previous.state };
   }
 
@@ -383,10 +385,4 @@ function createLocalSupervisorOperations(supervisorState: LocalSupervisorState):
     },
   };
   return supervisor;
-}
-
-function touchCurrentSite(supervisorState: LocalSupervisorState, name: string, current: LocalSiteState): LocalSiteState {
-  const entry = supervisorState.entries.get(name);
-  if (entry) entry.opened = ++supervisorState.opened;
-  return current;
 }

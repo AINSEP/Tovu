@@ -7,7 +7,6 @@ import test from "node:test";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import {
-  commitExportDir,
   commitSiteToSourceControl,
   previewCommitExport,
   type CommitSiteDeps,
@@ -324,7 +323,7 @@ test("the run directory is gone after a success, after a provider throw, after a
     const run = setup(scenario);
     await commitSiteToSourceControl(run.deps, run.input);
     assert.deepEqual(run.outputDirs.length, 1, name);
-    assert.equal(run.outputDirs[0], commitExportDir({ parent: root, providerId: PROVIDER, runId: "run-1" }), name);
+    assert.equal(run.outputDirs[0], path.join(root, PROVIDER, "run-1"), name);
     assert.equal(existsSync(run.outputDirs[0]!), false, `${name}: the run directory must be removed`);
   }
 });
@@ -343,7 +342,7 @@ test("previewCommitExport summarizes the real export, refuses like the commit, a
   });
   assert.equal(files.length, 4);
   assert.deepEqual(run.events, ["validate", "export"]);
-  assert.equal(run.outputDirs[0], commitExportDir({ parent: root, providerId: "preview", runId: "run-1" }));
+  assert.equal(run.outputDirs[0], path.join(root, "preview", "run-1"));
   assert.equal(existsSync(run.outputDirs[0]!), false);
 
   const invalid = setup({ input: { owner: "a/b" } });

@@ -11,7 +11,7 @@ import { createSite, initSite } from "#src/server/runtime/composition/site-dir";
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
 import { createSiteImportBackend } from "../import-backend.js";
 import { archiveToRuntimePath } from "../archive-paths.js";
-import { SHARE_LIMITS } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { previewSitePluginInstall } from "@jini-ai/plugins/host/node";
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
 import { pluginHostBinding } from "../../plugin-runtime/host-binding.js";

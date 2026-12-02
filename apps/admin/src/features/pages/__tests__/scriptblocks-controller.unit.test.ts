@@ -2,8 +2,8 @@ import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { describe, expect, it, vi } from "vitest";
 import { EditorSourceError } from "@jini-ai/ui/html-editor";
 import { usePageEditor } from "../hooks/use-page-editor.hooks";
-import { createFakePageEditorPort } from "../hooks/page-editor-dependencies.hooks";
-import { createFakeThemeCanvasPort } from "../hooks/theme-canvas-dependencies.hooks";
+import { createFakePageEditorPort } from "@/features/pages/__tests__/support/page-editor-fake-port";
+import { createFakeThemeCanvasPort } from "@/features/pages/__tests__/support/theme-canvas-fake-port";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 
 const html = '<p>hello</p><div data-kui id="ring"></div>';

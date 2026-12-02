@@ -1,3 +1,4 @@
+import { refuseDedicatedSettingClear, refuseDedicatedSettingReset } from "#src/features/settings/settings-write-policies";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,7 +10,7 @@ import { createSystemClock } from "@jini-ai/platform/system";
 import { createCommentsSelectionStore, ensureCommentsProviderDefinition } from "@jini-ai/cms/comments/site/provider-selection";
 import type { SetCommentsSettingsDeps } from "@jini-ai/cms/comments/site/settings";
 import { contributeSettingsTools, type SettingsToolDeps } from "#src/features/settings/tool-registrations";
-import { clear, createSettingsPrincipalLookup, refuseCommentsProviderClear, refuseCommentsProviderReset, set } from "#src/features/settings/index";
+import { clear, createSettingsPrincipalLookup, set } from "#src/features/settings/index";
 import { registerAdminSettingsClearRoute } from "#src/server/runtime/composition/modules/settings";
 import { registerAdminSettingsResetRoute } from "#src/server/runtime/composition/modules/settings";
 import { registerAdminSettingsSetRoute } from "#src/server/runtime/composition/modules/settings";
@@ -158,10 +159,10 @@ test("the host clear export still clears every other setting through the package
 test("the reset guard falls back to the authorized workspace, and a workspace-less clear check reads the platform partition", async () => {
   const f = await fixture();
   await addWorkspaceAlias(f);
-  await assert.rejects(refuseCommentsProviderReset({ repo: f.settingsRepo, input: { namespace: "site.legacy", scope: "workspace", authWorkspaceId: WS } }), ForbiddenError);
+  await assert.rejects(refuseDedicatedSettingReset({ repo: f.settingsRepo, input: { namespace: "site.legacy", scope: "workspace", authWorkspaceId: WS } }), ForbiddenError);
   // Neither id: the null partition, which holds no site.legacy keys.
-  await refuseCommentsProviderReset({ repo: f.settingsRepo, input: { namespace: "site.legacy", scope: "workspace" } }, {});
-  await assert.rejects(refuseCommentsProviderClear({ repo: f.settingsRepo, input: { namespace: "core.comments", key: "provider", scope: "workspace" } }, {}), ForbiddenError);
+  await refuseDedicatedSettingReset({ repo: f.settingsRepo, input: { namespace: "site.legacy", scope: "workspace" } }, {});
+  await assert.rejects(refuseDedicatedSettingClear({ repo: f.settingsRepo, input: { namespace: "core.comments", key: "provider", scope: "workspace" } }, {}), ForbiddenError);
 });
 
 test("the host service's set delegates to an injected composed writer, which keeps its own provider refusal", async () => {

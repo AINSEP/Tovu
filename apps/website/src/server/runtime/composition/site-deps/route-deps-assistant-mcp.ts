@@ -13,10 +13,9 @@ import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/new
 import type { composeProviderConfig } from "./provider-identity.js";
 import type { composeOutboundConnections } from "./outbound-connections.js";
 import type { createFormCollectionRegistry } from "@jini-ai/cms/forms";
-import { DatabaseDestinationRepo } from "#src/features/database-transfer/destination-repo";
 import { INSTRUCTIONS_NAMESPACE } from "#src/features/settings/index";
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
-import { SqliteAdminExecutionCredentialRepo } from "#src/assistant/execution-credential-repo.sqlite";
+import { SqlAdminExecutionCredentialRepo } from "#src/assistant/execution-credential-repo";
 import { SqliteExternalMcpToolApprovalRepo } from "#src/platform/db/sqlite/external-mcp-tool-approval-repo.sqlite";
 import { SqlMediaProviderCredentialRepo } from "#src/features/media/media-provider-credential-repo";
 import { bundledAgentPluginsDir } from "../site-paths.js";
@@ -29,9 +28,7 @@ import { hostedMcpSignInLink } from "../../../../features/api-connections/browse
 import { createSiteConsentStore } from "@jini-ai/cookie-consent/site/revisions.repo";
 import { getEffective } from "#src/features/settings/index";
 import { isAdminAssistantEnabled } from "../admin-assistant-enabled.js";
-import { captureSqliteBackupBytes } from "@jini-ai/db/transfer";
-import { CHAT_SNAPSHOT_TEMP_PREFIX } from "../database-transfer-adapters.js";
-import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
+import { captureChatBackup } from "../database-transfer-adapters.js";
 import { notifyExternalMcpRosterChanged } from "../../../../assistant/external-mcp-roster-change.js";
 import { preparePreviewSwitcherWrite } from "#src/features/theme/preview-switcher";
 import { publicPageSecurityHeaders } from "#src/features/theme/public-page-security-headers";
@@ -58,6 +55,7 @@ interface RouteDepsAssistantSettingsRequired {
   siteAssistantSecretKeyring: ReturnType<typeof composeSiteKeysMembers>["siteAssistantSecretKeyring"];
   siteAssistantSecretSealer: ReturnType<typeof composeSiteKeysMembers>["siteAssistantSecretSealer"];
   siteAssistantCredentialRepo: ReturnType<typeof composeAssistantCredentials>["siteAssistantCredentialRepo"];
+  siteReferenceRepo: ReturnType<typeof composeAssistantCredentials>["siteReferenceRepo"];
   externalMcpServerRepo: ReturnType<typeof composeAssistantCredentials>["externalMcpServerRepo"];
   siteThemes: ReturnType<typeof composePublishingStoresThemes>["siteThemes"];
   seoDeps: ReturnType<typeof composePreAssembly>["seoDeps"];
@@ -98,7 +96,7 @@ interface RouteDepsExecutionPluginsRequired {
 }
 
 export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "presentationRepo" | "settingsRepo" | "getEffective" | "set" | "instructionsNamespace" | "seoReady" | "seoDeps" | "sitemapService" | "settingsReady" | "assistantSettingsReady" | "visitorToolsManagement" | "adminAssistantEnabled" | "agentPauseGate" | "siteAssistantCredentialRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "databaseTransferChatSnapshot" | "databaseTransferDestinationStore" | "adminExecutionCredentialRepo" | "mediaProviderCredentialRepo" | "externalMcpServerRepo" | "bundledSourceRoot" | "mcp" | "preferences" | "providerFaces" | "notifyRosterChanged" | "builtInExternalMcpServerIds" | "externalMcpToolApprovalRepo"> {
-  const { agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps } = required;
+  const { agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteReferenceRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps } = required;
   // See `routes/types.ts`'s `adminAssistantEnabled` field doc — read once here, mirroring
   // `apps/website/src/server/runtime/composition/app.ts`'s `createRouteDeps()`.
   const adminAssistantEnabled = isAdminAssistantEnabled();
@@ -134,12 +132,12 @@ export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsR
     siteAssistantSecretKeyring,
     // Transfer uses this composition's exact chat store, including any TOVU_CHAT_DB override.
     // Online backup includes WAL writes; copying the database file alone would silently omit them.
-    databaseTransferChatSnapshot: () => captureSqliteBackupBytes({ source: chat, tempDirPrefix: CHAT_SNAPSHOT_TEMP_PREFIX }, { withTempRoot: siteTempRoot({ prefix: SITE_TEMP_PREFIXES.transferChat }) }),
-    databaseTransferDestinationStore: new SealedDatabaseDestinationStore({ repo: new DatabaseDestinationRepo(kernel), sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring }),
+    databaseTransferChatSnapshot: () => captureChatBackup({ source: chat }),
+    databaseTransferDestinationStore: new SealedDatabaseDestinationStore({ repo: siteReferenceRepo, sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring }),
     // The ADMIN's own BYOK credential store — reuses the SAME sealer/keyring instances just above
     // (see `routes/types.ts`'s `adminExecutionCredentialRepo` doc for why one shared sealing
     // capability is correct here rather than a third `EnvOrFileKeyring` instance).
-    adminExecutionCredentialRepo: new SqliteAdminExecutionCredentialRepo({ store: kernel }),
+    adminExecutionCredentialRepo: new SqlAdminExecutionCredentialRepo(kernel),
     // Same shared sealer/keyring again — one sealing capability across all three credential tables.
     mediaProviderCredentialRepo: new SqlMediaProviderCredentialRepo({ kernel, idGen }),
     externalMcpServerRepo,

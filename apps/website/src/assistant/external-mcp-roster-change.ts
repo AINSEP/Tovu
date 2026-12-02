@@ -2,7 +2,6 @@ import type { McpRosterChangeListener } from "@jini-ai/mcp/federation";
 import { createMcpRosterChangeBus } from "@jini-ai/mcp/federation";
 import type { McpRosterChangeNotifyOptions } from "@jini-ai/mcp/federation";
 import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
-import type { ToolAccessChange } from "@jini-ai/core/contracts/site/daemon";
 /**
  * @file The website process's ONE external-MCP roster-change bus — the seam that lets every process
  * holding a live federated-tool registry (the agent daemon's own, and BYOK's per-request
@@ -19,9 +18,6 @@ import type { ToolAccessChange } from "@jini-ai/core/contracts/site/daemon";
  * Composition binding. No I/O of its own; every listener performs its own.
  */
 
-/** A registered reaction to a roster change (see `McpRosterChangeListener`). */
-export type ExternalMcpRosterChangeListener = McpRosterChangeListener;
-
 const rosterChangeBus = createMcpRosterChangeBus({ createLoweringError: () => new ToolAccessLoweringError() });
 
 /**
@@ -29,7 +25,7 @@ const rosterChangeBus = createMcpRosterChangeBus({ createLoweringError: () => ne
  * (`app.ts`'s `"agent-daemon"`/`"byok"` keys, `agent-daemon-server.ts`'s `"agent-daemon-local"`).
  * Re-registering the same `key` REPLACES the earlier listener rather than appending.
  */
-export function onExternalMcpRosterChanged({ key, listener }: { key: string; listener: ExternalMcpRosterChangeListener }, _optional = {}): void {
+export function onExternalMcpRosterChanged({ key, listener }: { key: string; listener: McpRosterChangeListener }, _optional = {}): void {
   rosterChangeBus.on({ key, listener });
 }
 

@@ -2,11 +2,13 @@ import { shouldRetryAfterReconnect } from "@jini-ai/admin/browser/server-reconne
 import { decodeApiError } from "@jini-ai/protocol";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
+import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 
 import { adminFailureChannel, isPageWideFailure, publishAdminFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
-import { serverReconnect, UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../server-reconnect";
+import { serverReconnect } from "../server-reconnect";
+import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../../../dev-proxy-delivery-proof";
 import { BASE } from "@jini-ai/admin/shell/lib/admin-http/config";
 
 
@@ -25,6 +27,12 @@ export class ApiError extends Error {
     this.code = code;
     this.body = body;
   }
+}
+
+/** Jini recognizes its own error class; preserve the host's decoded fields and rethrow anything else. */
+export function toAdminApiError({ error }: { error: unknown }, _optional: Record<string, never> = {}): never {
+  if (error instanceof ApiError) throw new AdminApiError({ message: error.message, status: error.status }, { code: error.code, body: error.body });
+  throw error;
 }
 
 /**
@@ -262,4 +270,9 @@ export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
 export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
   if (e instanceof ApiError) return e.message || fallback;
   return fallback;
+}
+
+/** The server incident reference, available only on a host API error with a string id. */
+export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
+  return error instanceof ApiError && typeof error.body?.errorId === "string" ? error.body.errorId : undefined;
 }

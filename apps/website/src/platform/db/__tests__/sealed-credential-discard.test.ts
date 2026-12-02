@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sql } from "kysely";
 import { buildVaultAad, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
-import { discardVaultCredentialsNotOpening, resealVaultCredentialsOpeningUnder, type SealedCredentialKeyDeps } from "../vault-credential-recovery.js";
-import { opensVaultCredential, snapshotVaultCredentials } from "../vault-credential-inventory.js";
+import { discardVaultCredentialsNotOpening, resealVaultCredentialsOpeningUnder } from "../vault-credential-recovery.js";
+import { opensVaultCredential, snapshotVaultCredentials, type VaultCredentialKeyDeps } from "../vault-credential-inventory.js";
 import { eachDialect } from "../kernel/__tests__/dialect-matrix.js";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
 import { recoveryAad } from "#src/server/runtime/composition/site-key-recovery";
@@ -12,7 +12,7 @@ import { createSqlDeviceAuthorizationStore } from "../repos/oauth-pending-store.
 import { fixture, keyPair, WS, NOW } from "./vault-credential.fixture.js";
 
 /** Sealed counts exclude metadata-only configurations. */
-async function countVaultCredentialsOpening(deps: SealedCredentialKeyDeps, _options = {}): Promise<{ sealed: number; opens: number }> {
+async function countVaultCredentialsOpening(deps: VaultCredentialKeyDeps, _options = {}): Promise<{ sealed: number; opens: number }> {
   const { values } = await snapshotVaultCredentials(deps);
   let opens = 0;
   for (const value of values) if (await opensVaultCredential({ value, sealer: deps.sealer })) opens += 1;
@@ -157,7 +157,7 @@ for (const each of eachDialect({ tables: ["workspaces"], make: kernel => kernel 
     const device = createSqlDeviceAuthorizationStore({ kernel: fx.kernel, workspaceId: WS, ...previous, clock: { nowMs: () => Date.parse(NOW) } });
     await device.put("server", { deviceCode: "device-secret", userCode: "CODE", verificationUri: "https://auth.example.test",
       verificationUriComplete: null, expiresAt: "2026-10-11T01:00:00.000Z", intervalSeconds: 5 });
-    const registry = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => undefined } });
+    const registry = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta } });
     const result = await resealVaultCredentialsOpeningUnder({ kernel: fx.kernel, sealer: fx.right.sealer, key: await fx.right.keyring.activeKey(), previous: previous.sealer,
       resealRecord: async ({ record, previous }) => {
         const service = new SecretsVaultService({ repo: fx.repo, keyring: fx.right.keyring, metaParsers: registry.metaParsers,

@@ -4,7 +4,7 @@ import { type approvalToolHandler } from "#src/contracts/core/human-confirm";
 import { refuseUnexpectedKeys } from "@jini-ai/core";
 import { toolMetadata } from "#src/contracts/core/tool-metadata/storage";
 import { STORAGE_CLEANUP_TOOL_ID, storageAgentToolCatalog } from "./agent-tools.js";
-import type { StorageCleanupGate, StoragePassView } from "./cleanup-gate.js";
+import { PROTECTED_STORAGE_CLASSES, type StorageCleanupGate, type StoragePassView } from "./cleanup-gate.js";
 
 /**
  * @file Binds the storage tools (ST-15c). `site_storage_report` reads; `site_storage_cleanup`
@@ -12,10 +12,10 @@ import type { StorageCleanupGate, StoragePassView } from "./cleanup-gate.js";
  * the injected {@link StorageCleanupGate} with the single-use grant pinned to the plan that card showed.
  */
 
-export const storageDerivedRisk: DerivedRiskByToolId = new Map([["site_storage_report", "none"], ["site_storage_cleanup", "mutates-durable-state"]]);
+const storageDerivedRisk: DerivedRiskByToolId = new Map([["site_storage_report", "none"], ["site_storage_cleanup", "mutates-durable-state"]]);
 
 /** Required collaborators of {@link createStorageToolContributor}. */
-export interface StorageToolContributorRequired {
+interface StorageToolContributorRequired {
   measure: (required: Record<string, never>, optional: Record<string, never>) => Promise<object>;
   /** The same gate the HTTP cleanup route uses; the only way to a live pass. */
   cleanup: StorageCleanupGate;
@@ -24,8 +24,6 @@ export interface StorageToolContributorRequired {
   approval: { handler: typeof approvalToolHandler };
   copy: { protectedContent: string; cardTitle: string; confirmLabel: string };
 }
-
-const CONTENT_KINDS: ReadonlySet<string> = new Set(["chats", "chat", "revisions", "screenshots", "media", "uploads", "content", "yours"]);
 
 interface Prepared { readonly dryRun: boolean; readonly preview: StoragePassView; readonly previewToken?: string }
 
@@ -38,7 +36,7 @@ function readCleanupInput({ input, copy }: { input: unknown; copy: StorageToolCo
   if (typeof dryRun !== "boolean") throw new ToolInputError({ message: "Pass dryRun: true to preview or dryRun: false to clean up." });
   const classes = record.classes;
   if (classes !== undefined && (!Array.isArray(classes) || classes.some(kind => typeof kind !== "string"))) throw new ToolInputError({ message: "List the kinds of storage to clean up as words." });
-  if ((classes as string[] | undefined)?.some(kind => CONTENT_KINDS.has(kind))) throw new ToolInputError({ message: copy.protectedContent });
+  if ((classes as string[] | undefined)?.some(kind => PROTECTED_STORAGE_CLASSES.has(kind))) throw new ToolInputError({ message: copy.protectedContent });
   return { dryRun };
 }
 

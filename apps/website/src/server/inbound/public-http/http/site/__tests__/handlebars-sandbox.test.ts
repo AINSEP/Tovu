@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { PublicPostRecord } from "@jini-ai/cms/posts/post";
-import { renderHandlebarsInSandbox } from "../handlebars-sandbox.js";
+import { renderHandlebarsInSandbox } from "../worker-sandbox.js";
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
 

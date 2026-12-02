@@ -1,7 +1,8 @@
+import { publishThemePreviewRefresh, resetThemePreviewRefresh } from "../theme-preview-refresh";
 import { useThemeExplorePreview } from "../hooks/use-theme-explore-preview.hooks";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { executePageCapability } from "@jini-ai/agentic/core";
 import { createDomPageDriver } from "@jini-ai/agentic/dom";
 
@@ -22,6 +23,8 @@ import type { ThemeExploreController, ThemeExploreDetail, ThemeExploreFile } fro
  * - The Preview pane has a Desktop/Tablet/Mobile width control (reusing `PageEditor.tsx`'s own
  *   `DEVICE_PREVIEW_WIDTHS`) plus a fullscreen affordance, keyboard-dismissible via Escape.
  */
+
+afterEach(resetThemePreviewRefresh);
 
 const FILES: ThemeExploreFile[] = [
   // `null`, but NOT "no control at all" — `index` is never its own reachable page
@@ -66,7 +69,6 @@ function controller(overrides: Partial<ThemeExploreController> = {}): ThemeExplo
     detail: {
       id: "novice",
       name: "Novice",
-      tier: "static",
       apiVersion: undefined,
       status: "valid",
       errors: [],
@@ -100,7 +102,6 @@ function controller(overrides: Partial<ThemeExploreController> = {}): ThemeExplo
     reset: vi.fn(),
     savingOriginal: false,
     saveOriginal: vi.fn(),
-    previewNonce: 0,
     renamingPath: null,
     renameDraft: "",
     setRenameDraft: vi.fn(),
@@ -202,13 +203,19 @@ describe("preview src — pages, partials, and templates", () => {
     expect(screen.queryByText(/no standalone preview/i)).not.toBeInTheDocument();
   });
 
-  it("carries previewNonce through for a partial the same way it does for a page (cache-busting reload after Save)", () => {
-    renderExplore({ selected: "footer.html", previewNonce: 3 });
+  it("keeps the legacy v=0 query and reloads a partial from the durable feed", () => {
+    renderExplore({ selected: "footer.html" });
     const iframe = screen.getByTitle("Theme preview") as HTMLIFrameElement;
     expect(iframe.src).toContain("/theme-explore/novice/partial/footer");
-    expect(iframe.src).toContain("v=3");
+    expect(iframe.src).toContain("v=0");
     expect(new URL(iframe.src).pathname).toBe("/theme-explore/novice/partial/footer");
-    expect(new URL(iframe.src).searchParams.get("v")).toBe("3");
+    expect(new URL(iframe.src).searchParams.get("v")).toBe("0");
+    act(() => publishThemePreviewRefresh({ revision: "partial-saved" }));
+    const refreshed = screen.getByTitle("Theme preview") as HTMLIFrameElement;
+    expect(refreshed).not.toBe(iframe);
+    expect(new URL(refreshed.src).pathname).toBe("/theme-explore/novice/partial/footer");
+    expect(new URL(refreshed.src).searchParams.get("__tovu_preview")).toBe("partial-saved");
+    expect(new URL(refreshed.src).searchParams.get("v")).toBe("0");
   });
 
   /**
@@ -291,7 +298,7 @@ describe("preview src — pages, partials, and templates", () => {
     const iframe = screen.getByTitle("Theme preview") as HTMLIFrameElement;
     // Pins the exact templateId boundary via the query-string delimiter — "home" alone would also
     // match the unstripped "home.liquid" (a leading-substring false pass), so the assertion checks
-    // for "home?v=" specifically, matching `previewSrcFor`'s `?v=${previewNonce}` (default nonce 0).
+    // for "home?v=" specifically, matching `previewSrcFor`'s `?v=0`.
     expect(iframe.src).toContain("/theme-explore/novice/template/home?v=0");
     expect(screen.queryByText(/select a file to preview/i)).not.toBeInTheDocument();
   });
@@ -1260,8 +1267,8 @@ describe("publish toggle — the selected page's publish state", () => {
       renderExplore({ selected: "pages/404.html" });
       expect(screen.queryByLabelText(PUBLISH_INFO_LABEL)).not.toBeInTheDocument();
       const row = screen.getByText("Publish").closest(".theme-explore-publish-toggle") as HTMLElement;
-      expect(row.querySelectorAll(".info-tip-icon")).toHaveLength(1);
-      expect(within(row).getByLabelText("Always published — error page")).toBeInTheDocument();
+      expect(within(row).getAllByRole("button")).toHaveLength(1);
+      expect(within(row).getByRole("button", { name: "Always published — error page" })).toBeInTheDocument();
     });
 
     it("is reachable and openable by keyboard alone, not hover-only", () => {
@@ -1346,7 +1353,6 @@ describe("ThemeExploreDirectionsNotice — no stored original", () => {
   const noOriginal: ThemeExploreDetail = {
     id: "novice",
     name: "Novice",
-    tier: "static",
     apiVersion: undefined,
     status: "valid",
     errors: [],
@@ -1389,7 +1395,6 @@ describe("ThemeExploreStatusNotice — theme failing to load", () => {
       detail: {
         id: "novice",
         name: "Novice",
-        tier: "static",
         apiVersion: undefined,
         status: "error",
         errors: ["theme.json is not valid JSON", "missing pages/index.html"],

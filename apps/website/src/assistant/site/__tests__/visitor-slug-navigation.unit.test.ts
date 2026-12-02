@@ -13,7 +13,7 @@ import { anonymousMemberAccess } from './member-access.fixture.js';
 import { createSiteCapabilityRegistry } from '../capability-registry.js';
 import { resolveVisitorPageTarget } from '../visitor-page-tools.js';
 import { parseVisitorToolPolicy } from '../../../contracts/site-assistant/visitor-tools.js';
-import type { VisitorExecutionPorts } from '../visitor-executor.js';
+import type { VisitorExecutionPorts } from '../visitor-execution-ports.js';
 
 function fixture() {
   const rows = [

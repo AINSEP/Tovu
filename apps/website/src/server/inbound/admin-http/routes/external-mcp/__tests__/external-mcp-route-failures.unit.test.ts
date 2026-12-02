@@ -7,7 +7,7 @@ import { dispatchJsonRequest } from '#src/server/__tests__/helpers/in-process-ht
 import { registerAdminExternalMcpAdmissionsRoute, registerAdminExternalMcpDeleteRoute, registerAdminExternalMcpListRoute, registerAdminExternalMcpOAuthDisconnectRoute, registerAdminExternalMcpPutRoute, registerAdminExternalMcpToolApprovalsRoutes } from '#src/server/runtime/composition/modules/external-mcp';
 import { createExternalMcpModule, registerAdminExternalMcpProbeRoute } from '#src/server/runtime/composition/modules/external-mcp';
 import { registerAdminExternalMcpOAuthConnectRoute, registerAdminExternalMcpOAuthDevicePollRoute } from '../oauth.js';
-import { EXTERNAL_MCP_SIGN_IN_PATH } from '#src/features/api-connections/browser-binding';
+import { EXTERNAL_MCP_SIGN_IN_PATH } from '@tovu/contracts/hosted-sign-in-links';
 import { OAuthError } from '@jini-ai/oauth';
 import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 import { WS, BASE, INTERNAL_CODE, allowed, limiter, fixture, invokeRouteDirectly, testRouteFailureMatrix, type RouteFailureCase } from '#src/server/__tests__/helpers/admin-route-failures';

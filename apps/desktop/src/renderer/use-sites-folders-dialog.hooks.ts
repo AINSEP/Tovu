@@ -5,7 +5,7 @@ type Settings = ReturnType<typeof useSiteStorageSettings>;
 type FolderPath = { head: string; tail: string };
 
 /** Presentation-only contract; actions delegate to the settings instance from the current render. */
-export interface SitesFoldersDialogView {
+interface SitesFoldersDialogView {
   home: FolderPath;
   roots: (FolderPath & { root: string; isHome: boolean; canRemove: boolean; removeLabel: string; onRemove: () => void })[];
   showTrigger: boolean;
@@ -18,7 +18,6 @@ export interface SitesFoldersDialogView {
   onChooseHome: () => void;
   onAddFolder: () => void;
   onUseAppData: () => void;
-  onUseLocalHome: () => void;
   onSubmit: (event: { preventDefault(): void }) => void;
   onDatabasesChange: (event: { target: { value: string } }) => void;
 }
@@ -61,7 +60,6 @@ export function useSitesFoldersDialog(
     onChooseHome: () => void settings.chooseHome(),
     onAddFolder: () => void settings.addFolder(),
     onUseAppData: () => void settings.useAppData(),
-    onUseLocalHome: () => void settings.useLocalHome(),
     onSubmit: (event) => { event.preventDefault(); void settings.save(); },
     onDatabasesChange: (event) => settings.setDatabases(event.target.value as 'inSite' | 'appData'),
   };

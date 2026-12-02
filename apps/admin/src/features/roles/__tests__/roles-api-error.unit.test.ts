@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "@/lib/admin-http/request";
-import { describeApiError } from "../roles-host-binding";
+import { describeApiError as describeRolesApiError } from "@jini-ai/admin/roles/rules";
+import { ROLES_API_ERRORS } from "../roles-host-binding";
+
+function describeApiError({ e, fallback, locale }: { e: unknown; fallback: string; locale: string }, _optional: Record<string, never> = {}): string {
+  return describeRolesApiError({ e, fallback, locale, errors: ROLES_API_ERRORS });
+}
 
 
 /**

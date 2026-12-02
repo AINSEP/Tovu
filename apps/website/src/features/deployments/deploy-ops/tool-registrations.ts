@@ -10,7 +10,7 @@ import { getDeployOpsAgentToolCatalog } from './agent-tools.js';
 import { bindDeployOpsRuntime, type DeployOpsToolDeps } from './run-ops.js';
 import type { DeployOpsRegistry } from '@jini-ai/devops/deploy';
 import { buildDeployOpsRegistrations as build } from '@jini-ai/devops/deploy';
-export const deployOpsDerivedRisk: DerivedRiskByToolId = new Map<string, AgentToolSideEffect>([
+const deployOpsDerivedRisk: DerivedRiskByToolId = new Map<string, AgentToolSideEffect>([
   // -> gated installed registry, credential summaries, makeCredentialedRequest(GET), audit.
   ["deployment_ops_status", "none"],
   // -> same GET facade, vendor module returns bounded log lines; no writes.

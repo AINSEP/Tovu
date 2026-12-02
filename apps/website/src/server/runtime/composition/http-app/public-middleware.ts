@@ -18,7 +18,7 @@ import { applyRequestTracking } from "../../../inbound/shared/observability-midd
 import { parsePublicJsonBody } from "../../../inbound/shared/json-body-parsers.js";
 import { applyTrustProxy } from "../../../inbound/shared/trust-proxy.js";
 import { applySiteServingGate } from "../../../inbound/public-http/middleware/site-serving-gate.js";
-import { applyPublicPageSecurityHeaders } from "../../../inbound/public-http/middleware/public-page-security-headers.js";
+import { createPublicPageSecurityHeaders } from "../../../inbound/public-http/middleware/public-page-security-headers.js";
 import { applyPublishedWebMcp } from '../../../inbound/public-http/middleware/published-webmcp.js';
 import { applySiteCookieConsent } from '../../../inbound/public-http/middleware/site-cookie-consent.js';
 import { applyAdminBrowserAnalytics } from '../browser-analytics.js';
@@ -60,7 +60,7 @@ export function applyPublicMiddleware(
   applySiteServingGate({ app, deps: { siteStatusRepo: routeDeps.siteStatusRepo, workspaceId: routeDeps.workspaceId } });
   // nosniff + Referrer-Policy + a report-only CSP on every non-admin response, set before any
   // public route runs. See `public-page-security-headers.ts`.
-  applyPublicPageSecurityHeaders(app, { readHeaders: routeDeps.publicPageSecurityHeaders });
+  app.use(createPublicPageSecurityHeaders({ readHeaders: routeDeps.publicPageSecurityHeaders }));
   // Redirect page aliases before consent/preview middleware can render or set a visitor cookie.
   applyCanonicalSiteHostRedirect({ app, originRegistry: routeDeps.originRegistry, workspaceId: routeDeps.workspaceId, runtimeMode: routeDeps.seoDeps.runtimeMode });
   if (options.themeIdOverride === undefined) applyThemePreviewSwitcher({ app, deps: routeDeps });

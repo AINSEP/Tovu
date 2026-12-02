@@ -6,7 +6,6 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import test from "node:test";
-import ts from "typescript";
 
 /**
  * @file Regression coverage for the 2026-08-27 `src/` -> `content/` stock-data move.
@@ -20,7 +19,7 @@ import ts from "typescript";
  *  1. **Layout portability.** Every one of these paths is resolved via `resolveProductRoot()`
  *     (`product-root.ts`), a walk-up that finds the nearest ancestor with both a `package.json` and a
  *     `content/` dir — deliberately NOT a fixed `../` count off `import.meta.dirname` (CR-R04 — see
- *     `deps.ts`'s `builtInThemesDir` header). Since the 2026-08-27 `apps/website/` rename, the SOURCE
+ *     `deps.ts`'s `stockThemesDir` header). Since the 2026-08-27 `apps/website/` rename, the SOURCE
  *     tree (`apps/website/src/server/` -> `<repo-root>/content`) and the COMPILED tree
  *     (`dist/src/server/` -> `dist/content`) sit at DIFFERENT depths below their own root, so a fixed
  *     relative offset can never be correct in both at once (`product-root.ts`'s own header). This file
@@ -57,13 +56,13 @@ function sourceStockDefaults(): [string, string] {
   if (env.TSX_TSCONFIG_PATH) env.TSX_TSCONFIG_PATH = path.resolve(REPO_ROOT, env.TSX_TSCONFIG_PATH);
   delete env.TOVU_STOCK_THEMES_DIR;
   delete env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
-  const moduleUrl = pathToFileURL(path.join(REPO_ROOT, "apps/website/src/server/runtime/composition/site-paths.ts")).href;
+  const moduleUrl = pathToFileURL(path.join(REPO_ROOT, "apps/website/src/platform/site-dir/product-root.ts")).href;
   const script = `
     import assert from "node:assert/strict";
     assert.equal(process.env.TOVU_STOCK_THEMES_DIR, undefined);
     assert.equal(process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR, undefined);
-    const { builtInThemesDir, bundledAgentPluginsDir } = await import(${JSON.stringify(moduleUrl)});
-    console.log(JSON.stringify([builtInThemesDir(), bundledAgentPluginsDir()]));
+    const { stockThemesDir, bundledAgentPluginsDir } = await import(${JSON.stringify(moduleUrl)});
+    console.log(JSON.stringify([stockThemesDir(), bundledAgentPluginsDir()]));
   `;
   const result = spawnSync(process.execPath, [
     "--import", import.meta.resolve("tsx"), "--input-type=module", "--eval", script,
@@ -77,7 +76,7 @@ function sourceStockDefaults(): [string, string] {
 test("stock themes resolve to content/themes via the product-root walk-up, landing on the real repo root's content/", () => {
   const [themesDir] = sourceStockDefaults();
 
-  // Not a fixed `../` count: `builtInThemesDir()` walks up via `resolveProductRoot()` precisely
+  // Not a fixed `../` count: `stockThemesDir()` walks up via `resolveProductRoot()` precisely
   // because a fixed offset from `DEPS_DIR` cannot be correct in both the source tree
   // (`apps/website/src/server`, four levels above `content/`) and the compiled tree (`dist/src/server`,
   // two levels above `dist/content/`) at once -- see `product-root.ts`'s own header. What both trees
@@ -85,7 +84,7 @@ test("stock themes resolve to content/themes via the product-root walk-up, landi
   assert.equal(
     path.relative(DEPS_DIR, themesDir),
     path.join("..", "..", "..", "..", "content", "themes"),
-    "builtInThemesDir() must land on <repo-root>/content/themes from this source tree's DEPS_DIR",
+    "stockThemesDir() must land on <repo-root>/content/themes from this source tree's DEPS_DIR",
   );
   assert.equal(themesDir, path.join(REPO_ROOT, "content", "themes"));
   assert.ok(existsSync(themesDir), `${themesDir} does not exist`);
@@ -118,21 +117,8 @@ test("stock resolvers work from a dist/src module layout independently of cwd", 
   symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(product, "node_modules"), "dir");
   const moduleUrl = pathToFileURL(path.join(product, "src", "platform", "site-dir", "product-root.ts")).href;
   const worker = path.join(product, "stock-paths.mjs");
-  // Only the two real resolver bodies need the product-root port. Importing the entire composition
-  // also loads every feature and its boot graph under a second symlink identity; none of that is
-  // part of this path contract, and it exhausted the child deadline in the snapshot run.
-
-  // bundledAgentPluginsDir lives in product-root.ts itself (aef024808), so the worker imports the real
-  // export; only builtInThemesDir is lifted out of site-paths.ts.
-  const resolverSource = ["builtInThemesDir"].map((name) => {
-    const owner = "site-paths.ts";
-    const source = ts.createSourceFile(owner, readFileSync(path.join(REPO_ROOT, "apps/website/src/server/runtime/composition", owner), "utf8"), ts.ScriptTarget.Latest, true);
-    const declaration = source.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === name);
-    assert.ok(declaration, `missing resolver ${name}`);
-    return declaration.getText(source).replace(/^export\s+/, "");
-  }).join("\n");
-  const compiled = ts.transpileModule(resolverSource, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  writeFileSync(worker, `import { join } from "node:path"; const { resolveProductRoot, bundledAgentPluginsDir } = await import(${JSON.stringify(moduleUrl)});\n${compiled}\nconsole.log(JSON.stringify([builtInThemesDir(), bundledAgentPluginsDir()]));`);
+  // Import both real owners under the relocated module identity, preserving the dist-path check.
+  writeFileSync(worker, `const { stockThemesDir, bundledAgentPluginsDir } = await import(${JSON.stringify(moduleUrl)});\nconsole.log(JSON.stringify([stockThemesDir(), bundledAgentPluginsDir()]));`);
   const env = { ...process.env };
   // Resolve the runner's config before changing cwd to the fixture directory.
   if (env.TSX_TSCONFIG_PATH) env.TSX_TSCONFIG_PATH = path.resolve(REPO_ROOT, env.TSX_TSCONFIG_PATH);

@@ -1,3 +1,4 @@
+import { tovuAccessTokenFormMessages } from "#src/features/agent-plugins/connect-card-ui";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -13,7 +14,6 @@ import {
 } from '@jini-ai/agent-plugins/connect';
 import { chooseApiConnectionDestinationWithPorts } from '@jini-ai/agent-plugins/connect';
 import { agentPluginCardHost, tovuAgentPluginCardIdentity } from '../../card-host-bindings.js';
-import { buildAgentPluginAccessTokenForm } from '../../connect-card-ui.js';
 
 /** Opaque, non-UI card type: any cast or UI assumption in the portable bodies fails this compile. */
 interface OtherResource { readonly kind: 'other-resource'; readonly spec: unknown }
@@ -52,7 +52,7 @@ test('forms: the token form is built through the host credential forms port into
   assert.equal(out.wrapped.description, 'Acme checks Office at https://example.test/tokens');
   assert.equal(out.wrapped.fields[0]?.name, 'token');
   assert.doesNotMatch(JSON.stringify(out), /Tovu/);
-  const tovu = buildAgentPluginAccessTokenForm({ credentials: { apply: ({ form }) => form }, pluginDisplayName: 'Office', helpUrl: 'https://example.test/tokens' });
+  const tovu = buildAgentPluginAccessTokenFormWithPorts({ spec: { credentials: { apply: ({ form }) => form }, pluginDisplayName: 'Office', helpUrl: 'https://example.test/tokens' }, app: agentPluginCardHost.token.formApp, messages: tovuAccessTokenFormMessages });
   assert.equal(tovu.description, 'Create a personal access token at https://example.test/tokens, then paste it below. Tovu checks it with Office and seals it the moment you submit. The assistant never sees it, and it is never written to the chat.');
   assert.deepEqual(tovu.app, { appName: 'tovu-agent-plugins-access-token', appVersion: '1' });
 });

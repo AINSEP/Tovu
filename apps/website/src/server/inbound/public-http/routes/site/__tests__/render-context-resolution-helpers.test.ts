@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { PublicPostRecord } from "@jini-ai/cms/posts/post";
-import type { MediaRecord } from "#src/features/media/index";
+import type { MediaRecord } from "@jini-ai/cms/media";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { resolveMediaAssetMetadataForRender } from "../pages/render-context/media-metadata.js";
 import { resolveHtmlEmbedsForRender } from "../pages/render-context/widgets.js";

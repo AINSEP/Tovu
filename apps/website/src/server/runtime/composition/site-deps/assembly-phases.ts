@@ -40,8 +40,6 @@ import { bindCredentialsHostPorts } from "../credentials-host-ports.js";
 import { bindStaticSiteContext } from "../static-site-context.js";
 import { wireFormsAndSearch } from "./after-assembly-forms-search.js";
 import { bindSiteUpdateRuntime, createHttpJsonGetter } from "./site-update-binding.js";
-import { createOperationUpdateLock } from "#src/features/site-update/operation-update-lock";
-import { acquireOperationLock, releaseOperationLock } from "#src/contracts/core/operation-lock";
 import { compositionCommerce } from "./shared-oauth-commerce.js";
 import { createTovuPluginHost } from "../plugin-host.js";
 import { composePublishCredentialSource } from "#src/features/deployments/static-publish/credentials";
@@ -56,7 +54,7 @@ import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { bindCookieConsentAnalyticsGate } from "../site-cookie-consent.js";
 
 // Historical cycle context; shared resolvers now live in site-paths.ts.
-// Kept LAST on purpose. `app.ts` imports this file back (`builtInThemesDir` and the three
+// Kept LAST on purpose. `app.ts` imports this file back (`stockThemesDir` and the three
 // `resolve*RootDir` functions), so `createApp` below closes the `deps.ts` <-> `app.ts` cycle that
 // `.dependency-cruiser.mjs`'s `no-circular` header records. It is safe because neither module's
 // top level uses the other's exports: this file's top level declares only functions. Keeping these
@@ -66,7 +64,7 @@ import { bindCookieConsentAnalyticsGate } from "../site-cookie-consent.js";
 // copy of that module and its whole graph, so the site app built here read empty copies of the
 // routing, page-head and event-subscription registries — exports and site inspection served no
 // redirects. `src/__tests__/no-first-party-require.boundary.test.ts` now forbids that pattern.
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 import { siteAppBootWorkByDeps } from "../site-app-boot-work.js";
 
 interface AssembleRouteDepsPhaseRequired {
@@ -131,7 +129,6 @@ interface AssembleRouteDepsPhaseRequired {
   redirectHitSink: ReturnType<typeof composeSiteServicesPhase>["redirectHitSink"];
   redirectRepo: ReturnType<typeof composeSiteServicesPhase>["redirectRepo"];
   formDeliveryRepo: ReturnType<typeof composeSiteServicesPhase>["formDeliveryRepo"];
-  sqliteTrashDb: ReturnType<typeof composeSiteServicesPhase>["sqliteTrashDb"];
   trashRegistry: ReturnType<typeof composeSiteServicesPhase>["trashRegistry"];
   trashRepo: ReturnType<typeof composeSiteServicesPhase>["trashRepo"];
   trashAdapters: ReturnType<typeof composeSiteServicesPhase>["trashAdapters"];
@@ -192,6 +189,7 @@ interface AssembleRouteDepsPhaseRequired {
   assetBlobRepo: ReturnType<typeof composeInstrumentedContentPhase>["assetBlobRepo"];
   mediaRepo: ReturnType<typeof composeInstrumentedContentPhase>["mediaRepo"];
   postRepo: ReturnType<typeof composeInstrumentedContentPhase>["postRepo"];
+  changeSets: ReturnType<typeof composeInstrumentedContentPhase>["changeSets"];
   mediaContentTypeStore: ReturnType<typeof composePublishingPhase>["mediaContentTypeStore"];
   publishContentBaselineRepo: ReturnType<typeof composePublishingPhase>["publishContentBaselineRepo"];
   publishContentBundleRepo: ReturnType<typeof composePublishingPhase>["publishContentBundleRepo"];
@@ -209,20 +207,20 @@ interface AssembleRouteDepsPhaseRequired {
 }
 
 export function assembleRouteDepsPhase(required: AssembleRouteDepsPhaseRequired, _optional = {}) {
-  const { mediaAccessEvidence, dbPath, overrides, onStoreClose, formCollectionProviders, agentPluginLayout, agentPluginLifecycle, assistantAgentInventory, federatedMcpPresetRegistry, resolvedSiteBinding, resolvedThemesDir, skillLayout, kernel, blobStore, isMediaRemote, mediaIsRemoteByEnv, resolvedUploadsDir, workspaceId, publishTrustRevocations, chat, mediaProviders, clock, idGen, pluginActivationRepo, postSearchBackfillReady, reportToolAuditError, pluginRuntime, adminPasswordResetReady, analyticsSettingsReady, assistantSettingsReady, commentsSettingsReady, executionSettingsReady, identity, presentationRepo, seoReady, settingsPrincipals, settingsReady, settingsRepo, settingsUiTabsReady, siteDisplayName, siteSettingsReady, siteTimeZone, siteTitlePreservationStore, siteTitleReady, siteTitleSettingsDeps, blobHydrationReady, commentsReady, mediaTransformReady, menuBindingsReady, menuRepo, navLocationBindingRepo, newsletterListRepo, newsletterReady, transformDefinitionRepo, assetRenditionRepo, bus, originRegistry, outbox, redirectHitSink, redirectRepo, formDeliveryRepo, sqliteTrashDb, trashRegistry, trashRepo, trashAdapters, isInTrash, removePlugin, removeUser, trash, trashTransaction, redirectsWriteDeps, databaseIntrospection, databaseLedgerRepo, dbOps, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, entryRefsRepo, entryRepo, formDefinitionRepo, sqliteEntryTermRepo, stampWatermark, taxonomyRepo, taxonomyRevisionRepo, termRepo, widgetBindingRepo, commentsCapability, commentsModule, contentTypeIndexProvisioner, contentTypeRepo, formSubmissionRepo, memberRepo, newsletterHooks, newsletterKeyring, newsletterSubscriberDirectory, runtimeMode, siteAssistantSecretKeyring, siteAssistantSecretSealer, externalMcpOAuthDevices, externalMcpServerRepo, siteAssistantCredentialRepo, siteReferenceRepo, projectSiteId, projectStore, projectVault, customCredentialSetRepo, providerConfigSource, providerPlugins, projectKeys, aiTraceSink, observability, tracker, customCredentialsHttpClient, mailDurableOutboxReady, mediaImportHttpClient, outboundTestOrigins, publishContentPeerHttpClient, resolvedMailer, siteBackupHttpClient, assetBlobRepo, mediaRepo, postRepo, mediaContentTypeStore, publishContentBaselineRepo, publishContentBundleRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, siteThemes, publishContentApplyPort, agentPluginConnections, derivedPublicOrigin, externalMcpOAuthHttpPorts, guardedOutboundHttpClient, consoleLogger } = required;
+  const { mediaAccessEvidence, dbPath, overrides, onStoreClose, formCollectionProviders, agentPluginLayout, agentPluginLifecycle, assistantAgentInventory, federatedMcpPresetRegistry, resolvedSiteBinding, resolvedThemesDir, skillLayout, kernel, blobStore, isMediaRemote, mediaIsRemoteByEnv, resolvedUploadsDir, workspaceId, publishTrustRevocations, chat, mediaProviders, clock, idGen, pluginActivationRepo, postSearchBackfillReady, reportToolAuditError, pluginRuntime, adminPasswordResetReady, analyticsSettingsReady, assistantSettingsReady, commentsSettingsReady, executionSettingsReady, identity, presentationRepo, seoReady, settingsPrincipals, settingsReady, settingsRepo, settingsUiTabsReady, siteDisplayName, siteSettingsReady, siteTimeZone, siteTitlePreservationStore, siteTitleReady, siteTitleSettingsDeps, blobHydrationReady, commentsReady, mediaTransformReady, menuBindingsReady, menuRepo, navLocationBindingRepo, newsletterListRepo, newsletterReady, transformDefinitionRepo, assetRenditionRepo, bus, originRegistry, outbox, redirectHitSink, redirectRepo, formDeliveryRepo, trashRegistry, trashRepo, trashAdapters, isInTrash, removePlugin, removeUser, trash, trashTransaction, redirectsWriteDeps, databaseIntrospection, databaseLedgerRepo, dbOps, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, entryRefsRepo, entryRepo, formDefinitionRepo, sqliteEntryTermRepo, stampWatermark, taxonomyRepo, taxonomyRevisionRepo, termRepo, widgetBindingRepo, commentsCapability, commentsModule, contentTypeIndexProvisioner, contentTypeRepo, formSubmissionRepo, memberRepo, newsletterHooks, newsletterKeyring, newsletterSubscriberDirectory, runtimeMode, siteAssistantSecretKeyring, siteAssistantSecretSealer, externalMcpOAuthDevices, externalMcpServerRepo, siteAssistantCredentialRepo, siteReferenceRepo, projectSiteId, projectStore, projectVault, customCredentialSetRepo, providerConfigSource, providerPlugins, projectKeys, aiTraceSink, observability, tracker, customCredentialsHttpClient, mailDurableOutboxReady, mediaImportHttpClient, outboundTestOrigins, publishContentPeerHttpClient, resolvedMailer, siteBackupHttpClient, assetBlobRepo, mediaRepo, postRepo, changeSets, mediaContentTypeStore, publishContentBaselineRepo, publishContentBundleRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, siteThemes, publishContentApplyPort, agentPluginConnections, derivedPublicOrigin, externalMcpOAuthHttpPorts, guardedOutboundHttpClient, consoleLogger } = required;
   const { adminSurfaceHandlersReady, siteAppBootWork, seoDeps, sitemapService, resolveRouteDeps, siteConsentReady, pluginExports, agentPluginMcp } = composePreAssembly({ kernel, agentPluginConnections, postRepo, settingsRepo, mediaRepo, mediaContentTypeStore, transformDefinitionRepo, originRegistry, clock, siteTitleSettingsDeps, siteSettingsReady, identity, workspaceId, routeDeps: () => routeDeps, agentPluginLifecycle, customCredentialSetRepo, siteAssistantSecretSealer, externalMcpServerRepo, siteAssistantSecretKeyring });
   const routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps = {
     // The hash every byte-storing path (media upload/replace, form files, the assistant's media tools) computes.
     createHash,
-    ...routeDepsContentTrash({ assistantAgentInventory, resolvedSiteBinding, kernel, workspaceId, postSearchBackfillReady, trashRegistry, sqliteTrashDb, trashRepo, trashAdapters, trashTransaction, trash, postRepo, mediaAccessEvidence, pluginExports }),
+    ...routeDepsContentTrash({ assistantAgentInventory, resolvedSiteBinding, kernel, workspaceId, postSearchBackfillReady, trashRegistry, trashRepo, trashAdapters, trashTransaction, trash, postRepo, mediaAccessEvidence, pluginExports }),
     ...routeDepsChatAgents({ kernel, chat, clock, outbox, entryRefsRepo, entryRepo, tracker, postRepo, pluginExports }),
     ...compositionApprovalOverrides({ overrides }),
-    ...routeDepsAssistantSettings({ agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps: () => routeDeps }),
+    ...routeDepsAssistantSettings({ agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteReferenceRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps: () => routeDeps }),
     ...routeDepsExternalMcpOAuth({ resolvedSiteBinding, agentPluginLayout, workspaceId, clock, identity, siteAssistantSecretKeyring, siteAssistantSecretSealer, externalMcpServerRepo, externalMcpOAuthDevices, siteReferenceRepo, projectSiteId, projectStore, externalMcpOAuthHttpPorts, derivedPublicOrigin, agentPluginMcp, routeDeps: () => routeDeps }),
     ...agentPluginConnections,
     ...routeDepsExecutionPlugins({ kernel, workspaceId, analyticsSettingsReady, executionSettingsReady, settingsUiTabsReady, siteTitleReady, formCollectionProviders, siteConsentReady, pluginExports }),
     ...compositionConsentOptions({ workspaceId, loadContributions: agentPluginLifecycle.loadPluginContributions }, { env: process.env }),
-    ...routeDepsSiteThemesTelemetry({ dbPath, resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, federatedMcpPresetRegistry, skillLayout, resolvedThemesDir, kernel, resolvedUploadsDir, isMediaRemote, mediaIsRemoteByEnv, workspaceId, clock, idGen, pluginRuntime, siteTitlePreservationStore, siteDisplayName, siteTimeZone, menuRepo, outbox, bus, trashRepo, siteAssistantSecretSealer, providerConfigSource, customCredentialSetRepo, providerPlugins, aiTraceSink, observability, tracker, postRepo, siteThemes }),
+    ...routeDepsSiteThemesTelemetry({ dbPath, resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, federatedMcpPresetRegistry, skillLayout, resolvedThemesDir, kernel, resolvedUploadsDir, isMediaRemote, mediaIsRemoteByEnv, workspaceId, clock, idGen, pluginRuntime, siteTitlePreservationStore, siteDisplayName, siteTimeZone, menuRepo, outbox, bus, trashRepo, siteAssistantSecretSealer, providerConfigSource, customCredentialSetRepo, providerPlugins, aiTraceSink, observability, tracker, postRepo, changeSets, siteThemes }),
     ...routeDepsProviderAnalytics({ agentPluginLifecycle, kernel, workspaceId, publishTrustRevocations, clock, idGen, settingsRepo, siteAssistantSecretSealer, customCredentialSetRepo, providerPlugins, projectKeys, observability }),
     ...identity,
     ...routeDepsMembersMail({ kernel, settingsPrincipals, originRegistry, redirectRepo, redirectHitSink, trash, removeUser, isInTrash, redirectsWriteDeps, runtimeMode, memberRepo, resolvedMailer, mailDurableOutboxReady }),
@@ -253,9 +251,7 @@ export function assembleRouteDepsPhase(required: AssembleRouteDepsPhaseRequired,
 
   // Self-hosted update tools: bound only when the operator opted in by environment (see site-update-binding.ts).
   routeDeps.siteUpdateRuntime = bindSiteUpdateRuntime({
-    // Fence writes before capture so rollback cannot discard later acknowledged writes: in-process that is the shared
-    // operation lock; across processes it is the update supervisor's durable lease, which this tree does not have yet.
-    env: process.env, dbOps, ids: idGen, lock: createOperationUpdateLock({ lock: { acquireOperationLock, releaseOperationLock }, siteId: workspaceId, clock }), getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
+    env: process.env, ids: idGen, getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
   });
 
   const commerceBinding = compositionCommerce({ dbPath, overrides, resolvedSiteBinding, agentPluginLayout, kernel, workspaceId, clock, idGen, settingsRepo, siteSettingsReady, projectSiteId, providerConfigSource, providerPlugins, observability });

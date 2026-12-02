@@ -6,7 +6,6 @@ import { bindRemoveEntity } from "@jini-ai/cms/trash";
 import { createContentDbTransactionRunner } from "#src/features/trash/index";
 import { createTrashService } from "@jini-ai/cms/trash";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
-import { randomUUID } from "node:crypto";
 import { unhideIfRemoveThrows, type createDirectoryTrashAdapter } from "@jini-ai/cms/trash/adapters/directory";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
 import type { SiteStore } from "../open-site-store.js";
@@ -15,6 +14,7 @@ import type { TrashAdapter } from "@jini-ai/cms/trash";
 import type { SqlitePostRepo } from "#src/features/post/index";
 
 interface ComposeTrashServiceRequired {
+  idGen: { newId: () => string };
   kernel: SiteStore["content"];
   trashRepo: SqliteTrashRepo;
   trashAdapters: Map<string, TrashAdapter>;
@@ -26,7 +26,7 @@ interface ComposeTrashServiceRequired {
 }
 
 export function composeTrashService(required: ComposeTrashServiceRequired, _optional = {}) {
-  const { kernel, trashRepo, trashAdapters, postRepo, pluginTrashAdapter, workspaceId, mediaAccessEvidence } = required;
+  const { kernel, trashRepo, trashAdapters, postRepo, pluginTrashAdapter, workspaceId, mediaAccessEvidence, idGen } = required;
   // Reentrant: `deletePost` and `tombstoneRedirect` already open their own transaction around
   // "marker + revision append", and `remove` is called from inside it (a nested one joins). Named (not inlined) because
   // the comments moderation service needs the SAME runner to wrap its own two writes.
@@ -34,7 +34,7 @@ export function composeTrashService(required: ComposeTrashServiceRequired, _opti
   const trash = createTrashService({
     repo: trashRepo,
     adapters: trashAdapters,
-    idGen: { newId: () => randomUUID() },
+    idGen,
     // Trash flips post and widget markers through the kernel, past the repositories that clear media
     // access evidence on a save. Cleared after commit, so a read during the transaction cannot keep old
     // evidence. Cost: O(256) map clear per Trash action, then one rescan per asset on its next request.

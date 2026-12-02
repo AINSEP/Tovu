@@ -9,15 +9,10 @@ import {
   type FederatedMcpConnectionConfig,
   type RemoteToolDescriptor,
 } from "@jini-ai/mcp/federation";
-import { InMemoryMcpSession } from "../adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { tovuFederationMessages } from "../presets.js";
-import {
-  buildFederatedMcpRegistrations,
-  federateSession,
-  toJiniFederationDeps,
-  type FederatedPolicyConfirmationRequest,
-  type FederationDeps,
-} from "../registrations.js";
+import { buildFederatedMcpRegistrations, toJiniFederationDeps, type FederatedPolicyConfirmationRequest, type FederationDeps } from "../registrations.js";
+import { federateSession } from "./support/federate-session.js";
 
 // Pins the host policy adapter in registrations.ts: the Jini dependency translation, the
 // confirmation wrapper, and the per-call publication/trash policy in front of Jini's handler.
@@ -120,10 +115,12 @@ test("toJiniFederationDeps forwards the liveness gate as (connectionId, call)", 
   assert.deepEqual(seen, [["conn", call]]);
 });
 
-test("toJiniFederationDeps rethrows a live auth failure unchanged when the host wires no onAuthFailed", async () => {
+test("registrations rethrow a live auth failure unchanged when the host wires no onAuthFailed", async () => {
   const error = new McpAuthFailedError({ message: "401 from remote" });
-  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }) } });
-  await assert.rejects(jini.onAuthFailed!({ connectionId: "conn", error }), (thrown: unknown) => thrown === error);
+  const session = new InMemoryMcpSession({ tools: [{ name: "x", inputSchema: schema }] }, { onCall: () => { throw error; } });
+  const { registrations } = await federateSession({ session, config: config(["x"]), nativeToolIds: new Set(),
+    deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }) } });
+  await assert.rejects(registrations[0]!.handler(context({})), (thrown: unknown) => thrown === error);
 });
 
 test("toJiniFederationDeps hands a live auth failure to onAuthFailed, whose error replaces it", async () => {

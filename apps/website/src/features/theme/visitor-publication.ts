@@ -1,3 +1,4 @@
+import { attr } from "@jini-ai/platform/web";
 import { checkSiteRelativeTarget } from "@jini-ai/cms/routing/site/reserved-paths";
 /** SPEC-046 v3: server-issued theme publication; browser claims never add eligibility. */
 import { createHash, randomUUID } from "node:crypto";
@@ -12,7 +13,6 @@ type Node = DefaultTreeAdapterMap['childNode'];
 interface Publication extends PagePublication { readonly path?: string; readonly workspaceId?: string }
 const snapshots = new Map<string, { publication: Publication; expires: number }>();
 const ACTIONS = new Set<PublishedPageAction>(['read', 'menu', 'tab', 'accordion', 'carousel', 'media', 'fill', 'select', 'submit', 'navigate']);
-const attr = ({ node, name }: { node: Element; name: string }, _optional = {}) => node.attrs.find(a => a.name === name)?.value;
 const excluded = (node: Element) => ['script', 'style', 'template', 'noscript'].includes(node.tagName) ||
   node.attrs.some(a => ['data-agent-private', 'data-agent-personalized', 'data-member-nav'].includes(a.name));
 
@@ -24,23 +24,23 @@ function* annotated({ html }: { html: string }, _options = {}): Generator<Elemen
     if (item === undefined) throw new Error('Visitor publication has no pending node');
     const { node, scoped } = item;
     if (!('tagName' in node) || excluded(node)) continue;
-    const inside = scoped || attr({ node, name: 'data-visitor-scope' }) !== undefined;
-    if (inside && attr({ node, name: 'data-toolname' })) yield node;
+    const inside = scoped || attr({ element: node, name: 'data-visitor-scope' }) !== undefined;
+    if (inside && attr({ element: node, name: 'data-toolname' })) yield node;
     stack.push(...node.childNodes.map(child => ({ node: child, scoped: inside })));
   }
 }
 
 function declaration({ node, pagePath }: { node: Element; pagePath?: string }, _options = {}): PublishedPageElement | null {
-  const name = attr({ node, name: 'data-toolname' });
-  const label = attr({ node, name: 'data-tooldescription' });
-  const action = attr({ node, name: 'data-tool-action' }) as PublishedPageAction;
+  const name = attr({ element: node, name: 'data-toolname' });
+  const label = attr({ element: node, name: 'data-tooldescription' });
+  const action = attr({ element: node, name: 'data-tool-action' }) as PublishedPageAction;
   if (!name || !label || !ACTIONS.has(action)) return null;
   if (!actionHost({ node, action })) return null;
-  const target = targetMetadata({ node, action, pagePath });
-  if (target === null) return null;
+  const target = action === 'submit' ? submissionTarget({ node, pagePath }) : undefined;
+  if (action === 'submit' && !target) return null;
   const handle = `visitor-${agentHandleSegment({ value: name })}`;
   agentHandle({ handle });
-  return { handle, label: label.slice(0, 240), action, ...target, ...(attr({ node, name: 'href' }) ? { href: attr({ node, name: 'href' }) } : {}) };
+  return { handle, label: label.slice(0, 240), action, ...(target ? { target } : {}), ...(attr({ element: node, name: 'href' }) ? { href: attr({ element: node, name: 'href' }) } : {}) };
 }
 
 /** Existing HTML response transform calls this after theme rendering. Source offsets preserve
@@ -51,8 +51,8 @@ export function publishVisitorPage({ html, path, workspaceId }: { html: string; 
   const declared = Array.from(annotated({ html })).map(node => ({ node, entry: declaration({ node, pagePath: path }) })).filter((item): item is { node: Element; entry: PublishedPageElement } => item.entry !== null);
   const counts = new Map<string, number>();
   for (const { entry } of declared) counts.set(entry.handle, (counts.get(entry.handle) ?? 0) + 1);
-  const unique = declared.filter(({ entry }) => counts.get(entry.handle) === 1).slice(0, 256);
-  const derived = unique.filter(({ node }) => inMainMenu(node)).flatMap(({ entry }) => [
+  const unique = declared.filter(({ entry }) => counts.get(entry.handle) === 1).slice(0, 256).map(item => ({ ...item, mainMenu: inMainMenu(item.node) }));
+  const derived = unique.filter(({ mainMenu }) => mainMenu).flatMap(({ entry }) => [
     { ...entry, handle: `${entry.handle}-mobile` },
     { handle: `${entry.handle}-submenu`, label: `${entry.label} submenu`, action: 'menu' as const },
   ]);
@@ -62,10 +62,10 @@ export function publishVisitorPage({ html, path, workspaceId }: { html: string; 
   const revision = createHash('sha256').update(JSON.stringify({ documentId: randomUUID(), elements, path, workspaceId })).digest('hex');
   const publication = { revision, elements, ...(path ? { path } : {}), ...(workspaceId ? { workspaceId } : {}) };
   rememberPublication({ publication });
-  const edits = unique.map(({ node, entry }) => {
+  const edits = unique.map(({ node, entry, mainMenu }) => {
     const startTag = node.sourceCodeLocation?.startTag;
     if (!startTag) throw new Error('Visitor publication element has no start tag location');
-    return { at: startTag.endOffset - 1, text: projectedAttributes({ node, entry }) };
+    return { at: startTag.endOffset - 1, text: projectedAttributes({ entry, mainMenu }) };
   });
   for (const edit of edits.sort((a, b) => b.at - a.at)) html = html.slice(0, edit.at) + edit.text + html.slice(edit.at);
   const data = JSON.stringify(publication).replace(/</g, '\\u003c');
@@ -95,14 +95,14 @@ export function readVisitorPagePublication({ revision, workspaceId }: { revision
 function inMainMenu(node: Element): boolean {
   let current: DefaultTreeAdapterMap['parentNode'] | null = node.parentNode;
   while (current && 'tagName' in current) {
-    if ((attr({ node: current, name: 'class' }) ?? '').split(/\s+/).includes('main-nav')) return true;
+    if ((attr({ element: current, name: 'class' }) ?? '').split(/\s+/).includes('main-nav')) return true;
     current = current.parentNode;
   }
   return false;
 }
 
 function actionHost({ node, action }: { node: Element; action: PublishedPageAction }): boolean {
-  if (['menu', 'tab', 'carousel', 'media'].includes(action)) return node.tagName === 'button' && attr({ node, name: 'type' }) === 'button';
+  if (['menu', 'tab', 'carousel', 'media'].includes(action)) return node.tagName === 'button' && attr({ element: node, name: 'type' }) === 'button';
   if (action === 'accordion') return ['summary', 'button'].includes(node.tagName);
   return action !== 'navigate' || node.tagName === 'a';
 }
@@ -119,8 +119,8 @@ function rememberPublication({ publication }: { publication: Publication }): voi
   }
 }
 
-function projectedAttributes({ node, entry }: { node: Element; entry: PublishedPageElement }): string {
-  const mobile = inMainMenu(node) ? ` data-visitor-mobile-handle="${entry.handle}-mobile" data-visitor-submenu-handle="${entry.handle}-submenu"` : '';
+function projectedAttributes({ entry, mainMenu }: { entry: PublishedPageElement; mainMenu: boolean }, _optional = {}): string {
+  const mobile = mainMenu ? ` data-visitor-mobile-handle="${entry.handle}-mobile" data-visitor-submenu-handle="${entry.handle}-submenu"` : '';
   const roles: Readonly<Record<string, string>> = { read: 'region', navigate: 'link', fill: 'field', select: 'field' };
   const role = roles[entry.action] ?? 'button';
   if (entry.label === undefined) throw new Error('Visitor publication element has no label');
@@ -130,7 +130,7 @@ function projectedAttributes({ node, entry }: { node: Element; entry: PublishedP
 /** Bind the published submitter to its reviewed same-site form action and method. */
 function submissionTarget({ node, pagePath }: { node: Element; pagePath?: string }): PublishedPageElement['target'] | undefined {
   const form = owningForm(node);
-  if (!form || attr({ node, name: 'form' }) !== undefined) return undefined;
+  if (!form || attr({ element: node, name: 'form' }) !== undefined) return undefined;
   const target = effectiveSubmitTarget({ node, form, pagePath });
   if (!safeFormAction({ action: target.action }) || !['get', 'post'].includes(target.method)) return undefined;
   return target;
@@ -144,13 +144,8 @@ function owningForm(node: Element): Element | undefined {
   return undefined;
 }
 function effectiveSubmitTarget({ node, form, pagePath }: { node: Element; form: Element; pagePath?: string }) {
-  return { action: attr({ node, name: 'formaction' }) ?? attr({ node: form, name: 'action' }) ?? pagePath ?? '',
-    method: (attr({ node, name: 'formmethod' }) ?? attr({ node: form, name: 'method' }) ?? 'get').toLowerCase() };
-}
-function targetMetadata({ node, action, pagePath }: { node: Element; action: PublishedPageAction; pagePath?: string }): Pick<PublishedPageElement, 'target'> | null {
-  if (action !== 'submit') return {};
-  const target = submissionTarget({ node, pagePath });
-  return target ? { target } : null;
+  return { action: attr({ element: node, name: 'formaction' }) ?? attr({ element: form, name: 'action' }) ?? pagePath ?? '',
+    method: (attr({ element: node, name: 'formmethod' }) ?? attr({ element: form, name: 'method' }) ?? 'get').toLowerCase() };
 }
 function safeFormAction({ action }: { action: string }, _optional = {}): boolean {
   return checkSiteRelativeTarget({ raw: action }).kind === 'ok' && !/[?#]/.test(action);

@@ -1,7 +1,7 @@
 /** Tovu wiring for Jini's automatic-use owner. No plugin identities or matching rules live here. */
-import { createAutomaticAgentPluginUse, readChatAgentPluginState, type AutomaticAgentPluginPorts } from '@jini-ai/agent-plugins/lifecycle';
-import { bindAutomaticGuidanceResolver, createScopedAutomaticPluginRuns } from '@jini-ai/agent-plugins/site/automatic-agent-plugins';
-import { type AgentToolDefinition, type AgentToolSideEffect, type SurfaceEmitter } from '@jini-ai/core';
+import { createAutomaticAgentPluginUse, readChatAgentPluginState } from '@jini-ai/agent-plugins/lifecycle';
+import { bindAutomaticGuidanceResolver, createScopedAutomaticPluginRuns, type AskAgentPluginChoice } from '@jini-ai/agent-plugins/site/automatic-agent-plugins';
+import { type AgentToolDefinition, type AgentToolSideEffect } from '@jini-ai/core';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import { loadAgentPluginSearchCandidates, type AgentPluginSearchToolDeps } from './tool-registrations.js';
@@ -15,13 +15,6 @@ export interface AutomaticPluginDeps extends AgentPluginSearchToolDeps {
   preferences: Pick<AgentPluginPreferencesPort, 'mode' | 'snapshot' | 'saveAuto'>;
   siteTitleReady: Promise<void>;
 }
-
-/** The feature's consent port; the assistant supplies its principal-bound exchange adapter. */
-export type AskAgentPluginChoice = (required: {
-  surfaces: ChatDeleteSurfaceDeps; principalId: string; emitSurface: SurfaceEmitter; signal: AbortSignal;
-  workspaceId: string; conversationId: string; preferenceRevisionSeq: number; selected: readonly string[];
-  matches: Parameters<AutomaticAgentPluginPorts['ask']>[0]['matches'];
-}, optional?: Record<string, never>) => ReturnType<AutomaticAgentPluginPorts['ask']>;
 
 /** Root-added tool contract; both roots register it before constructing tool search. */
 export const agentPluginGuidanceCatalog = [{

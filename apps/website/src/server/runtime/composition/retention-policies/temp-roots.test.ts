@@ -106,9 +106,11 @@ for (const writer of writers) test(`writer creates the lock before the folder ($
 });
 
 test("writer creates the lock before the folder (composition binds every writer to its owned root)", () => {
-  // Both chat transfer entry points hand the Jini backup the owned-root scope instead of its own mkdtemp.
-  assert.match(source("../database-transfer-adapters.ts"), /withTempRoot: siteTempRoot\(\{ prefix: SITE_TEMP_PREFIXES\.transferChat \}\)/);
-  assert.match(source("../site-deps/route-deps-assistant-mcp.ts"), /withTempRoot: siteTempRoot\(\{ prefix: SITE_TEMP_PREFIXES\.transferChat \}\)/);
+  // Both entry points reach the same owned-root binding, each with its own open handle.
+  const transfer = source("../database-transfer-adapters.ts");
+  assert.match(transfer, /withTempRoot: siteTempRoot\(\{ prefix: SITE_TEMP_PREFIXES\.transferChat \}\)/);
+  assert.match(transfer, /return await captureChatBackup\(\{ source \}\)/);
+  assert.match(source("../site-deps/route-deps-assistant-mcp.ts"), /databaseTransferChatSnapshot: \(\) => captureChatBackup\(\{ source: chat \}\)/);
   // The export snapshot parent is the same resolved parent the sweeper reads.
   assert.match(source("../site-deps/site-sharing.ts"), /snapshotRoot: SITE_TEMP_PARENT/);
   for (const file of ["features/site-backup/import-database.ts", "features/site-backup/share-database/repo.sqlite.ts", "features/site-backup/static-download-host.ts", "features/site-backup/sources.ts"]) {

@@ -162,4 +162,4 @@ export function seedSitePowerProfile(
   return expectedSiteName;
 }
 
-export type { Box, CardState, Claim, FlatCard, LayoutClaims, SeedFs };
+export type { Box, CardState, LayoutClaims };

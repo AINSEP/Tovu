@@ -24,7 +24,7 @@ import { resolveSiteTitleForRender } from "#src/server/inbound/public-http/route
 import { createCommerceSiteTestApp as createApp } from "../commerce-site-app.js";
 import type { CommerceSiteTestDeps } from "../commerce-site-app.js";
 import { createSiteRouteDeps, createSiteRouteDepsForWorkspace } from "#src/server/runtime/composition/deps";
-import { builtInThemesDir } from "#src/server/runtime/composition/site-paths";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import type { RouteDeps } from "#src/server/routes/types";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { dispatchHttpRequest } from "#src/server/__tests__/helpers/in-process-http";
@@ -90,7 +90,7 @@ async function createPreExistingSite(t: TestContext): Promise<string> {
   const dir = await createNewSite(t);
   // Sites created before 2026-10-08 were seeded with every stock theme; a new one gets only
   // tovu-starter, so put back the theme this pre-existing site renders on.
-  fs.cpSync(path.join(builtInThemesDir(), "static", "tovu-theme"), path.join(dir, "themes", "static", "tovu-theme"), { recursive: true });
+  fs.cpSync(path.join(stockThemesDir(), "static", "tovu-theme"), path.join(dir, "themes", "static", "tovu-theme"), { recursive: true });
   const dbPath = siteContentDbPath(dir);
   for (const suffix of ["", "-wal", "-shm"]) fs.rmSync(`${dbPath}${suffix}`, { force: true });
 

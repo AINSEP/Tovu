@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 
 import { validateManifest } from "@jini-ai/plugins/host";
 import {
-  CONTENT_ANALYZER_BUILT_IN,
   CONTENT_ANALYZER_MANIFEST,
   CONTENT_ANALYZER_RUNTIME_SOURCE,
 } from "../../index.js";
@@ -29,7 +28,7 @@ test("manifest: tier-2, fixed identity, one beforeSave hook, passes the one shar
   assert.equal(CONTENT_ANALYZER_MANIFEST.engine, 1);
   assert.deepEqual(CONTENT_ANALYZER_MANIFEST.hooks, ["content.entry.beforeSave"]);
   assert.deepEqual(validateManifest({ ...pluginHostBinding, manifest: CONTENT_ANALYZER_MANIFEST, folderName: "content-analyzer", builtInIds: [] }).errors, []);
-  assert.equal(CONTENT_ANALYZER_BUILT_IN.manifest, CONTENT_ANALYZER_MANIFEST);
+  assert.equal(CONTENT_ANALYZER_RUNTIME_SOURCE.manifest, CONTENT_ANALYZER_MANIFEST);
 });
 
 test("manifest fields: the 6 ext paths, all non-queryable, typed, with search-friendly descriptions", () => {

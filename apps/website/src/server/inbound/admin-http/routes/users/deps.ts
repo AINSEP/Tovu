@@ -76,7 +76,7 @@ type IdentityServiceRouteDeps = Pick<UsersRouteDeps,
 > & { principalRepo: IdentityRepos["principals"]; clock: Pick<UsersRouteDeps["clock"], "nowIso"> };
 
 /** Assemble the `IdentityRepos` bag identity functions expect from `RouteDeps`'s flat fields. */
-export function identityReposFrom(deps: IdentityServiceRouteDeps): IdentityRepos {
+function identityReposFrom(deps: IdentityServiceRouteDeps): IdentityRepos {
   return {
     transactions: deps.transactions,
     principals: deps.principalRepo,

@@ -1,3 +1,5 @@
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo";
 /**
  * @file T017 — failing-first tests for `saveCampaign`/`scheduleCampaign` (REQ-01/06/09, INV-01,
  * AC-01/08/11, EC-06) at the real DB-transaction boundary (Article V — integration coverage for a P1
@@ -12,7 +14,7 @@ import { newsletterCampaignRevisions, newsletterCampaigns } from "#src/platform/
 import { cancelCampaign, saveCampaign, scheduleCampaign, type CampaignWriteServiceDeps } from "@jini-ai/user-management/newsletter/campaign-write-service";
 import { NewsletterCampaignNotEditableError, NewsletterCampaignNotFoundError, NewsletterConflictError, NewsletterListNotFoundError, NewsletterValidationError } from "@jini-ai/user-management/newsletter/errors";
 import { InMemoryNewsletterCampaignRepo, InMemoryNewsletterListRepo } from "@jini-ai/user-management/newsletter/repo.memory";
-import { SqliteNewsletterCampaignRepo } from "../repo.sqlite.js";
+
 import type { NewsletterCampaignRepoPort } from "@jini-ai/user-management/newsletter/ports";
 import type { CampaignRecord, CampaignRevision, NewsletterListRow } from "@jini-ai/user-management/newsletter/types";
 
@@ -252,7 +254,7 @@ class ThrowingAppendRevisionRepo implements NewsletterCampaignRepoPort {
 
 test("saveCampaign: AC-08 — a forced mid-tx failure at the REAL SQLite adapter leaves zero campaign rows and zero revision rows (INV-01)", async () => {
   const db = openContentDb({ filePath: ":memory:" });
-  const realCampaignRepo = new SqliteNewsletterCampaignRepo({ store: db });
+  const realCampaignRepo = new SqlNewsletterCampaignRepo(newsletterSqlDeps({ store: db }));
   const memoryListRepo = new InMemoryNewsletterListRepo({}, { initialRows: [
     { id: "list-1", workspaceId: WS, name: "All", slug: "all", isDefault: true, status: "active" as const, createdAt: clock.nowIso(), updatedAt: clock.nowIso() },
   ] });
@@ -279,7 +281,7 @@ test("saveCampaign: at the REAL SQLite adapter, a successful save writes exactly
   const memoryListRepo = new InMemoryNewsletterListRepo({}, { initialRows: [
     { id: "list-1", workspaceId: WS, name: "All", slug: "all", isDefault: true, status: "active" as const, createdAt: clock.nowIso(), updatedAt: clock.nowIso() },
   ] });
-  const deps: CampaignWriteServiceDeps = { campaignRepo: new SqliteNewsletterCampaignRepo({ store: db }), listRepo: memoryListRepo, clock, ids };
+  const deps: CampaignWriteServiceDeps = { campaignRepo: new SqlNewsletterCampaignRepo(newsletterSqlDeps({ store: db })), listRepo: memoryListRepo, clock, ids };
 
   await saveCampaign({ deps, input: { workspaceId: WS, actorId: "actor-1", fields: validFields } });
 

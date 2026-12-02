@@ -1,5 +1,5 @@
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
-import { InMemoryAssetBlobRepo, InMemoryBlobStore } from "#src/features/media/index";
+import { InMemoryAssetBlobRepo, InMemoryBlobStore } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { InMemoryPublishContentBundleRepo } from "@jini-ai/cms/publish/transfer";
 import { InMemoryPublishContentBaselineRepo } from "@jini-ai/cms/publish/content/baseline-repo";

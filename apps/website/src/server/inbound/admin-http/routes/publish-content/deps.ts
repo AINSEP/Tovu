@@ -1,7 +1,8 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
-import { buildContentPublishPorts, type ContentPublishSources } from "#src/server/runtime/composition/content-publish-ports";
+import { buildContentPublishPorts } from "#src/server/runtime/composition/content-publish-ports";
+import type { ContentPublishSources } from "#src/features/publish-content/tovu-publish-ports";
 import type { PublishContentDeps } from "#src/features/publish-content/type-registry";
 import type { RouteDeps } from "#src/server/routes/types";
 import { buildPublishBackstopPorts } from "#src/server/runtime/composition/publish-backstop-ports";
@@ -95,7 +96,7 @@ export type PublishContentRouteDeps = Pick<
 /** `errors` is the owning site's route error ports, bound to every publish-content mount (T-GATE). */
 export type PublishContentRouteRegistrar = (required: { app: Express; deps: PublishContentRouteDeps; errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
 
-export type PublishContentProjectionDeps = ContentPublishSources & Partial<Pick<PublishContentRouteDeps, "contentKernel" | "siteBinding">> & Pick<PublishContentRouteDeps,
+type PublishContentProjectionDeps = ContentPublishSources & Partial<Pick<PublishContentRouteDeps, "contentKernel" | "siteBinding">> & Pick<PublishContentRouteDeps,
   | "clock" | "idGen" | "outbox" | "pluginBeforeSaveHook" | "blobStore"
   | "mediaRepo" | "assetBlobRepo" | "mediaContentTypeStore" | "redirectsWriteDeps"
   | "menuRepo" | "navLocationBindingRepo" | "themesDir" | "fileBlobIndex"
@@ -136,8 +137,8 @@ export function toPublishContentDeps(deps: PublishContentProjectionDeps): Publis
     backstop: buildPublishBackstopPorts(deps),
     // F2 — one ports bag keyed by entityType, instead of nine flat fields. See
     // `tovu-publish-ports.ts`'s header for why. Apply-only ports (`post.forgetRemoved`/`.remove`,
-    // `theme-files.onReplaced`) are supplied only by the apply bag (`apply-loop.ts`'s
-    // `toPublishContentApplyDeps`), never here — this route bag only ever packs/inspects/prechecks.
+    // `theme-files.onReplaced`) are supplied only by the apply bag (`apply-port.ts`'s
+    // `PublishContentApplyDeps`), never here — this route bag only ever packs/inspects/prechecks.
     ports: {
       post: { reportRollbackError: (message: string, diagnostic: string) => console.error(message, diagnostic), repo: deps.postRepo },
       media: {

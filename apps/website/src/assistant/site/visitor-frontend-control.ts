@@ -21,7 +21,7 @@ type VisitorControl = ReturnType<typeof createFrontendControl>;
 type VisitorLimiter = ReturnType<typeof createRateLimiter>;
 type ReportVisitorError = (required: { error: unknown }, optional?: Record<string, never>) => void;
 /** What the composition root lends this module so it can put Jini's frontend-session routes on the visitor app without importing the root. */
-export interface VisitorRoutePorts {
+interface VisitorRoutePorts {
   /** Mounts a Jini route list on the app, on the line of the call (the composition's `mountJiniRoutes`). */
   readonly mountRoutes: (required: { app: Express; routes: readonly ServerRoute[] }) => void;
   /** Builds the host the route list is given (the composition's `daemonRouteHost`). */
@@ -123,15 +123,16 @@ export function createVisitorFrontendControl({ workspaceId, enabled, canonicalOr
   reportError: ReportVisitorError;
 }, _options = {}) {
   const limiter = createRateLimiter({ clock, profile: { max: 30, windowSeconds: 60, burst: 0 } });
+  const allowsOrigin = async ({ origin }: { origin: string }) => {
+    const target = normalizeOriginCandidate({ rawUrl: origin });
+    return target !== null && isSameOrigin({ target, canonical: await canonicalOrigin() });
+  };
   const scope = createFrontendGuestScope({ workspaceId, cookieName: 'tovu_visitor_frontend', cookiePath: '/api/site-assistant',
     // Express's `req.secure`, as the facts hold it: not the serving protocol the origin check compares with.
     isSecureRequest: ({ locals }) => readRequestFacts({ locals }).secure,
     allowsRequest: async (input: FrontendHookInput) => {
       if (!await enabled()) return false;
-      return allowsVisitorRequestOrigin({ ...input, allowsOrigin: async ({ origin }) => {
-        const target = normalizeOriginCandidate({ rawUrl: origin });
-        return target !== null && isSameOrigin({ target, canonical: await canonicalOrigin() });
-      } });
+      return allowsVisitorRequestOrigin({ ...input, allowsOrigin });
     } });
   const resolveOwner = async (input: FrontendHookInput) => {
     const owner = await scope.resolveOwner(input);
@@ -147,7 +148,7 @@ export function createVisitorFrontendControl({ workspaceId, enabled, canonicalOr
     session: { routePrefix: '/api/site-assistant/frontend-sessions', resolveOwner, maxSessions: 256, maxSessionsPerKey: 3,
       resolveCapacityKeys: ({ locals, owner }) => [`ip:${readRequestFacts({ locals }).clientAddress}`, `guest:${owner!.principalId}`],
     } }, { maxOutputBytes: 24_000 });
-  return { control, resolveOwner, resolveApprovalOwner,
+  return { control, resolveOwner, resolveApprovalOwner, allowsOrigin,
     bindRequest: ({ req, signal, runId }: { req: Request; signal: AbortSignal; runId: string }, optional: { deliverInvocation?: FrontendInvocationDelivery } = {}) =>
       bindVisitorRequest({ req, signal, runId, workspaceId, control, resolveOwner, hookInput: ports.hookInput }, optional),
     mount: ({ app }: { app: Express }, _optional = {}) => mountVisitorFrontendRoutes({ app, scope, control, limiter, reportError, ports }),

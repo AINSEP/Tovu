@@ -15,7 +15,7 @@ import { renderFormCollection, renderHtmlForm, renderHtmlFormBody, renderFormSch
 import { logMediaHtmlEvent } from "#src/features/widgets/media-html-log";
 import { ENTRY_LIST_ATTRIBUTE } from "#src/features/theme/entry-list-markup";
 import { postDisplayDateIso } from "@jini-ai/core/scheduled-publish";
-import { FORM_ERROR_CLASS, FORM_CLASS, FORM_RANGE_READOUT_SCRIPT, FORM_BASELINE_STYLE, FORM_PRESENTATION_NAMES } from "#src/server/inbound/public-http/http/site/form-wire-policy";
+import { FORM_RANGE_READOUT_SCRIPT, FORM_BASELINE_STYLE, FORM_PRESENTATION_NAMES } from "#src/server/inbound/public-http/http/site/form-wire-policy";
 
 /** The legacy class names the entries widgets always emitted; the site's theme CSS targets them. */
 const LEGACY_ENTRIES_CLASSES: WidgetEntriesClasses = {
@@ -45,8 +45,8 @@ export const TOVU_WIDGET_RENDER_HOST: WidgetRenderHost = {
   contactForm: {
     forms: { stampFormFieldMaxLengths, renderFormSuccessSlot, renderFormErrorSlot, fieldMaxChars, renderFormCollection, renderHtmlForm, renderHtmlFormBody, renderFormSchemaHash },
     presentation: {
-      formClass: FORM_CLASS,
-      errorClass: FORM_ERROR_CLASS,
+      formClass: FORM_PRESENTATION_NAMES.formClass,
+      errorClass: FORM_PRESENTATION_NAMES.errorClass,
       widgetClass: "widget",
       contactFormClass: "widget-contact-form",
       successExtraClass: "widget-contact-form-success",

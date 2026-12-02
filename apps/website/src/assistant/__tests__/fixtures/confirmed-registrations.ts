@@ -35,12 +35,12 @@ export function buildConfirmedAssistantToolRegistrations(
 /** Other domain tests explicitly approve file changes; gate tests keep using production builders. */
 export function buildConfirmedThemesRegistrations(deps: ThemeToolDeps, _options = {}): ToolRegistration[] {
   const surfaces = fixtureSurfaces();
-  return confirmFixtureRegistrations({ registrations: buildThemesRegistrations(deps, surfaces), surfaces });
+  return confirmFixtureRegistrations({ registrations: buildThemesRegistrations(deps), surfaces });
 }
 
 export function buildConfirmedThemeImportRegistrations(deps: ImportThemeFileToolDeps, _options = {}): ToolRegistration[] {
   const surfaces = fixtureSurfaces();
-  return confirmFixtureRegistrations({ registrations: buildImportThemeFileRegistrations(deps, surfaces), surfaces });
+  return confirmFixtureRegistrations({ registrations: buildImportThemeFileRegistrations(deps), surfaces });
 }
 
 function confirmFixtureRegistrations(

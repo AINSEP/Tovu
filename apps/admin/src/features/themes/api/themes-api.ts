@@ -1,74 +1,28 @@
+import type { AdminPresentation } from "@jini-ai/core/contracts/headless/contracts";
+import type { ThemeExploreDetailResponse, ThemeExploreFileEntry } from "../hooks/theme-explore-port.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { request } from "../../../lib/admin-http/request";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
-import type { AdminThemeSummary, PresentationSettings, ThemeFileGroup, ThemeTier } from "./themes-api.types";
+import type { AdminThemeSummary, PresentationSettings, ThemeTier } from "./themes-api.types";
+
+/** Copy and rename return the same physical-file metadata; modified is required on these writes. */
+type ThemeFileWriteResult = Required<Pick<ThemeExploreFileEntry, "path" | "group" | "readable" | "editable" | "resettable" | "modified">>;
+
+/** Centralize theme-id encoding; operation suffixes retain their own query encoding. */
+function themePath({ themeId }: { themeId: string }, { suffix = "" }: { suffix?: string } = {}): string {
+  return `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}${suffix}`;
+}
 
 /** The admin API calls of the themes feature. */
 export const themesApi = {
   getPresentation: (required: { kind?: "post" | "page" } = {}, _optional: Record<string, never> = {}) =>
-    request<{
-      settings: PresentationSettings;
-      availableThemeIds: string[];
-      availableThemes: AdminThemeSummary[];
-      /** Template-picker feature (2026-08-10, unified 2026-08-11) — ONE list shared by both the
-       *  Post editor's and the Pages editor's pickers (was two separate fields,
-       *  `activeThemePostTemplates`/`activeThemePageTemplates`, until the unified `content` marker
-       *  removed the reason they needed to differ). Editors now request `kind` to filter this
-       *  list using the theme's optional `templateFor`; other callers retain the full catalog. */
-      activeThemeTemplates: string[];
-      activeThemeStaticPageIds: string[];
-    }>({ path: `/workspaces/${WORKSPACE_ID}/presentation${querySuffix({ query: required.kind ? "kind=" + required.kind : "" })}` }),
+    request<Omit<AdminPresentation, "availableThemes"> & { availableThemes: AdminThemeSummary[] }>({ path: `/workspaces/${WORKSPACE_ID}/presentation${querySuffix({ query: required.kind ? "kind=" + required.kind : "" })}` }),
   /**
    * One theme's editable surface: which pages it ships, which root partials, and where it was
    * copied from. Drives the Explore screen's file list and its "you are editing a copy" banner.
    */
   getThemeDetail: ({ themeId }: { themeId: string }, _optional: Record<string, never> = {}) =>
-    request<{
-      id: string;
-      name: string;
-      tier: string;
-      /** Manifest schema version (`2`, or `undefined` for v1) — see `ThemeExplorePort.getThemeDetail`'s
-       *  own doc for why the Explore screen needs this (2026-08-19 architecture audit findings 1 & 2). */
-      apiVersion?: 2;
-      status: string;
-      errors: string[];
-      pages: string[];
-      partials: string[];
-      /**
-       * Every file in the theme folder, not just the ones the renderer knows about. `editable` is
-       * false for binaries (images, fonts) — those are viewable via `/theme-assets/` but must never
-       * be round-tripped through a textarea. `resettable` is false for files the author added
-       * themselves, which have no original to go back to.
-       */
-      files: Array<{
-        path: string;
-        group: ThemeFileGroup;
-        /** Whether the raw source can be fetched/displayed as text at all — false only for binary
-         *  assets (images, fonts). Independent of `editable`: a script is readable but not editable. */
-        readable: boolean;
-        /** Whether the file can be saved (PUT/reset). False for binaries AND for read-only groups
-         *  (`script`, `other`) even though those stay `readable`. */
-        editable: boolean;
-        inherited?: boolean;
-        resettable: boolean;
-        /** Whether the live file's bytes differ from its catalog original — `null` exactly when
-         *  `resettable` is false (no original to compare against). Optional so an older cached client
-         *  response (before this field existed) still parses. */
-        modified?: boolean | null;
-        /** `null` for every file the publish question does not apply to at all — every non-page
-         *  file, plus a page that is `index`/`404` or a declared Post/Page template shell. Only a
-         *  real standalone page gets `true`/`false`. Optional so an older cached client response
-         *  (before this field existed) still parses. */
-        published?: boolean | null;
-        /** The live content record occupying this page's own slug — `null`/absent for every file
-         *  `published` is also `null`/absent for, plus a real candidate page with no such record.
-         *  See `ThemeExploreFile.collidingContent` (`use-theme-explore.hooks.ts`) for the full
-         *  contract: a page can read `published: true` and still not be what a visitor gets. */
-        collidingContent?: { id: string; slug: string; title: string; kind: "post" | "page" } | null;
-      }>;
-      /** True when an untouched original of this theme exists in the catalog to reset back to. */
-      hasOriginal: boolean;
-    }>({ path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}` }),
+    request<ThemeExploreDetailResponse & { pages: string[]; partials: string[] }>({ path: themePath({ themeId }) }),
   /**
    * Restore one file to the pristine copy in the originals catalog, byte for byte. DESTRUCTIVE —
    * overwrites the working copy with no backup, so the caller must confirm with the operator first.
@@ -77,7 +31,7 @@ export const themesApi = {
    */
   resetThemeFile: ({ themeId, path }: { themeId: string; path: string }, _optional: Record<string, never> = {}) =>
     request<{ path: string; wasModified: boolean; bytes: number; content: string | null }>(
-      { path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/file/reset` },
+      { path: themePath({ themeId }, { suffix: `/file/reset` }) },
       { init: { method: "POST", body: JSON.stringify({ path }) } }
     ),
   /**
@@ -86,20 +40,20 @@ export const themesApi = {
    * theme already has one.
    */
   saveThemeOriginal: ({ themeId }: { themeId: string }, _optional: Record<string, never> = {}) =>
-    request<{ themeId: string; saved: true }>({ path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/original` }, { init: {
+    request<{ themeId: string; saved: true }>({ path: themePath({ themeId }, { suffix: `/original` }) }, { init: {
       method: "POST",
       body: JSON.stringify({}),
     } }),
   /** Raw source of one file inside a theme, relative to the theme root (`pages/about.html`). */
   getThemeFile: ({ themeId, path }: { themeId: string; path: string }, _optional: Record<string, never> = {}) =>
     request<{ path: string; content: string }>(
-      { path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/file?path=${encodeURIComponent(path)}` }
+      { path: themePath({ themeId }, { suffix: `/file?path=${encodeURIComponent(path)}` }) }
     ),
   /** Overwrite one file inside a theme. Refused for catalog originals — those are never editable —
    *  and for read-only groups (scripts, `other`); see `ApiError.code === "READ_ONLY_FILE"`. */
   putThemeFile: ({ themeId, path, content }: { themeId: string; path: string; content: string }, _optional: Record<string, never> = {}) =>
     request<{ path: string; bytes: number }>(
-      { path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/file` },
+      { path: themePath({ themeId }, { suffix: `/file` }) },
       { init: { method: "PUT", body: JSON.stringify({ path, content }) } }
     ),
   /**
@@ -109,15 +63,7 @@ export const themesApi = {
    * harmless even though editing one is refused.
    */
   copyThemeFile: ({ themeId, path }: { themeId: string; path: string }, _optional: Record<string, never> = {}) =>
-    request<{
-      path: string;
-      group: ThemeFileGroup;
-      readable: boolean;
-      editable: boolean;
-      resettable: boolean;
-      modified: boolean | null;
-      copiedFrom: string;
-    }>({ path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/file/copy` }, { init: {
+    request<ThemeFileWriteResult & { copiedFrom: string }>({ path: themePath({ themeId }, { suffix: `/file/copy` }) }, { init: {
       method: "POST",
       body: JSON.stringify({ path }),
     } }),
@@ -128,15 +74,7 @@ export const themesApi = {
    * (`code === "NAME_TAKEN"`).
    */
   renameThemeFile: ({ themeId, path, name }: { themeId: string; path: string; name: string }, _optional: Record<string, never> = {}) =>
-    request<{
-      path: string;
-      group: ThemeFileGroup;
-      readable: boolean;
-      editable: boolean;
-      resettable: boolean;
-      modified: boolean | null;
-      renamedFrom: string;
-    }>({ path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/file/rename` }, { init: {
+    request<ThemeFileWriteResult & { renamedFrom: string }>({ path: themePath({ themeId }, { suffix: `/file/rename` }) }, { init: {
       method: "POST",
       body: JSON.stringify({ path, name }),
     } }),
@@ -149,7 +87,7 @@ export const themesApi = {
    */
   deleteThemeFile: ({ themeId, path }: { themeId: string; path: string }, _optional: Record<string, never> = {}) =>
     request<{ path: string; deleted: boolean }>(
-      { path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/file/delete` },
+      { path: themePath({ themeId }, { suffix: `/file/delete` }) },
       { init: { method: "POST", body: JSON.stringify({ path }) } }
     ),
   /**
@@ -161,7 +99,7 @@ export const themesApi = {
    */
   setThemePagePublished: ({ themeId, page, published }: { themeId: string; page: string; published: boolean }, _optional: Record<string, never> = {}) =>
     request<{ page: string; published: boolean; publishedPages: string[] }>(
-      { path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/page/publish` },
+      { path: themePath({ themeId }, { suffix: `/page/publish` }) },
       { init: { method: "POST", body: JSON.stringify({ page, published }) } }
     ),
   /**
@@ -189,7 +127,7 @@ export const themesApi = {
       sourceThemeId: string;
       files: number;
       availableThemeIds: string[];
-    }>({ path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}/duplicate` }, { init: {
+    }>({ path: themePath({ themeId }, { suffix: `/duplicate` }) }, { init: {
       method: "POST",
       body: JSON.stringify(newId === undefined ? { newName } : { newName, newId }),
     } }),

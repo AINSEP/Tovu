@@ -1,3 +1,4 @@
+import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-warnings";
 import { StaticExportPicker } from "./StaticExportPicker";
 import { CredentialWarningList, TransferNoticeTip, credentialSummary } from "./CredentialWarnings";
 import type { CredentialGate } from "./hooks/use-share-credential-gate.hooks";
@@ -5,7 +6,7 @@ import { DataTable } from "@jini-ai/admin/react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
 import { ErrorNotice } from "@jini-ai/ui/panel-kit";
-import { siteShareNotices, type SiteShare, type CredentialWarning } from "./hooks/site-transfer-dependencies.hooks";
+import { siteShareNotices, type SiteShare } from "./hooks/site-transfer-dependencies.hooks";
 import { useWiredSiteExport, type SiteExportController } from "./hooks/use-site-transfer.hooks";
 import { expiryNoticeStatus, formatTransferBytes, shareStatusView, shortLink, visibleShares } from "./site-transfer-rules";
 import { ShareExpiryControls } from "@jini-ai/devops/react/site-share-expiry";
@@ -20,7 +21,7 @@ import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
  * only; every effect is in {@link useWiredSiteExport}.
  */
 
-export interface SiteExportTabProps {
+interface SiteExportTabProps {
   t: Translate;
   /** Test seam, same convention as `SitesProps.useSitesHook`. */
   useExport?: typeof useWiredSiteExport;

@@ -5,7 +5,7 @@ import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pa
 import { type Translate } from '@jini-ai/core/text';
 
 import { pageAdminPath } from "../rules";
-import { themePagePublishState, themePagePublishTooltip } from "../lib/theme-page-publish-state";
+import { themePagePublishState } from "../lib/theme-page-publish-state";
 import { defaultThemePagesPort } from "./theme-pages-dependencies.hooks";
 
 /**
@@ -13,11 +13,8 @@ import { defaultThemePagesPort } from "./theme-pages-dependencies.hooks";
  * Studio's Explore warning card (removed 2026-10-10), which used to duplicate this derivation
  * inline before importing it (2026-09-05): a Post's editor route is keyed by slug (`/posts/:slug`,
  * readable-slugs S6a); a Page's goes through {@link pageAdminPath} (`rules.ts`), which prefers the
- * slug and falls back to the id only for the root-slug page. `ThemeExplore.tsx`'s own
- * `ThemeExploreSlugCollision` and this file's
- * `ThemePageSlugCollision` are independently declared, identically-shaped `{ id, slug, title, kind }`
- * port types (see `pages/rules.ts`'s own doc on this structural-typing convention), so that call needs
- * no cast.
+ * slug and falls back to the id only for the root-slug page. Pages and Explore share the
+ * `ThemePageSlugCollision` port type.
  *
  * @complexity O(1).
  */
@@ -33,7 +30,7 @@ export function themePageCollisionAdminPath(collision: ThemePageSlugCollision, _
  */
 export function themePagePublishSummary({ row, t }: { row: ThemePageRow; t: Translate }, _optional: Record<string, never> = {}): string {
   const state = themePagePublishState({ row, t });
-  if (state.kind === "locked") return themePagePublishTooltip(state);
+  if (state.kind === "locked") return state.reason;
   return state.published ? t("Live") : t("Not live");
 }
 

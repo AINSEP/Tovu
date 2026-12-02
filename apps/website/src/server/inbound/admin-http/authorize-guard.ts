@@ -1,3 +1,4 @@
+import { permissionForbiddenBody } from "./admin-request-auth.js";
 import type { Response } from "express";
 
 import type { RouteDeps } from "#src/server/routes/types";
@@ -18,12 +19,12 @@ import { getPublishTrustContext, publishTrustAuthorizeFor } from "./publish-trus
  * The subset of `authorize()`'s params every admin route already passes through unchanged.
  *
  * `entityType`/`entityId` are optional, matching `AuthorizeFn`'s own real contract
- * (`contracts/core/gated-mutations/ports.ts`) — a collection-level route (`list`, or a
+ * (`@jini-ai/core/gated-mutations`) — a collection-level route (`list`, or a
  * workspace-scoped action with no single entity to name) legitimately has neither, and forcing
  * them here would just push those call sites back to hand-rolling the 403 block this exists to
  * remove.
  */
-export interface AuthorizeGuardParams {
+interface AuthorizeGuardParams {
   principalId: string;
   permission: string;
   workspaceId: string;
@@ -81,9 +82,5 @@ export async function authorizeDirectOrRespond(
 
 /** The one definition of the admin 403 body both guards above write. @complexity O(1). */
 function writeForbidden({ res, params, reason }: { res: Response; params: AuthorizeGuardParams; reason: string }): void {
-  res.status(403).json({
-    error: `principal '${params.principalId}' is not authorized for '${params.permission}' (${reason})`,
-    code: "FORBIDDEN",
-    details: { permission: params.permission, reason },
-  });
+  res.status(403).json(permissionForbiddenBody({ principalId: params.principalId, permission: params.permission, reason }));
 }

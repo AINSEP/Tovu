@@ -7,15 +7,15 @@ import { escapeHtml } from "@jini-ai/core/text";
 import { activeMemberFromSession } from "@jini-ai/user-management/members/access-resolver";
 import { createRateLimiter, OUTBOUND_CALL_PER_IP, resolveClientIp, type RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import type { RouteDeps } from "#src/server/routes/types";
+import { MEMBER_SESSION_COOKIE } from "../../http/members.js";
 import { uniqueMemberCookie } from "../members/oidc-deps.js";
 import { isSameOriginCommentPost } from "../site/comments-submit.js";
 import { resolveProtocol } from "../../../../../platform/express/public-origin.js";
 import { asyncRoute } from "../../../../../platform/express/async-route.js";
 
 /** Narrow structural port; no credential, provider or ledger mutation capability crosses HTTP. */
-export interface CommerceHttpPort {
+interface CommerceHttpPort {
   forRequest?(): CommerceHttpPort;
-  status(): Promise<{ active: boolean; ready: boolean; reason: string | null }>;
   activate(): Promise<{ active: boolean; ready: boolean; reason: string | null }>;
   checkoutOrigin(): Promise<string | null>;
   createOrder(input: { memberId: string; priceId: string; quantity?: number }): Promise<unknown>;
@@ -33,7 +33,7 @@ const buyer = ({ req, deps }: Pick<RequestContext, "req" | "deps">): Promise<str
   get memberSessionRepo() { return deps.memberSessionRepo; },
   get memberRepo() { return deps.memberRepo; },
   get workspaceId() { return deps.workspaceId; },
-  sessionToken: () => uniqueMemberCookie({ req, name: "tovu_member_session" }),
+  sessionToken: () => uniqueMemberCookie({ req, name: MEMBER_SESSION_COOKIE }),
   nowIso: () => deps.clock.nowIso(),
 } });
 
@@ -82,17 +82,15 @@ function withoutCorePorts<TSpec extends { ports?: unknown }>({ spec }: { spec: T
  */
 export function registerCommerceRoutes({ app, deps }: { app: IRouter; deps: CommerceHttpDeps }, _optional = {}): void {
   const limiter = createRateLimiter({ profile: OUTBOUND_CALL_PER_IP, clock: deps.clock });
-  mountJsonRoute({ app: app as Express, spec: withoutCorePorts({ spec: createOrderRoute }), deps: {} as ReturnType<typeof requestCommerce> }, {
-    requestDeps: ({ req, res }) => requestCommerce({ req, res, deps, limiter }),
-  });
-  mountJsonRoute({ app: app as Express, spec: withoutCorePorts({ spec: payOrderRoute }), deps: {} as ReturnType<typeof requestCommerce> }, {
-    requestDeps: ({ req, res }) => requestCommerce({ req, res, deps, limiter }),
-  });
-  mountJsonRoute({ app: app as Express, spec: withoutCorePorts({ spec: readOrderRoute }), deps: {} as ReturnType<typeof requestCommerce> }, {
-    requestDeps: ({ req, res }) => requestCommerce({ req, res, deps, limiter }),
-  });
-  app.get(commerceReturnRoute.path, asyncRoute({ handler: (req, res) => commerceReturnRoute.handle({ query: req.query, deps: requestCommerce({ req, res, deps, limiter }) })
-    .then(reply => res.status(reply.status).set("Cache-Control", "no-store").type("html").send(reply.html)) }));
-  app.get(commerceCancelRoute.path, asyncRoute({ handler: (req, res) => commerceCancelRoute.handle({ query: req.query, deps: requestCommerce({ req, res, deps, limiter }) })
-    .then(reply => res.status(reply.status).set("Cache-Control", "no-store").type("html").send(reply.html)) }));
+  const mounted = { app: app as Express, deps: {} as ReturnType<typeof requestCommerce> };
+  const options = { requestDeps: ({ req, res }: Pick<RequestContext, "req" | "res">) => requestCommerce({ req, res, deps, limiter }) };
+  mountJsonRoute({ ...mounted, spec: withoutCorePorts({ spec: createOrderRoute }) }, options);
+  mountJsonRoute({ ...mounted, spec: withoutCorePorts({ spec: payOrderRoute }) }, options);
+  mountJsonRoute({ ...mounted, spec: withoutCorePorts({ spec: readOrderRoute }) }, options);
+  for (const route of [commerceReturnRoute, commerceCancelRoute]) {
+    app.get(route.path, asyncRoute({ handler: async (req, res) => {
+      const reply = await route.handle({ query: req.query, deps: requestCommerce({ req, res, deps, limiter }) });
+      res.status(reply.status).set("Cache-Control", "no-store").type("html").send(reply.html);
+    } }));
+  }
 }

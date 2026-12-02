@@ -1,3 +1,5 @@
+import { receiverKeyLabel } from "@jini-ai/cms/forms/destinations/key-store";
+import { FORM_DESTINATION_KEY_LABEL_PREFIX } from "#src/features/form-destinations/key-store";
 import type { EventBusPort, OutboxPort } from "@jini-ai/core/contracts/events";
 import { withFormPullLease, type FormPullLeasePort, type FormSubmissionRepoPort } from "@jini-ai/cms/forms";
 import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
@@ -55,8 +57,8 @@ export function composeFormSubmissions(
   const drains = new Set<Promise<void>>();
   const destination = createFormDestinationPort({
     listForms: async ({ workspaceId }) => buildFormDestinationManifest({ definitions: await required.formDefinitionRepo.list({ workspaceId }) }),
-    hasExistingKey: async ({ workspaceId, hostingTargetId }) => (await listCustomCredentials(required.credentials, { workspaceId })).some(item => item.label === `Form submissions key: ${hostingTargetId}`),
-    readExistingKey: async ({ workspaceId, hostingTargetId }) => (await resolveCustomCredentialByLabel(required.credentials, { workspaceId, label: `Form submissions key: ${hostingTargetId}` }))?.connection.token,
+    hasExistingKey: async ({ workspaceId, hostingTargetId }) => (await listCustomCredentials(required.credentials, { workspaceId })).some(item => item.label === receiverKeyLabel({ labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX, scope: hostingTargetId })),
+    readExistingKey: async ({ workspaceId, hostingTargetId }) => (await resolveCustomCredentialByLabel(required.credentials, { workspaceId, label: receiverKeyLabel({ labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX, scope: hostingTargetId }) }))?.connection.token,
     resolveCredential: async input => {
       const saved = await resolveCustomCredentialByLabel(required.credentials, input);
       return saved ? { token: saved.connection.token, baseUrl: saved.baseUrl, ...(saved.connection.username ? { username: saved.connection.username } : {}) } : null;

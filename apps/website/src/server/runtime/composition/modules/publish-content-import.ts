@@ -20,7 +20,8 @@ import { readBackstopMetadata } from "#src/features/publish-content/backstop-ser
 import { buildPublishContentImportHooks } from "@jini-ai/cms/publish/content/gated-hooks";
 import type { PublishContentReport } from "@jini-ai/cms/publish/content/plan-rows";
 import { getPublishContentRunStatus } from "@jini-ai/cms/publish/content/run-repo";
-import { buildPublishContentCatalog, registeredPublishTypePermissions, type PackedEntity } from "#src/features/publish-content/type-registry";
+import { buildPublishContentCatalog, registeredPublishTypePermissions } from "#src/features/publish-content/type-registry";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { adminPublishTrustFor, adminRequestFactsFor } from "#src/server/inbound/admin-http/admin-request-facts";
@@ -71,7 +72,7 @@ function buildHooks({ deps, context, bundleId, overwriteEntityKeys }: { deps: Pu
     planHashOf, resolveActorClassIdentity, catalog: { build: buildPublishContentCatalog },
     // The apply loop authorizes each entity against its TYPE's own write permission. For a human
     // that is RBAC, unchanged. For a publishing credential it has to be the grant, or the
-    // ceremony fails at execute — see `withPublishTrustContentAuthorize`'s own doc.
+    // ceremony fails at execute — see `withGrantContentAuthorize`'s own doc.
     publishContentDeps: withGrantContentAuthorize({ grant: grantOf(context), deps: publishContentDeps, typePermissions: registeredPublishTypePermissions(publishContentDeps) }),
     bundleRepo: deps.publishContentBundleRepo, baselineRepo: deps.publishContentBaselineRepo, blobStore: deps.blobStore,
     dbOps: deps.dbOps, restorePointsRepo: deps.restorePointsRepo, applyPort: deps.publishContentApplyPort, getSeedHash: deps.publishContentSeedHash,
@@ -166,7 +167,7 @@ const IMPORT_MOUNT: AdminJsonRouteMountOptions = { authorization: "guarded", fai
 
 /**
  * `POST .../import/{plan,confirm,execute}` and `GET .../runs/:runId` (Task 7): four Jini specs behind
- * the admin ports, registered in the hand-written order. An unmapped error answers `importErrorResponse`'s
+ * the admin ports, registered in the hand-written order. An unmapped error answers the host's
  * redacted 500 (same operation and copy, the request's tracker) through `failureCopy: "operation"`.
  */
 export const registerPublishContentImportRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {

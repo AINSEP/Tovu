@@ -8,6 +8,6 @@ test('Sleeping is distinct from Stopped and errors, and has no running address',
   assert.notEqual(STATUS_LABEL.sleeping, STATUS_LABEL.stopped);
   assert.notEqual(STATUS_LABEL.sleeping, STATUS_LABEL.failed);
   assert.deepEqual(sitePortPresentation({ status: 'sleeping', port: 4100 }), {
-    running: false, portLabel: '', origin: '', statusDescription: 'Sleeping.',
+    origin: '', statusDescription: 'Sleeping.',
   });
 });

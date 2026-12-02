@@ -43,9 +43,6 @@ export async function confirmPluginInstallOnTerminal(
   finally { prompt.close(); }
 }
 
-/** Moved to the feature so the assistant's `plugins_install` result carries the same risk sentence. */
-export { pluginInstallConsent };
-
 export async function runPluginInstallCommand(
   required: { dir: string; site?: string; replace?: boolean; yes?: boolean },
   optional: {

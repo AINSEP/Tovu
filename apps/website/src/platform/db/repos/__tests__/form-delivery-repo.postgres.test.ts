@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { dropDatabase, freshPostgresContentDatabase } from "#src/platform/db/__tests__/postgres-database";
 import type { ContentDatabase } from "#src/platform/db/content-database.generated";
 import { schemaErasedKernel, type ContentKernel } from "#src/platform/db/content-kernel";
-import { openPostgresKernel } from "#src/platform/db/kernel/index";
+import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
 import { planFormDeliveries } from "@jini-ai/cms/forms";
 import { SqlFormPullLeaseRepo } from "@jini-ai/cms/forms/sql";
 import { createSiteFormDeliveryRepo } from "#src/platform/db/repos/form-delivery-binding";

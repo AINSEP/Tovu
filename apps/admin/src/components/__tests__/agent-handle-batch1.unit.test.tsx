@@ -8,13 +8,13 @@ import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { ImagePreviewModal, InfoTip, SeeMore } from "@jini-ai/ui/admin-widgets";
 import { Select, type SelectOption } from "../Select/Select";
 import { AdminByokKeyFooter, AdminByokMigrationPrompt, AdminByokSettingsFooter } from "@jini-ai/integrations/react/admin-credentials/AdminByokKeyPanel";
-import { ComingSoonNotice, Placeholder } from "../Placeholder";
+import { Placeholder } from "../Placeholder";
 import type { AdminExecutionCredentialController } from "../../hooks/use-admin-execution-credential.hooks";
 
 /**
  * @file Batch 1 of the shared `components/` pass-through `agentHandle` prop: `InfoTip`, `SeeMore`,
  * `Select`, `ImagePreviewModal`, `AdminByokKeyPanel` (`AdminByokMigrationPrompt`/`AdminByokKeyFooter`),
- * and `Placeholder`/`ComingSoonNotice`.
+ * and `Placeholder`.
  *
  * Each component here is otherwise covered by its own existing suite (behavior, ARIA, hook
  * injection) — this file only pins the one property that makes this whole workstream safe to land
@@ -216,7 +216,7 @@ describe("AdminByokSettingsFooter agentHandle", () => {
   });
 });
 
-describe("Placeholder / ComingSoonNotice agentHandle", () => {
+describe("Placeholder agentHandle", () => {
   it("omits data-agent-* on the coming-soon notice when agentHandle is not passed", () => {
     render(<Placeholder sectionId="newsletter" useAdminLocaleHook={useAdminLocaleHook} />);
     expect(screen.getByText("Newsletter is coming soon.").closest(".page")).not.toHaveAttribute(AGENT_ELEMENT);
@@ -232,10 +232,5 @@ describe("Placeholder / ComingSoonNotice agentHandle", () => {
   it("also publishes the Unknown section branch under the same prop", () => {
     render(<Placeholder sectionId="does-not-exist-12345" agentHandle="unknown-notice" useAdminLocaleHook={useAdminLocaleHook} />);
     expect(screen.getByText(/unknown section/i)).toHaveAttribute(AGENT_ELEMENT, "unknown-notice");
-  });
-
-  it("ComingSoonNotice itself omits data-agent-* when called directly with no handle", () => {
-    render(<ComingSoonNotice kicker="People" label="Newsletter" />);
-    expect(screen.getByText("Newsletter is coming soon.").closest(".page")).not.toHaveAttribute(AGENT_ELEMENT);
   });
 });

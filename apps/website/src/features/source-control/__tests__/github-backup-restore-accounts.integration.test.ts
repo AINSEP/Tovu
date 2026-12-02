@@ -9,7 +9,7 @@ import { readTemplate } from "../../../platform/site-dir/read-template.js";
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
 import { createSite } from "#src/server/runtime/composition/site-dir";
 import { importFixture, OWNER_PASSWORD, stamp } from "../../site-backup/__tests__/import.fixture.js";
-import { SHARE_LIMITS } from "../../site-backup/share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 
 // SEC-1 follow-up, kept here because a concurrent export-v2 job owns site-backup/.
 // A GitHub backup now carries the share projection (no accounts). Restoring one must therefore

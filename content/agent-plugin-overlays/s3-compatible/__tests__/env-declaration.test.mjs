@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { readBundledObjectStoreEnvDeclarations } from "@jini-ai/platform/object-store/site/registry";
 import { bundledContributionSources } from "../../../../apps/website/src/features/agent-plugins/bundled-contribution-sources.ts";
-import { readMediaStoreEnv, createMediaBlobStore } from "../../../../apps/website/src/features/object-storage/media-store.ts";
+import { readMediaStoreEnvChoice } from "@jini-ai/cms/media";
+import { createMediaBlobStore, MEDIA_OBJECT_STORE_ENV } from "../../../../apps/website/src/features/object-storage/media-store.ts";
 import path from 'node:path';
 import { agentPluginSourceDir } from '../../../../development/test-support/agent-plugin-source.mjs';
 import { processComposedBundledSourceRoot } from '../../../../apps/website/src/features/agent-plugins/__tests__/fixtures/bundled-source-root.ts';
@@ -15,6 +16,7 @@ const { id, env: declaration } = JSON.parse(readFileSync(path.join(PLUGIN_DIR, "
 const names = ["JINI_S3_BUCKET", "JINI_S3_REGION", "JINI_S3_ACCESS_KEY_ID", "JINI_S3_SECRET_ACCESS_KEY"];
 const complete = { TOVU_MEDIA_BLOB_STORE: "s3", JINI_S3_BUCKET: "bucket", JINI_S3_REGION: "region", JINI_S3_ACCESS_KEY_ID: "id", JINI_S3_SECRET_ACCESS_KEY: "secret", JINI_S3_KEY_PREFIX: "prefix/", JINI_S3_ENDPOINT: "https://objects.example.test" };
 const envDeclarations = readBundledObjectStoreEnvDeclarations({ sourceRoot: await processComposedBundledSourceRoot(), bundledContributionSources });
+const readMediaStoreEnv = (required, optional = {}) => readMediaStoreEnvChoice({ ...required, envName: MEDIA_OBJECT_STORE_ENV }, optional);
 
 test("the bundled mapping is available without provider activation and preserves optional fields", () => {
   assert.deepEqual(envDeclarations.find(entry => entry.providerId === id), { providerId: id, ...declaration });

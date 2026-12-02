@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 
 import { PARITY_DIALECTS, migratedParityFixture } from "#src/platform/db/__tests__/parity/parity-harness";
 import { stamp } from "#src/platform/db/migrations/__tests__/secrets-vault.fixture";
-import { DatabaseDestinationRepo } from "../destination-repo.js";
+import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { SealedDatabaseDestinationStore } from "../destination-store-host.js";
 
 /**
@@ -18,7 +19,7 @@ for (const dialect of PARITY_DIALECTS) {
     test("legacy non-default destination opens with unchanged scope", async () => {
       const fixture = await migratedParityFixture(dialect);
       try {
-        const store = new SealedDatabaseDestinationStore({ repo: new DatabaseDestinationRepo(fixture.kernel as never), sealer: fixture.sealer, keyring: fixture.keyring as never });
+        const store = new SealedDatabaseDestinationStore({ repo: new SqlSecretsVaultRepo({ kernel: fixture.kernel as unknown as KyselyKernel<SecretsVaultDatabase> }), sealer: fixture.sealer, keyring: fixture.keyring as never });
         const saved = await store.get("ws");
         assert.equal(saved?.connectionString, "postgres://writer:password@db.example.test/content");
         assert.deepEqual(saved?.description, { host: "db.example.test", port: "5432", database: "content", user: "writer" });

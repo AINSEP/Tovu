@@ -1,10 +1,11 @@
+import { rebindApiConnectionArchive } from "@jini-ai/integrations/api-connections/vault-stores";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deriveApiConnectionKey } from "@jini-ai/integrations/api-connections";
 import { InMemoryVaultRepo, prepareVaultArchiveRestore, type VaultArchiveEntry } from "@jini-ai/platform/secrets/credential-sets";
 import { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
-import { rebindApiConnectionArchive, createApiConnectionVault, createApiConnectionVaultRecordStore, createApiConnectionVaultTokenStore } from "../../api-connections/vault-store-binding.js";
+import { API_CONNECTION_VAULT_POLICY, createApiConnectionVault, createApiConnectionVaultRecordStore, createApiConnectionVaultTokenStore } from "../../api-connections/vault-store-binding.js";
 
 const owner = { workspaceId: "source", pluginId: "office", connectionId: "main", clientId: "client" };
 const key = deriveApiConnectionKey(owner);
@@ -22,7 +23,7 @@ function entries(): VaultArchiveEntry[] {
   ];
 }
 test("API transport re-derives workspace keys and retains matched durable record/token only", { timeout: 10000 }, () => {
-  const input = entries(), result = rebindApiConnectionArchive({ entries: input, workspaceId: "recipient" });
+  const input = entries(), result = rebindApiConnectionArchive({ policy: API_CONNECTION_VAULT_POLICY, entries: input, workspaceId: "recipient" });
   const rebound = deriveApiConnectionKey({ ...owner, workspaceId: "recipient" });
   assert.deepEqual(result.entries.map(row => row.id), [`record:${rebound}`, rebound]);
   const record = result.entries[0]!.payload!.record as Record<string, unknown>;
@@ -39,7 +40,7 @@ test("API transport re-derives workspace keys and retains matched durable record
 test("unmatched or invalid API token rows are omitted with safe notices", { timeout: 10000 }, () => {
   const input = entries();
   input[1]!.payload!.key = "other";
-  const result = rebindApiConnectionArchive({ entries: input.slice(0, 2), workspaceId: "recipient" });
+  const result = rebindApiConnectionArchive({ policy: API_CONNECTION_VAULT_POLICY, entries: input.slice(0, 2), workspaceId: "recipient" });
   assert.deepEqual(result.entries, []);
   assert.equal(result.notices.length, 1);
   assert.equal(JSON.stringify(result.notices).includes("access-token"), false);
@@ -49,8 +50,9 @@ test("the real recipient record and OAuth token stores can use the re-sealed con
   const workspaceId = "recipient", clock = { nowMs: () => 0 }, repo = new InMemoryVaultRepo({});
   const keyring = new InMemoryKeyring({ hkdfSalt: "api-archive" }), sealer = new AesGcmSecretSealer({ keyring });
   const vault = createApiConnectionVault({ repo, keyring, sealer, clock, workspaceId });
-  const rebound = rebindApiConnectionArchive({ entries: entries(), workspaceId });
-  const prepared = await prepareVaultArchiveRestore({ entries: rebound.entries, vault, workspaceId });
+  const rebound = rebindApiConnectionArchive({ policy: API_CONNECTION_VAULT_POLICY, entries: entries(), workspaceId });
+  // The neutral archive uses a string kind; restore requires the host VaultKind, as the former adapter did.
+  const prepared = await prepareVaultArchiveRestore({ entries: rebound.entries as VaultArchiveEntry[], vault, workspaceId });
   await repo.applyBatch({ ops: prepared.map(record => ({ put: { record, expectedRevision: null } })) });
   const records = createApiConnectionVaultRecordStore({ vault, workspaceId, clock });
   const targetOwner = { ...owner, workspaceId }, targetKey = deriveApiConnectionKey(targetOwner);
@@ -72,7 +74,7 @@ test("archive transport excludes owner references and shared OAuth bindings, pre
     state("plugin-state:tovu-shared-oauth:issuing-context", { clientSecret: "owner-client-secret" }),
   ];
   const ordinary = state("plugin-state:office:preferences", { view: "compact" });
-  const result = rebindApiConnectionArchive({ entries: [...references, ordinary], workspaceId: "recipient" });
+  const result = rebindApiConnectionArchive({ policy: API_CONNECTION_VAULT_POLICY, entries: [...references, ordinary], workspaceId: "recipient" });
   assert.deepEqual(result.entries, [ordinary]);
   assert.equal(JSON.stringify(result.entries).includes("owner-oauth"), false);
   assert.equal(JSON.stringify(result.entries).includes("owner-key"), false);

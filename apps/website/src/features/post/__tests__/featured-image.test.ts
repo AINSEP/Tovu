@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 
 import sharp from "sharp";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, uploadMedia } from "../../media/index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, uploadMedia } from "@jini-ai/cms/media";
 import { resolveFeaturedMediaIdForWrite, type FeaturedImageDeps } from "@jini-ai/cms/posts/featured-image";
 import { PostValidationError } from "@jini-ai/cms/posts/post";
 import { findMediaByIdOrSlug } from "@jini-ai/cms/media";

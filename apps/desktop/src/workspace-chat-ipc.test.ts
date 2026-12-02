@@ -120,7 +120,7 @@ test("every workspace invoke refuses a foreign top frame and an absent or nested
     [CONVERSATION_IPC.rename, { id: "c1", title: "Renamed" }], [CONVERSATION_IPC.delete, { id: "c1" }],
     [CONVERSATION_IPC.loadMessages, { conversationId: "c1" }],
     [CONVERSATION_IPC.saveMessage, { conversationId: "c1", message: { id: "m1" } }],
-    [WORKING_DIRECTORY_IPC.pick, "/current"], [WORKING_DIRECTORY_IPC.recent],
+    [WORKING_DIRECTORY_IPC.pick, "/current"],
     [WORKING_DIRECTORY_IPC.exists, "/current"], [WORKING_DIRECTORY_IPC.normalize, "/current"],
   ];
   assert.deepEqual(cases.map(([channel]) => channel).sort(), [...handlers.keys()].sort());
@@ -418,7 +418,7 @@ test("conversation channels delegate to the store with the renderer's input", as
   assert.deepEqual(calls.saveMessage, [message]);
 });
 
-test("working directory: pick delegates, recent is empty, exists/normalize accept only a real directory", async () => {
+test("working directory: pick delegates, exists/normalize accept only a real directory", async () => {
   const { invoke, calls } = setup();
   const { sender } = fakeSender();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-chat-ipc-wd-"));
@@ -427,7 +427,6 @@ test("working directory: pick delegates, recent is empty, exists/normalize accep
 
   assert.equal(await invoke(WORKING_DIRECTORY_IPC.pick, sender, "/current"), "/picked");
   assert.deepEqual(calls.pick, ["/current"]);
-  assert.deepEqual(await invoke(WORKING_DIRECTORY_IPC.recent, sender), []);
   assert.equal(await invoke(WORKING_DIRECTORY_IPC.exists, sender, dir), true);
   for (const bad of [file, path.join(dir, "missing"), "", 42, undefined]) {
     assert.equal(await invoke(WORKING_DIRECTORY_IPC.exists, sender, bad), false, `exists(${String(bad)})`);

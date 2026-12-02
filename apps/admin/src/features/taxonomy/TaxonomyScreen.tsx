@@ -17,7 +17,7 @@ import {
  * row-menu hook, this admin's `ServerLabel` for status pills and its "Publish categories" button.
  */
 
-export interface TaxonomyProps {
+interface TaxonomyProps {
   /** Dependency injection seam for tests — the same convention `@jini-ai/ui`'s `CustomSelect` uses
    *  for `useCustomSelect`. Defaulted to the real hook, so production callers (`panels.tsx`) pass
    *  nothing and behave exactly as before. */

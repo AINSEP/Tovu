@@ -1,3 +1,6 @@
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ToolExecutionContext } from "@jini-ai/core";
@@ -16,7 +19,7 @@ test("webhook tools expose a version and report stale updates with recovery guid
     webhookSubscriptionRepo: repo, webhookDeliveryRepo: new InMemoryWebhookDeliveryRepo(),
     originRegistry: { canonicalOrigin: async () => { throw new Error("unused: this fixture never resolves a canonical origin"); }, isAllowedRedirectTarget: async () => true, isAllowedEgressTarget: async () => true },
     authorize: async () => ({ allowed: true, reason: "test" }) };
-  const registrations = buildWebhooksRegistrations(deps);
+  const registrations = buildWebhooksRegistrations(deps, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) });
   const read = registrations.find(item => item.descriptor.id === "webhooks_list_subscriptions");
   const write = registrations.find(item => item.descriptor.id === "webhooks_update_subscription");
   assert.ok(read && write);

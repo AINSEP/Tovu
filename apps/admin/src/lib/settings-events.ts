@@ -22,17 +22,13 @@
  * streaming. Explicit ownership handoff preserves the last received id via `afterRevision`;
  * ordinary network retries still belong to the same native EventSource.
  */
-import { publishThemePreviewRefresh, type ThemePreviewRefresh } from "@/features/themes/theme-preview-refresh";
+import { publishThemePreviewRefresh } from "@/features/themes/theme-preview-refresh";
+import type { ThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { publishSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 import type { BrowserStreamPorts } from "@jini-ai/admin/shell/lib/browser-stream";
 import { subscribeToSettingsChanges as subscribe } from "@jini-ai/admin/browser/settings-events";
 import { adminStreamActivity, type StreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
 import { adminBrowserStreamPorts } from "./shell-collaborators";
-
-function eventsUrl({ workspaceId }: { workspaceId: string }, _options = {}): string {
-  return `/api/admin/v1/workspaces/${encodeURIComponent(workspaceId)}/settings/events?themePreview=1`;
-}
-
 
 /**
  * Shares the change feed for this workspace/principal across tabs and returns a disposer.
@@ -63,8 +59,7 @@ export function subscribeToSettingsChanges({ workspaceId }: { workspaceId: strin
     urlFor: ({ workspaceId, cursor, supplementalRevision }) => {
       const afterRevision = cursor ? "&afterRevision=" + encodeURIComponent(cursor) : "";
       const themeRevisionParam = supplementalRevision ? "&themeRevision=" + encodeURIComponent(supplementalRevision) : "";
-      const resume = afterRevision + themeRevisionParam;
-      return eventsUrl({ workspaceId }) + resume;
+      return `/api/admin/v1/workspaces/${encodeURIComponent(workspaceId)}/settings/events?themePreview=1${afterRevision}${themeRevisionParam}`;
     },
   }, { supplemental: {
     event: "theme-preview-refresh",

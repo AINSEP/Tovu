@@ -1,3 +1,4 @@
+import { loadSourceSearchProviders } from "../fixtures/source-search-providers.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
@@ -9,7 +10,7 @@ import type { SearchProvider } from "@jini-ai/core/contracts/site/search";
 import { createFakeHttpClient, type FakeHttpClient } from "@jini-ai/search/testkit";
 
 import { createMeilisearchEmulator } from "../fixtures/meilisearch-emulator.js";
-import { loadSearchProviderContributionsFromSource } from "../../search-provider-registry.js";
+
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 
 /**
@@ -25,7 +26,7 @@ const HOST = "https://ms.example.test";
 const API_KEY = "sk-meili-SECRET-123";
 const INDEX = "js_install_site_meilisearch_g1";
 
-const loaded = await loadSearchProviderContributionsFromSource({ pluginId: "meilisearch", packageRoot: PACKAGE_ROOT });
+const loaded = await loadSourceSearchProviders({ plugin: { pluginId: "meilisearch", packageRoot: PACKAGE_ROOT } });
 const provider: SearchProvider = (loaded.items[0] as (typeof loaded.items)[number]).definition.provider;
 const awaitTask = provider.awaitTask as NonNullable<SearchProvider["awaitTask"]>;
 

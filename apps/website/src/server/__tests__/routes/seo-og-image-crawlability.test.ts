@@ -10,7 +10,8 @@ import {
 } from "@jini-ai/core/contracts/server/verified-origin";
 
 import type { PostRecord } from "@jini-ai/cms/posts/post";
-import { uploadMedia, SharpImageTransformer } from "#src/features/media/index";
+import { uploadMedia } from "@jini-ai/cms/media";
+import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { ensureCoreMediaTransform } from "@jini-ai/cms/media/site/bootstrap";
 import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
 import { startTestServer } from "../helpers/http-test-server.js";

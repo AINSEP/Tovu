@@ -7,7 +7,7 @@ import { sql } from "kysely";
 
 import { openMemorySqliteKernel } from "../kernel/drivers/sqlite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { readSchemaShape, type SchemaShape, listTables } from "@jini-ai/db/kernel";
+import { readSchemaShape, type SchemaShape, listTables, tableExists } from "@jini-ai/db/kernel";
 import { CHAT_TABLE_NAMES } from "../sqlite/chat-orphan-check.js";
 import { LEDGER_TABLE } from "./runner.js";
 
@@ -29,7 +29,27 @@ export const LEGACY_DRIZZLE_DIR = path.resolve(path.dirname(fileURLToPath(import
 /** The chain as frozen. Adding an entry to `drizzle/` is refused (use a TS step instead). */
 export const FROZEN_CHAIN = { length: 78, lastTag: "0077_external_mcp_tool_approvals" } as const;
 
-const DRIZZLE_TABLE = "__drizzle_migrations";
+export const DRIZZLE_TABLE = "__drizzle_migrations";
+
+/** The bundled journal's legacy timestamp key and migration identity. */
+export type LegacyJournal = { entries: { when: number; idx: number; tag: string }[] };
+
+/** Read the timestamp used by legacy schema stamps. Adoption still reconciles by hash. */
+export async function readLatestLegacyTimestamp<DB>({ kernel }: { kernel: KyselyKernel<DB> }, _optional = {}): Promise<number | undefined> {
+  if (!(await tableExists({ kernel, table: DRIZZLE_TABLE }))) return undefined;
+  const [latest] = await kernel.query<{ created_at: number | string }>(
+    sql`SELECT created_at FROM ${sql.table(DRIZZLE_TABLE)} ORDER BY created_at DESC LIMIT 1`
+  );
+  return latest === undefined ? undefined : Number(latest.created_at);
+}
+
+export function matchLegacyStamp(
+  { timestamp, journal }: { timestamp: number; journal: LegacyJournal },
+  _optional = {},
+): { idx: number; tag: string } | undefined {
+  const entry = journal.entries.find(({ when }) => when === timestamp);
+  return entry && { idx: entry.idx, tag: entry.tag };
+}
 
 export interface LegacyEntry {
   index: number;
@@ -46,9 +66,7 @@ export function readFrozenChain(
   _required: Record<string, never>,
   { dir = LEGACY_DRIZZLE_DIR }: { dir?: string } = {},
 ): LegacyEntry[] {
-  const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as {
-    entries: Array<{ idx: number; tag: string; when: number }>;
-  };
+  const journal = JSON.parse(fs.readFileSync(path.join(dir, "meta/_journal.json"), "utf8")) as LegacyJournal;
   const last = journal.entries.at(-1);
   if (journal.entries.length !== FROZEN_CHAIN.length || last?.tag !== FROZEN_CHAIN.lastTag) {
     throw new Error(

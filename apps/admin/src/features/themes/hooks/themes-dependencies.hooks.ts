@@ -1,4 +1,4 @@
-import type { PresentationSettings, ThemeTier } from "@/features/themes/api/themes-api.types";
+import type { AdminThemeSummary, PresentationSettings } from "@/features/themes/api/themes-api.types";
 import { themesApi } from "@/features/themes/api/themes-api";
 import { trashApi } from "@/features/trash/api/trash-api";
 import type { ThemesPort } from "./themes-port.hooks";
@@ -22,10 +22,10 @@ export const defaultThemesPort: ThemesPort = {
 };
 
 /** Seed state for {@link createFakeThemesPort}. */
-export interface FakeThemesPortOptions {
+interface FakeThemesPortOptions {
   settings?: PresentationSettings;
   availableThemeIds?: string[];
-  availableThemes?: Array<{ id: string; name?: string; tier: ThemeTier; previewImageUrl?: string | null; builtIn?: boolean }>;
+  availableThemes?: AdminThemeSummary[];
   /** Lets a test script what a rescan reports without the fake reimplementing the
    *  server's own theme-directory scan. */
   onRescan?: () => { added: string[]; removed: string[]; total: number; availableThemeIds: string[]; duplicateIds: string[] };
@@ -39,7 +39,7 @@ export interface FakeThemesPortOptions {
 export function createFakeThemesPort(options: FakeThemesPortOptions = {}): ThemesPort {
   let settings: PresentationSettings = options.settings ?? { workspaceId: "fake-ws", activeThemeId: "basic", updatedAt: new Date(0).toISOString() };
   const availableThemeIds = [...(options.availableThemeIds ?? ["basic"])];
-  const availableThemes = [...(options.availableThemes ?? [{ id: "basic", tier: "declarative" as ThemeTier }])];
+  const availableThemes: AdminThemeSummary[] = [...(options.availableThemes ?? [{ id: "basic", tier: "declarative" }])];
 
   return {
     async getPresentation() {

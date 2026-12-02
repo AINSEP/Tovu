@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describeAddFailure } from './use-add-site.hooks.js';
-import { performSiteStart } from './App.hooks.js';
+import { performSiteStart } from './use-site-start.hooks.js';
 import { desktopCopy } from '../desktop-i18n.js';
 import { performPowerAction } from './use-site-power.hooks.js';
 

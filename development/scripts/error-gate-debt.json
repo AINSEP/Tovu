@@ -185,11 +185,6 @@
     "value": 1
   },
   {
-    "file": "apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
     "file": "apps/admin/src/lib/admin-http/request.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -463,11 +458,6 @@
     "file": "apps/website/src/features/deployments/static-publish/adapter.ts",
     "rule": "catch-reads-error",
     "value": 2
-  },
-  {
-    "file": "apps/website/src/features/deployments/static-publish/domain-publish-tool.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 4
   },
   {
     "file": "apps/website/src/features/deployments/static-publish/inspection.ts",
@@ -897,11 +887,6 @@
   {
     "file": "apps/website/src/server/inbound/assistant/durable-run-routes.ts",
     "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/inbound/assistant/federation-reload-route.ts",
-    "rule": "failure-text-from-catalog",
     "value": 1
   },
   {

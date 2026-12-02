@@ -2,14 +2,13 @@ import { readAgentPluginMetadata } from "@jini-ai/agent-plugins/manifest";
 import { nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
 import type { ToolMetadata } from '@jini-ai/core';
 import { collectDeclaredToolKeywords, createSearchEnricher, mergeKeywordMaps } from '@jini-ai/registry/tool-catalog-builder';
-import { DOC2QUERY } from "./tool-search-doc2query.js";
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { bundledAgentPluginsDir } from '../platform/site-dir/product-root.js';
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
 
 /** Product-owned source enumeration; installed packages cannot contribute search authority. */
-export type BundledToolKeywordSources = (required: { sourceRoot: string; filename: string }, optional?: Record<string, never>) => readonly { pluginId: string; packageRoot: string }[];
+type BundledToolKeywordSources = (required: { sourceRoot: string; filename: string }, optional?: Record<string, never>) => readonly { pluginId: string; packageRoot: string }[];
 
 /**
  * Read search-only words from shipped manifests, including disabled plugins. Installed packages
@@ -97,7 +96,7 @@ let enricher: ReturnType<typeof createSearchEnricher> | undefined;
 
 /** Defer vocabulary I/O until search first uses the shared fold/strip implementation. */
 function searchEnricher(_required: Record<string, never>, _optional: Record<string, never> = {}): ReturnType<typeof createSearchEnricher> {
-  enricher ??= createSearchEnricher({ marker: KEYWORD_MARKER, keywords: toolSearchKeywords({}), questions: DOC2QUERY });
+  enricher ??= createSearchEnricher({ marker: KEYWORD_MARKER, keywords: toolSearchKeywords({}), questions: nativeToolMetadata.queries });
   return enricher;
 }
 

@@ -41,9 +41,9 @@ export const { installUploadedAgentPlugin, previewUploadedAgentPlugin } = bindAg
   archiveReader: () => createYauzlAgentPluginArchiveReader({ yauzl: yauzl as unknown as YauzlPort }),
   lifecycle: {
     installAgentPlugin, listInstalledPlugins, stageForRemoval, restoreStagedTrees, removeFrozenPackageTree,
-    setAgentPluginActivation: (required, optional) => agentPluginActivations.setAgentPluginActivation(required, optional),
-    isAgentPluginRecordedAsBundled: required => agentPluginActivations.isAgentPluginRecordedAsBundled(required),
-    resolveAgentPluginActivation: required => agentPluginActivations.resolveAgentPluginActivation(required),
+    setAgentPluginActivation: agentPluginActivations.setAgentPluginActivation,
+    isAgentPluginRecordedAsBundled: agentPluginActivations.isAgentPluginRecordedAsBundled,
+    resolveAgentPluginActivation: agentPluginActivations.resolveAgentPluginActivation,
   },
   createLifecycle: createTovuAgentPluginLifecycle,
   assertOwnedPluginPath,

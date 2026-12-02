@@ -1,4 +1,3 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 /**
  * `ChatTransport` over Electron IPC — the renderer half of the fleet chat.
  *
@@ -14,12 +13,13 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
  * that package's own contract, so `translateRunEvent` below is the only place the two vocabularies
  * meet.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { buildTranscript } from '@jini-ai/chat/core';
 import type { ChatRunStatus, ChatTransport, ReattachRunOptions, RunHandlers, StartRunInput } from '@jini-ai/chat/core';
-import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunAgentPayload, RunProtocolEvent, RunState } from '@jini-ai/protocol';
 import { parseUsageEvent } from '@jini-ai/chat/core/run-events';
 import { desktopVerbForAgentToolName } from '../contracts/workspace-chat.js';
-import type { WorkspaceChatEventMessage, WorkspaceChatRunState } from '../contracts/workspace-chat.js';
+import type { WorkspaceChatEventMessage } from '../contracts/workspace-chat.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import type { AgentEvent, ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -39,8 +39,6 @@ interface SubscriptionRecord {
   readonly renderedToolUseIds: Set<string>;
   /** Agent-reported tool-use ids whose `tool_result` must be dropped too — see `translateAgentPayload`. */
   readonly mirroredToolUseIds: Set<string>;
-  /** Set once the run is known. `stopRun`/`detach` need it; `startRun` learns it only after its invoke resolves. */
-  runId: string | null;
   errored: boolean;
   settled: boolean;
   /** Resolves the `reattachRun` promise, which must stay pending for the life of the stream. */
@@ -50,7 +48,7 @@ interface SubscriptionRecord {
 let nextSubscriptionSeq = 0;
 
 /** The clock/entropy ports {@link subscriptionRandomPart} reads; defaults are the real globals. */
-export interface SubscriptionEntropy {
+interface SubscriptionEntropy {
   crypto?: { randomUUID?: () => string } | null;
   now?: () => number;
   random?: () => number;
@@ -76,7 +74,7 @@ function mintSubscriptionId(): string {
 }
 
 /** `@jini-ai/protocol` spells it `cancelled`; `@jini-ai/chat` spells it `canceled`. One L, one place. */
-function toChatRunStatus({ state }: { state: WorkspaceChatRunState }, _options: Record<string, never> = {}): ChatRunStatus {
+function toChatRunStatus({ state }: { state: RunState }, _options: Record<string, never> = {}): ChatRunStatus {
   switch (state) {
     case 'queued':
     case 'starting':
@@ -115,11 +113,6 @@ function translateTextDelta({ payload }: { payload: Extract<RunAgentPayload, { t
 
 function translateThinkingDelta({ payload }: { payload: Extract<RunAgentPayload, { type: 'thinking_delta' }> }, _options: Record<string, never> = {}): AgentEvent | null {
   return { kind: 'thinking', text: payload.delta };
-}
-
-/** A bracket with no content of its own. */
-function translateThinkingStart(): AgentEvent | null {
-  return null;
 }
 
 /**
@@ -187,7 +180,7 @@ const payloadTranslators: Record<string, PayloadTranslator> = {
   status: translateStatus as PayloadTranslator,
   text_delta: translateTextDelta as PayloadTranslator,
   thinking_delta: translateThinkingDelta as PayloadTranslator,
-  thinking_start: translateThinkingStart as PayloadTranslator,
+  thinking_start: () => null, // The bracket carries no content of its own.
   tool_use: translateToolUse as PayloadTranslator,
   tool_input_delta: translateToolInputDelta as PayloadTranslator,
   tool_result: translateToolResult as PayloadTranslator,
@@ -313,11 +306,11 @@ function buildChatStartPayload({ subscriptionId, agentId, input }: { subscriptio
  * `createWorkspaceChatTransport`'s closure.
  */
 function wireCancelSignal({ bridge, cancelSignal, runId }: { bridge: RunnerInventoryBridge; cancelSignal: AbortSignal | undefined; runId: string }, _options: Record<string, never> = {}): void {
-  if (cancelSignal?.aborted === true) {
-    void bridge.chatStop({ runId }).catch((error: unknown) => console.error("[workspace-chat] Could not stop the run", describeErrorForLog({ err: error })));
-    return;
-  }
-  cancelSignal?.addEventListener('abort', () => void bridge.chatStop({ runId }).catch((error: unknown) => console.error('[workspace-chat] Could not stop the run', describeErrorForLog({ err: error }))), { once: true });
+  const stop = (): void => {
+    void bridge.chatStop({ runId }).catch((error: unknown) => console.error('[workspace-chat] Could not stop the run', describeErrorForLog({ err: error })));
+  };
+  if (cancelSignal?.aborted === true) stop();
+  else cancelSignal?.addEventListener('abort', stop, { once: true });
 }
 
 export function createWorkspaceChatTransport(bridge: RunnerInventoryBridge): WorkspaceChatTransport {
@@ -337,7 +330,6 @@ export function createWorkspaceChatTransport(bridge: RunnerInventoryBridge): Wor
 
     async reattachRun(runId: string, handlers: RunHandlers, options?: ReattachRunOptions): Promise<void> {
       const { subscriptionId, record } = open(handlers);
-      record.runId = runId;
 
       // Resolves only when the stream ends — the same shape an SSE reader has, and what
       // `ReattachRunOptions.signal` exists to interrupt.
@@ -390,14 +382,13 @@ function createWorkspaceRunStarter({ open, records, detach, bridge }: { open: Re
       // Registered BEFORE the invoke. Main attaches its subscription inside the `start` handler, so
       // the first events can be pushed while this promise is still in flight; without the record
       // already in place they would arrive with nowhere to go.
-      const { subscriptionId, record } = open(handlers);
+      const { subscriptionId } = open(handlers);
       const alreadyDetached = input.signal.aborted;
       if (alreadyDetached) records.delete(subscriptionId);
       else input.signal.addEventListener('abort', () => detach({ subscriptionId }), { once: true });
 
       try {
         const { runId } = await bridge.chatStart(buildChatStartPayload({ subscriptionId, agentId, input }));
-        record.runId = runId;
         // Main now owns the subscription; a pane that was already gone must detach it too.
         // The pane is gone, so a late teardown failure has no remaining listener to notify.
         if (alreadyDetached) void bridge.chatDetach({ subscriptionId }).catch(() => {});
@@ -428,7 +419,6 @@ function createSubscriptionOpener(records: Map<string, SubscriptionRecord>) {
       events: [],
       renderedToolUseIds: new Set(),
       mirroredToolUseIds: new Set(),
-      runId: null,
       errored: false,
       settled: false,
       finish: null,

@@ -10,12 +10,13 @@ import type { RunTier2CallRequired } from "@jini-ai/plugins/host/worker";
 import { PLUGIN_CONTRIBUTION_CAPABILITIES, PLUGIN_MANIFEST_FILENAME } from "@jini-ai/plugins/host";
 import { TOVU_SITE_PLUGIN_MANIFEST_FILENAMES, TOVU_SITE_PLUGIN_MANIFEST_READ } from "./site-plugin-vocabulary.js";
 import { SHARED_EXTENSION_CAPABILITIES } from "@jini-ai/core/extension-capability-vocabulary";
-import { applyDeclaredContentTypes, parseDeclaredContentTypes, planDeclaredContentTypes, validateDeclarativeManifest, type DeclaredContentTypePlan, type DeclaredContentTypePorts, type DeclaredContentType } from "./declarative-content-types.js";
+import { declarativeContentTypes as declaredTypes } from "./declarative-content-types.js";
+import type { DeclaredContentTypeDefinitionPlan, DeclaredContentTypeWritePorts, DeclaredContentTypeDefinition } from "@jini-ai/plugins/host";
 import { readSitePluginArchive } from "./install-archive.js";
 import { createPluginInvocationCoreDeps } from "./invocation-core-deps.js";
 
 /** How each host hook point arbitrates several plugins (see this file's header). */
-export const PLUGIN_HOOK_SEMANTICS: Readonly<Record<string, ClaimMode>> = {
+const PLUGIN_HOOK_SEMANTICS: Readonly<Record<string, ClaimMode>> = {
   [HOOK_CONTENT_ENTRY_BEFORE_SAVE]: "shared",
 };
 
@@ -35,10 +36,10 @@ const pluginSdkBinding: PluginSdkBinding = {
 
 /** Product declaration fields/plans remain opaque in Jini and return to the same Tovu owner. */
 const declarativeContentTypes: DeclarativeContentTypesPort = {
-  validateManifest: ({ manifest }) => validateDeclarativeManifest({ manifest }),
-  parse: parseDeclaredContentTypes,
-  plan: ({ ports, workspaceId, decls }) => planDeclaredContentTypes({ ports: ports as Pick<DeclaredContentTypePorts, "findByKey">, workspaceId, decls: decls as readonly DeclaredContentType[] }),
-  apply: ({ ports, workspaceId, pluginId, plan }) => applyDeclaredContentTypes({ ports: ports as DeclaredContentTypePorts, workspaceId, pluginId, plan: plan as DeclaredContentTypePlan }),
+  validateManifest: declaredTypes.validateManifest,
+  parse: declaredTypes.parse,
+  plan: ({ ports, workspaceId, decls }) => declaredTypes.plan({ ports: ports as Pick<DeclaredContentTypeWritePorts, "findByKey">, workspaceId, decls: decls as readonly DeclaredContentTypeDefinition[] }),
+  apply: ({ ports, workspaceId, pluginId, plan }) => declaredTypes.apply({ ports: ports as DeclaredContentTypeWritePorts, workspaceId, pluginId, plan: plan as DeclaredContentTypeDefinitionPlan }),
 };
 
 /** Files a manifest-only package may carry: documentation, data and images — nothing a browser or

@@ -7,13 +7,14 @@
  * shows while pending, after a refusal and after a duplicate; and which pasted tokens ride along
  * with a create.
  */
+import type { TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { act, createElement } from 'react';
 
-import type { CreateSiteInput, SiteRecord, TokenSignInPlugin } from '../contracts/project.js';
+import type { CreateSiteInput, SiteRecord } from '../contracts/project.js';
 import { NO_BRIDGE_MESSAGE, CANCELLED_MESSAGE, useAddSite } from './use-add-site.hooks.js';
 import { useCreateSitePluginTokens } from './use-create-site-plugin-tokens.hooks.js';
 
@@ -110,7 +111,7 @@ test('useAddSite: a duplicate keeps one card, says so for that site, and opens i
   const list = projectList([siteRecord('/sites/a'), siteRecord('/sites/b')]);
   const opened: string[] = [];
   const bridge = { addSite: async () => siteRecord('/sites/a', { alreadyTracked: true }) };
-  const hook = renderHook(t, () => useAddSite({ setProjects: list.setProjects }, { getBridge: reader(bridge), onAlreadyTracked: (id) => opened.push(id) }));
+  const hook = renderHook(t, () => useAddSite({ setProjects: list.setProjects }, { getBridge: reader(bridge), onAdded: ({ added: { id } }) => opened.push(id) }));
   await act(() => hook.current().addSite());
   assert.equal(hook.current().addError, 'a is already in your list.');
   assert.deepEqual(hook.current().addNotice, { siteId: '/sites/a', message: 'a is already in your list.' });

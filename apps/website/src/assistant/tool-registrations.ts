@@ -72,7 +72,7 @@ import type { SitesToolDeps } from "../features/sites/index.js";
 import { isSiteSwitcherEnabled as REAL_IS_SITE_SWITCHER_ENABLED } from "../platform/site-dir/index.js";
 // Same pattern for `SitesToolDeps.devRestart` (OD-S1): the `npm run dev` restart channel,
 // `null` outside `dev.mjs`. Read from the env here so `features/sites` never reads `process.env` itself.
-import { devRestartPortFromEnv } from "../platform/dev-supervisor/index.js";
+import { devRestartPortFromEnv } from "../platform/dev-supervisor/dev-restart.js";
 import { warmSiteServerForAgent } from "../platform/dev-host/warm-site-agent.js";
 import type { TaxonomyToolDeps } from "../features/taxonomy/tool-registrations.js";
 import type { ThemeToolDeps } from "../features/theme/asset-operations.js";
@@ -82,20 +82,21 @@ import type { WorkspaceToolDeps } from "@jini-ai/cms/workspace";
 import type { FormsToolDeps } from "../features/forms/tool-registrations.js";
 import type { IdentityToolDeps } from "@jini-ai/user-management/server";
 import type { IntegrationsToolDeps } from "../features/webhooks/tool-registrations.js";
-import type { MediaToolDeps, MediaTrashToolDeps } from "../features/media/tool-registrations.js";
+import type { MediaToolDeps } from "@jini-ai/cms/media";
+import type { MediaTrashToolDeps } from "../features/media/tool-registrations.js";
 import type { TrashToolDeps } from "../features/trash/tool-registrations.js";
 import type { TrashItemToolDeps } from "../features/trash/trash-item-tool.js";
 import type { MediaGenerationToolDeps } from "../features/media-generation/tool-registrations.js";
 import type { MediaImportToolDeps } from "@jini-ai/cms/media/site-import/bindings";
 import type { MembersToolDeps } from "../features/members/tool-registrations.js";
-import type { MenusToolDeps } from "../features/navigation/tool-registrations.js";
+import type { MenusToolDeps } from "@jini-ai/cms/navigation/node";
 import type { NewsletterToolDeps } from "../features/newsletter/tool-registrations.js";
 import type { NewsletterDeliveryToolDeps } from "../features/newsletter/delivery/tool-registrations.js";
 import type { RedirectsPackageToolDeps as RedirectsToolDeps } from "@jini-ai/cms/redirects";
 import type { SeoToolDeps } from "@jini-ai/cms/seo/site/tool-registrations";
 import type { SiteEvidenceToolDeps } from "../features/site-evidence/tool-registrations.js";
-import type { WidgetsToolDeps } from "../features/widgets/tool-registrations.js";
-import { applyTargetScope, isReadOnlyTool, ToolInputError, assertToolIsWirable, mergeDerivedRiskMaps, type DerivedRiskByToolId, type ToolRegistration, type AgentToolDefinition, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
+import type { WidgetsRouteDeps } from "../features/widgets/deps.js";
+import { applyTargetScope, isReadOnlyTool, ToolInputError, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { PeerSiteReads as GenericPeerSiteReads, AssistantHistoryHostDeps } from "./host-contracts.js";
 import type { ProviderConfigSource } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
@@ -190,13 +191,13 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   RedirectsToolDeps &
   SeoToolDeps &
   SiteEvidenceToolDeps &
-  WidgetsToolDeps &
+  WidgetsRouteDeps &
   Omit<ExternalMcpReauthToolDeps, "authorize"> &
   ExternalMcpToolDeps &
   TrashToolDeps &
   TrashItemToolDeps &
   import("@jini-ai/user-management/identity/delete-user-service").TrashUserToolDeps &
-  import("./admin-screen-link-tool.js").AdminScreenLinkToolDeps &
+  Parameters<typeof import("./admin-screen-link-tool.js").buildAdminScreenLinkRegistrations>[0] &
   import("@jini-ai/diagnostics/observability/tool-registrations").ObservabilityToolDeps;
 
 /** Reads this site's chart providers once plugin and site settings are ready, like the daemon's
@@ -238,7 +239,7 @@ const DOMAIN_SLICES: readonly ToolContributor[] = [
   { domain: "demo-image", build: (routeDeps) => buildDemoImageRegistrations({}, { _routeDeps: routeDeps }), risk: demoImageDerivedRisk },
   // General-purpose: lets the model draw ANY component the catalog knows about (basic primitives
   // plus every shadcn/recharts registry component), not a scripted fixed shape.
-  { domain: "render-ui", build: (routeDeps, surfaces) => buildRenderUiRegistrations({ _routeDeps: routeDeps, surfaces }), risk: renderUiDerivedRisk },
+  { domain: "render-ui", build: (_routeDeps, surfaces) => buildRenderUiRegistrations({ surfaces }), risk: renderUiDerivedRisk },
   // Also registers the component-catalog tools for BYOK delegated execution; MCP top-level
   // registration alone does not put them in this registry. See `component-catalog-tool.ts`.
   { domain: "component-catalog", build: (routeDeps) => buildComponentCatalogRegistrations({ readChartSnapshot: () => readSiteChartSnapshot({ routeDeps }) }), risk: componentCatalogDerivedRisk },
@@ -271,46 +272,6 @@ const DOMAIN_SLICES: readonly ToolContributor[] = [
  */
 function allToolContributors(contributions?: AssistantToolContributions): readonly ToolContributor[] {
   return [...DOMAIN_SLICES, ...(contributions?.contributors.list({}) ?? [])];
-}
-
-/**
- * Every domain's risk classification folded into one map, refusing any id two domains both wire.
- *
- * Computed fresh per call (see {@link allToolContributors}) rather than once at module load — a
- * cross-domain id collision still stops the FIRST real use (the composition root's own
- * `buildAssistantToolRegistrations` call, immediately after its `installFirstPartyToolContributors()`
- * call) rather than surfacing as a mysteriously double-registered tool deep in a request handler;
- * it is simply no longer module-load time specifically, since contributed domains do not exist yet
- * at module-load time. The one real collision in the current catalogs —
- * `backup_create_restore_point`, declared by both Database and Recovery — passes because Recovery
- * declares it unwired and so contributes no risk entry, which is the resolution this check exists
- * to force.
- */
-function derivedRiskByToolId(contributions?: AssistantToolContributions): DerivedRiskByToolId {
-  // Derived (post-processing) contributors — today `trash_item`, a tool of its own (a new id, a new
-  // schema, its own `deletes-durable-state` declaration) — are classified and cross-checked like any
-  // other wired tool. The `content_read.*` cards are deliberately absent: each is a relabel of member
-  // tools whose risk was already checked under their original ids (see `content-read-tool.ts`).
-  return mergeDerivedRiskMaps({ slices: [...allToolContributors(contributions), ...(contributions?.derivedContributors.list({}) ?? [])] });
-}
-
-/**
- * The assistant-wide view of the kit's `assertToolIsWirable`: same gate, consulting every domain's
- * classification at once instead of one domain's.
- *
- * Exported because the contract tests assert this layer's refusals directly — that a catalog entry
- * cannot downgrade its own declared risk, that an unclassified id is refused rather than assumed
- * safe, and that no tool demanding a human-confirmation transport can be wired while none exists.
- * Those are properties of the whole tool surface, so the test needs the whole-surface map.
- *
- * @param required.toolId - The tool id to check.
- * @param required.catalogEntry - Its `agent-tools.ts` entry, the declared side of the comparison.
- * @throws {Error} If the tool is unclassified, misclassified, or needs missing confirmation support.
- * @complexity O(1).
- * @overallScore 100
- */
-export function assertRiskMetadataIsWirable({ toolId, catalogEntry }: { toolId: string; catalogEntry: AgentToolDefinition }, { contributions }: { contributions?: AssistantToolContributions } = {}): void {
-  assertToolIsWirable({ toolId, catalogEntry, derivedRisk: derivedRiskByToolId(contributions) });
 }
 
 /** Supply host-owned site ports while preserving the peer bag's fail-closed lookup contract. */
@@ -351,24 +312,32 @@ function withAdminAssistantPermission({ registration, routeDeps }: { registratio
   } : registration;
 }
 
+/** Check the admitted host handlers before ToolRegistry can replace a binding silently.
+ * Both phases retain their traversal order; only the domain phase wraps admin permission.
+ */
+function recordAllowedRegistration(
+  { registration, ownerByToolId, domain, policy }: {
+    registration: ToolRegistration; ownerByToolId: Map<string, string>; domain: string; policy: AssistantPermanentDeletesPolicy;
+  },
+  { stage = "domain" }: { stage?: "domain" | "derived" } = {},
+): boolean {
+  const toolId = registration.descriptor.id;
+  if (!isChatToolAllowed({ toolId, policy })) return false;
+  const owner = ownerByToolId.get(toolId);
+  if (owner) {
+    const domains = stage === "domain" ? `${owner} and ${domain} domains` : `${owner} domain and ${domain}'s post-processing pass`;
+    throw new Error(`tool-registrations.ts: '${toolId}' is registered by both the ${domains} — one tool id must resolve to exactly one handler`);
+  }
+  ownerByToolId.set(toolId, domain);
+  return true;
+}
+
 function collectDomainRegistrations({ routeDeps, surfaces, contributions, policy }: ToolAssemblyInput, _optional = {}) {
   const registrations: ToolRegistration[] = [];
   const ownerByToolId = new Map<string, string>();
   for (const slice of allToolContributors(contributions)) {
     for (const registration of slice.build(routeDeps, surfaces)) {
-      // The owner opt-in absorbs the former static ban; forbidden tools never pass.
-      if (!isChatToolAllowed({ toolId: registration.descriptor.id, policy })) continue;
-      const owner = ownerByToolId.get(registration.descriptor.id);
-      if (owner) {
-        // Unreachable while `derivedRiskByToolId()`'s merge holds — a tool cannot be wired
-        // without a risk entry, and the merge already refuses a shared id. Kept because that
-        // argument is about today's code: this is the check on the actual registration list, and
-        // it is what `ToolRegistry` would otherwise silently accept a second binding for.
-        throw new Error(
-          `tool-registrations.ts: '${registration.descriptor.id}' is registered by both the ${owner} and ${slice.domain} domains — one tool id must resolve to exactly one handler`,
-        );
-      }
-      ownerByToolId.set(registration.descriptor.id, slice.domain);
+      if (!recordAllowedRegistration({ registration, ownerByToolId, domain: slice.domain, policy }, { stage: "domain" })) continue;
       registrations.push(withAdminAssistantPermission({ registration, routeDeps }));
     }
   }
@@ -385,14 +354,7 @@ function appendDerivedRegistrations({ registrations, ownerByToolId, routeDeps, s
   const contributed: readonly ToolRegistration[] = [...registrations];
   for (const derived of contributions?.derivedContributors.list({}) ?? []) {
     for (const registration of derived.derive({ registrations: contributed, routeDeps, surfaces })) {
-      if (!isChatToolAllowed({ toolId: registration.descriptor.id, policy })) continue;
-      const owner = ownerByToolId.get(registration.descriptor.id);
-      if (owner) {
-        throw new Error(
-          `tool-registrations.ts: '${registration.descriptor.id}' is registered by both the ${owner} domain and ${derived.domain}'s post-processing pass — one tool id must resolve to exactly one handler`,
-        );
-      }
-      ownerByToolId.set(registration.descriptor.id, derived.domain);
+      if (!recordAllowedRegistration({ registration, ownerByToolId, domain: derived.domain, policy }, { stage: "derived" })) continue;
       registrations.push(registration);
     }
   }
@@ -602,5 +564,3 @@ export function createAccessApprover(
     }
   };
 }
-
-export { toolSearchKeywords } from "./tool-search-keywords.js";

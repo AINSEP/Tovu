@@ -1,4 +1,4 @@
-import { toolMetadata } from '../contracts/core/tool-metadata/content-read.js';
+import { CONTENT_READ_CARDS, contentReadVocabulary, toolMetadata, type ContentReadCard, type ListLookup } from '../contracts/core/tool-metadata/content-read.js';
 import { buildDomainRegistrations, dispatchByIdPresence, isRecord, renameInputSelectors, renameSchemaSelector, requireInputRecord, requireString, rewriteSchemaDescriptions, ToolInputError, unionInputSchema, valueAtPath, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolInputNormalizer, type ToolHandler, type ToolRegistration, type AgentToolDefinition } from "@jini-ai/core";
 
 import { indexedDescriptionFor, KEYWORD_MARKER } from "./tool-search-keywords.js";
@@ -35,114 +35,6 @@ import { indexedDescriptionFor, KEYWORD_MARKER } from "./tool-search-keywords.js
  * page, so those cards get no lookup. A card never carries both: a hand-written get always wins.
  */
 
-/** One card's real, statically-known permission plus which of its (at most two) member tools it
- *  dispatches to. `idProperty` names the GET member's own id parameter — NOT uniformly `"id"` (e.g.
- *  members use `"memberId"`, widgets use `"widgetInstanceId"`/`"regionKey"`) — read directly off
- *  each source domain's own `agent-tools.ts` inputSchema, never assumed. */
-interface ContentReadCard {
-  readonly resource: string;
-  readonly permission: string;
-  readonly orPermission?: string;
-  readonly get?: { readonly toolId: string; readonly idProperty?: string };
-  readonly list?: { readonly toolId: string };
-  /** Read-one through the list member (see this file's header). Only for a list that returns the
-   *  whole set; a list that reports `truncated: true` makes a miss inconclusive, and says so. */
-  readonly listLookup?: ListLookup;
-}
-
-/** Where the id lives in a list result. `idProperty` is the source selector (and legacy ingress alias), named the way
- *  the resource's own write tools address it (`themeId`, `formId`, `label`, ...). Each source is one
- *  array in the list result and the path to an item's id inside it (most are `["id"]`; taxonomy rows
- *  are `{ taxonomy, terms }`; plugins_list carries two families with different id fields). */
-interface ListLookup {
-  readonly idProperty: string;
-  readonly sources: readonly { readonly itemsKey: string; readonly idPath: readonly string[] }[];
-  /** Declared list-level context to retain when narrowing to one row; counts stay list-only. */
-  readonly contextKeys?: readonly string[];
-}
-
-/** The common case: one array whose items carry the id at `idField`. */
-function lookupIn({ idProperty, itemsKey }: { idProperty: string; itemsKey: string }, { idField = "id" }: { idField?: string } = {}): ListLookup {
-  return { idProperty, sources: [{ itemsKey, idPath: [idField] }] };
-}
-
-/**
- * The shipped cards. Permission strings are copied verbatim from each source tool's own
- * `authorization.permission` (two, `external_mcp_list`/`theme_list`, resolve a source-file constant
- * — `EXTERNAL_MCP_MANAGE_PERMISSION` = `"admin.integrations.manage"`,
- * `THEME_READ_PERMISSION` = `"theme.set"` — copied here as the literal value those constants hold).
- */
-const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
-  { resource: "backup_restore_point", permission: "backup.read", list: { toolId: "backup_list_restore_points" }, listLookup: lookupIn({ idProperty: "restorePointId", itemsKey: "items" }) },
-  { resource: "collection_content_type", permission: "admin.collections.read", list: { toolId: "collections_content_type_list" }, listLookup: lookupIn({ idProperty: "key", itemsKey: "contentTypes" }, { idField: "key" }) },
-  { resource: "collection_entry", permission: "admin.collections.read", list: { toolId: "collections_entry_list" }, listLookup: lookupIn({ idProperty: "id", itemsKey: "items" }) },
-  { resource: "comment", permission: "comments.read", get: { toolId: "comments_get_comment", idProperty: "commentId" } },
-  { resource: "comment_moderation_queue", permission: "comments.read", list: { toolId: "comments_list_moderation_queue" } },
-  { resource: "content_post", permission: "content.read", get: { toolId: "content_post_get", idProperty: "id" }, list: { toolId: "content_post_list" } },
-  { resource: "custom_credential", permission: "custom-credentials.read", list: { toolId: "custom_credential_list" }, listLookup: lookupIn({ idProperty: "label", itemsKey: "credentials" }, { idField: "label" }) },
-  { resource: "database_pending_migration", permission: "database.read", list: { toolId: "database_list_pending_migrations" } },
-  { resource: "database_restore_point", permission: "database.read", list: { toolId: "database_list_restore_points" } },
-  { resource: "external_mcp", permission: "admin.integrations.manage", list: { toolId: "external_mcp_list" }, listLookup: lookupIn({ idProperty: "id", itemsKey: "servers" }, { idField: "serverId" }) },
-  { resource: "form_definition", permission: "admin.forms.manage", list: { toolId: "forms_list_definitions" }, listLookup: lookupIn({ idProperty: "formId", itemsKey: "definitions" }) },
-  { resource: "identity_policy", permission: "role.manage", list: { toolId: "identity_policy_list" }, listLookup: lookupIn({ idProperty: "policyId", itemsKey: "policies" }) },
-  { resource: "identity_role", permission: "role.manage", list: { toolId: "identity_role_list" }, listLookup: lookupIn({ idProperty: "roleId", itemsKey: "roles" }) },
-  {
-    resource: "identity_user",
-    permission: "user.manage",
-    orPermission: "member.manage",
-    list: { toolId: "identity_user_list" },
-    // identity_user_list caps at 200 and reports `truncated`; a miss past the cap says so.
-    listLookup: lookupIn({ idProperty: "principalId", itemsKey: "users" }, { idField: "principalId" }),
-  },
-  // MOVE: media_list_assets returns the complete workspace media set, including trashed assets.
-  { resource: "media_asset", permission: "media.read", list: { toolId: "media_list_assets" }, listLookup: lookupIn({ idProperty: "mediaId", itemsKey: "media" }) },
-  { resource: "member", permission: "member.manage", get: { toolId: "members_get_by_id", idProperty: "memberId" }, list: { toolId: "members_list" } },
-  { resource: "menu", permission: "admin.menus.read", get: { toolId: "menus_get_menu", idProperty: "menuId" }, list: { toolId: "menus_list_menus" } },
-  {
-    resource: "newsletter_campaign",
-    permission: "admin.newsletter.read",
-    get: { toolId: "newsletter_get_campaign", idProperty: "campaignId" },
-    list: { toolId: "newsletter_list_campaigns" },
-  },
-  // See this file's header for the ruling on this card's key (the disclosed `resourceKeyOf` misfire).
-  { resource: "newsletter_list", permission: "admin.newsletter.read", list: { toolId: "newsletter_list_lists" } },
-  {
-    resource: "plugin",
-    permission: "admin.plugins.read",
-    list: { toolId: "plugins_list" },
-    // Both families in one list: site plugins by `id`, Agent Plugins by `pluginId`.
-    listLookup: { idProperty: "pluginId", sources: [{ itemsKey: "plugins", idPath: ["id"] }, { itemsKey: "agentPlugins", idPath: ["pluginId"] }] },
-  },
-  { resource: "redirect", permission: "admin.redirects.manage", get: { toolId: "redirects_get", idProperty: "id" }, list: { toolId: "redirects_list" } },
-  // Get-only, single member: `seo_get_entry_meta` has no `_list` counterpart in Tier 1 (per-entry
-  // SEO meta is not a collection with its own listing tool), so this card always calls `get` — its
-  // own inputSchema already requires `entryId`, so no get/list dispatch wrapper is needed or used.
-  // The shared card adapter still translates canonical `id` to that source selector.
-  { resource: "seo_entry_meta", permission: "admin.seo.manage", get: { toolId: "seo_get_entry_meta", idProperty: "entryId" } },
-  { resource: "setting_definition", permission: "settings.read.definitions", list: { toolId: "settings_list_definitions" } },
-  { resource: "site", permission: "system.read", get: { toolId: "sites_get_site", idProperty: "name" }, list: { toolId: "sites_list" } },
-  { resource: "term", permission: "admin.taxonomy.manage", get: { toolId: "taxonomy_get_term", idProperty: "termId" } },
-  { resource: "taxonomy", permission: "admin.taxonomy.manage", list: { toolId: "taxonomy_list" }, listLookup: { idProperty: "taxonomyId", sources: [{ itemsKey: "items", idPath: ["taxonomy", "id"] }] } },
-  { resource: "theme", permission: "theme.set", list: { toolId: "theme_list" }, listLookup: { ...lookupIn({ idProperty: "themeId", itemsKey: "themes" }), contextKeys: ["activeThemeId"] } },
-  { resource: "theme_page_publication", permission: "theme.set", list: { toolId: "theme_list_page_publications" }, listLookup: lookupIn({ idProperty: "page", itemsKey: "pages" }, { idField: "page" }) },
-  { resource: "webhook_subscription", permission: "admin.integrations.manage", list: { toolId: "webhooks_list_subscriptions" }, listLookup: lookupIn({ idProperty: "subscriptionId", itemsKey: "subscriptions" }) },
-  {
-    resource: "widget_instance",
-    permission: "widgets.read",
-    get: { toolId: "widgets_get_instance", idProperty: "widgetInstanceId" },
-    list: { toolId: "widgets_list_instances" },
-  },
-  { resource: "widget_region", permission: "widgets.read", get: { toolId: "widgets_get_region", idProperty: "regionKey" }, list: { toolId: "widgets_list_regions" } },
-  // v1 has exactly one addressable workspace; the host list calls the same read owner and
-  // the host get adapter accepts only that workspaceId. No other database rows are disclosed.
-  { resource: "workspace", permission: "workspace.manage", get: { toolId: "workspace_get", idProperty: "workspaceId" }, list: { toolId: "workspace_list" } },
-];
-
-/** `content_read.<resource>` — the card id a caller/model actually names. */
-function contentReadToolId({ resource }: { resource: string }, _optional = {}): string {
-  return `content_read.${resource}`;
-}
-
 /**
  * **The single authority for "what id serves this capability now."** Every retired Tier-1 read tool
  * id -> the `content_read.<resource>` card that took over for it, derived from
@@ -167,7 +59,7 @@ function contentReadToolId({ resource }: { resource: string }, _optional = {}): 
  */
 export const RETIRED_READ_TOOL_TO_CARD: ReadonlyMap<string, string> = new Map(
   CONTENT_READ_CARDS.flatMap((card) => {
-    const cardId = contentReadToolId({ resource: card.resource });
+    const cardId = contentReadVocabulary.readRef({ entity: card.resource });
     return [card.get?.toolId, card.list?.toolId]
       .filter((memberId): memberId is string => memberId !== undefined)
       .map((memberId) => [memberId, cardId] as const);
@@ -294,7 +186,7 @@ function sourceRegistration({ byId, toolId }: { byId: ReadonlyMap<string, ToolRe
  */
 function lookupInList(required: { resource: string; listToolId: string; lookup: ListLookup; list: ToolHandler }, _options = {}): ToolHandler {
   const { resource, listToolId, lookup, list } = required;
-  const cardId = contentReadToolId({ resource: resource });
+  const cardId = contentReadVocabulary.readRef({ entity: resource });
   return async (ctx) => {
     const input = requireInputRecord({ input: ctx.input });
     const id = requireString({ input, key: lookup.idProperty });
@@ -341,7 +233,7 @@ function listLookupIdSchema(required: { resource: string; lookup: ListLookup; li
       [lookup.idProperty]: {
         type: "string",
         minLength: 1,
-        description: `Fetch the one ${resource.replace(/_/g, " ")} with this id, as ${contentReadToolId({ resource: resource })} lists it.`,
+        description: `Fetch the one ${resource.replace(/_/g, " ")} with this id, as ${contentReadVocabulary.readRef({ entity: resource })} lists it.`,
       },
     },
   };
@@ -454,7 +346,7 @@ export function deriveContentReadRegistrations({ sourceRegistrations }: { source
   for (const card of CONTENT_READ_CARDS) {
     if (!cardIsAvailable(byId, card)) continue;
 
-    const id = contentReadToolId({ resource: card.resource });
+    const id = contentReadVocabulary.readRef({ entity: card.resource });
     const { memberIds, handler, inputSchema, normalizeInput } = canonicalCardDispatch({ card, byId });
 
     for (const memberId of memberIds) retiredIds.add(memberId);
@@ -549,11 +441,12 @@ function lookupCardDispatch({ card, list, lookup, byId }: {
   byId: ReadonlyMap<string, ToolRegistration>;
 }, _options = {}) {
   const listReg = sourceRegistration({ byId: byId, toolId: list.toolId });
+  const listSchema = registrationInputSchema({ registration: listReg });
   const get = lookupInList({ resource: card.resource, listToolId: list.toolId, lookup, list: listReg.handler });
   const handler = dispatchByIdPresence({ idProperty: lookup.idProperty, get, list: listReg.handler });
   const inputSchema = unionInputSchema(
-    { getSchema: listLookupIdSchema({ resource: card.resource, lookup, listSchema: registrationInputSchema({ registration: listReg }) }),
-    listSchema: registrationInputSchema({ registration: listReg }),
+    { getSchema: listLookupIdSchema({ resource: card.resource, lookup, listSchema }),
+    listSchema,
     idProperty: lookup.idProperty }, { sharedOnlyKeys: PEER_READ_KEYS },
   );
   return { memberIds: [list.toolId], handler, inputSchema };

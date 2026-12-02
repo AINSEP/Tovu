@@ -12,7 +12,7 @@ import path from "node:path";
  */
 
 /** The unserved folder import writes every refused file under (`import-restore-placement.ts`). */
-export const HELD_BACK_DIR = ".import-quarantine";
+const HELD_BACK_DIR = ".import-quarantine";
 const MARKER_FILE = "held-back-choice.json";
 
 /** Folder names accepted as a theme name: must start with a letter or digit, so `.`, `..` and dot
@@ -24,7 +24,7 @@ const THEME_NAME = new RegExp(`^${NAME}$`);
 /** Only the two tiers a live site's chosen theme can sit in; originals are never "chosen". */
 const CHOSEN_TIERS = ["static", "declarative"] as const;
 
-export type HeldBackErrorCode = "INVALID_ID" | "HELD_BACK_NOT_FOUND" | "APPROVAL_REQUIRED" | "CHECK_FAILED" | "CHANGED_SINCE_CHECK" | "NAME_TAKEN" | "LIVE_FOLDER_UNSAFE";
+type HeldBackErrorCode = "INVALID_ID" | "HELD_BACK_NOT_FOUND" | "APPROVAL_REQUIRED" | "CHECK_FAILED" | "CHANGED_SINCE_CHECK" | "NAME_TAKEN" | "LIVE_FOLDER_UNSAFE";
 
 /** A refusal the routes map to an HTTP status; `problems` is set for `CHECK_FAILED`. */
 export class HeldBackThemeError extends Error {
@@ -39,8 +39,8 @@ export class HeldBackThemeError extends Error {
 }
 
 export interface HeldBackId { id: string; tierPath: string; name: string }
-export interface HeldBackChoice { chosenThemeId: string; fallbackThemeId: string }
-export interface ChosenThemeHeldBack { themeId: string; name: string; fallbackThemeId: string }
+interface HeldBackChoice { chosenThemeId: string; fallbackThemeId: string }
+interface ChosenThemeHeldBack { themeId: string; name: string; fallbackThemeId: string }
 
 /**
  * Parse a held-back theme id (`static/foo`, `__original-themes__/declarative/foo`).
@@ -67,7 +67,7 @@ export function isAbsent({ err }: { err: unknown }, _optional = {}): boolean {
 
 /** Real manifests are a few hundred bytes. Quarantined content is untrusted, so the list and the
  *  fallback notice never read more than this from one `theme.json`. */
-export const MAX_HELD_BACK_MANIFEST_BYTES = 64 * 1024;
+const MAX_HELD_BACK_MANIFEST_BYTES = 64 * 1024;
 
 /**
  * The manifest text, or `null` when it is missing, a link (opened with `O_NOFOLLOW`, so a link
@@ -134,20 +134,19 @@ export function readHeldBackChoice(required: { siteDir: string }): HeldBackChoic
  * Import-time decision: remember the archive's chosen theme when import switched the site away from
  * it AND that theme now sits in the quarantine. The chosen id comes from the archive, so it must
  * pass the name grammar before it is ever joined into a path.
- * @returns the marker written, or `null` when none was due.
  * @complexity O(1) — two `lstat`s and at most one small write.
  */
-export function recordHeldBackChoice(required: { siteDir: string; chosenThemeId: string | null; finalThemeId: string | null }): HeldBackChoice | null {
+export function recordHeldBackChoice(required: { siteDir: string; chosenThemeId: string | null; finalThemeId: string | null }): void {
   const { siteDir, chosenThemeId: chosen, finalThemeId: final } = required;
+  const markerPath = path.join(heldBackRoot({ siteDir }), MARKER_FILE);
   // Import copies unknown archive files into the quarantine verbatim, so a marker may have arrived
   // inside the archive itself. Only this decision may leave one behind: clear it first.
-  fs.rmSync(path.join(heldBackRoot({ siteDir }), MARKER_FILE), { force: true });
-  if (!chosen || !final || chosen === final || !THEME_NAME.test(chosen)) return null;
+  fs.rmSync(markerPath, { force: true });
+  if (!chosen || !final || chosen === final || !THEME_NAME.test(chosen)) return;
   const tier = CHOSEN_TIERS.find(candidate => isHeldBackFolder({ siteDir, id: candidate + "/" + chosen }));
-  if (!tier) return null;
+  if (!tier) return;
   const marker = { chosenThemeId: tier + "/" + chosen, fallbackThemeId: final };
-  fs.writeFileSync(path.join(heldBackRoot({ siteDir }), MARKER_FILE), JSON.stringify(marker), { mode: 0o600 });
-  return marker;
+  fs.writeFileSync(markerPath, JSON.stringify(marker), { mode: 0o600 });
 }
 
 /** Delete the marker only when it names `themeId`; any other marker is left as it is. @complexity O(1). */

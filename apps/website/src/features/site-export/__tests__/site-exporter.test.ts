@@ -15,13 +15,13 @@ import type { PostRepoPort, PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import type { RedirectRecord } from "@jini-ai/cms/redirects";
-import { registerTransform, uploadMedia } from "#src/features/media/index";
+import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
 import { startTestServer } from "../../../server/__tests__/helpers/http-test-server.js";
 import { createCommerceSiteTestApp } from "#src/server/inbound/public-http/routes/site/__tests__/commerce-site-app";
 import { useSiteChatBuild } from "#src/server/inbound/public-http/http/site/__tests__/site-chat.fixture";
 import { redirectOutcomeFor } from "@jini-ai/devops/static-export";
-import { firstExportFailure } from "#src/features/site-export/export-failure-summary";
+import { firstExportFailure } from "@jini-ai/devops/static-export/failure-summary";
 import { exportSite } from "../site-exporter.js";
 import type { ExportReport } from "@tovu/contracts/export-report";
 
@@ -1259,7 +1259,7 @@ test("exportSite: unreferencedThemeFiles is empty when no active theme was resol
 
 test("firstExportFailure: undefined when nothing failed", () => {
   const report = makeEmptyReport();
-  assert.equal(firstExportFailure(report), undefined);
+  assert.equal(firstExportFailure({ report }), undefined);
 });
 
 test("firstExportFailure: reports the first route failure, with the route collection's own count", () => {
@@ -1269,7 +1269,7 @@ test("firstExportFailure: reports the first route failure, with the route collec
     { path: "/b", kind: "post", reason: "expected 200, got 404" },
   ];
 
-  assert.deepEqual(firstExportFailure(report), {
+  assert.deepEqual(firstExportFailure({ report }), {
     kind: "route",
     identifier: "/a",
     reason: "expected 200, got 500",
@@ -1281,7 +1281,7 @@ test("firstExportFailure: reports the first asset failure when there are no rout
   const report = makeEmptyReport();
   report.assets.failed = [{ url: "/theme-assets/tovu-theme/style.css", reason: "GET -> 404" }];
 
-  assert.deepEqual(firstExportFailure(report), {
+  assert.deepEqual(firstExportFailure({ report }), {
     kind: "asset",
     identifier: "/theme-assets/tovu-theme/style.css",
     reason: "GET -> 404",
@@ -1294,7 +1294,7 @@ test("firstExportFailure: checks routes before assets when both have failures", 
   report.routes.failed = [{ path: "/a", kind: "post", reason: "route reason" }];
   report.assets.failed = [{ url: "/theme-assets/tovu-theme/style.css", reason: "asset reason" }];
 
-  const result = firstExportFailure(report);
+  const result = firstExportFailure({ report });
   assert.equal(result?.kind, "route", "routes must be checked before assets, per this function's own doc");
   assert.equal(result?.identifier, "/a");
 });

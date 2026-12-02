@@ -10,7 +10,7 @@ and the hint the desktop app reads. The feature is dark: `ROUTINES_RELEASE_ENABL
 |---|---|
 | `routines-paths.ts` | `routinesPaths({ contentDbPath })` → `{ dir, db, beacon }` under `<dirname(contentDbPath)>/ops/` |
 | `routine-commands.ts` | `createRoutineCommands(...)`: the owner command gate |
-| `routine-host.ts` | `openRoutineSidecar`, `closeRoutineHost`, `writeRoutineBeacon` |
+| `routine-host.ts` | `openRoutineSidecar`, `drainRoutineHost` |
 | `W/platform/db/sqlite/routines-db.ts` | `openRoutinesDb`: the tuned sidecar connection |
 | `W/server/runtime/composition/modules/assistant-routines.ts` | `composeAssistantRoutines(...)`: eligibility gate, sidecar, scheduler start/stop with the assistant switch, drain-before-close, admin routes at `/api/admin/assistant/routines` (`/:id`, `/:id/run`, `/:id/runs`) |
 
@@ -22,13 +22,13 @@ and the hint the desktop app reads. The feature is dark: `ROUTINES_RELEASE_ENABL
 - **Migrate before the store.** `openRoutineSidecar` runs Jini's `migrateJiniRoutines` through the
   injected `@jini-ai/db/migrate` runner on that connection's kernel, then hands the *borrowed*
   handle to `createSqliteRoutineStore`. The store never closes it; the host's close registration does.
-- **Open failure keeps the site up.** It returns `{ ok: false, availability: 'error' }` and logs;
-  every command then refuses with `ROUTINES_STORE_OPEN_FAILED`.
-- **Close order** (`closeRoutineHost`): quiesce (no new claims) → drain active runs for at most
+- **Open failure keeps the site up.** The sidecar logs the failure and returns `{ ok: false }`.
+  Composition exposes the `error` state and commands refuse with `ROUTINES_STORE_OPEN_FAILED`.
+- **Close order** (`drainRoutineHost`): quiesce (no new claims) → drain active runs for at most
   2 s (raced against injected timers) → mark this boot's still-running rows `interrupted`, which also
   expires their waiting approvals → `stop({}, { releaseLease: true })` → close the DB **last**. Rows
   held by another boot (a passive window) are never interrupted. Each step's failure is logged and
-  the DB still closes. Approval watchers arrive with T3.T and are disposed before the lease release.
+  the store closes the DB in its close phase after all registered drains.
 - **Inject everything.** Clock, ids, timers, DB opener, migration runner, logger and fs are
   parameters; nothing here reads env or a singleton.
 

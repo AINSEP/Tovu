@@ -1,10 +1,11 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 /** Settings › Check for updates…: one manual check per click, from any copy, with DI fakes for the updater. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RUNNER_APP_CHECK_FOR_UPDATES_CHANNEL } from './contracts/app-version.ts';
 import { createUpdateCheckNow } from '@jini-ai/desktop-host/electron/updates';
 import type { CheckableUpdater, UpdateCheckNowDeps, UpdateNotice, UpdateNoticeArgs } from '@jini-ai/desktop-host/electron/updates';
-import { describeUpdateErrorForLog, plainUpdateError, registerHostUpdateCheckIpc, updateCheckCopy, updateCheckNotice, updateErrorMessage } from './update-check-now.ts';
+import { describeUpdateErrorForLog, plainUpdateError, registerHostUpdateCheckIpc, updateCheckCopy, updateCheckNotice } from './update-check-now.ts';
 
 type CheckResult = Awaited<ReturnType<CheckableUpdater['checkForUpdates']>>;
 
@@ -31,7 +32,7 @@ function harness({ result = Promise.resolve<CheckResult>(null), ...overrides }: 
     log: ({ message }) => { logs.push(message); },
     copy: updateCheckCopy,
     describeErrorForLog: describeUpdateErrorForLog,
-    describeErrorMessage: updateErrorMessage,
+    describeErrorMessage: errorMessageOf,
     ...overrides,
   };
   return { check: createUpdateCheckNow(deps), updater, notices, logs, prompts, loads: () => loads, checks: () => checks };

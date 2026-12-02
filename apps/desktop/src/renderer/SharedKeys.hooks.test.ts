@@ -82,7 +82,7 @@ test('failed inventory reads clear old entries; unmounted completions do not rea
 });
 
 test('stale preload offers an unavailable state without any operation', async t => {
-  const hook = renderHook({ t, useHook: () => useSharedKeys() }); await settle();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: undefined }) }); await settle();
   assert.equal(hook.current().available, false); assert.equal(hook.current().busy, false);
 });
 

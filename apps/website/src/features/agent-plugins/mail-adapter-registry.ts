@@ -1,12 +1,10 @@
-import { createMailContributions, parseMailAdaptersFile as parseMailAdapterDescriptors, type MailAdapterDescriptor, type MailCredentialCard } from "@jini-ai/agent-plugins/lifecycle/mail";
+import { createMailContributions, defaultMailCredentialLabel as defaultCredentialLabel, parseMailAdaptersFile as parseMailAdapterDescriptors } from "@jini-ai/agent-plugins/lifecycle/mail";
 import { fromPositionalMailer, toPluginHttpClient, parseMailProviderSetupProperty } from "@jini-ai/platform/mail";
 import { loadPluginContributionsFromSource } from "./lifecycle.js";
 import { bundledContributionSources } from "./bundled-contribution-sources.js";
 import type { LoadedMailAdapter, MailAdapterRegistry } from "@jini-ai/agent-plugins/lifecycle/mail";
 /** The file a plugin ships at its root to contribute mail adapters. */
 export const MAIL_ADAPTERS_FILENAME = "jini-mail-adapters.json";
-/** The credential label a v2 descriptor without one uses; matches the v1 bundled label shape (`Mail — <label> API`). */
-export function defaultCredentialLabel({ label }: { label: string }, _optional: Record<string, never> = {}): string { return `Mail — ${label} API`; }
 const contributions = createMailContributions({ filename: MAIL_ADAPTERS_FILENAME, parseSetup: parseMailProviderSetupProperty,
   defaultCredentialLabel, abi: { fromPositionalMailer, toPluginHttpClient }, loadFromSource: loadPluginContributionsFromSource });
 export const { loadMailAdapterRegistry, loadMailAdapterRegistryFromSource, contributeMailProviders } = contributions;

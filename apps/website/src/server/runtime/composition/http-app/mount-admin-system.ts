@@ -14,7 +14,7 @@ import type { FailureOptions } from "#src/server/inbound/shared/admin-failure";
 import { ImportHistoryUnavailable, mapSqliteError } from "@jini-ai/devops/backup/site/import-index/errors";
 import { parseSiteImportInput } from "@jini-ai/devops/backup/site/import-backend";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
-import { SHARE_LIMITS } from "#src/features/site-backup/share-policy";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { formatByteSize } from "@jini-ai/devops/backup/site/sources";
 import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
@@ -25,7 +25,7 @@ import { toolGapsRoute } from "@jini-ai/cms/admin-http/routes/system/tool-gaps";
 import type { ToolGapsToolDeps } from "@jini-ai/core/contracts/site/assistant-host-ports";
 import { createDefaultHttpClient } from "#src/platform/http/client";
 import { ensureSiteKeyForSite } from "#src/server/runtime/composition/site-key-write-bindings";
-import { createAnalyticsModule } from "../modules/analytics.js";
+import { registerAdminAnalyticsRecentHitsRoute } from "#src/server/inbound/admin-http/routes/analytics/recent-hits";
 import type { Express } from "express";
 import { moduleStatusRoute } from "@jini-ai/cms/admin-http/routes/system/module-status";
 import { getReadinessSnapshot } from "#src/server/runtime/lifecycle/readiness-state";
@@ -52,7 +52,7 @@ import { registerAdminCredentialCopyRoutes } from "../modules/system-credential-
 import { registerAdminSiteKeyRoutes } from "../../../inbound/admin-http/routes/system/site-key.js";
 import { siteUpdateStatusRoute, type SiteUpdateStatusRouteDeps } from "@jini-ai/devops/deploy/admin-http/site-update-status";
 import type { SiteUpdateStatusReply } from "@jini-ai/core/contracts/site/devops-deploy";
-import { readSiteUpdateStatus, type ReadSiteUpdateStatusRequired, type SiteUpdateStatusPorts } from "#src/features/site-update/read-status";
+import { readSiteUpdateStatus, type SiteUpdateStatusPorts } from "#src/features/site-update/read-status";
 import type { SiteUpdateCheckRuntime } from "#src/features/site-update/tools";
 import { sendAdminFailure, reportServerFailure } from "#src/server/inbound/shared/admin-failure";
 import { siteKeyRecovery } from "../site-key-recovery.js";
@@ -147,7 +147,7 @@ export function mountAdminSystem({ app, routeDeps, errors, reporter }: ErrorBoun
 function mountAnalyticsAndSiteAssistant({ app, routeDeps, errors, reporter }: ErrorBoundMountInput & { reporter: ErrorReporter }, options: Pick<CreateAppOptions, "onShutdown"> = {}): void {
   // ADR-046 Phase 3 (SPEC-041): the `analytics` server module — the single admin "recent hits"
   // read route (ADR-035/ADR-PIPE-014).
-  mountRoutes({ app, errors, mod: createAnalyticsModule(routeDeps) });
+  registerAdminAnalyticsRecentHitsRoute({ app, errors, deps: routeDeps });
   // ADR-054: the PUBLIC visitor assistant. Deliberately NOT behind `requireAdminSession` — it is
   // the one assistant surface anonymous traffic may reach, which is why it runs on its own
   // in-process provider relay with a read-only published-content tool surface rather than the
@@ -226,12 +226,6 @@ function siteUpdateReadPorts(runtime: SiteUpdateCheckRuntime | null | undefined,
   return { runningVersion: () => runtime.runningVersion(), feed: runtime.feed, ids: runtime.ids };
 }
 
-/** The runtime's read-only journal read alone, so no other supervisor port travels with it. */
-function lastAttemptReader(runtime: SiteUpdateCheckRuntime | null | undefined, _optional = {}): ReadSiteUpdateStatusRequired["readLastAttempt"] {
-  const read = runtime?.readLastAttempt;
-  return read && ((required, optional) => read(required, optional));
-}
-
 /** Admin site-update status: a `system.read` GET, session credentials only, never cached.
  * `siteUpdateRuntime` is read per request because the composition binds it after the routes mount.
  * A failed check is reported here under a fixed label; the reply carries only `check-failed`.
@@ -254,7 +248,7 @@ export function registerAdminSiteUpdateStatusRoute(
     deps: {
       workspaceId: deps.workspaceId,
       authorize: deps.authorize,
-      getStatus: (_input, options) => readSiteUpdateStatus({ runtime: siteUpdateReadPorts(deps.siteUpdateRuntime), reportFailure, readLastAttempt: lastAttemptReader(deps.siteUpdateRuntime) }, { signal: options?.signal }),
+      getStatus: (_input, options) => readSiteUpdateStatus({ runtime: siteUpdateReadPorts(deps.siteUpdateRuntime), reportFailure }, { signal: options?.signal }),
     },
   }, { authorization: "direct", sessionCredentialOnly: { permission: "system.read", message: "Sign in to check for site updates." } });
 }
@@ -301,7 +295,6 @@ function mountCredentialsAndFiles({ app, routeDeps, errors }: ErrorBoundMountInp
  * destroys the request so a stalled client cannot hold the single upload lane. */
 const UPLOAD_DEADLINE_MS = 120_000;
 const UPLOAD_IDLE_MS = 30_000;
-
 
 /** Authenticated uploads/history and principal-bound password setup, shared with tools.
  * GET returns the setup contract for the separately-owned UI; no source markup enters admin.

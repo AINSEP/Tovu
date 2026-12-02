@@ -10,23 +10,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { evaluateDiskArea, formatDiskArea, pct, isMeasurableSource, isInExcludedDir, parseNodeTestScript, runnerSplitDrift } from "@jini-ai/devops/checks/coverage";
 import {
   areaOwns,
-  evaluateArea,
   evaluatePerFileBranch,
-  formatArea,
   foreignImageFunctions,
   imageCounters,
   readLcovImage,
   unionLcovImages,
   formatPerFileBranch,
   inventoryFailures,
-  pct,
-  isMeasurableSource,
-  isInExcludedDir,
   isProductionSource,
-  parseNodeTestScript,
-  runnerSplitDrift,
 } from "./coverage-floors.ts";
 import type { ExcludedSource, LcovCounters, PerFileBranchPolicy } from "./coverage-floors.ts";
 
@@ -43,53 +37,53 @@ test("pct treats zero-found as 100 — correct for a file with no branches", () 
 });
 
 test("test files and .d.ts files are not production source", () => {
-  assert.equal(isMeasurableSource({ relPath: "src/a.js" }), true);
-  assert.equal(isMeasurableSource({ relPath: "src/a.test.js" }), false);
-  assert.equal(isMeasurableSource({ relPath: "src/a.spec.ts" }), false);
-  assert.equal(isMeasurableSource({ relPath: "src/a.d.ts" }), false);
-  assert.equal(isMeasurableSource({ relPath: "src/renderer/electron-webview.d.ts" }), false);
+  assert.equal(isMeasurableSource({ file: "src/a.js" }), true);
+  assert.equal(isMeasurableSource({ file: "src/a.test.js" }), false);
+  assert.equal(isMeasurableSource({ file: "src/a.spec.ts" }), false);
+  assert.equal(isMeasurableSource({ file: "src/a.d.ts" }), false);
+  assert.equal(isMeasurableSource({ file: "src/renderer/electron-webview.d.ts" }), false);
 });
 
 // --- excludeDirs: cutting an area by role, not by extension --------------------------------------
 
 test("a path inside an excluded directory, at any depth, is excluded", () => {
-  assert.equal(isInExcludedDir({ relPath: "src/renderer/App.hooks.ts" }, { excludeDirs: ["src/renderer"] }), true);
-  assert.equal(isInExcludedDir({ relPath: "src/renderer/deep/nested/x.ts" }, { excludeDirs: ["src/renderer"] }), true);
-  assert.equal(isInExcludedDir({ relPath: "src/contracts/project.ts" }, { excludeDirs: ["src/renderer", "src/contracts"] }), true);
+  assert.equal(isInExcludedDir({ file: "src/renderer/App.hooks.ts", excludeDirs: ["src/renderer"] }), true);
+  assert.equal(isInExcludedDir({ file: "src/renderer/deep/nested/x.ts", excludeDirs: ["src/renderer"] }), true);
+  assert.equal(isInExcludedDir({ file: "src/contracts/project.ts", excludeDirs: ["src/renderer", "src/contracts"] }), true);
 });
 
 test("the excluded directory itself counts as excluded, so a walk can prune it", () => {
-  assert.equal(isInExcludedDir({ relPath: "src/renderer" }, { excludeDirs: ["src/renderer"] }), true);
+  assert.equal(isInExcludedDir({ file: "src/renderer", excludeDirs: ["src/renderer"] }), true);
 });
 
 test("a sibling that merely SHARES the prefix is not excluded — the match is on a directory boundary", () => {
   // A bare startsWith would put src/renderer-foo/ and src/renderer.js in the renderer role, and a
   // main-process file would silently leave the 96/90/90 area it belongs to.
-  assert.equal(isInExcludedDir({ relPath: "src/renderer-foo/x.js" }, { excludeDirs: ["src/renderer"] }), false);
-  assert.equal(isInExcludedDir({ relPath: "src/renderer.js" }, { excludeDirs: ["src/renderer"] }), false);
-  assert.equal(isInExcludedDir({ relPath: "src/rendererx/y.ts" }, { excludeDirs: ["src/renderer"] }), false);
+  assert.equal(isInExcludedDir({ file: "src/renderer-foo/x.js", excludeDirs: ["src/renderer"] }), false);
+  assert.equal(isInExcludedDir({ file: "src/renderer.js", excludeDirs: ["src/renderer"] }), false);
+  assert.equal(isInExcludedDir({ file: "src/rendererx/y.ts", excludeDirs: ["src/renderer"] }), false);
 });
 
 test("the match is anchored at the start of the path, not anywhere inside it", () => {
-  assert.equal(isInExcludedDir({ relPath: "src/speech/src/renderer/x.js" }, { excludeDirs: ["src/renderer"] }), false);
+  assert.equal(isInExcludedDir({ file: "src/speech/src/renderer/x.js", excludeDirs: ["src/renderer"] }), false);
 });
 
 test("a trailing slash in the configured directory changes nothing, including the boundary", () => {
-  assert.equal(isInExcludedDir({ relPath: "src/renderer/x.ts" }, { excludeDirs: ["src/renderer/"] }), true);
-  assert.equal(isInExcludedDir({ relPath: "src/renderer" }, { excludeDirs: ["src/renderer/"] }), true);
-  assert.equal(isInExcludedDir({ relPath: "src/renderer-foo/x.ts" }, { excludeDirs: ["src/renderer/"] }), false);
+  assert.equal(isInExcludedDir({ file: "src/renderer/x.ts", excludeDirs: ["src/renderer/"] }), true);
+  assert.equal(isInExcludedDir({ file: "src/renderer", excludeDirs: ["src/renderer/"] }), true);
+  assert.equal(isInExcludedDir({ file: "src/renderer-foo/x.ts", excludeDirs: ["src/renderer/"] }), false);
 });
 
-test("no excludeDirs — absent or empty — excludes nothing", () => {
-  assert.equal(isInExcludedDir({ relPath: "src/renderer/x.ts" }, { excludeDirs: [] }), false);
-  assert.equal(isInExcludedDir({ relPath: "src/renderer/x.ts" }, { excludeDirs: undefined }), false);
+test("empty exclusions and omitted area exclusions exclude nothing", () => {
+  assert.equal(isInExcludedDir({ file: "src/renderer/x.ts", excludeDirs: [] }), false);
+  assert.equal(areaOwns({ file: "src/renderer/x.ts", area: { id: "src", dirs: ["src"], extensions: [".ts"] } }), true);
 });
 
 // --- the core trap: percentages cannot see their own scope shrinking ---------------------------
 
 test("a file on disk with NO coverage record fails the area, even at 100% on what was measured", () => {
   const area = { id: "js", floors: { line: 90 } };
-  const result = evaluateArea({ area, onDisk: ["src/a.js", "src/b.js"], records: cov([["src/a.js", perfect]]) });
+  const result = evaluateDiskArea({ area, onDisk: ["src/a.js", "src/b.js"], coverage: cov([["src/a.js", perfect]]) });
 
   assert.equal(result.actual.line, 100, "the measured half really is at 100%");
   assert.ok(result.failures.length > 0, "and the area must STILL fail");
@@ -100,7 +94,7 @@ test("a file on disk with NO coverage record fails the area, even at 100% on wha
 
 test("an explicitly grandfathered gap does NOT fail — debt is allowed when it is declared", () => {
   const area = { id: "ts", floors: { line: 90 }, knownUnmeasured: ["src/b.ts"] };
-  const result = evaluateArea({ area, onDisk: ["src/a.ts", "src/b.ts"], records: cov([["src/a.ts", perfect]]) });
+  const result = evaluateDiskArea({ area, onDisk: ["src/a.ts", "src/b.ts"], coverage: cov([["src/a.ts", perfect]]) });
 
   assert.deepEqual(result.failures, []);
   assert.deepEqual(result.unmeasured, ["src/b.ts"], "but it is still reported");
@@ -109,7 +103,7 @@ test("an explicitly grandfathered gap does NOT fail — debt is allowed when it 
 test("a THIRD unmeasured file fails even when two are grandfathered — the list cannot grow", () => {
   const known = ["src/1.ts", "src/2.ts"];
   const area = { id: "ts", knownUnmeasured: known };
-  const result = evaluateArea({ area, onDisk: [...known, "src/3.ts", "src/a.ts"], records: cov([["src/a.ts", perfect]]) });
+  const result = evaluateDiskArea({ area, onDisk: [...known, "src/3.ts", "src/a.ts"], coverage: cov([["src/a.ts", perfect]]) });
 
   assert.deepEqual(result.newlyUnmeasured, ["src/3.ts"]);
   assert.ok(result.failures.some((f) => /src\/3\.ts/.test(f)));
@@ -121,7 +115,7 @@ test("the grandfather list is an ENUMERATION, not a count — nine DIFFERENT fil
   // green — a scope that silently widened without ever growing.
   const area = { id: "ts", knownUnmeasured: ["src/old-a.ts", "src/old-b.ts"] };
   const onDisk = ["src/new-a.ts", "src/new-b.ts", "src/covered.ts"];
-  const result = evaluateArea({ area, onDisk, records: cov([["src/covered.ts", perfect]]) });
+  const result = evaluateDiskArea({ area, onDisk, coverage: cov([["src/covered.ts", perfect]]) });
 
   assert.equal(result.unmeasured.length, 2, "the COUNT of gaps is unchanged");
   assert.deepEqual(
@@ -134,7 +128,7 @@ test("the grandfather list is an ENUMERATION, not a count — nine DIFFERENT fil
 
 test("swapping ONE grandfathered file for another fails, even at an identical count", () => {
   const area = { id: "ts", knownUnmeasured: ["src/a.ts", "src/b.ts"] };
-  const result = evaluateArea({ area, onDisk: ["src/a.ts", "src/c.ts"], records: cov([]) });
+  const result = evaluateDiskArea({ area, onDisk: ["src/a.ts", "src/c.ts"], coverage: cov([]) });
 
   assert.equal(result.unmeasured.length, 2);
   assert.deepEqual(result.newlyUnmeasured, ["src/c.ts"], "the substituted file is caught by name");
@@ -143,7 +137,7 @@ test("swapping ONE grandfathered file for another fails, even at an identical co
 
 test("a grandfathered file that regained coverage is flagged so the list shrinks", () => {
   const area = { id: "ts", knownUnmeasured: ["src/b.ts"] };
-  const result = evaluateArea({ area, onDisk: ["src/b.ts"], records: cov([["src/b.ts", perfect]]) });
+  const result = evaluateDiskArea({ area, onDisk: ["src/b.ts"], coverage: cov([["src/b.ts", perfect]]) });
 
   assert.deepEqual(result.recovered, ["src/b.ts"]);
   assert.deepEqual(result.failures, [], "recovering is not itself a failure, only a prompt");
@@ -153,7 +147,7 @@ test("an area whose directory vanished fails instead of reading as a clean 100%"
   // pct()'s zero-found-is-100 convention would otherwise report perfect scores on an empty area —
   // the exact shape of a gate that has silently stopped gating.
   const area = { id: "bin", floors: { line: 85, branch: 80, funcs: 62 }, minFilesOnDisk: 2 };
-  const result = evaluateArea({ area, onDisk: [], records: cov([]) });
+  const result = evaluateDiskArea({ area, onDisk: [], coverage: cov([]) });
 
   assert.equal(result.actual.line, 100, "the percentages really do read 100");
   assert.ok(result.failures.some((f) => /expected at least 2/.test(f)));
@@ -162,7 +156,7 @@ test("an area whose directory vanished fails instead of reading as a clean 100%"
 
 test("a partial disappearance fails too, not only a total one", () => {
   const area = { id: "js", minFilesOnDisk: 24 };
-  const result = evaluateArea({ area, onDisk: ["src/a.js", "src/b.js"], records: cov([["src/a.js", perfect], ["src/b.js", perfect]]) });
+  const result = evaluateDiskArea({ area, onDisk: ["src/a.js", "src/b.js"], coverage: cov([["src/a.js", perfect], ["src/b.js", perfect]]) });
   assert.ok(result.failures.some((f) => /only 2 file\(s\) found on disk, expected at least 24/.test(f)));
 });
 
@@ -170,7 +164,7 @@ test("a partial disappearance fails too, not only a total one", () => {
 
 test("an area below its line floor fails and names the axis", () => {
   const area = { id: "js", floors: { line: 90, branch: 90, funcs: 90 } };
-  const result = evaluateArea({ area, onDisk: ["src/a.js"], records: cov([["src/a.js", poor]]) });
+  const result = evaluateDiskArea({ area, onDisk: ["src/a.js"], coverage: cov([["src/a.js", poor]]) });
 
   assert.ok(result.failures.some((f) => /line 50\.00% < floor 90%/.test(f)));
   assert.ok(result.failures.some((f) => /branch 50\.00% < floor 90%/.test(f)));
@@ -179,7 +173,7 @@ test("an area below its line floor fails and names the axis", () => {
 
 test("an axis with NO configured floor is never a failure", () => {
   const area = { id: "ts", floors: { line: 40, branch: 40 } };
-  const result = evaluateArea({ area, onDisk: ["src/a.ts"], records: cov([["src/a.ts", poor]]) });
+  const result = evaluateDiskArea({ area, onDisk: ["src/a.ts"], coverage: cov([["src/a.ts", poor]]) });
 
   assert.deepEqual(result.failures, [], "funcs at 20% must not fail when no funcs floor is set");
   assert.equal(result.actual.funcs, 20);
@@ -187,7 +181,7 @@ test("an axis with NO configured floor is never a failure", () => {
 
 test("an area at exactly its floor passes", () => {
   const area = { id: "js", floors: { line: 50 } };
-  const result = evaluateArea({ area, onDisk: ["src/a.js"], records: cov([["src/a.js", poor]]) });
+  const result = evaluateDiskArea({ area, onDisk: ["src/a.js"], coverage: cov([["src/a.js", poor]]) });
   assert.deepEqual(result.failures, []);
 });
 
@@ -195,8 +189,8 @@ test("an area at exactly its floor passes", () => {
 
 test("the rendered area names every unmeasured file, every run", () => {
   const area = { id: "ts", floors: { line: 70 }, knownUnmeasured: ["src/b.ts", "src/c.ts"] };
-  const result = evaluateArea({ area, onDisk: ["src/a.ts", "src/b.ts", "src/c.ts"], records: cov([["src/a.ts", perfect]]) });
-  const text = formatArea({ result, area });
+  const result = evaluateDiskArea({ area, onDisk: ["src/a.ts", "src/b.ts", "src/c.ts"], coverage: cov([["src/a.ts", perfect]]) });
+  const text = formatDiskArea({ result, area }, { noFloorMessage: "(no floor — see coverage-floors.json)" });
 
   assert.match(text, /OK {2}\s+ts/);
   assert.match(text, /UNMEASURED \(2, known gap/);
@@ -207,7 +201,7 @@ test("the rendered area names every unmeasured file, every run", () => {
 
 test("an axis with no floor is rendered as such rather than as a silent pass", () => {
   const area = { id: "ts", floors: { line: 70 } };
-  const text = formatArea({ result: evaluateArea({ area, onDisk: ["src/a.ts"], records: cov([["src/a.ts", perfect]]) }), area });
+  const text = formatDiskArea({ result: evaluateDiskArea({ area, onDisk: ["src/a.ts"], coverage: cov([["src/a.ts", perfect]]) }), area }, { noFloorMessage: "(no floor — see coverage-floors.json)" });
   assert.match(text, /funcs.*no floor/);
 });
 

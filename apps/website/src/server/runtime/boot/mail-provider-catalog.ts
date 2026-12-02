@@ -1,7 +1,8 @@
-import { createMailCatalog, type MailProviderCatalog } from "@jini-ai/agent-plugins/lifecycle/mail";
-import { createProviderMailer as createEngineProviderMailer, defaultMailProviderSetup } from "@jini-ai/platform/mail";
+import type { SmtpTransport } from "@jini-ai/core/contracts/mail";
+import { createMailCatalog } from "@jini-ai/agent-plugins/lifecycle/mail";
+import { defaultMailProviderSetup } from "@jini-ai/platform/mail";
 import type { HttpClientPort as EngineHttpClient, UUID } from "@jini-ai/core/primitives";
-import { createConsoleMailProvider, createMailProviderRegistry, createSmtpMailProvider, type MailProviderModule } from "@jini-ai/platform/mail";
+import { createConsoleMailProvider, createMailProviderRegistry, createSmtpMailProvider } from "@jini-ai/platform/mail";
 import type { MailAdapterCredential } from "@jini-ai/core/contracts/mail";
 
 import {
@@ -12,14 +13,12 @@ import {
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { contributeMailProviders } from "#src/features/agent-plugins/mail-adapter-registry";
 import type { MailAdapterRegistry } from "@jini-ai/agent-plugins/lifecycle/mail";
-import type { MailProviderSetup, PositionalMailer as MailerPort } from "@jini-ai/platform/mail";
+import type { MailProviderSetup } from "@jini-ai/platform/mail";
 import type { HttpClientPort } from "#src/platform/http/index";
 import {
   createNodemailerSmtpTransport,
   type CreateNodemailerSmtpTransportConfig,
-  type SmtpTransport,
 } from "#src/platform/mail/index";
-import { toPositionalMailer as toTovuMailer } from "@jini-ai/platform/mail";
 
 /**
  * @file The keyed mail-provider catalog `resolve-mailer.ts` selects from (email provider contract v1,
@@ -66,7 +65,6 @@ export interface MailProviderCatalogDeps {
   log?: (line: string) => void;
 }
 
-export type { MailProviderCatalog } from "@jini-ai/agent-plugins/lifecycle/mail";
 const catalogOperations = createMailCatalog({
  mailEngine: { createRegistry: createMailProviderRegistry, builtins: { console: createConsoleMailProvider, smtp: createSmtpMailProvider } },
  mailHostText: { smtpCredentialLabel: MAIL_SMTP_CREDENTIAL_LABEL, smtpSetup: SMTP_PROVIDER_SETUP, credentialCategory: MAIL_CREDENTIAL_CATEGORY },
@@ -74,7 +72,7 @@ const catalogOperations = createMailCatalog({
 });
 function catalogDeps(deps: MailProviderCatalogDeps) { return { ...deps, createSmtpTransport: deps.createSmtpTransport ?? createNodemailerSmtpTransport }; }
 export const loadMailProviderCatalog = (deps: MailProviderCatalogDeps, _optional: Record<string,never> = {}) => catalogOperations.loadMailProviderCatalog(catalogDeps(deps));
-export const loadMailCredentialCards = (required: Pick<MailProviderCatalogDeps,"loadMailAdapters">, _optional: Record<string,never> = {}) => catalogOperations.loadMailCredentialCards(required);
+export const loadMailCredentialCards = catalogOperations.loadMailCredentialCards;
 export const resolveMailDomainReadCredential = (required: { deps: MailProviderCatalogDeps; id: string }, _optional: Record<string,never> = {}) => catalogOperations.resolveMailDomainReadCredential({ ...required, deps: catalogDeps(required.deps) });
 /**
  * The saved credential for one provider; `null` = not configured. SMTP without a username is not
@@ -109,10 +107,4 @@ export function credentialFailureReason(required: { label: string; err: unknown 
 /** The one place Tovu's positional guarded client (`send(request, opts)`) becomes Jini's `send({ request }, opts)` port. */
 export function toEngineHttpClient(required: { httpClient: HttpClientPort }, _optional: Record<string, never> = {}): EngineHttpClient {
   return { send: ({ request }, optional) => required.httpClient.send(request, optional) };
-}
-
-/** Bind the guarded host HTTP port and preserve the existing positional mailer API. */
-export function createProviderMailer(required: { deps: MailProviderCatalogDeps; provider: MailProviderModule; credential: MailAdapterCredential }, _optional: Record<string, never> = {}): MailerPort {
-  return toTovuMailer({ mailer: createEngineProviderMailer({ provider: required.provider, credential: required.credential,
-    httpClient: toEngineHttpClient({ httpClient: required.deps.httpClient }) }) });
 }

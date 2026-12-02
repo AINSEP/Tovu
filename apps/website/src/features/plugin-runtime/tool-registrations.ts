@@ -10,9 +10,8 @@ import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-s
 import type { PluginActivationRepoPort, PluginConflict, RemovePluginFn } from '@jini-ai/core/contracts/site/plugins-host';
 import type { PluginDiscoveryRecord, PluginInstallerPort } from '@jini-ai/plugins/host/node';
 import type { PluginProviderFacesPort } from '@jini-ai/plugins/runtime/service-ports';
-import { buildPluginManagementRegistrations, pluginManagementDerivedRiskFor, pluginApprovalIdentity as portableApprovalIdentity } from '@jini-ai/plugins/host/tools';
-import { bindPluginApprovalIdentity, bindPluginManagementTools } from './host-tool-binding.js';
-import type { PluginFamily } from '@jini-ai/plugins/runtime/agent-tools';
+import { buildPluginManagementRegistrations, pluginManagementDerivedRiskFor } from '@jini-ai/plugins/host/tools';
+import { bindPluginManagementTools } from './host-tool-binding.js';
 import type { InstalledAgentPlugin, SetAgentPluginEnabledResult } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
 
@@ -55,17 +54,11 @@ export const pluginsDerivedRisk = pluginManagementDerivedRiskFor({ toolIds: plug
 export function buildPluginsRegistrations(routeDeps: PluginsToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
   return buildPluginManagementRegistrations(bindPluginManagementTools({ deps: routeDeps, surfaces }));
 }
-export function pluginApprovalIdentity(required: { deps: PluginsToolDeps; request: { family: PluginFamily; pluginId: string } }, _optional = {}) {
-  return portableApprovalIdentity({ deps: bindPluginApprovalIdentity({ deps: required.deps }), request: required.request });
-}
-
 
 /** Contributes through the manifest so importing this host binding does not register tools as a side effect. */
 export function contributePluginsTools(
-  required: { createPluginHost?: (required: { deps: PluginsToolDeps }) => PluginHostPort } = {},
+  _required: Record<string, never> = {},
   _optional: Record<string, never> = {},
 ): ToolContributor<PluginsToolDeps, AssistantSurfaceDeps> {
-  return { domain: "plugins", build: (deps, surfaces) => buildPluginsRegistrations({
-    ...deps, pluginHost: deps.pluginHost ?? required.createPluginHost?.({ deps }),
-  }, surfaces), risk: pluginsDerivedRisk };
+  return { domain: "plugins", build: buildPluginsRegistrations, risk: pluginsDerivedRisk };
 }

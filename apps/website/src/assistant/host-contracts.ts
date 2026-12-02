@@ -35,5 +35,3 @@ export interface AssistantHistoryHostDeps {
   authorize: AuthorizeFn;
   chatHistory: ChatStoreFactory;
 }
-
-export type { AutomaticPluginDeps } from '../features/agent-plugins/automatic-agent-plugins.js';

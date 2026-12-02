@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { settingsApi } from "@/lib/admin-http/settings-api";
 import { publishContentRefresh, resetContentRefreshBus } from "@jini-ai/admin/shell/lib/content-refresh-bus";
-import { createFakePagesPort } from "../hooks/pages-dependencies.hooks";
+import { createFakePagesPort } from "@/features/pages/__tests__/support/pages-fake-port";
 import { usePages } from "@jini-ai/admin/pages/hooks/use-pages.hooks";
 import { pagesEvents, useWiredPages } from "../hooks/use-pages.hooks";
 import { PAGES_RESOURCE, pageAdminPath } from "../rules";

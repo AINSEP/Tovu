@@ -1,3 +1,4 @@
+import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pages-port.hooks";
 import { useFetchQuery, useFetchMutation, useCachedLoader } from "@jini-ai/ui/fetch-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -5,18 +6,18 @@ import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 
 import { ApiError } from "@/lib/admin-http/request";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
+import type { ThemeFileGroup } from "../api/themes-api.types";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useDirtyGuard, type DirtyGuard, useSettlementGeneration } from "@jini-ai/ui/panel-kit";
-import { homeFallbackPublishReason } from "../../pages/lib/theme-page-publish-state";
+import { homeFallbackPublishReason, lockedPublishReason, type ThemePagePublishState } from "../../pages/lib/theme-page-publish-state";
 import { THEME_FILES_RESOURCE } from "../rules";
 import { subscribeThemePreviewRefresh } from "../theme-preview-refresh";
 import { t as translateThemes } from "../themes-i18n";
 import { defaultThemeExplorePort } from "./theme-explore-dependencies.hooks";
 import type {
+  ThemeExploreDetailResponse,
   ThemeExploreFileEntry,
   ThemeExplorePort,
-  ThemeExploreSlugCollision,
-  ThemeFileGroup,
 } from "./theme-explore-port.hooks";
 import { isOpenFileLoaded, keepsOpenFileSelected } from "./theme-explore-open-file.hooks";
 import {
@@ -48,8 +49,6 @@ import { type Translate } from '@jini-ai/core/text';
  */
 
 export type ThemeExploreView = "preview" | "html";
-
-export type { ThemeFileGroup, ThemeExploreSlugCollision };
 
 /** One entry in the Explore file list. */
 export interface ThemeExploreFile {
@@ -101,7 +100,7 @@ export interface ThemeExploreFile {
    * surfaces this as its own warning precisely BECAUSE toggling this switch does not, by itself,
    * determine what a visitor sees at this URL.
    */
-  collidingContent: ThemeExploreSlugCollision | null;
+  collidingContent: ThemePageSlugCollision | null;
 }
 
 /** Heading order for the file list — most-edited first, generated/vendored/catch-all last. */
@@ -115,36 +114,9 @@ export const THEME_FILE_GROUPS: ReadonlyArray<{ key: ThemeFileGroup; label: stri
   { key: "other", label: "Other" },
 ];
 
-export interface ThemeExploreDetail {
-  id: string;
-  name: string;
-  tier: string;
-  /** Manifest schema version (`2`, or `undefined` for v1) — feeds {@link lockedRenamePaths} below,
-   *  so the rename-lock pre-check resolves the same layout the server used to classify `files`. */
+export type ThemeExploreDetail = Omit<ThemeExploreDetailResponse, "files" | "tier" | "apiVersion"> & {
   apiVersion: 2 | undefined;
-  status: string;
-  errors: string[];
-  hasOriginal: boolean;
-}
-
-/**
- * Mirrors the server's `requiredThemeFiles` (`explore.ts`) — `loadTheme` fails without any of
- * these (a missing index page, or a `theme.json`/`tokens.json` that no longer parses), so renaming
- * one away reproduces that same breakage. The SERVER is the actual enforcement point (it refuses the
- * rename with `code: "REQUIRED_FILE_LOCKED"` regardless of what the client does); this client-side
- * copy only avoids a pointless round trip for the common case of double-clicking one of these files
- * directly.
- *
- * 2026-08-19 architecture audit findings 1 & 2: this used to be a fixed `Set` naming v1's
- * `pages/index.html` unconditionally, so a v2 theme's `render/pages/index.html` (every real static
- * theme on disk today) was never actually locked client-side — the operator's rename would start
- * inline, then fail with a round trip instead of an immediate inline refusal. Derived from
- * `resolveThemeLayout` (`@jini-ai/cms/themes/layout` — the SAME resolver `explore.ts`'s server route uses)
- * so the two cannot drift apart again.
- */
-function lockedIdentityPaths({ apiVersion }: { apiVersion: 2 | undefined }, _options = {}): readonly string[] {
-  return resolveThemeLayout({}, { apiVersion }).requiredFiles;
-}
+};
 
 /**
  * Groups whose files' NAME or EXISTENCE can never change — mirrors the server's own
@@ -186,17 +158,20 @@ const LOCKED_IDENTITY_COPY = {
   },
 } as const;
 
-/** `action`-qualified refusal reason shared by {@link startRename} and `openDeleteConfirm` — same
- *  three checks {@link lockedIdentityPaths}/{@link IDENTITY_LOCKED_GROUPS} answer server-side via
- *  `explore.ts`'s `validateFileIdentityChange`. Translated through `t`. */
+/** Use the server's v1/v2 layout resolver to explain required-file and group refusals inline.
+ *  The server still enforces file identity, including restrictions the client cannot see. */
 function lockedIdentityChangeReason(
-  { path, apiVersion, action, t }: { path: string; apiVersion: 2 | undefined; action: "renamed" | "deleted"; t: Translate },
+  { path, kind, apiVersion, action, t }: {
+    path: string; kind: ThemeFileGroup | undefined; apiVersion: 2 | undefined; action: "renamed" | "deleted"; t: Translate;
+  },
   _options = {},
-): string {
+): string | null {
+  const layout = resolveThemeLayout({}, { apiVersion });
+  const required = layout.requiredFiles.includes(path);
+  if (!required && (kind === undefined || !IDENTITY_LOCKED_GROUPS.has(kind))) return null;
   const copy = LOCKED_IDENTITY_COPY[action];
-  if (path === resolveThemeLayout({}, { apiVersion }).indexPagePath) return translateWith({ t, key: copy.page, token: "file", value: path });
-  if (lockedIdentityPaths({ apiVersion }).includes(path)) return translateWith({ t, key: copy.file, token: "file", value: path });
-  return translateWith({ t, key: copy.group, token: "file", value: path });
+  const key = path === layout.indexPagePath ? copy.page : required ? copy.file : copy.group;
+  return translateWith({ t, key, token: "file", value: path });
 }
 
 export interface ThemeExploreController {
@@ -264,12 +239,6 @@ export interface ThemeExploreController {
    * afterwards the detail is re-read, so the banner goes and Reset works on every file.
    */
   saveOriginal: () => Promise<void>;
-  /**
-   * Bumped after every successful save. The preview iframe keys off this to force a reload — the
-   * rendered page lives on the site server, not in this app's state, so re-rendering the component
-   * would otherwise show the pre-save HTML from the browser's cache.
-   */
-  previewNonce: number;
   /** Path of the file currently in inline-rename edit mode (double-click, or the ⋮ menu's Rename),
    *  or `null` when nothing is being renamed. */
   renamingPath: string | null;
@@ -335,32 +304,12 @@ export interface ThemeExploreController {
  * `styles.min.css` is exactly the distinction an author needs to see in a Styles or Assets list.
  */
 function fileLabel({ path, kind }: { path: string; kind: ThemeFileGroup }, _options = {}): string {
-  const base = path.slice(path.lastIndexOf("/") + 1);
+  const base = basenameOf({ path });
   return kind === "page" || kind === "partial" ? base.replace(/\.html$/, "") : base;
 }
 
 /** The path's own filename segment, extension included — what an inline rename edits. */
 function basenameOf({ path }: { path: string }, _options = {}): string { return path.slice(path.lastIndexOf("/") + 1); }
-
-/**
- * Why the HTML tab shows a read-only viewer instead of a textarea, for a file that IS readable but
- * not editable — see `ThemeExploreFile.editable`'s doc comment for the readable/editable split this
- * answers. A single generic message now: scripts had their own wording here until 2026-08-29 (owner
- * ask — "we need the ability to edit CSS and JS for the themes"), when `script` stopped being a
- * content-read-only group server-side (`explore.ts`'s `CONTENT_EDIT_LOCKED_GROUPS`), leaving `other`
- * the one remaining case this branch can actually render for.
- */
-export function readOnlyReason(): string {
-  return "This file type is read-only in Explore.";
-}
-
-/**
- * One of the two states `ThemeExplorePublishToggle` (`ThemeExplore.tsx`) can render — see that
- * component's own doc for what each one looks like.
- */
-export type ThemeExplorePublishState =
-  | { kind: "toggle"; published: boolean }
-  | { kind: "locked"; on: boolean; reason: string };
 
 /**
  * What a click on the publish switch does: a live toggle asks for the opposite of its published
@@ -370,36 +319,10 @@ export type ThemeExplorePublishState =
  * @complexity O(1).
  */
 export function dispatchPublishToggle(
-  { state, setPagePublished }: { state: ThemeExplorePublishState; setPagePublished: (published: boolean) => Promise<void> },
+  { state, setPagePublished }: { state: ThemePagePublishState; setPagePublished: (published: boolean) => Promise<void> },
   _options = {},
 ): void {
   if (state.kind === "toggle") void setPagePublished(!state.published);
-}
-
-/**
- * The reason — and the fixed switch position that goes with it — for a page that EXISTS but can
- * never be independently toggled. `theme.ts`'s `isPublishableThemePageCandidate` returns false for
- * exactly three shapes: `index`/`404` (`NON_ROUTABLE_THEME_PAGE_IDS`) or a declared Post/Page
- * template shell (`ThemeManifest.templates`) — keyed here off the page's own `label` (its id) rather
- * than a server-sent reason string, so this can never drift from that set without both files
- * changing together; `index`/`404` are the only two ids that constant names, so any OTHER label
- * reaching this function is, by construction, the remaining case.
- *
- * `index`/`404` show ON: both are genuinely live and rendered whenever a visitor reaches them (via
- * `/` and the 404 document respectively) regardless of any publish decision — except `index` once a
- * content Page is the home page, which {@link selectedFilePublishState} shows OFF (see
- * `homeFallbackPublishReason`, `features/pages/lib/theme-page-publish-state.ts`) — the switch's fixed
- * position reflects a true fact, same as everywhere else it appears. A declared template shell shows
- * OFF instead, for the opposite reason: it has NO independent public route of its own at all (nobody
- * ever reaches `/blog-post` directly), so showing it "on" would claim a reachability it never has —
- * see `theme.ts`'s own `isStandaloneThemePage` doc for the full three-way split this mirrors.
- *
- * @complexity O(1).
- */
-export function lockedPublishReason({ pageLabel, t }: { pageLabel: string; t: Translate }, _options = {}): { on: boolean; reason: string } {
-  if (pageLabel === "index") return homeFallbackPublishReason({ homePage: null, t });
-  if (pageLabel === "404") return { on: true, reason: t("Always published — error page") };
-  return { on: false, reason: t("Not a standalone page — used as a content template") };
 }
 
 /**
@@ -421,14 +344,14 @@ export function lockedPublishReason({ pageLabel, t }: { pageLabel: string; t: Tr
 export function selectedFilePublishState(
   { file, t }: { file: ThemeExploreFile | undefined; t: Translate },
   _options = {},
-): ThemeExplorePublishState | null {
+): ThemePagePublishState | null {
   if (!file) return null;
   if (file.published !== null) return { kind: "toggle", published: file.published };
   if (file.kind !== "page") return null;
   // `index` is the home fallback: OFF once a content Page is the home page — see
   // `homeFallbackPublishReason` (`features/pages/lib/theme-page-publish-state.ts`).
   if (file.label === "index") return { kind: "locked", ...homeFallbackPublishReason({ homePage: file.collidingContent, t }) };
-  return { kind: "locked", ...lockedPublishReason({ pageLabel: file.label, t }) };
+  return { kind: "locked", ...lockedPublishReason({ pageId: file.label, t }) };
 }
 
 /**
@@ -441,25 +364,11 @@ export function selectedFilePublishState(
  *
  * @complexity O(1).
  */
-export function publishToggleTipLabel({ state, t }: { state: ThemeExplorePublishState; t: Translate }, _optional: Record<string, never> = {}): string {
+export function publishToggleTipLabel({ state, t }: { state: ThemePagePublishState; t: Translate }, _optional: Record<string, never> = {}): string {
   if (state.kind === "locked") return state.reason;
   return t(
     "Whether this page has its own live URL on your site. Theme pages start off, because a theme ships generic placeholder content rather than yours. Turn one on once you've made it your own."
   );
-}
-
-/**
- * The currently selected file's label, or `""` before a file is selected. Pulled out to a top-level
- * function rather than an inline `selectedFile?.label ?? ""` — the optional-chain plus
- * nullish-coalescing pair scores two points against a cyclomatic-complexity budget. The `""`
- * fallback only ever matters transiently in practice: {@link selectedFilePublishState} already
- * returns `null` whenever there is no selected file, so `ThemeExplorePublishToggle` never actually
- * renders with an empty label.
- *
- * @complexity O(1).
- */
-export function selectedFileLabel({ file }: { file: ThemeExploreFile | undefined }, _options = {}): string {
-  return file?.label ?? "";
 }
 
 /**
@@ -506,7 +415,7 @@ export function themeExploreHtmlMode(
 
 /** The editor state a content-refresh read of the open file is checked against (see
  *  {@link shouldAdoptRefreshedText}). */
-export interface OpenFileSnapshot {
+interface OpenFileSnapshot {
   themeId: string;
   selected: string | null;
   source: string;
@@ -667,7 +576,7 @@ function renamedPath({ path, from, to }: { path: string | null; from: string; to
 /**
  * The loaded-file marker after the file at `from` in `themeId` was renamed to `to`. The server moves a file's bytes
  * unchanged, in the same folder and with the same extension (`theme-files.ts`'s `renameThemeFile`, `explore.ts`'s
- * `renameThemeFileIfChanged`). So a buffer read from `from` IS that file's text under `to`. The marker moves with it,
+ * `renameThemeFileOrRefusal`). So a buffer read from `from` IS that file's text under `to`. The marker moves with it,
  * and the editor stays loaded: no re-read, no unloaded render, and unsaved edits kept. Returned unchanged when the buffer
  * is another file's or nothing's, or when `renamed` (the new listing's entry) is not a readable, editable file. The
  * file-read effect then reads or clears it like any other open file.
@@ -752,7 +661,6 @@ async function fetchThemeExploreState(
     detail: {
       id: r.id,
       name: r.name,
-      tier: r.tier,
       apiVersion: r.apiVersion,
       status: r.status,
       errors: r.errors,
@@ -782,7 +690,7 @@ async function refetchAfterMutation(
   }
 }
 
-export interface ThemeExploreDependencies {
+interface ThemeExploreDependencies {
   port: ThemeExplorePort;
   t: Translate;
 }
@@ -790,7 +698,7 @@ export interface ThemeExploreDependencies {
 /** Route-supplied inputs that only steer the FIRST render — everything here is read once, by the
  *  initial-load effect, and never again. Kept out of {@link ThemeExploreDependencies} because these
  *  are not injected collaborators; they are values off the URL. */
-export interface ThemeExploreOptions {
+interface ThemeExploreOptions {
   /**
    * Page to open on, from `?page=` — a page id (`about`), its filename (`about.html`), or any other
    * value {@link resolveThemeExploreSelectionValue} (`theme-explore-url.hooks.ts`) accepts.
@@ -946,7 +854,6 @@ export function useThemeExplore(
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [previewNonce, setPreviewNonce] = useState(0);
   const [resetting, setResetting] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [savingOriginal, setSavingOriginal] = useState(false);
@@ -1209,7 +1116,6 @@ export function useThemeExplore(
       if (!shouldAdoptRefreshedText({ started, current: openFileRef.current, content })) return;
       setSource(content);
       setSavedSource(content);
-      setPreviewNonce((n) => n + 1);
     } catch (e) {
       if (!openFileTextSettlement.isCurrent({ generation }) || !isSameOpenFile(openFileRef.current, started)) return;
       setError(e instanceof Error ? e.message : tRef.current("failed to read file"));
@@ -1240,7 +1146,6 @@ export function useThemeExplore(
       await write.mutate({ input: () => port.putThemeFile({ themeId: themeId, path: selectedPath, content: source }) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
       setSavedSource(source);
       setNotice(translateWith({ t: tRef.current, key: "Saved {file}", token: "file", value: selected }));
-      setPreviewNonce((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : tRef.current("failed to save file"));
       return;
@@ -1280,7 +1185,6 @@ export function useThemeExplore(
         setLoadedFile({ themeId, path: selected });
       }
       setNotice(translateWith({ t: tRef.current, key: "Reset {file} to the original", token: "file", value: selected }));
-      setPreviewNonce((n) => n + 1);
       setResetConfirmOpen(false);
     } catch (e) {
       setError(resetErrorMessage({ e, path: selected, t: tRef.current }));
@@ -1290,6 +1194,17 @@ export function useThemeExplore(
     }
     await refreshModifiedState();
   }, [themeId, selected, port, refreshModifiedState]);
+
+  // A successful write can outlive a failed reread; report that read separately.
+  const adoptRefetchedState = useCallback(({ refetched }: { refetched: Awaited<ReturnType<typeof refetchAfterMutation>> }, _optional = {}) => {
+    if (!refetched.ok) {
+      setError(refetched.message);
+      return null;
+    }
+    setDetail(refetched.detail);
+    setFiles(refetched.files);
+    return refetched;
+  }, []);
 
   /**
    * Save the theme's current files as its stored original, then re-read the detail (same contract as
@@ -1306,19 +1221,14 @@ export function useThemeExplore(
       modifiedRefreshSettlement.next();
       setNotice(tRef.current("Saved as this theme's original"));
       const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
-      if (!refetched.ok) {
-        setError(refetched.message);
-        return;
-      }
-      setDetail(refetched.detail);
-      setFiles(refetched.files);
+      if (!adoptRefetchedState({ refetched })) return;
     } catch (e) {
       setError(e instanceof Error ? e.message : tRef.current("failed to save the original"));
     } finally {
       setSavingOriginal(false);
       savingOriginalRef.current = false;
     }
-  }, [themeId, port, modifiedRefreshSettlement]);
+  }, [themeId, port, modifiedRefreshSettlement, adoptRefetchedState]);
 
   /**
    * Actually perform a rename against the server and reconcile local state — the one place both the
@@ -1349,14 +1259,9 @@ export function useThemeExplore(
         if (!renameSettlement.isCurrent({ generation })) return;
         // The rename is done whatever the re-read says — see `refetchAfterMutation`.
         setNotice(translateWith({ t: tRef.current, key: "Renamed to {file}", token: "file", value: r.path }));
-        setPreviewNonce((n) => n + 1);
-        if (!refetched.ok) {
-          setError(refetched.message);
-          return;
-        }
-        const { detail: nextDetail, files: nextFiles } = refetched;
-        setDetail(nextDetail);
-        setFiles(nextFiles);
+        const adopted = adoptRefetchedState({ refetched });
+        if (!adopted) return;
+        const nextFiles = adopted.files;
         // Functional: the operator may have opened another file while this rename was in flight, and
         // the selection and the loaded-file marker must follow the same current state. A rename of the
         // open file keeps its text loaded (see `loadedFileAfterRename`), so the editor never renders
@@ -1377,15 +1282,16 @@ export function useThemeExplore(
         setRenameDraft("");
       }
     },
-    [themeId, port, renameSettlement, modifiedRefreshSettlement]
+    [themeId, port, renameSettlement, modifiedRefreshSettlement, adoptRefetchedState]
   );
 
   const startRename = useCallback(
     (path: string) => {
       const kind = files.find((f) => f.path === path)?.kind;
       const apiVersion = detail?.apiVersion;
-      if (lockedIdentityPaths({ apiVersion }).includes(path) || (kind !== undefined && IDENTITY_LOCKED_GROUPS.has(kind))) {
-        setError(lockedIdentityChangeReason({ path, apiVersion, action: "renamed", t: tRef.current }));
+      const refusal = lockedIdentityChangeReason({ path, kind, apiVersion, action: "renamed", t: tRef.current });
+      if (refusal !== null) {
+        setError(refusal);
         return;
       }
       setError(null);
@@ -1475,15 +1381,11 @@ export function useThemeExplore(
         // file waits for a list that has it.
         setNotice(translateWith({ t: tRef.current, key: "Copied to {file}", token: "file", value: r.path }));
         const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
-        if (!refetched.ok) {
-          setError(refetched.message);
-          return;
-        }
-        setDetail(refetched.detail);
-        setFiles(refetched.files);
+        const adopted = adoptRefetchedState({ refetched });
+        if (!adopted) return;
         // The copy becomes the open file, so the address bar names it — the way a click
         // (`select`) or a rename of the open file does — not the original it was copied from.
-        const copied = refetched.files.find((f) => f.path === r.path);
+        const copied = adopted.files.find((f) => f.path === r.path);
         if (copied) writeThemeExploreSelectionToUrl(copied);
         setSelected(r.path);
         setPendingSelection(null);
@@ -1494,7 +1396,7 @@ export function useThemeExplore(
         copyingRef.current = false;
       }
     },
-    [themeId, port, modifiedRefreshSettlement, confirmLeave]
+    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState]
   );
 
   /**
@@ -1507,8 +1409,9 @@ export function useThemeExplore(
     (path: string) => {
       const kind = files.find((f) => f.path === path)?.kind;
       const apiVersion = detail?.apiVersion;
-      if (lockedIdentityPaths({ apiVersion }).includes(path) || (kind !== undefined && IDENTITY_LOCKED_GROUPS.has(kind))) {
-        setError(lockedIdentityChangeReason({ path, apiVersion, action: "deleted", t: tRef.current }));
+      const refusal = lockedIdentityChangeReason({ path, kind, apiVersion, action: "deleted", t: tRef.current });
+      if (refusal !== null) {
+        setError(refusal);
         return;
       }
       setError(null);
@@ -1677,7 +1580,6 @@ export function useThemeExplore(
     reset,
     savingOriginal,
     saveOriginal,
-    previewNonce,
     renamingPath,
     renameDraft,
     setRenameDraft,

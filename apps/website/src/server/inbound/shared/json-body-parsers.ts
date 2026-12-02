@@ -31,7 +31,7 @@ export const PUBLIC_JSON_BODY_LIMIT_BYTES = 128 * 1024;
 export const AUTHENTICATED_JSON_BODY_LIMIT = "15mb";
 
 /** Decoded streamed telemetry bytes, enforced before any larger authenticated parser. */
-export const TELEMETRY_JSON_BODY_LIMIT = "16kb";
+const TELEMETRY_JSON_BODY_LIMIT = "16kb";
 
 /** Covers `TOVU_MAX_UPLOAD_BYTES` (50 MiB) once base64 inflates it ~1.33x, plus headroom. This is the limit for publish-content
  *  blob/bundle bodies — unchanged since before the video cap, because those routes never carry a video. */
@@ -98,6 +98,11 @@ const telemetryParser = express.json({ limit: TELEMETRY_JSON_BODY_LIMIT });
 const largeUploadParser = express.json({ limit: LARGE_UPLOAD_JSON_BODY_LIMIT });
 const mediaUploadParser = express.json({ limit: MEDIA_UPLOAD_JSON_BODY_LIMIT });
 
+const parserByLimit = new Map<string, RequestHandler>([
+  [PUBLIC_JSON_BODY_LIMIT, publicParser], [TELEMETRY_JSON_BODY_LIMIT, telemetryParser],
+  [LARGE_UPLOAD_JSON_BODY_LIMIT, largeUploadParser], [MEDIA_UPLOAD_JSON_BODY_LIMIT, mediaUploadParser],
+]);
+
 /** App-level parser for every route; session-gated paths are left for {@link parseAuthenticatedJsonBody}. */
 export const parsePublicJsonBody: RequestHandler = (req, res, next) => {
   if (isAuthenticatedBodyPath({ path: req.path })) {
@@ -111,10 +116,6 @@ export const parsePublicJsonBody: RequestHandler = (req, res, next) => {
  *  the full path whichever prefix the gate is mounted under. */
 export function parseAuthenticatedJsonBody(req: Request, res: Response, next: NextFunction): void {
   const limit = jsonBodyLimitForAuthenticatedRequest({ method: req.method, path: `${req.baseUrl}${req.path}` });
-  if (limit === TELEMETRY_JSON_BODY_LIMIT) { telemetryParser(req, res, next); return; }
-  const parserByLimit = new Map<string, RequestHandler>([
-    [PUBLIC_JSON_BODY_LIMIT, publicParser], [LARGE_UPLOAD_JSON_BODY_LIMIT, largeUploadParser], [MEDIA_UPLOAD_JSON_BODY_LIMIT, mediaUploadParser],
-  ]);
   (parserByLimit.get(limit) ?? authenticatedParser)(req, res, next);
 }
 

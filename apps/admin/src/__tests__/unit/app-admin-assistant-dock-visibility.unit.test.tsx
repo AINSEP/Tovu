@@ -11,7 +11,7 @@ import { App } from "../../App";
 import { appShellApiBody } from "../app-shell-api.fixture";
 import { aiAssistantApi } from "../../features/ai-assistant/api/ai-assistant-api";
 // Load the real lazy route before timing the preview-containment interaction.
-import "../../features/posts";
+import "../../features/posts/PostEditor";
 import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 
 const useAdminLocaleHook = useHostAdminLocale;

@@ -14,7 +14,6 @@ export function MainContent({
   projects,
   activeLabel,
   activeDescription,
-  onCreateWebsite,
   onOpenProject,
   onDeleteProject,
   onSiteUpdated,
@@ -29,7 +28,6 @@ export function MainContent({
   projects: readonly SiteRecord[];
   activeLabel: string;
   activeDescription: string;
-  onCreateWebsite: () => void;
   onOpenProject: (id: string) => void;
   onDeleteProject: (id: string) => Promise<void>;
   onSiteUpdated: (record: SiteRecord, previousId?: string) => void;
@@ -46,6 +44,7 @@ export function MainContent({
   if (isCreating || isImporting) {
     return null;
   }
+  const tokensNote = lastCreated && createdTokensNote({ record: lastCreated });
   return (
     <>
       {lastCreated && (
@@ -64,7 +63,7 @@ export function MainContent({
               removed rather than kept as copy no operator can read. */}
           <span className="creation-notice__text">
             <strong>{lastCreated.displayName}</strong> is ready — open it to start its own server.
-            {createdTokensNote({ record: lastCreated }) ? <> {createdTokensNote({ record: lastCreated })}</> : null}
+            {tokensNote ? <> {tokensNote}</> : null}
           </span>
         </p>
       )}
@@ -105,24 +104,18 @@ function ProjectsBody({
   onDelete: (id: string) => Promise<void>;
   onSiteUpdated: (record: SiteRecord, previousId?: string) => void;
 }) {
-  if (projectsLoading) {
+  const emptyMessage = projectsLoading ? 'Loading projects…' : loadError;
+  if (emptyMessage) {
     return (
       <div className="empty">
-        <p className="empty__body">Loading projects…</p>
-      </div>
-    );
-  }
-  if (loadError) {
-    return (
-      <div className="empty">
-        <p className="empty__body">{loadError}</p>
+        <p className="empty__body">{emptyMessage}</p>
       </div>
     );
   }
   return (
     <>
       {rescanError && <p className="empty__body">{rescanError}</p>}
-      {projects.length === 0 ? <NoWebsitesYet /> : <SiteGrid projects={projects} onOpen={onOpen} onDelete={onDelete} onRenamed={onSiteUpdated} onSiteUpdated={onSiteUpdated} />}
+      {projects.length === 0 ? <NoWebsitesYet /> : <SiteGrid projects={projects} onOpen={onOpen} onDelete={onDelete} onSiteUpdated={onSiteUpdated} />}
     </>
   );
 }

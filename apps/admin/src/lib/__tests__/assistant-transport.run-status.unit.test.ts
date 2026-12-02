@@ -6,7 +6,8 @@ import type { ChatMessage } from "@jini-ai/chat/core";
 import type { ChatTransport, RunHandlers } from "@jini-ai/chat/react";
 import { useConversation } from "@jini-ai/chat/react";
 
-import { createTovuAssistantTransport, terminalFailureError } from "../assistant-transport";
+import { createTovuAssistantTransport } from "../assistant-transport";
+import { terminalFailureError } from "@jini-ai/chat/core/run-events";
 import { persistableMessages } from "@jini-ai/chat/transports/http";
 import { shouldPublishOnMessagesChange } from "@jini-ai/admin/shell/components/AssistantDock/hooks/messages-change.hooks";
 import { FakeEventSource, resetFakeEventSource } from "./assistant-transport.test-helpers";

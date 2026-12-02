@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createFormCollectionRegistry } from '@jini-ai/cms/forms';
 import type { LoadedDeployTarget } from '@jini-ai/devops/deploy/site/deploy-targets/types';
 import { publicPageSecurityHeaders } from '../../../theme/public-page-security-headers.js';
-import { publishStaticSite } from '../adapter.js';
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 
 async function publishCapturingHeaders(t: TestContext, deps: Pick<Parameters<typeof publishStaticSite>[0], 'publicPageSecurityHeaders' | 'pluginExportHosts'>) {
   const root = mkdtempSync(path.join(tmpdir(), 'tovu-publish-frame-headers-'));

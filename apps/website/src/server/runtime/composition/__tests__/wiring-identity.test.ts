@@ -1,6 +1,7 @@
 // Deps-first import order, the same order every `tovu` CLI command loads the composition graph in
 // (see `sqlite-create-site-app-module-identity.integration.test.ts`'s header for why it matters).
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { externalMcpVaultRecord as hostedRecord } from "@jini-ai/mcp/federation/hosted";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -186,7 +187,7 @@ test("row 6: the tool projection carries one issued-token memory and one frozen-
 // envelope one makes must be readable by the other. The packed-run and P8g halves wait for H0.
 test("row 4: both import forms reach ONE external-mcp-vault module, so an envelope made through one is read through the other", () => {
   assert.ok(vaultBySubpath === vaultByRelativePath, "one module namespace");
-  assert.ok(vaultBySubpath.externalMcpVaultRecord === vaultByRelativePath.externalMcpVaultRecord, "record reader ===");
+  assert.ok(vaultBySubpath.externalMcpVaultPorts === vaultByRelativePath.externalMcpVaultPorts, "vault ports ===");
   const record = {
     id: "vault-1", workspaceId: "ws-1", kind: "mcp-env" as const, ownerKey: "server-1", principalId: null, binding: null,
     provider: null, label: "env", isDefault: false, revision: 1, last4: null, tokenLength: null, meta: {},
@@ -195,7 +196,7 @@ test("row 4: both import forms reach ONE external-mcp-vault module, so an envelo
   };
   const sealed = externalMcpVaultEnvelope({ record: record as never });
   assert.ok(sealed);
-  const read = vaultByRelativePath.externalMcpVaultRecord({ sealed, identity: { workspaceId: "ws-1", serverId: "server-1" }, kind: "mcp-env" });
+  const read = hostedRecord({ vaultErrors: vaultByRelativePath.externalMcpVaultPorts.vaultErrors, sealed, identity: { workspaceId: "ws-1", serverId: "server-1" }, kind: "mcp-env" });
   assert.equal(read.id, "vault-1", "the other import form recognizes the envelope's context");
 });
 

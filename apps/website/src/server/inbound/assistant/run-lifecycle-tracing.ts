@@ -22,5 +22,5 @@ export function traceRunLifecycle(
   const traced = withAiTracing({ lifecycle: required.lifecycle, sink: required.sink }, {
     onSinkError: (error: unknown) => warn(`[agent-daemon] AI trace sink failed: ${error instanceof Error ? error.name : typeof error}`),
   });
-  return { lifecycle: traced, dispose: () => traced.dispose(), noteRunInput: (input, _optional = {}) => traced.noteRunInput(input) };
+  return { lifecycle: traced, dispose: traced.dispose, noteRunInput: traced.noteRunInput };
 }

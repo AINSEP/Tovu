@@ -6,7 +6,7 @@ import { useSiteExport } from "../hooks/use-site-transfer.hooks";
 import { createFakeSiteTransferPort, type SiteShare } from "../hooks/site-transfer-dependencies.hooks";
 
 const t = (text: string) => text;
-const base: SiteShare = { shareId: "backup", file: "site.tovu.zip", bytes: 40, url: null, status: "active", createdAt: "2026-10-30T17:15:00Z", downloadUrl: "/download/backup" };
+const base: SiteShare = { shareId: "backup", file: "site.tovu.zip", bytes: 40, url: null, status: "active", createdAt: "2026-10-30T17:15:00Z", };
 
 it("labels backup and static exports even when their dates and sizes match", async () => {
   const port = createFakeSiteTransferPort({ listShares: async () => ({ shares: [base, { ...base, shareId: "static", file: "site-static-2026-10-30-1015.zip" }] }) });

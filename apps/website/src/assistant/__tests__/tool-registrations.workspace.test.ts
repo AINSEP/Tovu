@@ -10,7 +10,8 @@ import { InMemoryWorkspaceRepo } from "@jini-ai/cms/workspace";
 import { getWorkspaceAgentToolCatalog } from "@jini-ai/cms/workspace";
 import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-registrations";
 
-import { assertRiskMetadataIsWirable, buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { createRetiredReadToolIdRewriter, RETIRED_READ_TOOL_TO_CARD } from "../content-read-tool.js";
 

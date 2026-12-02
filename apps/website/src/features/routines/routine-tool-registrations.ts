@@ -27,9 +27,9 @@ const DOMAIN = "routines";
 const PERMISSION = "admin.assistant.use";
 
 /** The English keys double as the copy lookup keys; the host binds them to the operator's locale (`approvalText`). */
-export type RoutineCopyKey = "Create routine" | "Pause routine" | "Resume routine" | "Delete routine" | "Schedule" | "Prompt" | "Agent" | "Model"
+type RoutineCopyKey = "Create routine" | "Pause routine" | "Resume routine" | "Delete routine" | "Schedule" | "Prompt" | "Agent" | "Model"
   | "This routine runs only while Tovu is open and your computer is awake";
-export type RoutineCopy = (required: { key: RoutineCopyKey }, optional?: Record<string, never>) => string;
+type RoutineCopy = (required: { key: RoutineCopyKey }, optional?: Record<string, never>) => string;
 /** Default copy: the English keys themselves. */
 export const ROUTINE_TOOL_COPY: RoutineCopy = ({ key }) => key;
 
@@ -61,7 +61,7 @@ const catalog = indexCatalogById({ catalog: [
   { name: ROUTINE_DELETE_TOOL_ID, ...DETAIL, description: "Deletes a routine after the owner confirms a card. Pass the `revision` from routine_list. An already running run is not stopped.",
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "revision"], properties: { id: { type: "string" }, revision: { type: "integer" } } } },
 ] });
-export const routineDerivedRisk: DerivedRiskByToolId = new Map([
+const routineDerivedRisk: DerivedRiskByToolId = new Map([
   [ROUTINE_LIST_TOOL_ID, "none"], [ROUTINE_CREATE_TOOL_ID, "mutates-durable-state"],
   [ROUTINE_SET_ENABLED_TOOL_ID, "mutates-durable-state"], [ROUTINE_DELETE_TOOL_ID, "mutates-durable-state"],
 ]);
@@ -79,10 +79,10 @@ export interface RoutineToolHost {
   availability: () => RoutineAvailability;
   copy: RoutineCopy;
 }
-export interface RoutineToolsRequired extends RoutineToolHost {
+interface RoutineToolsRequired extends RoutineToolHost {
   requireHumanConfirm: typeof RequireHumanConfirm;
 }
-export interface RoutineToolDeps { workspaceId: string; authorize: AuthorizeFn }
+interface RoutineToolDeps { workspaceId: string; authorize: AuthorizeFn }
 
 type Refusal = { error: string };
 type Input = Record<string, unknown>;
@@ -128,10 +128,10 @@ function describeSchedule(schedule: unknown): string {
 }
 
 type CardFields = Pick<import("@jini-ai/core/contracts/site/human-confirm").HumanConfirmSpec, "errorCode" | "title" | "description" | "details" | "confirmLabel" | "danger">;
-type Row = { id?: string; name?: string; prompt?: string; schedule?: unknown; agentId?: string | null; model?: string | null; enabled?: boolean; revision?: number };
+type ApprovalCardRow = { name?: string; prompt?: string; schedule?: unknown; agentId?: string | null; model?: string | null };
 
 /** Card body: the facts the owner is approving, in their language through `copy`. */
-function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: Row; danger?: boolean }): CardFields {
+function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: ApprovalCardRow; danger?: boolean }): CardFields {
   const label = (key: RoutineCopyKey) => copy({ key }, {});
   return {
     errorCode: "ROUTINES", title: label(title), confirmLabel: label(title), danger,
@@ -144,10 +144,10 @@ function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; t
 }
 
 /** Read the exact row the owner will see; a revision that already moved is refused before any card. */
-async function readShownRow({ host, actor, id, revision }: { host: RoutineToolHost; actor: RoutineActor; id: string; revision: number }): Promise<{ row: Row } | Refusal> {
+async function readShownRow({ host, actor, id, revision }: { host: RoutineToolHost; actor: RoutineActor; id: string; revision: number }): Promise<{ row: ApprovalCardRow } | Refusal> {
   const found = await host.commands.get({ actor, id }, {});
   if (!found.ok) return { error: found.message };
-  const row = found.routine as unknown as Row;
+  const row = found.routine;
   return row.revision === revision ? { row } : { error: STALE };
 }
 
@@ -243,7 +243,6 @@ export function createRoutineToolDiscovery({ resolveOwnerActor, availability }: 
       availability() === "ready" && (await resolveOwnerActor({ principalId }, {})) !== null,
   };
 }
-export type RoutineToolDiscovery = ReturnType<typeof createRoutineToolDiscovery>;
 
 /**
  * The `routines` domain contributor. Installed only when the host supplies the bound commands, so a

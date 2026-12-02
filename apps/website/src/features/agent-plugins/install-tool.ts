@@ -62,10 +62,7 @@ export const { buildRegistrations, contributeAgentPluginsInstallTools } = bindAg
   listInstalledPlugins,
   seedBundledAgentPlugins,
   listBundledAgentPluginServers,
-  agentPluginActivations: {
-    resolveAgentPluginActivation: required => agentPluginActivations.resolveAgentPluginActivation(required),
-    isAgentPluginRecordedAsBundled: required => agentPluginActivations.isAgentPluginRecordedAsBundled(required),
-  },
+  agentPluginActivations,
   sha256: archive => createHash("sha256").update(archive).digest("hex"),
   installUploadedAgentPlugin,
   previewUploadedAgentPlugin,

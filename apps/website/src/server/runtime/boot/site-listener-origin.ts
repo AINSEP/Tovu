@@ -22,5 +22,12 @@ export function readSiteListenerOrigin(
   { fallbackScheme }: { fallbackScheme: "http" | "https" },
   { env = process.env }: { env?: NodeJS.ProcessEnv } = {},
 ): URL {
-  return new URL(env.TOVU_SITE_LISTENER_ORIGIN ?? `${fallbackScheme}://localhost:${Number(env.PORT ?? 3000)}`);
+  return new URL(siteListenerOriginValue({ env, fallbackScheme: () => fallbackScheme }));
+}
+
+/** Preserve the configured spelling and defer TLS discovery until a fallback is needed. */
+export function siteListenerOriginValue(
+  { env, fallbackScheme }: { env: NodeJS.ProcessEnv; fallbackScheme: () => 'http' | 'https' },
+): string {
+  return env.TOVU_SITE_LISTENER_ORIGIN ?? `${fallbackScheme()}://localhost:${Number(env.PORT ?? 3000)}`;
 }

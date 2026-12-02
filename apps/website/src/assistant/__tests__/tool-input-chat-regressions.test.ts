@@ -1,6 +1,7 @@
+import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import { executeCommand, InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 /** @file Real 2026-10-19..21 chat inputs: keep normalization ahead of policy and I/O. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -129,7 +130,7 @@ test('raw page writers leave slug resolution to the shared host adapter', async 
     pagesHtmlStore: () => { reads++; throw new Error('no store should open'); },
     executeCommand, clock: createFakeClock({ startIso: '2026-01-01T00:00:00Z' }),
     idGen: { newId: () => 'page-write-id' }, changeSets: new InMemoryChangeSetRepo(), recordedHtmlWrites: 'enabled',
-  }, host: bindPagesToolHost({}) });
+  }, host: pagesToolHost });
   const writers = registrations.filter(tool => tool.descriptor.id !== 'pages_read_html');
   assert.deepEqual(writers.map(tool => tool.descriptor.id).sort(), ['pages_move_region', 'pages_write_html', 'pages_write_region']);
   for (const registration of writers) {
@@ -145,7 +146,7 @@ test('chat-input regression: filesystem reads explain unsupported find and listi
   const registrations = buildFsFilesRegistrations({ workspaceId: 'ws', siteBinding: { dir: '/unused' },
     authorize: async () => ({ allowed: true, reason: 'test' }),
     resolveRoots: () => { resolutions++; throw new Error('no filesystem access expected'); },
-  });
+  }, testToolSurfaces());
   const read = registrations.find(tool => tool.descriptor.id === 'fs_read_file')!;
   const found = await executeRegisteredTool({ registration: read, input: { root: 'repo', path: 'development/docs/themes/themes-guide.md', find: 'post-previews' } });
   assert.equal(found.errorKind, 'validation');

@@ -22,8 +22,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import test from "node:test";
 
-import { classifyAllCoreColumns, collectCoreTables, computeCoreTableCopyOrder, DERIVED_OBJECTS, IDENTITY_COLUMN_INSERT_OVERRIDE, reseedSequenceSql } from "../migration/manifest.js";
-import { collectTransferTables } from "#src/features/database-transfer/table-catalog";
+import { classifyAllCoreColumns, collectCoreTables, computeCoreTableCopyOrder, DERIVED_OBJECTS } from "../migration/manifest.js";
+import { reseedIdentitySql } from "@jini-ai/db/transfer";
+import { collectTransferTables } from "#src/features/database-transfer/__tests__/table-catalog.support";
 import { createPgFixture } from "@jini-ai/db/testing/pg-fixture";
 
 const { dropDatabase, psql, recreateDatabase } = createPgFixture({
@@ -297,9 +298,9 @@ test("int4 rejects 2147483648 on a live server; int8 accepts the identical value
   assert.equal(readBack.stdout.trim(), OVER_INT32_MAX, "the exact value must round-trip, not just insert without erroring");
 });
 
-// --- 4. Identity/sequence reseeding: manifest's reseedSequenceSql actually prevents a collision --
+// --- 4. Identity/sequence reseeding: the production transfer DDL prevents collisions --------------
 
-test("reseedSequenceSql, executed after a copy that preserved original ids, makes the next plain insert land at max+1 with no collision", () => {
+test("reseedIdentitySql, executed after a copy that preserved original ids, makes the next plain insert land at max+1 with no collision", () => {
   const create = psql({ database: FIXTURE_DB, sql: `CREATE TABLE fx_posts (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, title text);` });
   assert.equal(create.ok, true, create.stderr);
 
@@ -309,7 +310,7 @@ test("reseedSequenceSql, executed after a copy that preserved original ids, make
   const bulkCopy = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_posts (id, title) OVERRIDING SYSTEM VALUE VALUES (1, 'a'), (2, 'b'), (5, 'e');` });
   assert.equal(bulkCopy.ok, true, bulkCopy.stderr);
 
-  const reseed = psql({ database: FIXTURE_DB, sql: reseedSequenceSql({ sqlTableName: "fx_posts", sqlColumnName: "id" }) });
+  const reseed = psql({ database: FIXTURE_DB, sql: reseedIdentitySql({ schema: "public", table: { name: "fx_posts", columns: [{ name: "id", sqlType: "bigint", notNull: true, identity: "ALWAYS" }], primaryKey: ["id"], indexes: [], foreignKeys: [], checks: [] } }) });
   assert.equal(reseed.ok, true, reseed.stderr);
 
   const insert = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_posts (title) VALUES ('next') RETURNING id;` });
@@ -317,11 +318,11 @@ test("reseedSequenceSql, executed after a copy that preserved original ids, make
   assert.equal(insert.stdout.trim(), "6", "expected the next identity value to be max(id)+1 = 6, not a collision or an arbitrary restart");
 });
 
-test("reseedSequenceSql handles the empty-table edge case: reseeding an empty table still starts identity at 1", () => {
+test("reseedIdentitySql handles the empty-table edge case: reseeding an empty table still starts identity at 1", () => {
   const create = psql({ database: FIXTURE_DB, sql: `CREATE TABLE fx_empty (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, title text);` });
   assert.equal(create.ok, true, create.stderr);
 
-  const reseed = psql({ database: FIXTURE_DB, sql: reseedSequenceSql({ sqlTableName: "fx_empty", sqlColumnName: "id" }) });
+  const reseed = psql({ database: FIXTURE_DB, sql: reseedIdentitySql({ schema: "public", table: { name: "fx_empty", columns: [{ name: "id", sqlType: "bigint", notNull: true, identity: "ALWAYS" }], primaryKey: ["id"], indexes: [], foreignKeys: [], checks: [] } }) });
   assert.equal(reseed.ok, true, reseed.stderr);
 
   const insert = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_empty (title) VALUES ('first') RETURNING id;` });
@@ -329,24 +330,24 @@ test("reseedSequenceSql handles the empty-table edge case: reseeding an empty ta
   assert.equal(insert.stdout.trim(), "1", "an empty table reseeded via the 3-arg setval(...,is_called=false) form must start at 1, not 2");
 });
 
-// --- BLOCKER #2: reseedSequenceSql must not reject legitimate non-positive source ids --------------
+// --- BLOCKER #2: reseedIdentitySql must not reject legitimate non-positive source ids --------------
 //
 // SQLite's INTEGER PRIMARY KEY AUTOINCREMENT accepts 0 and negative values; Postgres's default
-// identity sequence has a minimum of 1. The OLD reseedSequenceSql emitted
+// identity sequence has a minimum of 1. The retired manifest generator once emitted
 // `setval(seq, COALESCE(max(id),1), max(id) IS NOT NULL)`, which — for a table whose max(id) is 0 or
 // negative — passed that non-positive value straight through as BOTH the target and the "is_called"
 // flag, and Postgres's setval() rejects any target below the sequence's minimum outright: "value 0 is
 // out of bounds for sequence ... (1..9223372036854775807)". Critically, this happened AFTER the bulk
 // copy's rows had already landed, so the failure mode was "rows copy, then migration aborts."
 
-test("reseedSequenceSql: a table containing ONLY non-positive copied ids (0 and -1) reseeds to 1, not a collision and not a jump to 2", () => {
+test("reseedIdentitySql: a table containing ONLY non-positive copied ids (0 and -1) reseeds to 1, not a collision and not a jump to 2", () => {
   const create = psql({ database: FIXTURE_DB, sql: `CREATE TABLE fx_nonpositive (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, title text);` });
   assert.equal(create.ok, true, create.stderr);
 
   const bulkCopy = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_nonpositive (id, title) OVERRIDING SYSTEM VALUE VALUES (-1, 'a'), (0, 'b');` });
-  assert.equal(bulkCopy.ok, true, `the OLD reseedSequenceSql would still let this bulk copy through — the bug is in the reseed step, not the copy: ${bulkCopy.stderr}`);
+  assert.equal(bulkCopy.ok, true, `the old formula would still let this bulk copy through — the bug is in the reseed step, not the copy: ${bulkCopy.stderr}`);
 
-  const reseed = psql({ database: FIXTURE_DB, sql: reseedSequenceSql({ sqlTableName: "fx_nonpositive", sqlColumnName: "id" }) });
+  const reseed = psql({ database: FIXTURE_DB, sql: reseedIdentitySql({ schema: "public", table: { name: "fx_nonpositive", columns: [{ name: "id", sqlType: "bigint", notNull: true, identity: "ALWAYS" }], primaryKey: ["id"], indexes: [], foreignKeys: [], checks: [] } }) });
   assert.equal(reseed.ok, true, `reseed must succeed — the OLD formula failed here with "value 0 is out of bounds": ${reseed.stderr}`);
 
   const insert = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_nonpositive (title) VALUES ('next') RETURNING id;` });
@@ -359,14 +360,14 @@ test("reseedSequenceSql: a table containing ONLY non-positive copied ids (0 and 
   assert.equal(rows.stdout.trim(), "-1|a\n0|b\n1|next", "the copied -1/0 rows must survive unmodified, with the new row landing at 1");
 });
 
-test("reseedSequenceSql: a mixed-sign table (some non-positive, some positive ids) still reseeds to max+1 — the non-positive-id fix does not regress the ordinary case", () => {
+test("reseedIdentitySql: a mixed-sign table (some non-positive, some positive ids) still reseeds to max+1 — the non-positive-id fix does not regress the ordinary case", () => {
   const create = psql({ database: FIXTURE_DB, sql: `CREATE TABLE fx_mixed_sign (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, title text);` });
   assert.equal(create.ok, true, create.stderr);
 
   const bulkCopy = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_mixed_sign (id, title) OVERRIDING SYSTEM VALUE VALUES (-1, 'a'), (0, 'b'), (3, 'c');` });
   assert.equal(bulkCopy.ok, true, bulkCopy.stderr);
 
-  const reseed = psql({ database: FIXTURE_DB, sql: reseedSequenceSql({ sqlTableName: "fx_mixed_sign", sqlColumnName: "id" }) });
+  const reseed = psql({ database: FIXTURE_DB, sql: reseedIdentitySql({ schema: "public", table: { name: "fx_mixed_sign", columns: [{ name: "id", sqlType: "bigint", notNull: true, identity: "ALWAYS" }], primaryKey: ["id"], indexes: [], foreignKeys: [], checks: [] } }) });
   assert.equal(reseed.ok, true, reseed.stderr);
 
   const insert = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_mixed_sign (title) VALUES ('next') RETURNING id;` });
@@ -374,7 +375,8 @@ test("reseedSequenceSql: a mixed-sign table (some non-positive, some positive id
   assert.equal(insert.stdout.trim(), "4", "expected max(id)+1 = 4, the same ordinary-case behavior as the all-positive test above");
 });
 
-// --- HIGH #5: OVERRIDING SYSTEM VALUE is required for INSERT, forbidden/unnecessary for COPY -------
+// Explicit GENERATED ALWAYS ids need OVERRIDING SYSTEM VALUE for INSERT. COPY accepts them
+// without any override clause; adding the INSERT clause to COPY is a syntax error.
 
 test("a plain INSERT naming an explicit identity-column value fails WITHOUT OVERRIDING SYSTEM VALUE, and succeeds WITH it", () => {
   const create = psql({ database: FIXTURE_DB, sql: `CREATE TABLE fx_identity_insert (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, v text);` });
@@ -384,11 +386,11 @@ test("a plain INSERT naming an explicit identity-column value fails WITHOUT OVER
   assert.equal(withoutOverride.ok, false, "expected the bare INSERT to be rejected");
   assert.match(withoutOverride.stderr, /identity column/i);
 
-  const withOverride = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_identity_insert (id, v) ${IDENTITY_COLUMN_INSERT_OVERRIDE} VALUES (5, 'x');` });
-  assert.equal(withOverride.ok, true, `expected the INSERT to succeed once IDENTITY_COLUMN_INSERT_OVERRIDE is applied: ${withOverride.stderr}`);
+  const withOverride = psql({ database: FIXTURE_DB, sql: `INSERT INTO fx_identity_insert (id, v) OVERRIDING SYSTEM VALUE VALUES (5, 'x');` });
+  assert.equal(withOverride.ok, true, `expected the INSERT to succeed once OVERRIDING SYSTEM VALUE is applied: ${withOverride.stderr}`);
 });
 
-test("COPY accepts an explicit identity-column value with NO override syntax at all — the override clause this manifest exports must never be prepended to a COPY statement", () => {
+test("COPY accepts an explicit identity-column value with NO override syntax at all — the INSERT override clause must never be prepended to a COPY statement", () => {
   const create = psql({ database: FIXTURE_DB, sql: `CREATE TABLE fx_identity_copy (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, v text);` });
   assert.equal(create.ok, true, create.stderr);
 
@@ -436,7 +438,7 @@ test("a naive-local timestamp string casts to a DIFFERENT instant depending on t
 // --- MEDIUM #9: Z and offset forms are both valid, but do not sort consistently against each
 // other under plain string collation — a SEPARATE hazard from the naive-local ambiguity above -------
 
-test("string-collation ORDER BY on a text timestamp column disagrees with chronological ORDER BY when Z and offset forms mix — the concrete mechanism TIMESTAMP_ORDERING_REQUIRES_CANONICAL_Z documents", () => {
+test("string-collation ORDER BY on a text timestamp column disagrees with chronological ORDER BY when Z and offset forms mix", () => {
   const create = psql({ database: FIXTURE_DB, sql: `CREATE TABLE fx_ts_collation (id integer PRIMARY KEY, at text);` });
   assert.equal(create.ok, true, create.stderr);
 
@@ -459,7 +461,7 @@ test("string-collation ORDER BY on a text timestamp column disagrees with chrono
     collationOrder,
     instantOrder,
     "plain string-collation ORDER BY on the raw text column must disagree with chronological order here — that " +
-      "disagreement IS the hazard TIMESTAMP_ORDERING_REQUIRES_CANONICAL_Z documents, not a test bug"
+      "disagreement is the text-collation hazard, not a test bug"
   );
 });
 

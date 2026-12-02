@@ -13,10 +13,7 @@ import { acquireOperationLock, releaseOperationLock } from '../../contracts/core
 import { humanConfirmedToolHandler } from '#src/contracts/core/human-confirm';
 import { refuseUnexpectedKeysPort as refuseUnexpectedKeys } from '@jini-ai/core';
 import { adaptLegacyAuthorize } from '@jini-ai/cms/core';
-import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
-import { createSystemClock, createRandomUuidGenerator } from '@jini-ai/platform/system';
-import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
 import { buildMigrateForwardHooks } from './gated-hooks.js';
 import { getDatabaseAgentToolCatalog } from './agent-tools.js';
 import { TOVU_DATABASE_MESSAGES } from './db-messages.js';
@@ -48,7 +45,7 @@ const MIGRATE_FORWARD_DIALOG_COPY = {
 };
 export function buildDatabaseRegistrations(
   { routeDeps, mutationActor }: { routeDeps: DatabaseToolDeps; readonly mutationActor: DatabaseMutationActorBinding },
-  { surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) } }: { surfaces?: AssistantSurfaceDeps } = {},
+  { surfaces }: { surfaces: AssistantSurfaceDeps },
 ): ToolRegistration[] {
   return buildWithPorts({ ...routeDeps, surfaces, mutationActor,
     catalog: getDatabaseAgentToolCatalog(), messages: TOVU_DATABASE_MESSAGES, migrateForwardDialog: MIGRATE_FORWARD_DIALOG_COPY,

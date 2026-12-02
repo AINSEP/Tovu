@@ -3,7 +3,7 @@ import { type ContentKernel, schemaErasedKernel } from "../../platform/db/conten
 import type { ContentDb } from "../../platform/db/sqlite/content-db.js";
 
 /** Tovu owns the persisted table name. */
-export const PRESENTATION_TABLES = { presentationSettings: "presentation_settings" } as const;
+const PRESENTATION_TABLES = { presentationSettings: "presentation_settings" } as const;
 
 /**
  * @file The presentation-settings repo on a site's SQLite `content.db`: {@link SqlPresentationSettingsRepo}

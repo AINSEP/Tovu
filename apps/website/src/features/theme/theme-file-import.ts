@@ -21,7 +21,7 @@
  */
 import { MediaImportValidationError } from "@jini-ai/cms/media/import";
 import type { HttpClientPort } from "#src/platform/http/index";
-import { sniffContentType } from "../media/index.js";
+import { sniffContentType } from "@jini-ai/cms/media";
 import { fetchImage } from "../media-import/fetch-image.js";
 import { openFsFileForRead } from "../fs-files/fs-files.js";
 import { fileExtension } from "./file-identity-lock.js";
@@ -86,7 +86,7 @@ export const THEME_IMPORT_POLICY = {
 };
 
 /** What one import wrote. `path` is theme-relative; `sourceUrl` is the final hop the bytes came from. */
-export interface ImportedThemeFile {
+interface ImportedThemeFile {
   path: string;
   contentType: string;
   bytes: number;

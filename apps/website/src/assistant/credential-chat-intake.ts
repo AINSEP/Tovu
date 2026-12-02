@@ -24,19 +24,18 @@ export function redactAdminRunContextRef({ contextRef }: { contextRef: string },
     readPickedFolders({ value: (userMessage as { folders?: unknown }).folders }, {});
   }
   // Stateless CLI prompts include history; userPrompt identifies what the human sent THIS turn.
-  const currentText = typeof safe.userPrompt === "string" ? safe.userPrompt : safe.prompt;
-  const currentRedacted = typeof currentText === "string" && redactUserText({ text: currentText }, {}).secretRedacted;
+  const currentField = typeof safe.userPrompt === "string" ? "userPrompt" : "prompt";
   for (const field of ['prompt', 'coldStartContext', 'userPrompt'] as const) {
     const text = safe[field];
     if (typeof text !== "string") continue;
     const redaction = redactUserText({ text }, {});
     safe[field] = redaction.text;
+    if (field === currentField && redaction.secretRedacted) safe.secretRedacted = true;
   }
   // Lifecycle acceptance may sanitize this envelope again before model dispatch. Preserve the
   // signal without inferring a paste from placeholder prose. Only the CURRENT user's redaction
   // is a paste signal: history (e.g. a DKIM record from an earlier turn) is still sanitized above,
   // but flagging it put "The user tried to share a credential" on an unrelated message like
   // "https://example.com/ I really like it".
-  if (currentRedacted) safe.secretRedacted = true;
   return JSON.stringify(safe);
 }

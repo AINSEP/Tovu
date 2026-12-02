@@ -11,7 +11,6 @@ import {
   cancelDaemonRunBestEffort,
   fetchAgentDaemon as demandFetch,
   fetchAgentDaemonEventStream as demandStream,
-  forwardToAgentDaemon as demandForward,
 } from "../assistant-daemon-client.js";
 import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 
@@ -34,7 +33,6 @@ import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability
 // This suite tests HTTP/retry spans after readiness. Lifecycle behavior has its own DI suite.
 const fetchAgentDaemon: typeof demandFetch = (required, options = {}) => demandFetch(required, { ...options, ensureReady: async () => {} });
 const fetchAgentDaemonEventStream: typeof demandStream = (required, options = {}) => demandStream(required, { ...options, ensureReady: async () => {} });
-const forwardToAgentDaemon: typeof demandForward = (required, options = {}) => demandForward(required, { ...options, ensureReady: async () => {} });
 
 const TOKEN_ENV = "TOVU_AGENT_DAEMON_TOKEN";
 
@@ -296,16 +294,6 @@ test("fetchAgentDaemon: each boot-window retry is its own span, so a refused att
   assert.ok(spans.length >= 2, `expected a refused attempt plus the answered one, got ${spans.length}`);
   assert.equal(spans[0].status.code, SpanStatusCode.ERROR);
   assert.equal(spans.at(-1)!.attributes["http.response.status_code"], 200);
-});
-
-test("forwardToAgentDaemon passes its observability port through to the call it makes", async (t) => {
-  const daemon = await startDaemon(t, (_s, res) => res.end("{}"));
-  withEnv(t, { JINI_AGENT_DAEMON_URL: daemon.origin });
-  const { exporter, port } = createInMemoryOtel();
-
-  await forwardToAgentDaemon({ req: fakeReq({ originalUrl: "/api/runs", method: "GET" }), res: fakeRes().res }, { observability: port });
-
-  assert.equal((await finishedSpans(exporter, 1))[0].name, "GET 127.0.0.1");
 });
 
 test("cancelDaemonRunBestEffort ignores an unknown run but reports an unexpected HTTP failure", async (t) => {

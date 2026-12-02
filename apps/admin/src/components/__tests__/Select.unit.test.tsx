@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useSelectDropdown } from "@jini-ai/ui/admin-widgets";
 
-import { resolveSelectTriggerLabel, Select, type SelectOption } from "../Select/Select";
+import { resolveSelectTriggerLabel } from "@jini-ai/ui/admin-widgets";
+import { Select, type SelectOption } from "../Select/Select";
 
 /**
  * @file `Select` — the custom searchable dropdown built to replace `WidgetPickerDialog.tsx`'s two

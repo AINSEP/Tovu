@@ -12,8 +12,7 @@ import { defaultChatDbPath, defaultContentDbPath, resolveSiteStoragePaths } from
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
 import { resolveSiteRoot } from "../../../platform/site-dir/site-root.js";
 import { describeSiteBinding } from "../../../platform/site-dir/site-registry.js";
-import { resolveSitesDeps } from "../../../features/sites/deps.js";
-import { bundledAgentPluginsDir } from "../../../server/runtime/composition/site-paths.js";
+import { resolveSiteSwitchBase } from "../../../features/sites/site-admin.js";
 
 /**
  * @file `tovu serve <dir>` must leave ONE answer to "where is this site?" behind — the 2026-09-07
@@ -131,14 +130,12 @@ test("tovu serve <dir>: the sites agent-tool deps built from the daemon's own bi
   pinServedSiteDirIntoEnv({ target: TARGET }, { env: apiEnv });
   const childEnv = { ...apiEnv, ...buildDaemonSpawnEnvOverrides({ workspaceId: "ws-1", siteDir: TARGET, daemonPortOverride: undefined }) };
 
-  const resolved = resolveSitesDeps({
-    bundledSourceRoot: bundledAgentPluginsDir(),
-    workspaceId: "ws-1",
-    createSite: async () => { throw new Error("unexpected site creation"); },
-    authorize: async () => ({ allowed: true, reason: "test" }),
-    siteBinding: describeSiteBinding({ env: childEnv, cwd: process.cwd() }),
+  const gate = resolveSiteSwitchBase({
+    binding: describeSiteBinding({ env: childEnv, cwd: process.cwd() }),
+    switchingEnabled: true,
   });
-  assert.equal(resolved.switcherCompatible, false, "this is the flag sites_duplicate_site's handler refuses on");
+  assert.equal(gate.ok, false, "sites_duplicate_site must refuse this daemon binding");
+  if (!gate.ok) assert.equal(gate.code, "SITE_BINDING_NOT_SWITCHABLE");
 });
 
 test("a switcher-chosen boot is untouched — the default dev boot keeps site switching enabled", () => {

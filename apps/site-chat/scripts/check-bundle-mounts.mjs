@@ -190,7 +190,7 @@ export const scenarios = [
   {
     name: "poisoned transcript entry (REQ-1 fail-soft rehydrate)",
     seed: ({ storage }, _options = {}) => storage.setItem(TRANSCRIPT_STORAGE_KEY, "{not valid json, this is deliberately corrupt"),
-    // Fail-soft rehydrate (`loadPersistedState` inside `session-store.ts`) clears the corrupt key
+    // Fail-soft rehydrate (`createSiteSessionStore().load` inside `session-store.ts`) clears the corrupt key
     // synchronously, before first render, so the corrupt STRING itself must never survive. What the
     // key holds by the time this runs is a separate, timing-dependent question this assertion must
     // NOT depend on: `SiteAssistantWidget.tsx`'s own REQ-1 persistence effect legitimately re-writes
@@ -225,7 +225,7 @@ export const scenarios = [
     // consumed/replaced, a `TRANSCRIPT_STORAGE_KEY` version bump in `session-store.ts` left
     // un-mirrored here would seed a key the running bundle never even reads, and this scenario would
     // still pass on "still mounts" alone — vacuously, since the wrong-shaped entry it meant to
-    // exercise was never actually read by `loadPersistedState`.
+    // exercise was never actually read by `createSiteSessionStore().load`.
     verify: ({ storage }, _options = {}) => {
       const value = storage.getItem(TRANSCRIPT_STORAGE_KEY);
       if (value === null) return; // effect has not (yet) re-persisted — also a valid post-clear state.

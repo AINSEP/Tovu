@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import type { TestContext as NodeTestContext } from 'node:test';
 import { createRequire, registerHooks } from 'node:module';
-import React, { act, createElement } from 'react';
+import React, { act, createElement, type ReactElement } from 'react';
 import type { CreatedSiteRecord, SiteFolders, SiteRecord } from '../contracts/project.js';
 import type { RunnerSectionId } from '../contracts/sections.js';
 import type { ImportHandoffRequest } from '../contracts/import-handoff.js';
@@ -47,7 +47,7 @@ export const { createRoot } = await import('react-dom/client');
 export const { useSiteStorageSettings } = await import('./use-site-storage-settings.hooks.js');
 export const { App } = await import('./App.js');
 
-export type TestContext = Pick<NodeTestContext, 'after'>;
+type TestContext = Pick<NodeTestContext, 'after'>;
 
 export function site({ id }: { id: string }, { fields = {} }: { fields?: Partial<SiteRecord> } = {}): SiteRecord {
   return {
@@ -84,7 +84,7 @@ function installBridge(overrides: Partial<RunnerInventoryBridge> = {}) {
     onFindToggle: ({ listener }: { listener: () => void }, _options = {}) => { listeners.find.add(listener); return () => listeners.find.delete(listener); },
     findInPage: async () => { calls.push('find'); }, stopFindInPage: async () => { calls.push('stop-find'); }, onFindResult: () => () => {},
     onZoomCommand: () => () => {}, getZoomLevel: () => 0, setZoomLevel: () => {},
-    getPathForFile: () => '', pickWorkingDirectory: async () => null, recentWorkingDirectories: async () => [],
+    getPathForFile: () => '', pickWorkingDirectory: async () => null,
     workingDirectoryExists: async () => true, normalizeWorkingDirectory: async ({ directory }: { directory: string }, _options = {}) => directory,
     ...overrides,
   } as RunnerInventoryBridge;
@@ -92,38 +92,87 @@ function installBridge(overrides: Partial<RunnerInventoryBridge> = {}) {
   return { bridge, listeners, calls };
 }
 
-const FOLDERS: SiteFolders = { roots: [], extraRoots: [] } as unknown as SiteFolders;
-function useFakeFolders(): SiteFoldersSettings {
+const FOLDERS = { roots: [], extraRoots: [] } as unknown as SiteFolders;
+
+/** The Projects header's `SitesFolders` seam: settled, no folders, every action a no-op. */
+export function useFakeFolders(): SiteFoldersSettings {
   return { folders: FOLDERS, busy: false, error: null, clearError() {}, addFolder: async () => {}, setHome: async () => {}, saveSettings: async () => {}, removeFolder: async () => {} };
+}
+
+/**
+ * The Settings menu's "Sites settings…" seam: the desktop's real `useSiteStorageSettings` over
+ * {@link useFakeFolders}, with `show` counted instead of opening Jini's dialog shell (see
+ * `App.render.test.ts` on why that shell cannot render under this file's React).
+ */
+export function fakeSiteSettings(_input = {}, _options = {}): { useSiteSettings: typeof useSiteStorageSettings; shown: () => number } {
+  let shown = 0;
+  const useSiteSettings: typeof useSiteStorageSettings = (required, options = {}) => ({
+    ...useSiteStorageSettings(required, { ...options, useFolders: useFakeFolders }),
+    show: () => { shown++; },
+  });
+  return { useSiteSettings, shown: () => shown };
+}
+
+
+/** What {@link mount} hands back: the root's container, a re-render, and real-event helpers. */
+export interface Mounted {
+  container: HTMLElement;
+  render: (required: { next: ReactElement }, options?: {}) => void;
+  all: (required: { selector: string }, options?: {}) => HTMLElement[];
+  byLabel: (required: { label: string }, options?: {}) => HTMLElement | null;
+  byText: (required: { text: string }, options?: { selector?: string }) => HTMLElement | undefined;
+  text: () => string;
+  click: (required: { el: Element | null | undefined }, options?: {}) => Promise<void>;
+  type: (required: { input: HTMLInputElement; value: string }, options?: {}) => Promise<void>;
+}
+
+/**
+ * Render `element` into its own root, unmounted when the test ends.
+ * @param t the test context.
+ * @param element the component under test, built with `createElement`.
+ */
+export function mount({ t, element }: { t: TestContext; element: ReactElement }, _options = {}): Mounted {
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  t.after(() => { act(() => root.unmount()); container.remove(); });
+  const render = ({ next }: { next: ReactElement }, _options = {}) => act(() => root.render(next));
+  render({ next: element });
+  const all = ({ selector }: { selector: string }, _options = {}) => [...container.querySelectorAll<HTMLElement>(selector)];
+  return {
+    container,
+    render,
+    all,
+    byLabel: ({ label }, _options = {}) => container.querySelector<HTMLElement>(`[aria-label="${label}"]`),
+    byText: ({ text }, { selector = 'button' } = {}) => all({ selector }).find((el) => el.textContent?.trim() === text),
+    text: () => container.textContent ?? '',
+    async click({ el }, _options = {}) {
+      assert.ok(el, 'element to click is on screen');
+      await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); });
+      await settle();
+    },
+    async type({ input, value }, _options = {}) {
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')?.set;
+        if (!setter) throw new Error('test input value setter is missing from the DOM');
+        setter.call(input, value);
+        input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+    },
+  };
 }
 
 export const settle = () => act(async () => { for (let i = 0; i < 6; i++) await new Promise<void>((resolve) => setImmediate(resolve)); });
 
 export async function renderApp(t: TestContext, overrides: Partial<RunnerInventoryBridge> = {}) {
   const host = installBridge(overrides);
-  let settingsShown = 0;
-  const useSiteSettings: typeof useSiteStorageSettings = (required, options = {}) => ({
-    ...useSiteStorageSettings(required, { ...options, useFolders: useFakeFolders }),
-    show: () => { settingsShown++; },
-  });
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
-  t.after(() => { act(() => root.unmount()); container.remove(); });
+  const { useSiteSettings, shown } = fakeSiteSettings();
   const props: NonNullable<Parameters<typeof App>[0]> = { sitesSettings: { useFolders: useFakeFolders, useSiteSettings } };
   // `App`'s whole props object is optional (production calls `<App />`), which `createElement`'s
   // overloads cannot infer through; the cast only restates that signature with props required.
-  act(() => root.render(createElement(App as (required: typeof props) => ReturnType<typeof App>, props)));
+  const mounted = mount({ t, element: createElement(App as (required: typeof props) => ReturnType<typeof App>, props) });
   await settle();
-  const all = ({ selector }: { selector: string }, _options = {}) => [...container.querySelectorAll<HTMLElement>(selector)];
-  const byText = ({ text }: { text: string }, { selector = 'button' }: { selector?: string } = {}) => all({ selector }).find((el) => el.textContent?.trim() === text);
-  const byLabel = ({ label }: { label: string }, _options = {}) => container.querySelector<HTMLElement>(`[aria-label="${label}"]`);
-  const click = async ({ el }: { el: Element | null | undefined }, _options = {}) => {
-    assert.ok(el, 'element to click is on screen');
-    await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); });
-    await settle();
-  };
   const key = ({ el, init }: { el: Element; init: Record<string, unknown> }, _options = {}) => act(() => { el.dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, ...init })); });
-  return { ...host, container, all, byText, byLabel, click, key, text: () => container.textContent ?? '', settingsShown: () => settingsShown };
+  return { ...host, ...mounted, key, settingsShown: shown };
 }
 
 /** Opens the first card of the grid as a tab. */

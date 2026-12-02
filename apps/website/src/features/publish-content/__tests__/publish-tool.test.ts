@@ -1,10 +1,10 @@
 import { actorForMutation } from "#src/server/runtime/composition/mutation-actor";
 import assert from "node:assert/strict";
-import { NO_INCIDENT_REPORTER } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import test from "node:test";
 import { ToolInputError, ToolPermissionDeniedError } from "@jini-ai/core";
-import { plan, confirm, execute, PlanStaleError } from "../../../contracts/core/gated-mutations/gateway.js";
-import { importErrorResponse } from "../../../server/inbound/admin-http/routes/publish-content/import-errors.js";
+import { plan, confirm, execute } from "../../../contracts/core/gated-mutations/gateway.js";
+import { PlanStaleError } from "@jini-ai/core/gated-mutations";
+import { knownImportErrorResponse } from "../../../server/inbound/admin-http/routes/publish-content/import-errors.js";
 import { stageBundle } from "@jini-ai/cms/publish/transfer";
 import { buildPublishContentImportHooks } from "@jini-ai/cms/publish/content/gated-hooks";
 import { contentHash } from "@jini-ai/cms/publish/content/content-hash";
@@ -101,7 +101,7 @@ async function fixture(entities = [post("one", "How Tovu Saves You Time"), post(
       } catch (error) {
         if (!(error instanceof PlanStaleError)) throw error;
         // The real peer turns a stale plan into an HTTP refusal instead of a network failure.
-        const refusal = importErrorResponse({ err: error }, { reporter: NO_INCIDENT_REPORTER });
+        const refusal = knownImportErrorResponse({ err: error })!;
         return { status: refusal.status, headers: {}, bodyText: JSON.stringify(refusal.body) };
       }
     } else throw new Error(`unexpected peer call: ${path}`);
@@ -176,7 +176,7 @@ test("publishes pending content without a UI card and returns live slug URLs", a
   assert.equal(result.published[0].publicUrl, "https://live.example/how-tovu-saves-you-time");
   assert.match(result.message, /^Published 2 items/);
   assert.deepEqual(f.counts(), { confirms: 1, executes: 1 });
-  assert.equal(contributePublishContentTools().risk.get(ID), "mutates-durable-state");
+  assert.equal(contributePublishContentTools({ buildPublishContentDeps: () => assert.fail("risk discovery must not build ports") }).risk.get(ID), "mutates-durable-state");
 });
 
 test("an absent input publishes exactly like an empty one", async () => {

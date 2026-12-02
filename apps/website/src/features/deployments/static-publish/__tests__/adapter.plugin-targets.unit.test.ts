@@ -23,7 +23,8 @@ import { renderHeadersFile } from "@jini-ai/devops/static-export/site/static-sec
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 
 import { adaptInstalledTarget } from "@jini-ai/devops/deploy/site/static-publish/adapter";
-import { publishStaticSite, type StaticPublishDeps } from "../adapter.js";
+import { type StaticPublishDeps } from '../adapter.js';
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 import type { PublishCredentialSource, StaticPublishConfig } from "@jini-ai/devops/deploy/site/static-publish/types";
 
 /**

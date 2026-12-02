@@ -452,7 +452,7 @@ for (const failure of [new Error("token store unavailable"), "private token fail
     // 88f429c25: Error and non-Error failures alike answer the concealed incident envelope.
     assertAdminResponse({ actual: await confirmed.json(), expected: { error: "internal error", code: "INTERNAL_ERROR" } }, { failure: { message: "The database confirmation could not be completed.", action: "Check the result before repeating this operation. Copy details and report this problem.", step: "database confirmation" } });
     assert.equal(save.mock.callCount(), 1);
-    assert.equal(await deps.gatedMutations.gatewayDeps.tokens.count(), 0);
+    assert.equal(await deps.gatedMutations.gatewayDeps.tokens.count({}), 0);
     assert.deepEqual(await deps.restorePointsRepo.list(), []);
   });
 }

@@ -1,3 +1,5 @@
+import type { SettingsSliceRefreshPort } from "@jini-ai/ui/panel-kit";
+import { publishSettingsRefresh, subscribeToSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 /**
  * @file Tovu's bindings for the collaborators the `@jini-ai/admin` shell takes by injection
  * (ex5-fnd-kit review, rv-g FIX 1/3). Jini's shell imports no core implementation and writes no
@@ -87,10 +89,10 @@ export const standingDraftLocalBackup = createStandingDraftLocalBackup({
  * The question tool that opted in to typed answers. Spelled here because the admin cannot import
  * the website's tool registrations; registered in `apps/website/src/assistant/tool-registrations.ts`.
  */
-export const ASK_CHOICE_TOOL_ID = "assistant_ask_choice";
+const ASK_CHOICE_TOOL_ID = "assistant_ask_choice";
 
 /** Tovu mounts the MCP-UI route behind the admin-session-gated prefix, same as `mcpUiToolCaller`. */
-export const ADMIN_MCP_UI_TOOL_CALLS_PATH = "/api/admin/v1/mcp-ui/tool-calls";
+const ADMIN_MCP_UI_TOOL_CALLS_PATH = "/api/admin/v1/mcp-ui/tool-calls";
 
 /**
  * Binds `@jini-ai/chat/react`'s generic `createTypedAnswerPoster` to Tovu's own question tool and
@@ -119,3 +121,9 @@ export function createA2uiActionPoster({ baseUrl }: { baseUrl: string }, options
     reportFailure: ({ args }) => console.error(...args),
   }, { timeoutMs: options.timeoutMs, headers: options.headers });
 }
+
+/** Shared host connection; each settings consumer filters its own namespaces. */
+export const settingsRefreshPort: SettingsSliceRefreshPort = {
+  publish: ({ namespaces }) => publishSettingsRefresh(namespaces),
+  subscribe: ({ listener }) => subscribeToSettingsRefresh(listener),
+};

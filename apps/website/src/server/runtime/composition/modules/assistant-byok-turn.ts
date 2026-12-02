@@ -1,3 +1,4 @@
+import { beginStream, writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ToolAccessRun } from "@jini-ai/daemon";
 import { admittedToolSources } from "@jini-ai/daemon";
@@ -14,7 +15,6 @@ import type { createAutomaticPluginRuns } from "#src/features/agent-plugins/auto
 import { createAiTraceRecorder } from "@jini-ai/core/contracts/ai-trace";
 import { readChatAgentPluginState } from "@jini-ai/agent-plugins/lifecycle";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
-import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { randomUUID } from "node:crypto";
@@ -35,26 +35,9 @@ const BYOK_MAX_TOOL_TURNS = 24;
 /** SSE framing. Local to this module, same convention (and same reason: kept in one place so event
  *  names cannot drift between branches) as `site-assistant.ts`'s identical helper — not shared
  *  cross-module because both are a few lines and neither has a second real caller yet. */
-export function sse({ res, event, data }: { res: Response; event: string; data: unknown }, _optional = {}): void {
-  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-}
-
-function beginStream(req: Request, res: Response): void {
-  res.status(200).set({
-    "content-type": "text/event-stream",
-    "cache-control": "no-cache, no-transform",
-    // Same reasoning as `site-assistant.ts`'s identical guard: HTTP/2 throws
-    // `ERR_HTTP2_INVALID_CONNECTION_HEADER` on a `connection` header, and dropping it changes
-    // nothing observable for an HTTP/1.1 client (keep-alive is already its default there).
-    ...(req.httpVersionMajor < 2 ? { connection: "keep-alive" } : {}),
-    "x-accel-buffering": "no",
-  });
-  res.flushHeaders?.();
-}
-
 /**
  * Transforms one `SurfaceEmission` into the bare `RunAgentPayload`-shaped object this route's own
- * `sse(res, "agent", ...)` writes onto the wire.
+ * `writeStreamEvent` writes onto the wire.
  *
  * Mirrors `@jini-ai/daemon`'s `delegated-tool-bridge.ts` `emitSurface` closure byte-for-byte (traced
  * directly, not inferred): `emission.channel` becomes the payload's `type`, `emission.payload`'s own
@@ -154,13 +137,13 @@ export function rememberByokSources(run: LiveByokToolRun, sources: ReturnType<ty
 
 /** Access revocation is an owner's Stop even when a provider reports its aborted socket as error. */
 function endByokResponse({ res, lowered, reason }: { res: Response; lowered: boolean; reason: string }): void {
-  sse({ res, event: 'end', data: { reason: lowered ? 'stop' : reason } });
+  writeStreamEvent({ res, event: 'end', data: { reason: lowered ? 'stop' : reason } });
   res.end();
 }
 
 /** Preserve partial answer text and the access-change status emitted through the existing stream. */
 function endFailedByokResponse({ res, error, lowered }: { res: Response; error: unknown; lowered: boolean }): void {
-  if (!lowered) sse({ res, event: 'error', data: { type: 'error', message: error instanceof Error ? error.message : String(error) } });
+  if (!lowered) writeStreamEvent({ res, event: 'error', data: { type: 'error', message: error instanceof Error ? error.message : String(error) } });
   endByokResponse({ res, lowered, reason: 'error' });
 }
 
@@ -203,8 +186,8 @@ async function appendAutomaticPluginGuidance({ run, principal, conversationId, p
       const guidance = await automaticPluginRuns.start({ runId: run.id, context: {
         principal, conversationId, state: readChatAgentPluginState({ value: pluginBody.agentPluginState }),
         query: typeof pluginBody.userPrompt === 'string' ? pluginBody.userPrompt.slice(0, 16000) : messages[messages.length - 1]?.content ?? '', pinned, signal: abort.signal,
-        emitSurface: async emission => { sse({ res, event: 'agent', data: toWireSurfacePayload({ emission, toolUseId: `agent-plugins:${run.id}` }) }); },
-        publish: async value => { sse({ res, event: 'agent', data: { type: 'agent_plugins', ...value } }); },
+        emitSurface: async emission => { writeStreamEvent({ res, event: 'agent', data: toWireSurfacePayload({ emission, toolUseId: `agent-plugins:${run.id}` }) }); },
+        publish: async value => { writeStreamEvent({ res, event: 'agent', data: { type: 'agent_plugins', ...value } }); },
       } });
       if (guidance) system += `\n\n${guidance}`;
     } catch (error) { console.warn('[agent-plugins] automatic BYOK preflight unavailable', formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)); }
@@ -225,12 +208,11 @@ async function preparePluginGuidance({ req, res, run, principal, messages, abort
     const pinned = Array.isArray(pluginBody.pluginRefIds) ? pluginBody.pluginRefIds.filter((id): id is string => typeof id === 'string') : [];
     const { prefix, skippedPinned } = await loadPinnedPluginGuidance({ pinned }, routeDeps);
     system += prefix;
-    if (skippedPinned) sse({ res, event: 'agent', data: { type: 'status', label: 'Some selected Agent Plugins could not be loaded and were skipped.' } });
+    if (skippedPinned) writeStreamEvent({ res, event: 'agent', data: { type: 'status', label: 'Some selected Agent Plugins could not be loaded and were skipped.' } });
     res.on('close', () => automaticPluginRuns.forget({ runId: run.id }));
     if (!conversationId) return system;
     return appendAutomaticPluginGuidance({ run, principal, conversationId, pluginBody, messages, pinned, abort, res, system }, automaticPluginRuns);
   }
-
 
 /** Arms this turn's abort before its first await and reports a response that closed before entry,
  * since an already-closed response emits no further `close`. The same controller later reaches the
@@ -274,7 +256,7 @@ async function runWatchedByokTurn({ req, res, context, abort }: {
 
     const run = { id: randomUUID() };
 
-    beginStream(req, res);
+    beginStream({ req, res });
     let finishCleanup!: () => void;
     const done = new Promise<void>(resolve => { finishCleanup = resolve; });
     const liveToolRun = { runId: run.id, agentId: `api:${credential.protocol}`, ...admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }), abort, done, lowered: false, res };
@@ -314,7 +296,7 @@ function createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, 
         abort.signal.throwIfAborted();
         rememberByokSources(liveToolRun, admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }));
         const emitSurface: SurfaceEmitter = async (emission) => {
-          sse({ res, event: "agent", data: toWireSurfacePayload({ emission, toolUseId: call.id }) });
+          writeStreamEvent({ res, event: "agent", data: toWireSurfacePayload({ emission, toolUseId: call.id }) });
         };
         if (toolRun) return toolRun.executeTool(call, { signal: abort.signal, emitSurface });
         return resolvedToolSurface.executeMetaTool({ principal: principal, run: run, call: call }, { signal: abort.signal, emitSurface: emitSurface });
@@ -368,7 +350,7 @@ function traceByokTurn({ routeDeps, resolvedToolSurface, run, credential, messag
               runUsage.observe(event);
               // Reporting a disconnect's AbortError would mark this active span failed despite its canceled outcome.
               if (event.type === "error" && !abort.signal.aborted && !reportedError) { reportedError = true; reportRunFailure({ error: new Error(event.message) }); }
-              sse({ res, event: event.type === "error" ? "error" : "agent", data: stampUsage(event) });
+              writeStreamEvent({ res, event: event.type === "error" ? "error" : "agent", data: stampUsage(event) });
             }
           }));
         } catch (error) {
@@ -416,6 +398,3 @@ function byokProviderTurnOptions({ credential, system, messages, toolRun, resolv
             signal: abort.signal,
           }];
 }
-
-
-

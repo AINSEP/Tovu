@@ -6,7 +6,7 @@ import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo
 import { replaceMediaFile } from "@jini-ai/cms/media";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo, SqliteMediaContentTypeStore } from "#src/platform/db/sqlite/media-repo.sqlite";
-import { uploadMedia, registerTransform } from "#src/features/media/index";
+import { uploadMedia, registerTransform } from "@jini-ai/cms/media";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
@@ -125,7 +125,7 @@ test("current and stale id versions and slugs all revalidate while preserving va
   assert.equal(await conditional.text(), "");
 });
 
-// Guards access.gated precedence and sendMediaNotFound: a validator must not bypass authorization.
+// Guards access.gated precedence and the mounted media 404: a validator must not bypass authorization.
 test("a current version and matching validator never bypass a members-only gate", async t => {
   const { deps, media, url } = await fixture(t);
   const publicResponse = await fetch(url);

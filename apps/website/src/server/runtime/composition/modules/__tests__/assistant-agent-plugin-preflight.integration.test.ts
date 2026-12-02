@@ -265,3 +265,73 @@ for (const lost of ["retry", "abort"] as const) test(lost === "retry" ? "cached 
   const different = await site.post({ op: "commit", runId, offerId: offer.offerId, deliveredIds: [site.pluginId] });
   assert.equal(different.status, 409, "a recorded receipt is never re-keyed to another selection");
 });
+
+/** Bind pin resolution to a real site's durable run and composed preflight endpoint. */
+async function pinnedPreflightSite({ t, runId, pluginRefIds }: {
+  t: import("node:test").TestContext; runId: string; pluginRefIds: string[];
+}, _optional = {}) {
+  const site = createTempSiteLayoutFixture({});
+  t.after(site.cleanup);
+  const deps = { ...createRouteDeps(), ...site.deps };
+  await Promise.all([deps.pluginRuntimeReady, deps.siteTitleReady]);
+  const principalId = await deps.ownerPrincipalId, conversationId = `${runId}-chat`;
+  await deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId }).create({ id: conversationId });
+  await deps.chatRunLedger.durable!.accept({ conversationId, messageId: `${runId}-answer`, runId, principalId, workspaceId: deps.workspaceId,
+    now: Date.now(), request: { contextRef: JSON.stringify({ prompt: "Use the pinned guidance", pluginRefIds }) } }, {});
+  const app = express();
+  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }).registerToolExecRoutes({ router: app });
+  const baseUrl = await startTestServer(app, t);
+  const preflight = async () => {
+    const response = await fetch(`${baseUrl}/internal/agent-plugin-preflight`, { method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${ensureToolExecToken({}, {})}` }, body: JSON.stringify({ runId }) });
+    assert.equal(response.status, 200);
+    return await response.json() as { prefix: string | null; pluginIds: string[] };
+  };
+  return { deps, preflight, runId };
+}
+
+/** Install only into the specified workspace so isolation assertions cannot use another site's files. */
+async function installPreflightPin({ deps, pluginId, text }: {
+  deps: Pick<ReturnType<typeof createRouteDeps>, "agentPluginLayout" | "workspaceId">; pluginId: string; text: string;
+}, { workspaceId = deps.workspaceId }: { workspaceId?: string } = {}) {
+  const workspace = deps.agentPluginLayout.forWorkspace({ workspaceId });
+  const digest = "c".repeat(64), packageDir = path.join(workspace.pluginPackagesDir({ pluginId }), digest);
+  await mkdir(path.join(packageDir, "skills", pluginId), { recursive: true });
+  await writeFile(path.join(packageDir, "plugin.json"), JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: pluginId, version: "1.0.0" }));
+  await writeFile(path.join(packageDir, "skills", pluginId, "SKILL.md"), text);
+  await writeFile(path.join(workspace.root, "activations.json"), JSON.stringify({ schemaVersion: 1, plugins: { [pluginId]: { enabled: true, origin: "bundled", updatedAt: "2026-10-18T00:00:00.000Z", updatedBy: "fixture" } } }));
+  await writeFile(path.join(workspace.root, "bundled-digests.json"), JSON.stringify({ schemaVersion: 1, plugins: { [pluginId]: { archiveDigest: digest } } }));
+}
+
+test("empty pins prepare no guidance and need no workspace plugin files", async t => {
+  const site = await pinnedPreflightSite({ t, runId: "empty-pins", pluginRefIds: [] });
+  const prepared = await site.preflight();
+  assert.equal(prepared.prefix, "");
+  assert.deepEqual(prepared.pluginIds, []);
+  assert.ok(await site.deps.chatRunLedger.durable!.find({ runId: site.runId }, {}));
+});
+
+test("a missing pin is refused by the live preflight", async t => {
+  const site = await pinnedPreflightSite({ t, runId: "missing-pin", pluginRefIds: ["not-installed"] });
+  assert.equal((await site.preflight()).prefix, null);
+});
+
+test("preflight resolves pins only in the bound workspace", async t => {
+  const site = await pinnedPreflightSite({ t, runId: "isolated-pin", pluginRefIds: ["ui-ux-design"] });
+  await installPreflightPin({ deps: site.deps, pluginId: "ui-ux-design", text: "OTHER_WORKSPACE_GUIDANCE" }, { workspaceId: "other-workspace" });
+  assert.equal((await site.preflight()).prefix, null, "another workspace's install cannot satisfy the pin");
+  const text = "# UI/UX Design\n\nUse an 8px grid and visible focus rings.\n";
+  await installPreflightPin({ deps: site.deps, pluginId: "ui-ux-design", text });
+  const { prefix } = await site.preflight();
+  assert.ok(prefix?.includes(text), "the exact installed skill bytes reach the daemon's preflight");
+  assert.equal(prefix.includes("OTHER_WORKSPACE_GUIDANCE"), false);
+});
+
+test("live preflight translates retired deploy pins to fly exactly once", async t => {
+  const site = await pinnedPreflightSite({ t, runId: "retired-pin", pluginRefIds: ["deploy", "fly"] });
+  const text = "# Fly.io\n\nDeploy the server with fly deploy.\n";
+  await installPreflightPin({ deps: site.deps, pluginId: "fly", text });
+  const { prefix } = await site.preflight();
+  assert.ok(prefix?.includes(text));
+  assert.equal(prefix.split(text).length, 2, "the retired and current ids resolve one copy");
+});

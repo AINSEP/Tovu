@@ -124,8 +124,7 @@ function resolveDesktopRoots(input: DesktopRootsInput, { findPackageDir = findIn
   return {
     payloadRoot: path.join(input.resourcesPath, "tovu"),
     // `<repo>/sites/tovu-dev` has no packaged counterpart. `null` rather than a path that cannot
-    // exist: `resolveDevFallback` already documents and handles the absent case, so this stays a
-    // missing precedence tier instead of a tier that always fails classification.
+    // exist: packaged startup has no checkout fixture to migrate or seed.
     devFallbackSiteDir: null,
     // The staged payload is read-only, so a packaged app has no `sites/` of its own to scan. This
     // is the user-writable place a site would plausibly live. Deliberately NOT created here —
@@ -146,4 +145,3 @@ function resolveDesktopRoots(input: DesktopRootsInput, { findPackageDir = findIn
 }
 
 export { resolveDesktopRoots };
-export type { DesktopRoots, DesktopRootsInput, DesktopRootsOptions };

@@ -1,3 +1,4 @@
+import { receiverKeyLabel } from "@jini-ai/cms/forms/destinations/key-store";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -10,7 +11,7 @@ import { CustomCredentialVaultRepo } from "#src/features/custom-credentials/vaul
 import { attachedOnlyVault } from "@jini-ai/user-management/project-keys/attached-vault";
 import { fakeAttachments } from "#src/features/project-keys/__tests__/helpers";
 import { InMemoryCustomCredentialSetRepo, listCustomCredentials, resolveCustomCredentialByLabel, type CustomCredentialWriteDeps } from "#src/features/custom-credentials/index";
-import { formDestinationKeyLabel, formReceiverKey, listFormDestinations } from "../key-store.js";
+import { FORM_DESTINATION_KEY_LABEL_PREFIX, formReceiverKey, listFormDestinations } from "../key-store.js";
 import { attachedVaultPolicy } from "#src/features/project-keys/vault-policy";
 
 /** @file The form receiver key lifecycle over the real credential store (in-memory repo, real sealer). */
@@ -38,7 +39,7 @@ test("a first publish mints a key and saves it only when told the published addr
   assert.equal(key.secret, KEY_A);
   assert.deepEqual(await listCustomCredentials(creds, { workspaceId: W }), [], "nothing is saved before the host has the key");
   await key.save!({ url: "https://site-a.example/some/path" });
-  const saved = await resolveCustomCredentialByLabel(creds, { workspaceId: W, label: formDestinationKeyLabel({ scope: "host-a" }) });
+  const saved = await resolveCustomCredentialByLabel(creds, { workspaceId: W, label: receiverKeyLabel({ labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX, scope: "host-a" }) });
   assert.equal(saved?.connection.token, KEY_A);
   assert.equal(saved?.baseUrl, "https://site-a.example");
   assert.equal(saved?.category, "hosting");
@@ -55,7 +56,7 @@ test("a republish reuses the saved key and moves its address only when the publi
   const again = await port.receiverKey({ workspaceId: W, scope: "host-a" });
   assert.equal(again.secret, KEY_A);
   await again.save!({ url: "https://old.example/" });
-  const label = formDestinationKeyLabel({ scope: "host-a" });
+  const label = receiverKeyLabel({ labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX, scope: "host-a" });
   assert.equal(updates, 0, "same origin: no write");
   await again.save!({ url: "https://renamed.example/" });
   assert.equal(updates, 1);
@@ -86,7 +87,7 @@ test("a concurrent first save keeps the winner's key; other save failures propag
   const second = await port.receiverKey({ workspaceId: W, scope: "host-a" });
   await first.save!({ url: "https://a.example" });
   await second.save!({ url: "https://a.example" });
-  assert.equal((await resolveCustomCredentialByLabel(creds, { workspaceId: W, label: formDestinationKeyLabel({ scope: "host-a" }) }))?.connection.token, KEY_A);
+  assert.equal((await resolveCustomCredentialByLabel(creds, { workspaceId: W, label: receiverKeyLabel({ labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX, scope: "host-a" }) }))?.connection.token, KEY_A);
   const broken = credentials({ repo: Object.assign(new InMemoryCustomCredentialSetRepo(), { insert: async () => { throw new Error("database is locked"); } }) });
   const failing = await keys(broken).receiverKey({ workspaceId: W, scope: "host-a" });
   assert.match(failing.secret, /^[A-Za-z0-9_-]{43}$/, "the default key is 32 random bytes, base64url");

@@ -19,9 +19,6 @@ export const ASSISTANT_EXECUTION_APPROVAL_SETTINGS = [
 ] as const;
 export const TOOL_APPROVAL_POLICY: Readonly<Record<string, ToolApprovalPolicy>> = nativeToolMetadata.approvals;
 
-/** Only parked approval calls can be answered through the MCP-UI callback route. */
-export const POLICY_CONFIRMATION_TOOL_IDS = nativeToolMetadata.policyConfirmationIds;
-
 /** Data-generated ids are classified by the host factory's behavior, never their names or prose.
  * Memory refresh is a plain text edit; guidance and computed capability results save nothing.
  * These host-specific families use core's descriptor metadata, the same contract as native tools. */
@@ -40,7 +37,7 @@ export const EXTENSION_TOOL_APPROVAL_POLICY = {
 
 /** Behavior-reviewed plugin-add controls: input/disclosure/cancel or installation that stays off.
  * Do not add destructive or publish controls here, including their final confirmation buttons. */
-const DIRECT_PAGE_HANDLES: ReadonlySet<string | RegExp> = new Set([
+const DIRECT_PAGE_HANDLES: readonly (string | RegExp)[] = [
   /^agent-plugin-row-[a-z0-9-]+-(?:details|inspect)$/,
   'plugins-install-advanced', 'plugins-install-folder', 'plugins-install-folder-upload',
   'plugins-install-zip', 'plugins-install-replace', 'plugins-install-preview',
@@ -49,12 +46,12 @@ const DIRECT_PAGE_HANDLES: ReadonlySet<string | RegExp> = new Set([
   'agent-plugin-add-install', 'agent-plugin-add-url', 'agent-plugin-add-from-url',
   'skills-add-url-input', 'skills-add-url', 'skills-add-files', 'skills-add-folder',
   'skills-install-cancel', 'skills-install-confirm',
-]);
+];
 
 export function directPageAction({ capabilityId, input }: { capabilityId: string; input: unknown }, _optional = {}): boolean {
   if (!Object.hasOwn(TOOL_APPROVAL_POLICY, capabilityId)) throw new Error(`${capabilityId} has no approval classification`);
   if (capabilityId !== 'page.click') return TOOL_APPROVAL_POLICY[capabilityId]!.confirmation === 'direct';
   const handle = input && typeof input === 'object' ? (input as Record<string, unknown>).handle : undefined;
-  return typeof handle === 'string' && [...DIRECT_PAGE_HANDLES].some(reviewed =>
+  return typeof handle === 'string' && DIRECT_PAGE_HANDLES.some(reviewed =>
     typeof reviewed === 'string' ? reviewed === handle : reviewed.test(handle));
 }

@@ -1,3 +1,8 @@
+import { previewAgentPluginEnableAccess } from "@jini-ai/agent-plugins/connect";
+import { enableAccessContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
+import { validatedAgentPluginToolGrant } from "@jini-ai/agent-plugins/connect";
+import { agentPluginMcpProjectionPorts } from "#src/features/agent-plugins/mcp-host-bindings";
+import { tovuEnableAccessMessages } from "#src/features/agent-plugins/enable-access";
 import { tovuConnectDeps } from "#src/features/agent-plugins/connect-bindings";
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -9,7 +14,7 @@ import { externalMcpAdmissionRevision, applyExternalMcpAccess } from '@jini-ai/m
 import { createExternalMcpConnectionGate } from '../../../external-mcp/external-mcp-oauth.js';
 import { grantDeclaredToolsToSignedInRows } from '../../grant-signed-in-defaults.js';
 import { createApplyConnectDefaults } from '../../apply-connect-defaults.js';
-import { previewAgentPluginEnableAccess, validatedAgentPluginToolGrant } from '../../enable-access.js';
+
 import { resolveAgentPluginLayout } from '../../layout.js';
 import type { McpServerConfig } from '@jini-ai/agent-plugins/lifecycle';
 
@@ -28,7 +33,7 @@ async function fixture() {
 
 test('the owner card predicts the same exact access that the existing grant owner applies, before sign-in', async () => {
   const f = await fixture();
-  const preview = await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo });
+  const preview = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }));
   assert.equal(preview.resources[0]!.label, 'External MCP source: https://media.example.test/mcp');
   assert.deepEqual(preview.resources[0]!.proposed, { enabled: true, allow: ['existing', 'models', 'generate'], write: ['generate'] });
   let reloads = 0;
@@ -43,7 +48,7 @@ test('the owner card predicts the same exact access that the existing grant owne
   assert.deepEqual(JSON.parse(row.writeAllowedToolNames!), ['generate']);
   assert.equal(row.writeGrantsUpdatedByPrincipalId, 'owner');
   assert.equal(reloads, 1);
-  assert.equal((await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo })).resources.length, 0);
+  assert.equal((await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }))).resources.length, 0);
 });
 
 test('an approved enable missing its access snapshot refuses before activation or grant writes', async () => {
@@ -63,13 +68,13 @@ test('an approved enable missing its access snapshot refuses before activation o
 test('a changed endpoint refuses before disclosing or granting a different source', async () => {
   const f = await fixture();
   await f.repo.upsert({ ...await f.row(), url: 'https://other.example.test/mcp' });
-  await assert.rejects(previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }), /points somewhere else/);
+  await assert.rejects(previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo })), /points somewhere else/);
 });
 
 test('a newly provisioned source cannot receive an approval issued for a different endpoint', async () => {
   const f = await fixture();
   const initial: Readonly<Record<string, McpServerConfig>> = { fresh: { ...servers.media!, url: 'https://first.example.test/mcp' } as McpServerConfig };
-  const preview = await previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers: initial, repo: f.repo });
+  const preview = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers: initial, repo: f.repo }));
   await f.repo.upsert({ ...await f.row(), serverId: 'fresh', url: 'https://second.example.test/mcp', allowedToolNames: '[]' });
   const changed: Readonly<Record<string, McpServerConfig>> = { fresh: { ...initial.fresh!, url: 'https://second.example.test/mcp' } as McpServerConfig };
   let activations = 0;
@@ -85,7 +90,7 @@ test('a newly provisioned source cannot receive an approval issued for a differe
 test('a combined grant cannot exceed the existing external-MCP tool-list limit', async () => {
   const f = await fixture();
   await f.repo.upsert({ ...await f.row(), allowedToolNames: JSON.stringify(Array.from({ length: 64 }, (_, i) => `existing_${i}`)) });
-  await assert.rejects(previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }), /64 tools/);
+  await assert.rejects(previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo })), /64 tools/);
   assert.equal((await f.row()).enabled, false);
 });
 
@@ -108,13 +113,13 @@ for (const damaged of ['{', '{}', '["read",3]', 'false']) {
   test(`a damaged stored grant refuses the owner card: ${damaged}`, async () => {
     const f = await fixture();
     await f.repo.upsert({ ...await f.row(), allowedToolNames: damaged });
-    await assert.rejects(previewAgentPluginEnableAccess({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo }), /tool list.*before enabling/i);
+    await assert.rejects(previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: 'ws', pluginId: 'images', servers, repo: f.repo })), /tool list.*before enabling/i);
     assert.equal((await f.row()).enabled, false);
   });
 }
 
 test('declared tool arrays are validated as names rather than split as comma-separated text', () => {
-  assert.throws(() => validatedAgentPluginToolGrant({ current: { enabled: false, allow: [], write: [] }, declared: { allow: ['read,write'], write: [] } }, { reason: 'owner-enable' }), /not a valid MCP tool name/);
+  assert.throws(() => validatedAgentPluginToolGrant({ current: { enabled: false, allow: [], write: [] }, declared: { allow: ['read,write'], write: [] }, ports: agentPluginMcpProjectionPorts, messages: tovuEnableAccessMessages }, { reason: 'owner-enable' }), /not a valid MCP tool name/);
 });
 
 // A retained sign-in is authentication, not fresh permission to widen access from chat.
@@ -313,7 +318,6 @@ test('a new sign-in after a saved choice can complete its access review in the s
   assert.equal((await f.row()).writeGrantsUpdatedByPrincipalId, 'owner');
 });
 
-
 test('declining access after a new sign-in reports the retained account', async () => {
   const { f, result } = await retainedCall({ reauth: true, action: 'cancel', declinedBefore: true });
   assert.equal((await f.row()).oauthStatus, 'connected');
@@ -321,7 +325,6 @@ test('declining access after a new sign-in reports the retained account', async 
   assert.match(result.note!, /sign-in.*saved|account.*connected/i);
   assert.doesNotMatch(result.note!, /Nothing was changed/);
 });
-
 
 for (const action of ['expired', 'abandoned'] as const) test(`new sign-in retains the no-retry instruction after ${action}`, async () => {
   const { f, result } = await retainedCall({ reauth: true, action, declinedBefore: true });

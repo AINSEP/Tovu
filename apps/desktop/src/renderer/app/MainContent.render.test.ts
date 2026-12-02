@@ -34,7 +34,7 @@ async function renderContent(t: TestContext, props: Props = {}, bridge: Partial<
   const view = mount({ t, element: createElement(MainContent, {
     activeId: 'projects', isCreating: false, isImporting: false, lastCreated: null, projectsLoading: false, loadError: null,
     rescanError: null, projects: [], activeLabel: 'Marketplace', activeDescription: 'Find plugins for your sites.',
-    onCreateWebsite: () => {}, onOpenProject: (id) => { opened.push(id); }, onDeleteProject: async () => {}, onSiteUpdated: () => {},
+    onOpenProject: (id) => { opened.push(id); }, onDeleteProject: async () => {}, onSiteUpdated: () => {},
     ...props,
   }) });
   await settle();

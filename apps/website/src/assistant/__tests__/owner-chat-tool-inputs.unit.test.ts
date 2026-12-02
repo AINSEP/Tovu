@@ -4,7 +4,7 @@ import test from 'node:test';
 import { normalizeToolInput, type ToolRegistration } from '@jini-ai/core';
 import { getThemesAgentToolCatalog } from '../../features/theme/agent-tools.js';
 import { mediaImportAgentToolCatalog } from '../../features/media-import/tool-registrations.js';
-import { mediaAgentToolCatalog } from '../../features/media/index.js';
+import { mediaAgentToolCatalog } from '@jini-ai/cms/media';
 import { postPreviewAgentToolCatalog } from '../../features/post/preview-tool.js';
 import { type SiteInspectionToolDeps } from '#src/features/site-inspection/deps';
 import { buildSiteInspectionRegistrations } from '../../features/site-inspection/tool-registrations.js';

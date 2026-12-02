@@ -1,3 +1,5 @@
+import { storedCredentialHint } from "@/lib/credential-copy";
+import { resolveByokSettingsStatusLine } from "@jini-ai/integrations/react/admin-credentials/AdminByokKeyPanel";
 import { useStoredCredentialHint } from "@jini-ai/admin/shell/hooks/use-credential-hint.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { fireEvent, render, screen, within } from "@/__tests__/fetch-query-render";
@@ -12,10 +14,9 @@ import {
   VisitorCredentialKeyActions,
   VisitorCredentialKeyFooter,
   VisitorCredentialSettingsFooter,
-  visitorCredentialApiKeyPlaceholder,
   visitorCredentialKeyStatusMessage,
 } from "../AiAssistant";
-import { visitorCredentialSaveStatusMessage, visitorCredentialSettingsStatusMessage } from "../rules";
+import { visitorCredentialSaveStatusMessage } from "../rules";
 import type { VisitorCredentialFormController } from "@jini-ai/admin/screens/assistant-settings/visitor-credential-form-port";
 import { t as translateAiAssistant } from "../ai-assistant-i18n";
 import { visitorProviderGroups } from "@jini-ai/admin/screens/assistant-settings/visitor-credential-form.rules";
@@ -39,7 +40,7 @@ const requiredVisitorCredentialFormHooks = {
  *
  * Three testing strategies, one per extracted shape:
  * - `visitorCredentialKeyStatusMessage` / `visitorCredentialSaveStatusMessage` /
- *   `visitorCredentialApiKeyPlaceholder` — pure functions, asserted directly with no rendering.
+ *   `storedCredentialHint` — pure functions, asserted directly with no rendering.
  * - `VisitorCredentialKeyActions` / `VisitorCredentialKeyFooter` — plain React components given
  *   their narrow props, so button and status states are driven without the real hook or `fetch`.
  * - `VisitorCredentialForm` — exercised through its own `useVisitorCredentialFormHook` injection
@@ -92,25 +93,25 @@ describe("visitorCredentialKeyStatusMessage", () => {
   });
 });
 
-describe("visitorCredentialApiKeyPlaceholder", () => {
+describe("storedCredentialHint", () => {
   it("returns undefined when nothing is stored", () => {
-    expect(visitorCredentialApiKeyPlaceholder({ stored: null })).toBeUndefined();
+    expect(storedCredentialHint({ stored: null })).toBeUndefined();
   });
 
   it("returns undefined when stored but the server sent no mask", () => {
-    expect(visitorCredentialApiKeyPlaceholder({ stored: { isSet: true, masked: null, provider: "google", baseUrl: null, model: null, updatedAt: null } })).toBeUndefined();
+    expect(storedCredentialHint({ stored: { isSet: true, masked: null } })).toBeUndefined();
   });
 
   it("returns the mask when one is stored and the server sent it", () => {
     expect(
-      visitorCredentialApiKeyPlaceholder({ stored: { isSet: true, masked: "••••ab12", provider: "google", baseUrl: null, model: null, updatedAt: null } }),
+      storedCredentialHint({ stored: { isSet: true, masked: "••••ab12" } }),
     ).toBe("••••ab12");
   });
 
   it("returns undefined when the stored key belongs to another endpoint, so the new provider's field reads empty", () => {
     expect(
-      visitorCredentialApiKeyPlaceholder(
-        { stored: { isSet: true, masked: "••••mw4w", provider: "google", baseUrl: "https://generativelanguage.googleapis.com", model: null, updatedAt: null } }, { storedKeyIsForOtherEndpoint: true },
+      storedCredentialHint(
+        { stored: { isSet: true, masked: "••••mw4w" }, storedKeyIsForOtherEndpoint: true },
       ),
     ).toBeUndefined();
   });
@@ -151,14 +152,14 @@ describe("visitorCredentialSaveStatusMessage", () => {
   });
 });
 
-describe("visitorCredentialSettingsStatusMessage", () => {
+describe("resolveByokSettingsStatusLine", () => {
   it("reports progress and a settings-only confirmation, and nothing otherwise", () => {
-    expect(visitorCredentialSettingsStatusMessage({ status: "saving" })).toBe("Saving…");
+    expect(resolveByokSettingsStatusLine({ status: "saving" })).toBe("Saving…");
     // Never "Saved to the server, encrypted." — this button sends no key, and borrowing the key
     // footer's line would recreate the exact false confirmation the split removed.
-    expect(visitorCredentialSettingsStatusMessage({ status: "saved", at: null })).toBe("Settings saved.");
-    expect(visitorCredentialSettingsStatusMessage({ status: "idle" })).toBeNull();
-    expect(visitorCredentialSettingsStatusMessage({ status: "error", message: "boom" })).toBeNull();
+    expect(resolveByokSettingsStatusLine({ status: "saved" })).toBe("Settings saved.");
+    expect(resolveByokSettingsStatusLine({ status: "idle" })).toBeNull();
+    expect(resolveByokSettingsStatusLine({ status: "error" })).toBeNull();
   });
 });
 

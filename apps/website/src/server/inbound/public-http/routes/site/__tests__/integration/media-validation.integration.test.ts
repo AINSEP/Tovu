@@ -13,7 +13,7 @@ import { trashAwareEntryRepo } from '#src/features/entries/__tests__/support/tra
 import { buildWidgetInstanceFieldsJson } from '@jini-ai/cms/widgets';
 import type { MediaRenditionRouteDeps } from '#src/server/inbound/admin-http/routes/media/deps';
 import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
-import { registerMediaRenditionRoute, registerMediaOriginalVideoRoute } from '../../media-rendition.js';
+import { registerPublicMediaRoutes } from '../../media-rendition.js';
 
 async function fixture(t: test.TestContext, storage: 'memory' | 'sqlite' = 'memory') {
   const db = storage === 'sqlite' ? openContentDb({ filePath: ':memory:' }) : null;
@@ -34,8 +34,7 @@ async function fixture(t: test.TestContext, storage: 'memory' | 'sqlite' = 'memo
     input: { workspaceId: deps.workspaceId, name: 'public', params: { format: 'webp' }, owner: 'core' } });
   const app = express();
   // No authorization/member adapters are needed for this unreferenced public asset.
-  registerMediaRenditionRoute({ app, deps: deps as unknown as MediaRenditionRouteDeps });
-  registerMediaOriginalVideoRoute({ app, deps: deps as unknown as MediaRenditionRouteDeps });
+  registerPublicMediaRoutes({ app, deps: deps as unknown as MediaRenditionRouteDeps });
   const baseUrl = await startTestServer(app, t);
   return { deps, media, baseUrl, url: `${baseUrl}/m/${media.id}/public.v1/cached.webp`, advance: () => { now += 60_000; } };
 }

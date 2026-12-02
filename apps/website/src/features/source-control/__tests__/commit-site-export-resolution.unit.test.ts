@@ -41,13 +41,9 @@ import ts from "typescript";
  * its 7-module eager load graph — a real cost on a module reached from
  * `assistant/tool-registrations.ts`, and an owner decision rather than a mechanical one.
  *
- * Resolved 2026-09-05 by removing the cost instead of paying it: `firstExportFailure` and its
- * `ExportFailureSummary` result type now live in the leaf module
- * `features/site-export/export-failure-summary.ts`, which imports nothing at runtime (its only
- * dependency, `ExportReport`, is an `import type` and therefore erased). `site-exporter.ts`
- * re-exports both, so the barrel's public surface and `features/site-export/__tests__/index.test.ts`'s
- * identity assertion are unchanged. `adapter.ts` imports the leaf directly, which adds ONE module
- * to its eager graph rather than 65. Both call sites are therefore listed below.
+ * The publish adapter now imports Jini's `@jini-ai/devops/static-export/failure-summary`
+ * runtime leaf directly. It checks both routes and assets without loading the exporter.
+ * Both call sites remain listed below to guard against call-time first-party `require()`.
  *
  * Note for anyone extending this: `features/site-export` is NOT in `.dependency-cruiser.mjs`'s
  * `GUARDED_MODULES`, so there is no `no-deep-imports:export` rule and the leaf import needs no

@@ -59,7 +59,7 @@ test('found slugs, missing slugs, audio and two placement overrides resolve thro
   const started = performance.now();
   t.diagnostic('phase: imports');
   const { InMemoryEntryRepo } = await import('@jini-ai/cms/entries');
-  const { InMemoryMediaRepo, InMemoryTransformDefinitionRepo } = await import('#src/features/media/index');
+  const { InMemoryMediaRepo, InMemoryTransformDefinitionRepo } = await import('@jini-ai/cms/media');
   const { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } = await import('#src/features/widgets/deps');
   const { buildWidgetAreaFieldsJson, buildWidgetInstanceFieldsJson, resolvePageWidgets, InMemoryWidgetRegionBindingRepo } = await import('@jini-ai/cms/widgets');
   const { resolveHtmlPageEmbeds, resolveGalleryWidgetMedia } = await import('@jini-ai/cms/widgets/html');

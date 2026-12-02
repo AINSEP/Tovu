@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ADMIN_SYSTEM_CONTENT_TYPES, autoFocusCancelForLifecycleOp, isUserCollection, LIFECYCLE_COPY, removeDraftField, STALE_VERSION_MESSAGE, stripDraftFieldRowIds, updateDraftField, type DraftField } from "@jini-ai/admin/screens/collections/rules";
-import { addDraftField, collectionEmbedSnippet, contentTypeMenuItems, draftFieldsFromContentType, emptyField, describeEditFieldsError, firstDraftFieldError, validateEditFieldsDraft, validateFieldName, validateKey, validateNewContentTypeDraft, visibleEntryEditorError } from "../collections-host-ports";
+import { bindCollectionsRules } from "@jini-ai/admin/screens/collections/rules";
+import { collectionsHostKit } from "../collections-host-ports";
 import type { AdminContentType, ContentTypeFieldDef } from "@jini-ai/admin/screens/collections/api/collections-api.types";
 import { ApiError } from "@/lib/admin-http/request";
+
+const { addDraftField, collectionEmbedSnippet, contentTypeMenuItems, draftFieldsFromContentType, emptyField, describeEditFieldsError, firstDraftFieldError, validateEditFieldsDraft, validateFieldName, validateKey, validateNewContentTypeDraft, visibleEntryEditorError } = bindCollectionsRules({ kit: collectionsHostKit });
 
 /**
  * @file Pure logic for the top-level `Collections` screen — validation, draft-field-list

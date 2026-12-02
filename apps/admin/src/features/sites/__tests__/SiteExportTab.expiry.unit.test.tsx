@@ -9,7 +9,7 @@ import { shareStatusView } from "../site-transfer-rules";
 import { SITE_TRANSFER_DICT } from "../site-transfer-i18n";
 
 const t = (text: string) => text;
-const base: SiteShare = { shareId: "backup", file: "site.tovu.zip", bytes: 40, url: "https://share.example/a", status: "active", createdAt: "2026-10-30T17:15:00Z", downloadUrl: "/download/backup" };
+const base: SiteShare = { shareId: "backup", file: "site.tovu.zip", bytes: 40, url: "https://share.example/a", status: "active", createdAt: "2026-10-30T17:15:00Z", };
 
 describe("share expiry status (P11 ST-12b.T)", () => {
   it("expired label: an expired export reads Expired, never Failed", async () => {

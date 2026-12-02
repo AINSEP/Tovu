@@ -13,7 +13,7 @@ import { defaultUsersPort } from "./users-host-binding";
  * it is exported from this line.
  */
 
-export interface UsersProps {
+interface UsersProps {
   /**
    * Dependency injection seam for tests — the same convention `@jini-ai/ui`'s `CustomSelect` uses
    * for `useCustomSelect`. Defaulted to the wired hook, so production callers (`panels.tsx`) pass

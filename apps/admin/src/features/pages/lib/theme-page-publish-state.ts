@@ -13,21 +13,6 @@ import { type Translate } from '@jini-ai/core/text';
  * or touches state, it only computes values from a {@link ThemePageRow}.
  */
 
-/** The site path a theme page id is SHOWN as in the URL column. `"index"` is special: `pages.ts`'s
- *  static-page branch explicitly excludes `slug === "index"` (confirmed live: `/index` 404s, `/`
- *  200s) because the home route is served by `render.ts`'s own `route === "home"` branch instead —
- *  the id `theme.pages` uses internally is not the id the site actually routes it at. Every other
- *  candidate page id IS also its own route, so this is the one exception, not a pattern to
- *  generalize.
- *
- *  Label only, not a destination: see {@link themeStudioHref} for the Theme Studio column's own
- *  link, and {@link themePagePublicLinkState} for the public-site column's full link/no-link state.
- *
- *  @complexity Time/space: O(1). */
-export function themePagePath({ pageId }: { pageId: string }, _options = {}): string {
-  return pageId === "index" ? "/" : `/${pageId}`;
-}
-
 /** The bare route path — no `/admin` base — for a theme page row's Theme Studio destination. The
  *  one place `?theme=`/`?page=` are assembled; {@link themeStudioHref} (for an `<a href>`) and
  *  `ThemePagesTab.tsx`'s row-menu `onEdit` (for `navigate()`) both derive from this SAME function
@@ -62,24 +47,15 @@ export function themeStudioHref({ themeId, pageId }: { themeId: string; pageId: 
   return adminHref({ routePath: themeStudioRoutePath({ themeId, pageId }) });
 }
 
-/** One of the two states a row's publish switch can render — mirrors `ThemeExplore.tsx`'s own
- *  `ThemeExplorePublishState`, the type this tab's toggle is built to agree with. */
+/** Shared switch state for the Theme Pages table and Theme Studio's selected page. */
 export type ThemePagePublishState =
   | { kind: "toggle"; published: boolean }
   | { kind: "locked"; on: boolean; reason: string };
 
 /**
- * The reason — and the fixed switch position that goes with it — for a page that EXISTS but can
- * never be independently toggled: `index`/`404`, or a declared Post/Page template shell. Keyed off
- * `pageId` alone, exactly like `ThemeExplore.tsx`'s own `lockedPublishReason` (that file's own doc
- * explains why the label alone is enough: `index`/`404` are the only two ids `theme.ts`'s
- * `NON_ROUTABLE_THEME_PAGE_IDS` names, so any OTHER id reaching this function — by construction, one
- * `getThemeDetail` already reported as having no publish state — is the remaining template-shell
- * case). Wording matches that function's own strings verbatim: the owner asked for "the same
- * toggle" Theme Studio uses, and a reader flipping between the two screens should see one fact
- * stated the same way twice, not two independently-drifting paraphrases of it.
- *
- * @complexity O(1).
+ * Fixed publish state for a theme page that cannot be independently toggled.
+ * `index` is the home fallback, `404` is always on, and template shells have
+ * no independent public route. Callers handle a home-page collision first.
  */
 export function lockedPublishReason({ pageId, t }: { pageId: string; t: Translate }, _options = {}): { on: boolean; reason: string } {
   if (pageId === "index") return homeFallbackPublishReason({ homePage: null, t });
@@ -146,7 +122,7 @@ export function themePagePublishState({ row, t }: { row: ThemePageRow; t: Transl
  *  link — `"not-live"`/`"none"`/`"replaced"` all mean "there is text here, not a link", so an address that
  *  currently 404s (theme pages ship unpublished by default) or genuinely doesn't exist (`404`, a
  *  template shell) is never presented as though clicking it works. */
-export type ThemePagePublicLinkState =
+type ThemePagePublicLinkState =
   | { kind: "live"; path: string }
   | { kind: "not-live"; path: string }
   | { kind: "none" }
@@ -176,20 +152,6 @@ export function themePagePublicLinkState({ row, t }: { row: ThemePageRow; t: Tra
       ? { kind: "replaced", reason: homeFallbackPublishReason({ homePage: row.collidingContent, t }).reason }
       : { kind: "live", path: "/" };
   }
-  const state = themePagePublishState({ row, t });
-  if (state.kind === "locked") return { kind: "none" };
-  return { kind: state.published ? "live" : "not-live", path: themePagePath({ pageId: row.pageId }) };
-}
-
-/**
- * The per-row info icon's tooltip — shown ONLY on a locked row (2026-08-31 owner feedback: "there
- * should be an info icon where the text is for... that's dynamically given to the info icon for the
- * tooltip"). Reuses `lockedPublishReason`'s own strings verbatim — the exact same, already-translated
- * string, just fed to `InfoTip` (the table row) or the details modal (its Publish section) instead
- * of an inline `<span>`. No new copy, no new i18n key.
- *
- * @complexity O(1).
- */
-export function themePagePublishTooltip(state: Extract<ThemePagePublishState, { kind: "locked" }>, _optional: Record<string, never> = {}): string {
-  return state.reason;
+  if (row.published === null) return { kind: "none" };
+  return { kind: row.published ? "live" : "not-live", path: `/${row.pageId}` };
 }

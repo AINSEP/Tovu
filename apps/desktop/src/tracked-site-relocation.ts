@@ -23,7 +23,7 @@
  *
  * No `electron` import, so this is testable under plain `node --test`, like `tracked-sites.ts`.
  */
-import { reconcileDirectoryRelocations } from "@jini-ai/platform/fs";
+import { reconcileDirectoryRelocations, type DirectoryRelocationReport } from "@jini-ai/platform/fs";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
 import fs from "node:fs";
@@ -33,14 +33,6 @@ import { SITE_ORIGIN, readProjectsFile, updateProjectsFile, type BeforeAddedRows
 import type { TrackedSiteRow, WritableTrackedRow } from "./tracked-sites.ts";
 
 const SITE_META_FILE = ".site-meta.json";
-
-/** What one {@link relocateMovedSites} pass did, for the caller to log. */
-interface RelocationReport {
-  /** Rows repointed from a missing folder to the one folder carrying the same id. */
-  moved: Array<{ from: string; to: string }>;
-  /** Missing folders whose site is already tracked at its new path — the stale row was dropped. */
-  merged: string[];
-}
 
 /** {@link relocateMovedSites}'s options. */
 interface RelocateOptions {
@@ -95,7 +87,7 @@ function movedRow({ row, siteDir, relocationId }: { row: TrackedSiteRow; siteDir
  * @complexity O(n * (n + r * c)) worst-case marker reads; O(n + r * c) space, for n rows,
  *   r roots and c children. Idle scans are gated; directories are never searched recursively.
  */
-function relocateMovedSites({ projectsPath, beforeAddedRows }: { projectsPath: string; beforeAddedRows: BeforeAddedRows }, options: RelocateOptions = {}): RelocationReport {
+function relocateMovedSites({ projectsPath, beforeAddedRows }: { projectsPath: string; beforeAddedRows: BeforeAddedRows }, options: RelocateOptions = {}): DirectoryRelocationReport {
   const searchRoots = options.searchRoots ?? [];
   const classifySiteDir = options.classifySiteDir ?? classifySiteDirSafely;
   const report = reconcileDirectoryRelocations<WritableTrackedRow, TrackedSiteRow>({
@@ -144,4 +136,3 @@ function repointTrackedSite({ projectsPath, fromDir, toDir, beforeAddedRows }: {
 }
 
 export { readRelocationId, relocateMovedSites, repointTrackedSite };
-export type { RelocationReport };

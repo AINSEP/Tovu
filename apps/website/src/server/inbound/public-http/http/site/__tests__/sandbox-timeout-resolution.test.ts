@@ -1,51 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { resolveDefaultTimeoutMs as resolveHandlebars } from "../handlebars-sandbox.js";
-import { renderLiquidInSandbox, resolveDefaultTimeoutMs as resolveLiquid } from "../liquid-sandbox.js";
+import { renderHandlebarsInSandbox, renderLiquidInSandbox } from "../worker-sandbox.js";
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { resolveDefaultTimeoutMs } from "../worker-sandbox.js";
 
-/**
- * @file Regression cover for `TOVU_THEME_RENDER_TIMEOUT_MS` parsing, plus the invariant that keeps
- * it a regression cover at all.
- *
- * Until 2026-08-20, `liquid-sandbox.ts` and `handlebars-sandbox.ts` each carried their OWN copy of
- * `resolveDefaultTimeoutMs` — identical logic, but two independently-editable functions. That is
- * exactly what let their doc comments drift: one copy's incident writeup ended up citing the OTHER
- * engine's test file (`render-handlebars.test.ts`, inside the Liquid file) — see the 2026-08-20
- * worker-sandbox extraction report in `ADS-memory/reports/architecture/`. After the extraction there
- * is exactly one implementation, in `worker-sandbox.ts`; `liquid-sandbox.ts`/`handlebars-sandbox.ts`
- * each `export { resolveDefaultTimeoutMs } from "./worker-sandbox.js"` rather than redefine it.
- *
- * The identity assertion below is the regression guard for THAT: if either sandbox is ever given its
- * own private `resolveDefaultTimeoutMs` again — even a byte-identical copy-paste — `resolveLiquid`/
- * `resolveHandlebars` stop being the same function object as the shared export, and this test fails
- * before the two copies get any chance to drift apart the way they did before.
- *
- * The parsing behavior itself is asserted once below, against the canonical export (proven identical
- * to what each wrapper re-exports by the assertion above, so testing it three times would add no
- * coverage). Unchanged from the pre-extraction version: the first version of this override used
- * `Number.parseInt`, which stops at the first non-digit and silently accepts a malformed PREFIX. An
- * adversarial audit on 2026-08-19 found the consequences: `"5e3"` parsed to **5** — a five-MILLISECOND
- * render budget, so every page render on the site would fail — and `"1e10"` parsed to 1. `"60000ms"`
- * parsed to 60000, quietly bypassing the fallback the code's own comment claimed to provide. There
- * was also no upper bound, so `"999999999"` (~11.5 days) was accepted, defeating the runaway-template
- * guard this budget exists to enforce. These tests exist so a future "simplification" back to
- * `parseInt`, or a widened bound, fails loudly.
- */
-
-test("both sandbox wrappers resolve TOVU_THEME_RENDER_TIMEOUT_MS through the SAME shared implementation, not a private copy", () => {
-  assert.equal(
-    resolveLiquid,
-    resolveDefaultTimeoutMs,
-    "liquid-sandbox.ts's resolveDefaultTimeoutMs must be a re-export of worker-sandbox.ts's, not its own copy"
-  );
-  assert.equal(
-    resolveHandlebars,
-    resolveDefaultTimeoutMs,
-    "handlebars-sandbox.ts's resolveDefaultTimeoutMs must be a re-export of worker-sandbox.ts's, not its own copy"
-  );
+/** Strict timeout parsing stays with its owner; each engine must use that live policy. */
+test("both launch paths use the live shared timeout", async t => {
+  const previous = process.env.TOVU_THEME_RENDER_TIMEOUT_MS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_THEME_RENDER_TIMEOUT_MS;
+    else process.env.TOVU_THEME_RENDER_TIMEOUT_MS = previous;
+  });
+  process.env.TOVU_THEME_RENDER_TIMEOUT_MS = "37";
+  const ctx = {
+    siteTitle: "Timeout probe", route: "home", posts: [], products: [], themeName: "test",
+    widgetRegions: {}, widgetInlineResolved: new Map(),
+    mediaTransformVersions: new Map(), mediaAssetMetadata: new Map(), assignedTerms: [],
+  } satisfies SiteRenderContext;
+  // An idle worker port isolates timeout policy from either template engine's execution speed.
+  const workerFactory = { spawn: () => ({ once() {}, terminate: async () => 0 }) };
+  for (const [label, render] of [["Liquid", renderLiquidInSandbox], ["Handlebars", renderHandlebarsInSandbox]] as const) {
+    await assert.rejects(render({ source: "", ctx }, { workerFactory }), {
+      message: `${label} render exceeded 37ms timeout`,
+    });
+  }
 });
 
 const CASES: ReadonlyArray<readonly [string | undefined, number, string]> = [

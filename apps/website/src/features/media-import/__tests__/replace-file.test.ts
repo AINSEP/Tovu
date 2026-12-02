@@ -11,7 +11,7 @@ import test from "node:test";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo, SqliteMediaContentTypeStore } from "#src/platform/db/sqlite/media-repo.sqlite";
-import { InMemoryBlobStore, InMemoryTransformDefinitionRepo, uploadMedia } from "../../media/index.js";
+import { InMemoryBlobStore, InMemoryTransformDefinitionRepo, uploadMedia } from "@jini-ai/cms/media";
 import { buildMediaImportRegistrations } from "../tool-registrations.js";
 import { EgressRefusedError } from "../../../platform/http/index.js";
 

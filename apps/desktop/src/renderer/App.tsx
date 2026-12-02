@@ -2,18 +2,11 @@ import { reportShellTelemetry } from './product-telemetry.js';
 import { useProductScreen } from './use-product-screen.hooks.js';
 import { findSection, type RunnerSectionId } from '../contracts/sections.js';
 import { useTheme } from './theme.js';
-import {
-  appPresentation,
-  countRunningSites,
-  deriveSitesHomeView,
-  useProjectMutations,
-  useProjectTabs,
-  useSiteRescan,
-  useApplySiteRecord,
-  useSitesPolling,
-  useRunnerNavigation,
-  useSectionNav,
-} from './App.hooks.js';
+import { appPresentation, deriveSitesHomeView } from './sites-home-view.js';
+import { countRunningSites, useSiteRescan, useApplySiteRecord, useSitesPolling } from './use-sites-inventory.hooks.js';
+import { useProjectMutations } from './use-project-mutations.hooks.js';
+import { useProjectTabs } from './use-project-tabs.hooks.js';
+import { useRunnerNavigation, useSectionNav } from './use-section-nav.hooks.js';
 import { useTabCloseAsk } from './use-tab-close-ask.hooks.js';
 import { TabCloseAsk } from './app/TabCloseAsk.js';
 import { chromeVisibility, SiteToast, useExpandedMode } from '@jini-ai/ui/app-shell';
@@ -30,7 +23,6 @@ import type { useSiteFolders } from './use-site-folders.hooks.js';
 import { FindBar } from '@jini-ai/ui/find-bar';
 import { FIND_BAR_LABELS } from './app/find-bar-labels.js';
 import { TopNav } from './app/TopNav.js';
-import type { StorageSheetSlot } from './app/StorageSheet.js';
 import { TabStrip, type ImportTab } from './app/TabStrip.js';
 import { MainArea } from './app/MainArea.js';
 import { CreateWebsiteHost } from './app/CreateWebsiteHost.js';
@@ -56,11 +48,9 @@ function importTabProps({ open, selected, onSelect, onClose }: {
 
 /** The sites-settings hooks `App` threads down; see `App`'s own doc. Each one left out falls back to
  *  the real hook at the component that calls it (`SettingsControl`, `SitesFolders`). */
-export interface SitesSettingsHooks {
+interface SitesSettingsHooks {
   useFolders?: typeof useSiteFolders;
   useSiteSettings?: typeof useSiteStorageSettings;
-  /** P11 ST-18a.T sites-home Storage entry; the host sets it only while the release flag is on. */
-  storageSheet?: StorageSheetSlot;
 }
 
 /**
@@ -241,31 +231,18 @@ function AppView({ state, imports, navigation }: Pick<Parameters<typeof AppNavig
 
         <AppImportPage state={state} imports={imports} navigation={navigation} />
 
-        <AppSiteWorkspaces state={state} navigation={navigation} />
+        <SiteWorkspaces
+          inSites={navigation.view.inSites} openSites={navigation.view.openSites}
+          visibleWorkspaceId={navigation.view.visibleWorkspaceId}
+          expanded={navigation.expansion.expanded} onToggleExpanded={navigation.expansion.toggleExpanded}
+          registerGuest={find.registerGuest} registerZoomGuest={navigation.zoom.registerGuest}
+          onSiteUpdated={applySiteRecord} adminPages={state.tabs.adminPages}
+        />
       </main>
 
       <SiteToast toast={siteToast.toast} onDismiss={siteToast.dismiss} labels={SITE_TOAST_LABELS} classNames={SITE_TOAST_CLASSES} />
 
-      {/* NO chat FAB on this page, deliberately, and this comment is the whole reason.
-
-          There used to be a disabled one here — a real `<button>` with `aria-disabled`, `tabIndex
-          ={-1}` and a "Fleet chat (not available yet)" tooltip — standing in for a fleet-operator
-          chat. Two things were wrong with it. It advertised a feature with no main-process half at
-          all: `WORKSPACE_CHAT_CHANNELS` (`contracts/workspace-chat.ts`) has no `ipcMain.handle` anywhere
-          in this app, so `workspace:chat:start` reaches nothing, and the workspace chat pane (now
-          `@jini-ai/chat/react/conversation-chat-pane`'s `ConversationChatPane`) has zero call sites here. And because it was `position: fixed` on the HOST page while the real
-          per-site assistant's FAB lives INSIDE the `<webview>` at the same corner and the same
-          `z-index`, the decoy composited on top of it and swallowed every click meant for the
-          working one — an unbuilt placeholder was blocking the built feature.
-
-          So the one chat entry point is the site's own, inside the guest, where the tools and the
-          content database are. That leaves the sites home tab with no assistant, which is the intended
-          trade: there is no site in view there to assist with. When a workspace-level chat is
-          actually built it should be a PANEL reachable from this app's own chrome, not a second
-          floating button competing with the guest's. Compose it from
-          `@jini-ai/chat/react/conversation-chat-pane` (`ConversationChatPane`, which takes this app's
-          transport/conversation hooks and copy as props); the `.chat-fab*` and `.runner-chat-pane`
-          rules in `app.css` are kept for it. */}
+      {/* The site's assistant lives inside the guest. A host floating button would cover it. */}
     </div>
     </ResourcesMonitor>
   );
@@ -290,7 +267,6 @@ function AppChrome({ state, navigation }: Pick<Parameters<typeof AppView>[0], 's
         onOpenAppearance={openAppearance}
         onSelectSection={selectSection}
         useSiteSettings={sitesSettings.useSiteSettings}
-        storageSheet={sitesSettings.storageSheet}
       />
       )}
 
@@ -373,30 +349,6 @@ function AppImportPage({ state, imports, navigation }: Parameters<typeof AppView
           failure={liveImport.failure}
           addError={addError}
           addDetails={addDetails}
-        />
-  );
-}
-
-function AppSiteWorkspaces({ state, navigation }: Pick<Parameters<typeof AppView>[0], 'state' | 'navigation'>) {
-  const { applySiteRecord, tabs: { adminPages } } = state;
-  const { inSites, openSites, visibleWorkspaceId } = navigation.view;
-  const { expanded, toggleExpanded } = navigation.expansion;
-  const { find, zoom } = navigation;
-  return (
-        <SiteWorkspaces
-          inSites={inSites}
-          openSites={openSites}
-          visibleWorkspaceId={visibleWorkspaceId}
-          expanded={expanded}
-          onToggleExpanded={toggleExpanded}
-          registerGuest={find.registerGuest}
-          registerZoomGuest={zoom.registerGuest}
-          // Same setter the grid's own Start/Stop uses (`onSiteUpdated` on `MainArea` above) — see
-          // `useSiteStart`'s own doc on why a tab's "Start site" needs it too: without it, main's
-          // resolved record sits unused and the tab waits on `useSitesPolling`'s 4s poll to agree
-          // the site is actually up.
-          onSiteUpdated={applySiteRecord}
-          adminPages={adminPages}
         />
   );
 }

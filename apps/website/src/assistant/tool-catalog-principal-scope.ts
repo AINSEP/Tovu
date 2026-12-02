@@ -12,7 +12,7 @@ import { filterReadOnlyToolCatalog } from "@jini-ai/daemon/read-only-tools";
 import { bearerTokenFromHeader } from "@jini-ai/core/contracts/server";
 import type { RunScopedCallerResolver } from "@jini-ai/daemon/run-credentials";
 
-export interface ToolCatalogPrincipalScopeDeps {
+interface ToolCatalogPrincipalScopeDeps {
   readonly catalog: ToolCatalogQuery;
   readonly registry: Pick<ToolRegistry, "list">;
   /** Throws when the request names no resolvable principal. */

@@ -21,7 +21,7 @@ import { siteProfileRoute } from "@jini-ai/cms/admin-http/routes/site/profile";
  * `AdminDeploymentOverviewDeps`'s precedent — and notably NOT including `createSiteApp`, since this
  * route never renders a published page.
  */
-export type AdminSiteProfileDeps = Pick<
+type AdminSiteProfileDeps = Pick<
   RouteDeps,
   | "workspaceId"
   | "authorize"

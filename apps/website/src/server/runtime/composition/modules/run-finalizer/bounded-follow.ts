@@ -16,7 +16,7 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
  * verdict (settle, hand off to recovery, keep a live run) is passed in by the assembly.
  */
 
-export interface FollowSettings {
+interface FollowSettings {
   /** Wait between reconnects when the stream drops but the daemon still has the run. */
   readonly reconnectDelayMs: number;
   /** Reconnects before resolving uncertainty. Runs with fresh live proof keep watching. */
@@ -83,6 +83,13 @@ function probeOwner({ ports, watch }: { ports: FollowerPorts; watch: Watch }, _o
   });
 }
 
+/** Both live-proof paths retain recovery ownership before extending the same deadline. */
+async function renewLive({ ports, watch }: { ports: FollowerPorts; watch: Watch }, _optional = {}): Promise<boolean> {
+  if (!await ports.retainLive({ watch })) { stopWatch({ watch }); return false; }
+  watch.resolutionDeadline = ports.now() + ports.settings.resolutionTimeoutMs;
+  return true;
+}
+
 /** A quiet stream (or a request stuck before headers) still needs bounded resolution. Keep the
  * same stream when the owning daemon answers live, so long tool/card waits are not interrupted. */
 async function readWithinBound({ ports, watch }: { ports: FollowerPorts; watch: Watch }, _optional = {}): Promise<StreamResult> {
@@ -100,8 +107,7 @@ async function readWithinBound({ ports, watch }: { ports: FollowerPorts; watch: 
       // transcript spinning forever. The final fresh probe always gives a live daemon priority.
       return { kind: "unresolved" };
     }
-    if (!await ports.retainLive({ watch })) { stopWatch({ watch }); return { kind: "unresolved" }; }
-    watch.resolutionDeadline = ports.now() + ports.settings.resolutionTimeoutMs;
+    if (!await renewLive({ ports, watch })) return { kind: "unresolved" };
   }
 }
 
@@ -114,11 +120,7 @@ async function prepareReconnect(
   _options = {},
 ): Promise<number | undefined> {
   if (status !== 200) return attempt;
-  if (!await ports.retainLive({ watch })) {
-    stopWatch({ watch });
-    return undefined;
-  }
-  watch.resolutionDeadline = ports.now() + ports.settings.resolutionTimeoutMs;
+  if (!await renewLive({ ports, watch })) return undefined;
   if (attempt === ports.settings.maxReconnects) {
     // Keep monitoring a live run even after exhausting reconnects: its later death must
     // not strand the row until another browser attachment or serving boot.

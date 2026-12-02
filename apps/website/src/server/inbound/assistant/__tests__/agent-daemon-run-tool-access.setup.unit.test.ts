@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createRandomUuidGenerator, createSystemClock } from '@jini-ai/platform/system';
 import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
 import { SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
-import { createRunToolChoice } from '../agent-daemon-run-tool-access.js';
+import { prepareRunToolAccess } from '../agent-daemon-run-tool-access.js';
 import type { RunPorts } from '../agent-daemon-run-start.js';
 
 /**
@@ -63,7 +63,7 @@ function fakeRun({ inventory, installed = ['cli', 'other'], off = [], lock, cons
   return { ports: ports as unknown as RunPorts, surfaceExchanges, emitted, failures, policyReads, consentCards, allowed };
 }
 
-const choose = (fake: ReturnType<typeof fakeRun>) => createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' });
+const choose = (fake: ReturnType<typeof fakeRun>) => prepareRunToolAccess({ ports: fake.ports, selectedAgentId: 'cli' });
 const agent = (id: string, name: string, overrides: Partial<Agent> = {}): Agent => ({ id, name, available: true, authStatus: 'ok', ...overrides });
 
 /** Waits for the setup card, then answers it as the owner with `params`; returns the card's HTML. */

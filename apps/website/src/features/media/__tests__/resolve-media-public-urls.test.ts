@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
-import type { MediaRecord, TransformDefinitionRecord, TransformDefinitionRepoPort, TransformParams } from "../index.js";
-import { InMemoryTransformDefinitionRepo, registerTransform } from "../index.js";
+import type { MediaRecord, TransformDefinitionRecord, TransformDefinitionRepoPort, TransformParams } from "@jini-ai/cms/media";
+import { InMemoryTransformDefinitionRepo, registerTransform } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
 import { resolveMediaPublicUrls } from "../public-urls.js";

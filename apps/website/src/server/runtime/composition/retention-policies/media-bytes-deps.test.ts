@@ -4,7 +4,6 @@ import { sql } from "kysely";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { BlobStorePort, VersionedMediaRepoPort } from "@jini-ai/cms/media";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
-import { createBlobGcJournal } from "#src/platform/db/repos/blob-gc-journal";
 import { createMediaBytesPolicy } from "./media-bytes.js";
 import { mediaBytesDeps, servingRecoveryArtifacts } from "./media-bytes-deps.js";
 import fs from "node:fs";
@@ -24,7 +23,9 @@ type Extra = Partial<Pick<Parameters<typeof mediaBytesDeps>[0], "shareTransfers"
 
 /** The production deps on a real migrated kernel; only the media repo and blob sizes are stubbed. */
 async function reportOn(kernel: Kernel, extra: Extra = {}) {
-  await createBlobGcJournal({ kernel }, {}).save({ id: KEY, workspaceId: WS, sha256: SHA, storageKey: KEY, kind: "original", reason: "manual", journaledAt: iso(NOW - 60 * DAY) });
+  await kernel.execute(sql`INSERT INTO blob_gc_journal (workspace_id, storage_key, sha256, kind, reason, journaled_at)
+    VALUES (${WS}, ${KEY}, ${SHA}, 'original', 'manual', ${iso(NOW - 60 * DAY)})
+    ON CONFLICT (workspace_id, storage_key) DO UPDATE SET sha256 = excluded.sha256, kind = excluded.kind, reason = excluded.reason, journaled_at = excluded.journaled_at`);
   const deps = mediaBytesDeps({
     workspaceId: WS, kernel, signal: new AbortController().signal, clock: { nowMs: () => NOW },
     mediaRepo: { list: async () => [] } as unknown as VersionedMediaRepoPort,

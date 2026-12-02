@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
 import { createToolExecutor } from "@jini-ai/daemon";
-import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
-import { federateSession } from "../mcp-federation/registrations.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
+import { federateSession } from "../mcp-federation/__tests__/support/federate-session.js";
 import { constrainPrincipalToReadOnlyTools, readOnlyToolRefusalMessage, withReadOnlyToolConstraint } from "../read-only-tool-constraint.js";
 
 test("read-only gateway executes operator-listed federation reads and refuses unlisted remote-hinted reads verbatim", async () => {

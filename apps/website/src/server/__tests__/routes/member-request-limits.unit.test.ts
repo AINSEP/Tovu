@@ -1,23 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Request } from "express";
 
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
-import { checkMemberRequestLimits, type MemberPublicRouteDeps } from "../../inbound/public-http/routes/members/deps.js";
-import { createCapturingResponse } from "../helpers/http-test-server.js";
-import { portFake } from "../helpers/port-fake.js";
+import { memberRequestLimitReply } from "@jini-ai/cms/public-http/routes/members/shared";
 
-type LimitRequest = Omit<Parameters<typeof checkMemberRequestLimits>[0], "req" | "res" | "deps">;
+type LimitRequest = Omit<Parameters<typeof memberRequestLimitReply>[0], "clientAddress">;
 
 async function checkLimits(required: LimitRequest & { ip: string }, _options = {}) {
   const { ip, ...limits } = required;
-  const req = portFake<Request>({ ip, headers: {}, socket: { remoteAddress: ip } });
-  const { res, capture } = createCapturingResponse();
-  const headers = new Map<string, string>();
-  res.setHeader = (name, value) => { headers.set(name.toLowerCase(), String(value)); return res; };
-  const allowed = await checkMemberRequestLimits({ ...limits, req, res, deps: portFake<MemberPublicRouteDeps>({}) });
-  return { allowed, capture, headers };
+  const reply = await memberRequestLimitReply({ ...limits, clientAddress: ip });
+  return {
+    allowed: reply === undefined,
+    capture: { statusCode: reply?.status, jsonBody: reply?.body },
+    headers: new Headers(reply?.headers),
+  };
 }
 
 test("T30: an already limited IP cannot consume a victim's email or identity budget", async () => {

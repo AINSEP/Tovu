@@ -11,4 +11,4 @@ The admin Sites screen: list, create, activate, trash and transfer sites.
   `@jini-ai/core/contracts/site/hooks-sites-port-hooks` (K4-seam-17).
 - **The host injects** the `SitesPort` implementation (`api/sites-api.ts`, wired in
   `hooks/sites-dependencies.hooks.ts`) and keeps the rules (`rules.ts`), the machine-local
-  `SitesUserConfig` shapes and the `ADMIN_SITE_KEY_STATES` runtime list (`api/sites-api.types.ts`).
+  `SitesUserConfig` shapes. The site-key parity test owns its runtime state tuple.

@@ -27,11 +27,6 @@ export interface ImportHandoffRequest {
   address?: string;
 }
 
-/** `opened: false` when no sites home window is open to show the Import tab. */
-export interface ImportHandoffResult {
-  opened: boolean;
-}
-
 /** Far longer than any address worth typing; a cap so main never forwards an unbounded string. */
 export const IMPORT_HANDOFF_ADDRESS_MAX = 2048;
 

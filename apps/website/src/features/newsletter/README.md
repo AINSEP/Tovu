@@ -12,7 +12,7 @@ The files in this folder are the Tovu host binding and the modules that have not
 
 Tovu binds these values into the Jini modules' deps objects:
 
-- **`campaignRepo`, `listRepo`, `subscriptionRepo` and the other repositories:** the SQLite adapters from `repo.sqlite.ts` in production. `repo.sqlite.ts` binds the Jini SQL repos' `kernel` (`schemaErasedKernel`), `tables` (`NEWSLETTER_SQL_TABLES`: `newsletter_campaigns`, `newsletter_campaign_revisions` and `NEWSLETTER_TABLE_NAMES`) and the campaign repo's `onUnreadableBody` (`logUnreadableCampaignBody`, a `console.warn` line with the campaign id and revision sequence only). Tests and memory deps use `InMemoryNewsletter*Repo` from `@jini-ai/user-management/newsletter/repo.memory`.
+- **`campaignRepo`, `listRepo`, `subscriptionRepo` and the other repositories:** the Jini SQL classes in production. `repo.sqlite.ts` supplies `newsletterSqlDeps`, binding the Jini SQL repos' `kernel` (`schemaErasedKernel`), `tables` (`NEWSLETTER_SQL_TABLES`: `newsletter_campaigns`, `newsletter_campaign_revisions` and `NEWSLETTER_TABLE_NAMES`) and the campaign repo's `onUnreadableBody` (`logUnreadableCampaignBody`, a `console.warn` line with the campaign id and revision sequence only). Tests and memory deps use `InMemoryNewsletter*Repo` from `@jini-ai/user-management/newsletter/repo.memory`.
 - **`mailer`:** the host mailer from `#src/platform/mail`. Its type is core's `PositionalMailer`, which is re-exported as `MailerPort`.
 - **`originRegistry`:** the site's verified-origin registry.
 - **`keyring`:** the site keyring. `processUnsubscribe` and `buildUnsubscribeLink` call only `derive`.

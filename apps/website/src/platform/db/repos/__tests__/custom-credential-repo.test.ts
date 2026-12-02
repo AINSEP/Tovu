@@ -13,7 +13,8 @@ import { describeEachDialect } from "#src/platform/db/kernel/__tests__/dialect-m
 import { SqlCustomCredentialSetRepo } from "../../../../features/custom-credentials/custom-credential-repo.js";
 import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
 import { VaultError, type VaultRecord } from "@jini-ai/core/contracts/vault";
-import { CustomCredentialVaultRepo, customVaultRecord, customVaultScope } from "#src/features/custom-credentials/vault-repo";
+import { CustomCredentialVaultRepo } from "#src/features/custom-credentials/vault-repo";
+import { customVaultRecord, customVaultScope } from "#src/features/custom-credentials/__tests__/vault-repo.support";
 
 /** Existing characterization suite now exercises Jini's vault-backed facade on both dialects.
  * The step is activated on disposable fixtures only; production migration registration is untouched.

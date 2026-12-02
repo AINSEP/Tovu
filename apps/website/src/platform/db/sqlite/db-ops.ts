@@ -38,11 +38,11 @@ import path from "node:path";
 export class SqliteDbOpsAdapter implements DbOpsPort {
   // Online-backup, atomic replacement and restart rationale: Jini/packages/db/src/sqlite/db-ops.ts.
   private readonly inner: JiniSqliteDbOpsAdapter;
-  private readonly copies: Pick<CopyCoordinator, "withCopyPublication" | "holdCopy">;
+  private readonly copies: Pick<CopyCoordinator, "runExclusive" | "holdCopy">;
   private readonly filePath: string;
 
   /** `copies` is the coordinator shared with the database-copy retention pass and migration publication. */
-  constructor(deps: { db: ContentDb; filePath: string; copies: Pick<CopyCoordinator, "withCopyPublication" | "holdCopy"> }) {
+  constructor(deps: { db: ContentDb; filePath: string; copies: Pick<CopyCoordinator, "runExclusive" | "holdCopy"> }) {
     this.copies = deps.copies;
     this.filePath = deps.filePath;
     this.inner = new JiniSqliteDbOpsAdapter({
@@ -84,7 +84,7 @@ export class SqliteDbOpsAdapter implements DbOpsPort {
   }, optional: { directory?: string } = {}): Promise<{ artifactRef: string; watermarkAtCapture: number }> {
     // A capture is a publication into its folder: a pruning pass on that folder waits for it to land.
     const opsDir = optional.directory ?? path.dirname(path.resolve(this.filePath));
-    return this.copies.withCopyPublication({ opsDir, work: () => this.inner.captureRestorePoint(required, optional) });
+    return this.copies.runExclusive({ opsDir, work: () => this.inner.captureRestorePoint(required, optional) });
   }
 
   /**

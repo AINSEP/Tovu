@@ -1,3 +1,5 @@
+import { prepareStaticReport } from "@jini-ai/devops/backup/site/static-copy";
+import { downloadHtmlSourceEdits } from "../download-html-source-edits.js";
 /**
  * Byte pin for the root `index.html` of every static download and repository commit, taken through the composed
  * host binding (`static-download-host.ts` -> Jini's portable layout). The template and its CSS (unprefixed `card`,
@@ -13,7 +15,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import type { ExportReport } from "@tovu/contracts/export-report";
-import { prepareStaticReport, STATIC_DOWNLOAD_HOST, staticDownloadLayout } from "../static-download-host.js";
+import { STATIC_DOWNLOAD_HOST, staticDownloadLayout } from "../static-download-host.js";
 import { staticLandingPage } from "@jini-ai/devops/backup/site/static-download-landing";
 
 const LEGACY_LANDING_SHA256 = "a94ee7003d9c0e25bd0ff4bda7dbca46958341678fec4cedc01c402fd316728d";
@@ -27,7 +29,7 @@ function fixtureReport(): ExportReport {
 }
 
 function exportedLanding(): Buffer {
-  const prepared = prepareStaticReport({ report: fixtureReport() });
+  const prepared = prepareStaticReport({ report: fixtureReport(), sourceEdits: downloadHtmlSourceEdits });
   const files = staticDownloadLayout({ copy: { files: prepared.files, themeId: "my-summer", siteSlug: "my-site" } });
   return files.find(file => file.path === "index.html")!.content;
 }

@@ -8,7 +8,7 @@ import { discoverSiteDirs } from './tracked-sites.ts';
 import type { DesktopDiscoveryInput } from './site-discovery.ts';
 
 /** What the worker posts back: the found site paths, or a message — never a thrown value or an Error object. */
-export type DesktopDiscoveryResult = { found: string[] } | { error: string };
+type DesktopDiscoveryResult = { found: string[] } | { error: string };
 
 /** The shared workspace's one-level discovery for `input`, reading settings and the legacy MRU fresh. */
 function discoverForInput(input: DesktopDiscoveryInput): string[] {

@@ -15,7 +15,7 @@ type Product = SiteProduct & { version?: number };
 type StoreApi = { listProducts(): Promise<Product[]>; findProduct(required: { idOrSlug: string }): Promise<Product | null> };
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { buildRouteManifest } from "#src/features/site-export/route-manifest";
-import { collectTransferTables } from "#src/features/database-transfer/table-catalog";
+import { collectTransferTables } from '#src/features/database-transfer/__tests__/table-catalog.support';
 import { classifyAllCoreColumns } from "#src/platform/db/migration/manifest";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";

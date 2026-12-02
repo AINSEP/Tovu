@@ -1,9 +1,11 @@
+import type { AdminSurfaceBootstrapRouteDeps, AdminSurfaceRouteContext } from "@jini-ai/cms/admin-http/routes/agent-plugins/admin-surfaces";
 import { defineAdminSurfaceContribution, readAdminSurfaceFile, type AdminSurfaceActionHandler, type LoadedAdminSurface } from "@jini-ai/agent-plugins/admin-surfaces";
 import type { AdminSurfaceActionOutcome } from "@jini-ai/core/contracts/site/agent-plugins-admin-surfaces";
 import type { TrustedPluginPackage } from "@jini-ai/agent-plugins/lifecycle";
 
 import type { TovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
-import type { HostSignInLink, IssuedSignInCollector } from "@jini-ai/agent-plugins/admin-surfaces/node";
+import type { AgentPluginAdminSurfaceHandlers } from "@jini-ai/agent-plugins/site/admin-surfaces/handlers";
+import type { HostSignInLink } from "@jini-ai/agent-plugins/admin-surfaces/node";
 
 /**
  * @file Tovu's adapter over Jini's admin-surface seam (`@jini-ai/agent-plugins/admin-surfaces`):
@@ -40,23 +42,14 @@ export interface AdminSurfaceSource {
   readFile(required: { readonly plugin: TrustedPluginPackage; readonly filename: string }, optional?: Record<string, never>): Promise<string>;
 }
 
-/** Who is asking, passed to every handler and bootstrap provider; the host already authorized it. */
-export interface AdminSurfaceRequestContext {
-  readonly workspaceId: string;
-  readonly principalId: string;
-  readonly pluginId: string;
-  readonly surfaceId: string;
-}
-
 /**
  * Host-side behaviour for surfaces. A declared action with no handler answers `action-unavailable`
  * (Jini's dispatcher), and a surface with no bootstrap provider starts with `data: null`.
  */
-export interface AdminSurfaceHost {
-  handlersFor(required: { readonly pluginId: string; readonly surfaceId: string }, optional?: Record<string, never>): Readonly<Record<string, AdminSurfaceActionHandler<AdminSurfaceRequestContext>>>;
-  bootstrapData(required: { readonly context: AdminSurfaceRequestContext }, optional?: Record<string, never>): Promise<unknown>;
-  /** The sign-in links an action issued, for the host page to offer (absent: none are ever offered). */
-  readonly signIns?: Pick<IssuedSignInCollector, "collect">;
+export interface AdminSurfaceHost extends
+  Pick<AdminSurfaceBootstrapRouteDeps<LoadedAdminSurface>, "bootstrapData">,
+  Pick<AgentPluginAdminSurfaceHandlers, "signIns"> {
+  handlersFor(required: { readonly pluginId: string; readonly surfaceId: string }, optional?: Record<string, never>): Readonly<Record<string, AdminSurfaceActionHandler<AdminSurfaceRouteContext>>>;
 }
 
 /** The default host: no handlers, no bootstrap data. */

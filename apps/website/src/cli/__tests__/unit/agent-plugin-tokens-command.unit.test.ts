@@ -1,4 +1,4 @@
-import { bundledAgentPluginsDir } from "#src/server/runtime/composition/site-paths";
+import { bundledAgentPluginsDir } from "#src/platform/site-dir/product-root";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -6,7 +6,6 @@ import path from "node:path";
 import test from "node:test";
 
 import {
-  bundledAgentPluginsRoot,
   defaultNewSiteAgentPluginTokenCheck,
   readNewSiteAgentPluginTokensFromStdin,
   runTokenSignInPluginsCommand,
@@ -18,10 +17,6 @@ import { listNewSiteAgentPluginTokenSignInPlugins } from "#src/features/agent-pl
  * @file The `agent-plugin-tokens` CLI helpers that the other suites only reach through injected
  * fakes: the bundled-plugin root, the stdin reader, the default token check and the sign-in list.
  */
-
-test("the CLI and server share the bundled plugin source root", () => {
-  assert.equal(bundledAgentPluginsRoot(), bundledAgentPluginsDir());
-});
 
 test("the default token check refuses a plugin the bundled root does not provide, without probing", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-token-check-"));
@@ -36,8 +31,8 @@ test("the default token check refuses a plugin the bundled root does not provide
 
 test("token-sign-in prints the sign-in plugin list as one JSON line", async () => {
   const out: string[] = [];
-  await runTokenSignInPluginsCommand({}, { sourceRoot: bundledAgentPluginsRoot(), output: ({ message }, _optional = {}) => out.push(message) });
-  assert.deepEqual(out, [`${JSON.stringify({ plugins: await listNewSiteAgentPluginTokenSignInPlugins({ bundledSourceRoot: bundledAgentPluginsRoot() }) })}\n`]);
+  await runTokenSignInPluginsCommand({}, { sourceRoot: bundledAgentPluginsDir({}), output: ({ message }, _optional = {}) => out.push(message) });
+  assert.deepEqual(out, [`${JSON.stringify({ plugins: await listNewSiteAgentPluginTokenSignInPlugins({ bundledSourceRoot: bundledAgentPluginsDir({}) }) })}\n`]);
 });
 
 test("token-sign-in defaults to the bundled root and stdout", async (t) => {
@@ -45,7 +40,7 @@ test("token-sign-in defaults to the bundled root and stdout", async (t) => {
   t.mock.method(process.stdout, "write", (chunk: string) => { written.push(chunk); return true; });
   await runTokenSignInPluginsCommand({});
   t.mock.restoreAll();
-  const expected = `${JSON.stringify({ plugins: await listNewSiteAgentPluginTokenSignInPlugins({ bundledSourceRoot: bundledAgentPluginsRoot() }) })}\n`;
+  const expected = `${JSON.stringify({ plugins: await listNewSiteAgentPluginTokenSignInPlugins({ bundledSourceRoot: bundledAgentPluginsDir({}) }) })}\n`;
   assert.equal(written.filter((chunk) => chunk === expected).length, 1, "the list is written to stdout exactly once");
 });
 

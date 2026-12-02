@@ -1,5 +1,4 @@
 import type { ChatDatabase as JiniChatDatabase } from "@jini-ai/chat/store/runtime";
-export type { AiChatsTable, AiChatMessagesTable } from "@jini-ai/chat/store/sqlite";
 
 // Dedicated db entries keep migrations driver-free; sqliteKernel memoizes the same host client
 // used by the packaged history adapter, sessions and Tovu's run ledger.
@@ -12,19 +11,11 @@ import { scopeToSchema, type KyselyKernel } from "@jini-ai/db/kernel";
  * `content-kernel.ts`.
  *
  * `content-database.generated.ts` covers `content.db` only. The chat tables compose Jini's shared
- * types with host sessions/approvals, exactly as `@jini-ai/chat/store/sqlite`'s `CHAT_HISTORY_DDL`
+ * types with host approvals, exactly as `@jini-ai/chat/store/sqlite`'s `CHAT_HISTORY_DDL`
  * plus `sqlite/chat-db.ts`
  * (SQLite) and chat migration `0000_chat_baseline` (Postgres, schema {@link AI_CHAT_SCHEMA}) create them. Type aliases, not interfaces: Kysely's table
  * typing needs them (see `Jini/packages/cms/src/comments/sql/repo.rows.ts`). Times are epoch milliseconds.
  */
-
-/** Tovu-owned (`sqlite/chat-db.ts`): which agent-CLI session a conversation's agent resumes. */
-export type AssistantAgentSessionsTable = {
-  conversation_id: string;
-  agent_id: string;
-  session_id: string;
-  updated_at: number;
-};
 
 /** Tovu-owned (`sqlite/chat-db.ts`): "Allow for this chat" tool approvals. `granted_at` is ISO text. */
 export type AssistantConversationToolApprovalsTable = {

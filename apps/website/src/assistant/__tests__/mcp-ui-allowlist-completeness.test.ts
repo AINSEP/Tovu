@@ -1,4 +1,4 @@
-import { POLICY_CONFIRMATION_TOOL_IDS } from "../../contracts/headless/index.js";
+import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 /**
  * @file Structural guard for `MCP_UI_REDEEMABLE_TOOL_IDS` (2026-09-24 unwired-sink sweep).
  *
@@ -36,7 +36,7 @@ const A2UI_EXCHANGE_TOOL_IDS = new Set(["assistant_render_ui", "assistant_demo_a
 /** Permanent-delete handlers iterate a static catalog and pass a parameterised toolId to
  * requireHumanConfirm. Their real exchange/handler tests exercise every id, including bypasses. */
 const PARAMETERISED_EXCHANGE_TOOL_IDS = new Set<string>([
-  ...POLICY_CONFIRMATION_TOOL_IDS,
+  ...nativeToolMetadata.policyConfirmationIds,
   // the host binds this id; Jini opens the exchange
   "credential_copy_from_project",
   // the host binds this id; Jini opens the exchange
@@ -108,9 +108,6 @@ const NON_EXCHANGE_OPEN_CALLS = new Map<string, ReadonlySet<string>>([
   ["features/vendor-credentials/vault-adapter.ts", new Set(["required.sealer.open(input, options)"])],
   ["server/runtime/composition/site-key-recovery.ts", new Set(["input.previous.open(required, options)"])],
   ["platform/secrets/vault-kinds.ts", new Set(["required.sealer.open(input, options)"])],
-  // p11 T4: maintenance marker and recovery copies fsync plain files/directories through injected fs handles.
-  ["features/storage/compaction-marker.ts", new Set([`files.open(temp, "r")`, `files.open(opsDir, "r")`])],
-  ["features/storage/compaction-recovery-ports.ts", new Set([`fs.open(file, "r")`])],
   // The settings change feed opens Jini's SSE route session; it streams revisions, never a surface exchange.
   ["server/runtime/composition/modules/settings.ts", new Set(["settingsEventsRoute.open(feed)"])],
   // 7f97eb6f0: owner MFA unseals its stored authenticator secret; no card or exchange is involved.
@@ -381,7 +378,7 @@ test("the scan finds the known exchange openers (guards against a scan that sile
     // These now open inside Jini, so the source scan cannot see them: external_mcp_save and
     // identity_user_create (see PARAMETERISED_EXCHANGE_TOOL_IDS); deployment_execute_static_publish,
     // database_execute_migrate_forward, backup_execute_restore and publish_content_execute_pull
-    // (POLICY_CONFIRMATION_TOOL_IDS). The imported-constant path publish_content_execute_pull used to
+    // (nativeToolMetadata.policyConfirmationIds). The imported-constant path publish_content_execute_pull used to
     // exercise stays pinned by "a tool id imported from a Jini package resolves only through ...".
     "database_transfer_set_destination",
     // assistant_render_ui is NOT a Tovu-source opener any more: 5b8586fa2 moved its exchange open into
@@ -400,7 +397,7 @@ test("assistant_render_ui's exchange opener, moved into Jini (5b8586fa2), binds 
   // record the binding it opens. The A2UI channel is what justifies A2UI_EXCHANGE_TOOL_IDS' carve-out.
   const opened: unknown[] = [];
   const surfaceExchanges = { open: (input: { binding: unknown }) => { opened.push(input.binding); throw new Error("stop after open"); } };
-  const [registration] = buildRenderUiRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } as never }, { rejectionGraceMs: 1 })
+  const [registration] = buildRenderUiRegistrations({ surfaces: { surfaceExchanges } as never }, { rejectionGraceMs: 1 })
     .filter((candidate) => candidate.descriptor.id === RENDER_UI_TOOL_ID);
   assert.ok(registration, "the render-ui tool must be wired");
   await assert.rejects(registration.handler({ executionId: "e", principal: { id: "p" }, run: { id: "r" }, signal: new AbortController().signal,

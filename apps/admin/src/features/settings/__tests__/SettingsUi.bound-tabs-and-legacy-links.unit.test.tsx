@@ -6,7 +6,7 @@ import { hooks as hostHooks, kit, deps } from "../SettingsUi";
 import { BrowserAgentSettingsPanel } from "@jini-ai/admin/screens/webmcp/BrowserAgentSettingsPanel";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
 import type { SettingsUiController } from "../hooks/use-settings-ui.hooks";
-import type { SettingsSlice } from "@/hooks/use-settings-slice.hooks";
+import type { SettingsSlice } from "@jini-ai/ui/panel-kit";
 import { DEFAULT_EXECUTION_CONFIG } from "@/lib/execution-settings";
 import { DEFAULT_INSTRUCTIONS, DEFAULT_INTERFACE, DEFAULT_LOCALE, DEFAULT_NOTIFICATIONS, DEFAULT_PRIVACY } from "@/lib/settings-tabs";
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";

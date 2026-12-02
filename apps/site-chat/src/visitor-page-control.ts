@@ -87,7 +87,7 @@ function bridgeReadyWithin10s({ bridge }: { bridge: { ready: Promise<unknown>; c
 interface PageBinding {
   /** All-or-nothing: the tab credential, publication revision and the bind token live right now. */
   headers(): Record<string, string>;
-  rebind(): Promise<{ sessionId: string }>;
+  rebind(): Promise<void>;
   accept(required: { runId: string; action: ChatPaneAgentToolAction }): void;
   close(): void;
 }
@@ -141,7 +141,6 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
     rebind: async () => {
       const live = await bridge.rebind({ signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
       sessionId = live.sessionId;
-      return live;
     },
     accept: ({ runId, action }) => bridge.acceptRunInvocation?.({ runId, action }),
     close: () => bridge.close(),
@@ -173,7 +172,7 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
       if (attachAbort.signal.aborted) { attached?.close(); return undefined; }
       binding = attached; return attached;
     }, (error: unknown) => { invalidate(); throw error; });
-  return { get ready() { return ensureAttached().then(() => undefined); },
+  return {
     async headers(_required: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
       turnBound = false;
       resetTurn({ state });
@@ -184,7 +183,6 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
       turnBound = true;
       return binding?.headers() ?? {};
     },
-    currentHeaders(_required = {}, _options = {}) { return binding?.headers() ?? {}; },
     /**
      * The model can request an effect but cannot deliver one: only an action delivered while this
      * document holds a live turn binding reaches the bridge, and the bridge claims it (begin, against

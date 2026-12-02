@@ -5,7 +5,7 @@ import test from "node:test";
 import { createRouteDeps } from "../../runtime/composition/app.js";
 import { createServingApp } from "../../runtime/composition/serving-app.js";
 import { seededPosts, seededWorkspace } from "../../runtime/configuration/seed.js";
-import type { TrashSweepReport } from "#src/features/trash/index";
+import type { TrashSweepReport } from "@jini-ai/cms/trash";
 
 /**
  * @file Wiring proof that the Trash auto-purge backstop actually RUNS in a serving app

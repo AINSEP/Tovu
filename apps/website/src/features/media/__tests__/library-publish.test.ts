@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { uploadMedia } from '@jini-ai/cms/media';
 import { InMemoryChangeSetRepo } from '@jini-ai/cms/core/commands';
 import { InMemoryOutbox } from '@jini-ai/infra/events/memory-bus';
-import type { PackedEntity } from '#src/features/publish-content/type-registry';
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 import { contributeMediaPublish } from '../publish-content.js';
 import { duplicateMediaAsset } from '@jini-ai/cms/media/site/duplicate-asset';
 import { deriveDuplicateName } from '#src/features/content-duplication/copy-naming-policy';

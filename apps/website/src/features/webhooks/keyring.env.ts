@@ -1,4 +1,5 @@
 import {
+  type SiteKeyRejection,
   FixedSiteKeyKeyring as JiniFixedSiteKeyKeyring,
   UnusableSiteKeyError as JiniUnusableSiteKeyError,
   parseSiteKeyHex as parseKeyHex,
@@ -11,7 +12,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { bindSiteKeyrings } from "@jini-ai/platform/secrets/root-key/ordered-keyring";
-import { SITE_KEY_ENV_VAR_NAME, readSiteKeySourceMaterial, siteKeyFilePathFrom, type SiteKeySource } from "./site-key-read-bindings.js";
+import { SITE_KEY_ENV_VAR_NAME, readSiteKeySourceMaterial, siteKeyFilePathFrom } from "./site-key-read-bindings.js";
 
 // Validation/derivation rationale: Jini packages/platform/src/secrets/keyring.env.ts.
 /**
@@ -96,26 +97,6 @@ export const HKDF_EXTRACTION_SALT = "tovu-integrations-root-key-hkdf-v1"; // sit
 
 const SITE_KEY_LENGTH_BYTES = 32;
 
-export interface EnvOrFileKeyringOptions {
-  keyId?: string;
-  /** Readers never mint. The first present source wins; invalid material never falls through. */
-  sources: readonly SiteKeySource[];
-}
-
-/** Snapshot port for isolated readers/tests; the host reads process.env on each call by default. */
-export interface SiteKeyReaderDeps {
-  env?: () => Record<string, string | undefined>;
-}
-
-export type SiteKeyRejection = "empty" | "not-hex" | "odd-length" | "too-short";
-
-/** {@link parseSiteKeyHex}'s result. Exported so `site-key-ensure.ts` (site-key plan §A.2) can
- *  classify per-site/adoptable material through the SAME validator this module's own resolution
- *  and status functions use, rather than a second, independently-reasoned hex check. */
-export type ParsedSiteKeyHex =
-  | { readonly ok: true; readonly hex: string }
-  | { readonly ok: false; readonly reason: SiteKeyRejection; readonly hexDigits: number };
-
 const SITE_KEY_REJECTION_DETAIL: Record<SiteKeyRejection, (required: { hexDigits: number }, optional?: Record<string, never>) => string> = {
   empty: () => "it is empty",
   "not-hex": () =>
@@ -171,6 +152,3 @@ export type FixedSiteKeyKeyring = InstanceType<typeof FixedSiteKeyKeyring>;
 export type UnusableSiteKeyError = InstanceType<typeof UnusableSiteKeyError>;
 export type SiteKeyFileAlreadyExistsError = InstanceType<typeof SiteKeyFileAlreadyExistsError>;
 export type SiteKeyStatus = ReturnType<typeof inspectSiteKeyMaterial>;
-export type SiteKeyReveal = ReturnType<typeof revealSiteKeyMaterial>;
-export type GeneratedFileSiteKey = ReturnType<typeof generateFileSiteKey>;
-export type InspectSiteKeyMaterialOptions = Parameters<typeof inspectSiteKeyMaterial>[0];

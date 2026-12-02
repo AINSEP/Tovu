@@ -1,4 +1,4 @@
-import type { Express, NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 
 import type { SecurityHeaderSet } from "@jini-ai/core/contracts/server/security-headers";
 import { publicPageSecurityHeaders as defaultSecurityHeaders } from "#src/features/theme/public-page-security-headers";
@@ -36,12 +36,15 @@ function isAdminPath({ path }: { path: string }, _optional = {}): boolean {
 /**
  * Sets the headers above before any public route runs, so every outcome (page, 404, error)
  * carries them. A later handler may still set its own enforced `Content-Security-Policy`
- * (theme assets do); report-only and enforced policies are independent headers. `headers` is a
- * parameter only so a test can prove a changed set reaches the response; production uses the default.
+ * (theme assets do); report-only and enforced policies are independent headers. Read the current
+ * set per request so changes to provider declarations reach live responses.
  *
  * @complexity O(h) for h headers, plus the injected declaration projection; no I/O.
  */
-export function createPublicPageSecurityHeaders(headers?: SecurityHeaderSet, { readHeaders = () => headers ?? defaultSecurityHeaders({}) }: { readHeaders?: () => SecurityHeaderSet } = {}) {
+export function createPublicPageSecurityHeaders(
+  { readHeaders = () => defaultSecurityHeaders({}) }: { readHeaders?: () => SecurityHeaderSet },
+  _optional = {},
+) {
   return function publicPageSecurityHeaders(req: Request, res: Response, next: NextFunction): void {
     if (!isAdminPath({ path: req.path })) {
       const entries = Object.entries(readHeaders());
@@ -49,10 +52,4 @@ export function createPublicPageSecurityHeaders(headers?: SecurityHeaderSet, { r
     }
     next();
   };
-}
-
-export const publicPageSecurityHeaders = createPublicPageSecurityHeaders();
-
-export function applyPublicPageSecurityHeaders(app: Express, { readHeaders }: { readHeaders?: () => SecurityHeaderSet } = {}): void {
-  app.use(createPublicPageSecurityHeaders(undefined, { readHeaders }));
 }

@@ -141,9 +141,8 @@ test("the boot sweep removes only previews no tracked site claims", () => {
   writePreview({ userDataDir: userData, siteDir: "/sites/orphan-one", bytes: PNG });
   writePreview({ userDataDir: userData, siteDir: "/sites/orphan-two", bytes: PNG });
 
-  const removed = sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: ["/sites/kept"] });
+  sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: ["/sites/kept"] });
 
-  assert.equal(removed, 2);
   assert.notEqual(readPreviewVersion({ userDataDir: userData, siteDir: "/sites/kept" }), null);
   assert.equal(readPreviewVersion({ userDataDir: userData, siteDir: "/sites/orphan-one" }), null);
   assert.equal(readPreviewVersion({ userDataDir: userData, siteDir: "/sites/orphan-two" }), null);
@@ -159,13 +158,15 @@ test("a preview path that cannot be removed is left in place without failing the
   assert.doesNotThrow(() => deletePreview({ userDataDir: userData, siteDir: "/sites/stuck" }));
   assert.ok(fs.statSync(stuck).isDirectory(), "best-effort: an unremovable entry stays for the next boot");
 
-  assert.equal(sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: [] }), 1, "only the entry actually removed is counted");
+  sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: [] });
   assert.equal(readPreviewVersion({ userDataDir: userData, siteDir: "/sites/orphan" }), null);
   assert.ok(fs.statSync(stuck).isDirectory());
 });
 
 test("the boot sweep is a no-op on a first run, with no previews directory at all", () => {
-  assert.equal(sweepOrphanedPreviews({ userDataDir: tempDir(), trackedSiteDirs: ["/sites/kept"] }), 0);
+  const userData = tempDir();
+  sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: ["/sites/kept"] });
+  assert.deepEqual(fs.readdirSync(userData), []);
 });
 
 test("the boot sweep keeps every tracked site when nothing is orphaned", () => {
@@ -175,7 +176,7 @@ test("the boot sweep keeps every tracked site when nothing is orphaned", () => {
   const dirs = ["/sites/a", "/sites/b", "/sites/c"];
   for (const dir of dirs) writePreview({ userDataDir: userData, siteDir: dir, bytes: PNG });
 
-  assert.equal(sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: dirs }), 0);
+  sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: dirs });
   for (const dir of dirs) assert.notEqual(readPreviewVersion({ userDataDir: userData, siteDir: dir }), null, `${dir} was swept`);
 });
 
@@ -184,6 +185,6 @@ test("the sweep matches on the resolved digest, not the raw string it was handed
   // as claimed — otherwise a sweep silently deletes a live site's thumbnail every boot.
   const userData = tempDir();
   writePreview({ userDataDir: userData, siteDir: "/sites/example", bytes: PNG });
-  assert.equal(sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: ["/sites/other/../example"] }), 0);
+  sweepOrphanedPreviews({ userDataDir: userData, trackedSiteDirs: ["/sites/other/../example"] });
   assert.notEqual(readPreviewVersion({ userDataDir: userData, siteDir: "/sites/example" }), null);
 });

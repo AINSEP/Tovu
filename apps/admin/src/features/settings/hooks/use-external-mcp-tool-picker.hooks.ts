@@ -5,13 +5,13 @@ import { useToolPickerFilter, useToolRowHandles } from "@jini-ai/admin/screens/s
 import type { ExternalMcpToolPickerCollaborators } from "@jini-ai/admin/screens/settings/ExternalMcpToolPicker";
 import { integrationsApi } from "@/features/integrations/integrations-host-ports";
 import { ApiError, describeApiError } from "@/lib/admin-http/request";
-import { EXTERNAL_MCP_PRODUCT_VARS } from "@/integrations/jini-admin/settings-external-mcp-copy";
+import { SETTINGS_EXECUTION_PRODUCT_VARS } from "@/integrations/jini-admin/settings-execution-copy";
 import { useExternalMcpDriftCopy } from "../ExternalMcpSettingsPanel.hooks";
 
 /** The host's request-error vocabulary handed to the generic probe-failure wording. */
 const EXTERNAL_MCP_PROBE_ERRORS: ExternalMcpProbeErrors = { isApiError: (error): error is ApiError => error instanceof ApiError, describeApiError };
 
-export const defaultExternalMcpToolPickerPort: ExternalMcpToolPickerPort = {
+const defaultExternalMcpToolPickerPort: ExternalMcpToolPickerPort = {
   probe: ({ serverId }, _options = {}) => integrationsApi.probeExternalMcpServer({ serverId }),
 };
 
@@ -26,5 +26,5 @@ export const EXTERNAL_MCP_PICKER_COLLABORATORS: ExternalMcpToolPickerCollaborato
   useWiredExternalMcpToolPickerHook: useWiredExternalMcpToolPicker,
   useToolRowHandlesHook: useToolRowHandles,
   useToolPickerFilterHook: useToolPickerFilter,
-  productVars: EXTERNAL_MCP_PRODUCT_VARS,
+  productVars: SETTINGS_EXECUTION_PRODUCT_VARS,
 };

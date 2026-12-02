@@ -1,3 +1,4 @@
+import { recordAgentPluginAccessDeclined } from '@jini-ai/agent-plugins/connect';
 import { applyExternalMcpAccess } from "@jini-ai/mcp/federation/hosted";
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -54,7 +55,7 @@ test('cancel records the reviewed access choice through the host', async () => {
 test('a declined enable remains a choice when a seeded-off plugin signs in later', async t => {
   const { createTempSiteLayoutFixture } = await import('#src/__tests__/fixtures/site-layout-context');
   const { agentPluginActivations } = await import('../../../agent-plugins/activation-effects.js');
-  const { createApplyConnectDefaults, recordAgentPluginAccessDeclined } = await import('../../../agent-plugins/apply-connect-defaults.js');
+  const { createApplyConnectDefaults, CONNECT_DECLINED_ACTOR } = await import('../../../agent-plugins/apply-connect-defaults.js');
   const { previewAgentPluginEnableAccess } = await import('../../../agent-plugins/enable-access.js');
   const { InMemoryExternalMcpServerRepo } = await import('../../../external-mcp/external-mcp-store.memory.js');
   const { saveExternalMcpServer } = await import('../../../external-mcp/external-mcp-store.js');
@@ -76,7 +77,7 @@ test('a declined enable remains a choice when a seeded-off plugin signs in later
   });
   const h = harness({ layout: agentPluginLayout, confirmEnable: () => true, agentHost: {
     previewEnableAccess: async () => previewAgentPluginEnableAccess({ workspaceId: WORKSPACE_ID, pluginId: input.pluginId, servers, repo }),
-    recordDeclinedAccess: async ({ accessKey }) => recordAgentPluginAccessDeclined({ applyAccess: input => applyExternalMcpAccess({ ...input, repo, clock }), workspaceId: WORKSPACE_ID, accessKey }),
+    recordDeclinedAccess: async ({ accessKey }) => recordAgentPluginAccessDeclined({ actorId: CONNECT_DECLINED_ACTOR, applyAccess: input => applyExternalMcpAccess({ ...input, repo, clock }), workspaceId: WORKSPACE_ID, accessKey }),
   } });
   const cancelled = await answerCard({ tool: h.tool('plugins_set_enabled'), surfaceExchanges: h.surfaceExchanges, input, decision: 'cancel' });
   assert.equal((await cancelled.outcome as { changed: boolean }).changed, false);

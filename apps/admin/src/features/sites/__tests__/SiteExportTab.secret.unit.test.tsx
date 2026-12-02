@@ -8,7 +8,7 @@ import { createFakeSiteTransferPort, type SiteShare } from '../hooks/site-transf
 it('keeps export-password reveal, value and copy human-only while retaining human actions', async () => {
   const password = 'fixture-export-secret';
   const share: SiteShare = { shareId: 'secret-export', file: 'backup.zip', bytes: 40, url: null,
-    status: 'active', createdAt: '2026-11-05T12:00:00Z', downloadUrl: '/download/secret-export', hasEncryptedKeys: true };
+    status: 'active', createdAt: '2026-11-05T12:00:00Z', hasEncryptedKeys: true };
   const writeText = vi.fn().mockResolvedValue(undefined);
   const revealSharePassword = vi.fn().mockResolvedValue({ password });
   const port = createFakeSiteTransferPort({ savedKeysAccess: async () => ({ isOwner: true }),

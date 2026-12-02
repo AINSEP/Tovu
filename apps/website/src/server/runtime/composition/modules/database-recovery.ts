@@ -1,3 +1,4 @@
+import { withRequestTimePorts, adminRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { ToolInputError } from "@jini-ai/core";
 import { adminDatabaseTimelineRoute } from "@jini-ai/cms/admin-http/routes/database/timeline";
@@ -12,7 +13,6 @@ import { recoveryDisclosureRoute } from "@jini-ai/cms/admin-http/routes/recovery
 import { recoveryDeepLinkRoute } from "@jini-ai/cms/admin-http/routes/recovery/deep-link";
 import type { Express } from "express";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { recoveryStatusRoute } from "@jini-ai/cms/admin-http/routes/recovery/status";
 import { resolveDegradedBanner } from "@jini-ai/db/recovery/degraded-banners";
 import { isOperationInFlight } from "#src/contracts/core/operation-lock";
@@ -33,7 +33,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  * Migrate-forward and recovery restore have separate gated-mutation ceremonies requiring
  * `gatedMutations.gatewayDeps`, which is outside this read/capture contract.
  */
-export type DatabaseRecoveryRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "databaseIntrospection"> &
+type DatabaseRecoveryRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "databaseIntrospection"> &
   DatabaseRecoveryDeps;
 
 /**
@@ -82,32 +82,11 @@ export type DatabaseRecoveryRouteDeps = Pick<RouteDeps, "workspaceId" | "authori
  * only cares about registration order when two layers could match the same request, which never
  * happens here. See SPEC-042 for the full disclosure.
  */
-/** The route's own collaborators plus the two port fields, read per request rather than copied at
- * registration: the hand-written routes read `deps.*` inside the handler, so a later swap of a field
- * (as the route tests do with `authorize` and the watermark source) must still reach the mounted route.
- * @complexity O(1).
- */
-function withRequestTimePorts<T extends object>(
-  required: { deps: DatabaseRecoveryRouteDeps; own: T },
-  _optional: Record<string, never> = {},
-): T & AdminJsonRoutePortDeps {
-  return Object.defineProperties(required.own, {
-    workspaceId: { enumerable: true, get: () => required.deps.workspaceId },
-    authorize: { enumerable: true, get: () => required.deps.authorize },
-  }) as T & AdminJsonRoutePortDeps;
-}
-
-/** Each recovery mount's 500 copy key; every one is `"direct"` and none opts into
- *  `deferMissingPrincipal`: each hand-written recovery route read the session before validating input. */
-function recoveryMountOptions({ operation }: { operation: string }, _optional: Record<string, never> = {}) {
-  return { failure: { operation, code: "INTERNAL_ERROR" }, authorization: "direct" as const };
-}
-
 /** `GET /api/admin/v1/recovery/restore-points` (Jini spec), gated by `backup.read`. */
 export function registerAdminRecoveryRestorePointsListRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: DatabaseRecoveryRouteDeps }, _optional: Record<string, never> = {}): void {
   mountAdminJsonRoute({ errors, app, spec: recoveryRestorePointsListRoute, deps: withRequestTimePorts({ deps, own: {
     listRestorePoints: () => listRestorePoints({ repo: deps.restorePointsRepo }),
-  } }) }, recoveryMountOptions({ operation: "routes/recovery/restore-points" }));
+  } }) }, adminRouteMountOptions({ operation: "routes/recovery/restore-points", authorization: "direct" }));
 }
 
 /** `POST /api/admin/v1/recovery/disclosure` (Jini spec), gated by `backup.read`. */
@@ -115,7 +94,7 @@ export function registerAdminRecoveryDisclosureRoute({ errors, app, deps }: { er
   mountAdminJsonRoute({ errors, app, spec: recoveryDisclosureRoute, deps: withRequestTimePorts({ deps, own: {
     computeDisclosure: ({ restorePointId, coveredCategories }: { restorePointId: string; coveredCategories: readonly string[] }) =>
       computeDisclosure({ deps: { watermarkSource: deps.disclosureWatermarkSource, coveredCategories }, input: { restorePointId } }),
-  } }) }, recoveryMountOptions({ operation: "routes/recovery/disclosure" }));
+  } }) }, adminRouteMountOptions({ operation: "routes/recovery/disclosure", authorization: "direct" }));
 }
 
 /** `POST /api/admin/v1/recovery/deep-link` (Jini spec), gated by `backup.read`. The spec has
@@ -124,7 +103,7 @@ export function registerAdminRecoveryDeepLinkRoute({ errors, app, deps }: { erro
   mountAdminJsonRoute({ errors, app, spec: recoveryDeepLinkRoute, deps: withRequestTimePorts({ deps, own: {
     resolveDeepLinkContext: (input: { principalId: string; principalKind: "user"; envelope: object }) =>
       resolveDeepLinkContext({ deps: { lookup: deps.deepLinkRestorePointLookup }, input: { ...input, envelope: input.envelope as DatabaseContextEnvelope } }),
-  } }) }, recoveryMountOptions({ operation: "routes/recovery/deep-link" }));
+  } }) }, adminRouteMountOptions({ operation: "routes/recovery/deep-link", authorization: "direct" }));
 }
 
 /** The Timeline's 400 classification: the ledger's undecodable-cursor `ToolInputError`, or
@@ -141,7 +120,7 @@ export function registerAdminRecoveryStatusRoute({ errors, app, deps }: { errors
   mountAdminJsonRoute({ errors, app, spec: recoveryStatusRoute, deps: withRequestTimePorts({ deps, own: {
     get dbOps() { return deps.dbOps; }, get siteStatusRepo() { return deps.siteStatusRepo; },
     isOperationInFlight, resolveDegradedBanner,
-  } }) }, recoveryMountOptions({ operation: "routes/recovery/status" }));
+  } }) }, adminRouteMountOptions({ operation: "routes/recovery/status", authorization: "direct" }));
 }
 
 const RESTORE_POINTS_FAILURE: FailureOptions = { operation: "routes/database/restore-points", code: "INTERNAL_ERROR" };
@@ -149,35 +128,31 @@ const RESTORE_POINTS_FAILURE: FailureOptions = { operation: "routes/database/res
 /** `GET /api/admin/v1/database/timeline` (Jini spec), gated by `database.read`. Every field is a
  * getter so a later swap on `deps` (as the route tests do) still reaches the mounted route. */
 export function registerAdminDatabaseTimelineRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: DatabaseRecoveryRouteDeps }, _optional: Record<string, never> = {}): void {
-  mountAdminJsonRoute({ errors, app, spec: adminDatabaseTimelineRoute, deps: {
+  mountAdminJsonRoute({ errors, app, spec: adminDatabaseTimelineRoute, deps: withRequestTimePorts({ deps, own: {
     get databaseLedgerRepo() { return deps.databaseLedgerRepo; }, getTimeline, isTimelineValidationError,
-    get workspaceId() { return deps.workspaceId; }, get authorize() { return deps.authorize; },
-  } }, { authorization: "direct" });
+  } }) }, { authorization: "direct" });
 }
 
 /** `GET /api/admin/v1/database/schema-state` (Jini spec), gated by `database.read`. */
 export function registerAdminDatabaseSchemaStateRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: DatabaseRecoveryRouteDeps }, _optional: Record<string, never> = {}): void {
-  mountAdminJsonRoute({ errors, app, spec: adminDatabaseSchemaStateRoute, deps: {
+  mountAdminJsonRoute({ errors, app, spec: adminDatabaseSchemaStateRoute, deps: withRequestTimePorts({ deps, own: {
     get databaseIntrospection() { return deps.databaseIntrospection; },
-    get workspaceId() { return deps.workspaceId; }, get authorize() { return deps.authorize; },
-  } }, { failure: { operation: "routes/database/schema-state", code: "INTERNAL_ERROR" }, authorization: "direct" });
+  } }) }, { failure: { operation: "routes/database/schema-state", code: "INTERNAL_ERROR" }, authorization: "direct" });
 }
 
 /** `GET /api/admin/v1/database/restore-points` (Jini spec), gated by `database.read`. */
 export function registerAdminDatabaseRestorePointsListRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: DatabaseRecoveryRouteDeps }, _optional: Record<string, never> = {}): void {
-  mountAdminJsonRoute({ errors, app, spec: adminDatabaseRestorePointsListRoute, deps: {
+  mountAdminJsonRoute({ errors, app, spec: adminDatabaseRestorePointsListRoute, deps: withRequestTimePorts({ deps, own: {
     get restorePointsRepo() { return deps.restorePointsRepo; }, listRestorePoints,
-    get workspaceId() { return deps.workspaceId; }, get authorize() { return deps.authorize; },
-  } }, { failure: RESTORE_POINTS_FAILURE, authorization: "direct" });
+  } }) }, { failure: RESTORE_POINTS_FAILURE, authorization: "direct" });
 }
 
 /** `POST /api/admin/v1/database/restore-points` (Jini spec, 201), gated by `backup.create`. */
 export function registerAdminDatabaseRestorePointsCreateRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: DatabaseRecoveryRouteDeps }, _optional: Record<string, never> = {}): void {
-  mountAdminJsonRoute({ errors, app, spec: adminDatabaseRestorePointsCreateRoute, deps: {
+  mountAdminJsonRoute({ errors, app, spec: adminDatabaseRestorePointsCreateRoute, deps: withRequestTimePorts({ deps, own: {
     get clock() { return deps.clock; }, get dbOps() { return deps.dbOps; }, get restorePointsRepo() { return deps.restorePointsRepo; },
     createRestorePoint, restorePointErrors: { unavailable: RestorePointUnavailableError, validation: ValidationError },
-    get workspaceId() { return deps.workspaceId; }, get authorize() { return deps.authorize; },
-  } }, { failure: RESTORE_POINTS_FAILURE, authorization: "direct" });
+  } }) }, { failure: RESTORE_POINTS_FAILURE, authorization: "direct" });
 }
 
 export function createDatabaseRecoveryModule(deps: DatabaseRecoveryRouteDeps): ServerModuleHandle<RouteRegistration> {

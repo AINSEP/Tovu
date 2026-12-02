@@ -35,7 +35,7 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
  * `RouteDeps.siteStoragePaths.chatAttachmentsDir` points the composed app at a staged upload root
  * laid out exactly as `createDiskAttachmentStore` lays one out with `retainAcrossRestarts` on — the
  * real production seam (both composition roots resolve it once at boot, `TOVU_CHAT_ATTACHMENTS_DIR`
- * included, via `chat-attachment-directory.ts`), not a test-only one. It used to be that env var,
+ * included, via `site-paths.ts`), not a test-only one. It used to be that env var,
  * read by the module per registration; injecting it instead proves the route reads the BOOTED
  * site's directory (hardwiring audit #19): with `process.env` untouched, the old env/`siteDir()`
  * resolution names a different directory and every positive case below would 404.

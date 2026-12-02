@@ -46,24 +46,21 @@ function themeLookup(deps: RouteDeps): FindPreviewTheme<DiscoveredTheme> {
 }
 
 export function registerThemePagePreview({ app, deps }: { app: Express; deps: RouteDeps }, _optional: Record<string, never> = {}): void {
-  registerStaticPagePreview(app, deps);
-  registerStaticPartialPreview(app, deps);
+  registerStaticPreviews({ app, deps });
   registerTemplatedPreview(app, deps);
 }
 
-function registerStaticPagePreview(app: Express, deps: RouteDeps): void {
+function registerStaticPreviews({ app, deps }: { app: Express; deps: RouteDeps }, _optional = {}): void {
+  const bindings = { findTheme: themeLookup(deps), renderStaticPage, renderStaticPartial };
   app.get("/theme-explore/:themeId/:pageId", (req: Request, res: Response) => {
     const themeId = String(req.params.themeId ?? "");
     const pageId = String(req.params.pageId ?? "");
-    sendPreview(res, staticThemePagePreview({ themeId, pageId, deps: { findTheme: themeLookup(deps), renderStaticPage, renderStaticPartial } }));
+    sendPreview(res, staticThemePagePreview({ themeId, pageId, deps: bindings }));
   });
-}
-
-function registerStaticPartialPreview(app: Express, deps: RouteDeps): void {
   app.get("/theme-explore/:themeId/partial/:partialId", (req: Request, res: Response) => {
     const themeId = String(req.params.themeId ?? "");
     const partialId = String(req.params.partialId ?? "");
-    sendPreview(res, staticThemePartialPreview({ themeId, partialId, deps: { findTheme: themeLookup(deps), renderStaticPage, renderStaticPartial } }));
+    sendPreview(res, staticThemePartialPreview({ themeId, partialId, deps: bindings }));
   });
 }
 

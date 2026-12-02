@@ -14,6 +14,4 @@ const routing = createRouting({ ports: {
   },
 } });
 
-export const { entryPublicPath, getNamedRoute, getSlugChangeCapture, isActive, postPublicPath, registerNamedRoute, registerResolvePhase, registerSlugChangeCapture, resolve, runPostContentPhase, runPreContentPhase, unregisterResolvePhaseOwner, urlFor, resetRoutingRegistrationsForTests } = routing;
-export { RouteResolutionError } from '@jini-ai/cms/routing';
-export type * from '@jini-ai/cms/routing';
+export const { entryPublicPath, getNamedRoute, getSlugChangeCapture, postPublicPath, registerResolvePhase, registerSlugChangeCapture, runPostContentPhase, runPreContentPhase, urlFor, resetRoutingRegistrationsForTests } = routing;

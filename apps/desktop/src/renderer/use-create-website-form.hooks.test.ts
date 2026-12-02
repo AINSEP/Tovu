@@ -1,11 +1,11 @@
 /**
- * @file The create-website form's pure rules — `buildCreateProjectInput`, `computeCanCreate` and
- * `siteSlug` — run against the real functions. Moved from `App.hooks.test.ts` with the split; the
+ * @file The create-website form's pure rules — `buildCreateProjectInput`, `computeCanCreate` —
+ * run against the real functions. Moved from `App.hooks.test.ts` with the split; the
  * hook itself is rendered in `use-create-website-form.hooks.render.test.ts`.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCreateProjectInput, computeCanCreate, siteSlug } from './use-create-website-form.hooks.js';
+import { buildCreateProjectInput, computeCanCreate } from './use-create-website-form.hooks.js';
 
 test('creation selects only the chosen database endpoint and credential without trimming secrets', () => {
   const input = {
@@ -28,65 +28,50 @@ test('creation selects only the chosen database endpoint and credential without 
   }
 });
 
-/** The form's real gate: `useCreateWebsiteForm` computes `slug` from the typed name and hands it
- *  straight to `computeCanCreate`, so an empty slug is a permanently disabled "Create website". */
-function canCreateSqliteSiteNamed(name: string): boolean {
-  return computeCanCreate({ slug: siteSlug({ name }), database: 'sqlite', supabaseReady: false, customReady: false });
+/** Exercise the same SQLite eligibility gate as the form. */
+function canCreateSqliteSiteNamed({ name }: { name: string }, _options = {}): boolean {
+  return computeCanCreate({ name, database: 'sqlite', supabaseReady: false, customReady: false });
 }
 
-test('supabase and custom creation each require their own readiness and a nonempty slug', () => {
+test('supabase and custom creation each require their own readiness and a usable name', () => {
   for (const database of ['supabase', 'custom'] as const) {
     for (const supabaseReady of [false, true]) for (const customReady of [false, true]) {
-      const input = { slug: 'new-site', database, supabaseReady, customReady };
+      const input = { name: 'New site', database, supabaseReady, customReady };
       assert.equal(computeCanCreate(input), database === 'supabase' ? supabaseReady : customReady);
-      assert.equal(computeCanCreate({ ...input, slug: '' }), false);
+      assert.equal(computeCanCreate({ ...input, name: '' }), false);
     }
   }
 });
 
-test('SQLite needs nothing but a slug, whatever the other providers report', () => {
-  assert.equal(computeCanCreate({ slug: 'blog', database: 'sqlite', supabaseReady: false, customReady: false }), true);
-  assert.equal(computeCanCreate({ slug: '', database: 'sqlite', supabaseReady: true, customReady: true }), false);
+test('SQLite needs nothing but a usable name, whatever the other providers report', () => {
+  assert.equal(computeCanCreate({ name: 'Blog', database: 'sqlite', supabaseReady: false, customReady: false }), true);
+  assert.equal(computeCanCreate({ name: '', database: 'sqlite', supabaseReady: true, customReady: true }), false);
 });
 
-test('siteSlug keeps its existing behaviour for plain ASCII names', () => {
-  assert.equal(siteSlug({ name: 'Hello World' }), 'hello-world');
-  assert.equal(siteSlug({ name: 'Corner Bakery!!' }), 'corner-bakery');
-  assert.equal(siteSlug({ name: '  Trimmed  ' }), 'trimmed');
-});
-
-test('siteSlug still yields nothing for a name with no letters or digits in it', () => {
-  // The empty result is what `computeCanCreate` reads as "no name typed yet", so this must keep
-  // meaning exactly that — the fix below must not turn punctuation into a usable name.
-  assert.equal(siteSlug({ name: '   ' }), '');
-  assert.equal(siteSlug({ name: '!!!' }), '');
-  assert.equal(siteSlug({ name: '— …' }), '');
-});
-
-test('a non-Latin website name is not erased, so its site can actually be created', () => {
-  // The defect: `[^a-z0-9]+` deletes every character of a name written in a non-Latin script, the
-  // slug comes back empty, and `computeCanCreate` then refuses to enable "Create website" — there
-  // is no name the operator can type in Japanese, Hindi or Greek that this form will accept.
-  for (const name of ['日本語サイト', 'हिन्दी', 'Ελλάδα', 'Кофейня', 'مقهى']) {
-    assert.notEqual(siteSlug({ name }), '', `${name}: an ASCII-only slug erases this name entirely`);
-    assert.equal(canCreateSqliteSiteNamed(name), true, `${name}: "Create website" must be reachable`);
+test('plain ASCII names remain eligible', () => {
+  for (const name of ['Hello World', 'Corner Bakery!!', '  Trimmed  ']) {
+    assert.equal(canCreateSqliteSiteNamed({ name }), true);
   }
 });
 
-test('a Latin name carrying diacritics is not mangled into nonsense', () => {
-  // Shown to the operator verbatim as "Workspace folder: caf-m-nster" before the fix — the accented
-  // letters were replaced by separators rather than kept.
-  assert.equal(siteSlug({ name: 'Café Münster' }), 'café-münster');
-  assert.equal(siteSlug({ name: 'Łódź Studio' }), 'łódź-studio');
+test('a name with no letters, numbers or combining marks stays ineligible', () => {
+  for (const name of ['   ', '!!!', '— …']) assert.equal(canCreateSqliteSiteNamed({ name }), false);
 });
 
-test('combining marks stay attached to the letter they belong to', () => {
-  // Devanagari writes its vowels as combining marks (`\p{M}`), not letters. Keeping only `\p{L}`
-  // would split हिन्दी into three separator-joined fragments instead of one word.
-  assert.equal(siteSlug({ name: 'हिन्दी' }), 'हिन्दी');
+test('a non-Latin website name can be created', () => {
+  for (const name of ['日本語サイト', 'हिन्दी', 'Ελλάδα', 'Кофейня', 'مقهى']) {
+    assert.equal(canCreateSqliteSiteNamed({ name }), true, `${name}: "Create website" must be reachable`);
+  }
 });
 
-test('siteSlug trims separators at both ends and collapses runs between words', () => {
-  assert.equal(siteSlug({ name: '--a  b--' }), 'a-b');
-  assert.equal(siteSlug({ name: 'a!!!b' }), 'a-b');
+test('Latin names with diacritics remain eligible', () => {
+  for (const name of ['Café Münster', 'Łódź Studio']) assert.equal(canCreateSqliteSiteNamed({ name }), true);
+});
+
+test('combining marks remain eligible, including a name made only of marks', () => {
+  for (const name of ['हिन्दी', '\u0301']) assert.equal(canCreateSqliteSiteNamed({ name }), true);
+});
+
+test('surrounding and internal punctuation does not block an otherwise usable name', () => {
+  for (const name of ['--a  b--', 'a!!!b']) assert.equal(canCreateSqliteSiteNamed({ name }), true);
 });

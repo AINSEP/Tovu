@@ -6,9 +6,9 @@ import { validateSharePath } from "./share-file-policy.js";
  * Archive folder for the site's theme overrides. A theme id cannot hold `_` (`__originals__` relies on
  * the same rule), so a theme named `overrides` keeps `themes/overrides/` and never meets this namespace.
  */
-const OVERRIDES_ARCHIVE_PREFIX = "themes/__overrides__/";
 /** The code unit every override file belongs to, on both the archive and the staged side. */
 export const OVERRIDES_UNIT = "themes/__overrides__";
+const OVERRIDES_ARCHIVE_PREFIX = `${OVERRIDES_UNIT}/`;
 
 /** Pure ZIP-only mapping. The repository collector and Git backup retain their runtime layout. */
 export function runtimeToArchivePath(required: { path: string }, _optional = {}): string | null {
@@ -28,7 +28,7 @@ export function runtimeToArchivePath(required: { path: string }, _optional = {})
 
 const AGENT_PLUGIN_FILE = new RegExp(String.raw`^agent-plugins\/ws\/[^/]+\/([^/]+)\/(?:package\/sha256\/[a-f0-9]{64}|(${SHARED_PLUGIN_MEMORY}))\/(.+)$`);
 
-function pluginArchivePath({ path: file }: { path: string }): string | null {
+function pluginArchivePath({ path: file }: { path: string }, _optional = {}): string {
   const agent = AGENT_PLUGIN_FILE.exec(file);
   if (agent) return `agent-plugins/${agent[1]}/${agent[2] ?? "package"}/${agent[3]}`;
   // A site plugin file is already walked as its archive path, `plugins/<id>/package/...` (sources.ts walkSitePlugins).

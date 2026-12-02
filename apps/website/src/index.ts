@@ -23,6 +23,7 @@ import { completeKeyOnlySiteMeta } from "./platform/site-dir/key-only-site-meta.
 import { runBootLifecycle } from "./server/runtime/lifecycle/boot-lifecycle.js";
 import { buildBootModules, logCriticalBootFailures } from "./server/runtime/boot/bootstrap.js";
 import { agentDaemonWanted } from "./server/runtime/boot/agent-daemon-wanted.js";
+import { prepareSiteHttpServing } from "./server/runtime/boot/site-http-readiness.js";
 import { awaitSiteBootReadiness } from "./server/runtime/boot/site-boot-readiness.js";
 import { checkContentDbSchema } from "./server/runtime/boot/content-db-schema-guard.js";
 import { setReadinessSnapshot } from "./server/runtime/lifecycle/readiness-state.js";
@@ -30,7 +31,7 @@ import { registerPluginSdkResolver } from "./features/plugin-runtime/sdk-resolve
 import { installProcessErrorReporting, installUnhandledRejectionGuard, reportFatalBootFailure } from "./server/runtime/boot/process-error-guards.js";
 import { attachServerLogFile, installServerLogCapture, serverLogFilePaths } from "./platform/server-logs/index.js";
 import { processBuildRelease, telemetryEnvironment } from './server/runtime/composition/build-release.js';
-import { shutdownAssistantDaemon, startAssistantDaemon } from "./server/inbound/assistant/index.js";
+import { shutdownAssistantDaemon, startAssistantDaemon } from "./server/runtime/lifecycle/daemon-supervisor.js";
 import { closeStoreOnShutdown, stopServingWithinGrace } from "@jini-ai/server/shutdown";
 import { ensureAgentDaemonPortResolved } from "./server/runtime/lifecycle/agent-daemon-port.js";
 import { ensureAgentDaemonToken, ensureToolExecToken } from "./assistant/index.js";
@@ -64,7 +65,7 @@ const consoleLogger = createConsoleLogger({ prefix: "" });
 // present-but-invalid PORT stops boot here (naming the variable, never its value) instead of
 // reaching the listener as NaN. Unset values keep this entry's own defaults.
 function readWebsiteBootEnv(): TovuBootConfig<"website"> {
-  try { return readTovuBootEnv({ env: process.env, scope: "website", warn: ({ message }) => { console.warn(message); } }); }
+  try { return readTovuBootEnv({ env: process.env, scope: "website" }); }
   catch (error) { reportFatalBootFailure({ error }); throw error; }
 }
 const bootEnv = readWebsiteBootEnv();
@@ -320,6 +321,7 @@ async function main(): Promise<void> {
   // `server/runtime/boot/bootstrap.ts` (unit-testable, unlike this file — see the note above on why
   // boot-only enforcement stays here while the composable logic does not).
   await runBootModulesOrExit(deps);
+  await prepareSiteHttpServing({ deps }, {});
 
   // Self-allocation fix (2026-08-28): must resolve — and, when neither `JINI_AGENT_DAEMON_URL` nor
   // `JINI_AGENT_DAEMON_PORT` is set, allocate — the daemon's origin BEFORE `createApp()` wires the

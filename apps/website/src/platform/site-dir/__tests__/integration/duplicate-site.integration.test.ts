@@ -576,13 +576,13 @@ test("a mid-copy failure leaves no half-populated directory behind, even in a pr
 
 /**
  * C03 (2026-09-07). The test above asserts exactly the property this one does, and passed
- * throughout the bug — because its source has portable entries, so `copyPortableEntries` fires its
- * `onBeforeFirstWrite` callback and `wroteAnything` is true by the time anything fails. It is the
+ * throughout the bug — because its source has portable entries, so `copyPortableEntries` marks
+ * `wroteAnything` before copying and the flag is true by the time anything fails. It is the
  * shape of green test that tolerates a defect: right assertion, one arm.
  *
  * The arm it does not reach: `validateInitTarget` ACCEPTS a pre-existing empty directory, so
  * `duplicateSite`'s `mkdirSync` (and the `wroteAnything = true` beside it) is skipped; a source with
- * no portable entries never fires the copy callback either; and `config.json` and `content.db` are
+ * no portable entries never reaches a copy either; and `config.json` and `content.db` were
  * then both written without raising the flag at all. `cleanupAndRethrow` only removes the target
  * `if (wroteAnything)`, so a failure after that point left `config.json` behind — and the operator's
  * retry hit `InitDirNotEmptyError` about a directory they had created empty themselves.
@@ -683,7 +683,7 @@ test("a successful duplicate into a pre-existing empty target still succeeds —
 // `chat.db` (the conversation rows) is deliberately left behind: this file's own header and
 // `layout.ts`'s `PORTABLE_ENTRY_NAMES` doc both call conversation history the thing a duplicate
 // handed to a different client must not carry. But the BYTES those conversations attached live at
-// `<site>/uploads/chat-attachments` (`chat-attachment-directory.ts`), inside the one directory the
+// `<site>/uploads/chat-attachments` (`site-paths.ts`), inside the one directory the
 // copy takes wholesale — so the history was withheld while its attachments were handed over.
 // ---------------------------------------------------------------------------
 

@@ -70,8 +70,7 @@ async function legacyOwnerStore({ userDataDir, entries, grants = [] }: {
     await runMigrations(kernel, ownerStoreMigrations, { ledgerTable: OWNER_STORE_LEDGER, appName: "owner store" });
     const keyring = new EnvOrFileKeyring({ env: { read: () => undefined }, envVarName: "OWNER_STORE_KEY",
       keyFilePath, hkdfSalt: "jini-owner-store-v1", allowFileFallback: true, allowFileAutoGenerate: false });
-    const registry = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta,
-      legacyPublishCredential: () => undefined, tokenField: () => undefined } });
+    const registry = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta } });
     const vault = new SecretsVaultService({ repo: new SqlSecretsVaultRepo({ kernel: kernel as never }), keyring,
       sealer: new AesGcmSecretSealer({ keyring }), metaParsers: registry.metaParsers, authorize: async () => {},
       now: () => new Date().toISOString(), newId: () => randomUUID() });

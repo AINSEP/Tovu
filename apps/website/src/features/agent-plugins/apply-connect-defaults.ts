@@ -3,7 +3,7 @@
  * activation glue (operator-off read, locked switch-on, the `system:*` actor ids) stays here, beside
  * the activation owner it binds; only these legacy entries, whose frozen callers pass none of them,
  * bind Tovu's. A caller that already carries projections keeps its own pair. */
-import { createApplyConnectDefaults as createWithPorts, recordAgentPluginAccessDeclined as recordDeclinedWithActor, type AgentPluginConnectActors, type ApplyConnectDefaultsDeps as PortableApplyConnectDefaultsDeps } from '@jini-ai/agent-plugins/connect';
+import { createApplyConnectDefaults as createWithPorts, type AgentPluginConnectActors, type ApplyConnectDefaultsDeps as PortableApplyConnectDefaultsDeps } from '@jini-ai/agent-plugins/connect';
 import { tovuEnableAccessMessages } from './enable-access.js';
 import { withAgentPluginMcpPorts, withOverrides } from './mcp-host-bindings.js';
 import type { AgentPluginMcpContext } from '@jini-ai/agent-plugins/site/service-ports';
@@ -20,7 +20,7 @@ export const CONNECT_DECLINED_ACTOR = "system:connect-declined";
 const CONNECT_DEFAULTS_ACTOR = "system:connect-defaults";
 
 /** `activation.ts`'s seeder actor: its disabled record is the default, not an operator decision. */
-export const SEED_ACTOR = "system:seed";
+const SEED_ACTOR = "system:seed";
 
 /** Whether `pluginId`'s activation record is a disabled one someone other than the seeder wrote.
  *  Shared with `switch-on-saved-token.ts`. @complexity One activations read. */
@@ -52,7 +52,7 @@ export async function switchPluginOnUnlessOperatorOff(input: { workspaceId: stri
 /** Tovu's saved actor ids for the portable connect bodies (bytes unchanged). */
 export const tovuConnectActors: AgentPluginConnectActors = { connectDefaults: CONNECT_DEFAULTS_ACTOR, connectDeclined: CONNECT_DECLINED_ACTOR };
 
-export type ApplyConnectDefaultsDeps = Omit<PortableApplyConnectDefaultsDeps, 'projections' | 'classifyError' | 'resolveServers' | 'enablePlugin' | 'isPluginOffByOperator' | 'actors' | 'combinedGrantRejected'> & AgentPluginMcpContext & {
+type ApplyConnectDefaultsDeps = Omit<PortableApplyConnectDefaultsDeps, 'projections' | 'classifyError' | 'resolveServers' | 'enablePlugin' | 'isPluginOffByOperator' | 'actors' | 'combinedGrantRejected'> & AgentPluginMcpContext & {
   readonly agentPluginLayout: AgentPluginLayout;
   /** Injected for tests. Defaults to `federate-mcp.ts`'s `resolveAgentPluginMcpServers`. */
   readonly resolveServers?: PortableApplyConnectDefaultsDeps['resolveServers'];
@@ -71,8 +71,4 @@ export function createApplyConnectDefaults(deps: ApplyConnectDefaultsDeps, optio
     actors: tovuConnectActors,
     combinedGrantRejected: tovuEnableAccessMessages.combinedGrantRejected,
   } }), options);
-}
-
-export function recordAgentPluginAccessDeclined(input: Omit<Parameters<typeof recordDeclinedWithActor>[0], 'actorId'>, _options = {}): Promise<void> {
-  return recordDeclinedWithActor({ ...input, actorId: CONNECT_DECLINED_ACTOR });
 }

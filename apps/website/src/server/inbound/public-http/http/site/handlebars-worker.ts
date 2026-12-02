@@ -5,7 +5,7 @@ import { runHandlebarsRender } from "./handlebars-render.js";
 /**
  * @file `worker_threads` entry point that actually compiles and runs Handlebars
  * (ADR-020 Tier 2, Handlebars tier). Never imported statically —
- * `handlebars-sandbox.ts` spawns it by file path via `new Worker(...)`, so this
+ * `worker-sandbox.ts` spawns it by file path via `new Worker(...)`, so this
  * module only ever executes inside an isolated worker thread, bounded by the
  * caller's timeout and `resourceLimits`. The counterpart of `liquid-worker.ts`.
  *

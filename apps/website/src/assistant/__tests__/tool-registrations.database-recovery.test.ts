@@ -33,10 +33,8 @@ import {
 } from "@jini-ai/db/recovery/lookup-adapters";
 import { buildGatewayDeps } from "../../contracts/core/gated-mutations/composition.js";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM, type DeliverResult } from "@jini-ai/daemon/surface-exchanges";
-import {
-  assertRiskMetadataIsWirable,
-  buildAssistantToolRegistrations,
-} from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeRecoveryTools } from "../../features/recovery/tool-registrations.js";
@@ -472,7 +470,7 @@ test("every wired database/recovery tool has a known input fixture — a newly w
 // defensive pre-check of its own (`features/database/tool-registrations.ts`: "No explicit
 // pre-check here: gateway.ts's plan() calls authorize() unconditionally") — its SOLE authorize
 // call is the gateway's internal `authorizeForHooks` routing to `authorizeInstance`
-// (`core/gated-mutations/ports.ts`'s `InstanceAuthorizeFn`), which carries no `workspaceId` at all
+// (`@jini-ai/core/gated-mutations`'s `InstanceAuthorizeFn`), which carries no `workspaceId` at all
 // by design: an instance-wide ceremony has no single owning workspace to scope against, and
 // asserting one here would assert the exact authorization-bypass shape the scope fix closed.
 // `backup_plan_restore` is also `scopeKind: "instance"` but is NOT in this set — its handler runs
@@ -784,9 +782,9 @@ test("human confirmation does not turn an assistant migration into a user write"
     return capture(required);
   };
   const tokens = fixture.deps.gatedMutations.gatewayDeps.tokens;
-  const saved: Parameters<typeof tokens.save>[0][] = [];
+  const saved: Parameters<typeof tokens.save>[0]["record"][] = [];
   const save = tokens.save.bind(tokens);
-  tokens.save = async record => { saved.push(record); return save(record); };
+  tokens.save = async input => { saved.push(input.record); return save(input); };
   const call = await startExecute(fixture.deps, "database_execute_migrate_forward", {});
   assert.deepEqual(call.answer(PRINCIPAL_ID, "confirm"), { ok: true });
   assert.equal((await call.pending as { migrated: boolean }).migrated, true);
@@ -836,7 +834,7 @@ test("Stopped migration during confirm authorization saves no token", async () =
   };
   let saves = 0;
   const save = gateway.tokens.save.bind(gateway.tokens);
-  gateway.tokens.save = async record => { saves++; return save(record); };
+  gateway.tokens.save = async input => { saves++; return save(input); };
   assert.deepEqual(call.answer(PRINCIPAL_ID, "confirm"), { ok: true }, "the real card accepts confirmation");
   await assert.rejects(call.pending, "the stopped migration must reject");
   assert.equal(saves, 0, "stopping during authorization must not save approval");
@@ -848,9 +846,9 @@ test("Stopped migration after token save leaves approval unused", async () => {
   const before = await executeEffects(fixture);
   const call = await startExecute(fixture.deps, "database_execute_migrate_forward", {});
   const tokens = fixture.deps.gatedMutations.gatewayDeps.tokens;
-  const saved: Parameters<typeof tokens.save>[0][] = [];
+  const saved: Parameters<typeof tokens.save>[0]["record"][] = [];
   const save = tokens.save.bind(tokens);
-  tokens.save = async record => { saved.push(record); return save(record); };
+  tokens.save = async input => { saved.push(input.record); return save(input); };
   const findByToken = tokens.findByToken.bind(tokens);
   tokens.findByToken = async input => {
     const record = await findByToken(input);
@@ -883,7 +881,7 @@ test("Stopped restore during confirm authorization saves no token", async () => 
   };
   let saves = 0;
   const save = gateway.tokens.save.bind(gateway.tokens);
-  gateway.tokens.save = async record => { saves++; return save(record); };
+  gateway.tokens.save = async input => { saves++; return save(input); };
   assert.deepEqual(call.answer(PRINCIPAL_ID, "confirm"), { ok: true }, "the real card accepts confirmation");
   await assert.rejects(call.pending, "the stopped restore must not succeed");
   assert.equal(saves, 0, "stopping during authorization must not save approval");
@@ -900,9 +898,9 @@ test("Stopped restore after token save leaves approval unused", async () => {
   };
   const call = await startExecute(fixture.deps, "backup_execute_restore", { restorePointId });
   const tokens = fixture.deps.gatedMutations.gatewayDeps.tokens;
-  const saved: Parameters<typeof tokens.save>[0][] = [];
+  const saved: Parameters<typeof tokens.save>[0]["record"][] = [];
   const save = tokens.save.bind(tokens);
-  tokens.save = async record => { saved.push(record); return save(record); };
+  tokens.save = async input => { saved.push(input.record); return save(input); };
   const findByToken = tokens.findByToken.bind(tokens);
   tokens.findByToken = async input => {
     const record = await findByToken(input);

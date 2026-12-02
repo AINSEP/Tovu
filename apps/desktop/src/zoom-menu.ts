@@ -16,11 +16,10 @@
  * No `electron` import, so it can be tested under plain `node --test`.
  */
 // Renderer routing/keyboard rationale: Jini/packages/desktop-host/src/electron/usability/zoom-menu.ts.
-import { zoomMenuItems as buildZoomMenuItems, sendZoomCommand as sendCommand } from "@jini-ai/desktop-host/electron/usability";
+import { zoomMenuItems as buildZoomMenuItems } from "@jini-ai/desktop-host/electron/usability";
 import type { ZoomDirection } from "./contracts/zoom.ts";
 /** Mirrors the renderer contract; keep the main-only adapter out of preload imports. */
 export const ZOOM_COMMAND_CHANNEL = "runner:zoom:command";
-export type ZoomCommandDirection = ZoomDirection;
 export interface ZoomCommandWindow {
   isDestroyed(): boolean;
   webContents?: { send(channel: string, direction: ZoomDirection): void };
@@ -39,10 +38,6 @@ function windowPort({ window }: { window: ZoomCommandWindow | undefined }) {
     isDestroyed: () => window.isDestroyed(),
     ...(contents ? { webContents: { send: ({ channel, direction }: { channel: string; direction: ZoomDirection }) => contents.send(channel, direction) } } : {}),
   };
-}
-/** Send a Tovu zoom direction to the focused window. @complexity O(1). */
-export function sendZoomCommand({ window, direction }: { window: ZoomCommandWindow | undefined; direction: ZoomDirection }): boolean {
-  return sendCommand({ window: windowPort({ window }), direction, channel: ZOOM_COMMAND_CHANNEL });
 }
 /** Keep native menu callbacks and Tovu wording. @complexity O(1). */
 export function zoomMenuItems(_requiredArgs: Record<string, never>): ZoomMenuItem[] {

@@ -19,7 +19,7 @@ import type { ServerModuleHandle } from "./types.js";
  * registration itself stays inline in `app.ts` for now (a larger, separately-verifiable
  * migration, not bundled into this first Phase 3 slice — see SPEC-031's Non-Goals).
  */
-export interface IntegrationsModuleDeps {
+interface IntegrationsModuleDeps {
   bus: EventBusPort;
   /** Durable form delivery to the site's delivery bindings (`composition/form-delivery.ts`), a
    *  second consumer of `form.submission.received` beside the webhook fan-out. Absent: not wired. */

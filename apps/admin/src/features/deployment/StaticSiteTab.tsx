@@ -4,7 +4,6 @@ import { PUBLISH_RUN_RESULT_CLASSES } from "./deployment-classes";
 import { LINE_ICON } from "@jini-ai/admin/shell/components/line-icon";
 import { copy, STATIC_SITE_CAPABILITIES } from "./deployment-host-policy";
 import { asciiSlug } from "@jini-ai/admin/shell/lib/ascii-slug";
-import { createStaticSiteTabTranslator } from "./StaticSiteTab.hooks";
 import { CredentialHint } from "@/components/CredentialHint";
 import { SecretInput } from "@jini-ai/admin/shell/components/SecretInput/SecretInput";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
@@ -30,7 +29,7 @@ export const STATIC_SITE_TAB_PROPS = {
     PUBLISH_RUN_RESULT_CLASSES,
     LINE_ICON,
     copy: {
-      ...copy,
+      credentialSubtitle: copy.credentialSubtitle,
       exportDescription: "Tovu writes every published post, the home page, products and theme pages into the folder you name.",
       exportCommand: "tovu export <dir>",
       storedTokenNotice: "Stored encrypted on the server. Once saved, Tovu never displays it again.",
@@ -39,7 +38,8 @@ export const STATIC_SITE_TAB_PROPS = {
     },
     asciiSlug,
     STATIC_SITE_CAPABILITIES,
-    createStaticSiteTabTranslator,
+    createStaticSiteTabTranslator: ({ locale }: { locale: string }, _options = {}) =>
+      (key: string): string => t({ locale, key }),
     adminHref,
     navigate,
     t,

@@ -1,3 +1,4 @@
+import type { PublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
 import assert from "node:assert/strict";
@@ -9,23 +10,24 @@ import test from "node:test";
 import Database from "better-sqlite3";
 
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
-import { computeBlobStorageKey } from "#src/features/media/index";
+import { computeBlobStorageKey } from "@jini-ai/cms/media";
 import { rescanThemes } from "#src/features/theme/index";
 import { createRedirect } from "@jini-ai/cms/redirects";
 import { bindWidgetArea, mutateWidgetAreaPlacements } from "@jini-ai/cms/widgets";
 import { createWidgetInstance } from "@jini-ai/cms/widgets";
 import { resolveDefinitionRaw, set, type SettingDefinitionRecord } from "#src/features/settings/index";
 import { applyReport, packAll, plan } from "#src/features/publish-content/__tests__/round-trip-harness";
-import { listPublishContentContributors, registeredPublishTypePermissions, resetPublishContentContributorsForTests, type PublishContentDeps, type PackedEntity } from "#src/features/publish-content/type-registry";
+import { listPublishContentContributors, registeredPublishTypePermissions, resetPublishContentContributorsForTests, type PublishContentDeps } from "#src/features/publish-content/type-registry";
+import type { PackedEntity, BackstopSelection } from "@jini-ai/cms/publish/transfer";
 import { createCompositePeerBlobSource } from "@jini-ai/cms/publish/content/composite-blob-source";
-import type { BackstopSelection } from "@jini-ai/cms/publish/transfer";
+
 import { entityKey } from "@jini-ai/cms/publish/content/plan-rows";
 import { contentKernel } from "#src/platform/db/content-kernel";
 import { installFirstPartyPublishContentTypes } from "#src/server/runtime/composition/publish-content-manifest";
 import { buildPublishBackstopPorts } from "#src/server/runtime/composition/publish-backstop-ports";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { toPublishContentDeps } from "#src/server/inbound/admin-http/routes/publish-content/deps";
-import { withPublishTrustContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
+import { withGrantContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
 
 /**
  * @file Every registered publish type, applied through a publishing grant.
@@ -233,15 +235,11 @@ interface Call {
 /** `s`'s apply bag, authorizing as a publishing credential whose grant names `grantTypes`. */
 function asPublisher(s: Site, grantTypes: readonly string[], calls: Call[]): PublishContentDeps {
   const base = publishDeps(s);
-  const res = {
-    locals: {
-      // Like the deploy grant, raw types also require the explicit backstop capability.
-      publishTrust: { sourceInstallationId: "source", capabilities: ["publish_content.read", "publish_content.apply", "publish_content.backstop"], entityTypes: grantTypes, generation: 1 },
-    },
-  };
+  // Like the deploy grant, raw types require the explicit backstop capability.
+  const grant: PublishTrustContext = { sourceInstallationId: "source", capabilities: ["publish_content.read", "publish_content.apply", "publish_content.backstop"], entityTypes: grantTypes, generation: 1 };
   // RBAC knows no `pub:` principal, so anything the attenuation does not answer is refused.
   const rbac = { authorize: async (_params: { permission: string; publishType?: string }) => ({ allowed: false, reason: "principal_disabled" }) };
-  const trusted = withPublishTrustContentAuthorize({ res: res as never, deps: rbac, typePermissions: registeredPublishTypePermissions(base) }).authorize!;
+  const trusted = withGrantContentAuthorize({ grant, deps: rbac, typePermissions: registeredPublishTypePermissions(base) }).authorize!;
   const authorize = (async (params: { permission: string; publishType?: string }) => {
     const out = await trusted(params);
     calls.push({ publishType: params.publishType, permission: params.permission, ...out });

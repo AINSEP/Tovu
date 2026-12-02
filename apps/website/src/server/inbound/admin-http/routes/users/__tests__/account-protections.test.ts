@@ -1,3 +1,4 @@
+import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { registerAdminPolicyPermissionRemoveRoute } from "#src/server/runtime/composition/modules/users-access";
 import { registerAdminUserListRoute } from "#src/server/runtime/composition/modules/users";
@@ -65,7 +66,7 @@ async function setup() {
     await extractRouteHandler(app, method, base + suffix)({ params: { workspaceId, principalId }, body }, res);
     return capture;
   };
-  const tools = buildGatedIdentityRegistrations(deps);
+  const tools = buildGatedIdentityRegistrations(deps, testToolSurfaces());
   const tool = async (id: string, callerId: string, principalId: string) => {
     const registration = tools.find(r => r.descriptor.id === id);
     assert.ok(registration);
@@ -190,7 +191,7 @@ test("roster labels policy owners and builtin owner/admin targets without changi
 
 test("assistant status/profile schemas cannot disable through enable/update; no role unassign or password-reset tool exists", async () => {
   const f = await setup();
-  const tools = buildGatedIdentityRegistrations(f.deps);
+  const tools = buildGatedIdentityRegistrations(f.deps, testToolSurfaces());
   for (const id of ["identity_user_enable", "identity_user_update_email"]) {
     const registration = tools.find(r => r.descriptor.id === id);
     assert.ok(registration);

@@ -1,3 +1,4 @@
+import { publishEntityTypeLabel } from "@jini-ai/cms/publish/content/ui";
 /**
  * @file Plan G1 — the one section table (`sections.ts`) against the real publish-content registry: a
  * contributor no section names would have no Publish button and a raw-id type column; a contributor
@@ -12,7 +13,6 @@ import { isBackstopEntityType } from "@jini-ai/cms/publish/trust/grant";
 
 import {
   PUBLISH_SECTIONS,
-  publishEntityTypeLabel,
   publishEntityTypePluralLabel,
   publishSectionById,
   publishSectionForEntityTypes,
@@ -77,12 +77,12 @@ test("publishSectionForEntityTypes matches a whole set in any order, and nothing
 });
 
 test("publishEntityTypeLabel names each type for an owner and falls back to the raw id", () => {
-  assert.equal(publishEntityTypeLabel({ entityType: "theme-files" }), "Theme");
-  assert.equal(publishEntityTypeLabel({ entityType: "collection-entry" }), "Entry");
-  assert.equal(publishEntityTypeLabel({ entityType: "widget-area" }), "Widget region");
-  assert.equal(publishEntityTypeLabel({ entityType: "site-setting" }), "Site setting");
-  assert.equal(publishEntityTypeLabel({ entityType: "active-theme" }), "Active theme");
-  assert.equal(publishEntityTypeLabel({ entityType: "something-new" }), "something-new");
+  assert.equal(publishEntityTypeLabel({ entityType: "theme-files", sections: PUBLISH_SECTIONS }), "Theme");
+  assert.equal(publishEntityTypeLabel({ entityType: "collection-entry", sections: PUBLISH_SECTIONS }), "Entry");
+  assert.equal(publishEntityTypeLabel({ entityType: "widget-area", sections: PUBLISH_SECTIONS }), "Widget region");
+  assert.equal(publishEntityTypeLabel({ entityType: "site-setting", sections: PUBLISH_SECTIONS }), "Site setting");
+  assert.equal(publishEntityTypeLabel({ entityType: "active-theme", sections: PUBLISH_SECTIONS }), "Active theme");
+  assert.equal(publishEntityTypeLabel({ entityType: "something-new", sections: PUBLISH_SECTIONS }), "something-new");
 });
 
 test("publishEntityTypePluralLabel names each type in the plural and falls back to the raw id", () => {

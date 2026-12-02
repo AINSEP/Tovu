@@ -12,7 +12,7 @@ import type { DeployFile, DeployPublishInput, DeployPublishResult, DeployTarget 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import type { RouteDeps } from "#src/server/routes/types";
 
-import { publishStaticSite } from "../adapter.js";
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 import { publishOutputDir as computePublishOutputDir } from "@jini-ai/devops/deploy/site/static-publish/adapter";
 import { readStaticPublishConfig, toDeployFile } from "@jini-ai/devops/deploy/site/static-publish/adapter";
 import type { HostDeployPublishInput } from "@jini-ai/devops/deploy/site/deploy-targets/types";

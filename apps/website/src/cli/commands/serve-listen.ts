@@ -9,8 +9,9 @@ import { closeSiteDirBoot } from "../../platform/site-dir/boot-site-dir.js";
 import { closeStoreOnShutdown, stopServingWithinGrace } from "@jini-ai/server/shutdown";
 import { runtimeSchemaVersion } from "../../platform/site-dir/schema-guard.js";
 import { PortInUseError } from "../errors.js";
-import { startAssistantDaemon, shutdownAssistantDaemon } from "../../server/inbound/assistant/index.js";
+import { startAssistantDaemon, shutdownAssistantDaemon } from "../../server/runtime/lifecycle/daemon-supervisor.js";
 import { agentDaemonWanted } from "../../server/runtime/boot/agent-daemon-wanted.js";
+import { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-readiness.js";
 import { awaitSiteBootReadiness } from "../../server/runtime/boot/site-boot-readiness.js";
 import { isLoopbackHost } from "@jini-ai/devops/local-dev";
 import { registerAdminDevProxyUpgrade } from "../../server/inbound/admin-http/admin-dev-proxy.js";
@@ -140,7 +141,7 @@ function installShutdown({ context, server, daemonCallback }: { context: ServeLi
 
 /** Everything that happens once the listener is bound; `resolve` fires after the startup line is printed. */
 async function onListening({ context, server, resolve, reject }: { context: ServeListenContext; server: import("node:http").Server; resolve: () => void; reject: (error: unknown) => void }): Promise<void> {
-  const { input, target, owned, deps, serving, listen } = context;
+  const { input, target, owned, serving, listen } = context;
   const { host, port } = listen;
   const siteApiOrigin = pinSiteListenerOrigin({ scheme: "http", host, port: (server.address() as import("node:net").AddressInfo).port });
   const daemonCallback = await startSiteDaemonListener({ publicOrigin: siteApiOrigin, handler: serving.app });
@@ -151,7 +152,7 @@ async function onListening({ context, server, resolve, reject }: { context: Serv
   serving.siteRetention?.listenerReady();
   announceStartup({ input, target, workspaceId: owned.bootResult.workspaceId, host, port });
   resolve();
-  launchAssistantDaemon({ context: { ...context, deps }, siteApiOrigin, daemonCallback });
+  launchAssistantDaemon({ context, siteApiOrigin, daemonCallback });
   installShutdown({ context, server, daemonCallback });
 }
 
@@ -187,7 +188,7 @@ function listenOnce({ context }: { context: ServeListenContext }): Promise<void>
 
     server.once("error", (err: NodeJS.ErrnoException) => {
       if (err.code === "EADDRINUSE") {
-        reject(new PortInUseError({ message: `Port ${port} is already in use.`, port: port }));
+        reject(new PortInUseError({ message: `Port ${port} is already in use.` }));
       } else {
         reject(err);
       }
@@ -201,6 +202,11 @@ function listenOnce({ context }: { context: ServeListenContext }): Promise<void>
 
 /** Creates the serving app, binds it and installs the shutdown; resolves once the site is listening. */
 export async function serveListening({ input, target, owned, optional, deps, listen }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; deps: ServeDeps; listen: ServeListenContext["listen"] }): Promise<void> {
+  await (optional.prepareSiteHttpServing ?? prepareSiteHttpServing)({ deps }, {
+    // CLI seed failures surface on the daemon demand through beforeStart's readiness gate.
+    // Keep preparing HTTP without logging a failure for an assistant nobody has requested.
+    reportSeederFailure: () => {},
+  });
   const stopRef: StopRef = {};
   const serving = startServing({ optional, deps, owned, stopRef });
   await listenOnce({ context: { input, target, owned, deps, serving, stopRef, listen } });

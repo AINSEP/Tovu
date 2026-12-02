@@ -30,7 +30,7 @@ export const defaultPublishContentPort: PublishContentPort = {
  *  independently, because the three stages fail for genuinely different reasons in production —
  *  `plan` on a `PLAN_STALE`/network error, `confirm` on a permission or an expired token, `execute`
  *  on `RESTORE_POINT_UNAVAILABLE` — and the dialog owes the operator a different sentence for each. */
-export interface FakePublishContentPortOptions {
+interface FakePublishContentPortOptions {
   peers?: readonly PublishContentPeerView[];
   report?: PublishContentReport;
   planId?: string;
@@ -73,7 +73,7 @@ const DEFAULT_DESTINATION: AdminPublishDestinationView = {
 /** What {@link createFakePublishContentPort} recorded, so a test can assert on what was NOT called —
  *  which is the whole point for `executePublish` (plan §4 task 11: the dialog cannot fire execute
  *  without a confirmed plan). */
-export interface FakePublishContentPortCalls {
+interface FakePublishContentPortCalls {
   readonly listPeers: number;
   readonly getDestination: number;
   readonly connectDestination: Array<{ siteUrl?: string }>;

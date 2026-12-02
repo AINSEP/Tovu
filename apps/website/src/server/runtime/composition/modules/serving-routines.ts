@@ -1,9 +1,11 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import type { RoutineTimers } from "#src/features/routines/routine-host";
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Express, Router } from "express";
 import type { RoutineRunHandler } from "@jini-ai/daemon";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
@@ -16,7 +18,7 @@ import { ownerChatAcceptanceFor, type AssistantAcceptanceRouteDeps } from "./ass
 import { siteStoreHooksFor, type SiteStoreHooks } from "../site-deps/store-close-hooks.js";
 import {
   composeAssistantRoutines, ROUTINE_ROUTE_BASE,
-  type AssistantRoutinesHandle, type ComposeAssistantRoutinesOptional, type ComposeAssistantRoutinesRequired, type MountRoutineAdminRoute, type RoutineTimers,
+  type AssistantRoutinesHandle, type ComposeAssistantRoutinesOptional, type ComposeAssistantRoutinesRequired, type MountRoutineAdminRoute,
 } from "./assistant-routines.js";
 
 /**
@@ -46,11 +48,7 @@ export async function writeRoutineBeaconAtomically({ path, enabled, now }: { pat
 }
 
 /** Node timers behind the scheduler port; unref'd so a pending slot never holds a stopping process open. */
-const nodeRoutineTimers: RoutineTimers = { schedule: ({ delayMs, callback }) => {
-  const handle = setTimeout(callback, delayMs);
-  handle.unref?.();
-  return () => clearTimeout(handle);
-} };
+const nodeRoutineTimers: RoutineTimers = createTimeoutScheduler({});
 
 const logRoutineEvent = ({ event, error }: { event: string; error: unknown }): void => { console.warn(`[routines] ${event}`, error); };
 
@@ -72,7 +70,7 @@ export function ownerAccessFor(routeDeps: ServingRoutineDeps): RoutineAccess {
 /** The parent's private channel exists only when the desktop spawned this child with an `ipc` slot. */
 const parentChannel = (): RoutineWakeChannel | undefined => (typeof process.send === "function" ? (process as unknown as RoutineWakeChannel) : undefined);
 
-export interface ServingRoutinesRequired {
+interface ServingRoutinesRequired {
   errors: RouteErrorPorts;
   routeDeps: ServingRoutineDeps;
   /** The slot `mountAssistantRoutines` placed among the admin routes; behind `/api/admin`'s session gate. */
@@ -85,7 +83,7 @@ export interface ServingRoutinesRequired {
   reporter: ComposeAssistantRoutinesRequired["reporter"];
 }
 
-export interface ServingRoutinesOptional {
+interface ServingRoutinesOptional {
   /** Test override for the run handler; production builds the owner-chat handler from `acceptanceDeps`. */
   runStarter?: RoutineRunHandler;
   /** The serving deps owner-chat acceptance needs (P3-T2.T); without a durable run store the not-ready fallback stays. */
@@ -108,7 +106,7 @@ export const routineCatchUpText = ({ localTime }: { localTime: string }, _option
 
 /**
  * The real owner-chat run handler (P3-T2.T) when the serving deps carry a durable run store; otherwise
- * nothing, so `runStarter` (the not-ready fallback) answers. Codex stays refused (`agentPolicy: {}`).
+ * nothing, so `runStarter` (the not-ready fallback) answers. Codex stays refused for routine runs.
  */
 export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingRoutineDeps; access: RoutineAccess },
   optional: Pick<ServingRoutinesOptional, "runStarter" | "acceptanceDeps"> = {}): Pick<ComposeAssistantRoutinesOptional, "createRunHandler"> {
@@ -123,7 +121,7 @@ export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingR
     } },
     agents: { list: () => listAssistantAgents() }, chatHistory: deps.chatHistory, runStarter, updateRun,
     now: Date.now, newId: randomUUID, localeTime: ({ at }) => new Date(at).toLocaleString(), catchUpText: routineCatchUpText,
-    agentPolicy: {}, approvals,
+    approvals,
   }) };
 }
 
@@ -134,6 +132,7 @@ function routineStorePorts({ hooks }: { hooks: ReturnType<typeof siteStoreHooksF
 /** Composes routines for one serving boot. No owning store (in-memory/static) is never eligible. */
 export function startServingRoutines(required: ServingRoutinesRequired, optional: ServingRoutinesOptional = {}): ServingRoutines {
   const { routeDeps, router, releaseEnabled } = required;
+  const access = ownerAccessFor(routeDeps);
   const hooks = optional.storeHooks ?? siteStoreHooksFor({ routeDeps });
   const desktopEligible = required.desktopEligible && hooks !== undefined;
   let stopped = false;
@@ -147,11 +146,11 @@ export function startServingRoutines(required: ServingRoutinesRequired, optional
   const ready = composeAssistantRoutines({
     launch: { desktopEligible }, workspaceId: routeDeps.workspaceId, openSqlite: openNativeSqlite,
     ...routineStorePorts({ hooks }),
-    assistantEnabled: routeDeps.adminAssistantEnabled, onAssistantToggle: () => () => {},
+    assistantEnabled: routeDeps.adminAssistantEnabled,
     runStarter: optional.runStarter ?? createRoutinesNotReadyStarter(),
     mountAdminRoute, now: Date.now, newId: randomUUID, timers: nodeRoutineTimers, log: logRoutineEvent, writeBeacon: writeRoutineBeaconAtomically,
-    policy: { releaseEnabled, access: ownerAccessFor(routeDeps) }, reporter: required.reporter, ...optional.composeOverrides,
-  }, ownerChatRunHandler({ routeDeps, access: ownerAccessFor(routeDeps) }, optional)).then((handle) => {
+    policy: { releaseEnabled, access }, reporter: required.reporter, ...optional.composeOverrides,
+  }, ownerChatRunHandler({ routeDeps, access }, optional)).then((handle) => {
     if (!stopped) removeReceiver = installRoutineWakeReceiver({ channel: optional.channel ?? parentChannel(), reconcile: handle.reconcile,
       eligible: desktopEligible && releaseEnabled, log: ({ event, error }) => logRoutineEvent({ event, error }) });
     return handle;

@@ -14,7 +14,7 @@ import { filterVisibleTrashItems, mayActOnEntityType, TRASH_READ_PERMISSION, typ
 import { moveToTrash } from "@jini-ai/cms/trash/site/move-to-trash";
 import { type TrashKindMover } from "@jini-ai/core/contracts/site/cms-trash";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-retention";
 
@@ -70,20 +70,12 @@ export interface TrashRouteDeps {
 
 export type TrashRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: TrashRouteDeps }, optional?: Record<string, never>) => void;
 
-/** The unexpected-failure copy key (`sendAdminFailure`'s operation). Every trash route called
- *  `authorizeDirectOrRespond` (or no port authorizer at all), never the publishing-credential
- *  override, so all four mount `"direct"`. */
-function mountOptions(operation: string) {
-  return { authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
 /** One mount's deps: the port fields, the trash port and clock, plus the route's `own` fields. The
  *  trash port and clock are getters defined on the returned object itself (never spread, which would
  *  read them once): the hand-written routes read `deps.*` per request, tests reassign fields after
  *  registration, and a harness may expose an unused field as a throwing getter. */
 function trashMountDeps<Own extends object>({ deps, own }: { deps: TrashRouteDeps; own: Own }, _optional: Record<string, never> = {}) {
-  const port: AdminJsonRoutePortDeps = { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-  return { ...port, get trash() { return deps.trash; }, get clock() { return deps.clock; }, ...own };
+  return { ...adminRoutePortDeps({ deps }), get trash() { return deps.trash; }, get clock() { return deps.clock; }, ...own };
 }
 
 /** The entry gate onto the Trash surface: the host's RBAC with exactly the hand-written params
@@ -128,25 +120,25 @@ export const registerAdminTrashListRoute: TrashRouteRegistrar = ({ errors, app, 
     retentionDays: TRASH_RETENTION_DAYS,
     filterVisible: ({ principalId, items }: { principalId: string; items: readonly TrashItem[] }) => filterVisibleTrashItems({ deps, principalId, items }),
     userRepo: { list: (required: { workspaceId: string }) => deps.userRepo.list(required) },
-  } }) }, mountOptions("routes/trash/list"));
+  } }) }, adminRouteMountOptions({ operation: "routes/trash/list", authorization: "direct" }));
 };
 
 export const registerAdminTrashRestoreRoute: TrashRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: trashRestoreRoute, deps: trashMountDeps({ deps, own: {
     authorizeEntry: trashEntryGate({ deps }), mayActOn: trashKindGate({ deps }),
-  } }) }, mountOptions("routes/trash/restore"));
+  } }) }, adminRouteMountOptions({ operation: "routes/trash/restore", authorization: "direct" }));
 };
 
 export const registerAdminTrashPurgeRoute: TrashRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: trashPurgeRoute, deps: trashMountDeps({ deps, own: {
     authorizeEntry: trashEntryGate({ deps }), mayActOn: trashKindGate({ deps }),
-  } }) }, mountOptions("routes/trash/purge"));
+  } }) }, adminRouteMountOptions({ operation: "routes/trash/purge", authorization: "direct" }));
 };
 
 export const registerAdminTrashMoveToTrashRoute: TrashRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: trashMoveRoute, deps: trashMountDeps({ deps, own: {
     moveToTrash: (input: Parameters<TrashMoveFn>[0]) => moveToTrash(input, { registry: deps.registry, trash: deps.trash, authorize: deps.authorize, clock: deps.clock, ...(deps.movers ? { movers: deps.movers } : {}), readLiveSnapshot: input => readLiveSnapshot(input, { kernel: deps.db, registry: deps.registry }) }),
-  } }) }, mountOptions("routes/trash/items"));
+  } }) }, adminRouteMountOptions({ operation: "routes/trash/items", authorization: "direct" }));
 };
 
 export function createTrashModule(deps: TrashRouteDeps): ServerModuleHandle<RouteRegistration> {

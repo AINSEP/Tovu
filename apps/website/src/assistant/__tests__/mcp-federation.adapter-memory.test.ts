@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { InMemoryMcpSession, ScriptedMcpStdioChannel } from "../mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
+import { ScriptedMcpStdioChannel } from "./support/scripted-mcp.js";
 
 /**
- * @file Direct tests for the federation test doubles themselves (`adapter.memory.ts`), not through
+ * @file Direct tests for the federation test doubles themselves (Jini sessions and host script bindings), not through
  * a consumer. Every existing caller (`mcp-federation.registrations.test.ts`,
  * `mcp-federation.stdio-adapter.test.ts`) always supplies its own `onCall`/scripts every scenario
  * it needs, so a handful of the doubles' own documented fallback/guard behaviors were never

@@ -2,7 +2,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "../../../../apps/website/src/features/webhooks/keyring.env.ts";
 import { InMemoryCustomCredentialSetRepo } from "../../../../apps/website/src/features/custom-credentials/repo.memory.ts";
 import { createCustomCredential } from "../../../../apps/website/src/features/custom-credentials/store.ts";
-import { InMemoryCredentialedRequestAuditLog } from "../../../../apps/website/src/features/custom-credentials/credentialed-request.ts";
+import { InMemoryCredentialedRequestAuditLog } from "../../../../apps/website/src/features/custom-credentials/__tests__/credentialed-request-audit.support.ts";
 import { loadDeployOpsRegistryFromSource } from "../../../../apps/website/src/features/deployments/deploy-ops/registry.ts";
 import { agentPluginSourceDir } from "../../../../development/test-support/agent-plugin-source.mjs";
 

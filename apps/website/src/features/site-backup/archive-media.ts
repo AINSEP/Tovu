@@ -1,5 +1,5 @@
 import { bufferArchiveMedia as bufferMedia, type ArchiveMediaCopy, type ArchiveMediaHost } from "@jini-ai/devops/backup/site/archive-media";
-import { sniffContentType, sanitizeSvg, computeBlobStorageKey, mimeForTransformFormat, type BlobStorePort, type ImageTransformerPort } from "#src/features/media/index";
+import { sniffContentType, sanitizeSvg, computeBlobStorageKey, mimeForTransformFormat, type BlobStorePort, type ImageTransformerPort } from "@jini-ai/cms/media";
 import type { ArchiveMediaSource } from "./share-policy.js";
 import { sharePathAlias } from "@jini-ai/devops/backup/site/share-file-policy";
 import { validateSharePath } from "./share-file-policy.js";

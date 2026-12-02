@@ -1,4 +1,3 @@
-import { useCallback } from "react";
 import { useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
@@ -21,14 +20,11 @@ import { collectionsHostKit, defaultCollectionEntryEditorPort } from "../collect
  * host's Tiptap body editor.
  */
 
-/** The entry editor's controller with this host's Tiptap `Editor` as its body editor. */
-export type CollectionEntryEditorController = JiniCollectionEntryEditorController<Editor>;
-
 /**
  * This host's body editor for a collection entry: StarterKit plus the widget-embed node. `role` is
  * restated for the reason `use-post-editor.hooks.ts`'s own `editorProps.attributes` gives.
  */
-export function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _optional = {}): Editor | null {
+function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _optional = {}): Editor | null {
   return useEditor({
     extensions: [StarterKit, WidgetEmbed],
     content: "",
@@ -48,6 +44,9 @@ export const collectionEntryEditorHostDeps: Pick<
   useBodyEditor: useCollectionEntryBodyEditor,
 };
 
+const navigateToEntry: CollectionEntryEditorDependencies<Editor>["navigate"] = (routePath, ...options) =>
+  defaultNavigate({ routePath }, ...options);
+
 /**
  * Binds the real `/api/.../content-types`+`/entries` client, `lib/router`'s `navigate`, the
  * resolved `useAdminLocale()` value, and a `COLLECTIONS_DICT`-bound translator — see
@@ -58,9 +57,8 @@ export const collectionEntryEditorHostDeps: Pick<
 export function useWiredCollectionEntryEditor(props: {
   contentTypeKey: string;
   entryId: string | null;
-}): CollectionEntryEditorController {
+}): JiniCollectionEntryEditorController<Editor> {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => translate({ locale: locale, key: key });
-  const navigate = useCallback((routePath: string, options?: { replace?: boolean }) => options === undefined ? defaultNavigate({ routePath }) : defaultNavigate({ routePath }, options), []);
-  return useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate, locale, t, ...collectionEntryEditorHostDeps });
+  return useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate: navigateToEntry, locale, t, ...collectionEntryEditorHostDeps });
 }

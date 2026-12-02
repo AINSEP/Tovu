@@ -8,11 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { createNodeDirectoryWorkspace, type DurableJsonPorts } from "@jini-ai/platform/fs";
 
-/** Fixture catalogs from earlier test runs (minted/new-site ids) may be discarded on desktop startup. */
-const CATALOG_RECOVERY = { registryRecovery: { fixtureIdPattern: /^(?:minted-id|new-site-id)-\d+$/ } };
-
-export function createSitesWorkspace(_required: Record<string, never>, { homeDir = os.homedir(), env = process.env, cwd = process.cwd(), sourceRoots, catalogRecovery = false, appDataDir, ...directoryOptions }: {
-  homeDir?: string; env?: NodeJS.ProcessEnv; cwd?: string; sourceRoots?: readonly string[]; catalogRecovery?: boolean;
+export function createSitesWorkspace(_required: Record<string, never>, { homeDir = os.homedir(), env = process.env, cwd = process.cwd(), sourceRoots, appDataDir, ...directoryOptions }: {
+  homeDir?: string; env?: NodeJS.ProcessEnv; cwd?: string; sourceRoots?: readonly string[];
   appDataDir?: string;
   canonicalPath?: (required: { path: string }) => string;
   ports?: DurableJsonPorts;
@@ -22,7 +19,6 @@ export function createSitesWorkspace(_required: Record<string, never>, { homeDir
   assertTestHomeIsolation({ homeDir }, { paths: ownerStorageOverrides({ env, cwd }, { appDataDir, sourceRoots }) });
   const workspace = createNodeDirectoryWorkspace({ homeDir, defaultFolder: "Tovu", envName: "TOVU_SITES_HOME",
     settingsFile: path.join(homeDir, ".tovu", "sites-home.json"), registryName: "sites.json", runningName: ".tovu-running.json",
-    ...(catalogRecovery ? CATALOG_RECOVERY : {}),
     userConfig: { appName: "Tovu", rootsEnvName: "TOVU_SITE_ROOTS", legacyDefaultFolder: "Tovu Sites",
       legacySettingsFile: path.join(homeDir, ".tovu", "sites-home.json"),
       sourceRoots: sourceRoots ?? defaultSourceRoots({ cwd }),
@@ -35,11 +31,6 @@ export function createSitesWorkspace(_required: Record<string, never>, { homeDir
   return { ...workspace, ...nestedSitesCompat({ workspace }, { ports: directoryOptions.ports }), projectsPaths: desktopProjectPaths({ homeDir, env, platform: directoryOptions.platform ?? process.platform, appData: config.appData }) };
 }
 export type SitesWorkspace = ReturnType<typeof createSitesWorkspace>;
-
-/** Creation always uses the shared home. Legacy checkout sites remain a discovery source only. */
-export function resolveSitesHome(_required: Record<string, never>, options: Parameters<typeof createSitesWorkspace>[1] = {}): string {
-  return createSitesWorkspace({}, options).home({});
-}
 
 /** Startup notice points at the two supported remedies, without changing live storage. */
 export function reportSitesSyncWarning({ workspace = createSitesWorkspace({}) }: { workspace?: SitesWorkspace }, { report = console.warn }: { report?: (message: string) => void } = {}): void {

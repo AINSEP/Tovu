@@ -75,7 +75,7 @@ export const PAGE_HTML_CONTRACT =
   // the model guessing `--text`, which no theme defines, so its light-mode fallback painted a dark-gray
   // heading on the dark theme. The theme's own `body`/heading rules already colour text for both modes,
   // so inheriting is the default. Read the active vocabulary rather than assuming every theme uses
-  // --fg: templated themes use --ink/--line. `features/theme/token-aliases.ts` is the render-side backstop.
+  // --fg: templated themes use --ink/--line. `@jini-ai/cms/themes/token-aliases` is the render-side backstop.
   "- COLOURS FOLLOW THE THEME, in light AND dark mode. Let text inherit its colour: do not set `color` " +
   "on headings, paragraphs or lists, and do not give a section a `background` unless the design needs " +
   "one — the theme already colours them for both modes. When you do need a colour, font or border, " +

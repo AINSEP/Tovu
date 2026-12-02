@@ -11,11 +11,11 @@ import { resolveTovuObservabilityExport } from "../../../../website/src/server/r
 import { bootDesktopProductTelemetry, desktopProductLaunch, reportDesktopProcessGone } from "../../product-telemetry.ts";
 import type { DesktopProductTelemetry } from "../../product-telemetry.ts";
 import {
-  createProductConsentReader,
   offerProductTelemetryConsent,
   readProductTelemetryPreference,
   writeProductTelemetryPreference,
 } from "../../product-telemetry-preference.ts";
+import { createProductConsentReader } from "../../../../website/src/server/runtime/composition/product-telemetry.ts";
 import { registerProductTelemetryIpc } from "../../product-telemetry-ipc.ts";
 import { startProductMemoryTelemetry } from "../../product-memory-telemetry.ts";
 import { startVisibleInterval } from "@jini-ai/ui/visible-interval";
@@ -155,18 +155,18 @@ export async function initializeDesktopProductTelemetry(args: ProductTelemetryBo
 }
 
 /** A window the consent dialog can follow; Electron's `BrowserWindow` satisfies it. */
-export interface ConsentWindow {
+interface ConsentWindow {
   isVisible(): boolean;
   once(event: "show", listener: () => void): unknown;
   webContents: { once(event: "did-finish-load", listener: () => void): unknown };
 }
 
-export interface ConsentAppPort<W extends ConsentWindow> {
+interface ConsentAppPort<W extends ConsentWindow> {
   on(event: "browser-window-created", listener: (event: unknown, window: W) => void): unknown;
   off(event: "browser-window-created", listener: (event: unknown, window: W) => void): unknown;
 }
 
-export interface ConsentDialogPort<W> {
+interface ConsentDialogPort<W> {
   showMessageBox(window: W, options: MessageBoxOptions): Promise<{ response: number }>;
   showErrorBox(title: string, content: string): void;
 }

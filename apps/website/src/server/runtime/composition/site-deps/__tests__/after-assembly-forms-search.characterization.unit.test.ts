@@ -25,7 +25,7 @@ test("B25: the call keeps the moved statements' place in assembleRouteDepsPhase"
 
 test("B25: the moved statements keep their order", () => {
   const declared = bodyOf(parse(SLICE), "wireFormsAndSearch").flatMap((s) => ts.isVariableStatement(s) ? s.declarationList.declarations.filter((d) => d.initializer?.getText() !== "required").map((d) => d.name.getText().replace(/\s+/g, " ")) : []);
-  assert.deepEqual(declared, ["widgetAdoptionReady","formSubmissions"]);
+  assert.deepEqual(declared, ["widgetAdoptionReady","loadFormDestinations","formSubmissions"]);
   assert.equal(firstLine(bodyOf(parse(SLICE), "wireFormsAndSearch")[1]), "const widgetAdoptionReady = Promise.allSettled([siteTitleReady, menuBindingsReady, mediaTransformReady])");
 });
 

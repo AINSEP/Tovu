@@ -25,32 +25,27 @@ const MAX_COLLECTIONS = 10;
 const SEARCH_LIMITS = { maxTextLength: SEARCH_QUERY_MAX_LENGTH, maxCollections: MAX_COLLECTIONS, maxLimit: SEARCH_ROUTE_MAX_LIMIT, maxCursorLength: MAX_CURSOR_LENGTH };
 
 /** The narrow deps this route needs. Absent `siteSearch` = this composition has no search. */
-export interface SiteSearchRouteDeps extends VisitorAnalyticsDeps<Request> {
+interface SiteSearchRouteDeps extends VisitorAnalyticsDeps<Request> {
   readonly siteSearch?: SiteSearchRuntime;
   readonly clock?: { nowMs(): number };
 }
-
-/** Placeholder for a request-bound dep at mount time; `requestDeps` replaces it on every request. */
-const boundPerRequest = (): never => { throw new Error("bound per request by requestDeps"); };
 
 /**
  * Register `GET /api/search`.
  * @complexity Per request: one member-session read, one provider query and one access check.
  */
 export function registerSiteSearchRoute({ app, deps, errors }: { app: Pick<Express, "get">; deps: SiteSearchRouteDeps; errors: RouteErrorPorts }, _optional: Record<string, never> = {}): void {
-  const mounted: SiteSearchSpecDeps = { siteSearch: deps.siteSearch, clock: deps.clock, limits: SEARCH_LIMITS, sessionToken: boundPerRequest, recordSearchPerformed: boundPerRequest };
+  const mounted = { siteSearch: deps.siteSearch, clock: deps.clock, limits: SEARCH_LIMITS };
   mountPublicJsonRoute({ errors,
     // `mountJsonRoute` only calls `app.get(path, handler)`, so a `Pick<Express, "get">` is enough.
     app: app as Express,
     spec: siteSearchRoute,
-    deps: mounted,
-    // Express 4 does not catch a rejected async handler; answer instead of hanging the caller.
-    failure: { operation: "public:search", visitorError: "The site couldn’t load the search results. Reload this page and report this error ID if it keeps happening." },
-  }, {
-    requestDeps: ({ req, deps: base }) => ({
-      ...base,
+    depsForRequest: ({ req }): SiteSearchSpecDeps => ({
+      ...mounted,
       sessionToken: () => readRequestCookie({ request: req, name: MEMBER_SESSION_COOKIE }),
       recordSearchPerformed: ({ properties }) => { void captureVisitorEvent({ deps, request: req, name: "site_search_performed", properties }); },
     }),
+    // Express 4 does not catch a rejected async handler; answer instead of hanging the caller.
+    failure: { operation: "public:search", visitorError: "The site couldn’t load the search results. Reload this page and report this error ID if it keeps happening." },
   });
 }

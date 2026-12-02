@@ -60,19 +60,10 @@ import { lookupAdminNavigationEntity } from "./agent-navigation-entities";
  * explicit opt-outs; actions remain separately published controls. The Add-ons router adapter
  * supplies canonical paths without changing the stable page IDs. No entity records are enumerated. */
 const SCREENS = buildAgentScreens({ panels: ADMIN_PANELS }, { defaultReachable: true, paths: ADDONS_PANEL_PATHS });
-/**
- * Published page id → the **route path** that shows it (base-agnostic; `router.ts` adds `/admin`).
- *
- * Every value corresponds to a real `panels.tsx` entry (or a param-free detail route on one), so it
- * is always a path `App.tsx`'s `parseRoute` resolves to something other than the dashboard —
- * `buildAgentScreens` can only produce entries from panels that exist. Tovu's Add-ons migration
- * projects those entries to canonical URLs without changing the published IDs.
- */
-export const ADMIN_AGENT_PAGE_PATHS: Readonly<Record<string, string>> = Object.fromEntries(SCREENS.map(screen => [screen.id, screen.path]));
 export type AdminAgentScreen = AgentNavigationScreen;
 
 /**
- * Every published page id with its label and route path, in {@link ADMIN_AGENT_PAGE_PATHS} order —
+ * Every published page id with its label and route path, in screen-list order —
  * the same pairs {@link buildAdminAgentPages} hands `page.navigate`, minus the navigate thunk.
  *
  * The source of `apps/website/src/features/site-inspection/admin-screens.generated.ts`, the server's
@@ -86,7 +77,7 @@ export function listAdminAgentScreens(_required: Record<string, never> = {}, _op
 }
 
 /**
- * Projects {@link ADMIN_AGENT_PAGE_PATHS} into the `pages` record `createDomPageDriver` takes —
+ * Projects the screen list into the `pages` record `createDomPageDriver` takes —
  * each published page id paired with the label `page.find_elements`/`page.navigate` will show for
  * it, and the thunk that actually gets there.
  *

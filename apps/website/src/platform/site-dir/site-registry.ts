@@ -1,5 +1,6 @@
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import fs from "node:fs";
+import { createdAtFromStat } from "./key-only-site-meta.js";
 import { withFileLock, type DirectoryRecord, type DirectoryRunningRecord } from "@jini-ai/platform/fs";
 import path from "node:path";
 
@@ -55,6 +56,11 @@ import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
  */
 export const SITE_NAME_PATTERN = /^[a-z0-9-]+$/;
 const MAX_SITE_NAME_LENGTH = 100;
+
+/** Test the folder segment as supplied. Creation trims it separately. */
+export function isSiteFolderName({ name }: { name: string }, _optional = {}): boolean {
+  return name.length <= MAX_SITE_NAME_LENGTH && SITE_NAME_PATTERN.test(name);
+}
 
 export interface SiteListEntry {
   /** The folder name under `sites/` — also the stable identifier `activateSite`'s route takes. */
@@ -142,7 +148,7 @@ function readSiteCandidate({ dir }: { dir: string }): ReturnType<typeof readSite
 function routeName({ basename, siteId }: { basename: string; siteId: string }, { usedNames }: { usedNames: ReadonlySet<string> }): string {
   // Arbitrary adopted folders can share basenames or contain spaces. The marker ID supplies a
   // safe route identifier in those cases; no caller ever supplies an arbitrary filesystem path.
-  return SITE_NAME_PATTERN.test(basename) && basename.length <= MAX_SITE_NAME_LENGTH && !usedNames.has(basename) ? basename : siteId;
+  return isSiteFolderName({ name: basename }) && !usedNames.has(basename) ? basename : siteId;
 }
 
 /** Folder-name validation (distinct from `initSite`'s own `--name` display-name rule — see
@@ -150,7 +156,7 @@ function routeName({ basename, siteId }: { basename: string; siteId: string }, {
 function validateSiteName({ name }: { name: string }, _optional = {}): string {
   assertPortableSiteName({ name });
   const trimmed = name.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_SITE_NAME_LENGTH || !SITE_NAME_PATTERN.test(trimmed)) {
+  if (!isSiteFolderName({ name: trimmed })) {
     throw new ValidationError({ message: `createSite: name must be 1..${MAX_SITE_NAME_LENGTH} lowercase letters, digits, and dashes` });
   }
   return trimmed;
@@ -285,12 +291,12 @@ export interface ServingSiteListEntry extends SiteListEntry {
   registration: SiteRegistration;
 }
 
-export interface IncludeServingSiteOptional {
+interface IncludeServingSiteOptional {
   /** Directory stat port; node:fs by default. */
   stat?: (dir: string) => fs.Stats;
 }
 
-export interface IncludeServingSiteRequired {
+interface IncludeServingSiteRequired {
   /** {@link listSites}'s own output — unmodified, and every entry becomes `registered`. */
   sites: readonly SiteListEntry[];
   /** {@link describeSiteBinding}'s output for the SAME `cwd`/`env`, so the two agree about which
@@ -326,12 +332,11 @@ function readServingDirStat({ dir, stat: statDir }: { dir: string; stat: (dir: s
  * @complexity O(1).
  */
 function describeUnregisteredServingSite(binding: SiteBinding, stat: fs.Stats): ServingSiteListEntry {
-  const born = stat.birthtimeMs > 0 ? stat.birthtime : stat.mtime;
   return {
     name: binding.name,
     dir: binding.dir,
     displayName: binding.name,
-    createdAt: born.toISOString(),
+    createdAt: createdAtFromStat(stat),
     active: true,
     registration: "unregistered",
   };
@@ -502,11 +507,11 @@ function listServedSiteOnly(binding: SiteBinding): SiteListEntry[] {
   }
 }
 
-export interface ListSitesForBindingRequired {
+interface ListSitesForBindingRequired {
   binding: SiteBinding;
 }
 
-export interface ListSitesForBindingOptional {
+interface ListSitesForBindingOptional {
   /** Defaults to {@link listSites}. Called with the binding's own base, never left to default. */
   listSites?: (optional?: ListSitesOptional) => readonly SiteListEntry[];
 }

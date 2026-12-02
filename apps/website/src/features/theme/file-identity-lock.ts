@@ -20,7 +20,7 @@ import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
  */
 import { TRASH_DIR_NAME } from "@jini-ai/cms/themes/layout";
 import { isPageFilePath, isPartialFilePath } from "@jini-ai/cms/themes/layout";
-import { isGeneratedThemePath, type ThemeFileWriteScope } from "./theme-file-policy.js";
+import { normalizedPathSegments, isGeneratedThemePath, type ThemeFileWriteScope } from "./theme-file-policy.js";
 import type { ThemeManifest } from "./render-contract.js";
 
 /**
@@ -73,11 +73,6 @@ const ASSET_EXTENSIONS = new Set([
   ".woff", ".woff2", ".ttf", ".otf", ".eot",
 ]);
 
-function isAssetExtension({ relativePath }: { relativePath: string }, _optional = {}): boolean {
-  const dot = relativePath.lastIndexOf(".");
-  return dot === -1 ? false : ASSET_EXTENSIONS.has(relativePath.slice(dot).toLowerCase());
-}
-
 /** A path's own extension, lowercased (`""` if none) — the dot must fall after the last slash to
  *  count, matching {@link import("@jini-ai/cms/themes/layout")}'s layout paths using the same rule. */
 export function fileExtension({ relativePath }: { relativePath: string }, _optional = {}): string {
@@ -97,7 +92,7 @@ export function fileGroup({ relativePath, apiVersion }: { relativePath: string; 
   if (/\.[mc]?js$/.test(relativePath)) return "script";
   if (/^(theme|tokens|tokens\.light)\.json$/.test(relativePath)) return "config";
   if (isPartialFilePath({ relativePath }, { apiVersion })) return "partial";
-  if (isAssetExtension({ relativePath })) return "asset";
+  if (ASSET_EXTENSIONS.has(fileExtension({ relativePath }))) return "asset";
   return "other";
 }
 
@@ -144,25 +139,6 @@ export function requiredThemeFiles({ apiVersion }: { apiVersion: 2 | undefined }
 }
 
 
-/** Collapse a theme-relative path to comparable segments — `/` separators, no `.`, no `..`, no empty
- *  segments. A small local copy of the same normalization `theme-files.ts`'s own (private, exported
- *  by nothing) `normalizeThemeRelativePath` performs for `isGeneratedThemePath`, for the identical
- *  reason that function's own doc cites a real historical bypass for: comparing a path AS SPELLED
- *  would let `pages/../.trash/x` look like an ordinary `pages/` path to a caller that never resolves
- *  `..` before asking "is this in the trash folder". */
-function normalizedPathSegments({ relativePath }: { relativePath: string }, _optional = {}): string[] {
-  const segments: string[] = [];
-  for (const segment of relativePath.split(/[\\/]/)) {
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") {
-      segments.pop();
-    } else {
-      segments.push(segment);
-    }
-  }
-  return segments;
-}
-
 /** Whether `relativePath` (once `.`/`..`-collapsed) is `.trash` itself or sits inside it. */
 export function isTrashedThemePath({ relativePath }: { relativePath: string }, _optional = {}): boolean {
   return normalizedPathSegments({ relativePath })[0] === TRASH_DIR_NAME;
@@ -182,10 +158,12 @@ export function isTrashedThemePath({ relativePath }: { relativePath: string }, _
  * with no ambiguity. If the clock repeats a millisecond already present in the trash, advance the
  * timestamp until an unused folder is found. The caller supplies the current on-disk paths.
  */
-export function trashDestinationFor({ relativePath }: { relativePath: string }, { existingPaths = new Set() }: { existingPaths?: ReadonlySet<string> } = {}): string {
-  const usedFolders = new Set(
-    [...existingPaths].filter((existing) => isTrashedThemePath({ relativePath: existing })).map((existing) => normalizedPathSegments({ relativePath: existing })[1]),
-  );
+export function trashDestinationFor({ relativePath, existingPaths }: { relativePath: string; existingPaths: ReadonlySet<string> }, _optional = {}): string {
+  const usedFolders = new Set<string>();
+  for (const existing of existingPaths) {
+    const [root, folder] = normalizedPathSegments({ relativePath: existing });
+    if (root === TRASH_DIR_NAME && folder !== undefined) usedFolders.add(folder);
+  }
   let timestamp = Date.now();
   while (usedFolders.has(String(timestamp))) timestamp += 1;
   return `${TRASH_DIR_NAME}/${timestamp}/${relativePath}`;
@@ -227,7 +205,7 @@ function isFileIdentityChangeAllowed({ theme, path, writeScope }: { theme: { man
  *  `error`/`code` for both. Every reason today maps to 409/`Conflict` — kept as a field rather than
  *  hardcoded at each call site so a future reason with a different status is just a different value
  *  here, not a second place that has to remember the mapping. */
-export interface FileIdentityLockResult {
+interface FileIdentityLockResult {
   status: number;
   error: string;
   code: "REQUIRED_FILE_LOCKED" | "GENERATED_READONLY" | "READ_ONLY_FILE" | "NON_CANONICAL_PATH";

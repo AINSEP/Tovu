@@ -38,7 +38,6 @@
  */
 /** Tovu forms wiring. Domain rules, records, rendering and persistence live in @jini-ai/cms/forms. */
 import { createHash } from "node:crypto";
-import type { FormFileStorage } from "@jini-ai/cms/forms/site/form-file-storage";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { EventBusPort, OutboxPort } from "@jini-ai/core/contracts/events";
 import {
@@ -76,15 +75,15 @@ export const formSlugPolicy = { slugify: (text: string) => toSlug({ text }), max
 export interface FormWriteServiceDeps extends Omit<PackageWriteDeps, "permission" | "reservedSlugs"> {
   outbox?: OutboxPort;
 }
-export interface CreateFormDefinitionRequired {
+interface CreateFormDefinitionRequired {
   deps: FormWriteServiceDeps;
   input: PackageCreateRequired["input"] & { notify?: NotifyConfig; idempotencyKey?: string };
 }
-export interface UpdateFormDefinitionRequired {
+interface UpdateFormDefinitionRequired {
   deps: FormWriteServiceDeps;
   input: PackageUpdateRequired["input"] & { idempotencyKey?: string };
 }
-export interface SetFormDefinitionStatusRequired {
+interface SetFormDefinitionStatusRequired {
   deps: FormWriteServiceDeps;
   input: PackageStatusRequired["input"] & { idempotencyKey?: string };
 }
@@ -133,11 +132,10 @@ export function setFormDefinitionStatus({ deps, input }: SetFormDefinitionStatus
 export interface SubmitFormDeps extends Omit<PackageSubmitDeps, "dispatcher" | "logger" | "transaction"> {
   outbox: OutboxPort;
   bus: EventBusPort;
-  files?: FormFileStorage;
 }
 /** Trusted request-bound evidence; never supplied by public form answers. */
 import type { FormAnalyticsProvenance } from "@jini-ai/cms/forms/site/analytics-provenance";
-export interface SubmitFormRequired { deps: SubmitFormDeps; input: SubmitFormInput; }
+interface SubmitFormRequired { deps: SubmitFormDeps; input: SubmitFormInput; }
 
 /** One attempt store per submission store: the same process-lifetime scope the store has. */
 const attemptsByStore = new WeakMap<SubmitFormDeps["submissionRepo"], SubmissionAttempts>();
@@ -177,7 +175,7 @@ export function submitForm(
     }, dispatcher: { dispatch }, logger,
   }, input }, {
     definitionView: (view) => capSubmissionFieldLengths({ definition: htmlSubmissionDefinition(view), body: view.body }),
-    validateEmails: true, dispatch, attempts,
+    validateEmails: true, attempts,
   });
 }
 

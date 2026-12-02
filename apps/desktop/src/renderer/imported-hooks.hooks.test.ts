@@ -164,7 +164,7 @@ test('useSiteFolders: a missing bridge or method and a failed load surface reada
   assert.equal(b.current().error, null);
 });
 
-test('useSiteStorageSettings: drafts follow the folders, the dialog clears errors, saves send placement', async (t) => {
+test('useSiteStorageSettings: placement follows the folders, the dialog clears errors, saves send placement', async (t) => {
   const calls: unknown[] = [];
   let folders: SiteFolders = { roots: [], extraRoots: ['/a', '/b'], home: '/h', databases: 'appData', warning: { provider: 'iCloud', message: 'synced', localHome: '/l' } };
   const settings = (): SiteFoldersSettings => ({
@@ -175,8 +175,8 @@ test('useSiteStorageSettings: drafts follow the folders, the dialog clears error
     saveSettings: async (patch) => { calls.push(patch); },
   });
   const hook = renderHook(t, () => useSiteStorageSettings({}, { useFolders: settings }));
-  assert.equal(hook.current().home, '/h');
-  assert.equal(hook.current().roots, '/a\n/b');
+  assert.equal(hook.current().folders.home, '/h');
+  assert.deepEqual(hook.current().folders.extraRoots, ['/a', '/b']);
   assert.equal(hook.current().databases, 'appData');
   assert.equal(hook.current().warningError, 'boom', 'a provider warning shows the error while the dialog is closed');
 
@@ -189,14 +189,14 @@ test('useSiteStorageSettings: drafts follow the folders, the dialog clears error
   act(() => hook.current().setDatabases('inSite'));
   await act(() => hook.current().save());
   await act(() => hook.current().useAppData());
-  await act(() => hook.current().useLocalHome());
+  await act(() => hook.current().chooseHome());
   await act(() => hook.current().chooseHome());
   assert.deepEqual(calls, ['clear', 'clear', { databases: 'inSite' }, { databases: 'appData' }, 'home', 'home']);
 
   folders = { roots: [], extraRoots: [] };
   hook.rerender();
-  assert.equal(hook.current().home, '');
-  assert.equal(hook.current().roots, '');
+  assert.equal(hook.current().folders.home, undefined);
+  assert.deepEqual(hook.current().folders.extraRoots, []);
   assert.equal(hook.current().databases, 'inSite');
   assert.equal(hook.current().warningError, null);
 });
@@ -271,7 +271,7 @@ test('useSiteStorageSettings over the real useSiteFolders: an action failure sta
 
 test('useSiteStorageSettings over the real useSiteFolders: a failed warning fix keeps the dialog closed and shows its failure on the warning', async (t) => {
   const warning = { provider: 'OneDrive', message: 'Sync warning', localHome: '/local' };
-  for (const [action, message] of [['useAppData', 'Settings write failed.'], ['useLocalHome', 'Folder change failed.']] as const) {
+  for (const [action, message] of [['useAppData', 'Settings write failed.'], ['chooseHome', 'Folder change failed.']] as const) {
     const { bridge } = foldersBridge({
       listSiteFolders: async () => ({ home: '/sync', roots: ['/sync'], extraRoots: [], warning }),
       saveSiteSettings: async () => { throw new Error('Settings write failed.'); },
@@ -311,12 +311,12 @@ test('default Storage settings use the preload and keep a picker result visible 
   });
   const hook = renderHook(t, () => useSiteStorageSettings());
   await settle();
-  assert.equal(hook.current().home, '/home');
-  assert.equal(hook.current().roots, '/extra');
+  assert.equal(hook.current().folders.home, '/home');
+  assert.deepEqual(hook.current().folders.extraRoots, ['/extra']);
   act(() => hook.current().show());
   await act(() => hook.current().addFolder());
   assert.deepEqual(hook.current().folders, persisted);
-  assert.equal(hook.current().roots, root);
+  assert.deepEqual(hook.current().folders.extraRoots, [root]);
   assert.equal(hook.current().error, 'The drive disconnected during discovery.');
   assert.equal(hook.current().busy, false);
 

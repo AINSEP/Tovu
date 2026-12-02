@@ -15,7 +15,8 @@ import {
   type SiteBackupSources as JiniSiteBackupSources,
 } from "@jini-ai/devops/backup/site/sources";
 import { readReviewedFile, reviewedFileIdentity } from "@jini-ai/platform/fs";
-import { siteTempRoot, SITE_TEMP_PREFIXES, type OwnedTempRootScope } from "#src/platform/temp/site-temp-roots";
+import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
+import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
 import { listSitePluginPackage, PluginPackagePathError } from "@jini-ai/plugins/host/node";
 import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/features/plugin-runtime/site-plugin-vocabulary";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";

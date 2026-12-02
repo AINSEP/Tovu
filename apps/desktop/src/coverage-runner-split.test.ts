@@ -17,7 +17,8 @@ import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { TEST_PASSES, inventoryFailures, parseNodeTestScript, runnerSplitDrift } from "./coverage-floors.ts";
+import { parseNodeTestScript, runnerSplitDrift } from "@jini-ai/devops/checks/coverage";
+import { TEST_PASSES, inventoryFailures } from "./coverage-floors.ts";
 import { sourceInventory } from "../scripts/check-coverage.ts";
 
 const PACKAGE_JSON = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json");

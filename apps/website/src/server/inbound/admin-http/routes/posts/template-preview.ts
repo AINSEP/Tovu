@@ -1,5 +1,5 @@
 import express from "express";
-import { renderAuthorizedTemplatePreview as renderSharedTemplatePreview, templatePreviewGetRoute, templatePreviewPostRoute, type TemplatePreviewRouteDeps } from "@jini-ai/cms/admin-http/routes/posts/template-preview";
+import { renderAuthorizedTemplatePreview as renderSharedTemplatePreview, templatePreviewGetRoute, templatePreviewPostRoute, type TemplatePreviewRouteDeps, type AuthorizedTemplatePreviewInput as SharedPreviewInput } from "@jini-ai/cms/admin-http/routes/posts/template-preview";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 
 import { getAdminPostByIdOrSlug } from "#src/features/post/index";
@@ -34,12 +34,7 @@ function templatePreviewDeps({ deps }: { deps: ContentDeps }, _optional: Record<
 }
 
 /** What {@link renderAuthorizedTemplatePreview} needs: the raw request values, never the request. */
-export interface AuthorizedTemplatePreviewInput {
-  deps: ContentDeps;
-  postId: string;
-  rawTemplateChoice: unknown;
-  body: unknown;
-}
+type AuthorizedTemplatePreviewInput = Omit<SharedPreviewInput<Post>, "deps"> & { deps: ContentDeps };
 
 /**
  * The one draft render both preview surfaces share: the HTML preview below and the JSON embed inspection route

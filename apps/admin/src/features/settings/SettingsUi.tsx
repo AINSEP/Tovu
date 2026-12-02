@@ -14,7 +14,7 @@ import "@jini-ai/ui/settings-dialog.css";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
 import { ADMIN_LOCALES, DEFAULT_INSTRUCTIONS } from "../../lib/settings-tabs";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
-import { Workspace } from "../workspace";
+import { Workspace } from "../workspace/Workspace";
 import { t as tWorkspace } from "../workspace/workspace-i18n";
 import { DEFAULT_EXECUTION_CONFIG } from "../../lib/execution-settings";
 import { useWiredSettingsLocaleSync } from "../../integrations/jini-admin/settings-locale-sync.hooks";
@@ -31,107 +31,10 @@ import { useUserInterfaceTab } from "./hooks/use-user-interface-tab.hooks";
 import { useAdminBrowserAgentSettings, webMcpT } from "../webmcp/browser-agent-settings.hooks";
 import { BrowserAgentSettingsPanel } from "@jini-ai/admin/screens/webmcp/BrowserAgentSettingsPanel";
 
-/**
- * @file Admin "Settings (New)" screen — the Open Design settings-dialog port. Markup only.
- *
- * Originally shipped *beside* the SPEC-007 raw ledger browser
- * (`features/settings-raw/Settings.tsx`) — the curated tabbed surface and the raw namespace/key
- * inspector were two views of the same `content.db` store, and for a while the decision on record
- * was that both stay available. `settings-raw/` was later deleted once `/settings` was judged to
- * cover the same rows on its own; this file no longer has a raw-ledger sibling.
- *
- * 9 tabs mounted: AI agent, Instructions, Notifications, Privacy,
- * Language, User Interface, Memory, Workspace, About. The shell is
- * generic over its tab array, so adding more is appending entries to `tabs`
- * below — not restructuring this file. Each ledger-backed tab owns one
- * `useSettingsSlice` instance (its own load, debounce, save chain and diff
- * base); the page chrome renders `mergeSaveStates` over all of them. Memory has no Tovu backend and owns no slice; it mounts
- * its real `@jini-ai/ui` component behind the same
- * `settings-ui-inert-wrap`/`inert` pattern Privacy's telemetry toggles use
- * below, fed an empty/fresh fake port so nothing fabricated is shown. Memory
- * had no ready-made `*Tab` export upstream as of an earlier pass over this
- * file — `MemorySettingsPanel` (composing `MemoryList`/`MemoryHowPanel` with a
- * new header) was built for it; see
- * `packages/ui/src/features/memory/react/components/MemorySettingsPanel.tsx`
- * in Jini for its own doc comment.
- *
- * ## Four tabs LEFT this file on 2026-09-10 (owner-approved nav restructure)
- *
- * MCP server, Media providers, Connectors and External MCP are no longer here.
- * They were never "settings" in the sense the remaining tabs above are — three of them
- * configure an outside service with a credential, and the fourth exposes this
- * install to an MCP client — so they moved out to top-level nav rows instead
- * of tabs an operator had to know to look for behind Settings. Where they
- * landed moved again the same day (second pass, also owner-approved) — this
- * comment describes the CURRENT, final destination:
- *
- * - MCP server  -> `features/providers/Providers.tsx`, "MCP Server" tab (moved there from its own
- *                  short-lived `features/integrations/DeveloperApi.tsx` page, now deleted — see
- *                  `panels.tsx`'s comment on the `providers`/`integrations` panels for why).
- * - Connectors  -> removed 2026-09-27; Composio is now the `composio` agent plugin.
- * - External MCP -> `features/providers/Providers.tsx`, "External MCP" tab.
- * - Media providers -> DELETED outright from here, not moved. It was an `inert` mount over
- *   `createFakeMediaProvidersPort()` under a note reading "Tovu doesn't have a media-provider
- *   backend yet" — a claim that stopped being true once the REAL, persisted Media providers tab
- *   existed. That real tab passed through `features/providers/Providers.tsx` briefly (first pass)
- *   before landing on `features/media/Media.tsx`'s own "External Providers" tab (second pass, where
- *   it lives now) — backed by `media-providers-port.ts` -> `api.getMediaProviders()` and the
- *   `media_provider_credentials` table throughout. Keeping a second, non-functional copy of a
- *   shipped screen would have been the more confusing outcome, and `features/security/rules.ts`
- *   deep-links the media-provider credential store to the real one.
- *
- * `providers`, now labelled "Integrations", is one row under the "Add-Ons" nav group — renamed back
- * from "Integrations" the same day (the group's OWN name and its `providers` row's name briefly
- * collided once the row absorbed the retired `integrations` panel's tabs — see `panels.tsx`'s own
- * group comment for the full rename history).
- *
- * `ExternalMcpSettingsPanel.tsx` and its rules/i18n/hook files still physically live in THIS folder — see
- * `features/providers/hooks/use-providers.hooks.ts` for why moving that file set is a deliberate
- * follow-up rather than part of the restructure.
- *
- * ## One tab ARRIVED here the same day: Workspace
- *
- * `"workspace"`, mounting `features/workspace/Workspace.tsx` verbatim (SPEC-044) — the opposite
- * direction of the moves above, and a different feature folder entirely, not one being absorbed.
- * `Workspace.tsx` used to be its own top-level `/admin/workspace` route+nav row; SPEC-044 shipped it
- * that way because placement (standalone entry vs Settings tab) was its own recorded open question,
- * OQ-04, deliberately left for later since either answer satisfies every REQ/AC unchanged. The owner
- * has now resolved OQ-04: tab. `panels.tsx`'s own comment on the retired `workspace` panel has the
- * redirect/nav-row mechanics; this file only owns the mount.
- *
- * The screen itself kept its state, fetch, save, and error handling exactly as they already worked —
- * `rules.ts`, `workspace-i18n.ts`, and its hooks are untouched, self-contained via its own
- * `useWiredWorkspace()` (not one of this file's `useSettingsSlice` mounts below — Workspace talks to
- * `/api/admin/v1/workspaces/:id` directly, a different ledger entirely from the `core.*` namespace
- * every other tab here reads). The tab's own label/title/subtitle reuse `workspace-i18n.ts`'s
- * existing `"Workspace"` / description strings (already translated across all 21 admin locales)
- * rather than re-translating the same words into a second dictionary.
- *
- * `Workspace.tsx` gained exactly one addition for this mount: `showPageHeader={false}` below. Every
- * other tab's `panel` here is a bare widget with no header of its own, because `SettingsDialogShell`
- * already renders one from this tab's `title`/`subtitle` fields — `Workspace.tsx` renders its OWN
- * `.page-header` too (kicker, title, description) when used at its standalone route, so mounting it
- * verbatim here first shipped with a doubled "Workspace" heading (the shell's chrome, then
- * `Workspace.tsx`'s own underneath it) before this prop existed. See `WorkspaceProps.showPageHeader`
- * for the full reasoning, including why this suppresses the whole header block rather than only the
- * `<h1>` the way `ExternalMcpSettingsPanel.tsx`'s own `showTitle` does for the same class of problem
- * on the Providers screen.
- *
- * This screen mounts `SettingsDialogShell` exactly once, inline (`onClose`
- * omitted — `SettingsDialogShell` treats that prop as its modal/inline
- * switch, and omitting it renders inline with no close affordance). A second,
- * modal mount used to sit beside it, opened by an "Open as dialog" button in
- * this page's own chrome; the owner never wanted that overlay, so it and the
- * button that opened it were removed 2026-09-19 (`s.modalOpen`/
- * `s.setModalOpen` went with them — see `use-settings-ui.hooks.ts`'s header).
- *
- * State, effects, and API/port setup live in `hooks/use-settings-ui.hooks.ts` (the seven
- * `useSettingsSlice` mounts, the fake ports/dependencies, and the merged save status) and
- * `hooks/use-settings-locale-sync.hooks.ts` (the `I18nProvider` locale bridge). Pure computation —
- * the loading gate, the first load error, the save-status label, and the dialog theme mapping —
- * lives in `rules.ts`. What stays here is the 9-tab `SettingsDialogTab[]` array (JSX per tab) and
- * the shell mounts.
- */
+/** Host bindings for Jini's Settings shell and tabs (`@jini-ai/admin/screens/settings/SettingsUi`
+ * and `SettingsUiTabs`). The host keeps independent ledger slices, credential-aware execution,
+ * the version-only About body, and Workspace's own controller. The inline shell mounts once;
+ * legacy Skills/Appearance links and the local-CLI option remain wired through the shared tabs. */
 
 export const hooks: SettingsUiProps["hooks"] = {
   useAdminThemeBoundaryHook: useAdminThemeBoundary,

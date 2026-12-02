@@ -7,7 +7,8 @@ import { sql } from "drizzle-orm";
 import { boolean, check, ForeignKeyBuilder, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 
 import { openSqliteSnapshotSource } from "@jini-ai/db/transfer";
-import { collectSchemaTables, collectTransferTables, planChatSnapshotTables, planSnapshotTables } from "../table-catalog.js";
+import { planChatSnapshotTables, planSnapshotTables } from '../table-catalog.js';
+import { collectSchemaTables, collectTransferTables } from '#src/features/database-transfer/__tests__/table-catalog.support';
 import { indexSql } from "@jini-ai/db/transfer";
 
 test("the host schema retains the submission-IP retention index's partial predicate", () => {
@@ -143,4 +144,20 @@ test("foreign keys without actions project SQL's no-action defaults", () => {
     name: "catalog_child_parent_id_catalog_parent_id_fk", columns: ["parent_id"], foreignTable: "catalog_parent",
     foreignColumns: ["id"], onDelete: "no action", onUpdate: "no action",
   }]);
+});
+
+test("snapshot planning excludes both derived search objects and their FTS shadow tables", (t) => {
+  const db = new Database(":memory:");
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE post_search_document (post_id TEXT, body_text TEXT);
+    CREATE VIRTUAL TABLE post_search_fts USING fts5(body_text, content='post_search_document');`);
+  const source = openSqliteSnapshotSource({ bytes: db.serialize(), open: data => openSqliteSnapshot({ data }) });
+  t.after(() => source.close());
+  const plan = planSnapshotTables({ source, catalog: createCoreTableCatalog({}) });
+  const derived = source.tableNames().filter(name => name.startsWith("post_search_"));
+  assert.ok(derived.includes("post_search_document"));
+  assert.ok(derived.includes("post_search_fts"));
+  assert.ok(derived.includes("post_search_fts_data"));
+  assert.deepEqual(plan.tables.filter(table => derived.includes(table.name)), []);
+  assert.deepEqual(new Set(plan.leftOut.filter(entry => derived.includes(entry.table)).map(entry => entry.table)), new Set(derived));
 });

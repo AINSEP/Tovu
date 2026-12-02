@@ -44,7 +44,7 @@ import { namePasteHandler } from '../contracts/site-name.js';
  * grows.
  */
 import { SiteCard as SiteCardFrame, SiteCardPin, SiteCardStatus, SiteListToolbar, useSiteListView, cardOpenProps, closeMenuThen, duplicateDisplayNames, type SiteListController } from '@jini-ai/ui/site-card';
-import { useDeleteConfirmation } from './App.hooks.js';
+import { useDeleteConfirmation } from './use-delete-confirmation.hooks.js';
 import { useDismissibleDropdown } from '@jini-ai/ui/browser';
 import { useWiredSiteListPrefs } from './use-site-list-prefs.hooks.js';
 import { useSiteRename, renameInputKeyDown, showsInvalidNameHint } from './use-site-rename.hooks.js';
@@ -82,7 +82,6 @@ export function SiteGrid({
   projects,
   onOpen,
   onDelete,
-  onRenamed,
   onSiteUpdated,
   useDeleteState = useDeleteConfirmation,
   useRenameState = useSiteRename,
@@ -95,11 +94,7 @@ export function SiteGrid({
   projects: readonly SiteRecord[];
   onOpen: (id: string) => void;
   onDelete: (id: string) => Promise<void>;
-  /** Called with main's refreshed record after a rename, so the caller can refresh its list. */
-  onRenamed?: (record: SiteRecord) => void;
-  /** Called with main's refreshed record after a start or a stop, for the same reason `onRenamed`
-   *  exists: the 4s poll would get there eventually, and "eventually" is up to four seconds of a
-   *  stopped site still reading `Running`. See `use-site-power.hooks.ts`. */
+  /** Main's refreshed record after rename, power or Locate; avoids waiting for the next poll. */
   onSiteUpdated?: (record: SiteRecord, previousId?: string) => void;
   useDeleteState?: typeof useDeleteConfirmation;
   useRenameState?: typeof useSiteRename;
@@ -120,7 +115,7 @@ export function SiteGrid({
 }) {
   const { pendingId, deletingId, deleteError, requestDelete, cancelDelete, confirmDelete } =
     useDeleteState({ onDelete });
-  const rename = useRenameState({}, { onRenamed });
+  const rename = useRenameState({}, { onRenamed: onSiteUpdated });
   const actions = useActions();
   // Start opens the site once it is running, through the very `onOpen` a card click calls — see
   // `runPowerToggle`.
@@ -145,7 +140,7 @@ export function SiteGrid({
           project={project}
           list={list}
           showParent={duplicateNames.has(project.displayName)}
-          overlay={overlayForCard({ id: project.id, pendingId, renamingId: rename.renamingId, confirmingStopId: power.confirmingStopId })}
+          overlay={cardOverlay({ id: project.id, pendingDeleteId: pendingId, renamingId: rename.renamingId }, { confirmingStopId: power.confirmingStopId })}
           deleting={deletingId === project.id}
           deleteError={deleteError}
           rename={rename}
@@ -162,11 +157,6 @@ export function SiteGrid({
       </div>
     </>
   );
-}
-
-/** Which overlay a card shows; an absent stop-confirmation id reads as "none confirming". @complexity O(1). */
-function overlayForCard({ id, pendingId, renamingId, confirmingStopId }: { id: string; pendingId: string | null; renamingId: string | null; confirmingStopId: string | null | undefined }): CardOverlayMode {
-  return cardOverlay({ id, pendingDeleteId: pendingId, renamingId }, { confirmingStopId: confirmingStopId ?? null });
 }
 
 /** The empty-list hint, shown only when every website is hidden. @complexity O(1). */

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createFakeThemeCanvasPort, defaultThemeCanvasPort, ThemeServerResponseError } from "../theme-canvas-dependencies.hooks";
+import { defaultThemeCanvasPort, ThemeServerResponseError } from "../theme-canvas-dependencies.hooks";
+import { createFakeThemeCanvasPort } from "@/features/pages/__tests__/support/theme-canvas-fake-port";
 
 /**
  * @file Coverage for `theme-canvas-dependencies.hooks.ts`'s `defaultThemeCanvasPort` — neither

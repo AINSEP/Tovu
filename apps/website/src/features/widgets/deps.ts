@@ -1,7 +1,7 @@
 import { resolveMediaCaptionsTrack } from "@jini-ai/cms/media/site/public-path";
 import { findPublishedPostBySlug, createPublicPostReader, findPublishedPostById } from "@jini-ai/cms/posts/post-read";
 import { PostVersionConflictError, PostNotFoundError } from "@jini-ai/cms/posts/post";
-import type { ForgetRemovedPostFn } from "#src/platform/publish-contracts";
+import type { ForgetRemovedPostFn } from "@jini-ai/cms/widgets";
 import type { PostRecord, PostRepoPort } from "@jini-ai/cms/posts/post";
 import type { BeforeSaveHookPort } from "@jini-ai/cms/posts/post-before-save";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
@@ -33,7 +33,7 @@ import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
  * know about call sites it has no business knowing about.
  *
  * Declared structurally (matching the discipline `tool-registrations.ts` already established for its
- * now-retired local `WidgetsToolDeps`) rather than importing `server/routes/types`'s `RouteDeps` —
+ * now-retired tool-deps alias) rather than importing `server/routes/types`'s `RouteDeps` —
  * keeps this module free of a back-edge into the composition root. `RouteDeps` already carries every
  * field this shape needs, so every existing caller passes its own deps object straight through
  * unchanged.

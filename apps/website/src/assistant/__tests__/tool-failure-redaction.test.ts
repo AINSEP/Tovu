@@ -4,12 +4,8 @@ import test from "node:test";
 import type { Principal, RunRef, SurfaceEmitter } from "@jini-ai/core";
 import type { ToolExecutionResult, ToolExecutor } from "@jini-ai/daemon";
 
-import {
-  mintToolErrorId,
-  readToolErrorId,
-  TOOL_ERROR_ID_PATTERN,
-  withRedactedToolFailures,
-} from "../tool-recovery-preset.js";
+import { mintToolErrorId, readToolErrorId, TOOL_ERROR_ID_PATTERN } from "../tool-recovery-preset.js";
+import { withRedactedToolFailures } from "./fixtures/tool-recovery.js";
 
 /**
  * @file `tool-failure-redaction.ts` — the decorator that blanks secret-shaped values out of a FAILED

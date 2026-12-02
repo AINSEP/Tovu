@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { cleanupMigrationOutput, migrateThemeToV2 } from "../migrate-theme.js";
+import { migrateThemeToV2 } from "../migrate-theme.js";
 
 function snapshotTree(dir: string): Record<string, string | null> {
   const entries: Record<string, string | null> = {};
@@ -247,17 +247,17 @@ test("migrateThemeToV2 (static) rewrites a moved page's/partial's own ../css/sty
   assert.equal(partial, '<nav><link rel="stylesheet" href="../css/theme.css" /></nav>');
 });
 
-test("cleanupMigrationOutput removes a dry run's staged output and leaves the real theme alone", () => {
+test("fixture cleanup removes a dry run's staged output and leaves the real theme alone", () => {
   const dir = makeDeclarativeThemeDir();
   const before = snapshotTree(dir);
   const result = migrateThemeToV2({ themeDir: dir, id: "t" }, { dryRun: true });
   assert.ok(result.outputDir && fs.existsSync(result.outputDir));
 
-  cleanupMigrationOutput({ outputDir: result.outputDir! });
+  fs.rmSync(result.outputDir!, { recursive: true, force: true });
 
   assert.equal(fs.existsSync(result.outputDir!), false);
   assert.deepEqual(snapshotTree(dir), before);
-  assert.doesNotThrow(() => cleanupMigrationOutput({ outputDir: result.outputDir! }), "cleaning an already-removed output is a no-op");
+  assert.doesNotThrow(() => fs.rmSync(result.outputDir!, { recursive: true, force: true }), "cleaning an already-removed output is a no-op");
 });
 
 test("migrateThemeToV2 dryRun of a theme that fails verification reports failed, with the staged output kept for inspection", () => {

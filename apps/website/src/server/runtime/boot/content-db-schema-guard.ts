@@ -38,7 +38,7 @@ import { SiteNewerThanRuntimeError } from "../../../platform/site-dir/index.js";
  * means for that boot path.
  */
 
-export type ContentDbSchemaGuardResult =
+type ContentDbSchemaGuardResult =
   | { status: "no-file" }
   | { status: "unmigrated" }
   | { status: "ok" }

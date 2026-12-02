@@ -1,5 +1,3 @@
-import { shareSiteDirectories, rememberSharedSiteOpen, type SitesWorkspace } from "./shared-sites.ts";
-import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 /**
  * @file Where the desktop app's site dir — and therefore its `content.db` — lives, and how a user
  * chooses it.
@@ -21,6 +19,9 @@ import { orFallbackSync } from "@jini-ai/core/errors/idioms";
  * No `electron` import, so all of it is testable under plain `node --test`; `main.ts` supplies the
  * `userData` path and the native folder dialog.
  */
+import type { CliMode } from "./tovu-server.ts";
+import { shareSiteDirectories, rememberSharedSiteOpen, type SitesWorkspace } from "./shared-sites.ts";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import fs from "node:fs";
 import { readCatalogSite } from "./site-config.ts";
 import path from "node:path";
@@ -61,14 +62,8 @@ const SITE_MARKER_FILE = "config.json";
 const SITE_META_FILE = ".site-meta.json";
 const SITE_IDENTITY_MARKER = { markerFile: SITE_META_FILE, identityField: "siteId" };
 
-/** Raised when the user dismisses the folder picker — a cancellation, not a failure to diagnose. */
-class SiteDirSelectionCancelled extends Error {}
-
 /** `classifySiteDir`'s four possible verdicts. See that function's own doc. */
 type SiteClassification = "site" | "incomplete" | "empty" | "occupied";
-
-/** `"source"` or `"compiled"` — see `tovu-server.ts`'s `buildCliSpawnPlan`. */
-type CliMode = "source" | "compiled";
 
 /**
  * The subset of Node's `ChildProcess` surface {@link initSiteDir} touches — narrower than
@@ -197,7 +192,7 @@ function classifySiteDir({ dir }: { dir: string }, _options: Record<string, neve
  *
  * So this is the deliberate split rather than a change of contract: the picker path keeps the
  * throw, and every list filter asks this instead. Callers that filter to `"site"` reject
- * `"unreadable"` for free; callers that report a rejection (`resolveDevFallback`) name it.
+ * `"unreadable"` for callers that report inaccessible directories.
  *
  * @returns {@link classifySiteDir}'s own values, plus `"unreadable"` when the directory cannot be
  *   examined at all — EACCES on an unreadable directory, ENOTDIR where a file has replaced one,
@@ -365,8 +360,7 @@ interface ResolveOrInitSiteDirInput {
  * @param input.onMissingSite `"init"` — an EMPTY folder is a real answer to "start a new site here";
  *   run `tovu init` and return `dir`, same as {@link classifySiteDir}'s own doc on `"empty"`.
  *   `"fail"` — refuse an empty folder with a specific, informative error instead of creating anything
- *   there; for a call site that treats `dir` as a claim the site already exists (`resolveSiteDir`'s
- *   own doc: an operator override is "taken as given") rather than an invitation to create one.
+ *   there; for a pinned folder the operator asserts already holds a site.
  * @throws {Error} naming the exact reason: occupied, incomplete (naming which marker file(s) are
  *   missing), or — under `"fail"` only — empty.
  * @complexity O(1) beyond `classifySiteDir`'s and, for `"init"` on an empty dir, `initSiteDir`'s own cost.
@@ -437,163 +431,15 @@ async function adoptSiteDir(input: AdoptSiteDirInput): Promise<string> {
   return input.dir;
 }
 
-/** What {@link resolveDevFallback} rejected, and why — `resolveSiteDir`'s own `pickDir` param doc. */
-interface RejectedDevFallback {
-  dir: string;
-  kind: SiteClassification | "unreadable";
-  missing?: string[];
-}
-
-/** What {@link resolveDevFallback} returns: exactly one of the two fields is set. */
-interface ResolveDevFallbackResult {
-  useDir: string | null;
-  rejected: RejectedDevFallback | null;
-}
-
-/**
- * Classify `devFallbackDir` (step 3 of {@link resolveSiteDir}'s precedence) — split out so that
- * function's own branching stays under the complexity gate. A `null` `devFallbackDir` (the packaged
- * case, which never sets one) is the common early-out.
- *
- * @returns `{ useDir, rejected }` — never `null` itself (so callers never need optional chaining,
- *   which the complexity gate counts as its own branch), with exactly one of the two fields set:
- *   `useDir` when the fallback is itself a real site, ready to use directly; `rejected` — the exact
- *   `{ dir, kind, missing? }` shape `resolveSiteDir`'s own doc describes — naming why it was turned
- *   down, including the "nothing to try" case (`devFallbackDir` absent), which reports `rejected:
- *   null` rather than a fabricated reason.
- * @complexity O(1) beyond `classifySiteDir`'s own cost.
- */
-function resolveDevFallback({ devFallbackDir }: { devFallbackDir: string | null | undefined }, _options: Record<string, never> = {}): ResolveDevFallbackResult {
-  if (!devFallbackDir) return { useDir: null, rejected: null };
-  // Safely: a candidate NOBODY picked must be turned down, never allowed to take the launch with
-  // it. `resolveStartupSiteDirs` runs this inside the `whenReady()` chain (D-01).
-  const kind = classifySiteDirSafely({ dir: devFallbackDir });
-  if (kind === "site") return { useDir: devFallbackDir, rejected: null };
-  const rejected: RejectedDevFallback = { dir: devFallbackDir, kind };
-  if (kind === "incomplete" || kind === "occupied") {
-    rejected.missing = missingSiteMarkers({ dir: devFallbackDir });
-  }
-  return { useDir: null, rejected };
-}
-
-/** `resolveSiteDir`'s own picker seam — see that function's param doc. */
-type PickDirFn = (required: { rejectedDefault: RejectedDevFallback | null }) => string | null | undefined | Promise<string | null | undefined>;
-
-/** Input to {@link resolveSiteDir}. */
-interface ResolveSiteDirInput {
-  sharedSites?: SitesWorkspace;
-  envDir?: string;
-  onMissingSite?: OnMissingSite;
-  statePath: string;
-  devFallbackDir?: string | null;
-  repoRoot?: string;
-  name?: string;
-  adminPassword?: string;
-  baseEnv?: NodeJS.ProcessEnv;
-  spawnFn?: InitSpawnFn;
-  cliMode?: CliMode;
-  pickDir?: PickDirFn;
-}
-
-/**
- * Step 1 of {@link resolveSiteDir}: the operator's `TOVU_DESKTOP_SITE_DIR` override, which always
- * wins. Routed through {@link resolveOrInitSiteDir} under the policy the caller declared.
- *
- * @throws {Error} when the caller declared no `onMissingSite` policy for the override, and
- *   everything {@link resolveOrInitSiteDir} throws for a directory that is not a usable site.
- * @complexity O(1) plus {@link resolveOrInitSiteDir}'s own cost.
- */
-async function resolveOverrideSiteDir({ envDir, input }: { envDir: string; input: ResolveSiteDirInput }, _options = {}): Promise<string> {
-  if (input.onMissingSite !== "init" && input.onMissingSite !== "fail") {
-    throw new Error('resolveSiteDir: input.onMissingSite must be "init" or "fail" when envDir is set.');
-  }
-  return await resolveOrInitSiteDir({
-    dir: envDir,
-    onMissingSite: input.onMissingSite,
-    repoRoot: input.repoRoot,
-    name: input.name,
-    adminPassword: input.adminPassword,
-    baseEnv: input.baseEnv,
-    spawnFn: input.spawnFn,
-    cliMode: input.cliMode,
-  });
-}
-
-/**
- * Decide which site dir this launch serves.
- *
- * Precedence, most explicit first:
- * 1. `TOVU_DESKTOP_SITE_DIR` — an operator override always wins. Routed through
- *    {@link resolveOrInitSiteDir} like every other entry point, under whichever `onMissingSite`
- *    policy `input.onMissingSite` declares for this one — see this function's own param doc for why
- *    that is `"fail"` in production, not `"init"`.
- * 2. The most recent remembered folder that is still a site — so the user is asked exactly once.
- * 3. `devFallbackDir` (`<repo>/sites/tovu-dev` in a checkout), when it is a site. Correct for a
- *    developer, absent in a packaged app, which is why it cannot be the only answer. See
- *    {@link resolveDevFallback}.
- * 4. Ask, via `pickDir`. An empty folder becomes a new site; a folder of unrelated files is refused.
- *
- * @param input.onMissingSite Required — the policy step 1 declares for its OWN branch only; steps
- *   2-3 never reach an empty/incomplete/occupied dir at all (each already filters to `"site"` before
- *   returning), and step 4 (the picker) always uses `"init"` via `adoptSiteDir`. Required rather than
- *   defaulted so a call site cannot skip declaring it — the whole point of routing this branch through
- *   {@link resolveOrInitSiteDir} at all.
- * @param input.pickDir async `(rejectedDefault) => string | null`; `null` means the user
- *   cancelled. `rejectedDefault` is `null` when there was nothing to try (no `devFallbackDir`, or a
- *   packaged app that never sets one), else `{ dir, kind, missing? }` naming the candidate step 3
- *   just turned down, `classifySiteDir`'s verdict on it (`"empty"`, `"incomplete"`, or `"occupied"`),
- *   and — for `"incomplete"`/`"occupied"` — exactly which marker file(s) it lacks, so the picker can
- *   say *why* it's asking instead of just asking.
- * @param input.cliMode `"source"` or `"compiled"` — threaded through to `initSiteDir` via
- *   `adoptSiteDir` when the picked folder is empty; see `tovu-server.ts`'s `buildCliSpawnPlan`.
- * @throws {SiteDirSelectionCancelled} when the user dismisses the picker.
- * @throws {Error} see {@link resolveOrInitSiteDir} — when `envDir` is set but is not a usable site
- *   under the declared `onMissingSite` policy.
- * @complexity O(n) stat calls over the MRU, bounded by {@link MAX_RECENT_SITE_DIRS}.
- */
-async function resolveSiteDir(input: ResolveSiteDirInput): Promise<string> {
-  const envDir = input.envDir?.trim();
-  if (envDir) return await resolveOverrideSiteDir({ envDir, input });
-
-  const [mostRecent] = existingRecentSiteDirs({ statePath: input.statePath }, { workspace: input.sharedSites });
-  if (mostRecent !== undefined) return mostRecent;
-
-  const fallback = resolveDevFallback({ devFallbackDir: input.devFallbackDir });
-  if (fallback.useDir) return fallback.useDir;
-
-  if (!input.pickDir) throw new Error('site directory selection has no folder picker');
-  const picked = await input.pickDir({ rejectedDefault: fallback.rejected });
-  if (picked === null || picked === undefined) {
-    throw new SiteDirSelectionCancelled("No site folder was chosen.");
-  }
-  return await adoptSiteDir({
-    dir: picked,
-    repoRoot: input.repoRoot,
-    statePath: input.statePath,
-    name: input.name,
-    adminPassword: input.adminPassword,
-    baseEnv: input.baseEnv,
-    spawnFn: input.spawnFn,
-    cliMode: input.cliMode,
-  });
-}
-
 export {
-  MAX_RECENT_SITE_DIRS,
-  SITE_MARKER_FILE,
-  SITE_META_FILE,
   SITE_IDENTITY_MARKER,
   STATE_FILE_NAME,
-  SiteDirSelectionCancelled,
   stateFilePath,
   rememberSiteDir,
   existingRecentSiteDirs,
   classifySiteDir,
   classifySiteDirSafely,
-  resolveDevFallback,
   initSiteDir,
   resolveOrInitSiteDir,
   adoptSiteDir,
-  resolveSiteDir,
 };
-export type { RejectedDevFallback };

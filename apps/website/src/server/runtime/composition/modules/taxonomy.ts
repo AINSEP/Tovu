@@ -23,7 +23,7 @@ import { buildMergeTermHooks } from "#src/features/taxonomy/gated-hooks";
 import type { TaxonomyRouteDeps } from "#src/server/inbound/admin-http/routes/taxonomy/deps";
 import type { RouteDeps } from "#src/server/routes/types";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { actorForMutation } from "../mutation-actor.js";
 
@@ -43,18 +43,12 @@ import { actorForMutation } from "../mutation-actor.js";
  * `migrate-forward` and recovery `restore` ceremonies that share the `core/gated-mutations` gateway
  * pattern — SPEC-016), so it takes the full gateway-bearing `TaxonomyMergeRouteDeps`, not `TaxonomyRouteDeps`.
  */
-export type TaxonomyRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: TaxonomyRouteDeps }, optional?: Record<string, never>) => void;
-
-/** The two port fields every taxonomy mount passes. `authorize` is read per request, as the
- *  hand-written routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function taxonomyPortDeps({ deps }: { deps: Pick<TaxonomyRouteDeps, "workspaceId" | "authorize"> }, _options: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
+type TaxonomyRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: TaxonomyRouteDeps }, optional?: Record<string, never>) => void;
 
 /** The list route never consulted the publishing-credential override (`authorizeDirectOrRespond`). */
 export const registerAdminTaxonomyListRoute: TaxonomyRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: taxonomyListRoute, deps: { ...taxonomyPortDeps({ deps }), taxonomyRepo: deps.taxonomyRepo, termRepo: deps.termRepo } },
+    { errors, app, spec: taxonomyListRoute, deps: { ...adminRoutePortDeps({ deps }), taxonomyRepo: deps.taxonomyRepo, termRepo: deps.termRepo } },
     { authorization: "direct", failure: { operation: "routes/taxonomy/list", code: "INTERNAL_ERROR" } },
   );
 };
@@ -62,7 +56,7 @@ export const registerAdminTaxonomyListRoute: TaxonomyRouteRegistrar = ({ errors,
 /** Delete went through the guarded `authorizeOrRespond`, so a publishing credential still answers from its grant. */
 export const registerAdminTaxonomyDeleteRoute: TaxonomyRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: taxonomyDeleteRoute, deps: { ...taxonomyPortDeps({ deps }), taxonomyRepo: deps.taxonomyRepo, removeTaxonomy: deps.removeTaxonomy, clock: deps.clock } },
+    { errors, app, spec: taxonomyDeleteRoute, deps: { ...adminRoutePortDeps({ deps }), taxonomyRepo: deps.taxonomyRepo, removeTaxonomy: deps.removeTaxonomy, clock: deps.clock } },
     { failure: { operation: "routes/taxonomy/delete-taxonomy", code: "INTERNAL_ERROR" } },
   );
 };
@@ -74,7 +68,7 @@ const outwardErrorMessage = ({ error }: { error: Error }): string => error.messa
  *  (never the publishing-credential override), so they mount with `"direct"` authentication. */
 function taxonomyWriteDeps({ deps }: { deps: TaxonomyRouteDeps }, _options: Record<string, never> = {}): TaxonomyCreateRouteDeps & AdminJsonRoutePortDeps {
   return {
-    ...taxonomyPortDeps({ deps }), clock: deps.clock, idGen: deps.idGen, outbox: deps.outbox, taxonomyRepo: deps.taxonomyRepo,
+    ...adminRoutePortDeps({ deps }), clock: deps.clock, idGen: deps.idGen, outbox: deps.outbox, taxonomyRepo: deps.taxonomyRepo,
     termRepo: deps.termRepo, entryTermRepo: deps.entryTermRepo, taxonomyRevisionRepo: deps.taxonomyRevisionRepo,
     stampWatermark: deps.stampWatermark, postRepo: deps.postRepo, outwardErrorMessage,
     // Every admin taxonomy write is an authenticated owner click; an assistant acting for that same
@@ -123,13 +117,13 @@ export const registerAdminTaxonomyAssignedTermsRoute: TaxonomyRouteRegistrar = (
 /** Term delete went through the guarded `authorizeOrRespond`, like taxonomy delete. */
 export const registerAdminTaxonomyDeleteTermRoute: TaxonomyRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: taxonomyDeleteTermRoute, deps: { ...taxonomyPortDeps({ deps }), termRepo: deps.termRepo, removeTerm: deps.removeTerm, clock: deps.clock } },
+    { errors, app, spec: taxonomyDeleteTermRoute, deps: { ...adminRoutePortDeps({ deps }), termRepo: deps.termRepo, removeTerm: deps.removeTerm, clock: deps.clock } },
     { failure: { operation: "routes/taxonomy/delete-term", code: "INTERNAL_ERROR" } },
   );
 };
 
 /** The merge ceremony's host bag: the taxonomy repos its hooks write through, plus the shared gateway. */
-export type TaxonomyMergeRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "termRepo" | "entryTermRepo" | "taxonomyRevisionRepo" | "gatedMutations">;
+type TaxonomyMergeRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "termRepo" | "entryTermRepo" | "taxonomyRevisionRepo" | "gatedMutations">;
 
 /** The merge hooks one request's plan/execute run against (the gateway re-derives the plan through them). */
 function mergeTermHooks(
@@ -147,7 +141,7 @@ function mergeTermHooks(
  *  is checked, as the hand-written routes did, so no `deferMissingPrincipal`. The gateway is read per
  *  request from `deps` so a reassigned `gatedMutations` is still honoured. */
 export function registerAdminTaxonomyMergeTermRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: TaxonomyMergeRouteDeps }, _optional: Record<string, never> = {}): void {
-  const portDeps = taxonomyPortDeps({ deps });
+  const portDeps = adminRoutePortDeps({ deps });
   mountAdminJsonRoute({ errors,
     app, spec: taxonomyMergePlanRoute,
     deps: {

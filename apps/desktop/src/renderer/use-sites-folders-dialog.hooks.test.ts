@@ -10,10 +10,10 @@ type Settings = ReturnType<typeof useSiteStorageSettings>;
 function settingsFixture(patch: Partial<Settings> = {}): Settings {
   return {
     folders: { roots: [], extraRoots: [] }, busy: false, error: null, warningError: null,
-    open: false, home: '', roots: '', databases: 'inSite',
-    clearError() {}, show() {}, close() {}, setHome() {}, setRoots() {}, setDatabases() {},
-    addFolder: async () => {}, removeFolder: async () => {}, chooseHome: async () => {},
-    saveSettings: async () => {}, save: async () => {}, useAppData: async () => {}, useLocalHome: async () => {},
+    open: false, databases: 'inSite',
+    clearError() {}, show() {}, close() {}, setDatabases() {},
+    addFolder: async () => {}, removeFolder: async () => {}, setHome: async () => {}, chooseHome: async () => {},
+    saveSettings: async () => {}, save: async () => {}, useAppData: async () => {},
     ...patch,
   };
 }
@@ -75,19 +75,18 @@ test('dialog hook forwards exact actions and prevents form submission before sav
     addFolder: async () => { calls.push('addFolder'); },
     removeFolder: async (input) => { calls.push(input); },
     useAppData: async () => { calls.push('useAppData'); },
-    useLocalHome: async () => { calls.push('useLocalHome'); },
     save: async () => { calls.push('save'); },
     setDatabases: (value) => { calls.push(value); },
   });
   const view = useSitesFoldersDialog({ settings });
   assert.equal(calls.length, 0);
   view.onChooseHome(); view.onAddFolder(); view.roots[1]!.onRemove(); view.roots[0]!.onRemove();
-  view.onUseAppData(); view.onUseLocalHome();
+  view.onUseAppData(); view.onChooseHome();
   view.onDatabasesChange({ target: { value: 'appData' } });
   view.onDatabasesChange({ target: { value: 'inSite' } });
   view.onSubmit({ preventDefault() { calls.push('preventDefault'); } });
   assert.deepEqual(calls, ['chooseHome', 'addFolder', { root: '/other' }, { root: '/extra' },
-    'useAppData', 'useLocalHome', 'appData', 'inSite', 'preventDefault', 'save']);
+    'useAppData', 'chooseHome', 'appData', 'inSite', 'preventDefault', 'save']);
   const latestCalls: string[] = [];
   const next = useSitesFoldersDialog({ settings: { ...settings, chooseHome: async () => { latestCalls.push('new owner'); } } });
   next.onChooseHome();

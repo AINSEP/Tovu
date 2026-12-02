@@ -2,7 +2,7 @@ import type { SearchProvider } from "@jini-ai/core/contracts/site/search";
 import { defineSearchProviderContribution } from "@jini-ai/search/contribution";
 import { defineProviderContribution, type LoadedProviderContribution, type PluginContributionResult } from "@jini-ai/agent-plugins/lifecycle";
 
-import { type LoadPluginContributions, loadPluginContributionsFromSource, type TrustedPluginPackage } from "./lifecycle.js";
+import { type LoadPluginContributions } from "./lifecycle.js";
 
 /**
  * @file Loads the site-search providers Agent Plugins contribute — the seam that lets a plugin (the
@@ -40,14 +40,4 @@ const searchProviderContribution = defineSearchProviderContribution({ filename: 
  */
 export async function loadSearchProviderContributions(ctx: { readonly workspaceId: string }, required: { readonly loadContributions: LoadPluginContributions }): Promise<LoadedSearchProviders> {
   return required.loadContributions({ ...ctx, definition: searchProviderContribution }, { orderByPluginId: true });
-}
-
-/**
- * The providers read straight from a plugin's SOURCE directory, with no install, activation or
- * digest gate. For tests only, where the directory is this product's own `content/agent-plugins/<id>/`.
- *
- * @complexity O(p) providers, one import each.
- */
-export async function loadSearchProviderContributionsFromSource(plugin: TrustedPluginPackage, _optional: Record<string, never> = {}): Promise<LoadedSearchProviders> {
-  return loadPluginContributionsFromSource({ plugin, definition: searchProviderContribution });
 }

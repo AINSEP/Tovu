@@ -1,3 +1,4 @@
+import { EXTERNAL_MCP_MANAGE_PERMISSION } from "@jini-ai/mcp/external/agent-tools";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/external-mcp';
 import { buildConfirmationSurface } from "@jini-ai/ui/mcp-ui/surfaces";
 import type { UIResource, UIResourceUri } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
@@ -13,7 +14,7 @@ import { ToolInputError } from "@jini-ai/core";
 import {
   SURFACE_EXCHANGE_ID_PARAM,
   askOnce,
-  type SurfaceExchange,
+  type SurfaceMessage,
 } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { ExternalMcpReauthRequiredError, externalMcpSettingsDeepLink } from "../features/external-mcp/external-mcp-oauth.js";
@@ -79,17 +80,6 @@ import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-a
 
 export const EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID = "external_mcp_reauth_prompt";
 
-/**
- * The same permission `features/external-mcp/agent-tools.ts`'s `EXTERNAL_MCP_MANAGE_PERMISSION`
- * declares, and the admin OAuth HTTP routes gate on (`server/inbound/admin-http/routes/external-mcp/
- * guard.ts`). Restated as a literal rather than imported: that module already imports FROM
- * `#src/assistant/index` (its own `deps.ts` header), so this file — which lives in `assistant/` —
- * importing back from it would close a cycle. Reusing the STRING (not the binding) is what keeps the
- * two gates from drifting, the same reasoning that file's own header gives for restating ITS copy
- * rather than importing the HTTP route's.
- */
-const EXTERNAL_MCP_MANAGE_PERMISSION = "admin.integrations.manage";
-
 const INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -150,10 +140,6 @@ export interface ExternalMcpReauthToolDeps {
   authorize(input: { ctx: Parameters<ToolHandler>[0]; serverId: string }): Promise<void>;
 }
 
-function reauthSurfaceUri({ exchangeId }: { exchangeId: string }, _optional = {}): UIResourceUri {
-  return `ui://tovu/external-mcp-reauth/${exchangeId}` as UIResourceUri;
-}
-
 /**
  * Builds the notice dialog. A single "Got it" button, no `cancel` tool action — matches
  * `confirmation.ts`'s own doc ("cancel... stays optional because a non-destructive confirmation has
@@ -162,7 +148,7 @@ function reauthSurfaceUri({ exchangeId }: { exchangeId: string }, _optional = {}
 function buildReauthSurface(input: { exchangeId: string; expiresAtMs: number; label: string; settingsLink: string }): UIResource {
   const { exchangeId, expiresAtMs, label, settingsLink } = input;
   return buildConfirmationSurface({
-    uri: reauthSurfaceUri({ exchangeId: exchangeId }),
+    uri: `ui://tovu/external-mcp-reauth/${exchangeId}` as UIResourceUri,
     title: `Reconnect ${label}`,
     description:
       `"${label}"'s sign-in has expired. The assistant cannot renew it from chat — open Settings → ` +
@@ -178,19 +164,6 @@ function buildReauthSurface(input: { exchangeId: string; expiresAtMs: number; la
     // The exchange's deadline, so the chat counts the notice down — as `requireHumanConfirm` does.
     expiresAtMs,
   });
-}
-
-/** Waits for the administrator's acknowledgement. There is only one real answer shape here (the
- *  single button posts back with no extra params), so this only needs to distinguish "answered" from
- *  the two ways it might not be — mirrors `content_post_delete`'s `resolveDeleteDecision` and
- *  `ask-choice-tool.ts`'s `awaitAskChoiceSubmission` for the same non-`received` cases. */
-async function resolveReauthAcknowledgement(
-  exchange: SurfaceExchange,
-  ui: UIResource,
-): Promise<{ acknowledged: true } | { acknowledged: false; reason: "expired" | "abandoned" }> {
-  const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource: ui } } });
-  if (answer.status !== "received") return { acknowledged: false, reason: answer.status };
-  return { acknowledged: true };
 }
 
 /** Narrows and validates the tool call's `id` input. Split out purely to keep the handler's
@@ -267,29 +240,24 @@ function buildReauthOutcome(input: {
   serverId: string;
   label: string;
   currentStatus: ExternalMcpOAuthStatus;
-  answer: Awaited<ReturnType<typeof resolveReauthAcknowledgement>>;
+  answer: SurfaceMessage;
 }) {
   const { serverId, label, currentStatus, answer } = input;
-  if (!answer.acknowledged) {
+  const notice = { promptShown: true, serverId, label, currentStatus };
+  if (answer.status !== "received") {
     return {
-      promptShown: true,
+      ...notice,
       acknowledged: false,
-      reason: answer.reason,
-      serverId,
-      label,
-      currentStatus,
+      reason: answer.status,
       note:
-        answer.reason === "expired"
+        answer.status === "expired"
           ? `The administrator did not respond to the reconnect notice for "${label}" before it expired.`
           : `The reconnect notice for "${label}" was closed because the run ended.`,
     };
   }
   return {
-    promptShown: true,
+    ...notice,
     acknowledged: true,
-    serverId,
-    label,
-    currentStatus,
     note:
       currentStatus === "connected"
         ? `"${label}" is reconnected. Retry the original failed call now.`
@@ -346,7 +314,7 @@ export function buildExternalMcpReauthRegistrations(
       ctx.signal.addEventListener("abort", closeOnAbort, { once: true });
       try {
         const ui = buildReauthSurface({ exchangeId: exchange.id, expiresAtMs: exchange.expiresAtMs(), label, settingsLink: externalMcpSettingsDeepLink({ serverId }) });
-        const answer = await resolveReauthAcknowledgement(exchange, ui);
+        const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource: ui } } });
 
         // Best-effort re-read: the administrator may answer well after the row's own status changed
         // (they may have already reconnected it through Settings while this dialog was open).

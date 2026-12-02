@@ -20,13 +20,6 @@ import type { MediaGridPort, MediaGridView } from "@jini-ai/cms/react/media/hook
 export const defaultMediaPort: MediaPort & MediaGridPort = {
   listMedia: () => mediaApi.listMedia(),
   listMediaGrid: (view, page) => mediaApi.listMediaGrid(view, page),
-  // Host note for `uploadMedia`'s declared `contentType`; the same fact is why the in-memory fake in `@jini-ai/admin` just echoes it.
-
-  // The REAL server ignores this declared string and stores `sniffContentType(bytes)` instead
-  // (see `apps/website/src/server/inbound/admin-http/routes/media/upload.ts`). This fake has no bytes to sniff — its input is
-  // an opaque base64 string a test made up — so it echoes what the caller declared. A test that
-  // needs the two to disagree (uploading bytes whose real type differs from the declared one)
-  // must seed `options.media` directly rather than rely on this path.
   uploadMedia: (input, options) => mediaApi.uploadMedia(input, options),
   updateMedia: (target, options) => mediaApi.updateMedia(target, options),
   trashMedia: (id) => mediaApi.trashMedia({ id }),
@@ -63,8 +56,8 @@ export function fakeGridPage({ items, tab, orderBy, itemId }: { items: AdminMedi
   };
   const matching = items.filter((item) => inTab(item, tab));
   const ordered = orderBy === "alphabetical"
-    ? [...matching].sort((a, b) => a.title.trim().toLocaleLowerCase().localeCompare(b.title.trim().toLocaleLowerCase()) || (a.id < b.id ? -1 : 1))
-    : [...matching].sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
+    ? matching.sort((a, b) => a.title.trim().toLocaleLowerCase().localeCompare(b.title.trim().toLocaleLowerCase()) || (a.id < b.id ? -1 : 1))
+    : matching.sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
   const count = (wanted: MediaGridView["tab"]): number => items.filter((item) => inTab(item, wanted)).length;
   return {
     media: itemId === undefined ? ordered : ordered.filter((item) => item.id === itemId),

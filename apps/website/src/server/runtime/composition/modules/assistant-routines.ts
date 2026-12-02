@@ -11,7 +11,7 @@ import {
   ROUTINE_AVAILABILITY_REFUSALS, createRoutineCommands, toRunSummary,
   type RoutineAccess, type RoutineCommands, type RoutineRefusal,
 } from "#src/features/routines/routine-commands";
-import { closeRoutineHost, openRoutineSidecar } from "#src/features/routines/routine-host";
+import { drainRoutineHost, openRoutineSidecar, type RoutineTimers } from "#src/features/routines/routine-host";
 import { routinesPaths } from "#src/features/routines/routines-paths";
 import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -29,7 +29,6 @@ import type { StoreCloseRegistration } from "../site-deps/open-store.js";
  */
 
 /** The parent's timer port (`SchedulerPort`): the scheduler, the drain bound and tests share one clock. */
-export interface RoutineTimers { schedule(args: { readonly delayMs: number; readonly callback: () => void }): () => void }
 type Log = (entry: { event: string; error: unknown }) => void;
 /** What `authenticate` returns on an admin mount; only these two fields are read. */
 type AdminPrincipal = Readonly<{ id: string; workspaceId: string }>;
@@ -48,7 +47,7 @@ export interface ComposeAssistantRoutinesRequired {
   beforeStoreClose: (required: { drain: () => Promise<void> }, optional?: Record<string, never>) => void;
   onStoreClose: (required: { registration: StoreCloseRegistration }, optional?: Record<string, never>) => void;
   assistantEnabled: boolean;
-  onAssistantToggle: (listener: (enabled: boolean) => void) => () => void;
+  onAssistantToggle?: (listener: (enabled: boolean) => void) => () => void;
   runStarter: RoutineRunHandler;
   mountAdminRoute: MountRoutineAdminRoute;
   now: () => number;
@@ -215,12 +214,6 @@ function mountRefusal(required: ComposeAssistantRoutinesRequired, availability: 
     approvalBindingFor: () => undefined, commands };
 }
 
-/** Adapts the scheduler port to `closeRoutineHost`'s setTimeout/clearTimeout pair. */
-const drainTimers = (timers: RoutineTimers) => ({
-  setTimeout: (callback: () => void, ms: number) => timers.schedule({ delayMs: ms, callback }),
-  clearTimeout: (cancel: unknown) => { (cancel as () => void)(); },
-});
-
 /**
  * Composes the routine host. Ineligible launch or release flag off: no DB, no timers, refusal routes.
  * Assistant off at first boot: the DB opens (the admin screen can still list) but timers never arm.
@@ -254,8 +247,7 @@ function bindRoutineService(
   const createService = optional.createService ?? (({ persistence, holderId: holder }) => new RoutineService({ persistence },
     { now, monotonicNow, newId, timers, holderId: holder, log: (code, detail) => log({ event: code, error: detail }) }));
   const service = createService({ persistence: sidecar.persistence, holderId });
-  // In-process projection: receipts arrive through `onReceipt`, so the watcher read hook has nothing to add.
-  const approvals = createRoutineApprovalObserver({ persistence: sidecar.store, now, readRunEvents: async () => [], policy: { workspaceId } }, { log });
+  const approvals = createRoutineApprovalObserver({ persistence: sidecar.store, now, policy: { workspaceId } }, { log });
   service.setRunHandler({ handler: optional.createRunHandler?.({ approvals, updateRun: (args) => sidecar.persistence.updateRun(args) }) ?? runStarter() });
   return { service, approvals };
 }
@@ -271,13 +263,13 @@ async function startRoutineHost(required: ComposeAssistantRoutinesRequired, { se
     await required.writeBeacon({ path: routinesPaths({ contentDbPath: required.contentDbPath }).beacon, enabled: live, now });
   };
   const safeBeacon = () => beacon().catch((error: unknown) => log({ event: "routine-beacon-failed", error }));
-  const unsubscribe = required.onAssistantToggle((next) => { void applyToggle(next); });
+  const unsubscribe = required.onAssistantToggle?.((next) => { void applyToggle(next); });
   // Drain-before-close: the drain fences timers, interrupts this boot's runs and releases the lease;
   // only the later close registration closes the borrowed connection, which every earlier step still uses.
   beforeStoreClose({ drain: async () => {
     closed = true;
-    unsubscribe();
-    await closeRoutineHost({ service, persistence: sidecar.persistence, holderId, now, close: () => {} }, { timers: drainTimers(timers), log });
+    unsubscribe?.();
+    await drainRoutineHost({ service, persistence: sidecar.persistence, holderId, now }, { timers, log });
   } });
   onStoreClose({ registration: () => sidecar.close() });
   const commands = createRoutineCommands({ store: sidecar.store, service, access: policy.access, onCommandCommitted: safeBeacon,

@@ -4,21 +4,16 @@ import {
   type CollectPageEvidenceOptions,
   type ObservationPolicy,
   type PageObservation,
-  type SiteEvidenceBrowserFactory,
   type SiteEvidenceResult,
 } from "@jini-ai/diagnostics/web-evidence";
-import type { UUID } from "@jini-ai/core/primitives";
 
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
 /** Required Tovu origin and browser ports, plus the requested site-relative paths. */
-export interface CollectPageEvidenceDeps {
-  readonly workspaceId: UUID;
+export type CollectPageEvidenceDeps = Omit<Parameters<typeof collectDiagnosticEvidence>[0], "originRegistry" | "observationPolicy"> & {
   readonly originRegistry: OriginRegistryPort;
-  readonly openBrowser: SiteEvidenceBrowserFactory;
-  readonly paths: readonly string[];
-}
+};
 
 /** Redacts one evidence string with Tovu's secret-only policy; never logs the raw value. */
 function redactText({ text }: { text: string }, _optional = {}): string {
@@ -96,60 +91,10 @@ const TOVU_OBSERVATION_POLICY: ObservationPolicy = {
 };
 
 /**
- * Adapts Tovu's verified-origin registry and disclosure policy to Jini's bounded collector.
- * @param required Requested paths and host ports; the origin is never derived from tool input.
- * @param options Clock, consent selector and accessibility capture controls.
- * @returns Observed evidence with per-page skip reasons; no persistence or compliance verdict.
- * @throws The host origin error when no verified canonical origin exists. Deliberately propagated
- * rather than converted into a per-page skip: with no origin there is no same-origin boundary,
- * and guessing one from a request host is precisely what ADR-040 F2 forbids. The tool handler
- * turns it into an actionable message. Browser resources are closed by Jini.
- * @complexity At most five page loads, each 15s, with a 60s whole-call deadline and bounded output.
- * @example collectPageEvidence({ workspaceId, originRegistry, openBrowser, paths: ["/"] });
- *
- * `collectPageEvidence()` — the bounded orchestration behind the `site_collect_page_evidence`
- * agent tool, now implemented in Jini diagnostics. Resolves the workspace's own verified origin, normalizes each requested path, drives
- * the browser port once per page, and returns observed evidence.
- *
- * ---------------------------------------------------------------------------
- * The one rule this module exists to enforce: evidence, never a verdict
- * ---------------------------------------------------------------------------
- * Nothing here scores, grades, passes, fails, or maps an observation to a regulation. There is no
- * `compliant` field and no place to put one. The tool reports what was seen and where it was seen;
- * deciding what that means is the `site-compliance` skill's job, under an output contract that
- * forbids it from stating a verdict either. Both halves have to hold — a tool that returned
- * `{ gdprCookieCheck: "pass" }` would make the skill's contract unenforceable, because the verdict
- * would already have been asserted upstream of it.
- *
- * Two consequences worth naming, because they look like missing features and are not:
- * - A page that could not be loaded produces a `skipped` entry with a reason, never an empty
- *   observation. "Nothing observed" and "observed nothing" are different facts and a report that
- *   confuses them is worse than no report.
- * - When the browser is unavailable, EVERY page is `skipped` with that reason and `pages` is empty.
- *   There is no configuration-derived fallback, because a fallback would be a guess wearing the
- *   evidence tool's credibility.
- *
- * ---------------------------------------------------------------------------
- * Bounds
- * ---------------------------------------------------------------------------
- * Every axis a hostile or careless caller could drive unbounded is capped by
- * {@link SITE_EVIDENCE_LIMITS}, and each cap is reported back in the result so a reader can tell a
- * truncated list from a complete one. Per skills/implementation-guardrails' resource-bounds rule:
- * maximum collection size (`maxPagesPerCall`), per-call timeout (`maxPageLoadMs`), overall deadline
- * (`maxTotalMs`), and explicit behaviour at the cap (excess pages are `skipped` with reason
- * `page-cap`, never silently dropped).
- *
- * ---------------------------------------------------------------------------
- * Nothing is persisted
- * ---------------------------------------------------------------------------
- * This module writes no file, no database row, and no cache. The browser adapter uses an ephemeral
- * context with no user-data directory. What the tool observed exists only in the value it returns,
- * and the shapes in `browser-port.ts` cannot represent a cookie value, a request body, or a form
- * field's contents in the first place.
- *
- * Architectural role:
- * Jini orchestration over injected origin/browser ports and Tovu's disclosure policy.
- * No global state, no module-level singletons — `tool-registrations.ts` supplies both.
+ * Supply the verified origin and Tovu disclosure policy; never infer an origin from tool input.
+ * Origin errors propagate to the tool handler. Jini owns browser lifecycle and skip reporting.
+ * Returns observations, never a compliance verdict; unavailable observations remain explicit skips.
+ * @complexity Jini bounds page count, per-page time, whole-call time and output size.
  */
 export function collectPageEvidence(required: CollectPageEvidenceDeps, options: CollectPageEvidenceOptions = {}): Promise<SiteEvidenceResult> {
   return collectDiagnosticEvidence({

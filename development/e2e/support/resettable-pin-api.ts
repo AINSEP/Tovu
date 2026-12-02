@@ -13,7 +13,7 @@ import { setReadinessSnapshot } from "../../../apps/website/src/server/runtime/l
 import { ensureAgentDaemonPortResolved } from "../../../apps/website/src/server/runtime/lifecycle/agent-daemon-port.js";
 import { registerPluginSdkResolver } from "../../../apps/website/src/features/plugin-runtime/sdk-resolver.js";
 import { ensureAgentDaemonToken } from "../../../apps/website/src/assistant/index.js";
-import { startAssistantDaemon, shutdownAssistantDaemon } from "../../../apps/website/src/server/inbound/assistant/index.js";
+import { startAssistantDaemon, shutdownAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/daemon-supervisor.js";
 import { readPreviousAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/assistant-daemon-registry.js";
 import { pinSiteState } from "./pin-site-state.js";
 

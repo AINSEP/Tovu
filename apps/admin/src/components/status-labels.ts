@@ -1,5 +1,5 @@
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
-import { pluginMetadataLabel, recipientLabel, serverLabel } from "@jini-ai/admin/shell/lib/status-labels";
+import { recipientLabel, serverLabel } from "@jini-ai/admin/shell/lib/status-labels";
 
 /**
  * @file Host binding of the status-label presentation: the pure lookups live in
@@ -14,8 +14,4 @@ export function ServerLabel({ value }: { value: string }) {
 
 export function RecipientLabel({ count }: { count: number }) {
   return recipientLabel({ count, locale: useAdminLocale() });
-}
-
-export function PluginMetadataLabel({ values }: { values: readonly string[] }) {
-  return pluginMetadataLabel({ values, locale: useAdminLocale() });
 }

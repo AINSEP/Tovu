@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 // packages/agentic/src/core/__tests__/published-page-input.test.ts.
 
 import { confirmationFixture } from './visitor-confirmations.fixture.js';
-import { createVisitorExecutor, type VisitorExecutionPorts } from '../visitor-executor.js';
+import { createVisitorExecutor } from '../visitor-executor.js';
+import type { VisitorExecutionPorts } from '../visitor-execution-ports.js';
 import { parseVisitorToolPolicy } from '#src/contracts/site-assistant/visitor-tools';
 
 function fillFixture() {
@@ -18,7 +19,7 @@ function fillFixture() {
     readSnapshot: async () => ({ policy, revision }), confirmation: { ...f.confirmations, emit: directive => emitted(directive.challengeId) },
     budgets: { charge: async () => true }, clock: f.clock, ids: { newId: () => 'attempt' }, workspaceId: 'site', runId: 'run', ip: 'ip',
     sink: { append: async () => {} }, signal: f.abort.signal, reportError: ({ error }) => { throw error; } };
-  const capabilities = [{ name: 'page.fill', visitorOfferable: true as const, displayTitle: 'Fill', displayDescription: 'Fill a public field.',
+  const capabilities = [{ name: 'page.fill', visitorOfferable: true as const,
     requiresConfirmation: () => true, execute: async ({ input }: { input: unknown }) => { effects++; applied = input; return { result: { filled: true } }; } }];
   return { ...f, ports, owner, prompt, executor: createVisitorExecutor({ capabilities }, { ports }), capabilities,
     revise() { revision = '2'; }, effects: () => effects, applied: () => applied };

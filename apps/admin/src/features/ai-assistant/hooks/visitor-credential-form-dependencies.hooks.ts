@@ -25,7 +25,7 @@ import { DEFAULT_VISITOR_PRESET_ID, describeApiError } from "../rules";
 
 /** The model discovery seeds first when a key offers it: the server's own default (`site-assistant.ts`'s
  *  `DEFAULT_MODEL`), so the UI agrees with what the server would pick. */
-export const VISITOR_PREFERRED_MODEL = "gemini-flash-latest";
+const VISITOR_PREFERRED_MODEL = "gemini-flash-latest";
 
 /** This app's error copy and stored-key endpoint rules, as the form's injected rules. */
 export const visitorCredentialFormRules: VisitorCredentialFormRules = {
@@ -86,7 +86,7 @@ export const defaultVisitorCredentialFormPort: VisitorCredentialFormPort = {
 };
 
 /** Seed state for {@link createFakeVisitorCredentialFormPort}. */
-export interface FakeVisitorCredentialFormPortOptions {
+interface FakeVisitorCredentialFormPortOptions {
   credential?: SiteAssistantCredential;
 }
 

@@ -18,8 +18,7 @@ import type { CleanupPreviewStore } from "@jini-ai/core/contracts/storage";
 export interface StoragePassView { readonly status: string; readonly dryRun: boolean; readonly policies?: readonly { readonly id: string; readonly bytes?: number | null; readonly items?: number }[] }
 
 /** Why a live cleanup did not run: no grant at all, or one that is unknown, used, expired, someone else's or for another plan. */
-export type StorageCleanupRefusal = "no-grant" | "grant-invalid";
-export type StorageCleanupApplyOutcome = { readonly status: "applied"; readonly pass: StoragePassView } | { readonly status: "refused"; readonly reason: StorageCleanupRefusal };
+type StorageCleanupApplyOutcome = { readonly status: "applied"; readonly pass: StoragePassView } | { readonly status: "refused"; readonly reason: "no-grant" | "grant-invalid" };
 
 export interface StorageCleanupGate {
   /** Measure only; mints nothing. */
@@ -31,15 +30,18 @@ export interface StorageCleanupGate {
 }
 
 /** Required collaborators of {@link createStorageCleanupGate}. */
-export interface StorageCleanupGateRequired {
+interface StorageCleanupGateRequired {
   runOnce: (required: { dryRun: boolean }, optional: Record<string, never>) => Promise<StoragePassView>;
   previewStore: CleanupPreviewStore;
 }
 
-export const STORAGE_CLEANUP_GRANT_KIND = "site-storage-cleanup";
+/** Kinds explicitly refused by both the HTTP and assistant cleanup inputs. */
+export const PROTECTED_STORAGE_CLASSES: ReadonlySet<string> = new Set(["chats", "chat", "revisions", "screenshots", "media", "uploads", "content", "yours"]);
+
+const STORAGE_CLEANUP_GRANT_KIND = "site-storage-cleanup";
 
 /** The plan a grant is pinned to: the pass status and every policy's numbers, without timestamps. @complexity O(policies). */
-export function storageCleanupPlanHash({ pass }: { pass: StoragePassView }, _optional: Record<string, never> = {}): string {
+function storageCleanupPlanHash({ pass }: { pass: StoragePassView }, _optional: Record<string, never> = {}): string {
   const plan = { status: pass.status, policies: pass.policies ?? [] };
   return createHash("sha256").update(JSON.stringify(plan)).digest("hex");
 }
@@ -50,19 +52,18 @@ export function storageCleanupPlanHash({ pass }: { pass: StoragePassView }, _opt
  * @complexity O(1) to build; preview one dry pass, apply one dry pass plus at most one live pass.
  */
 export function createStorageCleanupGate({ runOnce, previewStore }: StorageCleanupGateRequired, _optional: Record<string, never> = {}): StorageCleanupGate {
-  const kind = STORAGE_CLEANUP_GRANT_KIND;
   return {
     dryRun: () => runOnce({ dryRun: true }, {}),
     preview: async ({ principalId }) => {
       const pass = await runOnce({ dryRun: true }, {});
-      const { token } = previewStore.put({ principal: principalId, kind, scope: storageCleanupPlanHash({ pass }), payload: {} }, {});
+      const { token } = previewStore.put({ principal: principalId, kind: STORAGE_CLEANUP_GRANT_KIND, scope: storageCleanupPlanHash({ pass }), payload: {} }, {});
       return { pass, previewToken: token };
     },
     apply: async ({ principalId, previewToken }) => {
       if (!previewToken) return { status: "refused", reason: "no-grant" };
       const current = await runOnce({ dryRun: true }, {});
       // `take` is synchronous: nothing can interleave between finding the grant and spending it.
-      const grant = previewStore.take({ token: previewToken, principal: principalId, kind, scope: storageCleanupPlanHash({ pass: current }) }, {});
+      const grant = previewStore.take({ token: previewToken, principal: principalId, kind: STORAGE_CLEANUP_GRANT_KIND, scope: storageCleanupPlanHash({ pass: current }) }, {});
       if (grant === null) return { status: "refused", reason: "grant-invalid" };
       return { status: "applied", pass: await runOnce({ dryRun: false }, {}) };
     },

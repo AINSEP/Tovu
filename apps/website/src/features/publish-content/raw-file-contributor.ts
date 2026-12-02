@@ -12,7 +12,7 @@ import type { TovuPublishPorts } from "./tovu-publish-ports.js";
 export const { contributeRawFilePublish, undoRawFile } = createRawFileContributor<TovuPublishPorts>({
   policy: BACKSTOP_RAW_POLICY,
   limits: BACKSTOP_LIMITS,
-  copy: { tooManyFiles: "Choose at most 50 files per send.", tooManyBytes: "Choose files totaling at most 50 MB per send." },
+  copy: { tooManyFiles: `Choose at most ${BACKSTOP_LIMITS.files} files per send.`, tooManyBytes: `Choose files totaling at most ${BACKSTOP_LIMITS.bytes / (1024 * 1024)} MB per send.` },
   normalizeMode,
   blobStorageKey: computeBlobStorageKey,
   // Missing media stores fail closed, exactly as before the move.

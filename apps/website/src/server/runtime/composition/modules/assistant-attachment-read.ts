@@ -7,7 +7,7 @@ import {
 import { parseRangeHeader } from "@jini-ai/http-kit/range";
 import type { Express, Response as ExpressResponse } from "express";
 
-import { sniffContentType } from "#src/features/media/index";
+import { sniffContentType } from "@jini-ai/cms/media";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { DISALLOWED_INLINE_CONTENT_TYPES, SVG_CONTENT_SECURITY_POLICY } from "@jini-ai/cms/media";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
@@ -103,7 +103,7 @@ export function registerAdminChatAttachmentReadRoute(
   const route = createChatAttachmentReadRoute({ deps: {
     readAttachment: (input) => (deps.readChatAttachmentForOwner ?? readChatAttachmentForOwner)({ uploadDirectory: deps.uploadDirectory, ...input }, {}),
     // `getAuthedPrincipal` reads only `locals`; the bridge hands the Express `res.locals` through.
-    ownerIdOf: ({ locals }) => getAuthedPrincipal({ locals } as Pick<ExpressResponse, "locals"> as ExpressResponse).id,
+    ownerIdOf: ({ locals }) => getAuthedPrincipal({ locals }).id,
     sniffContentType,
     parseRangeHeader,
     disallowedInlineContentTypes: DISALLOWED_INLINE_CONTENT_TYPES,

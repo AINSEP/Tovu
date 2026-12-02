@@ -18,7 +18,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { SITES_MCP_TOOLS, describeSitesMcpTools, runSitesMcpTool } from "./sites-mcp-tools.ts";
+import { describeSitesMcpTools, runSitesMcpTool } from "./sites-mcp-tools.ts";
 import { SITE_ORIGIN, sitesFilePath, readTrackedSites, trackSite, untrackSite } from "./tracked-sites.ts";
 
 function tempDir(): string {
@@ -39,7 +39,6 @@ function fakeContext(userDataDir: string = tempDir()) {
   return {
     revealed,
     context: {
-      userDataDir,
       beforeAddedRows: () => {}, projectsPath: sitesFilePath({ userDataDir }),
       revealPath: async ({ target }: { target: string }) => {
         revealed.push(target);
@@ -49,7 +48,7 @@ function fakeContext(userDataDir: string = tempDir()) {
 }
 
 test("no published tool declares destructiveHint at all", () => {
-  for (const tool of SITES_MCP_TOOLS) {
+  for (const tool of describeSitesMcpTools()) {
     // `trust.ts:325` refuses `destructiveHint: true` before either allowlist is consulted, so such
     // a tool can never be federated. Asserted as ABSENT rather than `!== true`, because declaring
     // `destructiveHint: false` would be a claim about irreversibility this shell cannot make on
@@ -59,8 +58,8 @@ test("no published tool declares destructiveHint at all", () => {
 });
 
 test("every published tool declares an explicit readOnlyHint and a usable schema", () => {
-  assert.ok(SITES_MCP_TOOLS.length > 0);
-  for (const tool of SITES_MCP_TOOLS) {
+  assert.ok(describeSitesMcpTools().length > 0);
+  for (const tool of describeSitesMcpTools()) {
     // Absent hints are the gap `trust.ts` R3 explicitly cannot catch: a tool declaring nothing is
     // admitted as if read-only, with no operator awareness. Every tool here states its answer.
     assert.equal(typeof tool.annotations.readOnlyHint, "boolean", `${tool.name} has no readOnlyHint`);
@@ -75,7 +74,7 @@ test("describeSitesMcpTools publishes the table without leaking handlers", () =>
   const described = describeSitesMcpTools();
   assert.deepEqual(
     described.map((tool) => tool.name),
-    SITES_MCP_TOOLS.map((tool) => tool.name),
+    ["list_sites", "add_site_pointer", "reveal_site_folder"],
   );
   for (const tool of described) {
     assert.equal("handler" in tool, false, "a handler function reached the wire payload");

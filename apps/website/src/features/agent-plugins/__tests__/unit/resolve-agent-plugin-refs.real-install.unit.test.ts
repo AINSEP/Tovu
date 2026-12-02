@@ -10,8 +10,7 @@ import { resolveAgentPluginLayout } from "../../layout.js";
 import { resolveAgentPluginRefs } from "../../lifecycle.js";
 
 /**
- * @file Proves `resolveAgentPluginRefs()` — the exact function `agent-daemon-server.ts`'s
- * `onStarted` calls via `resolveAgentPluginPromptPrefix()` before every run — against the REAL,
+ * @file Proves `resolveAgentPluginRefs()` — the resolver the site-owned plugin preflight calls — against the REAL,
  * already-installed `ui-ux-design` Agent Plugin package on THIS machine
  * (`sites/<name>/agent-plugins/ws/workspace-local/packages/sha256/<digest>/`), not a synthetic fixture
  * built by the test itself.

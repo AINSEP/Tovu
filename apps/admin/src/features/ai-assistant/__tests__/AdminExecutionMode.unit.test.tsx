@@ -22,7 +22,7 @@ import {
   useAdminExecutionCredential,
   type AdminExecutionCredentialController,
 } from "@/hooks/use-admin-execution-credential.hooks";
-import type { SettingsSlice } from "@/hooks/use-settings-slice.hooks";
+import type { SettingsSlice } from "@jini-ai/ui/panel-kit";
 import type { AdminExecutionCredential } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 import { createExecutionPort, DEFAULT_EXECUTION_CONFIG } from "@/lib/execution-settings";
 import {

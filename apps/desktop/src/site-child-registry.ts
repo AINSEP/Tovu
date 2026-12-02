@@ -175,25 +175,6 @@ function readRegistry({ registryDir }: { registryDir: string }, _optional = {}):
 }
 
 /**
- * A row as {@link writeRegistry} accepts it — every field `unknown`, so a test proving
- * {@link readRegistryFile}'s own filtering can write deliberately malformed rows (a missing `siteDir`, a
- * non-numeric `pid`) straight through this same function rather than reaching for a second, raw
- * `fs.writeFileSync` just for that.
- */
-interface WritableSiteProcessRow {
-  siteDir?: unknown;
-  port?: unknown;
-  workspaceId?: unknown;
-  pid?: unknown;
-  updatedAt?: unknown;
-}
-
-/** {@link writeRegistry}'s own parameter shape. */
-interface WritableSiteProcessRegistry {
-  sites: WritableSiteProcessRow[];
-}
-
-/**
  * How a quarantined registry file is announced. The mechanism — and the message's shape — is shared
  * with every other durable store in this app (`durable-json-file.ts`); only these two sentences are
  * the registry's own.
@@ -202,19 +183,6 @@ const REGISTRY_QUARANTINE_NOTICE: QuarantineNotice = {
   label: "site-process registry file",
   consequence: "site processes it listed cannot be reconciled automatically.",
 };
-
-/**
- * Atomically replace one registry file. The mechanism (temp file, `fsync`, `rename`) is
- * `durable-json-file.ts`'s {@link writeJsonFileAtomic} — this is the registry-typed doorway to it,
- * kept so every caller and test still names the registry rather than a generic writer.
- *
- * A crash can leave a `.tmp` behind; the next write by that pid truncates it, and
- * {@link reconcileInstanceFile} removes a dead owner's.
- * @complexity O(n) in row count.
- */
-function writeRegistry({ filePath, state }: { filePath: string; state: WritableSiteProcessRegistry }, _optional = {}): void {
-  writeJsonFileAtomic({ filePath, value: state });
-}
 
 /**
  * Whether `row`'s pid is still alive AND still that row's own `tovu serve` — alive alone is not
@@ -245,11 +213,7 @@ function isServeProcessForSite({ commandLine, row }: { commandLine: string; row:
     && new RegExp(`(?:^|\\s)--port\\s+${row.port}(?=\\s|$)`).test(commandLine);
 }
 
-export {
-  REGISTRY_DIR_NAME, LEGACY_REGISTRY_FILE_NAME, registryDirPath, legacyRegistryFilePath,
-  instanceFilePath, readRegistryFile, readRegistry, writeRegistry, isLiveServeRow,
-  isServeProcessForSite,
-};
+export { registryDirPath, legacyRegistryFilePath, instanceFilePath, readRegistryFile, readRegistry, isLiveServeRow, isServeProcessForSite };
 export type { SiteProcessRow };
 
 export const siteChildProcess = createChildProcessInspection({ runPs: runPsArgvOnly });
@@ -268,7 +232,7 @@ export const siteChildRegistry = createChildRegistry<SiteProcessRow>({
       const read = readRegistryFile({ filePath });
       return read.state === "ok" ? { state: "ok", rows: read.sites } : read;
     },
-    write: ({ filePath, rows }) => writeRegistry({ filePath, state: { sites: rows } }),
+    write: ({ filePath, rows }) => writeJsonFileAtomic({ filePath, value: { sites: rows } }),
     quarantine: ({ filePath }) => quarantineUnreadableFile({ filePath, notice: REGISTRY_QUARANTINE_NOTICE }),
     removeDeadFile: ({ filePath, ownerPid }) => {
       // A dangling link still owns a directory entry; Node 24.2's rmSync leaves it behind.

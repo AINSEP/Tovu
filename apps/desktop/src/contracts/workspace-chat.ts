@@ -20,7 +20,7 @@
  * `AgentEvent` vocabulary is the renderer transport's job, per that package's own transport-adapter
  * contract; main stays free of chat display types.
  */
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunProtocolEvent, RunState } from '@jini-ai/protocol';
 import { runnerToolNames } from './sections.js';
 
 export const WORKSPACE_CHAT_CHANNELS = {
@@ -82,16 +82,9 @@ export type WorkspaceChatEventMessage =
   | { subscriptionId: string; kind: 'event'; event: RunProtocolEvent }
   | { subscriptionId: string; kind: 'closed'; reason: WorkspaceChatDetachReason };
 
-/**
- * `@jini-ai/protocol`'s `RunState`, restated here so the renderer never has to import a
- * Node-flavoured package to read one string. Kept in that vocabulary rather than
- * `@jini-ai/chat`'s (`'canceled'`, one L) so the mapping happens once, in the transport.
- */
-export type WorkspaceChatRunState = 'queued' | 'starting' | 'running' | 'succeeded' | 'failed' | 'cancelled';
-
 export interface WorkspaceChatRunSnapshot {
   runId: string;
-  state: WorkspaceChatRunState;
+  state: RunState;
 }
 
 /**

@@ -113,7 +113,7 @@ import { TOKEN_STYLESHEET_SENTINEL } from "./static-asset-contract.js";
  * belongs on this list if Tovu's serving model has NO path that would ever read it; deleting a file
  * something still needs would be a silent breakage worse than the vacuous-pass problem this whole
  * normalizer/gate pairing exists to close. */
-const DISCARDED_FRAMEWORK_ARTIFACTS: ReadonlySet<string> = new Set(["index.csr.html"]);
+const DISCARDED_FRAMEWORK_ARTIFACT = "index.csr.html";
 
 /** One top-level output file's relocation: `from` is its original flat filename (no path separators —
  * this module only reasons about files sitting directly in the build's output root, matching what a flat
@@ -284,8 +284,7 @@ function rewriteCssUrlSegment({ segment }: { segment: string }, _options = {}): 
   let quoteIndex = 0;
   for (let match = starts.exec(segment); match; match = starts.exec(segment)) {
     whitespace.lastIndex = starts.lastIndex;
-    const leading = whitespace.exec(segment);
-    if (!leading) throw new Error("CSS URL scan could not read leading whitespace");
+    const leading = whitespace.exec(segment)!;
     const start = leading.index + leading[0].length;
     quoteIndex = advanceCssQuoteIndex(quotes, quoteIndex, start);
     const parsed = cssUrlContent({ segment, start, contentEnd, quotes, quoteIndex });
@@ -299,8 +298,7 @@ function rewriteCssUrlSegment({ segment }: { segment: string }, _options = {}): 
 
 function advanceCssQuoteIndex(quotes: readonly RegExpExecArray[], quoteIndex: number, start: number): number {
   while (quoteIndex < quotes.length) {
-    const quote = quotes[quoteIndex];
-    if (quote === undefined) throw new Error("CSS URL scan has no quote at its recorded position");
+    const quote = quotes[quoteIndex]!;
     if (quote.index >= start) break;
     quoteIndex++;
   }
@@ -393,12 +391,12 @@ export function normalizeBuildOutputDirectory(
   const { outputDir, pageFileNames, primaryStylesheetFile } = required;
 
   const allFileNames = readdirSync(outputDir).filter((name) => !lstatSync(join(outputDir, name)).isDirectory());
-  const discardedFiles = allFileNames.filter((name) => DISCARDED_FRAMEWORK_ARTIFACTS.has(name));
+  const discardedFiles = allFileNames.filter((name) => name === DISCARDED_FRAMEWORK_ARTIFACT);
   for (const name of discardedFiles) {
     unlinkSync(join(outputDir, name));
   }
 
-  const fileNames = allFileNames.filter((name) => !DISCARDED_FRAMEWORK_ARTIFACTS.has(name));
+  const fileNames = allFileNames.filter((name) => name !== DISCARDED_FRAMEWORK_ARTIFACT);
   const plan = planAssetRelocation({ fileNames });
 
   for (const relocation of plan.relocations) {

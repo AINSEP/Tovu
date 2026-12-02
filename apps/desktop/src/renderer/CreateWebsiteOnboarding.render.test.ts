@@ -15,9 +15,7 @@ import { act, dom, installBridge, mount, type Mounted, type TestContext } from '
 import { closeHost } from './app-render-harness.js';
 import { CreateWebsiteOnboarding } from './CreateWebsiteOnboarding.js';
 import type { CreateWebsiteFormState, useCreateWebsiteForm } from './use-create-website-form.hooks.js';
-import type { CreateSitePluginTokens, useCreateSitePluginTokens } from './use-create-site-plugin-tokens.hooks.js';
-import type { CreateSiteInput, DatabaseProviderKind } from '../contracts/project.js';
-import { SUPABASE_DATABASE_AVAILABLE } from './create-website-onboarding-policy.js';
+import type { CreateSiteInput } from '../contracts/project.js';
 
 after(closeHost);
 
@@ -27,34 +25,15 @@ function recorder(calls: Calls, name: string) {
   return (...args: unknown[]) => { (calls[name] ??= []).push(args); };
 }
 
-function setup(t: TestContext, { form = {}, plugins = [], supabaseDatabaseAvailable, destinationHint = 'Checking website destination…' }: {
+function setup(t: TestContext, { form = {}, destinationHint = 'Checking website destination…' }: {
   form?: Partial<CreateWebsiteFormState>;
   destinationHint?: string;
-  plugins?: CreateSitePluginTokens['plugins'];
-  supabaseDatabaseAvailable?: boolean;
 } = {}) {
   const calls: Calls = {};
   const supabaseKeyRef = { current: null as HTMLInputElement | null };
   const customCredentialRef = { current: null as HTMLInputElement | null };
-  const refCallbacks = new Map<string, (element: HTMLInputElement | null) => void>();
-  const tokenFields = new Map<string, HTMLInputElement | null>();
-  const wrappedCreate = async (_input: CreateSiteInput) => {};
   let formReceived: unknown;
   const onCreate = async (_input: CreateSiteInput) => {};
-  let tokensEnabled: boolean | undefined;
-  const usePluginTokens: typeof useCreateSitePluginTokens = (_requiredArgs, optionalArgs) => {
-    tokensEnabled = optionalArgs?.enabled;
-    return {
-      plugins,
-      inputRef: ({ pluginId }) => {
-        // One callback per service, stable across renders like the real hook's, recording the element it gets.
-        const callback = refCallbacks.get(pluginId) ?? ((element: HTMLInputElement | null) => { tokenFields.set(pluginId, element); });
-        refCallbacks.set(pluginId, callback);
-        return callback;
-      },
-      withTokens: ({ onCreate: inner }) => { assert.equal(inner, onCreate, 'withTokens must wrap the caller onCreate'); return wrappedCreate; },
-    };
-  };
   const state: CreateWebsiteFormState = {
     name: '', setName: recorder(calls, 'setName') as never,
     database: 'sqlite', setDatabase: recorder(calls, 'setDatabase') as never,
@@ -62,19 +41,18 @@ function setup(t: TestContext, { form = {}, plugins = [], supabaseDatabaseAvaila
     setHasSupabaseKey: recorder(calls, 'setHasSupabaseKey') as never,
     customProvider: '', setCustomProvider: recorder(calls, 'setCustomProvider') as never,
     customConnection: '', setCustomConnection: recorder(calls, 'setCustomConnection') as never,
-    setHasCustomCredential: recorder(calls, 'setHasCustomCredential') as never,
     supabaseKeyRef, customCredentialRef,
-    slug: '', canCreate: false, isSubmitting: false, formError: null,
+    canCreate: false, isSubmitting: false, formError: null,
     handleSubmit: recorder(calls, 'handleSubmit') as never,
     ...form,
   };
   const useForm: typeof useCreateWebsiteForm = ({ onCreate: received }) => { formReceived = received; return state; };
   const onBack = recorder(calls, 'onBack') as () => void;
   const view = mount({ t, element: createElement(CreateWebsiteOnboarding, {
-    onBack, onCreate, useForm, usePluginTokens, supabaseDatabaseAvailable,
+    onBack, onCreate, useForm,
     useDestination: ({ name }) => { recorder(calls, 'planName')(name); return destinationHint; },
   }) });
-  return { view, calls, state, refCallbacks, tokenFields, wrappedCreate, tokensEnabled: () => tokensEnabled, formReceived: () => formReceived };
+  return { view, calls, state, onCreate, formReceived: () => formReceived };
 }
 
 const field = (view: Mounted, placeholder: string) => view.container.querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`);
@@ -89,9 +67,8 @@ const SUPABASE_URL = 'https://your-project.supabase.co';
 const CUSTOM_PROVIDER = 'e.g. Neon, PlanetScale, Turso';
 const TOKEN = 'Paste an access token';
 const READINESS = /UI onboarding is ready/;
-const supabasePlugin = { pluginId: 'supabase', displayName: 'Supabase', helpUrl: 'https://supabase.com/dashboard/account/tokens' };
 
-test('CreateWebsiteOnboarding: starts on the SQLite default with no slug, a disabled submit and no vendor fields', (t) => {
+test('CreateWebsiteOnboarding: starts on the SQLite default with no name, a disabled submit and no vendor fields', (t) => {
   const { view } = setup(t);
   const radios = view.all({ selector: 'input[type="radio"]' }) as HTMLInputElement[];
   assert.deepEqual(radios.map((r) => [r.value, r.checked, r.disabled]), [
@@ -111,7 +88,7 @@ test('CreateWebsiteOnboarding: starts on the SQLite default with no slug, a disa
 });
 
 test('CreateWebsiteOnboarding: shows the planned sites-home destination and enables submit once the form says it can create', (t) => {
-  const { view, calls } = setup(t, { form: { name: 'Corner Bakery', slug: 'corner-bakery', canCreate: true }, destinationHint: 'Creates ~/Documents/Tovu/sites/corner-bakery-2' });
+  const { view, calls } = setup(t, { form: { name: 'Corner Bakery', canCreate: true }, destinationHint: 'Creates ~/Documents/Tovu/sites/corner-bakery-2' });
   const name = field(view, NAME)!;
   assert.equal(name.value, 'Corner Bakery');
   assert.equal(name.maxLength, 200);
@@ -122,7 +99,7 @@ test('CreateWebsiteOnboarding: shows the planned sites-home destination and enab
 });
 
 test('CreateWebsiteOnboarding: keeps submit disabled and relabelled while a create is in flight', (t) => {
-  const { view } = setup(t, { form: { slug: 'x', canCreate: true, isSubmitting: true } });
+  const { view } = setup(t, { form: { canCreate: true, isSubmitting: true } });
   assert.equal(submit(view).disabled, true);
   assert.equal(submit(view).textContent, 'Creating…');
 });
@@ -140,97 +117,16 @@ test('CreateWebsiteOnboarding: renders a footer only for the exact submission er
 });
 
 test('CreateWebsiteOnboarding: every form control reaches its own setter, submit reaches the form hook, both back controls reach onBack', async (t) => {
-  // Supabase made selectable, so a click on a radio that is not already checked can change the choice.
-  const { view, calls, wrappedCreate, formReceived } = setup(t, { supabaseDatabaseAvailable: true });
-  assert.equal(formReceived(), wrappedCreate, 'the form submits through the token wrapper');
+  const { view, calls, onCreate, formReceived } = setup(t);
+  assert.equal(formReceived(), onCreate, 'the form submits through the supplied create callback');
   await view.type({ input: field(view, NAME)!, value: 'Bakery' });
-  await view.click({ el: radio(view, 'supabase') });
+  for (const provider of ['supabase', 'custom']) await view.click({ el: radio(view, provider) });
   for (const button of view.all({ selector: 'button[type="button"]' }).filter((button) => !isInfoTip(button))) await view.click({ el: button });
   await act(async () => { view.container.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); });
   assert.deepEqual(calls.setName, [['Bakery']]);
-  assert.deepEqual(calls.setDatabase, [['supabase']]);
+  assert.equal(calls.setDatabase, undefined, 'unavailable providers cannot change the database');
   assert.equal(calls.onBack?.length, 2);
   assert.equal(calls.handleSubmit?.length, 1);
-});
-
-test('CreateWebsiteOnboarding: the Supabase branch (reachable only through state) wires its URL and uncontrolled key input', async (t) => {
-  const { view, calls, state } = setup(t, { form: { database: 'supabase' as DatabaseProviderKind, supabaseUrl: 'https://p.supabase.co' } });
-  const url = field(view, SUPABASE_URL)!;
-  assert.equal(url.value, 'https://p.supabase.co');
-  await view.type({ input: url, value: 'https://q.supabase.co' });
-  const key = field(view, 'Paste your API key')!;
-  assert.equal(state.supabaseKeyRef.current, key, 'the form reads the key through its own ref');
-  assert.equal(key.type, 'password');
-  await view.type({ input: key, value: 'secret' });
-  assert.equal(key.value, 'secret', 'the key input stays uncontrolled: the typed key lives only in the field');
-  await view.type({ input: key, value: '' });
-  assert.deepEqual(calls.setSupabaseUrl, [['https://q.supabase.co']]);
-  assert.deepEqual(calls.setHasSupabaseKey, [[true], [false]], 'only whether a key was typed reaches state');
-  assert.equal(field(view, CUSTOM_PROVIDER), null);
-});
-
-test('CreateWebsiteOnboarding: the Custom branch wires provider, connection and an uncontrolled credential', async (t) => {
-  const { view, calls, state } = setup(t, { form: { database: 'custom' as DatabaseProviderKind, customProvider: 'Neon', customConnection: 'postgres://h' } });
-  const provider = field(view, CUSTOM_PROVIDER)!;
-  const connection = field(view, 'https://… or postgres://…')!;
-  const credential = field(view, 'Paste a credential if your provider requires one')!;
-  assert.equal(provider.value, 'Neon');
-  assert.equal(connection.value, 'postgres://h');
-  assert.equal(state.customCredentialRef.current, credential);
-  await view.type({ input: provider, value: 'Turso' });
-  await view.type({ input: connection, value: 'libsql://x' });
-  await view.type({ input: credential, value: 'tok' });
-  await view.type({ input: credential, value: '' });
-  assert.deepEqual(calls.setCustomProvider, [['Turso']]);
-  assert.deepEqual(calls.setCustomConnection, [['libsql://x']]);
-  assert.deepEqual(calls.setHasCustomCredential, [[true], [false]]);
-  assert.equal(field(view, SUPABASE_URL), null);
-});
-
-test('CreateWebsiteOnboarding: offers one optional, uncontrolled token field per connectable service when Supabase is available', (t) => {
-  const plugins = [
-    { pluginId: 'github', displayName: 'GitHub', helpUrl: 'https://github.com/settings/tokens' },
-    { pluginId: 'my-crm', displayName: 'My Crm', helpUrl: 'https://crm.example/tokens' },
-  ];
-  const { view, tokenFields, tokensEnabled } = setup(t, { plugins, supabaseDatabaseAvailable: true });
-  assert.equal(tokensEnabled(), true);
-  assert.equal(radio(view, 'supabase').disabled, false);
-  assert.ok(headings(view).includes('Connect services'));
-  const fields = view.all({ selector: `input[placeholder="${TOKEN}"]` }) as HTMLInputElement[];
-  assert.equal(fields.length, 2);
-  assert.equal(tokenFields.get('github'), fields[0], 'the GitHub field reaches the token hook through its ref');
-  assert.equal(tokenFields.get('my-crm'), fields[1]);
-  for (const input of fields) {
-    assert.equal(input.type, 'password');
-    assert.equal(input.getAttribute('autocomplete'), 'new-password');
-    assert.equal(input.value, '');
-  }
-  const links = view.all({ selector: 'a' }).map((link) => [link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]);
-  assert.deepEqual(links, [
-    ['https://github.com/settings/tokens', '_blank', 'noopener noreferrer'],
-    ['https://crm.example/tokens', '_blank', 'noopener noreferrer'],
-  ]);
-  const labels = fields.map((input) => input.closest('label')?.querySelector('.create-field__label')?.textContent);
-  assert.deepEqual(labels, ['GitHub access token (optional)', 'My Crm access token (optional)']);
-});
-
-test('CreateWebsiteOnboarding: hides Connect services and disables its tokens while the Supabase flag is false, even with offered plugins', (t) => {
-  assert.equal(SUPABASE_DATABASE_AVAILABLE, false);
-  const { view, tokensEnabled, refCallbacks } = setup(t, { plugins: [supabasePlugin] });
-  assert.equal(headings(view).includes('Connect services'), false);
-  assert.equal(field(view, TOKEN), null);
-  assert.equal(radio(view, 'supabase').disabled, true);
-  assert.equal(tokensEnabled(), false);
-  assert.equal(refCallbacks.size, 0);
-});
-
-test('CreateWebsiteOnboarding: renders Connect services and enables the Supabase card through the injected availability flag', (t) => {
-  const { view, tokensEnabled } = setup(t, { supabaseDatabaseAvailable: true, plugins: [supabasePlugin] });
-  assert.deepEqual(headings(view), ['Website details', 'Database', 'Connect services']);
-  assert.equal(radio(view, 'supabase').disabled, false);
-  assert.equal(tokensEnabled(), true);
-  assert.ok(field(view, TOKEN));
-  assert.equal(radio(view, 'supabase').closest('label')!.querySelector('.database-option__soon'), null);
 });
 
 test('CreateWebsiteOnboarding: with the real default hooks, SQLite is selected, submit is disabled and no services show yet', (t) => {
@@ -271,14 +167,6 @@ test('CreateWebsiteOnboarding: no footer or readiness text renders without an er
   }
 });
 
-test('CreateWebsiteOnboarding: the credential hints name Tovu, never Runner', (t) => {
-  const hints = (database: DatabaseProviderKind) => setup(t, { form: { database } }).view.all({ selector: 'span.create-field__hint' })
-    .map((hint) => hint.textContent ?? '')
-    .filter((line) => /vault/.test(line));
-  assert.deepEqual(hints('supabase'), ['Credentials must be saved in the Tovu vault before provisioning; this prototype does not retain the key.']);
-  assert.deepEqual(hints('custom'), ['Credentials must be saved in the Tovu vault before provisioning; this prototype does not retain them.']);
-});
-
 test('CreateWebsiteOnboarding: D-02 an oversized draft shows the exact inline validation inside the name field', (t) => {
   const message = 'A name must be 1 to 200 characters, not counting spaces at either end.';
   const { view } = setup(t, { form: { name: 'x'.repeat(248), nameError: message, canCreate: false } });
@@ -303,11 +191,4 @@ test('CreateWebsiteOnboarding: section explanations are ⓘ tooltips beside thei
   assert.ok(tips.every((tip) => tip.classList.contains('jini-tooltip')), 'the TooltipLayer shows the text');
   const paragraphs = view.all({ selector: 'p' }).map((paragraph) => paragraph.textContent);
   for (const line of explanations) assert.equal(paragraphs.includes(line), false, line);
-});
-
-test('CreateWebsiteOnboarding: with services available but none offered by Tovu, there is no empty Connect services section', (t) => {
-  const { view, tokensEnabled } = setup(t, { plugins: [], supabaseDatabaseAvailable: true });
-  assert.equal(tokensEnabled(), true, 'the token hook is still asked, so a later offer can appear');
-  assert.equal(headings(view).includes('Connect services'), false);
-  assert.deepEqual(view.all({ selector: 'input[type="password"]' }), []);
 });

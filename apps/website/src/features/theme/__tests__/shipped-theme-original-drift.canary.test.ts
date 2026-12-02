@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { diffThemeFolders, writeGeneratedThemeOriginal } from "../sync-originals.js";
+import { writeGeneratedThemeOriginal } from "../sync-originals.js";
+import { diffThemeFolders } from "./theme-folder-comparison.js";
 import { ENGINE_SUBFOLDERS, THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 
 /**
@@ -19,7 +20,7 @@ import { ENGINE_SUBFOLDERS, THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout
  * and the Explore detail route reports a theme as resettable (`hasOriginal`) on that folder existing. For a theme that
  * SHIPS IN THE PACKAGE, the original and the live copy are the same artifact — nobody edits a stock
  * theme through the admin UI, `content/themes/` is the read-only seed source (`deps.ts`'s
- * `builtInThemesDir()`), so any difference between the two is drift, not customization.
+ * `stockThemesDir()`), so any difference between the two is drift, not customization.
  *
  * Drift happened, undetected, for four weeks (2026-08-18 to 2026-09-14, `497c9d35` to `c7ef123d`) back
  * when the original was a folder someone had to remember to update by hand. `c7ef123d` repaired that

@@ -1,3 +1,4 @@
+import { parsePortValue } from "@jini-ai/cli";
 import { reportSitesSyncWarning } from "../../platform/site-dir/sites-home.js";
 import { resolveSiteDatabasePaths } from "../../platform/site-dir/site-databases.js";
 import { claimServingSite, claimSiteRunning } from "../../platform/site-dir/site-running.js";
@@ -29,6 +30,7 @@ import { runBootLifecycle } from "../../server/runtime/lifecycle/boot-lifecycle.
 import { buildBootModules, logCriticalBootFailures } from "../../server/runtime/boot/bootstrap.js";
 import { resolveBindHost, DEFAULT_LOCAL_BIND_HOST } from "@jini-ai/devops/local-dev";
 import { setReadinessSnapshot } from "../../server/runtime/lifecycle/readiness-state.js";
+import type { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-readiness.js";
 import { serveListening } from "./serve-listen.js";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { EnvConfigError } from "@jini-ai/core/config/env-schema";
@@ -90,15 +92,9 @@ const DEFAULT_PORT = 3000;
 
 /** behavior.spec.md §4: `--port` must be an integer in 1..65535 — out-of-range/non-integer is VALIDATION, not a fall-through. */
 function parsePort({ raw }: { raw: string | number }, _options = {}): number {
-  const str = String(raw).trim();
-  if (!/^\d+$/.test(str)) {
-    throw new ValidationError({ message: `--port must be an integer between 1 and 65535 (got "${raw}")` });
-  }
-  const value = Number(str);
-  if (value < 1 || value > 65535) {
-    throw new ValidationError({ message: `--port must be between 1 and 65535 (got ${value})` });
-  }
-  return value;
+  return parsePortValue({ raw }, { invalid: ({ reason, value }) => new ValidationError({ message: reason === "not-integer"
+    ? `--port must be an integer between 1 and 65535 (got "${raw}")`
+    : `--port must be between 1 and 65535 (got ${value})` }) });
 }
 
 /** BR-02: `--port` flag, then `config.json.port`, then `PORT` env, then 3000 — first PRESENT value wins; a present-but-invalid value at any tier is VALIDATION, never a fall-through to the next tier. */
@@ -117,7 +113,7 @@ function resolveServePort(input: RunServeCommandInput, config: ConfigJson, envPo
  */
 function readServeBootEnv({ input }: { input: RunServeCommandInput }, _optional = {}): TovuBootConfig<"website"> {
   const env = input.port === undefined ? process.env : { ...process.env, PORT: undefined };
-  try { return readTovuBootEnv({ env, scope: "website", warn: ({ message }) => { process.stderr.write(`tovu: warning: ${message}\n`); } }); }
+  try { return readTovuBootEnv({ env, scope: "website" }); }
   catch (error) { throw error instanceof EnvConfigError ? new ValidationError({ message: error.message }) : error; }
 }
 
@@ -176,6 +172,7 @@ export interface RunServeCommandOptional {
   /** Preserve the real boot while allowing per-command resolver and worker lifecycle witnesses. */
   registerPluginSdkResolver?: typeof registerPluginSdkResolver;
   createServingApp?: typeof createServingApp;
+  prepareSiteHttpServing?: typeof prepareSiteHttpServing;
 }
 
 /**
@@ -241,7 +238,7 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   try {
     await serveBootedSite({ input: input, target: target, owned: owned, optional: optional, bootEnv });
   } catch (err) {
-    await releaseServeOwnership(owned);
+    await releaseServeOwnership({ owned });
     runningLease.release();
     throw err;
   }
@@ -260,15 +257,9 @@ export interface ServeOwnership {
   readonly bootWork: Array<Promise<unknown>>;
 }
 
-/** Stops every started worker, then closes the store (the composition's, or `bootSiteDir`'s). */
-async function releaseServeOwnership(owned: ServeOwnership): Promise<void> {
+/** Stops workers, waits for boot readers within their bound, then closes the owned store. */
+async function releaseServeOwnership({ owned }: { owned: ServeOwnership }, _optional = {}): Promise<void> {
   await Promise.allSettled(owned.workers.map((worker) => worker.stop()));
-  await closeOwnedStore(owned);
-}
-
-/** Closes the store once the boot work still reading it has settled (bounded, see
- *  `awaitBootWorkWithinBound`), so a site stopped seconds after boot does not close under it. */
-async function closeOwnedStore(owned: ServeOwnership): Promise<void> {
   await awaitBootWorkWithinBound({ work: owned.bootWork, logger: consoleLogger });
   await closeSiteDirBoot(owned.bootResult, { composed: owned.composedStore });
 }
@@ -293,12 +284,11 @@ async function prepareSiteKey({ target }: { target: string }): Promise<void> {
 }
 
 /** Composes the route deps for the booted site, recording the store it opens in `owned`. */
-async function createServeRouteDeps({ target, owned, dbPath }: { target: string; owned: ServeOwnership; dbPath: string }) {
+async function createServeRouteDeps({ target, owned, dbPath, chatDbPath }: { target: string; owned: ServeOwnership; dbPath: string; chatDbPath: string }) {
   const { bootResult } = owned;
-  const paths = resolveSiteDatabasePaths({ dir: target });
   return createSiteRouteDeps({}, { dbPath, overrides: {
     db: bootResult.db,
-    chatDbPath: paths.chatDbPath,
+    chatDbPath,
     store: bootResult.store,
     workspaceId: bootResult.workspaceId,
     onStoreOpened: ({ store }, _optional = {}) => (owned.composedStore = store),
@@ -372,8 +362,8 @@ async function serveBootedSite({ input, target, owned, optional, bootEnv }: { in
 
   await prepareSiteKey({ target });
   reportSitesSyncWarning({});
-  const dbPath = resolveSiteDatabasePaths({ dir: target }).contentDbPath;
-  const deps = await createServeRouteDeps({ target, owned, dbPath });
+  const { contentDbPath: dbPath, chatDbPath } = resolveSiteDatabasePaths({ dir: target });
+  const deps = await createServeRouteDeps({ target, owned, dbPath, chatDbPath });
   if (deps.legacyPublishCredentialsReady) owned.bootWork.push(deps.legacyPublishCredentialsReady);
   // Unhandled rejections/exceptions reach the error tracker too, now that its port exists.
   installProcessErrorReporting({ tracker: deps.tracker, processRole: "server" }, { flush: deps.flushTelemetry });

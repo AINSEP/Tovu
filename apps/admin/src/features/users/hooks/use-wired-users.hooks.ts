@@ -14,27 +14,16 @@ import { t } from "@jini-ai/admin/users/users-i18n";
  */
 
 /** Bind host locale, workspace scope and dictionary; Jini owns the controller. */
-export function useUsers({ port, openOwnPasswordReset, navigate }: { port: UsersPort; openOwnPasswordReset?: boolean; navigate?: (path: string, options?: { replace?: boolean }) => void }, _optional: Record<string, never> = {}): LocalizedUsersController {
+export function useUsers({ port, openOwnPasswordReset, navigate }: { port: UsersPort; openOwnPasswordReset?: boolean; navigate?: (path: string) => void }, _optional: Record<string, never> = {}): LocalizedUsersController {
   // The host owns the deep-link close route (rv1123l FIX 9): back to the Users list. A normal
   // row-menu reset never calls this.
   const onOwnPasswordResetClosed = useCallback(() => navigate?.("/users"), [navigate]);
   return useLocalizedUsers({ port, openOwnPasswordReset, onOwnPasswordResetClosed, useUsers: useJiniUsers, useAdminLocale, queryScope: WORKSPACE_ID, t });
 }
 
-/**
- * Binds the real `/api/.../users`, `/roles`, and `/policies` clients — see
- * `users-host-binding.ts`. The zero-argument (or options-only) half of the
- * `useX(dependencies)` / `useWiredX()` pair, so `Users.tsx` composes this and a test composes
- * {@link useUsers} with `createFakeUsersPort`.
- *
- * @param options - `openOwnPasswordReset`, threaded from `panels.tsx`'s `/users/change-password`
- *   route (password-banner plan, 2026-09-24 Slice 3). Omitted for every other caller of the Users
- *   panel, same as before this slice.
- * @returns The same `UsersController` {@link useUsers} returns, wired to the live API client and
- *   the real `@/lib/router` navigate.
- */
+const navigateToUserRoute = (routePath: string) => realNavigate({ routePath });
+
 /** Bind the real API and route callback for the product panel. */
 export function useWiredUsers(options: { openOwnPasswordReset?: boolean } = {}): LocalizedUsersController {
-  const navigate = useCallback((routePath: string, navOptions?: { replace?: boolean }) => navOptions === undefined ? realNavigate({ routePath }) : realNavigate({ routePath }, navOptions), []);
-  return useUsers({ port: defaultUsersPort, navigate, ...options });
+  return useUsers({ port: defaultUsersPort, navigate: navigateToUserRoute, ...options });
 }

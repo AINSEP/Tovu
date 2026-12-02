@@ -41,8 +41,7 @@ const CANCELLED_MESSAGE = 'No folder was chosen.';
  * @complexity O(n) in the current project count, for the duplicate check.
  */
 export function useAddSite({ setProjects }: { setProjects: Dispatch<SetStateAction<readonly SiteRecord[]>> },
-  { onAlreadyTracked, onAdded, getBridge = runnerInventoryBridge }: {
-    onAlreadyTracked?: (id: string) => void;
+  { onAdded, getBridge = runnerInventoryBridge }: {
     /** Every added site, new or already tracked: the Import page opens its tab. */
     onAdded?: (required: { added: SiteRecord & { alreadyTracked?: boolean } }, options?: {}) => void;
     /** Reads this window's preload bridge at click time (absent outside a real desktop window). */
@@ -79,7 +78,7 @@ export function useAddSite({ setProjects }: { setProjects: Dispatch<SetStateActi
     try {
       const added = folder === undefined ? await bridge.addSite() : await bridge.addDroppedSite?.({ folder });
       if (!added) return;
-      showAddedSite({ added, setProjects, setAddError, setAddNotice, onAdded, onAlreadyTracked });
+      showAddedSite({ added, setProjects, setAddError, setAddNotice, onAdded });
     } catch (error) {
       const message = describeAddFailure({ error });
       setAddError(message);
@@ -87,7 +86,7 @@ export function useAddSite({ setProjects }: { setProjects: Dispatch<SetStateActi
     } finally {
       setAdding(false);
     }
-  }, [setProjects, onAlreadyTracked, onAdded, getBridge]);
+  }, [setProjects, onAdded, getBridge]);
 
   const addSite = useCallback(() => add({}), [add]);
   return { adding, addError, addDetails, addNotice, addSite, addDroppedFolder: add, clearAddError };
@@ -100,13 +99,12 @@ export function useAddSite({ setProjects }: { setProjects: Dispatch<SetStateActi
  * @complexity O(n) in the current project count, via {@link mergeAddedSite}.
  */
 function showAddedSite(
-  { added, setProjects, setAddError, setAddNotice, onAdded, onAlreadyTracked }: {
+  { added, setProjects, setAddError, setAddNotice, onAdded }: {
     added: SiteRecord & { alreadyTracked?: boolean };
     setProjects: Dispatch<SetStateAction<readonly SiteRecord[]>>;
     setAddError: (message: string | null) => void;
     setAddNotice: (notice: { siteId: string; message: string } | null) => void;
     onAdded?: (required: { added: SiteRecord & { alreadyTracked?: boolean } }, options?: {}) => void;
-    onAlreadyTracked?: (id: string) => void;
   },
   _options = {},
 ): void {
@@ -115,7 +113,6 @@ function showAddedSite(
   const message = addedSiteMessage({ added });
   setAddError(message);
   setAddNotice(message ? { siteId: added.id, message } : null);
-  if (message) onAlreadyTracked?.(added.id);
 }
 
 /**

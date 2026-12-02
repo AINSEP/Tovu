@@ -35,10 +35,8 @@ export function useWiredOwnerRecoverySignIn({ recover, t }: { recover: OwnerReco
   return useOwnerRecoverySignIn({ recover, t, useRecoveryCodeSignIn, ownerRecoveryFailure });
 }
 
-const identityTranslate: Translate = text => text;
-
 /** The owner-recovery sign-in with this host's client, controller, secret input and notice bound.
  *  `recover`/`useOwnerRecoverySignInHook` stay overridable so a test can drive it with fakes. */
-export function OwnerRecoverySignIn({ recover = ownerRecoveryPort.recover, t = identityTranslate, useOwnerRecoverySignInHook = useWiredOwnerRecoverySignIn }: { recover?: OwnerRecoverRequest; t?: Translate; useOwnerRecoverySignInHook?: typeof useWiredOwnerRecoverySignIn }) {
-  return <OwnerRecoverySignInScreen recover={recover} t={t} useOwnerRecoverySignInHook={useOwnerRecoverySignInHook} SecretInput={SecretInput} ErrorNotice={LoginErrorNotice} />;
+export function OwnerRecoverySignIn({ recover = ownerRecoveryPort.recover, t, useOwnerRecoverySignInHook = useWiredOwnerRecoverySignIn }: { recover?: OwnerRecoverRequest; t?: Translate; useOwnerRecoverySignInHook?: typeof useWiredOwnerRecoverySignIn }) {
+  return <OwnerRecoverySignInScreen recover={recover} {...(t ? { t } : {})} useOwnerRecoverySignInHook={useOwnerRecoverySignInHook} SecretInput={SecretInput} ErrorNotice={LoginErrorNotice} />;
 }

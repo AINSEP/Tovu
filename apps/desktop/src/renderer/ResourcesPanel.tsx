@@ -43,13 +43,13 @@ function metricsText({ metrics }: { metrics?: ResourceMetrics }, _options = {}) 
 /** Tovu app first, then each running owned site. Project identity joins readings, never display names or PIDs.
  * @complexity O(s+p) time/space for s sites and p displayed processes; no per-row IPC.
  */
-export function resourceGroups({ projects, snapshot, statusOf }: {
+export function resourceGroups({ projects, snapshot, sites: groups, statusOf }: {
   projects: readonly SiteRecord[];
   snapshot: ResourcesSnapshot | null;
+  sites: ReadonlyMap<string | null, ResourceGroup>;
   statusOf: ReturnType<typeof useSitePower>['statusOf'];
 }, _options = {}): ResourceTableGroup<ResourceMetrics, ResourceProcess>[] {
   const available = snapshot?.status === 'available' ? snapshot : null;
-  const groups = new Map(available?.sites.map((group) => [group.siteId, group]));
   const sites = projects.filter((site) => !site.externalUrl && ['running', 'stopping'].includes(site.status)).map((site) => {
     const group = groups.get(site.id);
     const stopping = statusOf(site) === 'stopping';
@@ -94,7 +94,7 @@ export function ResourcesMonitor({ projects, onSiteUpdated, children, useReading
   const sites = useMemo(() => new Map(snapshot?.status === 'available' ? snapshot.sites.map((group) => [group.siteId, group]) : []), [snapshot]);
   return <ResourcesContext.Provider value={{ snapshot, sites, open, setOpen }}>
     {children}
-    {open && <Panel projects={projects} snapshot={snapshot} onSiteUpdated={onSiteUpdated} onClose={() => setOpen(false)} />}
+    {open && <Panel projects={projects} snapshot={snapshot} sites={sites} onSiteUpdated={onSiteUpdated} onClose={() => setOpen(false)} />}
   </ResourcesContext.Provider>;
 }
 
@@ -137,11 +137,12 @@ export function ResourceSiteFigure({ project }: { project: SiteRecord }) {
  * power hook, which serializes presses, reports failures and applies main's refreshed record.
  * @complexity O(s+p) row construction; Stop is one existing IPC call, never a PID action.
  */
-export function ResourcesPanel({ projects, snapshot, onSiteUpdated, onClose,
+export function ResourcesPanel({ projects, snapshot, sites, onSiteUpdated, onClose,
   usePower = useSitePower, Shell = TabbedDialog, useTrap = useFocusTrap,
 }: {
   projects: readonly SiteRecord[];
   snapshot: ResourcesSnapshot | null;
+  sites: ReadonlyMap<string | null, ResourceGroup>;
   onSiteUpdated: (record: SiteRecord) => void;
   onClose: () => void;
   usePower?: typeof useSitePower;
@@ -153,7 +154,7 @@ export function ResourcesPanel({ projects, snapshot, onSiteUpdated, onClose,
   // The shared trap captures the opener first; then enter this panel on its first action.
   useEffect(() => { containerRef.current?.querySelector<HTMLButtonElement>('button')?.focus(); }, []);
   const power = usePower({}, { onSiteUpdated });
-  const groups = resourceGroups({ projects, snapshot, statusOf: power.statusOf });
+  const groups = resourceGroups({ projects, snapshot, sites, statusOf: power.statusOf });
   const errors = projects.map((site) => power.errorOf({ id: site.id })).filter(Boolean).join(' · ');
   const onStop = createResourceStop({ projects, power });
   return <div ref={containerRef}><Shell onClose={onClose} fullscreenEnabled={false} className="resources-dialog"

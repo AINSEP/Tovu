@@ -117,7 +117,7 @@ export function resolveSiteDirForDatabase(
 export type SiteDatabaseDirFs = Pick<typeof fs, "lstatSync" | "rmSync">;
 
 /** Where one of a site's database files lives, as far as deleting that site is concerned. */
-export type SiteDatabaseDir =
+type SiteDatabaseDir =
   | { kind: "inSite" }
   | { kind: "absent" }
   | { kind: "appData"; dir: string }

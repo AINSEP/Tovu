@@ -38,7 +38,7 @@ export interface AdminThemePort {
   saveAppearance(next: AppearanceConfig, previous: AppearanceConfig): Promise<readonly string[]>;
 }
 
-export const defaultAdminThemePort: AdminThemePort = { loadInterface, loadAppearance, saveInterface, saveAppearance };
+const defaultAdminThemePort: AdminThemePort = { loadInterface, loadAppearance, saveInterface, saveAppearance };
 
 export interface AdminThemeDocumentEnv {
   root: HTMLElement;
@@ -87,7 +87,7 @@ function safeLocalStorage(): AdminThemeStoragePort | undefined {
 }
 
 /** Resolve, paint and remember one choice. */
-export function paintAdminTheme({ choice }: { choice: AdminThemeChoice }, env: AdminThemeDocumentEnv): void {
+function paintAdminTheme({ choice }: { choice: AdminThemeChoice }, env: AdminThemeDocumentEnv): void {
   applyAdminThemeToDocument({ state: resolveAdminThemeDocument({ choice }, { matchMedia: env.matchMedia }) }, { root: env.root });
   rememberAdminThemeChoice({ choice }, { storage: env.storage });
 }
@@ -125,7 +125,7 @@ export function useAdminThemeDocument(_required: object, { port = defaultAdminTh
   }, [themeId, preference, env]);
 }
 
-export interface AdminThemePicker {
+interface AdminThemePicker {
   /** False until both settings have loaded; the controls stay disabled meanwhile. */
   ready: boolean;
   themeId: string | undefined;

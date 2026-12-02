@@ -6,7 +6,8 @@ import { removeDirectoryTree } from "@jini-ai/platform/fs";
 import { type OpenSiteEntry } from "./project-ipc.site-lifecycle.ts";
 import { SITE_ORIGIN, readTrackedSites, untrackSite } from "./tracked-sites.ts";
 import { mayEraseDirectory } from "@jini-ai/platform/fs";
-import { type ProjectIpcDeps, type RegistryRow } from "./project-ipc.types.ts";
+import type { SiteProcessRow } from "./site-child-registry.ts";
+import { type ProjectIpcDeps } from "./project-ipc.types.ts";
 import { SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
 import { type SiteRetirementPort } from "./site-retirement.ts";
 import { type ErasedRetirementCandidate } from "@jini-ai/desktop-host/electron/partitions";
@@ -18,7 +19,7 @@ import { type ErasedRetirementCandidate } from "@jini-ai/desktop-host/electron/p
  *
  * @complexity O(n) in foreign row count.
  */
-export function foreignServerMessage({ siteDir, foreign }: { siteDir: string; foreign: Array<{ pid: number }> }, _options = {}): string {
+function foreignServerMessage({ siteDir, foreign }: { siteDir: string; foreign: Array<{ pid: number }> }, _options = {}): string {
   const pids = foreign.map((row) => row.pid).join(", ");
   return (
     `Another copy of Tovu still has this site open (process ${pids}). Close that window first. ` +
@@ -32,7 +33,7 @@ export function foreignServerMessage({ siteDir, foreign }: { siteDir: string; fo
  *
  * @complexity O(n) in unreadable path count.
  */
-export function unreadableRegistryMessage({ unreadable }: { unreadable: string[] }, _options = {}): string {
+function unreadableRegistryMessage({ unreadable }: { unreadable: string[] }, _options = {}): string {
   return `Could not read ${unreadable.join(", ")}, so Tovu cannot tell whether another copy of Tovu still has this site open. Nothing was deleted. Restart Tovu and try again.`;
 }
 
@@ -58,7 +59,7 @@ export function unreadableRegistryMessage({ unreadable }: { unreadable: string[]
  * @complexity O(n) in registry rows, times one `ps` call per row matching `siteDir` (in practice
  *   zero or one).
  */
-function liveForeignServers({ deps, siteDir, ownPid }: { deps: Pick<ProjectIpcDeps, "readRegistry" | "registryPath" | "isLiveServeRow">; siteDir: string; ownPid: number | undefined }, _options = {}): RegistryRow[] {
+function liveForeignServers({ deps, siteDir, ownPid }: { deps: Pick<ProjectIpcDeps, "readRegistry" | "registryPath" | "isLiveServeRow">; siteDir: string; ownPid: number | undefined }, _options = {}): SiteProcessRow[] {
   const registry = deps.readRegistry({ registryDir: deps.registryPath });
   if (registry.unreadable.length > 0) throw new Error(unreadableRegistryMessage({ unreadable: registry.unreadable }));
   return registry.sites.filter((row) => row.siteDir === siteDir && row.pid !== ownPid && deps.isLiveServeRow(row));
@@ -154,17 +155,10 @@ async function deleteProject({ id, deps }: { id: string; deps: Pick<ProjectIpcDe
   // card, and a kept card must reopen with its cache (and sign-in) exactly as it was. The untrack arm
   // keeps the folder, which the operator may add straight back (`handleLocate`/`handleAddSite` do not
   // take this serializer key), so a trim there could race the re-added card's own partition.
-  if (erasesFiles) await retireErasedSite({ id, deps });
-}
-
-/** {@link deleteProject}'s erase-arm tail, after untracking: drop the shared-catalog row, then the cache.
- * @complexity O(1) beyond the catalog write and the port's own clear.
- */
-async function retireErasedSite(
-  { id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "sharedSites" | "trimRetiredSiteCache" | "warn"> }, _options = {},
-): Promise<void> {
-  removeFromSharedCatalog({ id, sharedSites: deps.sharedSites });
-  await trimRetiredCache({ id, deps });
+  if (erasesFiles) {
+    removeFromSharedCatalog({ id, sharedSites: deps.sharedSites });
+    await trimRetiredCache({ id, deps });
+  }
 }
 
 /** {@link deleteProject}'s cache retirement. The removal already completed, so a cache failure is a

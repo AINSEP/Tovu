@@ -4,34 +4,11 @@
  * hook's own result (a ref that must land on a real element), plus the small fixtures those tests
  * share. Not a test file itself — the `*.test.ts` glob does not pick it up.
  */
-import { act, createElement, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { installDom, type RenderedHook } from './dom-hook-harness.js';
+import { act } from 'react';
 import type { SiteRecord } from '../contracts/project.js';
 
 /** The slice of node:test's context these helpers need. */
 export type TestContext = { after: (fn: () => void) => void };
-
-/**
- * Render `useHook` into its own root; `view` turns the hook's latest value into the markup rendered
- * alongside it (so a returned ref can attach to a real element).
- * @param t the test context, so the root is unmounted when the test ends.
- */
-export function renderHookWithView<T>(
-  t: TestContext,
-  useHook: () => T,
-  view: (value: T) => ReactNode = () => null,
-): RenderedHook<T> {
-  const window = installDom();
-  let latest!: T;
-  function Probe() { latest = useHook(); return view(latest); }
-  const root = createRoot(window.document.body.appendChild(window.document.createElement('div')));
-  let mounted = true;
-  const unmount = () => { if (mounted) { mounted = false; act(() => root.unmount()); } };
-  t.after(unmount);
-  act(() => root.render(createElement(Probe)));
-  return { current: () => latest, rerender: () => act(() => root.render(createElement(Probe))), unmount };
-}
 
 /** Let several rounds of pending promise callbacks, and the React updates they schedule, run. */
 export async function settle(): Promise<void> {

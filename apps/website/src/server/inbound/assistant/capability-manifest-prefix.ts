@@ -29,7 +29,7 @@
  * "is it phrased as mandatory" as the actual independent variable under test.
  */
 
-export type CapabilityManifestArm = "off" | "passive" | "gate" | "mandate";
+type CapabilityManifestArm = "off" | "passive" | "gate" | "mandate";
 
 const DEFAULT_ARM: CapabilityManifestArm = "off";
 

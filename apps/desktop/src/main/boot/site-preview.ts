@@ -65,27 +65,23 @@ export function createSitePreviewCapture({ ports }: { ports: PreviewCapturePorts
   };
 }
 
-export interface PreviewTargetPorts {
+interface PreviewTargetPorts {
   /** This launch's own `openSites` entry for `siteDir`, if any. */
   openSite: (required: { siteDir: string }) => { server: { port: number } } | undefined;
-  /** The shared-sites running lease for `siteDir` (`sharedSites.running({ path }).read({})`). */
-  readLease: (required: { siteDir: string }) => { port: number; scheme: "http" | "https" } | null | undefined;
   partitionFor: (required: { siteDir: string }) => string;
 }
 
 /**
  * The scheduler's `current` port: where `siteDir` is serving right now, read when the debounce
  * fires rather than when it was scheduled.
- * @returns this launch's own server, else a live lease another app holds, else `undefined`.
+ * @returns this launch's admitted server (owned or attached), else `undefined`.
  * @complexity O(1).
  */
 export function createPreviewTargetResolver({ ports }: { ports: PreviewTargetPorts }, _optional = {}) {
   return function currentPreviewTarget({ siteDir }: { siteDir: string }, _opts = {}): PreviewTarget | undefined {
     const entry = ports.openSite({ siteDir });
-    if (entry) return { port: entry.server.port, partition: ports.partitionFor({ siteDir }) };
-    // A site another app runs (`npm run dev`, a sibling desktop): its lease names the live port.
-    const lease = ports.readLease({ siteDir });
-    return lease && lease.port > 0 ? { port: lease.port, partition: ports.partitionFor({ siteDir }), scheme: lease.scheme } : undefined;
+    // Guest admission and capture revalidation both require this same live entry.
+    return entry ? { port: entry.server.port, partition: ports.partitionFor({ siteDir }) } : undefined;
   };
 }
 

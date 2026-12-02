@@ -79,9 +79,7 @@ export function ChatDockAside(props: {
   const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
   const { chatDockRef, chatOpen, sheetExpanded, setSheetExpanded, setChatOpen, handleDockDropCapture, publishDropCapture } = props.dock;
   const { themeBoundary, agentBridge, principalId, dockT, locale } = props;
-  return (
-    <>
-      {/* `hidden`, never unmounted: every admin page shares one assistant conversation, which must
+  /* `hidden`, never unmounted: every admin page shares one assistant conversation, which must
           survive both closing the dock and navigating to a different section (ADR-049).
           `inert` alongside it (not instead of it) — belt-and-suspenders: `hidden` already drops
           this to `display: none`, which removes it from the tab order and accessibility tree on
@@ -89,8 +87,8 @@ export function ChatDockAside(props: {
           effect of a display value. `tabIndex={-1}` makes the element a valid *programmatic*
           focus target (the open-focus effect in `useChatDockLayout`) without adding it to the
           normal Tab order — the sheet's own close button and the assistant's composer are what Tab
-          should reach, not the `<aside>` wrapper itself. */}
-      {/*
+          should reach, not the `<aside>` wrapper itself. */
+  /*
         Classic's light pin is REQUIRED, not cosmetic, for the same reason `features/settings/SettingsUi.tsx`
         and `features/ai-assistant/AiAssistant.tsx` pin it — and it must live on THIS element, not on a wrapper
         inside `<AssistantDock>`. Glass uses the document's resolved scheme at this same boundary.
@@ -106,39 +104,39 @@ export function ChatDockAside(props: {
         is what child combinators read — stopped matching it at all and collapsed to content width.
         Measured: the dock rendered at roughly half its width. Putting the attribute here adds no
         element and cannot affect layout.
-      */}
-      <aside
-        ref={chatDockRef}
-        {...themeBoundary}
-        // Jini's tip placement keeps every ⓘ / header tip bubble inside the dock, not over the page.
-        data-jini-tip-bounds=""
-        className={`admin-chat-dock${chatOpen ? " is-open" : ""}${sheetExpanded ? " is-expanded" : ""}`}
-        hidden={!chatOpen}
-        inert={!chatOpen}
-        tabIndex={-1}
-        aria-label={tApp({ locale: locale, key: "Assistant" })}
-        // SPEC-053: capture phase, on this EXISTING element rather than a new wrapper inside
-        // `<AssistantDock>` — a `display: contents` (or any real) div added there is the exact
-        // layout trap `data-theme="light"`'s own comment two blocks up already documents for
-        // `.admin-chat-dock > * { flex: 1 }`. `onDockDropCapture` (`useChatDockLayout`) is a no-op
-        // until `AssistantDock` mounts and publishes its handler through `onFolderDropCaptureReady`,
-        // so a drop before then just falls through to `ChatPane`'s own (bubble-phase)
-        // attachment-upload handling — the same "no-op until ready" behavior
-        // `getPathForFile === undefined` gives the desktop shell's own equivalent handler.
-        onDropCapture={handleDockDropCapture}
-      >
-        <SheetBar sheetExpanded={sheetExpanded} setSheetExpanded={setSheetExpanded} setChatOpen={setChatOpen} dockT={dockT} />
-        {deepLinkNotice === null ? null : <p role="status" className="chat-dock-notice">{deepLinkNotice}</p>}
-        <AssistantDock
-          query={props.query}
-          useConversationDeepLink={props.useConversationDeepLink}
-          deepLinkPorts={{ openDock: () => setChatOpen(true), notify: ({ key }) => setDeepLinkNotice(routinesT({ locale, key })) }}
-          agentBridge={agentBridge}
-          principalId={principalId}
-          onFolderDropCaptureReady={publishDropCapture}
-        />
-      </aside>
-    </>
+      */
+  return (
+    <aside
+      ref={chatDockRef}
+      {...themeBoundary}
+      // Jini's tip placement keeps every ⓘ / header tip bubble inside the dock, not over the page.
+      data-jini-tip-bounds=""
+      className={`admin-chat-dock${chatOpen ? " is-open" : ""}${sheetExpanded ? " is-expanded" : ""}`}
+      hidden={!chatOpen}
+      inert={!chatOpen}
+      tabIndex={-1}
+      aria-label={tApp({ locale: locale, key: "Assistant" })}
+      // SPEC-053: capture phase, on this EXISTING element rather than a new wrapper inside
+      // `<AssistantDock>` — a `display: contents` (or any real) div added there is the exact
+      // layout trap `data-theme="light"`'s own comment two blocks up already documents for
+      // `.admin-chat-dock > * { flex: 1 }`. `onDockDropCapture` (`useChatDockLayout`) is a no-op
+      // until `AssistantDock` mounts and publishes its handler through `onFolderDropCaptureReady`,
+      // so a drop before then just falls through to `ChatPane`'s own (bubble-phase)
+      // attachment-upload handling — the same "no-op until ready" behavior
+      // `getPathForFile === undefined` gives the desktop shell's own equivalent handler.
+      onDropCapture={handleDockDropCapture}
+    >
+      <SheetBar sheetExpanded={sheetExpanded} setSheetExpanded={setSheetExpanded} setChatOpen={setChatOpen} dockT={dockT} />
+      {deepLinkNotice === null ? null : <p role="status" className="chat-dock-notice">{deepLinkNotice}</p>}
+      <AssistantDock
+        query={props.query}
+        useConversationDeepLink={props.useConversationDeepLink}
+        deepLinkPorts={{ openDock: () => setChatOpen(true), notify: ({ key }) => setDeepLinkNotice(routinesT({ locale, key })) }}
+        agentBridge={agentBridge}
+        principalId={principalId}
+        onFolderDropCaptureReady={publishDropCapture}
+      />
+    </aside>
   );
 }
 
@@ -177,7 +175,6 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
   /** Shell-level notice above the routed page; absent outside the authenticated shell. */
   siteUpdateNotice?: ReactNode;
 }) {
-  const contentNode = contentEl ?? null;
   return (
     <div className="admin-main-col">
       {/* Hidden above the tablet breakpoint (desktop keeps the always-visible sidebar) — see
@@ -207,7 +204,7 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
       {/* One ↑/↓ pair for every long admin page (owner, 2026-10-21); `styles.css` places it
           beside the assistant FAB. */}
       <ScrollJumpButtons
-        container={contentNode}
+        container={contentEl}
         labels={{ toTop: tApp({ locale: navLocale, key: "Scroll to top" }), toBottom: tApp({ locale: navLocale, key: "Scroll to bottom" }) }}
       />
     </div>
@@ -236,7 +233,7 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
     ) : null}
     {/* publish-criteria-tool-webmcp-plan-2026-09-24.md §4 S2 — `key={requestId}` remounts the
         dialog fresh per request, so a stale instance can never call a newer request's own
-        `resolve` (see `publish-request.store.ts`'s header). `port` is left `undefined`: this is
+        `resolve` (see `publish-request.store.ts`'s header). This is
         the one real (non-test) mount, so the dialog resolves its own default port itself. */}
     {openPublishRequest ? (
       <PublishContentDialog
@@ -246,7 +243,6 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
         onPlanned={openPublishRequest.resolve}
         onCancel={closePublishRequest}
         t={(key) => dashboardT({ key })}
-        port={undefined}
       />
     ) : null}
     </>
@@ -254,17 +250,15 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
 }
 
 export function ShellSkipLink({ locale: navLocale }: { locale: string }) {
-  return (
-    <>
-    {/* First focusable element in the app, deliberately before `<Sidebar>` — the auditor
+  /* First focusable element in the app, deliberately before `<Sidebar>` — the auditor
         measured 26 Tab presses to reach main content from a fresh load, because every route
         repeats the full sidebar first, paid on every navigation by a keyboard/screen-reader
         operator. Visually hidden until focused (`.skip-link` in styles.css); the target is
         `#main-content` on `<main>` below, not a route change, so this works identically
-        whichever section is currently rendered there. */}
+        whichever section is currently rendered there. */
+  return (
     <a href="#main-content" className="skip-link">
       {tApp({ locale: navLocale, key: "Skip to content" })}
     </a>
-    </>
   );
 }

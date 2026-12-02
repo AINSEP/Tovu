@@ -1,4 +1,7 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
+import { createSystemClock, createRandomUuidGenerator } from '@jini-ai/platform/system';
+import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -19,13 +22,21 @@ import { buildDatabaseRegistrations, type DatabaseToolDeps } from "../../tool-re
  * the classification the wire-level fix depends on without re-driving the whole HTTP route.
  */
 
+/** Match the former default confirmation exchange for direct registration fixtures. */
+function fixtureSurfaces(_required = {}, _optional = {}) {
+  return { surfaceExchanges: createSurfaceExchangeStore({
+    scheduler: createTimeoutScheduler({}), clock: createSystemClock(),
+    idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui",
+  }) };
+}
+
 function ctxWithInput(input: unknown): ToolExecutionContext {
   return { executionId: "e1", principal: { id: "p1" }, run: { id: "r1" }, input, signal: new AbortController().signal };
 }
 
 function buildTool(id: string) {
   const deps = createRouteDeps() as unknown as DatabaseToolDeps;
-  const registration = buildDatabaseRegistrations({ routeDeps: deps, mutationActor: ({ principalId }) => ({ id: principalId, kind: "agent" }) }).find((r) => r.descriptor.id === id);
+  const registration = buildDatabaseRegistrations({ routeDeps: deps, mutationActor: ({ principalId }) => ({ id: principalId, kind: "agent" }) }, { surfaces: fixtureSurfaces({}) }).find((r) => r.descriptor.id === id);
   assert.ok(registration, `expected '${id}' to be wired`);
   return registration;
 }
@@ -65,7 +76,7 @@ test("database_query_timeline: limit 300 is capped to 200 rows, limit 0 is refus
     authorize: async () => ({ allowed: true, reason: "test" }),
     databaseLedgerRepo: { ...base.databaseLedgerRepo, query: async (filter) => { queriedLimits.push(filter.limit); return { items: rows.slice(0, filter.limit), nextCursor: null }; } },
   };
-  const registration = buildDatabaseRegistrations({ routeDeps: deps, mutationActor: ({ principalId }) => ({ id: principalId, kind: "agent" }) }).find((r) => r.descriptor.id === "database_query_timeline")!;
+  const registration = buildDatabaseRegistrations({ routeDeps: deps, mutationActor: ({ principalId }) => ({ id: principalId, kind: "agent" }) }, { surfaces: fixtureSurfaces({}) }).find((r) => r.descriptor.id === "database_query_timeline")!;
 
   const page = (await registration.handler(ctxWithInput({ limit: 300 }))) as { items: unknown[] };
   assert.equal(page.items.length, 200);

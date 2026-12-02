@@ -24,31 +24,38 @@ export function applyBrowserAnalyticsHttp({ app, deps }: { app: Express; deps: R
     if (surface !== 'site' && surface !== 'admin') { next(); return; }
     response.setHeader('Cache-Control', 'private, no-store');
     try {
-      if (request.path === '/site/diagnostics') await dispatchBrowserDiagnostics({ request, response, deps, limiter });
+      if (request.path === '/site/diagnostics') await dispatchBrowserDiagnostics({ request, response, deps, surface: 'site', limiter });
       else await dispatchBrowserAnalyticsHttp({ request, response, deps, surface, limiter });
     } catch { response.status(502).end(); }
   });
 }
 
-async function dispatchBrowserAnalyticsHttp(required: { request: Request; response: Response; deps: RouteDeps; surface: 'site' | 'admin'; limiter: ReturnType<typeof createRateLimiter> }, _options = {}): Promise<void> {
-  const { request, response, deps, surface, limiter } = required;
-      const fullPath = '/_jini/browser-analytics' + request.path;
-      const contribution = deps.browserAnalytics?.({ surface }).find(item => item.http && fullPath.startsWith(item.http.path + '/'));
-      if (!contribution?.http) { response.status(404).end(); return; }
-      if (request.method !== 'GET') {
-        const allowed = await collectionAllowed({ request, deps, surface });
-        if (!allowed) { response.status(403).end(); return; }
-        if (!(await limiter.check({ key: resolveClientIp(request) })).allowed) { response.status(429).end(); return; }
-      }
-      await deliver({ request, response, http: contribution.http, fullPath });
+type CollectionRequest = { request: Request; deps: RouteDeps; surface: 'site' | 'admin'; limiter: ReturnType<typeof createRateLimiter> };
+type BrowserDispatch = CollectionRequest & { response: Response };
+
+async function dispatchBrowserAnalyticsHttp(required: BrowserDispatch, _options = {}): Promise<void> {
+  const { request, response, deps, surface } = required;
+  const fullPath = '/_jini/browser-analytics' + request.path;
+  const contribution = deps.browserAnalytics?.({ surface }).find(item => item.http && fullPath.startsWith(item.http.path + '/'));
+  if (!contribution?.http) { response.status(404).end(); return; }
+  if (request.method !== 'GET') {
+    const refusal = await collectionRefusal(required);
+    if (refusal) { response.status(refusal).end(); return; }
+  }
+  await deliver({ request, response, http: contribution.http, fullPath });
 }
 
-async function dispatchBrowserDiagnostics(required: { request: Request; response: Response; deps: RouteDeps; limiter: ReturnType<typeof createRateLimiter> }, _options = {}): Promise<void> {
-  const { request, response, deps, limiter } = required;
+async function dispatchBrowserDiagnostics(required: BrowserDispatch, _options = {}): Promise<void> {
+  const { request, response, deps } = required;
   if (request.method !== 'POST') { response.status(404).end(); return; }
-  if (!(await collectionAllowed({ request, deps, surface: 'site' }))) { response.status(403).end(); return; }
-  if (!(await limiter.check({ key: resolveClientIp(request) })).allowed) { response.status(429).end(); return; }
+  const refusal = await collectionRefusal(required);
+  if (refusal) { response.status(refusal).end(); return; }
   await deliver({ request, response, http: { path: '/_jini/browser-analytics/site', handle: input => receiveBrowserDiagnostics(input, { deps: { settingsRepo: deps.settingsRepo, workspaceId: deps.workspaceId, observability: deps.observability, consentSetting: TELEMETRY_CONSENT } }) }, fullPath: '/_jini/browser-analytics/site/diagnostics' });
+}
+
+async function collectionRefusal({ request, deps, surface, limiter }: CollectionRequest, _options = {}): Promise<403 | 429 | undefined> {
+  if (!(await collectionAllowed({ request, deps, surface }))) return 403;
+  if (!(await limiter.check({ key: resolveClientIp(request) })).allowed) return 429;
 }
 
 /** No cookie or proof crosses the provider port. Failed policy/setting reads deny delivery. O(1). */

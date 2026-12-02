@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { TRASH_DIR_NAME } from "@jini-ai/cms/themes/layout";
 
 import { findUnrewrittenAssetPaths, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
+import { isCompiledThemeEditablePath } from "./theme-file-policy.js";
 
 const ARTIFACT_HASH_RULE = "artifact-hash";
 
@@ -70,15 +71,6 @@ export interface ConformanceIssue {
 }
 
 /**
- * How many times `needle` occurs in `haystack`, non-overlapping. `String.split(needle).length - 1` is
- * the plain-string-count idiom this codebase already reaches for over a regex when the needle has no
- * pattern metacharacters worth escaping (the sentinel is a fixed literal).
- */
-function countOccurrences({ haystack, needle }: { haystack: string; needle: string }, _optional = {}): number {
-  return haystack.split(needle).length - 1;
-}
-
-/**
  * A built page must carry its `apiVersion`-matched sentinel ({@link tokenStylesheetSentinel})
  * EXACTLY ONCE — zero means token injection silently no-ops (`static-render.ts`'s own runtime warning
  * for this same condition), more than one means the runtime's single `.replace()` only tokens the
@@ -86,7 +78,7 @@ function countOccurrences({ haystack, needle }: { haystack: string; needle: stri
  */
 function checkStylesheetSentinel({ pageId, html }: { pageId: string; html: string }, { apiVersion }: { apiVersion?: 2 } = {}): ConformanceIssue[] {
   const sentinel = tokenStylesheetSentinel({}, { apiVersion });
-  const count = countOccurrences({ haystack: html, needle: sentinel });
+  const count = html.split(sentinel).length - 1;
   if (count === 1) return [];
   return [
     {
@@ -212,27 +204,9 @@ const MAX_INVENTORY_WALK_DEPTH = 12;
 const MAX_HASHED_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_TOTAL_HASHED_BYTES = 64 * 1024 * 1024;
 
-/**
- * Whether a theme-root-relative path (POSIX, produced by {@link walkGeneratedTree}) falls inside a
- * built theme's GENERATED region — the boundary the full-tree inventory below must account for.
- * Mirrors `theme-files.ts`'s `resolveThemeFileWriteScope` boundary (`theme.json` and everything under
- * `build.sourceDir` stay out) WITHOUT importing that module: `theme.ts` already imports this module,
- * and `theme-files.ts` imports `theme.ts` for `ThemeManifest` — importing `theme-files.ts` from here
- * would close that back into a cycle (`theme.ts` → `build-conformance.ts` → `theme-files.ts` →
- * `theme.ts`), the same cycle 09b1ab7's own commit message already routed around once already, for
- * `static-asset-contract.ts`. `theme-files.ts` is also under active structural refactor elsewhere in
- * this session, a second reason to leave its internals alone rather than a first. The predicate itself
- * is a handful of lines of pure string logic — one extra copy of a boundary rule is the smaller,
- * contained risk, and a cross-check test in `build-conformance.test.ts` pins it equal to the original.
- */
+/** Inventory uses literal names, and root trash holds local recovery data outside the build. */
 function isInGeneratedTree({ relativePath, sourceDir }: { relativePath: string; sourceDir: string | undefined }, _optional = {}): boolean {
-  // Retained replacements and manually trashed files are local recovery data, never build output.
-  if (relativePath.split("/", 1)[0] === TRASH_DIR_NAME) return false;
-  if (relativePath === "theme.json") return false;
-  if (sourceDir !== undefined && (relativePath === sourceDir || relativePath.startsWith(`${sourceDir}/`))) {
-    return false;
-  }
-  return true;
+  return relativePath.split("/", 1)[0] !== TRASH_DIR_NAME && !isCompiledThemeEditablePath({ relativePath, sourceDir });
 }
 
 /** {@link walkGeneratedTree}'s result: every real file found (keyed by theme-relative path, valued by
@@ -268,48 +242,22 @@ interface GeneratedTreeInventory {
  * {@link MAX_INVENTORY_WALK_DEPTH} — an untrusted publisher's build is never walked unbounded.
  * @complexity O(n) in the generated tree's own file+directory count, bounded by the two ceilings above.
  */
-/** What one directory entry turns out to be, once `isInGeneratedTree` and `lstatSync` have looked
- * at it — everything `walk`'s loop body needs to decide what to do next, without itself running
- * the `lstatSync` call (kept pure w.r.t. the walk's own mutable `files`/`rejected` maps). "Anything
- * else" (a FIFO, a socket, a device node) reports as `"skip"`, matching `theme-files.ts`'s own
- * `listThemeFiles` posture — none of those are a "file" this gate has any business hashing, and
- * none can be used to escape containment the way a symlink can. */
-type GeneratedTreeEntryKind = "skip" | "symlink" | "directory" | "file";
-
-function classifyGeneratedTreeEntry({ relativePath, absolute, sourceDir }: { relativePath: string; absolute: string; sourceDir: string | undefined }, _optional = {}): GeneratedTreeEntryKind {
-  if (!isInGeneratedTree({ relativePath, sourceDir })) return "skip";
-  const linkStat = lstatSync(absolute);
-  if (linkStat.isSymbolicLink()) return "symlink";
-  if (linkStat.isDirectory()) return "directory";
-  if (linkStat.isFile()) return "file";
-  return "skip";
-}
-
-/** One directory entry's full disposition: classifies it, records a symlink rejection or a found
- * file directly into the walk's own maps, and returns where to recurse for a directory (`undefined`
- * otherwise). Pulled the ENTIRE loop body out of `walk` — not just the classification — because
- * cognitive complexity penalizes nesting depth, not branch count: four sequential ifs one level
- * inside `walk`'s own `for` loop cost roughly double what the same four ifs cost sitting at a
- * function's own top level. */
+/** Record a file or link refusal, or tell the walk which real directory to visit next. */
 function visitGeneratedTreeEntry({ dir, relPrefix, name, sourceDir, files, rejected }: { dir: string; relPrefix: string; name: string; sourceDir: string | undefined; files: Map<string, string>; rejected: Map<string, ConformanceIssue> }, _optional = {}): { absolute: string; relativePath: string } | undefined {
   const absolute = join(dir, name);
   const relativePath = relPrefix ? `${relPrefix}/${name}` : name;
-  const kind = classifyGeneratedTreeEntry({ relativePath, absolute, sourceDir });
-
-  if (kind === "skip") return undefined;
-  if (kind === "symlink") {
-    rejected.set(relativePath, {
-      page: relativePath,
-      rule: ARTIFACT_HASH_RULE,
+  if (!isInGeneratedTree({ relativePath, sourceDir })) return undefined;
+  const stat = lstatSync(absolute);
+  if (stat.isSymbolicLink()) {
+    rejected.set(relativePath, artifactHashIssue({
+      relativePath,
       message: `'${relativePath}' is a symbolic link inside the built theme's generated tree — symlinks are never permitted there, matching this repo's Agent Plugins package-extraction rule for the identical "content from someone other than the operator" threat model; the entry is refused outright, not followed`,
-    });
+    }));
     return undefined;
   }
-  if (kind === "file") {
-    files.set(relativePath, absolute);
-    return undefined;
-  }
-  return { absolute, relativePath }; // kind === "directory" — caller recurses
+  if (stat.isDirectory()) return { absolute, relativePath };
+  if (stat.isFile()) files.set(relativePath, absolute);
+  return undefined;
 }
 
 function walkGeneratedTree({ themeDir, sourceDir }: { themeDir: string; sourceDir: string | undefined }, _optional = {}): GeneratedTreeInventory {
@@ -456,11 +404,10 @@ function findUndeclaredGeneratedFiles(
   const issues: ConformanceIssue[] = [];
   for (const relativePath of discovered.keys()) {
     if (!declared.has(relativePath)) {
-      issues.push({
-        page: relativePath,
-        rule: ARTIFACT_HASH_RULE,
+      issues.push(artifactHashIssue({
+        relativePath,
         message: `'${relativePath}' exists in this build's generated tree but has no entry in build.artifactHashes — every generated file must be accounted for now that a built theme can originate from an untrusted publisher`,
-      });
+      }));
     }
   }
   return issues;

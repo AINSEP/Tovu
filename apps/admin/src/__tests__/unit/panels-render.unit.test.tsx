@@ -7,7 +7,8 @@ import { membersScreenProps } from "../../features/members";
 import { IntegrationsRedirect } from "@jini-ai/admin/screens/integrations/IntegrationsRedirect";
 
 import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
-import { ADMIN_PANELS, type PanelRenderContext as PanelRouteContext } from "../../panels";
+import { ADMIN_PANELS } from "../../panels";
+import type { PanelRenderContext as PanelRouteContext } from "../../panel-contracts";
 import { agentPageId, parseRoute } from "../../App";
 import {
   Themes,
@@ -63,7 +64,7 @@ import {
   Skills,
 } from "../../panel-pages";
 import { Placeholder } from "../../components/Placeholder";
-import { ModulePanel } from "../../integrations/jini-admin/ModulePanel";
+import { ModulePanel } from "../../integrations/jini-admin/__tests__/ModulePanel.fixture";
 
 /**
  * @file Coverage for `panels.tsx`'s `ADMIN_PANELS` (4/45 funcs — one `render` thunk per panel).

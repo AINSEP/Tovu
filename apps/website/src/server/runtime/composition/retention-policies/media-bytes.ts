@@ -1,3 +1,4 @@
+import type { BlobIdentity } from "@jini-ai/core/contracts/blob-gc";
 import type { HostBlobGcJournalEntry, BlobPurgeReason } from "#src/platform/db/repos/blob-gc-journal";
 
 /**
@@ -12,19 +13,18 @@ import type { HostBlobGcJournalEntry, BlobPurgeReason } from "#src/platform/db/r
  * else is kept, with the first reason found; an unbound or failing probe keeps it as `unknown`.
  */
 
-export interface MediaBytesProbeInput { readonly workspaceId: string; readonly sha256: string; readonly storageKey: string }
-type Probe = (input: MediaBytesProbeInput) => Promise<boolean>;
+type Probe = (input: BlobIdentity) => Promise<boolean>;
 /** Each owner answers `true` when it still needs these bytes. An absent probe means "cannot tell". */
 export interface MediaBytesProbes {
   readonly live?: Probe; readonly trashed?: Probe; readonly rendition?: Probe; readonly forms?: Probe; readonly transfer?: Probe;
   /** Age of the oldest PROTECTED restore point that still holds these bytes, or null when none does. */
-  readonly recovery?: (input: MediaBytesProbeInput) => Promise<{ protectedRestorePointAgeMs: number | null }>;
+  readonly recovery?: (input: BlobIdentity) => Promise<{ protectedRestorePointAgeMs: number | null }>;
 }
 const OWNER_PROBES = ["live", "trashed", "rendition", "forms", "transfer"] as const;
-export type MediaBytesKeepReason = (typeof OWNER_PROBES)[number] | "recovery" | "grace" | "unknown";
+type MediaBytesKeepReason = (typeof OWNER_PROBES)[number] | "recovery" | "grace" | "unknown";
 
-export interface MediaBytesItem { readonly storageKey: string; readonly sha256: string; readonly reason: BlobPurgeReason | null; readonly bytes: number | null }
-export interface MediaBytesReport {
+interface MediaBytesItem { readonly storageKey: string; readonly sha256: string; readonly reason: BlobPurgeReason | null; readonly bytes: number | null }
+interface MediaBytesReport {
   readonly eligible: { readonly manual: MediaBytesItem[]; readonly trashTtl: MediaBytesItem[] };
   readonly kept: Array<MediaBytesItem & { readonly why: MediaBytesKeepReason }>;
   readonly legacyOrphans: MediaBytesItem[];
@@ -37,7 +37,7 @@ export interface MediaBytesPolicyRequired {
   readonly signal: AbortSignal;
 }
 
-async function answer<T>(probe: ((input: MediaBytesProbeInput) => Promise<T>) | undefined, input: MediaBytesProbeInput): Promise<T | "unknown"> {
+async function answer<T>(probe: ((input: BlobIdentity) => Promise<T>) | undefined, input: BlobIdentity): Promise<T | "unknown"> {
   if (!probe) return "unknown";
   try { return await probe(input); } catch { return "unknown"; }
 }

@@ -2,10 +2,7 @@ import { toolMetadata } from '../../contracts/core/tool-metadata/theme.js';
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolDefinition, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { ToolContributor } from "@jini-ai/core";
-import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
-import { createSystemClock, createRandomUuidGenerator } from '@jini-ai/platform/system';
-import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
 import { protectThemeFileTools } from './file-mutation-tools.js';
 
 import { isImportShapeRejection, resolveLocalImportRequest, withCallerSafeEgressRefusal } from "../media-import/tool-registrations.js";
@@ -104,9 +101,10 @@ export const importThemeFileDerivedRisk: DerivedRiskByToolId = new Map([["theme_
 
 /** Preserve the theme import contract while the shared reader keeps the site as its I/O root. */
 function localThemeSource({ routeDeps, input }: { routeDeps: ImportThemeFileToolDeps; input: Record<string, unknown> }, _optional = {}) {
-  const request = resolveLocalImportRequest({ routeDeps, root: requireString({ input, key: "root" }),
-    relativePath: requireString({ input, key: "sourcePath" }) }, {});
-  return { rootPath: request.rootPath, sourcePath: request.relativePath };
+  const root = requireString({ input, key: "root" });
+  const originalSourcePath = requireString({ input, key: "sourcePath" });
+  const request = resolveLocalImportRequest({ routeDeps, root, relativePath: originalSourcePath }, {});
+  return { request: { rootPath: request.rootPath, sourcePath: request.relativePath }, originalSourcePath };
 }
 
 /**
@@ -135,10 +133,11 @@ function buildImportThemeFileHandler(
         assertThemeFileWritable({ theme, relativePath });
         const destination = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
         ctx.signal.throwIfAborted();
-        const imported = toolId === "theme_import_local_file"
+        const localSource = toolId === "theme_import_local_file" ? localThemeSource({ routeDeps, input }, {}) : undefined;
+        const imported = localSource
           ? await importThemeFileFromLocalFile({
               ...destination,
-              ...localThemeSource({ routeDeps, input }, {}),
+              ...localSource.request,
             })
           : await importThemeFileFromUrl(
               { ...destination, httpClient: routeDeps.mediaImportHttpClient, url: requireString({ input, key: "url" }) },
@@ -146,7 +145,7 @@ function buildImportThemeFileHandler(
             );
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
         return { themeId, ...imported,
-          ...(toolId === "theme_import_local_file" ? { sourcePath: requireString({ input, key: "sourcePath" }) } : {}),
+          ...(localSource ? { sourcePath: localSource.originalSourcePath } : {}),
           status: reloaded.status, errors: reloaded.errors };
       } }, { toolId }),
     });
@@ -155,7 +154,6 @@ function buildImportThemeFileHandler(
 
 export function buildImportThemeFileRegistrations(
   routeDeps: ImportThemeFileToolDeps,
-  surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' }) },
 ): ToolRegistration[] {
   return protectThemeFileTools({ deps: routeDeps, catalog: CATALOG_BY_ID, registrations: buildDomainRegistrations({ metadata: toolMetadata,
     domain: "theme-import-file",

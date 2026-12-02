@@ -5,8 +5,8 @@ import { DEFAULT_SITE_TIME_ZONE, normalizeTimeZone } from "@jini-ai/cms/widgets/
 import { lintLiquidTemplate } from "#src/features/theme/liquid-allowlist";
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { renderBlockSeam } from "./render/blocks.js";
-import { buildTemplateRenderData } from "./render/template-render-data.js";
-import type { LiquidWorkerInput, LiquidWorkerResult } from "./liquid-sandbox.js";
+import { buildTemplateRenderData, readSandboxRenderInput } from "./render/template-render-data.js";
+import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
 
 /**
  * @file The Liquid engine and the render logic `liquid-worker.ts` runs (ADR-020 Tier 2). Split out
@@ -39,18 +39,18 @@ import type { LiquidWorkerInput, LiquidWorkerResult } from "./liquid-sandbox.js"
  * (where the tag reads it back with `ctx.getSync`), the Handlebars worker puts it in a private `@`
  * data frame that its own allowlist refuses to let a template address.
  */
-export const RENDER_CTX_KEY = "__siteCtx";
+const RENDER_CTX_KEY = "__siteCtx";
+
+function denyFileRead({ filepath }: { filepath: string }, _optional = {}): never {
+  throw new Error(`filesystem access disabled for theme templates: ${filepath}`);
+}
 
 /** Reports every path as absent; every LiquidJS `fs` read goes through this and fails closed. */
 export const NO_ACCESS_FS: FS = {
   exists: async () => false,
   existsSync: () => false,
-  readFile: async (filepath: string) => {
-    throw new Error(`filesystem access disabled for theme templates: ${filepath}`);
-  },
-  readFileSync: (filepath: string) => {
-    throw new Error(`filesystem access disabled for theme templates: ${filepath}`);
-  },
+  readFile: async (filepath: string) => denyFileRead({ filepath }),
+  readFileSync: (filepath: string) => denyFileRead({ filepath }),
   resolve: (_dir: string, file: string) => file,
   dirname: () => "",
   sep: "/",
@@ -106,49 +106,26 @@ function createLiquidEngine({ timeZone }: { timeZone: string }, _optional: Recor
   return engine;
 }
 
-/** Engines by normalized zone. A render's zone is its own engine's construction option, so one
- * site's zone can never leak into another site's render. Bounded by the valid IANA names
- * `normalizeTimeZone` lets through; in production each spawn-per-render worker builds just one. */
-const enginesByZone = new Map<string, Liquid>();
-
-/** The engine for `ctx`'s site zone (UTC when absent or invalid), built on first use. */
-function liquidEngineFor({ ctx }: { ctx: SiteRenderContext }, _optional: Record<string, never> = {}): Liquid {
-  const timeZone = normalizeTimeZone({ timeZone: ctx.timeZone ?? DEFAULT_SITE_TIME_ZONE });
-  const cached = enginesByZone.get(timeZone);
-  if (cached) return cached;
-  const engine = createLiquidEngine({ timeZone });
-  enginesByZone.set(timeZone, engine);
-  return engine;
-}
-
 /** The shared cross-tier data contract (`render.ts`'s `buildTemplateRenderData`) plus the private
  * context handle the `render_block` tag reads back out of the render scope. */
 function buildLiquidData(ctx: SiteRenderContext): Record<string, unknown> {
   return { ...buildTemplateRenderData(ctx), [RENDER_CTX_KEY]: ctx };
 }
 
-function isLiquidWorkerInput(value: unknown): value is LiquidWorkerInput {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { source?: unknown }).source === "string" &&
-    typeof (value as { ctx?: unknown }).ctx === "object"
-  );
-}
-
 /**
- * Run one sandboxed Liquid render from the worker's `workerData`. Pure apart from the module-level
- * engine: never touches `parentPort`, so `liquid-worker.ts` stays a thin message shim and this
- * logic is importable (and measurable) in-process.
+ * Run one sandboxed Liquid render from the worker's `workerData`, with a fresh engine per render.
+ * Never touches `parentPort`, so `liquid-worker.ts` stays a thin message shim and this logic is
+ * importable (and measurable) in-process.
  * @param input.workerData The structured-clone payload the sandbox sent; validated here, not trusted.
  * @returns The reply the worker posts back: rendered HTML, or a controlled error message.
  * @complexity O(n) in template size plus the render itself (bounded by the engine's DoS limits).
  */
-export function runLiquidRender({ workerData }: { workerData: unknown }): LiquidWorkerResult {
-  if (!isLiquidWorkerInput(workerData)) {
+export function runLiquidRender({ workerData }: { workerData: unknown }): SandboxRenderResult {
+  const input = readSandboxRenderInput({ workerData });
+  if (!input) {
     return { ok: false, error: "liquid-worker received malformed workerData" };
   }
-  const { source, ctx } = workerData;
+  const { source, ctx } = input;
 
   // Defensive re-check (belt-and-suspenders): `loadTheme()` already linted
   // this source at discovery time; re-lint unconditionally here in case the
@@ -159,7 +136,9 @@ export function runLiquidRender({ workerData }: { workerData: unknown }): Liquid
   }
 
   try {
-    const html = liquidEngineFor({ ctx }).parseAndRenderSync(source, buildLiquidData(ctx));
+    // Each production worker serves one render; its engine owns this site's normalized zone.
+    const timeZone = normalizeTimeZone({ timeZone: ctx.timeZone ?? DEFAULT_SITE_TIME_ZONE });
+    const html = createLiquidEngine({ timeZone }).parseAndRenderSync(source, buildLiquidData(ctx));
     return { ok: true, html };
   } catch (err) {
     return { ok: false, error: (err as Error).message };

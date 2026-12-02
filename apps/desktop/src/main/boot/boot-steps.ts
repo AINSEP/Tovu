@@ -55,7 +55,7 @@ export function applyUserDataDir({ env, defaultUserDataDir, resolvePath, setUser
 }
 
 /** This host's warning for a launch that runs without the bundled toolchain. @complexity O(1). */
-export function nodeToolchainWarning({ event }: { event: NodeToolchainSetupEvent }, _optional = {}): string {
+function nodeToolchainWarning({ event }: { event: NodeToolchainSetupEvent }, _optional = {}): string {
   return event.kind === "transient-launch"
     ? "tovu desktop: running from a disk image — the bundled node toolchain is off for this launch; move Tovu to Applications to use it."
     : `tovu desktop: could not write the bundled node toolchain — stdio MCP servers naming npx/npm/node will fall back to a system install: ${(event.error as Error).message}`;
@@ -131,7 +131,6 @@ export function chooseBootMode({ env }: { env: StartupEnv }, _optional = {}): Bo
  * dialog shows the operator the error; here one unreadable candidate quit the app before any
  * window existed, leaving no renderer for the Rescan button to live in (D-01).
  *
- * @returns whether any dev-fallback work ran (`false` in a packaged app).
  * @complexity O(1) beyond the three tracked-sites calls.
  */
 export function settleDevFallbackRows<ClassifySiteDir>({ projectsPath, devFallbackDir, classifySiteDir, beforeAddedRows, migrateLegacyDismissals, seedDevFallbackSite, retireDevFallbackSite }: {
@@ -144,17 +143,16 @@ export function settleDevFallbackRows<ClassifySiteDir>({ projectsPath, devFallba
   migrateLegacyDismissals: (required: { projectsPath: string; devFallbackDir: string }) => unknown;
   seedDevFallbackSite: (required: { projectsPath: string; devFallbackDir: string; classifySiteDir: ClassifySiteDir; beforeAddedRows: (required: { rows: readonly { siteDir: string }[] }) => void }) => unknown;
   retireDevFallbackSite: (required: { projectsPath: string; devFallbackDir: string; classifySiteDir: ClassifySiteDir }) => unknown;
-}, _optional = {}): boolean {
-  if (!devFallbackDir) return false;
+}, _optional = {}): void {
+  if (!devFallbackDir) return;
   migrateLegacyDismissals({ projectsPath, devFallbackDir });
   seedDevFallbackSite({ projectsPath, devFallbackDir, classifySiteDir, beforeAddedRows });
   // And its inverse: once the dev site moved into the single home, the seeded checkout row is a dead card.
   retireDevFallbackSite({ projectsPath, devFallbackDir, classifySiteDir });
-  return true;
 }
 
 /** The four files a legacy owner store consists of — the only files an empty one may lose. */
-export const LEGACY_OWNER_STORE_FILES = ["owner.db", "owner.db-wal", "owner.db-shm", "owner.key"] as const;
+const LEGACY_OWNER_STORE_FILES = ["owner.db", "owner.db-wal", "owner.db-shm", "owner.key"] as const;
 
 /**
  * Desktop start: an empty legacy owner store (and its key, -wal, -shm) is deleted; one holding

@@ -14,7 +14,7 @@
 import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
-import type { AsarVerification } from "./asar-verify.ts";
+import type { AsarVerification } from "@jini-ai/core/contracts/site/packaging-electron";
 
 /** The one `fs.Dirent` surface the bundle walk reads. */
 interface VerifyPackageDirent {
@@ -67,12 +67,12 @@ function findAppBundles({ fs, dir }: { fs: VerifyPackageFs; dir: string }, _opti
  *
  * @complexity O(n) in bundles found under `release/`.
  */
-function findResourcesDirs({ fs, desktopRoot }: { fs: VerifyPackageFs; desktopRoot: string }, _options = {}): string[] {
+function packageResourceLayouts({ fs, desktopRoot }: { fs: VerifyPackageFs; desktopRoot: string }, _options = {}) {
   const releaseDir = path.join(desktopRoot, "release");
-  const dirs = findAppBundles({ fs, dir: releaseDir }).map((bundle) => path.join(bundle, "Contents/Resources"));
-  const winUnpackedResources = path.join(releaseDir, "win-unpacked", "resources");
-  if (fs.existsSync(winUnpackedResources)) dirs.push(winUnpackedResources);
-  return dirs;
+  return {
+    mac: findAppBundles({ fs, dir: releaseDir }).map((bundle) => path.join(bundle, "Contents/Resources")),
+    windows: path.join(releaseDir, "win-unpacked", "resources"),
+  };
 }
 
 /**
@@ -98,9 +98,8 @@ export function resolveAsarPath({ fs, argv, desktopRoot }: { fs: VerifyPackageFs
   const explicit = flagAt === -1 ? undefined : argv[flagAt + 1];
   if (explicit) return path.resolve(explicit);
 
-  const releaseDir = path.join(desktopRoot, "release");
-  const candidates = findAppBundles({ fs, dir: releaseDir }).map((bundle) => path.join(bundle, "Contents/Resources/app.asar"));
-  candidates.push(path.join(releaseDir, "win-unpacked", "resources", "app.asar"));
+  const { mac, windows } = packageResourceLayouts({ fs, desktopRoot });
+  const candidates = [...mac, windows].map((dir) => path.join(dir, "app.asar"));
   const existing = candidates.filter((candidate) => fs.existsSync(candidate));
   existing.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
   return existing[0];
@@ -122,7 +121,8 @@ function asarFailure({ ports, asarPath, desktopRoot }: { ports: VerifyPackagePor
  *  always counts, so an explicit `--asar` outside `release/` is checked too rather than passing
  *  with zero dirs. */
 function resourcesDirsFor({ ports, asarPath, desktopRoot }: { ports: VerifyPackagePorts; asarPath: string; desktopRoot: string }, _options = {}): string[] {
-  return [...new Set([path.dirname(asarPath), ...findResourcesDirs({ fs: ports.fs, desktopRoot })])];
+  const { mac, windows } = packageResourceLayouts({ fs: ports.fs, desktopRoot });
+  return [...new Set([path.dirname(asarPath), ...mac, ...(ports.fs.existsSync(windows) ? [windows] : [])])];
 }
 
 /** The bundled-npm half; returns the failure message, or `undefined` on a pass. */
@@ -144,37 +144,39 @@ function ptyFailure({ ports, resourcesDirs }: { ports: VerifyPackagePorts; resou
     "packaging (it sets the execute bits) and electron-builder.yml's node-pty asarUnpack entry.\n";
 }
 
+export type VerifyPackageResult = { exitCode: 0; asarPath: string } | { exitCode: 1 };
+
 /**
  * Run the whole packaging backstop.
  *
  * @param input.argv the CLI arguments after the script path (`[--asar <path>]`).
  * @param input.desktopRoot the `apps/desktop` directory, the source side of the comparison.
- * @returns the process exit code: 0 when every verified file is byte-identical, npm is bundled and
+ * @returns the verified archive with exitCode 0 when every verified file is byte-identical, npm is bundled and
  *   every node-pty spawn-helper is executable; 1 when no asar exists, nothing was verified, a
  *   mismatch was found, npm is missing, or a spawn-helper is missing or not executable.
  * @complexity O(n) in archive entries plus bundles under `release/`.
  */
-export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[]; desktopRoot: string }, ports: VerifyPackagePorts): 0 | 1 {
+export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[]; desktopRoot: string }, ports: VerifyPackagePorts): VerifyPackageResult {
   const asarPath = resolveAsarPath({ fs: ports.fs, argv, desktopRoot });
   if (asarPath === undefined) {
     ports.stderr.write(`verify-package: no app.asar found under ${path.join(desktopRoot, "release")} (checked *.app bundles and win-unpacked) — did electron-builder run?\n`);
-    return 1;
+    return { exitCode: 1 };
   }
   ports.stdout.write(`verify-package: checking ${asarPath} against source under ${ports.prefixes.join(", ")}\n`);
   const asarMessage = asarFailure({ ports, asarPath, desktopRoot });
   if (asarMessage !== undefined) {
     ports.stderr.write(asarMessage);
-    return 1;
+    return { exitCode: 1 };
   }
   const resourcesDirs = resourcesDirsFor({ ports, asarPath, desktopRoot });
   const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs });
   if (packagedMessage !== undefined) {
     ports.stderr.write(packagedMessage);
-    return 1;
+    return { exitCode: 1 };
   }
   ports.stdout.write(`verify-package: OK — bundled npm present in ${resourcesDirs.length} resources dir(s)\n`);
   ports.stdout.write("verify-package: OK — every file byte-identical to source\n");
-  return 0;
+  return { exitCode: 0, asarPath };
 }
 
 export type { VerifyPackageDirent, VerifyPackageFs, VerifyPackagePorts };

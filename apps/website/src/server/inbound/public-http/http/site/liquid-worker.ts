@@ -4,7 +4,7 @@ import { runLiquidRender } from "./liquid-render.js";
 
 /**
  * @file `worker_threads` entry point that actually runs LiquidJS
- * (ADR-020 Tier 2). Never imported statically — `liquid-sandbox.ts` spawns
+ * (ADR-020 Tier 2). Never imported statically — `worker-sandbox.ts` spawns
  * it by file path via `new Worker(...)`, so this module only ever executes
  * inside an isolated worker thread, bounded by the caller's timeout and
  * `resourceLimits`.

@@ -38,7 +38,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { EgressRefusedError, type HttpClientPort, type HttpRequest, type HttpResponse } from "../../../platform/http/index.js";
 import { customCredentialsAgentToolCatalog } from "../agent-tools.js";
-import { InMemoryCredentialedRequestAuditLog } from "../credentialed-request.js";
+import { InMemoryCredentialedRequestAuditLog } from "#src/features/custom-credentials/__tests__/credentialed-request-audit.support";
 import { InMemoryCustomCredentialSetRepo } from "../repo.memory.js";
 import { createCustomCredential } from "../store.js";
 import { buildApiCredentialSaveHandlers, buildCustomCredentialsRegistrations, type CustomCredentialsToolDeps } from "../tool-registrations.js";

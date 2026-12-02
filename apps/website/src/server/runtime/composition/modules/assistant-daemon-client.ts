@@ -29,7 +29,7 @@ import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
 import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
-import { getAssistantDaemonFailureReasonCode, isAssistantDaemonKnownFailed } from "../../lifecycle/readiness-state.js";
+import { getAssistantDaemonFailureReasonCode } from "../../lifecycle/readiness-state.js";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import {
@@ -50,8 +50,6 @@ export function daemonFetch(optional: DaemonCallOptions = {}): typeof fetch {
   return trackFetch({ fetch: (input, init) => fetch(input, init), observability: optional.observability ?? UNTRACED });
 }
 
-export { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
-
 /**
  * Builds the outbound header set for one proxied request. Every entry is resolved per-request, not
  * once at module load — the token in particular must not be captured at module scope: ES module
@@ -61,7 +59,7 @@ export { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
  * @complexity O(1).
  * @overallScore 100
  */
-export function outboundHeaders(
+function outboundHeaders(
   req: Request, res: Response, { cursorOverride }: { cursorOverride?: string | null | undefined } = {},
 ): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -130,7 +128,8 @@ let daemonUnreachableSince: number | null = null;
  * A current readiness refusal supplies its public reason while preserving the latched failure code.
  */
 export function respondIfDaemonKnownFailed(res: Response, { reason, detail }: { reason?: string; detail?: string | undefined } = {}): boolean {
-  if (!isAssistantDaemonKnownFailed()) return false;
+  const reasonCode = getAssistantDaemonFailureReasonCode();
+  if (reasonCode === null) return false;
 
   // "unavailable", not "failed to start" — true for BOTH latch causes (never started this boot, or
   // gave up after crash-looping). `reasonCode` is the exact string `daemon-supervisor.ts` latched
@@ -140,7 +139,7 @@ export function respondIfDaemonKnownFailed(res: Response, { reason, detail }: { 
   res.status(503).json({
     error: reason ?? "the agent daemon is currently unavailable",
     code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode: getAssistantDaemonFailureReasonCode(),
+    reasonCode,
     ...(detail ? { detail } : {}),
   });
   return true;
@@ -260,12 +259,6 @@ function respondToDaemonConnectionFailure(
   if (isUnsafeReset(attempt)) { respondOutcomeUnknown(failure); return true; }
   if (!shouldRetryConnection(attempt)) { respondDaemonUnreachable(failure); return true; }
   return false;
-}
-
-/** Thin wrapper matching `assistant.ts`'s original call shape exactly: forward the SAME path/method
- *  this request arrived on, with an optional rewritten body. */
-export async function forwardToAgentDaemon({ req, res, body }: { req: Request; res: Response; body?: unknown }, optional: DaemonCallOptions = {}): Promise<globalThis.Response | null> {
-  return fetchAgentDaemon({ req, res }, { ...optional, body });
 }
 
 /**

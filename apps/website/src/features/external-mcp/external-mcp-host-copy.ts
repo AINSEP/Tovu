@@ -10,7 +10,7 @@
  */
 import type { ExternalMcpHostCopy } from "@jini-ai/mcp/external/external-mcp-host-copy";
 import { createExternalMcpAgentToolCatalog } from "@jini-ai/mcp/external/agent-tools";
-import { createExternalMcpOperationsToolCatalog, type ExternalMcpOperations } from "@jini-ai/mcp/external/operations-tools";
+import type { ExternalMcpOperations } from "@jini-ai/mcp/external/operations-tools";
 import { createServerAdmissionsReader } from "@jini-ai/mcp/federation/external-mcp-admissions";
 import { createRateLimiter, OUTBOUND_CALL_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -28,7 +28,6 @@ export const EXTERNAL_MCP_HOST_COPY: ExternalMcpHostCopy = {
 };
 
 export const externalMcpAgentToolCatalog = createExternalMcpAgentToolCatalog({ copy: EXTERNAL_MCP_HOST_COPY });
-export const externalMcpOperationsToolCatalog = createExternalMcpOperationsToolCatalog({ copy: EXTERNAL_MCP_HOST_COPY });
 
 /** The copy and probe budget every `contributeExternalMcpOperationsTools` caller spreads into its services. */
 export const externalMcpOperationsHost: Pick<ExternalMcpOperations, "copy" | "createProbeLimiter"> = {

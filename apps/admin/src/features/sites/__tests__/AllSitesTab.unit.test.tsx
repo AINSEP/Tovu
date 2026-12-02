@@ -1,10 +1,12 @@
 import { render, screen, within } from "@/__tests__/render-with-jini-kits";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SITE_LIST_PREFS, type SiteListPrefs } from "@jini-ai/ui/site-card";
-import { AllSitesTab, type AllSitesTabProps } from "../sites-list-tabs";
+import { AllSitesTab } from "../sites-list-tabs";
 import { staticListPrefs } from "./site-list-prefs.fixture";
+
+type AllSitesTabProps = ComponentProps<typeof AllSitesTab>;
 
 function props(overrides: Partial<AllSitesTabProps> = {}): AllSitesTabProps {
   return {
@@ -15,19 +17,9 @@ function props(overrides: Partial<AllSitesTabProps> = {}): AllSitesTabProps {
   };
 }
 
-// Author Checklist / F1.3/F4.1/F6.2: literal names and note, scoped notice,
-// real render; sibling Sites tests cover card activation and empty states.
-it("renders created token names and server note verbatim in the created-site notice", () => {
-  // Mutation: omit CreatedTokensLine or run token names/note through t.
-  render(<AllSitesTab {...props({ createdName: "atlas", createdTokens: { names: ["Supabase", "Atlas Cloud"], note: "will connect after boot" } })} />);
-  const notice = screen.getByText("atlas").closest("p")!;
-  expect(notice.textContent).toBe("atlas translated:was created. Start it to open its admin. Supabase, Atlas Cloud will connect after boot");
-  expect(within(notice).getByText("Supabase, Atlas Cloud").tagName).toBe("STRONG");
-});
-
 it("hides the entire notice without a created site and omits token text when tokens are absent", () => {
-  // Mutation: render tokens outside the createdName guard; stale token confirmation leaks.
-  const { rerender } = render(<AllSitesTab {...props({ createdTokens: { names: ["Supabase"], note: "will connect after boot" } })} />);
+  // A created-site notice belongs only to the last successful creation.
+  const { rerender } = render(<AllSitesTab {...props()} />);
   expect(screen.getByRole("link", { name: "translated:New site" })).toHaveAttribute("href", "/admin/sites?tab=new");
   expect(screen.queryByText("Supabase")).not.toBeInTheDocument();
   rerender(<AllSitesTab {...props({ createdName: "atlas" })} />);

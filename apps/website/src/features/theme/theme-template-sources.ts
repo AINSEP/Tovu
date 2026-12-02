@@ -1,3 +1,4 @@
+import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 import { type TemplateNode, type ThemeManifest, type ThemeTier } from "./render-contract.js";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -5,16 +6,6 @@ import { lintHandlebarsTemplate } from "./handlebars-allowlist.js";
 import { lintLiquidTemplate } from "./liquid-allowlist.js";
 import { readJson } from "./theme-manifest-fields.js";
 
-
-/** Which of the three template source families a `templates/` (or v2 `render/pages/`) directory
- * entry belongs to, by extension — `"unknown"` for anything {@link loadTemplateSources} ignores
- * (same as the original silent no-op for a non-matching file). */
-function classifyTemplateFile({ file }: { file: string }, _optional = {}): "json" | "liquid" | "handlebars" | "unknown" {
-  if (file.endsWith(".json")) return "json";
-  if (file.endsWith(".liquid")) return "liquid";
-  if (file.endsWith(".hbs") || file.endsWith(".handlebars")) return "handlebars";
-  return "unknown";
-}
 
 /** Declarative tier: one block-tree template per `.json` file. */
 function loadJsonTemplateFile({ templatesDir, templatesDirName, file, target }: { templatesDir: string; templatesDirName: string; file: string; target: { templates: Record<string, TemplateNode>; errors: string[] } }, _optional = {}): void {
@@ -26,43 +17,19 @@ function loadJsonTemplateFile({ templatesDir, templatesDirName, file, target }: 
   }
 }
 
-/**
- * Templated tier (ADR-020): raw LiquidJS source, rendered by the engine in render.ts. C6/REQ-06
- * lint-before-publish: reject any tag/filter outside the ADR-020 §3 allowlist before the theme
- * can load as valid. Worker isolation, filesystem lockdown and memory/render/parse limits
- * remain independent safeguards; none substitutes for this unconditional lint.
- */
-function loadLiquidTemplateFile({ templatesDir, templatesDirName, file, target }: { templatesDir: string; templatesDirName: string; file: string; target: { liquidTemplates: Record<string, string>; errors: string[] } }, _optional = {}): void {
-  const templateId = file.slice(0, -".liquid".length);
+/** Lint each text source before registration; each language keeps its own safety allowlist.
+ * Both Handlebars suffixes share an id; directory order still determines the last successful source. */
+function loadTextTemplateFile(
+  { templatesDir, templatesDirName, file, suffix, target, errors, lint }: {
+    templatesDir: string; templatesDirName: string; file: string; suffix: string;
+    target: Record<string, string>; errors: string[]; lint: typeof lintLiquidTemplate;
+  },
+  _optional: Record<string, never> = {}
+): void {
   const source = readFileSync(join(templatesDir, file), "utf8");
-  const violations = lintLiquidTemplate({ source });
-  if (violations.length > 0) {
-    target.errors.push(`${templatesDirName}/${file}: ${violations.join("; ")}`);
-  } else {
-    target.liquidTemplates[templateId] = source;
-  }
-}
-
-/**
- * Handlebars tier (ADR-020): raw Handlebars source, rendered by the isolated worker in
- * `apps/website/src/server/inbound/public-http/http/site/handlebars-worker.ts`. Exactly the same lint-before-publish contract
- * {@link loadLiquidTemplateFile} applies, against the Handlebars-specific allowlist — a
- * disallowed helper, a partial, a decorator, or a `{{{raw}}}` output outside the one sanctioned
- * path fails the theme rather than reaching the compiler. Both extensions are accepted
- * (Handlebars' ecosystem uses them interchangeably) and map to the same template-id namespace, so
- * `home.hbs` and `home.handlebars` are the same template id — the last one `readdirSync` yields
- * wins, which is why a theme should ship one or the other, not both.
- */
-function loadHandlebarsTemplateFile({ templatesDir, templatesDirName, file, target }: { templatesDir: string; templatesDirName: string; file: string; target: { handlebarsTemplates: Record<string, string>; errors: string[] } }, _optional = {}): void {
-  const ext = file.endsWith(".hbs") ? ".hbs" : ".handlebars";
-  const templateId = file.slice(0, -ext.length);
-  const source = readFileSync(join(templatesDir, file), "utf8");
-  const violations = lintHandlebarsTemplate({ source });
-  if (violations.length > 0) {
-    target.errors.push(`${templatesDirName}/${file}: ${violations.join("; ")}`);
-  } else {
-    target.handlebarsTemplates[templateId] = source;
-  }
+  const violations = lint({ source });
+  if (violations.length > 0) errors.push(`${templatesDirName}/${file}: ${violations.join("; ")}`);
+  else target[file.slice(0, -suffix.length)] = source;
 }
 
 /**
@@ -83,7 +50,7 @@ export function loadTemplateSources({ themeDir, manifest }: { themeDir: string; 
   // v1: non-static tiers keep their route map at theme-root `templates/`. v2 unifies every tier's
   // route map under `render/pages/` — only the naming convention changes, the per-extension
   // dispatch below (json/liquid/hbs) stays identical either way.
-  const templatesDirName = manifest.apiVersion === 2 ? "render/pages" : "templates";
+  const templatesDirName = manifest.apiVersion === 2 ? resolveThemeLayout({}, { apiVersion: manifest.apiVersion }).pagesDir : "templates";
   const templatesDir = join(themeDir, templatesDirName);
   const templates: Record<string, TemplateNode> = {};
   const liquidTemplates: Record<string, string> = {};
@@ -95,18 +62,12 @@ export function loadTemplateSources({ themeDir, manifest }: { themeDir: string; 
   }
 
   for (const file of readdirSync(templatesDir)) {
-    const kind = classifyTemplateFile({ file });
-    if (kind === "json") {
+    if (file.endsWith(".json")) {
       loadJsonTemplateFile({ templatesDir, templatesDirName, file, target: { templates, errors } });
-    } else if (kind === "liquid") {
-      loadLiquidTemplateFile({ templatesDir, templatesDirName, file, target: {
-        liquidTemplates,
-        errors,
-      } });
-    } else if (kind === "handlebars") {
-      loadHandlebarsTemplateFile({ templatesDir, templatesDirName, file, target: { handlebarsTemplates, errors } });
-    } else {
-      // Other file kinds do not declare a supported template.
+    } else if (file.endsWith(".liquid")) {
+      loadTextTemplateFile({ templatesDir, templatesDirName, file, suffix: ".liquid", target: liquidTemplates, errors, lint: lintLiquidTemplate });
+    } else if (file.endsWith(".hbs") || file.endsWith(".handlebars")) {
+      loadTextTemplateFile({ templatesDir, templatesDirName, file, suffix: file.endsWith(".hbs") ? ".hbs" : ".handlebars", target: handlebarsTemplates, errors, lint: lintHandlebarsTemplate });
     }
   }
 

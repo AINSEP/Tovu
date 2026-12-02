@@ -65,12 +65,10 @@ export const defaultSitesPort: SitesPort = {
 
 /** Overrides for {@link createFakeSitesPort} — anything not supplied rejects, so a test that
  *  reaches an operation it did not describe fails loudly instead of silently succeeding. */
-export interface FakeSitesPortOverrides {
+interface FakeSitesPortOverrides {
   manageLocalSite?: SitesPort["manageLocalSite"];
   createSite?: SitesPort["createSite"];
   activateSite?: SitesPort["activateSite"];
-  /** Defaults to no plugins, so a test that is not about the token fields never sees them. */
-  listTokenSignInPlugins?: SitesPort["listTokenSignInPlugins"];
 }
 
 /**
@@ -90,12 +88,6 @@ export function createFakeSitesPort(
     listSites: () => (typeof snapshot === "function" ? snapshot() : Promise.resolve(snapshot)),
     createSite: overrides.createSite ?? (() => Promise.reject(new Error("createSite was not expected"))),
     activateSite: overrides.activateSite ?? (() => Promise.reject(new Error("activateSite was not expected"))),
-    listTokenSignInPlugins: overrides.listTokenSignInPlugins ?? (() => Promise.resolve({ plugins: [] })),
+    listTokenSignInPlugins: () => Promise.resolve({ plugins: [] }),
   };
-}
-
-/** The sidebar's Sites label reads the same cached site list the Sites screen does (`SITES_LISTING`);
- * Jini's nav takes this host binding as its `useSitesSnapshot` collaborator. */
-export function useSitesNavSnapshot({ port }: { port: Pick<SitesPort, "listSites"> }, { enabled }: { enabled?: boolean }) {
-  return useSitesSnapshot({ port, listing: SITES_LISTING }, { enabled });
 }

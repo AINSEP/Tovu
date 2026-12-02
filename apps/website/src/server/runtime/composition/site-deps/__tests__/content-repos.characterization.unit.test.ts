@@ -19,8 +19,8 @@ test("B14: the call keeps the moved statements' place in composeSiteServicesPhas
   const body = bodyOf(parse(DEPS), "composeSiteServicesPhase");
   const at = body.findIndex((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.initializer && ts.isCallExpression(d.initializer) && d.initializer.expression.getText() === "composeContentRepos"));
   assert.ok(at > 0, "slice call missing");
-  assert.ok(firstLine(body[at - 1]).startsWith("const { databaseLedgerRepo, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, dbOps, databaseIntrospection } = composeDatabaseJournal("));
-  assert.equal(firstLine(body[at + 1]), "const { formSubmissionRepo, contentTypeRepo, contentTypeIndexProvisioner, commentsModule, commentsCapability } = composeContentResolversComments({ kernel, siteTimeZone, entryRepo, mediaRepo: () => mediaRepo(), transformDefinitionRepo, mediaContentTypeStore: () => mediaContentTypeStore(), postRepo: () => postRepo(), menuRepo, navLocationBindingRepo, formDefinitionRepo, formCollectionProviders: () => formCollectionProviders(), routeDeps: () => routeDeps(), outbox, clock, idGen, settingsRepo, workspaceId, trash, trashRepo, trashTransaction, commentsReady, commentsSettingsReady, identity, settingsPrincipals });");
+  assert.ok(firstLine(body[at - 1]).startsWith("const { outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink, assetRenditionRepo } = composeEventsOrigin("));
+  assert.equal(firstLine(body[at + 1]), "const { trashRegistry, trashRepo, taxonomyFollowUpOutbox, formDeliveryRepo } = composeTrashStores({ kernel, workspaceId, outbox, clock, idGen });");
 });
 
 test("B14: the moved statements keep their order", () => {

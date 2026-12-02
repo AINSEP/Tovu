@@ -26,23 +26,21 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
  * applies the same marker strip: no browser path can stamp routine authority.
  */
 
-export type AcceptOwnerChatRunRequired = Readonly<{
+type AcceptOwnerChatRunRequired = Readonly<{
   principalId: string; workspaceId: string; conversationId: string; messageId: string;
   /** The decoded run-start envelope (prompt, folders, model...). `routine` here is never trusted. */
   context: Record<string, unknown>;
 }>;
-export type SettlementStatus = "completed" | "failed" | "canceled";
-export type OwnerChatSettlement = Readonly<{ status: SettlementStatus; text: string }>;
+type SettlementStatus = "completed" | "failed" | "canceled";
+type OwnerChatSettlement = Readonly<{ status: SettlementStatus; text: string }>;
 type OwnerScope = Readonly<{ principalId: string; workspaceId: string; messageId: string }>;
 
-export interface OwnerChatAcceptancePorts {
+interface OwnerChatAcceptancePorts {
   store: DurableRunStore;
   now: () => number;
   mintRunId: () => string;
   launch: Parameters<typeof createRunAcceptance>[0]["launch"];
   attach: (run: DurableRun, optional: Record<string, never>) => void;
-  /** Re-reads and settles one run through the finalizer (used after a cancel). */
-  recover: (required: { messageId: string }, optional?: Record<string, never>) => Promise<unknown>;
   onAccepted?: (required: { run: DurableRun }, optional: Record<string, never>) => void;
   /** Injected so settlement backoff is testable without real time; aborts early on `signal`. */
   sleep: (required: { ms: number; signal?: AbortSignal }, optional?: Record<string, never>) => Promise<void>;
@@ -87,9 +85,9 @@ async function readOwned(store: DurableRunStore, scope: OwnerScope, cursor: stri
 }
 
 /** Cancels this owner's run for `messageId` (by the saved assistant message, scoped to the current attempt),
- * or returns false when it is not theirs / not accepted. Shared by `cancelChatRun` and boot admission. */
+ * or returns false when it is not theirs / not accepted. Used by boot admission and owner cancellation callers. */
 export async function cancelOwnedRun(
-  required: OwnerScope & { conversationId: string; ports: Pick<OwnerChatAcceptancePorts, "store" | "recover"> },
+  required: OwnerScope & { conversationId: string; ports: { store: DurableRunStore; recover: (required: { messageId: string }, optional?: Record<string, never>) => Promise<unknown> } },
   optional: { reason?: string } = {},
 ): Promise<boolean> {
   const { ports } = required;
@@ -100,7 +98,7 @@ export async function cancelOwnedRun(
   return true;
 }
 
-/** Builds the three owner-chat operations over injected ports. */
+/** Builds the owner-chat acceptance and settlement operations over injected ports. */
 export function createOwnerChatAcceptance(ports: OwnerChatAcceptancePorts, _optional = {}) {
   const acceptance = createRunAcceptance({ store: ports.store, now: ports.now, mintRunId: ports.mintRunId, launch: ports.launch,
     attach: (run) => ports.attach(run, {}), ...(ports.onAccepted ? { onAccepted: ports.onAccepted } : {}) }, {});
@@ -132,13 +130,10 @@ export function createOwnerChatAcceptance(ports: OwnerChatAcceptancePorts, _opti
     }
   }
 
-  const cancelChatRun = (required: OwnerScope & { conversationId: string }, optional: { reason?: string } = {}) =>
-    cancelOwnedRun({ ...required, ports: { store: ports.store, recover: ports.recover } }, optional);
-
-  return { acceptOwnerChatRun, watchSettlement, cancelChatRun };
+  return { acceptOwnerChatRun, watchSettlement };
 }
 
-export type OwnerChatAcceptance = ReturnType<typeof createOwnerChatAcceptance>;
+type OwnerChatAcceptance = ReturnType<typeof createOwnerChatAcceptance>;
 export type AssistantAcceptanceRouteDeps = RouteDeps & {
   assistantDaemonDemand?: { ensureReady: typeof ensureAssistantDaemonReady; isReady: () => boolean };
 };
@@ -158,7 +153,6 @@ export function ownerChatAcceptanceFor({ deps }: { deps: AssistantAcceptanceRout
       return client.launch(required, launchOptional);
     },
     attach: (run) => { if (run.principalId !== null) finalizer.watch({ principalId: run.principalId, conversationId: run.conversationId, message: run.message }); },
-    recover: ({ messageId }) => finalizer.recover({ messageId, trigger: "browser" }, {}),
     sleep: optional.sleep ?? (({ ms, signal }) => new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, ms);
       signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });

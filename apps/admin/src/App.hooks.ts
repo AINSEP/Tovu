@@ -1,9 +1,5 @@
 import { parsePublishContentToolInput, PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM, decodePublishCriteriaFromQuery } from "@tovu/publish-content-ui";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { PAGE_CAPABILITIES as APPROVAL_PAGE_CAPABILITIES } from "@jini-ai/agentic";
-import { adminFailureChannel } from "./lib/admin-failure-channel";
 import { ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
-import { setAdminDraftIdentity, getAdminDraftIdentity } from "@jini-ai/admin/shell/lib/admin-draft-identity";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { createFrontendSessionBridge, createFrontendRequestCaller, createFrontendNavigationGuard, type FrontendSessionBridge } from "@jini-ai/chat/react";
 import { createAdminShellNavigation } from "@jini-ai/admin/browser/shell-navigation";
@@ -23,24 +19,17 @@ import {
 } from "@jini-ai/admin/shell/lib/agent-screenshot";
 import { renderAdminScreenshotCanvas } from "./lib/agent-screenshot";
 import { publishScreenshotCaptured, subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
-import { ADMIN_BASE, installInternalLinkInterceptor, navigate, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
+import { ADMIN_BASE, installInternalLinkInterceptor, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { aiAssistantApi } from "./features/ai-assistant/api/ai-assistant-api";
 import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { authApi } from "./features/auth/api/auth-api";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { onUnauthenticated } from "./lib/admin-http/request";
-import { takeBootToken } from "@jini-ai/admin/shell/lib/boot-token-fragment";
-import { readInitialAdminSession } from "./lib/owner-clients";
 import { takePublishCriteriaFromQuery } from "@jini-ai/cms/react/publish-content/publish-criteria-deep-link";
-import { requestPublish } from "./features/publish-content/hooks/publish-request.store";
-import { readPublishToLiveAvailability } from "@jini-ai/admin/publish-content/screen/hooks/publish-availability.store";
-import {
-  setPublishToLiveAvailable,
-} from "./features/publish-content/hooks/publish-availability.store";
+import { requestPublish, unplannedResult } from "./features/publish-content/hooks/publish-request.store";
 import { type PublishCriteria, type PublishRequestResult } from "@jini-ai/cms/publish/content/ui";
 import { subscribeToSettingsChanges } from "./lib/settings-events";
 import { openTabEventSource } from "@jini-ai/admin/shell/lib/tab-event-source";
-import { publishSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 import { publishAssistantDockState, subscribeToAssistantDockRequests } from "@jini-ai/admin/shell/lib/assistant-dock-bus";
 import { isEscapeOwnedByInnerLayer } from "@jini-ai/admin/shell/lib/escape-owned-by-inner-layer";
 import { t as translateAssistantDockDictLabel } from "@jini-ai/admin/shell/components/AssistantDock/assistant-dock-i18n";
@@ -294,24 +283,6 @@ export function useAdminAssistantAvailability({ user }: { user: AdminUser | null
   return enabled;
 }
 
-/**
- * Sends the browser from a section this deployment does not have to the default one.
- *
- * `replace: true`, not a pushed entry, for the reason `useWorkspaceRedirect` already documents for
- * its own near-identical call: a pushed entry would make Back land on the route that just
- * redirected and bounce straight forward again.
- *
- * Empty dependency array — the target is a fixed string, and the component owning this effect is
- * only mounted once the gate has already decided.
- *
- * @complexity O(1) — one fixed navigation call.
- */
-export function useDefaultSectionRedirect(): void {
-  useEffect(() => {
-    navigate({ routePath: "/" }, { replace: true });
-  }, []);
-}
-
 export interface UseLogoutConfirm {
   /** Whether the "are you sure you want to log out?" dialog is open. */
   open: boolean;
@@ -370,7 +341,7 @@ export function useLogoutConfirm({ logout }: { logout: () => Promise<void> }, _o
   return { open, pending, request: () => setOpen(true), cancel: () => setOpen(false), confirm };
 }
 
-export interface UseSidebarDrawer {
+interface UseSidebarDrawer {
   /** Off-canvas sidebar drawer, mobile only (`styles.css`'s `@media (max-width: 900px)`; inert at
    *  desktop widths since `.cms-nav` stays in-flow there regardless of this state). */
   sidebarOpen: boolean;
@@ -432,7 +403,7 @@ export function useInternalLinkInterceptor(): void {
  * key` inline — same fix as `AssistantDock.hooks.tsx`'s `useAssistantDockChrome`, which had an
  * independent copy of the same no-fallback lookup.
  */
-export function translateAssistantDockLabel({ locale, key }: { locale: string; key: string }, _options: Record<string, never> = {}): string {
+function translateAssistantDockLabel({ locale, key }: { locale: string; key: string }, _options: Record<string, never> = {}): string {
   return translateAssistantDockDictLabel({ locale, key, ...ASSISTANT_DOCK_HOST_FIELDS });
 }
 
@@ -545,21 +516,6 @@ export function useChatDockLayout(): UseChatDockLayout {
   // `ChatFab`'s `avoidBottomPx` tracks reality — including mid-transition, since `ResizeObserver`
   // fires on every frame of the `height` CSS transition between default and expanded.
   const [sheetHeightPx, setSheetHeightPx] = useState(0);
-  useEffect(() => {
-    if (!isSheetMode || !chatOpen) {
-      setSheetHeightPx(0);
-      return undefined;
-    }
-    const el = chatDockRef.current;
-    if (!el) return undefined;
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) setSheetHeightPx(entry.contentRect.height);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [isSheetMode, chatOpen]);
-
   // The desktop counterpart: measures the docked panel's actual rendered WIDTH, for the same
   // reason and by the same means. The FAB offsets from the right edge and the desktop dock is
   // pinned to the right edge, so with the dock open the FAB landed squarely on the composer's send
@@ -568,15 +524,16 @@ export function useChatDockLayout(): UseChatDockLayout {
   // themed/resized dock) cannot silently re-open the same overlap.
   const [dockWidthPx, setDockWidthPx] = useState(0);
   useEffect(() => {
-    if (isSheetMode || !chatOpen) {
-      setDockWidthPx(0);
-      return undefined;
-    }
+    if (!isSheetMode || !chatOpen) setSheetHeightPx(0);
+    if (isSheetMode || !chatOpen) setDockWidthPx(0);
+    if (!chatOpen) return undefined;
     const el = chatDockRef.current;
     if (!el) return undefined;
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (entry) setDockWidthPx(entry.contentRect.width);
+      if (!entry) return;
+      if (isSheetMode) setSheetHeightPx(entry.contentRect.height);
+      else setDockWidthPx(entry.contentRect.width);
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -633,7 +590,7 @@ export function useChatDockLayout(): UseChatDockLayout {
   };
 }
 
-export interface UseAgentPageBridge {
+interface UseAgentPageBridge {
   /**
    * State, not a `useRef`, and attached as a callback ref on `App.tsx`'s `<main ref={setContentEl}>`
    * — because the effect below that builds the page driver needs to run *when this node appears*,
@@ -677,7 +634,7 @@ export interface UseAgentPageBridge {
  */
 /**
  * Plan §2's cap on how long `admin.publish_content` waits for the dialog's FIRST plan before
- * answering early with {@link stillWorkingPublishResult}. Comfortably under
+ * answering early with {@link unplannedResult}. Comfortably under
  * `DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS` (30s — `@jini-ai/daemon`'s `frontend-capability-tools.ts`,
  * the relay's own per-call timeout), so a slow plan still gets an ANSWER rather than the whole relay
  * call failing with no answer at all. `requestPublishFn`'s own promise is not cancelled when this
@@ -685,22 +642,6 @@ export interface UseAgentPageBridge {
  * result on screen regardless of which branch answered the model.
  */
 const PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS = 20_000;
-
-/** What `admin.publish_content` answers when {@link PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS} elapses
- *  before the dialog's first plan settles — see this file's own doc above. */
-function stillWorkingPublishResult(): PublishRequestResult {
-  return {
-    opened: true,
-    planned: false,
-    site: null,
-    willPublish: [],
-    willOverwrite: [],
-    leftAlone: [],
-    unmatchedItems: [],
-    unknownTypes: [],
-    nextStep: "Still working out what would change; the dialog will show it.",
-  };
-}
 
 /**
  * Races `requestPublishFn(criteria)` against {@link PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS}. Never
@@ -712,7 +653,7 @@ function stillWorkingPublishResult(): PublishRequestResult {
 function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishRequestResult> }, _options: Record<string, never> = {}): Promise<PublishRequestResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<PublishRequestResult>((resolve) => {
-    timer = setTimeout(() => resolve(stillWorkingPublishResult()), PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS);
+    timer = setTimeout(() => resolve(unplannedResult({}, { nextStep: "Still working out what would change; the dialog will show it." })), PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS);
   });
   return Promise.race([publishing, timedOut]).finally(() => clearTimeout(timer));
 }
@@ -943,7 +884,7 @@ export function useAgentPageBridge(
   return { contentEl, setContentEl, agentBridge };
 }
 
-export interface UseScreenshotAnnouncement {
+interface UseScreenshotAnnouncement {
   /** Whether `admin.capture_screenshot` has captured this admin's screen since the last dismissal. */
   announced: boolean;
   /** Clears `announced` — wired to the `<Toast>`'s `onDismiss` in `App.tsx`. */
@@ -983,11 +924,8 @@ export function useScreenshotAnnouncement(): UseScreenshotAnnouncement {
  * @param navGroups - The (already-translated) nav groups `App.tsx` renders `<Sidebar.Nav>` from.
  * @complexity Time/space: O(navGroups.length) per recompute.
  */
-export function useCollapsibleNavGroupLabels(navGroups: readonly AdminNavGroup[]): readonly string[] {
-  return useMemo(
-    () => navGroups.map((group) => group.label).filter((label): label is string => Boolean(label)),
-    [navGroups],
-  );
+export function useCollapsibleNavGroupLabels({ navGroups }: { navGroups: readonly AdminNavGroup[] }, _options: Record<string, never> = {}): readonly string[] {
+  return navGroups.map((group) => group.label).filter((label): label is string => Boolean(label));
 }
 
 /** Bind the shell copy to its active navigation locale. */

@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { createSitesWorkspace } from "../../../apps/website/src/platform/site-dir/sites-home.js";
 import { resolveSiteDatabasePaths } from "../../../apps/website/src/platform/site-dir/site-databases.js";
-import { moveSitesHome, planSitesMove, inspectStoppedDatabase, parseSitesMoveArgs } from "../sites-move-home.js";
-import { moveLegacySite } from "../../../apps/website/src/platform/site-dir/move-sites-home.js";
+import { parseSitesMoveArgs } from "../sites-move-home.js";
+import { inspectStoppedDatabase } from "../../../apps/website/src/platform/db/kernel/stopped-database.js";
+import { moveLegacySite, moveSitesHome, planSitesMove } from "../../../apps/website/src/platform/site-dir/moves.js";
 import { createNodeDurableJsonPorts, directoryFingerprint, moveDirectoryVerified } from "@jini-ai/platform/fs";
 function fixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-move-home2-"))), repoRoot = path.join(root, "repo"), dir = path.join(root, "Documents", "Tovu", "sites", "alpha");
@@ -114,13 +115,13 @@ for (const databases of ["inSite", "appData"] as const) test(`apply verifies bot
     assert.equal(f.workspace.running({ path: target }).peek({}), null); assert.equal(f.workspace.running({ path: f.dir }).peek({}), null);
   } finally { f.cleanup(); }
 });
-test("apply refuses every running site before changing any batch item, and never uses its stop port", async () => {
+test("apply refuses every running site before changing any batch item", async () => {
   const f = fixture();
   try {
     const live = f.workspace.claim({ path: f.dir, app: "Web", port: 3456 });
-    const before = directoryFingerprint({ dir: f.dir }); let stopped = 0;
-    await assert.rejects(moveSitesHome({ repoRoot: f.repoRoot }, { apply: true, workspace: f.workspace, stop: async () => { stopped++; } }), { message: `Site is running in Web: ${f.dir}. Stop it before moving it.` });
-    assert.equal(stopped, 0); assert.equal(directoryFingerprint({ dir: f.dir }), before);
+    const before = directoryFingerprint({ dir: f.dir });
+    await assert.rejects(moveSitesHome({ repoRoot: f.repoRoot }, { apply: true, workspace: f.workspace }), { message: `Site is running in Web: ${f.dir}. Stop it before moving it.` });
+    assert.equal(directoryFingerprint({ dir: f.dir }), before);
     assert.equal(f.workspace.running({ path: f.dir }).peek({})?.token, live.record.token);
     f.workspace.running({ path: f.dir }).release({ token: live.record.token });
   } finally { f.cleanup(); }

@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { createHash } from "node:crypto";
 import type { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 import { buildShareZip } from "../share-zip.js";
-import { SHARE_LIMITS } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import type { SiteSharePlanContent } from "../plan-content.js";
 import { checkSiteBackupLimits, collectSiteBackupFiles } from "../sources.js";
 import { skipOversizedFiles, type PlannedDiskFile } from "@jini-ai/devops/backup/site/sources";

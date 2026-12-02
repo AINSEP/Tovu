@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fixtureTaxonomySurfaces } from "./helpers/surfaces.js";
 import test from "node:test";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { deriveContentReadRegistrations } from "#src/assistant/content-read-tool";
@@ -9,7 +10,7 @@ test("term card owns a single-item read with the taxonomy permission and full te
   let reads = 0;
   const deps = { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }),
     termRepo: { findByIdFull: async ({ id }: { id: string }) => { reads++; return id === "t" ? term : null; } } } as unknown as TaxonomyToolDeps;
-  const card = () => deriveContentReadRegistrations({ sourceRegistrations: buildTaxonomyRegistrations({ routeDeps: deps }) }).find(r => r.descriptor.id === "content_read.term")!;
+  const card = () => deriveContentReadRegistrations({ sourceRegistrations: buildTaxonomyRegistrations({ routeDeps: deps, surfaces: fixtureTaxonomySurfaces({}) }) }).find(r => r.descriptor.id === "content_read.term")!;
   assert.ok(card());
   assert.deepEqual(await card().handler({ input: { termId: "t" }, principal: { id: "owner" } } as ToolExecutionContext), { term });
   await assert.rejects(card().handler({ input: { termId: "gone" }, principal: { id: "owner" } } as ToolExecutionContext),

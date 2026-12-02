@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildBaseSystemOverlay, buildBashGuidanceBlock } from '../assistant-system-overlay.js';
+import { buildBaseSystemOverlay, BASH_GUIDANCE_BLOCK } from '../assistant-system-overlay.js';
 
 test('an attached picture and saved tool result have a safe first read in every chat permission mode', () => {
   for (const nativeToolAccess of [false, true]) for (const prohibited of [false, true]) {
@@ -11,7 +11,7 @@ test('an attached picture and saved tool result have a safe first read in every 
     assert.match(overlay, /Never use Bash, shell commands or scripts to inspect attachments or saved tool results/);
     assert.match(overlay, /chat_list_pending_attachments/);
   }
-  assert.doesNotMatch(buildBashGuidanceBlock({ disallowedTools: ['Bash'] }), /Read remains available only for reading Tovu's own source/);
+  assert.doesNotMatch(BASH_GUIDANCE_BLOCK, /Read remains available only for reading Tovu's own source/);
 });
 
 test('a pending image job advertises a real wait before polling without a red Bash sleep row', () => {

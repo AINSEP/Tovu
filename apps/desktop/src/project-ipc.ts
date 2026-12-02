@@ -1,3 +1,4 @@
+import { SITE_IPC_CHANNELS, SITE_PRESENCE_CHANNEL } from "./contracts/project.ts";
 import { readIdleSiteSleepMinutes } from "./site-view-preference.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,9 +7,8 @@ import { cancel, createLifecycleApi, createSiteLifecycleCtx, manualStart, notePr
 import { registerIdleSiteSleepIpc } from "./site-view-preference.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
 import { createDirectoryRelocationGate } from "@jini-ai/platform/fs";
-import { classifySiteDirSafely } from "./site-dir-store.ts";
 import { type ProjectIpcDeps, type ProjectSiteLifecycle, type SiteRow } from "./project-ipc.types.ts";
-import { handleStart, handleStop, handleOpenExternal, handleGetPreview } from "./project-ipc.server.ts";
+import { handleStart, handleStop, handleOpenExternal } from "./project-ipc.server.ts";
 import { createSitePresence, type PresenceSender } from "@jini-ai/desktop-host/shell/site-presence";
 import { handleList, rescanSites, handleAddSiteFolder, handleLocate } from "./project-ipc.catalog.ts";
 import { planNewSiteDir, handleCreate, handleTokenSignInPlugins } from "./project-ipc.create.ts";
@@ -29,40 +29,12 @@ import { handleAddSite, handleImportArchive } from "./project-ipc.import.ts";
  * (`before-quit`, `main.ts`) and deleting the project (`handleDelete` below) were the only two
  * paths, and an operator who wanted one site down had to find and kill its process from a terminal.
  *
- * The channel literals below are INLINED rather than imported from `contracts/project.ts`, same
- * reason `runner-ipc-stubs.ts` inlines its own: this is CommonJS main-process code and the
- * contracts are TypeScript with no compiled output guaranteed at runtime from a source checkout.
- * `project-ipc.test.ts` parses the contract source and fails if any literal here drifts from it.
+ * Main and preload share the frozen channel map in `contracts/project.ts`.
  *
  * Every dependency arrives on `deps` rather than through a `require("electron")` or a closed-over
  * module-level variable, so every handler here is callable from plain `node --test` against fakes —
  * no real Electron, no real `tovu serve` child, no real filesystem beyond what a test points it at.
  */
-
-export const SITE_IPC_CHANNELS = Object.freeze({
-  list: "runner:sites:list",
-  create: "runner:sites:create",
-  planNewDir: "runner:sites:plan-new-dir",
-  delete: "runner:sites:delete",
-  openExternal: "runner:sites:open-external",
-  start: "runner:sites:start",
-  stop: "runner:sites:stop",
-  keepRunning: "runner:sites:keep-running",
-  rescan: "runner:sites:rescan",
-  listFolders: "runner:sites:folders:list",
-  addFolder: "runner:sites:folders:add",
-  removeFolder: "runner:sites:folders:remove",
-  setHome: "runner:sites:home:set",
-  saveSettings: "runner:sites:settings:save",
-  addSite: "runner:sites:add-site",
-  importArchive: "runner:sites:import-archive",
-  cancelImport: "runner:sites:cancel-import",
-  rename: "runner:sites:rename",
-  preview: "runner:sites:preview",
-  locate: "runner:sites:locate",
-  tokenSignInPlugins: "runner:sites:token-sign-in-plugins",
-});
-const SITE_PRESENCE_CHANNEL = "runner:sites:presence";
 
 /**
  * Registers the real `runner:sites:*` handlers, including discovery-folder settings.
@@ -89,7 +61,7 @@ const SITE_PRESENCE_CHANNEL = "runner:sites:presence";
  *   userData at the same call site every other consumer resolves it from — feeds
  *   `buildSiteRecord`'s `previewVersion` field.
  * @param deps.readPreviewDataUrl `site-preview-store.ts`'s reader, bound the same way —
- *   {@link handleGetPreview}'s on-demand fetch.
+ *   the preview channel's on-demand fetch.
  * @param deps.deletePreview `site-preview-store.ts`'s remover, bound the same way —
  *   called beside `untrackSite` in {@link deleteProject}.
  * @param deps.adoptSiteDir `site-dir-store.ts`'s folder-to-site-dir classifier/initializer.
@@ -151,10 +123,9 @@ export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, option
  */
 function registerSiteCrudHandlers<TCtx>({ deps, ctx }: { deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>> }, _optional = {}): void {
   const states = ctx.states;
-  const classifySiteDir = deps.classifySiteDir ?? classifySiteDirSafely;
   const relocationGate = createDirectoryRelocationGate<SiteRow>({
     directoryOf: ({ row }) => row.siteDir,
-    classifyDirectory: ({ directory }) => classifySiteDir({ dir: directory }),
+    classifyDirectory: ({ directory }) => deps.classifySiteDir({ dir: directory }),
   });
   deps.ipcMain.handle(SITE_IPC_CHANNELS.list, () => handleList({ ...deps, siteRuntime: states, relocationGate }));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.planNewDir, (_event, input) => ({
@@ -232,7 +203,8 @@ function registerSiteImportHandlers<TCtx>({ deps, ctx }: { deps: ProjectIpcDeps<
   deps.ipcMain.handle(SITE_IPC_CHANNELS.addSite, (_event, input) => handleAddSite({ ...deps, siteRuntime: states }, input ?? {}));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.importArchive, (_event, input) => handleImportArchive(input, { ...deps, siteRuntime: states }));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.cancelImport, () => deps.stopRunningImports({}, { reason: "cancel" }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.preview, (_event, id) => handleGetPreview({ id, deps }));
+  // Read cached bytes on demand; the reader hashes the id instead of using it as a file path.
+  deps.ipcMain.handle(SITE_IPC_CHANNELS.preview, (_event, id) => deps.readPreviewDataUrl({ id }));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.locate, (_event, id) => handleLocate({ id, deps: { ...deps, siteRuntime: states } }));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.tokenSignInPlugins, () => handleTokenSignInPlugins(deps));
 }

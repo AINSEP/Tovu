@@ -1,13 +1,9 @@
+import type { CredentialCopyRequired } from "@jini-ai/integrations/credentialed-http/tools";
 import { buildFormSurface } from "@jini-ai/ui/mcp-ui/surfaces";
 import { askThenReport } from "@jini-ai/daemon/surface-exchanges";
 import { createCredentialCopyRegistrations } from "@jini-ai/integrations/credentialed-http/tools";
 import { type AgentToolDefinition, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from '@jini-ai/core';
-import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
-import type { InstanceAuthorizeFn } from '@jini-ai/core/gated-mutations';
-
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
-
-import type { CredentialCopyProjectKeysPort } from '@jini-ai/integrations/credentialed-http/tools';
 import { toolMetadata } from '@jini-ai/core/tool-metadata/custom-credentials';
 import type { CredentialCopyToolHost } from '@jini-ai/integrations/credentialed-http/tools';
 import { tovuCredentialCardIdentity } from './tovu-credential-card-identity.js';
@@ -16,14 +12,7 @@ export const CREDENTIAL_COPY_TOOL_ID = 'credential_copy_from_project';
 const NEW_KEY = ':new-key';
 
 /** Trusted host ports: the owner inventory is rendered only inside the principal-bound card. */
-export interface CredentialCopyToolDeps {
-  readonly workspaceId: string;
-  readonly ownerPrincipalId: Promise<string>;
-  readonly authorize: AuthorizeFn;
-  readonly gatedMutations: { gatewayDeps: { authorizeInstance?: InstanceAuthorizeFn } };
-  /** Only the project-keys members the neutral copy tool calls; the host binds its full Project Keys service. */
-  readonly projectKeys?: CredentialCopyProjectKeysPort;
-}
+export type CredentialCopyToolDeps = CredentialCopyRequired;
 export const catalog: AgentToolDefinition[] = [{ name: CREDENTIAL_COPY_TOOL_ID,
   description: 'Use a saved key or OAuth connection on this site. Opens the owner-only picker of Shared Keys and keys saved on other sites of this install, with one approval card. ' +
     'Choose Enter a new key to open the normal secure key card. Accepts no selections, site identity or secrets from the model. ' +

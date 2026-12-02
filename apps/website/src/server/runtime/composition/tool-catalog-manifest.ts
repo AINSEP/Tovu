@@ -1,3 +1,4 @@
+import { composePublishDestination } from "./publish-destination.js";
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 import { withPluginHookRefusals } from '@jini-ai/plugins/host/hook-refusals';
 import { requireAssetDestination, prepareAssetWrites, writeAssetFiles } from '@jini-ai/cms/asset-transfer/asset-destinations';
@@ -21,18 +22,14 @@ import { bundledAgentPluginsDir } from "./site-paths.js";
 import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
 import { composeAgentPluginConnectServices } from "./agent-plugin-service-ports.js";
 import { createDatabaseTransferAdapters } from "./database-transfer-adapters.js";
-import { toolSearchKeywords } from "#src/assistant/tool-registrations";
+import { toolSearchKeywords } from "#src/assistant/tool-search-keywords";
 import { bundledContributionSources } from "#src/features/agent-plugins/bundled-contribution-sources";
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { buildProjectKeyRegistrations } from "#src/features/project-keys/host-bindings";
 import { projectKeysRisk } from "@jini-ai/user-management/project-keys/tools";
 import { devRestartPortFromEnv } from "#src/platform/dev-supervisor/dev-restart";
-import { deployConfigGenerators } from "#src/features/deployments/index";
 import { findCandidateDestination } from "@jini-ai/devops/deploy/site/publish-candidate";
-import { PUBLISH_CANDIDATE_ORIGIN_KEY } from "#src/features/publish-trust/candidate-policy";
-import { nodeProvisioningFileIo } from "@jini-ai/cms/publish/trust/provisioning.node-io";
-import { COMMITTED_JSON_CODEC, createFileProvisioning, PUBLISH_TRUST_CONFIG_PATH, type PublishTrustProvisioningPort } from "@jini-ai/cms/publish/trust/provisioning";
-import { resolveCommittedConfigRoot } from "#src/features/publish-trust/host-settings";
+import type { PublishTrustProvisioningPort } from "@jini-ai/cms/publish/trust/provisioning";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import type { LoadPluginCredentialCards } from "@jini-ai/agent-plugins/connect";
 import path from "node:path";
@@ -58,8 +55,8 @@ import { buildProviderStatusRegistrations, providerStatusDerivedRisk } from "#sr
 import { buildCredentialCopyRegistrations, credentialCopyDerivedRisk } from "#src/features/custom-credentials/credential-copy-tool";
 import { saveAgentPluginToken } from "#src/features/agent-plugins/access-token-tool";
 import { contributeAgentPluginsInstallTools } from "#src/features/agent-plugins/install-tool";
-import { createHostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { hostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { createPluginInstallAttachmentReader } from "./plugin-install-attachment-reader.js";
 import type { InstallAttachmentReader } from "@jini-ai/core/contracts/headless/plugin-install-source";
 import type { AssistantToolContributions, AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
@@ -99,11 +96,10 @@ import { buildApiCredentialSaveHandlers, contributeCustomCredentialsTools } from
 import { contributeDatabaseTools } from "#src/features/database/tool-registrations";
 import { contributeDatabaseTransferTools } from "#src/features/database-transfer/tool-registrations";
 import { contributeDomainDnsAndChangeTools } from "@jini-ai/devops/dns/site/dns-tools";
-import { createDefaultHttpClient } from "#src/platform/http/index";
+import { createDefaultHttpClient } from "#src/platform/http/client";
 import type { EgressPolicy } from "@jini-ai/core/contracts/runtime";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { LIVE_PAGE_EGRESS_POLICY, WEB_FETCH_EGRESS_POLICY, WEB_SCREENSHOT_EGRESS_POLICY } from "#src/platform/http/index";
-import { createSiteWebFetchEgressPolicy } from "#src/platform/http/egress-policies";
+import { LIVE_PAGE_EGRESS_POLICY, WEB_FETCH_EGRESS_POLICY, WEB_SCREENSHOT_EGRESS_POLICY, createSiteWebFetchEgressPolicy } from "#src/platform/http/egress-policies";
 import { renderPublicPage, createRenderBrowserPool, openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/diagnostics/web-evidence/playwright";
 import { contributeWebTools } from "@jini-ai/platform/web/tool-registrations";
 import type { WebFetchPorts } from "#src/features/web/web-page";
@@ -136,7 +132,7 @@ import { contributeFsFilesTools } from "#src/features/fs-files/tool-registration
 import { contributePagesTools } from "@jini-ai/cms/pages/tool-registrations";
 import { contributeEmailTemplatesTools } from "#src/features/email-templates/tool-registrations";
 import { contributePluginsTools } from "#src/features/plugin-runtime/tool-registrations";
-import { buildRegistrations as buildPluginsInstallRegistrations, contributePluginsInstallTools } from "#src/features/plugin-runtime/install-tool";
+import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as pluginsInstallDerivedRisk } from "#src/features/plugin-runtime/install-tool";
 import { contributePluginSourceTools } from "#src/features/plugin-runtime/source-tools";
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
@@ -465,15 +461,7 @@ export function installFirstPartyToolContributors(
     domain: "credential-copy", risk: credentialCopyDerivedRisk,
     build: (deps, surfaces) => buildCredentialCopyRegistrations({ deps, surfaces, saveNew: buildApiCredentialSaveHandlers({ routeDeps: deps, surfaces }).create }),
   } });
-  const candidatePaths = deployConfigGenerators.readBundledDeployConfigCandidatePaths({ sourceRoot: bundledPluginsRoot });
-  const committedRoot = resolveCommittedConfigRoot();
-  // Scan repo-relative configs against resolveCommittedConfigRoot, as the HTTP route does.
-  // Own-server mode starts wherever Electron was opened; bare process.cwd() would scan the wrong repo.
-  const findPublishCandidate = () => findCandidateDestination({ io: nodeProvisioningFileIo, resolvePath: ({ relative }) => path.join(committedRoot, relative), publicOriginKey: PUBLISH_CANDIDATE_ORIGIN_KEY }, { candidatePaths });
-  // The assembled committed-config port, resolved against the same root as `findPublishCandidate`
-  // and the HTTP route's own provisioning (`modules/publish-content.ts`), so an assistant-tool
-  // connect and a dialog connect never disagree about which file they wrote.
-  const publishTrustProvisioning = createFileProvisioning({ io: nodeProvisioningFileIo, codec: COMMITTED_JSON_CODEC, path: path.join(committedRoot, PUBLISH_TRUST_CONFIG_PATH) });
+  const { findCandidate: findPublishCandidate, provisioning: publishTrustProvisioning } = composePublishDestination({ sourceRoot: () => bundledPluginsRoot, order: "candidates-first" });
   installCredentialSaveTools(contributions);
   installWorkspaceToolContributors(contributions);
   if (routines) contributions.contributors.register({ contribution: contributeRoutineTools({ ...routines, requireHumanConfirm: requireRoutineHumanConfirm }) });
@@ -613,7 +601,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
-  contributions.contributors.register({ contribution: contributePagesTools({ host: bindPagesToolHost({}) }) });
+  contributions.contributors.register({ contribution: contributePagesTools({ host: pagesToolHost }) });
   contributions.contributors.register({ contribution: contributeEmailTemplatesTools() });
   return bundledPluginsRoot;
 }
@@ -626,13 +614,13 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
       mcp: { ...deps.mcp, notifyRosterChanged: () => deps.notifyRosterChanged() },
     } }),
   }, surfaces) } });
-  contributions.contributors.register({ contribution: { ...contributePluginsInstallTools({ readInstallAttachment }), build: deps => buildPluginsInstallRegistrations({ ...deps, readInstallAttachment,
-    // Bind directly: the contributor's dependency spread would freeze this call-time fact.
+  contributions.contributors.register({ contribution: { domain: "plugins-install", risk: pluginsInstallDerivedRisk, build: deps => buildPluginsInstallRegistrations({ ...deps, readInstallAttachment,
+    // Read deployment facts at invocation time, including changes after catalog construction.
     get hostSignals() { return resolveHostSignals({ env: process.env }); },
   }) } });
   contributions.contributors.register({ contribution: contributePluginSourceTools() });
   const agentPluginsInstall = contributeAgentPluginsInstallTools({ readInstallAttachment,
-    pluginInstallSource: createHostPluginInstallSource({}),
+    pluginInstallSource: hostPluginInstallSource,
   });
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
@@ -675,11 +663,9 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeSiteGuideTools({}) });
   // H4: the owner-approved resume of agent work the assistant switch paused (`agent-pause-gate.ts`).
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
-  // Site update: absent unless the host composes a platform runtime as `siteUpdateRuntime` (desktop, self-hosted).
-  contributions.contributors.register({ contribution: { ...contributeSiteUpdateTools(), build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null; ownerPrincipalId?: Promise<string> }, surfaces) => contributeSiteUpdateTools().build({
+  // Site-update checks are absent unless the host composes a configured self-hosted feed.
+  contributions.contributors.register({ contribution: { ...contributeSiteUpdateTools(), build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null }, surfaces) => contributeSiteUpdateTools().build({
     authorize: ({ ctx, permission }) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission }, { entityType: "site-update" }),
-    // No owner id composed means no principal can match it, so every update approval is refused.
-    readOwnerId: async () => { if (!deps.ownerPrincipalId) throw new Error("The installation owner is not known."); return await deps.ownerPrincipalId; },
     runtime: deps.siteUpdateRuntime ?? null,
   }, surfaces) } });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });

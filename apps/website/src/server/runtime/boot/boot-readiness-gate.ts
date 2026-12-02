@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { siteKeySources } from "#src/features/webhooks/site-key-read-bindings";
 import { runProductionReadinessGate, type BootRefusalFailure } from "./production-readiness-gate.js";
 import { CAPABILITY_INVENTORY } from "../configuration/capability-inventory.js";
-import { DEFAULT_OWNER_PASSWORD } from "../../../features/identity/wiring.js";
+import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { inspectSiteKeyMaterial } from "#src/features/webhooks/keyring.env";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { warnOnBootReadinessGaps } from "./boot-readiness-warnings.js";
@@ -53,12 +53,7 @@ export async function runProductionReadinessGateOrExit(): Promise<void> {
       // in `app.ts` falls back to the literal dev placeholder `"dev-only-insecure-seed"` whenever
       // that env var is absent.
       hasDevSecretPlaceholder: !env.ANALYTICS_ROOT_KEY_SEED,
-      // Not yet detectable here — `deps.ts` seeds a hardcoded `localhost`/`example.com`
-      // origin+egress-allowlist unconditionally, with no env-var escape hatch, so this check cannot
-      // yet distinguish a real deploy from a dev one. A disclosed gap, not fixed here.
-      hasLocalhostEgressAllowance: false,
-      // ADR-046 analytics durability: the real composition wires the durable SqliteBufferSink.
-      hasAlwaysOnAnalyticsStub: false,
+      // Egress-default detection remains a gap; no environment-backed check is wired here.
       // True when `TOVU_ADMIN_PASSWORD` is unset or still equal to `DEFAULT_OWNER_PASSWORD` — the
       // exact literal `identity/wiring.ts`'s `buildIdentityRouteDeps()` falls back to when seeding
       // the owner account. Imported from that module so this can never drift out of sync with what

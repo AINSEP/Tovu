@@ -16,7 +16,7 @@ import type { FederationDeps } from "./mcp-federation/registrations.js";
  */
 
 /** Everything one process needs to build its own federation runtime. */
-export interface CreateFederationRuntimeParams {
+interface CreateFederationRuntimeParams {
   readonly presetRegistry?: import("@jini-ai/mcp/federation").FederatedMcpPresetRegistry;
   readonly registry: ToolRegistry;
   readonly deps: FederationDeps;

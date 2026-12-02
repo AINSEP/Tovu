@@ -139,16 +139,19 @@ test('activated SQL checkout binds original merchant scope, blocks foreign membe
   await ledger.transaction({ fn: tx => tx.enqueueOutbox({ message: { id: 'blocked-first', workspaceId: 'workspace', mode: 'test',
     topic: 'payment.succeeded', aggregateId: 'missing-association', payloadJson: JSON.stringify({ reference: blockedOrder.order.id }), createdAt: 0 } }) });
   const request = runtime.commerce.forRequest();
+  const { createOrder } = request;
+  const { pay } = runtime.commerce;
   const readsBeforeRequest = credentialReads;
   assert.equal(await request.checkoutOrigin(), 'https://shop.example');
   await request.activate();
-  const checkout = await request.createOrder({ memberId: 'buyer', priceId: 'price' });
+  const checkout = await createOrder({ memberId: 'buyer', priceId: 'price' });
   assert.equal(credentialReads - readsBeforeRequest, 1, 'origin, admission and create share one provider readiness read per request');
   await assert.rejects(runtime.commerce.pay({ memberId: 'foreign-member', orderId: checkout.order.id })); assert.equal(creates, 0);
-  const paid = await runtime.commerce.pay({ memberId: 'buyer', orderId: checkout.order.id });
+  const paid = await pay({ memberId: 'buyer', orderId: checkout.order.id });
   assert.equal(paid.order.status, 'paid'); assert.equal(paid.payment?.captured.minorUnits, 1200); assert.equal(creates, 1);
   assert.equal(returnUrl, `https://shop.example/commerce/return?orderId=${checkout.order.id}`);
   assert.equal(webhookUrl, 'https://shop.example/api/payments/webhooks/site/lipay/test');
+  assert.equal((await runtime.commerce.status()).webhookUrl, webhookUrl);
   await runtime.commerce.pay({ memberId: 'buyer', orderId: checkout.order.id }); assert.equal(creates, 1);
   await activate(false); await write({});
   const read = await runtime.commerce.readOrder({ memberId: 'buyer', orderId: checkout.order.id });

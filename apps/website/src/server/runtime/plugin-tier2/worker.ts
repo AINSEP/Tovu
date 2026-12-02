@@ -16,19 +16,11 @@ import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { pluginHostBinding } from "../../../features/plugin-runtime/host-binding.js";
 import { CONTENT_ANALYZER_RUNTIME_SOURCE } from "../../../features/plugin-runtime/built-ins/content-analyzer/index.js";
 import { TOVU_SITE_PLUGIN_SDK_SPECIFIERS } from "../../../features/plugin-runtime/site-plugin-vocabulary.js";
-import { startTier2Worker, type Tier2ImportPolicy } from "@jini-ai/plugins/host/worker";
+import { startTier2Worker, type Tier2ImportPolicy, type StartTier2WorkerRequired, type StartTier2WorkerOptional } from "@jini-ai/plugins/host/worker";
 import { registerPluginSdkResolver } from "../../../features/plugin-runtime/sdk-resolver.js";
 
-export interface Tier2WorkerMainRequired {
-  /** The `Tier2Request` the host posted as `workerData` (built by the server from a validated manifest). */
-  readonly workerData: unknown;
-  readonly parentPort: { postMessage(message: unknown): void } | null;
-}
-
-export interface Tier2WorkerMainOptional {
-  /** Test seam. Omitted ⇒ register both SDK specifiers in this worker, then real `import()`. */
-  readonly importModule?: (entryPath: string) => Promise<unknown>;
-}
+type Tier2WorkerMainRequired = Pick<StartTier2WorkerRequired, "workerData" | "parentPort">;
+type Tier2WorkerMainOptional = Pick<StartTier2WorkerOptional, "importModule">;
 
 /**
  * C043: what a Tier-2 plugin's own modules may import by name — the SDK specifiers only, for every

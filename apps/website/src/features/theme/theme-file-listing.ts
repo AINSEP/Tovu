@@ -25,9 +25,6 @@ function visitThemeDirEntry({ dir, name, depth, base, found }: { dir: string; na
   if (stat.isSymbolicLink()) return;
   if (stat.isDirectory()) walkThemeDir({ dir: full, depth: depth + 1, base, found });
   else if (stat.isFile()) found.push(relative(base, full).split(sep).join("/"));
-  else {
-    // Special entries are outside the theme file walk.
-  }
 }
 
 /**

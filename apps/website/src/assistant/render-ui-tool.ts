@@ -66,7 +66,7 @@ const RENDER_UI_COPY = {
 };
 
 export function buildRenderUiRegistrations(
-  { _routeDeps, surfaces }: { _routeDeps: unknown; surfaces: AssistantSurfaceDeps },
+  { surfaces }: { surfaces: AssistantSurfaceDeps },
   /** Test-only seam: production callers never pass this, so Jini's default grace always
    * applies for real; a test that needs to prove the grace period itself elapses (rather than
    * exercising the fast, message-arrives-immediately path) can shrink it instead of taking a real

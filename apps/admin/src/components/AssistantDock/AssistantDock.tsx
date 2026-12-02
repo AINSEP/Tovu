@@ -58,7 +58,6 @@ import { useExecutionConfig } from "./hooks/execution-config.hooks";
 import { useLocalCliSelectionSeam } from "./hooks/local-cli-selection.hooks";
 import { t as translateMedia } from "../../features/media/media-i18n";
 import { t as translateAiAssistant } from "../../features/ai-assistant/ai-assistant-i18n";
-import { PushToTalkMicButton } from "../../features/voice-input/PushToTalkMicButton";
 import { createAdminTypedAnswerPoster, onTovuSecretRedacted } from "../../lib/shell-collaborators";
 import { SKILL_INSTALL_CONFIRMATION_HOST } from "../../features/skills/skill-install-confirmation-host";
 import "../../styles/assistant.css";
@@ -162,7 +161,8 @@ const DockChatPane = bindDockChatPane({
     ChatCleanupSelectionActions: (props) => <ChatCleanupSelectionActions {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} />,
     SkillInstallConfirmation,
     ConfirmDialog,
-    PushToTalkMicButton,
+    // Voice stays paused; the required Jini slot has no renderer.
+    PushToTalkMicButton: (_required, _optional = {}) => null,
     chat: { useT },
   },
   hooks: { useDockChatCleanup, useWiredAssistantSubagentsSettings },

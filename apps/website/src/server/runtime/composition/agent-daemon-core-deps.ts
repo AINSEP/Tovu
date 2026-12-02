@@ -1,3 +1,4 @@
+import { createInMemoryAgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import { type AgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 /** ADR-070 retained daemon composition. No site routes, migrations, plugin lifecycle or outbox.
@@ -17,7 +18,7 @@ import type { SiteStorage } from "#src/platform/site-dir/types";
 import { SqliteSettingsRepo } from "#src/features/settings/repo.sqlite";
 import { SqliteToolAttemptAuditSink } from "#src/features/tool-audit/repo.sqlite";
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
-import { createInMemoryAgentSessionStore, createSqliteAgentSessionStore } from "#src/assistant/persistence/agent-session-store";
+import { createSqliteAgentSessionStore } from "#src/assistant/persistence/agent-session-store";
 import { createInMemoryConversationToolApprovalStore } from "#src/assistant/external-mcp-tool-approval-adapters";
 import { createSqliteConversationToolApprovalStore } from "#src/assistant/persistence/conversation-tool-approval-store";
 import { createDaemonCoreClient, type DaemonCoreClient } from "../../inbound/assistant/agent-daemon-core-client.js";
@@ -108,7 +109,7 @@ function assertSnapshotMatchesEnv({ env, snapshot }: { env: NodeJS.ProcessEnv; s
  * @complexity O(1) repository construction; no queries, migration, seed or plugin recovery.
  */
 function retainedRepositories({ client }: { client?: SiteDbClient }, _options = {}): RetainedRepositories {
-  if (!client) return { settingsRepo: new InMemorySettingsRepo(), agentSessions: createInMemoryAgentSessionStore(),
+  if (!client) return { settingsRepo: new InMemorySettingsRepo(), agentSessions: createInMemoryAgentSessionStore({}),
     conversationToolApprovals: createInMemoryConversationToolApprovalStore(), toolAttemptAuditSink: createInMemoryToolAttemptAuditSink({}) };
   return { settingsRepo: new SqliteSettingsRepo({ store: client.content }), agentSessions: createSqliteAgentSessionStore({ store: client.chat, clock: createSystemClock() }),
     conversationToolApprovals: createSqliteConversationToolApprovalStore({ store: client.chat }), toolAttemptAuditSink: new SqliteToolAttemptAuditSink({ store: client.content }) };

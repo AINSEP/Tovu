@@ -1437,8 +1437,10 @@
   "min": [],
   "full": [
    {
-    "name": "<name>",
-    "slug": "<slug>"
+    "patch": {
+     "name": "<name>",
+     "slug": "<slug>"
+    }
    }
   ]
  },
@@ -2090,8 +2092,9 @@
   ]
  },
  "listCommentsQueue": {
-  "min": [],
+  "min": [{}],
   "full": [
+   {},
    {
     "status": "pending",
     "cursor": "<cursor>",
@@ -2377,18 +2380,6 @@
    }
   ]
  },
- "setSitesHome": {
-  "min": [
-   {
-    "path": "<path>"
-   }
-  ],
-  "full": [
-   {
-    "path": "<path>"
-   }
-  ]
- },
  "listSites": {
   "min": [],
   "full": []
@@ -2518,10 +2509,6 @@
   ]
  },
  "getPublishStatus": {
-  "min": [],
-  "full": []
- },
- "listPublishDestinations": {
   "min": [],
   "full": []
  },

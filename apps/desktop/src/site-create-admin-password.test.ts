@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import test from "node:test";
-import { adoptSiteDir, initSiteDir, resolveOrInitSiteDir, resolveSiteDir, stateFilePath } from "./site-dir-store.ts";
+import { adoptSiteDir, initSiteDir, resolveOrInitSiteDir, stateFilePath } from "./site-dir-store.ts";
 
 test("every desktop create arm passes a private password on stdin and strips inherited credentials", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-owner-spawn-"));
@@ -18,7 +18,7 @@ test("every desktop create arm passes a private password on stdin and strips inh
   const baseEnv = { TOVU_ADMIN_PASSWORD: "desktop-inherited-password-fixture", TOVU_ADMIN_USER: "deployed-owner" };
   try {
     for (const adminPassword of [undefined, " desktop chosen 🔑 "]) {
-      for (const arm of ["init", "resolve", "adopt", "env", "picker"] as const) {
+      for (const arm of ["init", "resolve", "adopt"] as const) {
         const dir = path.join(root, `${arm}-${adminPassword === undefined ? "default" : "custom"}`);
         const statePath = stateFilePath({ userDataDir: path.join(root, `${arm}-state`) });
         let payload = "";
@@ -38,8 +38,6 @@ test("every desktop create arm passes a private password on stdin and strips inh
         if (arm === "init") await initSiteDir(input);
         if (arm === "resolve") await resolveOrInitSiteDir({ ...input, onMissingSite: "init" });
         if (arm === "adopt") await adoptSiteDir(input);
-        if (arm === "env") await resolveSiteDir({ ...input, envDir: dir, onMissingSite: "init" });
-        if (arm === "picker") await resolveSiteDir({ ...input, pickDir: () => dir });
         assert.equal(childEnv.TOVU_ADMIN_PASSWORD, undefined);
         assert.equal(childEnv.TOVU_ADMIN_USER, undefined);
         assert.equal(baseEnv.TOVU_ADMIN_PASSWORD, "desktop-inherited-password-fixture");

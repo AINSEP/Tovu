@@ -6,7 +6,8 @@ import type { ToolExecutionResult, ToolExecutor } from "@jini-ai/daemon";
 
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
-import { describeInput, withToolAttemptAudit } from "../tool-audit-preset.js";
+import { describeInput } from "@jini-ai/daemon/tool-audit";
+import { withToolAttemptAudit } from "./fixtures/tool-audit.js";
 import type { RedactedToolExecutionResult } from "../tool-recovery-preset.js";
 
 /**

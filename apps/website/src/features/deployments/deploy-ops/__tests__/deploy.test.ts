@@ -3,7 +3,7 @@ import { InMemoryPublishHistoryStore, listPublishDestinations } from "@jini-ai/d
 import { loadBundledDeployTargets } from "../../deploy-targets/__tests__/bundled-deploy-targets.fixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runDeploy, runDeployOps } from "../run-ops.js";
+import { runDeploy, runDeployOps } from '#src/features/deployments/deploy-ops/__tests__/ops-bindings.support';
 import { buildDeployOpsRegistrations } from "../tool-registrations.js";
 import type { DeployOpsContext, DeployOpsDeployInput, DeployOpsDeployResult } from "@jini-ai/devops/deploy";
 import { fixture, execution } from "./example-ops-fixture.js";

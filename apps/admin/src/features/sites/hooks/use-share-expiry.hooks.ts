@@ -31,7 +31,7 @@ export interface ShareExpiryController {
 const DAY_CHOICES: readonly ShareExpiryDays[] = [7, 30, 90];
 
 /** Keeps only the server's choices this admin knows; anything unexpected is dropped, never guessed. O(1). */
-export function shareExpiryChoices({ offered }: { offered: readonly (number | null)[] | undefined }, _optional = {}): readonly ShareExpiryDays[] {
+function shareExpiryChoices({ offered }: { offered: readonly (number | null)[] | undefined }, _optional = {}): readonly ShareExpiryDays[] {
   return DAY_CHOICES.filter(days => offered?.includes(days) === true);
 }
 

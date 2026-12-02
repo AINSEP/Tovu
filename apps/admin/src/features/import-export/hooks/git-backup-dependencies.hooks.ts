@@ -23,7 +23,7 @@ export const defaultGitBackupPort: GitBackupPort = {
 /** This admin's collaborator for the package's Git backup hook: its API-error wording. Module-level,
  *  so the field keeps its identity. */
 export const GIT_BACKUP_HOST: GitBackupHost = {
-  describeError: (required) => describeApiError(required),
+  describeError: describeApiError,
 };
 
 /** The zero-argument half of the `useX(dependencies)` / `useWiredX()` pair: the live port and this

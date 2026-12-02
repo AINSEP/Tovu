@@ -1,5 +1,5 @@
 import type { SettingsRepoPort, getEffective } from "@jini-ai/core/settings";
-import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY, DEFAULT_PERMANENT_DELETES_POLICY, PERMANENT_DELETE_TOOLS } from "../contracts/headless/index.js";
+import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY, DEFAULT_PERMANENT_DELETES_POLICY, PERMANENT_DELETE_TOOLS, PERMANENT_DELETE_TOOL_IDS } from "../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 export interface PermanentDeleteSettingsDeps {
   settingsRepo: SettingsRepoPort; getEffective: typeof getEffective; settingsReady: Promise<void>; workspaceId: string;
@@ -12,7 +12,7 @@ export async function readChatPermanentDeletesPolicy(
   _optional = {},
 ): Promise<AssistantPermanentDeletesPolicy> {
   if (required.principalId && required.principalId === await required.ownerPrincipalId) {
-    return { enabled: true, allowedToolIds: PERMANENT_DELETE_TOOLS.map(tool => tool.id) };
+    return { enabled: true, allowedToolIds: [...PERMANENT_DELETE_TOOL_IDS] };
   }
   return readAssistantPermanentDeletesPolicy(required);
 }
@@ -31,7 +31,7 @@ export async function readAssistantPermanentDeletesPolicy(required: PermanentDel
   if (!value || typeof value.enabled !== "boolean" || !Array.isArray(value.allowedToolIds)) return fallback;
   if (value.allowedToolIds.length > PERMANENT_DELETE_TOOLS.length || new Set(value.allowedToolIds).size !== value.allowedToolIds.length ||
     value.allowedToolIds.some(id => !PERMANENT_DELETE_TOOLS.some(tool => tool.id === id))) {
-    return { ...DEFAULT_PERMANENT_DELETES_POLICY, allowedToolIds: [] };
+    return fallback;
   }
   return { enabled: value.enabled, allowedToolIds: [...value.allowedToolIds] };
 }

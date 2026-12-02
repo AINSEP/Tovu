@@ -8,9 +8,10 @@ import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { createHash } from "node:crypto";
-import { MAX_DOCUMENT_BYTES } from "#src/features/media/index";
+import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import { prepareShareContent } from "../share-preparation.js";
-import { SHARE_LIMITS, type ShareDatabaseProjection } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
+import { type ShareDatabaseProjection } from "../share-policy.js";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 
 type Ports = Parameters<typeof prepareShareContent>[0];

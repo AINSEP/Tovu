@@ -19,7 +19,7 @@ import { captureOutboxTraceParent as capture, readOutboxTraceParent as read, wit
  */
 
 /** The reserved envelope metadata key. Only this module writes or reads it. */
-export const OUTBOX_TRACEPARENT_METADATA_KEY = "tovu.outbox.traceparent";
+const OUTBOX_TRACEPARENT_METADATA_KEY = "tovu.outbox.traceparent";
 
 export function captureOutboxTraceParent(
   { activeTraceparent }: { activeTraceparent: () => string | undefined },

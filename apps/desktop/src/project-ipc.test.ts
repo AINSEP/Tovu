@@ -5,37 +5,39 @@
  * are spies rather than the real functions — those are covered by `main.ts`'s own doc and by the
  * E2E suite; this file's job is the IPC wiring and the pure `buildSiteRecord` join.
  */
+import { writeJsonFileAtomic } from "./durable-json-file.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { PROJECT_NOT_OPEN_MESSAGE, SITE_IPC_CHANNELS as CONTRACT_SITE_IPC_CHANNELS } from "./contracts/project.ts";
-import { SITE_IPC_CHANNELS, registerSiteIpcHandlers } from "./project-ipc.ts";
+import { PROJECT_NOT_OPEN_MESSAGE, SITE_IPC_CHANNELS } from "./contracts/project.ts";
+import { registerSiteIpcHandlers } from "./project-ipc.ts";
 import { buildSiteRecord, siteRecordLifecycle } from "./project-ipc.records.ts";
 import { importSharedSiteDiscovery, handleList, handleLocate, rememberSiteAlias, rescanSites } from "./project-ipc.catalog.ts";
 import { handleAddSite, handleImportArchive } from "./project-ipc.import.ts";
 import { handleCreate, planNewSiteDir, handleTokenSignInPlugins } from "./project-ipc.create.ts";
 import { handleDelete } from "./project-ipc.delete.ts";
 import { sitePartition } from "./desktop-auth.ts";
-import { NO_RETIREMENT } from "./site-retirement.ts";
-import { handleOpenExternal, handleStart, handleStop, handleGetPreview } from "./project-ipc.server.ts";
+import { NO_RETIREMENT } from "./test-support/site-retirement.ts";
+import { handleOpenExternal, handleStart, handleStop } from "./project-ipc.server.ts";
 import { handleRename } from "./project-ipc.rename.ts";
 import { createChildTransitions } from "@jini-ai/sidecar/supervisor";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
-import { SITE_ORIGIN, sitesFilePath, trackSite, readTrackedSites, writeTrackedSites } from "./tracked-sites.ts";
+import { SITE_ORIGIN, sitesFilePath, trackSite, readTrackedSites } from "./tracked-sites.ts";
+import { writeTrackedSites } from "./test-support/tracked-sites.ts";
 import { classifySiteDir, classifySiteDirSafely } from "./site-dir-store.ts";
 import { createSitesWorkspace } from "./shared-sites.ts";
 import { createSiteFolders } from "./site-folders.ts";
 import { writeSiteName } from "./site-config.ts";
 import { addSitePointer } from "./add-site-pointer.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
-import { sourceFunction } from "./renderer/source-test-harness.ts";
+import { sourceFunction } from "./renderer/source.test-support.ts";
 import { sitePortPresentation } from "./renderer/site-port.rules.ts";
 import { createChildEntries } from "@jini-ai/sidecar/supervisor";
 import type { ObservedServer } from "@jini-ai/sidecar/supervisor";
-import { readRegistry, writeRegistry, isLiveServeRow, instanceFilePath } from "./site-child-registry.ts";
+import { readRegistry, isLiveServeRow, instanceFilePath } from "./site-child-registry.ts";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { createSitePresence } from "@jini-ai/desktop-host/shell/site-presence";
@@ -232,10 +234,6 @@ function baseDeps<O extends Partial<ProjectIpcDeps>>(
   };
 }
 
-test("every channel literal here matches contracts/project.ts exactly (no drift)", () => {
-  assert.deepEqual(SITE_IPC_CHANNELS, CONTRACT_SITE_IPC_CHANNELS);
-});
-
 test("buildSiteRecord reports a tracked-but-closed project as stopped, port 0", () => {
   const deps = baseDeps();
   const row = { siteDir: "/sites/a", createdAt: "2026-01-01T00:00:00.000Z" };
@@ -296,10 +294,16 @@ test("buildSiteRecord surfaces whatever version deps.readPreviewVersion reports,
   assert.deepEqual(seen, ["/sites/a", "/sites/b"]);
 });
 
-test("handleGetPreview delegates straight to deps.readPreviewDataUrl, keyed by the id it was given", () => {
+test("preview IPC reads cached bytes on demand, keyed by the id it was given", async () => {
   const deps = baseDeps({ readPreviewDataUrl: ({ id }: { id: string }) => (id === "/sites/a" ? "data:image/png;base64,AA==" : null) });
-  assert.equal(handleGetPreview({ id: "/sites/a", deps }), "data:image/png;base64,AA==");
-  assert.equal(handleGetPreview({ id: "/sites/unknown", deps }), null);
+  const registered = new Map<string, Parameters<ProjectIpcDeps['ipcMain']['handle']>[1]>();
+  const lifecycle = registerSiteIpcHandlers({ ...deps, ipcMain: {
+    handle: (channel, handler) => { registered.set(channel, handler); },
+  } } as ProjectIpcDeps, { schedule: () => () => {} });
+  const preview = registered.get(SITE_IPC_CHANNELS.preview)!;
+  assert.equal(await preview({}, "/sites/a"), "data:image/png;base64,AA==");
+  assert.equal(await preview({}, "/sites/unknown"), null);
+  lifecycle.dispose();
 });
 
 test("a crashed project is reported stopped, with a statusDetail saying why", async () => {
@@ -1279,13 +1283,13 @@ test("registerSiteIpcHandlers registers exactly the real channels declared in SI
   registerSiteIpcHandlers(deps as ProjectIpcDeps); // only start/stop are invoked below
 
   assert.deepEqual([...registered.keys()].sort(), [...Object.values(SITE_IPC_CHANNELS), SITE_PRESENCE_CHANNEL, ...Object.values(IDLE_SITE_SLEEP_CHANNELS)].sort());
-  const running = await registered.get(CONTRACT_SITE_IPC_CHANNELS.start)({}, siteDir);
+  const running = await registered.get(SITE_IPC_CHANNELS.start)({}, siteDir);
   assert.equal(starts, 1);
   assert.equal(stops, 0);
   assert.equal(running.status, "running");
   assert.equal(running.port, 4321);
   assert.equal(deps.openSites.has(siteDir), true);
-  const stopped = await registered.get(CONTRACT_SITE_IPC_CHANNELS.stop)({}, siteDir);
+  const stopped = await registered.get(SITE_IPC_CHANNELS.stop)({}, siteDir);
   assert.equal(starts, 1);
   assert.equal(stops, 1);
   assert.equal(stopped.status, "stopped");
@@ -1497,6 +1501,11 @@ function siteFolder(parent: string, name: string): string {
 
 /** `deps` wired to the REAL classifier over a real scan root, since a fake one would happily
  *  "discover" folders that are not sites at all and prove nothing about the boot path. */
+function folderWorkspace({ statePath, sourceRoots = [] }: { statePath: string; sourceRoots?: string[] }, _options = {}) {
+  const homeDir = path.dirname(statePath);
+  return createSitesWorkspace({}, { homeDir, cwd: homeDir, env: {}, sourceRoots, platform: "linux" });
+}
+
 function scanDeps(overrides = {}) {
   const root = path.join(tempDir(), "sites");
   fs.mkdirSync(root, { recursive: true });
@@ -1513,7 +1522,7 @@ function scanDeps(overrides = {}) {
 
 test("rescanSites reads persisted extra folders fresh and leaves all discoveries stopped", async () => {
   const deps = scanDeps();
-  const folders = createSiteFolders({ statePath: deps.statePath, defaultRoots: deps.siteScanRoots });
+  const folders = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath, sourceRoots: deps.siteScanRoots }) });
   const wired = { ...deps, siteFolders: folders, openSiteServer: async () => assert.fail('discovery must never start a server') };
   const outsideRoot = fs.realpathSync(tempDir());
   const luvira = siteFolder(outsideRoot, "luvira");
@@ -1550,10 +1559,10 @@ test("handleCreate remembers its home so a site later created beside it is disco
     adoptSiteDir: async () => writeSite(picked, "created-id"),
     siteScanRoots: [] as string[], recentSiteDirs: () => [],
   }, { home: parent, homeDir });
-  const folders = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  const folders = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath }) });
   await handleCreate({ displayName: "Created" }, { ...deps, siteFolders: folders });
   const sibling = siteFolder(parent, "plannie");
-  const restarted = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  const restarted = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath }) });
   const records = await rescanSites({ ...deps, classifySiteDir: classifySiteDirSafely, siteFolders: restarted });
   assert.deepEqual(records.map((record) => record.id).sort(), [picked, sibling].sort());
 });
@@ -1561,7 +1570,7 @@ test("handleCreate remembers its home so a site later created beside it is disco
 test("sites folders IPC picks a root, handles cancellation, and removes only the setting", async () => {
   const deps = scanDeps();
   const root = fs.realpathSync(tempDir());
-  const folders = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  const folders = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath }) });
   const registered = new Map<string, Parameters<ProjectIpcDeps["ipcMain"]["handle"]>[1]>();
   let canceled = false;
   const options: unknown[] = [];
@@ -1571,8 +1580,10 @@ test("sites folders IPC picks a root, handles cancellation, and removes only the
     dialog: { showOpenDialog: async (input) => { options.push(input); return { canceled, filePaths: [root] }; } },
   } as ProjectIpcDeps);
   const invoke = (channel: string, input?: unknown) => registered.get(channel)!({}, input);
-  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.listFolders), { roots: [], extraRoots: [] });
-  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.addFolder), { roots: [root], extraRoots: [root] });
+  const initialFolders = folders.read({});
+  assert.deepEqual(initialFolders.extraRoots, []);
+  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.listFolders), initialFolders);
+  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.addFolder), { ...initialFolders, roots: [...initialFolders.roots, root], extraRoots: [root] });
   assert.deepEqual(options[0], {
     title: "Add sites folder", message: "Choose a folder containing Tovu website folders. Use Rescan to discover them.",
     buttonLabel: "Add folder", properties: ["openDirectory"],
@@ -1581,7 +1592,7 @@ test("sites folders IPC picks a root, handles cancellation, and removes only the
   assert.equal(await invoke(SITE_IPC_CHANNELS.addFolder), null);
   assert.deepEqual(folders.read({}).extraRoots, [root]);
   assert.throws(() => invoke(SITE_IPC_CHANNELS.removeFolder, { root: "relative" }), { message: "Choose an absolute sites folder path to remove." });
-  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.removeFolder, { root }), { roots: [], extraRoots: [] });
+  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.removeFolder, { root }), initialFolders);
   assert.equal(fs.existsSync(root), true);
 });
 
@@ -1662,7 +1673,7 @@ test("registerSiteIpcHandlers registers the rescan channel and it returns the fr
 /** Registry state as a second app instance would have left it: a row for `siteDir` under a pid this
  *  process is not holding, in that instance's own file. */
 function seedForeignRegistryRow(deps: Pick<ProjectIpcDeps, "registryPath">, siteDir: string, pid = 999_001): void {
-  writeRegistry({ filePath: instanceFilePath({ registryDir: deps.registryPath }, { instanceId: "424242-f0f0f0f0" }), state: {
+  writeJsonFileAtomic({ filePath: instanceFilePath({ registryDir: deps.registryPath }, { instanceId: "424242-f0f0f0f0" }), value: {
     sites: [{ siteDir, port: 41234, workspaceId: "ws-foreign", pid, updatedAt: Date.now() }],
   } });
 }
@@ -2166,7 +2177,7 @@ test("default rescan and Add folder use the workspace's injected home for broad-
   const nested = writeSite(path.join(sharedSites.home({}), "sites", "beta"), "beta-id");
   writeSite(path.join(home, "Tovu", "stay-local"), "local-id");
   const projectsPath = path.join(home, "profile", "desktop-projects.json"), statePath = path.join(home, "profile", "desktop-state.json");
-  const siteFolders = createSiteFolders({ statePath, defaultRoots: [], workspace: sharedSites });
+  const siteFolders = createSiteFolders({ statePath, workspace: sharedSites });
   let picked = path.join(home, "Documents", "Websites"); fs.mkdirSync(picked);
   const deps = baseDeps({ sharedSites, projectsPath, statePath, siteFolders, classifySiteDir: classifySiteDirSafely,
     recentSiteDirs: () => [], siteScanRoots: [], dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [picked] }) } });
@@ -2406,7 +2417,7 @@ test("erasing a created site drops it from the shared catalog, and a catalog fai
 test("a created site remains usable when remembering its folder fails", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const deps = createDeps({ adoptSiteDir: async ({ dir }) => writeSite(dir, "folder-warning") });
-  const folders = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  const folders = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath }) });
   const record = await handleCreate({ displayName: "New Site" }, {
     ...deps,
     siteFolders: { ...folders, rememberCreated: () => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); } },
@@ -2882,43 +2893,6 @@ test("handleImportArchive gives a second import with the same name its own displ
     readSiteName: () => "same" };
   const two = await handleImportArchive({ pick: true }, second as never) as { displayName: string };
   assert.notEqual(one.displayName, two.displayName);
-});
-
-test("routines: Stop records the session withdrawal before the asynchronous stop is queued", async () => {
-  const order: string[] = [];
-  const deps = baseDeps({
-    routineWithdrawals: { withdraw: ({ siteDir }: { siteDir: string }) => { order.push(`withdraw ${siteDir}`); } },
-  });
-  const queue = deps.serializer;
-  deps.serializer = { ...queue, run: (input: Parameters<typeof queue.run>[0]) => { order.push("queued"); return queue.run(input); } } as typeof queue;
-  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir: "/sites/a" });
-  deps.openSites.set("/sites/a", { server: { port: 4321, stop: async () => { order.push("drain"); } } });
-  await handleStop({ id: "/sites/a", deps });
-  assert.deepEqual(order, ["withdraw /sites/a", "queued", "drain"]);
-});
-
-test("withdrawn site stays stopped this session: a routine background start queued behind the Stop re-checks inside the site's key", async () => {
-  const { startRoutineSiteInBackground } = await import("./project-ipc.server.ts");
-  const { createRoutineWithdrawals } = await import("./main/boot/routine-sites.ts");
-  const serializer = createKeyedSerializer({});
-  const routineWithdrawals = createRoutineWithdrawals();
-  const opened: string[] = [];
-  let release!: () => void;
-  // Another operation already holds the site's key (the Stop's own queued work, or an open in flight).
-  const held = serializer.run({ key: "/sites/a", fn: () => new Promise<void>((resolve) => { release = resolve; }) });
-  const deps = { serializer, ctx: {}, openSites: new Map(), routineWithdrawals,
-    openSiteServer: async ({ siteDir }: { siteDir: string }) => { opened.push(siteDir); } };
-  // routine-sites.ts's own pre-checks already passed; the background start is now queued on the key.
-  const start = startRoutineSiteInBackground({ siteDir: "/sites/a", deps: deps as never });
-  routineWithdrawals.withdraw({ siteDir: "/sites/a" });
-  await new Promise((resolve) => setImmediate(resolve));
-  release();
-  await held;
-  assert.equal(await start, false);
-  assert.deepEqual(opened, []);
-  // A site that was never withdrawn starts through the same key.
-  assert.equal(await startRoutineSiteInBackground({ siteDir: "/sites/b", deps: deps as never }), true);
-  assert.deepEqual(opened, ["/sites/b"]);
 });
 
 test("an exit during adoption retries after the in-flight manual start finishes, even if adoption rejects", async (t) => {

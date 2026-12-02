@@ -20,7 +20,9 @@ const { listSourceControlProviders, listSourceControlCredentials, createSourceCo
 
 vi.mock("@/features/source-control/source-control-host-ports", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/source-control/source-control-host-ports")>();
-  return { ...actual, sourceControlApi: { ...actual.sourceControlApi, listSourceControlProviders, listSourceControlCredentials, createSourceControlCredential, updateSourceControlCredential, deleteSourceControlCredential } };
+  // Keep the canonical binding attached to the same API object while replacing its transport calls.
+  Object.assign(actual.sourceControlApi, { listSourceControlProviders, listSourceControlCredentials, createSourceControlCredential, updateSourceControlCredential, deleteSourceControlCredential });
+  return actual;
 });
 
 const { createFakeSourceControlCredentialsPort, defaultSourceControlCredentialsPort } = await import("../hooks/source-control-credentials-dependencies.hooks");

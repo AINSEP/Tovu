@@ -5,7 +5,8 @@ import { resolveSeoTabs as resolveTabs, sitemapStateLabel as stateLabel } from '
 import { createMemorySeoApi } from '@jini-ai/admin/seo/adapters/memory';
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { Seo } from '@jini-ai/admin/screens/seo';
-import { AdminModulesContext, createHostAdminScope, useModulePanel, bindModuleLoading } from '../../../integrations/jini-admin/modules.hooks';
+import { createHostAdminScope, useModulePanel, bindModuleLoading } from '../../../integrations/jini-admin/modules.hooks';
+import { AdminModulesContext } from '../../../integrations/jini-admin/module-context';
 import { SeoModuleLoading } from '../../../integrations/jini-admin/seo-module.hooks';
 import { createSeoTranslator } from '../../../integrations/jini-admin/seo-ports';
 

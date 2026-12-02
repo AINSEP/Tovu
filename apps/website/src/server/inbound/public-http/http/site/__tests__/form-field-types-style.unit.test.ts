@@ -3,7 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { FORM_BASELINE_STYLE, FORM_RANGE_READOUT_JS, FORM_RANGE_READOUT_SCRIPT } from "../form-wire-policy.js";
+import { FORM_BASELINE_STYLE, FORM_RANGE_READOUT_SCRIPT } from "../form-wire-policy.js";
 import { renderWidgetIr } from "../render/content-html.js";
 
 /**
@@ -106,7 +106,7 @@ function fakeDocument(ranges: Array<{ id: string; value: string; wired?: boolean
 
 test("range readout: adds one hidden-from-AT output after each unwired form slider and follows input events", () => {
   const fake = fakeDocument([{ id: "f-budget", value: "40" }, { id: "f-old", value: "1", wired: true }]);
-  new Function("document", FORM_RANGE_READOUT_JS)(fake.document);
+  new Function("document", FORM_RANGE_READOUT_SCRIPT.slice("<script>".length, -"</script>".length))(fake.document);
   assert.match(fake.selectors[0]!, /\.tovu-form input\[type=range\]:not\(\[data-tovu-range\]\)/);
   assert.match(fake.selectors[0]!, /\[data-tovu-form\] input\[type=range\]/);
   assert.equal(fake.inserted.length, 1);
@@ -118,13 +118,13 @@ test("range readout: adds one hidden-from-AT output after each unwired form slid
   fake.inputs[0]!.listeners.input!();
   assert.equal(output.textContent, "75");
   // A second copy of the script (another form on the page) wires nothing twice.
-  new Function("document", FORM_RANGE_READOUT_JS)(fake.document);
+  new Function("document", FORM_RANGE_READOUT_SCRIPT.slice("<script>".length, -"</script>".length))(fake.document);
   assert.equal(fake.inserted.length, 1);
 });
 
 test("range readout: an id-less slider still gets a readout, without a dangling for attribute", () => {
   const fake = fakeDocument([{ id: "", value: "3" }]);
-  new Function("document", FORM_RANGE_READOUT_JS)(fake.document);
+  new Function("document", FORM_RANGE_READOUT_SCRIPT.slice("<script>".length, -"</script>".length))(fake.document);
   assert.deepEqual(fake.inserted[0]!.output.attrs, { "aria-hidden": "true" });
 });
 

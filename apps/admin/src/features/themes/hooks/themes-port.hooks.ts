@@ -1,4 +1,5 @@
-import type { PresentationSettings, ThemeTier } from "@/features/themes/api/themes-api.types";
+import type { AdminPresentation } from "@jini-ai/core/contracts/headless/contracts";
+import type { AdminThemeSummary, PresentationSettings } from "@/features/themes/api/themes-api.types";
 
 /**
  * @file What `use-themes.hooks.ts` needs from the outside world, as an interface rather than a
@@ -15,11 +16,7 @@ import type { PresentationSettings, ThemeTier } from "@/features/themes/api/them
  * `media-port.hooks.ts`/`widgets-port.hooks.ts` there is no accompanying `locale` dependency.
  */
 export interface ThemesPort {
-  getPresentation(): Promise<{
-    settings: PresentationSettings;
-    availableThemeIds: string[];
-    availableThemes: Array<{ id: string; name?: string; tier: ThemeTier; previewImageUrl?: string | null; builtIn?: boolean }>;
-  }>;
+  getPresentation(): Promise<Pick<AdminPresentation, "settings" | "availableThemeIds"> & { availableThemes: AdminThemeSummary[] }>;
   rescanThemes(): Promise<{ added: string[]; removed: string[]; total: number; availableThemeIds: string[]; duplicateIds: string[] }>;
   setActiveTheme(required: { activeThemeId: string }, optional?: Record<string, never>): Promise<{ settings: PresentationSettings; availableThemeIds: string[] }>;
   /** Copy a theme into a new one named `newName` (server derives the id). Resolves with the copy's id and name. */

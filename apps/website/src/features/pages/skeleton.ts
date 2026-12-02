@@ -21,8 +21,6 @@
  * `pages_write_html`: the model authors the whole document and tags its own regions.
  */
 
-export { PAGE_SKELETON_REGIONS, type PageSkeletonRegion } from "../../contracts/core/page-html.js";
-
 /**
  * The seed document written when a Page is first converted to `body_format: "html"`.
  *

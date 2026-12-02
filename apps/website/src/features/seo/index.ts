@@ -14,7 +14,7 @@ import { withoutHeldAgentSchedule, type AgentHoldReader } from "@jini-ai/cms/pos
 import { resolveFeaturedImageRef, type FeaturedImageDeps } from "@jini-ai/cms/posts/featured-image";
 import { ROOT_SLUG, type PostRecord, type PostRepoPort } from "@jini-ai/cms/posts/post";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
-import { findMediaByIdOrSlug, type TransformDefinitionRepoPort } from "../media/index.js";
+import { findMediaByIdOrSlug, type TransformDefinitionRepoPort } from "@jini-ai/cms/media";
 import { mediaPublicPath, mediaUrlKey } from "@jini-ai/cms/media/site/public-path";
 import { resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
 import { createSettingsPrincipalLookup, ensureSettingDefinitions, getEffective, set, type SettingsRepoPort } from "../settings/index.js";

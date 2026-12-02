@@ -1,8 +1,7 @@
-import type { Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
 import { planHashOf, resolveActorClassIdentity } from "../../contracts/core/gated-mutations/composition.js";
 import type { MergeTermPlanDetails } from "@jini-ai/cms/taxonomy";
-import { buildMergeTermHooks as buildJiniMergeTermHooks, type MergeableEntryTermRepoPort, type ImportableTermRepoPort, type TermRepoPort, type TaxonomyRevisionRepoPort } from "@jini-ai/cms/taxonomy";
+import { buildMergeTermHooks as buildJiniMergeTermHooks } from "@jini-ai/cms/taxonomy";
 
 /**
  * @file Taxonomy's `GatedMutationHooks` factory for the `mergeTerm` ceremony (SPEC-018 C-207) —
@@ -14,18 +13,9 @@ import { buildMergeTermHooks as buildJiniMergeTermHooks, type MergeableEntryTerm
  * depending on `server`).
  */
 
-export interface BuildMergeTermHooksInput {
-  workspaceId: string;
-  fromTermId: string;
-  intoTermId: string;
-  actorId: string;
-  clock: ClockPort;
-  /** `findByIdFull` because the deprecation write must advance the source term's stored `version`,
-   * which the narrow `findById` row doesn't carry. */
-  termRepo: TermRepoPort & ImportableTermRepoPort;
-  entryTermRepo: MergeableEntryTermRepoPort;
-  taxonomyRevisionRepo: TaxonomyRevisionRepoPort;
-}
+type BuildMergeTermHooksInput = Omit<Parameters<typeof buildJiniMergeTermHooks>[0],
+  "planHashOf" | "resolveActorClassIdentity" | "domain" | "readPermission" | "mutatePermission"
+>;
 
 /**
  * SPEC-018 C-207 — the taxonomy `mergeTerm` ceremony's `GatedMutationHooks`. `computePlan()` is

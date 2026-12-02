@@ -1,4 +1,7 @@
-import type { SiteImportPage } from "@jini-ai/core/contracts/site/site-import-history";
+import type { SiteShareView } from "@jini-ai/devops/backup/site/share-backend";
+import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-warnings";
+import type { StaticExportOptions } from "@jini-ai/devops/backup/site/static-export-selection";
+import type { SiteImportPage, SiteImportView } from "@jini-ai/core/contracts/site/site-import-history";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { usersApi } from "@/features/users/api/users-api";
 import { authApi } from "@/features/auth/api/auth-api";
@@ -12,35 +15,13 @@ import { authenticatedAdminUrl } from "@jini-ai/admin/shell/lib/admin-http/urls"
  * `@jini-ai/admin/screens/sites/sites-port.hooks`; one port for both tabs because they move the same thing, a site archive.
  */
 
-/** One export of this site (`SiteShareView`). `url` is the recipient link, `null` when no link host
- *  is set up; `downloadUrl` is the signed-in admin's own zip download. */
-export interface SiteShare {
-  shareId: string;
-  file: string;
-  bytes: number;
-  url: string | null;
-  status: "active" | "revoked" | "failed" | "expired";
-  createdAt: string;
-  /** The link's stated end (P11 ST-12a), set only when the owner chose 7, 30 or 90 days. Absent or
-   *  null means it never expires; only `status` says a link has expired, never a missing date. */
-  expiresAt?: string | null;
-  downloadUrl: string;
-  hasEncryptedKeys?: boolean;
-  notices?: readonly string[];
-  /** Scope notes from older export responses. */
-  notes?: readonly string[];
-  /** Where credential-looking content was kept (owner, 2026-11-03: warn, never leave it out). */
-  credentialWarnings?: readonly CredentialWarning[];
-  /** True until the owner checks "I understand"; the download route answers 409 until then. */
-  needsAcknowledgement?: boolean;
-}
+/** Only browser-consumed fields. Older servers may omit warning and acknowledgement metadata;
+ * downloads always use the authenticated route built below, never a returned download URL. */
+export type SiteShare = Pick<SiteShareView, "shareId" | "file" | "bytes" | "url" | "status" | "createdAt"> &
+  Partial<Pick<SiteShareView, "expiresAt" | "hasEncryptedKeys" | "notices" | "notes" | "credentialWarnings" | "needsAcknowledgement">>;
 
 /** The owner's link-expiry choices besides Never (the default), mirroring the server's `SHARE_EXPIRY_DAYS`. */
 export type ShareExpiryDays = 7 | 30 | 90;
-
-/** One place an archive may hold a credential: a ZIP path or `content.db:<table>.<column>`, and a
- *  human kind label. Never the matched value. */
-export interface CredentialWarning { path: string; kind: string }
 
 /** Why the download route refused a zip, read before the browser saves anything. */
 export interface ShareDownloadRefusal { status: number; code?: string; message?: string; credentialWarnings: readonly CredentialWarning[] }
@@ -53,26 +34,13 @@ export function siteShareNotices({ share }: { share: Pick<SiteShare, "notices" |
 }
 
 /** POST site-shares answers a finished export, or a running job to poll with its `jobId`. */
-export type SiteShareCreateResult = (SiteShare & { message?: string }) | { jobId: string; phase: string };
+export type SiteShareCreateResult = SiteShare | { jobId: string };
 
-export type SiteImportState = "verifying" | "needs-owner" | "creating" | "ready" | "failed";
+export type SiteImportState = SiteImportView["state"];
 
-/** One import (`SiteImportView`). `source` is a share link or an upload id, never a server path. */
-export interface SiteImport {
-  importId: string;
-  source: { url: string } | { uploadId: string };
-  newSiteName: string | null;
-  state: SiteImportState;
-  warnings?: readonly string[];
-  /** Credential-looking content the archive carried; a notice only, imports need no acknowledgement. */
-  credentialWarnings?: readonly CredentialWarning[];
-  hasEncryptedKeys?: boolean;
-  createdAt: string;
-  adminUrl?: string | null;
-  error?: string;
-}
-
-export interface StaticExportOptions { activeThemeId: string; themes: readonly { themeId: string; name: string }[] }
+/** Keep legacy metadata optional and exclude server ownership, setup and allocation fields. */
+export type SiteImport = Pick<SiteImportView, "importId" | "source" | "newSiteName" | "state" | "createdAt"> &
+  Partial<Pick<SiteImportView, "warnings" | "credentialWarnings" | "hasEncryptedKeys" | "adminUrl" | "error">>;
 
 export interface SiteTransferPort {
   savedKeysAccess(required: Record<string, never>, optional?: Record<string, never>): Promise<{ isOwner: boolean }>;

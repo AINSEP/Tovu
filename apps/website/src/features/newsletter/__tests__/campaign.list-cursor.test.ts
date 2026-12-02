@@ -1,3 +1,5 @@
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -12,7 +14,7 @@ import type { ContentKernel } from "#src/platform/db/content-kernel";
 import { registerAdminNewsletterListCampaignsRoute } from "#src/server/runtime/composition/modules/newsletter";
 import type { NewsletterRouteDeps } from "#src/server/inbound/admin-http/routes/newsletter/deps";
 import { buildNewsletterRegistrations } from "../tool-registrations.js";
-import { SqliteNewsletterCampaignRepo } from "../repo.sqlite.js";
+
 import { InMemoryNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo.memory";
 import type { NewsletterCampaignRepoPort } from "@jini-ai/user-management/newsletter/ports";
 import type { CampaignRecord } from "@jini-ai/user-management/newsletter/types";
@@ -50,7 +52,7 @@ function listCases(make: () => NewsletterCampaignRepoPort): void {
   });
 }
 
-describeEachDialect("newsletter campaign cursor", { tables: ["newsletter_campaigns"], make: (kernel: ContentKernel) => new SqliteNewsletterCampaignRepo({ store: kernel }) }, make => listCases(make));
+describeEachDialect("newsletter campaign cursor", { tables: ["newsletter_campaigns"], make: (kernel: ContentKernel) => new SqlNewsletterCampaignRepo(newsletterSqlDeps({ store: kernel })) }, make => listCases(make));
 describe("newsletter campaign cursor (memory)", () => listCases(() => new InMemoryNewsletterCampaignRepo()));
 
 function routeDeps(): NewsletterRouteDeps {

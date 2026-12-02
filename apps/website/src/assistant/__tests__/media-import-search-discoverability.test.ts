@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { realToolCatalog } from "./real-tool-catalog.fixture.js";
 
-import { mediaAgentToolCatalog } from "../../features/media/index.js";
+import { mediaAgentToolCatalog } from "@jini-ai/cms/media";
 import { buildMediaGenerationAgentToolCatalog } from "@jini-ai/cms/media/site-generation/agent-tools";
 import { IMAGE_MODEL_IDS } from "@jini-ai/integrations/media-providers/catalog";
 const mediaGenerationAgentToolCatalog = buildMediaGenerationAgentToolCatalog({ imageModelIds: IMAGE_MODEL_IDS, mediaAssetReadToolId: "content_read.media_asset" });

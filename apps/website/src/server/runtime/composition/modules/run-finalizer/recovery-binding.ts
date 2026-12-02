@@ -15,7 +15,7 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
  * durable store.
  */
 
-export interface RecoveryBindingPorts {
+interface RecoveryBindingPorts {
   /** Called as `ledger.checkpoint(...)` / `ledger.settle(...)` at every write, on the host's own object. */
   readonly ledger: Pick<ChatRunLedger, "checkpoint" | "settle">;
   /** The durable store as the assembly read it, once. Without one there is no recovery. */

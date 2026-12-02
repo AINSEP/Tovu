@@ -145,7 +145,7 @@ function logRetiredBundledPlugin(retirement: Extract<Awaited<ReturnType<typeof s
 }
 
 /** What {@link bundledAgentPluginBootWarnings} compares; plain plugin-id lists. */
-export interface BundledAgentPluginBootState {
+interface BundledAgentPluginBootState {
   /** The bundled folder this boot seeded from, for the message. */
   readonly sourceRoot: string;
   /** Every plugin folder the seeder found there, seeded or failed. */
@@ -212,7 +212,7 @@ async function warnAboutMissingBundledPlugins(
   for (const warning of bundledAgentPluginBootWarnings(state)) bootLog.warn(warning);
 }
 
-export interface BuildBootModulesOptions {
+interface BuildBootModulesOptions {
   useMemory: boolean;
   defaultContentDbPath: () => string;
   /** Test seam for the `plugin-runtime-attach` module's activation poll; defaults to the poll's own 5 s. */

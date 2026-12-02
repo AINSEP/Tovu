@@ -22,13 +22,12 @@ import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.ho
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
 import { useWiredAiAssistant, useAiAssistantTab } from "@/features/ai-assistant/hooks/use-ai-assistant.hooks";
 import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
-import { useWiredAiAssistantLocaleSync } from "@/features/ai-assistant/hooks/use-ai-assistant-locale-sync.hooks";
+import { useWiredSettingsLocaleSync } from "@/integrations/jini-admin/settings-locale-sync.hooks";
 import { Suspense, type ReactNode } from "react";
 import { IntegrationsRedirect } from "@jini-ai/admin/screens/integrations/IntegrationsRedirect";
 import { useAddonsRedirect } from "./lib/use-addons-redirect.hooks";
 import type { AdminPanel } from "@jini-ai/admin/core";
 import type { PanelRenderContext } from "./panel-contracts";
-export type { PanelRouteContext, PanelRenderContext } from "./panel-contracts";
 import { createPostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-route-key";
 import { Members } from "@jini-ai/user-management/react";
 import { membersScreenProps } from "./features/members";
@@ -130,7 +129,7 @@ import { useLivePreviewEmbedIds } from "./features/pages/hooks/page-editor-depen
  * Each panel below does its own small `switch` on `view` rather than the router doing it, which is
  * what lets a panel own its URL space without editing a shared dispatch — see the file header.
  */
-export type PanelRenderer = (ctx: PanelRenderContext, optional?: Record<string, never>) => ReactNode;
+type PanelRenderer = (ctx: PanelRenderContext, optional?: Record<string, never>) => ReactNode;
 
 /**
  * A Tovu panel: Jini's `AdminPanel`, whose `anyOfPermissions` is the permission ids the panel's
@@ -142,7 +141,7 @@ export type PanelRenderer = (ctx: PanelRenderContext, optional?: Record<string, 
  * has not answered yet) shows every panel rather than flashing an empty nav.
  * `lib/__tests__/panel-access.unit.test.ts` pins each declared id against the server route file.
  */
-export type TovuAdminPanel = AdminPanel<PanelRenderer>;
+type TovuAdminPanel = AdminPanel<PanelRenderer>;
 
 /**
  * Every admin section, in the order the sidebar groups them (see `nav.ts`'s `getNav()`, which
@@ -234,7 +233,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
     // (see `AiAssistant`'s `tabId` prop) — same `?tab=` deep-linking convention as `settings`'s and
     // `deployment`'s own entries elsewhere in this file.
-    render: (ctx, _options = {}) => <AiAssistant useAdminExecutionModeHook={useAdminExecutionMode} useAdminExecutionCredentialHook={useWiredAdminExecutionCredential} useAdminLocaleHook={useAdminLocale} useTovuSettingsExecutionHook={useTovuSettingsExecution} useExecutionPolicy={useTovuExecutionPolicy} useAiAssistantHook={useWiredAiAssistant} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAiAssistantTabHook={useAiAssistantTab} useWiredAdminLocaleHook={useWiredAdminLocale} useAiAssistantLocaleSyncHook={useWiredAiAssistantLocaleSync} tabId={ctx.query.get("tab")} />,
+    render: (ctx, _options = {}) => <AiAssistant useAdminExecutionModeHook={useAdminExecutionMode} useAdminExecutionCredentialHook={useWiredAdminExecutionCredential} useAdminLocaleHook={useAdminLocale} useTovuSettingsExecutionHook={useTovuSettingsExecution} useExecutionPolicy={useTovuExecutionPolicy} useAiAssistantHook={useWiredAiAssistant} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAiAssistantTabHook={useAiAssistantTab} useWiredAdminLocaleHook={useWiredAdminLocale} useAiAssistantLocaleSyncHook={useWiredSettingsLocaleSync} tabId={ctx.query.get("tab")} />,
     nav: {
       // Fourth in the ungrouped top row (third on desktop, which hides Sites), below Overview,
       // Sites, and Import & Export (owner moved Sites above this entry 2026-09-05 — see Sites' own
@@ -320,11 +319,6 @@ const PANELS: readonly TovuAdminPanel[] = [
     description: "Upload and organize images, videos and other media.",
     anyOfPermissions: ["media.read"],
     render: renderMediaPanel,
-    routes: [
-      // TEMPORARY (2026-10-03): side-by-side visual parity with legacy; the Jini page takes over /admin/media after owner sign-off
-      // PARKED 2026-10-03 (owner): Jini media at parity; re-enable to switch over
-      // { pattern: "/new", view: "jini-media", agentPageId: "jini-media" },
-    ],
     nav: {
       label: "Media",
       group: "Content",
@@ -468,15 +462,9 @@ const PANELS: readonly TovuAdminPanel[] = [
     render: (ctx, _options = {}) => {
       switch (ctx.view) {
         case "form-editor":
-          // Guaranteed present: this view only fires when `/:formId` matched.
-          return <FormEditor key={ctx.params.formId} formId={ctx.params.formId} tab="fields" {...formsMount({ useAdminLocaleHook: ctx.useAdminLocaleHook })} />;
         case "form-submissions":
-          // Guaranteed present: this view only fires when `/:formId/submissions` matched. Same
-          // `key` as `form-editor` above (both key off `ctx.params.formId`) — switching between
-          // Fields and Submissions for the SAME form is a route change, not a remount, so
-          // in-progress Fields edits survive the round trip (ADR-063). A different `formId`
-          // switching the key IS meant to remount, resetting state for the new form.
-          return <FormEditor key={ctx.params.formId} formId={ctx.params.formId} tab="submissions" {...formsMount({ useAdminLocaleHook: ctx.useAdminLocaleHook })} />;
+          // The same form key preserves unsaved edits across tabs; a different form remounts.
+          return <FormEditor key={ctx.params.formId} formId={ctx.params.formId} tab={ctx.view === "form-submissions" ? "submissions" : "fields"} {...formsMount({ useAdminLocaleHook: ctx.useAdminLocaleHook })} />;
         default:
           return <FormsList {...formsMount({ useAdminLocaleHook: ctx.useAdminLocaleHook })} />;
       }
@@ -540,7 +528,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       label: "Authentication",
       group: "People",
       soon: true,
-      soonPreviewable: true,
       // A key, not a lock or a shield: `roles`'s icon below is already a card-with-rule-lines
       // silhouette and `users`'s is a person-in-a-circle — a shield or padlock reads close to
       // `roles`'s rounded rectangle at rail size, the exact collision `forms`'s icon comment above
@@ -594,7 +581,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       label: "Comments",
       group: "People",
       soon: true,
-      soonPreviewable: true,
       icon: '<path d="M3 4h12v8H8l-3 3v-3H3V4z"/>',
     },
   },
@@ -608,7 +594,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `themes` and `appearance` below both render `Themes`: two accepted spellings, one screen,
     // kept as two panel ids (rather than one panel with two routes) because they are two
     // independently agent-reachable pages at two independent URLs, exactly as `SECTIONS` and
-    // `ADMIN_AGENT_PAGE_PATHS` both treated them before. The `appearance` SPELLING is legacy here
+    // `listAdminAgentScreens()` both treated them before. The `appearance` SPELLING is legacy here
     // and should not grow: `admin-ui` below holds the admin Appearance feature (restyling the
     // admin's own chrome), and this screen is about SITE themes — which is why the module it lives
     // in is `features/themes/`, not `features/appearance/`.
@@ -890,7 +876,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       label: "Orders",
       group: "Commerce",
       soon: true,
-      soonPreviewable: true,
       icon: '<rect x="3" y="2" width="10" height="14" rx="1.5"/><path d="M6 6h4M6 9h4"/><path d="M12 11.5l1.5 1.5 2.5-3"/>',
     },
     // Reachable via `agent-pages.ts`'s flipped default like every other panel here — there is
@@ -908,7 +893,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       label: "Products",
       group: "Commerce",
       soon: true,
-      soonPreviewable: true,
       icon: '<path d="M9 2l6 3.2v7.6l-6 3.2-6-3.2V5.2L9 2z"/><path d="M3 5.2L9 8.4l6-3.2M9 8.4v7"/>',
     },
     // Reachable via `agent-pages.ts`'s flipped default like every other panel here — there is
@@ -935,7 +919,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       label: "Subscriptions",
       group: "Commerce",
       soon: true,
-      soonPreviewable: true,
       icon: '<path d="M9 3a6 6 0 015.2 3M15 3v3.5H11.5"/><path d="M9 15a6 6 0 01-5.2-3M3 15v-3.5H6.5"/>',
     },
     // Reachable via `agent-pages.ts`'s flipped default like every other panel here — there is
@@ -957,7 +940,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       label: "Billing",
       group: "Commerce",
       soon: true,
-      soonPreviewable: true,
       icon: '<path d="M4 2.5h10v13l-2-1.5-1.5 1.5L9 14l-1.5 1.5L6 14l-2 1.5z"/><path d="M6.5 6h5M6.5 9h5"/>',
     },
     // Reachable via `agent-pages.ts`'s flipped default like every other panel here — there is
@@ -1141,7 +1123,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       label: "Observability",
       group: "Operations",
       soon: true,
-      soonPreviewable: true,
       // A monitor with a pulse line — distinct from every sibling Operations icon (database's
       // ellipse-stack, integrations' zigzag, recovery's circular arrow, deployment's shield-ish
       // arc, source-control's two-nodes, access-tokens' shield).
@@ -1200,7 +1181,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       // Owner, 2026-10-22: consent needs a thorough end-to-end test pass before it reads as finished
       // (see development/todos.md), so it carries the same reachable `soon` badge as Email.
       soon: true,
-      soonPreviewable: true,
       icon: '<circle cx="9" cy="9" r="6.5"/><circle cx="7" cy="7.5" r="0.9"/><circle cx="11" cy="10.5" r="0.9"/><circle cx="7.5" cy="11.5" r="0.6"/>',
     },
   },
@@ -1254,7 +1234,6 @@ const PANELS: readonly TovuAdminPanel[] = [
       // Owner, 2026-10-22: Email is still rough, so it carries the same reachable `soon` badge as
       // `comments` and `observability` (see their comments) instead of reading as finished.
       soon: true,
-      soonPreviewable: true,
       icon: '<rect x="2.5" y="4" width="13" height="10" rx="1.5"/><path d="M3 5l6 4.5L15 5"/>',
     },
   },

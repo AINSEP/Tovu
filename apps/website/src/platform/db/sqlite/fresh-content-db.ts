@@ -40,6 +40,8 @@ import { readFrozenChain } from "../migrations/legacy-sqlite.js";
 import { sqliteClientOf, type NativeSqliteDatabase } from "../kernel/drivers/sqlite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 
+type FreshOperation = readonly string[] | (() => void);
+
 /**
  * @file Synchronous construction of a BRAND-NEW Tovu content database at head.
  *
@@ -72,12 +74,12 @@ export function bootstrapFreshContentDb(
 
   // These are Tovu's fresh-schema operations, not a second existing-database migrator.
   // Use the real history's IDs/checksums so the ordinary site runner sees head on first boot.
-  const operations: Readonly<Record<string, () => void>> = {
-    ...freshBaselineOperations(client),
-    ...freshSubmissionOperations(client),
-    ...freshVaultOperations(client),
-    ...freshContentOperations(client),
-    ...freshSiteOperations(client),
+  const operations: Readonly<Record<string, FreshOperation>> = {
+    ...freshBaselineOperations({ client }),
+    ...freshSubmissionOperations({ client }),
+    ...freshVaultOperations({ client }),
+    ...freshContentOperations({ client }),
+    ...freshSiteOperations({ client }),
   };
   if (migrations.length !== Object.keys(operations).length ||
       migrations.some(step => !Object.hasOwn(operations, step.id))) {
@@ -93,14 +95,15 @@ export function bootstrapFreshContentDb(
     for (const step of migrations) {
       const operation = operations[step.id];
       if (!operation) throw new Error(`fresh content bootstrap has no operation for ${step.id}`);
-      operation();
+      if (typeof operation === "function") operation();
+      else for (const statement of operation) client.exec(statement);
       record.run(step.id, step.checksum, new Date().toISOString());
     }
     return true;
   }).immediate();
 }
 
-function freshBaselineOperations(client: ReturnType<typeof sqliteClientOf>): Readonly<Record<string, () => void>> {
+function freshBaselineOperations({ client }: { client: ReturnType<typeof sqliteClientOf> }, _optional = {}): Readonly<Record<string, FreshOperation>> {
   return {
     "0000_legacy_baseline": () => {
       client.exec("CREATE TABLE __drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)");
@@ -131,7 +134,7 @@ function freshBaselineOperations(client: ReturnType<typeof sqliteClientOf>): Rea
   };
 }
 
-function freshSubmissionOperations(client: ReturnType<typeof sqliteClientOf>): Readonly<Record<string, () => void>> {
+function freshSubmissionOperations({ client }: { client: ReturnType<typeof sqliteClientOf> }, _optional = {}): Readonly<Record<string, FreshOperation>> {
   return {
     "0006_submission_ip_retention": () => {
       // SQLite rebuilds this table to relax NOT NULL. Preserve all baseline indexes/triggers;
@@ -174,13 +177,11 @@ function freshSubmissionOperations(client: ReturnType<typeof sqliteClientOf>): R
       client.exec("ALTER TABLE posts ADD COLUMN publish_at text");
       client.exec("ALTER TABLE posts ADD COLUMN featured_media_id text");
     },
-    "0009_posts_author": () => {
-      for (const statement of POSTS_AUTHOR_SQLITE_STATEMENTS) client.exec(statement);
-    }
+    "0009_posts_author": POSTS_AUTHOR_SQLITE_STATEMENTS
   };
 }
 
-function freshVaultOperations(client: ReturnType<typeof sqliteClientOf>): Readonly<Record<string, () => void>> {
+function freshVaultOperations({ client }: { client: ReturnType<typeof sqliteClientOf> }, _optional = {}): Readonly<Record<string, FreshOperation>> {
   return {
     "0010_members_credentials_revoked_at": () => client.exec(MEMBERS_CREDENTIALS_REVOKED_AT_SQL),
     "0011_archive_legacy_commerce": () => {}, // Fresh baseline has no commerce rows to preserve.
@@ -203,13 +204,9 @@ function freshVaultOperations(client: ReturnType<typeof sqliteClientOf>): Readon
     "0013_unify_vault_credentials": () => {
       // Data-only conversion: the fresh chain seeds no credential rows and needs no new DDL.
     },
-    "0014_media_library": () => {
-      // Share fixed DDL with the new TS step; this fresh constructor never upgrades a live site.
-      for (const statement of MEDIA_LIBRARY_STATEMENTS) client.exec(statement);
-    },
-    "0015_document_blob_ownership": () => {
-      for (const statement of documentBlobOwnershipStatements({ dialect: "sqlite" })) client.exec(statement);
-    },
+    // Share fixed DDL with the new TS step; this fresh constructor never upgrades a live site.
+    "0014_media_library": MEDIA_LIBRARY_STATEMENTS,
+    "0015_document_blob_ownership": documentBlobOwnershipStatements({ dialect: "sqlite" }),
     "0016_publish_destination_history": () => {
       // Fresh-only copies: the applied migration sources are frozen; parity guards their DDL.
       client.exec("ALTER TABLE publish_history ADD COLUMN credential_id text");
@@ -218,91 +215,47 @@ function freshVaultOperations(client: ReturnType<typeof sqliteClientOf>): Readon
     "0017_publish_history_kind": () => {
       client.exec("ALTER TABLE publish_history ADD COLUMN kind text DEFAULT 'static'");
     },
-    "0021_site_consent_revisions": () => {
-      for (const statement of SITE_CONSENT_REVISION_STATEMENTS) client.exec(statement);
-    },
+    "0021_site_consent_revisions": SITE_CONSENT_REVISION_STATEMENTS,
     "0022_workspace_mcp_cascade": () => client.exec(WORKSPACE_MCP_CASCADE_SQLITE),
-    "0023_mail_ledgers": () => {
-      for (const statement of MAIL_LEDGERS_STATEMENTS) client.exec(statement);
-    }
+    "0023_mail_ledgers": MAIL_LEDGERS_STATEMENTS
   };
 }
 
-function freshContentOperations(client: ReturnType<typeof sqliteClientOf>): Readonly<Record<string, () => void>> {
+function freshContentOperations({ client }: { client: ReturnType<typeof sqliteClientOf> }, _optional = {}): Readonly<Record<string, FreshOperation>> {
   return {
-    "0024_domain_bindings": () => {
-      for (const statement of DOMAIN_BINDINGS_STATEMENTS) client.exec(statement);
-    },
-    "0025_mail_feedback_processed": () => {
-      for (const statement of MAIL_FEEDBACK_PROCESSED_STATEMENTS) client.exec(statement);
-    },
-    "0026_domain_binding_version": () => {
-      for (const statement of DOMAIN_BINDING_VERSION_STATEMENTS) client.exec(statement);
-    },
-    "0027_search_index": () => {
-      for (const statement of SEARCH_INDEX_STATEMENTS) client.exec(statement);
-    },
-    "0028_search_index_retired": () => {
-      for (const statement of SEARCH_INDEX_RETIRED_STATEMENTS) client.exec(statement);
-    },
-    "0029_mail_activity_indexes": () => {
-      for (const statement of MAIL_ACTIVITY_INDEXES_STATEMENTS) client.exec(statement);
-    },
-    "0031_mail_activity_retention": () => {
-      for (const statement of MAIL_ACTIVITY_RETENTION_STATEMENTS) client.exec(statement);
-    },
-    "0030_mail_suppression_admin": () => {
-      for (const statement of MAIL_SUPPRESSION_ADMIN_STATEMENTS) client.exec(statement);
-    },
+    "0024_domain_bindings": DOMAIN_BINDINGS_STATEMENTS,
+    "0025_mail_feedback_processed": MAIL_FEEDBACK_PROCESSED_STATEMENTS,
+    "0026_domain_binding_version": DOMAIN_BINDING_VERSION_STATEMENTS,
+    "0027_search_index": SEARCH_INDEX_STATEMENTS,
+    "0028_search_index_retired": SEARCH_INDEX_RETIRED_STATEMENTS,
+    "0029_mail_activity_indexes": MAIL_ACTIVITY_INDEXES_STATEMENTS,
+    "0031_mail_activity_retention": MAIL_ACTIVITY_RETENTION_STATEMENTS,
+    "0030_mail_suppression_admin": MAIL_SUPPRESSION_ADMIN_STATEMENTS,
     "0032_member_signup_email": () => client.exec(MEMBER_SIGNUP_EMAIL_SQL),
     "0033_mail_activity_message": () => client.exec(MAIL_ACTIVITY_MESSAGE_SQL),
-    "0034_member_auth": () => {
-      for (const statement of memberAuthStatements({ dialect: "sqlite" })) client.exec(statement);
-    },
-    "0035_member_external_identities": () => {
-      for (const statement of MEMBER_EXTERNAL_IDENTITIES_STATEMENTS) client.exec(statement);
-    },
+    "0034_member_auth": memberAuthStatements({ dialect: "sqlite" }),
+    "0035_member_external_identities": MEMBER_EXTERNAL_IDENTITIES_STATEMENTS,
     "0036_publish_history_config_jsonb": () => {}, // Postgres-only conversion; SQLite retains 0016's text column.
     "0037_media_source_metadata": () => client.exec("ALTER TABLE media ADD COLUMN \"source_metadata_json\" text"),
     "0038_newsletter_sending_index": () => client.exec(NEWSLETTER_SENDING_INDEX_SQL),
     "0039_owner_recovery_codes": () => client.exec(OWNER_RECOVERY_CODES_SQL),
-    "0040_owner_mfa": () => { for (const statement of OWNER_MFA_SQL) client.exec(statement); },
-    "0041_owner_passkeys": () => { for (const statement of OWNER_PASSKEYS_SQL) client.exec(statement); }
+    "0040_owner_mfa": OWNER_MFA_SQL,
+    "0041_owner_passkeys": OWNER_PASSKEYS_SQL
   };
 }
 
-function freshSiteOperations(client: ReturnType<typeof sqliteClientOf>): Readonly<Record<string, () => void>> {
+function freshSiteOperations({ client }: { client: ReturnType<typeof sqliteClientOf> }, _optional = {}): Readonly<Record<string, FreshOperation>> {
   return {
-    "0042_optimistic_concurrency_versions": () => {
-      for (const statement of OPTIMISTIC_CONCURRENCY_VERSIONS_STATEMENTS) client.exec(statement);
-    },
-    "0043_webhook_subscription_creator_kind": () => {
-      for (const statement of WEBHOOK_SUBSCRIPTION_CREATOR_KIND_STATEMENTS) client.exec(statement);
-    },
-    "0044_agent_pause_creator_kind": () => {
-      for (const statement of AGENT_PAUSE_CREATOR_KIND_STATEMENTS) client.exec(statement);
-    },
-    "0045_media_captions": () => {
-      for (const statement of MEDIA_CAPTIONS_STATEMENTS) client.exec(statement);
-    },
-    "0046_media_description": () => {
-      for (const statement of MEDIA_DESCRIPTION_STATEMENTS) client.exec(statement);
-    },
-    "0047_change_set_actor_kind": () => {
-      for (const statement of CHANGE_SET_ACTOR_KIND_STATEMENTS) client.exec(statement);
-    },
-    "0048_blob_gc_journal": () => {
-      for (const statement of BLOB_GC_JOURNAL_STATEMENTS) client.exec(statement);
-    },
-    "0050_ledger_actor_kind": () => {
-      for (const statement of LEDGER_ACTOR_KIND_STATEMENTS) client.exec(statement);
-    },
-    "0018_form_submission_remote_receipts": () => {
-      for (const statement of FORM_SUBMISSION_REMOTE_RECEIPTS_STATEMENTS) client.exec(statement);
-    },
-    "0019_form_delivery_plans": () => {
-      for (const statement of FORM_DELIVERY_PLANS_STATEMENTS) client.exec(statement);
-    },
+    "0042_optimistic_concurrency_versions": OPTIMISTIC_CONCURRENCY_VERSIONS_STATEMENTS,
+    "0043_webhook_subscription_creator_kind": WEBHOOK_SUBSCRIPTION_CREATOR_KIND_STATEMENTS,
+    "0044_agent_pause_creator_kind": AGENT_PAUSE_CREATOR_KIND_STATEMENTS,
+    "0045_media_captions": MEDIA_CAPTIONS_STATEMENTS,
+    "0046_media_description": MEDIA_DESCRIPTION_STATEMENTS,
+    "0047_change_set_actor_kind": CHANGE_SET_ACTOR_KIND_STATEMENTS,
+    "0048_blob_gc_journal": BLOB_GC_JOURNAL_STATEMENTS,
+    "0050_ledger_actor_kind": LEDGER_ACTOR_KIND_STATEMENTS,
+    "0018_form_submission_remote_receipts": FORM_SUBMISSION_REMOTE_RECEIPTS_STATEMENTS,
+    "0019_form_delivery_plans": FORM_DELIVERY_PLANS_STATEMENTS,
     "0020_vault_api_connection_kind": () => {
       // Fresh-only: no vault or MCP rows exist yet, so 0020's pointer parking and row copy are skipped.
       // The same rebuild and legacy rename keep the stored CREATE text, indexes and trigger at parity.
