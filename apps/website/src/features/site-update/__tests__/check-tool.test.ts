@@ -73,3 +73,19 @@ test("this tool takes no input", async () => {
   const { toolDeps } = deps();
   await assert.rejects(call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"), { force: true }), /no arguments/);
 });
+
+for (const { label, raw, notes, message } of [
+  { label: "empty", raw: "", notes: "", message: "Version 1.3.0 is available." },
+  { label: "whitespace-only", raw: " \t\n ", notes: "", message: "Version 1.3.0 is available." },
+  { label: "padded", raw: " \n Faster pages.\t ", notes: "Faster pages.", message: "Version 1.3.0 is available: Faster pages." },
+]) {
+  test(`site_update_check formats ${label} release notes without changing the site`, async () => {
+    const { toolDeps, authorized, fake } = deps({ latest: { version: "1.3.0", notes: raw } });
+    const result = await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"));
+
+    assert.deepEqual(result, { checked: true, available: true, runningVersion: "1.2.0", latest: "1.3.0", notes, message });
+    assert.deepEqual(authorized, ["system.read"]);
+    assert.deepEqual(fake.calls, []);
+    assert.equal(fake.state.liveVersion, "1.2.0");
+  });
+}

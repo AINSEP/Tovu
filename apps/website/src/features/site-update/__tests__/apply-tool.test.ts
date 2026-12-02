@@ -288,3 +288,31 @@ test("the shared update lock is released on preparation failure so the same site
   await assert.rejects(lock.withLock({ run: async () => { throw failure; } }), error => error === failure);
   assert.deepEqual(await lock.withLock({ run: async () => ({ operationId: "retry-op" }) }), { operationId: "retry-op" });
 });
+
+for (const { label, failure } of [
+  { label: "an Error", failure: new Error("owner store unavailable at /private/owner-record") },
+  { label: "a non-Error rejection", failure: "owner-store-private-details" },
+]) {
+  test(`owner lookup failing with ${label} refuses a confirmed update before any update effects`, async () => {
+    const { tool, deps, fake, surfaceExchanges, finished } = setup();
+    const events: unknown[] = [];
+    deps.authorize = async ({ permission }) => { events.push(["authorize", permission]); };
+    deps.readOwnerId = async (required, optional) => {
+      events.push(["read-owner", required, optional]);
+      throw failure;
+    };
+
+    const { ui, pending } = await raiseCard(tool);
+    assert.ok(ui, "the update must reach confirmation before the owner lookup fails");
+    answer(surfaceExchanges, ui, "confirm");
+
+    assert.deepEqual(await pending, {
+      applied: false, outcome: "refused", runningVersion: "1.2.0",
+      message: "Only this site's installation owner can approve an update. Nothing was changed.",
+    });
+    assert.deepEqual(events, [["authorize", "system.write"], ["authorize", "system.write"], ["read-owner", {}, undefined]]);
+    assert.deepEqual(fake.calls, []);
+    assert.deepEqual(finished, []);
+    assert.equal(fake.state.liveVersion, "1.2.0");
+  });
+}
