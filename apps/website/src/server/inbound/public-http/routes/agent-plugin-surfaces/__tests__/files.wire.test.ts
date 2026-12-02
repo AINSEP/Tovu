@@ -119,3 +119,18 @@ test("surface files: the 404 and 429 refusals keep their plain-text bodies, leng
     body: "Too many requests",
   });
 });
+
+test("surface files: an unconditional HTTP GET and HEAD share entity headers and only GET carries bytes", async t => {
+  const base = await serve(t);
+  const headers = { ...ISOLATION, "content-length": "86", "content-type": "text/html; charset=utf-8", etag: ENTRY_ETAG };
+  assert.deepEqual(await wire(await conditional(`${base}/index.html`)), {
+    status: 200,
+    headers,
+    body: '<!doctype html><title>Surface ✓</title><script type="module" src="app.mjs"></script>',
+  });
+  assert.deepEqual(await wire(await conditional(`${base}/index.html`, { method: "HEAD" })), {
+    status: 200,
+    headers,
+    body: "",
+  });
+});
