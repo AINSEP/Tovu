@@ -5,7 +5,7 @@ import { isValidElementHandle } from "@jini-ai/core/agent-handles";
 import { OtherCredentialEntry } from "@jini-ai/integrations/react/credentials/OtherCredentialsSection";
 import type { OtherCredentialRowState, OtherCredentialsController } from "@jini-ai/admin/security/host/hooks/use-other-credentials.hooks";
 import { OTHER_CREDENTIAL_STORES } from "../other-credential-stores";
-import { OTHER_CREDENTIAL_ENTRY_DEPS } from "../AccessTokensTab";
+import { OTHER_CREDENTIAL_ENTRY_DEPS } from "@/integrations/jini-admin/security-credential-bindings";
 import { otherCredentialStoreInfo, type OtherCredentialStoreInfo } from "@jini-ai/integrations/react/credentials/other-credential-stores";
 
 /**
