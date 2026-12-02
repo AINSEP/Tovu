@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
 import { registerAdminSiteKeyRoutes, startFreshDetail, type AdminSiteKeyDeps, type SiteKeyKeyWriter, type SiteKeyEnsureOutcome, type SiteKeyKeyCheck, type SiteKeyInstallOutcome } from "../site-key.js";
-import { fingerprintSiteKeyHex, SiteKeyFileAlreadyExistsError } from "#src/features/webhooks/keyring.env";
+import { SiteKeyFileAlreadyExistsError } from "#src/features/webhooks/keyring.env";
+import { fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { STORAGE_SECRET_FILENAME } from "#src/platform/site-dir/index";
 

@@ -7,22 +7,10 @@ import type { Express, Request, Response } from "express";
 
 import type { UUID } from "@jini-ai/core/primitives";
 
-import {
-  fingerprintSiteKeyHex,
-  generateFileSiteKey,
-  inspectSiteKeyMaterial,
-  parseSiteKeyHex,
-  revealSiteKeyMaterial,
-  SiteKeyFileAlreadyExistsError,
-  type SiteKeyStatus,
-} from "#src/features/webhooks/keyring.env";
-import {
-  readSiteMetaJson,
-  resolveSiteKeyFingerprint,
-  siteKeyFilePathFrom,
-  siteKeySourcesForSiteDir,
-  type SiteKeySource,
-} from "#src/features/webhooks/site-key-read-bindings";
+import { generateFileSiteKey, inspectSiteKeyMaterial, revealSiteKeyMaterial, SiteKeyFileAlreadyExistsError, type SiteKeyStatus } from "#src/features/webhooks/keyring.env";
+import { fingerprintSiteKeyHex, parseSiteKeyHex } from "@jini-ai/platform/secrets";
+import { readSiteMetaJson, resolveSiteKeyFingerprint, siteKeyFilePathFrom, siteKeySourcesForSiteDir } from "#src/features/webhooks/site-key-read-bindings";
+import { type SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
 import { hasKeyDependentData } from "#src/platform/db/key-dependent-data";
 import { findSiteKeyDependentData, STORAGE_SECRET_FILENAME } from "#src/platform/site-dir/index";
 import { SITE_KEY_MANAGE_PERMISSION } from "@jini-ai/user-management/identity/site-key-permission";

@@ -3,7 +3,7 @@ import { isolatedCatalogEnv } from "../../../../platform/site-dir/__tests__/help
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { fingerprintSiteKeyHex } from "../../keyring.env.js";
+import { fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
 import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";

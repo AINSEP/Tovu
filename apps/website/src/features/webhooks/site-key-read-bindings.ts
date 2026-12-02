@@ -19,6 +19,3 @@ export const {
   assertHomeIsolation: assertTestHomeIsolation,
   fs: { existsSync, readFileSync },
 });
-
-export type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
-export type SiteKeySourcesInput = Parameters<typeof siteKeySources>[0];

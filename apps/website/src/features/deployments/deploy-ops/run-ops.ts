@@ -1,7 +1,8 @@
 import { secretFingerprint as fingerprintWithPorts, bindDeployOpsRuntime as bindRuntimeWithPorts } from '@jini-ai/devops/deploy/site/deploy-ops/run-ops';
 import { homedir } from 'node:os';
 import { resolveRuntimeMode } from '#src/contracts/core/runtime-mode';
-import { fingerprintSiteKeyHex, parseSiteKeyHex, revealSiteKeyMaterial } from '#src/features/webhooks/keyring.env';
+import { revealSiteKeyMaterial } from '#src/features/webhooks/keyring.env';
+import { fingerprintSiteKeyHex, parseSiteKeyHex } from "@jini-ai/platform/secrets";
 import { siteKeySourcesForSiteDir } from '#src/features/webhooks/site-key-read-bindings';
 import type { PublishHistoryStore } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
 import type { OperatorLocaleDeps } from '@jini-ai/core/contracts/headless/plugin-host';

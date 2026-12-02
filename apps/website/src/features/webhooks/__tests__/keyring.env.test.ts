@@ -5,32 +5,11 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import {
-  EnvOrFileKeyring,
-  FixedSiteKeyKeyring,
-  fingerprintSiteKeyHex,
-  generateFileSiteKey,
-  inspectSiteKeyMaterial,
-  isNoSiteKeyError,
-  revealSiteKeyMaterial,
-  SiteKeyFileAlreadyExistsError,
-  UnusableSiteKeyError,
-} from "../keyring.env.js";
-import type { SiteKeySource } from "../site-key-read-bindings.js";
+import { EnvOrFileKeyring, FixedSiteKeyKeyring, generateFileSiteKey, inspectSiteKeyMaterial, revealSiteKeyMaterial, SiteKeyFileAlreadyExistsError, UnusableSiteKeyError } from "../keyring.env.js";
+import { fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
+import type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
 
 const ENV_VAR = "TOVU_TEST_SITE_KEY";
-
-test("recognizes both no-site-key errors without treating other failures as missing keys", () => {
-  assert.equal(isNoSiteKeyError({ error: new Error("no site key") }), true);
-  assert.equal(isNoSiteKeyError({ error: new Error("no site key: none of the configured sources resolved (env)") }), true);
-  assert.equal(isNoSiteKeyError({ error: new Error("site key is corrupted") }), false);
-  assert.equal(isNoSiteKeyError({ error: "no site key" }), false);
-});
-
-test("keyring.env exports the no-site-key classifier (the webhooks barrel no longer forwards it)", async () => {
-  const webhooks = await import("../keyring.env.js");
-  assert.equal(webhooks.isNoSiteKeyError({ error: new Error("no site key") }), true);
-});
 
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), "tovu-keyring-test-"));
@@ -267,11 +246,6 @@ test("generateFileSiteKey writes a fresh 32-byte key and returns its hex/fingerp
     assert.equal(result.fingerprint, createHash("sha256").update(Buffer.from(result.hex, "hex")).digest("hex").slice(0, 12));
     assert.equal(readFileSync(keyFilePath, "utf8").trim(), result.hex);
   });
-});
-
-test("fingerprintSiteKeyHex preserves the SHA-256 stamp of decoded site key bytes", () => {
-  // SHA-256(32 bytes of 0xaa) starts with e0e77a507412; pin the persisted site-meta contract.
-  assert.equal(fingerprintSiteKeyHex({ hex: "aa".repeat(32) }), "e0e77a507412");
 });
 
 test("generateFileSiteKey throws SiteKeyFileAlreadyExistsError, and never overwrites, when a file is already there", async () => {

@@ -13,7 +13,7 @@ import { PUBLISH_TRUST_WIRE } from "#src/contracts/core/publish-trust-wire";
 import { isGrantActive, type PublishTrustGrant } from "@jini-ai/cms/publish/trust/grant";
 import { findGrantForSource, type PublishTrustResolution } from "@jini-ai/cms/publish/trust/provisioning";
 import { mintPublishSession } from "@jini-ai/cms/publish/trust/session";
-import { isNoSiteKeyError } from "#src/features/webhooks/keyring.env";
+import { isNoSiteKeyError } from "@jini-ai/platform/secrets/root-key/ordered-keyring";
 import { mountPublicJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 
 /**

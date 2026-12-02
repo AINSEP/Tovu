@@ -13,7 +13,7 @@ import { admitPublish, type RevocationRead } from "@jini-ai/cms/publish/trust/re
 import { publishPrincipalIdFor } from "@jini-ai/cms/publish/trust/keys";
 import { verifyPublishSession } from "@jini-ai/cms/publish/trust/session";
 import type { GatewayDeps } from "#src/contracts/core/gated-mutations/gateway";
-import { isNoSiteKeyError } from "#src/features/webhooks/keyring.env";
+import { isNoSiteKeyError } from "@jini-ai/platform/secrets/root-key/ordered-keyring";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 
 /**

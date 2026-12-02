@@ -4,18 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import {
-  EnvOrFileKeyring,
-  FixedSiteKeyKeyring,
-  inspectSiteKeyMaterial,
-  revealSiteKeyMaterial,
-  fingerprintSiteKeyHex,
-  generateFileSiteKey,
-  parseSiteKeyHex,
-  SiteKeyFileAlreadyExistsError,
-  UnusableSiteKeyError,
-} from "../keyring.env.js";
-import type { SiteKeySource } from "../site-key-read-bindings.js";
+import { EnvOrFileKeyring, FixedSiteKeyKeyring, inspectSiteKeyMaterial, revealSiteKeyMaterial, generateFileSiteKey, SiteKeyFileAlreadyExistsError, UnusableSiteKeyError } from "../keyring.env.js";
+import { fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
+import type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
 
 /**
  * @file Boundary pins for `keyring.env.ts` (security-sensitive): the exact refusal wording per
@@ -174,11 +165,6 @@ test("pin: FixedSiteKeyKeyring keyId defaults to v1 and is configurable", async 
 
 test("pin: FixedSiteKeyKeyring refuses invalid hex at construction", () => {
   assert.throws(() => new FixedSiteKeyKeyring({ hex: "abcd" }), { message: "FixedRootKeyKeyring: not a valid root key (too-short)" });
-});
-
-test("pin: parseSiteKeyHex trims surrounding whitespace and reports digits for a rejection", () => {
-  assert.deepEqual(parseSiteKeyHex({ raw: `  ${KEY_A}\n` }), { ok: true, hex: KEY_A });
-  assert.deepEqual(parseSiteKeyHex({ raw: "abcde" }), { ok: false, reason: "odd-length", hexDigits: 5 });
 });
 
 // ---------------------------------------------------------------------------

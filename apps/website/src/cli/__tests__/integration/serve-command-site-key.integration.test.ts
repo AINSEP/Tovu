@@ -1,6 +1,6 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
-import { fingerprintSiteKeyHex } from "#src/features/webhooks/keyring.env";
+import { fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
