@@ -120,6 +120,47 @@ for (const adapter of eachDialect({ tables: TABLES, make: kernel => kernel as Ke
     const bound = Object.entries(deps.probes).filter(([, probe]) => typeof probe === "function").map(([name]) => name).sort();
     assert.deepEqual(bound, ["forms", "live", "recovery", "rendition", "transfer", "trashed"]);
   });
+
+  test(`[${adapter.name}] an idle share backend still checks planned publishes and a failed share read keeps files`, async t => {
+    const kernel = fresh(t);
+    const asked: unknown[] = [];
+    const shareTransfers = { hasWork: (input: Record<string, never>) => { asked.push(input); return false; } };
+    assert.deepEqual(await reportOn(kernel, { shareTransfers }), { eligible: [KEY], kept: [] });
+    await kernel.execute(sql`INSERT INTO publish_content_runs (id, workspace_id, direction, peer_principal_id, phase, actor_id, started_at) VALUES ('planned-run', ${WS}, 'export', 'peer', 'planned', 'owner', ${iso(NOW)})`);
+    assert.deepEqual(await reportOn(kernel, { shareTransfers }), { eligible: [], kept: ["transfer"] });
+    assert.deepEqual(asked, [{}, {}]);
+    assert.deepEqual(await reportOn(kernel, { shareTransfers: { hasWork: () => { throw new Error("share catalog unavailable"); } } }), { eligible: [], kept: ["unknown"] });
+  });
+
+  test(`[${adapter.name}] the oldest recovery artifact wins regardless of list order`, async t => {
+    const kernel = fresh(t);
+    const old = { createdAt: iso(NOW - 90 * DAY) };
+    const recent = { createdAt: NOW - DAY };
+    const future = { createdAt: NOW + DAY };
+    for (const artifacts of [[recent, old, future], [old, future, recent], [future, recent, old]]) {
+      assert.deepEqual(await reportOn(kernel, { recoveryArtifacts: async () => artifacts }), { eligible: [], kept: ["grace"] });
+    }
+    assert.deepEqual(await reportOn(kernel, { recoveryArtifacts: async () => [future] }), { eligible: [KEY], kept: [] });
+  });
+
+  test(`[${adapter.name}] legacy orphan reads stay workspace-scoped and report-only through the bound deps`, async t => {
+    const kernel = fresh(t);
+    await kernel.execute(sql`INSERT INTO asset_blobs (id, workspace_id, sha256, storage_key, created_by_principal, created_at, status) VALUES
+      ('legacy-here', ${WS}, 'legacy-sha', 'media/legacy', 'owner', ${iso(NOW)}, 'tombstoned'),
+      ('legacy-other', 'other-ws', 'other-sha', 'media/other', 'owner', ${iso(NOW)}, 'tombstoned')`);
+    const controller = new AbortController();
+    const deps = mediaBytesDeps({ workspaceId: WS, kernel, signal: controller.signal,
+      clock: { nowMs: () => NOW }, mediaRepo: { list: async () => [] } as unknown as VersionedMediaRepoPort,
+      blobStore: { sizeOf: async () => 11 } as unknown as BlobStorePort,
+      shareTransfers: undefined, recoveryArtifacts: async () => [],
+    });
+    assert.equal(deps.signal, controller.signal);
+    assert.equal(deps.gc.now(), NOW);
+    assert.deepEqual(await deps.gc.listLegacyOrphans({ workspaceId: WS }), [{ sha256: "legacy-sha", storageKey: "media/legacy" }]);
+    const policy = createMediaBytesPolicy(deps);
+    assert.deepEqual((await policy.report()).legacyOrphans, [{ sha256: "legacy-sha", storageKey: "media/legacy", reason: null, bytes: 11 }]);
+    assert.deepEqual(await policy.measure(), { bytes: 0, items: 0 });
+  });
 }
 
 test("recovery artifacts are the journal's restore points plus the pre-migration copies (with sidecars) beside the content database", async (t) => {

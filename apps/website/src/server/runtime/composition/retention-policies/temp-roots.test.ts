@@ -46,6 +46,12 @@ test("the process temp-root binding reports failed removal and leaves the marker
   assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
     [`[temp-roots] A temporary folder could not be removed yet; the daily tidy will retry: ${root}`],
   ]);
+  rootToKeep = undefined;
+  const tidy = createSiteTempRootPolicy({ roots: [{ parent, prefix: SITE_TEMP_PREFIXES.snapshot }],
+    sweepOwnedTempRoots, fs: fsPromises, fileLock: acquiring, signal: new AbortController().signal }, { graceMs: 0 });
+  assert.deepEqual(await tidy.sweep({ now: Date.now() + 1 }), { freedBytes: null, removed: 1 });
+  assert.equal(fs.existsSync(root), false);
+  assert.equal(fs.existsSync(root + ".owner"), false);
 });
 /** A lock that always acquires: stands in for a proven-dead owner without a real process. */
 const acquiring: OwnedTempRootLock = ({ run }) => run();
