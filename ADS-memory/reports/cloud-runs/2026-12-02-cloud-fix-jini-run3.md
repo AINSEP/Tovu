@@ -33,3 +33,11 @@ Fixed (Jini codex/fix-guard-si, all pushed):
 REAL / owner decision (left red): HW3 `packages/agent-runtime/src/acp-model-probe.ts:22 let activeAcpModelProbe`. It is the public compatibility setter `setAcpModelProbe` (exported from the agent-runtime root); injection already exists (`{ probe }`, AgentRuntimeState.acpModelProbe). Wrapping it in a holder adds nothing, and moving it into defaultRuntimeState.acpModelProbe would change what default-state hosts see (doc: hosts are "independent of the compatibility setter"). Options for the owner: deprecate setAcpModelProbe, or add a dedicated `unboundAcpModelProbe` field to AgentRuntimeState.
 
 Publish gates so far: `pnpm guard:plugins` exit 0; `pnpm test:agent-plugins:content` 1490/1490 pass. Scripts suite (`pnpm test:scripts`) mid-run had 1 failure (check-env-access, caused by A's in-progress edit, since fixed: 8/8).
+
+## 2026-12-02T17:49:00Z — PROGRESS (gates + baseline)
+
+- Correction to previous entry: the stale terminal.ts:139 debt removal is commit 87fb20772.
+- Publish gates on head 87fb20772: `pnpm guard:plugins` exit 0; `pnpm guard:plugins:catalog` exit 0 (generate produced no diff; catalog test 69/69); `pnpm test:agent-plugins:content` 1490/1490; `pnpm guard:plugins:packed` exit 0. No agent-plugin shipped files changed → no plugin.json bump needed.
+- Scripts suite on head: vitest 73/73 files, 1125 passed / 34 skipped, but exit 1 from 2 "[vitest-worker]: Timeout calling onTaskUpdate" unhandled errors (machine at load ~8 on 4 CPUs while the baseline suite ran) — ENV-ONLY (load). `pnpm test:scripts:node` 53/53 pass.
+- Baseline `pnpm -r --no-bail test` on UNMODIFIED BRANCH b3eb2c7a8 (worktree, concurrency 2, under load): 41 packages ran; failures = cms 8 files + search 1 file (all `[pglite]` cases, "Test timed out in 5000ms") and admin source-control.test.tsx (mock-call assertion) — admin file passes 3/3 alone → load flake. So none of these come from this run's edits.
+- Now running the full suite on head after `pnpm --no-bail -r build`.
