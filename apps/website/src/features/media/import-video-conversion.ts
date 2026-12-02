@@ -1,25 +1,8 @@
-import { createConvertingUploader as create, createConvertingStagedUploader as createStaged, type VideoImportOptions as Options } from "@jini-ai/cms/media/site/import-video-conversion";
-import { createDerivedMediaLink } from "@jini-ai/cms/media/site/derived-media-link";
-import type { Clock } from "@jini-ai/core/primitives";
-import type { MediaRepoPort } from "@jini-ai/cms/media";
+import { bindVideoImportUploaders } from "@jini-ai/cms/media/site/import-video-conversion";
 
-export type VideoImportOptions = Omit<Options, "linkDerivedMedia">;
+export type { VideoImportHostOptions as VideoImportOptions } from "@jini-ai/cms/media/site/import-video-conversion";
 
-const DERIVED_LINK_COPY = {
-  description: ({ title }: { title: string }) => `Web-playable copy of "${title}".`,
+export const { createConvertingUploader, createConvertingStagedUploader } = bindVideoImportUploaders({
+  description: ({ title }) => `Web-playable copy of "${title}".`,
   refusal: "The converted video could not be linked to its original, so it was not kept.",
-};
-
-export function createConvertingUploader(required: Parameters<typeof create>[0] & { mediaRepo: MediaRepoPort; clock: Clock }, optional: { video?: VideoImportOptions | undefined } = {}) {
-  return create(required, { video: optional.video === undefined ? undefined : { ...optional.video,
-    linkDerivedMedia: createDerivedMediaLink({ mediaRepo: required.mediaRepo, clock: required.clock,
-      ...DERIVED_LINK_COPY }),
-  } });
-}
-
-export function createConvertingStagedUploader(required: Parameters<typeof createStaged>[0] & { mediaRepo: MediaRepoPort; clock: Clock }, optional: { video?: VideoImportOptions | undefined } = {}) {
-  return createStaged(required, { video: optional.video === undefined ? undefined : { ...optional.video,
-    linkDerivedMedia: createDerivedMediaLink({ mediaRepo: required.mediaRepo, clock: required.clock,
-      ...DERIVED_LINK_COPY }),
-  } });
-}
+});

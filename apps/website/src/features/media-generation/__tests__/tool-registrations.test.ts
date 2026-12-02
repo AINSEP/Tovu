@@ -36,7 +36,7 @@ import { assertRiskMetadataIsWirable } from "../../../assistant/__tests__/fixtur
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { persistImportedMedia } from "../../media-import/tool-registrations.js";
-import { buildMediaGenerationRegistrations, contributeMediaGenerationTools, type MediaGenerationToolDeps } from "../tool-registrations.js";
+import { buildMediaGenerationRegistrations, contributeMediaGenerationTools } from "../tool-registrations.js";
 import { type AgentToolDefinition } from "@jini-ai/core";
 import { buildMediaGenerationAgentToolCatalog } from "@jini-ai/cms/media/site-generation/agent-tools";
 import { IMAGE_MODEL_IDS } from "@jini-ai/integrations/media-providers/catalog";
@@ -79,8 +79,8 @@ class BrokenKeyring implements KeyringPort {
 /**
  * Covers `media_generate_asset`: catalog completeness, the "no credential configured" fail-closed
  * path (nothing written, nothing generated), the real decrypt -> generate -> upload -> publicUrl
- * pipeline against a FAKE `generateMedia` (never a real network call — see `tool-registrations.ts`'s
- * own `MediaGenerationToolDeps.generateMedia` doc for why this seam exists), default-vs-explicit
+ * pipeline against a FAKE `generateMedia` (never a real network call — see Jini's
+ * `MediaGenerationHostToolDeps.generateMedia` contract for why this seam exists), default-vs-explicit
  * model selection, and the authorization half (this domain's own inline `requireToolPermission`
  * call, mirroring `tool-registrations.media.test.ts`'s identical structure for the sibling domain).
  */
@@ -342,8 +342,9 @@ test("the real catalog and this wiring layer's own risk classification agree", (
 test("no OpenAI credential configured: returns the secure-card diagnostic, calls neither generateMedia nor uploadMedia", async () => {
   const { deps, mediaRepo, generateCalls } = fakeRouteDeps();
 
-  const result = await wired("media_generate_asset", deps).handler(executionContext({ prompt: "a red bicycle" })) as { generated: boolean; credentialSetup: unknown };
+  const result = await wired("media_generate_asset", deps).handler(executionContext({ prompt: "a red bicycle" })) as { generated: boolean; message: string; credentialSetup: unknown };
   assert.equal(result.generated, false);
+  assert.ok(result.message.endsWith(" Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind media-provider with credential_save."));
   assert.deepEqual(result.credentialSetup, {
     setupToolId: "credential_save", remedyToolId: "credential_save", prefill: { kind: "media-provider", target: "openai" },
     hint: "A missing or rejected credential may be fixed by saving it through the secure card.",
@@ -573,7 +574,8 @@ test("no credential anywhere (saved or env) names the selected model's vendor, n
     "media_generate_asset: no Nano Banana media-provider credential is configured for this workspace (also checked GOOGLE_API_KEY, GEMINI_API_KEY in this process's environment — none were set). " +
     "Call credential_save with kind media-provider to open a human key form, or an operator can add one in the admin under Media -> \"Media providers\" (Access Tokens' " +
     "counterpart for generation vendors) then retry this tool once with the same model. " +
-    "this will not resolve without that credential being added.");
+    "this will not resolve without that credential being added. " +
+    "Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind media-provider with credential_save.");
   assert.deepEqual(result.credentialSetup, {
     setupToolId: "credential_save", remedyToolId: "credential_save", prefill: { kind: "media-provider", target: "nanobanana" },
     hint: "A missing or rejected credential may be fixed by saving it through the secure card.",

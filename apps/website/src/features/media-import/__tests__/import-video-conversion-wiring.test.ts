@@ -13,7 +13,7 @@ import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-t
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import type { HttpClientPort, HttpResponse } from "#src/platform/http/index";
 import { buildMediaImportRegistrations, contributeMediaImportTools } from "../tool-registrations.js";
-import type { VideoImportOptions } from "../../media/import-video-conversion.js";
+import type { VideoImportHostOptions as VideoImportOptions } from "@jini-ai/cms/media/site/import-video-conversion";
 import { createMediaBlobStore } from "../../object-storage/media-store.js";
 import { MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 

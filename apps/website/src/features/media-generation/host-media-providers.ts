@@ -39,7 +39,8 @@ import type { HttpClientPort } from "@jini-ai/core/primitives";
 import { createMediaDispatchEngine, type MediaGenerationRequest, type MediaGenerationResult, type ProviderCredentials } from "@jini-ai/integrations/media-providers";
 import { nodeMediaGuardedFetch } from "@jini-ai/integrations/media-providers/node";
 
-/** {@link MediaGenerationToolDeps.generateMedia}'s real, production implementation — a fresh engine
+
+/** `MediaGenerationHostToolDeps.generateMedia`'s real, production implementation — a fresh engine
  *  per call because credentials are resolved fresh per call too (a rotated key must never reuse a
  *  stale boot-time singleton's credentials). `createMediaDispatchEngine` itself does no I/O to
  *  construct — only `.generate()` does. The registry is the composition-built one (no per-call

@@ -24,7 +24,7 @@ import { createYauzlAgentPluginArchiveReader, type YauzlPort } from '@jini-ai/ag
 import { assertThemeFileWritable, findThemeOrThrow, isShapeRejection, reloadThemeInPlace, resolveThemeFilePath, sniffThemeImportType, THEME_IMPORT_ACCEPT, THEME_IMPORT_POLICY, THEME_WRITE_PERMISSION, writeThemeBinaryFile, type ThemeToolDeps } from "#src/features/theme/asset-operations";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
 import { saveLibraryDocument } from "@jini-ai/cms/media/site/library-save-attachment";
-import type { VideoImportOptions } from "#src/features/media/import-video-conversion";
+import type { VideoImportHostOptions as VideoImportOptions } from "@jini-ai/cms/media/site/import-video-conversion";
 import { VIDEO_UPLOAD_LIMIT_BYTES } from "@tovu/contracts/upload-limits";
 
 /** What the host binding reads: the asset tools' own deps plus the theme roster they write into. */

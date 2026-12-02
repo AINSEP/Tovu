@@ -86,7 +86,8 @@ import type { MediaToolDeps } from "@jini-ai/cms/media";
 import type { MediaTrashToolDeps } from "../features/media/tool-registrations.js";
 import type { TrashToolDeps } from "../features/trash/tool-registrations.js";
 import type { TrashItemToolDeps } from "../features/trash/trash-item-tool.js";
-import type { MediaGenerationToolDeps } from "../features/media-generation/tool-registrations.js";
+import type { MediaGenerationHostToolDeps } from "@jini-ai/cms/media/site-generation/bindings-contracts";
+import type { MediaProviderRegistry } from "@jini-ai/integrations/media-providers";
 import type { MediaImportToolDeps } from "@jini-ai/cms/media/site-import/bindings";
 import type { MembersToolDeps } from "../features/members/tool-registrations.js";
 import type { MenusToolDeps } from "@jini-ai/cms/navigation/node";
@@ -103,6 +104,8 @@ import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-t
 import { nowIso } from "@jini-ai/core/primitives";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+
+type MediaGenerationToolDeps = MediaGenerationHostToolDeps<MediaProviderRegistry> & { mediaProviderRegistry: MediaProviderRegistry };
 
 /** Compatibility names bind neutral contracts only where the full assistant is assembled. */
 export type ToolContributor = import("@jini-ai/core").ToolContributor<AssistantToolRegistryDeps, AssistantSurfaceDeps>;
