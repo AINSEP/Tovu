@@ -46,6 +46,53 @@ function fakeMenuReadModel(menu: NavMenuEntry | null): NavMenuReadModel {
   };
 }
 
+test("createCoreResolvers: a collection missing from the injected content types is target-disabled", async () => {
+  const requests: unknown[] = [];
+  const missingContentTypes = noContentTypes();
+  const contentTypes: ContentTypeLookup = {
+    findByKey: async (required) => { requests.push(required); return missingContentTypes.findByKey(required); },
+  };
+  const resolvers = createCoreResolvers({
+    crypto: globalThis.crypto, menus: { resolveMenuDoc }, collectionList: widgetCollectionListPort,
+    entryList: trashAwareEntryRepo(), navMenuReadModel: fakeMenuReadModel(null),
+    formDefinitionRepo: new InMemoryFormDefinitionRepo(), contentTypes,
+  });
+  const resolver = resolvers["recent-entries"];
+  assert.ok(resolver);
+
+  const results = await resolver.resolveMany(
+    [{ id: "missing-collection", widgetType: "recent-entries", config: { collection: "uninstalled-collection" } }],
+    { workspaceId: "ws-missing-collection", preview: false },
+  );
+
+  assert.deepEqual([...results], [["missing-collection", { ok: false, reason: "target-disabled" }]]);
+  assert.deepEqual(requests, [{ workspaceId: "ws-missing-collection", key: "uninstalled-collection" }]);
+});
+
+test("createCoreResolvers: a menu missing from the injected read model is target-disabled", async () => {
+  const requests: unknown[] = [];
+  const missingMenus = fakeMenuReadModel(null);
+  const navMenuReadModel: NavMenuReadModel = {
+    ...missingMenus,
+    getMenu: async (required) => { requests.push(required); return missingMenus.getMenu(required); },
+  };
+  const resolvers = createCoreResolvers({
+    crypto: globalThis.crypto, menus: { resolveMenuDoc }, collectionList: widgetCollectionListPort,
+    entryList: trashAwareEntryRepo(), navMenuReadModel,
+    formDefinitionRepo: new InMemoryFormDefinitionRepo(), contentTypes: noContentTypes(),
+  });
+  const resolver = resolvers.menu;
+  assert.ok(resolver);
+
+  const results = await resolver.resolveMany(
+    [{ id: "missing-menu", widgetType: "menu", config: { menuRef: "removed-menu" } }],
+    { workspaceId: "ws-missing-menu", preview: false },
+  );
+
+  assert.deepEqual([...results], [["missing-menu", { ok: false, reason: "target-disabled" }]]);
+  assert.deepEqual(requests, [{ workspaceId: "ws-missing-menu", menuId: "removed-menu" }]);
+});
+
 test("createCoreResolvers: returns the built-in dynamic resolver type keys including Gallery, each with a callable resolveMany", () => {
   const resolvers = createCoreResolvers({ crypto: globalThis.crypto, menus: { resolveMenuDoc }, collectionList: widgetCollectionListPort,
     entryList: trashAwareEntryRepo(),
