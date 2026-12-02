@@ -178,19 +178,47 @@ test("a session root outside the profile is never swept, and that is logged once
   assert.deepEqual(f.logs, [{ event: "pass-skipped", detail: "foreign-session-root" }]);
 });
 
-test("the boot wait ends at bootWaitMs, but the writer keeps the fence until the pass settles", async () => {
+test("the boot wait ends at bootWaitMs, but the writer keeps the fence until the pass settles", { timeout: 30_000 }, async () => {
   const f = fixture();
   const siteDir = path.join(f.base, "site-live");
+  const openingSiteDir = path.join(f.base, "site-opening");
   fs.mkdirSync(siteDir);
-  f.writeProjects([siteDir]);
+  fs.mkdirSync(openingSiteDir);
+  f.writeProjects([siteDir, openingSiteDir]);
   f.partitionFor(siteDir);
+  let resumeDiscovery!: () => void, discoveryStarted!: () => void, expireBudget!: () => void;
+  const discoveryGate = new Promise<void>((done) => { resumeDiscovery = done; });
+  const discovering = new Promise<void>((done) => { discoveryStarted = done; });
+  const budget = new Promise<void>((done) => { expireBudget = done; });
+  const baseFs = nodePartitionPassFs({ fs });
+  // Force the loaded-runner ordering: the budget expires while discovery holds the real writer,
+  // before maintenance can install its release callback. No filesystem speed assumption is safe.
+  const passFs: PartitionPassFsPort = { ...baseFs, readdir: async (input) => {
+    if (input.path === f.partitionsRoot) { discoveryStarted(); await discoveryGate; }
+    return baseFs.readdir(input);
+  } };
+  let maintenanceStarted!: () => void;
+  const maintaining = new Promise<void>((done) => { maintenanceStarted = done; });
   let release!: () => void;
-  const hook: PartitionMaintenance = () => new Promise<void>((done) => { release = done; });
-  const run = await f.run({ maintenance: [hook], bootWaitMs: 30 });
+  const hook: PartitionMaintenance = () => new Promise<void>((done) => { release = done; maintenanceStarted(); });
+  const pending = f.run({ passFs, maintenance: [hook], bootWaitMs: 30,
+    partitionPass: (required, optional) => runPartitionPass({ ...required, scheduler: { sleep: ({ ms }) => {
+      assert.equal(ms, 30, "the real pass uses the configured boot budget");
+      return budget;
+    } } }, optional),
+  });
+  await discovering;
+  expireBudget();
+  const run = await pending;
   assert.equal(run.wait, "continuing", "the UI stops waiting at the budget");
   assert.equal(run.lastReport(), null, "no report until the pass settles");
   let acquired = false;
-  const opening = f.binding.acquireSite({ siteDir }).then((result) => { acquired = true; return result; });
+  // A different site exercises the profile fence without marking the maintenance target held.
+  const opening = f.binding.acquireSite({ siteDir: openingSiteDir }).then((result) => { acquired = true; return result; });
+  resumeDiscovery();
+  // The UI budget can finish before maintenance starts; wait for the callback we intend to release.
+  await maintaining;
+  assert.equal(typeof release, "function", "maintenance has installed its release callback after slow discovery");
   await sleep({ ms: 150 });
   assert.equal(acquired, false, "an open still waits: the outstanding writer was not released by the timeout");
   release();
