@@ -84,3 +84,11 @@ test("the object form of workspaces and a manifest without workspaces are both r
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "solo" }));
   assert.deepEqual(workspaceInstallRoots({ root }), [root]);
 });
+
+test("an object-form workspaces value without packages includes only the repo root", t => {
+  const root = tempRoot(t);
+  fs.mkdirSync(path.join(root, "apps/desktop"), { recursive: true });
+  fs.mkdirSync(path.join(root, "packages/sdk"), { recursive: true });
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ workspaces: {} }));
+  assert.deepEqual(workspaceInstallRoots({ root }), [root]);
+});
