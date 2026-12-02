@@ -55,5 +55,6 @@ export function createRunDaemonOrigins(
   }
   /** Drops a run's pin: at watch end, or when neither daemon holds the run. Idempotent. */
   function release(required: PinnedRun, _options = {}): void { replayOrigins.delete(replayKey(required)); }
-  return { current, replayOrigin, retainLive, release };
+  // RESTORED (w2 A16 cut): run-daemon-origins.unit.test.ts pins origin()'s own-process address directly.
+  return { current, origin, replayOrigin, retainLive, release };
 }

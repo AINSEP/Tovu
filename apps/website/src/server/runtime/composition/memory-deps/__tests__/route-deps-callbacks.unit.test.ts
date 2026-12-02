@@ -61,10 +61,13 @@ test("memory provider faces resolve the seeded workspace through this root's lay
   assert.deepEqual(requests, [{ workspaceId: seededWorkspace.id }]);
 });
 
+// The fragment eagerly reads the comments module and capability; chart tests never touch them.
+const COMMENTS_FIXTURE = { commentsModule: {}, commentsCapability: {} };
+
 test("memory chart snapshots read the live browser generation and use the host's Recharts default", async () => {
   let generation = 4;
   const requests: Record<string, never>[] = [];
-  const fragment = memoryCommentsPluginDeps({ settingsRepo: new InMemorySettingsRepo(), pluginRuntime: {
+  const fragment = memoryCommentsPluginDeps({ ...COMMENTS_FIXTURE, settingsRepo: new InMemorySettingsRepo(), pluginRuntime: {
     browserProviders: (input: Record<string, never>) => { requests.push(input); return { generation, providers: [] }; },
   } } as unknown as MemoryRootContext);
   assert.deepEqual(requests, []);
@@ -84,7 +87,7 @@ test("memory chart snapshots read the seeded workspace's stored preference on ea
   const settings = { settingsRepo, ensureSettingDefinitions, clock: { nowMs: () => Date.parse(AT) },
     ids: { newId: () => `chart-${++sequence}` }, principals: { findActiveById: async ({ id }: { id: string }) => ({ id }) } };
   await ensureChartProviderSetting({ deps: settings, systemPrincipalId: "boot" });
-  const fragment = memoryCommentsPluginDeps({ settingsRepo, pluginRuntime: {
+  const fragment = memoryCommentsPluginDeps({ ...COMMENTS_FIXTURE, settingsRepo, pluginRuntime: {
     browserProviders: () => ({ generation: 2, providers: [] }),
   } } as unknown as MemoryRootContext);
   const input = { namespace: "core.charts", key: "provider", scope: "workspace" as const,

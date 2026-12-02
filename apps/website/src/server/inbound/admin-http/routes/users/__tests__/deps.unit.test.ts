@@ -56,7 +56,7 @@ test("identity dependency assemblers preserve every repository and transaction p
     principalRoles: deps.principalRoleRepo,
     principalPolicies: deps.principalPolicyRepo,
   };
-  for (const actual of [identityReposFrom(deps), identityServiceDepsFrom(deps).repos]) {
+  for (const actual of [identityReposFrom({ deps }), identityServiceDepsFrom(deps).repos]) {
     assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
     for (const key of Object.keys(expected) as Array<keyof typeof expected>) {
       assert.equal(actual[key], expected[key], `${key} must retain its injected port`);
