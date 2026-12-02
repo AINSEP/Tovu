@@ -1,5 +1,6 @@
 // Before any catalog module: the hosting plugins ship from @jini-ai/agent-plugins (see the fixture).
 import "#src/features/agent-plugins/__tests__/fixtures/composed-bundle-env";
+import { agentPluginGuidanceRisk } from "@jini-ai/agent-plugins/site/tool-catalog";
 import { consentAgentToolCatalog } from '@jini-ai/cookie-consent/site/tool-registrations';
 import { createObservabilityAgentToolCatalog } from '@jini-ai/diagnostics/observability/tool-registrations';
 import { TELEMETRY_TEST_ERROR_MESSAGE } from '#src/features/observability/test-error-message';
@@ -10,7 +11,7 @@ import { serverLogsAgentToolCatalog } from "@jini-ai/diagnostics/server-logs/age
 import { createMediaViewVideoCatalog } from "@jini-ai/cms/media/site/view-video-tool";
 const mediaVideoCatalog = createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" });
 import { catalog as agentPluginsInstallCatalog } from "../../features/agent-plugins/install-tool.js";
-import { createAutomaticPluginRuns, agentPluginGuidanceCatalog, agentPluginGuidanceRisk } from "../../features/agent-plugins/automatic-agent-plugins.js";
+import { createAutomaticPluginRuns, agentPluginGuidanceCatalog } from "../../features/agent-plugins/automatic-agent-plugins.js";
 import { buildConfirmedAssistantToolRegistrations } from "./fixtures/confirmed-registrations.js";
 import { createContributionRegistry, createToolRegistry, resolveHostReadRefs, type ToolExecutionContext, type ToolRegistration, type AgentToolDefinition as AgentToolDefinition } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
