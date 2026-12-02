@@ -16,7 +16,9 @@ import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from
 
 import { discoverAllBuiltInThemes } from "../theme-discovery.js";
 import { buildThemesRegistrations, contributeThemesTools, themesDerivedRisk } from "../tool-registrations.js";
-import { type ThemeToolDeps } from "../asset-operations.js";
+import { ThemeFileReadOnlyError, type ThemeToolDeps } from "../asset-operations.js";
+import { performThemeFileRename } from "../theme-file-identity-tools.js";
+import { ThemePathError } from "../theme-files.js";
 
 const SENTINEL = '<link rel="stylesheet" href="../css/styles.css" />';
 
@@ -175,4 +177,58 @@ test("theme rename rejects a backslash separator and dot directory names without
   }
   assert.equal(fs.readFileSync(path.join(dir, "extra.css"), "utf8"), "a{color:red}");
   assert.equal(fs.existsSync(path.join(dir, "nested\\new.css")), false);
+});
+
+test("renaming a file to itself returns its path even though that path already exists", (t) => {
+  const { deps, themesDir } = makeDeps(t);
+  const theme = deps.themes.find(theme => theme.manifest.id === "authored");
+  assert.ok(theme);
+  fs.writeFileSync(path.join(themesDir, "authored", "extra.css"), "p{color:blue}");
+  assert.equal(performThemeFileRename({ routeDeps: deps, theme,
+    paths: { sourcePath: "extra.css", destPath: "extra.css", name: "extra.css" },
+    existingPaths: new Set(["extra.css"]),
+  }), "extra.css");
+  assert.equal(fs.readFileSync(path.join(theme.dir, "extra.css"), "utf8"), "p{color:blue}");
+});
+
+test("rename refuses an occupied destination without replacing either file", (t) => {
+  const { deps } = makeDeps(t);
+  const theme = deps.themes.find(theme => theme.manifest.id === "authored");
+  assert.ok(theme);
+  fs.writeFileSync(path.join(theme.dir, "extra.css"), "p{color:blue}");
+  fs.writeFileSync(path.join(theme.dir, "taken.css"), "a{color:red}");
+  assert.throws(() => performThemeFileRename({ routeDeps: deps, theme,
+    paths: { sourcePath: "extra.css", destPath: "taken.css", name: "taken.css" },
+    existingPaths: new Set(["extra.css", "taken.css"]),
+  }), (error: unknown) => error instanceof ThemePathError && error.message === "'taken.css' already exists in this theme");
+  assert.equal(fs.readFileSync(path.join(theme.dir, "extra.css"), "utf8"), "p{color:blue}");
+  assert.equal(fs.readFileSync(path.join(theme.dir, "taken.css"), "utf8"), "a{color:red}");
+});
+
+test("rename refuses an extension change before moving the source", (t) => {
+  const { deps } = makeDeps(t);
+  const theme = deps.themes.find(theme => theme.manifest.id === "authored");
+  assert.ok(theme);
+  fs.writeFileSync(path.join(theme.dir, "extra.css"), "p{color:blue}");
+  assert.throws(() => performThemeFileRename({ routeDeps: deps, theme,
+    paths: { sourcePath: "extra.css", destPath: "extra.html", name: "extra.html" },
+    existingPaths: new Set(["extra.css"]),
+  }), (error: unknown) => error instanceof ThemePathError && error.message ===
+    "renaming 'extra.css' to 'extra.html' would change its extension, which is not allowed — a file's extension decides how it is served and must not change via rename");
+  assert.equal(fs.readFileSync(path.join(theme.dir, "extra.css"), "utf8"), "p{color:blue}");
+  assert.equal(fs.existsSync(path.join(theme.dir, "extra.html")), false);
+});
+
+test("the exported rename seam refuses moving source bytes into a compiled theme's generated tree", (t) => {
+  const { deps } = makeDeps(t);
+  const theme = deps.themes.find(theme => theme.manifest.id === "compiled");
+  assert.ok(theme);
+  // This seam is exported for the destination guard; the handler can only build same-folder paths.
+  assert.throws(() => performThemeFileRename({ routeDeps: deps, theme,
+    paths: { sourcePath: "src/styles.css", destPath: "css/draft.css", name: "draft.css" },
+    existingPaths: new Set(["src/styles.css", "css/styles.css"]),
+  }), (error: unknown) => error instanceof ThemeFileReadOnlyError && error.message ===
+    "'css/draft.css' is read-only: this file is generated output of a built theme (theme.json build.source: 'compiled'); it is versioned and restored only as one complete release, never edited or reset file-by-file — edit the source under build.sourceDir and rebuild instead");
+  assert.equal(fs.readFileSync(path.join(theme.dir, "src/styles.css"), "utf8"), "a{}");
+  assert.equal(fs.existsSync(path.join(theme.dir, "css/draft.css")), false);
 });

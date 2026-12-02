@@ -73,3 +73,18 @@ test("a folder that exists ONLY in the installed tier still counts as taken", ()
   occupy(root, "tovu-starter", "installed");
   assert.equal(nextAvailableThemeId({ desiredId: "tovu-starter", themesRoot: root, tier: "static" }), "tovu-starter-1");
 });
+
+test("injected cross-tier collisions reserve successive ids until the first explicitly free candidate", (t) => {
+  const root = makeThemesRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const calls: { id: string }[] = [];
+  const taken = new Set(["nordic", "nordic-1"]);
+  const id = nextAvailableThemeId({ desiredId: "nordic", themesRoot: root, tier: "static" }, {
+    alsoTaken: required => {
+      calls.push(required);
+      return taken.has(required.id);
+    },
+  });
+  assert.equal(id, "nordic-2");
+  assert.deepEqual(calls, [{ id: "nordic" }, { id: "nordic-1" }, { id: "nordic-2" }]);
+});

@@ -73,3 +73,30 @@ test("content-header byline is a span on the date line, never the theme's paragr
   // A byline the theme placed outside the content header owns its own placement: no header credit.
   assert.equal(postAuthorForContentHeader({ html: marker + content(""), post }), "");
 });
+
+test("nested author markers receive escaped literal credits and retain the requested separator", () => {
+  const html = `<main data-embed-config='{"type":"content","id":"post-1"}'><p data-post-author-separator="" data-embed-config='{"type":"post-author"}'>fallback</p><h1>Title</h1></main>`;
+  assert.equal(injectPostAuthor({ html, post: { author: "A & {{author}}", showAuthor: true } }),
+    `<main data-embed-config='{"type":"content","id":"post-1"}'><p data-post-author-separator=""> · By A &amp; {{author}}</p><h1>Title</h1></main>`);
+  assert.equal(injectPostAuthor({ html, post: { author: "Secret", showAuthor: false } }),
+    `<main data-embed-config='{"type":"content","id":"post-1"}'><h1>Title</h1></main>`);
+});
+
+test("content header selects the explicit entity id before a conflicting slug", () => {
+  const html = `<div data-embed-config='{"type":"content","id":"other","slug":"paris"}'><p class="wrong" data-embed-config='{"type":"post-author"}'>Other</p></div>` +
+    `<div data-embed-config='{"type":"content","id":"post-1","slug":"elsewhere"}'><p class="right" data-embed-config='{"type":"post-author"}'>Current</p></div>`;
+  assert.equal(postAuthorForContentHeader({ html, post: { id: "post-1", slug: "paris" } }),
+    `<span class="right" data-embed-config='{"type":"post-author"}'>Current</span>`);
+});
+
+test("an author token inside the current header retains its byline even when another byline is outside", () => {
+  const html = marker + `<div data-embed-config='{"type":"content","id":"post-1"}'>{{author}}</div>`;
+  assert.equal(postAuthorForContentHeader({ html, post: { id: "post-1", slug: "paris" } }),
+    `<span class="post-author" data-embed-config='{"type":"post-author"}'></span>`);
+});
+
+test("an external author token suppresses the header fallback even without a matching content marker", () => {
+  assert.equal(postAuthorForContentHeader({ html: "<footer>{{author}}</footer>", post: { id: "post-1", slug: "paris" } }), "");
+  assert.equal(postAuthorForContentHeader({ html: "<main>Body</main>", post: { id: "post-1", slug: "paris" } }),
+    `<span class="post-author" data-embed-config='{"type":"post-author"}'></span>`);
+});
