@@ -154,6 +154,22 @@ test("canary scanner preserves branding after URLs and inside strings, and scans
   assert.match(stripCommentsAndSchemaUrl('{"url":"//example.test","name":"Tovu"}', ".json"), /Tovu/);
 });
 
+test("canary scanner removes nested template comments while detecting authored branding", () => {
+  const source = '<template><!-- Tovu outer --><template><!-- Tovu nested --><span>Tovu</span></template><!-- Tovu trailing --><a href="//example.test">Tovu Starter</a></template>';
+  const expected = '<template><template><span>Tovu</span></template><a href="//example.test">Tovu Starter</a></template>';
+  for (const extension of [".html", ".svg"]) {
+    const stripped = stripCommentsAndSchemaUrl(source, extension);
+    assert.equal(stripped, expected, extension);
+    assert.deepEqual(FORBIDDEN_PATTERNS.filter(({ pattern }) => pattern.test(stripped)).map(({ label }) => label),
+      ['the word "Tovu" outside "Tovu Starter"'], extension);
+
+    const commentsOnly = '<template><!-- Tovu outer --><template><!-- Tovu nested --></template></template>';
+    const neutral = stripCommentsAndSchemaUrl(commentsOnly, extension);
+    assert.equal(neutral, "<template><template></template></template>", extension);
+    assert.deepEqual(FORBIDDEN_PATTERNS.filter(({ pattern }) => pattern.test(neutral)).map(({ label }) => label), [], extension);
+  }
+});
+
 const IMAGE_FILES = ALL_FILES.filter((file) => /\.(png|jpe?g|webp|gif|avif)$/.test(file)).sort();
 const OLD_THEME_DIR = path.dirname(path.dirname(OLD_THEME_LOGO));
 
