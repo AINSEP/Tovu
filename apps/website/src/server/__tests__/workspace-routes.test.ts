@@ -31,6 +31,27 @@ async function loginAs(baseUrl: string, username: string, password: string) {
   return { res, cookie: res.headers.get("set-cookie")?.split(";")[0] ?? "" };
 }
 
+test("AC-01: a failed admin login grants no workspace access and creates no workspace", async (t) => {
+  const deps = createRouteDeps();
+  const { server, baseUrl } = await bootServer(deps);
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  const { res, cookie } = await loginAs(baseUrl, "admin", "wrong-password");
+  assert.equal(res.status, 401);
+  assert.deepEqual(await res.json(), { error: "invalid username or password", code: "UNAUTHENTICATED" });
+  assert.equal(res.headers.get("set-cookie"), null);
+  assert.equal(cookie, "");
+
+  const before = await deps.workspaceRepo.list();
+  const refused = await fetch(`${baseUrl}/api/admin/v1/workspaces`, {
+    method: "POST", headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ name: "Forbidden Site", slug: "forbidden-site" }),
+  });
+  assert.equal(refused.status, 401);
+  assert.deepEqual(await refused.json(), { error: "unauthenticated", code: "UNAUTHENTICATED" });
+  assert.deepEqual(await deps.workspaceRepo.list(), before);
+});
+
 test("AC-01: unauthenticated POST /api/admin/v1/workspaces is refused 401, and the old POST /workspaces path is gone", async (t) => {
   const deps = createRouteDeps();
   const { server, baseUrl } = await bootServer(deps);
