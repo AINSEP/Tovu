@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import express from 'express';
 import { once } from 'node:events';
 import { applyRenderThemeOverride } from '../render-theme-override.js';
+import { setRequestRenderTheme } from '@jini-ai/cms/public-http/middleware/render-theme-override';
 import { applySiteCookieConsent, siteConsentDocumentAssets, readSiteVisitorConsent, readSiteAnalyticsProof, siteReceiptAllowsAnalytics } from '../site-cookie-consent.js';
 import { InMemorySettingsRepo, set } from '@jini-ai/core/settings';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
@@ -11,6 +12,25 @@ import { ensureSiteConsentDefinitions } from '@jini-ai/cookie-consent/site/setti
 import { SITE_CONSENT_DEFAULTS, SITE_CONSENT_NAMESPACE } from '@jini-ai/cookie-consent/site/config';
 import type { RouteDeps } from '#src/server/routes/types';
 import { dispatchJsonRequest, dispatchHttpRequest } from '#src/server/__tests__/helpers/in-process-http';
+
+test('public theme choices keep consent assets in live pages and static exports', async () => {
+  const f = await fixture(true);
+  try {
+    const app = express();
+    app.use((_req, res, next) => { setRequestRenderTheme({ response: res, themeId: 'public-choice' }); next(); });
+    app.get('/assets', async (req, res) => res.json(await siteConsentDocumentAssets({ deps: f.deps, request: req,
+      scripts: [{ src: '/ordinary.js' }, { src: '/optional.js', consent: ['analytics'] }] })));
+    const variants: Record<string, string>[] = [{}, { 'x-tovu-static-export': '1' }];
+    for (const headers of variants) {
+      const response = await dispatchHttpRequest({ app, method: 'GET', url: '/assets', headers });
+      const assets = JSON.parse(response.body) as { head: string; body: string };
+      assert.equal(response.status, 200);
+      assert.match(assets.head, /ordinary.js/);
+      assert.match(assets.head + assets.body, /optional.js/);
+      assert.match(assets.head + assets.body, /_consent\//);
+    }
+  } finally { await f.close(); }
+});
 
 async function fixture(enabled: boolean, scriptDeclarations?: import('@jini-ai/core/contracts/headless/site-cookie-consent').SiteCookieConsentDeps['scriptDeclarations']) {
   let reads = 0;

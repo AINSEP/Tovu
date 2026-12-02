@@ -34,12 +34,10 @@ export function registerSiteChatStatic(required: { app: Express; distDir: string
     return;
   }
 
-  if (existsSync(path.join(distDir, "site-assistant.js"))) {
-    app.use("/site-chat", express.static(distDir));
-  }
-  // Unbuilt and no dev proxy configured: register nothing. `express.static` never mounted means a
-  // request for `/site-chat/site-assistant.js` falls through to whatever the site's own `/:slug`
-  // catch-all does with it (a normal 404), same failure mode as any other missing static asset —
-  // deliberately not a 503 page like `admin-static.ts`'s, since nothing here is a page a visitor
-  // navigates to directly.
+  const serve = express.static(distDir);
+  // Rendering checks for the bundle per request too: a build completed after boot must be served.
+  app.use("/site-chat", (req, res, next) => {
+    if (!existsSync(path.join(distDir, "site-assistant.js"))) return next();
+    return serve(req, res, next);
+  });
 }

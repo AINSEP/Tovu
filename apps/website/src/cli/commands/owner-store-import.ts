@@ -44,7 +44,12 @@ interface ProjectTarget { vault: SecretsVaultService; workspaceId: string; trans
 export async function importLegacyKeys({ snapshot, target }: { snapshot: LegacyOwnerSnapshot; target: ProjectTarget },
   { apply = false }: { apply?: boolean } = {}): Promise<LegacyImportReport> {
   const planned: { entry: VaultArchiveEntry; item: LegacyImportItem }[] = [];
-  for (const entry of snapshot.entries) planned.push({ entry, item: await planEntry({ entry, target }) });
+  const reserved: VaultArchiveEntry[] = [];
+  for (const entry of snapshot.entries) {
+    const item = await planEntry({ entry, target }, { reserved });
+    planned.push({ entry, item });
+    if (item.status === "new") reserved.push(entry);
+  }
   const fresh = planned.filter(({ item }) => item.status === "new");
   if (apply && fresh.length > 0) {
     await target.transaction({ run: async () => {
@@ -59,14 +64,18 @@ export async function importLegacyKeys({ snapshot, target }: { snapshot: LegacyO
 }
 
 /** One entry's outcome. Refusals are explicit and named; nothing is silently dropped. */
-async function planEntry({ entry, target }: { entry: VaultArchiveEntry; target: ProjectTarget }): Promise<LegacyImportItem> {
+async function planEntry({ entry, target }: { entry: VaultArchiveEntry; target: ProjectTarget },
+  { reserved = [] }: { reserved?: readonly VaultArchiveEntry[] } = {},
+): Promise<LegacyImportItem> {
   const item = { id: entry.id, label: entry.label, kind: entry.kind, provider: entry.provider };
   if (!PROJECT_KINDS.has(entry.kind)) return { ...item, status: "unsupported", reason: "kind" };
   // Project rows are host-owned (CHECK owner_key = 'tovu'); a plugin-owned legacy row cannot move.
   if (entry.ownerKey !== "tovu") return { ...item, status: "unsupported", reason: "owner" };
   const existing = target.rows.find(row => row.id === entry.id);
   if (existing) return await sameKey({ entry, existing, target }) ? { ...item, status: "already-imported" } : { ...item, status: "conflict", reason: "different-secret" };
-  if (target.rows.some(row => labelTaken({ entry, row }))) return { ...item, status: "conflict", reason: "label-taken" };
+  // Earlier accepted source rows occupy the same unique indexes as already persisted rows.
+  if (reserved.some(row => row.id === entry.id)) return { ...item, status: "conflict", reason: "different-secret" };
+  if ([...target.rows, ...reserved].some(row => labelTaken({ entry, row }))) return { ...item, status: "conflict", reason: "label-taken" };
   return { ...item, status: "new" };
 }
 
@@ -83,7 +92,7 @@ async function sameKey({ entry, existing, target }: { entry: VaultArchiveEntry; 
  * and provider group (every imported row is host-owned and principal-free). A dry run reports it
  * instead of letting the write's rollback fail every row.
  */
-function labelTaken({ entry, row }: { entry: VaultArchiveEntry; row: VaultSummary }): boolean {
+function labelTaken({ entry, row }: { entry: VaultArchiveEntry; row: Pick<VaultSummary, "kind" | "provider" | "label"> }, _optional = {}): boolean {
   return row.kind === entry.kind && row.provider === entry.provider && row.label === entry.label;
 }
 

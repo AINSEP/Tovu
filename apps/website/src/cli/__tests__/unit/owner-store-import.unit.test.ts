@@ -43,6 +43,25 @@ function target({ rows = [], stored = {}, failPut }: { rows?: VaultSummary[]; st
 const item = (entry: VaultArchiveEntry, status: string, reason?: string) =>
   ({ id: entry.id, label: entry.label, kind: entry.kind, provider: entry.provider, status, ...(reason ? { reason } : {}) });
 
+test("a duplicate label in one import is a planned conflict and does not roll back unrelated rows", async () => {
+  const first = legacy();
+  const duplicate = legacy({ id: "duplicate" });
+  const unrelated = legacy({ id: "mail", label: "Mail", provider: "resend" });
+  const f = target();
+  const report = await importLegacyKeys({ snapshot: snapshot([first, duplicate, unrelated]), target: f.target }, { apply: true });
+  assert.deepEqual(report.items, [item(first, "imported"), item(duplicate, "conflict", "label-taken"), item(unrelated, "imported")]);
+  assert.deepEqual(f.puts.map(put => put.id), [first.id, unrelated.id]);
+});
+
+test("a repeated source id is refused before attempting a second insert", async () => {
+  const first = legacy();
+  const duplicate = legacy({ label: "Another label" });
+  const f = target();
+  const report = await importLegacyKeys({ snapshot: snapshot([first, duplicate]), target: f.target }, { apply: true });
+  assert.deepEqual(report.items, [item(first, "imported"), item(duplicate, "conflict", "different-secret")]);
+  assert.equal(f.puts.length, 1);
+});
+
 test("a dry run plans every entry and writes nothing, not even a transaction", async () => {
   const entries = [legacy(), legacy({ id: "mail", label: "Mail key", provider: "resend" })];
   const f = target();

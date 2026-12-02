@@ -54,6 +54,7 @@ import type { McpToolDef } from "@jini-ai/mcp";
 import { appendSerialTask } from "@jini-ai/core/primitives";
 
 import { AddSitePointerError, addSitePointer } from "./add-site-pointer.ts";
+import type { SiteIdentityOptions } from "./site-directory-identity.ts";
 import { readTrackedSites, type BeforeAddedRows } from "./tracked-sites.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
 
@@ -77,6 +78,8 @@ interface ToolContext {
   beforeAddedRows: BeforeAddedRows;
   revealPath: (required: { target: string }) => Promise<void>;
   classifySiteDir?: ClassifySiteDirFn;
+  /** The same registry/database profile the owning desktop uses for IPC additions. */
+  workspace?: SiteIdentityOptions["workspace"];
 }
 
 /** What a handler resolves with, before {@link runSitesMcpTool} wraps it as an MCP tool result.
@@ -210,7 +213,7 @@ function addSitePointerTool(args: ToolArgs, context: ToolContext): ToolHandlerRe
     // the classifier, rather than silently resolving somewhere surprising.
     cwd: path.sep,
     classifySiteDir: context.classifySiteDir,
-  });
+  }, { workspace: context.workspace });
   return { structured: result, text: describeAddResult(result) };
 }
 

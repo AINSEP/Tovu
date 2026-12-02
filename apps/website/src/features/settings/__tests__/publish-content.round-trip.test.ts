@@ -120,6 +120,16 @@ function theme(tier: string, id: string): DiscoveredTheme {
   return { status: "valid", manifest: { id }, dir: `/themes/${tier}/${id}`, css: "body { color: #222; }" } as unknown as DiscoveredTheme;
 }
 
+test("active theme packing prefers the current folder over its retired alias", async () => {
+  const { source, sourceDeps } = await sites();
+  source.themes.push(theme("static", "basic"), theme("static", "tovu-theme"));
+  await source.presentation.save({ workspaceId: WORKSPACE_ID, activeThemeId: "basic", updatedAt: at });
+  const packed = (await packAll(sourceDeps)).find(entity => entity.entityType === "active-theme");
+  assert.equal(packed?.state.tree, "static/tovu-theme");
+  const handler = buildPublishContentCatalog(sourceDeps).handlerByType.get("active-theme")!;
+  assert.deepEqual(handler.references!({ entity: packed! }), [{ entityType: "theme-files", key: "static/tovu-theme" }]);
+});
+
 async function sites() {
   registerOnly([contributeSiteSettingPublish(), contributeActiveThemePublish()]);
   const source = sqliteContentSite();

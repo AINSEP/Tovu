@@ -394,27 +394,41 @@ export function normalizeBuildOutputDirectory(
 
   const allFileNames = readdirSync(outputDir).filter((name) => !lstatSync(join(outputDir, name)).isDirectory());
   const discardedFiles = allFileNames.filter((name) => DISCARDED_FRAMEWORK_ARTIFACTS.has(name));
-  for (const name of discardedFiles) {
-    unlinkSync(join(outputDir, name));
-  }
-
   const fileNames = allFileNames.filter((name) => !DISCARDED_FRAMEWORK_ARTIFACTS.has(name));
-  const plan = planAssetRelocation({ fileNames });
+  const plan = canonicalStylesheetPlan({ fileNames, primaryStylesheetFile });
+  // Read and validate every page and stylesheet before the first destructive effect. A bad later
+  // page must not strand earlier pages or bundles at their partially converted locations.
+  const pages = pageFileNames.map(name => ({ name, content: rewriteBundlerHtml({
+    html: readFileSync(join(outputDir, name), "utf8"), plan, primaryStylesheetFile,
+  }) }));
+  const css = new Map(plan.relocations.filter(item => item.from.endsWith(".css")).map(item =>
+    [item.from, rewriteCssRelativeUrls({ cssContent: readFileSync(join(outputDir, item.from), "utf8") })]));
+  for (const name of discardedFiles) unlinkSync(join(outputDir, name));
 
   for (const relocation of plan.relocations) {
     const destination = join(outputDir, relocation.to);
     mkdirSync(dirname(destination), { recursive: true });
     renameSync(join(outputDir, relocation.from), destination);
     if (relocation.from.endsWith(".css")) {
-      writeFileSync(destination, rewriteCssRelativeUrls({ cssContent: readFileSync(destination, "utf8") }), "utf8");
+      writeFileSync(destination, css.get(relocation.from)!, "utf8");
     }
   }
 
-  for (const pageFileName of pageFileNames) {
-    const pagePath = join(outputDir, pageFileName);
-    const rewritten = rewriteBundlerHtml({ html: readFileSync(pagePath, "utf8"), plan, primaryStylesheetFile });
-    writeFileSync(pagePath, rewritten, "utf8");
-  }
+  for (const page of pages) writeFileSync(join(outputDir, page.name), page.content, "utf8");
 
   return { plan, rewrittenPageFiles: pageFileNames, discardedFiles };
+}
+
+/** The renderer's stylesheet sentinel always resolves to css/styles.css. Keep other CSS names,
+ * including source maps referenced by the primary bundle, and refuse a destination collision. */
+function canonicalStylesheetPlan(
+  { fileNames, primaryStylesheetFile }: { fileNames: readonly string[]; primaryStylesheetFile: string }, _optional = {},
+): AssetRelocationPlan {
+  const plan = planAssetRelocation({ fileNames });
+  const relocations = plan.relocations.map(item => item.from === primaryStylesheetFile
+    ? { ...item, to: "css/styles.css" } : item);
+  if (new Set(relocations.map(item => item.to)).size !== relocations.length) {
+    throw new Error("The primary stylesheet conflicts with another stylesheet. Rename one and try again.");
+  }
+  return { relocations };
 }

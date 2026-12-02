@@ -659,6 +659,7 @@ function openSitesHomeWindow(): BrowserWindow | null {
  * republished when this instance attaches to another main's server. */
 const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   projectsPath: sitesFilePath({ userDataDir: app.getPath("userData") }),
+  workspace: sharedSites,
   beforeAddedRows: desktopPartitions.beforeAddedRows,
   revealPath: async ({ target }) => { shell.showItemInFolder(target); },
 }, warn: ({ message }) => console.warn(message) });

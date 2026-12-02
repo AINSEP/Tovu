@@ -12,6 +12,8 @@ import { setRequestRenderTheme } from "@jini-ai/cms/public-http/middleware/rende
 export function applyRenderThemeOverride({ app, themeId }: { app: Express; themeId: string }, _optional: Record<string, never> = {}): void {
   app.use((_req, res, next) => {
     setRequestRenderTheme({ response: res, themeId });
+    // Only this isolated capture app suppresses visitor consent; public theme choices do not.
+    res.locals.tovuPrivateThemePreview = true;
     next();
   });
 }

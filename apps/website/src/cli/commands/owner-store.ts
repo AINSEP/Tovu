@@ -1,4 +1,5 @@
 import { isSharedOAuthKey, providerPluginOf } from "@jini-ai/user-management/project-keys/service";
+import { ToolInputError } from "@jini-ai/core";
 import type { SharedOAuthOwnerStorage } from "@jini-ai/integrations/api-connections/shared-owner";
 import { createSharedOAuthOwnerStorage } from '#src/features/api-connections/shared-owner';
 import { disconnectSharedOAuth, inspectSharedOAuthDisconnect } from '#src/features/project-keys/shared-oauth-disconnect';
@@ -385,6 +386,7 @@ function safeError({ error }: { error: unknown }, _options = {}): { code: string
   if (connectionError) return connectionError;
   if (error instanceof SharedKeyInUseError) return { code: "key-in-use", message: "This key is still granted to a site. Revoke its site grants before deleting it. Details: P25_KEY_IN_USE; secret values omitted." };
   if (error instanceof OwnerStoreInputError) return { code: "invalid-input", message: error.message };
+  if (error instanceof ToolInputError) return { code: "invalid-input", message: "This shared key cannot be imported or saved. Check its format or save a replacement in Shared Keys. Secret values were omitted." };
   if (error instanceof OwnerStoreRecoveryError) return { code: "recovery-required", message: "The older shared-key store cannot be opened. Restore its original owner.key." };
   if (error instanceof OwnerStoreBackupError) return { code: error.code, message: "Import requires a valid encrypted backup." };
   if (error instanceof ImportSourceChangedError) return { code: "source-changed", message: "The import source changed after it was reviewed. Run the import again." };

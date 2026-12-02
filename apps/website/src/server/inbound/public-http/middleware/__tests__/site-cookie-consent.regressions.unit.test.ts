@@ -161,7 +161,7 @@ test('retired receipt and declined collector refuse delivery; non-full proofs re
   const req = { get: (name: string) => { if (name === 'cookie') { reads++; return cookie; } return undefined; } } as unknown as Request;
   assert.equal(await readSiteAnalyticsProof({ deps, req }), undefined);
   assert.equal(reads, 1);
-  const preview = await siteConsentDocumentAssets({ deps, request: { ...req, res: { locals: { renderThemeIdOverride: 'preview' } } } as unknown as Request,
+  const preview = await siteConsentDocumentAssets({ deps, request: { ...req, res: { locals: { renderThemeIdOverride: 'preview', tovuPrivateThemePreview: true } } } as unknown as Request,
     scripts: [{ src: '/ordinary.js' }, { src: '/optional.js', consent: ['analytics'] }] });
   assert.match(preview.head, /ordinary.js/); assert.doesNotMatch(preview.head, /optional.js|jini-consent-config/); assert.equal(preview.body, '');
 });
@@ -189,6 +189,6 @@ test('two app builds share one pending refresh and off-mode assets and consent d
   assert.equal(state.analyticsLevel, 'anonymous');
   const assets = await siteConsentDocumentAssets({ deps, request: req, scripts: [{ src: '/ordinary.js' }] });
   assert.match(assets.head, /ordinary.js/); assert.equal(assets.body, '');
-  const preview = await siteConsentDocumentAssets({ deps, request: { ...req, res: { locals: { renderThemeIdOverride: 'preview' } } } as unknown as Request, scripts: [{ src: '/ordinary.js' }] });
+  const preview = await siteConsentDocumentAssets({ deps, request: { ...req, res: { locals: { renderThemeIdOverride: 'preview', tovuPrivateThemePreview: true } } } as unknown as Request, scripts: [{ src: '/ordinary.js' }] });
   assert.match(preview.head, /ordinary.js/); assert.equal(preview.body, '');
 });

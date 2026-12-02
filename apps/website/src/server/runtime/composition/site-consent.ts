@@ -1,7 +1,7 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 /** @file Composition-only bindings for site consent administration and public delivery. */
 import path from 'node:path';
-import { getEffective, set } from "@jini-ai/core/settings";
+import { getEffective, set, SettingsRevisionConflictError } from "@jini-ai/core/settings";
 import { ensureSitePrivacyDefaults } from "@jini-ai/cookie-consent/site/ensure-privacy-defaults";
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { consentServiceHostPorts } from "#src/features/consent/host-bindings";
@@ -104,12 +104,8 @@ export async function ensureSiteConsentPrivacy({ deps: pendingDeps }: { deps: Pr
       if (typeof value.value !== 'string') throw new Error('Invalid cookie consent setting: privacyPolicyUrl.');
       return value.value;
     },
-    setUrl: async ({ url, principalId }) => {
-      // The migration ledger ID has no identity grant; this write retains the seeded owner's authorization.
-      await set({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen,
-        principals: deps.principalRepo, authorize: deps.authorize }, input: { namespace: SITE_CONSENT_NAMESPACE,
-        key: 'privacyPolicyUrl', value: url, scope: 'workspace', workspaceId: deps.workspaceId, callerPrincipalId: principalId } });
-    },
+    setUrl: ({ url, principalId }) => writeInitialPrivacyUrl({ url, principalId, workspaceId: deps.workspaceId,
+      deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize } }),
     readIdentity: async () => {
       const principalId = await deps.ownerPrincipalId;
       const owner = await deps.userRepo.findByPrincipalId({ workspaceId: deps.workspaceId, principalId });
@@ -118,4 +114,18 @@ export async function ensureSiteConsentPrivacy({ deps: pendingDeps }: { deps: Pr
       return { principalId, siteTitle, email: owner?.email };
     },
   });
+}
+
+/** Bootstrap owns only an untouched setting. A concurrent owner choice wins even after the last
+ * empty read; a revision conflict means the bootstrap's work is already superseded. */
+export async function writeInitialPrivacyUrl(
+  { deps, workspaceId, principalId, url }: { deps: Parameters<typeof set>[0]["deps"]; workspaceId: string; principalId: string; url: string }, _optional = {},
+): Promise<void> {
+  try {
+    // The migration ledger ID has no identity grant; retain the seeded owner's authorization.
+    await set({ deps, input: { namespace: SITE_CONSENT_NAMESPACE, key: "privacyPolicyUrl", value: url,
+      scope: "workspace", workspaceId, callerPrincipalId: principalId } }, { expectedRevisionSeq: 0 });
+  } catch (error) {
+    if (!(error instanceof SettingsRevisionConflictError)) throw error;
+  }
 }

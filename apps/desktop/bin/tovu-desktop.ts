@@ -29,6 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AddSitePointerError, addSitePointer } from "../src/add-site-pointer.ts";
+import { createSitesWorkspace } from "../src/shared-sites.ts";
 import { randomUUID } from "node:crypto";
 import { sitesFilePath } from "../src/tracked-sites.ts";
 import { sitePartition } from "../src/desktop-auth.ts";
@@ -143,7 +144,9 @@ function runAddSite({ positional, userDataDirOverride, io }: { positional: strin
     // binds the same per-profile ledger file directly. Without it, a website deleted in the app and
     // added back here would keep a pending retirement record and lose its next sign-in.
     const beforeAddedRows = bindTrackedAgainRetirement({ userDataDir, partitionFor: sitePartition, fs, clock: Date, id: randomUUID, durableJsonFor: desktopJsonFile });
-    const result = addSitePointer({ siteDir: rawSiteDir, projectsPath: sitesFilePath({ userDataDir }), beforeAddedRows });
+    // Explicit profiles must use their own catalog for copied-site admission, as desktop IPC does.
+    const workspace = createSitesWorkspace({}, userDataDirOverride?.trim() ? { appDataDir: userDataDir } : {});
+    const result = addSitePointer({ siteDir: rawSiteDir, projectsPath: sitesFilePath({ userDataDir }), beforeAddedRows }, { workspace });
     io.out({ text: describeAddSiteResult(result) });
     return EXIT_OK;
   } catch (err) {

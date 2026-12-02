@@ -23,6 +23,17 @@ import { registerSiteChatStatic } from "../site-chat-static.js";
 
 const PROXY_ENV = "TOVU_SITE_CHAT_DEV_PROXY_URL";
 
+test("a bundle built after startup becomes available without restarting", async t => {
+  withProxyEnv(t, undefined);
+  const dir = distDir(t, false);
+  const baseUrl = await boot(t, dir);
+  assert.equal((await fetch(`${baseUrl}/site-chat/site-assistant.js`)).status, 404);
+  fs.writeFileSync(path.join(dir, "site-assistant.js"), "/* late bundle */");
+  const response = await fetch(`${baseUrl}/site-chat/site-assistant.js`);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "/* late bundle */");
+});
+
 function distDir(t: import("node:test").TestContext, withBundle: boolean): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-site-chat-dist-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

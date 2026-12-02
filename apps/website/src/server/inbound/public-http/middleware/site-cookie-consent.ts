@@ -6,7 +6,6 @@ import type { DeclaredScript } from '@jini-ai/core/contracts/site/cookie-consent
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { formatErrorForLog } from '@jini-ai/core';
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
-import { hasRequestRenderTheme } from "@jini-ai/cms/public-http/middleware/render-theme-override";
 import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/admin-failure";
 /** Public declared-script assets, published context, receipts and plugin admission.
  * Documents receive asset contributions during construction; public responses are never scanned. */
@@ -84,7 +83,7 @@ export const readSiteAnalyticsProof = ({ deps, req }: { deps: RouteDeps; req: Re
 /** Document construction consumes data, never a completed response body. */
 export const siteConsentDocumentAssets = ({ deps, request, scripts, static: staticDocument }: { deps: Pick<RouteDeps, 'cookieConsent' | 'consentAdapters'> & Partial<Pick<RouteDeps, 'settingsRepo' | 'workspaceId' | 'observability'>>; request: Request; scripts: readonly DeclaredScript[]; static?: true }, _optional = {}): Promise<DocumentAssets> =>
   documentAssets({ readPolicy: () => documentOwner.documentPolicy({ consent: deps.cookieConsent }), readDeclarations: () => documentOwner.documentDeclarations({ consent: deps.cookieConsent }),
-    hasConsent: Boolean(deps.cookieConsent), preview: () => hasRequestRenderTheme({ response: request.res }),
+    hasConsent: Boolean(deps.cookieConsent), preview: () => request.res?.locals.tovuPrivateThemePreview === true,
     exporting: () => isStaticExportRequest(request), plugins: ({ live }) => documentPlugins({ live,
       adapters: () => deps.consentAdapters?.({ base: PLUGIN_BASE }).map(item => item.adapter) ?? [],
       browserPlugins: () => deps.cookieConsent?.browserPlugins?.() ?? Promise.resolve([]),

@@ -12,6 +12,7 @@ import { AGENT_DAEMON_TOKEN_ENV_VAR, setExecutionCredential } from "../../assist
 import { startTestServer, loginAsOwner, loginAsBarePrincipal } from "./helpers/http-test-server.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "../runtime/lifecycle/readiness-state.js";
 
 
 /**
@@ -53,6 +54,19 @@ const CODEX_AGENT = {
   models: [{ id: "gpt-5-codex", label: "gpt-5-codex" }],
   modelsSource: "fallback",
 };
+
+test("agent inventory and Rescan remain available after the daemon gives up", async t => {
+  const { baseUrl, cookie } = await bootProxy(t);
+  recordAssistantDaemonFailure({ reasonCode: "controlled crash cap" });
+  t.after(() => clearAssistantDaemonFailure());
+  for (const [method, route] of [["GET", "/api/agents"], ["POST", "/api/agents/rescan"]]) {
+    const response = await fetch(`${baseUrl}${route}`, { method, headers: { cookie } });
+    assert.equal(response.status, 200);
+    const body = await response.json() as { agents: { id: string }[] };
+    assert.deepEqual(body.agents.map(agent => agent.id), ["claude", "codex"]);
+  }
+  assert.equal(daemonRequestCount, 0);
+});
 
 let daemonRequestCount = 0;
 const daemonEnvBefore = {

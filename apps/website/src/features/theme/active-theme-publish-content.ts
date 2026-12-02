@@ -48,7 +48,12 @@ type Ports = ActiveThemeBag["active-theme"];
 
 /** @complexity O(themes). */
 function installedTheme({ ports, themeId }: { ports: Ports; themeId: string }, _optional = {}): DiscoveredThemeView | undefined {
-  return ports.themes.find((t) => t.status === "valid" && themeIdCandidates({ id: themeId }).includes(t.manifest.id));
+  // Use alias priority, as the renderer does, instead of discovery order (basic sorts first).
+  for (const id of themeIdCandidates({ id: themeId })) {
+    const theme = ports.themes.find(t => t.status === "valid" && t.manifest.id === id);
+    if (theme) return theme;
+  }
+  return undefined;
 }
 
 /** @complexity O(1). */

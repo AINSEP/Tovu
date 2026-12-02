@@ -22,6 +22,22 @@ import { randomUUID } from "node:crypto";
 import { sitePartition } from "./desktop-auth.ts";
 import { desktopJsonFile } from "./durable-json-file.ts";
 import { bindDesktopRetirement } from "./site-retirement.ts";
+import { createSitesWorkspace } from "./shared-sites.ts";
+
+test("add-site uses the selected profile registry when separating a copied folder", t => {
+  const userDataDir = tempDir();
+  const original = siteFixture("profile-cli-original");
+  const copy = path.join(userDataDir, "copy");
+  t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(path.dirname(original), { recursive: true, force: true }));
+  fs.cpSync(original, copy, { recursive: true });
+  const workspace = createSitesWorkspace({}, { appDataDir: userDataDir });
+  const oldId = "id-profile-cli-original";
+  workspace.registry({}).merge({ entries: [{ id: oldId, path: original, name: "Original", createdBy: "Desktop", lastOpened: null }] });
+  assert.equal(runTovuDesktopCli({ argv: ["add-site", copy, "--user-data-dir", userDataDir], io: capture().io }), EXIT_OK);
+  assert.notEqual(JSON.parse(fs.readFileSync(path.join(copy, ".site-meta.json"), "utf8")).siteId, oldId);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(original, ".site-meta.json"), "utf8")).siteId, oldId);
+});
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-cli-"));

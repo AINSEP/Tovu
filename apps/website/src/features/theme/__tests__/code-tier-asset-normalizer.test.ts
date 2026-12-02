@@ -64,6 +64,28 @@ const REAL_ANGULAR_INDEX_HTML =
 
 const REAL_ANGULAR_OUTPUT_FILES = ["index.html", "favicon.ico", "main.js", "styles.css"];
 
+test("invalid later pages leave all build files and discarded artifacts untouched", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-normalizer-preflight-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const files = { "styles.css": "body{}", "main.js": "void 0", "index.csr.html": "discard only on success",
+    "index.html": '<link rel="stylesheet" href="styles.css">', "bad.html": "<head></head>" };
+  for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(root, name), content);
+  assert.throws(() => normalizeBuildOutputDirectory({ outputDir: root,
+    pageFileNames: ["index.html", "bad.html"], primaryStylesheetFile: "styles.css" }));
+  assert.deepEqual(fs.readdirSync(root).sort(), Object.keys(files).sort());
+  for (const [name, content] of Object.entries(files)) assert.equal(fs.readFileSync(path.join(root, name), "utf8"), content);
+});
+
+test("a differently named primary stylesheet is published at the sentinel's actual destination", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-normalizer-primary-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "app.css"), "body{color:red}");
+  fs.writeFileSync(path.join(root, "index.html"), '<link rel="stylesheet" href="app.css">');
+  normalizeBuildOutputDirectory({ outputDir: root, pageFileNames: ["index.html"], primaryStylesheetFile: "app.css" });
+  assert.equal(fs.readFileSync(path.join(root, "css/styles.css"), "utf8"), "body{color:red}");
+  assert.equal(fs.readFileSync(path.join(root, "index.html"), "utf8"), TOKEN_STYLESHEET_SENTINEL);
+});
+
 test("planAssetRelocation moves top-level .css to css/ and .js/.mjs to js/, leaving everything else alone", () => {
   const plan = planAssetRelocation({ fileNames: ["index.html", "favicon.ico", "main.js", "styles.css", "polyfills.mjs"] });
 

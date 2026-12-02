@@ -20,6 +20,24 @@ import path from "node:path";
 
 import { SITES_MCP_TOOLS, describeSitesMcpTools, runSitesMcpTool } from "./sites-mcp-tools.ts";
 import { SITE_ORIGIN, sitesFilePath, readTrackedSites, trackSite, untrackSite } from "./tracked-sites.ts";
+import { createSitesWorkspace } from "./shared-sites.ts";
+
+test("add_site_pointer uses the bridge profile to separate a copied site's identity", async t => {
+  const userDataDir = tempDir();
+  const original = siteFixture("profile-original");
+  const copy = path.join(userDataDir, "copy");
+  t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(path.dirname(original), { recursive: true, force: true }));
+  fs.cpSync(original, copy, { recursive: true });
+  const workspace = createSitesWorkspace({}, { appDataDir: userDataDir, env: {}, sourceRoots: [] });
+  const oldId = "id-profile-original";
+  workspace.registry({}).merge({ entries: [{ id: oldId, path: original, name: "Original", createdBy: "Desktop", lastOpened: null }] });
+  const { context } = fakeContext(userDataDir);
+  const result = await runSitesMcpTool({ name: "add_site_pointer", args: { siteDir: copy }, context: { ...context, workspace } });
+  assert.equal(result.isError, undefined);
+  assert.notEqual(JSON.parse(fs.readFileSync(path.join(copy, ".site-meta.json"), "utf8")).siteId, oldId);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(original, ".site-meta.json"), "utf8")).siteId, oldId);
+});
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-mcp-tools-"));
