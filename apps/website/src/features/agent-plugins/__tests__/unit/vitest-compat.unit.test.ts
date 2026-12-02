@@ -84,6 +84,8 @@ for (const brokenCleanup of [false, true]) test(`caught forbidden fetch still fa
         onTeardown({ t, step: () => writeFileSync(${JSON.stringify(path.join(root, "queued-cleanup"))}, "yes") });
         onTeardown({ t, step: () => { if (${brokenCleanup}) { writeFileSync(${JSON.stringify(path.join(root, "broken-cleanup-attempted"))}, "yes"); throw new Error('cleanup canary'); } } });
         await globalThis.fetch('https://guard.example.test/forbidden').catch(() => {});
+        await globalThis.fetch(new URL('https://guard.example.test/url-input')).catch(() => {});
+        await globalThis.fetch(new Request('https://guard.example.test/request-input')).catch(() => {});
       });
       test('clean following test', () => {});
     `);
@@ -97,6 +99,8 @@ for (const brokenCleanup of [false, true]) test(`caught forbidden fetch still fa
     } else {
       assert.match(run.stdout + run.stderr, /no test may reach the real network/);
       assert.match(run.stdout + run.stderr, /https:\/\/guard.example.test\/forbidden/);
+      assert.match(run.stdout + run.stderr, /https:\/\/guard.example.test\/url-input/);
+      assert.match(run.stdout + run.stderr, /https:\/\/guard.example.test\/request-input/);
     }
     // A guard failure must not skip the file's own cleanup (e.g. dialect-matrix's shared PGlite close).
     assert.equal(existsSync(path.join(root, "cleaned")), true, "file-level after hook must still run");
@@ -125,4 +129,94 @@ test("compat value and error matchers accept the right value and reject the wron
     expect(right)[matcher]!(...args);
     assert.throws(() => expect(wrong)[matcher]!(...args), { constructor: AssertionError, name: "AssertionError", message });
   }
+});
+
+test("compat equality distinguishes arrays, records, null and class values while ignoring undefined keys", () => {
+  expect({ key: 2, omitted: undefined }).toEqual({ key: 2 });
+  expect(Object.assign(Object.create(null), { key: 2 })).toEqual({ key: 2 });
+  expect([1, { key: "value" }]).toEqual([1, { key: "value" }]);
+  expect(new Date("2026-01-01")).toEqual(new Date("2026-01-01"));
+  const cases: Array<{ actual: unknown; expected: unknown; message: string }> = [
+    { actual: null, expected: {}, message: "expected null to equal {}" },
+    { actual: 2, expected: {}, message: "expected 2 to equal {}" },
+    { actual: [], expected: {}, message: "expected [] to equal {}" },
+    { actual: {}, expected: [], message: "expected {} to equal []" },
+    { actual: [1], expected: [1, 2], message: "expected [1] to equal [1,2]" },
+    { actual: [2, 1], expected: [1, 2], message: "expected [2,1] to equal [1,2]" },
+    { actual: { key: 2 }, expected: { key: 3 }, message: 'expected {"key":2} to equal {"key":3}' },
+    { actual: 7, expected: expect.stringContaining("7"), message: 'expected 7 to equal {"description":"StringContaining \\"7\\""}' },
+  ];
+  for (const { actual, expected, message } of cases) {
+    assert.throws(() => expect(actual).toEqual(expected), { name: "AssertionError", message });
+  }
+  expect(new Date("2026-01-01")).not.toEqual(new Date("2026-01-02"));
+});
+
+test("compat property and containment matchers refuse wrong types, inherited keys and wrong values", () => {
+  expect({ key: undefined }).toHaveProperty("key");
+  expect({ key: 3 }).toHaveProperty("key", 3);
+  expect("prefix-value").toMatch("value");
+  expect("prefix-value").toContain("value");
+  const cases: Array<{ actual: unknown; matcher: string; args: unknown[]; message: string }> = [
+    { actual: null, matcher: "toHaveProperty", args: ["key"], message: "expected null to have property key" },
+    { actual: 1, matcher: "toHaveProperty", args: ["key"], message: "expected 1 to have property key" },
+    { actual: {}, matcher: "toHaveProperty", args: ["toString"], message: "expected {} to have property toString" },
+    { actual: {}, matcher: "toHaveProperty", args: ["key", 3], message: "expected {} to have property key" },
+    { actual: 1, matcher: "toMatch", args: ["1"], message: "expected 1 to match 1" },
+    { actual: null, matcher: "toContain", args: ["x"], message: 'expected null to contain "x"' },
+    { actual: "abc", matcher: "toContain", args: ["z"], message: 'expected "abc" to contain "z"' },
+    { actual: null, matcher: "toHaveLength", args: [1], message: "expected length undefined to be 1" },
+  ];
+  for (const { actual, matcher, args, message } of cases) {
+    assert.throws(() => expect(actual)[matcher]!(...args), { name: "AssertionError", message });
+  }
+});
+
+test("compat toThrow accepts string, regex, class and partial-object error contracts and rejects normal returns", () => {
+  expect(() => { throw new Error("anything"); }).toThrow();
+  expect(() => { throw new Error("bad input"); }).toThrow("input");
+  expect(() => { throw new TypeError("bad input"); }).toThrow(TypeError);
+  expect(() => { throw "plain failure"; }).toThrow(/plain failure/);
+  expect(() => { throw Object.assign(new TypeError("bad input"), { code: "INVALID" }); }).toThrow({ message: "bad input", code: "INVALID" });
+  assert.throws(() => expect(() => "returned").toThrow("failure"), { name: "AssertionError", message: "expected the function to throw" });
+  assert.throws(() => expect(42).toThrow("failure"), { name: "AssertionError", message: "toThrow needs a function (or .rejects)" });
+  assert.throws(() => expect(() => { throw "wrong"; }).toThrow(/wanted/), { name: "AssertionError", message: 'expected thrown "wrong" to match /wanted/' });
+  assert.throws(() => expect(() => { throw { code: "WRONG" }; }).toThrow({ code: "INVALID" }), {
+    name: "AssertionError", message: 'expected thrown {"code":"WRONG"} to match [object Object]',
+  });
+});
+
+test("compat rejects applies value matchers to rejection reasons and refuses unsupported matchers or resolutions", async () => {
+  await expect(Promise.reject({ code: "DENIED", extra: 2 })).rejects.toMatchObject({ code: "DENIED" });
+  await expect(Promise.reject("plain failure")).rejects.toThrow(/plain failure/);
+  await assert.rejects(expect(Promise.reject({ code: "WRONG" })).rejects.toMatchObject({ code: "DENIED" }), {
+    name: "AssertionError", message: 'expected {"code":"WRONG"} to match {"code":"DENIED"}',
+  });
+  await assert.rejects(expect(Promise.resolve("failure")).rejects.toThrow("failure"), { name: "AssertionError", message: "expected a rejection, got a resolution" });
+  await assert.rejects(expect(Promise.reject("reason")).rejects.toUnsupported!(), { name: "TypeError", message: "vitest-compat: unsupported matcher 'toUnsupported'" });
+});
+
+test("compat assertion messages retain labels and printable values when serialization fails", () => {
+  assert.throws(() => expect(1, "invoice total").toBe(2), { name: "AssertionError", message: "invoice total: expected 1 to be 2" });
+  assert.throws(() => expect(1, "invoice total").not.toBe(1), { name: "AssertionError", message: "NOT: invoice total: expected 1 to be 1" });
+  const circular: { self?: unknown } = {};
+  circular.self = circular;
+  assert.throws(() => expect(circular).toBe(null), { name: "AssertionError", message: "expected [object Object] to be null" });
+  assert.throws(() => expect(1n).toBe(2n), { name: "AssertionError", message: "expected 1 to be 2" });
+});
+
+test("compat mocks execute their implementation, record throwing calls and keep call history per instance", () => {
+  const plain = vi.fn();
+  assert.equal(plain("no implementation"), undefined);
+  assert.deepEqual(plain.mock.calls, [["no implementation"]]);
+  const fn = vi.fn(({ value }: { value: number }) => value * 3);
+  assert.equal(fn({ value: 7 }), 21);
+  assert.equal(fn({ value: 2 }), 6);
+  assert.deepEqual(fn.mock.calls, [[{ value: 7 }], [{ value: 2 }]]);
+  const failure = new Error("implementation refused");
+  const throwing = vi.fn(() => { throw failure; });
+  assert.throws(() => throwing("retained"), error => { assert.equal(error, failure); return true; });
+  assert.deepEqual(throwing.mock.calls, [["retained"]]);
+  assert.deepEqual(plain.mock.calls, [["no implementation"]]);
+  assert.throws(() => expect(() => {}).toHaveBeenCalled(), { name: "AssertionError", message: "expected a vi.fn() mock" });
 });

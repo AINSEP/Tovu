@@ -62,6 +62,15 @@ test("T1: disabled, unavailable, retired and ambiguous contracts retain authored
   }
 });
 
+test("T1: disabled exports retain fallback without reading their template bytes", async () => {
+  const fixture = harness({ packages: [{ ...owner, enabled: false }] });
+  assert.equal(fixture.reads(), 0);
+  const result = await render(marker(), fixture.runtime);
+  assert.match(result.html, /<p>Authored fallback<\/p>/);
+  assert.doesNotMatch(result.html, /plugin-demo-button|data-embed-config/);
+  assert.equal(fixture.reads(), 0);
+});
+
 test("T1: host refusal, static template hrefs and template scripts cannot break a page", async () => {
   for (const html of ['<a href="/static">bad</a>', '<script>alert(1)</script>']) {
     const result = await render(marker(), harness({ template: html }).runtime);

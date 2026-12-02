@@ -163,3 +163,36 @@ test("the collector scans JavaScript and module extensions while excluding test 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("boundary classification rejects server roots and subpaths without rejecting neighbouring packages", () => {
+  const fromFile = path.join(FEATURES_ROOT, "example", "index.ts");
+  for (const specifier of ["../../server", "../../server/boot.js", "../../server/nested/app.ts"]) {
+    assert.equal(violationReason(fromFile, specifier), "imports src/server/ via a relative path", specifier);
+  }
+  for (const specifier of ["express", "express/lib/router"]) {
+    assert.equal(violationReason(fromFile, specifier), "imports the express package", specifier);
+  }
+  assert.equal(violationReason(fromFile, "#src/server/app"), "imports src/server/ via the #src subpath map");
+  assert.equal(violationReason(fromFile, "apps/admin/src/widget"), "imports admin-app code");
+  for (const specifier of ["expressions", "express-extra", "#src/platform/http", "@jini-ai/core", "../../servers/app.js", "../example/widget.js"]) {
+    assert.equal(violationReason(fromFile, specifier), null, specifier);
+  }
+});
+
+test("the collector recurses into production folders and prunes every excluded directory", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-boundary-nested-"));
+  try {
+    fs.mkdirSync(path.join(root, "domain", "nested"), { recursive: true });
+    fs.writeFileSync(path.join(root, "domain", "nested", "live.ts"), 'import "express";');
+    for (const name of ["node_modules", "dist", "build", "coverage", "__tests__"]) {
+      fs.mkdirSync(path.join(root, "domain", name));
+      fs.writeFileSync(path.join(root, "domain", name, "excluded.ts"), 'import "express";');
+    }
+    const files: string[] = [];
+    collectProductionFiles(root, files);
+    assert.deepEqual(files.map(file => path.relative(root, file)), [path.join("domain", "nested", "live.ts")]);
+    assert.deepEqual(importSpecifiers({ source: fs.readFileSync(files[0]!, "utf8") }), ["express"]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

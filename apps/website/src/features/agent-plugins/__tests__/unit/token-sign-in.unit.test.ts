@@ -16,6 +16,13 @@ import { checkAgentPluginAccessToken, listTokenSignInPlugins } from "../../token
 const TOKEN = "sbp_check_token_never_echoed";
 const PROBE_URL = "https://api.supabase.com/v1/projects";
 
+test("the credential fixture refuses probes without a supplied vendor HTTP port", () => {
+  const credentials = credentialTestPort({});
+  assert.throws(() => credentials.probe({ probeUrl: PROBE_URL, token: TOKEN }), {
+    name: "Error", message: "No vendor HTTP fixture supplied",
+  });
+});
+
 const tokenServer = (probeUrl = PROBE_URL): RemoteMcpServerConfig => ({
   type: "streamable-http",
   url: "https://mcp.supabase.com/mcp",
