@@ -21,7 +21,7 @@ import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "./identity-read-policy.js";
  * all `installAgentPlugin()`'s (`install.ts`), exactly as the bundled seed uses it; this module only
  * adds what an upload needs that a bundled source never does:
  *
- * - A real ZIP reader: Jini's published yauzl adapter, the same one `plugin-runtime/install-archive.ts`
+ * - A real ZIP reader: Jini's published yauzl adapter, the same one `plugin-runtime/host-binding.ts`
  *   uses for site-plugin uploads, adapted to `install.ts`'s own reader port.
  * - One wrapping folder is accepted. Zipping a folder (macOS "Compress", a GitHub download) puts
  *   every file under `<folder>/`, plus `__MACOSX/` noise; `install.ts` wants `plugin.json` at the

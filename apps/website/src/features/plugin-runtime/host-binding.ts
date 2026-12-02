@@ -11,7 +11,9 @@ import { PLUGIN_CONTRIBUTION_CAPABILITIES, PLUGIN_MANIFEST_FILENAME } from "@jin
 import { TOVU_SITE_PLUGIN_MANIFEST_FILENAMES, TOVU_SITE_PLUGIN_MANIFEST_READ } from "./site-plugin-vocabulary.js";
 import { SHARED_EXTENSION_CAPABILITIES } from "@jini-ai/core/extension-capability-vocabulary";
 import { applyDeclaredContentTypes, parseDeclaredContentTypes, planDeclaredContentTypes, validateDeclarativeManifest, type DeclaredContentTypePlan, type DeclaredContentTypePorts, type DeclaredContentType } from "./declarative-content-types.js";
-import { readSitePluginArchive } from "./install-archive.js";
+import * as yauzl from "yauzl";
+import { createYauzlAgentPluginArchiveReader, type YauzlPort } from "@jini-ai/agent-plugins/lifecycle/yauzl";
+import { createPluginArchiveReader } from "@jini-ai/plugins/host/node/archive-reader";
 import { createPluginInvocationCoreDeps } from "./invocation-core-deps.js";
 
 /** How each host hook point arbitrates several plugins (see this file's header). */
@@ -69,7 +71,7 @@ const tierPolicy: PluginTierPolicy = {
 };
 
 /** Product inputs composed once, shared by composition, CLI, and the tier-2 worker. Hashing is the
- * established sha256-prefixed hex format; archives always pass through Tovu's bounded reader. */
+ * established sha256-prefixed hex format; archives always pass through Jini's bounded policy. */
 export const pluginHostBinding = {
   pluginSdkBinding,
   capabilityVocabulary: [...SHARED_EXTENSION_CAPABILITIES, ...PLUGIN_CONTRIBUTION_CAPABILITIES],
@@ -79,7 +81,11 @@ export const pluginHostBinding = {
   ...TOVU_SITE_PLUGIN_MANIFEST_READ,
   localInstallDisabledMessage: "Hosted plugin installs require TOVU_PLUGIN_LOCAL_INSTALL=1.",
   tierPolicy,
-  archiveReader: readSitePluginArchive,
+  archiveReader: createPluginArchiveReader({
+    createReader: ({ rejectSpecialUnixEntry }) => createYauzlAgentPluginArchiveReader(
+      { yauzl: yauzl as unknown as YauzlPort }, { rejectSpecialUnixEntry },
+    ),
+  }),
   verifyDigest: async ({ absoluteFilePath }: { absoluteFilePath: string }): Promise<string> =>
     `sha256-${createHash("sha256").update(await readFile(absoluteFilePath)).digest("hex")}`,
   createInvocationCoreDeps: createPluginInvocationCoreDeps as unknown as RunTier2CallRequired["createInvocationCoreDeps"],
