@@ -151,7 +151,7 @@ function createByokFailureWriter({ res, reporter, runId, credential, abort }: {
       if (errorId || abort.signal.aborted || res.destroyed || res.writableEnded) return;
       // Latch before writing so an emitted error and a subsequent throw keep one incident and frame.
       ({ errorId } = reporter.record({ error, step: "Finish assistant reply", operation: "assistant.run" }, {
-        occurrence: res, exactSecrets: [credential.apiKey], attributes: { agent: credential.protocol, runId },
+        exactSecrets: [credential.apiKey], attributes: { agent: credential.protocol, runId },
       }));
       markTerminalResponse({ res }, { errorId });
       try {

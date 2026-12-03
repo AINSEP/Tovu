@@ -27,3 +27,16 @@ export function redactTovuLocalText({ text }: { text: string }, optional: LocalT
 export function redactedTovuError({ error }: { error: unknown }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Error {
   return redactedError({ error }, { exactSecrets, extraPatterns: TOVU_ERROR_REDACTION_OPTIONS.extraPatterns });
 }
+
+/** Jini 0.7.5 deduplicates by thrown object. Independent work needs its own identity at the reporter. */
+export function independentIncidentError({ error }: { error: unknown }, _optional = {}): unknown {
+  try {
+    if (error instanceof Error) {
+      return Object.assign(new Error(error.message, { cause: error.cause }), { name: error.name, stack: error.stack });
+    }
+    return structuredClone(error);
+  } catch {
+    // An uncloneable thrown value still needs to settle this execution with its own incident.
+    return new Error("The thrown value could not be copied.", { cause: error });
+  }
+}

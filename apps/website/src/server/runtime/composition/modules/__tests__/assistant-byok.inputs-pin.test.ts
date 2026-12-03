@@ -1,4 +1,4 @@
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
@@ -133,8 +133,10 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   assert.equal(pinnedFallback.status, 200);
   const fallbackWire = await pinnedFallback.text();
   assert.match(prompts[2]!, /Preserve the unique pin guidance/);
+  assert.equal(reports.length, 1);
   assert.equal(reports[0]?.context.operation, "assistant.plugin-preflight");
-  assert.match(fallbackWire, new RegExp(String(reports[0]?.context.attributes?.incidentId)));
+  const degradationId = assertRecordedIncidentId({ report: reports[0] });
+  assert.match(fallbackWire, new RegExp(`"type":"status","label":"Automatic plugin guidance was skipped[.] Reference ${degradationId}[.]","errorId":"${degradationId}"`));
   assert.doesNotMatch(fallbackWire, /fixture automatic preflight unavailable/);
 
   deps.agentPluginLayout = { ...layout, forWorkspace: () => { throw new Error("fixture plugin storage unavailable"); } };
@@ -322,10 +324,9 @@ test("a throwing BYOK per-run tool binding ends the open stream with one referen
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream\b/);
   const wire = await response.text();
-  const errorId = reports[0]?.context.attributes?.incidentId;
   assert.equal(reports.length, 1);
-  assert.match(String(errorId), /^ERR-/);
-  assert.match(wire, new RegExp(String(errorId)));
+  const errorId = assertRecordedIncidentId({ report: reports[0] });
+  assert.match(wire, new RegExp(`event: error\ndata: .*"errorId":"${errorId}"`));
   assert.equal(wire.match(/^event: error$/gm)?.length, 1);
   assert.equal(wire.match(/^event: end$/gm)?.length, 1);
   assert.doesNotMatch(wire, /private tool registry failure/);

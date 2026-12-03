@@ -599,11 +599,17 @@ function stubByokToolSurface(options: { readonly settled: boolean; readonly refu
 
 /** Builds only the BYOK route around a caller-supplied surface for focused prompt/abort tests.
  * Tests that answer cards use the full app so its authenticated delivery endpoint is mounted. */
-async function bootWithStubSurface(deps: ReturnType<typeof createRouteDeps>, toolSurface: ByokToolSurface, t: import("node:test").TestContext) {
+async function bootWithStubSurface(
+  deps: ReturnType<typeof createRouteDeps>, toolSurface: ByokToolSurface, t: import("node:test").TestContext,
+  { reporter = testToolReporter(), runProvider }: {
+    reporter?: Parameters<typeof createAssistantByokModule>[0]["reporter"];
+    runProvider?: NonNullable<Parameters<typeof createAssistantByokModule>[1]>["runProvider"];
+  } = {},
+) {
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface }).registerRoutes?.({ app });
+  createAssistantByokModule({ reporter, routeDeps: deps }, { toolSurface, ...(runProvider ? { runProvider } : {}) }).registerRoutes?.({ app });
   return bootAuthenticated(app, t);
 }
 
@@ -808,21 +814,26 @@ test(`${BYOK_TURN_PATH} (azure protocol): a real tool round-trips through the Op
 
 test(`${BYOK_TURN_PATH} (azure protocol): rejects with a clear error when no baseUrl is supplied, before any request`, async (t) => {
   const deps = createRouteDeps();
-  const app = createApp(deps);
-  const { baseUrl } = await bootAuthenticated(app, t);
+  const incidents = createRouteIncidentReporter();
+  let dispatches = 0;
+  const { baseUrl } = await bootWithStubSurface(deps, stubByokToolSurface({ settled: true }), t, {
+    reporter: incidents.reporter,
+    runProvider: async () => { dispatches++; throw new Error("Azure provider dispatched without its base URL"); },
+  });
   const cookie = await loginWithPermissions(deps, baseUrl, ["workspace.manage"]);
-
-  // No provider stub needed: azure requires baseUrl, checked before any outbound request — see the
-  // sibling "rejects a request with no usable BYOK credential" test's own identical note.
   const res = await postByokTurn(baseUrl, cookie, {
     messages: BYOK_BODY.messages,
     byok: { protocol: "azure", apiKey: "azure-test-fake", model: "gpt-4o-deployment" },
   });
   assert.equal(res.status, 200);
   const frames = parseSseFrames(await res.text());
-  const errorFrame = frames.find((f) => f.event === "error");
-  assert.ok(errorFrame, "expected an 'error' event naming the missing baseUrl");
-  assert.match(String(errorFrame!.payload.message), /base url/i);
+  assert.deepEqual(frames.filter(({ event }) => event === "error" || event === "end"), [
+    { event: "error", payload: { type: "error", message: "Set the Azure base URL before sending your message again." } },
+    { event: "end", payload: { reason: "error" } },
+  ]);
+  assert.equal(dispatches, 0);
+  assert.equal(incidents.reports.length, 0);
+  assert.equal(incidents.entries.length, 0);
 });
 
 test(`${BYOK_TURN_PATH} (google protocol): a real tool round-trips through Gemini's streamGenerateContent wire shape`, async (t) => {

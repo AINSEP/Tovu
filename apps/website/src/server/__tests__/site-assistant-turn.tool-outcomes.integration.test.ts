@@ -14,7 +14,7 @@ import { createSiteAssistantModule } from "../runtime/composition/modules/site-a
 import { beginStream } from "../runtime/composition/stream-response.js";
 import { startTestServer } from "./helpers/http-test-server.js";
 import { startStubProviderServer, type StubProviderReply } from "./helpers/stub-provider-server.js";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 /**
  * @file What one visitor turn does with each tool outcome the capability registry can hand back,
@@ -26,6 +26,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 
 type RouteDeps = ReturnType<typeof createRouteDeps>;
 const alwaysAllow = async () => ({ allowed: true, reason: "test" });
+const PROVIDER_KEY = "test-fake-key-not-real";
 
 function chunk(payload: Record<string, unknown>): string {
   return `data: ${JSON.stringify(payload)}\n\n`;
@@ -44,7 +45,8 @@ function toolResults(request: Record<string, unknown>): unknown[] {
 
 /** Boots the module with a scripted provider; `override` swaps route deps before the module sees them. */
 async function boot({ t, call, override = (deps) => deps, provider = { model: "gemini-flash-latest" }, done = text("Done."), afterDone = done }: {
-  t: TestContext; call: StubProviderReply; override?: (deps: RouteDeps) => RouteDeps; provider?: { provider?: string; model: string }; done?: StubProviderReply; afterDone?: StubProviderReply;
+  t: TestContext; call: StubProviderReply; override?: (deps: RouteDeps) => RouteDeps; provider?: { provider?: string; model: string };
+  done?: StubProviderReply; afterDone?: StubProviderReply;
 }) {
   const created = createRouteDeps();
   await created.siteTitleReady;
@@ -58,14 +60,14 @@ async function boot({ t, call, override = (deps) => deps, provider = { model: "g
   });
   await setSiteAssistantCredential({ repo: created.siteAssistantCredentialRepo, sealer: created.siteAssistantSecretSealer,
     keyring: created.siteAssistantSecretKeyring, clock: created.clock },
-  { workspaceId: created.workspaceId, apiKey: "test-fake-key-not-real", ...provider, baseUrl: providerUrl });
+  { workspaceId: created.workspaceId, apiKey: PROVIDER_KEY, ...provider, baseUrl: providerUrl });
   const logs: SiteAssistantErrorLogEntry[] = [];
   const deps = { ...override(created), siteAssistantErrorLog: (entry: SiteAssistantErrorLogEntry) => { logs.push(entry); } };
   const app = express();
   app.use(express.json());
-  const incidents = createRouteIncidentReporter();
+  const incidents = createComposedIncidentReporter({ clock: deps.clock });
   createSiteAssistantModule({ deps, reporter: incidents.reporter },
-    { env: { ...process.env, GEMINI_API_KEY: "test-fake-key-not-real", TOVU_SITE_ASSISTANT_BASE_URL: providerUrl, TOVU_VISITOR_TOOLS_POLICY: "on" } }).registerRoutes?.({ app });
+    { env: { ...process.env, GEMINI_API_KEY: PROVIDER_KEY, TOVU_SITE_ASSISTANT_BASE_URL: providerUrl, TOVU_VISITOR_TOOLS_POLICY: "on" } }).registerRoutes?.({ app });
   const baseUrl = await startTestServer(app, t);
   const response = await fetch(`${baseUrl}/api/site-assistant/chat`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ message: "Help me." }) });
@@ -94,28 +96,45 @@ test("a failed capability reports once and a failed parent keeps the tool run ID
   assert.equal(reports.length, 1);
   assert.equal(reports[0]?.context.attributes?.runId, runs[0]?.runId);
   assert.deepEqual(turn.logs.filter(entry => entry.code === "unavailable" || entry.code === "visitor_tools_audit"), []);
-  const id = reports[0]?.context.attributes?.incidentId;
-  assert.match(String(id), /^ERR-/);
+  const id = assertRecordedIncidentId({ report: reports[0] });
   const seen = JSON.stringify(toolResults(turn.requests[1]!));
   assert.match(seen, new RegExp(`Reference ${id}`));
   assert.doesNotMatch(seen, /taxonomy store offline/);
 });
 test("two executions throwing the same error independently get distinct tool incidents", async t => {
-  const repeated = new Error("same private taxonomy failure");
+  const repeated = new Error(`same private taxonomy failure with ${PROVIDER_KEY}`);
   const failing = new Proxy({}, { get: () => async () => { throw repeated; } });
   const turn = await boot({ t, call: functionCall("list_categories", {}, "cat-call-a"),
     done: functionCall("list_categories", {}, "cat-call-b"),
     override: deps => ({ ...deps, taxonomyRepo: failing as RouteDeps["taxonomyRepo"], termRepo: failing as RouteDeps["termRepo"] }),
     afterDone: text("Finished."),
   });
-  const ids = turn.incidents.reports.map(report => report.context.attributes?.incidentId);
-  assert.equal(ids.length, 2);
+  const reports = turn.incidents.reports;
+  assert.equal(reports.length, 2);
+  assert.equal(turn.incidents.forwarded.length, 2);
+  const ids = reports.map(report => assertRecordedIncidentId({ report }));
   assert.equal(new Set(ids).size, 2);
+  const executionIds = new Set<string>();
   for (const [index, id] of ids.entries()) {
-    assert.match(String(id), /^ERR-/);
-    assert.match(JSON.stringify(toolResults(turn.requests[index + 1]!)), new RegExp(String(id)));
+    const ownResult = toolResults(turn.requests[index + 1]!).at(-1);
+    assert.match(JSON.stringify(ownResult), new RegExp(`Reference ${id}[.]`));
+    assert.doesNotMatch(JSON.stringify(ownResult), new RegExp(String(ids[1 - index])));
+    const error = reports[index]!.error as Error;
+    assert.equal(error.message, repeated.message);
+    assert.equal(error.stack, repeated.stack);
+    const exported = turn.incidents.forwarded[index]!;
+    const executionId = String(exported.context?.attributes?.executionId);
+    assert.match(executionId, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);
+    executionIds.add(executionId);
+    assert.equal(exported.context?.operation, "assistant.visitor-tool");
+    assert.equal(exported.context?.attributes?.incidentId, id);
+    assert.equal(exported.error.message.includes(PROVIDER_KEY), false);
+    assert.equal(exported.error.stack?.includes(PROVIDER_KEY), false);
   }
+  assert.equal(executionIds.size, 2);
+  assert.equal(turn.requests.length, 3);
   assert.doesNotMatch(JSON.stringify(turn.requests), /same private taxonomy failure/);
+  assert.match(turn.body, /Finished\./);
 });
 
 test("the model's site_guide call runs the public guide and returns only public topics", async (t) => {
@@ -248,9 +267,10 @@ test("a tool call whose arguments are JSON null is checked as a call with no arg
   assert.equal(turn.requests.length, 2, "the model is asked to continue with the tool's answer");
   const answers = ((turn.requests[1]!.messages ?? []) as { role?: string; content?: unknown }[]).filter((message) => message.role === "tool");
   assert.equal(answers.length, 1);
-  const unavailable = turn.logs.filter((entry) => entry.code === "unavailable");
-  assert.deepEqual(unavailable.map((entry) => entry.diagnostic), ["site_guide: operation must be overview, explain or search."],
+  assert.equal(answers[0]!.content, "[tool error] site_guide: operation must be overview, explain or search.",
     "checked as an empty argument object, not refused as a non-object");
-  assert.match(String(answers[0]!.content), new RegExp(`error ${unavailable[0]!.errorId}`), "the model sees the logged error id");
+  assert.equal(turn.incidents.reports.length, 0);
+  assert.equal(turn.incidents.entries.length, 0);
+  assert.deepEqual(turn.logs.filter(entry => entry.code === "unavailable"), []);
   assert.match(turn.body, /Done\./);
 });

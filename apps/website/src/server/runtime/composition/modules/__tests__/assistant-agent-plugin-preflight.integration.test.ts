@@ -14,7 +14,7 @@ import { createTempSiteLayoutFixture } from "#src/__tests__/fixtures/site-layout
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { createAssistantByokModule } from "../assistant-byok.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { createDaemonSiteTools } from "#src/server/inbound/assistant/agent-daemon-site-tools";
 import { acceptToolRun } from "./assistant-tool-exec.fixture.js";
 
@@ -71,11 +71,13 @@ test("preflight keeps pinned guidance and reports a controller rejection only fo
   const response = await post("preflight-fault");
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { prefix: "pinned guidance", refusalPrefix: "", pluginIds: [] });
+  assert.equal(starts, 1);
   assert.equal(incidents.reports.length, 1);
   const context = incidents.reports[0]?.context;
   assert.equal(context?.operation, "assistant.plugin-preflight");
   assert.equal(context?.attributes?.runId, "preflight-fault");
-  assert.match(JSON.stringify(events), new RegExp(String(context?.attributes?.incidentId)));
+  const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
+  assert.deepEqual(events, [{ type: "status", label: `Automatic plugin guidance was skipped. Reference ${errorId}.`, errorId }]);
 });
 test("plugin preflight uses the site's live run identity and releases terminal consent", async t => {
   const deps = createRouteDeps();

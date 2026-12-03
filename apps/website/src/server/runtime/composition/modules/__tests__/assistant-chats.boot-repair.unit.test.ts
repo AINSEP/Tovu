@@ -3,7 +3,7 @@ import express from "express";
 import { createRouteDeps } from "../../app.js";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createComposedIncidentReporter, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -40,7 +40,7 @@ test("failed boot recovery carries one reference on history reads and preserves 
   const owner = await deps.ownerPrincipalId;
   const history = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: owner });
   await history.create({ id: "boot-repair-chat" });
-  const incidents = createRouteIncidentReporter();
+  const incidents = createComposedIncidentReporter({ clock: deps.clock });
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: incidents.errors });
@@ -61,14 +61,18 @@ test("failed boot recovery carries one reference on history reads and preserves 
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.messages[0]?.runStatus, "succeeded");
+  assert.equal(body.messages[0]?.content, "Kept.");
   assert.equal(body.recovery.status, "unavailable");
-  const errorId = incidents.reports[0]?.context.attributes?.incidentId;
+  const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
   assert.equal(body.recovery.errorId, errorId);
   storeOffline = true;
   const unavailable = await read();
   assert.equal(unavailable.status, 503);
   assert.equal((await unavailable.json()).errorId, errorId);
   assert.equal(incidents.reports.length, 1);
+  assert.equal(incidents.forwarded.length, 1);
+  assert.equal(incidents.forwarded[0]?.context?.operation, "assistant.chat-recovery");
+  assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, errorId);
 });
 
 test("the routine lease owner's interruption is awaited before repair; a failed interruption still lets the repair run; a passive window never waits", async () => {

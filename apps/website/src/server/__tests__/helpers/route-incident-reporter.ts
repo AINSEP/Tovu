@@ -8,9 +8,13 @@
  */
 import assert from "node:assert/strict";
 import type { ReportRouteInternalError, RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
-import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import type { ErrorReport } from "@jini-ai/core/contracts/observability";
+import type { TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
+import { createErrorReporter, NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
+import { createRecordingLogger, createRecordingReporter } from "@jini-ai/core/errors/testing";
+import type { Clock } from "@jini-ai/core/primitives/time";
 import { createReporterRouteInternalError } from "@jini-ai/http-kit";
+import { createTovuErrorReporter } from "../../runtime/composition/error-reporter.js";
 
 /** Fixed time of every fixture record. */
 const FIXTURE_ISO = "2026-01-01T00:00:00.000Z";
@@ -37,6 +41,37 @@ export function createRouteIncidentReporter(_required: Record<string, never> = {
     reportInternalError: createReporterRouteInternalError({ reporter: recorded.reporter }),
     errors: { reporter: recorded.reporter, observability: { trackOperation: () => NOOP_OPERATION_TRACKER } },
   };
+}
+
+/** Observe the same incident before and after the production tracker adapter redacts it. */
+export function createComposedIncidentReporter({ clock }: { clock: Clock }, _optional = {}): RouteIncidentFixture & {
+  readonly forwarded: { error: Error; context: TrackerErrorContext | undefined }[];
+} {
+  const { logger, entries } = createRecordingLogger();
+  const reports: ErrorReport[] = [];
+  const forwarded: { error: Error; context: TrackerErrorContext | undefined }[] = [];
+  const reporter = createTovuErrorReporter({
+    clock, logger, versions: { app: "0.0.0-test", jini: "0.0.0-test" },
+    tracker: { error: ({ error }, options) => { forwarded.push({ error, context: options?.context }); } },
+  }, {
+    createReporter: (ports, options) => createErrorReporter({
+      ...ports, observability: { reportError: report => {
+        reports.push(report);
+        return ports.observability.reportError(report);
+      } },
+    }, options),
+  });
+  return { reporter, reports, entries, forwarded,
+    reportInternalError: createReporterRouteInternalError({ reporter }),
+    errors: { reporter, observability: { trackOperation: () => NOOP_OPERATION_TRACKER } },
+  };
+}
+
+export function assertRecordedIncidentId({ report }: { report: ErrorReport | undefined }, _optional = {}): string {
+  const id = report?.context.incidentId;
+  assert.ok(typeof id === "string");
+  assert.match(id, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
+  return id;
 }
 
 /**

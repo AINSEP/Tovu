@@ -188,7 +188,7 @@ async function terminalizePreparationFailure({ ports, error }: { ports: RunPorts
   // The runtime owns faults it already terminalized, and an owner's Stop is expected.
   if (pluginAbort.signal.aborted || (status && isTerminalRunState({ state: status.state }))) return;
   const { errorId } = reporter.record({ error, step: "Prepare assistant execution", operation: "assistant.run.prepare" }, {
-    attributes: { runId: run.id, stage: runState.startupStage },
+    attributes: { runId: run.id, stage: runState.startupStage.toLowerCase().replaceAll(" ", "-") },
   });
   await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id,
     message: `The assistant could not start this execution attempt. Send your message again. Reference ${errorId}.` }, {});

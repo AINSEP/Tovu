@@ -1,4 +1,4 @@
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
@@ -526,13 +526,19 @@ describe("onStarted — a run that ends while it is still being prepared", () =>
       },
     } });
     const launch = assert.rejects(run, /onStarted did not call the executor/);
-    const message = await Promise.race([entering, launch.then(() => assert.fail("terminalization did not start"))]);
-    assert.match(message, new RegExp(String(incidents.reports[0]?.context.attributes?.incidentId)));
-    assert.equal(message.includes("private instruction"), false);
-    assert.equal(holds, 2);
-    allowFinish();
+    try {
+      const message = await Promise.race([entering, launch.then(() => assert.fail("terminalization did not start"))]);
+      assert.equal(incidents.reports.length, 1);
+      const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
+      assert.match(message, new RegExp(`Reference ${errorId}[.]`));
+      assert.equal(message.includes("private instruction"), false);
+      assert.equal(holds, 2);
+    } finally {
+      allowFinish();
+    }
     await settle(() => holds === 1);
     assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.run.prepare", "assistant.run.preparation-task"]);
+    assert.notEqual(assertRecordedIncidentId({ report: incidents.reports[0] }), assertRecordedIncidentId({ report: incidents.reports[1] }));
     await launch;
   });
 

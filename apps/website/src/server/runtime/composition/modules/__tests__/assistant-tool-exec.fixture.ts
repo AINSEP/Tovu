@@ -10,7 +10,7 @@ export async function acceptToolRun({ deps, runId, principalId }: {
   await deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId }).create({ id: conversationId });
   const accepted = await deps.chatRunLedger.durable!.accept({
     conversationId, messageId: `answer-${runId}`, runId, principalId, workspaceId: deps.workspaceId,
-    now: Date.now(), request: { contextRef: "{}" },
+    now: Date.now(), request: { contextRef: JSON.stringify({ prompt: "Use the site tools" }) },
   }, {});
   assert.ok(accepted);
 }

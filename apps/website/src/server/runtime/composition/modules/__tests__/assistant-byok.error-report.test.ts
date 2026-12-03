@@ -1,7 +1,7 @@
 import { runProviderToolTurn } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { createClosingResponder } from "#src/server/inbound/shared/observability-middleware";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import assert from "node:assert/strict";
@@ -76,7 +76,7 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
   assert.equal(thrownAfterError, throwAfterError);
   assert.equal(reports.length, 1, JSON.stringify(reports.map(({ context }) => context)));
   assert.equal(reports[0]!.context.operation, "assistant.run");
-  assert.deepEqual(Object.keys(reports[0]!.context.attributes ?? {}).sort(), ["agent", "incidentId", "runId"]);
+  assert.deepEqual(Object.keys(reports[0]!.context.attributes ?? {}).sort(), ["errorLabel", "incidentId", "runId"]);
   assert.equal(reports[0]!.context.attributes?.incidentId, errorId);
   assert.equal(hostRecords.length, 1);
   assert.match(JSON.stringify(hostRecords), new RegExp(errorId));
@@ -118,6 +118,6 @@ test("a turn that fails before its stream opens hands the error to the host's er
   assert.equal(JSON.stringify(body).includes(boom.message), false);
   assert.equal(incidents.entries.length, 1);
   assert.equal(incidents.reports.length, 1);
-  assert.equal(incidents.reports[0]?.context.attributes?.incidentId, body.errorId);
+  assert.equal(assertRecordedIncidentId({ report: incidents.reports[0] }), body.errorId);
   assert.deepEqual(logged, []);
 });

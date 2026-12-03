@@ -1,6 +1,7 @@
 import { createExportRunner, type ExportEngine, type ExportRunner, type ExportRunSnapshot } from "@jini-ai/devops/deploy/site/export-run";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Clock } from "@jini-ai/core/primitives/time";
+import { independentIncidentError } from "@tovu/contracts/diagnostics-redaction";
 
 /**
  * @file This process's ONE static-export runner. The admin export route
@@ -47,7 +48,6 @@ export function startExportRun<Deps extends { clock: Clock; exportOutputRootDir:
   { errors, onSettled, ...options }: RunOptions = {},
 ): Snapshot {
   const operation = errors?.observability.trackOperation({ name: OPERATION });
-  const occurrence = {};
   return runner.startExportRun({
     routeDeps, clean,
     runExportSite: async input => {
@@ -56,7 +56,10 @@ export function startExportRun<Deps extends { clock: Clock; exportOutputRootDir:
         return await (operation ? operation.run(() => runExportSite(input)) : runExportSite(input));
       } catch (error) {
         if (!errors) throw error;
-        const { errorId } = errors.reporter.record({ error, operation: OPERATION, step: "Write static site export", ...(operation ? { tracker: operation } : {}) }, { occurrence });
+        const { errorId } = errors.reporter.record({
+          error: independentIncidentError({ error }), operation: OPERATION, step: "Write static site export",
+          ...(operation ? { tracker: operation } : {}),
+        });
         throw new ExportFailure(errorId);
       }
     },

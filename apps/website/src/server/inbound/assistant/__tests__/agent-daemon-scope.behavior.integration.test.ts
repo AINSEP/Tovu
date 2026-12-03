@@ -23,6 +23,9 @@ import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallba
 import { resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
 import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
 import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
+import { createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { createSystemClock } from "@jini-ai/platform/system";
+import type { ScopeReporterFactory } from "../agent-daemon-scope.js";
 import type { PromptAugmenter } from "@jini-ai/core/contracts/agents";
 
 function gate() {
@@ -216,7 +219,9 @@ function fixtureActivity(_required = {}, _optional = {}) {
 }
 
 
-async function harness({ rehydrateError, retainedAttempt = false }: { rehydrateError?: Error; retainedAttempt?: boolean } = {}) {
+async function harness({ rehydrateError, retainedAttempt = false, createErrorReporter }: {
+  rehydrateError?: Error; retainedAttempt?: boolean; createErrorReporter?: ScopeReporterFactory;
+} = {}) {
   controls.events = []; controls.handlers = []; controls.launches = []; controls.failures = []; controls.overlays.clear();
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
   controls.dispatchError = undefined; controls.credential = undefined; controls.memory = true; controls.deps = undefined; controls.delegatedDeps = undefined; controls.componentCatalog = undefined;
@@ -237,7 +242,7 @@ async function harness({ rehydrateError, retainedAttempt = false }: { rehydrateE
   const scope = await createSiteScope({ idlePark: fixtureActivity(), siteId: "behavior", token: "rpc-token", env: {
     PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: url,
     TOVU_AGENT_DAEMON_TOKEN: token, JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
-  } }, { probeBridge: async () => {}, coreOptions: { fetch: async (_input, init) => {
+  } }, { probeBridge: async () => {}, ...(createErrorReporter ? { createErrorReporter } : {}), coreOptions: { fetch: async (_input, init) => {
     const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string } };
     return Response.json({ value: request.operation === "bootstrap" ? {
       workspaceId: "behavior", ownerPrincipalId: "owner", siteBinding: { dir, name: "behavior" },
@@ -465,13 +470,24 @@ test("the augmenter reads each principal's grant after an await with both runs i
 
 // Mutations: wrap the executor error; change the startup stage at the failure boundary.
 test("dispatch failure retains its error object and CLI execution stage", async () => {
-  const h = await harness();
+  const incidents = createComposedIncidentReporter({ clock: createSystemClock() });
+  const h = await harness({ createErrorReporter: () => incidents.reporter });
   try {
     const sentinel = new Error("dispatch sentinel"); controls.dispatchError = sentinel;
     const runId = await h.start("dispatch-error");
     await h.scope.lifecycle.waitForTerminal({ runId }, { signal: AbortSignal.timeout(2_000) });
-    assert.strictEqual(controls.failures.at(-1)?.startup?.error, sentinel);
-    assert.equal(controls.failures.at(-1)?.startup?.stage, "CLI execution");
+    assert.equal(incidents.reports.length, 1);
+    const [report] = incidents.reports;
+    assert.strictEqual(report?.error, sentinel);
+    assert.equal(report?.context.operation, "assistant.run.prepare");
+    assert.deepEqual(report?.context.attributes, { runId, stage: "cli-execution" });
+    const id = report?.context.incidentId;
+    assert.match(String(id), /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
+    assert.equal(incidents.forwarded.length, 1);
+    assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, id);
+    assert.equal(incidents.forwarded[0]?.context?.attributes?.stage, "cli-execution");
+    assert.equal(controls.failures.length, 1);
+    assert.equal(controls.failures[0]?.message, `The assistant could not start this execution attempt. Send your message again. Reference ${id}.`);
   } finally { await h.close(); }
 });
 

@@ -12,6 +12,14 @@ const OPERATIONS = new Set([
   "public:member-sign-in", "public:newsletter-confirm", "public:newsletter-unsubscribe", "public:post", "public:robots",
   "public:search", "public:sitemap", "products:catalog", "products:detail", "commerce:storefront",
   "ops:health", "ops:healthz", "mail-feedback:record", "assistant.run", "assistant-byok:attachments",
+  "assistant.run.prepare", "assistant.run.preparation-task", "assistant.run.wait-for-terminal",
+  "assistant.run.release-activity", "assistant.run.refuse-malformed", "assistant.run.analytics-stream",
+  "assistant.run.cleanup", "assistant.run.retire-owner", "assistant.run.cleanup-staged-attachments",
+  "assistant.run.cleanup-claimed-attachments", "assistant.plugin-preflight", "assistant.chat-recovery",
+  "assistant.daemon-start", "assistant.daemon-readiness", "assistant.federation.reload-after-lowering",
+  "assistant.visitor-tool", "assistant.visitor-approval-resume", "site.export",
+  "assistant.extensions.agent-plugins", "assistant.extensions.skills", "assistant.extensions.plugin-capabilities",
+  "assistant.extensions.executable-agent-plugins",
   "desktop-chat.boot", "desktop-chat.bridge", "desktop-site-tools.shutdown", "site_assistant.chat",
   "theme-preview:render", "theme-preview:refresh", "tool-access:lower", "site-update:status", "routines:store-open",
   "agent-plugins:write-note",
@@ -92,13 +100,14 @@ const ROUTE = /^(?:unmatched|\/(?:[a-zA-Z0-9_:-]+\/)*[a-zA-Z0-9_:-]*)$/;
 const PROCESS = /^(?:server|daemon|desktop-main)$/;
 const TRACE = /^[a-f0-9]{32}$/;
 const SPAN = /^[a-f0-9]{16}$/;
+const STARTUP_STAGE = /^(?:custom-instructions|attachment-preparation|agent-plugin-preparation|tool-access-consent|session-binding|cli-launch|native-tool-policy|tool-gap-audit-subscription|runtime-preferences|shell-environment|cli-bridge-preparation|cli-execution)$/;
 
 export function admittedOperation({ operation }: { operation?: string }, _optional = {}): string {
   return operation && OPERATIONS.has(operation) ? operation : "application.error";
 }
 
 const coordinates = { runId: UUID, batchId: UUID, requestId: UUID, principalId: UUID };
-const hostLabels = { route: ROUTE, "http.route": ROUTE, method: METHOD, "http.method": METHOD, process: PROCESS };
+const hostLabels = { route: ROUTE, "http.route": ROUTE, method: METHOD, "http.method": METHOD, process: PROCESS, stage: STARTUP_STAGE, executionId: UUID };
 const wireLabels = { incidentId: ID, traceId: TRACE, spanId: SPAN };
 const hostCoordinateLabels: Record<string, RegExp> = { ...coordinates, ...hostLabels };
 const wireCoordinateLabels: Record<string, RegExp> = { ...coordinates, ...wireLabels };

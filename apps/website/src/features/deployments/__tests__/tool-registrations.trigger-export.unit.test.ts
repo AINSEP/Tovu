@@ -1,3 +1,4 @@
+import { assertRecordedIncidentId } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -91,8 +92,9 @@ test("deployment export tools share the accepted failure and its incident refere
   await settled();
   const snapshot = await poll.handler(ctx(undefined) as never);
   assert.deepEqual(snapshot, getExportRunSnapshot());
-  assert.match(JSON.stringify(snapshot), new RegExp(errorId));
   assert.equal(JSON.stringify(snapshot).includes(canary), false);
   assert.equal(reports.length, 1);
-  assert.equal(reports[0]?.context.attributes?.incidentId, errorId);
+  const recordedId = assertRecordedIncidentId({ report: reports[0] });
+  assert.equal((snapshot as { errorId?: string }).errorId, recordedId);
+  assert.match(JSON.stringify(snapshot), new RegExp(`Reference ${recordedId}[.]`));
 });

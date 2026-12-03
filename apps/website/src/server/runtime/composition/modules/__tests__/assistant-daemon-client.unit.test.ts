@@ -1,8 +1,9 @@
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "../../../lifecycle/readiness-state.js";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
+import { createFixedClock } from "@jini-ai/core/errors/testing";
 import test from "node:test";
 import { parkColdFrontendStream } from "../assistant-daemon-client.js";
 
@@ -549,7 +550,7 @@ test("daemon headers distinguish the browser cursor, a saved checkpoint, and exp
 });
 
 test("readiness faults keep their reference through passive polling and hide private detail", async t => {
-  const { reporter, reports } = createRouteIncidentReporter();
+  const { reporter, reports, forwarded } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
   const canary = "private daemon readiness detail";
   const ensureReady = async () => { throw new Error(canary); };
   const ordinary = fakeRes();
@@ -568,7 +569,11 @@ test("readiness faults keep their reference through passive polling and hide pri
   assert.equal(body(ordinary.sent).action, "Retry your message. If it keeps failing, restart the site.");
   assert.equal(JSON.stringify([ordinary.sent, latched.sent]).includes(canary), false);
   assert.deepEqual(passive.sent, latched.sent);
-  assert.deepEqual(reports.map(report => report.context.attributes?.incidentId), [body(ordinary.sent).errorId, body(latched.sent).errorId]);
+  const ids = reports.map(report => assertRecordedIncidentId({ report }));
+  assert.deepEqual(ids, [body(ordinary.sent).errorId, body(latched.sent).errorId]);
+  assert.notEqual(ids[0], ids[1]);
+  assert.deepEqual(forwarded.map(({ context }) => [context?.operation, context?.attributes?.incidentId]),
+    ids.map(id => ["assistant.daemon-readiness", id]));
   for (const { res, sent } of [ordinary, latched, passive]) {
     assert.deepEqual(res.locals.terminalResponse, { errorId: body(sent).errorId });
   }

@@ -1,5 +1,7 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { AgentRunStatus } from "@jini-ai/core/contracts/observability";
+import { independentIncidentError } from "@tovu/contracts/diagnostics-redaction";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import type { SiteAssistantPublicError } from "#src/assistant/site/public-errors";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
@@ -11,7 +13,8 @@ import { requestHookInput } from "#src/platform/express/request-facts";
 import type { CommittedToolAttemptAuditSink } from "../tool-use-events.js";
 import { visitorAnalyticsProvenance } from "@jini-ai/analytics/site/visitor-analytics";
 import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-confirmation-gate";
-import type { ToolDescriptor } from "@jini-ai/core";
+import { redactSecrets, type ToolDescriptor } from "@jini-ai/core";
+import type { VisitorToolOutcome } from "#src/assistant/site/visitor-executor";
 import { DefaultMemberAccessResolver, resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
 import { runPublicSiteGuide } from "../public-site-guide.js";
 import { VISITOR_SITE_GUIDE_SCHEMA } from "../site-guide-tools.js";
@@ -155,72 +158,68 @@ export async function handleAdmittedChat({ req, res, context, writer: initialWri
         const capabilities = await createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver, secrets }, context);
         const recordToolFailure = ({ error, executionId }: { error: unknown; executionId?: string }) =>
           recordVisitorToolFailure({ error, executionId, reporter: context.siteReporter, runId: logicalRunId, secrets });
-        const executeTool = createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, recordToolFailure }, navigation);
+        const executeTool = createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, recordToolFailure, secrets }, { navigation });
 
         await runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted: () => turn.providerStarted(), tracker: deps.tracker });
       }
 
-/**
-         * Translates a model tool call into one `capabilities.invoke()` call and back into the
-         * `ProviderToolResult` shape `runProviderToolTurn` expects (each provider adapter maps that onto
-         * its own wire shape — Gemini's `functionResponse`, Anthropic's `tool_result`, OpenAI's
-         * `[tool error]` content fold). This route is now ONE adapter over
-         * the registry (SPEC-046 REQ-0) — it makes no authorization decision itself, only maps
-         * outcome kinds onto the wire shape the model-facing tool loop understands.
-         *
-         * SPEC-046 REQ-4: an `outcome.directive`, when present, is written to the stream as its own
-         * `client_directive` frame — a side channel from the `content` returned to the model on the
-         * very same line below. This is what keeps the "no tool_use/tool_result echoed" privacy
-         * property intact: the client never receives `call.input`, only a bounded, sanitized summary
-         * for human confirmation. The visitor delegate separately emits that summary
-         * while held; its challenge is human-only and never part of this model-facing return value.
-         */
+/** Each execution owns its incident and gives the model only its reference and fixed copy. */
 function recordVisitorToolFailure({ error, executionId, reporter, runId, secrets }: {
   error: unknown; executionId?: string | undefined; reporter: ErrorReporter; runId: string; secrets: readonly string[];
 }, _optional = {}): SiteAssistantPublicError {
-  const { errorId } = reporter.record({ error, operation: "assistant.visitor-tool", step: "Run public site tool" }, {
-    // Equal thrown values from different executions are distinct failures.
-    occurrence: {}, exactSecrets: secrets, attributes: { runId, ...(executionId ? { executionId } : {}) },
+  const { errorId } = reporter.record({ error: independentIncidentError({ error }), operation: "assistant.visitor-tool", step: "Run public site tool" }, {
+    exactSecrets: secrets, attributes: { runId, ...(executionId ? { executionId } : {}) },
   });
   return { code: "unavailable", message: `The assistant could not use the site tool. Reference ${errorId}.`, errorId };
 }
 
-function createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, recordToolFailure }: {
+type RecordVisitorFailure = (required: { error: unknown; executionId?: string }) => SiteAssistantPublicError;
+
+function visitorToolError({ outcome, abort, recordToolFailure, secrets }: {
+  outcome: Extract<VisitorToolOutcome, { kind: "error" }>;
+  abort: AbortController; recordToolFailure: RecordVisitorFailure; secrets: readonly string[];
+}, _optional = {}): ProviderToolResult {
+  if (abort.signal.aborted) return { content: VISITOR_TOOL_REFUSAL, isError: true };
+  if (outcome.errorKind === "validation") {
+    const correction = typeof outcome.error === "string" ? outcome.error : VISITOR_TOOL_REFUSAL;
+    return { content: redactSecrets({ input: correction }, { ...TOVU_ERROR_REDACTION_OPTIONS, exactSecrets: secrets }), isError: true };
+  }
+  // The handler already recorded operational errors. The fallback covers executor-owned faults.
+  const failure = outcome.failure ?? recordToolFailure({
+    error: outcome.error, ...(outcome.executionId ? { executionId: outcome.executionId } : {}),
+  });
+  return { content: failure.message, isError: true };
+}
+
+/** Project the registry outcome to the model. Visitor directives ride a separate stream. */
+function createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, recordToolFailure, secrets }: {
   capabilities: Awaited<ReturnType<typeof createVisitorCapabilities>>; segments: VisitorTurnSegments; writer: VisitorTurnWriter; releaseFrontend: () => void;
-  abort: AbortController; recordToolFailure: (required: { error: unknown; executionId?: string }) => SiteAssistantPublicError;
-}, navigation: { terminalNavigation: boolean }): (call: ProviderToolCall) => Promise<ProviderToolResult> {
+  abort: AbortController; secrets: readonly string[]; recordToolFailure: RecordVisitorFailure;
+}, { navigation }: { navigation: { terminalNavigation: boolean } }): (call: ProviderToolCall) => Promise<ProviderToolResult> {
   return async (call: ProviderToolCall): Promise<ProviderToolResult> => {
-          if (navigation.terminalNavigation || abort.signal.aborted) return { content: VISITOR_TOOL_REFUSAL, isError: true };
-          const input = (call.input ?? {}) as Record<string, unknown>;
-          const outcome = await capabilities.invoke({ name: call.name, input, caller: "anonymous-visitor" });
-          switch (outcome.kind) {
-            case "ok":
-              if (outcome.directive) writer.directive({ value: outcome.directive });
-              if (isTerminalVisitorAction({ name: call.name, result: outcome.result })) {
-                navigation.terminalNavigation = true;
-                writer.text({ delta: call.name === 'page.navigate' ? 'Opening the page.' : 'Form submission accepted.' });
-                writer.finish({ outcome: { kind: 'ok', reason: 'navigation' } });
-                releaseFrontend();
-                segments.current.res.end();
-                abort.abort();
-              }
-              return { content: JSON.stringify(outcome.result) };
-            case "refused":
-              // Same wire shape default-deny always used: reported to the model as a tool error, not
-              // thrown, so a bad/unauthorized call cannot resolve to anything nor kill the stream.
-              return { content: outcome.reason, isError: true };
-            case "error":
-              // A tool failure is reported back to the model as a tool error so it can respond to the
-              // visitor, rather than thrown, which would kill the whole stream over one bad lookup.
-              if (abort.signal.aborted) return { content: VISITOR_TOOL_REFUSAL, isError: true };
-              const publicError = outcome.failure ?? recordToolFailure({
-                error: outcome.error, ...(outcome.executionId ? { executionId: outcome.executionId } : {}),
-              });
-              return { content: publicError.message, isError: true };
-            // Preserve the undefined fallback for runtime inputs outside this exhaustive union.
-            default: return undefined as never;
-          }
-        };
+    if (navigation.terminalNavigation || abort.signal.aborted) return { content: VISITOR_TOOL_REFUSAL, isError: true };
+    const input = call.input ?? {};
+    const outcome = await capabilities.invoke({ name: call.name, input, caller: "anonymous-visitor" });
+    switch (outcome.kind) {
+      case "ok":
+        if (outcome.directive) writer.directive({ value: outcome.directive });
+        if (isTerminalVisitorAction({ name: call.name, result: outcome.result })) {
+          navigation.terminalNavigation = true;
+          writer.text({ delta: call.name === "page.navigate" ? "Opening the page." : "Form submission accepted." });
+          writer.finish({ outcome: { kind: "ok", reason: "navigation" } });
+          releaseFrontend();
+          segments.current.res.end();
+          abort.abort();
+        }
+        return { content: JSON.stringify(outcome.result) };
+      case "refused":
+        return { content: outcome.reason, isError: true };
+      case "error":
+        return visitorToolError({ outcome, abort, recordToolFailure, secrets });
+      // Preserve the undefined fallback for runtime inputs outside this exhaustive union.
+      default: return undefined as never;
+    }
+  };
 }
 
 /**

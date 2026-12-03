@@ -15,6 +15,7 @@ import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { resolveMessages } from "./assistant-byok-history.js";
 import type { ByokTurnContext } from "./assistant-byok-turn.js";
+import { beginStream, writeStreamEvent } from "../stream-response.js";
 
 /** Exported so `assistant-byok-routes.test.ts` can assert the exact composed `system` string against
  *  this same literal rather than duplicating it — see {@link resolveByokSystemPrompt}'s doc for the
@@ -142,6 +143,15 @@ async function resolveTurnInputsOrRespond(
   }
   // The credential read is a cancellation window: a browser gone by now gets no attachment work.
   if (signal.aborted) return null;
+  if (credential.protocol === "azure" && !credential.baseUrl) {
+    beginStream({ req, res });
+    writeStreamEvent({ res, event: "error", data: {
+      type: "error", message: "Set the Azure base URL before sending your message again.",
+    } });
+    writeStreamEvent({ res, event: "end", data: { reason: "error" } });
+    res.end();
+    return null;
+  }
 
   if (!await attachTurnMessagesOrRespond({ attachmentIds: body.attachmentIds, messages, principalId: authed.id, routeDeps, res, reporter })) return null;
   return { messages, principal: { id: authed.id }, credential };

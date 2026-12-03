@@ -1,7 +1,7 @@
 import { createNoopObservabilityPort, type AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertRecordedIncidentId, createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
 import test, { mock, type TestContext } from "node:test";
@@ -81,7 +81,7 @@ async function boot({ t, ask }: { t: TestContext; ask: boolean }, { clockFails =
     keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
   { workspaceId: deps.workspaceId, apiKey: "test-fake-key-not-real", model: "gemini-flash-latest", baseUrl: providerUrl });
   const app = express();
-  const incidents = createRouteIncidentReporter();
+  const incidents = createComposedIncidentReporter({ clock: deps.clock });
   applyRequestTracking({ app, deps: { tracker: deps.tracker, reporter: incidents.reporter, env: {} } });
   app.use(express.json());
   const handle = createSiteAssistantModule({ deps: { ...deps, clock, siteAssistantErrorLog: (entry: { code: string; diagnostic: unknown }) => { logged.push(entry); onLog?.(entry); } } as typeof deps, reporter: incidents.reporter },
@@ -306,7 +306,8 @@ test("resume infrastructure faults return the recorded reference before or after
   clockDown = false;
   assert.equal(before.status, 500);
   const publicError = await before.json();
-  assert.equal(publicError.errorId, incidents.reports[0]?.context.attributes?.incidentId);
+  const beforeId = assertRecordedIncidentId({ report: incidents.reports[0] });
+  assert.equal(publicError.errorId, beforeId);
   assert.doesNotMatch(JSON.stringify(publicError), /clock offline/);
   assert.equal(incidents.reports.length, 1, "the HTTP finish observer leaves the reported resume fault to the writer");
 
@@ -317,7 +318,11 @@ test("resume infrastructure faults return the recorded reference before or after
   const wire = await after.text();
   const failures = events(wire).filter(frame => frame.type === "RUN_ERROR");
   assert.equal(failures.length, 1);
-  assert.match(String(failures[0]?.message), new RegExp(String(incidents.reports[1]?.context.attributes?.incidentId)));
+  const afterId = assertRecordedIncidentId({ report: incidents.reports[1] });
+  assert.match(String(failures[0]?.message), new RegExp(`Reference ${afterId}[.]`));
+  assert.notEqual(beforeId, afterId);
+  assert.deepEqual(incidents.forwarded.map(({ context }) => [context?.operation, context?.attributes?.incidentId]),
+    [beforeId, afterId].map(id => ["assistant.visitor-approval-resume", id]));
   assert.doesNotMatch(wire, /private confirmation outage/);
   assert.equal(incidents.reports.length, 2);
   assert.equal(requests.length, 1);

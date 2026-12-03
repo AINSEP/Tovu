@@ -124,36 +124,20 @@ export function evaluateDaemonExpression<T>(expression: ts.Node, bindings: Recor
   return new Function(...Object.keys(scopedBindings), code)(...Object.values(scopedBindings)) as T;
 }
 
-/** Run the complete onStarted callback through its async continuation to the executor boundary.
- * Only unrelated lifecycle/attachment/plugin I/O is faked; decode, prompt rendering, session
- * decisions and hook-settings generation are real. No daemon/server/CLI is started. */
-export async function captureDaemonRun(
-  context: Record<string, unknown>,
-  options: { runId?: string; executorSettles?: Promise<unknown>; hookPresent?: boolean; agentsMdPresent?: boolean; runActiveContexts?: RunActiveContextStore; bindings?: Record<string, unknown>; lifecycle?: unknown; terminalFailure?: boolean; request?: Record<string, unknown> } = {},
-): Promise<AgentExecutorRunInput> {
-  let resolve!: (input: AgentExecutorRunInput) => void;
-  let reject!: (error: Error) => void;
-  const captured = new Promise<AgentExecutorRunInput>((yes, no) => { resolve = yes; reject = no; });
-  const timer = setTimeout(() => reject(new Error("onStarted did not call the executor")), 1000);
-  const fixtureDeps = options.bindings?.routeDeps as { agentSessions?: AgentSessionStore } | undefined;
-  const runId = options.runId ?? "daemon-test-run";
+type CaptureDaemonOptions = {
+  runId?: string; executorSettles?: Promise<unknown>;
+  observeLaunch?: (required: { input: AgentExecutorRunInput }) => void | Promise<void>;
+  hookPresent?: boolean; agentsMdPresent?: boolean; runActiveContexts?: RunActiveContextStore;
+  bindings?: Record<string, unknown>; lifecycle?: unknown; terminalFailure?: boolean; request?: Record<string, unknown>;
+};
+
+type CaptureLaunch = {
+  resolve: (input: AgentExecutorRunInput) => void;
+  reject: (error: unknown) => void;
+};
+
+function createFixtureNativeBindings({ overrides }: { overrides: Record<string, unknown> }, _optional = {}) {
   const bindings = {
-    env: { ...((options.bindings?.process as { env?: NodeJS.ProcessEnv } | undefined)?.env ?? process.env), HOME: "/home/daemon-test" },
-    idlePark: { hold: () => () => {} },
-    stagedAttachmentCleanupByRunId: new Map(),
-    chatSettingsByRunId: new Map(), toolAccessRuns: new Map(), revokedToolRuns: new Set(), noToolsNotices: new Set(), cleanupFailures: new Map(),
-    visibleRegistry: { list: () => [] }, createChatSettingsSnapshot, admittedToolSources, isTerminalRunState,
-    assistantRunPlan, assistantToolSetupMessage, assistantRunToolFacts, surfaceExchanges: {},
-    resolveAgentLaunch: () => ({ launchPath: process.execPath }),
-    assistantInventory: { listAssistantAgents: async () => [{ id: options.request?.agentId ?? "claude", available: true, authStatus: "unknown" }] },
-    ownerRetentionTimers: new Set(), siteId: "test-scope", tracing: { noteRunInput() {} },
-    captureEarlySession: createEarlySessionCapture({ sessions: fixtureDeps?.agentSessions ?? { getSessionId: async () => null, setSessionId: async () => {}, clearSessionId: async () => {} }, readStart: async () => null }, {}),
-    parseRunStartContextRef, buildPageContextPromptBlock, assemblePromptWithPluginPrefix, subagentDispatchPrefix,
-    agentCarriesOwnMemory, resolveResumeSessionField, wouldForcedColdStartLoseConversationContext,
-    agentAcceptsHostMintedSessionId, resolveHostMintedSessionId, resolveNewSessionField,
-    ASSISTANT_DISALLOWED_TOOLS, ASSISTANT_SETTING_SOURCES, resolveAssistantDisallowedTools, resolveAssistantRunSettings,
-    formatRunEndLogLine, formatRunErrorLogLine,
-    durableAttemptOwnsAnswer, resolveStoredSessionId, selectRunHistoryPrompt,
     readAssistantCliPermissions: async (_required?: unknown, _optional?: unknown) => assistantCliPermissions({ enabled: true }),
     assistantCliCapabilitiesContext: new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>["capabilities"]>(),
     assistantNativeToolsContext: new AsyncLocalStorage<boolean>(),
@@ -171,9 +155,13 @@ export async function captureDaemonRun(
     // No picked folder unless a fixture sets one (the run reads the site's custom fs root).
     getCustomFsRoot: () => undefined,
     verifyJsonAgentInstall: async () => {}, bridgeInjection: { command: "host-bridge" }, readFile: async () => "",
+    resolveNativeToolPolicy, resolveFullCliAccess, resolveAssistantCliPermissions, resolveHostSignals, assistantCliPermissions, createToolGapCollector, redactSecretShapes, describeErrorForLog,
+    ...overrides,
+  };
+  return {
+    ...bindings,
     // Preserve existing preflight spies at the recovery boundary; recovery I/O has its own tests.
     ensureJsonAgentInstall: async (): Promise<void> => { await bindings.verifyJsonAgentInstall(); },
-    resolveNativeToolPolicy, resolveFullCliAccess, resolveAssistantCliPermissions, resolveHostSignals, assistantCliPermissions, createToolGapCollector, redactSecretShapes, describeErrorForLog,
     readAssistantRunToolPolicy: async (required: { deps: { ownerPrincipalId?: Promise<string>; settingsUiTabsReady?: Promise<void> }; principalId: string; agentId: string; env: NodeJS.ProcessEnv; getDef: typeof getAgentDef }): Promise<Awaited<ReturnType<typeof ReadAssistantRunToolPolicy>>> => {
       const isOwner = required.principalId === await required.deps.ownerPrincipalId;
       const hostSignals = bindings.resolveHostSignals({ env: required.env });
@@ -185,24 +173,72 @@ export async function captureDaemonRun(
       const lock = !isOwner ? "not_owner" : isHostedAssistantRuntime({ env: required.env }, { hostSignals }) ? "hosted" : fullCliEnvLock({ env: required.env });
       return { isOwner, def, settings, effective, policy, nativeCapabilities: effective.capabilities, lock, settingsSource: "site" as const };
     },
-    requestAssistantToolConsent: async () => { reject(new Error("Tool access requires owner consent before launch (ASK).")); return { status: "cancelled" as const }; },
-    readLoginShellEnvironment: async () => ({ PATH: "/test/login-shell" }),
-    siteTools: { start: async () => {}, preflight: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [] }),
-      withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },
-    DEFAULT_AGENT_ID: "claude",
+  };
+}
+
+function createCaptureExecutor({ resolve, reject }: CaptureLaunch, options: CaptureDaemonOptions = {}): RunStartRequired["agentExecutor"] {
+  return {
+    // Reassemble the launch and observe it inside the executor’s async-local settings.
+    run: async (required: AgentExecutorRunInput, optional: Partial<AgentExecutorRunInput> = {}): Promise<void> => {
+      const input = { ...required, ...optional };
+      try {
+        if (options.observeLaunch) await options.observeLaunch({ input });
+        resolve(input);
+      } catch (error) {
+        reject(error);
+        throw error;
+      }
+      await options.executorSettles;
+    },
+  };
+}
+
+function createFixtureRunState(_required = {}, options: CaptureDaemonOptions = {}) {
+  return {
+    idlePark: { hold: () => () => {} },
+    stagedAttachmentCleanupByRunId: new Map(),
+    chatSettingsByRunId: new Map(), toolAccessRuns: new Map(), revokedToolRuns: new Set(), noToolsNotices: new Set(), cleanupFailures: new Map(),
     principalByRunId: new Map(),
     messageAttachmentRefsByRunId: new Map(),
     durableMessageIdsByRunId: new Map(),
     runOwners: { record() {}, forget() {} }, runCredentials: { revoke() {} },
     liveRunTracker: createLiveRunTracker({}, {}),
     runActiveContexts: options.runActiveContexts ?? createRunActiveContextStore(),
+    ownerRetentionTimers: new Set(),
+    conversationStartLock: createConversationStartLock({}, {}),
+    siteTools: { start: async () => {}, preflight: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [] }),
+      withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },
     frontendControl: { bindOnStarted() {} },
     customInstructionsCache: { refresh: async () => {} },
     resolveAttachmentRunFields: async () => ({}),
     files: { fileLock: {}, writer: {} },
+  };
+}
+
+function createCaptureBindings({ resolve, reject }: CaptureLaunch, options: CaptureDaemonOptions = {}) {
+  const fixtureDeps = options.bindings?.routeDeps as { agentSessions?: AgentSessionStore } | undefined;
+  const overrides = { ...options.bindings };
+  const bindings = {
+    ...createFixtureRunState({}, options),
+    ...createFixtureNativeBindings({ overrides }),
+    env: { ...((options.bindings?.process as { env?: NodeJS.ProcessEnv } | undefined)?.env ?? process.env), HOME: "/home/daemon-test" },
+    visibleRegistry: { list: () => [] }, createChatSettingsSnapshot, admittedToolSources, isTerminalRunState,
+    assistantRunPlan, assistantToolSetupMessage, assistantRunToolFacts, surfaceExchanges: {},
+    resolveAgentLaunch: () => ({ launchPath: process.execPath }),
+    assistantInventory: { listAssistantAgents: async () => [{ id: options.request?.agentId ?? "claude", available: true, authStatus: "unknown" }] },
+    siteId: "test-scope", tracing: { noteRunInput() {} },
+    captureEarlySession: createEarlySessionCapture({ sessions: fixtureDeps?.agentSessions ?? { getSessionId: async () => null, setSessionId: async () => {}, clearSessionId: async () => {} }, readStart: async () => null }, {}),
+    parseRunStartContextRef, buildPageContextPromptBlock, assemblePromptWithPluginPrefix, subagentDispatchPrefix,
+    agentCarriesOwnMemory, resolveResumeSessionField, wouldForcedColdStartLoseConversationContext,
+    agentAcceptsHostMintedSessionId, resolveHostMintedSessionId, resolveNewSessionField,
+    ASSISTANT_DISALLOWED_TOOLS, ASSISTANT_SETTING_SOURCES, resolveAssistantDisallowedTools, resolveAssistantRunSettings,
+    formatRunEndLogLine, formatRunErrorLogLine,
+    durableAttemptOwnsAnswer, resolveStoredSessionId, selectRunHistoryPrompt,
+    requestAssistantToolConsent: async () => { reject(new Error("Tool access requires owner consent before launch (ASK).")); return { status: "cancelled" as const }; },
+    readLoginShellEnvironment: async () => ({ PATH: "/test/login-shell" }),
+    DEFAULT_AGENT_ID: "claude",
     buildCapabilityManifestPrefix: () => "",
     resolveCapabilityManifestArm: () => "off",
-    conversationStartLock: createConversationStartLock({}, {}),
     randomUUID: () => "unused-session-id",
     process: { env: {}, cwd: () => "/tmp/daemon-test" },
     resolvePermissionMode: () => "bypass",
@@ -215,10 +251,8 @@ export async function captureDaemonRun(
     // Automatic Agent plugins preflight is fail-open and owned by its own tests; this capture
     // isolates onStarted's other wiring.
     AbortController,
-    // `run()` takes Jini's (required, optional) pair; the executor reassembles one
-    // AgentExecutorRunInput from them, so the capture does the same.
-    agentExecutor: { run: async (required: AgentExecutorRunInput, optional: Partial<AgentExecutorRunInput> = {}) => { resolve({ ...required, ...optional }); await options.executorSettles; } },
-    ...options.bindings,
+    agentExecutor: createCaptureExecutor({ resolve, reject }, options),
+    ...overrides,
     // Partial fixture ports still need the site directory used by every CLI launch.
     routeDeps: { workspaceId: "ws-daemon-test", tracker: createTracker({}), siteBinding: { dir: tmpdir() }, chatRunLedger: { durable: { find: async () => null } }, getSessionForAttempt: async () => null, ...fixtureDeps,
       agentSessions: { getSessionId: async () => null, setSessionId: async () => {}, clearSessionId: async () => {}, ...fixtureDeps?.agentSessions } },
@@ -227,6 +261,18 @@ export async function captureDaemonRun(
   Object.assign(bindings, { resolveAssistantAgentId: evaluateDaemonExpression(daemonInitializer("resolveAssistantAgentId"), {
     createAgentSelectionResolver, getAgentDef: bindings.getAgentDef, DEFAULT_AGENT_ID: bindings.DEFAULT_AGENT_ID, console: bindings.console,
   }) });
+  return bindings;
+}
+
+/** Run the complete onStarted callback through its async continuation to the executor boundary.
+ * Only unrelated lifecycle/attachment/plugin I/O is faked; decode, prompt rendering, session
+ * decisions and hook-settings generation are real. No daemon/server/CLI is started. */
+export async function captureDaemonRun(context: Record<string, unknown>, options: CaptureDaemonOptions = {}): Promise<AgentExecutorRunInput> {
+  let resolve!: (input: AgentExecutorRunInput) => void;
+  let reject!: (error: unknown) => void;
+  const captured = new Promise<AgentExecutorRunInput>((yes, no) => { resolve = yes; reject = no; });
+  const timer = setTimeout(() => reject(new Error("onStarted did not call the executor")), 1000);
+  const runId = options.runId ?? "daemon-test-run";
   try {
     if (!options.bindings?.routeDeps) assert.equal(context.conversationId, undefined, "session I/O requires explicit fixture ports");
     if (options.terminalFailure) {
@@ -235,6 +281,7 @@ export async function captureDaemonRun(
         if (status.state === "failed") reject(new Error("onStarted failed the run before executor dispatch"));
       });
     }
+    const bindings = createCaptureBindings({ resolve, reject }, options);
     const ports = bindings as unknown as RunStartRequired & RunStartRequired["state"] & RunStartOptional & { attachmentStore?: ReturnType<RunStartRequired["getAttachmentStore"]>; disposed?: boolean; isDisposed?: () => boolean; optional?: { browserLease?: RunStartOptional["browserLease"] }; RUN_OWNER_RETENTION_MS?: number; STOPPING_RUN_WAIT_MS?: number; CONCURRENT_RUN_REFUSAL_MESSAGE?: string; verifyJsonAgentInstall?: RunStartOptional["ensureJsonAgentInstall"]; process?: { platform?: NodeJS.Platform } };
     const onStarted = createRunStartHandler({
       state: { principalByRunId: ports.principalByRunId, messageAttachmentRefsByRunId: ports.messageAttachmentRefsByRunId, durableMessageIdsByRunId: ports.durableMessageIdsByRunId, stagedAttachmentCleanupByRunId: ports.stagedAttachmentCleanupByRunId, chatSettingsByRunId: ports.chatSettingsByRunId, toolAccessRuns: ports.toolAccessRuns, revokedToolRuns: ports.revokedToolRuns, noToolsNotices: ports.noToolsNotices, cleanupFailures: ports.cleanupFailures, liveRunTracker: ports.liveRunTracker, runOwners: ports.runOwners, runCredentials: ports.runCredentials, conversationStartLock: ports.conversationStartLock, ownerRetentionTimers: ports.ownerRetentionTimers },

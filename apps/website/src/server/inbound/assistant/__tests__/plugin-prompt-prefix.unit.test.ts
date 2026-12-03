@@ -53,7 +53,7 @@ test("a live preflight refusal fails the daemon run and emits the explanation be
 });
 
 for (const agentId of ['claude', 'codex'] as const) test(`${agentId} launch carries plugin guidance exactly once through its declared carrier`, async () => {
-    const capabilities = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>['capabilities']>();
+  const capabilities = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>['capabilities']>();
   const native = new AsyncLocalStorage<boolean>();
   const runtime = new AsyncLocalStorage();
   const prefix = 'BEGIN_PRIMARY\n' + 'complete guidance '.repeat(600) + '\nEND_PRIMARY';
@@ -66,19 +66,16 @@ for (const agentId of ['claude', 'codex'] as const) test(`${agentId} launch carr
     customInstructionsCache: { readOverlay: () => custom },
   });
   let system = '';
-  let captured!: { prompt: string };
-  await captureDaemonRun({ prompt: 'USER_REQUEST' }, { request: { agentId }, bindings: {
-    assistantCliCapabilitiesContext: capabilities,
-    assistantNativeToolsContext: native, assistantRuntimeGuidanceContext: runtime,
-    getAgentDef: ({ id }: { id: string }) => ({ ...getAgentDef({ id })!, mcpIsolation: { perRun: 'fixture@2026-11-05' } }),
-    siteTools: { start: async () => {}, preflight: async () => ({ prefix, refusalPrefix: '', pluginIds: ['ui-ux-design'] }), withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },
-    agentExecutor: { run: async (input: { prompt: string }) => {
-      captured = input;
-      system = augmenter.systemOverlay!({ agentId, turnIndex: 0 }) ?? "";
-      throw new Error('CAPTURED_PLUGIN_LAUNCH');
-    } },
-  } }).catch(error => assert.match(String(error), /CAPTURED_PLUGIN_LAUNCH/));
-  assert.ok(captured);
+  const captured = await captureDaemonRun({ prompt: 'USER_REQUEST' }, {
+    request: { agentId },
+    observeLaunch: () => { system = augmenter.systemOverlay!({ agentId, turnIndex: 0 }) ?? ""; },
+    bindings: {
+      assistantCliCapabilitiesContext: capabilities,
+      assistantNativeToolsContext: native, assistantRuntimeGuidanceContext: runtime,
+      getAgentDef: ({ id }: { id: string }) => ({ ...getAgentDef({ id })!, mcpIsolation: { perRun: 'fixture@2026-11-05' } }),
+      siteTools: { start: async () => {}, preflight: async () => ({ prefix, refusalPrefix: '', pluginIds: ['ui-ux-design'] }), withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },
+    },
+  });
   assert.equal((system + captured.prompt).split(prefix).length - 1, 1);
   assert.equal(system.split(custom).length - 1, 1);
   assert.match(buildAssistantSubagentsOverlay({ capabilities: assistantCliPermissions({ enabled: true }).capabilities }), /plugins loaded after preflight/);

@@ -1,4 +1,4 @@
-import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { createRecordingReporter, createFixedClock } from "@jini-ai/core/errors/testing";
 import type { OperationTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -6,6 +6,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { getExportRunSnapshot, startExportRun } from "../export-run-binding.js";
 import type { ExportRunReportLike } from "@jini-ai/devops/deploy/site/export-run";
+import { assertRecordedIncidentId, createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 function deps() {
   let calls = 0;
@@ -65,10 +66,32 @@ for (const failure of [new Error("disk full"), "export refused"]) {
     await setImmediate();
     assert.deepEqual(getExportRunSnapshot(), { status: "errored", startedAtIso: "2026-10-01T10:00:00.000Z", finishedAtIso: "2026-10-01T10:01:00.000Z", outputDir: "/tmp/b08-export", error: "The site export could not finish. Check the export output and try again. Reference " + errorId + ".", errorId });
     assert.equal(reports.length, 1);
-    assert.equal(reports[0]?.context.attributes?.incidentId, errorId);
+    assert.equal(assertRecordedIncidentId({ report: reports[0] }), errorId);
     assert.deepEqual(outcomes.map(({ outcome, failed }) => ({ outcome, failed })), [{ outcome: "failed", failed: true }]);
     startExportRun({ routeDeps: deps(), runExportSite: async () => ({ routes: { succeeded: ["/"], failed: [] }, assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [] }), clean: true });
     await setImmediate();
     assert.deepEqual(getExportRunSnapshot(), { status: "completed", startedAtIso: "2026-10-01T10:00:00.000Z", finishedAtIso: "2026-10-01T10:01:00.000Z", outputDir: "/tmp/b08-export", ok: true, counts: { routesSucceeded: 1, routesFailed: 0, assetsSucceeded: 0, assetsFailed: 0 }, failedRoutes: [], failedAssets: [], skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [] });
   });
 }
+
+test("separate accepted exports can report the same engine error independently", async () => {
+  const failure = new Error("private repeated export failure");
+  const incidents = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-10-01T10:00:00.000Z" }) });
+  const ids: string[] = [];
+  for (const index of [0, 1]) {
+    const initial = startExportRun({ routeDeps: deps(), runExportSite: async () => { throw failure; }, clean: true },
+      { errors: incidents.errors });
+    assert.equal(initial.status, "running");
+    await setImmediate();
+    assert.equal(incidents.reports.length, index + 1);
+    const id = assertRecordedIncidentId({ report: incidents.reports[index] });
+    ids.push(id);
+    const snapshot = getExportRunSnapshot();
+    assert.equal(snapshot.status, "errored");
+    assert.equal(snapshot.errorId, id);
+    assert.doesNotMatch(JSON.stringify(snapshot), /private repeated export failure/);
+    assert.equal(incidents.forwarded[index]?.context?.operation, "site.export");
+    assert.equal(incidents.forwarded[index]?.context?.attributes?.incidentId, id);
+  }
+  assert.notEqual(ids[0], ids[1]);
+});

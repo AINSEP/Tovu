@@ -2,7 +2,7 @@ import type { SiteAssistantPublicError } from "./public-errors.js";
 import type { VisitorExecutionPorts } from "./visitor-execution-ports.js";
 /** Tovu's anonymous execution adapter. No admin registry, catalog, invoker or plugin port exists. */
 import type { ToolRegistration } from "@jini-ai/core";
-import { createToolRegistry } from "@jini-ai/core";
+import { createToolRegistry, ToolInputError } from "@jini-ai/core";
 import { createToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
 import { withToolAttemptAudit } from "@jini-ai/daemon/tool-audit";
 import { EMPTY_VISITOR_TOOL_POLICY, resolveVisitorToolChoice, VISITOR_TOOL_CALLS_PER_TURN } from "../../contracts/site-assistant/visitor-tools.js";
@@ -25,7 +25,7 @@ export interface VisitorCapabilityContract {
 export type VisitorToolOutcome =
   | { readonly kind: "ok"; readonly result: unknown; readonly directive?: ClientDirective }
   | { readonly kind: "refused"; readonly reason: string }
-  | { readonly kind: "error"; readonly error: unknown; readonly failure?: SiteAssistantPublicError; readonly executionId?: string };
+  | { readonly kind: "error"; readonly error: unknown; readonly errorKind?: "validation"; readonly failure?: SiteAssistantPublicError; readonly executionId?: string };
 export interface VisitorExecutor {
   availableToolNames(required: Record<string, never>, optional?: Record<string, never>): Promise<readonly string[]>;
   isAdvertised(required: { toolId: string }, optional?: Record<string, never>): boolean;
@@ -101,7 +101,7 @@ export function createVisitorExecutor({ capabilities }: { capabilities: readonly
       return registry.has({ toolId }) && policy !== null && visitorModeAdvertised({ policy, toolId, ports });
     },
     /** Normalize all gate failures to the same safe status; the route owns error presentation. */
-    async invoke({ name, input, caller }: { name: string; input: unknown; caller: string }, options: { refuseOnly?: boolean } = {}) {
+    async invoke({ name, input, caller }: { name: string; input: unknown; caller: string }, options: { refuseOnly?: boolean } = {}): Promise<VisitorToolOutcome> {
       try {
         const toolId = caller === "anonymous-visitor" && registry.has({ toolId: name }) ? name : "unavailable";
         const outcome = await audited(options).execute({ principal: { id: "anonymous-visitor" }, run: { id: runId }, toolId,
@@ -111,6 +111,7 @@ export function createVisitorExecutor({ capabilities }: { capabilities: readonly
         failures.delete(outcome.executionId);
         // Caller classes are transport-owned. A forged class never reaches a public handler.
         if (isVisitorRefusal({ outcome })) return { kind: "refused" as const, reason: VISITOR_TOOL_REFUSAL };
+        if (outcome.errorKind === "validation") return { kind: "error", error: outcome.error, errorKind: "validation" };
         if (outcome.status !== "completed") return {
           kind: "error" as const, error: outcome.error ?? outcome.status,
           ...(ports?.recordExecutionFailure ? { executionId: outcome.executionId } : {}), ...(failure ? { failure } : {}),
@@ -159,7 +160,7 @@ function registerCapabilities({ capabilities, registry, ports, confirmation, fai
         } catch (error) {
           // Jini returns a message string. Preserve the original stack server-side, while a
           // disconnected caller's aborted work needs no operational error report.
-          if (!signal.aborted && !(error instanceof VisitorPlanRefused)) {
+          if (!signal.aborted && !(error instanceof VisitorPlanRefused) && !(error instanceof ToolInputError)) {
             if (ports?.recordExecutionFailure) failures.set(executionId, ports.recordExecutionFailure({ error, executionId }));
             else ports?.reportError({ error });
           }

@@ -10,7 +10,6 @@ import { CLAUDE_IN_CHROME_ALLOWED_TOOLS, CLAUDE_IN_CHROME_GUIDANCE, PREFER_SUBAG
 import { createScopeBridge, createScopePromptAugmenter } from "../agent-daemon-scope-runtime.js";
 import { createToolRegistry } from "@jini-ai/core";
 import { agentCapabilities, getAgentDef } from "@jini-ai/agent-runtime";
-import type { AgentExecutorRunInput } from "@jini-ai/daemon";
 import { statementsFor, captureDaemonRun, daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 
 /**
@@ -82,27 +81,25 @@ async function launchOverlay({ enabled, agentId, preferSubagents, useClaudeInChr
   });
   const reads: unknown[] = [];
   let overlay = "";
-  let launched: AgentExecutorRunInput | undefined;
-  let launchedAgentId = "";
-  await captureDaemonRun({ prompt: "Port this theme" }, { request: { agentId }, bindings: {
-    routeDeps: {
-      ownerPrincipalId: Promise.resolve(owner), siteBinding: { dir: tmpdir() }, workspaceId: "ws",
-      toolAttemptAuditSink: { append: async () => {} }, settingsRepo: {}, siteTitleReady: Promise.resolve(),
-      getEffective: async ({ deps: _deps, ...input }: { deps: unknown; key: string }) => { reads.push(input); return { value: stored[input.key], sourceLayer: "user", defVersion: 1 }; },
-    },
-    assistantRuntimeGuidanceContext, assistantCliCapabilitiesContext, probeAssistantChrome: async () => chromeProbed,
-    readAssistantCliPermissions: async () => assistantCliPermissions({ enabled }),
-    agentExecutor: { run: async (required: AgentExecutorRunInput, optional: Partial<AgentExecutorRunInput> = {}) => {
-      launchedAgentId = required.agentId;
-      launched = { ...required, ...optional };
+  const launched = await captureDaemonRun({ prompt: "Port this theme" }, {
+    request: { agentId },
+    observeLaunch: async () => {
       await Promise.resolve();
       overlay = augmenter.systemOverlay({ agentId, turnIndex: 0 });
-      throw new Error("captured launch without starting a process");
-    } },
-  }, lifecycle: { waitForTerminal: () => new Promise(() => {}), stream: async () => ({ kind: "ok" }) } })
-    .catch(error => assert.match(error.message, /captured launch/));
-  assert.equal(launchedAgentId, agentId);
-  return { overlay, reads, launched: launched! };
+    },
+    bindings: {
+      routeDeps: {
+        ownerPrincipalId: Promise.resolve(owner), siteBinding: { dir: tmpdir() }, workspaceId: "ws",
+        toolAttemptAuditSink: { append: async () => {} }, settingsRepo: {}, siteTitleReady: Promise.resolve(),
+        getEffective: async ({ deps: _deps, ...input }: { deps: unknown; key: string }) => { reads.push(input); return { value: stored[input.key], sourceLayer: "user", defVersion: 1 }; },
+      },
+      assistantRuntimeGuidanceContext, assistantCliCapabilitiesContext, probeAssistantChrome: async () => chromeProbed,
+      readAssistantCliPermissions: async () => assistantCliPermissions({ enabled }),
+    },
+    lifecycle: { waitForTerminal: () => new Promise(() => {}), stream: async () => ({ kind: "ok" }) },
+  });
+  assert.equal(launched.agentId, agentId);
+  return { overlay, reads, launched };
 }
 
 test("the launch reads preferSubagents fresh for the launching person", async () => {

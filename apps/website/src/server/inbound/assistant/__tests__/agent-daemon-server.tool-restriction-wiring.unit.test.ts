@@ -208,19 +208,28 @@ test("the real prompt augmenter receives the same fresh grant as each concurrent
       bashProhibitionEnabled: false, customInstructionsCache: { readOverlay: () => "Owner custom guidance" },
       buildAssistantRuntimeGuidance, assistantRuntimeGuidanceContext: new AsyncLocalStorage(),
     });
-  const observed: { enabled: boolean; overlay: string; tools: readonly string[] }[] = [];
-  await Promise.all([true, false].map(enabled => captureDaemonRun({ prompt: "Import posts" }, { bindings: {
-    routeDeps: { ownerPrincipalId: Promise.resolve("daemon-test-principal"), siteBinding: { dir: "/site" }, workspaceId: "ws", toolAttemptAuditSink: { append: async () => {} } },
-    assistantCliCapabilitiesContext, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled }),
-    agentExecutor: { run: async (_required: unknown, optional: { disallowedTools: readonly string[] }) => {
-      // Read after an async boundary so a process-wide last-value cache cannot satisfy this test.
-      await Promise.resolve();
-      observed.push({ enabled, overlay: augmenter.systemOverlay({ agentId: "claude", turnIndex: 0 }), tools: optional.disallowedTools });
-      throw new Error("captured launch without starting a process");
-    } },
-  }, lifecycle: { waitForTerminal: () => new Promise(() => {}), stream: async () => ({ kind: "ok" }) } }).catch(error => assert.match(error.message, /captured launch/))));
+  const observed: { enabled: boolean; grant: boolean | undefined; overlay: string; tools: readonly string[] }[] = [];
+  let release!: () => void;
+  const bothLaunched = new Promise<void>(resolve => { release = resolve; });
+  let arrivals = 0;
+  await Promise.all([true, false].map(enabled => captureDaemonRun({ prompt: "Import posts" }, {
+    bindings: {
+      routeDeps: { ownerPrincipalId: Promise.resolve("daemon-test-principal"), siteBinding: { dir: "/site" }, workspaceId: "ws", toolAttemptAuditSink: { append: async () => {} } },
+      assistantCliCapabilitiesContext, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled }),
+    },
+    observeLaunch: async ({ input }) => {
+      // Both grants must be live when the augmenter reads its run's grant after the await.
+      if (++arrivals === 2) release();
+      await bothLaunched;
+      assert.ok(input.disallowedTools);
+      observed.push({ enabled, grant: assistantCliCapabilitiesContext.getStore()?.subagents,
+        overlay: augmenter.systemOverlay({ agentId: "claude", turnIndex: 0 }), tools: input.disallowedTools });
+    },
+    lifecycle: { waitForTerminal: () => new Promise(() => {}), stream: async () => ({ kind: "ok" }) },
+  }))).finally(() => release());
   assert.equal(observed.length, 2);
-  for (const { enabled, overlay, tools } of observed) {
+  for (const { enabled, grant, overlay, tools } of observed) {
+    assert.equal(grant, enabled);
     assert.ok(overlay.includes(enabled
       ? "Native agents/subagents/Task are available for this chat."
       : "Native agents/subagents/Task are unavailable for this chat."));

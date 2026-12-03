@@ -1,4 +1,5 @@
 import { tmpdir } from "node:os";
+import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { buildAssistantFilesystemNotices } from "../assistant-filesystem-notices.js";
 import { assistantCliPermissions, TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
 import { ASSISTANT_CLI_CAPABILITIES } from "@tovu/contracts/assistant-subagents-policy";
@@ -159,14 +160,29 @@ for (const ownerPrincipalId of ['daemon-test-principal', 'another-admin']) {
     let bridgeChecked = false;
     let consentKeys: readonly string[] | undefined;
     let spawned = false;
+    const incidents = createRouteIncidentReporter();
+    const sentinel = new Error('owner consent required');
     const capture = captureDaemonRun({ prompt: 'Hello' }, { request: { agentId: 'antigravity' }, bindings: {
+      reporter: incidents.reporter,
       routeDeps: { ownerPrincipalId: Promise.resolve(ownerPrincipalId), workspaceId: 'w', siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
       readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: false }),
       verifyJsonAgentInstall: async () => { bridgeChecked = true; },
-      requestAssistantToolConsent: async ({ keys }: { keys: readonly string[] }) => { consentKeys = keys; throw new Error('owner consent required'); },
+      requestAssistantToolConsent: async ({ keys }: { keys: readonly string[] }) => { consentKeys = keys; throw sentinel; },
       agentExecutor: { run: async () => { spawned = true; } },
     } });
-    await assert.rejects(capture, ownerPrincipalId === 'daemon-test-principal' ? /owner consent required/ : /only the owner can turn them on/);
+    if (ownerPrincipalId === 'daemon-test-principal') {
+      await assert.rejects(capture, (error: Error) => {
+        assert.equal(incidents.reports.length, 1);
+        const [report] = incidents.reports;
+        const id = assertRecordedIncidentId({ report });
+        assert.strictEqual(report?.error, sentinel);
+        assert.equal(error.message, `The assistant could not start this execution attempt. Send your message again. Reference ${id}.`);
+        return true;
+      });
+    } else {
+      await assert.rejects(capture, /only the owner can turn them on/);
+      assert.equal(incidents.reports.length, 0);
+    }
     assert.equal(spawned, false);
     assert.equal(bridgeChecked, false, 'personal settings must not be repaired before Allow');
     if (ownerPrincipalId === 'daemon-test-principal') {
