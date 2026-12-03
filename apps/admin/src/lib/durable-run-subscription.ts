@@ -20,7 +20,7 @@ export function browserDurableSubscriptionPorts(_required = {}, {
 }
 
 /** Both launch paths cancel the same pending identity; callers own HTTP status policy. */
-export function sendPendingRunCancellation({ messageId, conversationId }: { messageId: string; conversationId: string }, { request = fetch }: { request?: typeof fetch } = {}): Promise<Response> {
+export function sendPendingRunCancellation({ messageId, conversationId }: { messageId: string; conversationId?: string }, { request = fetch }: { request?: typeof fetch } = {}): Promise<Response> {
   return request("/api/runs/pending/cancel", { method: "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId, conversationId }) });
 }

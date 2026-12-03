@@ -28,8 +28,8 @@ const client = createAssistantTransportClient({ ports: {
  acceptRun: ({ body, signal, requestSignal, messageId, conversationId }) => withAcceptanceCancellation({ signal,
   start: () => startQueuedDaemonRun({ body, signal: requestSignal, ports: browserQueuedStartPorts({ orFallback }, {}) }, {}),
   cancel: async () => {
-   // Pending cancellation is addressed by both IDs; Jini also accepts starts without them.
-   if (typeof messageId !== "string" || conversationId === undefined) return;
+   // New conversations can be queued before they have an ID; Stop still needs the message ID.
+   if (typeof messageId !== "string") return;
    await sendPendingRunCancellation({ messageId, conversationId });
   },
   logger: adminLogger,

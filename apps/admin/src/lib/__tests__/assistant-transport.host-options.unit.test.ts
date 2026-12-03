@@ -97,6 +97,37 @@ describe("host callback forwarding", () => {
 });
 
 describe("pending-turn cancel port", () => {
+  test("a Stop without a conversation ID still posts only the message ID to /api/runs/pending/cancel", async () => {
+    let acceptRun: (() => void) | undefined;
+    const fetchMock = vi.fn((url: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
+      if (url === "/api/runs") return new Promise((resolve) => { acceptRun = () => resolve(Response.json({ run: { id: "run-1" } })); });
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const cancel = new AbortController();
+    // The first turn has no conversation identity yet, but the queued message must remain stoppable.
+    const started = createLocalCliTransport().startRun({
+      history: [{ id: "u1", role: "user", content: "hi" }],
+      agentId: "claude",
+      signal: new AbortController().signal,
+      cancelSignal: cancel.signal,
+    }, NO_OP_HANDLERS);
+    await flushMicrotasks();
+    cancel.abort();
+    acceptRun!();
+    await started.catch(() => undefined);
+
+    const accepted = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as { idempotencyKey: string };
+    expect(accepted.idempotencyKey).toEqual(expect.any(String));
+    const cancelCall = fetchMock.mock.calls.find(([url]) => url === "/api/runs/pending/cancel")!;
+    expect(cancelCall[1]).toStrictEqual({
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messageId: accepted.idempotencyKey }),
+    });
+  });
+
   test("a Stop before acceptance posts the turn's identity to /api/runs/pending/cancel", async () => {
     let acceptRun: (() => void) | undefined;
     const fetchMock = vi.fn((url: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
