@@ -54,7 +54,7 @@ export interface CredentialedRequestDeps {
   readonly loadAuthSchemes: (ctx: { readonly workspaceId: string }) => Promise<readonly CredentialSchemeRule[]>;
 }
 
-// Why: @jini-ai/integrations 0.7.5-next.4 no longer exports `CustomCredentialRequestOperations`; take it from the binder.
+// Why: @jini-ai/integrations 0.7.5 no longer exports `CustomCredentialRequestOperations`; take it from the binder.
 type RequestOperations = ReturnType<typeof bindCustomCredentialRequestOperations<CredentialedRequestDeps>>;
 
 /** Tovu's binding of Jini's request operations: its custom-credential store (describe never decrypts;
