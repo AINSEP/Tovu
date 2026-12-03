@@ -27,7 +27,7 @@ test("the sets/ re-export shells are gone; the moved code imports nothing but @j
   // Why: SH-3 deleted the three shells; a shell coming back would give the moved code a second Tovu path.
   for (const file of OLD_SHELLS) assert.equal(existsSync(file), false, `${file.pathname}: re-export shell must not exist`);
   const dir = dirname(fileURLToPath(import.meta.resolve("@jini-ai/integrations/credentialed-http/sets")));
-  // Jini 0.7.5-next.3 moved the shared scope/hint projections out of vendor-credentials into this
+  // Jini 0.7.5-next.4 moved the shared scope/hint projections out of vendor-credentials into this
   // import-free package leaf (no vendor persistence, no host vault policy); it is scanned below too.
   const SHARED_LEAF = "../../core/credential-vault-identity.js";
   const leaf = readFileSync(join(dir, SHARED_LEAF), "utf8");

@@ -114,7 +114,7 @@ const FORBIDDEN_FORM_SERVICES = /\/(?:packages\/cms|node_modules\/@jini-ai\/cms)
 // bindings over `@jini-ai/cms/public-http/http/site/render/{content-html,page-body}` (one Jini leaf each),
 // the same host-binding + leaf shape as the +4 above. `render/components/marketing.ts` moved to the Jini
 // `render/components/marketing` leaf at the same time (net 0). Diffed against merge-23: no other module changed.
-// +1 (merge-1202 run4, Jini 0.7.5-next.3 0dc9dac04): `@jini-ai/cms/posts/slug` imports `trimCharsEnd` from the
+// +1 (merge-1202 run4, Jini 0.7.5-next.4 0dc9dac04): `@jini-ai/cms/posts/slug` imports `trimCharsEnd` from the
 // dependency-free leaf `@jini-ai/core/primitives/trim-chars` (one file, no imports) instead of the primitives
 // barrel that cost +25 on next.2. No database, blob or agent module was added (the pins above still hold).
 const WORKER_MODULE_BUDGETS = {

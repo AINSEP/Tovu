@@ -307,7 +307,7 @@ function publishWriteDeps({ deps }: { deps: AdminPublishCredentialsDeps }, _opti
  *  The decrypt step may throw (the provider-probe layer's "never throws" does not cover it). */
 function buildVerifyAfterSave({ deps }: { deps: AdminPublishCredentialsDeps }, _optional: Record<string, never> = {}): VerifyAfterSave {
   return async function verifyAfterSave({ id }) {
-    // Jini 0.7.5-next.3 heals the account label inside verification (revision-checked) and reports a
+    // Jini 0.7.5-next.4 heals the account label inside verification (revision-checked) and reports a
     // heal failure through `onHealError`; a second Tovu heal here would race that write.
     // B231: the credential row is already committed, so a heal failure (an account-label collision
     // with another key, a DB blip) must not reach the save/verify route's store-error mapping, where

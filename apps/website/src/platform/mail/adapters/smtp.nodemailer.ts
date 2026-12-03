@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import type { SmtpTransport } from "@jini-ai/core/contracts/mail";
 import { createNodemailerSmtpTransport as createJiniSmtpTransport } from "@jini-ai/platform/mail/smtp";
 
-// Why: @jini-ai/platform 0.7.5-next.3 no longer exports its config interface, so take it from the function.
+// Why: @jini-ai/platform 0.7.5-next.4 no longer exports its config interface, so take it from the function.
 type JiniSmtpConfig = Parameters<typeof createJiniSmtpTransport>[0];
 
 export type CreateNodemailerSmtpTransportConfig = Omit<JiniSmtpConfig, "nodemailer"> & { timeoutMs?: number };

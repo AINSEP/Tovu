@@ -24,10 +24,10 @@ export const RECHARTS_DEFAULT_PROVIDER = "plugin.recharts";
 // 194095b1a) and the middle-dot separator wrapping (47b4199e0) that used to be patched into the bundle.
 export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
   pluginId: "charts-recharts",
-  version: "0.7.5-next.3",
+  version: "0.7.5-next.4",
   browserProviders: [{ id: RECHARTS_DEFAULT_PROVIDER, kind: "chart", contractVersion: 1,
     kinds: ["bar", "line", "pie"], javascript: "client/provider.js", stylesheet: "client/styles.css" }],
-  // Re-pinned to the locked published 0.7.5-next.3 payload (merge-1202 run4): all 62 digests match the
+  // Re-pinned to the locked published 0.7.5-next.4 payload (merge-1202 run4): all 62 digests match the
   // 0.7.5-next.2 set except package-license.json, whose only change is the version string.
   // Earlier: 0.7.5-next.2 matched the reviewed 0.7.3-next.3 set except package-license.json.
   // Earlier: reviewed against 0.7.3-next.3, identical to next.2 except package-license.json.
@@ -115,7 +115,7 @@ const manifest: PluginManifest = {
  *   would turn a missing pinned version into a boot failure instead of a table fallback.
  * @throws When the declared package is not installed: a packaging defect, never a runtime choice.
  * @complexity O(1) resolver calls.
- * @example rechartsSourceDir({}) // …/node_modules/@jini-ai/provider-plugins/plugins/charts-recharts/0.7.5-next.3
+ * @example rechartsSourceDir({}) // …/node_modules/@jini-ai/provider-plugins/plugins/charts-recharts/0.7.5-next.4
  */
 export function rechartsSourceDir(
   _required: Record<string, never> = {},
