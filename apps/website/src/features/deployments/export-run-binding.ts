@@ -1,6 +1,6 @@
 import { createExportRunner, type ExportEngine, type ExportRunner, type ExportRunSnapshot } from "@jini-ai/devops/deploy/site/export-run";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import type { Clock } from "@jini-ai/core/primitives/time";
+import type { Clock } from "@jini-ai/core/primitives";
 import { independentIncidentError } from "@tovu/contracts/diagnostics-redaction";
 
 /**

@@ -12,7 +12,7 @@ import type { ErrorReport } from "@jini-ai/core/contracts/observability";
 import type { TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { createErrorReporter, NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
 import { createRecordingLogger, createRecordingReporter } from "@jini-ai/core/errors/testing";
-import type { Clock } from "@jini-ai/core/primitives/time";
+import type { Clock } from "@jini-ai/core/primitives";
 import { createReporterRouteInternalError } from "@jini-ai/http-kit";
 import { createTovuErrorReporter } from "../../runtime/composition/error-reporter.js";
 
