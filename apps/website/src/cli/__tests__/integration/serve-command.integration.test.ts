@@ -164,7 +164,11 @@ function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
   return AbortSignal.timeout(Math.ceil(baseMs * loadFactor()));
 }
 
-async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 20000): Promise<void> {
+// 45 s, not 20 s: a cold `tovu serve` boot measures ~12 s alone on a GitHub runner (main and the 12-02
+// merge alike, runs 47023635303 / 47017951570), and inside a full 4-core test shard the 20 s budget
+// (load-scaled only ~1.05x at load avg ~3.9) was missed by every spawned-serve test — a timing false
+// failure, not a slower boot. The deadline is still a bound: a hung boot fails here, just later.
+async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 45000): Promise<void> {
   const factor = loadFactor();
   const deadline = Date.now() + timeoutMs * factor;
   let exited = false;
