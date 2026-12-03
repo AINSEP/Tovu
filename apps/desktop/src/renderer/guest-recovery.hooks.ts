@@ -9,8 +9,8 @@ function observeGuestRecovery(
   _optional = {},
 ): () => void {
   let navigation: string | undefined;
-  const start = (event: Event): void => {
-    if ((event as Event & { isMainFrame?: boolean }).isMainFrame !== true) return;
+  const start = (event: WebviewDidStartNavigationEvent): void => {
+    if (event.isMainFrame !== true) return;
     navigation = undefined;
     receive();
   };
@@ -22,13 +22,13 @@ function observeGuestRecovery(
     try { void guest.send(GUEST_RECOVERY_CHANNELS.scope, navigation).catch(() => {}); }
     catch { /* The guest was detached before the scope could be sent. */ }
   };
-  const onInPage = (event: Event): void => {
-    if ((event as Event & { isMainFrame?: boolean }).isMainFrame !== true) return;
+  const onInPage = (event: WebviewDidNavigateInPageEvent): void => {
+    if (event.isMainFrame !== true) return;
     receive();
     ready();
   };
-  const message = (event: Event): void => {
-    const { channel, args } = event as Event & { channel?: string; args?: unknown[] };
+  const message = (event: WebviewIpcMessageEvent): void => {
+    const { channel, args } = event;
     if (channel !== GUEST_RECOVERY_CHANNELS.failure || !navigation || args?.length !== 1) return;
     const value = args[0];
     if (!value || typeof value !== 'object' || !('navigation' in value) || value.navigation !== navigation) return;

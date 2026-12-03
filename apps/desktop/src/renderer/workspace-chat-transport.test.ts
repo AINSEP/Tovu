@@ -33,6 +33,7 @@ import type {
   WorkspaceChatEventMessage,
   WorkspaceChatReattachInput,
   WorkspaceChatStartInput,
+  WorkspaceChatStartResult,
 } from '../contracts/workspace-chat.js';
 import type { RunState } from '@jini-ai/protocol';
 import type { ChatMessage, ReattachRunOptions, RunHandlers, StartRunInput } from '@jini-ai/chat/core';

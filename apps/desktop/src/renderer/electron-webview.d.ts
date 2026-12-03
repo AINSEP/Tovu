@@ -74,6 +74,15 @@ declare global {
 
   interface WebviewDidNavigateInPageEvent extends Event, WebviewDidNavigateInPageDetail {}
 
+  interface WebviewDidStartNavigationEvent extends Event {
+    readonly isMainFrame: boolean;
+  }
+
+  interface WebviewIpcMessageEvent extends Event {
+    readonly channel: string;
+    readonly args: readonly unknown[];
+  }
+
   /** Narrowed to the two fields `use-find-in-page.hooks.ts` reads off Electron's own `Result`. */
   interface WebviewFoundInPageResult extends JiniWebviewFoundInPageResult {}
 
@@ -83,15 +92,14 @@ declare global {
   // `WebviewTagMethods`; the event-listener overloads stay here because they merge with
   // `HTMLElement`'s own `addEventListener`, which a DOM-free package cannot see.
   interface HTMLWebViewElement extends WebviewTagMethods {
-    // Only what `useWebviewLoadFailure` and `use-site-workspace.hooks.ts` use. Electron's
-    // `WebviewTag` types every event and method this tag has; widening just these keeps the merge
-    // legible against what actually calls it, rather than declaring a whole surface nothing here uses.
     addEventListener(
       event: 'did-fail-load',
       listener: (event: WebviewDidFailLoadEvent) => void,
       useCapture?: boolean,
     ): void;
     addEventListener(event: 'did-finish-load', listener: (event: Event) => void, useCapture?: boolean): void;
+    addEventListener(event: 'did-start-navigation', listener: (event: WebviewDidStartNavigationEvent) => void, useCapture?: boolean): void;
+    addEventListener(event: 'ipc-message', listener: (event: WebviewIpcMessageEvent) => void, useCapture?: boolean): void;
     addEventListener(
       event: 'did-navigate',
       listener: (event: WebviewDidNavigateEvent) => void,
@@ -104,6 +112,8 @@ declare global {
     ): void;
     removeEventListener(event: 'did-fail-load', listener: (event: WebviewDidFailLoadEvent) => void): void;
     removeEventListener(event: 'did-finish-load', listener: (event: Event) => void): void;
+    removeEventListener(event: 'did-start-navigation', listener: (event: WebviewDidStartNavigationEvent) => void): void;
+    removeEventListener(event: 'ipc-message', listener: (event: WebviewIpcMessageEvent) => void): void;
     removeEventListener(event: 'did-navigate', listener: (event: WebviewDidNavigateEvent) => void): void;
     removeEventListener(event: 'did-navigate-in-page', listener: (event: WebviewDidNavigateInPageEvent) => void): void;
     addEventListener(event: 'found-in-page', listener: (event: WebviewFoundInPageEvent) => void, useCapture?: boolean): void;

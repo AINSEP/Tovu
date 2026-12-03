@@ -5,6 +5,33 @@ import { GUEST_RECOVERY_CHANNELS } from '../../../contracts/guest-recovery.js';
 
 after(closeHost);
 
+test('webview recovery events support typed listener registration and removal', () => {
+  const guest = document.createElement('webview') as HTMLWebViewElement;
+  const received: unknown[] = [];
+  const onStart = (event: Event & { readonly isMainFrame: boolean }): void => {
+    received.push(event.isMainFrame);
+  };
+  const onMessage = (event: Event & { readonly channel: string; readonly args: readonly unknown[] }): void => {
+    received.push([event.channel, ...event.args]);
+  };
+  const start = Object.assign(new dom.window.Event('did-start-navigation'), { isMainFrame: true });
+  const message = Object.assign(new dom.window.Event('ipc-message'), {
+    channel: GUEST_RECOVERY_CHANNELS.failure,
+    args: ['report'],
+  });
+
+  guest.addEventListener('did-start-navigation', onStart);
+  guest.addEventListener('ipc-message', onMessage);
+  guest.dispatchEvent(start);
+  guest.dispatchEvent(message);
+  guest.removeEventListener('did-start-navigation', onStart);
+  guest.removeEventListener('ipc-message', onMessage);
+  guest.dispatchEvent(start);
+  guest.dispatchEvent(message);
+
+  assert.deepEqual(received, [true, [GUEST_RECOVERY_CHANNELS.failure, 'report']]);
+});
+
 test('an already loaded desktop guest shows the recorded reference and drops messages from a prior navigation', async t => {
   const project = site({ id: 'loaded' }, { fields: { status: 'running', port: 4100 } });
   const app = await renderApp(t, { listSites: async () => [project] });
