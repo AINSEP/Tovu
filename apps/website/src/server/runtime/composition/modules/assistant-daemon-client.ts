@@ -30,7 +30,7 @@ import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request
 import { getReadinessSnapshot } from "../../lifecycle/readiness-state.js";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { failureReporterOf, reportServerFailure } from "#src/server/inbound/admin-http/admin-failure";
+import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import {
@@ -440,7 +440,8 @@ function respondDaemonNotReady({ res, reporter, error }: { res: Response; report
   const explicit = ipcRefusalReason({ value: error });
   const refusal = explicit && KNOWN_IPC_REFUSALS.has(explicit) ? explicit : undefined;
   if (respondIfDaemonKnownFailed(res, { reporter, refusal, error })) return false;
-  const incident = refusal ? {} : recordReadinessFailure({ res, reporter, error });
+  const incident = refusal ? undefined : recordReadinessFailure({ res, reporter, error });
+  if (incident) markTerminalResponse({ res }, incident);
   res.status(503).json({ error: refusal ?? DAEMON_UNAVAILABLE, action: DAEMON_RECOVERY, code: "AGENT_DAEMON_UNAVAILABLE", ...incident });
   return false;
 }

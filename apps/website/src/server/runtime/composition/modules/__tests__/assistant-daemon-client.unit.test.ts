@@ -569,4 +569,7 @@ test("readiness faults keep their reference through passive polling and hide pri
   assert.equal(JSON.stringify([ordinary.sent, latched.sent]).includes(canary), false);
   assert.deepEqual(passive.sent, latched.sent);
   assert.deepEqual(reports.map(report => report.context.attributes?.incidentId), [body(ordinary.sent).errorId, body(latched.sent).errorId]);
+  for (const { res, sent } of [ordinary, latched, passive]) {
+    assert.deepEqual(res.locals.terminalResponse, { errorId: body(sent).errorId });
+  }
 });

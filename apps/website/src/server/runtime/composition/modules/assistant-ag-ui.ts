@@ -69,7 +69,8 @@ import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { assistantDaemonIdentityHeaders, cancelDaemonRunBestEffort, daemonFetch, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions, type DaemonEventStreamOptions } from "./assistant-daemon-client.js";
-import { reportServerFailure } from "#src/server/inbound/admin-http/admin-failure";
+import { reportServerFailure } from "#src/server/inbound/shared/failure-recording";
+import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import type { ServerModuleHandle } from "./types.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -423,6 +424,7 @@ async function refuseDaemonStart(
   const { errorId } = reportServerFailure({
     error: new Error(`AG-UI daemon start refused: HTTP ${upstream.status}`), operation: "assistant.daemon-start",
   }, { reporter, res });
+  markTerminalResponse({ res }, { errorId });
   res.status(upstream.status).json({ ...failure, error: `${failure.error} Reference ${errorId}.`, reportId: errorId });
 }
 
@@ -625,6 +627,8 @@ function answerAgUiStreamFailure({ res, reporter, error }: {
     reporter, res, ...(token ? { exactSecrets: [token] } : {}),
   });
   // The deployed AG-UI client renders RUN_ERROR.message. Its stock schema also admits code.
+  // Claim the incident before writing, since a broken socket can reach the close observer.
+  markTerminalResponse({ res }, { errorId });
   try {
     createAdminWire({ res }).writeEvent({ event: { type: EventType.RUN_ERROR, code: errorId, message: `${AG_UI_FAILURE_MESSAGE} Reference ${errorId}.` } });
     res.end();

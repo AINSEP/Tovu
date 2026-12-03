@@ -52,7 +52,12 @@ test("an unhandled AG-UI error is one sanitized incident plus the referenced str
   const req = { get body(): unknown { throw thrown; } };
   let ended!: () => void;
   const done = new Promise<void>((resolve) => { ended = resolve; });
-  const res = { headersSent: true, locals: {}, write: (frame: string) => { sinks.frames.push(frame); return true; }, end: () => ended() };
+  const locals: { terminalResponse?: { errorId?: string } } = {};
+  let claimedAtWrite: string | undefined;
+  const res = {
+    headersSent: true, locals, end: () => ended(),
+    write: (frame: string) => { claimedAtWrite = locals.terminalResponse?.errorId; sinks.frames.push(frame); return true; },
+  };
   handler(req, res, () => { throw new Error("next must not be called once the stream started"); });
   await done;
 
@@ -64,6 +69,7 @@ test("an unhandled AG-UI error is one sanitized incident plus the referenced str
   assert.notEqual(sent, thrown, "the original Error is never forwarded");
   const ids = new Set(everything.match(/ERR-[A-Z0-9-]+/g) ?? []);
   assert.equal(ids.size, 1, "one incident id across the host record and the tracker");
+  assert.equal(claimedAtWrite, [...ids][0], "the stream writer claims its incident before emitting RUN_ERROR");
   assert.equal(sinks.frames.length, 1);
   assert.match(sinks.frames[0]!, /RUN_ERROR/);
   assert.match(sinks.frames[0]!, new RegExp(`Reference ${[...ids][0]}\\.`));

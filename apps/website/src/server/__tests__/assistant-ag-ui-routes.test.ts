@@ -10,12 +10,13 @@ import test from "node:test";
 
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import express from "express";
+import { applyRequestTracking } from "../inbound/shared/observability-middleware.js";
 
 import { AGENT_DAEMON_TOKEN_ENV_VAR, RUN_PRINCIPAL_HEADER } from "../../assistant/index.js";
 import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "../runtime/lifecycle/readiness-state.js";
 import { resetAssistantDaemonSingletonForTests, startAssistantDaemon } from "../runtime/lifecycle/daemon-supervisor.js";
 import type { RouteDeps } from "../routes/types.js";
-import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { assertSpanOmits, createInMemoryOtel } from "../../platform/observability/__tests__/fixtures/in-memory-otel.js";
 import { startTestServer, loginAsOwner } from "./helpers/http-test-server.js";
 
@@ -322,7 +323,10 @@ function parseAgUiResponseBody(text: string): Array<{ type: string; [key: string
     .map((frame) => JSON.parse(frame.replace(/^data:\s*/, "")) as { type: string; [key: string]: unknown });
 }
 
-let harnessPromise: Promise<{ buildApp: (observability?: ObservabilityPort, onDeps?: (deps: RouteDeps) => void) => express.Express; daemon: Server }> | null = null;
+let harnessPromise: Promise<{
+  buildApp: (observability?: ObservabilityPort, onDeps?: (deps: RouteDeps) => void, observeResponse?: (res: express.Response) => void) => express.Express;
+  daemon: Server;
+}> | null = null;
 function harness() {
   harnessPromise ??= (async () => {
     const { origin, server } = await startStandInDaemon();
@@ -341,6 +345,10 @@ function harness() {
         if (observability) { deps.observability = observability; deps.tracker = createTracker({ observability }); }
         onDeps?.(deps);
         const app = express();
+        const reporter = createTovuErrorReporter({ logger: { warn() {}, error() {} }, tracker: deps.tracker, clock: deps.clock,
+          versions: { app: "1", jini: "1" } });
+        const requestTracker = createTracker({ observability: createNoopObservabilityPort({}) });
+        applyRequestTracking({ app, deps: { tracker: requestTracker, reporter, env: {} } });
         app.use(express.json());
         registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
         app.use("/api/admin/v1/assistant/ag-ui-run", (_req, res, next) => {
@@ -348,8 +356,6 @@ function harness() {
           observeResponse?.(res);
           next();
         });
-        const reporter = createTovuErrorReporter({ logger: { warn() {}, error() {} }, tracker: deps.tracker, clock: deps.clock,
-          versions: { app: "1", jini: "1" } });
         createAssistantAgUiModule(deps, { reporter }).registerRoutes?.({ app });
         return app;
       },
@@ -1276,7 +1282,7 @@ test("an escaped error after RUN_STARTED closes the real AG-UI stream with its o
   assert.doesNotMatch(wire, /private stream write cause/);
 });
 
-test("a daemon refusal without a bare refusal code keeps its status and report reference but names no reason", { timeout: 60_000 }, async (t) => {
+test("an unrecognized daemon start refusal returns its status and exactly one incident reference", { timeout: 60_000 }, async (t) => {
   const reported: unknown[] = [];
   const session = await bootAgUi(t, undefined, (deps) => {
     const base = deps.tracker;
@@ -1295,7 +1301,7 @@ test("a daemon refusal without a bare refusal code keeps its status and report r
     assert.equal(refusal.code, "DAEMON_START_FAILED");
     assert.equal(refusal.error, `The assistant could not start that request. Send it again; if it keeps failing, restart the site. Reference ${refusal.reportId}.`);
     assert.match(String(refusal.reportId), /^ERR-/);
-    assert.equal(reported.at(-1), refusal.reportId, `${behavior}: the host reporter holds the same reference`);
+    assert.deepEqual(reported.splice(0), [refusal.reportId], `${behavior}: the reply and sole incident share a reference`);
   }
   startRunBehavior = "ok";
 });

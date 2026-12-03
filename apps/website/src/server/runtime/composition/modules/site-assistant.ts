@@ -1,4 +1,5 @@
-import { reportServerFailure } from "#src/server/inbound/admin-http/admin-failure";
+import { reportServerFailure } from "#src/server/inbound/shared/failure-recording";
+import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { beginStream } from "../stream-response.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { createVisitorPageTargets } from "../visitor-page-targets.js";
@@ -197,6 +198,8 @@ async function handleSiteAssistantResume({ req, res, context, secrets }: {
       reporter: siteReporter, res, exactSecrets: secrets,
     });
     const message = `The assistant could not continue this request. Ask again. Reference ${errorId}.`;
+    // This fault ends the request on either wire, including an already-attached segment.
+    markTerminalResponse({ res }, { errorId });
     if (res.headersSent && segment) {
       segment.writer.finish({ outcome: { kind: "error", code: "unavailable", message, errorId } });
       res.end();

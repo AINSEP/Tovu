@@ -13,6 +13,7 @@ import { writeVisitorTools } from "@jini-ai/cms/settings/site/visitor-tools-writ
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "../../assistant/index.js";
 import { VISITOR_TOOLS_HOST, SETTINGS_WRITE_POLICIES } from "#src/features/settings/settings-write-policies";
 import { VISITOR_APPROVAL_EXPIRED } from "#src/assistant/site/visitor-ag-ui-resume";
+import { applyRequestTracking } from "../inbound/shared/observability-middleware.js";
 import { startTestServer } from "./helpers/http-test-server.js";
 import { startStubProviderServer, type StubProviderReply } from "./helpers/stub-provider-server.js";
 
@@ -80,8 +81,9 @@ async function boot({ t, ask }: { t: TestContext; ask: boolean }, { clockFails =
     keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
   { workspaceId: deps.workspaceId, apiKey: "test-fake-key-not-real", model: "gemini-flash-latest", baseUrl: providerUrl });
   const app = express();
-  app.use(express.json());
   const incidents = createRouteIncidentReporter();
+  applyRequestTracking({ app, deps: { tracker: deps.tracker, reporter: incidents.reporter, env: {} } });
+  app.use(express.json());
   const handle = createSiteAssistantModule({ deps: { ...deps, clock, siteAssistantErrorLog: (entry: { code: string; diagnostic: unknown }) => { logged.push(entry); onLog?.(entry); } } as typeof deps, reporter: incidents.reporter },
     { env: { ...process.env, GEMINI_API_KEY: "test-fake-key-not-real", TOVU_SITE_ASSISTANT_BASE_URL: providerUrl, TOVU_VISITOR_TOOLS_POLICY: "on" } });
   handle.registerRoutes?.({ app });
@@ -306,6 +308,7 @@ test("resume infrastructure faults return the recorded reference before or after
   const publicError = await before.json();
   assert.equal(publicError.errorId, incidents.reports[0]?.context.attributes?.incidentId);
   assert.doesNotMatch(JSON.stringify(publicError), /clock offline/);
+  assert.equal(incidents.reports.length, 1, "the HTTP finish observer leaves the reported resume fault to the writer");
 
   confirmationFailure = new Error("private confirmation outage");
   t.after(() => { confirmationFailure = undefined; });
