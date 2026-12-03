@@ -4,6 +4,7 @@ import path from "node:path";
 import express from "express";
 import type { Express, Response } from "express";
 
+import { failureReporterOf, reportServerFailure } from "../shared/admin-failure.js";
 import { createDevProxyRequestHandler } from "@jini-ai/http-kit/dev-proxy";
 import { seaApi } from "@jini-ai/cms/admin-http/sea-runtime";
 import type { SeaApi } from "@jini-ai/cms/admin-http/sea-runtime";
@@ -22,11 +23,12 @@ const MIME: Record<string, string> = {
 
 /** The dev proxy's reply when the Vite origin is unreachable: the 502 text the proxy always answered.
  * @complexity O(1). */
-function writeDevProxyFailure({ res, error, target }: { res: Response; error: Error; target: URL }, _optional = {}): void {
+function writeDevProxyFailure({ res, error }: { res: Response; error: Error }, _optional = {}): void {
+  const { errorId } = reportServerFailure({ error, operation: "admin.dev-proxy" }, { reporter: failureReporterOf({ res }), res });
   res
     .status(502)
     .type("text/plain")
-    .send(`Admin dev proxy: ${target.href} is unreachable (${error.message}).`);
+    .send(`Start the admin development server and reload this page. Report this error ID if it still fails: ${errorId}`);
 }
 
 function sendSeaAsset({ sea, key, res }: { sea: SeaApi; key: string; res: Response }, _optional = {}): boolean {

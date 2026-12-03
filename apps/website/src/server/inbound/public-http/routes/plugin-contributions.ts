@@ -1,6 +1,10 @@
 /** Thin HTTP binding for the existing plugin host. A live Router per request generation avoids
  * Express stack surgery: disabled/reloaded handlers have no route entry to dispatch to. */
-import express, { type Express } from 'express';
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { reportServerFailure } from "../../shared/admin-failure.js";
+import { bindHttpMount, createClosingResponder } from "../../shared/observability-middleware.js";
+import express, { type Express, type ErrorRequestHandler, type Response } from 'express';
 import { createPluginRouteAuthPorts as createAuthPorts, registerPluginContributionRoutes as registerRoutes, type PluginRouteAuthPorts } from '@jini-ai/cms/public-http/routes/plugin-contributions';
 import type { RouteDeps } from '../../../routes/types.js';
 import { authorizeOrRespond } from '../../admin-http/authorize-guard.js';
@@ -27,17 +31,42 @@ type PluginRouteDeps = Pick<RouteDeps, 'workspaceId' | 'pluginContributions' | '
 type PluginRouteErrorReporter = (required: { pluginId: string; error: unknown }, optional?: Record<string, never>) => void;
 const warnPluginRouteFailure: PluginRouteErrorReporter = ({ pluginId, error }, _optional = {}) => console.warn(`[plugins] Plugin '${pluginId}' route failed`, error);
 
-export const registerPluginContributionRoutes = (
+/** Jini 0.7.5 calls onError only for its terminal plugin-handler projection. Keep that
+ * response coordinate until Jini can carry the returned reference in the JSON envelope. */
+export function registerPluginContributionRoutes(
   { app, deps, auth }: { app: Express; deps: PluginRouteDeps; auth: PluginRouteAuthPorts },
-  optional: { onError?: PluginRouteErrorReporter } = {},
-): void => registerRoutes({ app, deps, auth, kit: {
-  Router: () => express.Router(),
-  parsers: [
-    express.json({ limit: PUBLIC_JSON_BODY_LIMIT }),
-    express.urlencoded({ limit: PUBLIC_JSON_BODY_LIMIT, extended: false, parameterLimit: 256 }),
-    express.text({ limit: PUBLIC_JSON_BODY_LIMIT, type: 'text/*' }),
-    express.raw({ limit: PUBLIC_JSON_BODY_LIMIT, type: 'application/octet-stream' }),
-  ],
-  respondToOversizedBody,
-  onError: optional.onError ?? warnPluginRouteFailure,
-} });
+  { onError = warnPluginRouteFailure, reporter }: { onError?: PluginRouteErrorReporter; reporter?: Pick<ErrorReporter, "record"> } = {},
+): void {
+  const responseScope = new AsyncLocalStorage<Response>();
+  const close = createClosingResponder({ reporter }, { surface: "api" });
+  const parserErrors: ErrorRequestHandler = function respondToOversizedBodyOrClose(error, req, res, next): void {
+    // Preserve Jini's INVALID_BODY and the site's size refusal. Guard faults belong to the host.
+    respondToOversizedBody(error, req, res, (cause: unknown) => {
+      if (!reporter || (cause as { type?: unknown } | null)?.type === "entity.parse.failed") { next(cause); return; }
+      close(cause, req, res, next);
+    });
+  };
+  registerRoutes({ app, deps, auth, kit: {
+    Router: () => {
+      const router = express.Router();
+      if (reporter) {
+        router.use(bindHttpMount({}, { template: "/api/p" }));
+        router.use((_req, res, next) => responseScope.run(res, next));
+      }
+      return router;
+    },
+    parsers: [
+      express.json({ limit: PUBLIC_JSON_BODY_LIMIT }),
+      express.urlencoded({ limit: PUBLIC_JSON_BODY_LIMIT, extended: false, parameterLimit: 256 }),
+      express.text({ limit: PUBLIC_JSON_BODY_LIMIT, type: 'text/*' }),
+      express.raw({ limit: PUBLIC_JSON_BODY_LIMIT, type: 'application/octet-stream' }),
+    ],
+    respondToOversizedBody: reporter ? parserErrors : respondToOversizedBody,
+    onError: input => {
+      if (!reporter) { onError(input); return; }
+      const res = responseScope.getStore();
+      const { errorId } = reportServerFailure({ error: input.error, operation: "plugin-contribution.invoke" }, { reporter, res });
+      if (res && !res.headersSent) res.setHeader("x-tovu-error-id", errorId);
+    },
+  } });
+}

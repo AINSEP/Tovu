@@ -1,3 +1,4 @@
+import { visitorRenderFailure } from "#src/server/inbound/shared/observability-middleware";
 import { createMemberPages, serveMemberPage } from "@jini-ai/cms/public-http/routes/site/member-pages";
 import type { Express } from "express";
 import { nowIso } from "@jini-ai/core/primitives";
@@ -64,7 +65,5 @@ export const registerMemberPageRoutes = ({ app, deps }: { app: Pick<Express, "ge
     },
     missing: () => void res.status(404).end(), redirect: reply => void res.redirect(reply.status, reply.location),
     send: post => serveVirtualPage({ req, res, deps, post }),
-    // Express 4 does not catch a rejected async handler; answer instead of hanging the visitor.
-    reportFault: error => console.error("[member-pages] render failed:", error),
-    sendFault: () => void res.status(500).type("html").send("<h1>Site error</h1>"),
+    ...visitorRenderFailure({ req, res, operation: "public.member.render" }, { message: "The member page could not be opened." }),
   }));

@@ -252,3 +252,46 @@ test("unauthorized and digest-invalid ZIP requests never consume the archive str
     assert.deepEqual(h.calls, []);
   }
 });
+
+for (const transport of ["folder", "zip"] as const) {
+  test(`${transport} install keeps its route operation open until installer cleanup settles`, async t => {
+    const incidents = createRouteIncidentReporter();
+    const outcomes: import("@jini-ai/core/contracts/observability").OperationTrackingOutcome[] = [];
+    let entered!: () => void, release!: () => void;
+    const cleaning = new Promise<void>(resolve => { entered = resolve; });
+    const cleaned = new Promise<void>(resolve => { release = resolve; });
+    t.after(release);
+    const app = express();
+    app.use((_req, res, next) => { res.locals.principal = { id: "owner" }; next(); });
+    app.use(express.json());
+    const deps: PluginInstallRouteDeps = {
+      workspaceId: WS, tracker: createNoopTracker({}),
+      authorize: async () => ({ allowed: true, reason: "owner" }),
+      pluginSourcePolicy: { localInstallEnabled: () => true, confirmEnable: () => true },
+      pluginInstaller: {
+        preview: async () => plugin("preview"),
+        install: async () => { entered(); await cleaned; throw new Error("private post-cleanup failure"); },
+      },
+    };
+    registerPluginInstallRoutes({ app, deps, errors: { reporter: incidents.reporter, observability: {
+      trackOperation: () => ({ run: work => work(), end: outcome => { outcomes.push(outcome); } }),
+    } } });
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise<void>(resolve => server.once("listening", resolve));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/admin/v1/workspaces/${WS}/plugins/install`;
+    const response = transport === "zip"
+      ? fetch(`${url}/zip?expectedDigest=${DIGEST}`, { method: "POST", headers: { "content-type": "application/zip" }, body: new Uint8Array([80, 75, 3, 4]) })
+      : fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ source: { kind: "folder", path: "/fixture" }, expectedDigest: DIGEST }) });
+    await cleaning;
+    assert.deepEqual(outcomes, []);
+    assert.equal(incidents.reports.length, 0);
+    release();
+    const answer = await response;
+    assert.equal(answer.status, 500);
+    const { errorId } = await answer.json();
+    assert.deepEqual(outcomes.map(({ outcome, failed }) => ({ outcome, failed })), [{ outcome: "failed", failed: true }]);
+    assert.equal(incidents.reports.length, 1);
+    assert.equal(incidents.reports[0]?.context.incidentId, errorId);
+  });
+}

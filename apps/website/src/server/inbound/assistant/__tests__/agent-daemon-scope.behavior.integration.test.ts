@@ -688,7 +688,8 @@ test("an interrupted static publish recovers with the unconfirmed-status guidanc
 });
 
 // Mutation: let component discovery proceed (or 500) when the site's component catalog cannot be read.
-test("component discovery for a live run answers 503 when the site catalog cannot be read", async () => {
+test("component discovery for a live run answers 503 with the recorded reference when the site catalog cannot be read", async t => {
+  const errors = t.mock.method(console, "error", () => {});
   const h = await harness();
   try {
     controls.execution = gate();
@@ -696,7 +697,12 @@ test("component discovery for a live run answers 503 when the site catalog canno
     await until(() => controls.launches.length === 1);
     controls.credential = token => token === "run-token" ? { runId, principalId: "owner" } : undefined;
     const response = await fetch(`${h.url}/api/components/search?q=chart`, { headers: { authorization: "Bearer run-token" } });
-    assert.deepEqual([response.status, await response.json()], [503, { error: "component catalog is unavailable", code: "COMPONENT_CATALOG_UNAVAILABLE" }]);
+    const { code, errorId } = await response.json();
+    assert.equal(response.status, 503);
+    assert.equal(code, "COMPONENT_CATALOG_UNAVAILABLE");
+    assert.match(errorId, /^ERR-/);
+    const incidents = errors.mock.calls.filter(call => JSON.stringify(call.arguments).includes(errorId));
+    assert.equal(incidents.length, 1);
   } finally { await h.close(); }
 });
 
@@ -728,7 +734,8 @@ test("discovery for a credential whose run is not live fails without reaching th
     const response = await fetch(`${h.url}/api/components/search?q=bar`, { headers: { authorization: "Bearer run-token" } });
     const text = await response.text();
     assert.equal(response.status, 500);
-    assert.match(text, /a live run is required for site discovery/);
+    assert.match(text, /ERR-/);
+    assert.doesNotMatch(text, /a live run is required for site discovery/);
   } finally { await h.close(); }
 });
 
@@ -828,5 +835,23 @@ test("a site settings read that fails at run start is reported and the run still
     assert.deepEqual(errors.mock.calls.filter(call => String(call.arguments[0]).startsWith("[assistant]")).map(call => call.arguments),
       [["[assistant] resolveCustomInstructions failed; treating as unset", fault]]);
     assert.deepEqual(controls.launches.map(run => run.runId), [runId]);
+  } finally { await h.close(); }
+});
+
+test("the real scoped app closes authenticated parser refusals without reporting them", async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  const h = await harness();
+  try {
+    const post = (body: string) => fetch(h.url + "/api/runs", {
+      method: "POST", body, headers: { authorization: `Bearer ${h.token}`, "content-type": "application/json" },
+    });
+    const bad = await post("{");
+    assert.equal(bad.status, 400);
+    assert.deepEqual(await bad.json(), { code: "INVALID_JSON", message: "The request body must contain valid JSON." });
+    const large = await post(JSON.stringify({ pad: "x".repeat(6 * 1024 * 1024) }));
+    assert.equal(large.status, 413);
+    assert.deepEqual(await large.json(), { code: "PAYLOAD_TOO_LARGE", error: "Request body is too large." });
+    assert.equal(errors.mock.calls.filter(call => String(call.arguments[0]).includes("[incident]")).length, 0);
+    assert.deepEqual(controls.launches, []);
   } finally { await h.close(); }
 });

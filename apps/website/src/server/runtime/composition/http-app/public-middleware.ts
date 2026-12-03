@@ -50,8 +50,8 @@ export function applyPublicMiddleware(
   // `createApp()` function; see `ADS-memory/.local-artifacts/metrics/
   // 2026-08-28-observability-groundwork.md` §1-2 for why that distinction matters here).
   // Bearer share paths never enter request logging, page analytics, or public rendering.
-  registerPublicShareRoutes({ app, registry: routeDeps.siteShareBackend?.registry });
-  applyRequestTracking({ app, deps: { tracker: routeDeps.tracker } });
+  registerPublicShareRoutes({ app, registry: routeDeps.siteShareBackend?.registry }, { reporter: errors.reporter });
+  applyRequestTracking({ app, deps: { tracker: routeDeps.tracker, reporter: errors.reporter } });
   // Only a `createSiteApp({ themeId })` loopback app has this; see `render-theme-override.ts`.
   if (options.themeIdOverride !== undefined) applyRenderThemeOverride({ app, themeId: options.themeIdOverride });
   // ADR-041/043/044/045 — must precede the normal traffic handlers so a
@@ -68,12 +68,12 @@ export function applyPublicMiddleware(
   applyPublishedWebMcp({ app, workspaceId: routeDeps.workspaceId, readEnabled: () => isPublishedWebMcpEnabled(routeDeps, { workspaceId: routeDeps.workspaceId }),
     allowsVisitorPublication: async ({ path }) => process.env.TOVU_VISITOR_TOOLS_POLICY !== 'off'
       && await isPublicAssistantEnabled({ settingsRepo: routeDeps.settingsRepo, getEffective: routeDeps.getEffective }, { workspaceId: routeDeps.workspaceId })
-      && (await visitorPageTargets.list({})).some(page => page.path === path) });
+      && (await visitorPageTargets.list({})).some(page => page.path === path) }, { reporter: errors.reporter });
   // Consent contributes assets during document construction. Audit renders omit that runtime;
   // admin readiness reports unmanaged content without transforming the sampled page.
   if (!options.consentAudit && routeDeps.cookieConsent) applySiteCookieConsent({ app, deps: routeDeps, consent: routeDeps.cookieConsent });
 
-  applyBrowserAnalyticsHttp({ app, deps: routeDeps });
+  applyBrowserAnalyticsHttp({ app, deps: routeDeps }, { reporter: errors.reporter });
 
   // Public routes parse JSON at a small limit here; session-gated paths are left unparsed and
   // parsed by `requireAdminSession` only once the caller has authenticated (15 MB, 75 MB for the

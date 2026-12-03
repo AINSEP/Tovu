@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { failureReporterOf, reportServerFailure } from "../../inbound/shared/admin-failure.js";
 /** @file Same-origin provider delivery, admitted by the site's existing consent owner. */
 import express, { type Express, type Request, type Response } from 'express';
 import { getEffective } from '@jini-ai/core/settings';
@@ -17,7 +19,7 @@ function sameOrigin({ request }: { request: Request }, _options = {}): boolean {
 
 /** Assets are inert until imported by the bridge. Site collection requires full analytics permission;
  * admin collection follows the operator setting, independently of the public banner. O(1) reads. */
-export function applyBrowserAnalyticsHttp({ app, deps }: { app: Express; deps: RouteDeps }, _options = {}): void {
+export function applyBrowserAnalyticsHttp({ app, deps }: { app: Express; deps: RouteDeps }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): void {
   const limiter = createRateLimiter({ profile: { windowSeconds: 60, max: 120, burst: 20 }, clock: deps.clock });
   app.use('/_jini/browser-analytics', express.raw({ type: () => true, limit: '256kb' }), async (request, response, next) => {
     const surface = request.path.split('/')[1];
@@ -26,7 +28,14 @@ export function applyBrowserAnalyticsHttp({ app, deps }: { app: Express; deps: R
     try {
       if (request.path === '/site/diagnostics') await dispatchBrowserDiagnostics({ request, response, deps, surface: 'site', limiter });
       else await dispatchBrowserAnalyticsHttp({ request, response, deps, surface, limiter });
-    } catch { response.status(502).end(); }
+    } catch (error) {
+      const { errorId } = reportServerFailure({ error, operation: 'browser-analytics.collect' }, {
+        reporter: reporter ?? failureReporterOf({ res: response }), res: response,
+      });
+      if (response.headersSent) { response.destroy(); return; }
+      response.setHeader('x-tovu-error-id', errorId);
+      response.status(502).end();
+    }
   });
 }
 

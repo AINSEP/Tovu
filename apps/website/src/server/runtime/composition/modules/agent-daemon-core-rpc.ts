@@ -1,3 +1,5 @@
+import { admittedDiagnosticAttributes, admittedOperation } from "../../../inbound/shared/diagnostic-metadata.js";
+import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 /** Retained daemon state at its site owner. Auth precedes the bounded parser, as with tool RPC. */
 import { json, type RequestHandler } from "express";
@@ -116,7 +118,11 @@ async function telemetry({ deps, request }: { deps: CoreDeps; request: DaemonCor
     case "telemetryError": {
       const { name, message, stack, operation, attributes, level } = request.input;
       const error = new Error(message); error.name = name; error.stack = stack;
-      deps.tracker.error({ error }, { context: { operation, attributes: { ...attributes, process: "daemon" }, level } }); return;
+      const admitted = admittedDiagnosticAttributes({ attributes }, { wire: true });
+      deps.tracker.error({ error: redactedTovuError({ error }) }, { context: {
+        operation: admittedOperation({ operation }), attributes: { ...admitted, process: "daemon", workspaceId: deps.workspaceId }, level,
+      } });
+      return;
     }
     case "telemetryTrace": deps.aiTraceSink?.record(request.input); return;
     case "telemetryFlush": await deps.aiTraceSink?.flush?.(); return;

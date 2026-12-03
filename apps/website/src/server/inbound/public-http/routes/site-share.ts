@@ -1,26 +1,61 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { SHARE_DOWNLOAD_HEADERS } from "@jini-ai/devops/backup/site/share-service";
 import type { SiteShareRegistry } from "#src/features/site-backup/share-registry";
+import { failureReporterOf, reportServerFailure } from "../../shared/admin-failure.js";
 
-/**
- * Possession of the 16-letter (~91-bit) token authorizes exactly one attachment. Mount before request
- * tracking/page analytics: neither a successful token nor a guessed token belongs in telemetry.
- * All other methods/shapes in this reserved namespace terminate here, including without storage.
- */
-export function registerPublicShareRoutes(required: { app: Express; registry?: SiteShareRegistry }, _optional: Record<string, never> = {}): void {
-  required.app.get("/_share/:token/:file", async (req, res) => {
-    res.set({ ...SHARE_DOWNLOAD_HEADERS });
-    try {
-      const registry = required.registry;
-      const row = await registry?.findToken({ token: String(req.params.token), file: String(req.params.file) });
-      if (!registry || !row || row.storage?.provider !== undefined && row.storage.provider !== "tovu-server") { res.sendStatus(404); return; }
-      res.set("Content-Disposition", `attachment; filename="${row.file}"`);
-      res.sendFile(`${row.shareId}.tovu.zip`, { root: registry.directory, cacheControl: false, lastModified: false, acceptRanges: false, dotfiles: "deny" }, (error) => {
-        if (!error) return;
-        if (!res.headersSent) res.sendStatus(404);
-        else res.destroy();
-      });
-    } catch { if (!res.headersSent) res.sendStatus(404); }
+type SharePorts = { registry?: SiteShareRegistry; reporter?: Pick<ErrorReporter, "record"> };
+
+function failTransfer(
+  { error, res, ports, secrets }: { error: unknown; res: Response; ports: SharePorts; secrets: readonly string[] },
+  _optional = {},
+): void {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  // Express sendFile signals a peer cancellation separately from storage and read errors.
+  if (code === "ECONNABORTED" || code === "ECONNRESET") return;
+  const { errorId } = reportServerFailure({ error, operation: "public.share.transfer" }, {
+    reporter: ports.reporter ?? failureReporterOf({ res }), exactSecrets: secrets,
   });
-  required.app.use("/_share", (_req, res) => { res.set({ ...SHARE_DOWNLOAD_HEADERS }).sendStatus(404); });
+  if (res.headersSent || res.destroyed) { res.destroy(); return; }
+  res.removeHeader("Content-Disposition");
+  res.status(500).type("text/plain").send(`The shared file could not be downloaded. Try again or report this error ID: ${errorId}`);
+}
+
+async function serveShare({ req, res, ports }: { req: Request; res: Response; ports: SharePorts }, _optional = {}): Promise<void> {
+  res.set({ ...SHARE_DOWNLOAD_HEADERS });
+  const { registry } = ports;
+  if (!registry) { res.sendStatus(404); return; }
+  const token = String(req.params.token), file = String(req.params.file);
+  const secrets = [token, file, registry.directory];
+  const row = await Promise.resolve().then(() => registry.findToken({ token, file })).catch(error => {
+    // Lookup failures are indistinguishable from unknown tokens on the wire.
+    reportServerFailure({ error, operation: "public.share.lookup" }, {
+      reporter: ports.reporter ?? failureReporterOf({ res }), exactSecrets: secrets,
+    });
+    return null;
+  });
+  if (!row || (row.storage?.provider !== undefined && row.storage.provider !== "tovu-server")) { res.sendStatus(404); return; }
+  if (res.destroyed) return;
+  const archive = `${row.shareId}.tovu.zip`;
+  const transferSecrets = [...secrets, row.file, archive];
+  try {
+    res.set("Content-Disposition", `attachment; filename="${row.file}"`);
+    res.sendFile(archive, { root: registry.directory, cacheControl: false, lastModified: false, acceptRanges: false, dotfiles: "deny" }, error => {
+      if (error) failTransfer({ error, res, ports, secrets: transferSecrets });
+    });
+  } catch (error) {
+    failTransfer({ error, res, ports, secrets: transferSecrets });
+  }
+}
+
+/** Bearer links terminate before normal request tracking and visitor analytics. */
+export function registerPublicShareRoutes(
+  { app, registry }: { app: Express; registry?: SiteShareRegistry },
+  { reporter }: Pick<SharePorts, "reporter"> = {},
+): void {
+  const ports = { registry, reporter };
+  app.get("/_share/:token/:file", (req, res) => {
+    void serveShare({ req, res, ports });
+  });
+  app.use("/_share", (_req, res) => { res.set({ ...SHARE_DOWNLOAD_HEADERS }).sendStatus(404); });
 }

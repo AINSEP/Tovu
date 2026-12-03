@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 import { siteListenerOriginValue } from "../boot/site-listener-origin.js";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { createNavMenuReadModel } from "@jini-ai/cms/navigation";
@@ -95,7 +94,7 @@ import { createSiteTimeZoneFallbackReporter } from "@jini-ai/cms/settings/site/s
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { noopStampWatermark } from "@jini-ai/cms/taxonomy";
 
-import { captureRouteError } from "../../inbound/shared/observability-middleware.js";
+import { createClosingResponder } from "../../inbound/shared/observability-middleware.js";
 import { respondToOversizedBody } from "../../inbound/shared/json-body-parsers.js";
 import { registerPluginContributionRoutes, createPluginRouteAuthPorts } from "../../inbound/public-http/routes/plugin-contributions.js";
 import type { CreateAppOptions } from "./create-app-options.js";
@@ -448,12 +447,12 @@ export function createApp(routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps, 
   // reporter through `res.locals`; shared inbound code reads it there and never imports composition.
   // Request ID, ALS admission and the fallback 5xx marker stay with `applyRequestTracking`.
   const failureReporter = siteFailureReporter({ routeDeps }, options);
-  const errors = { reporter: failureReporter, observability: NO_OPERATION_TRACKING };
+  const errors = { reporter: failureReporter, observability: routeDeps.observability };
   app.locals.failureReporter = failureReporter;
   app.use((_req, res, next) => { res.locals.failureReporter = failureReporter; next(); });
   const internalRouter = express.Router();
   applyPublicMiddleware({ app, routeDeps, errors, internalRouter }, options);
-  registerPluginContributionRoutes({ app, deps: routeDeps, auth: createPluginRouteAuthPorts({ deps: routeDeps }) });
+  registerPluginContributionRoutes({ app, deps: routeDeps, auth: createPluginRouteAuthPorts({ deps: routeDeps }) }, { reporter: failureReporter });
 
   // Once per bus, not once per createApp call: see `subscribeSiteEventHandlersOnce`.
   subscribeSiteEventHandlersOnce(routeDeps);
@@ -475,8 +474,11 @@ export function createApp(routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps, 
 
   // Last, so it sees a body-parser 413 from any route and answers JSON instead of Express's HTML page.
   app.use(respondToOversizedBody);
-  // Last: hands the request's 5xx error report the error Express's default handler answers with.
-  app.use(captureRouteError);
+  // Express applies the same mount matching rules here as it does for the request handlers.
+  app.use("/api/admin", createClosingResponder({ reporter: failureReporter }, { surface: "admin" }));
+  app.use("/api", createClosingResponder({ reporter: failureReporter }, { surface: "api" }));
+  app.use("/internal", createClosingResponder({ reporter: failureReporter }, { surface: "api" }));
+  app.use(createClosingResponder({ reporter: failureReporter }, { surface: "visitor" }));
 
   return app;
 }

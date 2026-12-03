@@ -1,5 +1,7 @@
 import { daemonFunction, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 import assert from "node:assert/strict";
+import { createClosingResponder } from "../../shared/observability-middleware.js";
+import { respondToOversizedBody } from "../../shared/json-body-parsers.js";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test, { type TestContext } from "node:test";
@@ -51,6 +53,12 @@ async function harness(t: TestContext) {
     mountToolAccessLowering: ({ app: target }: { app: express.Express }) => { target.post("/site-owned", (req, res) => { res.json({ parsed: req.body }); }); },
   });
   app.post(DELEGATED_TOOL_CALLS_PATH, (req, res) => { delegated.push(req.body); res.json({ handled: true }); });
+  const incidents: unknown[] = [];
+  app.use(respondToOversizedBody);
+  app.use(createClosingResponder({ reporter: { record(input) {
+    incidents.push(input);
+    return { errorId: "ERR-0001-0002-0003-0004" };
+  } } }, { surface: "api" }));
   const server = createServer(app);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -63,7 +71,7 @@ async function harness(t: TestContext) {
     const answer = await response.text();
     return { status: response.status, text: answer, json: (() => { try { return JSON.parse(answer) as unknown; } catch { return undefined; } })() };
   };
-  return { post, delegated, runsEntered, credential };
+  return { post, delegated, runsEntered, credential, incidents };
 }
 
 test("a delegated call whose run credential matches the run named in its body reaches the route, inside that run", async t => {
@@ -147,5 +155,10 @@ test("the parser takes a body up to 6 MB (far over the framework default) and re
     assert.equal((await h.post(DELEGATED_TOOL_CALLS_PATH, { body })).status, status, `${bytes} bytes`);
   }
   assert.equal(h.delegated.length, 2);
-  assert.equal((await h.post(DELEGATED_TOOL_CALLS_PATH, { body: '{"broken"' })).status, 400);
+  const invalid = await h.post(DELEGATED_TOOL_CALLS_PATH, { body: '{"broken"' });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(invalid.json, { code: "INVALID_JSON", message: "The request body must contain valid JSON." });
+  const tooLarge = await h.post(DELEGATED_TOOL_CALLS_PATH, { body: bodyOf(LIMIT + 1) });
+  assert.deepEqual(tooLarge.json, { code: "PAYLOAD_TOO_LARGE", error: "Request body is too large." });
+  assert.deepEqual(h.incidents, []);
 });

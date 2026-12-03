@@ -103,5 +103,8 @@ test("the site catch-all and the closing error handlers are the last registratio
   const siteRoute = rows.findIndex((row) => row.includes("route get /:slug"));
   assert.ok(siteRoute > 0, "the site /:slug catch-all is registered");
   assert.ok(siteRoute > rows.findIndex((row) => row.includes("route post /forms/:slug/submit")), "after the public visitor routes");
-  assert.deepEqual(rows.slice(siteRoute + 1).map((row) => row.replace(/^\d+ /, "")), ["use respondToOversizedBody /", "use captureRouteError /"]);
+  assert.deepEqual(rows.slice(siteRoute + 1).map((row) => row.replace(/^\d+ /, "")), [
+    "use respondToOversizedBody /", "use captureRouteError ^\\/api\\/admin\\/?(?=\\/|$)",
+    "use captureRouteError ^\\/api\\/?(?=\\/|$)", "use captureRouteError ^\\/internal\\/?(?=\\/|$)", "use captureRouteError /",
+  ]);
 });

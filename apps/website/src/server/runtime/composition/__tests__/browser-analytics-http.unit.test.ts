@@ -18,6 +18,7 @@ test('provider asset delivery preserves types and cache hints, while unclaimed p
   const calls: unknown[] = [];
   const asset = '/_jini/browser-analytics/site/example';
   const app = express();
+  const incidents = createRouteIncidentReporter();
   const deps = { ...createRouteDeps(), browserAnalytics: ({ surface }: { surface: string }) => {
     assert.equal(surface, 'site');
     return [{ source: '', origins: [], supportsStatic: false, http: { path: asset, handle: async (input: { path: string }) => {
@@ -27,7 +28,7 @@ test('provider asset delivery preserves types and cache hints, while unclaimed p
       return { status: 200, body: '/* browser asset */', contentType: 'application/javascript', cacheControl: 'public, max-age=120' };
     } } }];
   } };
-  applyBrowserAnalyticsHttp({ app, deps });
+  applyBrowserAnalyticsHttp({ app, deps }, { reporter: incidents.errors.reporter });
   app.get('/_jini/browser-analytics/other', (_req, res) => { res.status(202).send('next route'); });
   const baseUrl = await startTestServer(app, t);
 
@@ -51,6 +52,8 @@ test('provider asset delivery preserves types and cache hints, while unclaimed p
   const fault = await fetch(baseUrl + asset + '/fault');
   assert.equal(fault.status, 502);
   assert.equal(await fault.text(), '');
+  assert.equal(incidents.reports.length, 1);
+  assert.equal(fault.headers.get('x-tovu-error-id'), incidents.reports[0]?.context.incidentId);
   assert.deepEqual(calls[1], { method: 'GET', path: '/fault', body: new Uint8Array(), contentType: 'application/octet-stream' });
 });
 
@@ -77,10 +80,11 @@ test('admin collection requires same origin, an authenticated session and live m
       return { status: 202, body: 'accepted', cacheControl: 'public, max-age=900' };
     } } }] : [];
   const app = express();
+  const incidents = createRouteIncidentReporter();
   // why: login needs a parsed JSON body; scoped so the collector below still sees its raw bytes.
   app.use('/api/admin/v1/auth', express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  applyBrowserAnalyticsHttp({ app, deps });
+  applyBrowserAnalyticsHttp({ app, deps }, { reporter: incidents.errors.reporter });
   const baseUrl = await startTestServer(app, t);
   const cookie = await loginAsBarePrincipal(deps, baseUrl, { username: 'metrics-operator' });
   assert.match(cookie, /^tovu_session=.+/);
@@ -99,6 +103,7 @@ test('admin collection requires same origin, an authenticated session and live m
     assert.equal(await refused.text(), '');
   }
   assert.deepEqual(calls, []);
+  assert.deepEqual(incidents.reports, []);
   const accepted = await send({ origin: baseUrl, cookie });
   assert.equal(accepted.status, 202);
   assert.equal(accepted.headers.get('cache-control'), 'private, no-store');

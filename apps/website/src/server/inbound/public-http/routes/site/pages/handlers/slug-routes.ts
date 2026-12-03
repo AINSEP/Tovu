@@ -19,15 +19,15 @@ import { handlePostNotFoundOnSlugRoute, handleSlugRouteError } from "@jini-ai/cm
 import { captureVisitorEvent } from "@jini-ai/analytics/site/visitor-analytics";
 import { finishStaticTierDocument } from "../static-tier.js";
 import { listingBatchNotFound } from "./listing.js";
-import { reportSiteRenderFault } from "./virtual-page.js";
+import { visitorRenderFailure } from "#src/server/inbound/shared/observability-middleware";
 
 /** Nested public paths: redirect rules, then the normal 404. */
 // Earlier content routes keep precedence, even over override rules. Restrict this fallback to
 // nested paths so single-segment slug eligibility stays unchanged; admin/API misses stay theirs.
 export const registerNestedPathRoute: RouteRegistrar = ({ app, deps: appDeps }, _options = {}) =>
-  void app.get(/^\/[^/]+\/.+/, (req, res, next) => serveNestedPage({ path: req.path, next, checkSiteRelativeTarget,
+  void app.get(/^\/[^/]+\/.+/, asyncRoute({ handler: (req, res, next) => serveNestedPage({ path: req.path, next, checkSiteRelativeTarget,
     tryRedirectPhase: ({ phase, path }) => tryRedirectPhase({ phase, path, workspaceId: appDeps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }),
-  }));
+  }) }));
 
 /** `GET /:slug`. */
 export const registerSlugRoute: RouteRegistrar = ({ app, deps: appDeps }, _options = {}) =>
@@ -38,6 +38,7 @@ export const registerSlugRoute: RouteRegistrar = ({ app, deps: appDeps }, _optio
       recordNotFound: () => void captureVisitorEvent({ deps, request: req, name: "site_not_found", properties: { routeTemplate: "/:slug" } }),
       fallbackHtml: "<h1>404 — page not found</h1><p><a href='/'>Home</a></p>", send: reply => void res.status(reply.status).type("html").send(reply.html),
     });
+  const fault = visitorRenderFailure({ req, res, operation: "public.slug.render" });
   return serveSlugPage({
     withListingBatch: () => undefined, resolveRequestedSlug: () => resolveRequestedSlug({ req, next }),
     preRedirect: () => tryRedirectPhase({ phase: "pre_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }),
@@ -49,9 +50,9 @@ export const registerSlugRoute: RouteRegistrar = ({ app, deps: appDeps }, _optio
     handlePostNotFoundOnSlugRoute: missing,
     renderTemplateBranchIfEligible: (required, optional) => renderTemplateBranchIfEligible({ deps, ...required }, optional),
     renderGenericPostPage: required => renderGenericPostPage({ deps, ...required }), sendPublicPage: required => sendPublicPage({ req, res, deps, ...required }),
-    handleSlugRouteError: ({ err, theme, staticMenus, slug }) => handleSlugRouteError({
+    handleSlugRouteError: ({ err, theme, staticMenus }) => handleSlugRouteError({
       err, listing: () => listingBatchNotFound({ req, res, next, workspaceId: deps.workspaceId }),
       missing: () => missing({ theme, staticMenus }),
-      report: err => reportSiteRenderFault({ detail: `GET /:slug failed (slug=${slug})`, err }), sendFault: () => void res.status(500).type("html").send("<h1>Site error</h1>"),
+      report: fault.reportFault, sendFault: fault.sendFault,
     }),
   }); })(withListingBatch({ deps: appDeps, req })) }));

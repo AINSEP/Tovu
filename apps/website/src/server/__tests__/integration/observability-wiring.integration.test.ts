@@ -70,13 +70,13 @@ test("createApp(createRouteDeps()) — the in-memory composition root src/index.
   assert.equal(calls.length, 1);
   assert.equal(calls[0].input.method, "GET");
   assert.equal(calls[0].outcome.statusCode, 200);
-  assert.equal(calls[0].input.path, "/healthz");
+  assert.equal(calls[0].input.path, "http");
   assert.equal(calls[0].outcome.routePattern, "/healthz");
   const denied = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/presentation`);
   assert.equal(denied.status, 401);
   assert.equal(calls.length, 2);
   assert.equal(calls[1].input.method, "GET");
-  assert.equal(calls[1].input.path, `/api/admin/v1/workspaces/${deps.workspaceId}/presentation`);
+  assert.equal(calls[1].input.path, "http");
   assert.equal(calls[1].outcome.statusCode, 401);
 });
 
@@ -118,13 +118,13 @@ test("createApp(createSiteRouteDeps()) — the REAL SQLite composition root both
   assert.equal(calls.length, 1);
   assert.equal(calls[0].input.method, "GET");
   assert.equal(calls[0].outcome.statusCode, 200);
-  assert.equal(calls[0].input.path, "/healthz");
+  assert.equal(calls[0].input.path, "http");
   assert.equal(calls[0].outcome.routePattern, "/healthz");
   const denied = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/presentation`);
   assert.equal(denied.status, 401);
   assert.equal(calls.length, 2);
   assert.equal(calls[1].input.method, "GET");
-  assert.equal(calls[1].input.path, `/api/admin/v1/workspaces/${deps.workspaceId}/presentation`);
+  assert.equal(calls[1].input.path, "http");
   assert.equal(calls[1].outcome.statusCode, 401);
 });
 

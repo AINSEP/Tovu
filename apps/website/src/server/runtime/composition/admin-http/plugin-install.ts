@@ -38,6 +38,8 @@ export const registerPluginInstallRoutes = ({ errors, app, deps }: { errors: Rou
     }),
   }, installFailureOptions({ route, errors })),
   parserFactory: raw,
+  // Both HTTP specs await this installer through its publication and compensation. The route
+  // operation owns that whole await, so a nested tracker would count the same failure twice.
   installer: () => localPluginInstaller(deps),
   onInstalled: ({ actorId, pluginId }) => {
     void deps.tracker.capture({ name: "plugin_installed", userId: actorId }, { properties: { pluginId, pluginKind: "cms", source: "admin" } });

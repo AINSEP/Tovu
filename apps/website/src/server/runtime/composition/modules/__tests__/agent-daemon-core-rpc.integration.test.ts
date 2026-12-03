@@ -189,3 +189,30 @@ test("a daemon settings read naming another workspace is refused at the site bef
   assert.equal(failures.length, 1);
   assert.equal(resolved, 1);
 });
+
+test("daemon diagnostic metadata is admitted on the sender and the authenticated receiver", async t => {
+  const { createNoopTracker } = await import("@jini-ai/diagnostics/observability");
+  const { createDaemonCoreClient } = await import("#src/server/inbound/assistant/agent-daemon-core-client");
+  const received: unknown[] = [], sent: string[] = [];
+  const f = await fixture(t, { tracker: { ...createNoopTracker({}), error: (_input, options) => { received.push(options?.context); } } });
+  const client = createDaemonCoreClient({ baseUrl: f.baseUrl, token: f.token }, { fetch: async (input, init) => {
+    sent.push(String(init?.body));
+    return fetch(input, init);
+  } });
+  const incidentId = "ERR-0001-0002-0003-0004", runId = "f92bb76d-c17a-47f3-9324-28a3d489bdd6";
+  const metadata = { operation: "https://private-operation.test", attributes: {
+    filename: "private-filename.zip", process: "private-process", workspaceId: "private-site", incidentId, runId,
+  } };
+  client.tracker.error({ error: new Error("provider failure") }, { context: metadata });
+  await client.close();
+  assert.doesNotMatch(sent.join(""), /private-/);
+  assert.match(sent.join(""), new RegExp(incidentId));
+  const response = await fetch(f.baseUrl + "/internal/agent-daemon-core", {
+    method: "POST", headers: { authorization: `Bearer ${f.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ operation: "telemetryError", input: { ...metadata, name: "Error", message: "provider failure" } }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(received, Array.from({ length: 2 }, () => ({
+    operation: "application.error", attributes: { process: "daemon", workspaceId: f.server.workspaceId, incidentId, runId }, level: undefined,
+  })));
+});

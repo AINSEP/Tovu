@@ -85,3 +85,48 @@ test('disabled and retired routes refuse before parser work or after a pending h
   assert.equal(retired.headers.get('cache-control'), null);
   assert.equal(calls, 1);
 });
+
+test("an admitted plugin failure shares its recorded reference while parse refusals stay incident-free", async t => {
+  const { createApp } = await import("../../../../../runtime/composition/app.js");
+  const deps = createRouteDeps();
+  assert.ok(deps.pluginContributions);
+  const id = "incident-sample";
+  const manifest: PluginManifest = { id, name: "Incident Sample", version: "1.0.0", sdkRange: "*", engine: 1,
+    tier: "tier-3", capabilities: ["http.route.register"], hooks: [], fields: [], integrity: {}, contributes: { routes: ["POST /fail"] } };
+  const plugin = createPluginContributionCapture({ manifest });
+  let called = 0;
+  plugin.routes.add({ method: "POST", path: "/fail", access: "admin", handler: async () => {
+    called++;
+    throw new Error("private-plugin-diagnostic");
+  } });
+  deps.pluginContributions.replace({ contributions: plugin.seal({ sdk: {} as never }) });
+  await deps.pluginActivationRepo.save({ pluginId: id, workspaceId: deps.workspaceId, version: manifest.version, enabled: true, updatedAt: deps.clock.nowIso() });
+  const incidents = createRouteIncidentReporter();
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps, { errorReporter: incidents.reporter }), t);
+  const post = (body: string) => fetch(`${baseUrl}/api/p/${id}/fail`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" }, body,
+  });
+  const invalid = await post("{");
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), { code: "INVALID_BODY" });
+  assert.equal(called, 0);
+  assert.equal(incidents.reports.length, 0);
+
+  const failure = await post("{}");
+  assert.equal(failure.status, 500);
+  const reference = failure.headers.get("x-tovu-error-id");
+  assert.ok(reference);
+  assert.deepEqual(await failure.json(), { code: "PLUGIN_ROUTE_FAILED" });
+  assert.equal(incidents.reports.length, 1);
+  assert.equal(incidents.reports[0]?.context.incidentId, reference);
+  t.mock.method(deps.pluginActivationRepo, "getActivation", async () => { throw new Error("private-activation-diagnostic"); });
+  const guard = await post("{}");
+  assert.equal(guard.status, 500);
+  const guardWire = await guard.text();
+  const guardBody = JSON.parse(guardWire);
+  assert.equal(guardBody.code, "INTERNAL_ERROR");
+  assert.equal(guardBody.errorId, incidents.reports.at(-1)?.context.incidentId);
+  assert.equal(incidents.reports.length, 2);
+  assert.doesNotMatch(guardWire, /private-activation-diagnostic/);
+  assert.equal(called, 1);
+});

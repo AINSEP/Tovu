@@ -45,3 +45,11 @@ export function wasAdmittedInRequest({ scope, error }: { scope: ErrorReportScope
   if (typeof error !== "object" || error === null) return false;
   return scope?.errors instanceof AdmissionLedger && scope.errors.admitted({ error });
 }
+
+/** Only a boundary that owns the actual response may suppress the status-only incident. */
+export function markTerminalResponse(
+  { res }: { res: { locals?: Record<string, unknown> } },
+  { errorId }: { errorId?: string } = {},
+): void {
+  if (res.locals) res.locals.terminalResponse = { errorId };
+}

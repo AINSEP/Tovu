@@ -1,3 +1,5 @@
+import { bindProcessIncidents } from "../../server/runtime/composition/error-reporter.js";
+import { processBuildConstants } from "../../server/runtime/composition/build-constants.js";
 import { parsePortValue } from "@jini-ai/cli";
 import { reportSitesSyncWarning } from "../../platform/site-dir/sites-home.js";
 import { resolveSiteDatabasePaths } from "../../platform/site-dir/site-databases.js";
@@ -16,7 +18,7 @@ import type { SiteStore } from "../../server/runtime/composition/open-site-store
 import { awaitBootWorkWithinBound } from "@jini-ai/server/shutdown/boot-work";
 import { resolveDirectoryTarget } from "@jini-ai/platform/fs";
 import { ensureAgentDaemonPortResolved } from "../../server/runtime/lifecycle/agent-daemon-port.js";
-import { installProcessErrorReporting, installUnhandledRejectionGuard } from "../../server/runtime/boot/process-error-guards.js";
+import { installProcessErrorReporting } from "../../server/runtime/boot/process-error-guards.js";
 import { attachServerLogFile, installServerLogCapture, serverLogFilePaths } from "../../platform/server-logs/index.js";
 import { processBuildRelease, telemetryEnvironment } from '../../server/runtime/composition/build-release.js';
 import { registerPluginSdkResolver } from "../../features/plugin-runtime/sdk-resolver.js";
@@ -189,7 +191,8 @@ export interface RunServeCommandOptional {
 export async function runServeCommand(input: RunServeCommandInput, optional: RunServeCommandOptional = {}): Promise<void> {
   // Install before boot: detached identity seed promises can reject independently of identityReady.
   // See runtime/boot/process-error-guards.ts for the process-wide guard rationale.
-  installUnhandledRejectionGuard();
+  const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
+  installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
   // Server log capture (gap A-04): keeps recent console output in memory, redacted, so the admin
   // server-logs route and the `system_read_server_logs` chat tool can show recent errors. Installed
   // right after the rejection guard so boot-time failures are captured too.
@@ -236,7 +239,7 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   // refused boot never leaves a PGlite owner lock/socket or a Postgres pool behind.
   const owned: ServeOwnership = { bootResult, composedStore: undefined, workers: [], bootWork: [], runningLease };
   try {
-    await serveBootedSite({ input: input, target: target, owned: owned, optional: optional, bootEnv });
+    await serveBootedSite({ input: input, target: target, owned: owned, optional: optional, bootEnv, incidents });
   } catch (err) {
     await releaseServeOwnership({ owned });
     runningLease.release();
@@ -351,7 +354,7 @@ async function runServeBootLifecycle({ deps, dbPath }: { deps: Awaited<ReturnTyp
  * {@link runServeCommand} after `bootSiteDir`: compose, run the boot lifecycle, bind the listener and
  * install the BR-07 shutdown. Records what it starts in `owned`, so a rejection can be cleaned up.
  */
-async function serveBootedSite({ input, target, owned, optional, bootEnv }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; bootEnv: TovuBootConfig<"website"> }, _options = {}): Promise<void> {
+async function serveBootedSite({ input, target, owned, optional, bootEnv, incidents }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; bootEnv: TovuBootConfig<"website">; incidents: ReturnType<typeof bindProcessIncidents> }, _options = {}): Promise<void> {
   const { bootResult } = owned;
   const port = resolveServePort(input, bootResult.config, bootEnv.PORT);
   // LAN-bind plan (2026-09-23): loopback-only unless TOVU_HOST opts in. Resolved before the boot
@@ -365,8 +368,7 @@ async function serveBootedSite({ input, target, owned, optional, bootEnv }: { in
   const { contentDbPath: dbPath, chatDbPath } = resolveSiteDatabasePaths({ dir: target });
   const deps = await createServeRouteDeps({ target, owned, dbPath, chatDbPath });
   if (deps.legacyPublishCredentialsReady) owned.bootWork.push(deps.legacyPublishCredentialsReady);
-  // Unhandled rejections/exceptions reach the error tracker too, now that its port exists.
-  installProcessErrorReporting({ tracker: deps.tracker, processRole: "server" }, { flush: deps.flushTelemetry });
+  incidents.admit({ tracker: deps.tracker, flush: deps.flushTelemetry });
 
   await runServeBootLifecycle({ deps, dbPath });
 

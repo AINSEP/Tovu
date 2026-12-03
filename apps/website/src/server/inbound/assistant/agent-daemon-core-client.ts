@@ -1,3 +1,4 @@
+import { admittedDiagnosticAttributes, admittedOperation } from "../shared/diagnostic-metadata.js";
 /** Private Tovu retained-state client. No retry or acceptance mirror: a lost mutation response
  * remains uncertain in the server's real ledger. Provider plugins also have that single owner. */
 import { z } from "zod/v3";
@@ -143,8 +144,8 @@ function createDaemonTracker(send: ReturnType<typeof createDaemonTelemetry>["sen
     error: (input: Parameters<ReturnType<typeof createTracker>["error"]>[0], optional: Parameters<ReturnType<typeof createTracker>["error"]>[1] = {}) => {
       const error = redactedTovuError({ error: input.error }, { exactSecrets: optional.context?.exactSecrets });
       send({ operation: "telemetryError", input: { name: error.name, message: error.message, stack: error.stack,
-        operation: optional.context?.operation ?? optional.context?.route ?? "daemon", level: optional.context?.level,
-        attributes: { ...optional.context?.attributes, process: "daemon" } } });
+        operation: admittedOperation({ operation: optional.context?.operation }), level: optional.context?.level,
+        attributes: admittedDiagnosticAttributes({ attributes: optional.context?.attributes }, { wire: true }) } });
     },
   };
 }

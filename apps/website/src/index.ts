@@ -1,3 +1,5 @@
+import { bindProcessIncidents } from "./server/runtime/composition/error-reporter.js";
+import { processBuildConstants } from "./server/runtime/composition/build-constants.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { reportSitesSyncWarning } from "./platform/site-dir/sites-home.js";
 import { pinDefaultSiteRoot, ValidationError } from "./platform/site-dir/index.js";
@@ -28,7 +30,7 @@ import { awaitSiteBootReadiness } from "./server/runtime/boot/site-boot-readines
 import { checkContentDbSchema } from "./server/runtime/boot/content-db-schema-guard.js";
 import { setReadinessSnapshot } from "./server/runtime/lifecycle/readiness-state.js";
 import { registerPluginSdkResolver } from "./features/plugin-runtime/sdk-resolver.js";
-import { installProcessErrorReporting, installUnhandledRejectionGuard, reportFatalBootFailure } from "./server/runtime/boot/process-error-guards.js";
+import { installProcessErrorReporting, reportFatalBootFailure } from "./server/runtime/boot/process-error-guards.js";
 import { attachServerLogFile, installServerLogCapture, serverLogFilePaths } from "./platform/server-logs/index.js";
 import { processBuildRelease, telemetryEnvironment } from './server/runtime/composition/build-release.js';
 import { shutdownAssistantDaemon, startAssistantDaemon } from "./server/runtime/lifecycle/daemon-supervisor.js";
@@ -144,12 +146,6 @@ async function prepareSiteBoot(
   { useMemory }: { useMemory: boolean },
   _options: Record<string, never> = {},
 ): Promise<ReturnType<typeof claimSiteRunning> | undefined> {
-  // Fixes a live-found crash (2026-08-16, `process-error-guards.ts`'s own header has the full
-  // account): an unhandled async rejection anywhere beneath an Express 4 route handler used to take
-  // down this ENTIRE process, not just the one request that triggered it. Placed first — before any
-  // boot step below can trigger background work. main()'s own rejection is fatal and caught at
-  // the entrypoint below; this guard protects request-time and background rejections only.
-  installUnhandledRejectionGuard();
   if (!useMemory) pinDefaultSiteRoot({}, {});
   // Server log capture (gap A-04): keeps recent console output in memory, redacted, so the admin
   // server-logs route and the `system_read_server_logs` chat tool can show recent errors. Installed
@@ -286,6 +282,8 @@ async function runBootModulesOrExit(deps: Awaited<ReturnType<typeof openSiteDeps
 }
 
 async function main(): Promise<void> {
+  const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
+  installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
   const runningLease = await prepareSiteBoot({ useMemory }, {});
   if (runningLease?.attached) return;
 
@@ -298,8 +296,7 @@ async function main(): Promise<void> {
   server.on("error", (error: Error) => { throw error; });
 
   const { deps, opened } = await openSiteDeps();
-  // Unhandled rejections/exceptions reach the error tracker too, now that its port exists.
-  installProcessErrorReporting({ tracker: deps.tracker, processRole: "server" }, { flush: deps.flushTelemetry });
+  incidents.admit({ tracker: deps.tracker, flush: deps.flushTelemetry });
   if (!useMemory) await completeDevSiteMetaOrWarn({ dir: siteDir() });
   // Boot passes the composition starts and never awaits, which read the store: the legacy
   // publish-credential tail here, `createServingApp`'s BYOK pass below. The store close waits for

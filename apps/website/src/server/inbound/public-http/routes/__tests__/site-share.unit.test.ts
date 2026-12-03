@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -39,9 +39,12 @@ function shareDir(t: import("node:test").TestContext): string {
   return dir;
 }
 
-async function serve(t: import("node:test").TestContext, registry?: SiteShareRegistry): Promise<string> {
+async function serve(t: import("node:test").TestContext, registry?: SiteShareRegistry, incidents: unknown[] = []): Promise<string> {
   const app = express();
-  registerPublicShareRoutes({ app, registry });
+  registerPublicShareRoutes({ app, registry }, { reporter: { record(input, options) {
+    incidents.push({ operation: input.operation, attributes: options?.attributes });
+    return { errorId: "ERR-0001-0002-0003-0004" };
+  } } });
   return startTestServer(app, t);
 }
 
@@ -81,14 +84,22 @@ test("no registry, an unknown token, or a share hosted by another provider are a
   }
 });
 
-test("a registry lookup failure and an unreadable archive answer 404 without leaking the cause", async (t) => {
+test("lookup failure stays uniform, while an authorized transfer returns its private incident reference", async t => {
   const dir = shareDir(t);
-  mkdirSync(path.join(dir, `${SHARE_ID}.tovu.zip`));
-  const failing = await fetch((await serve(t, new AnsweringRegistry(dir, async () => { throw new Error("metadata unreadable"); }))) + DOWNLOAD);
+  const incidents: unknown[] = [];
+  const unknown = await fetch((await serve(t, new AnsweringRegistry(dir, async () => null), incidents)) + DOWNLOAD);
+  assert.equal(unknown.status, 404);
+  assert.deepEqual(incidents, []);
+  const failing = await fetch((await serve(t, new AnsweringRegistry(dir, async () => { throw new Error("metadata unreadable"); }), incidents)) + DOWNLOAD);
   assert.equal(failing.status, 404);
-  assert.doesNotMatch(await failing.text(), /metadata unreadable/);
-  const directory = await fetch((await serve(t, new AnsweringRegistry(dir, async () => record()))) + DOWNLOAD);
-  assert.equal(directory.status, 404);
+  assert.equal(await failing.text(), await unknown.text());
+  const missing = await fetch((await serve(t, new AnsweringRegistry(dir, async () => record()), incidents)) + DOWNLOAD);
+  assert.equal(missing.status, 500);
+  assert.equal(missing.headers.get("content-disposition"), null);
+  assert.equal(missing.headers.get("cache-control"), "no-store");
+  assert.match(await missing.text(), /ERR-0001-0002-0003-0004/);
+  assert.deepEqual(incidents, [{ operation: "public.share.lookup", attributes: undefined },
+    { operation: "public.share.transfer", attributes: undefined }]);
 });
 
 test("a client that aborts mid-download leaves the server serving the next request", async (t) => {
@@ -168,4 +179,35 @@ test("P11 ST-12a: an expired owner-chosen link is a plain 404 on the public rout
   assert.equal(expired.headers.get("content-disposition"), null);
   assert.equal((await fetch(`${base}/_share/${lasting.token}/main.tovu.zip`)).status, 200, "absent expiry never expires");
   assert.ok(existsSync(path.join(dir, `${expiring.shareId}.tovu.zip`)), "the expired ZIP is not removed here");
+});
+
+test("an authorized transfer that fails after bytes have arrived records once and cuts the stream", async t => {
+  const app = express();
+  const cause = new Error("private read failure");
+  const records: unknown[] = [];
+  let failWrite!: () => void;
+  app.response.sendFile = function (this: express.Response, _file: string, _options: unknown, callback: (error: Error) => void): void {
+    this.write("archive prefix");
+    failWrite = () => callback(cause);
+  } as typeof app.response.sendFile;
+  registerPublicShareRoutes({ app, registry: new AnsweringRegistry(shareDir(t), async () => record()) }, {
+    reporter: { record(input) { records.push(input); return { errorId: "ERR-0001-0002-0003-0004" }; } },
+  });
+  const base = await startTestServer(app, t);
+  const bytes = await new Promise<string>((resolve, reject) => {
+    const client = request(base + DOWNLOAD, response => {
+      assert.equal(response.statusCode, 200);
+      let data = "";
+      response.on("data", chunk => { data += String(chunk); failWrite(); });
+      response.once("aborted", () => resolve(data));
+      response.once("error", error => {
+        if ((error as NodeJS.ErrnoException).code !== "ECONNRESET") reject(error);
+      });
+      response.once("end", () => reject(new Error("the transfer should have been cut")));
+    });
+    client.once("error", reject);
+    client.end();
+  });
+  assert.equal(bytes, "archive prefix");
+  assert.deepEqual(records, [{ error: cause, operation: "public.share.transfer", step: "public.share.transfer" }]);
 });

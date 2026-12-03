@@ -18,32 +18,25 @@ import type { SiteProduct } from "@jini-ai/cms/public-http/http/site/render-cont
 type Product = SiteProduct & { version?: number };
 type StoreApi = { listProducts(): Promise<Product[]>; findProduct(required: { idOrSlug: string }): Promise<Product | null> };
 
-test("product failures reference the same redacted server incident", async (t) => {
-  const logs: unknown[][] = [];
-  t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
-  const handlers = new Map<string, (req: unknown, res: unknown) => Promise<void>>();
-  const app = { get: (route: string, handler: (req: unknown, res: unknown) => Promise<void>) => { handlers.set(route, handler); } } as unknown as IRouter;
-  const fail = async (): Promise<never> => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); };
-  registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as RouteDeps });
-  for (const [route, operation, message] of [
-    ["/products", "products:catalog", "The product catalog could not be loaded"],
-    ["/products/:id", "products:detail", "This product could not be loaded"],
+test("product failures reference the same redacted server incident", async t => {
+  const { composedReporterProbe, secretBearingError } = await import("#src/server/__tests__/helpers/composed-reporter-probe");
+  for (const [route, message] of [
+    ["/products", "The product catalog could not be loaded"],
+    ["/products/item", "This product could not be loaded"],
   ] as const) {
-    let status = 0; let body = "";
-    const res = { locals: {}, status(code: number) { status = code; return res; }, type() { return res; }, send(value: string) { body = value; return res; } };
-    const handler = handlers.get(route); assert.ok(handler, `${route} handler must be registered`);
-    await handler({ params: { id: "item" } }, res);
-    assert.equal(status, 500);
-    assert.match(body, new RegExp(message));
-    const match = /Reference: (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})/.exec(body); assert.ok(match, `${route} must return an incident reference`);
-    assert.doesNotMatch(body, /boom|SECRETSECRETSECRETSECRET/);
-    const entry = logs.find(args => args[0] === `[${operation}]`);
-    assert.ok(entry, `${operation} must log the incident`);
-    const detail = entry[1] as { errorId: string; diagnostic: string };
-    assert.equal(detail.errorId, match[1]);
-    assert.match(detail.diagnostic, /boom/);
-    assert.match(detail.diagnostic, /products\.route\.test\.ts/);
-    assert.doesNotMatch(detail.diagnostic, /SECRETSECRETSECRETSECRET/);
+    const probe = composedReporterProbe({ t });
+    const thrown = secretBearingError();
+    const app = express();
+    app.locals.failureReporter = probe.reporter;
+    const fail = async (): Promise<never> => { throw thrown; };
+    registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as RouteDeps });
+    const response = await fetch((await startTestServer(app, t)) + route);
+    const wire = await response.text();
+    assert.equal(response.status, 500);
+    assert.match(wire, new RegExp(message));
+    assert.match(wire, /Reload this page/);
+    assert.doesNotMatch(wire, /SECRETSECRETSECRETSECRET/);
+    probe.assertOneIncident({ errorId: wire.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0], thrown });
   }
 });
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";

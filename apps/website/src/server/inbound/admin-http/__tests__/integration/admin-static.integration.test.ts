@@ -68,3 +68,28 @@ test("built admin serves real files and deep SPA paths serve index.html", async 
   assert.equal(deep.status, 200);
   assert.equal(await deep.text(), "<h1>Built admin</h1>");
 });
+
+test("failed admin dev proxy returns fixed recovery text with its recorded reference", async t => {
+  t.mock.method(sea, "isSea", () => false);
+  const previous = process.env.TOVU_ADMIN_DEV_PROXY_URL;
+  process.env.TOVU_ADMIN_DEV_PROXY_URL = "http://127.0.0.1:1/private-target-canary";
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_ADMIN_DEV_PROXY_URL;
+    else process.env.TOVU_ADMIN_DEV_PROXY_URL = previous;
+  });
+  const app = express();
+  const incidents: unknown[] = [];
+  app.locals.failureReporter = { record(input: unknown) {
+    incidents.push(input);
+    return { errorId: "ERR-0001-0002-0003-0004" };
+  } };
+  registerAdminStatic({ app, distDir: "/unused-by-dev-proxy" });
+  const response = await fetch((await startTestServer(app, t)) + "/admin");
+  assert.equal(response.status, 502);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/plain/);
+  const body = await response.text();
+  assert.match(body, /Start the admin development server and reload this page/);
+  assert.match(body, /ERR-0001-0002-0003-0004/);
+  assert.doesNotMatch(body, /private-target-canary|127\.0\.0\.1|ECONNREFUSED/);
+  assert.equal(incidents.length, 1);
+});

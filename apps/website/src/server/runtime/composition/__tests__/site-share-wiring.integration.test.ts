@@ -284,3 +284,32 @@ test("a backup share packs the booted site's theme and bundled plugin package wi
   assert.deepEqual(imported.files.get("agent-plugins/vercel/package/mcp.json"), await readFile(path.join(vercelSource, "mcp.json")));
   assert.deepEqual(imported.plugins.map(plugin => [plugin.kind, plugin.id]), [["agent", "vercel"]]);
 });
+
+test("createApp binds its reporter before bearer shares enter request tracking", async t => {
+  const { createApp, createRouteDeps } = await import("../app.js");
+  const { createRouteIncidentReporter } = await import("#src/server/__tests__/helpers/route-incident-reporter");
+  const { SiteShareRegistry } = await import("#src/features/site-backup/share-registry");
+  const { startTestServer } = await import("#src/server/__tests__/helpers/http-test-server");
+  const { portFake } = await import("#src/server/__tests__/helpers/port-fake");
+  const dir = await mkdtemp(path.join(tmpdir(), "share-terminal-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const deps = createRouteDeps();
+  const registry = new SiteShareRegistry({ directory: dir, now: Date.now });
+  const token = "a".repeat(16), file = "private-filename.tovu.zip";
+  await registry.put({ record: {
+    shareId: "00000000-0000-4000-8000-000000000001", token, file, site: deps.workspaceId,
+    bytes: 3, sha256: "0".repeat(64), url: null, status: "active", createdAt: deps.clock.nowIso(), revokedAt: null,
+  } });
+  deps.siteShareBackend = portFake<NonNullable<typeof deps.siteShareBackend>>({ registry, hasWork: () => false });
+  const incidents = createRouteIncidentReporter();
+  const base = await startTestServer(createApp(deps, { errorReporter: incidents.reporter }), t);
+  assert.equal((await fetch(`${base}/_share/${"b".repeat(16)}/${file}`)).status, 404);
+  assert.equal(incidents.reports.length, 0);
+  const answer = await fetch(`${base}/_share/${token}/${file}`);
+  const wire = await answer.text();
+  assert.equal(answer.status, 500);
+  assert.equal(incidents.reports.length, 1);
+  assert.ok(wire.includes(incidents.reports[0]!.context.incidentId!));
+  assert.equal(answer.headers.get("x-request-id"), null);
+  assert.doesNotMatch(JSON.stringify([wire, incidents.reports[0]!.context.attributes]), /private-filename|aaaaaaaaaaaaaaaa/);
+});

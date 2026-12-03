@@ -10,7 +10,8 @@ import type { Response } from "express";
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { describeRequestFailure, formatUserFacingError, type UserFacingError, type UserFacingErrorOptions } from "@jini-ai/core";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
-import { wasAdmittedInRequest } from "#src/server/inbound/shared/request-admissions";
+import type { OperationAttributes } from "@jini-ai/core/contracts/observability";
+import { markTerminalResponse, wasAdmittedInRequest } from "#src/server/inbound/shared/request-admissions";
 
 
 export interface FailureOptions {
@@ -68,17 +69,24 @@ interface FailureResponse {
  */
 export function reportServerFailure(
   { error, operation }: { error: unknown; operation: string },
-  { reporter, errorId, trackerAlreadyReported = false }: BoundFailurePorts & { errorId?: string },
+  { reporter, errorId, trackerAlreadyReported = false, res, attributes, exactSecrets }: BoundFailurePorts & {
+    errorId?: string; res?: FailureResponse; attributes?: OperationAttributes; exactSecrets?: readonly string[];
+  },
 ): { errorId: string } {
   try {
     // Skip the tracker copy only when this request's tracker already admitted this very error (a tracked
     // operation reported it before passing it on). Any other earlier report in the request is a
     // different incident and must not silence this one's report.
-    return reporter.record({ error, step: operation, operation }, {
+    const incident = reporter.record({ error, step: operation, operation }, {
       ...(errorId === undefined ? {} : { errorId }),
-      ...(trackerAlreadyReported ? { tracker: "skip" as const } : {}),
+      ...((trackerAlreadyReported || wasAdmittedInRequest({ scope: res?.locals?.adminFailureReportScope, error })) ? { tracker: "skip" as const } : {}),
+      ...(attributes ? { attributes } : {}),
+      ...(exactSecrets ? { exactSecrets } : {}),
     });
+    if (res) markTerminalResponse({ res }, incident);
+    return incident;
   } catch {
+    if (res) markTerminalResponse({ res }, { errorId: UNAVAILABLE_ERROR_ID });
     // A reporter breach answers with the fixed unavailable ID: no fallback mint (an ID nothing recorded
     // would send the owner looking for a missing incident) and no raw console line in its place.
     return { errorId: UNAVAILABLE_ERROR_ID };
@@ -195,6 +203,7 @@ export function sendAdminFailure(
   const resolved = httpFailureOptions({ res, options });
   const trackerAlreadyReported = wasAdmittedInRequest({ scope: res.locals?.adminFailureReportScope, error });
   const reply = adminFailureReply({ error, reporter, trackerAlreadyReported }, resolved);
+  markTerminalResponse({ res }, { errorId: (reply.body as { errorId?: string }).errorId });
   res.status(reply.status).json(reply.body);
 }
 

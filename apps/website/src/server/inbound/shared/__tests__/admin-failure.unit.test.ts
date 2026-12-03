@@ -177,7 +177,7 @@ test("an unbound admin request returns an unavailable reference and one wiring d
   const consoleLines = t.mock.method(console, "error", () => {});
   const { calls, tracker } = recordingTracker();
   const { sent, res } = fakeResponse({ locals: { adminFailureTracker: tracker } });
-  captureRouteError(new Error("PRIVATE_UNBOUND_CANARY"), { path: "/api/admin/v1/pages" } as Request, res as Response, () => assert.fail("the failure must be answered"));
+  captureRouteError(new Error("PRIVATE_UNBOUND_CANARY"), { route: { path: "/api/admin/v1/pages" } } as Request, res as Response, () => assert.fail("the failure must be answered"));
   assert.equal(sent.status, 500);
   assert.equal(sent.body.errorId, UNAVAILABLE_ERROR_ID);
   assert.equal(consoleLines.mock.callCount(), 1);

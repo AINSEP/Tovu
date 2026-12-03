@@ -196,3 +196,36 @@ test("a composed form widget without a provider registry preserves an unavailabl
   assert.deepEqual((await deps.formDefinitionRepo.findById({ workspaceId: deps.workspaceId, id: "missing-provider-form" }))?.provider,
     { id: "remote", config: {} });
 });
+
+test("an admitted admin route tracks completion and records its failing operation once", async t => {
+  const { createApp, createRouteDeps } = await import("../app.js");
+  const { bootAuthenticated } = await import("#src/server/__tests__/helpers/http-test-server");
+  const completed: import("@jini-ai/core/contracts/observability").OperationTrackingOutcome[] = [];
+  const reports: import("@jini-ai/core/contracts/observability").ErrorReport[] = [];
+  const obs: ObservabilityPort = {
+    ...createNoopObservabilityPort({}),
+    trackOperation(input) {
+      return { run: work => work(), end: outcome => {
+        if (input.attributes?.["http.route"] === "/api/admin/v1/workspaces/:workspaceId/presentation") completed.push(outcome);
+      } };
+    },
+    reportError: report => { reports.push(report); },
+  };
+  const deps = createRouteDeps();
+  deps.observability = obs;
+  deps.tracker = createTracker({ observability: obs });
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const read = () => fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/presentation`, { headers: { cookie } });
+  const success = await read();
+  assert.equal(success.status, 200);
+  await success.text();
+  t.mock.method(deps.presentationRepo, "findByWorkspaceId", async () => { throw new Error("private route operation"); });
+  const failure = await read();
+  assert.equal(failure.status, 500);
+  const { errorId } = await failure.json();
+  assert.deepEqual(completed.map(({ outcome, failed }) => ({ outcome, failed })), [
+    { outcome: "completed", failed: false }, { outcome: "failed", failed: true },
+  ]);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0]?.context.attributes?.incidentId, errorId);
+});

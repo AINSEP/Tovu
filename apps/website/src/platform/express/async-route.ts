@@ -13,10 +13,7 @@ export type AsyncRouteRequestHandler = RequestHandler & { readonly handler: Asyn
  * the process guard only logged the rejection. This forwards the rejection to `next(error)`,
  * which is exactly what Express 5 does natively, so moving to Express 5 later makes this a no-op.
  *
- * After `next(error)`: admin API paths get `captureRouteError`'s plain-words failure with incident
- * details; public paths get Express's default 500 page. A stream that already sent its headers
- * (SSE) is closed by Express's final handler and the error is logged; the client's EventSource
- * reconnects as it would after any dropped connection.
+ * The mounted host's closing responder records the incident and settles the HTTP response.
  *
  * The original handler stays reachable as `.handler` so tests that pull a route out of Express's
  * router stack and call it directly (`extractRouteHandler`, `lastRouteHandler`) can still await

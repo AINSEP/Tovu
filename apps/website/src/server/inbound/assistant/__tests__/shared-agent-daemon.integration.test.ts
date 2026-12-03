@@ -310,3 +310,69 @@ test("a supplied probe failure closes the opened resource before rejecting with 
     }), error => { assert.strictEqual(error, sentinel); assert.equal(closed, true); return true; });
   } finally { await h.close(); }
 });
+
+test("a registered scope that fails to open replies once through the process incident owner", async t => {
+  const { dispatchScopedDaemon } = await import("../agent-daemon-scope-http.js");
+  const { createClosingResponder } = await import("../../shared/observability-middleware.js");
+  const { startTestServer } = await import("#src/server/__tests__/helpers/http-test-server");
+  const { createRouteIncidentReporter } = await import("#src/server/__tests__/helpers/route-incident-reporter");
+  const processIncidents = createRouteIncidentReporter();
+  const app = express();
+  const cause = new Error("private-scope-boot-canary");
+  const denied = Promise.reject(cause);
+  void denied.catch(() => {});
+  app.use("/s/:scopeKey", dispatchScopedDaemon({ lookup: ({ scopeKey }) => scopeKey === "registered" ? denied : undefined }));
+  app.use(createClosingResponder({ reporter: processIncidents.reporter }, { surface: "api", unavailable: true }));
+  const base = await startTestServer(app, t);
+  assert.equal((await fetch(base + "/s/unknown/api/runs")).status, 404);
+  assert.equal(processIncidents.entries.length, 0);
+  const answer = await fetch(base + "/s/registered/api/runs");
+  assert.equal(answer.status, 503);
+  const wire = await answer.text();
+  const body = JSON.parse(wire);
+  assert.equal(body.code, "ASSISTANT_SCOPE_UNAVAILABLE");
+  assert.equal(body.errorId, processIncidents.reports[0]?.context.incidentId);
+  assert.equal(processIncidents.entries.length, 1);
+  assert.doesNotMatch(wire, /private-scope-boot-canary|registered/);
+});
+
+test("an unowned rejection and a fatal fault are written by the real shared daemon process", { timeout: 15_000 }, async t => {
+  const { spawn } = await import("node:child_process");
+  const { once } = await import("node:events");
+  const home = await mkdtemp(join(tmpdir(), "daemon-incidents-"));
+  const entry = new URL("../agent-daemon-server.ts", import.meta.url).href;
+  const script = `
+    await import(${JSON.stringify(entry)});
+    process.on("message", notice => {
+      if (notice === "fixture-reject") {
+        void Promise.reject(new Error("fixture rejection"));
+        setImmediate(() => process.send("fixture-survived"));
+      }
+      if (notice === "fixture-fatal") setImmediate(() => { throw new Error("fixture fatal"); });
+    });
+    process.send("fixture-ready");
+  `;
+  const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", script], {
+    env: { HOME: home, PATH: process.env.PATH, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0" },
+    stdio: ["ignore", "ignore", "pipe", "ipc"],
+  });
+  let stderr = "";
+  child.stderr!.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  const exit = once(child, "close");
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await exit;
+    await rm(home, { recursive: true, force: true });
+  });
+  assert.deepEqual(await once(child, "message", { signal: t.signal }), ["fixture-ready"]);
+  const survived = once(child, "message", { signal: t.signal });
+  child.send("fixture-reject");
+  assert.deepEqual(await survived, ["fixture-survived"]);
+  child.send("fixture-fatal");
+  assert.deepEqual(await exit, [1, null]);
+  const incidents = stderr.split("\n").filter(line => line.includes("[incident]"));
+  assert.equal(incidents.length, 2);
+  assert.match(incidents[0]!, /process\.unhandled_rejection.*ERR-/);
+  assert.match(incidents[1]!, /process\.uncaught_exception.*ERR-/);
+  assert.doesNotMatch(stderr, /\[unhandledRejection\]|\[agent-daemon site=/);
+});

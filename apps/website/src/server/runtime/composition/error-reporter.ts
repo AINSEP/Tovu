@@ -8,6 +8,7 @@
  * secret shapes (`tovu_ak_…`). So `trackerReportPort` is the last point before data leaves the
  * process: it consumes the exact secrets, redacts, and forwards a clean, bounded view only.
  */
+import { admittedDiagnosticAttributes, admittedOperation } from "../../inbound/shared/diagnostic-metadata.js";
 import { randomBytes } from "node:crypto";
 import type { ErrorReport, ObservabilityPort, OperationAttributes } from "@jini-ai/core/contracts/observability";
 import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -48,13 +49,17 @@ function exportable({ text, secrets }: { text: string; secrets: readonly string[
  * fixed fields last, so a caller attribute can never spoof the incident ID.
  */
 function boundedAttributes({ context, secrets }: { context: Omit<ErrorReport["context"], "exactSecrets">; secrets: readonly string[] }): OperationAttributes {
-  const accepted = Object.entries(context.attributes ?? {})
+  const accepted = Object.entries(admittedDiagnosticAttributes({ attributes: context.attributes }))
     .filter(([key, value]) => exportable({ text: key, secrets }) && (typeof value === "number" || exportable({ text: value, secrets })))
     .slice(0, MAX_ATTRIBUTES);
   const fixed: Array<[string, string | undefined]> = [
     ["incidentId", context.incidentId], ["errorLabel", context.label], ["traceId", context.trace?.traceId], ["spanId", context.trace?.spanId],
   ];
-  const own = fixed.filter((entry): entry is [string, string] => typeof entry[1] === "string" && exportable({ text: entry[1], secrets }));
+  const canonical = admittedDiagnosticAttributes({ attributes: Object.fromEntries(fixed.filter((entry): entry is [string, string] => typeof entry[1] === "string")) }, { wire: true });
+  const own = Object.entries(canonical).filter(([, value]) => typeof value === "string" && exportable({ text: value, secrets }));
+  if (context.label && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(context.label) && exportable({ text: context.label, secrets })) {
+    own.push(["errorLabel", context.label]);
+  }
   return Object.fromEntries([...accepted, ...own]);
 }
 
@@ -80,7 +85,7 @@ function forwardReport({ tracker, report }: { tracker: Pick<Tracker, "error">; r
     const secrets = (exactSecrets ?? []).filter(secret => typeof secret === "string" && secret.length > 0);
     const error = cleanErrorView({ error: redactedTovuError({ error: report.error }, { exactSecrets: secrets }), secrets });
     const attributes = boundedAttributes({ context, secrets });
-    const operation = exportable({ text: context.operation, secrets }) ? context.operation : DEFAULT_OPERATION;
+    const operation = exportable({ text: context.operation, secrets }) ? admittedOperation({ operation: context.operation }) : DEFAULT_OPERATION;
     const forwarded: TrackerErrorContext = {
       operation, ...(context.level === undefined ? {} : { level: context.level }), ...(Object.keys(attributes).length === 0 ? {} : { attributes }),
     };
@@ -121,8 +126,41 @@ export function createTovuErrorReporter(
   const { createReporter = createErrorReporter, createCatalog = createErrorCatalog } = optional;
   const catalog = createCatalog({ sentences: [], scopes: [{ scope: "admin", bindings: [] }, { scope: "http", bindings: [] }, { scope: "ipc", bindings: [] }] });
   const ids = { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString("hex") }) };
-  return createReporter(
+  const reporter = createReporter(
     { ids, clock, logger, observability: trackerReportPort({ tracker }), catalog, versions },
     { redaction: TOVU_ERROR_REDACTION_OPTIONS },
   );
+  return {
+    record(input, options = {}) {
+      const operation = admittedOperation(input);
+      return reporter.record({ ...input, operation, step: operation === input.operation ? input.step : operation }, {
+        ...options, attributes: admittedDiagnosticAttributes(options),
+      });
+    },
+    describe(input, options = {}) {
+      const operation = admittedOperation(input);
+      return reporter.describe({ ...input, operation, step: operation === input.operation ? input.step : operation }, {
+        ...options, attributes: admittedDiagnosticAttributes(options),
+      });
+    },
+  };
+}
+
+/** A process has a local incident owner before a serving tracker is available. */
+export function bindProcessIncidents(
+  required: Omit<TovuErrorReporterPorts, "tracker">,
+  _optional = {},
+): {
+  reporter: ErrorReporter;
+  tracker: Pick<Tracker, "error">;
+  admit(required: { tracker: Pick<Tracker, "error">; flush?: () => Promise<void> }): void;
+  flush(): Promise<void>;
+} {
+  let current: { tracker: Pick<Tracker, "error">; flush?: () => Promise<void> } | undefined;
+  const tracker: Pick<Tracker, "error"> = { error: (input, options) => current?.tracker.error(input, options) };
+  return {
+    tracker, reporter: createTovuErrorReporter({ ...required, tracker }),
+    admit(binding) { current = binding; },
+    async flush() { await current?.flush?.(); },
+  };
 }

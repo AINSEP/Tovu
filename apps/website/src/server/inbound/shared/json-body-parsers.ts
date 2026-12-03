@@ -131,3 +131,10 @@ export const respondToOversizedBody: ErrorRequestHandler = (err, _req, res, next
   }
   res.status(413).json({ error: "Request body is too large.", code: "PAYLOAD_TOO_LARGE" });
 };
+
+/** Body-parser exposes a discriminator independently of Express's optional status decoration. */
+export function writeInvalidJson({ error, res }: { error: unknown; res: Response }, _optional = {}): boolean {
+  if ((error as { type?: unknown } | null)?.type !== "entity.parse.failed") return false;
+  res.status(400).json({ code: "INVALID_JSON", message: "The request body must contain valid JSON." });
+  return true;
+}

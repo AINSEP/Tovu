@@ -1,3 +1,5 @@
+import { visitorRenderFailure } from "#src/server/inbound/shared/observability-middleware";
+import { asyncRoute } from "#src/platform/express/async-route";
 import { ROOT_SLUG } from "@jini-ai/cms/posts/post";
 import { getPublishedPostBySlug } from "@jini-ai/cms/posts/post-read";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
@@ -19,11 +21,11 @@ import { serveStaticThemeIndex } from "../static-tier.js";
 import { serveHomePage } from "@jini-ai/cms/public-http/routes/site/pages/handlers/home";
 import { listingBatchNotFound } from "./listing.js";
 import { renderTemplateBranchIfEligible, renderGenericPostPage } from "./post.js";
-import { sendNoThemesInstalled, reportSiteRenderFault } from "./virtual-page.js";
+import { sendNoThemesInstalled } from "./virtual-page.js";
 
 /** `GET /`. */
 export const registerHomeRoute: RouteRegistrar = ({ app, deps: appDeps }, _options = {}) =>
-  void app.get("/", (req, res, next) => ((deps) => serveHomePage({
+  void app.get("/", asyncRoute({ handler: (req, res, next) => ((deps) => serveHomePage({
     preRedirect: () => tryRedirectPhase({ phase: "pre_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }), rootPath: "/",
     context: bindPageRouteContext({ deps, req, res }),
     noThemeId: NO_THEME_ID, resolveActiveTheme: ({ activeThemeId }) => resolveActiveTheme({ deps, activeThemeId }), sendNoThemesInstalled: () => sendNoThemesInstalled(res),
@@ -39,5 +41,5 @@ export const registerHomeRoute: RouteRegistrar = ({ app, deps: appDeps }, _optio
     renderSite: required => renderSite({ renderAssets: deps.documentAssets, ...required }),
     perVisitor: () => resolvePerVisitorResponse({ req, res }), send: required => sendPublicPage({ req, res, deps, ...required }),
     listingFailure: () => listingBatchNotFound({ req, res, next, workspaceId: deps.workspaceId }),
-    reportFault: err => reportSiteRenderFault({ detail: "GET / failed", err }), sendFault: () => void res.status(500).type("html").send("<h1>Site error</h1>"),
-  }))(withListingBatch({ deps: appDeps, req })));
+    ...visitorRenderFailure({ req, res, operation: "public.home.render" }),
+  }))(withListingBatch({ deps: appDeps, req })) }));

@@ -54,23 +54,41 @@ test("separate rejection occurrences remain reportable; fatal reports flush befo
   assert.equal(target.listenerCount("unhandledRejection") + target.listenerCount("uncaughtException"), 0);
 });
 
-test("a hung fatal drain exits at its deadline, once, even when the drain later settles", async () => {
-  const target = new EventEmitter(), exits: number[] = [];
-  let release!: () => void;
-  const held = new Promise<void>(resolve => { release = resolve; });
-  const uninstall = installProcessErrorReporting({ tracker: createTracker({}), processRole: "server" }, {
-    target, log() {}, flush: () => held, timeoutMs: 5, exit: code => { exits.push(code); },
+for (const complete of ["flush", "deadline"] as const) {
+  test(`fatal reporter and ${complete} settle once and cancel the deadline`, async () => {
+    const target = new EventEmitter(), exits: number[] = [], incidents: unknown[] = [];
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const pending = new Set<() => void>();
+    let cancellations = 0;
+    const uninstall = installProcessErrorReporting({ tracker: createTracker({}), processRole: "server" }, {
+      target, flush: () => held, exit: code => { exits.push(code); },
+      log: () => assert.fail("the reporter already owns the process diagnostic"),
+      reporter: { record(input, options) {
+        incidents.push({ input, options });
+        return { errorId: "ERR-0001-0002-0003-0004" };
+      } },
+      schedule({ callback, delayMs }) {
+        assert.equal(delayMs, 2_000);
+        pending.add(callback);
+        return () => { cancellations++; pending.delete(callback); };
+      },
+    });
+    try {
+      const fatal = new Error("fatal");
+      target.emit("uncaughtException", fatal);
+      target.emit("uncaughtException", new Error("second fatal"));
+      assert.equal(incidents.length, 1);
+      assert.deepEqual(exits, []);
+      if (complete === "deadline") [...pending][0]!();
+      release();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(exits, [1]);
+      assert.equal(cancellations, 1);
+      assert.equal(pending.size, 0);
+    } finally { uninstall(); }
   });
-  try {
-    target.emit("uncaughtException", new Error("fatal"));
-    target.emit("uncaughtException", new Error("second fatal"));
-    await new Promise(resolve => setTimeout(resolve, 20));
-    assert.deepEqual(exits, [1]);
-    release();
-    await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(exits, [1]);
-  } finally { uninstall(); }
-});
+}
 
 test("a rejected fatal drain still exits and a failing logger cannot skip the drain", async () => {
   const target = new EventEmitter(), steps: string[] = [];

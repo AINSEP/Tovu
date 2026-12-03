@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { failureReporterOf, reportServerFailure } from "../../shared/admin-failure.js";
 import { publishVisitorPage } from '#src/features/theme/visitor-publication';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { injectPublishedWebMcp } from '#src/features/webmcp/published-html';
@@ -7,7 +9,7 @@ import { injectPublishedWebMcp } from '#src/features/webmcp/published-html';
  * a WebMCP dependency. Requests for assets/admin/APIs never read this policy. */
 export function applyPublishedWebMcp(
   { app, readEnabled, allowsVisitorPublication, workspaceId }: { app: Express; workspaceId?: string; readEnabled: () => Promise<boolean>; allowsVisitorPublication?: (args: { path: string }) => Promise<boolean> },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
 ): void {
   app.use(async (req: Request, res: Response, next: NextFunction) => {
     // Both theme mounts serve a theme's raw files (the preview one by revision): never a published page.
@@ -18,7 +20,10 @@ export function applyPublishedWebMcp(
     let enabled = false;
     // The export marker is scoped to the crawl request, just like the visitor-chat opt-out.
     // Disable before injection; the same owner also removes native form-tool annotations.
-    try { enabled = !isStaticExport && await readEnabled(); } catch { /* Policy read failure disables tools, not the page. */ }
+    try { enabled = !isStaticExport && await readEnabled(); }
+    catch (error) {
+      reportServerFailure({ error, operation: 'published-webmcp.enabled' }, { reporter: reporter ?? failureReporterOf({ res }) });
+    }
     const send = res.send;
     res.send = function (body: unknown): Response {
       if (typeof body !== 'string' || res.statusCode >= 400) return send.call(this, body);
@@ -28,7 +33,10 @@ export function applyPublishedWebMcp(
       const html = injectPublishedWebMcp({ html: body, enabled });
       // Read authoritative content only when the rendered page actually contains the widget.
       if (allowsVisitorPublication && !isStaticExport && html.includes('tovu-site-assistant-root')) {
-        void allowsVisitorPublication({ path: req.path }).catch(() => false).then(allowed => {
+        void Promise.resolve().then(() => allowsVisitorPublication({ path: req.path })).catch(error => {
+          reportServerFailure({ error, operation: 'published-webmcp.publication' }, { reporter: reporter ?? failureReporterOf({ res }) });
+          return false;
+        }).then(allowed => {
           const published = allowed ? publishVisitorPage({ html, path: req.path, workspaceId }) : html;
           send.call(this, published);
         }).catch(next);

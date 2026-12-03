@@ -8,12 +8,16 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { afterSettled } from "@jini-ai/core/errors/idioms";
 import { backupOriginalOnce, writeFileAtomicAsync, writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
 import { createSiteScope } from "./agent-daemon-scope.js";
+import { dispatchScopedDaemon } from "./agent-daemon-scope-http.js";
 import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { createExclusiveRunLease } from "@jini-ai/daemon/exclusive-run-lease";
 import { createScopeControl, requireScopeKey } from "./agent-daemon-scope-control.js";
 import { isDaemonLifecycleLogQuiet } from "../../runtime/lifecycle/daemon-lifecycle-log.js";
 import { closeWithinBound, stopServingWithinGrace } from "@jini-ai/server/shutdown";
-import { installUnhandledRejectionGuard } from "../../runtime/boot/process-error-guards.js";
+import { createClosingResponder } from "../shared/observability-middleware.js";
+import { bindProcessIncidents } from "../../runtime/composition/error-reporter.js";
+import { processBuildConstants } from "../../runtime/composition/build-constants.js";
+import { installProcessErrorReporting } from "../../runtime/boot/process-error-guards.js";
 import { installServerLogCapture } from "../../../platform/server-logs/index.js";
 import { processBuildRelease, telemetryEnvironment } from "../../runtime/composition/build-release.js";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
@@ -154,39 +158,17 @@ function startParentWatchdog(): void {
 // caught too, not only once it has reached steady state.
 startParentWatchdog();
 
-// Fixes a live-found crash (2026-08-16, source-control/commit-site.ts's own header has the full
-// account): an unhandled async rejection anywhere beneath a route/tool handler in THIS process used
-// to take the whole daemon down, not just the one call that triggered it — same Express-4-catches-
-// nothing shape `process-error-guards.ts`'s own header documents for `index.ts`'s main process,
-// just reached here via a tool handler instead of an HTTP route. Placed immediately after the
-// watchdog above, before any real I/O (opening this process's own SQLite connection, federating MCP
-// tools) — same "as early as possible" rationale, and the same placement `index.ts`'s `main()` uses
-// for its own call to this function.
-//
-// This process needs its OWN guard, not merely inherited coverage from `index.ts`'s: it is a
-// SEPARATE OS process (`daemon-supervisor.ts`'s `child_process.spawn`). CORRECTED 2026-08-16: this
-// used to say a crash here has no restart path at all — that stopped being true the day
-// `daemon-supervisor.ts` shipped automatic respawn with backoff, so leaving the old claim would
-// have been exactly the kind of stale, provably-false comment this codebase has already been
-// burned by once (see `verifyPublishCredentialById`'s "never throws" incident). What's still true,
-// and is the actual reason this guard remains load-bearing: a crash here is never free. Every
-// unhandled rejection still means a real gap in assistant availability while the supervisor's
-// backoff runs (escalating up to 30s between attempts), and a REPEATED crash from the same
-// unguarded code path will burn through the supervisor's crash-loop cap and give up retrying
-// altogether — at which point the assistant stays down for every workspace until an operator uses
-// the manual restart seam (`restartAssistantDaemon`) or notices and restarts Tovu by hand. Closing
-// today's one known unguarded path (`commit-site.ts`'s `resolveDefaultForSourceControl` call) fixes
-// today's incident; this guard is the same "fleet-wide" backstop `process-error-guards.ts`'s header
-// argues for on the main process, applied here for the identical reason — this codebase has no lint
-// rule or type check that would catch the NEXT unguarded decrypt/async call in some future
-// tool-registration handler.
-installUnhandledRejectionGuard();
-
 // Server log capture (gap A-04, L2): this process keeps its own console output (true levels — its
 // piped stderr cannot tell its `console.error` breadcrumbs from real errors). Shared process
 // output belongs to the desktop instance: attaching its console to one site's daemon.log would
 // disclose the other sites' diagnostics. Site telemetry/tracing still use each scope's own sinks.
 installServerLogCapture({ source: "daemon", release: processBuildRelease({}), environment: telemetryEnvironment({ env: process.env }) });
+
+// A process event belongs to the shared daemon, whose log is independent of every site exporter.
+const processIncidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
+installProcessErrorReporting({ tracker: processIncidents.tracker, processRole: "daemon" }, {
+  reporter: processIncidents.reporter, flush: processIncidents.flush,
+});
 
 const app = express();
 const idlePark = createAgentDaemonIdlePark({ isBusy: () => [...scopedExchanges.values()].some(isBusy => isBusy()), exit: ({ code }, _optional = {}) => { void exitDaemon({ exitCode: code }); } }, { env: process.env });
@@ -196,11 +178,7 @@ const browserLease = createExclusiveRunLease({});
 // Express removes the mount prefix before the existing scope middleware runs. A forged prefix
 // therefore meets that scope's OWN bearer/run-credential gate before parsing or route effects.
 // The path segment is the desktop's per-site scope key, never the (shared) workspace id.
-app.use("/s/:scopeKey", (req, res, next) => {
-  const pending = scopes.get(req.params.scopeKey as SiteScopeKey);
-  if (!pending) { res.status(404).end(); return; }
-  void pending.then(scope => scope.app(req, res, next)).catch(next);
-});
+app.use("/s/:scopeKey", dispatchScopedDaemon({ lookup: ({ scopeKey }) => scopes.get(scopeKey as SiteScopeKey) }));
 
 const control = createScopeControl({ tables: { scopes, scopeEnvironments, scopedExchanges },
   createScope: input => createSiteScope({ ...input, idlePark }, { browserLease }), hold: () => idlePark.hold({}, {}),
@@ -221,6 +199,7 @@ async function start(): Promise<void> {
   if (!address || typeof address === "string") throw new Error("daemon has no listening address");
   listenerUrl = `http://127.0.0.1:${address.port}`;
   if (!sharedHost) await mountStandaloneScope({ url: listenerUrl });
+  app.use(createClosingResponder({ reporter: processIncidents.reporter }, { surface: "api", unavailable: true }));
   if (daemonExiting) return;
   registryPublication = daemonRegistry?.write({ record: {
     url: listenerUrl, host: "127.0.0.1", port: address.port, pid: process.pid, startedAt: new Date().toISOString(),

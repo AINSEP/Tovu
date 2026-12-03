@@ -47,7 +47,7 @@ test("record with exactSecrets ['canary-secret'] never reaches the provider", ()
   error.stack = `${error.stack}\n    at handler (${CANARY}.js:1:1)`;
   assert.ok(error.message.includes(CANARY) && error.stack.includes(CANARY), "precondition: message and stack carry the canary");
 
-  const { errorId } = reporter.record({ error, step: "Run nightly job", operation: "job.nightly" }, { exactSecrets: [CANARY] });
+  const { errorId } = reporter.record({ error, step: "Run nightly job", operation: "http.route" }, { exactSecrets: [CANARY] });
 
   assert.equal(provider.reports.length, 1);
   const sent = provider.reports[0]!;
@@ -67,8 +67,8 @@ test("a Tovu key in message, stack, attribute, custom field and cause never reac
   const error = Object.assign(new Error(`request with ${TOVU_KEY} failed`, { cause }), { detail: TOVU_KEY, requestBody: { key: TOVU_KEY } });
   error.stack = `${error.stack}\n    at sign (${TOVU_KEY}:2:2)`;
 
-  const accepted = port.reportError({ error, context: { operation: "admin.keys", level: "error", incidentId: "ERR-AAAA-BBBB-CCCC-DDDD", label: "Error",
-    attributes: { query: `key=${TOVU_KEY}`, route: "/admin/keys", attempt: 2 }, trace: { traceId: "t1", spanId: "s1" } } });
+  const accepted = port.reportError({ error, context: { operation: "routes/system/site-key", level: "error", incidentId: "ERR-AAAA-BBBB-CCCC-DDDD", label: "Error",
+    attributes: { query: `key=${TOVU_KEY}`, route: "/admin/keys", status: 500 }, trace: { traceId: "0".repeat(31) + "1", spanId: "0".repeat(15) + "1" } } });
 
   assert.equal(accepted, true);
   assert.equal(provider.reports.length, 1);
@@ -78,14 +78,14 @@ test("a Tovu key in message, stack, attribute, custom field and cause never reac
   assert.equal(sentError.cause, undefined, "no raw cause crosses");
   assert.deepEqual(Object.keys(sentError), [], "no enumerable custom fields cross");
   assert.ok(sentError.message.includes("tovu_ak_0123456789ab."), "public key ID stays visible for debugging");
-  assert.deepEqual(sent.context.attributes, { route: "/admin/keys", attempt: 2, incidentId: "ERR-AAAA-BBBB-CCCC-DDDD", errorLabel: "Error", traceId: "t1", spanId: "s1" });
+  assert.deepEqual(sent.context.attributes, { route: "/admin/keys", status: 500, incidentId: "ERR-AAAA-BBBB-CCCC-DDDD", errorLabel: "Error", traceId: "0".repeat(31) + "1", spanId: "0".repeat(15) + "1" });
 });
 
 test("a clean message does not let a secret ride out on the cause or a custom field", () => {
   // redactedError returns the original object when message and stack needed no change; the clean view must still apply.
   const provider = recordingProvider();
   const error = Object.assign(new Error("plain failure", { cause: new Error(`inner ${TOVU_KEY}`) }), { detail: TOVU_KEY });
-  trackerReportPort({ tracker: provider.tracker }).reportError({ error, context: { operation: "admin.keys" } });
+  trackerReportPort({ tracker: provider.tracker }).reportError({ error, context: { operation: "routes/system/site-key" } });
   assert.equal(provider.reports.length, 1);
   const sentError = provider.reports[0]!.error as Error;
   assert.notEqual(sentError, error);
@@ -97,9 +97,9 @@ test("a clean message does not let a secret ride out on the cause or a custom fi
 test("an attribute carrying an exact secret is dropped and the secret list itself never crosses", () => {
   const recorded = recordingTracker();
   const port = trackerReportPort({ tracker: recorded.tracker });
-  port.reportError({ error: new Error("plain"), context: { operation: "job.x", attributes: { header: `Bearer ${CANARY}`, kind: "sync" }, exactSecrets: [CANARY] } });
+  port.reportError({ error: new Error("plain"), context: { operation: "http.route", attributes: { header: `Bearer ${CANARY}`, method: "GET" }, exactSecrets: [CANARY] } });
   assert.equal(recorded.calls.length, 1);
-  assert.deepEqual(recorded.calls[0]!.context, { operation: "job.x", attributes: { kind: "sync" } });
+  assert.deepEqual(recorded.calls[0]!.context, { operation: "http.route", attributes: { method: "GET" } });
   assert.ok(!JSON.stringify(recorded.calls[0]!.context).includes(CANARY));
 });
 
@@ -109,7 +109,7 @@ test("one incident writes one host record and one tracker report with the same E
   const reporter = createTovuErrorReporter({ logger: host.logger, tracker: provider.tracker, clock: CLOCK, versions: VERSIONS });
 
   const described = reporter.describe({ error: new Error("boom"), step: "Save settings", scope: "admin", fallback: { message: "Settings could not be saved.", action: "Try again." },
-    operation: "admin.settings.save", tracker: OPERATION_TRACKER }, { audience: "signed-in" });
+    operation: "routes/settings", tracker: OPERATION_TRACKER }, { audience: "signed-in" });
 
   assert.equal(described.kind, "incident");
   const id = described.error.requestId;
@@ -123,25 +123,24 @@ test("one incident writes one host record and one tracker report with the same E
 test("a throwing tracker never replaces the failure: record still returns the id", () => {
   const host = recordingLogger();
   const tracker: Pick<Tracker, "error"> = { error: () => { throw new Error("provider down"); } };
-  assert.equal(trackerReportPort({ tracker }).reportError({ error: new Error("x"), context: { operation: "job.y" } }), false);
+  assert.equal(trackerReportPort({ tracker }).reportError({ error: new Error("x"), context: { operation: "http.route" } }), false);
   const reporter = createTovuErrorReporter({ logger: host.logger, tracker, clock: CLOCK, versions: VERSIONS });
-  const { errorId } = reporter.record({ error: new Error("job failed"), step: "Run job", operation: "job.y" });
+  const { errorId } = reporter.record({ error: new Error("job failed"), step: "Run job", operation: "http.route" });
   assert.match(errorId, /^ERR-/);
   assert.equal(host.calls.length, 1, "the host record is still written");
 });
 
-test("tracker dimensions bound attribute count and text, and cannot override the incident identity", () => {
+test("unrecognized tracker dimensions cannot override the incident identity", () => {
   const { tracker, calls } = recordingTracker();
-  const fields = Array.from({ length: 38 }, (_, i) => [`field_${i}`, i] as const);
   const accepted = trackerReportPort({ tracker }).reportError({ error: new TypeError("could not save"), context: {
-    operation: "settings.save", incidentId: "ERR-1234-5678-1234-5678",
+    operation: "routes/settings", incidentId: "ERR-1234-5678-1234-5678",
     attributes: { incidentId: "ERR-AAAA-AAAA-AAAA-AAAA", atLimit: "x".repeat(256), oversized: "y".repeat(257),
-      [CANARY]: "safe value", ...Object.fromEntries(fields) }, exactSecrets: [CANARY],
+      [CANARY]: "safe value", field_0: 42 }, exactSecrets: [CANARY],
   } });
   assert.equal(accepted, true);
   assert.deepEqual(calls.map(({ error, context }) => ({ name: error.name, message: error.message, context })), [{
-    name: "TypeError", message: "could not save", context: { operation: "settings.save", attributes: {
-      incidentId: "ERR-1234-5678-1234-5678", atLimit: "x".repeat(256), ...Object.fromEntries(fields.slice(0, 30)),
+    name: "TypeError", message: "could not save", context: { operation: "routes/settings", attributes: {
+      incidentId: "ERR-1234-5678-1234-5678",
     } },
   }]);
 });
@@ -166,4 +165,22 @@ test("an error name carrying a secret is sent as plain Error, and a stackless er
   const sent = calls[0]!.error;
   assert.deepEqual({ name: sent.name, message: sent.message, hasStack: Object.prototype.hasOwnProperty.call(sent, "stack"), stack: sent.stack },
     { name: "Error", message: "lookup failed", hasStack: false, stack: undefined });
+});
+
+test("incident metadata admits the run coordinate and derives the incident identity for both sinks", () => {
+  const provider = recordingProvider();
+  const host = recordingLogger();
+  const reporter = createTovuErrorReporter({ logger: host.logger, tracker: provider.tracker, clock: CLOCK, versions: VERSIONS });
+  const runId = "f92bb76d-c17a-47f3-9324-28a3d489bdd6";
+  const { errorId } = reporter.record({
+    error: new Error("failed"), operation: "https://private-url.test", step: "private-filename.zip",
+  }, { attributes: { runId, url: "https://private-url.test", filename: "private-filename.zip",
+    principalId: "private-user-label", incidentId: "ERR-1111-2222-3333-4444" } });
+
+  const record = (host.calls[0] as [string, unknown, { meta: { errorId: string; attributes: unknown } }])[2].meta;
+  assert.deepEqual(record.attributes, { runId });
+  assert.equal(record.errorId, errorId);
+  assert.equal(provider.reports[0]?.context.operation, "application.error");
+  assert.deepEqual(provider.reports[0]?.context.attributes, { runId, errorLabel: "Error", incidentId: errorId });
+  assert.doesNotMatch(JSON.stringify(host.calls), /private-(url|filename|user)|ERR-1111/);
 });

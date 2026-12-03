@@ -1,3 +1,6 @@
+import { asyncRoute } from "#src/platform/express/async-route";
+import { createClosingResponder, recordHttpFailure } from "../shared/observability-middleware.js";
+import { respondToOversizedBody } from "../shared/json-body-parsers.js";
 import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import express from "express";
 import type { Principal } from "@jini-ai/core";
@@ -67,7 +70,19 @@ function resolveDiscoveryCaller({ runCredentials }: Pick<ScopeAppPorts, 'runCred
   return token ? runCredentials.resolveCaller({ token }) : undefined;
 }
 
-export function createScopeApp(required: ScopeAppPorts, _optional = {}) {
+/** Keep scope startup failures at the process boundary; a ready scope owns its HTTP closure. */
+export function dispatchScopedDaemon(
+  { lookup }: { lookup(required: { scopeKey: string }): Promise<{ app: express.Express }> | undefined },
+  _optional = {},
+): express.RequestHandler {
+  return asyncRoute({ handler: async (req, res, next) => {
+    const pending = lookup({ scopeKey: req.params.scopeKey as string });
+    if (!pending) { res.status(404).end(); return; }
+    (await pending).app(req, res, next);
+  } });
+}
+
+export function createScopeApp(required: ScopeAppPorts, _optional = {}): { app: express.Express; routeHost: ReturnType<typeof daemonRouteHost> } {
   const { port, env } = required;
   const app = express();
   mountIntake({ ...required, app });
@@ -84,10 +99,12 @@ const routeErrors = { reporter: required.reporter, observability: NO_OPERATION_T
   mountRunRoutes(ports);
   mountDelegatedRoutes(ports);
   mountSurfaceRoutes(ports);
+  app.use(respondToOversizedBody);
+  app.use(createClosingResponder({ reporter: required.reporter }, { surface: "api" }));
   return { app, routeHost };
 }
 
-function mountIntake({ app, isDisposed, responses, idlePark, lifecycle, principalByRunId, authEnv, runCredentials, agentExecutor }: ScopeAppPorts & { app: express.Express }, _optional = {}) {
+function mountIntake({ app, isDisposed, responses, idlePark, lifecycle, principalByRunId, authEnv, runCredentials, agentExecutor, reporter }: ScopeAppPorts & { app: express.Express }, _optional = {}) {
 app.use((_req, res, next) => {
   if (isDisposed()) { res.status(503).json({ error: "site scope is closed" }); return; }
   responses.add(res); res.once("close", () => responses.delete(res));
@@ -108,7 +125,7 @@ app.post("/api/runs/:runId/messages/claim", createDaemonAuthMiddleware({
       body: { error: { code: "UNAUTHENTICATED", message: "a live run credential is required" } } };
   },
 }), express.json({ limit: "1kb" })); // The only valid body is `{ via }`.
-mountJiniRoutes({ app, routes: messageRelayRoutes({ agentExecutor, runScopedCallers: runCredentials }) });
+mountJiniRoutes({ app, routes: messageRelayRoutes({ agentExecutor, runScopedCallers: runCredentials }) }, { reporter });
 }
 
 function mountGuards({ app, authEnv, runCredentials, toolAccessRuns, revokedToolRuns, lifecycle, cleanupFailures, siteTools, resolveDiscoveryCaller, reporter }: Pick<MountPorts, "reporter" | "app" | "authEnv" | "runCredentials" | "toolAccessRuns" | "revokedToolRuns" | "lifecycle" | "cleanupFailures" | "siteTools" | "resolveDiscoveryCaller">, _optional = {}) {
@@ -161,7 +178,7 @@ registerToolAccessLoweringRoute({ app, reporter, lower: change => stopRunsForToo
 }) });
 }
 
-function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, routeHost, agentExecutor, deliverRunUserMessage, assistantInventory, runActiveContexts }: MountPorts, _optional = {}) {
+function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, routeHost, agentExecutor, deliverRunUserMessage, assistantInventory, runActiveContexts, reporter }: MountPorts, _optional = {}) {
 // Per-run authorization, mounted between the bearer gate and the run routes it protects. The gate
 // above proves the caller is Tovu's proxy; these two prove *which admin* the proxy is speaking for,
 // which is the question neither the gate nor the proxy's own session check can answer. Both must
@@ -176,12 +193,12 @@ registerDurableRunStartRoute({ app, lifecycle, onStarted, store: routeDeps.chatR
 mountJiniRoutes({ app, routes: runRoutes({ deps: { lifecycle, onStarted,
   deliverUserMessage: (input) => agentExecutor.sendUserMessage(input),
   deliverUserMessageWithAttachments: (input) => deliverRunUserMessage(input, {}),
-}, host: routeHost }) });
+}, host: routeHost }) }, { reporter });
 // `rescanAgents` wired explicitly (not left to fall back to `listAgents`, `@jini-ai/http-kit`'s own
 // default): `listAssistantAgents` is now cached (see `agents.ts`'s module doc — this file's own
 // gap was the fallback silently serving the same stale cache `POST /api/agents/rescan` exists to
 // bypass). `rescanAssistantAgents` is the one path that actually forces a fresh PATH probe.
-mountJiniRoutes({ app, routes: agentRoutes({ deps: { listAgents: assistantInventory.listAssistantAgents, rescanAgents: assistantInventory.rescanAssistantAgents }, host: routeHost }) });
+mountJiniRoutes({ app, routes: agentRoutes({ deps: { listAgents: assistantInventory.listAssistantAgents, rescanAgents: assistantInventory.rescanAssistantAgents }, host: routeHost }) }, { reporter });
 // `GET /api/active` — the one route `jini-mcp` calls (`get_active_context`) that this daemon never
 // served, so it answered 404. Behind the bearer gate above like every route but the delegated one.
 registerRunActiveContextRoute({ app, store: runActiveContexts });
@@ -227,10 +244,10 @@ registerDurableToolGuard({ app, ledger: routeDeps.chatRunLedger,
     return durableMessageIdsByRunId.get(runId) ?? null;
   },
 }, {});
-mountJiniRoutes({ app, routes: delegatedToolRoutes({ deps: delegatedToolRouteDeps, host: routeHost }) });
+mountJiniRoutes({ app, routes: delegatedToolRoutes({ deps: delegatedToolRouteDeps, host: routeHost }) }, { reporter });
 }
 
-function mountSurfaceRoutes({ app, toolExecutor, surfaceExchanges, frontendControl, routeHost, routeErrors, routeDeps, siteTools, resolveDiscoveryCaller, runCredentials, principalByRunId }: MountPorts, _optional = {}) {
+function mountSurfaceRoutes({ app, toolExecutor, surfaceExchanges, frontendControl, routeHost, routeErrors, routeDeps, siteTools, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter }: MountPorts, _optional = {}) {
 // The MCP-UI callback endpoint. Two shapes reach it: an exchange delivery, where a form's OR
 // content_post_delete's answer resolves an agent tool call still waiting on it (ADR-055 Decision 1
 // for forms, Decision 2 for the destructive delete), and the legacy confirmation redemption shape
@@ -256,7 +273,7 @@ registerA2uiActionsRoute({ app, deps: { surfaceExchanges }, errors: routeErrors 
 // subprocess that holds no token), these two are reached by the browser through Tovu's own
 // session-authenticated proxy, which attaches the bearer like every other forwarded route. See
 // `apps/website/src/server/runtime/composition/modules/assistant.ts`.
-mountJiniRoutes({ app, routes: frontendControl.routes({ host: routeHost }) });
+mountJiniRoutes({ app, routes: frontendControl.routes({ host: routeHost }) }, { reporter });
 // Runless WebMCP uses the same policy/exchange/audit stack as a daemon run. The proxy supplies
 // the authenticated principal; the bind token and tab id constrain the effect to its own screen.
 mountJiniRoutes({ app, routes: frontendRequestRoutes({ path: "/api/frontend-sessions/request", control: frontendControl, host: routeHost,
@@ -264,23 +281,25 @@ mountJiniRoutes({ app, routes: frontendRequestRoutes({ path: "/api/frontend-sess
   resolveOwner: async (input) => adminFrontendOwner({ ...input, workspaceId: routeDeps.workspaceId }),
 }) });
 
-  mountDiscoveryRoutes({ app, siteTools, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId });
+  mountDiscoveryRoutes({ app, siteTools, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter });
 }
 
-function mountDiscoveryRoutes({ app, siteTools, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId }: Pick<MountPorts, "app" | "siteTools" | "routeHost" | "resolveDiscoveryCaller" | "runCredentials" | "principalByRunId">, _optional = {}) {
+function mountDiscoveryRoutes({ app, siteTools, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter }: Pick<MountPorts, "app" | "siteTools" | "routeHost" | "resolveDiscoveryCaller" | "runCredentials" | "principalByRunId" | "reporter">, _optional = {}) {
   // Discovery is scoped by each run's credential; the server refreshes its own plugin/settings
   // state before returning descriptors. The native FTS owner is released with the final run.
   // Each request sees only what its live run's principal may discover (a read-only run: read-only
   // tools); a bearer naming no live run is refused, never served the unscoped catalog.
-  mountJiniRoutes({ app, routes: toolCatalogRoutes({ deps: { catalogFor: createToolCatalogFor({ catalog: siteTools.catalog, registry: siteTools.registry, resolvePrincipal: discoveryPrincipalResolver({ runCredentials, principalByRunId }) }) }, host: routeHost }) });
+  mountJiniRoutes({ app, routes: toolCatalogRoutes({ deps: { catalogFor: createToolCatalogFor({ catalog: siteTools.catalog, registry: siteTools.registry, resolvePrincipal: discoveryPrincipalResolver({ runCredentials, principalByRunId }) }) }, host: routeHost }) }, { reporter });
   app.use("/api/components", (req, res, next) => {
     const caller = resolveDiscoveryCaller(req);
     if (!caller) { res.status(404).json({ error: "a live run is required" }); return; }
     void siteTools.refreshComponents({ runId: caller.runId }).then(() => {
       siteTools.withRun({ runId: caller.runId, fn: () => next() });
-    }).catch(() => {
-      res.status(503).json({ error: "component catalog is unavailable", code: "COMPONENT_CATALOG_UNAVAILABLE" });
+    }).catch(error => {
+      const { errorId } = recordHttpFailure({ req, res, error, operation: "daemon.components.refresh" }, { reporter, status: 503 });
+      res.status(503).json({ error: "The component catalog is unavailable. Try again or report this error ID.",
+        code: "COMPONENT_CATALOG_UNAVAILABLE", errorId });
     });
   });
-  mountJiniRoutes({ app, routes: componentCatalogRoutes({ deps: { catalog: siteTools.components }, host: routeHost }) });
+  mountJiniRoutes({ app, routes: componentCatalogRoutes({ deps: { catalog: siteTools.components }, host: routeHost }) }, { reporter });
 }

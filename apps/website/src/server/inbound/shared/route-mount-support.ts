@@ -7,12 +7,14 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { captureRequestFacts } from "#src/platform/express/request-facts";
 import type { AdminMountPreflight } from "@jini-ai/http-kit/admin/request-ports";
 import { failureReporterOf, reportServerFailure } from "./admin-failure.js";
+import { markTerminalResponse } from "./request-admissions.js";
 import { servingOriginFor } from "./serving-origin.js";
 
 /** A refusal keeps its flat `{ error, code?, details? }` body; returned core failures use the same flat shape.
  * @complexity O(1).
  */
 export function writeRefusal({ res, error }: { res: Response; error: RouteRefusalError }, _optional: Record<string, never> = {}): void {
+  markTerminalResponse({ res });
   res.status(error.response.status).json(error.response.body);
 }
 
@@ -21,6 +23,9 @@ export function writeRefusal({ res, error }: { res: Response; error: RouteRefusa
  * @complexity O(1).
  */
 export function writeReturnedFailure({ res, error, status }: { res: Response; error: ServerApiError; status: number }, _optional: Record<string, never> = {}): void {
+  if (error.requestId && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(error.requestId)) {
+    markTerminalResponse({ res }, { errorId: error.requestId });
+  }
   res.status(status).json({ error: error.message, code: error.code, ...(error.details === undefined ? {} : { details: error.details }) });
 }
 
@@ -67,7 +72,7 @@ export function createPublicJsonRoutePorts(
     } }),
     onError: ({ res, error }) => {
       if (error instanceof RouteRefusalError) { writeRefusal({ res, error }); return; }
-      const { errorId } = reportServerFailure({ error, operation: required.operation }, { reporter: reporter ?? failureReporterOf({ res }) });
+      const { errorId } = reportServerFailure({ error, operation: required.operation }, { reporter: reporter ?? failureReporterOf({ res }), res });
       res.status(required.status ?? 500).json({ error: required.visitorError, errorId });
     },
     onReturnedError: writeReturnedFailure,

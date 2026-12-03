@@ -42,6 +42,7 @@ test("installUnhandledRejectionGuard: with the guard installed, the SAME unhandl
   const { code, stdout, stderr } = await runFixture("--with-guard");
   assert.equal(code, 0, "the process must exit cleanly, not be terminated by the rejection");
   assert.equal(stdout.includes("STILL_ALIVE"), true, "the deferred `setTimeout` callback firing is direct proof the process was still alive well after the rejection — a dead process cannot print this");
-  assert.match(stderr, /\[unhandledRejection\]/, "the guard must emit its diagnostic to stderr");
-  assert.match(stderr, /Error: simulated: no site key/, "the diagnostic must include the rejected error's reason");
+  assert.equal((stderr.match(/\[incident\]/g) ?? []).length, 1);
+  assert.match(stderr, /ERR-[0-9A-F-]+/);
+  assert.doesNotMatch(stderr, /\[unhandledRejection\]/);
 });

@@ -1,6 +1,6 @@
 import { serveStorefrontProducts, serveStorefrontProduct } from "@jini-ai/cms/public-http/routes/site/products";
 import { resolveProtocol } from "../../../../../platform/express/public-origin.js";
-import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/admin-failure";
+import { recordHttpFailure, sendVisitorFailureHtml, visitorFailureHtml } from "#src/server/inbound/shared/observability-middleware";
 import { productCheckoutWhenReady } from "@jini-ai/cms/public-http/routes/site/product-checkout";
 import { resolveRenderThemeId } from "@jini-ai/cms/public-http/middleware/render-theme-override";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
@@ -58,8 +58,8 @@ function storefrontPagePorts({ deps, req, res }: { deps: RouteDeps; req: Request
     },
     renderSite: required => renderSite({ renderAssets: res.locals.siteConsentAssets, ...required }),
     perVisitor: () => resolvePerVisitorResponse({ req, res }), send: required => sendPublicPage({ req, res, deps, ...required }),
-    reportFault: required => reportServerFailure(required, { reporter: failureReporterOf({ res }) }),
-    sendFault: html => void res.status(500).type("html").send(html),
+    reportFault: ({ error, operation }) => recordHttpFailure({ req, res, error, operation }),
+    sendFault: html => sendVisitorFailureHtml({ res, html }),
   };
 }
 
@@ -72,7 +72,7 @@ export const registerProductRoutes = ({ app, deps }: { app: import("express").IR
   void app.get("/products", (req, res) => serveStorefrontProducts({
     list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog),
     ...storefrontPagePorts({ deps, req, res }),
-    operation: "products:catalog", faultHtml: ({ errorId }) => `<h1>The product catalog could not be loaded</h1><p>Please try again shortly.</p><p>Reference: ${errorId}</p>`,
+    operation: "products:catalog", faultHtml: required => visitorFailureHtml(required, { message: "The product catalog could not be loaded." }),
   })),
   void app.get("/products/:id", (req, res) => serveStorefrontProduct({
     get id() { return String(req.params.id ?? ''); }, find: deps.commerceCatalog?.findProduct?.bind(deps.commerceCatalog),
@@ -80,6 +80,6 @@ export const registerProductRoutes = ({ app, deps }: { app: import("express").IR
     decorateCheckout: ({ html, product }) => productCheckoutWhenReady({ html, workspaceId: deps.workspaceId, priceId: product.priceId,
       productSlug: product.slug || product.id, currentOrigin: `${resolveProtocol(req)}://${req.get("host")}`, commerce: deps.commerce }, { readiness: res.locals?.commerceStatus }),
     missing: () => void res.status(404).type("html").send("<h1>404 — product not found</h1><p><a href='/products'>All products</a></p>"),
-    operation: "products:detail", faultHtml: ({ errorId }) => `<h1>This product could not be loaded</h1><p>Please try again shortly.</p><p>Reference: ${errorId}</p>`,
+    operation: "products:detail", faultHtml: required => visitorFailureHtml(required, { message: "This product could not be loaded." }),
   }))
 );

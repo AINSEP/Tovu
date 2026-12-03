@@ -1,4 +1,5 @@
 import { formatErrorForLog } from "@jini-ai/core";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 
@@ -84,60 +85,70 @@ export function installUnhandledRejectionGuard(options: InstallUnhandledRejectio
   return () => process.off("unhandledRejection", handler);
 }
 
-/**
- * Forwards process-level failures to the observability port (provider wave 2, 2026-10-25): an
- * unhandled rejection (`installUnhandledRejectionGuard` above still logs it and keeps the process
- * up) and an uncaught exception (report, drain telemetry, then exit). Installed by each process once
- * its `RouteDeps` exist — the serving process
- * (`index.ts`, `tovu serve`) and the agent daemon — because the port is only built there. Only add
- * this beside the guard: a rejection listener on its own would also suppress Node's default crash.
- * A fatal exception must never resume service: the deadline forces exit even if a provider hangs.
- * @param required The port and which process this is, sent as an attribute.
- * @param optional Event source and optional fatal flush; without flush the monitor only reports.
- * @returns An uninstall function removing exactly these two listeners.
- * @complexity O(1) to install; O(n) per report in the error's text length.
- */
+type ScheduleFatalExit = (required: { callback: () => void; delayMs: number }) => () => void;
+
+const scheduleFatalExit: ScheduleFatalExit = ({ callback, delayMs }) => {
+  const timer = setTimeout(callback, delayMs);
+  return () => clearTimeout(timer);
+};
+
+function fatalDrain(
+  { flush, exit }: { flush: () => Promise<void>; exit: (code: number) => void },
+  { schedule = scheduleFatalExit, timeoutMs = 2_000 }: { schedule?: ScheduleFatalExit; timeoutMs?: number } = {},
+): void {
+  let exited = false;
+  const finish = (): void => {
+    if (exited) return;
+    exited = true;
+    cancel();
+    exit(1);
+  };
+  const cancel = schedule({ callback: finish, delayMs: Math.min(timeoutMs, 2_000) });
+  // Fatal shutdown still exits if the already-reported crash prevents telemetry flushing.
+  void Promise.resolve().then(flush).then(finish, finish);
+}
+
+/** Own a process incident once. Without a drain, observe fatal events while the host owns exit. */
 export function installProcessErrorReporting(
-  required: { tracker: Tracker; processRole: "server" | "daemon" | "desktop-main" },
+  required: { tracker: Pick<Tracker, "error">; processRole: "server" | "daemon" | "desktop-main" },
   optional: { target?: Pick<NodeJS.EventEmitter, "on" | "off">; flush?: () => Promise<void>;
-    exit?: (code: number) => void; timeoutMs?: number; log?: (message: string, error: Error) => void } = {},
+    exit?: (code: number) => void; timeoutMs?: number; log?: (message: string, error: Error) => void;
+    reporter?: Pick<ErrorReporter, "record">; schedule?: ScheduleFatalExit } = {},
 ): () => void {
   const { tracker, processRole } = required;
+  const { reporter, flush } = optional;
   const target = optional.target ?? process;
   const exit = optional.exit ?? ((code: number) => process.exit(code));
   let crashing = false;
-  const onRejection = (reason: unknown): void => {
-    tracker.error({ error: reason instanceof Error ? reason : redactedTovuError({ error: reason }) }, { context: { operation: "process.unhandled_rejection", attributes: { process: processRole } } });
+  const record = ({ error, operation }: { error: unknown; operation: string }): void => {
+    try {
+      const attributes = { process: processRole };
+      if (reporter) { reporter.record({ error, operation, step: operation }, { attributes }); return; }
+      tracker.error({ error: error instanceof Error ? error : redactedTovuError({ error }) }, { context: { operation, attributes } });
+    } catch { /* A broken sink cannot interrupt the guard or fatal drain. */ }
   };
+  const onRejection = (error: unknown): void => record({ error, operation: "process.unhandled_rejection" });
   const onUncaught = (error: unknown): void => {
     if (crashing) return;
     crashing = true;
-    let exited = false;
-    const finish = (): void => {
-      if (exited) return;
-      exited = true;
-      clearTimeout(deadline);
-      exit(1);
-    };
-    const deadline = setTimeout(finish, Math.min(optional.timeoutMs ?? 2_000, 2_000));
-    try {
-      (optional.log ?? ((_message, failure) => console.error(failure)))("[uncaughtException] fatal; exiting after telemetry flush:", error instanceof Error ? error : redactedTovuError({ error }));
-    } catch { /* A broken stderr must not skip the report, fatal drain and exit. */ }
-    try {
-      tracker.error({ error: error instanceof Error ? error : redactedTovuError({ error }) }, { context: { operation: "process.uncaught_exception", attributes: { process: processRole } } });
-    } catch { /* A broken diagnostic sink must not skip the fatal drain and exit. */ } finally {
-      // Fatal shutdown still exits if the already-reported crash prevents telemetry flushing.
-      void Promise.resolve().then(() => optional.flush?.()).catch(() => {}).finally(finish);
-    }
+    // The legacy host keeps its logger until it binds the reporter. Reporter mode has one sink.
+    if (!reporter && flush) logLegacyFatal({ error }, { log: optional.log });
+    record({ error, operation: "process.uncaught_exception" });
+    if (flush) fatalDrain({ flush, exit }, optional);
   };
-  const onMonitor = (error: unknown): void => {
-    tracker.error({ error: error instanceof Error ? error : redactedTovuError({ error }) }, { context: { operation: "process.uncaught_exception", attributes: { process: processRole } } });
-  };
-  const fatalEvent = optional.flush ? 'uncaughtException' : 'uncaughtExceptionMonitor';
-  const fatalHandler = optional.flush ? onUncaught : onMonitor;
+  const fatalEvent = flush ? "uncaughtException" : "uncaughtExceptionMonitor";
   target.on("unhandledRejection", onRejection);
-  target.on(fatalEvent, fatalHandler);
-  return () => { target.off("unhandledRejection", onRejection); target.off(fatalEvent, fatalHandler); };
+  target.on(fatalEvent, onUncaught);
+  return () => { target.off("unhandledRejection", onRejection); target.off(fatalEvent, onUncaught); };
+}
+
+function logLegacyFatal(
+  { error }: { error: unknown },
+  { log = (_message, failure) => console.error(failure) }: { log?: (message: string, error: Error) => void } = {},
+): void {
+  try {
+    log("[uncaughtException] fatal; exiting after telemetry flush:", error instanceof Error ? error : redactedTovuError({ error }));
+  } catch { /* A broken stderr must not skip the report, fatal drain and exit. */ }
 }
 
 /** Report a rejected Tovu boot and terminate, including when stderr itself fails.

@@ -1,160 +1,214 @@
-import type { ErrorRequestHandler, Express, NextFunction, Request, Response } from "express";
-
+import type { ErrorRequestHandler, Express, Request, RequestHandler, Response } from "express";
 import type { Logger } from "@jini-ai/core/primitives";
+import { ClientFacingError, statusForError } from "@jini-ai/core/contracts/server";
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { escapeHtml, isAbortError } from "@jini-ai/core/text";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { logCompletedRequest } from "@jini-ai/http-kit/observability";
 import type { Tracker, TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { RequestTrackingOutcome } from "@jini-ai/core/contracts/observability";
-
-import { runWithErrorReportScope, type ErrorReportScope } from "@jini-ai/diagnostics/observability/node";
-import { createRequestReportScope } from "#src/server/inbound/shared/request-admissions";
+import { runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@jini-ai/http-kit/request-id";
-import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
+import { createRequestReportScope, markTerminalResponse } from "./request-admissions.js";
+import { failureReporterOf, reportServerFailure, sendAdminFailure } from "./admin-failure.js";
+import { writeInvalidJson } from "./json-body-parsers.js";
+import { writeRefusal, writeReturnedFailure } from "./route-mount-support.js";
 
-/**
- * @file Records inbound HTTP requests through the injected diagnostics observability port
- * (Constitution Article VIII). Express owns routing and response completion; Jini owns tracking.
- * Deliberately the only caller of ObservabilityPort.trackRequest in this codebase today.
- * DB/outbound/agent signals were each shaped after their own real instrumentation call site, as
- * Jini's observability/ports.ts requires, and are recorded there: the storage kernel and guarded
- * HTTP clients (decorated in `deps.ts`) and the agent-run finalizer. This middleware only opens the
- * request scope they nest under.
- *
- * Registered first in `createApp()`, ahead of `applySiteServingGate` and every route module (see
- * that call site's own comment), so a request the serving gate rejects or a 404 that matches no
- * route at all is still measured — registering after routing would silently blind this to exactly
- * the failure-shaped requests observability exists to see.
- */
-
-/**
- * Mounts the request-tracking middleware onto `app`. Mirrors `applyDevCors(app: Express)`'s and
- * `applySiteServingGate(app, { ... })`'s existing shape — a small `apply*` function taking `app`
- * plus a narrow deps slice, calling `app.use()` internally — rather than inlining the middleware
- * body into `createApp()` itself.
- *
- * The route pattern is read at `res.on("finish")` time, not at middleware-entry time: Express only
- * populates `req.route` once routing has actually resolved a handler, so reading it when this
- * middleware first runs (before any route has matched) would always see `undefined`.
- * `req.baseUrl + req.route.path` reconstructs the FULL mount-aware pattern (e.g.
- * `"/api/admin/posts/:id"`) — `req.route.path` alone is only the route's pattern local to whichever
- * `express.Router()` it was registered on, which is incomplete for any route mounted under a
- * sub-router. An unmatched request (no route resolved at all) reports the fixed literal
- * `"unmatched"` rather than the raw path — see diagnostics' `RequestTrackingOutcome.routePattern`
- * doc for why unbounded, attacker-controlled path cardinality must never reach this signal.
- *
- * Also owns the request id: a safe inbound `x-request-id` is reused, otherwise one is minted (see
- * `@jini-ai/http-kit/request-id`); either way it is set on the response BEFORE `next()` — so a gate rejection or a
- * 404 carries it too — exposed on `res.locals.requestId` for handlers, and handed to
- * `trackRequest` so the id a user reports matches the tracked request.
- *
- * Also the request's error report (provider wave 2, 2026-10-25): a response that finishes 5xx is
- * reported ONCE to `ObservabilityPort.reportError` — the thrown error when `captureRouteError` saw
- * one, else a stackless "HTTP <status>" marker — unless something inside the request (a tracked
- * operation, the site assistant) already reported. Its attributes are the route TEMPLATE, method,
- * status, request id and the signed-in principal's id: never the raw path, query, headers, cookies
- * or body.
- *
- * Completed requests are silent unless TOVU_LOG_REQUESTS=1 or their duration exceeds an explicit
- * TOVU_LOG_SLOW_REQUESTS threshold in milliseconds. Error logging remains with existing handlers.
- * Jini keeps console output compact and structured sinks receive the
- * same id, method, bounded route pattern, status and duration. Raw paths, query strings, headers and bodies
- * are deliberately excluded from logs because they can contain credentials or personal data.
- * The optional logger is a host/test binding; no second logging implementation or context store
- * is introduced. Existing `res.locals.requestId` remains the handler's correlation context.
- *
- * @param app Express app receiving the middleware.
- * @param deps Request tracker, optional structured logger and host environment binding.
- * @returns Nothing; registers request middleware and response-completion listeners.
- * @example applyRequestTracking({ app, deps: { tracker, logger } });
- * @complexity O(1) time and auxiliary space per request beyond routing and injected adapters.
- */
-export function applyRequestTracking({ app, deps }: { app: Express; deps: {
+type Surface = "admin" | "api" | "visitor";
+type Reporter = Pick<ErrorReporter, "record">;
+type TrackingDeps = {
   tracker: Tracker;
+  reporter?: Reporter;
   logger?: Pick<Logger, "info">;
   env?: Pick<NodeJS.ProcessEnv, "TOVU_LOG_REQUESTS" | "TOVU_LOG_SLOW_REQUESTS">;
-} }, _optional: Record<string, never> = {}): void {
-  const env = deps.env ?? process.env;
-  const logRequests = env.TOVU_LOG_REQUESTS === "1";
-  const slowRequestMs = env.TOVU_LOG_SLOW_REQUESTS?.trim() ? Number(env.TOVU_LOG_SLOW_REQUESTS) : undefined;
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    // Management transfers carry the same bearer token as the public download. Keep their
-    // paths out of tracing and request logs too; the permission gate still runs normally.
-    if (/\/site-shares\/artifacts\//i.test(req.path)) { next(); return; }
-    const startedAt = performance.now();
-    const requestId = resolveRequestId({ header: req.headers[REQUEST_ID_HEADER] });
-    res.setHeader(REQUEST_ID_HEADER, requestId);
-    res.locals.requestId = requestId;
-    // Queryable per error object, so the admin responder skips the tracker only for a failure this
-    // request already admitted, not for every failure after any unrelated report.
-    const scope: ErrorReportScope = createRequestReportScope({});
-    // A tracked operation can report before passing its error to the final admin responder.
-    // Share this request-owned admission flag so that responder logs its reference once without
-    // submitting a new wrapper of the same exception to the tracker again.
-    res.locals.adminFailureReportScope = scope;
-    const observeResponse = ({ span, resolve }: { span: TrackerSpan<RequestTrackingOutcome>; resolve: () => void }, _options = {}) => {
-      res.once("finish", () => {
-        const durationMs = performance.now() - startedAt;
-        // After an error reaches the app's final handler Express has already reset `req.baseUrl`
-        // (undefined at the top level), so it is read defensively.
-        const routePattern = req.route ? `${req.baseUrl ?? ""}${req.route.path}` : "unmatched";
-        reportServerError({ tracker: deps.tracker, req, res, scope, routePattern });
-        span.setOutcome({ statusCode: res.statusCode, routePattern });
-        logCompletedRequest({
-          requestId, method: req.method, routePattern, statusCode: res.statusCode, durationMs,
-        }, { logger: deps.logger, logRequests, slowRequestMs });
-        resolve();
-      });
-      // A disconnected response may never finish; settle its span without retaining the request.
-      res.once("close", () => {
-        if (res.writableFinished) return;
-        span.setOutcome({ statusCode: 499, routePattern: req.route ? `${req.baseUrl ?? ""}${req.route.path}` : "unmatched" });
-        resolve();
-      });
-      // Routing and the handler run inside the request's scope, so a DB query or outbound call they
-      // make is recorded as this request's child. The facade contains adapters without scoping.
-      runWithErrorReportScope({ scope, work: next });
-    };
-    void deps.tracker.trace({ name: "http.request", run: (span) => new Promise<void>((resolve) => observeResponse({ span, resolve })) },
-      { request: { method: req.method, path: req.path, requestId } }).catch(next);
+  now?: () => number;
+};
+
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"]);
+
+/** Add a fixed template at the router that owns it. Express's baseUrl holds concrete parameters. */
+export function bindHttpMount({ surface }: { surface?: Surface }, { template }: { template?: string } = {}): RequestHandler {
+  return (_req, res, next) => {
+    if (surface) res.locals.httpSurface = surface;
+    if (template) res.locals.httpMountTemplate = `${res.locals.httpMountTemplate ?? ""}${template}`;
+    next();
+  };
+}
+
+function routeTemplate({ req, res }: { req: Request; res: Response }): string {
+  const path: unknown = req.route?.path;
+  const prefix = res.locals.httpMountTemplate as string | undefined;
+  if (typeof path === "string") return `${prefix ?? ""}${path}`;
+  return prefix ?? "unmatched";
+}
+
+function methodFor({ req }: { req: Request }): string {
+  return METHODS.has(req.method) ? req.method : "OTHER";
+}
+
+function reportServerError({ deps, req, res, route }: { deps: TrackingDeps; req: Request; res: Response; route: string }): void {
+  if (res.statusCode < 500 || res.locals.terminalResponse) return;
+  const method = methodFor({ req });
+  const marker = new Error(`HTTP ${res.statusCode} from ${method} ${route}`);
+  marker.name = "ServerErrorResponse";
+  marker.stack = `${marker.name}: ${marker.message}`;
+  const attributes = { route, method, status: res.statusCode, requestId: String(res.locals.requestId) };
+  const reporter = deps.reporter ?? res.locals.failureReporter ?? res.app.locals.failureReporter;
+  if (!reporter) {
+    // Standalone callers of the older tracker-only API still own their existing reports.
+    if (res.locals.adminFailureReportScope?.reported) return;
+    deps.tracker.error({ error: marker }, { context: { operation: "http.request", attributes } });
+    return;
+  }
+  markTerminalResponse({ res }, reportServerFailure({ error: marker, operation: "http.request" }, { reporter, attributes }));
+}
+
+function observeResponse({ req, res, span, complete, deps }: {
+  req: Request; res: Response; span: TrackerSpan<RequestTrackingOutcome>; complete: () => void;
+  deps: TrackingDeps & { now: () => number; startedAt: number; logRequests: boolean; slowRequestMs?: number };
+}): void {
+  res.once("finish", () => {
+    const routePattern = routeTemplate({ req, res });
+    try {
+      span.setOutcome({ statusCode: res.statusCode, routePattern });
+      reportServerError({ deps, req, res, route: routePattern });
+      logCompletedRequest({
+        requestId: res.locals.requestId, method: methodFor({ req }), routePattern,
+        statusCode: res.statusCode, durationMs: deps.now() - deps.startedAt,
+      }, deps);
+    } finally {
+      complete();
+    }
+  });
+  res.once("close", () => {
+    if (res.writableFinished) return;
+    span.setOutcome({ statusCode: res.locals.terminalResponse?.errorId ? 500 : 499, routePattern: routeTemplate({ req, res }) });
+    complete();
   });
 }
 
-/** Reports a finished 5xx response once, unless the request's own work already reported. */
-function reportServerError({ tracker, req, res, scope, routePattern }: {
-  tracker: Tracker; req: Request; res: Response; scope: ErrorReportScope; routePattern: string;
-}): void {
-  if (res.statusCode < 500 || scope.reported) return;
-  const marker = new Error(`HTTP ${res.statusCode} from ${req.method} ${routePattern}`);
-  marker.name = "ServerErrorResponse";
-  marker.stack = `${marker.name}: ${marker.message}`;
-  const principalId = (res.locals.principal as { id?: unknown } | undefined)?.id;
-  tracker.error({ error: res.locals.routeError ?? marker }, { context: { operation: "http.request", attributes: {
-    route: routePattern, method: req.method, status: res.statusCode, requestId: String(res.locals.requestId),
-    ...(typeof principalId === "string" ? { principalId } : {}),
-  } } });
+/** Start with bounded metadata. Express supplies its registered route template at settlement. */
+export function applyRequestTracking({ app, deps }: { app: Express; deps: TrackingDeps }, _optional = {}): void {
+  const env = deps.env ?? process.env;
+  const logRequests = env.TOVU_LOG_REQUESTS === "1";
+  const slowRequestMs = env.TOVU_LOG_SLOW_REQUESTS?.trim() ? Number(env.TOVU_LOG_SLOW_REQUESTS) : undefined;
+  const now = deps.now ?? (() => performance.now());
+  app.use((req, res, next) => {
+    // Management transfers carry bearer coordinates that stay outside request telemetry.
+    if (/\/site-shares\/artifacts\//i.test(req.path)) { next(); return; }
+    const startedAt = now();
+    const requestId = resolveRequestId({ header: req.headers[REQUEST_ID_HEADER] });
+    res.setHeader(REQUEST_ID_HEADER, requestId);
+    res.locals.requestId = requestId;
+    const scope = createRequestReportScope({});
+    res.locals.adminFailureReportScope = scope;
+    const spanDeps = { ...deps, now, startedAt, logRequests, slowRequestMs };
+    void deps.tracker.trace({ name: "http.request", run: span => new Promise<void>(complete => {
+      observeResponse({ req, res, span, complete, deps: spanDeps });
+      runWithErrorReportScope({ scope, work: next });
+    }) }, { request: { method: methodFor({ req }), path: "http", requestId } }).catch(next);
+  });
 }
 
-/**
- * Last error middleware in `createApp()`: remembers non-admin errors for Express's default
- * handler, while unexpected admin failures use the shared safe incident lifecycle. Expected
- * client errors retain their existing responder and status. Its tracker marks the
- * request scope reported, so response completion does not report the same incident again.
- * @complexity O(1).
- */
-export const captureRouteError: ErrorRequestHandler = (error, req, res, next) => {
-  res.locals.routeError = error;
-  if (!res.headersSent && /^\/api\/admin(?:\/|$)/.test(req.path) && !isExpectedClientError({ error })) {
-    sendAdminFailure({ res, error, reporter: failureReporterOf({ res }) }, { operation: "admin-route.uncaught" });
-    return;
+const RECOVERY = "Try again. If the problem continues, report this error ID.";
+
+/** The same visitor document also serves pinned page adapters that split projection from writing. */
+export function visitorFailureHtml(
+  { errorId }: { errorId: string },
+  { message = "The site could not open this page.", action = "Reload this page. If the problem continues, report this error ID." }: { message?: string; action?: string } = {},
+): string {
+  const reference = /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId) ? errorId : UNAVAILABLE_ERROR_ID;
+  return `<!doctype html><html lang="en"><title>Page unavailable</title><h1>${escapeHtml({ text: message })}</h1><p>${escapeHtml({ text: action })}</p><p>${reference}</p></html>`;
+}
+
+export function sendVisitorFailureHtml({ res, html }: { res: Response; html: string }, _optional = {}): void {
+  if (res.headersSent) { res.destroy(); return; }
+  res.status(500).set("Cache-Control", "no-store").type("html").send(html);
+}
+
+export function writeVisitorFailure(
+  { res, errorId }: { res: Response; errorId: string },
+  options: Parameters<typeof visitorFailureHtml>[1] = {},
+): void {
+  markTerminalResponse({ res }, { errorId });
+  sendVisitorFailureHtml({ res, html: visitorFailureHtml({ errorId }, options) });
+}
+
+/** The pinned page owners call reportFault immediately before sendFault. */
+export function visitorRenderFailure(
+  { req, res, operation }: { req: Request; res: Response; operation: string },
+  { message }: { message?: string } = {},
+): { reportFault: (error: unknown) => void; sendFault: () => void } {
+  let errorId = UNAVAILABLE_ERROR_ID;
+  return {
+    reportFault(error) { ({ errorId } = recordHttpFailure({ req, res, error, operation })); },
+    sendFault() { writeVisitorFailure({ res, errorId }, { message }); },
+  };
+}
+
+/** Report after selecting the terminal response; the same error can reach both a stream and Express. */
+export function recordHttpFailure(
+  { req, res, error, operation }: { req: Request; res: Response; error: unknown; operation: string },
+  { reporter = failureReporterOf({ res }), status = 500 }: { reporter?: Reporter; status?: number } = {},
+): { errorId: string } {
+  return reportServerFailure({ error, operation }, {
+    reporter, res, attributes: { route: routeTemplate({ req, res }), method: methodFor({ req }), status, ...(typeof res.locals.requestId === "string" ? { requestId: res.locals.requestId } : {}) },
+  });
+}
+
+function writeExpectedFailure({ error, res }: { error: unknown; res: Response }): boolean {
+  if (writeInvalidJson({ error, res })) return true;
+  if (error instanceof RouteRefusalError) {
+    writeRefusal({ res, error });
+    return true;
   }
-  next(error);
-};
-
-/** Express gives a valid status precedence over statusCode; preserve its existing 4xx responder.
- * @complexity O(1); reads two error metadata fields without formatting or reporting.
- */
-function isExpectedClientError({ error }: { error: unknown }): boolean {
-  if (error === null || typeof error !== "object") return false;
-  const { status, statusCode } = error as { status?: unknown; statusCode?: unknown };
-  if (typeof status === "number" && status >= 400 && status < 600) return status < 500;
-  return typeof statusCode === "number" && statusCode >= 400 && statusCode < 500;
+  if (!(error instanceof ClientFacingError)) return false;
+  markTerminalResponse({ res });
+  writeReturnedFailure({ res, error: error.apiError, status: statusForError({ error: error.apiError }) });
+  return true;
 }
+
+function surfaceFor({ req, res }: { req: Request; res: Response }): Surface {
+  if (res.locals.httpSurface) return res.locals.httpSurface as Surface;
+  // Ordinary Express routes expose their registration. Closers with custom routers bind the surface explicitly.
+  const route = typeof req.route?.path === "string" ? req.route.path : "";
+  if (/^\/api\/admin(?:\/|$)/i.test(route)) return "admin";
+  return /^\/(?:api|internal)(?:\/|$)/i.test(route) ? "api" : "visitor";
+}
+
+function closeFailedStream({ req, res, error, reporter }: { req: Request; res: Response; error: unknown; reporter: Reporter }): void {
+  if (res.destroyed && isAbortError({ error })) return;
+  if (!res.locals.terminalResponse) recordHttpFailure({ req, res, error, operation: "http.stream" }, { reporter });
+  // The response is already committed. Closing here keeps Express from logging the raw cause again.
+  res.destroy();
+}
+
+/** Close an already-started response after its fault has been recorded. */
+export function createClosingResponder(
+  { reporter }: { reporter?: Reporter },
+  { surface, unavailable = false }: { surface?: Surface; unavailable?: boolean } = {},
+): ErrorRequestHandler {
+  return function captureRouteError(error, req, res, _next): void {
+    const family = surface ?? surfaceFor({ req, res });
+    const bound = reporter ?? failureReporterOf({ res });
+    if (res.headersSent) {
+      closeFailedStream({ req, res, error, reporter: bound });
+      return;
+    }
+    if (writeExpectedFailure({ error, res })) return;
+    if (family === "admin") {
+      sendAdminFailure({ res, error, reporter: bound }, { operation: "admin-route.uncaught" });
+      return;
+    }
+    const status = unavailable ? 503 : 500;
+    const operation = unavailable ? "daemon.scope.open" : "public.http";
+    const { errorId } = recordHttpFailure({ req, res, error, operation }, { reporter: bound, status });
+    if (family === "visitor") { writeVisitorFailure({ res, errorId }); return; }
+    const message = unavailable ? "The assistant site is unavailable." : "The site could not complete this request.";
+    res.status(status).set("Cache-Control", "no-store").json({
+      code: unavailable ? "ASSISTANT_SCOPE_UNAVAILABLE" : "INTERNAL_ERROR", error: message, action: RECOVERY, errorId,
+    });
+  };
+}
+
+export const captureRouteError: ErrorRequestHandler = createClosingResponder({});

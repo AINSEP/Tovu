@@ -6,7 +6,7 @@ import express from "express";
 import type { Logger } from "@jini-ai/core/primitives";
 import { defineJsonRoute, mountJsonRoute } from "@jini-ai/http-kit";
 
-import { applyRequestTracking } from "../observability-middleware.js";
+import { applyRequestTracking, bindHttpMount } from "../observability-middleware.js";
 import { startTestServer } from "../../../__tests__/helpers/http-test-server.js";
 import {
   createNoopObservabilityPort,
@@ -48,18 +48,20 @@ function createSpyObservabilityPort(): {
   return { port, calls };
 }
 
-function buildTestApp(observability: ObservabilityPort): express.Express {
+function buildTestApp(observability: ObservabilityPort, logger?: Pick<Logger, "info">): express.Express {
   const app = express();
-  applyRequestTracking({ app, deps: { tracker: createTracker({ observability }), env: loggingDisabled } });
+  applyRequestTracking({ app, deps: { tracker: createTracker({ observability }), logger, env: logger ? { TOVU_LOG_REQUESTS: "1" } : loggingDisabled } });
   app.get("/welcome", (_req, res) => res.status(200).send("ok"));
   app.post("/error", (_req, res) => res.status(500).json({ ok: false }));
   const adminRouter = express.Router();
-  adminRouter.get("/posts/:id", (_req, res) => res.status(200).json({ ok: true }));
-  app.use("/api/admin", adminRouter);
+  const posts = express.Router();
+  posts.get("/posts/:id", (_req, res) => res.status(200).json({ ok: true }));
+  adminRouter.use("/workspaces/:workspaceId", bindHttpMount({}, { template: "/workspaces/:workspaceId" }), posts);
+  app.use("/api/admin", bindHttpMount({ surface: "admin" }, { template: "/api/admin" }), adminRouter);
   return app;
 }
 
-test("records method, raw path, and status for a top-level matched route", async (t) => {
+test("records method, bounded start target, and status for a top-level matched route", async (t) => {
   const { port, calls } = createSpyObservabilityPort();
   const baseUrl = await startTestServer(buildTestApp(port), t);
 
@@ -68,20 +70,24 @@ test("records method, raw path, and status for a top-level matched route", async
 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].input.method, "GET");
-  assert.equal(calls[0].input.path, "/welcome");
+  assert.equal(calls[0].input.path, "http");
   assert.equal(calls[0].outcome.statusCode, 200);
   assert.equal(calls[0].outcome.routePattern, "/welcome");
 });
 
-test("reconstructs the FULL mount-aware route pattern for a route registered on a sub-router (req.baseUrl + req.route.path), not just the router-local pattern", async (t) => {
+test("records registered templates through nested parameterized mounts without resolving path values", async (t) => {
   const { port, calls } = createSpyObservabilityPort();
-  const baseUrl = await startTestServer(buildTestApp(port), t);
+  const logs: unknown[] = [];
+  const baseUrl = await startTestServer(buildTestApp(port, { info: (...args: unknown[]) => { logs.push(args); } }), t);
 
-  const res = await fetch(`${baseUrl}/api/admin/posts/abc123`);
+  const res = await fetch(`${baseUrl}/api/admin/workspaces/private-workspace/posts/private-post?token=private-query`);
   assert.equal(res.status, 200);
 
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].outcome.routePattern, "/api/admin/posts/:id");
+  assert.equal(calls[0].outcome.routePattern, "/api/admin/workspaces/:workspaceId/posts/:id");
+  assert.equal(logs.length, 1);
+  assert.match(JSON.stringify(logs), /workspaceId\/posts\/:id/);
+  assert.doesNotMatch(JSON.stringify([calls, logs]), /private-/);
 });
 
 test('an unmatched request (no route resolves, Express\'s default 404) reports the fixed literal "unmatched", not the raw (unbounded, attacker-controlled) path', async (t) => {
@@ -93,11 +99,7 @@ test('an unmatched request (no route resolves, Express\'s default 404) reports t
 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].outcome.routePattern, "unmatched");
-  assert.equal(
-    calls[0].input.path,
-    "/this/does/not/exist",
-    "input.path is recorded at request-start (before routing), so it still carries the raw path for attribute-level detail even when nothing matches"
-  );
+  assert.equal(calls[0].input.path, "http");
 });
 
 test("a 500 response from a matched route is recorded with its real status code", async (t) => {
@@ -138,7 +140,7 @@ test("two concurrent in-flight requests are tracked independently — one reques
   errorResponse!.status(500).json({ ok: false });
   const errorRes = await second;
   await errorRes.text();
-  assert.deepEqual(calls, [{ input: { method: "POST", path: "/error" }, outcome: { statusCode: 500, routePattern: "/error" } }]);
+  assert.deepEqual(calls, [{ input: { method: "POST", path: "http" }, outcome: { statusCode: 500, routePattern: "/error" } }]);
   welcomeResponse!.status(200).send("ok");
   const welcomeRes = await first;
   await welcomeRes.text();
@@ -151,8 +153,8 @@ test("two concurrent in-flight requests are tracked independently — one reques
   assert.equal(welcomeCall?.outcome.statusCode, 200);
   assert.equal(errorCall?.outcome.statusCode, 500);
   assert.deepEqual(calls, [
-    { input: { method: "POST", path: "/error" }, outcome: { statusCode: 500, routePattern: "/error" } },
-    { input: { method: "GET", path: "/welcome" }, outcome: { statusCode: 200, routePattern: "/welcome" } },
+    { input: { method: "POST", path: "http" }, outcome: { statusCode: 500, routePattern: "/error" } },
+    { input: { method: "GET", path: "http" }, outcome: { statusCode: 200, routePattern: "/welcome" } },
   ]);
   assert.deepEqual(logs, [
     { requestId: "second-request", method: "POST", routePattern: "/error", statusCode: 500, durationMs: 0 },
@@ -297,7 +299,7 @@ for (const scenario of [
     await res.text();
     assert.equal(res.headers.get("x-request-id"), "policy-request");
     assert.deepEqual(calls, [{
-      input: { method: "GET", path: "/admin/private.js" },
+      input: { method: "GET", path: "http" },
       outcome: { statusCode: scenario.statusCode, routePattern: "/admin/:asset" },
     }]);
     assert.deepEqual(info.mock.calls.map(call => call.arguments), scenario.logged ? [[
@@ -396,7 +398,7 @@ test('a client disconnect before finish settles the request as aborted rather th
   request.destroy();
   await disconnected;
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls, [{ input: { method: 'GET', path: '/waiting/private' }, outcome: { statusCode: 499, routePattern: '/waiting/:id' } }]);
+  assert.deepEqual(calls, [{ input: { method: 'GET', path: "http" }, outcome: { statusCode: 499, routePattern: '/waiting/:id' } }]);
 });
 
 test('a client disconnect inside middleware that no route matched settles as aborted with the fixed "unmatched" label', async t => {
@@ -416,5 +418,5 @@ test('a client disconnect inside middleware that no route matched settles as abo
   request.destroy();
   await disconnected;
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls, [{ input: { method: 'GET', path: '/private-slug/never-routed' }, outcome: { statusCode: 499, routePattern: 'unmatched' } }]);
+  assert.deepEqual(calls, [{ input: { method: 'GET', path: "http" }, outcome: { statusCode: 499, routePattern: 'unmatched' } }]);
 });

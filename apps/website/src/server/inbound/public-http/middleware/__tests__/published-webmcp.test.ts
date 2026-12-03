@@ -26,6 +26,7 @@ test('visitor content lookup is lazy, once per eligible HTML response, and absen
 test('an unavailable visitor publication policy keeps serving the page without publishing it', async t => {
   const app = express();
   const calls: { path: string }[] = [];
+  const operations: string[] = [];
   let available = false;
   applyPublishedWebMcp({
     app, readEnabled: async () => false,
@@ -34,7 +35,7 @@ test('an unavailable visitor publication policy keeps serving the page without p
       if (!available) throw new Error('policy store unavailable');
       return true;
     },
-  });
+  }, { reporter: { record({ operation }) { operations.push(operation); return { errorId: "ERR-0001-0002-0003-0004" }; } } });
   const html = '<html><body><article>Published story</article><div id="tovu-site-assistant-root"></div></body></html>';
   app.get('/story', (_req, res) => res.type('html').send(html));
   const url = `${await startTestServer(app, t)}/story?edition=2`;
@@ -43,6 +44,8 @@ test('an unavailable visitor publication policy keeps serving the page without p
   assert.equal(refused.status, 200);
   assert.equal(await refused.text(), html);
   assert.deepEqual(calls, [{ path: '/story' }]);
+
+  assert.deepEqual(operations, ['published-webmcp.publication']);
 
   available = true;
   const recovered = await fetch(url);
@@ -162,4 +165,23 @@ test('raw theme files stay byte-exact under both theme asset mounts, live and pr
   const base = await startTestServer(app, t);
   assert.equal(await (await fetch(`${base}/theme-assets/live/pages/blank.html`)).text(), html);
   assert.equal(await (await fetch(`${base}/theme-preview-assets/rev/live/pages/blank.html`)).text(), html);
+});
+
+test('a failed WebMCP setting keeps HTML readable and exports skip the setting altogether', async t => {
+  const app = express(), operations: string[] = [];
+  let reads = 0;
+  applyPublishedWebMcp({ app, readEnabled: async () => { reads++; throw new Error('private setting detail'); } }, {
+    reporter: { record({ operation }) { operations.push(operation); return { errorId: "ERR-0001-0002-0003-0004" }; } },
+  });
+  app.get('/', (_req, res) => res.type('html').send('<html><body><form toolname="contact"></form>Story</body></html>'));
+  const base = await startTestServer(app, t);
+  for (const headers of [new Headers(), new Headers({ 'x-tovu-static-export': '1' })]) {
+    const page = await fetch(base, { headers });
+    assert.equal(page.status, 200);
+    const wire = await page.text();
+    assert.match(wire, /Story/);
+    assert.doesNotMatch(wire, /toolname|private setting detail/);
+  }
+  assert.equal(reads, 1);
+  assert.deepEqual(operations, ['published-webmcp.enabled']);
 });
