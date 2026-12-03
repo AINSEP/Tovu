@@ -647,11 +647,13 @@ test("a known-failed daemon short-circuits every proxied route to an immediate 5
   const res = await fetch(`${baseUrl}/api/runs`, { headers: { cookie } });
 
   assert.equal(res.status, 503);
-  assert.deepEqual(await res.json(), {
+  const { errorId, ...body } = await res.json();
+  assert.match(errorId, /^ERR-/);
+  assert.deepEqual(body, {
     error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
-    detail: "controlled readiness failure",
+    action: "Retry your message. If it keeps failing, restart the site.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use",
+    reasonCode: "daemon-port-conflict",
   });
   assert.equal(
     recorded.length,
@@ -699,20 +701,22 @@ test("a known-failed daemon short-circuits run start and chat activation to the 
   t.after(() => clearAssistantDaemonFailure());
   const expected = {
     error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
-    detail: "controlled readiness failure",
+    action: "Retry your message. If it keeps failing, restart the site.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use",
+    reasonCode: "daemon-port-conflict",
   };
 
   const start = await fetch(`${baseUrl}/api/runs`, {
     method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ agentId: "claude", contextRef: "{}" }),
   });
   assert.equal(start.status, 503);
-  assert.deepEqual(await start.json(), expected);
+  const { errorId, ...body } = await start.json();
+  assert.match(errorId, /^ERR-/);
+  assert.deepEqual(body, expected);
 
   const activate = await fetch(`${baseUrl}/api/frontend-sessions/activate`, { method: "POST", headers: { cookie } });
   assert.equal(activate.status, 503);
-  assert.deepEqual(await activate.json(), expected);
+  assert.deepEqual(await activate.json(), { ...expected, errorId });
   assert.deepEqual(recorded, [], "neither route reaches the daemon's port");
   assert.deepEqual(routeErrors, [], "both routes end at the 503 without raising after it");
 });
@@ -729,11 +733,13 @@ test("a known-failed daemon short-circuits the dedicated attachment-upload proxy
   });
 
   assert.equal(res.status, 503);
-  assert.deepEqual(await res.json(), {
+  const { errorId, ...body } = await res.json();
+  assert.match(errorId, /^ERR-/);
+  assert.deepEqual(body, {
     error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
-    detail: "controlled readiness failure",
+    action: "Retry your message. If it keeps failing, restart the site.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use",
+    reasonCode: "daemon-port-conflict",
   });
   assert.equal(recorded.length, 0);
 });
@@ -836,11 +842,13 @@ test("a known-failed daemon also short-circuits the tool catalog routes to 503, 
   const res = await fetch(`${baseUrl}/api/tools/search?q=search`, { headers: { cookie } });
 
   assert.equal(res.status, 503);
-  assert.deepEqual(await res.json(), {
+  const { errorId, ...body } = await res.json();
+  assert.match(errorId, /^ERR-/);
+  assert.deepEqual(body, {
     error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
-    detail: "controlled readiness failure",
+    action: "Retry your message. If it keeps failing, restart the site.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use",
+    reasonCode: "daemon-port-conflict",
   });
   assert.equal(recorded.length, 0, "the stand-in daemon is healthy and would have answered — reaching it means the short-circuit didn't fire");
 });

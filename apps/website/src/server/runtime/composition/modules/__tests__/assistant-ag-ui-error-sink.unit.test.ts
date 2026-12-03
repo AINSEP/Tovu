@@ -7,7 +7,7 @@ import { createTovuErrorReporter } from "../../error-reporter.js";
  * @file Codex FIX 13: the AG-UI route's last-resort catch goes through the ONE composed incident path
  * (the P4 reporter bound at the host seam), never console or a raw tracker call. Witness: a thrown
  * error carrying a secret in its message, its `cause` and an own field reaches neither the host record
- * nor the tracker, the browser gets only the generic stream error, and one incident id is minted.
+ * nor the tracker, the browser gets only the referenced stream error, and one incident id is minted.
  */
 
 const TOVU_KEY_SECRET = "Zq9Xw8Vu7Ts6Rq5Po4Nm3Lk2";
@@ -45,7 +45,7 @@ function harness() {
   return { sinks, handler: handlers[0]! };
 }
 
-test("an unhandled AG-UI error is one sanitized incident plus the generic stream error", async (t) => {
+test("an unhandled AG-UI error is one sanitized incident plus the referenced stream error", async (t) => {
   const { sinks, handler } = harness();
   t.mock.method(console, "error", (...args: unknown[]) => { sinks.console.push(args); });
   const thrown = secretError();
@@ -66,10 +66,11 @@ test("an unhandled AG-UI error is one sanitized incident plus the generic stream
   assert.equal(ids.size, 1, "one incident id across the host record and the tracker");
   assert.equal(sinks.frames.length, 1);
   assert.match(sinks.frames[0]!, /RUN_ERROR/);
+  assert.match(sinks.frames[0]!, new RegExp(`Reference ${[...ids][0]}\\.`));
   assert.ok(!sinks.frames[0]!.includes(TOVU_KEY_SECRET));
 });
 
-test("an AG-UI error before the stream starts is one sanitized incident handed to the next error handler, with no stream frame", async (t) => {
+test("an AG-UI error before the stream starts goes directly to the host closer", async (t) => {
   const { sinks, handler } = harness();
   t.mock.method(console, "error", (...args: unknown[]) => { sinks.console.push(args); });
   const thrown = secretError();
@@ -80,8 +81,7 @@ test("an AG-UI error before the stream starts is one sanitized incident handed t
 
   assert.deepEqual(forwarded, [thrown], "the error goes to the host's error middleware, unchanged");
   assert.deepEqual(sinks.frames, [], "no RUN_ERROR frame on a response that never started streaming");
-  assert.equal(sinks.tracker.length, 1, "exactly one tracker report");
-  const everything = dump({ logger: sinks.logger, tracker: sinks.tracker, console: sinks.console });
-  for (const secret of [TOVU_KEY_SECRET, CAUSE_SECRET, FIELD_SECRET]) assert.ok(!everything.includes(secret), `leaked ${secret}`);
-  assert.equal(sinks.console.length, 0, "no raw console sink");
+  assert.equal(sinks.tracker.length, 0, "the closing responder owns the incident");
+  assert.equal(sinks.logger.length, 0);
+  assert.equal(sinks.console.length, 0);
 });

@@ -1,3 +1,4 @@
+import type { SiteAssistantPublicError } from "./public-errors.js";
 import type { VisitorExecutionPorts } from "./visitor-execution-ports.js";
 /** Tovu's anonymous execution adapter. No admin registry, catalog, invoker or plugin port exists. */
 import type { ToolRegistration } from "@jini-ai/core";
@@ -24,7 +25,7 @@ export interface VisitorCapabilityContract {
 export type VisitorToolOutcome =
   | { readonly kind: "ok"; readonly result: unknown; readonly directive?: ClientDirective }
   | { readonly kind: "refused"; readonly reason: string }
-  | { readonly kind: "error"; readonly error: unknown };
+  | { readonly kind: "error"; readonly error: unknown; readonly failure?: SiteAssistantPublicError; readonly executionId?: string };
 export interface VisitorExecutor {
   availableToolNames(required: Record<string, never>, optional?: Record<string, never>): Promise<readonly string[]>;
   isAdvertised(required: { toolId: string }, optional?: Record<string, never>): boolean;
@@ -80,7 +81,8 @@ export function createVisitorExecutor({ capabilities }: { capabilities: readonly
   const registry = createToolRegistry({});
   const scopedPorts = ports ? { ...ports, requiresConfirmation: ({ toolId, input }: { toolId: string; input: unknown }) => capabilityNeedsApproval({ capabilities, toolId, input }) } : undefined;
   const confirmation = scopedPorts ? createVisitorConfirmationGate({ ports: scopedPorts, resume: args => executor.resumeConfirmation(args) }) : undefined;
-  registerCapabilities({ capabilities, registry, ports, confirmation });
+  const failures = new Map<string, SiteAssistantPublicError>();
+  registerCapabilities({ capabilities, registry, ports, confirmation, failures });
   const executor = createToolExecutor({ registry }, { now: ports?.clock.nowMs.bind(ports.clock), delegate: confirmation?.delegate });
   const runId = ports?.runId ?? "visitor-turn";
   const signal = ports?.signal;
@@ -105,9 +107,14 @@ export function createVisitorExecutor({ capabilities }: { capabilities: readonly
         const outcome = await audited(options).execute({ principal: { id: "anonymous-visitor" }, run: { id: runId }, toolId,
           input: structuredClone(input) }, { signal });
         confirmation?.forget({ executionId: outcome.executionId });
+        const failure = failures.get(outcome.executionId);
+        failures.delete(outcome.executionId);
         // Caller classes are transport-owned. A forged class never reaches a public handler.
         if (isVisitorRefusal({ outcome })) return { kind: "refused" as const, reason: VISITOR_TOOL_REFUSAL };
-        if (outcome.status !== "completed") return { kind: "error" as const, error: outcome.error ?? outcome.status };
+        if (outcome.status !== "completed") return {
+          kind: "error" as const, error: outcome.error ?? outcome.status,
+          ...(ports?.recordExecutionFailure ? { executionId: outcome.executionId } : {}), ...(failure ? { failure } : {}),
+        };
         return visitorOutput({ output: outcome.output });
       } catch (error) {
         ports?.reportError({ error });
@@ -120,9 +127,9 @@ export function createVisitorExecutor({ capabilities }: { capabilities: readonly
 /** Install only reviewed contracts; the policy/handler closures retain their existing owners.
  * @complexity O(t) registrations for the fixed visitor catalog.
  */
-function registerCapabilities({ capabilities, registry, ports, confirmation }: {
+function registerCapabilities({ capabilities, registry, ports, confirmation, failures }: {
   capabilities: readonly VisitorCapabilityContract[]; registry: ReturnType<typeof createToolRegistry>;
-  ports?: VisitorExecutionPorts; confirmation?: ReturnType<typeof createVisitorConfirmationGate>;
+  ports?: VisitorExecutionPorts; confirmation?: ReturnType<typeof createVisitorConfirmationGate>; failures: Map<string, SiteAssistantPublicError>;
 }, _options = {}): void {
   for (const capability of capabilities) {
     if (capability.visitorOfferable !== true) continue;
@@ -152,7 +159,10 @@ function registerCapabilities({ capabilities, registry, ports, confirmation }: {
         } catch (error) {
           // Jini returns a message string. Preserve the original stack server-side, while a
           // disconnected caller's aborted work needs no operational error report.
-          if (!signal.aborted && !(error instanceof VisitorPlanRefused)) ports?.reportError({ error });
+          if (!signal.aborted && !(error instanceof VisitorPlanRefused)) {
+            if (ports?.recordExecutionFailure) failures.set(executionId, ports.recordExecutionFailure({ error, executionId }));
+            else ports?.reportError({ error });
+          }
           throw error;
         }
       },

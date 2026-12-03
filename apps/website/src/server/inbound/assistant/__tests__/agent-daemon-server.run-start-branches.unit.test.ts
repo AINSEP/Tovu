@@ -1,3 +1,4 @@
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
@@ -329,7 +330,8 @@ describe("terminal waits — a lost completion signal still releases and cleans 
     }
   }
 
-  test("a rejected terminal wait is logged for both holds, attachment cleanup still runs, and its failure is logged without stranding a hold", async () => {
+  test("one rejected terminal wait releases both holds and records claimed cleanup independently", async () => {
+    const incidents = createRouteIncidentReporter();
     const run = conversationRun();
     // The completion signal is lost only once the run has launched; preparation sees an ordinary pending wait.
     const pendingWaits: Array<(error: Error) => void> = [];
@@ -337,32 +339,33 @@ describe("terminal waits — a lost completion signal still releases and cleans 
     const holds = { acquired: 0, released: 0 };
     const cleaned: unknown[] = [];
     await start({ prompt: "go" }, { ...run, lifecycle }, {
+      reporter: incidents.reporter,
       idlePark: { hold: () => { holds.acquired += 1; let once = false; return () => { if (!once) { once = true; holds.released += 1; } }; } },
       attachmentStore: { cleanupRun: async (input: unknown) => { cleaned.push(input); throw new Error("disk gone"); } },
     });
-    assert.equal(pendingWaits.length, 2);
-    for (const lose of pendingWaits) lose(new Error("event log closed"));
+    assert.equal(pendingWaits.length, 1);
+    pendingWaits[0]!(new Error("event log closed"));
     await settle(() => cleaned.length === 1 && holds.acquired > 0 && holds.released === holds.acquired);
     assert.deepEqual(cleaned, [{ runId: "daemon-test-run" }]);
-    // describeErrorForLog keeps only the error's class, never its message, in the daemon log.
-    assert.deepEqual([...run.calls.errors].sort(), [
-      "[agent-daemon] run daemon-test-run: attachment cleanup failed Error: disk gone",
-      "[agent-daemon] run daemon-test-run: could not wait for completion before cleaning up: Error",
-      "[agent-daemon] run daemon-test-run: could not wait for completion before releasing activity: Error",
+    assert.deepEqual(incidents.reports.map(report => report.context.operation), [
+      "assistant.run.wait-for-terminal", "assistant.run.cleanup-claimed-attachments",
     ]);
+    assert.ok(incidents.reports.every(report => report.context.attributes?.runId === "daemon-test-run"));
+    assert.deepEqual(run.calls.errors, []);
   });
 
-  test('a rejected staged cleanup still cleans claimed uploads and releases every activity hold', async () => {
+  test('a synchronous staged cleanup failure still cleans claimed uploads and releases every hold', async () => {
+    const incidents = createRouteIncidentReporter();
     const run = conversationRun();
     let finish!: () => void;
     const terminal = new Promise<void>(resolve => { finish = resolve; });
     const cleaned: string[] = [];
-    const stagedAttachmentCleanupByRunId = new Map([['daemon-test-run', async () => {
+    const stagedAttachmentCleanupByRunId = new Map([['daemon-test-run', () => {
       cleaned.push('staged'); throw new Error('copy removal failed');
     }]]);
     let holds = 0;
     await start({ prompt: 'go' }, { ...run, lifecycle: { ...run.lifecycle, waitForTerminal: () => terminal } }, {
-      stagedAttachmentCleanupByRunId,
+      stagedAttachmentCleanupByRunId, reporter: incidents.reporter,
       idlePark: { hold: () => { holds++; return () => { holds--; }; } },
       attachmentStore: { cleanupRun: async (input: unknown) => {
         assert.deepEqual(input, { runId: 'daemon-test-run' }); cleaned.push('claimed');
@@ -371,7 +374,8 @@ describe("terminal waits — a lost completion signal still releases and cleans 
     finish();
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual(cleaned, ['staged', 'claimed']);
-    assert.deepEqual(run.calls.errors, ['[agent-daemon] staged attachment cleanup failed']);
+    assert.deepEqual(run.calls.errors, []);
+    assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.run.cleanup-staged-attachments"]);
     assert.equal(stagedAttachmentCleanupByRunId.has('daemon-test-run'), false);
     assert.equal(holds, 0);
   });
@@ -504,36 +508,73 @@ describe("onStarted — a run that ends while it is still being prepared", () =>
     }
   }
 
-  test("a run cancelled during the agent inventory read fails at the tool-access stage instead of launching without its record", async () => {
-    let endRun!: () => void;
-    const terminal = new Promise(resolve => { endRun = () => resolve({ state: "cancelled" }); });
-    const failures: Array<{ runId: string; message: string; startup?: { stage: string; error: unknown } }> = [];
-    const errors: string[] = [];
-    let launched = false;
-    await assert.rejects(captureDaemonRun({ prompt: "go" }, { lifecycle: { waitForTerminal: () => terminal }, bindings: {
-      assistantInventory: { listAssistantAgents: async () => {
-        endRun();
-        await new Promise(resolve => setImmediate(resolve));
-        return [{ id: "claude", available: true, authStatus: "unknown" }];
-      } },
-      agentExecutor: { run: async () => { launched = true; } },
-      console: { error: (...args: unknown[]) => { errors.push(args.map(String).join(" ")); }, log() {}, warn() {} },
-      failRunBeforeStart: async (input: { runId: string; message: string; startup?: { stage: string; error: unknown } }) => { failures.push(input); },
-    } }), { message: "onStarted did not call the executor" });
-    assert.equal(launched, false);
-    assert.equal(failures.length, 1);
-    assert.equal(failures[0]?.runId, "daemon-test-run");
-    assert.equal(failures[0]?.message, "The assistant could not start this execution attempt.");
-    assert.equal(failures[0]?.startup?.stage, "tool access consent");
-    assert.equal((failures[0]?.startup?.error as Error).message, "agent run has no tool access record after preparation");
-    assert.deepEqual(errors, ["[agent-daemon] run daemon-test-run failed to start Error: agent run has no tool access record after preparation"]);
+  test("preparation rejection holds daemon activity until referenced terminalization settles", async () => {
+    const incidents = createRouteIncidentReporter();
+    let holds = 0;
+    let allowFinish!: () => void;
+    let terminalMessage!: (message: string) => void;
+    const entering = new Promise<string>(resolve => { terminalMessage = resolve; });
+    const finalizing = new Promise<void>(resolve => { allowFinish = resolve; });
+    const run = captureDaemonRun({ prompt: "go" }, { bindings: {
+      reporter: incidents.reporter,
+      idlePark: { hold: () => { holds++; return () => { holds--; }; } },
+      customInstructionsCache: { refresh: async () => { throw new Error("private instruction refresh fault"); } },
+      failRunBeforeStart: async ({ message }: { message: string }) => {
+        terminalMessage(message);
+        await finalizing;
+        throw new Error("terminal state write failed");
+      },
+    } });
+    const launch = assert.rejects(run, /onStarted did not call the executor/);
+    const message = await Promise.race([entering, launch.then(() => assert.fail("terminalization did not start"))]);
+    assert.match(message, new RegExp(String(incidents.reports[0]?.context.attributes?.incidentId)));
+    assert.equal(message.includes("private instruction"), false);
+    assert.equal(holds, 2);
+    allowFinish();
+    await settle(() => holds === 1);
+    assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.run.prepare", "assistant.run.preparation-task"]);
+    await launch;
   });
 
-  test("a staged attachment cleanup that rejects at terminal is logged and removed from the staging map", async () => {
+  test("a runtime-terminalized attempt keeps its outcome after a late preparation rejection", async () => {
+    const incidents = createRouteIncidentReporter();
+    let transitions = 0;
+    const lifecycle = { waitForTerminal: async () => ({ state: "cancelled" }), get: async () => ({ state: "cancelled" }) };
+    await assert.rejects(captureDaemonRun({ prompt: "go" }, { lifecycle, bindings: {
+      reporter: incidents.reporter,
+      customInstructionsCache: { refresh: async () => { throw new Error("late rejection"); } },
+      failRunBeforeStart: async () => { transitions++; },
+    } }), /onStarted did not call the executor/);
+    assert.equal(transitions, 0);
+    assert.equal(incidents.reports.length, 0);
+  });
+
+  test("throwing terminal teardown releases its hold and continues attachment cleanup", async () => {
+    const incidents = createRouteIncidentReporter();
+    const run = conversationRun();
+    let releaseTerminal!: () => void;
+    const terminal = new Promise<void>(resolve => { releaseTerminal = resolve; });
+    const binding = { ...run, lifecycle: { ...run.lifecycle, waitForTerminal: () => terminal } };
+    let holds = 0;
+    const cleanup: string[] = [];
+    await start({ prompt: "go" }, binding, {
+      reporter: incidents.reporter,
+      idlePark: { hold: () => { holds++; return () => { holds--; }; } },
+      siteTools: { start: async () => {}, preflight: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [] }),
+        withRun: ({ fn }: { fn: () => unknown }) => fn(), finish: () => { throw new Error("teardown"); } },
+      attachmentStore: { cleanupRun: async () => { cleanup.push("claimed"); } },
+    });
+    releaseTerminal();
+    await settle(() => holds === 0);
+    assert.deepEqual(cleanup, ["claimed"]);
+    assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.run.cleanup"]);
+  });
+
+  test("a rejected staged cleanup is recorded and removed from the staging map", async () => {
+    const incidents = createRouteIncidentReporter();
     let endRun!: () => void;
     const terminal = new Promise(resolve => { endRun = () => resolve({ state: "succeeded" }); });
     const staged = new Map<string, () => Promise<void>>();
-    const errors: string[] = [];
     let cleanups = 0;
     await captureDaemonRun({ prompt: "go" }, { lifecycle: { waitForTerminal: () => terminal }, bindings: {
       stagedAttachmentCleanupByRunId: staged,
@@ -541,13 +582,13 @@ describe("onStarted — a run that ends while it is still being prepared", () =>
         staged.set(run.id, async () => { cleanups += 1; throw new Error("rm failed"); });
         return {};
       },
-      console: { error: (...args: unknown[]) => { errors.push(args.map(String).join(" ")); }, log() {}, warn() {} },
+      reporter: incidents.reporter,
     } });
     assert.equal(staged.size, 1, "the staged cleanup waits for the run's terminal state");
     endRun();
-    await settle(() => errors.length > 0);
+    await settle(() => incidents.reports.length > 0);
     assert.equal(cleanups, 1);
     assert.equal(staged.size, 0);
-    assert.deepEqual(errors, ["[agent-daemon] staged attachment cleanup failed"]);
+    assert.equal(incidents.reports[0]?.context.operation, "assistant.run.cleanup-staged-attachments");
   });
 });

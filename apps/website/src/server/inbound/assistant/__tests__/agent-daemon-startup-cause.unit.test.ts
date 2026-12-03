@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startupFailureMessage } from '@jini-ai/agent-runtime';
+import { createRouteIncidentReporter } from '#src/server/__tests__/helpers/route-incident-reporter';
 import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
 import { failRunBeforeStart } from '@jini-ai/daemon/session-coordination';
 import { captureDaemonRun } from './helpers/daemon-source.js';
 
-test('onStarted saves the preparation stage and cause on a pre-spawn rejection', async () => {
+test('onStarted sends a reference for a pre-spawn rejection and keeps its cause in the incident', async () => {
+  const incidents = createRouteIncidentReporter();
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   await lifecycle.rehydrate({});
   await lifecycle.start({ contextRef: 'startup-cause' }, { runId: 'daemon-test-run' });
@@ -15,8 +16,7 @@ test('onStarted saves the preparation stage and cause on a pre-spawn rejection',
     lifecycle, terminalFailure: true,
     bindings: {
       failRunBeforeStart,
-      // The production binding (`agentRuntime.failures.startupMessage`), not the capture's stage-only stub.
-      startupMessage: startupFailureMessage,
+      reporter: incidents.reporter,
       console: { error() {}, warn() {}, log() {} },
       runOwners: { record() {}, forget() {} }, runCredentials: { revoke() {} }, RUN_OWNER_RETENTION_MS: 0,
       attachmentStore: undefined,
@@ -27,8 +27,9 @@ test('onStarted saves the preparation stage and cause on a pre-spawn rejection',
   const error = events.find(event => event.kind === 'error');
   assert.ok(error);
   const message = (error.payload as { message: string }).message;
-  assert.match(message, /Startup stage: attachment preparation/);
-  assert.match(message, /attachment store unavailable/);
+  assert.equal(incidents.reports.length, 1);
+  assert.match(message, new RegExp(String(incidents.reports[0]?.context.attributes?.incidentId)));
+  assert.doesNotMatch(message, /attachment store unavailable/);
   assert.ok(!message.includes('private-value'));
   assert.ok(Buffer.byteLength(message) <= 2048);
 });

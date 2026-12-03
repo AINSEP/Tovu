@@ -65,7 +65,7 @@ export function agUiApprovalChannel(
     const segment = segments.current;
     const interruptId = directive.challengeId;
     if (!resume.parkVisitorApproval({ owner, threadId, runId: segment.runId, interruptId, held, abandonAtMs: nowMs() + waitMs })) {
-      void confirmations.confirm({ challengeId: interruptId, allow: false, owner });
+      void resume.denyVisitorApproval({ challengeId: interruptId, owner });
       return;
     }
     // Normal segment close is not Stop: parked first, then the segment ends with writableEnded set,
@@ -122,13 +122,13 @@ async function resumePreflightStatus({ req, ports }: { req: Request; ports: Visi
  * enabled check, closed body shape and JSON/same-origin protection. Missing, expired, foreign,
  * mismatched, replayed and ownerless answers all get the same plain sentence.
  */
-export async function handleVisitorAgUiResume({ req, res, ports }: { req: Request; res: Response; ports: VisitorResumePorts }, _optional = {}): Promise<void> {
+export async function handleVisitorAgUiResume({ req, res, ports }: { req: Request; res: Response; ports: VisitorResumePorts }, optional: { onFault?: (required: { error: unknown }) => void } = {}): Promise<void> {
   res.setHeader("Cache-Control", "no-store");
   const refusedStatus = await resumePreflightStatus({ req, ports }, {});
   if (refusedStatus) { res.status(refusedStatus).json({ error: VISITOR_TOOL_REFUSAL }); return; }
   const owner = await ports.resolveApprovalOwner(requestHookInput({ req }));
   const result = await ports.resume.resumeVisitorApproval({ input: req.body, owner,
-    attachResponse: ({ threadId, runId }) => ports.openSegment({ req, res, threadId, runId }) });
+    attachResponse: ({ threadId, runId }) => ports.openSegment({ req, res, threadId, runId }) }, optional);
   // A Stop ended the held call: there is no segment to stream, only the acknowledgement.
   if (result === "stopped" && !res.headersSent) { res.status(204).end(); return; }
   if (result === "expired" && !res.headersSent) res.status(400).json({ error: VISITOR_APPROVAL_EXPIRED });

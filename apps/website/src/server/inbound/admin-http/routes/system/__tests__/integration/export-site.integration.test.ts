@@ -1,6 +1,7 @@
 import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -340,4 +341,42 @@ test("export-site: `body === undefined || body === null` short-circuit in parseT
   assert.equal((getBody() as { status: string }).status, "running");
 
   assert.equal((await waitForSettled(baseUrl, cookie, deps.workspaceId)).status, "completed");
+});
+
+test("export-site: an accepted output failure polls as a safe incident", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "tovu-export-int-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { createNoopObservabilityPort } = await import("@jini-ai/core/contracts/observability");
+  const { createTracker } = await import("@jini-ai/diagnostics/observability/node");
+  const reports: import("@jini-ai/core/contracts/observability").ErrorReport[] = [];
+  const outcomes: import("@jini-ai/core/contracts/observability").OperationTrackingOutcome[] = [];
+  const observability: RouteDeps["observability"] = {
+    ...createNoopObservabilityPort({}),
+    reportError: report => { reports.push(report); },
+    trackOperation: ({ name }) => ({ run: work => work(), end: outcome => {
+      if (name === "site.export") outcomes.push(outcome);
+    } }),
+  };
+  const canary = "private-export-output-filesystem-canary";
+  const deps = testDeps(dir, {
+    observability, tracker: createTracker({ observability }),
+    runExportSite: async () => {
+      await writeFile(path.join(dir, canary, "index.html"), "final output");
+      return assert.fail("writing into a missing output directory must reject");
+    },
+  });
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const trigger = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/system/export`, {
+    method: "POST", headers: { cookie },
+  });
+  assert.equal(trigger.status, 202);
+  await trigger.text();
+  const snapshot = await waitForSettled(baseUrl, cookie, deps.workspaceId);
+  assert.equal(snapshot.status, "errored");
+  assert.match(String(snapshot.errorId), /^ERR-/);
+  assert.equal(snapshot.error, `The site export could not finish. Check the export output and try again. Reference ${snapshot.errorId}.`);
+  assert.equal(JSON.stringify(snapshot).includes(canary), false);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0]?.context.attributes?.incidentId, snapshot.errorId);
+  assert.deepEqual(outcomes.map(({ failed }) => failed), [true]);
 });

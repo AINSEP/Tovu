@@ -75,28 +75,29 @@ test("turn output goes only to the current live segment and is dropped while par
   assert.equal(first.writes.length, 3, "the same writer follows the replacement segment");
 });
 
-function recordingConfirmations() {
+function recordingConfirmations(fail?: Error) {
   const confirms: unknown[] = [];
   const confirmations: VisitorConfirmations = {
     request: async () => true,
-    confirm: async (required) => { confirms.push(required); return true; },
+    confirm: async (required) => { confirms.push(required); if (fail) throw fail; return true; },
   };
   return { confirmations, confirms };
 }
 
-function harness() {
+function harness(fail?: Error) {
+  const errors: unknown[] = [];
+  const { confirmations, confirms } = recordingConfirmations(fail);
   const scheduled: number[] = [];
   const resume = createVisitorAgUiResume<VisitorSegment>({
     nowMs: () => 1_000, scheduler: { schedule: ({ delayMs }) => { scheduled.push(delayMs); return () => {}; } },
-    confirm: async () => true, reportError: () => {},
+    confirm: confirmations.confirm, reportError: ({ error }) => { errors.push(error); },
   });
   const { segment, interrupts, ended } = fakeSegment({ runId: "run-visitor-1" });
   const segments = createVisitorTurnSegments({ initial: segment });
-  const { confirmations, confirms } = recordingConfirmations();
   const abort = new AbortController();
   const channel = agUiApprovalChannel({ confirmations, resume, segments, owner: OWNER, quotaKey: QUOTA_KEY,
     threadId: "thread-visitor", nowMs: () => 1_000, waitMs: 45_000, abort });
-  return { resume, segments, channel, confirms, interrupts, ended, scheduled, abort };
+  return { resume, segments, channel, confirms, interrupts, ended, scheduled, abort, errors };
 }
 
 const otherHeld = (): HeldVisitorApproval<VisitorSegment> => ({ quotaKey: QUOTA_KEY, attach: () => {}, cleanup: () => {} });
@@ -115,6 +116,21 @@ test("a visitor whose client already holds two approvals is denied the third ins
   assert.deepEqual(h.interrupts, []);
   assert.equal(h.ended(), 0);
   assert.equal(h.abort.signal.aborted, false);
+});
+
+test("a failed denial after refused parking is observed once", async () => {
+  const failure = new Error("confirmation store offline");
+  const h = harness(failure);
+  for (const interruptId of ["held-a", "held-b"]) {
+    assert.equal(h.resume.parkVisitorApproval({ owner: OWNER, threadId: "thread-other", runId: "run-other",
+      interruptId, held: otherHeld(), abandonAtMs: 9_000 }), true);
+  }
+  h.channel.confirmation!.emit({ kind: "tool_confirmation", challengeId: "challenge-third", title: "Send form", summary: "to the owner" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.confirms, [{ challengeId: "challenge-third", allow: false, owner: OWNER }]);
+  assert.deepEqual(h.errors, [failure]);
+  assert.equal(h.segments.parked, false);
+  assert.equal(h.ended(), 0);
 });
 
 test("an accepted approval parks the turn, writes one interrupt naming the card and ends the segment", () => {

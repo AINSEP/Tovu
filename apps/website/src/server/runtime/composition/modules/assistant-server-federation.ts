@@ -1,4 +1,5 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { runDetached } from "./assistant-detached-task.js";
 import type { ToolAccessChange } from "@jini-ai/core/contracts/site/daemon";
 import { lowerAssistantToolAccess } from "./assistant-tool-access-lowering.js";
 import type { ByokToolSurface } from "#src/assistant/byok-tool-surface";
@@ -25,7 +26,7 @@ export interface AssistantServerFederation {
  */
 export function createAssistantServerFederation(
   { toolSurface }: { toolSurface: Pick<ByokToolSurface, "readFederationAdmissions" | "awaitFederation" | "federation" | "daemonCalls"> },
-  optional: { lowerLocal?: (change: ToolAccessChange) => Promise<void> } = {},
+  optional: { lowerLocal?: (change: ToolAccessChange) => Promise<void>; reporter?: Pick<ErrorReporter, "record"> } = {},
 ): AssistantServerFederation {
   const readAdmissions = () => toolSurface.readFederationAdmissions({}, {});
 
@@ -44,7 +45,12 @@ export function createAssistantServerFederation(
       if (lowered) {
         await Promise.all([lowerAssistantToolAccess(lowered, {}), optional.lowerLocal?.(lowered)]);
         // Stop/cleanup certifies OFF; optional discovery latency must not turn that into a failure.
-        void reload({}, {}).catch((error: unknown) => console.error("[assistant] Could not reload the tool federation", describeErrorForLog({ err: error })));
+        if (optional.reporter) {
+          void runDetached({ reporter: optional.reporter, operation: "assistant.federation.reload-after-lowering", work: () => reload({}) });
+        } else {
+          // Legacy embedders can omit telemetry and still retain their existing fail-soft refresh.
+          void reload({}).catch(() => undefined);
+        }
         return;
       }
       await reload({}, {});

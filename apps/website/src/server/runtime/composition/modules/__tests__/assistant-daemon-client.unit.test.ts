@@ -1,3 +1,5 @@
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "../../../lifecycle/readiness-state.js";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
@@ -11,6 +13,7 @@ import {
   cancelDaemonRunBestEffort,
   outboundHeaders,
   awaitDaemonForResponse,
+  respondIfDaemonKnownFailed,
   fetchAgentDaemon as demandFetch,
   fetchAgentDaemonEventStream as demandStream,
 } from "../assistant-daemon-client.js";
@@ -326,11 +329,11 @@ test("cancelDaemonRunBestEffort traces its fire-and-forget POST without the run 
   assertSpanOmits(span, ["run-secret-42", "cancel", "tok-otel-123"]);
 });
 
-test("fetchAgentDaemonEventStream: the span ends at the response headers with their status, not with the stream", async (t) => {
+test("fetchAgentDaemonEventStream: the span closes on body cancellation and HTTP terminal status", async (t) => {
   const daemon = await startDaemon(t, (seen, res) => {
     res.writeHead(seen.url.includes("missing") ? 404 : 200, { "content-type": "text/event-stream" });
     if (seen.url.includes("missing")) res.end();
-    else res.write("data: {}\n\n"); // stays open: the span must not wait for it
+    else res.write("data: {}\n\n");
   });
   withEnv(t, { JINI_AGENT_DAEMON_URL: daemon.origin, [TOKEN_ENV]: "tok-otel-123" });
   const { exporter, port } = createInMemoryOtel();
@@ -338,16 +341,41 @@ test("fetchAgentDaemonEventStream: the span ends at the response headers with th
 
   const open = await fetchAgentDaemonEventStream({ req: req, res: fakeRes().res, path: "/api/runs/run-secret-42/events" }, { observability: port });
   assert.equal(open?.statusCode, 200);
+  assert.deepEqual(exporter.getFinishedSpans(), []);
+  await open?.body.cancel();
   const [okSpan] = await finishedSpans(exporter, 1);
   assert.equal(okSpan.name, "GET 127.0.0.1");
   assert.equal(okSpan.attributes["http.response.status_code"], 200);
   assertSpanOmits(okSpan, ["run-secret-42", "/events", "tok-otel-123"]);
-  await open?.body.cancel();
-
-  assert.equal((await fetchAgentDaemonEventStream({ req: req, res: fakeRes().res, path: "/api/runs/missing/events" }, { observability: port }))?.statusCode, 404);
+  const missing = await fetchAgentDaemonEventStream({ req, res: fakeRes().res, path: "/api/runs/missing/events" }, { observability: port });
+  assert.equal(missing?.statusCode, 404);
+  await missing?.body.getReader().read();
   const notFound = (await finishedSpans(exporter, 2))[1];
   assert.equal(notFound.status.code, SpanStatusCode.ERROR);
   assert.equal(notFound.attributes["http.response.status_code"], 404);
+});
+
+test("a daemon stream cut after its first frame ends one failed outbound observation", async t => {
+  let cut = () => assert.fail("stream did not open");
+  const daemon = await startDaemon(t, (_seen, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write("data: first\n\n");
+    cut = () => { res.destroy(); };
+  });
+  withEnv(t, { JINI_AGENT_DAEMON_URL: daemon.origin, [TOKEN_ENV]: "stream-secret" });
+  const { exporter, port } = createInMemoryOtel();
+  const response = await fetchAgentDaemonEventStream({
+    req: fakeReq({ originalUrl: "/x", method: "GET" }), res: fakeRes().res, path: "/api/runs/private-run/events",
+  }, { observability: port });
+  assert.ok(response);
+  const reader = response.body.getReader();
+  assert.equal((await reader.read()).done, false);
+  cut();
+  await assert.rejects(reader.read());
+  const spans = await finishedSpans(exporter, 1);
+  assert.equal(spans[0].status.code, SpanStatusCode.ERROR);
+  assertSpanOmits(spans[0], ["private-run", "stream-secret"]);
+  assert.equal(daemon.seen.length, 1);
 });
 
 test("fetchAgentDaemonEventStream: a transport failure ends its span as ERROR with the error type", async (t) => {
@@ -369,18 +397,24 @@ test("fetchAgentDaemonEventStream: a transport failure ends its span as ERROR wi
   assert.equal(typeof span.attributes["error.type"], "string");
 });
 
-test("fetchAgentDaemonEventStream: a daemon that starts listening AFTER the stream request still opens it (boot-window retry), untraced by default", async (t) => {
+test("fetchAgentDaemonEventStream: a daemon that starts listening AFTER the stream request records refusal and terminal success as separate attempts", async (t) => {
   const port = await freePort();
   withEnv(t, { JINI_AGENT_DAEMON_URL: `http://127.0.0.1:${port}`, [TOKEN_ENV]: "tok-stream" });
   const { res, sent } = fakeRes();
 
-  const pending = fetchAgentDaemonEventStream({ req: fakeReq({ originalUrl: "/x", method: "GET" }), res: res, path: "/api/runs/late/events" });
+  const { exporter, port: observability } = createInMemoryOtel();
+  const pending = fetchAgentDaemonEventStream({ req: fakeReq({ originalUrl: "/x", method: "GET" }), res: res, path: "/api/runs/late/events" }, { observability });
   await new Promise((r) => setTimeout(r, 600));
   const daemon = await startDaemon(t, (_s, r) => { r.writeHead(200, { "content-type": "text/event-stream" }); r.end("data: {}\n\n"); }, port);
 
   const open = await pending;
   assert.equal(open?.statusCode, 200);
   assert.equal(await new Response(open?.body).text(), "data: {}\n\n");
+  const spans = exporter.getFinishedSpans();
+  assert.ok(spans.length >= 2);
+  assert.equal(spans[0]?.status.code, SpanStatusCode.ERROR);
+  assert.equal(spans.at(-1)?.attributes["http.response.status_code"], 200);
+  for (const span of spans) assertSpanOmits(span, ["late/events", "tok-stream"]);
   assert.equal(sent.status, undefined, "nothing was written to res — the caller relays the stream");
   assert.deepEqual(daemon.seen.map((seen) => [seen.method, seen.url, seen.headers.authorization]), [["GET", "/api/runs/late/events", "Bearer tok-stream"]]);
 });
@@ -514,12 +548,25 @@ test("daemon headers distinguish the browser cursor, a saved checkpoint, and exp
   assert.deepEqual(outboundHeaders(request, res, { cursorOverride: null }), common);
 });
 
-test("an empty readiness error returns the safe refusal without inventing a detail", async t => {
-  t.mock.method(console, 'error', () => {});
-  const { res, sent } = fakeRes();
-  assert.equal(await awaitDaemonForResponse({ res }, { ensureReady: async () => { throw ''; } }), false);
-  assert.deepEqual(sent, { status: 503, body: {
-    error: 'The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.',
-    code: 'AGENT_DAEMON_UNAVAILABLE',
-  } });
+test("readiness faults keep their reference through passive polling and hide private detail", async t => {
+  const { reporter, reports } = createRouteIncidentReporter();
+  const canary = "private daemon readiness detail";
+  const ensureReady = async () => { throw new Error(canary); };
+  const ordinary = fakeRes();
+  assert.equal(await awaitDaemonForResponse({ res: ordinary.res }, { ensureReady, reporter }), false);
+  recordAssistantDaemonFailure({ reasonCode: canary });
+  t.after(() => clearAssistantDaemonFailure());
+  const latched = fakeRes();
+  assert.equal(await awaitDaemonForResponse({ res: latched.res }, { ensureReady, reporter }), false);
+  const passive = fakeRes();
+  assert.equal(respondIfDaemonKnownFailed(passive.res, { reporter }), true);
+  const body = (sent: typeof ordinary.sent) => sent.body as { errorId: string; code: string; action: string };
+  assert.equal(ordinary.sent.status, 503);
+  assert.equal(latched.sent.status, 503);
+  assert.equal(body(ordinary.sent).code, "AGENT_DAEMON_UNAVAILABLE");
+  assert.equal(body(latched.sent).code, "AGENT_DAEMON_KNOWN_FAILED");
+  assert.equal(body(ordinary.sent).action, "Retry your message. If it keeps failing, restart the site.");
+  assert.equal(JSON.stringify([ordinary.sent, latched.sent]).includes(canary), false);
+  assert.deepEqual(passive.sent, latched.sent);
+  assert.deepEqual(reports.map(report => report.context.attributes?.incidentId), [body(ordinary.sent).errorId, body(latched.sent).errorId]);
 });

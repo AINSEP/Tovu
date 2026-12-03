@@ -18,8 +18,6 @@ import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connectio
  * path. See `runtime/lifecycle/agent-daemon-port.ts`'s own header for the full resolution contract.
  */
 import http from "node:http";
-import { redactSecrets } from "@jini-ai/core";
-import { maskLocalPaths } from "@jini-ai/diagnostics";
 import { ipcRefusalReason } from "@jini-ai/sidecar/supervisor/node";
 import { Readable } from "node:stream";
 
@@ -29,18 +27,22 @@ import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
 import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
-import { getAssistantDaemonFailureReasonCode } from "../../lifecycle/readiness-state.js";
+import { getReadinessSnapshot } from "../../lifecycle/readiness-state.js";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { failureReporterOf, reportServerFailure } from "#src/server/inbound/admin-http/admin-failure";
+import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import {
   createNoopObservabilityPort,
   type ObservabilityPort,
+  type OutboundCallTrackingOutcome,
 } from "@jini-ai/core/contracts/observability";
 
 /** Optional collaborators every daemon call accepts. `observability` records each loopback request
  *  as one outbound span (method, host/port and status — never the run id, path or token); omitted,
  *  the call is untraced. Composition passes `RouteDeps.observability`. */
-export interface DaemonCallOptions { readonly observability?: ObservabilityPort; readonly ensureReady?: typeof ensureAssistantDaemonReady; readonly isReady?: () => boolean; readonly passive?: boolean; readonly onParked?: (required: { pid: number }) => void; }
+export interface DaemonCallOptions { readonly observability?: ObservabilityPort; readonly reporter?: Pick<ErrorReporter, "record">; readonly ensureReady?: typeof ensureAssistantDaemonReady; readonly isReady?: () => boolean; readonly passive?: boolean; readonly onParked?: (required: { pid: number }) => void; }
 
 const UNTRACED = createNoopObservabilityPort({});
 
@@ -120,27 +122,59 @@ function isUnsafeReset(attempt: { code: unknown; method: string }): boolean {
  *  between them instead of one per request. Reset on the first success. */
 let daemonUnreachableSince: number | null = null;
 
-/** Availability stays honest while known-failed. Something listening at an old port is not
- * proof of health: an orphan from a previous boot could otherwise answer as this site's daemon.
- * This passive check never starts recovery; actual demand awaits the shared readiness gate.
- * A current readiness refusal supplies its public reason while preserving the latched failure code.
- */
-export function respondIfDaemonKnownFailed(res: Response, { reason, detail }: { reason?: string; detail?: string | undefined } = {}): boolean {
-  const reasonCode = getAssistantDaemonFailureReasonCode();
-  if (reasonCode === null) return false;
+const DAEMON_UNAVAILABLE = "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.";
+const DAEMON_RECOVERY = "Retry your message. If it keeps failing, restart the site.";
+const KNOWN_IPC_REFUSALS = new Set([
+  "The assistant service still holds an older copy of this site. Restart the site or the app.",
+  "The assistant service has this site key assigned to another directory. Restart the app.",
+  "The assistant service received a different site directory. Restart the site.",
+  "The site is still starting. Try your message again in a moment.",
+  "The assistant service is shutting down. Restart the app.",
+  "The site stopped while its assistant was starting. Restart the site and send again.",
+  "The assistant service lost its connection. Restart the site or the app.",
+]);
 
-  // "unavailable", not "failed to start" — true for BOTH latch causes (never started this boot, or
-  // gave up after crash-looping). `reasonCode` is the exact string `daemon-supervisor.ts` latched
-  // (see `getAssistantDaemonFailureReasonCode`'s own doc) so a caller can tell those two situations
-  // apart instead of guessing from "unavailable" alone; `null` is defensive only — this branch is
-  // unreachable unless something is latched.
+function publicReadinessCode({ reason }: { reason: string }, _optional = {}): string {
+  if (/port conflict|trying to bind|address already in use/i.test(reason)) return "daemon-port-conflict";
+  if (/^gave up after \d+ attempts in /.test(reason)) return "daemon-crash-loop";
+  if (/daemon readiness timed out/i.test(reason)) return "daemon-readiness-timeout";
+  if (reason === "previous-daemon-crash") return reason;
+  return "daemon-start-failed";
+}
+
+type ReadinessReporter = Pick<ErrorReporter, "record">;
+const latchedIncidents = new WeakMap<object, WeakMap<ReadinessReporter, string>>();
+
+/** Passive polls share the incident attached to the current lifecycle entry until the next boot. */
+export function respondIfDaemonKnownFailed(res: Response, { reporter = failureReporterOf({ res }), refusal, error }: {
+  reporter?: ReadinessReporter; refusal?: string | undefined; error?: unknown;
+} = {}): boolean {
+  const failure = getReadinessSnapshot().modules.find(module => module.name === "assistant-daemon" && module.lifecycle.status === "failed");
+  if (!failure || failure.lifecycle.status !== "failed") return false;
+  let incidents = latchedIncidents.get(failure);
+  if (!incidents) {
+    incidents = new WeakMap();
+    latchedIncidents.set(failure, incidents);
+  }
+  const reason = failure.lifecycle.reasonCode;
+  let errorId = incidents.get(reporter);
+  if (!errorId) {
+    ({ errorId } = recordReadinessFailure({ res, reporter, error: error ?? new Error(reason) }));
+    incidents.set(reporter, errorId);
+  }
+  markTerminalResponse({ res }, { errorId });
   res.status(503).json({
-    error: reason ?? "the agent daemon is currently unavailable",
-    code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode,
-    ...(detail ? { detail } : {}),
+    error: refusal ?? DAEMON_UNAVAILABLE, action: DAEMON_RECOVERY, code: "AGENT_DAEMON_KNOWN_FAILED",
+    reasonCode: publicReadinessCode({ reason }), errorId,
   });
   return true;
+}
+
+function recordReadinessFailure({ res, reporter, error }: { res: Response; reporter: ReadinessReporter; error: unknown }, _optional = {}): { errorId: string } {
+  const token = assistantDaemonToken({}, {});
+  return reportServerFailure({ error, operation: "assistant.daemon-readiness" }, {
+    res, reporter, ...(token ? { exactSecrets: [token] } : {}),
+  });
 }
 
 /** Resolves the target URL and verb for one proxied request — `options.path`/`options.method` when
@@ -296,16 +330,56 @@ function nodeConnectionErrorCode({ error }: { error: unknown }, _optional = {}):
  *  `fetch()`'s rejected promise, reproduced by hand here since `http.request` reports failure via an
  *  `"error"` event instead. */
 function requestDaemonEventStream(
-  { target, headers }: { target: string; headers: Record<string, string> },
+  { target, headers, observability }: { target: string; headers: Record<string, string>; observability: Pick<ObservabilityPort, "trackOutboundCall"> },
   _optional = {},
 ): Promise<{ statusCode: number; body: ReadableStream<Uint8Array> } | { error: unknown }> {
-  return new Promise((resolve) => {
-    const upstreamReq = http.request(target, { method: "GET", headers }, (upstreamRes) => {
-      resolve({ statusCode: upstreamRes.statusCode ?? 502, body: Readable.toWeb(upstreamRes) as ReadableStream<Uint8Array> });
-    });
-    upstreamReq.on("error", (error) => resolve({ error }));
-    upstreamReq.end();
+  const origin = new URL(target).origin;
+  const tracker = observability.trackOutboundCall({ method: "GET", url: `${origin}/api/runs/:runId/events` });
+  let ended = false;
+  const end = (outcome: OutboundCallTrackingOutcome): void => {
+    if (ended) return;
+    ended = true;
+    tracker.end(outcome);
+  };
+  return new Promise(resolve => {
+    const fail = (error: unknown): void => {
+      end({ error });
+      resolve({ error });
+    };
+    try {
+      const upstreamReq = http.request(target, { method: "GET", headers }, upstreamRes => {
+        const statusCode = upstreamRes.statusCode ?? 502;
+        const reader = (Readable.toWeb(upstreamRes) as ReadableStream<Uint8Array>).getReader();
+        resolve({ statusCode, body: observeDaemonBody({ reader, statusCode, end }) });
+      });
+      upstreamReq.on("error", fail);
+      upstreamReq.end();
+    } catch (error) { fail(error); }
   });
+}
+
+function observeDaemonBody({ reader, statusCode, end }: {
+  reader: ReadableStreamDefaultReader<Uint8Array>; statusCode: number; end: (outcome: OutboundCallTrackingOutcome) => void;
+}, _optional = {}): ReadableStream<Uint8Array> {
+  // Tie the span to consumption or cancellation. A failed body read must never trigger a retry.
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const chunk = await reader.read();
+        if (chunk.done) {
+          end({ statusCode });
+          controller.close();
+        } else controller.enqueue(chunk.value);
+      } catch (error) {
+        end({ statusCode, error });
+        controller.error(error);
+      }
+    },
+    cancel(reason) {
+      end({ statusCode });
+      return reader.cancel(reason);
+    },
+  }, { highWaterMark: 0 });
 }
 
 /** Omitted follows the browser, a string follows the checkpoint, and null sends no cursor. */
@@ -340,10 +414,7 @@ export async function fetchAgentDaemonEventStream(
   const observability = optional.observability ?? UNTRACED;
 
   for (;;) {
-    // The span covers connect to response headers, not the (possibly hours-long) stream body.
-    const tracker = observability.trackOutboundCall({ method: "GET", url: target });
-    const attempt = await requestDaemonEventStream({ target, headers });
-    tracker.end("error" in attempt ? { error: attempt.error } : { statusCode: attempt.statusCode });
+    const attempt = await requestDaemonEventStream({ target, headers, observability });
     if (!("error" in attempt)) {
       markDaemonReachable();
       return attempt;
@@ -357,28 +428,20 @@ export async function fetchAgentDaemonEventStream(
   }
 }
 
-/** Await demand before selecting the origin or consuming request bytes. Startup failures are 503s
- * carrying the same refusal reason to the server log and the chat response.
- */
+/** Await demand before selecting the origin or consuming request bytes. */
 export async function awaitDaemonForResponse(
-  { res }: { res: Response }, { ensureReady = ensureAssistantDaemonReady }: DaemonCallOptions = {},
+  { res }: { res: Response }, { ensureReady = ensureAssistantDaemonReady, reporter = failureReporterOf({ res }) }: DaemonCallOptions = {},
 ): Promise<boolean> {
   try { await ensureReady({}, {}); return true; }
-  catch (error) {
-    return respondDaemonNotReady(res, error);
-  }
+  catch (error) { return respondDaemonNotReady({ res, reporter, error }); }
 }
 
-function respondDaemonNotReady(res: Response, error: unknown): false {
-  // One line per refused request names why (cold-start timeout, disabled site, shutdown).
+function respondDaemonNotReady({ res, reporter, error }: { res: Response; reporter: ReadinessReporter; error: unknown }, _optional = {}): false {
   const explicit = ipcRefusalReason({ value: error });
-  const reason = explicit !== undefined
-    ? redactSecrets({ input: explicit }) : "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.";
-  const detail = explicit !== undefined ? undefined : maskLocalPaths({ text: redactSecrets({ input: error instanceof Error ? error.message : String(error) },
-    { exactSecrets: [assistantDaemonToken({}, {})].filter((value): value is string => Boolean(value)) }) }).slice(0, 2048);
-  console.error(`[assistant] the agent daemon is not ready: ${reason}${detail ? ` Details: ${detail}` : ''}`);
-  if (respondIfDaemonKnownFailed(res, { reason, detail })) return false;
-  res.status(503).json({ error: reason, code: "AGENT_DAEMON_UNAVAILABLE", ...(detail ? { detail } : {}) });
+  const refusal = explicit && KNOWN_IPC_REFUSALS.has(explicit) ? explicit : undefined;
+  if (respondIfDaemonKnownFailed(res, { reporter, refusal, error })) return false;
+  const incident = refusal ? {} : recordReadinessFailure({ res, reporter, error });
+  res.status(503).json({ error: refusal ?? DAEMON_UNAVAILABLE, action: DAEMON_RECOVERY, code: "AGENT_DAEMON_UNAVAILABLE", ...incident });
   return false;
 }
 

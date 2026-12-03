@@ -89,7 +89,7 @@ class Parent extends EventEmitter {
   }
 }
 
-test("desktop refusal reaches the server log and chat response without losing its reason", async t => {
+test("desktop refusal reaches the chat response with its approved recovery copy", async t => {
   resetAssistantDaemonSingletonForTests(); ensureToolExecToken({ env: {} }, {});
   const parent = new Parent();
   const reason = "The assistant service still holds an older copy of this site. Restart the site or the app.";
@@ -104,8 +104,8 @@ test("desktop refusal reaches the server log and chat response without losing it
   try {
     assert.equal(await fetchAgentDaemon({ req: { method: "POST", originalUrl: "/api/runs" } as Request, res }), null);
     assert.equal(capture.statusCode, 503);
-    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_UNAVAILABLE" });
-    assert.deepEqual(log.mock.calls.map(call => call.arguments[0]), [`[assistant] the agent daemon is not ready: ${reason}`]);
+    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_UNAVAILABLE", action: "Retry your message. If it keeps failing, restart the site." });
+    assert.equal(log.mock.calls.length, 0);
     await assert.rejects(prepareAssistantPageBinding({}, {
       activate: (input: { signal?: AbortSignal | undefined }) => activateAssistantDaemon(input, {
         request: async (url: string, init: RequestInit) => {
@@ -139,7 +139,7 @@ test("a latched failure retains its code while exposing the current readiness re
       ensureReady: async () => { throw Object.assign(new Error(reason), { refusalReason: reason }); },
     });
     assert.equal(capture.statusCode, 503);
-    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode });
+    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode, action: "Retry your message. If it keeps failing, restart the site.", errorId: "ERR-0000-0000-0000-0000" });
   } finally { clearAssistantDaemonFailure(); }
 });
 

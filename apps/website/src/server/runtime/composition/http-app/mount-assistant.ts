@@ -12,7 +12,7 @@ import { createAssistantByokModule } from "../modules/assistant-byok.js";
 import { randomUUID } from "node:crypto";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createAdminAgUiApprovals } from "#src/assistant/admin-ag-ui-approvals";
-import { answerDaemonApprovalExchange, createAssistantAgUiModule } from "../modules/assistant-ag-ui.js";
+import { bindDaemonApprovalAnswer, createAssistantAgUiModule } from "../modules/assistant-ag-ui.js";
 import type { CreateAppOptions } from "../create-app-options.js";
 import { mountRoutes } from "./module-handles.js";
 import { trackByokBootWork } from "../site-app-boot-work.js";
@@ -53,7 +53,7 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   // resume) and the owned Stop (which settles what a stopped run parked). Composed whenever the
   // admin assistant is; reachable only through the AG-UI canary route, whose client default stays off.
   const adminAgUiApprovals = createAdminAgUiApprovals({ nowMs: () => routeDeps.clock.nowMs(), scheduler: createTimeoutScheduler({}),
-    newInterruptId: randomUUID, answerExchange: answerDaemonApprovalExchange });
+    newInterruptId: randomUUID, answerExchange: bindDaemonApprovalAnswer({ observability: routeDeps.observability }) });
   // Shutdown forgets every park and clears its timer, so no expiry fires under a closing store and
   // a late resume gets the plain refusal; the daemon closes the held exchanges as it stops.
   options.onShutdown?.({ shutdown: () => adminAgUiApprovals.shutdownAdminApprovals() });

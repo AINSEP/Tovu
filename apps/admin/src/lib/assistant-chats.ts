@@ -1,6 +1,7 @@
 import type { ChatCleanupPreview, ChatCleanupResult } from "@jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks";
 import { createConditionalHistoryRead } from "@jini-ai/chat/transports/http";
 import type { ChatMessage } from "@jini-ai/chat/core";
+import { adminFailureChannel, publishAdminFailure } from "./admin-failure-channel";
 import { ApiError, authenticatedAdminRequest, type AuthenticatedAdminRequestOptions } from "./admin-http/request";
 
 /**
@@ -19,8 +20,9 @@ import { ApiError, authenticatedAdminRequest, type AuthenticatedAdminRequestOpti
  * which point the daemon should persist as it streams rather than the browser persisting at all.
  */
 
+const CHAT_BASE_PATH = "/api/assistant/chats";
 const CHAT_REQUEST_OPTIONS: AuthenticatedAdminRequestOptions = {
-  basePath: "/api/assistant/chats",
+  basePath: CHAT_BASE_PATH,
   requireJson: true,
   errorFactory: ({ response, error }) => new HttpError({ status: response.status, statusText: response.statusText }, { code: error.code, body: error.body }),
 };
@@ -85,11 +87,20 @@ export async function deleteConversation({ id }: { id: string }, _optional: Reco
 // tiny unchanged replies avoid reading or reparsing a multi-MB history body.
 const readHistory = createConditionalHistoryRead({ read: async ({ conversationId }, { version }) => {
   let nextVersion: string | undefined;
+  const generation = adminFailureChannel.getGeneration();
   const query = version ? '?ifVersion=' + encodeURIComponent(version) : '';
-  const result = await authenticatedAdminRequest<{ messages?: ChatMessage[]; unchanged?: boolean }>(
-    { path: `/${encodeURIComponent(conversationId)}/messages${query}`, method: 'GET' },
+  const path = `/${encodeURIComponent(conversationId)}/messages`;
+  const { recovery, ...result } = await authenticatedAdminRequest<{
+    messages?: ChatMessage[]; unchanged?: boolean; recovery?: { status: "unavailable"; code: string; errorId: string; message: string };
+  }>(
+    { path: path + query, method: 'GET' },
     { ...CHAT_REQUEST_OPTIONS, onOk: ({ response }, _optional = {}) => { nextVersion = response.headers.get('ETag') ?? undefined; } },
   );
+  if (recovery?.status === "unavailable" && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(recovery.errorId)) {
+    // History loaded successfully. Its separate recovery verdict still carries the site incident.
+    publishAdminFailure({ body: { error: recovery.message, code: recovery.code, errorId: recovery.errorId },
+      path, method: "GET", status: 503, generation }, { basePath: CHAT_BASE_PATH });
+  }
   return { ...result, version: nextVersion };
 } });
 

@@ -68,8 +68,8 @@ import { RUN_NOTICES } from "#src/contracts/core/assistant-run-events";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-import { assistantDaemonIdentityHeaders, cancelDaemonRunBestEffort, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions, type DaemonEventStreamOptions } from "./assistant-daemon-client.js";
-import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
+import { assistantDaemonIdentityHeaders, cancelDaemonRunBestEffort, daemonFetch, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions, type DaemonEventStreamOptions } from "./assistant-daemon-client.js";
+import { reportServerFailure } from "#src/server/inbound/admin-http/admin-failure";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import type { ServerModuleHandle } from "./types.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -296,10 +296,17 @@ export function createDaemonApprovalAnswer(
   };
 }
 
-export const answerDaemonApprovalExchange = createDaemonApprovalAnswer({
-  endpoint: () => `${getAgentDaemonUrl()}${MCP_UI_TOOL_CALLS_PATH}`,
-  token: () => assistantDaemonToken({}, {}), post: ({ url, init }) => fetch(url, init),
-}, { identityHeaders: assistantDaemonIdentityHeaders });
+export function bindDaemonApprovalAnswer(
+  { observability }: Pick<DaemonCallOptions, "observability">, _optional = {},
+): AnswerAdminExchange {
+  const send = daemonFetch(observability ? { observability } : {});
+  return createDaemonApprovalAnswer({
+    endpoint: () => `${getAgentDaemonUrl()}${MCP_UI_TOOL_CALLS_PATH}`,
+    token: () => assistantDaemonToken({}, {}), post: ({ url, init }) => send(url, init),
+  }, { identityHeaders: assistantDaemonIdentityHeaders });
+}
+
+export const answerDaemonApprovalExchange = bindDaemonApprovalAnswer({});
 
 /** One-release compatibility: old tabs keep their CUSTOM card; native interrupt clients opt out.
  * Ordinary MCP forms still stream because they do not represent an allow/deny approval. */
@@ -356,13 +363,13 @@ async function startDaemonRun(
   res: Response,
   run: AgUiRunInput,
   principalId: string,
-  daemon: DaemonCallOptions & { reporter: Pick<RouteDeps["tracker"], "error"> },
+  daemon: LegacyDaemonCall,
 ): Promise<{ ok: true; daemonRunId: string } | { ok: false }> {
   const startUpstream = await fetchAgentDaemon({ req, res }, {
     path: "/api/runs",
     method: "POST",
     body: { contextRef: agUiContextRef({ run, principalId }), agentId: run.agentId },
-    observability: daemon.observability,
+    ...daemon,
   });
   if (!startUpstream) return { ok: false }; // fetchAgentDaemon already wrote a 503/502.
 
@@ -374,33 +381,49 @@ async function startDaemonRun(
   return { ok: true, daemonRunId: daemonRun.id };
 }
 
-/** A daemon refusal code the browser can act on (a busy slot, a missing agent). Anything that is
- *  not a bare upper-snake code — prose, paths, keys — stays private. */
-const SAFE_REFUSAL_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
+const EXPECTED_START_REFUSALS = new Map([
+  ["CHAT_RUN_BUSY", 409], ["AGENT_NOT_FOUND", 404], ["NOT_FOUND", 404],
+  ["VALIDATION_ERROR", 400], ["FORBIDDEN", 403],
+]);
 
-function readSafeRefusalCode({ body }: { body: string }, _optional = {}): string | undefined {
+async function readDaemonRefusal({ response }: { response: globalThis.Response }, _optional = {}): Promise<string | undefined> {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
   try {
-    const code = (JSON.parse(body) as { code?: unknown } | null)?.code;
-    return typeof code === "string" && SAFE_REFUSAL_CODE.test(code) ? code : undefined;
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > 4096) return undefined;
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    const code: unknown = (JSON.parse(text + decoder.decode()) as { code?: unknown } | null)?.code;
+    return typeof code === "string" && EXPECTED_START_REFUSALS.get(code) === response.status ? code : undefined;
   } catch {
-    return undefined; // A non-JSON refusal still answers with the daemon's status and the report id.
+    return undefined;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
 }
 
-/** Answers a daemon start refusal without its raw body: the public route carries the daemon's
- *  status, a known refusal code and a report reference; the redacted detail goes only to the host
- *  reporter under that same reference, so support can find it without the browser ever seeing it.
- * @complexity O(n) in the bounded refusal body. */
 async function refuseDaemonStart(
-  { res, upstream, reporter }: { res: Response; upstream: globalThis.Response; reporter: Pick<RouteDeps["tracker"], "error"> }, _optional = {},
+  { res, upstream, reporter }: { res: Response; upstream: globalThis.Response; reporter: Pick<ErrorReporter, "record"> }, _optional = {},
 ): Promise<void> {
-  const reportId = randomUUID();
-  const body = (await upstream.text().catch(() => "")).slice(0, 4096);
-  const exactSecrets = [assistantDaemonToken({}, {})].filter((value): value is string => Boolean(value));
-  reporter.error({ error: redactedTovuError({ error: new Error(`AG-UI daemon start refused: HTTP ${upstream.status}; ${body}`) }, { exactSecrets }) },
-    { context: { operation: "assistant.run", exactSecrets, attributes: { "tovu.report_id": reportId } } });
-  const reason = readSafeRefusalCode({ body });
-  res.status(upstream.status).json({ error: AG_UI_START_REFUSAL_MESSAGE, code: "DAEMON_START_FAILED", ...(reason ? { reason } : {}), reportId });
+  const reason = await readDaemonRefusal({ response: upstream });
+  const failure = { error: AG_UI_START_REFUSAL_MESSAGE, code: "DAEMON_START_FAILED" };
+  if (reason) {
+    res.status(upstream.status).json({ ...failure, reason });
+    return;
+  }
+  // Daemon bodies may include invocation data. Status is enough to triage an unrecognized refusal.
+  const { errorId } = reportServerFailure({
+    error: new Error(`AG-UI daemon start refused: HTTP ${upstream.status}`), operation: "assistant.daemon-start",
+  }, { reporter, res });
+  res.status(upstream.status).json({ ...failure, error: `${failure.error} Reference ${errorId}.`, reportId: errorId });
 }
 
 /** Subscribes to one daemon run's native SSE stream, returning a reader ready for
@@ -415,6 +438,7 @@ async function subscribeToDaemonEvents(req: Request, res: Response, daemonRunId:
   const eventsUpstream = await fetchAgentDaemonEventStream({ req, res, path: `/api/runs/${encodeURIComponent(daemonRunId)}/events` }, daemon);
   if (!eventsUpstream) return null; // fetchAgentDaemonEventStream already wrote a 503/502.
   if (eventsUpstream.statusCode < 200 || eventsUpstream.statusCode >= 300) {
+    await eventsUpstream.body.cancel().catch(() => undefined);
     res.status(502).json({ error: "assistant is unavailable", code: "BAD_GATEWAY" });
     return null;
   }
@@ -425,7 +449,7 @@ async function subscribeToDaemonEvents(req: Request, res: Response, daemonRunId:
  *  ended: the close handler only ends a tracker once a daemon run exists. */
 const UNSTARTED_RUN: TrackerSpan<AgentRunTrackingOutcome> = { setOutcome() {} };
 
-async function handleAgUiRun(req: Request, res: Response, deps: AgUiRouteDeps, { approvals }: { approvals?: AdminAgUiApprovals } = {}): Promise<void> {
+async function handleAgUiRun(req: Request, res: Response, deps: AgUiRouteDeps, { reporter, approvals }: { reporter: Pick<ErrorReporter, "record">; approvals?: AdminAgUiApprovals }): Promise<void> {
   // A resume answers a parked approval and starts nothing. Without the composed resume path no
   // interrupt was ever emitted, so a resume-shaped body keeps today's handling.
   if (approvals && isResumeBody({ body: req.body })) {
@@ -439,7 +463,7 @@ async function handleAgUiRun(req: Request, res: Response, deps: AgUiRouteDeps, {
   }
   const durable = resolveDurableStart({ body, res, deps }, {});
   if (durable) return handleDurableAgUiRun({ req, res, run, identity: durable.identity, ports: durable.ports, deps }, approvals ? { approvals } : {});
-  return handleLegacyAgUiRun({ req, res, run, deps }, {});
+  return handleLegacyAgUiRun({ req, res, run, deps, reporter }, {});
 }
 
 /** A body carrying a `resume` array answers a parked approval instead of starting a turn.
@@ -469,7 +493,7 @@ interface LegacyAgUiRunState {
   reader: ReadableStreamDefaultReader<Uint8Array> | null;
 }
 
-type LegacyDaemonCall = DaemonCallOptions & { reporter: Pick<RouteDeps["tracker"], "error"> };
+type LegacyDaemonCall = DaemonCallOptions & { reporter: Pick<ErrorReporter, "record"> };
 
 /** Arms the legacy run's close handler before either daemon call.
  *
@@ -515,9 +539,9 @@ function armLegacyCancelOnClose(
  *  response close cancels it.
  * @complexity O(h) in bounded history plus the drained run frames. */
 async function handleLegacyAgUiRun(
-  { req, res, run, deps }: { req: Request; res: Response; run: AgUiRunInput; deps: AgUiRouteDeps }, _optional = {},
+  { req, res, run, deps, reporter }: { req: Request; res: Response; run: AgUiRunInput; deps: AgUiRouteDeps; reporter: Pick<ErrorReporter, "record"> }, _optional = {},
 ): Promise<void> {
-  const daemon: LegacyDaemonCall = { observability: deps.observability, reporter: deps.tracker };
+  const daemon: LegacyDaemonCall = { observability: deps.observability, reporter };
   const state: LegacyAgUiRunState = { daemonRunId: null, runTracker: UNSTARTED_RUN, runFinished: false, closedEarly: false, reader: null };
   armLegacyCancelOnClose({ req, res, state, daemon }, {});
 
@@ -527,9 +551,20 @@ async function handleLegacyAgUiRun(
   const principal = getAuthedPrincipal(res);
   const started = await startDaemonRun(req, res, run, principal.id, daemon);
   if (!started.ok) return undefined;
-  return deps.tracker.trace({ name: "assistant.run",
-    run: (span) => streamLegacyDaemonRun({ req, res, run, daemonRunId: started.daemonRunId, span, state, daemon }, {}) },
+  const failure = await deps.tracker.trace({ name: "assistant.run",
+    run: async span => {
+      try {
+        await streamLegacyDaemonRun({ req, res, run, daemonRunId: started.daemonRunId, span, state, daemon });
+      } catch (error) {
+        span.setOutcome({ status: state.closedEarly ? "canceled" : "failed" });
+        if (!res.headersSent) return { error };
+        if (!state.closedEarly) answerAgUiStreamFailure({ res, reporter, error });
+      }
+      return undefined;
+    } },
   { agent: { runId: started.daemonRunId, conversationId: run.threadId, agentName: run.agentId } });
+  // Forward before-headers faults after settling the span so Express owns their incident.
+  if (failure) throw failure.error;
 }
 
 /** Subscribes and drains one started legacy daemon run under its tracker span.
@@ -581,25 +616,34 @@ const AG_UI_START_REFUSAL_MESSAGE = "The assistant could not start that request.
  *  codes, transport errors) is not shown here; it stays in the run's status line and the logs. */
 const AG_UI_FAILURE_MESSAGE = "The assistant could not finish that request. Send it again, or try a shorter request.";
 
-/** `reporter` is the host's composed P4 incident path (required): an unhandled failure becomes one
- *  redacted incident (host record + tracker) and the generic stream error, never a raw console or
- *  tracker write of the thrown object (its `cause`/own fields never went through redaction).
- *  `approvals` composes the approval park/resume (P6-T2.T). Absent, approval cards stream as
- *  ordinary cards and no interrupt is ever emitted — the pre-resume behavior. */
+function answerAgUiStreamFailure({ res, reporter, error }: {
+  res: Response; reporter: Pick<ErrorReporter, "record">; error: unknown;
+}, _optional = {}): void {
+  if (res.destroyed || res.writableEnded) return;
+  const token = assistantDaemonToken({}, {});
+  const { errorId } = reportServerFailure({ error, operation: "assistant.run" }, {
+    reporter, res, ...(token ? { exactSecrets: [token] } : {}),
+  });
+  // The deployed AG-UI client renders RUN_ERROR.message. Its stock schema also admits code.
+  try {
+    createAdminWire({ res }).writeEvent({ event: { type: EventType.RUN_ERROR, code: errorId, message: `${AG_UI_FAILURE_MESSAGE} Reference ${errorId}.` } });
+    res.end();
+  } catch {
+    // Once reporting is committed, a broken socket can only be closed.
+    res.destroy();
+  }
+}
+
+/** The host closer owns failures before a stream starts. Open segments use the AG-UI codec. */
 export function createAssistantAgUiModule(routeDeps: RouteDeps & AgUiRouteDeps, { reporter, approvals }: { reporter: Pick<ErrorReporter, "record">; approvals?: AdminAgUiApprovals }): ServerModuleHandle {
   return {
     name: "assistant-ag-ui",
     registerRoutes: ({ app }, _options = {}) => {
       app.use(AG_UI_RUN_PATH, requireAdminSession(routeDeps));
       app.post(AG_UI_RUN_PATH, (req: Request, res: Response, next: NextFunction) => {
-        void handleAgUiRun(req, res, routeDeps, approvals ? { approvals } : {}).catch((error: unknown) => {
-          reporter.record({ error, step: "assistant-ag-ui", operation: "assistant.run" }, {});
-          if (res.headersSent) {
-            createAdminWire({ res }).writeEvent({ event: { type: EventType.RUN_ERROR, message: AG_UI_FAILURE_MESSAGE } });
-            res.end();
-          } else {
-            next(error);
-          }
+        void handleAgUiRun(req, res, routeDeps, { reporter, ...(approvals ? { approvals } : {}) }).catch((error: unknown) => {
+          if (!res.headersSent) return next(error);
+          answerAgUiStreamFailure({ res, reporter, error });
         });
       });
     },

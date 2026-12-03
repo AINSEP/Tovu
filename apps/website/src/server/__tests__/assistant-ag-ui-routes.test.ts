@@ -1,3 +1,4 @@
+import { createTovuErrorReporter } from "../runtime/composition/error-reporter.js";
 import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
@@ -334,7 +335,8 @@ function harness() {
 
     return {
       daemon: server,
-      buildApp: (observability?: ObservabilityPort, onDeps?: (deps: RouteDeps) => void) => {
+      buildApp: (observability?: ObservabilityPort, onDeps?: (deps: RouteDeps) => void,
+        observeResponse?: (res: express.Response) => void) => {
         const deps: RouteDeps = createRouteDeps();
         if (observability) { deps.observability = observability; deps.tracker = createTracker({ observability }); }
         onDeps?.(deps);
@@ -343,9 +345,12 @@ function harness() {
         registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
         app.use("/api/admin/v1/assistant/ag-ui-run", (_req, res, next) => {
           res.on("close", () => clientCloseGate?.arrive());
+          observeResponse?.(res);
           next();
         });
-        createAssistantAgUiModule(deps, { reporter: { record: () => ({ errorId: "ERR-TEST" }) } }).registerRoutes?.({ app });
+        const reporter = createTovuErrorReporter({ logger: { warn() {}, error() {} }, tracker: deps.tracker, clock: deps.clock,
+          versions: { app: "1", jini: "1" } });
+        createAssistantAgUiModule(deps, { reporter }).registerRoutes?.({ app });
         return app;
       },
     };
@@ -353,7 +358,8 @@ function harness() {
   return harnessPromise;
 }
 
-async function bootAgUi(t: import("node:test").TestContext, observability?: ObservabilityPort, onDeps?: (deps: RouteDeps) => void) {
+async function bootAgUi(t: import("node:test").TestContext, observability?: ObservabilityPort, onDeps?: (deps: RouteDeps) => void,
+  observeResponse?: (res: express.Response) => void) {
   const { buildApp } = await harness();
   // The daemon starts on first demand: register an identity-matched fake so the stand-in answers.
   resetAssistantDaemonSingletonForTests();
@@ -366,7 +372,7 @@ async function bootAgUi(t: import("node:test").TestContext, observability?: Obse
   recorded = [];
   startRunBehavior = "ok";
   eventsBehavior = "normal";
-  const baseUrl = await startTestServer(buildApp(observability, onDeps), t);
+  const baseUrl = await startTestServer(buildApp(observability, onDeps, observeResponse), t);
   const cookie = await loginAsOwner(baseUrl);
   const me = (await (await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } })).json()) as { user: { id: string } };
   expectedPrincipalId = me.user.id;
@@ -1208,7 +1214,7 @@ test("admin AG-UI refusals, failures, disconnects and no reply each leave one ac
   const session = await bootAgUi(t, undefined, (deps) => {
     const base = deps.tracker;
     deps.tracker = { ...base, error: (input, options) => {
-      reported.push({ message: input.error.message, reportId: options?.context?.attributes?.["tovu.report_id"] });
+      reported.push({ message: input.error.message, reportId: options?.context?.attributes?.incidentId });
       base.error(input, options);
     } };
   });
@@ -1224,10 +1230,8 @@ test("admin AG-UI refusals, failures, disconnects and no reply each leave one ac
   assert.equal(refusal.reason, "CHAT_RUN_BUSY", "a known refusal code stays actionable");
   assert.equal(refusal.detail, undefined, "no raw daemon detail on the public route");
   assert.match(refusal.error, /Send it again/);
-  assert.match(refusal.reportId ?? "", /^[0-9a-f-]{36}$/, "the refusal carries a report reference");
-  const report = reported.find((r) => r.reportId === refusal.reportId);
-  assert.ok(report, "the host reporter recorded the refusal under the same report reference");
-  assert.ok(!report.message.includes(CANARY_KEY), `the reporter's copy is redacted too: ${report.message}`);
+  assert.equal(refusal.reportId, undefined);
+  assert.deepEqual(reported, [], "an allowlisted refusal is an expected outcome");
 
   // Daemon/provider failure: the fixed failure sentence, one terminal, no daemon wording.
   startRunBehavior = "ok";
@@ -1243,11 +1247,40 @@ test("admin AG-UI refusals, failures, disconnects and no reply each leave one ac
   }
 });
 
+test("an escaped error after RUN_STARTED closes the real AG-UI stream with its one recorded reference", async t => {
+  const reported: unknown[] = [];
+  let started = false;
+  let rejectedWrites = 0;
+  const { baseUrl, cookie } = await bootAgUi(t, undefined, deps => {
+    deps.tracker = { ...deps.tracker, error: (_input, options) => { reported.push(options?.context?.attributes?.incidentId); } };
+  }, res => {
+    const write = res.write.bind(res);
+    res.write = ((...args: Parameters<typeof res.write>) => {
+      if (String(args[0]).includes("RUN_STARTED")) started = true;
+      else if (started && rejectedWrites < 2) {
+        rejectedWrites++;
+        // Fail both the next frame and the drain's interruption write to exercise the closer.
+        throw new Error("private stream write cause");
+      }
+      return write(...args);
+    }) as typeof res.write;
+  });
+  const response = await postAgUiRun(baseUrl, cookie);
+  assert.equal(response.status, 200);
+  const wire = await response.text();
+  assert.equal(rejectedWrites, 2);
+  assert.equal(reported.length, 1);
+  assert.match(String(reported[0]), /^ERR-/);
+  assert.equal(wire.match(/"type":"RUN_ERROR"/g)?.length, 1);
+  assert.match(wire, new RegExp(`Reference ${reported[0]}`));
+  assert.doesNotMatch(wire, /private stream write cause/);
+});
+
 test("a daemon refusal without a bare refusal code keeps its status and report reference but names no reason", { timeout: 60_000 }, async (t) => {
   const reported: unknown[] = [];
   const session = await bootAgUi(t, undefined, (deps) => {
     const base = deps.tracker;
-    deps.tracker = { ...base, error: (input, options) => { reported.push(options?.context?.attributes?.["tovu.report_id"]); base.error(input, options); } };
+    deps.tracker = { ...base, error: (input, options) => { reported.push(options?.context?.attributes?.incidentId); base.error(input, options); } };
   });
   for (const [behavior, status] of [["refusal-plain-text", 503], ["refusal-prose-code", 409]] as const) {
     startRunBehavior = behavior;
@@ -1260,7 +1293,8 @@ test("a daemon refusal without a bare refusal code keeps its status and report r
     const refusal = JSON.parse(text) as Record<string, unknown>;
     assert.deepEqual(Object.keys(refusal).sort(), ["code", "error", "reportId"], `${behavior}: no reason field for a non-code refusal`);
     assert.equal(refusal.code, "DAEMON_START_FAILED");
-    assert.equal(refusal.error, "The assistant could not start that request. Send it again; if it keeps failing, restart the site.");
+    assert.equal(refusal.error, `The assistant could not start that request. Send it again; if it keeps failing, restart the site. Reference ${refusal.reportId}.`);
+    assert.match(String(refusal.reportId), /^ERR-/);
     assert.equal(reported.at(-1), refusal.reportId, `${behavior}: the host reporter holds the same reference`);
   }
   startRunBehavior = "ok";
@@ -1270,7 +1304,7 @@ test("a daemon refusal whose body cannot be read still answers with the daemon's
   const reported: Array<{ message: string; reportId: unknown }> = [];
   const session = await bootAgUi(t, undefined, (deps) => {
     const base = deps.tracker;
-    deps.tracker = { ...base, error: (input, options) => { reported.push({ message: input.error.message, reportId: options?.context?.attributes?.["tovu.report_id"] }); base.error(input, options); } };
+    deps.tracker = { ...base, error: (input, options) => { reported.push({ message: input.error.message, reportId: options?.context?.attributes?.incidentId }); base.error(input, options); } };
   });
   startRunBehavior = "refusal-body-cut";
   t.after(() => { startRunBehavior = "ok"; });
@@ -1281,5 +1315,8 @@ test("a daemon refusal whose body cannot be read still answers with the daemon's
   const refusal = await response.json() as Record<string, unknown>;
   assert.deepEqual(Object.keys(refusal).sort(), ["code", "error", "reportId"], "a partial body never yields a refusal reason");
   assert.equal(refusal.code, "DAEMON_START_FAILED");
-  assert.deepEqual(reported, [{ message: "AG-UI daemon start refused: HTTP 503; ", reportId: refusal.reportId }]);
+  assert.match(String(refusal.reportId), /^ERR-/);
+  assert.equal(reported.length, 1);
+  assert.equal(reported[0]?.reportId, refusal.reportId);
+  assert.doesNotMatch(reported[0]?.message ?? "", /PRIVATE-DIAGNOSTIC-CANARY/);
 });

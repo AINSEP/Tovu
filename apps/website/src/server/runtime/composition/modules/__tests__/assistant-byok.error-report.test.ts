@@ -1,3 +1,6 @@
+import { runProviderToolTurn } from "@jini-ai/agent-runtime/providers/tool-turn";
+import { createClosingResponder } from "#src/server/inbound/shared/observability-middleware";
+import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
@@ -38,31 +41,46 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
   const app = express();
   app.use(express.json());
   let thrownAfterError = false;
-  app.use((req, res, next) => {
-    if (throwAfterError && req.path === BYOK_TURN_PATH) {
-      const write = res.write.bind(res);
-      res.write = ((...args: Parameters<typeof res.write>) => {
-        if (!thrownAfterError && String(args[0]).includes('event: error')) {
-          thrownAfterError = true;
-          throw new Error('response write failed after provider error');
-        }
-        return write(...args);
-      }) as typeof res.write;
-    }
-    next();
-  });
+  const hostRecords: unknown[][] = [];
+  const reporter = createTovuErrorReporter({ logger: { warn() {}, error: (...args: unknown[]) => { hostRecords.push(args); } },
+    tracker: deps.tracker, clock: deps.clock, versions: { app: "1", jini: "1" } });
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false }) }).registerRoutes?.({ app });
+  createAssistantByokModule({ reporter, routeDeps: deps }, {
+    toolSurface: createByokToolSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
+    runProvider: async (required, options) => {
+      const result = await runProviderToolTurn({ ...required, onEvent: event => {
+        required.onEvent?.(event.type === "error" ? { ...event, message: `provider failure with ${secret}` } : event);
+      } }, options);
+      if (throwAfterError) {
+        thrownAfterError = true;
+        throw `provider threw after emitting ${secret}`;
+      }
+      return result;
+    },
+  }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({
     messages: [{ role: "user", content: "my private question" }],
     byok: { protocol: "anthropic", apiKey: secret, model: "fixture", baseUrl: `http://127.0.0.1:${(provider.address() as AddressInfo).port}` },
   }) });
-  await response.text();
+  const body = await response.text();
+  const frames = body.trim().split("\n\n");
+  const failures = frames.filter(frame => frame.startsWith("event: error\n"));
+  assert.equal(failures.length, 1);
+  const { message, errorId, action } = JSON.parse(failures[0]!.split("data: ")[1]!);
+  assert.match(errorId, /^ERR-/);
+  assert.equal(message, `The assistant could not finish this reply. Reference ${errorId}.`);
+  assert.equal(action, "Try sending your message again.");
+  assert.equal(frames.filter(frame => frame.startsWith("event: end\n")).length, 1);
+  assert.equal(body.includes(secret), false);
   assert.equal(thrownAfterError, throwAfterError);
   assert.equal(reports.length, 1, JSON.stringify(reports.map(({ context }) => context)));
   assert.equal(reports[0]!.context.operation, "assistant.run");
-  assert.deepEqual(Object.keys(reports[0]!.context.attributes ?? {}).sort(), ["agent", "runId"]);
+  assert.deepEqual(Object.keys(reports[0]!.context.attributes ?? {}).sort(), ["agent", "incidentId", "runId"]);
+  assert.equal(reports[0]!.context.attributes?.incidentId, errorId);
+  assert.equal(hostRecords.length, 1);
+  assert.match(JSON.stringify(hostRecords), new RegExp(errorId));
+  assert.equal(JSON.stringify(hostRecords).includes(secret), false);
   const error = reports[0]!.error as Error;
   const sent = JSON.stringify({ context: reports[0]!.context, message: error.message, stack: error.stack });
   assert.ok(!sent.includes(secret) && !sent.includes("private question"));
@@ -87,18 +105,19 @@ test("a turn that fails before its stream opens hands the error to the host's er
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
   createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: failingSurface }).registerRoutes?.({ app });
-  const received: unknown[] = [];
-  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    received.push(error);
-    res.status(599).json({ handled: "host" });
-  });
+  const incidents = createRouteIncidentReporter();
+  app.use(createClosingResponder({ reporter: incidents.reporter }, { surface: "admin" }));
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({
     messages: [{ role: "user", content: "hello" }],
     byok: { protocol: "anthropic", apiKey: "fake-one", model: "fixture", baseUrl: "http://127.0.0.1:9" },
   }) });
-  assert.equal(response.status, 599);
-  assert.deepEqual(await response.json(), { handled: "host" });
-  assert.deepEqual(received, [boom]);
-  assert.deepEqual(logged, [["[assistant-byok] unhandled error", boom]]);
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.match(body.errorId, /^ERR-/);
+  assert.equal(JSON.stringify(body).includes(boom.message), false);
+  assert.equal(incidents.entries.length, 1);
+  assert.equal(incidents.reports.length, 1);
+  assert.equal(incidents.reports[0]?.context.attributes?.incidentId, body.errorId);
+  assert.deepEqual(logged, []);
 });

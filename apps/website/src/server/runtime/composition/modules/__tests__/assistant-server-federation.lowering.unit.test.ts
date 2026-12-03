@@ -1,3 +1,4 @@
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAssistantServerFederation } from '../assistant-server-federation.js';
@@ -71,20 +72,21 @@ test('confirmed Stop is acknowledged without waiting for optional discovery relo
   assert.equal(stopped, true);
 });
 
-test('a discovery reload that fails after a confirmed Stop is logged once by error type and never fails the lowering', async t => {
+test('a discovery reload failure records once and leaves the last good catalog available', async t => {
   resetExternalMcpRosterChangeListenersForTests(); resetAssistantDaemonSingletonForTests();
   t.after(() => { resetExternalMcpRosterChangeListenersForTests(); resetAssistantDaemonSingletonForTests(); });
-  const logged: unknown[][] = [];
-  t.mock.method(console, 'error', (...args: unknown[]) => { logged.push(args); });
-  let failed!: () => void; const reloadFailed = new Promise<void>(resolve => { failed = resolve; });
+  const incidents = createRouteIncidentReporter();
+  const catalog = [{ id: 'site_read', description: 'Read site' }];
+  let stopped = false;
   const runtime = createAssistantServerFederation({ toolSurface: {
-    readFederationAdmissions: async () => { queueMicrotask(failed); throw new Error('roster read failed'); },
+    readFederationAdmissions: async () => { throw new Error('roster read failed'); },
     awaitFederation: async () => ({ settled: true }), federation: undefined,
-    daemonCalls: { listToolsFor: async () => [], executor: { execute: async () => ({ status: 'cancelled', executionId: 'unused' }), cancel: () => {}, resumeConfirmation: () => {}, getAuditRecord: () => null } },
-  } }, { lowerLocal: async () => {} });
+    daemonCalls: { listToolsFor: async () => catalog, executor: { execute: async () => ({ status: 'cancelled', executionId: 'unused' }), cancel: () => {}, resumeConfirmation: () => {}, getAuditRecord: () => null } },
+  } }, { reporter: incidents.reporter, lowerLocal: async () => { stopped = true; } });
   runtime.registerRosterListener({}, {});
   await notifyExternalMcpRosterChanged({ lowered: { serverIds: ['mail'] }, waitMs: 100 });
-  await reloadFailed;
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(logged, [['[assistant] Could not reload the tool federation', 'Error']], 'logged by error type only, never its message');
+  assert.equal(stopped, true);
+  assert.deepEqual(await runtime.daemonCalls.listToolsFor({ principalId: 'owner' }, {}), catalog);
+  assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.federation.reload-after-lowering"]);
 });

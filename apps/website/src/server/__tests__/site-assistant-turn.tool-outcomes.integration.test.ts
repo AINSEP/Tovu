@@ -2,6 +2,8 @@ import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createNoopObservabilityPort, type AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import express, { type Request, type Response } from "express";
 import { set as setLegacySetting } from "@jini-ai/core/settings";
 
@@ -41,8 +43,8 @@ function toolResults(request: Record<string, unknown>): unknown[] {
 }
 
 /** Boots the module with a scripted provider; `override` swaps route deps before the module sees them. */
-async function boot({ t, call, override = (deps) => deps, provider = { model: "gemini-flash-latest" }, done = text("Done.") }: {
-  t: TestContext; call: StubProviderReply; override?: (deps: RouteDeps) => RouteDeps; provider?: { provider?: string; model: string }; done?: StubProviderReply;
+async function boot({ t, call, override = (deps) => deps, provider = { model: "gemini-flash-latest" }, done = text("Done."), afterDone = done }: {
+  t: TestContext; call: StubProviderReply; override?: (deps: RouteDeps) => RouteDeps; provider?: { provider?: string; model: string }; done?: StubProviderReply; afterDone?: StubProviderReply;
 }) {
   const created = createRouteDeps();
   await created.siteTitleReady;
@@ -52,7 +54,7 @@ async function boot({ t, call, override = (deps) => deps, provider = { model: "g
   const requests: Record<string, unknown>[] = [];
   const providerUrl = await startStubProviderServer(t, (count, body) => {
     requests.push(body);
-    return count === 1 ? call : done;
+    return [call, done][count - 1] ?? afterDone;
   });
   await setSiteAssistantCredential({ repo: created.siteAssistantCredentialRepo, sealer: created.siteAssistantSecretSealer,
     keyring: created.siteAssistantSecretKeyring, clock: created.clock },
@@ -61,30 +63,59 @@ async function boot({ t, call, override = (deps) => deps, provider = { model: "g
   const deps = { ...override(created), siteAssistantErrorLog: (entry: SiteAssistantErrorLogEntry) => { logs.push(entry); } };
   const app = express();
   app.use(express.json());
-  createSiteAssistantModule({ deps, reporter: createRouteIncidentReporter().reporter },
+  const incidents = createRouteIncidentReporter();
+  createSiteAssistantModule({ deps, reporter: incidents.reporter },
     { env: { ...process.env, GEMINI_API_KEY: "test-fake-key-not-real", TOVU_SITE_ASSISTANT_BASE_URL: providerUrl, TOVU_VISITOR_TOOLS_POLICY: "on" } }).registerRoutes?.({ app });
   const baseUrl = await startTestServer(app, t);
   const response = await fetch(`${baseUrl}/api/site-assistant/chat`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ message: "Help me." }) });
   const body = await response.text();
-  return { requests, logs, status: response.status, body };
+  return { requests, logs, incidents, status: response.status, body };
 }
 
-test("a tool whose store fails is answered to the model with the public error, and the failure is logged as unavailable", async (t) => {
+test("a failed capability reports once and a failed parent keeps the tool run ID", async t => {
   const offline = new Error("taxonomy store offline");
   const failing = new Proxy({}, { get: () => async () => { throw offline; } });
+  const runs: Array<{ runId: string; outcome: AgentRunTrackingOutcome }> = [];
+  const obs = { ...createNoopObservabilityPort({}),
+    trackAgentRun: ({ runId }: { runId: string }) => ({ run: <T>(work: () => T): T => work(),
+      end: (outcome: AgentRunTrackingOutcome) => { runs.push({ runId, outcome }); } }),
+  };
   const turn = await boot({ t, call: functionCall("list_categories", {}, "cat-call"),
-    override: (deps) => ({ ...deps, taxonomyRepo: failing as RouteDeps["taxonomyRepo"], termRepo: failing as RouteDeps["termRepo"] }) });
+    done: { status: 503, body: "private provider continuation" },
+    override: deps => ({ ...deps, observability: obs, tracker: createTracker({ observability: obs }),
+      taxonomyRepo: failing as RouteDeps["taxonomyRepo"], termRepo: failing as RouteDeps["termRepo"] }),
+  });
   assert.equal(turn.status, 200);
-  assert.equal(turn.requests.length, 2, "a failed tool does not end the turn: the model is asked to continue");
-  const unavailable = turn.logs.filter((entry) => entry.code === "unavailable");
-  assert.equal(unavailable.length, 1);
-  assert.match(String(unavailable[0]!.diagnostic), /taxonomy store offline/);
-  const [result] = toolResults(turn.requests[1]!) as { content?: unknown; error?: unknown }[];
-  const seen = JSON.stringify(result);
-  assert.match(seen, new RegExp(`error ${unavailable[0]!.errorId}`), "the model sees the public message carrying the logged error id");
-  assert.doesNotMatch(seen, /taxonomy store offline/, "the store's own message never reaches the model");
-  assert.match(turn.body, /Done\./);
+  assert.equal(turn.requests.length, 2);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0]?.outcome.status, "failed");
+  const reports = turn.incidents.reports;
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0]?.context.attributes?.runId, runs[0]?.runId);
+  assert.deepEqual(turn.logs.filter(entry => entry.code === "unavailable" || entry.code === "visitor_tools_audit"), []);
+  const id = reports[0]?.context.attributes?.incidentId;
+  assert.match(String(id), /^ERR-/);
+  const seen = JSON.stringify(toolResults(turn.requests[1]!));
+  assert.match(seen, new RegExp(`Reference ${id}`));
+  assert.doesNotMatch(seen, /taxonomy store offline/);
+});
+test("two executions throwing the same error independently get distinct tool incidents", async t => {
+  const repeated = new Error("same private taxonomy failure");
+  const failing = new Proxy({}, { get: () => async () => { throw repeated; } });
+  const turn = await boot({ t, call: functionCall("list_categories", {}, "cat-call-a"),
+    done: functionCall("list_categories", {}, "cat-call-b"),
+    override: deps => ({ ...deps, taxonomyRepo: failing as RouteDeps["taxonomyRepo"], termRepo: failing as RouteDeps["termRepo"] }),
+    afterDone: text("Finished."),
+  });
+  const ids = turn.incidents.reports.map(report => report.context.attributes?.incidentId);
+  assert.equal(ids.length, 2);
+  assert.equal(new Set(ids).size, 2);
+  for (const [index, id] of ids.entries()) {
+    assert.match(String(id), /^ERR-/);
+    assert.match(JSON.stringify(toolResults(turn.requests[index + 1]!)), new RegExp(String(id)));
+  }
+  assert.doesNotMatch(JSON.stringify(turn.requests), /same private taxonomy failure/);
 });
 
 test("the model's site_guide call runs the public guide and returns only public topics", async (t) => {

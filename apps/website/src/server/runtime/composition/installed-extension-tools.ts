@@ -15,15 +15,10 @@
  * value closed the `assistant <-> features/agent-plugins` / `assistant <-> features/plugins` module
  * cycles `check:architecture` refuses. `assistant/installed-extension-tools.ts`'s
  * `attachAssistantToolExtensions` now receives this function as its injected `registerInstalled`;
- * both real callers (`agent-daemon-server.ts`, `modules/assistant-byok.ts`) pass it.
- *
- * Each of the three registrars is awaited individually and wrapped in its OWN `try/catch` — not one
- * catch around all three — so one family's unreadable disk tree (a corrupt plugin package, an
- * unparsable `SKILL.md`) does not also withhold the other two, matching the original three
- * independent blocks this file replaces. `log` is the calling process's own console-prefix
- * (`"[agent-daemon]"` / `"[assistant-byok]"`), so the warning text a reader already recognizes from
- * the daemon's boot log is unchanged for that caller.
+ * the site's assistant composition binds it once, and the scoped daemon reads that site's tool
+ * catalog. Each family records its own failure and lets the remaining families continue.
  */
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ToolRegistration } from "@jini-ai/core";
 import type { InstalledExtensionRegistrar } from "#src/assistant/installed-extension-tools";
 import { registerInstalledAgentPluginTools } from "#src/features/agent-plugins/tool-registrations";
@@ -40,12 +35,13 @@ import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 /** Registers every installed Agent Plugin, installed Agent Skill, and enabled plugin-runtime
  *  capability tool directly onto `registry`, in that fixed order. Never throws or rejects: each of
  *  the three sub-registrations degrades independently, on its own disk read failing open, to a
- *  `console.warn` naming the family and the underlying error, matching this repo's other optional
- *  extension registrars. A workspace with nothing installed in any of the three families is the
+ *  reporter record scoped to that registration family. A workspace with nothing installed in any of the three families is the
  *  common case, and costs three fast, empty reads.
  *  @complexity O(p + s + c) in the installed-plugin, installed-skill, and enabled-capability counts
  *  for this one workspace — each family's own loader is the cost driver, not this function. */
-export const registerInstalledExtensionTools: InstalledExtensionRegistrar = async ({ registry, deps, log }, _optional = {}) => {
+type ExtensionRegistration = Parameters<InstalledExtensionRegistrar>[0] & { reporter?: Pick<ErrorReporter, "record"> };
+
+export async function registerInstalledExtensionTools({ registry, deps, log, reporter }: ExtensionRegistration, _optional = {}): Promise<void> {
   registry.refreshInstalledAgentPlugins = async () => {
     try {
       // A retired plugin's tool name (`agent_plugin_deploy`) stays a gated alias of its successor's.
@@ -58,7 +54,7 @@ export const registerInstalledExtensionTools: InstalledExtensionRegistrar = asyn
       if (registry.replaceAgentPluginRegistrations) registry.replaceAgentPluginRegistrations({ registrations });
       else for (const registration of registrations) registry.register(registration);
     } catch (error) {
-      warnFamilySkipped({ log, family: "agent-plugin tools", error });
+      reporter?.record({ operation: "assistant.extensions.agent-plugins", step: "Register installed agent plugins", error });
     }
   };
   await registry.refreshInstalledAgentPlugins();
@@ -66,10 +62,16 @@ export const registerInstalledExtensionTools: InstalledExtensionRegistrar = asyn
   try {
     await registerInstalledSkillTools({ registry, ctx: { ...deps, withExtensionApprovalPolicy } });
   } catch (error) {
-    warnFamilySkipped({ log, family: "skill tools", error });
+    reporter?.record({ operation: "assistant.extensions.skills", step: "Register installed skills", error });
   }
 
-  await registerExecutableAgentPluginTools({ deps, log });
+  await registerExecutableAgentPluginTools({ deps, log, reporter });
+  await registerCapabilityTools({ deps, registry, reporter });
+}
+
+async function registerCapabilityTools({ deps, registry, reporter }: Pick<ExtensionRegistration, "deps" | "registry"> & {
+  reporter: ExtensionRegistration["reporter"];
+}, _optional = {}): Promise<void> {
 
   try {
     await registerEnabledPluginCapabilityTools({ registry, deps: {
@@ -89,14 +91,16 @@ export const registerInstalledExtensionTools: InstalledExtensionRegistrar = asyn
       ...(deps.previewPluginBeforeSave ? { previewPluginBeforeSave: deps.previewPluginBeforeSave } : {}),
     } });
   } catch (error) {
-    warnFamilySkipped({ log, family: "plugin capability tools", error });
+    reporter?.record({ operation: "assistant.extensions.plugin-capabilities", step: "Register plugin capabilities", error });
   }
-};
+}
 
 /** Registers executable Agent Plugin tools when the composition bound their host ports and a
  *  confirmation transport; otherwise the family is skipped. Fails open like the other families.
  *  @complexity O(t) in the contributed tool count; see `registerAgentPluginExecutableTools`. */
-async function registerExecutableAgentPluginTools({ deps, log }: { deps: Parameters<InstalledExtensionRegistrar>[0]["deps"]; log: string }, _optional = {}): Promise<void> {
+async function registerExecutableAgentPluginTools({ deps, log, reporter }: Pick<ExtensionRegistration, "deps" | "log"> & {
+  reporter: ExtensionRegistration["reporter"];
+}, _optional = {}): Promise<void> {
   const { agentPluginTools: host, surfaces, executablePluginToolRegistry: registry } = deps;
   if (!host || !surfaces || !registry) return;
   try {
@@ -109,12 +113,6 @@ async function registerExecutableAgentPluginTools({ deps, log }: { deps: Paramet
     });
     for (const refusal of refusals) console.warn(`${log} ${refusal}`);
   } catch (error) {
-    warnFamilySkipped({ log, family: "executable agent-plugin tools", error });
+    reporter?.record({ operation: "assistant.extensions.executable-agent-plugins", step: "Register executable agent plugins", error });
   }
-}
-
-/** One family's registration failed: log it with the registrar's prefix and continue without it
- * (every family is optional — a broken install must never take the whole tool pass down). O(1). */
-function warnFamilySkipped({ log, family, error }: { log: string; family: string; error: unknown }, _options = {}): void {
-  console.warn(`${log} ${family} could not be registered, continuing without them — ${error instanceof Error ? error.message : String(error)}`);
 }

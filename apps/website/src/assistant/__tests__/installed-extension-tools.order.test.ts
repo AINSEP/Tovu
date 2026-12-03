@@ -1,3 +1,6 @@
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
+import { CONTENT_ANALYZER_MANIFEST } from "#src/features/plugin-runtime/built-ins/content-analyzer/index";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import assert from "node:assert/strict";
@@ -114,4 +117,32 @@ test("an injected federation connect is the one the boot pass uses for each reso
   await extensions.installed;
   await extensions.federation.start();
   assert.deepEqual(connected, ["conn-injected"]);
+});
+
+test("a failed registration family keeps its previous snapshot and a later family still registers", async () => {
+  const incidents = createRouteIncidentReporter();
+  const workspaceId = randomUUID();
+  const registrations: ToolRegistration[] = [];
+  let snapshot = ["previous-installed-tool"];
+  const registry = {
+    register: (registration: ToolRegistration) => { registrations.push(registration); },
+    replaceAgentPluginRegistrations: (required: { registrations: readonly ToolRegistration[] }) => {
+      snapshot = required.registrations.map(registration => registration.descriptor.id);
+    },
+  };
+  await registerInstalledExtensionTools({ registry, log: "[order-test]", reporter: incidents.reporter, deps: testSiteLayoutContext({
+    workspaceId, authorize: async () => ({ allowed: true, reason: "fixture" }),
+    postRepo: {} as never,
+    agentPluginLayout: { forWorkspace: () => { throw new Error("agent plugin directory unreadable"); } } as never,
+    pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: [
+      { pluginId: "content-analyzer", workspaceId, version: "1.0.0", enabled: true, updatedAt: "2026-10-04T00:00:00.000Z" },
+    ] }),
+    discoverPlugins: async (): Promise<PluginDiscoveryRecord[]> => [{
+      id: "content-analyzer", name: "Content Analyzer", version: "1.0.0", source: "built-in", tier: "tier-2",
+      status: "valid", errors: [], manifest: CONTENT_ANALYZER_MANIFEST,
+    }],
+  }) });
+  assert.deepEqual(snapshot, ["previous-installed-tool"]);
+  assert.ok(registrations.some(registration => registration.descriptor.id === "plugin_capability_content_analyzer"));
+  assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.extensions.agent-plugins"]);
 });

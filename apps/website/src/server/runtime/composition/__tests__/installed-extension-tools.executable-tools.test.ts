@@ -1,3 +1,4 @@
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { MCP_UI_REDEEMABLE_TOOL_IDS } from "#src/assistant/mcp-ui-tool-calls";
 import { CREDENTIAL_SAVE_TOOL_ID } from "#src/contracts/headless/index";
 /**
@@ -41,12 +42,12 @@ function hostWith(loadContributions: AgentPluginExecutableToolHost["loadContribu
 const surfaces = () => ({ surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) });
 
 /** Runs the real registrar with the executable-tool ports given; the other families find nothing installed. */
-async function register(extra: { agentPluginTools?: AgentPluginExecutableToolHost; surfaces?: ReturnType<typeof surfaces>; executablePluginToolRegistry?: ToolRegistry }) {
+async function register(extra: { agentPluginTools?: AgentPluginExecutableToolHost; surfaces?: ReturnType<typeof surfaces>; executablePluginToolRegistry?: ToolRegistry }, { reporter }: { reporter?: ReturnType<typeof createRouteIncidentReporter>["reporter"] } = {}) {
   const installed: ToolRegistration[] = [];
   await registerInstalledExtensionTools({ registry: { register: (registration: ToolRegistration) => void installed.push(registration) }, deps: testSiteLayoutContext({
       ...layout.deps, authorize: allowAll, workspaceId: WORKSPACE, postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
       pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: [] }), discoverPlugins: async () => [], ...extra,
-    }), log: "[executable-tools-test]" });
+    }), log: "[executable-tools-test]", ...(reporter ? { reporter } : {}) });
   return installed;
 }
 
@@ -100,16 +101,16 @@ test("loader refusals are logged with the registrar's prefix and the valid tools
   assert.ok(registry.list({}).some((descriptor) => descriptor.id === READ), "the plugin's valid tools still register");
 });
 
-test("a loader failure is logged and never thrown; the pass continues without the family", async (t) => {
-  const warn = t.mock.method(console, "warn", () => {});
+test("a loader failure records one incident and the pass continues", async () => {
+  const incidents = createRouteIncidentReporter();
   const registry = createToolRegistry({});
-  await register({ agentPluginTools: hostWith(async () => { throw new Error("contributions unreadable"); }), surfaces: surfaces(), executablePluginToolRegistry: registry });
-  assert.ok(warn.mock.calls.some((call) => call.arguments[0] === "[executable-tools-test] executable agent-plugin tools could not be registered, continuing without them — contributions unreadable"));
+  await register({ agentPluginTools: hostWith(async () => { throw new Error("contributions unreadable"); }), surfaces: surfaces(), executablePluginToolRegistry: registry }, { reporter: incidents.reporter });
+  assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.extensions.executable-agent-plugins"]);
   assert.deepEqual(registry.list({}).filter((descriptor) => descriptor.id.startsWith("p_")), []);
 });
 
-test("every family that fails is logged once with the registrar's prefix, a non-Error reason verbatim, and the pass never throws", async (t) => {
-  const warn = t.mock.method(console, "warn", () => {});
+test("each rejected family records its own fixed operation and the pass never throws", async () => {
+  const incidents = createRouteIncidentReporter();
   const installed: ToolRegistration[] = [];
   // Every layout read fails: both the agent-plugin and the skill family lose their install roots.
   const brokenLayout = new Proxy({}, { get: () => { throw new Error("layout unreadable"); } });
@@ -117,11 +118,10 @@ test("every family that fails is logged once with the registrar's prefix, a non-
       ...layout.deps, agentPluginLayout: brokenLayout as never, skillLayout: brokenLayout as never, authorize: allowAll, workspaceId: WORKSPACE, postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
       pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: [] }),
       discoverPlugins: async () => { throw "discovery offline"; },
-    }), log: "[families-test]" });
-  const lines = warn.mock.calls.map((call) => call.arguments[0]);
-  assert.ok(lines.includes("[families-test] agent-plugin tools could not be registered, continuing without them — layout unreadable"), String(lines));
-  assert.ok(lines.includes("[families-test] skill tools could not be registered, continuing without them — layout unreadable"), String(lines));
-  assert.ok(lines.includes("[families-test] plugin capability tools could not be registered, continuing without them — discovery offline"), String(lines));
+    }), log: "[families-test]", reporter: incidents.reporter });
+  assert.deepEqual(incidents.reports.map(report => report.context.operation), [
+    "assistant.extensions.agent-plugins", "assistant.extensions.skills", "assistant.extensions.plugin-capabilities",
+  ]);
   assert.deepEqual(installed, []);
 });
 

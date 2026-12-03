@@ -1,3 +1,6 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { AgentRunStatus } from "@jini-ai/core/contracts/observability";
+import type { SiteAssistantPublicError } from "#src/assistant/site/public-errors";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { createVisitorPageTargets } from "../visitor-page-targets.js";
@@ -138,18 +141,8 @@ export async function handleAdmittedChat({ req, res, context, writer: initialWri
           sessions: deps.memberSessionRepo, subscriptions: deps.memberSubscriptionRepo, tiers: deps.memberTierRepo,
         });
 
-        // A visitor closing the tab must stop the upstream request; without this the provider call
-        // runs to completion and is billed for output nobody will ever read.
-        //
-        // Listen on the RESPONSE, not the request. `req.on("close")` on a POST fires when the
-        // request BODY has finished being read — which is immediately, on every well-formed
-        // request — so wiring the abort there cancels every call before the model emits a token.
-        // Measured, not theorised: the first live request returned `{"message":"This operation was
-        // aborted"}` for exactly this reason.
-        //
-        // `res`'s own `close` also fires on a normal completion, so the `writableEnded` guard is
-        // what distinguishes "visitor left" from "we finished" — without it this aborts a request
-        // that already succeeded, which is harmless but produces alarming logs.
+        // Request close can mean the inbound body was read. Response close identifies a visitor
+        // who left mid-reply so the provider and its held tools can stop.
         const abort = new AbortController();
         res.on("close", () => { if (!res.writableEnded) abort.abort(); });
         // Only the AG-UI `/chat` path opts into run-specific delivery; the legacy SSE path keeps the session stream.
@@ -159,10 +152,12 @@ export async function handleAdmittedChat({ req, res, context, writer: initialWri
         // A parked approval keeps its frontend binding past this segment's close; the run's own end releases it.
         res.once('close', () => { if (!segments.parked) releaseFrontend(); });
         const confirmationChannel = await turnConfirmationChannel({ req, context, segments, abort });
-        const capabilities = await createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver }, context);
-        const executeTool = createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, reportError }, navigation);
+        const capabilities = await createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver, secrets }, context);
+        const recordToolFailure = ({ error, executionId }: { error: unknown; executionId?: string }) =>
+          recordVisitorToolFailure({ error, executionId, reporter: context.siteReporter, runId: logicalRunId, secrets });
+        const executeTool = createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, recordToolFailure }, navigation);
 
-        await runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted: () => turn.providerStarted() });
+        await runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted: () => turn.providerStarted(), tracker: deps.tracker });
       }
 
 /**
@@ -180,12 +175,22 @@ export async function handleAdmittedChat({ req, res, context, writer: initialWri
          * for human confirmation. The visitor delegate separately emits that summary
          * while held; its challenge is human-only and never part of this model-facing return value.
          */
-function createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, reportError }: {
+function recordVisitorToolFailure({ error, executionId, reporter, runId, secrets }: {
+  error: unknown; executionId?: string | undefined; reporter: ErrorReporter; runId: string; secrets: readonly string[];
+}, _optional = {}): SiteAssistantPublicError {
+  const { errorId } = reporter.record({ error, operation: "assistant.visitor-tool", step: "Run public site tool" }, {
+    // Equal thrown values from different executions are distinct failures.
+    occurrence: {}, exactSecrets: secrets, attributes: { runId, ...(executionId ? { executionId } : {}) },
+  });
+  return { code: "unavailable", message: `The assistant could not use the site tool. Reference ${errorId}.`, errorId };
+}
+
+function createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, recordToolFailure }: {
   capabilities: Awaited<ReturnType<typeof createVisitorCapabilities>>; segments: VisitorTurnSegments; writer: VisitorTurnWriter; releaseFrontend: () => void;
-  abort: AbortController; reportError: SiteAssistantErrorReporter;
+  abort: AbortController; recordToolFailure: (required: { error: unknown; executionId?: string }) => SiteAssistantPublicError;
 }, navigation: { terminalNavigation: boolean }): (call: ProviderToolCall) => Promise<ProviderToolResult> {
   return async (call: ProviderToolCall): Promise<ProviderToolResult> => {
-          if (navigation.terminalNavigation) return { content: VISITOR_TOOL_REFUSAL, isError: true };
+          if (navigation.terminalNavigation || abort.signal.aborted) return { content: VISITOR_TOOL_REFUSAL, isError: true };
           const input = (call.input ?? {}) as Record<string, unknown>;
           const outcome = await capabilities.invoke({ name: call.name, input, caller: "anonymous-visitor" });
           switch (outcome.kind) {
@@ -207,7 +212,10 @@ function createVisitorToolExecutor({ capabilities, segments, writer, releaseFron
             case "error":
               // A tool failure is reported back to the model as a tool error so it can respond to the
               // visitor, rather than thrown, which would kill the whole stream over one bad lookup.
-              const publicError = reportError({ code: "unavailable", diagnostic: outcome.error });
+              if (abort.signal.aborted) return { content: VISITOR_TOOL_REFUSAL, isError: true };
+              const publicError = outcome.failure ?? recordToolFailure({
+                error: outcome.error, ...(outcome.executionId ? { executionId: outcome.executionId } : {}),
+              });
               return { content: publicError.message, isError: true };
             // Preserve the undefined fallback for runtime inputs outside this exhaustive union.
             default: return undefined as never;
@@ -267,12 +275,12 @@ async function turnConfirmationChannel({ req, context, segments, abort }: {
     nowMs: () => deps.clock.nowMs(), waitMs: VISITOR_CONFIRMATION_WAIT_MS, abort });
 }
 
-async function createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver }: {
+async function createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver, secrets }: {
   req: Request; confirmationChannel: Awaited<ReturnType<typeof turnConfirmationChannel>>; reportError: SiteAssistantErrorReporter; abort: AbortController;
   binding: Awaited<ReturnType<ReturnType<typeof createVisitorFrontendControl>["bindRequest"]>>;
   capture: (required: { name: string; properties: Record<string, string | number | boolean> }) => Promise<void>;
-  logicalRunId: string; memberResolver: DefaultMemberAccessResolver;
-}, { deps, env, pageTargets, visitorToolBudgets, frontend }: SiteAssistantTurnContext) {
+  logicalRunId: string; memberResolver: DefaultMemberAccessResolver; secrets: readonly string[];
+}, { deps, env, pageTargets, visitorToolBudgets, frontend, siteReporter }: SiteAssistantTurnContext) {
         const { owner, publication } = binding;
         const reportPolicyError = ({ error }: { error: unknown }) => { reportError({ code: "visitor_tools_policy", diagnostic: error }); };
         const readPolicy = () => readVisitorToolPolicy({ settingsRepo: deps.settingsRepo, workspaceId: deps.workspaceId,
@@ -293,6 +301,8 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
               outcome: event.phase, attemptId: event.attemptId, eventId: `assistant-tool:${event.attemptId}` } });
           } }, signal: abort.signal,
           reportError: ({ error }: { error: unknown }) => { reportError({ code: "visitor_tools_audit", diagnostic: error }); },
+          recordExecutionFailure: ({ error, executionId }: { error: unknown; executionId: string }) =>
+            recordVisitorToolFailure({ error, executionId, reporter: siteReporter, runId: logicalRunId, secrets }),
         };
         const capabilities = createSiteCapabilityRegistry({
           postRepo: deps.postRepo,
@@ -305,41 +315,60 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
   return capabilities;
 }
 
-async function runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted }: {
+async function runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted, tracker }: {
   req: Request; res: Response; segments: VisitorTurnSegments; writer: VisitorTurnWriter; provider: SiteAssistantProviderConfig; priorTurns: SiteAssistantHistoryTurn[]; message: string;
   capabilities: Awaited<ReturnType<typeof createVisitorCapabilities>>; executeTool: ReturnType<typeof createVisitorToolExecutor>;
   abort: AbortController; releaseFrontend: () => void; capture: (required: { name: string; properties: Record<string, string | number | boolean> }) => Promise<void>;
-  logicalRunId: string; reportError: SiteAssistantErrorReporter; navigation: { terminalNavigation: boolean }; providerStarted: () => void;
-}): Promise<void> {
-        beginStream({ req, res });
-        writer.start();
-        // Hard-coded visitor policy: in-process HTTP plus this literal anonymous registry only.
-        // Never spread admin CLI options or read the Full CLI access setting here (K1).
-        await capture({ name: "assistant_message_sent", properties: { inputKind: "text", eventId: `assistant-message:${logicalRunId}` } });
-        await capture({ name: "assistant_run_started", properties: { logicalRunId, eventId: `assistant-start:${logicalRunId}` } });
-        let runOutcome = "completed";
-        try { providerStarted(); await runProviderToolTurn(...visitorProviderTurnOptions({
-          provider, priorTurns, message, capabilities, executeTool, abort,
-          onEvent: (event) => {
-            // Only what a visitor's UI needs. Notably NOT `tool_use`/`tool_result` — echoing those
-            // would disclose the site's internal tool names and raw lookup results to the public.
-            // `client_directive` (SPEC-046 REQ-4) is not one of `runProviderToolTurn`'s event kinds —
-            // it is written directly from `executeTool` above, the moment a page-action capability
-            // resolves one, which is what keeps it a resolved-action-only channel rather than a
-            // fourth kind of tool echo.
-            if (navigation.terminalNavigation) return;
-            if (event.type === "text_delta") writer.text({ delta: event.delta });
-            else if (event.type === "error") { runOutcome = "failed"; writer.finish({ outcome: { kind: "error", ...reportError({ code: "provider_error", diagnostic: event.message }) } }); }
-            else {
-              if (event.type === "end") writer.finish({ outcome: { kind: "ok", reason: event.reason } });
-            }
-          },
-        }));
-        } catch (error) { if (!navigation.terminalNavigation) { runOutcome = abort.signal.aborted ? "cancelled" : "failed"; throw error; } }
-        finally { releaseFrontend(); await capture({ name: "assistant_run_finished", properties: { logicalRunId, outcome: visitorRunOutcome({ terminalNavigation: navigation.terminalNavigation, aborted: abort.signal.aborted, runOutcome }), eventId: `assistant-finish:${logicalRunId}` } }); }
-        if (!segments.current.res.writableEnded) writer.settle();
-        segments.current.res.end();
-      
+  logicalRunId: string; reportError: SiteAssistantErrorReporter; navigation: { terminalNavigation: boolean }; providerStarted: () => void; tracker: RouteDeps["tracker"];
+}, _optional = {}): Promise<void> {
+  beginStream({ req, res });
+  writer.start();
+  await capture({ name: "assistant_message_sent", properties: { inputKind: "text", eventId: `assistant-message:${logicalRunId}` } });
+  await capture({ name: "assistant_run_started", properties: { logicalRunId, eventId: `assistant-start:${logicalRunId}` } });
+  // The provider call owns the logical run even while its current HTTP segment is parked.
+  await tracker.trace({ name: "assistant.visitor-run", run: async span => {
+    const terminal = createVisitorProviderEvents({ abort, writer, reportError, navigation });
+    try {
+      providerStarted();
+      await runProviderToolTurn(...visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, abort, onEvent: terminal.observe }));
+    } catch (error) {
+      terminal.fail({ error });
+    } finally {
+      const outcome = visitorRunOutcome({ terminalNavigation: navigation.terminalNavigation, aborted: abort.signal.aborted, runOutcome: terminal.failed() ? "failed" : "completed" });
+      const status: AgentRunStatus = outcome === "cancelled" ? "canceled" : outcome === "failed" ? "failed" : "succeeded";
+      span.setOutcome({ status });
+      releaseFrontend();
+      await capture({ name: "assistant_run_finished", properties: { logicalRunId, outcome, eventId: `assistant-finish:${logicalRunId}` } });
+    }
+  } }, { agent: { runId: logicalRunId, agentName: "site-assistant" } });
+  if (segments.current.res.writableEnded || segments.current.res.destroyed) return;
+  writer.settle();
+  segments.current.res.end();
+}
+
+function createVisitorProviderEvents({ abort, writer, reportError, navigation }: {
+  abort: AbortController; writer: VisitorTurnWriter; reportError: SiteAssistantErrorReporter; navigation: { terminalNavigation: boolean };
+}, _optional = {}): {
+  observe: NonNullable<Parameters<typeof runProviderToolTurn>[0]["onEvent"]>;
+  fail: (required: { error: unknown }) => void;
+  failed: () => boolean;
+} {
+  let failed = false;
+  const fail = ({ error }: { error: unknown }): void => {
+    if (failed || navigation.terminalNavigation || abort.signal.aborted) return;
+    failed = true;
+    writer.finish({ outcome: { kind: "error", ...reportError({ code: "provider_error", diagnostic: error }) } });
+  };
+  return {
+    fail, failed: () => failed,
+    observe: event => {
+      if (navigation.terminalNavigation || abort.signal.aborted) return;
+      // Visitor wires carry text and terminal state. Tool data stays in the provider exchange.
+      if (event.type === "text_delta" && !failed) writer.text({ delta: event.delta });
+      if (event.type === "error") fail({ error: event.message });
+      if (event.type === "end") writer.finish({ outcome: { kind: "ok", reason: event.reason } });
+    },
+  };
 }
 
 function visitorProviderTurnOptions({ provider, priorTurns, message, capabilities, executeTool, onEvent, abort }: {

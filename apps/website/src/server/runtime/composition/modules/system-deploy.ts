@@ -205,7 +205,7 @@ export function registerAdminExportSiteRoutes({ errors, app, deps }: { errors: R
   mountAdminJsonRoute({ errors, app, spec: exportSiteTriggerRoute, deps: {
     ...adminRoutePortDeps({ deps }),
     getRunSnapshot,
-    startRun: ({ clean, actorId }, { basePath }) => startExportRun({ routeDeps: deps, runExportSite: deps.runExportSite, clean }, { basePath,
+    startRun: ({ clean, actorId }, { basePath }) => startExportRun({ routeDeps: deps, runExportSite: deps.runExportSite, clean }, { basePath, errors,
       productEvent: { tracker: deps.tracker, userId: actorId, operationId: deps.idGen.newId(), source: "admin" } }),
   } }, adminRouteMountOptions({ operation: "routes/system/export-site", authorization: "direct" }));
   mountAdminJsonRoute({ errors, app, spec: exportSiteStatusRoute, deps: { ...adminRoutePortDeps({ deps }), getRunSnapshot } }, adminRouteMountOptions({ operation: "routes/system/export-site", authorization: "direct" }));

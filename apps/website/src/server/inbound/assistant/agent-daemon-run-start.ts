@@ -1,3 +1,6 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { isTerminalRunState } from "@jini-ai/protocol";
+import { runDetached } from "#src/server/runtime/composition/modules/assistant-detached-task";
 import { createRunActiveContextStore } from "@jini-ai/daemon/http";
 import { resolveSessionBinding as bindRunSession, subscribeRunSession, type RunSessionBinding } from "./agent-daemon-run-session.js";
 import { prepareRunToolAccess } from "./agent-daemon-run-tool-access.js";
@@ -68,7 +71,7 @@ export type RunStartRequired = {
     runCredentials: ReturnType<typeof createRunScopedCredentials>; conversationStartLock: ReturnType<typeof createConversationStartLock>;
     ownerRetentionTimers: Set<ReturnType<typeof setTimeout>>;
   };
-  env: NodeJS.ProcessEnv; routeDeps: AgentDaemonCoreDeps;
+  env: NodeJS.ProcessEnv; routeDeps: AgentDaemonCoreDeps; reporter: Pick<ErrorReporter, "record">;
   siteTools: ReturnType<typeof createDaemonSiteTools>; agentExecutor: Pick<ReturnType<typeof createAgentExecutor>, 'run'>;
   /** The bound agent runtime's startup-failure formatter (daemon R8b: `failRunBeforeStart` with a startup exception needs it). */
   startupMessage: AgentRuntimePort['failures']['startupMessage'];
@@ -133,9 +136,9 @@ export function createRunStartHandler(required: RunStartRequired, optional: RunS
 }
 
 function onStarted(ports: RunStartPorts, { request, run: startedRun, lifecycle: runLifecycle }: OnStartedContext): void {
-  const { resolveAssistantAgentId, frontendControl, idlePark, customInstructionsCache, failRunBeforeStart, console } = ports;
+  const { resolveAssistantAgentId, frontendControl } = ports;
   const run = Object.freeze({ ...startedRun });
-  holdRun(ports, { run, runLifecycle });
+  const terminal = holdRun({ ports, run, runLifecycle });
   const decoded = decodeRunStart(ports, { request, run, runLifecycle });
   if (!decoded) return;
   // One agent id for the whole run: the session subscription, attachment preparation and the
@@ -150,7 +153,7 @@ function onStarted(ports: RunStartPorts, { request, run: startedRun, lifecycle: 
   const unsubscribePluginCancel = runLifecycle.onCancelRequested({ runId: run.id, listener: () => pluginAbort.abort() });
   const runPorts = { ...ports, ...decoded, request, run, runLifecycle, pluginAbort, unsubscribePluginCancel, runState };
   registerLiveRun(runPorts);
-  scheduleTerminalCleanup(runPorts);
+  scheduleTerminalCleanup({ ports: runPorts, terminal });
   subscribeRunSession(runPorts);
   // Bind this run to the tab that started it, so `page.*` calls have an addressee. A run has
   // exactly one originating surface, which is what makes the routing unambiguous with several
@@ -162,38 +165,49 @@ function onStarted(ports: RunStartPorts, { request, run: startedRun, lifecycle: 
   // terminal, so a long-lived tab does not accumulate bindings for runs that ended.
   frontendControl.bindOnStarted({ request, run, lifecycle: runLifecycle });
 
-  // Refresh the custom-instructions cache before starting the agent, not concurrently with it: this
-  // is the one point in a run's lifecycle before `systemOverlay()` is called (synchronously, inside
-  // `run()`'s own argv-building step) where an `await` is still possible. Sequencing here — rather
-  // than racing the refresh against `run()` and hoping the internal timing works out — makes the
-  // guarantee independent of `@jini-ai/daemon`'s internal ordering. `refresh()` never rejects (see
-  // `custom-instructions.ts`), so this adds no new failure path before `run()` is even reached.
-  const releasePreparation = idlePark.hold({}, {});
-  // Static stage names identify the failing preparation boundary without copying the request.
-  runState.startupStage = 'custom instructions';
-  void customInstructionsCache
-    .refresh()
-    .then(() => prepareRun(runPorts))
-    // `AgentExecutor.run()` already transitions the run to `'failed'` via `lifecycle.finish()` on
-    // every failure path before it rejects — this catch only guards against an unhandled rejection.
-    // (The attachment-claim failure branch above finishes the run itself and returns before ever
-    // reaching `run()`, so it does not rely on this catch for that.)
-    .catch((error: unknown) => {
-      console.error(`[agent-daemon] run ${run.id} failed to start`, error);
-      // A startup rejection must terminalize its attempt so its slot and credentials release.
-      void failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "The assistant could not start this execution attempt.",
-        startup: { stage: runState.startupStage, error }, startupMessage: ports.startupMessage }, {});
-    }).finally(releasePreparation);
+  scheduleRunPreparation({ ports: runPorts });
 }
 
-function holdRun({ idlePark, browserLease, console }: RunStartPorts, { run, runLifecycle }: { run: RunPorts["run"]; runLifecycle: RunPorts["runLifecycle"] }, _optional = {}) {
-  // Every CLI run is busy, including headless/Aider runs with no conversationId. Terminal waits
-  // release malformed starts too; preparation and cleanup below retain their own work holds.
+function scheduleRunPreparation({ ports }: { ports: RunPorts }, _optional = {}): void {
+  const { run, customInstructionsCache, idlePark, reporter } = ports;
+  const release = idlePark.hold({}, {});
+  void runDetached({ reporter, operation: "assistant.run.preparation-task", work: async () => {
+    try {
+      // Refresh precedes launch because the runtime reads these instructions synchronously.
+      await customInstructionsCache.refresh();
+      await prepareRun(ports);
+    } catch (error) {
+      await terminalizePreparationFailure({ ports, error });
+    } finally { release(); }
+  } }, { attributes: { runId: run.id } });
+}
+
+async function terminalizePreparationFailure({ ports, error }: { ports: RunPorts; error: unknown }, _optional = {}): Promise<void> {
+  const { run, runLifecycle, reporter, failRunBeforeStart, runState, pluginAbort } = ports;
+  const status = await runLifecycle.get({ runId: run.id });
+  // The runtime owns faults it already terminalized, and an owner's Stop is expected.
+  if (pluginAbort.signal.aborted || (status && isTerminalRunState({ state: status.state }))) return;
+  const { errorId } = reporter.record({ error, step: "Prepare assistant execution", operation: "assistant.run.prepare" }, {
+    attributes: { runId: run.id, stage: runState.startupStage },
+  });
+  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id,
+    message: `The assistant could not start this execution attempt. Send your message again. Reference ${errorId}.` }, {});
+}
+
+function holdRun({ ports, run, runLifecycle }: {
+  ports: RunStartPorts; run: RunPorts["run"]; runLifecycle: RunPorts["runLifecycle"];
+}, _optional = {}): Promise<void> {
+  const { idlePark, browserLease, reporter } = ports;
+  // Every CLI run is busy, including headless runs. One observed waiter gates both consumers.
   const releaseRun = releasingBrowserToo({ release: idlePark.hold({}, {}), lease: browserLease, runId: run.id });
-  void runLifecycle.waitForTerminal({ runId: run.id }).catch((error: unknown) => {
-    console.error(`[agent-daemon] run ${run.id}: could not wait for completion before releasing activity:`,
-      describeErrorForLog({ err: error }));
-  }).finally(releaseRun);
+  const attributes = { runId: run.id };
+  const terminal = runDetached({ reporter, operation: "assistant.run.wait-for-terminal", work: async () => {
+    await runLifecycle.waitForTerminal({ runId: run.id });
+  } }, { attributes });
+  void runDetached({ reporter, operation: "assistant.run.release-activity", work: async () => {
+    try { await terminal; } finally { releaseRun(); }
+  } }, { attributes });
+  return terminal;
 }
 
 function noteFullRunInput({ routeDeps, tracing, runId, input }: Pick<RunStartRequired, "routeDeps" | "tracing"> & { runId: string; input: string }, _optional = {}): void {
@@ -214,14 +228,16 @@ function decodeRunStart(ports: RunStartPorts, { request, run, runLifecycle }: { 
     return { prompt, coldStartContext, principal, attachmentIds, pluginRefIds, model, reasoning, conversationId, pageContext, durableMessageId, recoveryMode, recoverySessionId, routine };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    void failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "The assistant could not start: the request was malformed." }, {});
+    void runDetached({ reporter: ports.reporter, operation: "assistant.run.refuse-malformed", work: () =>
+      failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "The assistant could not start: the request was malformed." }, {}),
+    }, { attributes: { runId: run.id } });
     console.error(`[agent-daemon] run ${run.id}: malformed contextRef`, message);
     return null;
   }
 }
 
 function registerLiveRun(ports: RunPorts, _optional = {}) {
-  const { run, runLifecycle, principal, pluginRefIds, attachmentIds, durableMessageId, conversationId, pageContext, routeDeps, runActiveContexts } = ports;
+  const { run, principal, pluginRefIds, attachmentIds, durableMessageId, conversationId, pageContext, runActiveContexts } = ports;
   const { principalByRunId, toolAccessRuns, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runOwners, liveRunTracker } = ports.state;
   const { agentId } = ports.runState;
   principalByRunId.set(run.id, principal);
@@ -231,12 +247,7 @@ function registerLiveRun(ports: RunPorts, _optional = {}) {
   runOwners.record({ runId: run.id, principalId: principal.id }, {});
   // Durable admin turns settle in the API, which can observe daemon death and recovery. Only
   // standalone daemon runs report here, so a recovery attempt never becomes another logical run.
-  if (durableMessageId === undefined) {
-    void routeDeps.tracker.capture({ name: "assistant_run_started", userId: principal.id }, { properties: { chatSurface: "daemon", logicalRunId: run.id, eventId: `assistant-start:${run.id}` } });
-    void runLifecycle.stream({ runId: run.id, onEvent: event => {
-      if (event.kind === "end") void routeDeps.tracker.capture({ name: "assistant_run_finished", userId: principal.id }, { properties: { chatSurface: "daemon", logicalRunId: run.id, ...(event.payload.status ? { outcome: event.payload.status } : {}), eventId: `assistant-finish:${run.id}` } });
-    } });
-  }
+  if (durableMessageId === undefined) observeStandaloneRun({ ports });
 
   // H2 fix (`Jini packages/daemon/src/session-coordination.ts`): registered synchronously, in this same
   // never-`await`-ed-yet prefix, so a second `onStarted` call for the same conversation — however
@@ -247,49 +258,82 @@ function registerLiveRun(ports: RunPorts, _optional = {}) {
   if (pageContext !== undefined) runActiveContexts.record({ runId: run.id, pageContext });
 }
 
-function scheduleTerminalCleanup(ports: RunPorts, _optional = {}) {
-  const { run, runLifecycle, console, idlePark, pluginAbort, unsubscribePluginCancel, siteTools, runActiveContexts, conversationId, setTimeout, ownerRetentionMs: RUN_OWNER_RETENTION_MS, getAttachmentStore } = ports;
-  const { principalByRunId, chatSettingsByRunId, toolAccessRuns, revokedToolRuns, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runCredentials, ownerRetentionTimers, runOwners, cleanupFailures, liveRunTracker, stagedAttachmentCleanupByRunId } = ports.state;
-  void runLifecycle.waitForTerminal({ runId: run.id }).catch((error: unknown) => {
-    console.error(`[agent-daemon] run ${run.id}: could not wait for completion before cleaning up:`,
-      describeErrorForLog({ err: error }));
-  }).finally(() => {
-    const releaseCleanup = idlePark.hold({}, {});
-    pluginAbort.abort();
-    unsubscribePluginCancel();
-    siteTools.finish({ runId: run.id });
-    principalByRunId.delete(run.id);
-    chatSettingsByRunId.delete(run.id);
-    toolAccessRuns.delete(run.id);
-    revokedToolRuns.delete(run.id);
-    messageAttachmentRefsByRunId.delete(run.id);
-    durableMessageIdsByRunId.delete(run.id);
-    runCredentials.revoke({ runId: run.id }, {});
-    runActiveContexts.forget({ runId: run.id });
-    // The owner must outlive the run's end (a finished run is still read and replayed), but not the
-    // lifecycle's own terminal record, or this map grows for the daemon's lifetime. Once forgotten,
-    // a still-present run is denied to everyone (`requireRunOwnership` fails closed), never opened.
-    const retention = setTimeout(() => {
-      ownerRetentionTimers.delete(retention);
-      runOwners.forget({ runId: run.id }, {});
-      cleanupFailures.delete(run.id);
-    }, RUN_OWNER_RETENTION_MS).unref();
-    ownerRetentionTimers.add(retention);
-    if (conversationId !== undefined) liveRunTracker.unregister({ conversationId: conversationId, runId: run.id }, {});
-    // Safe to call even for a run that claimed nothing (`AttachmentStore.cleanupRun`'s own
-    // contract) — always wired, not only when `attachmentIds` was non-empty, so a run that failed
-    // before reaching the claim step below still releases anything a *retry* of the same run id
-    // could theoretically have claimed. Best-effort: a cleanup failure must not resurface as a run
-    // failure this late in the run's life, and the store's own `retentionMs`/`pruneExpired` is the
-    // backstop if this never runs at all (process crash, etc.).
-    const cleanupStaged = stagedAttachmentCleanupByRunId.get(run.id);
-    stagedAttachmentCleanupByRunId.delete(run.id);
-    const stagedCleanup = cleanupStaged?.().catch(() => console.error('[agent-daemon] staged attachment cleanup failed'));
-    const claimedCleanup = getAttachmentStore()?.cleanupRun({ runId: run.id }).catch((error: unknown) => {
-      console.error(`[agent-daemon] run ${run.id}: attachment cleanup failed`, error);
-    });
-    void Promise.allSettled([stagedCleanup, claimedCleanup]).finally(releaseCleanup);
+function observeStandaloneRun({ ports }: { ports: RunPorts }, _optional = {}): void {
+  const { run, principal, routeDeps, runLifecycle, reporter } = ports;
+  void routeDeps.tracker.capture({ name: "assistant_run_started", userId: principal.id }, {
+    properties: { chatSurface: "daemon", logicalRunId: run.id, eventId: `assistant-start:${run.id}` },
   });
+  void runDetached({ reporter, operation: "assistant.run.analytics-stream", work: async () => {
+    await runLifecycle.stream({ runId: run.id, onEvent: event => {
+      if (event.kind !== "end") return;
+      void routeDeps.tracker.capture({ name: "assistant_run_finished", userId: principal.id }, {
+        properties: { chatSurface: "daemon", logicalRunId: run.id, ...(event.payload.status ? { outcome: event.payload.status } : {}), eventId: `assistant-finish:${run.id}` },
+      });
+    } });
+  } }, { attributes: { runId: run.id } });
+}
+
+function scheduleTerminalCleanup({ ports, terminal }: { ports: RunPorts; terminal: Promise<void> }, _optional = {}): void {
+  const { run, idlePark, reporter } = ports;
+  void runDetached({ reporter, operation: "assistant.run.cleanup", work: async () => {
+    await terminal;
+    const release = idlePark.hold({}, {});
+    try {
+      // Revoke runtime access before removing files. Attachment cleanup still runs if teardown fails.
+      await runDetached({ reporter, operation: "assistant.run.cleanup", work: () => teardownTerminalRun({ ports }) }, {
+        attributes: { runId: run.id },
+      });
+      await cleanupRunAttachments({ ports });
+    } finally { release(); }
+  } }, { attributes: { runId: run.id } });
+}
+
+async function teardownTerminalRun({ ports }: { ports: RunPorts }, _optional = {}): Promise<void> {
+  const { run, reporter, pluginAbort, unsubscribePluginCancel, siteTools, runActiveContexts, conversationId } = ports;
+  const state = ports.state;
+  const attributes = { runId: run.id };
+  // Each teardown is independent. A failed extension must still allow access revocation.
+  for (const work of [
+    () => { pluginAbort.abort(); },
+    unsubscribePluginCancel,
+    () => siteTools.finish({ runId: run.id }),
+  ]) await runDetached({ work, reporter, operation: "assistant.run.cleanup" }, { attributes });
+
+  state.principalByRunId.delete(run.id);
+  state.chatSettingsByRunId.delete(run.id);
+  state.toolAccessRuns.delete(run.id);
+  state.revokedToolRuns.delete(run.id);
+  state.messageAttachmentRefsByRunId.delete(run.id);
+  state.durableMessageIdsByRunId.delete(run.id);
+  await runDetached({ work: () => state.runCredentials.revoke({ runId: run.id }, {}), reporter, operation: "assistant.run.cleanup" }, { attributes });
+  runActiveContexts.forget({ runId: run.id });
+  if (conversationId !== undefined) state.liveRunTracker.unregister({ conversationId, runId: run.id }, {});
+  retainTerminalOwner({ ports });
+}
+
+function retainTerminalOwner({ ports }: { ports: RunPorts }, _optional = {}): void {
+  const { run, state, setTimeout, ownerRetentionMs, reporter } = ports;
+  // Replay still needs ownership. Once forgotten, any retained route fails closed.
+  const retention = setTimeout(() => {
+    void runDetached({ reporter, operation: "assistant.run.retire-owner", work: () => {
+      state.ownerRetentionTimers.delete(retention);
+      state.runOwners.forget({ runId: run.id }, {});
+      state.cleanupFailures.delete(run.id);
+    } }, { attributes: { runId: run.id } });
+  }, ownerRetentionMs).unref();
+  state.ownerRetentionTimers.add(retention);
+}
+
+async function cleanupRunAttachments({ ports }: { ports: RunPorts }, _optional = {}): Promise<void> {
+  const { run, state, getAttachmentStore, reporter } = ports;
+  const attributes = { runId: run.id };
+  const cleanupStaged = state.stagedAttachmentCleanupByRunId.get(run.id);
+  state.stagedAttachmentCleanupByRunId.delete(run.id);
+  // Start both callbacks under observation. The store TTL remains the backstop on failure.
+  await Promise.all([
+    runDetached({ work: () => cleanupStaged?.(), reporter, operation: "assistant.run.cleanup-staged-attachments" }, { attributes }),
+    runDetached({ work: () => getAttachmentStore()?.cleanupRun({ runId: run.id }), reporter, operation: "assistant.run.cleanup-claimed-attachments" }, { attributes }),
+  ]);
 }
 
 async function prepareRun(ports: RunPorts, _optional = {}) {

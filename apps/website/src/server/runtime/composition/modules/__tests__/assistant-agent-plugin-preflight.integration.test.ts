@@ -1,9 +1,7 @@
 import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import express from "express";
 import { createRouteDeps } from "../../app.js";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
@@ -45,28 +43,40 @@ for (const configuredStore of [false, true]) {
   });
 }
 
-test("preflight keeps pinned guidance when its credential-bearing controller fails", async (t) => {
-  const source = ts.createSourceFile("assistant-tool-exec.ts", readFileSync(new URL("../assistant-tool-exec.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest);
-  const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "prepareAutomaticSitePlugins");
-  assert.ok(declaration, "the preflight function exists");
-  const contextDeclaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "sitePluginContext");
-  assert.ok(contextDeclaration, "the shared context builder exists");
-  const code = ts.transpileModule(`${contextDeclaration.getText(source)}\nreturn (${declaration.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-  const warnings = t.mock.method(console, "warn", () => undefined);
-  const prepare = new Function("delegatedAssistantDaemonConnection", "getAgentDef", "describeErrorForLog", code)(
-    () => ({ token: "private", url: "http://localhost" }), () => undefined, describeErrorForLog,
-  );
-  const result = await prepare({ run: { runId: "run", principalId: "owner", conversationId: "chat", request: {} },
-    context: { pluginRefIds: [], prompt: "question" }, pinnedPrefix: "pinned guidance", res: { once() {} }, lookup: async () => undefined,
-    plugins: { controller: { start: async () => { throw Object.assign(new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"), { code: "EIO" }); }, forget() {} }, emit: async () => {} },
+test("preflight keeps pinned guidance and reports a controller rejection only for a live site attempt", async t => {
+  const deps = createRouteDeps();
+  await acceptToolRun({ deps, runId: "preflight-fault", principalId: "member" });
+  const incidents = createRouteIncidentReporter();
+  const app = express();
+  const events: unknown[] = [];
+  let starts = 0;
+  registerAssistantToolExecRoutes({ router: app, workspaceId: deps.workspaceId, runStore: deps.chatRunLedger.durable,
+    toolSurface: { daemonCalls: { listToolsFor: async () => [], executor: {
+      execute: async () => assert.fail("unexpected execution"), cancel() {}, getAuditRecord: () => null,
+      resumeConfirmation: () => assert.fail("unexpected approval"),
+    } } },
+    plugins: {
+      controller: { start: async () => { starts++; throw new Error("private controller detail"); }, forget() {} },
+      pinnedPrefix: async () => "pinned guidance", refusalPrefix: () => "",
+      emit: async ({ payload }) => { events.push(payload); },
+    }, reporter: incidents.reporter,
   });
-  assert.equal(result, "pinned guidance");
-  assert.equal(warnings.mock.calls[0]?.arguments[0], "[agent-plugins] automatic preflight unavailable");
-  assert.match(String(warnings.mock.calls[0]?.arguments[1]), /Error/);
-  assert.match(String(warnings.mock.calls[0]?.arguments[1]), /EIO/);
-  assert.doesNotMatch(JSON.stringify(warnings.mock.calls.map(call => call.arguments)), /boom|SECRETSECRETSECRETSECRET/);
+  const baseUrl = await startTestServer(app, t);
+  const token = ensureToolExecToken({}, {});
+  const post = (runId: string) => fetch(`${baseUrl}/internal/agent-plugin-preflight`, {
+    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ runId }),
+  });
+  assert.equal((await post("foreign-run")).status, 404);
+  assert.equal(starts, 0);
+  const response = await post("preflight-fault");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { prefix: "pinned guidance", refusalPrefix: "", pluginIds: [] });
+  assert.equal(incidents.reports.length, 1);
+  const context = incidents.reports[0]?.context;
+  assert.equal(context?.operation, "assistant.plugin-preflight");
+  assert.equal(context?.attributes?.runId, "preflight-fault");
+  assert.match(JSON.stringify(events), new RegExp(String(context?.attributes?.incidentId)));
 });
-
 test("plugin preflight uses the site's live run identity and releases terminal consent", async t => {
   const deps = createRouteDeps();
   const conversationId = "plugin-chat";

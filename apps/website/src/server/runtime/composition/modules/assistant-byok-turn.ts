@@ -1,3 +1,5 @@
+import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
+import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ToolAccessRun } from "@jini-ai/daemon";
@@ -5,19 +7,15 @@ import { admittedToolSources } from "@jini-ai/daemon";
 import type { Request, Response } from "express";
 import type { Principal, SurfaceEmission, SurfaceEmitter } from "@jini-ai/core";
 import type { ExecutionCredentialPort, ResolvedProviderCredential as ResolvedByokCredential } from "@jini-ai/agent-runtime/providers/credentials";
-import { providerTurnAdapters, runProviderToolTurn, type ProviderChatMessage, type ProviderToolExecutor, type ProviderToolTurnInput, type ProviderToolTurnOptions, type ProviderToolTurnResult, type ProviderTurnEvent } from "@jini-ai/agent-runtime/providers/tool-turn";
+import { providerTurnAdapters, runProviderToolTurn, type ProviderChatMessage, type ProviderToolExecutor, type ProviderToolTurnInput, type ProviderToolTurnOptions, type ProviderTurnEvent } from "@jini-ai/agent-runtime/providers/tool-turn";
 import type { ByokToolSurface, ByokToolSurfaceDeps } from "#src/assistant/index";
 import type { ByokToolRun } from "#src/assistant/byok-tool-surface";
 import type { RouteDeps } from "#src/server/routes/types";
-import type { AgentRunStatus, AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
-import type { TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
+import type { AgentRunStatus } from "@jini-ai/core/contracts/observability";
 import type { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
 import { createAiTraceRecorder } from "@jini-ai/core/contracts/ai-trace";
 import { readChatAgentPluginState } from "@jini-ai/agent-plugins/lifecycle";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
-import { formatErrorForLog } from "@jini-ai/core";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { randomUUID } from "node:crypto";
 import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
@@ -138,14 +136,35 @@ export function rememberByokSources(run: LiveByokToolRun, sources: ReturnType<ty
 
 /** Access revocation is an owner's Stop even when a provider reports its aborted socket as error. */
 function endByokResponse({ res, lowered, reason }: { res: Response; lowered: boolean; reason: string }): void {
+  if (res.destroyed || res.writableEnded) return;
   writeStreamEvent({ res, event: 'end', data: { reason: lowered ? 'stop' : reason } });
   res.end();
 }
 
-/** Preserve partial answer text and the access-change status emitted through the existing stream. */
-function endFailedByokResponse({ res, error, lowered }: { res: Response; error: unknown; lowered: boolean }): void {
-  if (!lowered) writeStreamEvent({ res, event: 'error', data: { type: 'error', message: error instanceof Error ? error.message : String(error) } });
-  endByokResponse({ res, lowered, reason: 'error' });
+function createByokFailureWriter({ res, reporter, runId, credential, abort }: {
+  res: Response; reporter: ErrorReporter; runId: string; credential: ResolvedByokCredential; abort: AbortController;
+}, _optional = {}): { reported: () => boolean; write: (required: { error: unknown }) => void } {
+  let errorId: string | undefined;
+  return {
+    reported: () => errorId !== undefined,
+    write: ({ error }) => {
+      if (errorId || abort.signal.aborted || res.destroyed || res.writableEnded) return;
+      // Latch before writing so an emitted error and a subsequent throw keep one incident and frame.
+      ({ errorId } = reporter.record({ error, step: "Finish assistant reply", operation: "assistant.run" }, {
+        occurrence: res, exactSecrets: [credential.apiKey], attributes: { agent: credential.protocol, runId },
+      }));
+      markTerminalResponse({ res }, { errorId });
+      try {
+        writeStreamEvent({ res, event: "error", data: {
+          type: "error", message: `The assistant could not finish this reply. Reference ${errorId}.`,
+          action: "Try sending your message again.", errorId,
+        } });
+      } catch {
+        // The incident already owns this terminal failure even if the transport cannot carry it.
+        res.destroy();
+      }
+    },
+  };
 }
 
 export type ByokTurnContext = {
@@ -155,6 +174,7 @@ export type ByokTurnContext = {
   automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   credentialPort: ExecutionCredentialPort;
   liveToolRuns: Map<string, LiveByokToolRun>;
+  runProvider?: typeof runProviderToolTurn;
 };
 
 /** Loads explicit picks independently, so one unavailable plugin cannot discard the others.
@@ -182,7 +202,7 @@ async function appendAutomaticPluginGuidance({ run, principal, conversationId, p
     run: { id: string }; principal: Principal; conversationId: string;
     pluginBody: { agentPluginState?: unknown; userPrompt?: unknown }; messages: ProviderChatMessage[];
     pinned: string[]; abort: AbortController; res: Response; system: string;
-  }, automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>): Promise<string> {
+  }, { automaticPluginRuns, reporter }: Pick<ByokTurnContext, "automaticPluginRuns" | "reporter">): Promise<string> {
     try {
       const guidance = await automaticPluginRuns.start({ runId: run.id, context: {
         principal, conversationId, state: readChatAgentPluginState({ value: pluginBody.agentPluginState }),
@@ -191,7 +211,10 @@ async function appendAutomaticPluginGuidance({ run, principal, conversationId, p
         publish: async value => { writeStreamEvent({ res, event: 'agent', data: { type: 'agent_plugins', ...value } }); },
       } });
       if (guidance) system += `\n\n${guidance}`;
-    } catch (error) { console.warn('[agent-plugins] automatic BYOK preflight unavailable', formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)); }
+    } catch (error) {
+      if (!abort.signal.aborted) await reportAutomaticPreflightFailure({ reporter, error, runId: run.id,
+        emit: payload => { writeStreamEvent({ res, event: "agent", data: payload }); } });
+    }
 
     return system;
   }
@@ -201,7 +224,7 @@ async function appendAutomaticPluginGuidance({ run, principal, conversationId, p
    * @complexity O(pinned references + guidance bytes), plus the automatic lifecycle's preparation. */
 async function preparePluginGuidance({ req, res, run, principal, messages, abort, system }: {
     req: Request; res: Response; run: { id: string }; principal: Principal; messages: ProviderChatMessage[]; abort: AbortController; system: string;
-  }, context: Pick<ByokTurnContext, "routeDeps" | "automaticPluginRuns">): Promise<string> {
+  }, context: Pick<ByokTurnContext, "routeDeps" | "automaticPluginRuns" | "reporter">): Promise<string> {
     const { routeDeps, automaticPluginRuns } = context;
     // Preflight uses the same catalog/consent/guidance owner as CLI, before the provider plans.
     const pluginBody = (req.body ?? {}) as { conversationId?: unknown; agentPluginState?: unknown; pluginRefIds?: unknown; userPrompt?: unknown };
@@ -212,7 +235,7 @@ async function preparePluginGuidance({ req, res, run, principal, messages, abort
     if (skippedPinned) writeStreamEvent({ res, event: 'agent', data: { type: 'status', label: 'Some selected Agent Plugins could not be loaded and were skipped.' } });
     res.on('close', () => automaticPluginRuns.forget({ runId: run.id }));
     if (!conversationId) return system;
-    return appendAutomaticPluginGuidance({ run, principal, conversationId, pluginBody, messages, pinned, abort, res, system }, automaticPluginRuns);
+    return appendAutomaticPluginGuidance({ run, principal, conversationId, pluginBody, messages, pinned, abort, res, system }, context);
   }
 
 /** Arms this turn's abort before its first await and reports a response that closed before entry,
@@ -249,33 +272,48 @@ export async function handleTurn({ req, res, context }: { req: Request; res: Res
 async function runWatchedByokTurn({ req, res, context, abort }: {
     req: Request; res: Response; context: ByokTurnContext; abort: AbortController;
   }, _optional = {}): Promise<void> {
-    const { routeDeps, resolvedToolSurface, liveToolRuns } = context;
     const setup = await prepareByokTurnSetup({ req, res, context, abort });
-    if (!setup) return undefined;
-    const { messages, principal, credential } = setup;
-    let { system } = setup;
-
+    if (!setup) return;
+    const { credential } = setup;
     const run = { id: randomUUID() };
-
-    beginStream({ req, res });
-    let finishCleanup!: () => void;
-    const done = new Promise<void>(resolve => { finishCleanup = resolve; });
-    const liveToolRun = { runId: run.id, agentId: `api:${credential.protocol}`, ...admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }), abort, done, lowered: false, res };
-    liveToolRuns.set(run.id, liveToolRun);
+    const failure = createByokFailureWriter({ res, reporter: context.reporter, runId: run.id, credential, abort });
     try {
-      system = await preparePluginGuidance({ req, res, run, principal, messages, abort, system }, context);
-      // Plugin guidance is the last await before the paid call; a Stop during it ends here.
-      if (abort.signal.aborted) return endByokResponse({ res, lowered: liveToolRun.lowered, reason: 'stop' });
-
-      const toolRun = byokToolRunFor({ surface: resolvedToolSurface, principal, run });
-
-      const executeTool = createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, toolRun });
-      return await traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolRun, executeTool });
+      beginStream({ req, res });
+      await runLiveByokTurn({ req, res, context, abort, setup, run, failure });
     } catch (error) {
-      if (!liveToolRun.lowered) throw error;
-      return endByokResponse({ res, lowered: true, reason: 'stop' });
-    } finally { liveToolRuns.delete(run.id); finishCleanup(); }
+      if (!res.headersSent) throw error;
+      failure.write({ error });
+      endByokResponse({ res, lowered: false, reason: "error" });
+    }
   }
+
+async function runLiveByokTurn({ req, res, context, abort, setup, run, failure }: {
+  req: Request; res: Response; context: ByokTurnContext; abort: AbortController; run: { id: string };
+  setup: NonNullable<Awaited<ReturnType<typeof prepareByokTurnSetup>>>;
+  failure: ReturnType<typeof createByokFailureWriter>;
+}, _optional = {}): Promise<void> {
+  const { routeDeps, resolvedToolSurface, liveToolRuns, runProvider = runProviderToolTurn } = context;
+  const { messages, principal, credential } = setup;
+  let finishCleanup!: () => void;
+  const done = new Promise<void>(resolve => { finishCleanup = resolve; });
+  const liveToolRun = { runId: run.id, agentId: `api:${credential.protocol}`, ...admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }), abort, done, lowered: false, res };
+  liveToolRuns.set(run.id, liveToolRun);
+  try {
+    const system = await preparePluginGuidance({ req, res, run, principal, messages, abort, system: setup.system }, context);
+    // Plugin guidance is the last await before the paid call; a Stop during it ends here.
+    if (abort.signal.aborted) return endByokResponse({ res, lowered: liveToolRun.lowered, reason: "stop" });
+    const toolRun = byokToolRunFor({ surface: resolvedToolSurface, principal, run });
+    const executeTool = createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, toolRun });
+    await traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolRun, executeTool, runProvider, failure });
+  } catch (error) {
+    if (!liveToolRun.lowered) throw error;
+    endByokResponse({ res, lowered: true, reason: "stop" });
+  } finally {
+    liveToolRuns.delete(run.id);
+    finishCleanup();
+  }
+}
+
 /**
  * RESTORED (w2-218/w2-220 deep-pass cut; cut-log B15 says the older injected ABI must stay): a surface
  * injected without `createRun` still drives the turn through its meta-tool port — `metaTools` is the
@@ -306,66 +344,43 @@ function createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, 
       };
 }
 
-function finishFailedTurn({ error, aiTrace, abort, routeDeps, principal, run, span, runUsage, reportedError, reportRunFailure, res, liveToolRun }: {
-  error: unknown; aiTrace: ReturnType<typeof startByokTrace>; abort: AbortController; routeDeps: RouteDeps;
-  principal: Principal; run: { id: string }; span: TrackerSpan<AgentRunTrackingOutcome>;
-  runUsage: ReturnType<typeof createByokRunUsage>; reportedError: boolean; reportRunFailure: (required: { error: unknown }) => void;
-  res: Response; liveToolRun: LiveByokToolRun;
-}, _optional = {}): void {
-          aiTrace?.observe({ type: "error", message: error instanceof Error ? error.message : String(error) });
-          aiTrace?.finish({ outcome: abort.signal.aborted ? "cancelled" : "failed" });
-          void routeDeps.tracker.capture({ name: "assistant_run_finished", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, outcome: abort.signal.aborted ? "cancelled" : "failed", eventId: `assistant-finish:${run.id}` } });
-          span.setOutcome(runUsage.withUsage(byokTurnOutcome({ aborted: abort.signal.aborted, reportedError }, { thrown: { error } })));
-          if (!abort.signal.aborted && !reportedError) reportRunFailure({ error });
-          endFailedByokResponse({ res, error, lowered: liveToolRun.lowered });
-}
-
-// One agent-run span per turn (its own trace root); the turn runs inside it, so its tool calls'
-      // DB and outbound spans nest under the run rather than the long-lived request.
-
-function traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolRun, executeTool }: {
+// The provider runs under the agent span. A caught failure sets its outcome before the tracker settles.
+function traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolRun, executeTool, runProvider, failure }: {
   routeDeps: RouteDeps & ByokToolSurfaceDeps; run: { id: string };
   credential: ResolvedByokCredential; messages: ProviderChatMessage[]; principal: Principal; abort: AbortController; res: Response; system: string;
   liveToolRun: LiveByokToolRun; toolRun: ReturnType<ByokToolSurface["createRun"]>;
-  executeTool: ProviderToolExecutor;
-}) {
-  return routeDeps.tracker.trace({ name: "assistant.run", run: async (span) => {
-        const aiTrace = startByokTrace({ routeDeps, run, credential, messages });
-        void routeDeps.tracker.capture({ name: "assistant_run_started", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, eventId: `assistant-start:${run.id}` } });
-        let reportedError = false;
-        // A failed turn (a provider error event or a throw, not an owner's cancel) is an incident for
-        // the error tracker too: the protocol and run id only, the key blanked even without a known shape.
-        const reportRunFailure = ({ error }: { error: unknown }, _optional = {}) => routeDeps.tracker.error({ error: error instanceof Error ? error : redactedTovuError({ error }) }, { context: { operation: "assistant.run", attributes: { agent: credential.protocol, runId: run.id }, exactSecrets: [credential.apiKey] } });
-        const stampUsage = createByokUsageTimer({ startedAt: Date.now() });
-        const runUsage = createByokRunUsage();
-        let result: ProviderToolTurnResult;
-        try {
-          result = await runProviderToolTurn(...byokProviderTurnOptions({ credential, system, messages, toolRun, executeTool, abort,
-            // `error`-typed events get their OWN SSE event name, not folded into `agent` — mirrors the
-            // daemon path's distinct `source.addEventListener("error", ...)` on the client
-            // (`assistant-transport.ts`), which is what actually calls `handlers.onError` rather than
-            // rendering an unrecognized `ext` event. Everything else rides `agent` unchanged, reusing
-            // `translateRunAgentPayload`'s existing switch on the client with zero new cases.
-            
-            onEvent: (event: ProviderTurnEvent) => {
-              if (liveToolRun.lowered) return;
-              aiTrace?.observe(event as unknown as Record<string, unknown>);
-              runUsage.observe(event);
-              // Reporting a disconnect's AbortError would mark this active span failed despite its canceled outcome.
-              if (event.type === "error" && !abort.signal.aborted && !reportedError) { reportedError = true; reportRunFailure({ error: new Error(event.message) }); }
-              writeStreamEvent({ res, event: event.type === "error" ? "error" : "agent", data: stampUsage(event) });
-            }
-          }));
-        } catch (error) {
-          finishFailedTurn({ error, aiTrace, abort, routeDeps, principal, run, span, runUsage, reportedError, reportRunFailure, res, liveToolRun });
-          return;
-        }
-
-        span.setOutcome(runUsage.withUsage(byokTurnOutcome({ aborted: abort.signal.aborted, reportedError })));
-        aiTrace?.finish({ outcome: byokTraceOutcome({ aborted: abort.signal.aborted, reportedError }) });
-        void routeDeps.tracker.capture({ name: "assistant_run_finished", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, outcome: byokTraceOutcome({ aborted: abort.signal.aborted, reportedError }), eventId: `assistant-finish:${run.id}` } });
-        endByokResponse({ res, lowered: liveToolRun.lowered, reason: result.stopReason ?? 'stop' });
-      } }, { agent: { runId: run.id, agentName: credential.protocol } });
+  executeTool: ProviderToolExecutor; runProvider: typeof runProviderToolTurn; failure: ReturnType<typeof createByokFailureWriter>;
+}, _optional = {}): Promise<void> {
+  return routeDeps.tracker.trace({ name: "assistant.run", run: async span => {
+    const aiTrace = startByokTrace({ routeDeps, run, credential, messages });
+    void routeDeps.tracker.capture({ name: "assistant_run_started", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, eventId: `assistant-start:${run.id}` } });
+    const stampUsage = createByokUsageTimer({ startedAt: routeDeps.clock.nowMs() }, { now: () => routeDeps.clock.nowMs() });
+    const runUsage = createByokRunUsage();
+    let reason = "error";
+    try {
+      const result = await runProvider(...byokProviderTurnOptions({ credential, system, messages, toolRun, executeTool, abort,
+        onEvent: event => {
+          if (liveToolRun.lowered) return;
+          aiTrace?.observe(event as unknown as Record<string, unknown>);
+          if (event.type === "error") return failure.write({ error: new Error(event.message) });
+          runUsage.observe(event);
+          writeStreamEvent({ res, event: "agent", data: stampUsage(event) });
+        },
+      }));
+      reason = result.stopReason ?? "stop";
+    } catch (error) {
+      if (!failure.reported() && !abort.signal.aborted) {
+        aiTrace?.observe({ type: "error", message: error instanceof Error ? error.message : String(error) });
+        failure.write({ error });
+      }
+    }
+    const state = { aborted: abort.signal.aborted, reportedError: failure.reported() };
+    span.setOutcome(runUsage.withUsage(byokTurnOutcome(state)));
+    const outcome = byokTraceOutcome(state);
+    aiTrace?.finish({ outcome });
+    void routeDeps.tracker.capture({ name: "assistant_run_finished", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, outcome, eventId: `assistant-finish:${run.id}` } });
+    endByokResponse({ res, lowered: liveToolRun.lowered, reason });
+  } }, { agent: { runId: run.id, agentName: credential.protocol } });
 }
 
 function byokProviderTurnOptions({ credential, system, messages, toolRun, executeTool, abort, onEvent }: {

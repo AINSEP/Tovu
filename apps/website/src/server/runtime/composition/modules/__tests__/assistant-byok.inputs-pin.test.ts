@@ -3,15 +3,12 @@ import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
-import ts from "typescript";
-import { formatErrorForLog } from "@jini-ai/core";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import express from "express";
 import { createHash } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
 import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 import { installAgentPlugin, recordBundledAgentPluginDigests } from "#src/features/agent-plugins/lifecycle";
 import { forceRemove } from "#src/features/agent-plugins/__tests__/fixtures/force-remove";
@@ -22,27 +19,6 @@ import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-serve
 import { startStubProviderServer } from "#src/server/__tests__/helpers/stub-provider-server";
 import { BYOK_TURN_PATH, createAssistantByokModule } from "../assistant-byok.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
-
-test("BYOK automatic preflight keeps the prompt and logs a redacted cause", async (t) => {
-  const source = ts.createSourceFile("assistant-byok-turn.ts", readFileSync(new URL("../assistant-byok-turn.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
-  function find(node: ts.Node): ts.FunctionDeclaration | undefined {
-    if (ts.isFunctionDeclaration(node) && node.name?.text === "appendAutomaticPluginGuidance") return node;
-    return ts.forEachChild(node, find);
-  }
-  const declaration = find(source); assert.ok(declaration, "the preflight handler exists");
-  const code = ts.transpileModule(`return (${declaration.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-  const warnings = t.mock.method(console, "warn", () => undefined);
-  const start = async () => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); };
-  const append = new Function("automaticPluginRuns", "readChatAgentPluginState", "formatErrorForLog", "TOVU_ERROR_REDACTION_OPTIONS", code)(
-    { start }, () => ({}), formatErrorForLog, TOVU_ERROR_REDACTION_OPTIONS,
-  );
-  const prompt = await append({ run: { id: "run" }, principal: { id: "owner" }, conversationId: "chat", pluginBody: {}, messages: [], pinned: [], abort: new AbortController(), res: {}, system: "existing prompt" }, { start });
-  assert.equal(prompt, "existing prompt");
-  assert.equal(warnings.mock.calls[0]?.arguments[0], "[agent-plugins] automatic BYOK preflight unavailable");
-  assert.match(String(warnings.mock.calls[0]?.arguments[1]), /boom/);
-  assert.match(String(warnings.mock.calls[0]?.arguments[1]), /assistant-byok\.inputs-pin\.test\.ts/);
-  assert.doesNotMatch(String(warnings.mock.calls[0]?.arguments[1]), /SECRETSECRETSECRETSECRET/);
-});
 
 /** TW2 L136: old validation order, attachment failures and fail-soft plugin preflight. */
 test("BYOK pins history, credential and attachment validation before opening SSE", async t => {
@@ -119,7 +95,18 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false }) }).registerRoutes?.({ app });
+  const { reporter, reports } = createRouteIncidentReporter();
+  let rejectAutomatic = false;
+  createAssistantByokModule({ reporter, routeDeps: deps }, {
+    toolSurface: createByokToolSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
+    createAutomaticRuns: (required, optional) => {
+      const runs = createAutomaticPluginRuns(required, optional);
+      return { ...runs, start: async (input, options) => {
+        if (rejectAutomatic) throw new Error("fixture automatic preflight unavailable");
+        return runs.start(input, options);
+      } };
+    },
+  }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const prompts: string[] = [];
   const providerUrl = await startStubProviderServer(t, (_count, body) => {
@@ -141,15 +128,22 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   assert.match(prompts[1]!, /<<AGENT_PLUGIN pluginId="pin-guidance">>/);
   assert.match(prompts[1]!, /Preserve the unique pin guidance\./);
 
-  // Both explicit resolver throws and automatic preflight throws remain fail-soft.
+  rejectAutomatic = true;
+  const pinnedFallback = await send({ conversationId: "failed-auto", pluginRefIds: [installed.pluginId] });
+  assert.equal(pinnedFallback.status, 200);
+  const fallbackWire = await pinnedFallback.text();
+  assert.match(prompts[2]!, /Preserve the unique pin guidance/);
+  assert.equal(reports[0]?.context.operation, "assistant.plugin-preflight");
+  assert.match(fallbackWire, new RegExp(String(reports[0]?.context.attributes?.incidentId)));
+  assert.doesNotMatch(fallbackWire, /fixture automatic preflight unavailable/);
+
   deps.agentPluginLayout = { ...layout, forWorkspace: () => { throw new Error("fixture plugin storage unavailable"); } };
-  deps.getEffective = async () => { throw new Error("fixture automatic preflight unavailable"); };
   const failed = await send({ conversationId: "failed-pin", pluginRefIds: [installed.pluginId] });
   assert.equal(failed.status, 200);
   const stream = await failed.text();
   assert.match(stream, /Some selected Agent Plugins could not be loaded/);
   assert.doesNotMatch(stream, /event: error/);
-  assert.doesNotMatch(prompts[2]!, /Preserve the unique pin guidance/);
+  assert.doesNotMatch(prompts[3]!, /Preserve the unique pin guidance/);
 });
 
 /** A promise the test settles by hand: every race below is ordered by these, never by a timer. */
@@ -300,10 +294,10 @@ test("BYOK rejects malformed picked folders before any provider request or SSE r
   assert.equal(providerCalls, 0);
 });
 
-test("a throwing BYOK per-run tool binding ends the already-open stream with one private error", async (t) => {
-  t.mock.method(console, "error", () => {});
+test("a throwing BYOK per-run tool binding ends the open stream with one referenced failure", async t => {
+  const consoleErrors = t.mock.method(console, "error", () => {});
   const deps = createRouteDeps();
-  const reporter = testToolReporter();
+  const { reporter, reports } = createRouteIncidentReporter();
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
@@ -327,7 +321,15 @@ test("a throwing BYOK per-run tool binding ends the already-open stream with one
   });
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream\b/);
-  assert.equal(await response.text(), 'event: error\ndata: {"message":"assistant failed"}\n\n');
+  const wire = await response.text();
+  const errorId = reports[0]?.context.attributes?.incidentId;
+  assert.equal(reports.length, 1);
+  assert.match(String(errorId), /^ERR-/);
+  assert.match(wire, new RegExp(String(errorId)));
+  assert.equal(wire.match(/^event: error$/gm)?.length, 1);
+  assert.equal(wire.match(/^event: end$/gm)?.length, 1);
+  assert.doesNotMatch(wire, /private tool registry failure/);
+  assert.equal(consoleErrors.mock.calls.length, 0);
   assert.equal(calls, 0);
 });
 
@@ -355,7 +357,7 @@ test("a saved credential's maxTokens reaches the provider request", async t => {
 });
 
 for (const failure of [new Error("tool catalog unavailable"), "tool catalog unavailable"]) {
-  test(`a legacy surface catalog failure ends the turn with its error and no provider call (${typeof failure})`, async t => {
+  test(`a legacy surface catalog failure ends the turn with a reference and no provider call (${typeof failure})`, async t => {
     const deps = createRouteDeps();
     const surface = createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
     const legacy = { ...surface };
@@ -373,7 +375,10 @@ for (const failure of [new Error("tool catalog unavailable"), "tool catalog unav
       body: JSON.stringify({ messages: [{ role: "user", content: "Draft the note" }],
         byok: { protocol: "anthropic", apiKey: "fixture-key", model: "fixture", baseUrl: providerUrl } }) });
     assert.equal(response.status, 200);
-    assert.equal(await response.text(), 'event: error\ndata: {"type":"error","message":"tool catalog unavailable"}\n\nevent: end\ndata: {"reason":"error"}\n\n');
+    const wire = await response.text();
+    assert.match(wire, /event: error\ndata: .*Reference ERR-/);
+    assert.match(wire, /event: end\ndata: {"reason":"error"}/);
+    assert.doesNotMatch(wire, /tool catalog unavailable/);
     assert.equal(providerCalls, 0);
   });
 }

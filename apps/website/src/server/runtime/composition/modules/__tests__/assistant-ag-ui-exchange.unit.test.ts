@@ -1,3 +1,6 @@
+import { bindDaemonApprovalAnswer } from "../assistant-ag-ui.js";
+import { createNoopObservabilityPort, type OutboundCallTrackingOutcome } from "@jini-ai/core/contracts/observability";
+import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDaemonApprovalAnswer } from "../assistant-ag-ui.js";
@@ -40,4 +43,30 @@ test("deny retains the guarded exchange address and a daemon refusal is not acce
     },
   });
   assert.equal(await answer({ ...ANSWER, allow: false }), false);
+});
+
+test("the mounted approval answer observes a rejected POST and retains parked-owner headers", async t => {
+  const original = process.env.JINI_AGENT_DAEMON_URL;
+  process.env.JINI_AGENT_DAEMON_URL = "http://127.0.0.1:7890";
+  t.after(() => {
+    if (original === undefined) delete process.env.JINI_AGENT_DAEMON_URL;
+    else process.env.JINI_AGENT_DAEMON_URL = original;
+  });
+  const expected = new Error("daemon disconnected");
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    assert.equal(new Headers(init.headers).get(RUN_PRINCIPAL_HEADER), ANSWER.owner);
+    throw expected;
+  });
+  const observations: unknown[] = [];
+  const outcomes: OutboundCallTrackingOutcome[] = [];
+  const answer = bindDaemonApprovalAnswer({ observability: {
+    ...createNoopObservabilityPort({}),
+    trackOutboundCall: input => {
+      observations.push(input);
+      return { run: fn => fn(), end: outcome => { outcomes.push(outcome); } };
+    },
+  } });
+  assert.equal(await answer(ANSWER), false);
+  assert.deepEqual(observations, [{ method: "POST", url: "http://127.0.0.1:7890/api/admin/v1/mcp-ui/tool-calls" }]);
+  assert.deepEqual(outcomes, [{ error: expected }]);
 });

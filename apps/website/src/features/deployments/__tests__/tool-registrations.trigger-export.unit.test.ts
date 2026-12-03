@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,4 +75,24 @@ test("pickExportSiteOptions omits an absent clean/basePath and never copies extr
   assert.deepEqual(pickExportSiteOptions({ outputDir: "/out", clean: false, basePath: "/b" }), { outputDir: "/out", clean: false, basePath: "/b" });
   const withExtra = { outputDir: "/out", clean: true, routeDeps: { secret: 1 } };
   assert.deepEqual(pickExportSiteOptions(withExtra), { outputDir: "/out", clean: true });
+});
+
+test("deployment export tools share the accepted failure and its incident reference", async () => {
+  const errorId = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-10-01T10:00:00.000Z" });
+  const canary = "private-tool-export-filesystem-canary";
+  const registrations = buildDeploymentsRegistrations({
+    ...deps("/tmp/tovu-tool-export", async () => { throw new Error(canary); }),
+    exportErrors: { reporter, observability: { trackOperation: () => ({ run: fn => fn(), end() {} }) } },
+  });
+  const trigger = registrations.find(r => r.descriptor.id === "deployment_trigger_export")!;
+  const poll = registrations.find(r => r.descriptor.id === "deployment_get_export_status")!;
+  await trigger.handler(ctx(undefined) as never);
+  await settled();
+  const snapshot = await poll.handler(ctx(undefined) as never);
+  assert.deepEqual(snapshot, getExportRunSnapshot());
+  assert.match(JSON.stringify(snapshot), new RegExp(errorId));
+  assert.equal(JSON.stringify(snapshot).includes(canary), false);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0]?.context.attributes?.incidentId, errorId);
 });

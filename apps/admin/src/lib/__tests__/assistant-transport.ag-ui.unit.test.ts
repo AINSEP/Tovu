@@ -944,12 +944,13 @@ describe("admin AG-UI refusals, failures, disconnects and no reply each leave on
     expect(rec).toEqual({ events: [], errors: [], dones: [] });
   });
 
-  test("a daemon or provider failure (RUN_ERROR) reports one plain error and completes once", async () => {
-    const message = "The assistant stopped before finishing. Send your message again.";
+  test("a referenced RUN_ERROR renders the same incident once and completes", async () => {
+    const code = "ERR-7E57-0000-0000-0000";
+    const message = `The assistant stopped before finishing. Send your message again. Reference ${code}.`;
     fetchMock = vi.fn(async () => new Response(streamFromChunks([
       frame({ type: EventType.RUN_STARTED, threadId: "t", runId: "r" }),
-      frame({ type: EventType.RUN_ERROR, message }),
-      frame({ type: EventType.RUN_ERROR, message }),
+      frame({ type: EventType.RUN_ERROR, message, code }),
+      frame({ type: EventType.RUN_ERROR, message, code }),
     ]), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const { rec, recorder } = terminalRecorder();

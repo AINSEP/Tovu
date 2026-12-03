@@ -1,3 +1,5 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import type { OperationTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -51,11 +53,20 @@ test("a failed consent loader makes a download export incomplete and retains its
 });
 
 for (const failure of [new Error("disk full"), "export refused"]) {
-  test(`a rejected export records ${String(failure)} and a subsequent run clears the error`, async () => {
+  test(`an accepted export failure (${typeof failure}) commits safe status and a matching failed operation`, async () => {
     // F6.2/F7.1/F7.5: each test creates and settles its own run, then tests recovery.
-    startExportRun({ routeDeps: deps(), runExportSite: async () => { throw failure; }, clean: true });
+    const errorId = "ERR-0000-0000-0000-0001";
+    const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-10-01T10:00:00.000Z" });
+    const outcomes: OperationTrackingOutcome[] = [];
+    const initial = startExportRun({ routeDeps: deps(), runExportSite: async () => { throw failure; }, clean: true }, {
+      errors: { reporter, observability: { trackOperation: () => ({ run: fn => fn(), end: outcome => { outcomes.push(outcome); } }) } },
+    });
+    assert.equal(initial.status, "running");
     await setImmediate();
-    assert.deepEqual(getExportRunSnapshot(), { status: "errored", startedAtIso: "2026-10-01T10:00:00.000Z", finishedAtIso: "2026-10-01T10:01:00.000Z", outputDir: "/tmp/b08-export", error: failure instanceof Error ? "disk full" : "export refused" });
+    assert.deepEqual(getExportRunSnapshot(), { status: "errored", startedAtIso: "2026-10-01T10:00:00.000Z", finishedAtIso: "2026-10-01T10:01:00.000Z", outputDir: "/tmp/b08-export", error: "The site export could not finish. Check the export output and try again. Reference " + errorId + ".", errorId });
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0]?.context.attributes?.incidentId, errorId);
+    assert.deepEqual(outcomes.map(({ outcome, failed }) => ({ outcome, failed })), [{ outcome: "failed", failed: true }]);
     startExportRun({ routeDeps: deps(), runExportSite: async () => ({ routes: { succeeded: ["/"], failed: [] }, assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [] }), clean: true });
     await setImmediate();
     assert.deepEqual(getExportRunSnapshot(), { status: "completed", startedAtIso: "2026-10-01T10:00:00.000Z", finishedAtIso: "2026-10-01T10:01:00.000Z", outputDir: "/tmp/b08-export", ok: true, counts: { routesSucceeded: 1, routesFailed: 0, assetsSucceeded: 0, assetsFailed: 0 }, failedRoutes: [], failedAssets: [], skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [] });

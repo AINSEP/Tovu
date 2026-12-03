@@ -1,3 +1,4 @@
+import { adminFailureChannel } from "../admin-failure-channel";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 
 import { persistableMessages, messageWriteKey, activeRunStub } from "@jini-ai/chat/transports/http";
@@ -299,6 +300,20 @@ test('unchanged focus refresh reads a tiny reply and retains the existing parsed
   const initial = await loadMessages({ conversationId: 'conditional-history' });
   expect(await loadMessages({ conversationId: 'conditional-history' })).toBe(initial);
   expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/assistant/chats/conditional-history/messages?ifVersion=%22v-history%22');
+});
+
+test("a chat recovery reference surfaces through the failure channel while saved messages still load", async () => {
+  const published = vi.spyOn(adminFailureChannel, "publish");
+  const errorId = "ERR-7E57-0000-0000-0001";
+  const messages: ChatMessage[] = [{ id: "saved-final", role: "assistant", content: "Kept.", runStatus: "succeeded" }];
+  const message = `The site could not recover interrupted assistant replies. Check the saved replies before sending anything again. Reference ${errorId}.`;
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+    messages, recovery: { status: "unavailable", code: "CHAT_RECOVERY_UNAVAILABLE", errorId, message },
+  })));
+  try {
+    expect(await loadMessages({ conversationId: "recovery-unavailable" })).toEqual(messages);
+    expect(published).toHaveBeenCalledWith(expect.objectContaining({ failure: expect.objectContaining({ errorId }) }));
+  } finally { published.mockRestore(); }
 });
 
 const chatBase = "/api/assistant/chats";

@@ -1,3 +1,5 @@
+import { createNoopObservabilityPort, type AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
+import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
@@ -24,12 +26,14 @@ const confirmationsUrl = new URL("../../assistant/site/visitor-confirmations.ts"
 const realConfirmations: typeof import("../../assistant/site/visitor-confirmations.js") = await import(confirmationsUrl);
 type Confirmation = Parameters<import("../../assistant/site/visitor-confirmations.js").VisitorConfirmations["confirm"]>[0];
 const confirmationAttempts = new EventEmitter();
+let confirmationFailure: Error | undefined;
 mock.module(confirmationsUrl, { namedExports: {
   ...realConfirmations,
   createVisitorConfirmations: ((...args) => {
     const confirmations = realConfirmations.createVisitorConfirmations(...args);
     return { ...confirmations, confirm: (required, optional) => {
       confirmationAttempts.emit("answer", required);
+      if (confirmationFailure) return Promise.reject(confirmationFailure);
       return confirmations.confirm(required, optional);
     } };
   }) satisfies typeof realConfirmations.createVisitorConfirmations,
@@ -51,6 +55,11 @@ async function boot({ t, ask }: { t: TestContext; ask: boolean }, { clockFails =
   const requests: Record<string, unknown>[] = [];
   const logged: Array<{ code: string; diagnostic: unknown }> = [];
   const deps = createRouteDeps();
+  const runs: Array<{ runId: string; outcome: AgentRunTrackingOutcome }> = [];
+  deps.observability = { ...createNoopObservabilityPort({}),
+    trackAgentRun: ({ runId }) => ({ run: work => work(), end: outcome => { runs.push({ runId, outcome }); } }),
+  };
+  deps.tracker = createTracker({ observability: deps.observability });
   // A clock that can be switched off mid-test: the module binds its clock once, at creation.
   const clock = Object.assign(Object.create(deps.clock) as typeof deps.clock, {
     nowMs: () => { if (clockFails()) throw new Error("clock offline"); return deps.clock.nowMs(); } });
@@ -72,12 +81,13 @@ async function boot({ t, ask }: { t: TestContext; ask: boolean }, { clockFails =
   { workspaceId: deps.workspaceId, apiKey: "test-fake-key-not-real", model: "gemini-flash-latest", baseUrl: providerUrl });
   const app = express();
   app.use(express.json());
-  const handle = createSiteAssistantModule({ deps: { ...deps, clock, siteAssistantErrorLog: (entry: { code: string; diagnostic: unknown }) => { logged.push(entry); onLog?.(entry); } } as typeof deps, reporter: createRouteIncidentReporter().reporter },
+  const incidents = createRouteIncidentReporter();
+  const handle = createSiteAssistantModule({ deps: { ...deps, clock, siteAssistantErrorLog: (entry: { code: string; diagnostic: unknown }) => { logged.push(entry); onLog?.(entry); } } as typeof deps, reporter: incidents.reporter },
     { env: { ...process.env, GEMINI_API_KEY: "test-fake-key-not-real", TOVU_SITE_ASSISTANT_BASE_URL: providerUrl, TOVU_VISITOR_TOOLS_POLICY: "on" } });
   handle.registerRoutes?.({ app });
   const baseUrl = await startTestServer(app, t);
   siteOrigin = new URL(baseUrl);
-  return { baseUrl, requests, deps, handle, logged };
+  return { baseUrl, requests, deps, handle, logged, incidents, runs };
 }
 
 /** A visitor tab's approval identity: guest cookie + tab credential, and NO page publication. */
@@ -114,15 +124,17 @@ async function interruptOf(response: Response): Promise<string> {
 const toolResultSeen = (request: Record<string, unknown> | undefined) => JSON.stringify(request ?? {}).includes("functionResponse");
 
 test("accept resumes the parked call exactly once (end to end)", { timeout: 10_000 }, async (t) => {
-  const { baseUrl, requests } = await boot({ t, ask: true });
+  const { baseUrl, requests, runs } = await boot({ t, ask: true });
   const tab = await guestTab(baseUrl);
   const interruptId = await interruptOf(await start(baseUrl, tab));
   assert.equal(requests.length, 1, "the model gets no continuation while its tool is held");
+  assert.deepEqual(runs, []);
   const resumed = await resume(baseUrl, tab, interruptId, "allow");
   assert.equal(resumed.status, 200);
   const segment = events(await resumed.text());
   assert.deepEqual([segment[0]?.type, segment[0]?.runId], ["RUN_STARTED", "run-2"]);
   assert.equal(segment.at(-1)?.type, "RUN_FINISHED");
+  assert.deepEqual(runs.map(run => run.outcome.status), ["succeeded"]);
   assert.equal(requests.length, 2, "one continuation of the SAME provider call, not a fresh run");
   assert.ok(toolResultSeen(requests[1]) && !JSON.stringify(requests[1]).includes("not allowed"));
   const replay = await resume(baseUrl, tab, interruptId, "allow", "run-3");
@@ -180,8 +192,7 @@ test("ordinary non-approval cards still render", { timeout: 10_000 }, async (t) 
 });
 
 test("visitor Stop and a late answer cannot both settle the held call", { timeout: 10_000 }, async (t) => {
-  const logs = new EventEmitter();
-  const { baseUrl, requests, logged } = await boot({ t, ask: true }, { onLog: (entry) => { logs.emit(entry.code); } });
+  const { baseUrl, requests, logged } = await boot({ t, ask: true });
   const tab = await guestTab(baseUrl);
   const interruptId = await interruptOf(await start(baseUrl, tab));
   const attempts: Array<Pick<Confirmation, "challengeId" | "allow">> = [];
@@ -189,7 +200,6 @@ test("visitor Stop and a late answer cannot both settle the held call", { timeou
   confirmationAttempts.on("answer", record);
   t.after(() => { confirmationAttempts.off("answer", record); });
   const denialStarted = once(confirmationAttempts, "answer");
-  const aborted = once(logs, "provider_error");
   const stopRequest = cancelResume(baseUrl, tab, interruptId);
   await denialStarted;
   const lateRequest = resume(baseUrl, tab, interruptId, "allow", "run-3");
@@ -199,9 +209,8 @@ test("visitor Stop and a late answer cannot both settle the held call", { timeou
   assert.equal(stopped.headers.get("content-type"), null, "a cancelled resume never opens an SSE segment");
   assert.equal(await stopped.text(), "");
   assert.deepEqual([late.status, await late.json()], [400, { error: VISITOR_APPROVAL_EXPIRED }]);
-  await aborted;
   assert.deepEqual(attempts, [{ challengeId: interruptId, allow: false }]);
-  assert.deepEqual(logged.map((entry) => [entry.code, String(entry.diagnostic)]), [["provider_error", "The operation was aborted"]]);
+  assert.deepEqual(logged, []);
   assert.equal(requests.length, 1, "the held call neither continued nor started over");
 });
 
@@ -238,8 +247,7 @@ test("process shutdown denies a parked approval: the held call ends and a later 
   const late = await resume(baseUrl, tab, interruptId, "allow");
   assert.deepEqual([late.status, (await late.json() as { error: string }).error], [400, VISITOR_APPROVAL_EXPIRED]);
   assert.equal(requests.length, 1);
-  assert.deepEqual(logged.map((entry) => [entry.code, String(entry.diagnostic)]), [["provider_error", "The operation was aborted"]],
-    "the only incident is the held provider call being aborted; the denial itself succeeded");
+  assert.deepEqual(logged, []);
 });
 
 test("a shutdown denial that fails is logged once as a visitor_tools_confirm incident", { timeout: 10_000 }, async (t) => {
@@ -279,4 +287,35 @@ test("a visitor tab on the site's canonical origin is issued its frontend creden
   assert.match(String(issued.headers.get("set-cookie")), /^tovu_visitor_frontend=[^;]+; Max-Age=1800; Path=\/api\/site-assistant;.*HttpOnly; SameSite=Strict$/);
   assert.match(String(((await issued.json()) as { tabCredential?: unknown }).tabCredential), /^[\w-]+\.[\w-]+$/, "the tab gets its own signed credential");
   assert.deepEqual(logged, []);
+});
+
+test("resume infrastructure faults return the recorded reference before or after attach", { timeout: 10_000 }, async t => {
+  let clockDown = false;
+  const { baseUrl, incidents, requests } = await boot({ t, ask: true }, { clockFails: () => clockDown });
+  const tab = await guestTab(baseUrl);
+  const interruptId = await interruptOf(await start(baseUrl, tab));
+  const expired = await resume(baseUrl, tab, "missing", "allow");
+  assert.equal(expired.status, 400);
+  assert.deepEqual(await expired.json(), { error: VISITOR_APPROVAL_EXPIRED });
+  assert.equal(incidents.reports.length, 0);
+
+  clockDown = true;
+  const before = await resume(baseUrl, tab, interruptId, "allow");
+  clockDown = false;
+  assert.equal(before.status, 500);
+  const publicError = await before.json();
+  assert.equal(publicError.errorId, incidents.reports[0]?.context.attributes?.incidentId);
+  assert.doesNotMatch(JSON.stringify(publicError), /clock offline/);
+
+  confirmationFailure = new Error("private confirmation outage");
+  t.after(() => { confirmationFailure = undefined; });
+  const after = await resume(baseUrl, tab, interruptId, "allow", "run-3");
+  assert.equal(after.status, 200);
+  const wire = await after.text();
+  const failures = events(wire).filter(frame => frame.type === "RUN_ERROR");
+  assert.equal(failures.length, 1);
+  assert.match(String(failures[0]?.message), new RegExp(String(incidents.reports[1]?.context.attributes?.incidentId)));
+  assert.doesNotMatch(wire, /private confirmation outage/);
+  assert.equal(incidents.reports.length, 2);
+  assert.equal(requests.length, 1);
 });

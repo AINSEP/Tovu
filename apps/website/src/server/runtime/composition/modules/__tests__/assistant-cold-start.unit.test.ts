@@ -158,7 +158,7 @@ test("activation leaves the readiness refusal intact and never sends an upstream
   assert.equal(result.status(), 503);
   assert.deepEqual(result.body(), {
     error: 'The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.',
-    code: 'AGENT_DAEMON_UNAVAILABLE', detail: 'service unavailable',
+    code: 'AGENT_DAEMON_UNAVAILABLE', action: 'Retry your message. If it keeps failing, restart the site.', errorId: 'ERR-0000-0000-0000-0000',
   });
   assert.equal(sends, 0);
 });

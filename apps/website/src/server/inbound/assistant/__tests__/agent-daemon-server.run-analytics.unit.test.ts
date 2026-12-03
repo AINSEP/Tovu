@@ -1,3 +1,4 @@
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createNoopTracker } from "@jini-ai/diagnostics/observability";
@@ -28,3 +29,16 @@ for (const status of [undefined, "succeeded", "failed", "canceled"] as const) {
     ]);
   });
 }
+
+test("a standalone analytics subscription rejection records one incident and cannot invent a finish", async () => {
+  const incidents = createRouteIncidentReporter();
+  const captures: string[] = [];
+  await captureDaemonRun({ prompt: "standalone" }, {
+    lifecycle: { waitForTerminal: () => new Promise(() => {}), stream: async () => { throw new Error("replay offline"); } },
+    bindings: { reporter: incidents.reporter, routeDeps: {
+      tracker: { ...createNoopTracker({}), capture: ({ name }: { name: string }) => { captures.push(name); } },
+    } },
+  });
+  assert.deepEqual(captures, ["assistant_run_started"]);
+  assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.run.analytics-stream"]);
+});

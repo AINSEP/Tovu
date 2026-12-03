@@ -1,3 +1,8 @@
+import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import express from "express";
+import { createRouteDeps } from "../../app.js";
+import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
+import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -30,18 +35,40 @@ test("a repair that dispatched turns logs the count and is reported as boot work
   assert.ok(mounted.length > 0, "the chat routes are mounted regardless of the repair outcome");
 });
 
-test("a failed repair is logged and settles, so the routes stay up; no boot-work tracker is optional", async (t) => {
-  const errors: unknown[][] = [];
-  t.mock.method(console, "error", (...args: unknown[]) => { errors.push(args); });
-  const failure = new Error("ledger unreadable");
-  let settle!: () => void;
-  const settled = new Promise<void>((resolve) => { settle = resolve; });
-  const { app, mounted } = fakeApp();
-  module(async () => { setImmediate(settle); throw failure; }).registerRoutes!({ errors: createRouteIncidentReporter().errors, app });
-  await settled;
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(errors, [["[assistant-chats] boot-time repair of interrupted chat turns failed", failure]]);
-  assert.ok(mounted.includes("use /api/assistant/chats"));
+test("failed boot recovery carries one reference on history reads and preserves a concurrently completed attempt", async t => {
+  const deps = createRouteDeps();
+  const owner = await deps.ownerPrincipalId;
+  const history = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: owner });
+  await history.create({ id: "boot-repair-chat" });
+  const incidents = createRouteIncidentReporter();
+  const app = express();
+  app.use(express.json());
+  registerAuthRoutes({ app, deps, errors: incidents.errors });
+  const finalizer = { reconcileInterrupted: async () => {
+    await history.appendMessage({ conversationId: "boot-repair-chat", message: { id: "finished", role: "assistant", content: "Kept.", runStatus: "succeeded" } });
+    throw new Error("private ledger outage");
+  } } as never;
+  const chatHistory = deps.chatHistory;
+  let storeOffline = false;
+  deps.chatHistory = owner => {
+    if (storeOffline) throw new Error("private chat store outage");
+    return chatHistory(owner);
+  };
+  createAssistantChatsModule(deps, { finalizer, recoverInterrupted: true }).registerRoutes!({ app, errors: incidents.errors });
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const read = () => fetch(`${baseUrl}/api/assistant/chats/boot-repair-chat/messages`, { headers: { cookie } });
+  const response = await read();
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.messages[0]?.runStatus, "succeeded");
+  assert.equal(body.recovery.status, "unavailable");
+  const errorId = incidents.reports[0]?.context.attributes?.incidentId;
+  assert.equal(body.recovery.errorId, errorId);
+  storeOffline = true;
+  const unavailable = await read();
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).errorId, errorId);
+  assert.equal(incidents.reports.length, 1);
 });
 
 test("the routine lease owner's interruption is awaited before repair; a failed interruption still lets the repair run; a passive window never waits", async () => {

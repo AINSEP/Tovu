@@ -154,7 +154,7 @@ function createByokContributions(_required: Record<string, never>, _optional = {
  * @param optional.federationConnect Existing transport port, forwarded for hermetic federation tests. */
 export function createAssistantByokModule(
   { routeDeps, reporter }: { routeDeps: RouteDeps & ByokToolSurfaceDeps; reporter: ErrorReporter },
-  { toolSurface, attachmentLookup, federationConnect, routines, routineApprovalReceiptsFor, siteStorage }: { toolSurface?: ByokToolSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort;
+  { toolSurface, attachmentLookup, federationConnect, routines, routineApprovalReceiptsFor, siteStorage, runProvider, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: ByokToolSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
     federationConnect?: NonNullable<Parameters<typeof createByokToolSurface>[1]>["federationConnect"];
     /** The serving site's bound routine commands; supplied only when the routines release flag is on. Absent, no routine tool exists. */
     routines?: RoutineToolHost;
@@ -181,12 +181,12 @@ export function createAssistantByokModule(
   let automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   const resolvedToolSurface =
     toolSurface ??
-    createByokToolSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
-  automaticPluginRuns = createAutomaticPluginRuns({ deps: routeDeps, askAgentPluginChoice,
+    createByokToolSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
+  automaticPluginRuns = createAutomaticRuns({ deps: routeDeps, askAgentPluginChoice,
     surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } });
   // Reuse the server's admission-aware adapters. No daemon federation or second registrar:
   // both catalog demand and execution await this same server surface's lazy startup.
-  serverFederation = createAssistantServerFederation({ toolSurface: resolvedToolSurface }, { lowerLocal: change => lowerLocal(change, { liveToolRuns, resolvedToolSurface, automaticPluginRuns }) });
+  serverFederation = createAssistantServerFederation({ toolSurface: resolvedToolSurface }, { reporter, lowerLocal: change => lowerLocal(change, { liveToolRuns, resolvedToolSurface, automaticPluginRuns }) });
   const runStore = routeDeps.chatRunLedger.durable;
   if (runStore) assistantRunFinalizerFor({ ledger: routeDeps.chatRunLedger, tracker: routeDeps.tracker, observability: routeDeps.observability,
     onAttemptEnded: async ({ runId }) => {
@@ -198,7 +198,7 @@ export function createAssistantByokModule(
     sealer: routeDeps.siteAssistantSecretSealer,
   });
 
-  return byokModuleHandle({ context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns }, serverFederation });
+  return byokModuleHandle({ context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns, ...(runProvider ? { runProvider } : {}) }, serverFederation });
 }
 
 function byokModuleHandle({ context, serverFederation }: {
@@ -241,19 +241,12 @@ function registerByokTurnRoute({ app, context }: { app: Express; context: ByokTu
   app.use(BYOK_TURN_PATH, requireAdminSession(context.routeDeps));
   app.post(BYOK_TURN_PATH, (req: Request, res: Response, next: NextFunction) => {
     // Returned, not voided: Express ignores it, but an embedding host can await the turn it started.
-    return handleTurn({ req, res, context }).catch((error: unknown) => {
-      console.error("[assistant-byok] unhandled error", error);
-      if (res.headersSent) {
-        writeStreamEvent({ res, event: "error", data: { message: "assistant failed" } });
-        res.end();
-      } else {
-        next(error);
-      }
-    });
+    return handleTurn({ req, res, context }).catch(next);
   });
 }
 
-function byokSurfaceOptions(routeDeps: RouteDeps & ByokToolSurfaceDeps, contributions: NonNullable<Parameters<typeof createByokToolSurface>[1]>["contributions"], { federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
+function byokSurfaceOptions(routeDeps: RouteDeps & ByokToolSurfaceDeps, contributions: NonNullable<Parameters<typeof createByokToolSurface>[1]>["contributions"], { reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
+  reporter: ErrorReporter;
   routines?: RoutineToolHost;
   routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createByokToolSurface>[1]>["approvalReceiptsFor"];
   federationConnect: NonNullable<Parameters<typeof createByokToolSurface>[1]>["federationConnect"];
@@ -279,7 +272,7 @@ function byokSurfaceOptions(routeDeps: RouteDeps & ByokToolSurfaceDeps, contribu
       toolAttemptAudit: { sink: routeDeps.toolAttemptAuditSink, workspaceId: routeDeps.workspaceId },
       // Feature registrars `assistant/` must not import by value (module cycles) — injected here.
       registerInstalledExtensions: async ({ registry, deps, log }, _optional = {}) => {
-        await registerInstalledExtensionTools({ registry, deps, log });
+        await registerInstalledExtensionTools({ registry, deps, log, reporter });
         // The awaited extension pass also lets the run controller bind to this surface below.
         registry.register(automaticPluginRuns().loadRegistration);
       },

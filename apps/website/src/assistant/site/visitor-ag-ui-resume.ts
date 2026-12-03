@@ -51,7 +51,8 @@ export interface VisitorAgUiResume<Segment> {
   }, optional?: Empty): boolean;
   resumeVisitorApproval(required: {
     input: unknown; owner: FrontendSessionOwner | null; attachResponse: (required: SegmentIds) => Segment;
-  }, optional?: Empty): Promise<"resumed" | "stopped" | "expired">;
+  }, optional?: { onFault?: ReportError }): Promise<"resumed" | "stopped" | "expired">;
+  denyVisitorApproval(required: { challengeId: string; owner: FrontendSessionOwner }, optional?: Empty): Promise<void>;
   shutdownVisitorApprovals(required?: Empty, optional?: Empty): void;
 }
 
@@ -108,14 +109,24 @@ export function createVisitorAgUiResume<Segment>(
       const { entry, runId, decision } = claimed;
       if (decision === "cancelled") { denyAndEnd({ entry, reason: "stopped" }); return "stopped"; }
       const { threadId, parentRunId, interruptId, state } = entry;
-      state.held.attach({ segment: attachResponse({ threadId, parentRunId, runId }) });
-      const settled = await confirm({ challengeId: interruptId, allow: decision === "allow", owner: state.owner });
+      let settled: boolean;
+      try {
+        state.held.attach({ segment: attachResponse({ threadId, parentRunId, runId }) });
+        settled = await confirm({ challengeId: interruptId, allow: decision === "allow", owner: state.owner });
+      } catch (error) {
+        try {
+          // Finish the attached wire before abort wakes the held provider's terminal path.
+          _optional.onFault?.({ error });
+        } finally { state.held.cleanup({ reason: "expired" }); }
+        throw error;
+      }
       if (settled) return "resumed";
       // The bound exchange already ended. The new segment will not receive provider output.
       state.held.cleanup({ reason: "expired" });
       return "expired";
     },
 
+    denyVisitorApproval: ({ challengeId, owner }, _optional = {}) => denyVisitorApproval({ confirm, challengeId, owner, reportError }),
     shutdownVisitorApprovals(_required = {}, _optional = {}): void { registry.shutdown({}); },
   };
 }

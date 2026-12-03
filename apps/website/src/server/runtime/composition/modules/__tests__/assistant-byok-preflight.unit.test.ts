@@ -5,6 +5,12 @@ import type { Request, Response } from "express";
 import type { ExecutionCredentialPort, ResolvedProviderCredential } from "@jini-ai/agent-runtime/providers/credentials";
 import type { ByokToolSurface } from "#src/assistant/index";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import express from "express";
+import { createByokToolSurface } from "#src/assistant/index";
+import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
+import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
+import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
+import { BYOK_TURN_PATH, createAssistantByokModule } from "../assistant-byok.js";
 import { createRouteDeps } from "../../app.js";
 import { FEDERATION_STILL_CONNECTING_NOTE, FEDERATION_TURN_WAIT_MS, SYSTEM_PREAMBLE, prepareByokTurnSetup } from "../assistant-byok-preflight.js";
 import type { ByokTurnContext } from "../assistant-byok-turn.js";
@@ -150,4 +156,33 @@ test("an omitted body returns the history validation error before credentials or
   assert.deepEqual(answers, [{ status: 400, body: { error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" } }]);
   assert.deepEqual(resolved, []);
   assert.deepEqual(federationWaits, []);
+});
+
+test("automatic BYOK preflight degradation leaves the provider available and has its own reference", async t => {
+  const deps = createRouteDeps();
+  const incidents = createRouteIncidentReporter();
+  const app = express();
+  app.use(express.json());
+  registerAuthRoutes({ app, deps, errors: incidents.errors });
+  let providerSystem: string | undefined;
+  createAssistantByokModule({ routeDeps: deps, reporter: incidents.reporter }, {
+    toolSurface: createByokToolSurface(Object.assign(deps, { reporter: incidents.reporter }), { installExtensions: false }),
+    createAutomaticRuns: (required, optional) => ({
+      ...createAutomaticPluginRuns(required, optional),
+      start: async () => { throw new Error("private preflight failure"); },
+    }),
+    runProvider: async ({ system }) => { providerSystem = system; throw new Error("private provider failure"); },
+  }).registerRoutes?.({ app });
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, {
+    method: "POST", headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ ...userTurn, conversationId: "test-chat", byok: { protocol: "anthropic", apiKey: "fake-key", model: "fixture" } }),
+  });
+  const wire = await response.text();
+  assert.match(providerSystem ?? "", /.+/);
+  assert.deepEqual(incidents.reports.map(report => report.context.operation), ["assistant.plugin-preflight", "assistant.run"]);
+  const ids = incidents.reports.map(report => report.context.attributes?.incidentId);
+  assert.equal(new Set(ids).size, 2);
+  for (const id of ids) assert.match(wire, new RegExp(String(id)));
+  assert.doesNotMatch(wire, /private preflight|private provider/);
 });

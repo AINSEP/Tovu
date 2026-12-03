@@ -1,3 +1,4 @@
+import { reportServerFailure } from "#src/server/inbound/admin-http/admin-failure";
 import { beginStream } from "../stream-response.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { createVisitorPageTargets } from "../visitor-page-targets.js";
@@ -153,23 +154,16 @@ function createSiteAssistantContext({ deps, env, siteReporter }: { deps: SiteAss
   const approvalResume = createVisitorAgUiResume<VisitorSegment>({ nowMs: () => deps.clock.nowMs(),
     scheduler, confirm: (required) => confirmations.confirm(required),
     reportError: reportConfirmationError });
-  return { approvalResume, deps, env, confirmations, pageTargets, confirmLimiter, modeWarning, enabled, reportConfirmationError, visitorToolBudgets, reporter, routeErrors, frontend, turnDedupe };
+  return { approvalResume, deps, env, confirmations, pageTargets, confirmLimiter, modeWarning, enabled, reportConfirmationError, visitorToolBudgets, reporter, siteReporter, routeErrors, frontend, turnDedupe };
 }
 
 export type SiteAssistantTurnContext = Pick<ReturnType<typeof createSiteAssistantContext>,
-  "deps" | "env" | "confirmations" | "pageTargets" | "visitorToolBudgets" | "frontend" | "approvalResume">;
+  "deps" | "env" | "confirmations" | "pageTargets" | "visitorToolBudgets" | "frontend" | "approvalResume" | "siteReporter">;
 
 function registerSiteAssistantRoutes({ app, context }: { app: Express; context: ReturnType<typeof createSiteAssistantContext> }, _optional = {}): void {
       const { deps, confirmations, confirmLimiter, reporter, routeErrors, frontend, enabled, reportConfirmationError } = context;
       frontend.mount({ app });
       const allowsOrigin = frontend.allowsOrigin;
-      const resumePorts = { enabled, allowsOrigin, limiter: confirmLimiter, resolveApprovalOwner: frontend.resolveApprovalOwner, resume: context.approvalResume,
-        openSegment: ({ req, res, threadId, runId }: { req: Request; res: Response; threadId: string; runId: string }): VisitorSegment => {
-          beginStream({ req, res });
-          const writer = createVisitorAgUiSegmentWriter({ res, deps, wireIds: { threadId, runId } });
-          writer.start();
-          return { res, writer, runId };
-        } };
       registerSiteAssistantConfirm({ app, errors: routeErrors, ports: {
         confirmations, limiter: confirmLimiter, resolveOwner: frontend.resolveOwner, enabled, allowsOrigin,
         reportError: reportConfirmationError,
@@ -189,12 +183,45 @@ function registerSiteAssistantRoutes({ app, context }: { app: Express; context: 
         });
       };
       app.use(CHAT_PATH, handleBodyError);
-      app.post(CHAT_PATH, (req: Request, res: Response) => handleSiteAssistantRequest({ req, res, context, resumePorts }));
+      app.post(CHAT_PATH, (req: Request, res: Response) => handleSiteAssistantRequest({ req, res, context }));
     }
 
-function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
+async function handleSiteAssistantResume({ req, res, context, secrets }: {
+  req: Request; res: Response; context: ReturnType<typeof createSiteAssistantContext>; secrets: readonly string[];
+}, _optional = {}): Promise<void> {
+  const { deps, enabled, frontend, confirmLimiter, approvalResume, siteReporter } = context;
+  let segment: VisitorSegment | undefined;
+  const onFault = ({ error }: { error: unknown }): void => {
+    if (res.destroyed || res.writableEnded) return;
+    const { errorId } = reportServerFailure({ error, operation: "assistant.visitor-approval-resume" }, {
+      reporter: siteReporter, res, exactSecrets: secrets,
+    });
+    const message = `The assistant could not continue this request. Ask again. Reference ${errorId}.`;
+    if (res.headersSent && segment) {
+      segment.writer.finish({ outcome: { kind: "error", code: "unavailable", message, errorId } });
+      res.end();
+      return;
+    }
+    respondPublicError({ res, status: 500, code: "unavailable", diagnostic: error,
+      reportError: ({ code }) => ({ code, message, errorId }) });
+  };
+  try {
+    await handleVisitorAgUiResume({ req, res, ports: {
+      enabled, allowsOrigin: frontend.allowsOrigin, limiter: confirmLimiter,
+      resolveApprovalOwner: frontend.resolveApprovalOwner, resume: approvalResume,
+      openSegment: ({ threadId, runId }) => {
+        const writer = createVisitorAgUiSegmentWriter({ res, deps, wireIds: { threadId, runId } });
+        segment = { res, writer, runId };
+        beginStream({ req, res });
+        writer.start();
+        return segment;
+      },
+    } }, { onFault });
+  } catch (error) { onFault({ error }); }
+}
+
+function handleSiteAssistantRequest({ req, res, context }: {
   req: Request; res: Response; context: ReturnType<typeof createSiteAssistantContext>;
-  resumePorts: Parameters<typeof handleVisitorAgUiResume>[0]["ports"];
 }, _optional = {}): void {
   const { env, reporter } = context;
         const secrets: string[] = env.GEMINI_API_KEY ? [env.GEMINI_API_KEY] : [];
@@ -205,10 +232,7 @@ function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
         if (stream.wire === "ag-ui") res.vary("Accept");
         // An answer to a parked approval, not a new turn: recognized before any provider start.
         if (stream.wire === "ag-ui" && isVisitorAgUiResume({ body: req.body })) {
-          void handleVisitorAgUiResume({ req, res, ports: resumePorts }).catch((error: unknown) => {
-            context.reportConfirmationError({ error });
-            if (!res.headersSent) res.status(400).json({ error: VISITOR_APPROVAL_EXPIRED }); else res.end();
-          });
+          void handleSiteAssistantResume({ req, res, context, secrets });
           return;
         }
         void handleChat({ req, res, context: { ...context, reportError, secrets, stream } }).catch((error: unknown) => {

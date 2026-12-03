@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { isNonArrayRecord } from "@jini-ai/core";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { readPickedFolders } from "#src/assistant/run-page-context";
@@ -152,21 +154,35 @@ function buildChatsFinalizer({ deps, options }: { deps: RouteDeps; options: Assi
  * effort, not proof of death. Route registration also happens during static exports inside the
  * daemon (and eagerly on importing app.ts); those are not restarts and must never sweep.
  */
-function startBootReconcile({ finalizer, options }: { finalizer: AssistantRunFinalizer; options: AssistantChatsModuleOptions }): Promise<void> {
+type BootRecoveryFailure = { status: "unavailable"; code: "CHAT_RECOVERY_UNAVAILABLE"; message: string; errorId: string };
+const recoveryFailures = new WeakMap<AssistantRunFinalizer, BootRecoveryFailure>();
+
+function readChatRecoveryFailure({ finalizer }: { finalizer: AssistantRunFinalizer }, _optional = {}): BootRecoveryFailure | undefined {
+  return recoveryFailures.get(finalizer);
+}
+
+function sendChatRecoveryUnavailable({ res, failure }: { res: Response; failure: BootRecoveryFailure }, _optional = {}): void {
+  markTerminalResponse({ res }, { errorId: failure.errorId });
+  res.status(503).set("Cache-Control", "no-store").json({ code: failure.code, error: failure.message, errorId: failure.errorId });
+}
+
+function startBootReconcile({ finalizer, options, reporter }: {
+  finalizer: AssistantRunFinalizer; options: AssistantChatsModuleOptions; reporter: ErrorReporter;
+}, _optional = {}): Promise<void> {
   if (!options.recoverInterrupted) return Promise.resolve();
-  const boot = options.routineBoot;
-  // Routine runs the previous process left are recorded first, so repair sees a settled routine side.
-  const barrier = boot?.isLeaseOwner() ? boot.whenInterrupted().catch(() => undefined) : Promise.resolve();
-  const reconciled = barrier.then(() => finalizer.reconcileInterrupted({}, {})).then(
-    (repaired) => {
-      if (repaired > 0) console.log(`[assistant-chats] dispatched ${repaired} unfinished chat turn(s) to recovery`);
-    },
-    (error: unknown) => {
-      // A failed repair leaves rows `running` (the pane shows them spinning); it must not keep
-      // every chat route down with it.
-      console.error("[assistant-chats] boot-time repair of interrupted chat turns failed", error);
-    }
-  );
+  const reconciled = Promise.resolve().then(async () => {
+    const boot = options.routineBoot;
+    // Observe the routine lease owner's interruption before the ledger's ownership checks.
+    if (boot?.isLeaseOwner()) await boot.whenInterrupted().catch(() => undefined);
+    const repaired = await finalizer.reconcileInterrupted({}, {});
+    recoveryFailures.delete(finalizer);
+    if (repaired > 0) console.log(`[assistant-chats] dispatched ${repaired} unfinished chat turn(s) to recovery`);
+  }).catch((error: unknown) => {
+    const { errorId } = reporter.record({ error, operation: "assistant.chat-recovery", step: "Recover interrupted assistant chats" });
+    // A scan-level rejection carries no owned attempt. Preserve saved outcomes for history reads.
+    recoveryFailures.set(finalizer, { status: "unavailable", code: "CHAT_RECOVERY_UNAVAILABLE", errorId,
+      message: `The site could not recover interrupted assistant replies. Check the saved replies before sending anything again. Reference ${errorId}.` });
+  });
   options.onBootWork?.({ work: reconciled });
   return reconciled;
 }
@@ -382,14 +398,22 @@ async function sendChatMessages({ store, id, req, res, next }: { store: ReturnTy
   res.json({ messages: await store.messages({ conversationId: id }) });
 }
 
-function listChatMessagesRoute({ deps }: ChatsRouteContext): ChatRoute {
+function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional = {}): ChatRoute {
   return (req, res, next) => {
     const id = req.params.id;
     if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
-    const store = storeFor({ deps, res });
+    const recovery = readChatRecoveryFailure({ finalizer });
+    if (recovery) {
+      // Read the saved projection without mutating or re-dispatching any interrupted attempt.
+      void Promise.resolve().then(() => storeFor({ deps, res }).messages({ conversationId: id })).then(
+        messages => { res.set("Cache-Control", "private, no-store").json({ messages, recovery }); },
+        () => { sendChatRecoveryUnavailable({ res, failure: recovery }); },
+      ).catch(next);
+      return;
+    }
     // Resolve the cheap validator before borrowing any raw history strings. Keep the version
     // read before the payload read: a racing write then invalidates the next refresh safely.
-    void sendChatMessages({ store, id, req, res, next }).catch(next);
+    void sendChatMessages({ store: storeFor({ deps, res }), id, req, res, next }).catch(next);
   };
 }
 
@@ -454,13 +478,13 @@ export function createAssistantChatsModule(deps: RouteDeps, options: AssistantCh
   return {
     name: "assistant-chats",
     registerRoutes: ({ app, errors }, _options = {}) => {
-      const reconciled = startBootReconcile({ finalizer: context.finalizer, options });
+      const reconciled = startBootReconcile({ finalizer: context.finalizer, options, reporter: errors.reporter });
       const cleanupPreviews = options.cleanupPreviews ?? createCleanupPreviewStore({ randomToken: ({ bytes }) => randomBytes(bytes).toString("base64url"), mono: () => performance.now() });
 
       app.use("/api/assistant/chats", requireAdminSession(deps));
       // The repair is async now (storage kernel); no chat route answers until it has finished.
       app.use("/api/assistant/chats", (_req, _res, next) => {
-        void reconciled.then(() => next());
+        void reconciled.then(() => next(), next);
       });
 
       app.get("/api/assistant/chats", listChatsRoute(context));

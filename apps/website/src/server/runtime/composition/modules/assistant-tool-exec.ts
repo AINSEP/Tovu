@@ -1,6 +1,6 @@
+import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
 import { assistantDaemonToken, delegatedAssistantDaemonConnection } from "../../lifecycle/assistant-daemon-connection.js";
 import type { AssistantDaemonConnection } from "@tovu/contracts/daemon-connection";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 /**
  * @file The server end of the agent daemon's tool RPC (ADR-070, memory-savings plan §2.3-§2.4): the
  * daemon keeps the run, this process runs the site tools. `POST /internal/tool-executions` and
@@ -112,7 +112,7 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
   // Same token gate, 1 KiB body and no-store answer as before; Jini's spec owns the three body shapes.
   router.post(AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, requireToolExecutionCallerExpress({ env: tokenEnv }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }),
     json({ limit: "1kb" }), (_req, res, next) => { res.set("cache-control", "no-store"); next(); });
-  mountJsonRoute({ app: router as unknown as Express, adapter: { originPolicy: { isSameOrigin: () => false }, errors: { reporter, observability: NO_OPERATION_TRACKING } }, spec: agentPluginPreflightRoute, deps: agentPluginPreflightDeps({ runStore, workspaceId, plugins }) });
+  mountJsonRoute({ app: router as unknown as Express, adapter: { originPolicy: { isSameOrigin: () => false }, errors: { reporter, observability: NO_OPERATION_TRACKING } }, spec: agentPluginPreflightRoute, deps: agentPluginPreflightDeps({ runStore, workspaceId, plugins, reporter }) });
 }
 
 const preflightNotLive = <T>(): Result<T> => err({ error: { code: "NOT_FOUND", message: "a live site run is required" } });
@@ -123,11 +123,13 @@ const preflightUnavailable = <T>(): Result<T> => err({ error: { code: "SERVICE_U
  * short server-to-daemon callbacks append its surfaces to the daemon-owned log.
  * @complexity Indexed run lookups across awaits; plugin discovery belongs to the injected owner.
  */
-function agentPluginPreflightDeps(deps: ComponentCatalogDeps, _options = {}): AgentPluginPreflightRouteDeps {
+function agentPluginPreflightDeps(deps: ComponentCatalogDeps & { reporter: ErrorReporter }, _options = {}): AgentPluginPreflightRouteDeps {
   const { runStore, workspaceId, plugins } = deps;
   const guidancePorts = () => runStore && plugins ? { ...plugins,
     findLive: ({ runId }: { runId: string }) => findLiveSiteToolRun({ runId, runStore, workspaceId, plugins }),
-    contextFor: ({ run, context, signal }: Parameters<typeof sitePluginContext>[0]) => sitePluginContext({ run, context, signal, plugins, lookup: () => findLiveSiteToolRun({ runId: run.runId, runStore, workspaceId, plugins }) }),
+    contextFor: ({ run, context, signal }: Parameters<typeof sitePluginContext>[0]) => sitePluginContext({
+      run, context, signal, plugins, lookup: () => findLiveSiteToolRun({ runId: run.runId, runStore, workspaceId, plugins }),
+    }).pluginContext,
   } : undefined;
   // `prefix: null` (a refused explicit pick) passes through unchanged so the daemon fails the start closed.
   const asPrepared = (result: Result<PreparedGuidanceOffer | LegacyPrepared>) => result as Awaited<ReturnType<AgentPluginPreflightRouteDeps["prepare"]>>;
@@ -150,7 +152,7 @@ type LegacyPrepared = { prefix: string | null; refusalPrefix: string; pluginIds:
 
 /** Validate ownership across pinned and automatic preparation. The response has no executable
  * registrations and cannot retain an open event stream. O(1) lookups plus plugin-owner work. */
-async function prepareSitePluginRun({ runStore, workspaceId, plugins, runId }: ComponentCatalogDeps & { runId: string }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<Result<LegacyPrepared>> {
+async function prepareSitePluginRun({ runStore, workspaceId, plugins, runId, reporter }: ComponentCatalogDeps & { runId: string; reporter: ErrorReporter }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<Result<LegacyPrepared>> {
   if (!runStore) return preflightNotLive();
   const lookup = () => findLiveSiteToolRun({ runId, runStore, workspaceId, plugins });
   const run = await lookup();
@@ -160,7 +162,7 @@ async function prepareSitePluginRun({ runStore, workspaceId, plugins, runId }: C
   const context = parseRunStartContextRef({ contextRef: JSON.stringify({ ...parsed, principalId: run.principalId }) });
   const pinnedPrefix = await plugins.pinnedPrefix({ pluginRefIds: context.pluginRefIds });
   if (!(await lookup())) return preflightNotLive();
-  const prefix = await prepareAutomaticSitePlugins({ run: { ...run, principalId: run.principalId }, context, pinnedPrefix, plugins, signal, lookup });
+  const prefix = await prepareAutomaticSitePlugins({ run: { ...run, principalId: run.principalId }, context, pinnedPrefix, plugins, signal, lookup, reporter });
   if (!(await lookup())) return preflightNotLive();
   return ok({ value: { prefix, refusalPrefix: plugins.refusalPrefix(), pluginIds: plugins.controller.guidanceIds?.({ runId }) ?? [] } });
 }
@@ -171,25 +173,28 @@ async function prepareSitePluginRun({ runStore, workspaceId, plugins, runId }: C
 function sitePluginContext({ run, context, signal, plugins, lookup }: {
   run: DurableRunHead & { principalId: string }; context: ReturnType<typeof parseRunStartContextRef>; signal: AbortSignal;
   plugins?: Pick<PluginPreflightPorts, "emit">; lookup?: () => Promise<DurableRunHead | undefined>;
-}, _optional = {}): AutomaticPluginRun {
+}, _optional = {}): { pluginContext: AutomaticPluginRun; emit: (payload: Record<string, unknown>) => Promise<void> } {
   const connection = delegatedAssistantDaemonConnection({}, {});
   const emit = async (payload: Record<string, unknown>) => {
     if (plugins && lookup && await lookup()) await plugins.emit({ runId: run.runId, principalId: run.principalId, payload }, connection ? { connection } : {});
   };
-  return { principal: { id: run.principalId }, conversationId: run.conversationId, state: context.agentPluginState,
+  const pluginContext: AutomaticPluginRun = {
+    principal: { id: run.principalId }, conversationId: run.conversationId, state: context.agentPluginState,
     query: context.userPrompt ?? context.prompt, pinned: context.pluginRefIds, signal,
     emitSurface: emission => emit({ ...emission.payload, type: emission.channel, ...(emission.channel === "mcp-ui" ? { toolUseId: `agent-plugins:${run.runId}` } : {}) }),
-    publish: value => emit({ type: "agent_plugins", ...value }) };
+    publish: value => emit({ type: "agent_plugins", ...value }),
+  };
+  return { emit, pluginContext };
 }
 
 /** Bind the existing controller to durable identity and a log emitter that rechecks liveness.
  * Pinned failures remain explicit; automatic guidance preserves its existing fail-open contract.
  * @complexity One controller start, indexed checks per emitted event; O(prefix bytes) space.
  */
-async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins, signal, lookup }: {
+async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins, signal, lookup, reporter }: {
   run: DurableRunHead & { principalId: string }; context: ReturnType<typeof parseRunStartContextRef>;
   pinnedPrefix: string | null; plugins: PluginPreflightPorts; signal?: AbortSignal | undefined;
-  lookup: () => Promise<DurableRunHead | undefined>;
+  lookup: () => Promise<DurableRunHead | undefined>; reporter: ErrorReporter;
 }, _options = {}): Promise<string | null> {
   if (pinnedPrefix === null) return null;
   const runId = run.runId;
@@ -200,14 +205,18 @@ async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins
     abort.abort();
     plugins.controller.forget({ runId }, { preservePending: true });
   }, { once: true });
+  const { emit, pluginContext: baseContext } = sitePluginContext({ run, context, signal: abort.signal, plugins, lookup });
   const pluginContext: AutomaticPluginRun = {
-    ...sitePluginContext({ run, context, signal: abort.signal, plugins, lookup }),
+    ...baseContext,
     maxPromptArgBytes: getAgentDef({ id: run.request.agentId ?? 'claude' })?.maxPromptArgBytes,
   };
   try {
     const automaticPrefix = await plugins.controller.start({ runId, messageId: run.messageId, context: pluginContext });
     return [pinnedPrefix, automaticPrefix].filter(Boolean).join("\n\n");
-  } catch (error) { console.warn("[agent-plugins] automatic preflight unavailable", describeErrorForLog({ err: error })); return pinnedPrefix; }
+  } catch (error) {
+    if (!abort.signal.aborted) await reportAutomaticPreflightFailure({ reporter, error, runId, emit });
+    return pinnedPrefix;
+  }
 }
 
 /** Read metadata only after readiness, checking the live attempt across asynchronous boundaries.

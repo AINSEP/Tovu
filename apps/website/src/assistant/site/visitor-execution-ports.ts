@@ -1,3 +1,4 @@
+import type { SiteAssistantPublicError } from "./public-errors.js";
 import type { FrontendSessionOwner } from '@jini-ai/core/contracts/site/daemon';
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { VisitorToolPolicy } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
@@ -23,6 +24,7 @@ export interface VisitorExecutionPorts {
   readonly clock: { nowMs(): number; nowIso(): string };
   readonly ids: { newId(): string };
   readonly sink: ToolAttemptAuditSink;
+  readonly recordExecutionFailure?: (required: { error: unknown; executionId: string }) => SiteAssistantPublicError;
   readonly reportError: (required: { error: unknown }, optional?: Record<string, never>) => void;
   readonly signal?: AbortSignal;
 }
