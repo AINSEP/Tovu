@@ -36,6 +36,9 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    env:
+      # Compare debt with the PR target or with main immediately before the push.
+      TOVU_DEBT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -117,15 +120,13 @@ jobs:
           apps/website/src/features/theme/__tests__/shipped-theme-original-drift.canary.test.ts
 
       - name: Check architecture boundaries
-        # .dependency-cruiser.mjs rules are deliberately severity:"warn" (see file header) —
-        # this always exits 0 on ordinary violations by design, so no continue-on-error needed.
-        # It only fails the step if the tool itself errors out.
+        # Rank table drift blocks through the gate summary. Dependency-cruiser still reports edge warnings.
         id: gate-boundaries
         continue-on-error: true
         run: npm run check:boundaries
 
       - name: Check architecture metrics
-        # BLOCKING, unlike check:boundaries above — and a genuinely different check.
+        # Blocks new sibling imports and stale snapshot rows alongside the existing metric ratchets.
         #
         # dependency-cruiser's `no-circular` finds cycles between *files*; this repo has 2 of
         # those. It cannot express cycles between *modules* (`src/<dir>`), of which there are
@@ -138,6 +139,11 @@ jobs:
         id: gate-architecture
         continue-on-error: true
         run: npm run check:architecture
+
+      - name: Check admin route and chat tool parity
+        id: gate-route-tool-parity
+        continue-on-error: true
+        run: npm run check:route-tool-parity -- --strict
 
       - name: Check capability-inventory staleness
         # Same report-only posture as check:boundaries (see development/scripts/check-capability-inventory.ts
@@ -324,6 +330,7 @@ jobs:
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"
           check "${{ steps.gate-boundaries.outcome }}"         "check:boundaries (dependency-cruiser)"
           check "${{ steps.gate-architecture.outcome }}"       "check:architecture"
+          check "${{ steps.gate-route-tool-parity.outcome }}"  "check:route-tool-parity --strict"
           check "${{ steps.gate-inventory.outcome }}"          "check:inventory"
           check "${{ steps.gate-src-complexity.outcome }}"     "check:complexity"
           check "${{ steps.gate-size.outcome }}"               "check:size"

@@ -13,12 +13,11 @@
  * route against `development/parity/route-tool-parity.json` (`lib/route-tool-parity.ts` documents
  * the entry shapes and the chatless reason vocabulary).
  *
- * REPORT-ONLY: exits 0 whatever it finds, like every other gate while CI is off. `--strict` exits 1
- * when the file is out of step with the app (unclassified new routes, stale entries, unknown tool
- * ids, bad reasons, malformed entries); untriaged entries and gaps never fail it.
+ * `--strict` requires every route to be triaged and forbids additions to the gap and legacy exemption sets
+ * against the reviewed commit. Supply `--base <ref>` locally to compare against a branch or commit.
  *
  * Usage:
- *   env -u TOVU_ADMIN_PASSWORD TOVU_DB=memory node --import tsx development/scripts/check-route-tool-parity.ts [--seed] [--strict] [--json]
+ *   npm run check:route-tool-parity -- [--seed] [--strict] [--base <ref>] [--json]
  *   --seed    write every live route into the file: missing routes are added untriaged
  *             (`tools: []` + heuristic `suggested` ids), untriaged ones get fresh suggestions,
  *             classified entries are kept as they are.
@@ -27,26 +26,33 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 import { createApp, createRouteDeps } from "../../apps/website/src/server/runtime/composition/app.js";
 import { FRONTEND_CONTROL_CAPABILITIES } from "../../apps/website/src/assistant/frontend-control-capabilities.js";
 import { buildEvalToolRegistry } from "../evals/tool-search-eval-registry.js";
 import { listRoutes, type RouterLayer } from "./lib/admin-route-walk.js";
-import { classifyParity, hasProblems, seedParity, type ParityFile, type ParityReport, type ParityTool } from "./lib/route-tool-parity.js";
+import { debtAtBase } from "./lib/debt-base.mjs";
+import {
+  CHATLESS_REASONS, classifyParity, hasProblems, seedParity, validateParityFile, type ParityReport, type ParityTool,
+} from "./lib/route-tool-parity.js";
 
 const ABOUT =
   "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is " +
-  "{tools:[ids]} (covered), {chatless:'<reason>'} (auth-session | ui-only-asset | streaming-transport | internal-health | " +
-  "covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), or {tools:[]} (untriaged; " +
-  "`suggested` is a heuristic hint, not coverage).";
+  "{tools:[ids]} (including generic tool coverage), {chatless:'<reason>'} (" + CHATLESS_REASONS.join(" | ") + "), " +
+  "{gap:'<note>'} (existing gap), or {tools:[]} (untriaged, fails strict mode). Legacy intentional:<why> " +
+  "exemptions require the exact route and reason from the base. Suggestions are triage hints.";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const parityFile = path.join(repoRoot, "development/parity/route-tool-parity.json");
-const args = new Set(process.argv.slice(2));
+const parityRelative = "development/parity/route-tool-parity.json";
+const parityFile = path.join(repoRoot, parityRelative);
+const { values: args } = parseArgs({ options: {
+  seed: { type: "boolean" }, strict: { type: "boolean" }, json: { type: "boolean" }, base: { type: "string" },
+} });
 
-function readParityFile(): ParityFile {
-  if (!existsSync(parityFile)) return { _about: ABOUT, routes: {} };
-  return JSON.parse(readFileSync(parityFile, "utf8")) as ParityFile;
+function readParityFile(): unknown {
+  if (!args.strict && !existsSync(parityFile)) return { _about: ABOUT, routes: {} };
+  return JSON.parse(readFileSync(parityFile, "utf8"));
 }
 
 async function liveTools(): Promise<ParityTool[]> {
@@ -63,34 +69,45 @@ function adminRoutes(): { method: string; path: string }[] {
   return listRoutes(app._router.stack).filter((r) => r.path.startsWith("/api/admin/"));
 }
 
-function list(title: string, items: readonly string[], max = 40): void {
+function list({ title, items }: { title: string; items: readonly string[] }): void {
   if (items.length === 0) return;
   console.log(`\n${title} (${items.length}):`);
-  for (const item of items.slice(0, max)) console.log(`  ${item}`);
-  if (items.length > max) console.log(`  ... ${items.length - max} more (use --json)`);
+  for (const item of items) console.log(`  ${item}`);
 }
 
-function printSummary(report: ParityReport, toolCount: number): void {
+function printSummary({ report, toolCount }: { report: ParityReport; toolCount: number }): void {
   console.log(`admin routes: ${report.routes}   tools: ${toolCount}`);
   console.log(`covered: ${report.covered.length}   chatless: ${report.chatless.length}   gap: ${report.gaps.length}   untriaged: ${report.untriaged.length}   unclassified (not in file): ${report.unknownRoutes.length}`);
-  list("UNCLASSIFIED: live routes missing from the file (run --seed)", report.unknownRoutes);
-  list("STALE: file entries whose route no longer exists", report.staleEntries);
-  list("UNKNOWN TOOL IDS", report.unknownToolIds.map((u) => `${u.route} -> ${u.toolId}`));
-  list("BAD CHATLESS REASONS", report.badReasons.map((b) => `${b.route}: ${b.reason}`));
-  list("MALFORMED ENTRIES", report.malformed.map((m) => `${m.route}: ${m.why}`));
-  list("GAPS", report.gaps);
+  list({ title: "UNCLASSIFIED: live routes missing from the file (run --seed)", items: report.unknownRoutes });
+  list({ title: "UNTRIAGED", items: report.untriaged });
+  list({ title: "STALE: file entries whose route no longer exists", items: report.staleEntries });
+  list({ title: "UNKNOWN TOOL IDS", items: report.unknownToolIds.map((u) => `${u.route} -> ${u.toolId}`) });
+  list({ title: "BAD CHATLESS REASONS", items: report.badReasons.map((b) => `${b.route}: ${b.reason}`) });
+  list({ title: "MALFORMED ENTRIES", items: report.malformed.map((m) => `${m.route}: ${m.why}`) });
+  list({ title: "MALFORMED BASE ENTRIES", items: report.malformedBase.map((m) => `${m.route}: ${m.why}`) });
+  list({ title: "NEW GAPS", items: report.newGaps });
+  list({ title: "NEW OR CHANGED INTENTIONAL EXEMPTIONS", items: report.newIntentional });
+  list({ title: "GAPS", items: report.gaps });
 }
 
+const baseFile = args.strict || args.base !== undefined
+  ? debtAtBase({ root: repoRoot, file: parityRelative }, { baseRef: args.base ?? process.env.TOVU_DEBT_BASE_REF })
+  : undefined;
+let file = readParityFile();
 const routes = adminRoutes();
 const tools = await liveTools();
-let file = readParityFile();
-if (args.has("--seed")) {
-  file = seedParity({ routes, tools, file: { ...file, _about: file._about ?? ABOUT } });
+if (args.seed) {
+  const validation = validateParityFile({ file });
+  if (validation.malformed.length > 0) {
+    list({ title: "FIX MALFORMED ENTRIES BEFORE SEEDING", items: validation.malformed.map((m) => `${m.route}: ${m.why}`) });
+    process.exit(1);
+  }
+  file = seedParity({ routes, tools, file: { ...validation.file, _about: validation.file._about ?? ABOUT } });
   mkdirSync(path.dirname(parityFile), { recursive: true });
   writeFileSync(parityFile, `${JSON.stringify(file, null, 2)}\n`);
   console.log(`seeded ${path.relative(repoRoot, parityFile)}`);
 }
-const report = classifyParity({ routes, toolIds: new Set(tools.map((t) => t.id)), file });
-if (args.has("--json")) console.log(JSON.stringify(report, null, 2));
-else printSummary(report, tools.length);
-process.exit(args.has("--strict") && hasProblems(report) ? 1 : 0);
+const report = classifyParity({ routes, toolIds: new Set(tools.map((t) => t.id)), file }, { baseFile });
+if (args.json) console.log(JSON.stringify(report, null, 2));
+else printSummary({ report, toolCount: tools.length });
+process.exit(args.strict && hasProblems(report) ? 1 : 0);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../check-feature-ranks.mjs', import.meta.url));
@@ -19,12 +19,24 @@ function fixtureTree(): string {
   return root;
 }
 
-function runCheck(required: { ranks: Record<string, unknown> }, _optional: Record<string, never> = {}) {
+function runCheck(
+  { ranks }: { ranks: Record<string, unknown> },
+  { baseRanks = { ranked: 0, leaf: 0, nested: 1 } }: { baseRanks?: Record<string, unknown> | null } = {},
+): { status: number | null; problems: string[]; summary: string } {
   const root = fixtureTree();
   try {
+    const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    git(['init', '-q']);
     const table = path.join(root, 'ranks.json');
-    writeFileSync(table, JSON.stringify(required.ranks));
-    const result = spawnSync(process.execPath, [script, root, table, '--features', 'features'], { encoding: 'utf8' });
+    if (baseRanks !== null) {
+      writeFileSync(table, JSON.stringify(baseRanks));
+      git(['add', 'ranks.json']);
+    }
+    git(['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--no-gpg-sign', '--allow-empty', '-qm', 'base']);
+    writeFileSync(table, JSON.stringify(ranks));
+    const result = spawnSync(process.execPath, [script, root, table, '--features', 'features'], {
+      encoding: 'utf8', env: { ...process.env, TOVU_DEBT_BASE_REF: 'HEAD' },
+    });
     return { status: result.status, problems: result.stderr.split('\n').filter(Boolean).map((line) => line.replace(table, '<table>')), summary: result.stdout.trim() };
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -72,4 +84,28 @@ test('feature rank check reports a rank that is not a non-negative integer', () 
     ],
     summary: '3 feature folders with production code; 2 problem(s)',
   });
+});
+
+test('feature rank check freezes retained ranks and requires new features to start at rank 0', () => {
+  const baseRanks = { ranked: 1, nested: 1 };
+  const result = runCheck({ ranks: { ranked: 0, leaf: 2, nested: 1 } }, { baseRanks });
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.problems.sort(), [
+    'changed rank for ranked: 1 -> 0',
+    'new feature leaf must start at rank 0 (found 2)',
+  ]);
+});
+
+test('feature rank check accepts new rank-0 features and removes rows for deleted features', () => {
+  const baseRanks = { ranked: 0, nested: 1, gone: 2 };
+  const ranks = { ranked: 0, leaf: 0, nested: 1 };
+  assert.equal(runCheck({ ranks }, { baseRanks }).status, 0);
+  const stale = runCheck({ ranks: { ...ranks, gone: 2 } }, { baseRanks });
+  assert.deepEqual(stale.problems, ['stale rank entry: gone (folder does not exist)']);
+});
+
+test('feature rank check fails on a missing or malformed base table', () => {
+  const ranks = { ranked: 0, leaf: 0, nested: 1 };
+  assert.equal(runCheck({ ranks }, { baseRanks: null }).status, 1);
+  assert.equal(runCheck({ ranks }, { baseRanks: { ranked: '0', leaf: 0, nested: 1 } }).status, 1);
 });

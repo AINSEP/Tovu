@@ -1,5 +1,5 @@
 {
-  "_about": "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is {tools:[ids]} (covered), {chatless:'<reason>'} (auth-session | ui-only-asset | streaming-transport | internal-health | covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), or {tools:[]} (untriaged; `suggested` is a heuristic hint, not coverage).",
+  "_about": "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is {tools:[ids]} (including generic tool coverage), {chatless:'<reason>'} (auth-session | streaming-transport | binary-ingress | bytes-download | inbound-callback | secret-once | human-act), {gap:'<note>'} (existing gap), or {tools:[]} (untriaged, fails strict mode). Legacy intentional:<why> exemptions require the exact route and reason from the base. Suggestions are triage hints.",
   "routes": {
     "POST /api/admin/v1/a2ui/actions": {
       "chatless": "intentional:chat card round-trip transport (the chat's own UI channel)"

@@ -22,7 +22,7 @@ export interface ParityTool {
 /**
  * One route's classification. Exactly one of the shapes:
  * - `{ tools: ["id", ...] }` (non-empty): covered by those chat tools.
- * - `{ chatless: "<reason>" }`: no chat tool on purpose; the reason comes from {@link CHATLESS_REASONS}.
+ * - `{ chatless: "<reason>" }`: an exemption from {@link CHATLESS_REASONS} or a grandfathered reason.
  * - `{ gap: "<note>" }`: a confirmed gap: the chat should do this but cannot yet.
  * - `{ tools: [] }`: not triaged yet; `--seed` adds `suggested` / `suggestedChatless` hints.
  */
@@ -40,9 +40,14 @@ export interface ParityFile {
   readonly routes: Record<string, ParityEntry>;
 }
 
-/** Fixed reason vocabulary; the last two take a `:<detail>` suffix. */
-export const CHATLESS_REASONS = ["auth-session", "ui-only-asset", "streaming-transport", "internal-health"] as const;
-export const CHATLESS_REASON_PREFIXES = ["covered-by-generic:", "intentional:"] as const;
+/** Fixed reasons for new exemptions. Legacy reasons also need an exact base match. */
+export const CHATLESS_REASONS = [
+  "auth-session", "streaming-transport", "binary-ingress", "bytes-download", "inbound-callback", "secret-once", "human-act",
+] as const;
+const INTENTIONAL_PREFIX = "intentional:";
+export const CHATLESS_REASON_PREFIXES = [INTENTIONAL_PREFIX] as const;
+
+type MalformedEntry = { route: string; why: string };
 
 export interface ParityReport {
   readonly routes: number;
@@ -56,46 +61,112 @@ export interface ParityReport {
   readonly staleEntries: string[];
   readonly unknownToolIds: { route: string; toolId: string }[];
   readonly badReasons: { route: string; reason: string }[];
-  readonly malformed: { route: string; why: string }[];
+  readonly malformed: MalformedEntry[];
+  readonly malformedBase: MalformedEntry[];
+  readonly newGaps: string[];
+  readonly newIntentional: string[];
 }
 
 export function routeKey(route: { method: string; path: string }): string {
   return `${route.method} ${route.path}`;
 }
 
+/** Check the syntax. Legacy exemptions still need review against the base route. */
 export function isValidChatlessReason(reason: string): boolean {
   if ((CHATLESS_REASONS as readonly string[]).includes(reason)) return true;
-  return CHATLESS_REASON_PREFIXES.some((p) => reason.startsWith(p) && reason.length > p.length);
+  return CHATLESS_REASON_PREFIXES.some((p) => reason.startsWith(p) && hasText(reason.slice(p.length)));
 }
 
-type EntryKind = "covered" | "chatless" | "gap" | "untriaged" | "malformed";
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-function kindOf(entry: ParityEntry): EntryKind {
-  const shapes = [entry.chatless !== undefined, entry.gap !== undefined, (entry.tools?.length ?? 0) > 0].filter(Boolean).length;
-  if (shapes > 1) return "malformed";
-  if (entry.chatless !== undefined) return "chatless";
-  if (entry.gap !== undefined) return "gap";
-  if (entry.tools === undefined) return "malformed";
-  return entry.tools.length > 0 ? "covered" : "untriaged";
+function hasText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isStringList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every(hasText);
+}
+
+const ENTRY_FIELDS: Record<keyof ParityEntry, (value: unknown) => boolean> = {
+  tools: isStringList,
+  chatless: hasText,
+  gap: hasText,
+  suggested: isStringList,
+  suggestedChatless: hasText,
+  note: (value) => typeof value === "string",
+};
+
+function isParityEntry(value: unknown): value is ParityEntry {
+  if (!isRecord(value)) return false;
+  const shapes = ["tools", "chatless", "gap"].filter((key) => Object.hasOwn(value, key));
+  return shapes.length === 1 && Object.entries(value).every(([key, field]) =>
+    Object.hasOwn(ENTRY_FIELDS, key) && ENTRY_FIELDS[key as keyof ParityEntry](field));
+}
+
+/** Preserve valid rows so the report can list every offending route in a single run. */
+export function validateParityFile(
+  { file }: { file: unknown },
+): { file: ParityFile; malformed: MalformedEntry[] } {
+  const routes: Record<string, ParityEntry> = {};
+  if (!isRecord(file) || !isRecord(file.routes)) {
+    return { file: { routes }, malformed: [{ route: "routes", why: "the ledger needs a routes object" }] };
+  }
+  const malformed: MalformedEntry[] = [];
+  if (Object.hasOwn(file, "_about") && typeof file._about !== "string") {
+    malformed.push({ route: "_about", why: "the ledger description must be a string" });
+  }
+  for (const [route, entry] of Object.entries(file.routes)) {
+    if (!/^[A-Z][A-Z0-9-]* \/[^\r\n]*$/.test(route)) {
+      malformed.push({ route, why: "the route ID must use METHOD /path" });
+    } else if (!isParityEntry(entry)) {
+      malformed.push({ route, why: "use exactly one of tools, chatless, or gap, with correctly typed values" });
+    } else {
+      routes[route] = entry;
+    }
+  }
+  return { file: { routes, ...(typeof file._about === "string" ? { _about: file._about } : {}) }, malformed };
 }
 
 function emptyReport(routes: number): ParityReport {
-  return { routes, covered: [], chatless: [], gaps: [], untriaged: [], unknownRoutes: [], staleEntries: [], unknownToolIds: [], badReasons: [], malformed: [] };
+  return {
+    routes, covered: [], chatless: [], gaps: [], untriaged: [], unknownRoutes: [], staleEntries: [],
+    unknownToolIds: [], badReasons: [], malformed: [], malformedBase: [], newGaps: [], newIntentional: [],
+  };
 }
 
-function checkEntry(report: ParityReport, key: string, entry: ParityEntry, toolIds: ReadonlySet<string>): void {
-  const kind = kindOf(entry);
-  if (kind === "malformed") {
-    report.malformed.push({ route: key, why: "needs exactly one of: non-empty tools, chatless, gap (or tools: [] while untriaged)" });
+function checkEntry(
+  { report, key, entry, toolIds }: { report: ParityReport; key: string; entry: ParityEntry; toolIds: ReadonlySet<string> },
+): void {
+  if (entry.chatless !== undefined) {
+    report.chatless.push(key);
+    if (!isValidChatlessReason(entry.chatless)) report.badReasons.push({ route: key, reason: entry.chatless });
     return;
   }
-  if (kind === "chatless" && !isValidChatlessReason(entry.chatless!)) report.badReasons.push({ route: key, reason: entry.chatless! });
-  const generic = entry.chatless?.startsWith("covered-by-generic:") ? [entry.chatless.slice("covered-by-generic:".length)] : [];
-  for (const toolId of [...(entry.tools ?? []), ...generic]) {
+  if (entry.gap !== undefined) {
+    report.gaps.push(key);
+    return;
+  }
+  const tools = entry.tools ?? [];
+  (tools.length > 0 ? report.covered : report.untriaged).push(key);
+  for (const toolId of tools) {
     if (!toolIds.has(toolId)) report.unknownToolIds.push({ route: key, toolId });
   }
-  const bucket = { covered: report.covered, chatless: report.chatless, gap: report.gaps, untriaged: report.untriaged }[kind];
-  bucket.push(key);
+}
+
+function compareParityDebt(
+  { report, current, base }: { report: ParityReport; current: ParityFile; base: ParityFile },
+): void {
+  for (const route of report.gaps) {
+    if (base.routes[route]?.gap === undefined) report.newGaps.push(route);
+  }
+  for (const route of report.chatless) {
+    const reason = current.routes[route]?.chatless;
+    if (reason?.startsWith(INTENTIONAL_PREFIX) && reason !== base.routes[route]?.chatless) {
+      report.newIntentional.push(route);
+    }
+  }
 }
 
 /**
@@ -104,24 +175,37 @@ function checkEntry(report: ParityReport, key: string, entry: ParityEntry, toolI
  * @complexity O(r + e·t) for r routes, e entries, t tools per entry.
  */
 export function classifyParity(
-  required: { routes: readonly { method: string; path: string }[]; toolIds: ReadonlySet<string>; file: ParityFile },
+  required: { routes: readonly { method: string; path: string }[]; toolIds: ReadonlySet<string>; file: unknown },
+  { baseFile }: { baseFile?: unknown } = {},
 ): ParityReport {
   const live = new Set(required.routes.map(routeKey));
   const report = emptyReport(live.size);
+  const { file, malformed } = validateParityFile({ file: required.file });
+  report.malformed.push(...malformed);
+  const invalid = new Set(malformed.map(({ route }) => route));
   for (const key of live) {
-    const entry = required.file.routes[key];
-    if (entry === undefined) report.unknownRoutes.push(key);
-    else checkEntry(report, key, entry, required.toolIds);
+    const entry = file.routes[key];
+    if (entry !== undefined) checkEntry({ report, key, entry, toolIds: required.toolIds });
+    else if (!invalid.has(key)) report.unknownRoutes.push(key);
   }
-  for (const key of Object.keys(required.file.routes)) {
+  for (const key of Object.keys(file.routes)) {
     if (!live.has(key)) report.staleEntries.push(key);
+  }
+  if (baseFile !== undefined) {
+    // The base supplies historical classifications. Its catalog and routes can differ from today's app.
+    const base = validateParityFile({ file: baseFile });
+    report.malformedBase.push(...base.malformed);
+    compareParityDebt({ report, current: file, base: base.file });
   }
   return report;
 }
 
-/** True when the file is out of step with the live app (what `--strict` fails on). */
+/** Strict mode rejects ledger drift, unfinished triage, and debt added since the base. */
 export function hasProblems(report: ParityReport): boolean {
-  return report.unknownRoutes.length + report.staleEntries.length + report.unknownToolIds.length + report.badReasons.length + report.malformed.length > 0;
+  return [
+    report.unknownRoutes, report.staleEntries, report.unknownToolIds, report.badReasons, report.untriaged,
+    report.malformed, report.malformedBase, report.newGaps, report.newIntentional,
+  ].some((entries) => entries.length > 0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -241,7 +325,9 @@ export function seedParity(required: { routes: readonly { method: string; path: 
   for (const route of required.routes) {
     const key = routeKey(route);
     const existing = next[key];
-    if (existing === undefined || kindOf(existing) === "untriaged") next[key] = { ...seedEntry(route, required.tools), ...(existing?.note ? { note: existing.note } : {}) };
+    if (existing === undefined || (isParityEntry(existing) && existing.tools?.length === 0)) {
+      next[key] = { ...seedEntry(route, required.tools), ...(existing?.note ? { note: existing.note } : {}) };
+    }
   }
   const sorted: Record<string, ParityEntry> = {};
   for (const key of Object.keys(next).sort(compareKeys)) sorted[key] = next[key]!;

@@ -64,9 +64,11 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { debtAtBase } from "./lib/debt-base.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
 const BASELINE_PATH = path.join(import.meta.dirname, "check-architecture.baseline.json");
+const BASELINE_RELATIVE = path.relative(REPO_ROOT, BASELINE_PATH).split(path.sep).join("/");
 
 /** The production source tree this whole script measures. Was bare `"src"` until 2026-09-02: the
  * apps/website restructure moved the tree but not this constant (nor the five other `"src"`-prefix
@@ -276,14 +278,38 @@ function crossFeatureEdges({ forward }: { forward: Map<string, Set<string>> }, _
   return edges.sort();
 }
 
-/** Missing baselines fail closed; additions cannot borrow credit from removed imports.
- * @complexity O(B + F) time and O(B + F) space for baseline/current feature edges. */
-function introducedCrossFeatureEdges(required: { current: readonly string[]; baseline?: readonly string[] }, _optional = {}): string[] {
-  if (!required.baseline) throw new Error("Cross-feature edge baseline missing: run check:architecture --update.");
-  const allowed = new Set(required.baseline);
-  const introduced = required.current.filter(edge => !allowed.has(edge));
-  for (const edge of introduced) console.error(`  NEW cross-feature edge: ${edge}`);
-  return introduced;
+function isCrossFeatureEdgeId(edge: unknown): edge is string {
+  if (typeof edge !== "string") return false;
+  const [source, target, extra] = edge.split(" -> ");
+  if (!source || !target || extra !== undefined) return false;
+  const owner = moduleOf(source);
+  const dependency = moduleOf(target);
+  return Boolean(owner?.startsWith("features/") && dependency?.startsWith("features/") && owner !== dependency);
+}
+
+function readCrossFeatureEdges({ snapshot, label }: { snapshot: unknown; label: string }): string[] {
+  const edges = typeof snapshot === "object" && snapshot !== null && "crossFeatureEdges" in snapshot
+    ? snapshot.crossFeatureEdges : undefined;
+  if (!Array.isArray(edges) || !edges.every(isCrossFeatureEdgeId) || new Set(edges).size !== edges.length) {
+    throw new Error(`${label} must contain a crossFeatureEdges array of unique file-to-file edge IDs.`);
+  }
+  return edges;
+}
+
+/** The exact snapshot records removals, and the trusted base stops a change from approving its own imports. */
+function checkCrossFeatureEdges(
+  { live, snapshot, base }: { live: readonly string[]; snapshot: readonly string[]; base: readonly string[] },
+): boolean {
+  const liveSet = new Set(live);
+  const recorded = new Set(snapshot);
+  const allowed = new Set(base);
+  const introduced = [...new Set([...live, ...snapshot])].filter((edge) => !allowed.has(edge));
+  const missing = live.filter((edge) => !recorded.has(edge) && allowed.has(edge));
+  const stale = snapshot.filter((edge) => !liveSet.has(edge));
+  for (const edge of introduced) console.error(`  NEW cross-feature edge: ${edge} (absent from trusted base)`);
+  for (const edge of missing) console.error(`  MISSING cross-feature edge from snapshot: ${edge}`);
+  for (const edge of stale) console.error(`  STALE cross-feature edge in snapshot: ${edge}`);
+  return introduced.length > 0 || missing.length > 0 || stale.length > 0;
 }
 
 function isTestFile(file: string): boolean {
@@ -891,14 +917,14 @@ function reportTrade({ regressed, cyclesRegressed, cyclesLabel, cyclesTradeDetai
   console.error(bar);
 }
 
-function reportVerdict({ blockingRegressed, blockingCyclesRegressed, newFeatureEdges, warnOnlyRegressed, warnOnlyCyclesRegressed, improved, cyclesImproved }: { blockingRegressed: ReturnType<typeof buildMetricChecks>; blockingCyclesRegressed: boolean; newFeatureEdges: string[]; warnOnlyRegressed: ReturnType<typeof buildMetricChecks>; warnOnlyCyclesRegressed: boolean; improved: ReturnType<typeof buildMetricChecks>; cyclesImproved: boolean; }) {
-  const totalBlocking = blockingRegressed.length + Number(blockingCyclesRegressed) + Number(newFeatureEdges.length > 0);
+function reportVerdict({ blockingRegressed, blockingCyclesRegressed, crossFeatureEdgesFailed, warnOnlyRegressed, warnOnlyCyclesRegressed, improved, cyclesImproved }: { blockingRegressed: ReturnType<typeof buildMetricChecks>; blockingCyclesRegressed: boolean; crossFeatureEdgesFailed: boolean; warnOnlyRegressed: ReturnType<typeof buildMetricChecks>; warnOnlyCyclesRegressed: boolean; improved: ReturnType<typeof buildMetricChecks>; cyclesImproved: boolean; }): void {
+  const totalBlocking = blockingRegressed.length + Number(blockingCyclesRegressed) + Number(crossFeatureEdgesFailed);
 
   if (totalBlocking > 0) {
     console.error(
-      `\ncheck:architecture — FAILED: ${totalBlocking} metric(s) regressed against ${ENFORCE_HARD_CONSTRAINT_TIERS ? "a hard constraint" : "the baseline"}.`,
+      `\ncheck:architecture — FAILED: ${totalBlocking} blocking check(s) failed.`,
     );
-    console.error(`Either fix the regression or, if genuinely intended, run with --update to move the baseline.`);
+    console.error("Fix new cross-feature imports and metric regressions. Use --update to record edge removals.");
     process.exit(1);
   }
 
@@ -977,7 +1003,7 @@ function buildMetricChecks({ propagationCostPct, propagationCostRuntimePct, back
   return checks;
 }
 
-function main(): void {
+function main({ baseRef }: { baseRef?: string }): void {
   const { forwardAll, forwardRuntime, fileCount, propagationCostPct, hubDegrees, freshHubs, freshHubMembers, propagationCostRuntimePct } = measureFileGraphs({});
 
   // Hub thresholds are FROZEN in the baseline — see `Baseline.bidirectionalHubs` for the two
@@ -1014,17 +1040,36 @@ function main(): void {
     return;
   }
 
-  if (!fs.existsSync(BASELINE_PATH)) {
+  if (!priorBaseline) {
     console.error(`\nNo baseline at ${path.relative(REPO_ROOT, BASELINE_PATH)}. Run with --update to create one.`);
     process.exit(1);
   }
 
-  const baseline: Baseline = priorBaseline!;
-  const newFeatureEdges = introducedCrossFeatureEdges({ current: current.crossFeatureEdges, baseline: baseline.crossFeatureEdges });
+  const trusted = debtAtBase({ root: REPO_ROOT, file: BASELINE_RELATIVE }, { baseRef });
+  const crossFeatureEdgesFailed = checkCrossFeatureEdges({
+    live: current.crossFeatureEdges,
+    snapshot: readCrossFeatureEdges({ snapshot: priorBaseline, label: "The architecture snapshot" }),
+    base: readCrossFeatureEdges({ snapshot: trusted, label: "The trusted architecture snapshot" }),
+  });
+  assessMetrics({ baseline: priorBaseline, current, moduleGraphs: { pairs, largestScc, backEdges }, bidirectionalHubs, crossFeatureEdgesFailed });
+}
 
+function assessMetrics(
+  { baseline, current, moduleGraphs, bidirectionalHubs, crossFeatureEdgesFailed }: {
+    baseline: Baseline;
+    current: Baseline;
+    moduleGraphs: Pick<ReturnType<typeof measureModuleGraphs>, "pairs" | "largestScc" | "backEdges">;
+    bidirectionalHubs: Baseline["bidirectionalHubs"];
+    crossFeatureEdgesFailed: boolean;
+  },
+): void {
+  const { pairs, largestScc, backEdges } = moduleGraphs;
   const { introducedPairs, removedPairs, sccVerdict, cyclesRegressed, cyclesImproved, cyclesLabel, cyclesTier, cyclesTradeDetail } = evaluateCycles({ pairs, baseline, largestScc });
 
-  const checks = buildMetricChecks({ propagationCostPct, propagationCostRuntimePct, backEdges, baseline, apiSurfaceFiles, bidirectionalHubs });
+  const checks = buildMetricChecks({
+    propagationCostPct: current.propagationCostPct, propagationCostRuntimePct: current.propagationCostRuntimePct,
+    backEdges, baseline, apiSurfaceFiles: current.moduleApiSurfaceFiles, bidirectionalHubs,
+  });
 
   const regressed = checks.filter((c) => c.verdict === "regressed");
   const improved = checks.filter((c) => c.verdict === "improved");
@@ -1042,8 +1087,8 @@ function main(): void {
 
   }
 
-  reportVerdict({ blockingRegressed, blockingCyclesRegressed, newFeatureEdges, warnOnlyRegressed, warnOnlyCyclesRegressed, improved, cyclesImproved });
+  reportVerdict({ blockingRegressed, blockingCyclesRegressed, crossFeatureEdgesFailed, warnOnlyRegressed, warnOnlyCyclesRegressed, improved, cyclesImproved });
 
 }
 
-main();
+main({ baseRef: process.env.TOVU_DEBT_BASE_REF });

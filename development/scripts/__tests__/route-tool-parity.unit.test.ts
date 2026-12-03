@@ -66,7 +66,7 @@ test("classifyParity reports stale entries, unknown tool ids, bad reasons and ma
     routes: {
       [`GET ${WS}/forms`]: { tools: ["forms_list_submissions", "forms_delete_definition"] },
       [`DELETE ${WS}/forms/:formId`]: { chatless: "because" },
-      "POST /api/admin/v1/auth/boot-session": { chatless: "covered-by-generic:no_such_tool" },
+      "POST /api/admin/v1/auth/boot-session": { tools: ["no_such_tool"] },
       [`POST ${WS}/change-sets/:changeSetId/revert`]: { tools: ["change_sets_revert"], gap: "both" },
       [`GET ${WS}/posts`]: { note: "no shape" },
       "GET /api/admin/v1/gone": { tools: ["trash_item"] },
@@ -83,19 +83,87 @@ test("classifyParity reports stale entries, unknown tool ids, bad reasons and ma
   assert.deepEqual(report.unknownRoutes, []);
 });
 
-test("a fully classified, in-step file has no problems even with gaps and untriaged entries", () => {
-  const file: ParityFile = {
-    routes: Object.fromEntries(ROUTES.map((r) => [`${r.method} ${r.path}`, { tools: [] }])),
-  };
-  const report = classifyParity({ routes: ROUTES, toolIds: TOOL_IDS, file });
-  assert.equal(report.untriaged.length, 5);
-  assert.equal(hasProblems(report), false);
+test("strict parity rejects an untriaged route even when the ledger and app agree", () => {
+  const routes = [ROUTES[0]!];
+  const file = { routes: { [`GET ${WS}/forms`]: { tools: [], suggested: ["forms_list_submissions"] } } };
+  const report = classifyParity({ routes, toolIds: TOOL_IDS, file });
+  assert.deepEqual(report.untriaged, [`GET ${WS}/forms`]);
+  assert.equal(hasProblems(report), true);
 });
 
-test("isValidChatlessReason accepts the fixed list and the two prefixed forms only", () => {
-  for (const ok of ["auth-session", "ui-only-asset", "streaming-transport", "internal-health", "covered-by-generic:trash_item", "intentional:owner-only"]) {
-    assert.equal(isValidChatlessReason(ok), true, ok);
+test("strict parity reports invalid JSON shapes by route and rejects an invalid ledger envelope", () => {
+  const invalidEntries = [null, [], 1, { tools: "trash_item" }, { tools: [1] }, { tools: [""] },
+    { tools: [], gap: "both" }, { gap: [] }, { gap: "   " }, { chatless: false },
+    { tools: ["trash_item"], suggested: true }, { tools: [], unexpected: "extra field" }];
+  const routes = invalidEntries.map((_, index) => ({ method: "GET", path: `${WS}/${index}` }));
+  const ids = routes.map(({ method, path }) => `${method} ${path}`);
+  const file = { routes: Object.fromEntries(ids.map((id, index) => [id, invalidEntries[index]])) };
+  const report = classifyParity({ routes, toolIds: TOOL_IDS, file });
+  assert.deepEqual(report.malformed.map(({ route }) => route), ids);
+  assert.equal(hasProblems(report), true);
+
+  for (const invalid of [null, [], {}, { routes: [] }, { routes: null }, { routes: {}, _about: 1 }]) {
+    const malformed = classifyParity({ routes: [], toolIds: TOOL_IDS, file: invalid });
+    assert.notEqual(malformed.malformed.length, 0);
+    assert.equal(hasProblems(malformed), true);
   }
+});
+
+test("strict parity accepts all seven exemptions and uses tools for generic coverage", () => {
+  const exemptions = ["auth-session", "streaming-transport", "binary-ingress", "bytes-download",
+    "inbound-callback", "secret-once", "human-act"];
+  const routes = [...exemptions, "generic"].map((reason) => ({ method: "POST", path: `${WS}/${reason}` }));
+  const file = { routes: {
+    ...Object.fromEntries(exemptions.map((reason) => [`POST ${WS}/${reason}`, { chatless: reason }])),
+    [`POST ${WS}/generic`]: { tools: ["trash_item"] },
+  } };
+  const report = classifyParity({ routes, toolIds: TOOL_IDS, file }, { baseFile: { routes: {} } });
+  assert.deepEqual(report.chatless, exemptions.map((reason) => `POST ${WS}/${reason}`));
+  assert.deepEqual(report.covered, [`POST ${WS}/generic`]);
+  assert.equal(hasProblems(report), false);
+  for (const old of ["ui-only-asset", "internal-health", "covered-by-generic:trash_item", "intentional: "]) {
+    assert.equal(isValidChatlessReason(old), false, old);
+  }
+});
+
+test("strict parity rejects same-count debt swaps by exact method and path", () => {
+  const routes = [{ method: "GET", path: `${WS}/forms` }, { method: "POST", path: `${WS}/forms` }];
+  const get = `GET ${WS}/forms`;
+  const post = `POST ${WS}/forms`;
+  const baseFile = { routes: { [get]: { gap: "missing tool" }, [post]: { chatless: "intentional:legacy" } } };
+  const file = { routes: { [get]: { chatless: "intentional:legacy" }, [post]: { gap: "missing tool" } } };
+  const report = classifyParity({ routes, toolIds: TOOL_IDS, file }, { baseFile });
+  assert.deepEqual(report.newGaps, [post]);
+  assert.deepEqual(report.newIntentional, [get]);
+  assert.equal(hasProblems(report), true);
+});
+
+test("strict parity allows removing debt and requires an exact grandfathered reason", () => {
+  const routes = ROUTES.slice(0, 2);
+  const covered = `GET ${WS}/forms`;
+  const exempt = `DELETE ${WS}/forms/:formId`;
+  const baseFile = { routes: { [covered]: { gap: "was missing" }, [exempt]: { chatless: "intentional:legacy" } } };
+  const file: ParityFile = { routes: { [covered]: { tools: ["forms_list_submissions"] }, [exempt]: { chatless: "intentional:legacy" } } };
+  const accepted = classifyParity({ routes, toolIds: TOOL_IDS, file }, { baseFile });
+  assert.equal(hasProblems(accepted), false);
+
+  file.routes[exempt] = { chatless: "intentional:new reason" };
+  const changed = classifyParity({ routes, toolIds: TOOL_IDS, file }, { baseFile });
+  assert.deepEqual(changed.newIntentional, [exempt]);
+  assert.equal(hasProblems(changed), true);
+});
+
+test("strict parity rejects a malformed base entry even when the live ledger is clean", () => {
+  const route = `GET ${WS}/forms`;
+  const baseFile = { routes: { [route]: { tools: "forms_list_submissions" } } };
+  const file = { routes: { [route]: { tools: ["forms_list_submissions"] } } };
+  const report = classifyParity({ routes: ROUTES.slice(0, 1), toolIds: TOOL_IDS, file }, { baseFile });
+  assert.deepEqual(report.malformedBase.map((entry) => entry.route), [route]);
+  assert.equal(hasProblems(report), true);
+});
+
+test("isValidChatlessReason accepts a well-formed legacy reason for base comparison", () => {
+  assert.equal(isValidChatlessReason("intentional:owner-only"), true);
   for (const bad of ["", "auth", "intentional:", "covered-by-generic:"]) assert.equal(isValidChatlessReason(bad), false, bad);
 });
 
