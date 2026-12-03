@@ -20,7 +20,11 @@ type Snapshot = ExportRunSnapshot & { errorId?: string };
 type RunOptions = NonNullable<Parameters<ExportRunner["startExportRun"]>[1]> & { errors?: RouteErrorPorts };
 
 class ExportFailure {
-  constructor(readonly errorId: string) {}
+  readonly errorId: string;
+
+  constructor({ errorId }: { errorId: string }) {
+    this.errorId = errorId;
+  }
 }
 
 let lastFailure: { error: string; errorId: string } | undefined;
@@ -60,7 +64,7 @@ export function startExportRun<Deps extends { clock: Clock; exportOutputRootDir:
           error: independentIncidentError({ error }), operation: OPERATION, step: "Write static site export",
           ...(operation ? { tracker: operation } : {}),
         });
-        throw new ExportFailure(errorId);
+        throw new ExportFailure({ errorId });
       }
     },
   }, {

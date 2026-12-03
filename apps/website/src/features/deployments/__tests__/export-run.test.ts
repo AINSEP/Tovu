@@ -2,6 +2,7 @@ import { createRecordingReporter, createFixedClock } from "@jini-ai/core/errors/
 import type { OperationTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
@@ -15,6 +16,11 @@ function deps() {
   return { exportOutputRootDir: "/tmp/b08-export", clock: { nowMs: () => Date.parse(++calls === 1 ? "2026-10-01T10:00:00.000Z" : "2026-10-01T10:01:00.000Z") } };
 }
 const report = (): ExportRunReportLike => ({ routes: { succeeded: ["/", "/about"], failed: [] }, assets: { succeeded: ["logo"], failed: [{ url: "/missing.png", reason: "404" }] }, skippedManifestEntries: [{ reason: "unsupported", detail: "private" }], unreferencedThemeFiles: ["unused.css"], droppedReferences: [{ page: "/", url: "/missing", attribute: "href", reason: "not-exported" }], basePath: "/docs", basePathRewriteWarning: "absolute URL retained" });
+
+test("the export binding uses only erasable TypeScript syntax", async () => {
+  const source = await readFile(new URL("../export-run-binding.ts", import.meta.url), "utf8");
+  assert.doesNotThrow(() => stripTypeScriptTypes(source));
+});
 
 test("the export binding and incident fixture avoid Jini's private clock subpath", async () => {
   const sources = [
