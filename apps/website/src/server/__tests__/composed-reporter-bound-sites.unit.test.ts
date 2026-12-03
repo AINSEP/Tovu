@@ -8,7 +8,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import express, { type Express, type IRouter, type Request, type RequestHandler, type Response } from "express";
+import express, { type Express, type Request, type RequestHandler, type Response } from "express";
 import { startTestServer } from "./helpers/http-test-server.js";
 import { dispatchHttpRequest } from "./helpers/in-process-http.js";
 import { portFake } from "./helpers/port-fake.js";
@@ -45,16 +45,24 @@ function fakeRes(reporter: unknown, locals: Record<string, unknown> = {}) {
   return { res, out };
 }
 
-for (const [route, operation] of [["/products", "catalog"], ["/products/:id", "detail"]] as const) test(`products ${operation}: a failure is one composed incident`, async (t) => {
-  const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const handlers = new Map<string, (req: unknown, res: unknown) => Promise<void>>();
-  const app = { get: (path: string, handler: (req: unknown, res: unknown) => Promise<void>) => { handlers.set(path, handler); } } as unknown as IRouter;
+for (const [url, operation] of [["/products", "catalog"], ["/products/item", "detail"]] as const) test(`products ${operation}: a failure is one composed incident`, async (t) => {
+  const probe = composedReporterProbe({ t });
+  const thrown = secretBearingError();
+  const app = express();
+  app.use((_req, res, next) => { res.locals.failureReporter = probe.reporter; next(); });
   const fail = async (): Promise<never> => { throw thrown; };
-  registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as RouteDeps });
-  const { res, out } = fakeRes(probe.reporter);
-  await handlers.get(route)!({ params: { id: "item" } }, res);
-  assert.equal(out.status, 500);
-  probe.assertOneIncident({ errorId: REF.exec(String(out.body))?.[1], thrown });
+  const commerceCatalog = {
+    listProducts: operation === "catalog" ? fail : async () => [],
+    findProduct: operation === "detail" ? fail : async () => null,
+  };
+  registerProductRoutes({ app, deps: { commerceCatalog } as unknown as RouteDeps });
+  const response = await dispatchHttpRequest({ app, method: "GET", url });
+  assert.equal(response.status, 500);
+  assert.match(String(response.headers["content-type"]), /^text\/html\b/);
+  assert.ok(!response.body.includes(thrown.message));
+  const errorId = REF.exec(response.body)?.[1];
+  assert.ok(errorId, "the HTML must contain the incident reference");
+  probe.assertOneIncident({ errorId, thrown });
 });
 
 test("commerce storefront guard: a readiness failure is one composed incident", async (t) => {

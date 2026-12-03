@@ -43,8 +43,15 @@ test("home, slug and member rendering faults return the recorded reference in sa
   assert.equal(reports.length, 0);
   assert.equal(records.length, 0);
 
-  t.mock.method(deps.presentationRepo, "findByWorkspaceId", async () => { throw new Error(CANARY); });
-  for (const [url, operation] of [["/", "public.home.render"], ["/private-slug-canary", "public.slug.render"], ["/signin", "public.member.render"]]) {
+  const getEffective = deps.getEffective;
+  // Fail inside the renderers so presentation middleware can still select the theme.
+  const readSetting: typeof getEffective = async (input, options) => {
+    if (input.namespace === "site.assistant" && input.key === "widget") throw new Error(CANARY);
+    return getEffective(input, options);
+  };
+  t.mock.method(deps, "getEffective", readSetting);
+  const cases = [["/", "public.home.render"], ["/private-slug-canary", "public.slug.render"], ["/signin", "public.member.render"]] as const;
+  for (const [index, [url, operation]] of cases.entries()) {
     const response = await fetch(base + url);
     const wire = await response.text();
     assert.equal(response.status, 500);
@@ -53,13 +60,14 @@ test("home, slug and member rendering faults return the recorded reference in sa
     assert.doesNotMatch(wire, new RegExp(CANARY));
     const id = wire.match(ID)?.[0];
     assert.ok(id);
-    assert.equal(reports.at(-1)?.context.operation, operation);
-    assert.equal(reports.at(-1)?.context.attributes?.incidentId, id);
-    assert.ok(JSON.stringify(records.at(-1)).includes(id));
-    assert.doesNotMatch(JSON.stringify(reports.at(-1)?.context), /private-slug-canary/);
+    assert.equal(records.length, index + 1);
+    assert.equal(reports.length, index + 1);
+    const report = reports[index];
+    assert.equal(report?.context.operation, operation);
+    assert.equal(report?.context.attributes?.incidentId, id);
+    assert.ok(JSON.stringify(records[index]).includes(id));
+    assert.doesNotMatch(JSON.stringify(report?.context), /private-slug-canary/);
   }
-  assert.equal(reports.length, 3);
-  assert.equal(records.length, 3);
 });
 
 test("the real authenticated admin parser refuses malformed JSON before updating presentation", async t => {

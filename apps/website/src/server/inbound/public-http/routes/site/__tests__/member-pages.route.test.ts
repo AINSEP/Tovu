@@ -260,9 +260,13 @@ function captureHandler(
     end() { sent.ended = true; return res; },
   };
   return {
-    run: (reqPath: string, cookie?: string) => handler!({
-      method: "GET", route: { path: Object.keys(MEMBER_PAGES) }, path: reqPath, headers: { cookie },
-    }, res),
+    run: ({ path }: { path: string }, { cookie }: { cookie?: string } = {}): Promise<void> => {
+      const headers: Record<string, string | undefined> = { cookie };
+      return handler!({
+        method: "GET", route: { path: Object.keys(MEMBER_PAGES) }, path, headers,
+        header: (name: string): string | undefined => headers[name.toLowerCase()],
+      }, res);
+    },
     sent,
     incidents,
   };
@@ -270,14 +274,14 @@ function captureHandler(
 
 test("registerMemberPageRoutes: an unknown path 404s and a trailing-slash render fault answers a recorded 500", async t => {
   const unknown = captureHandler({ workspaceId: "ws-1" });
-  await unknown.run("/not-a-member-page");
+  await unknown.run({ path: "/not-a-member-page" });
   assert.deepEqual(unknown.sent, { status: 404, ended: true });
   assert.deepEqual(unknown.incidents.entries, []);
 
   const deps = createRouteDeps();
   t.mock.method(deps.presentationRepo, "findByWorkspaceId", async () => { throw new Error("member page presentation unavailable"); });
   const broken = captureHandler(deps);
-  await broken.run("/signin/");
+  await broken.run({ path: "/signin/" });
   assert.equal(broken.sent.status, 500, "the trailing slash still reaches the member page render");
   const [errorId] = assertIncidentDiagnostics({
     incidents: broken.incidents, step: "public.member.render", diagnostics: [/member page presentation unavailable/],
@@ -310,7 +314,7 @@ test('account is private before the session lookup can deny it', async () => {
   const current = captureHandler({ ...deps, memberSessionRepo: { ...deps.memberSessionRepo,
     findByTokenHash: async () => { assert.equal(current.sent.cacheControl, 'private, no-store'); return null; },
   } as RouteDeps['memberSessionRepo'] });
-  await current.run('/account', memberCookie);
+  await current.run({ path: "/account" }, { cookie: memberCookie });
   assert.deepEqual(current.sent, { cacheControl: 'private, no-store', status: 303, location: '/signin#redirect=%2Faccount' });
 });
 
@@ -331,7 +335,7 @@ test("a failed account session lookup reports the original fault and returns a p
     } as RouteDeps["memberSessionRepo"],
   }, { incidents: { ...incidents, reporter: { ...incidents.reporter, record } } });
 
-  await current.run("/account", memberCookie);
+  await current.run({ path: "/account" }, { cookie: memberCookie });
 
   assert.deepEqual(lookups, [{ workspaceId: deps.workspaceId,
     tokenHash: createHash("sha256").update(memberToken).digest("hex") }]);

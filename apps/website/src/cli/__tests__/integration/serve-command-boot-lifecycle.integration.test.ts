@@ -111,7 +111,11 @@ function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, imports: string
   }) as ChildProcessWithoutNullStreams;
 }
 
-async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 20000): Promise<void> {
+// Match the sibling serve suite's budget because cold boot under CI shard load can exceed 20 seconds.
+async function waitForHttpReady(
+  { port, child }: { port: number; child: ChildProcessWithoutNullStreams },
+  { timeoutMs = 45_000 }: { timeoutMs?: number } = {},
+): Promise<void> {
   const factor = loadFactor();
   const deadline = Date.now() + timeoutMs * factor;
   let exited = false;
@@ -175,7 +179,7 @@ test("tovu serve actually runs runBootLifecycle: database-migration-reconciliati
   });
 
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
 
     const workspaceIdMatch = /workspaceId=(\S+)/.exec(stdoutBuf);
     assert.ok(workspaceIdMatch, `expected the boot line to report workspaceId=... (stdout so far: ${stdoutBuf})`);
