@@ -134,7 +134,8 @@ describe("scriptblocks translated host copy", () => {
     const keys = ["Animation · Kuinetic", "Canvas", "Autoplay video", "Scripted section", "Locked · Edit in HTML · Preview plays it", "Edit HTML", "Can't edit this source visually. Use HTML."];
     for (const [locale, dictionary] of Object.entries(SCRIPT_BLOCK_DICT)) {
       expect(Object.keys(dictionary).sort()).toEqual([...keys].sort());
-      for (const key of keys) expect(t({ locale, key })).toBe(dictionary[key]);
+      // Check every entry against the translator; the key-set assertion above pins coverage.
+      for (const [key, value] of Object.entries(dictionary)) expect(t({ locale, key })).toBe(value);
     }
     for (const key of keys) expect(t({ locale: "en", key })).toBe(key);
     expect(t({ locale: "es", key: "Edit HTML" })).toBe("Editar HTML");

@@ -24,7 +24,7 @@ import { useMediaCardDetails } from "@jini-ai/admin/screens/media/hooks/use-medi
 import { useMediaGridSize } from "@jini-ai/admin/screens/media/hooks/use-media-grid-size.hooks";
 import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
 import { useMediaItemLink } from "@jini-ai/admin/screens/media/hooks/use-media-item-link.hooks";
-import { useGridPages } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
+import { useAdminGridPages as useGridPages } from "../hooks/media-dependencies.hooks";
 import { useMediaWrites } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
 
 // Every screen hook is a required prop; the test overrides only the controller.

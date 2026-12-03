@@ -15,7 +15,7 @@ export function createHostRedirectsModule({ useAdminLocaleHook }: { useAdminLoca
   const feature = redirects({ ui: reactModuleUi });
   const ScopeProvider = feature.react.Provider;
   // Resolve locale once for this screen, not independently for each row's hit-count cell.
-  function Provider({ admin, children }: Parameters<typeof ScopeProvider>[0]) {
+  function Provider({ admin, children }: Parameters<typeof ScopeProvider>[0], _optional: Record<string, never> = {}) {
     const locale = useAdminLocaleHook({}, {});
     const options = useMemo<RedirectsReactOptions>(() => ({
       locale,
@@ -25,7 +25,8 @@ export function createHostRedirectsModule({ useAdminLocaleHook }: { useAdminLoca
         ? importRulesLabel({ locale: locale }, { _shapeCode: shapeCode })
         : deleteRedirectBody({ locale: locale, fromPattern: String(vars?.fromPattern) }) },
     }), [locale]);
-    return createElement(ScopeProvider, { admin, options, children });
+    // Calling the original provider retains its inferred context-element return type.
+    return ScopeProvider({ admin, options, children });
   }
   return { ...feature, react: { ...feature.react, Provider } };
 }

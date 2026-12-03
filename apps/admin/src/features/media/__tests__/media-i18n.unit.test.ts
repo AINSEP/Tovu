@@ -27,7 +27,7 @@ import { MEDIA_ORDER_OPTIONS } from "@jini-ai/admin/screens/media/rules";
 import { Media } from "@jini-ai/admin/screens/media/Media";
 import { MEDIA_PROPS } from "@/media-panel";
 import { useMedia } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
-import { useGridPages } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
+import { useAdminGridPages as useGridPages } from "../hooks/media-dependencies.hooks";
 import { useMediaWrites } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 

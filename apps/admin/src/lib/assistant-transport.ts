@@ -27,7 +27,11 @@ const client = createAssistantTransportClient({ ports: {
  followRun: ({ runId, handlers, signal }) => { followDurableRun({ runId, handlers, signal, binding: durableRunBindings.get(runId), ports: browserDurableSubscriptionPorts({}, {}) }, {}); },
  acceptRun: ({ body, signal, requestSignal, messageId, conversationId }) => withAcceptanceCancellation({ signal,
   start: () => startQueuedDaemonRun({ body, signal: requestSignal, ports: browserQueuedStartPorts({ orFallback }, {}) }, {}),
-  cancel: async () => { await sendPendingRunCancellation({ messageId, conversationId }); },
+  cancel: async () => {
+   // Pending cancellation is addressed by both IDs; Jini also accepts starts without them.
+   if (typeof messageId !== "string" || conversationId === undefined) return;
+   await sendPendingRunCancellation({ messageId, conversationId });
+  },
   logger: adminLogger,
  }, {}),
  agUi: agUiRunClient,

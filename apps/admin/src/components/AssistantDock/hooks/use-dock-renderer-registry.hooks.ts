@@ -76,7 +76,7 @@ const mcpUiToolCaller = createMcpUiToolCaller({ baseUrl: "", fetch }, { path: "/
  */
 const assistantMcpUiSandboxProxyUrl = buildAssistantMcpUiSandboxProxyUrl({ hostOrigin: globalThis.location.origin, buildSandboxProxyDataUrl });
 /** The A2UI agent-action relay; see the `"a2ui"` registration below. Module scope like the two above. */
-const postA2uiAction = createA2uiActionPoster({ baseUrl: "" }, { path: "/api/admin/v1/a2ui/actions" });
+const postA2uiAction = createA2uiActionPoster({ baseUrl: "", path: "/api/admin/v1/a2ui/actions" });
 /** Tovu is the host, so the dock owns the system clock handed to every A2UI card. */
 const dockClock = createSystemClock();
 

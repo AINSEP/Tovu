@@ -33,7 +33,7 @@ afterEach(() => {
 
 test("posts {exchangeId, message} to baseUrl + path, using the message's own action.surfaceId as the exchangeId", async () => {
   fetchMock.mockResolvedValue(new Response(JSON.stringify({ delivered: true }), { status: 202 }));
-  const post = createA2uiActionPoster({ baseUrl: "" }, { path: "/api/admin/v1/a2ui/actions" });
+  const post = createA2uiActionPoster({ baseUrl: "", path: "/api/admin/v1/a2ui/actions" });
 
   const outcome = await post("run-1", ACTION_MESSAGE);
 

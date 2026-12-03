@@ -30,7 +30,7 @@ const hostAdminLocaleArgs = {
   useBootScope: useAdminBootScope,
   useFetchQuery,
   useInvalidate,
-  queryPrefix: ["settings", LANGUAGE_NAMESPACE],
+  queryPrefix: ["settings", LANGUAGE_NAMESPACE] satisfies readonly [string, string],
   fallbackLocale: DEFAULT_LOCALE,
 };
 
