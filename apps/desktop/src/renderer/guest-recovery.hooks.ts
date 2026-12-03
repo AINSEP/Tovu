@@ -4,6 +4,11 @@ import { GUEST_RECOVERY_CHANNELS, readGuestRenderFailure, type GuestRenderFailur
 type RecoveryGuest = HTMLWebViewElement & { send?: (channel: string, navigation: string) => Promise<void> };
 type ReceiveGuestRecovery = (failure?: GuestRenderFailure) => void;
 
+function readScopedGuestFailure({ value, navigation }: { value: unknown; navigation: string }, _optional = {}): GuestRenderFailure | undefined {
+  if (!value || typeof value !== 'object' || !('navigation' in value) || value.navigation !== navigation) return;
+  return readGuestRenderFailure({ value });
+}
+
 function observeGuestRecovery(
   { guest, newKey, receive }: { guest: RecoveryGuest; newKey: () => string; receive: ReceiveGuestRecovery },
   _optional = {},
@@ -30,9 +35,7 @@ function observeGuestRecovery(
   const message = (event: WebviewIpcMessageEvent): void => {
     const { channel, args } = event;
     if (channel !== GUEST_RECOVERY_CHANNELS.failure || !navigation || args?.length !== 1) return;
-    const value = args[0];
-    if (!value || typeof value !== 'object' || !('navigation' in value) || value.navigation !== navigation) return;
-    const report = readGuestRenderFailure({ value });
+    const report = readScopedGuestFailure({ value: args[0], navigation });
     if (report) receive(report);
   };
   guest.addEventListener('did-start-navigation', start);

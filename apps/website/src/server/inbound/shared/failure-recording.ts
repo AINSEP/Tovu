@@ -21,13 +21,26 @@ export interface BoundFailurePorts {
   trackerAlreadyReported?: boolean;
 }
 
+function hasRecordMethod(input: { reporter: unknown }, _optional = {}): input is { reporter: Reporter } {
+  const { reporter } = input;
+  return reporter !== null && typeof reporter === "object" && "record" in reporter && typeof reporter.record === "function";
+}
+
 export function failureReporterOf({ res }: { res: FailureResponse }, _optional = {}): Reporter {
-  const reporter: unknown = res.locals?.failureReporter ?? res.app?.locals?.failureReporter;
-  if (reporter !== null && typeof reporter === "object" && "record" in reporter && typeof reporter.record === "function") return reporter as Reporter;
+  const candidate = { reporter: res.locals?.failureReporter ?? res.app?.locals?.failureReporter };
+  if (hasRecordMethod(candidate)) return candidate.reporter;
   return { record: ({ operation }) => {
     console.error("[admin-failure] reporter unavailable", { operation });
     throw new Error("failure reporter unavailable");
   } };
+}
+
+/** An earlier report only owns the tracker copy when it admitted this exact error. */
+function trackerHasFailure(
+  { error, res, trackerAlreadyReported }: { error: unknown; res?: FailureResponse; trackerAlreadyReported: boolean },
+  _optional = {},
+): boolean {
+  return trackerAlreadyReported || wasAdmittedInRequest({ scope: res?.locals?.adminFailureReportScope, error });
 }
 
 /** Record through the composed incident sink and return the reference for the caller's reply.
@@ -41,12 +54,9 @@ export function reportServerFailure(
   },
 ): { errorId: string } {
   try {
-    // Skip the tracker copy only when this request's tracker already admitted this very error (a tracked
-    // operation reported it before passing it on). Any other earlier report in the request is a
-    // different incident and must not silence this one's report.
     return reporter.record({ error, step: operation, operation }, {
       ...(errorId === undefined ? {} : { errorId }),
-      ...((trackerAlreadyReported || wasAdmittedInRequest({ scope: res?.locals?.adminFailureReportScope, error })) ? { tracker: "skip" as const } : {}),
+      ...(trackerHasFailure({ error, res, trackerAlreadyReported }) ? { tracker: "skip" as const } : {}),
       ...(attributes ? { attributes } : {}),
       ...(exactSecrets ? { exactSecrets } : {}),
     });

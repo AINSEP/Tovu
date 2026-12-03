@@ -206,10 +206,19 @@ async function attemptStart<TDeps extends LifecycleDeps>(
     await finishStart({ ctx, siteDir, state, failures, allowed });
     return record;
   } catch (error) {
-    // An already-observed post-ready exit counts once, even if adoption also rejects.
-    const incident = allowed() && state.failures === failures ? reportSiteStartFailure({ ctx, siteDir, state, error }) : undefined;
-    if (manual) throw incident ? new RecordedDesktopIpcError(incident) : error;
+    handleStartFailure({ ctx, siteDir, state, error, failures, allowed }, { manual });
   }
+}
+
+function handleStartFailure<TDeps extends LifecycleDeps>(
+  { ctx, siteDir, state, error, failures, allowed }: {
+    ctx: SiteLifecycleCtx<TDeps>; siteDir: string; state: SiteRuntime; error: unknown; failures: number; allowed: () => boolean;
+  },
+  { manual = false }: { manual?: boolean } = {},
+): void {
+  // An already-observed post-ready exit counts once, even if adoption also rejects.
+  const incident = allowed() && state.failures === failures ? reportSiteStartFailure({ ctx, siteDir, state, error }) : undefined;
+  if (manual) throw incident ? new RecordedDesktopIpcError(incident) : error;
 }
 
 function reportSiteStartFailure<TDeps extends LifecycleDeps>(

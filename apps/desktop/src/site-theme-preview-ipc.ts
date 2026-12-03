@@ -47,6 +47,23 @@ function getPreviewOwner(
   return owner;
 }
 
+function watchPreviewClaim(
+  { owner, sender, subscriptions, id, siteDir }: {
+    owner: PreviewOwner; sender: PreviewSender; subscriptions: PreviewIpcPorts['subscriptions']; id: string; siteDir: string;
+  },
+  _optional = {},
+): DesktopIpcFailure | undefined {
+  if (owner.claims.has(id)) return;
+  let failure: DesktopIpcFailure | undefined;
+  const isLive = () => !sender.isDestroyed();
+  const off = subscriptions.watch({ siteDir, listener: ({ frame }) => {
+    if (isLive()) sender.send(channels.event, frame);
+  } }, { observeClose: true, isLive, onOpenFailure: fault => { failure = fault; } });
+  // A failed opening already has a reference. Leave the claim empty so the handler releases the owner.
+  if (failure) return failure;
+  owner.claims.set(id, off);
+}
+
 export function registerSiteThemePreviewIpc(
   { ipcMain, subscriptions, allowed, reporter }: PreviewIpcPorts, _optional = {},
 ): () => void {
@@ -61,14 +78,7 @@ export function registerSiteThemePreviewIpc(
     let owner: PreviewOwner | undefined;
     try {
       owner = getPreviewOwner({ owners, sender });
-      if (owner.claims.has(id)) return;
-      let failure: DesktopIpcFailure | undefined;
-      const isLive = () => !sender.isDestroyed();
-      const off = subscriptions.watch({ siteDir, listener: ({ frame }) => {
-        if (isLive()) sender.send(channels.event, frame);
-      } }, { observeClose: true, isLive, onOpenFailure: fault => { failure = fault; } });
-      if (failure) return failure;
-      owner.claims.set(id, off);
+      return watchPreviewClaim({ owner, sender, subscriptions, id, siteDir });
     } catch (error) {
       if (!sender.isDestroyed()) return recordDesktopIpcFailure({ reporter, error, operation: 'desktop.preview.watch', code: 'PREVIEW_WATCH_FAILED' });
     } finally { if (owner?.claims.size === 0) owner.destroy(); }

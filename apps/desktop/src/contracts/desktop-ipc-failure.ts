@@ -32,11 +32,17 @@ export type DesktopIpcFailure = {
 
 const INCIDENT_ID = /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/;
 
+type FailureWireValue = Partial<Record<keyof DesktopIpcFailure, unknown>>;
+
+function hasFailureHeader(failure: FailureWireValue, _optional = {}): failure is Omit<DesktopIpcFailure, "runId"> & { runId?: unknown } {
+  return failure.kind === "desktop-failure" && typeof failure.code === "string" && Object.hasOwn(COPY, failure.code)
+    && typeof failure.errorId === "string" && INCIDENT_ID.test(failure.errorId);
+}
+
 export function readDesktopIpcFailure({ value }: { value: unknown }, _optional = {}): DesktopIpcFailure | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const failure = value as Partial<DesktopIpcFailure>;
-  if (failure.kind !== "desktop-failure" || typeof failure.code !== "string" || !Object.hasOwn(COPY, failure.code)
-    || typeof failure.errorId !== "string" || !INCIDENT_ID.test(failure.errorId)) return undefined;
+  const failure = value as FailureWireValue;
+  if (!hasFailureHeader(failure)) return undefined;
   const { kind, code, errorId, runId } = failure;
   return { kind, code, errorId, ...(typeof runId === "string" && runId.length <= 128 ? { runId } : {}) };
 }

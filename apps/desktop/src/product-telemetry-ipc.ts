@@ -8,7 +8,7 @@ interface Sender { getURL(): string }
 interface TelemetryEvent { sender: Sender; senderFrame: { url: string; parent: unknown } | null }
 
 /** Error text is the only permitted free text, capped before the main tracker scrubs it. O(k). */
-function errorPayload({ record }: { record: Record<string, unknown> }, _options = {}): ShellTelemetryPayload | undefined {
+function errorPayload({ record }: { record: Record<string, unknown> }, _options = {}): Extract<ShellTelemetryPayload, { kind: 'error' }> | undefined {
   if (Object.keys(record).length !== 3 || typeof record.message !== 'string' || typeof record.stack !== 'string') return;
   if (record.message.length > 1000 || record.stack.length > 8000) return;
   return { kind: 'error', message: record.message, stack: record.stack };
@@ -85,7 +85,7 @@ function shellIncident({ input }: { input: unknown }, _optional = {}): ShellInci
   const record = input as Record<string, unknown>;
   if (record.kind !== 'mount' && record.kind !== 'render') return;
   const payload = errorPayload({ record });
-  if (payload?.kind !== 'error') return;
+  if (!payload) return;
   const error = new Error(payload.message);
   error.stack = payload.stack;
   return { error, operation: record.kind === 'mount' ? 'desktop.shell.mount' : 'desktop.shell.render', step: 'Open the Projects view' };

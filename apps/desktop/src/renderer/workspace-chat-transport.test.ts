@@ -1117,6 +1117,24 @@ test("the transport surfaces the reference and keeps the ID of an already accept
   assert.deepEqual(refused.calls.chatDetach, []);
 });
 
+test("an accepted run still honors Stop after its pane detaches during a failed attach", async () => {
+  const pane = new AbortController();
+  const cancel = new AbortController();
+  const fake = createFakeBridge({
+    chatStart: async () => {
+      pane.abort();
+      cancel.abort();
+      return { kind: "desktop-failure", code: "CHAT_ATTACH_FAILED", errorId: "ERR-0000-0000-0000-0001", runId: "accepted" };
+    },
+  });
+  const transport = createWorkspaceChatTransport(fake.bridge);
+  const handlers = dummyHandlers({ onError: () => assert.fail("the detached pane received an error") });
+  assert.deepEqual(await transport.startRun(startInput({ signal: pane.signal, cancelSignal: cancel.signal }), handlers), { runId: "accepted" });
+  transport.dispose();
+  assert.deepEqual(fake.calls.chatStop, ["accepted"]);
+  assert.deepEqual(fake.calls.chatDetach, [fake.calls.chatStart[0]!.subscriptionId]);
+});
+
 test("a failed stop keeps the last run state and never fabricates a terminal event", async () => {
   const errorId = "ERR-0000-0000-0000-0001";
   const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-11-28T00:00:00Z" });

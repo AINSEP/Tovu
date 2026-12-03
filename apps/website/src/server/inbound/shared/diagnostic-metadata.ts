@@ -125,6 +125,18 @@ function admittedNumericCoordinate({ key, value }: { key: string; value: number 
   return (key === "status" || key === "http.status_code") && Number.isInteger(value) && value >= 100 && value <= 599;
 }
 
+function admittedCoordinate(
+  { key, value, labels, wire }: { key: string; value: unknown; labels: Readonly<Record<string, RegExp>>; wire: boolean },
+  _optional = {},
+): string | number | undefined {
+  if (typeof value === "number") {
+    if (!wire && admittedNumericCoordinate({ key, value })) return value;
+    return undefined;
+  }
+  if (typeof value !== "string" || value.length > 128 || !Object.hasOwn(labels, key)) return undefined;
+  return labels[key]!.test(value) ? value : undefined;
+}
+
 /** The RPC peer owns the incident coordinate. The accepting connection owns the site and process. */
 export function admittedDiagnosticAttributes(
   { attributes }: { attributes?: OperationAttributes },
@@ -133,12 +145,8 @@ export function admittedDiagnosticAttributes(
   const labels = wire ? wireCoordinateLabels : hostCoordinateLabels;
   const accepted: Record<string, string | number> = {};
   for (const [key, value] of Object.entries(attributes ?? {})) {
-    if (typeof value === "number") {
-      if (!wire && admittedNumericCoordinate({ key, value })) accepted[key] = value;
-      continue;
-    }
-    if (typeof value !== "string" || value.length > 128 || !Object.hasOwn(labels, key)) continue;
-    if (labels[key]!.test(value)) accepted[key] = value;
+    const coordinate = admittedCoordinate({ key, value, labels, wire });
+    if (coordinate !== undefined) accepted[key] = coordinate;
   }
   return accepted;
 }

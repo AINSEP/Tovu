@@ -366,39 +366,48 @@ function createWorkspaceRunReattacher({ open, detach, records, bridge }: Rendere
 
 function createWorkspaceRunStarter({ open, records, detach, bridge, stopRun }: RendererSubscriptions & { stopRun: (runId: string) => Promise<void> }, _optional = {}): ChatTransport["startRun"] {
   return async function startRun(input: StartRunInput, handlers: RunHandlers): Promise<{ runId: string }> {
-      const agentId = input.agentId;
-      if (agentId === undefined || agentId === '') {
-        throw new Error('Choose an agent runtime before sending a message.');
-      }
+    const agentId = input.agentId;
+    if (agentId === undefined || agentId === '') {
+      throw new Error('Choose an agent runtime before sending a message.');
+    }
 
-      // Registered BEFORE the invoke. Main attaches its subscription inside the `start` handler, so
-      // the first events can be pushed while this promise is still in flight; without the record
-      // already in place they would arrive with nowhere to go.
-      const { subscriptionId } = open(handlers);
-      const alreadyDetached = input.signal.aborted;
-      if (alreadyDetached) records.delete(subscriptionId);
-      else input.signal.addEventListener('abort', () => detach({ subscriptionId }), { once: true });
+    // Register before invoking main so events emitted during start have a subscription to reach.
+    const { subscriptionId } = open(handlers);
+    const alreadyDetached = input.signal.aborted;
+    if (alreadyDetached) records.delete(subscriptionId);
+    else input.signal.addEventListener('abort', () => detach({ subscriptionId }), { once: true });
 
-      try {
-        const result = await bridge.chatStart(buildChatStartPayload({ subscriptionId, agentId, input }));
-        const failure = readDesktopIpcFailure({ value: result });
-        if (failure?.code === "CHAT_ATTACH_FAILED" && failure.runId) {
-          records.delete(subscriptionId);
-          if (!input.signal.aborted) handlers.onError(desktopIpcFailureError({ failure }));
-          wireCancelSignal({ stopRun, cancelSignal: input.cancelSignal, runId: failure.runId });
-          return { runId: failure.runId };
-        }
-        const { runId } = unwrapDesktopIpcReply({ value: result });
-        // Main now owns the subscription; a pane that was already gone must detach it too.
-        // The pane is gone, so a late teardown failure has no remaining listener to notify.
-        if (alreadyDetached) void bridge.chatDetach({ subscriptionId }).catch(() => {});
-        wireCancelSignal({ stopRun, cancelSignal: input.cancelSignal, runId });
-        return { runId };
-      } catch (error) {
-        records.delete(subscriptionId);
-        throw error;
-      }
-    };
+    try {
+      const result = await bridge.chatStart(buildChatStartPayload({ subscriptionId, agentId, input }));
+      const runId = runIdFromStartReply({ result, subscriptionId, input, handlers, records, bridge, alreadyDetached });
+      wireCancelSignal({ stopRun, cancelSignal: input.cancelSignal, runId });
+      return { runId };
+    } catch (error) {
+      records.delete(subscriptionId);
+      throw error;
+    }
+  };
+}
+
+function runIdFromStartReply(
+  { result, subscriptionId, input, handlers, records, bridge, alreadyDetached }: {
+    result: Awaited<ReturnType<RunnerInventoryBridge["chatStart"]>>; subscriptionId: string;
+    input: StartRunInput; handlers: RunHandlers; records: Map<string, SubscriptionRecord>;
+    bridge: RunnerInventoryBridge; alreadyDetached: boolean;
+  },
+  _optional = {},
+): string {
+  const failure = readDesktopIpcFailure({ value: result });
+  if (failure?.code === "CHAT_ATTACH_FAILED" && failure.runId) {
+    records.delete(subscriptionId);
+    if (!input.signal.aborted) handlers.onError(desktopIpcFailureError({ failure }));
+    // The attach failed after main accepted the run. Its ID still owns cancellation and reconnect.
+    return failure.runId;
+  }
+  const { runId } = unwrapDesktopIpcReply({ value: result });
+  // Main attached even though the pane was already gone, so release the claim without notifying it.
+  if (alreadyDetached) void bridge.chatDetach({ subscriptionId }).catch(() => {});
+  return runId;
 }
 
 function createSubscriptionDetacher(records: Map<string, SubscriptionRecord>, bridge: RunnerInventoryBridge) {

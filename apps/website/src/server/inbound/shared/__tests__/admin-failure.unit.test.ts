@@ -15,9 +15,19 @@ import { adminFailureResponse, failureReporterOf, reportServerFailure, sendAdmin
 import type { Request, Response } from "express";
 import { captureRouteError } from "../observability-middleware.js";
 import { createRequestReportScope, wasAdmittedInRequest } from "../request-admissions.js";
+import { admittedDiagnosticAttributes } from "../diagnostic-metadata.js";
 
 const ERR_ID = /^ERR-[0-9a-f]{4}(?:-[0-9a-f]{4}){3}$/i;
 const UNAVAILABLE = "ERR-0000-0000-0000-0000";
+
+test("diagnostic coordinates retain host exit data and admit only wire coordinates from a peer", () => {
+  const runId = "11111111-2222-3333-4444-555555555555";
+  const incidentId = "ERR-0000-0000-0000-0001";
+  const attributes = { runId, incidentId, exitCode: 0, status: 503, "http.status_code": 599.5, processLossReason: "oom", constructor: "private" };
+
+  assert.deepEqual(admittedDiagnosticAttributes({ attributes }), { runId, exitCode: 0, status: 503, processLossReason: "oom" });
+  assert.deepEqual(admittedDiagnosticAttributes({ attributes }, { wire: true }), { runId, incidentId });
+});
 
 function recordingTracker(): { calls: Array<{ error: Error; context: TrackerErrorContext | undefined }>; tracker: Pick<Tracker, "error"> } {
   const calls: Array<{ error: Error; context: TrackerErrorContext | undefined }> = [];

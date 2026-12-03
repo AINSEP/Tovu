@@ -49,8 +49,7 @@ export async function bootDesktopProductTelemetry({ launch, readConsent, crashRe
   observabilityExportEnabled?: boolean; launch: DesktopProductLaunch | undefined; readConsent: () => ProductConsent; crashReporter: CrashReporter; launchMode?: 'fresh' | 'update';
 }, { boot = bootProductTelemetry, warn = console.warn }: { boot?: typeof bootProductTelemetry; warn?: (message: string) => void } = {}): Promise<DesktopProductTelemetry> {
   const product = await bootMainProduct({ launch, observabilityExportEnabled, readConsent, boot });
-  const active = product?.active === true;
-  const tracker = product ? createTracker(product) : createNoopTracker({});
+  const { active, tracker } = productTrackingState({ product });
   const nativeStarted = startNativeReporting({ active, product, readConsent, crashReporter, observabilityExportEnabled }, { warn });
   const captureStarted = startedCapture({ active, readConsent, tracker, launchMode });
   captureStarted();
@@ -63,11 +62,17 @@ export async function bootDesktopProductTelemetry({ launch, readConsent, crashRe
   };
 }
 
+type BootedProduct = Awaited<ReturnType<typeof bootProductTelemetry>>;
+
+function productTrackingState({ product }: { product: BootedProduct | undefined }, _optional = {}): { active: boolean; tracker: Tracker } {
+  return { active: product?.active === true, tracker: product ? createTracker(product) : createNoopTracker({}) };
+}
+
 /** Boots product telemetry for the main process, or nothing without a launch. Split from `bootDesktopProductTelemetry` to keep it
  *  under the desktop complexity ceiling. */
 function bootMainProduct({ launch, observabilityExportEnabled, readConsent, boot }: {
   launch: DesktopProductLaunch | undefined; observabilityExportEnabled: boolean; readConsent: () => ProductConsent; boot: typeof bootProductTelemetry;
-}, _optional: Record<string, never> = {}): Promise<Awaited<ReturnType<typeof bootProductTelemetry>> | undefined> {
+}, _optional: Record<string, never> = {}): Promise<BootedProduct | undefined> {
   return launch ? boot({ ...launch, observabilityExportEnabled, processRole: 'desktop-main' }, { readConsent }) : Promise.resolve(undefined);
 }
 
