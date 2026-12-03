@@ -2,16 +2,16 @@
  * @file The shared admin failure lifecycle (redact, log, report, correlated reply). Lives under
  * `inbound/shared/` rather than `admin-http/` because the agent daemon's tool-access route uses it
  * and the daemon's runtime graph may not reach `admin-http/` (ADR-070, agent-daemon-import-graph).
- * Every caller imports from here; the share-specific failure mapping lives in `admin-http/routes/system/site-share-password.ts`.
  */
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { ADMIN_FAILURE_VOCABULARY } from "@tovu/contracts/admin-failure-copy";
-import type { Response } from "express";
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { describeRequestFailure, formatUserFacingError, type UserFacingError, type UserFacingErrorOptions } from "@jini-ai/core";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
-import type { OperationAttributes } from "@jini-ai/core/contracts/observability";
-import { markTerminalResponse, wasAdmittedInRequest } from "#src/server/inbound/shared/request-admissions";
+import { markTerminalResponse, wasAdmittedInRequest } from "./request-admissions.js";
+import { reportServerFailure, type BoundFailurePorts, type FailureResponse } from "./failure-recording.js";
+
+export { failureReporterOf, reportServerFailure, type BoundFailurePorts } from "./failure-recording.js";
 
 
 export interface FailureOptions {
@@ -29,69 +29,7 @@ export interface FailureOptions {
   failure?: { action: string; step: string; cause?: unknown; metadata?: UserFacingErrorOptions };
 }
 
-/** Ports for a failure site with no response of its own: the composed reporter is REQUIRED, never the legacy pair. */
-export interface BoundFailurePorts {
-  /** The site's one incident path. When bound it alone writes the host record and the tracker report. */
-  reporter: Pick<ErrorReporter, "record">;
-  /** True only when this request's tracker already admitted THIS error object (`request-admissions.ts`). */
-  trackerAlreadyReported?: boolean;
-}
-
-export function failureReporterOf({ res }: { res: FailureResponse }, _optional = {}): Pick<ErrorReporter, "record"> {
-  const reporter: unknown = res.locals?.failureReporter ?? res.app?.locals.failureReporter;
-  if (reporter !== null && typeof reporter === "object" && "record" in reporter && typeof reporter.record === "function") return reporter as Pick<ErrorReporter, "record">;
-  return { record: ({ operation }) => {
-    console.error("[admin-failure] reporter unavailable", { operation });
-    throw new Error("failure reporter unavailable");
-  } };
-}
-
 const UNEXPECTED_CAUSE = "The error ID identifies the server report.";
-
-interface FailureResponse {
-  status(code: number): { json(body: unknown): unknown };
-  locals?: Response["locals"];
-  app?: Pick<Response["app"], "locals">;
-  req?: Pick<Response["req"], "method" | "route">;
-}
-
-/** Log one server incident (redacted message + stack) to the local log and the tracker under one
- * error ID, and return that ID for the reply. The one server-side incident sink: admin routes reach
- * it through `sendAdminFailure`; a public/visitor route, whose caller must never see the cause,
- * calls it directly and puts only `errorId` in its own visitor-safe reply.
- * Expected refusals (bad input, not found, refused link) are NOT incidents and must not call it.
- * @param required.operation - `<area>:<step>` naming what failed, e.g. `mail-feedback:record`.
- * With a bound `reporter` the reporter is the only sink: one host record and (unless skipped) one
- * tracker report, under the ID it returns.
- * @param optional.errorId - Reuse an ID the reply already carries; otherwise a new one.
- * @complexity Core redaction over the diagnostic plus one log line and one tracker report.
- * @example const { errorId } = reportServerFailure({ error, operation: "mail-feedback:record" }, { reporter: failureReporterOf({ res }) });
- */
-export function reportServerFailure(
-  { error, operation }: { error: unknown; operation: string },
-  { reporter, errorId, trackerAlreadyReported = false, res, attributes, exactSecrets }: BoundFailurePorts & {
-    errorId?: string; res?: FailureResponse; attributes?: OperationAttributes; exactSecrets?: readonly string[];
-  },
-): { errorId: string } {
-  try {
-    // Skip the tracker copy only when this request's tracker already admitted this very error (a tracked
-    // operation reported it before passing it on). Any other earlier report in the request is a
-    // different incident and must not silence this one's report.
-    const incident = reporter.record({ error, step: operation, operation }, {
-      ...(errorId === undefined ? {} : { errorId }),
-      ...((trackerAlreadyReported || wasAdmittedInRequest({ scope: res?.locals?.adminFailureReportScope, error })) ? { tracker: "skip" as const } : {}),
-      ...(attributes ? { attributes } : {}),
-      ...(exactSecrets ? { exactSecrets } : {}),
-    });
-    if (res) markTerminalResponse({ res }, incident);
-    return incident;
-  } catch {
-    if (res) markTerminalResponse({ res }, { errorId: UNAVAILABLE_ERROR_ID });
-    // A reporter breach answers with the fixed unavailable ID: no fallback mint (an ID nothing recorded
-    // would send the owner looking for a missing incident) and no raw console line in its place.
-    return { errorId: UNAVAILABLE_ERROR_ID };
-  }
-}
 
 /** The shared admin failure lifecycle: redact before either sink, then correlate a safe reply.
  * Ports stay request-scoped; no global tracker is retained. Expected refusals belong to callers,

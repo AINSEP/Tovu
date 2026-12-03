@@ -9,6 +9,8 @@ import type { DiscoveredTheme } from "#src/features/theme/index";
 import { InMemoryMenuRepo, NAV_DOC_TYPE, type NavMenuEntry } from "@jini-ai/cms/navigation";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { assertVisitorFailureHtml } from "#src/server/__tests__/helpers/assert-visitor-failure";
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertDefaultConsentPage } from "#src/server/__tests__/helpers/default-consent-page";
 import { resolveMediaAssetMetadataForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/media-metadata";
 import { resolveHtmlEmbedsForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/widgets";
@@ -314,16 +316,14 @@ test("integration: GET /:slug (post route) buildExtraHead's canonical falls back
   assert.equal(res.status, 200);
 });
 
-/** Mirrors `pages.route.test.ts`'s unit-tier `ThrowsUnexpectedErrorOnListPostRepo` -- the `GET /`
- *  route's own bare `catch {}` (generic 500), forced via a postRepo whose `list` throws a plain
- *  `Error`. */
+/** Force an unexpected post-store error through the composed home route. */
 class ThrowsUnexpectedErrorOnListPostRepo extends InMemoryPostRepo {
   async list(): Promise<PostRecord[]> {
     throw new Error("boom (integration)");
   }
 }
 
-test("integration: GET / 500s with a generic 'Site error' when an unexpected exception is thrown", async (t) => {
+test("integration: GET / answers an unexpected exception with safe HTML and a recorded reference", async (t) => {
   const deps = testDeps({ postRepo: new ThrowsUnexpectedErrorOnListPostRepo({}, { initialRows: [] }) });
   await deps.siteConsentReady;
   // c5e98fea6's linked privacy page is a production bootstrap effect; this fixture seeds the link.
@@ -332,12 +332,16 @@ test("integration: GET / 500s with a generic 'Site error' when an unexpected exc
   await deps.settingsRepo.saveWorkspaceValue({ settingId: definition.settingId, scope: "workspace",
     workspaceId: deps.workspaceId, principalId: null, valueJson: "/privacy", state: "set",
     defVersion: definition.version, seq: 1, updatedBy: "test-owner", updatedAt: "2026-10-28T00:00:00.000Z", originPluginId: null });
-  const app = createApp(deps);
+  const incidents = createRouteIncidentReporter();
+  const app = createApp(deps, { errorReporter: incidents.reporter });
   const baseUrl = await startTestServer(app, t);
 
   const res = await fetch(baseUrl);
   assert.equal(res.status, 500);
-  assert.equal(assertDefaultConsentPage({ html: await res.text() }).contentHtml, "<h1>Site error</h1>");
+  const { contentHtml } = assertDefaultConsentPage({ html: await res.text() });
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.home.render", diagnostics: [/boom \(integration\)/] });
+  assertVisitorFailureHtml({ html: contentHtml, errorId: errorId! });
+  assert.doesNotMatch(contentHtml, /boom \(integration\)/);
 });
 
 /** Mirrors `pages.route.test.ts`'s unit-tier `staticThemeWithEmptyPage`/empty-page test -- see that

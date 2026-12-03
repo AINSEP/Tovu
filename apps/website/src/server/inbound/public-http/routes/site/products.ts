@@ -1,6 +1,7 @@
 import { serveStorefrontProducts, serveStorefrontProduct } from "@jini-ai/cms/public-http/routes/site/products";
 import { resolveProtocol } from "../../../../../platform/express/public-origin.js";
-import { recordHttpFailure, sendVisitorFailureHtml, visitorFailureHtml } from "#src/server/inbound/shared/observability-middleware";
+import { recordHttpFailure } from "#src/server/inbound/shared/failure-recording";
+import { sendVisitorFailureHtml, visitorFailureHtml } from "#src/server/inbound/shared/visitor-failure";
 import { productCheckoutWhenReady } from "@jini-ai/cms/public-http/routes/site/product-checkout";
 import { resolveRenderThemeId } from "@jini-ai/cms/public-http/middleware/render-theme-override";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
@@ -48,6 +49,8 @@ type StorefrontPagePorts = Pick<Parameters<typeof serveStorefrontProducts<Discov
 
 /** Bind page services per request; catalog and detail keep their own reads and incident copy. */
 function storefrontPagePorts({ deps, req, res }: { deps: RouteDeps; req: Request; res: Response }, _optional = {}): StorefrontPagePorts {
+  // The CMS builds the fault document between these callbacks. Its writer claims that response.
+  let incident: ReturnType<typeof recordHttpFailure> | undefined;
   return {
     readiness: () => res.locals?.commerceStatus,
     context: {
@@ -58,8 +61,11 @@ function storefrontPagePorts({ deps, req, res }: { deps: RouteDeps; req: Request
     },
     renderSite: required => renderSite({ renderAssets: res.locals.siteConsentAssets, ...required }),
     perVisitor: () => resolvePerVisitorResponse({ req, res }), send: required => sendPublicPage({ req, res, deps, ...required }),
-    reportFault: ({ error, operation }) => recordHttpFailure({ req, res, error, operation }),
-    sendFault: html => sendVisitorFailureHtml({ res, html }),
+    reportFault: ({ error, operation }) => {
+      incident = recordHttpFailure({ req, res, error, operation });
+      return incident;
+    },
+    sendFault: html => sendVisitorFailureHtml({ res, html }, incident),
   };
 }
 

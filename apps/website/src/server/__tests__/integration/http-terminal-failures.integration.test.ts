@@ -38,9 +38,10 @@ test("home, slug and member rendering faults return the recorded reference in sa
   assert.equal(missing.status, 404);
   await missing.text();
   const signedOut = await fetch(base + "/account", { redirect: "manual" });
-  assert.equal(signedOut.status, 302);
-  assert.match(signedOut.headers.get("location") ?? "", /^\/signin/);
+  assert.equal(signedOut.status, 303);
+  assert.equal(signedOut.headers.get("location"), "/signin#redirect=%2Faccount");
   assert.equal(reports.length, 0);
+  assert.equal(records.length, 0);
 
   t.mock.method(deps.presentationRepo, "findByWorkspaceId", async () => { throw new Error(CANARY); });
   for (const [url, operation] of [["/", "public.home.render"], ["/private-slug-canary", "public.slug.render"], ["/signin", "public.member.render"]]) {
@@ -157,7 +158,10 @@ test("storefront grid and detail reuse their recorded incident reference", async
   const { portFake } = await import("../helpers/port-fake.js");
   let broken = false;
   const { base, records, reports } = await fixture(t, deps => {
-    deps.commerce = portFake<NonNullable<typeof deps.commerce>>({ storefrontStatus: async () => ({ active: true, ready: true, reason: null }) });
+    deps.commerce = portFake<NonNullable<typeof deps.commerce>>({
+      storefrontStatus: async () => ({ active: true, ready: true, reason: null }),
+      toolRegistrations: () => [],
+    });
     deps.commerceCatalog = {
       listProducts: async () => { if (broken) throw new Error(CANARY); return []; },
       findProduct: async () => { if (broken) throw new Error(CANARY); return null; },
@@ -177,6 +181,7 @@ test("storefront grid and detail reuse their recorded incident reference", async
     assert.ok(JSON.stringify(records.at(-1)).includes(wire.match(ID)![0]));
   }
   assert.equal(reports.length, 2);
+  assert.equal(records.length, 2);
 });
 
 test("the mounted multipart intake preserves its size refusal without recording an incident", async t => {

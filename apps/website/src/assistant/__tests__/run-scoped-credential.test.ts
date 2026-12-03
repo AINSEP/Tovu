@@ -1,8 +1,7 @@
 import { registerToolAccessLoweringRoute, TOOL_ACCESS_LOWERING_PATH } from "../../server/inbound/assistant/tool-access-lowering-route.js";
-import { daemonSource, statementsFor } from "../../server/inbound/assistant/__tests__/helpers/daemon-source.js";
+import { statementsFor } from "../../server/inbound/assistant/__tests__/helpers/daemon-source.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
@@ -580,8 +579,6 @@ test("SCOPE: proxy credentials retain sibling-run access and delegated execution
 });
 
 test("SCOPE: production closes the exemption and binds delegated runId after parsing, before routes", () => {
-  const source = readFileSync(new URL("../../server/inbound/assistant/agent-daemon-scope.ts", import.meta.url), "utf8");
-  const parsed = daemonSource;
   const printer = ts.createPrinter({ removeComments: true });
   const httpStatements = ['mountIntake', 'mountGuards', 'mountRunRoutes', 'mountDelegatedRoutes', 'mountSurfaceRoutes']
     .flatMap(owner => statementsFor('agent-daemon-scope-http.ts', owner));
@@ -589,8 +586,19 @@ test("SCOPE: production closes the exemption and binds delegated runId after par
   const auth = statements.indexOf("app.use(requireAgentDaemonToken({ env: authEnv, runScopedCallers: runCredentials }, {}));");
   const json = statements.indexOf('app.use(express.json({ limit: "6mb" }));');
   const binding = statements.indexOf("app.post(DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken({ env: authEnv, runScopedCallers: runCredentials, validateDelegatedRunId: true }, {}));");
-  const route = statements.indexOf("mountJiniRoutes({ app, routes: delegatedToolRoutes({ deps: delegatedToolRouteDeps, host: routeHost }) });");
+  const route = httpStatements.findIndex(statement => {
+    const call = ts.isExpressionStatement(statement) ? statement.expression : statement;
+    if (!ts.isCallExpression(call) || call.expression.getText() !== "mountJiniRoutes") return false;
+    const [mount] = call.arguments;
+    if (!mount || !ts.isObjectLiteralExpression(mount)) return false;
+    const routes = mount.properties.filter(ts.isPropertyAssignment).find(property => property.name.getText() === "routes");
+    return routes !== undefined && ts.isCallExpression(routes.initializer)
+      && routes.initializer.expression.getText() === "delegatedToolRoutes";
+  });
   assert.notEqual(auth, -1, "production must authenticate delegated callers without exemptPaths");
+  assert.notEqual(json, -1, "production must install the 6 MiB parser");
+  assert.notEqual(binding, -1, "production must bind the delegated runId");
+  assert.notEqual(route, -1, "production must mount the delegated routes");
   assert.equal(auth < json && json < binding && binding < route, true,
     "delegated run binding must execute after JSON parsing and before the real delegated route");
 });

@@ -256,6 +256,7 @@ test("public page requests do not load feature-wide barrels or assistant tools",
     `public page requests loaded @jini-ai root barrels:\n${rootBarrelImports.join("\n")}`);
   const heavyBarrels = modules.filter((module) => /\/apps\/website\/src\/(?:assistant|features\/(?:post|members|media|theme|presentation|comments))\/index\.ts$/.test(module));
   assert.deepEqual(heavyBarrels, [], `public page requests loaded feature barrels:\n${heavyBarrels.join("\n")}`);
+  assert.deepEqual(modules.filter(module => module.endsWith("/server/inbound/shared/admin-failure.ts")), []);
 });
 
 for (const entry of [
@@ -276,8 +277,9 @@ for (const entry of [
 }
 
 test("visitor publication uses narrow package entries on public HTML responses", () => {
-  const { entryError, rootBarrelImports } = loadWorkerGraph("../../middleware/published-webmcp.ts");
+  const { entryError, modules, rootBarrelImports } = loadWorkerGraph("../../middleware/published-webmcp.ts");
   assert.equal(entryError, "");
   const hostRoots = rootBarrelImports.filter((edge) => edge.includes("/apps/website/src/"));
   assert.deepEqual(hostRoots, [], `visitor publication loaded @jini-ai root barrels:\n${hostRoots.join("\n")}`);
+  assert.deepEqual(modules.filter(module => module.endsWith("/server/inbound/shared/admin-failure.ts")), []);
 });

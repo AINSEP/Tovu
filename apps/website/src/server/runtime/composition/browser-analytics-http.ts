@@ -1,5 +1,6 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { failureReporterOf, reportServerFailure } from "../../inbound/shared/admin-failure.js";
+import { failureReporterOf, reportServerFailure } from "../../inbound/shared/failure-recording.js";
+import { markTerminalResponse } from "../../inbound/shared/request-admissions.js";
 /** @file Same-origin provider delivery, admitted by the site's existing consent owner. */
 import express, { type Express, type Request, type Response } from 'express';
 import { getEffective } from '@jini-ai/core/settings';
@@ -32,6 +33,7 @@ export function applyBrowserAnalyticsHttp({ app, deps }: { app: Express; deps: R
       const { errorId } = reportServerFailure({ error, operation: 'browser-analytics.collect' }, {
         reporter: reporter ?? failureReporterOf({ res: response }), res: response,
       });
+      markTerminalResponse({ res: response }, { errorId });
       if (response.headersSent) { response.destroy(); return; }
       response.setHeader('x-tovu-error-id', errorId);
       response.status(502).end();

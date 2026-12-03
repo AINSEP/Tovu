@@ -1,5 +1,7 @@
 import { asyncRoute } from "#src/platform/express/async-route";
-import { createClosingResponder, recordHttpFailure } from "../shared/observability-middleware.js";
+import { createClosingResponder } from "../shared/observability-middleware.js";
+import { recordHttpFailure } from "../shared/failure-recording.js";
+import { markTerminalResponse } from "../shared/request-admissions.js";
 import { respondToOversizedBody } from "../shared/json-body-parsers.js";
 import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import express from "express";
@@ -297,6 +299,7 @@ function mountDiscoveryRoutes({ app, siteTools, routeHost, resolveDiscoveryCalle
       siteTools.withRun({ runId: caller.runId, fn: () => next() });
     }).catch(error => {
       const { errorId } = recordHttpFailure({ req, res, error, operation: "daemon.components.refresh" }, { reporter, status: 503 });
+      markTerminalResponse({ res }, { errorId });
       res.status(503).json({ error: "The component catalog is unavailable. Try again or report this error ID.",
         code: "COMPONENT_CATALOG_UNAVAILABLE", errorId });
     });

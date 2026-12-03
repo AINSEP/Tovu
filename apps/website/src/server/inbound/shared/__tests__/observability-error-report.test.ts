@@ -9,6 +9,7 @@ import {
   type ObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
 
+import { reportServerFailure } from "../admin-failure.js";
 import { applyRequestTracking, captureRouteError } from "../observability-middleware.js";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
 import { defineJsonRoute } from "@jini-ai/core/contracts/server";
@@ -223,6 +224,20 @@ test("an admin 500 produces one tracker report, not also the http.request 5xx ma
   assert.ok(JSON.stringify(hostRecords[0]).includes(body.errorId));
   assert.equal(logged.mock.callCount(), 0);
   for (const canary of ["SECRET_CANARY", "PRIVATE_ID"]) assert.equal(JSON.stringify([body, reports.map(r => [(r.error as Error).message, (r.error as Error).stack, r.context])]).includes(canary), false);
+});
+
+test("recording an incident during a request leaves an unclaimed 5xx to the finish observer", async t => {
+  const { baseUrl, reports, hostRecords } = await bootWithReporter(t, (app, _tracker, reporter) => {
+    app.get("/api/status-only", (_req, res) => {
+      reportServerFailure({ error: new Error("recovered lookup fault"), operation: "public.share.lookup" }, { reporter, res });
+      res.status(503).end();
+    });
+  });
+  const response = await fetch(baseUrl + "/api/status-only");
+  assert.equal(response.status, 503);
+  await response.text();
+  assert.deepEqual(reports.map(report => report.context.operation), ["public.share.lookup", "http.request"]);
+  assert.equal(hostRecords.length, 2);
 });
 
 test("a failure already admitted in this request is recorded with tracker skip and keeps its id", async t => {

@@ -233,7 +233,7 @@ function findAll(root: ts.Node, match: (node: ts.Node) => boolean): ts.Node[] {
 
 for (const [label, parts, bootFunction, ensureFunction] of [
   // why: 50579f4f (complexity <=10) moved main()'s pre-listener boot steps into prepareSiteBoot();
-  // that main() still runs it unconditionally first is pinned by the test after this loop.
+  // The test after this loop pins it as main()'s first async step.
   // The third entry is the function that runs the site-key ensure (and so the warning after it);
   // serve.ts's ensure lives in prepareSiteKey(), which serveBootedSite() awaits unconditionally
   // (pinned by its own test below) and runServeCommand() reaches only past its gate.
@@ -290,14 +290,24 @@ test("cli/commands/serve.ts serveBootedSite() awaits prepareSiteKey unconditiona
     "the call is a top-level statement of serveBootedSite(), not under an if/try/loop");
 });
 
-test("index.ts main() runs prepareSiteBoot unconditionally, as its first statement", () => {
+test("index.ts main() installs incident reporting before its unconditional first async boot step", () => {
   const source = bootPathAst("index.ts");
   const main = source.statements.find((statement): statement is ts.FunctionDeclaration =>
     ts.isFunctionDeclaration(statement) && statement.name?.text === "main");
   assert.ok(main?.body, "index.ts declares main()");
-  const first = main.body.statements[0];
-  assert.ok(first && ts.isVariableStatement(first), "main() opens with the prepareSiteBoot lease binding");
-  const initializer = first.declarationList.declarations[0]?.initializer;
+  const [binding, guards, lease] = main.body.statements;
+  assert.ok(binding && ts.isVariableStatement(binding), "main() opens by binding process incidents");
+  assert.equal(binding.declarationList.declarations.length, 1);
+  const incidentBinding = binding.declarationList.declarations[0]!;
+  assert.equal(incidentBinding.name.getText(), "incidents");
+  const bind = incidentBinding.initializer;
+  assert.ok(bind && ts.isCallExpression(bind) && ts.isIdentifier(bind.expression) && bind.expression.text === "bindProcessIncidents");
+  assert.ok(guards && isBareCallStatement(guards, "installProcessErrorReporting", { awaited: false, anyArgs: true }));
+  assert.deepEqual(findAll(binding, ts.isAwaitExpression), []);
+  assert.deepEqual(findAll(guards, ts.isAwaitExpression), []);
+  assert.ok(lease && ts.isVariableStatement(lease), "main() binds the boot lease immediately after installing the guards");
+  assert.equal(lease.declarationList.declarations.length, 1);
+  const initializer = lease.declarationList.declarations[0]?.initializer;
   assert.ok(initializer && ts.isAwaitExpression(initializer), "prepareSiteBoot is awaited");
   const call = initializer.expression;
   assert.ok(ts.isCallExpression(call) && ts.isIdentifier(call.expression) && call.expression.text === "prepareSiteBoot");

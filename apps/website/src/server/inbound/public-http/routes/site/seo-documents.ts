@@ -6,7 +6,8 @@ import { sitemapRoute, type SitemapRouteDeps } from "@jini-ai/cms/public-http/ro
 import { resolveSiteTitleForWorkspace } from "./pages/render-context/site-title.js";
 import { CACHE_CONTROL_PUBLIC_PAGE } from "./pages/request-policy.js";
 import { mountPublicRawRoute, type PublicRawFailureWriter } from "#src/server/inbound/admin-http/admin-raw-route-ports";
-import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/admin-failure";
+import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/failure-recording";
+import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import type { SeoRouteDeps, SeoRouteRegistrar } from "#src/server/runtime/composition/modules/seo";
 
 /**
@@ -22,7 +23,8 @@ import type { SeoRouteDeps, SeoRouteRegistrar } from "#src/server/runtime/compos
  */
 function textFailure({ operation, subject }: { operation: string; subject: string }, _optional: Record<string, never> = {}): PublicRawFailureWriter {
   return ({ res, error }) => {
-    const { errorId } = reportServerFailure({ error, operation }, { reporter: failureReporterOf({ res }) });
+    const { errorId } = reportServerFailure({ error, operation }, { reporter: failureReporterOf({ res }), res });
+    markTerminalResponse({ res }, { errorId });
     res.status(500).type("text/plain").send(`The site couldn’t load ${subject}. Reload this page and report this error ID if it keeps happening. Error ID: ${errorId}`);
   };
 }

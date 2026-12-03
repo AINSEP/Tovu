@@ -21,6 +21,8 @@ import { createApp, createRouteDeps } from "#src/server/runtime/composition/app"
 import { resolveMarketingPageOrOverride } from "../pages/handlers/marketing.js";
 import { registerResolvePhase } from "#src/platform/routing/adapter";
 import type { PageHeadHook } from "@jini-ai/cms/seo";
+import { assertVisitorFailureHtml } from "#src/server/__tests__/helpers/assert-visitor-failure";
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertDefaultConsentPage } from "#src/server/__tests__/helpers/default-consent-page";
 import { unwrapRouteHandle } from "#src/server/__tests__/helpers/unwrap-route-handle";
 
@@ -38,11 +40,14 @@ import { unwrapRouteHandle } from "#src/server/__tests__/helpers/unwrap-route-ha
  * a bare 500, indistinguishable from a genuine server fault.
  */
 
-async function startServer(overrides: Partial<ReturnType<typeof createRouteDeps>>) {
+async function startServer(
+  overrides: Partial<ReturnType<typeof createRouteDeps>>,
+  options: Parameters<typeof createApp>[1] = {},
+) {
   const deps = { ...createRouteDeps(), ...overrides };
   // Rebind the derived SEO reader as well: both paths must see the same fixture posts.
   deps.seoDeps = { ...deps.seoDeps, postRepo: createSeoPostPort({ postRepo: deps.postRepo }, {}) };
-  const server = createServer(createApp(deps));
+  const server = createServer(createApp(deps, options));
   server.listen(0);
   await once(server, "listening");
   const address = server.address() as AddressInfo;
@@ -459,27 +464,26 @@ test("GET /empty-page: a static theme page whose own file is a literal empty str
   );
 });
 
-/** A post repo whose `list` throws a genuine, unexpected `Error` (not `PostNotFoundError`) --
- *  models the `GET /` route's own bare `catch {}` (no binding, no discrimination -- every
- *  exception funnels to the same generic 500), the one branch of that handler no test in this
- *  file has ever forced. Mirrors `products.route.test.ts`'s identical "GET /products 500s with a
- *  generic 'Site error'" test for its own route. */
+/** Force a plain post-store error through the home render failure boundary. */
 class ThrowsUnexpectedErrorOnListPostRepo extends InMemoryPostRepo {
   async list(): Promise<PostRecord[]> {
     throw new Error("boom");
   }
 }
 
-test("GET / 500s with a generic 'Site error' when an unexpected exception is thrown", async (t) => {
+test("GET / answers an unexpected exception with safe HTML and a recorded reference", async (t) => {
+  const incidents = createRouteIncidentReporter();
   const { server, baseUrl } = await startServer({
     postRepo: new ThrowsUnexpectedErrorOnListPostRepo({}, { initialRows: [] }),
-  });
+  }, { errorReporter: incidents.reporter });
   t.after(() => closeServer(server));
 
   const res = await fetch(baseUrl);
   assert.equal(res.status, 500);
   const { contentHtml } = assertDefaultConsentPage({ html: await res.text() });
-  assert.equal(contentHtml, "<h1>Site error</h1>", "the exact fallback body, with no consent markup while consent is off by default, not merely a 500 status");
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.home.render", diagnostics: [/boom/] });
+  assertVisitorFailureHtml({ html: contentHtml, errorId: errorId! });
+  assert.doesNotMatch(contentHtml, /boom/);
 });
 
 /**
@@ -763,66 +767,58 @@ function postRepoFailingList(error: Error): InMemoryPostRepo {
   return repo;
 }
 
-/** Every `console.error` call a `t.mock.method` handle recorded, as its raw argument lists.
- *  Typed structurally rather than against `node:test`'s own mock types so this stays readable. */
-function reportedErrors(mocked: { mock: { calls: { arguments: unknown[] }[] } }): unknown[][] {
-  return mocked.mock.calls.map((call) => call.arguments);
-}
-
-test("GET /: an unexpected fault is reported with the route and the error, not swallowed into an anonymous 500", async (t) => {
-  const consoleError = t.mock.method(console, "error", () => undefined);
+test("GET / records the original fault and returns its reference", async (t) => {
+  const incidents = createRouteIncidentReporter();
+  const record = t.mock.fn(incidents.reporter.record.bind(incidents.reporter));
   const fault = new Error("SENTINEL_HOME_FAULT content.db is unreadable");
-  const { server, baseUrl } = await startServer({ postRepo: postRepoFailingList(fault) });
+  const { server, baseUrl } = await startServer({ postRepo: postRepoFailingList(fault) }, {
+    errorReporter: { ...incidents.reporter, record },
+  });
   t.after(() => closeServer(server));
 
   const res = await fetch(baseUrl);
-  assert.equal(res.status, 500, "the visitor still gets the branded error page — the fix must not change what is sent");
-  assert.match(await res.text(), /Site error/, "and its body stays opaque: no internal error text reaches an anonymous visitor");
-
-  const reported = reportedErrors(consoleError);
-  const entry = reported.find((args) => args[1] === fault);
-  assert.ok(
-    entry,
-    `the swallowed fault must be reported with the error object itself; console.error saw: ${JSON.stringify(reported.map((args) => String(args[0])))}`
-  );
-  assert.equal(entry[0], "[site/pages] GET / failed", "the report must name the route that failed, so an operator can find it without a debugger");
+  assert.equal(res.status, 500);
+  const html = await res.text();
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.home.render", diagnostics: [/SENTINEL_HOME_FAULT/] });
+  assert.equal(record.mock.calls.length, 1);
+  assert.equal(record.mock.calls[0]?.arguments[0].error, fault);
+  assertVisitorFailureHtml({ html, errorId: errorId! });
+  assert.doesNotMatch(html, /SENTINEL_HOME_FAULT/);
 });
 
-test("GET /:slug: an unexpected fault is reported with the route, the slug, and the error", async (t) => {
-  const consoleError = t.mock.method(console, "error", () => undefined);
+test("GET /:slug records the original fault and the route template and returns its reference", async (t) => {
+  const incidents = createRouteIncidentReporter();
+  const record = t.mock.fn(incidents.reporter.record.bind(incidents.reporter));
   const fault = new Error("SENTINEL_SLUG_FAULT content.db is unreadable");
-  const { server, baseUrl } = await startServer({ postRepo: postRepoFailingList(fault) });
+  const { server, baseUrl } = await startServer({ postRepo: postRepoFailingList(fault) }, {
+    errorReporter: { ...incidents.reporter, record },
+  });
   t.after(() => closeServer(server));
 
-  const res = await fetch(`${baseUrl}/pricing`);
+  const res = await fetch(`${baseUrl}/pricing-canary`);
   assert.equal(res.status, 500);
-  assert.match(await res.text(), /Site error/);
-
-  const reported = reportedErrors(consoleError);
-  const entry = reported.find((args) => args[1] === fault);
-  assert.ok(
-    entry,
-    `the swallowed fault must be reported with the error object itself; console.error saw: ${JSON.stringify(reported.map((args) => String(args[0])))}`
-  );
-  assert.equal(
-    entry[0],
-    "[site/pages] GET /:slug failed (slug=pricing)",
-    "the slug is already validated against /^[a-z0-9-]+$/ before this point, so it is safe and bounded to include — and it is the one thing that tells an operator WHICH page broke"
-  );
+  const html = await res.text();
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.slug.render", diagnostics: [/SENTINEL_SLUG_FAULT/] });
+  assert.equal(record.mock.calls.length, 1);
+  const [input, options] = record.mock.calls[0]!.arguments;
+  assert.equal(input.error, fault);
+  assert.equal(options?.attributes?.route, "/:slug");
+  assert.doesNotMatch(JSON.stringify({ attributes: options?.attributes, entries: incidents.entries }), /pricing-canary/);
+  assertVisitorFailureHtml({ html, errorId: errorId! });
+  assert.doesNotMatch(html, /SENTINEL_SLUG_FAULT/);
 });
 
 test("GET /:slug: a PostNotFoundError is ordinary 404 control flow and must NOT be reported as a fault", async (t) => {
-  // The negative half of the pair above. Without it, "report everything the catch sees" would pass
-  // both fault tests while burying every real fault under one log line per 404 a crawler produces.
-  const consoleError = t.mock.method(console, "error", () => undefined);
-  const { server, baseUrl } = await startServer({ postRepo: new InMemoryPostRepo({}, { initialRows: [] }) });
+  const incidents = createRouteIncidentReporter();
+  const { server, baseUrl } = await startServer({ postRepo: new InMemoryPostRepo({}, { initialRows: [] }) }, {
+    errorReporter: incidents.reporter,
+  });
   t.after(() => closeServer(server));
 
   const res = await fetch(`${baseUrl}/no-such-page-here`);
   assert.equal(res.status, 404, "an unseeded slug is a 404, produced by the catch's PostNotFoundError arm");
-
-  const fromThisFile = reportedErrors(consoleError).filter((args) => String(args[0]).startsWith("[site/pages]"));
-  assert.deepEqual(fromThisFile, [], "a 404 must leave no fault report behind");
+  assert.deepEqual(incidents.entries, [], "a 404 must leave no fault report behind");
+  assert.deepEqual(incidents.reports, []);
 });
 
 
@@ -834,27 +830,35 @@ test("a published empty theme page falls through before head or assistant inject
 });
 
 
-test("GET /:slug: a failure during the not-found recovery completes an opaque 500", async (t) => {
+test("GET /:slug: a failure during the not-found recovery completes a safe 500 with its reference", async (t) => {
   const app = createApp({ ...createRouteDeps(), themes: [staticThemeWithThemed404()], postRepo: new InMemoryPostRepo({}, { initialRows: [] }) });
   const fault = new Error("redirect lookup failed during not-found recovery");
   const dispose = registerResolvePhase({ phase: "post_content", resolver: async () => { throw fault; } });
   t.after(dispose);
-  const errors = t.mock.method(console, "error", () => {});
+  const incidents = createRouteIncidentReporter();
+  const record = t.mock.fn(incidents.reporter.record.bind(incidents.reporter));
   let status = 200;
   let body: string | undefined;
   const res = {
+    locals: { failureReporter: { record } },
+    headersSent: false,
+    getHeader() { return undefined; },
     status(code: number) { status = code; return res; },
     type() { return res; },
     set() { return res; },
     send(html: string) { body = html; return res; },
   };
   await extractSlugHandler(app)({
+    method: "GET", route: { path: "/:slug" },
     params: { slug: "missing" }, path: "/missing", query: {}, headers: {},
     hostname: "localhost", header: () => undefined, get: () => undefined,
   }, res, () => assert.fail("missing page must be handled"));
   assert.equal(status, 500);
-  assert.equal(body, "<h1>Site error</h1>");
-  assert.ok(reportedErrors(errors).some((args) => args.includes(fault)));
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.slug.render", diagnostics: [/redirect lookup failed/] });
+  assert.equal(record.mock.calls.length, 1);
+  assert.equal(record.mock.calls[0]?.arguments[0].error, fault);
+  assert.ok(body);
+  assertVisitorFailureHtml({ html: body, errorId: errorId! });
 });
 
 

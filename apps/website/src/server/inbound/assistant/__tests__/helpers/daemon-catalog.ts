@@ -35,8 +35,10 @@ export async function mountDaemonCatalog(registry: ToolRegistry, auditSink: Tool
   const principalByRunId = new Map([...principals].map(([token, principal]) => [`run:${token}`, principal] as const));
   const runCredentials = { resolveCaller: ({ token }: { token: string }) => { const principal = principals.get(token); return principal ? { runId: `run:${token}`, principalId: principal.id } : undefined; } };
   const context = { originPolicy: createLocalSameOriginPolicy({ port: () => 7456, env: {}, config: { allowedOriginsEnvVar: "TOVU_ALLOWED_ORIGINS", webPortEnvVar: "TOVU_WEB_PORT", bindHostEnvVar: "TOVU_BIND_HOST" } }) };
+  const { reporter, errors } = createRouteIncidentReporter();
   await evaluateDaemonStatements([mount], {
-    siteTools: host, toolCatalogRoutes, createToolCatalogFor, discoveryPrincipalResolver, runCredentials, principalByRunId, app: {}, routeHost: daemonRouteHost({ context, parserLimitBytes: 1024 * 1024, errors: createRouteIncidentReporter().errors }),
+    reporter,
+    siteTools: host, toolCatalogRoutes, createToolCatalogFor, discoveryPrincipalResolver, runCredentials, principalByRunId, app: {}, routeHost: daemonRouteHost({ context, parserLimitBytes: 1024 * 1024, errors }),
     mountJiniRoutes: ({ routes }: { routes: readonly ServerRoute[] }) => { for (const route of routes) { assert.equal(handlers.has(route.path), false); handlers.set(route.path, route.handler); } },
   });
   return {

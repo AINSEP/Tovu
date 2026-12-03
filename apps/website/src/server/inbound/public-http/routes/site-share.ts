@@ -2,7 +2,7 @@ import type { Express, Request, Response } from "express";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { SHARE_DOWNLOAD_HEADERS } from "@jini-ai/devops/backup/site/share-service";
 import type { SiteShareRegistry } from "#src/features/site-backup/share-registry";
-import { failureReporterOf, reportServerFailure } from "../../shared/admin-failure.js";
+import { failureReporterOf, reportServerFailure } from "../../shared/failure-recording.js";
 
 type SharePorts = { registry?: SiteShareRegistry; reporter?: Pick<ErrorReporter, "record"> };
 

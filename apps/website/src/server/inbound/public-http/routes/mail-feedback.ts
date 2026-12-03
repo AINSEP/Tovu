@@ -3,7 +3,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import type { MailFeedbackRoute } from "@jini-ai/platform/mail";
 import { mailFeedbackRoute } from "@jini-ai/user-management/public-http/routes/mail/feedback";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
-import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
+import { reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 
 /**
  * @file Mounts `POST /hooks/mail/:providerId` (provider bounce/complaint webhooks; unauthenticated,

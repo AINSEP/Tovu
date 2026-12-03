@@ -101,6 +101,13 @@ test('tracker capture and error go out as telemetry; an error is redacted and na
   client.tracker.error({ error: new Error('upstream refused key tok-secret-a') },
     { context: { route: '/runs', level: 'warning', exactSecrets: ['tok-secret-a'], attributes: { runId: 'run-1' } } } as never);
   client.tracker.error({ error: new Error('plain failure') });
+  client.tracker.error({ error: new Error('unapproved operation') },
+    { context: { operation: '/runs/private-label', attributes: { requestId: 'bad-coordinate' } } });
+  const runId = '4094d70c-bfc6-48d9-ae99-58b4581c1796';
+  client.tracker.error({ error: new Error('approved operation') },
+    { context: { operation: 'assistant.run', attributes: {
+      runId, route: '/runs', 'http.route': '/runs/private-label', requestId: 'bad-coordinate', process: 'daemon',
+    } } });
   await client.flush();
   assert.deepEqual(sent[0], { operation: 'telemetryCapture', input: { name: 'run_started', userId: 'owner', properties: { agent: 'cli', turns: 2 } } });
   const routed = sent[1]!.input as { name: string; message: string; operation: string; level: string; attributes: Record<string, string> };
@@ -108,13 +115,20 @@ test('tracker capture and error go out as telemetry; an error is redacted and na
   assert.equal(routed.name, 'Error');
   assert.equal(routed.message.includes('tok-secret-a'), false, 'an exact secret never leaves the daemon');
   assert.match(routed.message, /upstream refused key/);
-  assert.equal(routed.operation, '/runs', 'the route names the operation when no operation is given');
+  assert.equal(routed.operation, 'application.error');
   assert.equal(routed.level, 'warning');
-  assert.deepEqual(routed.attributes, { runId: 'run-1', process: 'daemon' });
-  const fallback = sent[2]!.input as { operation: string; attributes: Record<string, string> };
-  assert.equal(fallback.operation, 'daemon');
-  assert.deepEqual(fallback.attributes, { process: 'daemon' });
-  assert.equal(sent[3]!.operation, 'telemetryFlush');
+  assert.deepEqual(routed.attributes, {});
+  for (const fallback of sent.slice(2, 4)) {
+    assert.equal(fallback.operation, 'telemetryError');
+    assert.deepEqual((fallback.input as { operation: string; attributes: unknown }).operation, 'application.error');
+    assert.deepEqual((fallback.input as { attributes: unknown }).attributes, {});
+  }
+  assert.equal(sent[4]!.operation, 'telemetryError');
+  const approved = sent[4]!.input as { operation: string; attributes: unknown };
+  assert.equal(approved.operation, 'assistant.run');
+  assert.deepEqual(approved.attributes, { runId });
+  assert.doesNotMatch(JSON.stringify(sent), /tok-secret-a|\/runs|bad-coordinate|run-1|"process"/);
+  assert.deepEqual(sent.slice(5), [{ operation: 'telemetryFlush', input: {} }]);
 });
 
 test('a refused telemetry delivery is a local warning, never a run failure, and later events still go out', async (t) => {

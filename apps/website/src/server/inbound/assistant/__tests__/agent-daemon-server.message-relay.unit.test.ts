@@ -8,6 +8,7 @@ import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import { mountJiniRoutes } from "../../../../platform/express/jini-routes.js";
 import { bearerTokenFromHeader } from "@jini-ai/core/contracts/server";
 import { AGENT_DAEMON_TOKEN_ENV_VAR, createRunOwnerRegistry, requireAgentDaemonToken, requireRunOwnership } from "#src/assistant/daemon-access";
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { statementsFor, evaluateDaemonStatements } from "./helpers/daemon-source.js";
 
 const CLAIM = "/api/runs/live-run/messages/claim";
@@ -33,7 +34,9 @@ async function harness(t: TestContext) {
   assert.ok(start >= 0 && end > start && ownership);
   const statements = [...mountStatements.slice(start, end + 1), ownership];
   assert.equal(statements.length, 5, "claim auth and mount, global auth/parser, and ownership must all be exercised");
+  const { reporter } = createRouteIncidentReporter();
   await evaluateDaemonStatements(statements, {
+    reporter,
     app, express, createDaemonAuthMiddleware, bearerTokenFromHeader, messageRelayRoutes, mountJiniRoutes, runCredentials, runOwners,
     requireAgentDaemonToken: (input: Parameters<typeof requireAgentDaemonToken>[0], options: {}) => requireAgentDaemonToken({
       ...input, env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: "proxy-token" },

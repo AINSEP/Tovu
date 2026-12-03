@@ -19,6 +19,8 @@ import { createSeoPostPort } from "#src/features/seo/index";
 import { SITE_CONSENT_DEFAULTS } from "@jini-ai/cookie-consent/site/config";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import type { RouteDeps } from "#src/server/routes/types";
+import { assertVisitorFailureHtml } from "#src/server/__tests__/helpers/assert-visitor-failure";
+import { assertIncidentDiagnostics, createRouteIncidentReporter, type RouteIncidentFixture } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { MEMBER_PAGES, registerMemberPageRoutes } from "../member-pages.js";
 
 /**
@@ -239,11 +241,17 @@ test("GET /signin with the theme disabled renders the virtual page through the g
 
 /** The handler's 404 and render-failure arms are unreachable over HTTP with a working app, so call
  *  the registered handler directly (same technique as `pages.route.test.ts`'s `?? ""` guard). */
-function captureHandler(deps: Partial<RouteDeps>) {
+function captureHandler(
+  deps: Partial<RouteDeps>,
+  { incidents = createRouteIncidentReporter() }: { incidents?: RouteIncidentFixture } = {},
+) {
   let handler: ((req: unknown, res: unknown) => Promise<void>) | undefined;
   registerMemberPageRoutes({ app: { get: ((_paths: string[], fn: typeof handler) => { handler = fn; }) as never }, deps: deps as RouteDeps });
   const sent: { status?: number; body?: string; ended?: boolean; cacheControl?: string; location?: string } = {};
   const res = {
+    locals: { failureReporter: incidents.reporter },
+    headersSent: false,
+    getHeader(name: string) { return name.toLowerCase() === "cache-control" ? sent.cacheControl : undefined; },
     set(name: string, value: string) { if (name === "Cache-Control") sent.cacheControl = value; return res; },
     redirect(status: number, location: string) { sent.status = status; sent.location = location; return res; },
     status(code: number) { sent.status = code; return res; },
@@ -251,21 +259,31 @@ function captureHandler(deps: Partial<RouteDeps>) {
     send(body: string) { sent.body = body; return res; },
     end() { sent.ended = true; return res; },
   };
-  return { run: (reqPath: string, cookie?: string) => handler!({ path: reqPath, headers: { cookie } }, res), sent };
+  return {
+    run: (reqPath: string, cookie?: string) => handler!({
+      method: "GET", route: { path: Object.keys(MEMBER_PAGES) }, path: reqPath, headers: { cookie },
+    }, res),
+    sent,
+    incidents,
+  };
 }
 
-test("registerMemberPageRoutes: an unknown path 404s and a render failure answers 500 instead of hanging", async (t) => {
+test("registerMemberPageRoutes: an unknown path 404s and a trailing-slash render fault answers a recorded 500", async t => {
   const unknown = captureHandler({ workspaceId: "ws-1" });
   await unknown.run("/not-a-member-page");
   assert.deepEqual(unknown.sent, { status: 404, ended: true });
+  assert.deepEqual(unknown.incidents.entries, []);
 
-  const errors: unknown[] = [];
-  t.mock.method(console, "error", (...args: unknown[]) => { errors.push(args); });
-  const broken = captureHandler({ workspaceId: "ws-1" });
+  const deps = createRouteDeps();
+  t.mock.method(deps.presentationRepo, "findByWorkspaceId", async () => { throw new Error("member page presentation unavailable"); });
+  const broken = captureHandler(deps);
   await broken.run("/signin/");
-  assert.equal(broken.sent.status, 500, "a trailing slash still resolves the page, then the broken deps fail the render");
-  assert.equal(broken.sent.body, "<h1>Site error</h1>");
-  assert.equal(errors.length, 1);
+  assert.equal(broken.sent.status, 500, "the trailing slash still reaches the member page render");
+  const [errorId] = assertIncidentDiagnostics({
+    incidents: broken.incidents, step: "public.member.render", diagnostics: [/member page presentation unavailable/],
+  });
+  assert.ok(broken.sent.body);
+  assertVisitorFailureHtml({ html: broken.sent.body, errorId: errorId! }, { message: "The member page could not be opened." });
 });
 
 
@@ -301,7 +319,8 @@ test("a failed account session lookup reports the original fault and returns a p
   const failure = new Error("member session store unavailable");
   const lookups: unknown[] = [];
   const now = "2026-11-01T12:00:00.000Z";
-  const logs = t.mock.method(console, "error", () => {});
+  const incidents = createRouteIncidentReporter();
+  const record = t.mock.fn(incidents.reporter.record.bind(incidents.reporter));
   const current = captureHandler({ ...deps, clock: { ...deps.clock, nowIso: () => now, nowMs: () => Date.parse(now) },
     memberSessionRepo: { ...deps.memberSessionRepo,
       findByTokenHash: async (input: Parameters<RouteDeps["memberSessionRepo"]["findByTokenHash"]>[0]) => {
@@ -310,13 +329,18 @@ test("a failed account session lookup reports the original fault and returns a p
         throw failure;
       },
     } as RouteDeps["memberSessionRepo"],
-  });
+  }, { incidents: { ...incidents, reporter: { ...incidents.reporter, record } } });
 
   await current.run("/account", memberCookie);
 
   assert.deepEqual(lookups, [{ workspaceId: deps.workspaceId,
     tokenHash: createHash("sha256").update(memberToken).digest("hex") }]);
-  assert.deepEqual(current.sent, { cacheControl: "private, no-store", status: 500, body: "<h1>Site error</h1>" });
-  assert.deepEqual(logs.mock.calls.map(call => call.arguments), [["[member-pages] render failed:", failure]]);
-  assert.equal(logs.mock.calls[0]?.arguments[1], failure);
+  assert.equal(current.sent.status, 500);
+  assert.equal(current.sent.cacheControl, "private, no-store");
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.member.render", diagnostics: [/member session store unavailable/] });
+  assert.equal(record.mock.calls.length, 1);
+  assert.equal(record.mock.calls[0]?.arguments[0].error, failure);
+  assert.ok(current.sent.body);
+  assertVisitorFailureHtml({ html: current.sent.body, errorId: errorId! }, { message: "The member page could not be opened." });
+  assert.doesNotMatch(current.sent.body, /member session store unavailable/);
 });

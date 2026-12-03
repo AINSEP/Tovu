@@ -4,7 +4,8 @@ import path from "node:path";
 import express from "express";
 import type { Express, Response } from "express";
 
-import { failureReporterOf, reportServerFailure } from "../shared/admin-failure.js";
+import { failureReporterOf, reportServerFailure } from "../shared/failure-recording.js";
+import { markTerminalResponse } from "../shared/request-admissions.js";
 import { createDevProxyRequestHandler } from "@jini-ai/http-kit/dev-proxy";
 import { seaApi } from "@jini-ai/cms/admin-http/sea-runtime";
 import type { SeaApi } from "@jini-ai/cms/admin-http/sea-runtime";
@@ -25,6 +26,7 @@ const MIME: Record<string, string> = {
  * @complexity O(1). */
 function writeDevProxyFailure({ res, error }: { res: Response; error: Error }, _optional = {}): void {
   const { errorId } = reportServerFailure({ error, operation: "admin.dev-proxy" }, { reporter: failureReporterOf({ res }), res });
+  markTerminalResponse({ res }, { errorId });
   res
     .status(502)
     .type("text/plain")

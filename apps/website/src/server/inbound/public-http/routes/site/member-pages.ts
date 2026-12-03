@@ -1,4 +1,4 @@
-import { visitorRenderFailure } from "#src/server/inbound/shared/observability-middleware";
+import { visitorRenderFailure } from "#src/server/inbound/shared/visitor-failure";
 import { createMemberPages, serveMemberPage } from "@jini-ai/cms/public-http/routes/site/member-pages";
 import type { Express } from "express";
 import { nowIso } from "@jini-ai/core/primitives";

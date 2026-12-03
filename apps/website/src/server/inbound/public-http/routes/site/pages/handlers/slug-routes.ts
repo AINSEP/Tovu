@@ -19,7 +19,7 @@ import { handlePostNotFoundOnSlugRoute, handleSlugRouteError } from "@jini-ai/cm
 import { captureVisitorEvent } from "@jini-ai/analytics/site/visitor-analytics";
 import { finishStaticTierDocument } from "../static-tier.js";
 import { listingBatchNotFound } from "./listing.js";
-import { visitorRenderFailure } from "#src/server/inbound/shared/observability-middleware";
+import { visitorRenderFailure } from "#src/server/inbound/shared/visitor-failure";
 
 /** Nested public paths: redirect rules, then the normal 404. */
 // Earlier content routes keep precedence, even over override rules. Restrict this fallback to

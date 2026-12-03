@@ -364,10 +364,12 @@ test("an unowned rejection and a fatal fault are written by the real shared daem
     await exit;
     await rm(home, { recursive: true, force: true });
   });
-  assert.deepEqual(await once(child, "message", { signal: t.signal }), ["fixture-ready"]);
+  const [readyMessage] = await once(child, "message", { signal: t.signal });
+  assert.equal(readyMessage, "fixture-ready");
   const survived = once(child, "message", { signal: t.signal });
   child.send("fixture-reject");
-  assert.deepEqual(await survived, ["fixture-survived"]);
+  const [survivedMessage] = await survived;
+  assert.equal(survivedMessage, "fixture-survived");
   child.send("fixture-fatal");
   assert.deepEqual(await exit, [1, null]);
   const incidents = stderr.split("\n").filter(line => line.includes("[incident]"));

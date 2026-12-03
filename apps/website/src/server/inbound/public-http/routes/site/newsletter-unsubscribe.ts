@@ -1,5 +1,5 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
+import { reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import type { Express } from "express";
 
 import { processUnsubscribe } from "@jini-ai/user-management/newsletter/unsubscribe";

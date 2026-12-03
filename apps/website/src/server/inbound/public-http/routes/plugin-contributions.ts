@@ -2,7 +2,8 @@
  * Express stack surgery: disabled/reloaded handlers have no route entry to dispatch to. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { reportServerFailure } from "../../shared/admin-failure.js";
+import { reportServerFailure } from "../../shared/failure-recording.js";
+import { markTerminalResponse } from "../../shared/request-admissions.js";
 import { bindHttpMount, createClosingResponder } from "../../shared/observability-middleware.js";
 import express, { type Express, type ErrorRequestHandler, type Response } from 'express';
 import { createPluginRouteAuthPorts as createAuthPorts, registerPluginContributionRoutes as registerRoutes, type PluginRouteAuthPorts } from '@jini-ai/cms/public-http/routes/plugin-contributions';
@@ -66,7 +67,10 @@ export function registerPluginContributionRoutes(
       if (!reporter) { onError(input); return; }
       const res = responseScope.getStore();
       const { errorId } = reportServerFailure({ error: input.error, operation: "plugin-contribution.invoke" }, { reporter, res });
-      if (res && !res.headersSent) res.setHeader("x-tovu-error-id", errorId);
+      if (!res) return;
+      // The pinned plugin adapter calls this hook when it is about to write its failure reply.
+      markTerminalResponse({ res }, { errorId });
+      if (!res.headersSent) res.setHeader("x-tovu-error-id", errorId);
     },
   } });
 }

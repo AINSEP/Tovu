@@ -7,9 +7,15 @@ import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
 
 test('daemon attachment and catalog fixtures inspect the site factory while shutdown fixtures inspect the process entry', () => {
   const body = statementsFor('agent-daemon-scope-http.ts', 'createScopeApp');
-  const calls = body.filter(ts.isExpressionStatement).map(statement => statement.expression)
-    .filter(ts.isCallExpression).map(call => call.expression.getText(call.getSourceFile()));
-  assert.deepEqual(calls, ['mountIntake', 'mountGuards', 'mountRunRoutes', 'mountDelegatedRoutes', 'mountSurfaceRoutes']);
+  const calls = body.filter(ts.isExpressionStatement).map(statement => statement.expression).filter(ts.isCallExpression);
+  assert.deepEqual(calls.map(call => call.expression.getText()), [
+    'mountIntake', 'mountGuards', 'mountRunRoutes', 'mountDelegatedRoutes', 'mountSurfaceRoutes', 'app.use', 'app.use',
+  ]);
+  const [oversizedBody, closingResponder] = calls.slice(5);
+  assert.deepEqual(oversizedBody!.arguments.map(argument => argument.getText()), ['respondToOversizedBody']);
+  assert.deepEqual(closingResponder!.arguments.map(argument => argument.getText()), [
+    'createClosingResponder({ reporter: required.reporter }, { surface: "api" })',
+  ]);
   const rootCalls = daemonStatements.map(statement => statement.getText(statement.getSourceFile()));
   assert.ok(rootCalls.some(text => text.includes('createScopeApp(')));
   const opened = rootCalls.findIndex(text => text.includes('attachmentStore = await openScopeAttachments('));

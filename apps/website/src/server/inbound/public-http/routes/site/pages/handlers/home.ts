@@ -1,4 +1,4 @@
-import { visitorRenderFailure } from "#src/server/inbound/shared/observability-middleware";
+import { visitorRenderFailure } from "#src/server/inbound/shared/visitor-failure";
 import { asyncRoute } from "#src/platform/express/async-route";
 import { ROOT_SLUG } from "@jini-ai/cms/posts/post";
 import { getPublishedPostBySlug } from "@jini-ai/cms/posts/post-read";

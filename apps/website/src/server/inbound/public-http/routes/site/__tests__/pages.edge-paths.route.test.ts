@@ -23,6 +23,8 @@ import { renderStaticPage, type DiscoveredTheme } from "#src/features/theme/inde
 import { registerResolvePhase } from "#src/platform/routing/adapter";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { assertVisitorFailureHtml } from "#src/server/__tests__/helpers/assert-visitor-failure";
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertDefaultConsentPage } from "#src/server/__tests__/helpers/default-consent-page";
 import { registerSiteRoutes } from "../pages.js";
 import { resolveMarketingPageOrOverride } from "../pages/handlers/marketing.js";
@@ -73,17 +75,6 @@ function post(overrides: Partial<PostRecord> & Pick<PostRecord, "id" | "slug">):
 async function boot(t: TestContext, overrides: Partial<Deps> = {}) {
   const deps: Deps = { ...createRouteDeps(), ...overrides };
   return startTestServer(createApp(deps), t);
-}
-
-/** Runs `fn` with `console.error` silenced: the route's own fault report is the expected output. */
-async function withQuietConsole<T>(fn: () => Promise<T>): Promise<T> {
-  const original = console.error;
-  console.error = () => undefined;
-  try {
-    return await fn();
-  } finally {
-    console.error = original;
-  }
 }
 
 /** A post repo whose slug lookup fails for one slug the way a broken database would. */
@@ -291,13 +282,19 @@ test("see-more JSON: a post's assigned terms are listed by name", async (t) => {
 
 // --- content-owned home page --------------------------------------------------------------------
 
-test("GET /: a failing lookup of the page claiming / answers the generic 500", async (t) => {
-  const baseUrl = await boot(t, { postRepo: new FailingSlugPostRepo([], ROOT_SLUG, new Error("post store unavailable")) });
+test("GET /: a failing lookup of the page claiming / returns safe HTML with its reference", async (t) => {
+  const incidents = createRouteIncidentReporter();
+  const app = createApp({
+    ...createRouteDeps(), postRepo: new FailingSlugPostRepo([], ROOT_SLUG, new Error("post store unavailable")),
+  }, { errorReporter: incidents.reporter });
+  const baseUrl = await startTestServer(app, t);
 
-  const res = await withQuietConsole(() => fetch(`${baseUrl}/`));
-
+  const res = await fetch(`${baseUrl}/`);
   assert.equal(res.status, 500);
-  assert.equal(assertDefaultConsentPage({ html: await res.text() }).contentHtml, "<h1>Site error</h1>");
+  const { contentHtml } = assertDefaultConsentPage({ html: await res.text() });
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.home.render", diagnostics: [/post store unavailable/] });
+  assertVisitorFailureHtml({ html: contentHtml, errorId: errorId! });
+  assert.doesNotMatch(contentHtml, /post store unavailable/);
 });
 
 test("GET /: a members-only page claiming / is not shown to an anonymous visitor, who gets the default home", async (t) => {

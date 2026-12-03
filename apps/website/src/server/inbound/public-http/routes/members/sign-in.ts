@@ -1,5 +1,5 @@
 import { MEMBER_SENDER_NOT_CONFIGURED_MESSAGE } from "#src/features/members/sign-in-copy";
-import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
+import { reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { SenderIdentityNotConfiguredError } from "#src/platform/mail/index";
 import { memberSignInRefusal as memberSignInRefusalFor } from "@jini-ai/user-management/members/public-member-auth-response";

@@ -1,8 +1,8 @@
 import type { ErrorRequestHandler, Express, Request, RequestHandler, Response } from "express";
 import type { Logger } from "@jini-ai/core/primitives";
 import { ClientFacingError, statusForError } from "@jini-ai/core/contracts/server";
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { escapeHtml, isAbortError } from "@jini-ai/core/text";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { isAbortError } from "@jini-ai/core/text";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { logCompletedRequest } from "@jini-ai/http-kit/observability";
 import type { Tracker, TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -10,9 +10,14 @@ import type { RequestTrackingOutcome } from "@jini-ai/core/contracts/observabili
 import { runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@jini-ai/http-kit/request-id";
 import { createRequestReportScope, markTerminalResponse } from "./request-admissions.js";
-import { failureReporterOf, reportServerFailure, sendAdminFailure } from "./admin-failure.js";
+import { sendAdminFailure } from "./admin-failure.js";
+import { failureReporterOf, methodFor, recordHttpFailure, reportServerFailure, routeTemplate } from "./failure-recording.js";
+import { writeVisitorFailure } from "./visitor-failure.js";
 import { writeInvalidJson } from "./json-body-parsers.js";
 import { writeRefusal, writeReturnedFailure } from "./route-mount-support.js";
+
+export { recordHttpFailure } from "./failure-recording.js";
+export { sendVisitorFailureHtml, visitorFailureHtml, visitorRenderFailure, writeVisitorFailure } from "./visitor-failure.js";
 
 type Surface = "admin" | "api" | "visitor";
 type Reporter = Pick<ErrorReporter, "record">;
@@ -24,8 +29,6 @@ type TrackingDeps = {
   now?: () => number;
 };
 
-const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"]);
-
 /** Add a fixed template at the router that owns it. Express's baseUrl holds concrete parameters. */
 export function bindHttpMount({ surface }: { surface?: Surface }, { template }: { template?: string } = {}): RequestHandler {
   return (_req, res, next) => {
@@ -33,17 +36,6 @@ export function bindHttpMount({ surface }: { surface?: Surface }, { template }: 
     if (template) res.locals.httpMountTemplate = `${res.locals.httpMountTemplate ?? ""}${template}`;
     next();
   };
-}
-
-function routeTemplate({ req, res }: { req: Request; res: Response }): string {
-  const path: unknown = req.route?.path;
-  const prefix = res.locals.httpMountTemplate as string | undefined;
-  if (typeof path === "string") return `${prefix ?? ""}${path}`;
-  return prefix ?? "unmatched";
-}
-
-function methodFor({ req }: { req: Request }): string {
-  return METHODS.has(req.method) ? req.method : "OTHER";
 }
 
 function reportServerError({ deps, req, res, route }: { deps: TrackingDeps; req: Request; res: Response; route: string }): void {
@@ -112,50 +104,6 @@ export function applyRequestTracking({ app, deps }: { app: Express; deps: Tracki
 
 const RECOVERY = "Try again. If the problem continues, report this error ID.";
 
-/** The same visitor document also serves pinned page adapters that split projection from writing. */
-export function visitorFailureHtml(
-  { errorId }: { errorId: string },
-  { message = "The site could not open this page.", action = "Reload this page. If the problem continues, report this error ID." }: { message?: string; action?: string } = {},
-): string {
-  const reference = /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId) ? errorId : UNAVAILABLE_ERROR_ID;
-  return `<!doctype html><html lang="en"><title>Page unavailable</title><h1>${escapeHtml({ text: message })}</h1><p>${escapeHtml({ text: action })}</p><p>${reference}</p></html>`;
-}
-
-export function sendVisitorFailureHtml({ res, html }: { res: Response; html: string }, _optional = {}): void {
-  if (res.headersSent) { res.destroy(); return; }
-  res.status(500).set("Cache-Control", "no-store").type("html").send(html);
-}
-
-export function writeVisitorFailure(
-  { res, errorId }: { res: Response; errorId: string },
-  options: Parameters<typeof visitorFailureHtml>[1] = {},
-): void {
-  markTerminalResponse({ res }, { errorId });
-  sendVisitorFailureHtml({ res, html: visitorFailureHtml({ errorId }, options) });
-}
-
-/** The pinned page owners call reportFault immediately before sendFault. */
-export function visitorRenderFailure(
-  { req, res, operation }: { req: Request; res: Response; operation: string },
-  { message }: { message?: string } = {},
-): { reportFault: (error: unknown) => void; sendFault: () => void } {
-  let errorId = UNAVAILABLE_ERROR_ID;
-  return {
-    reportFault(error) { ({ errorId } = recordHttpFailure({ req, res, error, operation })); },
-    sendFault() { writeVisitorFailure({ res, errorId }, { message }); },
-  };
-}
-
-/** Report after selecting the terminal response; the same error can reach both a stream and Express. */
-export function recordHttpFailure(
-  { req, res, error, operation }: { req: Request; res: Response; error: unknown; operation: string },
-  { reporter = failureReporterOf({ res }), status = 500 }: { reporter?: Reporter; status?: number } = {},
-): { errorId: string } {
-  return reportServerFailure({ error, operation }, {
-    reporter, res, attributes: { route: routeTemplate({ req, res }), method: methodFor({ req }), status, ...(typeof res.locals.requestId === "string" ? { requestId: res.locals.requestId } : {}) },
-  });
-}
-
 function writeExpectedFailure({ error, res }: { error: unknown; res: Response }): boolean {
   if (writeInvalidJson({ error, res })) return true;
   if (error instanceof RouteRefusalError) {
@@ -178,7 +126,10 @@ function surfaceFor({ req, res }: { req: Request; res: Response }): Surface {
 
 function closeFailedStream({ req, res, error, reporter }: { req: Request; res: Response; error: unknown; reporter: Reporter }): void {
   if (res.destroyed && isAbortError({ error })) return;
-  if (!res.locals.terminalResponse) recordHttpFailure({ req, res, error, operation: "http.stream" }, { reporter });
+  if (!res.locals.terminalResponse) {
+    const incident = recordHttpFailure({ req, res, error, operation: "http.stream" }, { reporter });
+    markTerminalResponse({ res }, incident);
+  }
   // The response is already committed. Closing here keeps Express from logging the raw cause again.
   res.destroy();
 }
@@ -205,6 +156,7 @@ export function createClosingResponder(
     const { errorId } = recordHttpFailure({ req, res, error, operation }, { reporter: bound, status });
     if (family === "visitor") { writeVisitorFailure({ res, errorId }); return; }
     const message = unavailable ? "The assistant site is unavailable." : "The site could not complete this request.";
+    markTerminalResponse({ res }, { errorId });
     res.status(status).set("Cache-Control", "no-store").json({
       code: unavailable ? "ASSISTANT_SCOPE_UNAVAILABLE" : "INTERNAL_ERROR", error: message, action: RECOVERY, errorId,
     });

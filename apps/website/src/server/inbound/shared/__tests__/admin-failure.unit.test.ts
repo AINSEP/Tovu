@@ -134,7 +134,9 @@ test("a throwing reporter answers with the unavailable id and writes no console 
   assert.equal(body.errorId, UNAVAILABLE);
   assert.equal(body.details?.failure.errorId, UNAVAILABLE);
   assert.match(body.details!.failure.copyText, new RegExp(`Error ID: ${UNAVAILABLE}`));
-  assert.deepEqual(reportServerFailure({ error: new Error("x"), operation: "public:post" }, { reporter }), { errorId: UNAVAILABLE });
+  const { res } = fakeResponse({ locals: {} });
+  assert.deepEqual(reportServerFailure({ error: new Error("x"), operation: "public:post" }, { reporter, res }), { errorId: UNAVAILABLE });
+  assert.equal(res.locals?.terminalResponse, undefined);
   assert.equal(consoleLines.mock.callCount(), 0);
   assert.equal(JSON.stringify(body).includes("PRIVATE"), false);
 });

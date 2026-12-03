@@ -49,7 +49,7 @@ test("an oversized public JSON body is answered by the closing handler as JSON 4
 });
 
 test("createApp binds the same reporter to its middleware and owning app", async () => {
-  const { reporter, records } = recordingComposedReporter();
+  const { reporter, records, reports } = recordingComposedReporter();
   const deps = createRouteDeps();
   deps.postRepo.list = async () => { throw new Error("post store unavailable"); };
   const app = createApp(deps, { errorReporter: reporter });
@@ -60,5 +60,10 @@ test("createApp binds the same reporter to its middleware and owning app", async
   const reference = response.body.match(/Error ID: (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})$/)?.[1];
   assert.ok(reference, response.body);
   assert.equal(records.length, 1);
-  assert.equal((records[0]![1] as { meta: { errorId: string } }).meta.errorId, reference);
+  const { meta } = records[0]![1] as { meta: { errorId: string; step: string } };
+  assert.equal(meta.errorId, reference);
+  assert.equal(meta.step, "public:feed");
+  assert.equal(reports.length, 1);
+  assert.match(JSON.stringify(records), /post store unavailable/);
+  assert.doesNotMatch(response.body, /post store unavailable/);
 });

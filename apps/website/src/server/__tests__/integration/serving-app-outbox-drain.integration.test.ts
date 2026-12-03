@@ -62,7 +62,7 @@ test("taxonomy create, a route that never drains inline, reaches its bus subscri
 });
 
 /** One span the recording port opened: its W3C ids, its parent and whether its owner ended it. */
-interface RecordedSpan { name: string; traceId: string; spanId: string; parentSpanId?: string; ended: boolean; }
+interface RecordedSpan { name: string; traceId: string; spanId: string; parentSpanId?: string; ended: boolean; routePattern?: string; method?: string; }
 
 /**
  * A recording trace adapter in the shape a real tracing provider has: request and operation spans
@@ -72,10 +72,10 @@ interface RecordedSpan { name: string; traceId: string; spanId: string; parentSp
 function recordingObservability(): { port: ObservabilityPort; spans: RecordedSpan[] } {
   const scope = new AsyncLocalStorage<RecordedSpan>();
   const spans: RecordedSpan[] = [];
-  const start = ({ name, parent }: { name: string; parent: { traceId: string; spanId: string } | undefined }) => {
-    const span: RecordedSpan = { name, traceId: parent?.traceId ?? randomBytes(16).toString("hex"), spanId: randomBytes(8).toString("hex"), ended: false, ...(parent ? { parentSpanId: parent.spanId } : {}) };
+  const start = ({ name, method, parent }: { name: string; method?: string; parent: { traceId: string; spanId: string } | undefined }) => {
+    const span: RecordedSpan = { name, ...(method ? { method } : {}), traceId: parent?.traceId ?? randomBytes(16).toString("hex"), spanId: randomBytes(8).toString("hex"), ended: false, ...(parent ? { parentSpanId: parent.spanId } : {}) };
     spans.push(span);
-    return { run: <T>(fn: () => T) => scope.run(span, fn), end: () => { span.ended = true; } };
+    return { run: <T>(fn: () => T) => scope.run(span, fn), end: (routePattern?: string) => { if (routePattern !== undefined) span.routePattern = routePattern; span.ended = true; } };
   };
   const parsed = (traceparent: string | undefined) => {
     const match = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/.exec(traceparent ?? "");
@@ -83,8 +83,15 @@ function recordingObservability(): { port: ObservabilityPort; spans: RecordedSpa
   };
   const port: ObservabilityPort = { ...createNoopObservabilityPort({}),
     activeTraceparent: () => { const active = scope.getStore(); return active && `00-${active.traceId}-${active.spanId}-01`; },
-    trackRequest: (input) => start({ name: `${input.method} ${input.path}`, parent: scope.getStore() }),
-    trackOperation: (input) => start({ name: input.name, parent: parsed(input.traceparent) ?? scope.getStore() }) };
+    trackRequest: (input) => {
+      const span = start({ name: `${input.method} ${input.path}`, method: input.method, parent: scope.getStore() });
+      return { run: span.run, end: outcome => span.end(outcome.routePattern) };
+    },
+    trackOperation: (input) => {
+      const span = start({ name: input.name, parent: parsed(input.traceparent) ?? scope.getStore() });
+      return { run: span.run, end: () => span.end() };
+    },
+  };
   return { port, spans };
 }
 
@@ -138,7 +145,9 @@ test("a background taxonomy subscriber span is a descendant of the producing req
   // A legacy row: enqueued outside any trace, so it carries no producer context at all.
   await deps.outbox.enqueue(testEvent({ name: "test.legacy-without-context", workspaceId: deps.workspaceId }));
 
-  const requestEnded = () => spans.some((span) => span.name === "POST /api/admin/v1/taxonomy" && span.ended);
+  const finishedTaxonomy = (span: RecordedSpan) =>
+    span.ended && span.method === "POST" && span.routePattern === "/api/admin/v1/taxonomy";
+  const requestEnded = () => spans.some(finishedTaxonomy);
   const serving = createServingApp({ ...deps, outbox: gatedOutbox({ outbox: deps.outbox, open: requestEnded }) }, { outboxDrainIntervalMs: 20 });
   t.after(async () => {
     for (const handle of [serving.outboxDrainer, serving.trashSweeper, serving.themeWatcher, serving.formPullTrigger, serving.postGoLiveSweep, serving.webhookDeliveryWorker, serving.domainBindingSweeper, serving.siteSearchMaintenance]) {
@@ -154,7 +163,7 @@ test("a background taxonomy subscriber span is a descendant of the producing req
 
   const only = (predicate: (span: RecordedSpan) => boolean) => { const found = spans.filter(predicate); assert.equal(found.length, 1, JSON.stringify(found)); return found[0]!; };
   const deliveryFor = (eventName: string) => only((span) => span.name === "outbox.deliver" && spans.some((child) => child.name === `subscriber:${eventName}` && child.parentSpanId === span.spanId && child.traceId === span.traceId));
-  for (const [eventName, producer] of [["taxonomy.created", only((span) => span.name === "POST /api/admin/v1/taxonomy")], ["test.command-path", only((span) => span.name === "POST /command-path")]] as const) {
+  for (const [eventName, producer] of [["taxonomy.created", only(finishedTaxonomy)], ["test.command-path", only((span) => span.name === "POST /command-path")]] as const) {
     const delivery = deliveryFor(eventName);
     assert.equal(delivery.traceId, producer.traceId, `${eventName}: the worker delivery is not in the producing request's trace`);
     assert.equal(delivery.parentSpanId, producer.spanId, `${eventName}: the worker delivery's parent is not the producing span`);

@@ -7,7 +7,8 @@ import express from "express";
 import { createRouteDeps } from "../../runtime/composition/app.js";
 import { registerSiteRoutes } from "../../inbound/public-http/routes/site/pages.js";
 import { registerResolvePhase } from "#src/platform/routing/adapter";
-import type { RouteDeps } from "../../routes/types.js";
+import { assertVisitorFailureHtml } from "../helpers/assert-visitor-failure.js";
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from "../helpers/route-incident-reporter.js";
 import { startTestServer } from "../helpers/http-test-server.js";
 
 /**
@@ -18,50 +19,39 @@ import { startTestServer } from "../helpers/http-test-server.js";
  * `routes/site/pages.ts`'s own catch is what a default-policy throw reaches.
  */
 
-function buildTestApp(): { app: express.Express; deps: RouteDeps } {
-  const deps: RouteDeps = createRouteDeps();
+function buildTestApp() {
+  const deps = createRouteDeps();
+  const incidents = createRouteIncidentReporter();
   const app = express();
+  app.locals.failureReporter = incidents.reporter;
   app.use(express.json());
   registerSiteRoutes({ app, deps });
-  return { app, deps };
+  return { app, incidents };
 }
 
 test("a default-policy pre_content handler that throws turns GET / into a 500, not served content", async (t) => {
-  const { app } = buildTestApp();
+  const { app, incidents } = buildTestApp();
   const baseUrl = await startTestServer(app, t);
 
   const baseline = await fetch(`${baseUrl}/`);
   const baselineBody = await baseline.text();
-  assert.notEqual(baseline.status, 500, `expected the baseline to render, got 500 with body ${baselineBody}`);
-  assert.notEqual(
-    baselineBody,
-    "<h1>Site error</h1>",
-    "the baseline composition must actually render a page — otherwise this case would pass for the wrong reason"
-  );
+  assert.equal(baseline.status, 200, `the baseline must render, got ${baseline.status} with body ${baselineBody}`);
+  assert.doesNotMatch(baselineBody, /<title>Page unavailable<\/title>/);
+  assert.deepEqual(incidents.entries, []);
 
   const dispose = registerResolvePhase({ phase: "pre_content", resolver: async () => {
     throw new Error("guard down");
   } });
   t.after(dispose);
 
-  // The route's own catch logs this fault (`reportSiteRenderFault`); silence only that expected
-  // line so a passing run reads clean, restoring immediately after so an unexpected error from
-  // elsewhere in this request is not swallowed too.
-  const originalConsoleError = console.error;
-  let response: Response;
-  try {
-    console.error = () => undefined;
-    response = await fetch(`${baseUrl}/`);
-  } finally {
-    console.error = originalConsoleError;
-  }
-
-  assert.equal(response.status, 500, "a default (fail) policy throw must reach the route's own 500, not be swallowed");
-  assert.equal(await response.text(), "<h1>Site error</h1>");
+  const response = await fetch(`${baseUrl}/`);
+  assert.equal(response.status, 500, "a default (fail) policy throw must reach the route's own 500");
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.home.render", diagnostics: [/guard down/] });
+  assertVisitorFailureHtml({ html: await response.text(), errorId: errorId! });
 });
 
 test("a default-policy post_content handler that throws turns GET /:slug for a missing post into a logged 500, not a hung request", async (t) => {
-  const { app } = buildTestApp();
+  const { app, incidents } = buildTestApp();
   const baseUrl = await startTestServer(app, t);
   const url = `${baseUrl}/no-such-post-fail-policy`;
 
@@ -69,6 +59,7 @@ test("a default-policy post_content handler that throws turns GET /:slug for a m
   const baseline = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5_000) });
   await baseline.text();
   assert.equal(baseline.status, 404, "baseline: a slug with no post must 404, or this case passes for the wrong reason");
+  assert.deepEqual(incidents.entries, [], "the ordinary 404 records no incident");
 
   const dispose = registerResolvePhase({ phase: "post_content", resolver: async () => {
     throw new Error("post guard down");
@@ -82,27 +73,10 @@ test("a default-policy post_content handler that throws turns GET /:slug for a m
   process.on("unhandledRejection", onUnhandled);
   t.after(() => process.off("unhandledRejection", onUnhandled));
 
-  const logged: unknown[][] = [];
-  const originalConsoleError = console.error;
-  let response: Response;
-  try {
-    console.error = (...args: unknown[]): void => {
-      logged.push(args);
-    };
-    // The 5s timeout is what turns the pre-fix hang into a visible failure instead of a stuck run.
-    response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5_000) });
-  } finally {
-    console.error = originalConsoleError;
-  }
-
-  assert.equal(response.status, 500, "a default-policy post_content throw must reach the route's own 500, not hang with no response");
-  assert.equal(await response.text(), "<h1>Site error</h1>");
-  assert.deepEqual(
-    logged.filter(([first]) => typeof first === "string" && first.startsWith("[site/pages]")).map(([first]) => first),
-    ["[site/pages] GET /:slug failed (slug=no-such-post-fail-policy)"]
-  );
-  const [, loggedError] = logged.find(([first]) => typeof first === "string" && first.startsWith("[site/pages]")) ?? [];
-  assert.ok(loggedError instanceof Error);
-  assert.equal(loggedError.message, "post guard down");
+  // Keep a timeout so the pre-fix hang fails visibly.
+  const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5_000) });
+  assert.equal(response.status, 500, "a default-policy post_content throw must complete the route's own 500");
+  const [errorId] = assertIncidentDiagnostics({ incidents, step: "public.slug.render", diagnostics: [/post guard down/] });
+  assertVisitorFailureHtml({ html: await response.text(), errorId: errorId! });
   assert.deepEqual(unhandled, []);
 });

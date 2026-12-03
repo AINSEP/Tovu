@@ -1,5 +1,5 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { failureReporterOf, reportServerFailure } from "../../shared/admin-failure.js";
+import { failureReporterOf, reportServerFailure } from "../../shared/failure-recording.js";
 import { publishVisitorPage } from '#src/features/theme/visitor-publication';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { injectPublishedWebMcp } from '#src/features/webmcp/published-html';

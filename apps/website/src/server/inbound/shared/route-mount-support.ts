@@ -6,7 +6,7 @@ import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refus
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { captureRequestFacts } from "#src/platform/express/request-facts";
 import type { AdminMountPreflight } from "@jini-ai/http-kit/admin/request-ports";
-import { failureReporterOf, reportServerFailure } from "./admin-failure.js";
+import { failureReporterOf, reportServerFailure } from "./failure-recording.js";
 import { markTerminalResponse } from "./request-admissions.js";
 import { servingOriginFor } from "./serving-origin.js";
 
@@ -73,6 +73,7 @@ export function createPublicJsonRoutePorts(
     onError: ({ res, error }) => {
       if (error instanceof RouteRefusalError) { writeRefusal({ res, error }); return; }
       const { errorId } = reportServerFailure({ error, operation: required.operation }, { reporter: reporter ?? failureReporterOf({ res }), res });
+      markTerminalResponse({ res }, { errorId });
       res.status(required.status ?? 500).json({ error: required.visitorError, errorId });
     },
     onReturnedError: writeReturnedFailure,

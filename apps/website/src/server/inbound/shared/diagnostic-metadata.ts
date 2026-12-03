@@ -3,7 +3,7 @@ import type { OperationAttributes } from "@jini-ai/core/contracts/observability"
 /** Fixed labels emitted by Tovu boundaries and the pinned HTTP adapter. */
 const OPERATIONS = new Set([
   "application.error", "http.request", "http.route", "http.stream", "admin-route", "admin-route.uncaught",
-  "admin.dev-proxy",
+  "admin.dev-proxy", "analytics/recent-hits",
   "process.unhandled_rejection", "process.uncaught_exception", "daemon.scope.open", "daemon.components.refresh",
   "consent:save", "consent:public-context", "consent:static-loader",
   "browser-analytics.collect", "plugin-contribution.invoke", "published-webmcp.enabled", "published-webmcp.publication",
@@ -14,6 +14,7 @@ const OPERATIONS = new Set([
   "ops:health", "ops:healthz", "mail-feedback:record", "assistant.run", "assistant-byok:attachments",
   "desktop-chat.boot", "desktop-chat.bridge", "desktop-site-tools.shutdown", "site_assistant.chat",
   "theme-preview:render", "theme-preview:refresh", "tool-access:lower", "site-update:status", "routines:store-open",
+  "agent-plugins:write-note",
   "routes/agent-plugins/admin-surfaces", "routes/agent-plugins/files", "routes/agent-plugins/install-response",
   "routes/agent-plugins/list", "routes/agent-plugins/memory", "routes/agent-plugins/set-enabled",
   "routes/api-keys/deps", "routes/assistant/delete-execution-credential", "routes/assistant/delete-site-credential",

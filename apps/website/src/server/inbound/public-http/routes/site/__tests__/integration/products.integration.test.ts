@@ -9,6 +9,8 @@ type Product = SiteProduct & { version?: number };
 type StoreApi = { listProducts(): Promise<Product[]>; findProduct(required: { idOrSlug: string }): Promise<Product | null> };
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { assertVisitorFailureHtml } from "#src/server/__tests__/helpers/assert-visitor-failure";
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { dispatchHttpRequest } from "#src/server/__tests__/helpers/in-process-http";
 
 /**
@@ -176,15 +178,24 @@ test("products: 'No themes installed' 500s when no theme is discovered (both rou
 });
 
 test("products: unexpected catalog and detail exceptions return specific safe errors (both routes)", async () => {
+  const incidents = createRouteIncidentReporter();
   const app = createApp(testDeps({ commerceCatalog: {
-    listProducts: async () => { throw new Error("boom"); },
-    findProduct: async () => { throw new Error("boom"); },
+    listProducts: async () => { throw new Error("private catalog failure"); },
+    findProduct: async () => { throw new Error("private detail failure"); },
   } }));
-  const list = await dispatchHttpRequest({ app, method: 'GET', url: '/products' });
-  assert.equal(list.status, 500);
-  assert.match(list.body, /^<h1>The product catalog could not be loaded<\/h1><p>Please try again shortly\.<\/p><p>Reference: ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}<\/p>$/);
+  app.locals.failureReporter = incidents.reporter;
 
-  const detail = await dispatchHttpRequest({ app, method: 'GET', url: '/products/anything' });
+  const list = await dispatchHttpRequest({ app, method: "GET", url: "/products" });
+  assert.equal(list.status, 500);
+  const [catalogId] = assertIncidentDiagnostics({ incidents, step: "products:catalog", diagnostics: [/private catalog failure/] });
+  assertVisitorFailureHtml({ html: list.body, errorId: catalogId! }, { message: "The product catalog could not be loaded." });
+
+  const detail = await dispatchHttpRequest({ app, method: "GET", url: "/products/anything" });
   assert.equal(detail.status, 500);
-  assert.match(detail.body, /^<h1>This product could not be loaded<\/h1><p>Please try again shortly\.<\/p><p>Reference: ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}<\/p>$/);
+  assert.equal(incidents.entries.length, 2);
+  const [detailId] = assertIncidentDiagnostics({
+    incidents: { entries: incidents.entries.slice(1) }, step: "products:detail", diagnostics: [/private detail failure/],
+  });
+  assert.notEqual(detailId, catalogId);
+  assertVisitorFailureHtml({ html: detail.body, errorId: detailId! }, { message: "This product could not be loaded." });
 });
