@@ -185,7 +185,7 @@ test('a replacement guest takes over the navigation listeners and the visible ta
   act(() => hook.current().guestRef(second.guest));
   assert.deepEqual(hook.current().history, { canGoBack: false, canGoForward: true }, 'a new guest starts from its own history');
   assert.equal(hook.current().displayUrl, 'http://127.0.0.1:4100/admin/', 'and from the requested url, not the old guest\'s');
-  assert.deepEqual([first.listening(), second.listening()], [0, 2], 'the navigation listeners moved to the new guest');
+  assert.deepEqual([first.listening(), second.listening()], [0, 3], 'the navigation listeners moved to the new guest');
   assert.equal(commands.size, 1, 'one accelerator subscription, re-pointed rather than accumulated');
   press('forward');
   assert.deepEqual([first.steps, second.steps], [['back'], ['forward']]);

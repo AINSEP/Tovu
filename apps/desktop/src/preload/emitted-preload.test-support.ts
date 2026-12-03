@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import type { RunnerInventoryBridge } from "../renderer/runner-api.ts";
 
-type SitesRunner = Pick<RunnerInventoryBridge, "addSite" | "planNewDir">;
+type SitesRunner = Pick<RunnerInventoryBridge, "addSite" | "planNewDir" | "rescanSites">;
 
 let loads = 0;
 
