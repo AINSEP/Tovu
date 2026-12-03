@@ -3,29 +3,14 @@
  * string the PRELOAD actually sends, through the real registered IPC handler, to a real pointer row
  * in a real registry file on disk.
  *
- * Every other test in this feature covers one link. The hook's tests cover the renderer half, the
- * `project-ipc.test.ts` tests call `handleAddSite` directly, and `add-site-pointer.test.ts` covers
- * the shared implementation. None of them would catch the single most likely wiring defect: the
- * button invoking a channel nothing is registered on. That is a silent failure — `ipcRenderer.invoke`
- * on an unhandled channel rejects with "No handler registered", which the operator sees as a button
- * that does nothing in particular.
- *
- * **So the channel is READ OUT OF THE PRELOAD rather than restated here.** A literal typed into this
- * file would prove the handler works on the string this test believes in, which is exactly the
- * belief under question. Parsing the preload means a rename on either side fails this test.
- *
- * What this does NOT prove, stated plainly: Electron's own IPC transport and structured-clone
- * serialization are not exercised, because that needs a real Electron process. The chain is closed
- * from the preload's channel name down; the hop above it is covered by
- * `renderer/use-add-site.hooks.test.ts` asserting the hook calls `bridge.addSite()`, and by the
- * preload exposing `addSite` on that same channel.
+ * The emitted preload chooses the channel. The Electron mock dispatches that call to the handler
+ * registered for it, so a mismatch fails before the folder or registry can be touched.
  */
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { registerSiteIpcHandlers } from "./project-ipc.ts";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
@@ -33,8 +18,8 @@ import { addSitePointer } from "./add-site-pointer.ts";
 import { SITE_ORIGIN, sitesFilePath, readTrackedSites } from "./tracked-sites.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
 import { readRegistry, isLiveServeRow, registryDirPath } from "./site-child-registry.ts";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
+import { SITE_IPC_CHANNELS } from "./contracts/project.ts";
+import { loadEmittedPreload } from "./preload/emitted-preload.test-support.ts";
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-add-button-"));
@@ -48,34 +33,8 @@ function siteFixture(name = "existing-site") {
   return dir;
 }
 
-/**
- * The channel `window.tovuRunner.addSite()` invokes, read from the preload's own source.
- *
- * Resolved in two steps because the preload names the channel through the contract object: find
- * which `SITE_IPC_CHANNELS` key `addSite` invokes, then read that key's literal out of
- * `contracts/project.ts`. Both files are therefore load-bearing for this test, which is the point —
- * the button's channel is only correct if the preload, the contract and the handler all agree.
- */
-function channelTheButtonInvokes() {
-  const preload = fs.readFileSync(path.join(here, "preload", "preload.mts"), "utf8");
-  const invoke = /addSite:\s*\(\)\s*=>\s*ipcRenderer\.invoke\(SITE_IPC_CHANNELS\.(\w+)\)/.exec(preload);
-  assert.ok(invoke, "the preload does not expose addSite over SITE_IPC_CHANNELS");
-
-  const contracts = fs.readFileSync(path.join(here, "contracts", "project.ts"), "utf8");
-  const literal = new RegExp(`${invoke[1]}:\\s*'([^']+)'`).exec(contracts);
-  assert.ok(literal, `contracts/project.ts declares no literal for SITE_IPC_CHANNELS.${invoke[1]}`);
-  return literal[1]!; // the pattern's one capturing group matched — assert.ok(literal) above proved the regex matched
-}
-
-/**
- * Register the real handlers against a fake `ipcMain` and return the one the button's channel got,
- * plus the registry path it writes to and a record of what the folder dialog was asked.
- *
- * `addSitePointer`, `classifySiteDirSafely`, `readTrackedSites` and the registry file are all
- * REAL — the only fakes are `ipcMain` (a Map) and the folder dialog (which cannot be driven
- * headlessly). A test that also faked the adder would prove the wiring reaches a stub.
- */
-function registerRealHandlers(pickedPath: string | null) {
+/** Connect the emitted bridge to real registration and disk effects through fake Electron ports. */
+async function wireAddSite({ t, pickedPath }: { t: TestContext; pickedPath: string | null }) {
   const handlers = new Map<string, Parameters<ProjectIpcDeps["ipcMain"]["handle"]>[1]>();
   const shown: Array<Parameters<ProjectIpcDeps["dialog"]["showOpenDialog"]>[0]> = [];
   const userDataDir = tempDir();
@@ -114,31 +73,33 @@ function registerRealHandlers(pickedPath: string | null) {
     // fetches, or drops a preview, and the pre-migration JS never had to supply them either.
   } as unknown as ProjectIpcDeps);
 
-  return { handlers, shown, projectsPath };
+  const preload = await loadEmittedPreload({ t, invoke: async (channel, ...args) => {
+    const handler = handlers.get(channel);
+    assert.ok(handler, `no handler is registered on '${channel}'`);
+    return handler({}, ...args);
+  } });
+  return { ...preload, handlers, shown, projectsPath };
 }
 
-test("the preload, the contract and the handler all agree on the button's channel", () => {
-  const channel = channelTheButtonInvokes();
-  const { handlers } = registerRealHandlers(siteFixture());
+test("the preload, the contract and the handler all agree on the button's channel", async (t) => {
+  const { runner, calls, handlers } = await wireAddSite({ t, pickedPath: siteFixture() });
 
-  // The defect this catches: a button wired to a channel nothing handles. `ipcRenderer.invoke`
-  // rejects with "No handler registered", which reaches the operator as a button that does nothing
-  // they can interpret.
-  assert.ok(handlers.has(channel), `no handler is registered on '${channel}'`);
-  assert.equal(channel, "runner:sites:add-site");
+  await runner.addSite();
+  assert.deepEqual(calls, [[SITE_IPC_CHANNELS.addSite]]);
+  const channel = calls[0]?.[0];
+  assert.strictEqual(channel, "runner:sites:add-site");
+  assert.ok(handlers.has(channel));
 });
 
-test("CLICKING the button adds a pointer for an existing site folder", async () => {
+test("CLICKING the button adds a pointer for an existing site folder", async (t) => {
   const siteDir = siteFixture("my-real-website");
-  const { handlers, projectsPath } = registerRealHandlers(siteDir);
+  const { runner, projectsPath } = await wireAddSite({ t, pickedPath: siteDir });
   const before = fs.readdirSync(siteDir).sort();
   const beforeBytes = before.map((name) => fs.readFileSync(path.join(siteDir, name)));
 
-  // Invoked exactly as Electron would: the handler for the preload's channel, with an event object
-  // and no argument (main owns the dialog).
-  const record = await handlers.get(channelTheButtonInvokes())!({}); // registerSiteIpcHandlers always registers this exact channel — proven by the first test above
-
   // 1. The renderer gets a usable record back, so the card can render without a second round trip.
+  const record = await runner.addSite();
+  assert.ok(record);
   assert.equal(record.id, siteDir);
   assert.equal(record.installDir, siteDir);
   assert.equal(record.displayName, "my-real-website");
@@ -154,21 +115,21 @@ test("CLICKING the button adds a pointer for an existing site folder", async () 
   assert.deepEqual(before.map((name) => fs.readFileSync(path.join(siteDir, name))), beforeBytes);
 });
 
-test("CLICKING the button REFUSES an empty folder and creates nothing in it", async () => {
+test("CLICKING the button REFUSES an empty folder and creates nothing in it", async (t) => {
   const empty = path.join(tempDir(), "fresh");
   fs.mkdirSync(empty);
-  const { handlers, projectsPath } = registerRealHandlers(empty);
+  const { runner, projectsPath } = await wireAddSite({ t, pickedPath: empty });
 
-  await assert.rejects(() => handlers.get(channelTheButtonInvokes())!({}), /no Tovu site here to add/); // registerSiteIpcHandlers always registers this exact channel — proven by the first test above
+  await assert.rejects(() => runner.addSite(), /no Tovu site here to add/);
 
   // The refusal names the fix, which is what the renderer surfaces verbatim.
-  await assert.rejects(() => handlers.get(channelTheButtonInvokes())!({}), /Create website/); // registerSiteIpcHandlers always registers this exact channel — proven by the first test above
+  await assert.rejects(() => runner.addSite(), /Create website/);
   // No site was initialized — the exact difference from "Create website", which WOULD init here.
   assert.deepEqual(fs.readdirSync(empty), []);
   assert.deepEqual(readTrackedSites({ projectsPath }), []);
 });
 
-test("CLICKING the button REFUSES a folder of unrelated files and an incomplete site", async () => {
+test("CLICKING the button REFUSES a folder of unrelated files and an incomplete site", async (t) => {
   const occupied = path.join(tempDir(), "documents");
   fs.mkdirSync(occupied);
   fs.writeFileSync(path.join(occupied, "taxes.pdf"), "x");
@@ -176,31 +137,34 @@ test("CLICKING the button REFUSES a folder of unrelated files and an incomplete 
   fs.mkdirSync(incomplete);
   fs.writeFileSync(path.join(incomplete, "config.json"), "{}");
 
-  const first = registerRealHandlers(occupied);
-  await assert.rejects(() => first.handlers.get(channelTheButtonInvokes())!({}), /folder of unrelated files/); // registerSiteIpcHandlers always registers this exact channel — proven by the first test above
-  const second = registerRealHandlers(incomplete);
-  await assert.rejects(() => second.handlers.get(channelTheButtonInvokes())!({}), /half-initialized or damaged/); // registerSiteIpcHandlers always registers this exact channel — proven by the first test above
-
-  assert.deepEqual(readTrackedSites({ projectsPath: first.projectsPath }), []);
-  assert.deepEqual(readTrackedSites({ projectsPath: second.projectsPath }), []);
-  assert.deepEqual(fs.readdirSync(occupied), ["taxes.pdf"]);
-  assert.deepEqual(fs.readdirSync(incomplete), ["config.json"]);
+  await t.test("unrelated files", async (t) => {
+    const { runner, projectsPath } = await wireAddSite({ t, pickedPath: occupied });
+    await assert.rejects(() => runner.addSite(), /folder of unrelated files/);
+    assert.deepEqual(readTrackedSites({ projectsPath }), []);
+    assert.deepEqual(fs.readdirSync(occupied), ["taxes.pdf"]);
+  });
+  await t.test("incomplete site", async (t) => {
+    const { runner, projectsPath } = await wireAddSite({ t, pickedPath: incomplete });
+    await assert.rejects(() => runner.addSite(), /half-initialized or damaged/);
+    assert.deepEqual(readTrackedSites({ projectsPath }), []);
+    assert.deepEqual(fs.readdirSync(incomplete), ["config.json"]);
+  });
 });
 
-test("the button's dialog cannot create the folder it is about to refuse", async () => {
-  const { handlers, shown } = registerRealHandlers(siteFixture());
+test("the button's dialog cannot create the folder it is about to refuse", async (t) => {
+  const { runner, shown } = await wireAddSite({ t, pickedPath: siteFixture() });
 
-  await handlers.get(channelTheButtonInvokes())!({}); // registerSiteIpcHandlers always registers this exact channel — proven by the first test above
+  await runner.addSite();
 
   // `handleCreate` passes `createDirectory` deliberately; this must not. A folder made in the
   // dialog is empty by definition, and empty is exactly what this verb refuses.
   assert.deepEqual(shown[0]!.properties, ["openDirectory"]); // this test's own call above pushed exactly one entry
 });
 
-test("a cancelled dialog returns null and writes nothing", async () => {
-  const { handlers, projectsPath } = registerRealHandlers(null);
+test("a cancelled dialog returns null and writes nothing", async (t) => {
+  const { runner, projectsPath } = await wireAddSite({ t, pickedPath: null });
 
-  assert.equal(await handlers.get(channelTheButtonInvokes())!({}), null); // registerSiteIpcHandlers always registers this exact channel — proven by the first test above
+  assert.equal(await runner.addSite(), null);
 
   assert.deepEqual(readTrackedSites({ projectsPath }), []);
 });

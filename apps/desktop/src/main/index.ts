@@ -154,7 +154,7 @@ import { createErrorReporter, NOOP_OPERATION_TRACKER } from "@jini-ai/core/error
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { createSystemClock } from "@jini-ai/platform/system";
 import { createTovuErrorReporter } from "../../../website/src/server/runtime/composition/error-reporter.ts";
-import { processBuildConstants } from "../../../website/src/server/runtime/composition/build-constants.ts";
+import { resolveJiniVersion } from "../../../website/src/server/runtime/composition/build-constants.ts";
 import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
 import { bindDesktopSiteFetch } from "./boot/site-session-fetch.ts";
@@ -452,9 +452,14 @@ const siteDiscovery = createSiteDiscoveryLanes({ discover: ({ scanRoots, signal 
 
 /** The product telemetry handle (a no-op until boot) and the listeners `before-quit` disposes. */
 const productState = createDesktopProductState();
+// The packaged shell owns these versions. Resources/website cannot resolve the shell's core package.
+const desktopVersions = {
+  app: app.getVersion(),
+  jini: resolveJiniVersion({ coreEntry: fileURLToPath(import.meta.resolve("@jini-ai/core/errors/reporter")) }, { read: fs.readFileSync }),
+};
 // Keep one incident owner before readiness and across the switch to consent-aware destinations.
 const desktopReporter = createTovuErrorReporter({
-  logger: createConsoleLogger({ prefix: "" }), clock: createSystemClock(), versions: processBuildConstants(),
+  logger: createConsoleLogger({ prefix: "" }), clock: createSystemClock(), versions: desktopVersions,
   tracker: { error: (required, optional) => productState.product.tracker.error(required, optional) },
 }, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
 armDesktopProcessReporting({ state: productState, reporter: desktopReporter });
@@ -1287,7 +1292,7 @@ function startSitesHomeChat(
         ...(typeof currentDirectory === "string" ? { defaultPath: currentDirectory } : {}) });
       return selection.canceled ? null : selection.filePaths[0] ?? null;
     },
-  }, { ...options, reporter: desktopReporter, identityOperations: desktopOperations });
+  }, { ...options, reporter: desktopReporter, versions: desktopVersions, identityOperations: desktopOperations });
 }
 
 /** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */

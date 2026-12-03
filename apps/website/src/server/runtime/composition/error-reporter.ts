@@ -8,7 +8,7 @@
  * secret shapes (`tovu_ak_…`). So `trackerReportPort` is the last point before data leaves the
  * process: it consumes the exact secrets, redacts, and forwards a clean, bounded view only.
  */
-import { admittedDiagnosticAttributes, admittedOperation } from "../../inbound/shared/diagnostic-metadata.js";
+import { admittedDiagnosticAttributes, admittedOperation } from "#src/server/inbound/shared/diagnostic-metadata";
 import { randomBytes } from "node:crypto";
 import type { ErrorReport, ObservabilityPort, OperationAttributes } from "@jini-ai/core/contracts/observability";
 import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -24,7 +24,7 @@ export interface TovuErrorReporterPorts {
   /** The site-scoped tracker; a multi-site daemon passes each site's own, never a shared one. */
   readonly tracker: Pick<Tracker, "error">;
   readonly clock: Clock;
-  /** From `build-constants.ts`, resolved once at host startup. */
+  /** Resolved once by the host at startup. */
   readonly versions: { readonly app: string; readonly jini: string };
 }
 

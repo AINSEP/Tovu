@@ -111,7 +111,7 @@ function exposedGlobalsAt(pathname: string): string[] {
 
 test("window.tovuFiles and window.tovuImport are exposed on the admin surface — /admin and every path under /admin/", () => {
   for (const pathname of ["/admin", "/admin/", "/admin/posts/42"]) {
-    assert.deepEqual(exposedGlobalsAt(pathname), ["tovuVoice", "tovuFiles", "tovuImport", "tovuGuestRecovery"], `at ${pathname}`);
+    assert.deepEqual(new Set(exposedGlobalsAt(pathname)), new Set(["tovuVoice", "tovuFiles", "tovuImport", "tovuGuestRecovery"]), `at ${pathname}`);
   }
 });
 

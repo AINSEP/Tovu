@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { readProductVersion } from "./build-release.js";
+import { readProductVersion } from "#src/server/runtime/composition/build-release";
 import { resolveProductRoot } from "#src/platform/site-dir/product-root";
 
 /** Same shape as `readFileSync(file, 'utf8')`; throws for a missing file. */

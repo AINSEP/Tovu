@@ -31,7 +31,10 @@ test("a renderer-reported folder resolves only to a tracked site, normalized, wi
 
 type Factory = NonNullable<DesktopChatMainOptions["createHost"]>;
 
-function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolean>; factory?: Factory | null; revealPath?: (input: { target: string }) => Promise<void>; siteTools?: DesktopChatMainOptions["siteTools"] } = {}) {
+function setup(t: TestContext, extra: {
+  readFullCliAccess?: () => Promise<boolean>; factory?: Factory | null; revealPath?: (input: { target: string }) => Promise<void>;
+  siteTools?: DesktopChatMainOptions["siteTools"]; diagnostics?: Pick<DesktopChatMainOptions, "reporter" | "versions">;
+} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-chat-main-"));
   const agentRuntime = createNativeAgentRuntime({ env: {} });
   const projectsPath = path.join(dir, "projects.json");
@@ -62,7 +65,7 @@ function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolea
     broadcast: ({ channel, payload }) => broadcasts.push([channel, payload]),
     readSiteName: ({ siteDir }) => `Site ${path.basename(siteDir)}`,
     ...(extra.readFullCliAccess ? { readFullCliAccess: extra.readFullCliAccess } : {}),
-  }, { ...(factory === undefined ? {} : { createHost: factory }), siteTools: extra.siteTools });
+  }, { ...extra.diagnostics, ...(factory === undefined ? {} : { createHost: factory }), siteTools: extra.siteTools });
   t.after(async () => {
     try {
       const host = await runtime.catch(() => undefined);
@@ -74,6 +77,20 @@ function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolea
   });
   return { dir, projectsPath, handlers, broadcasts, turns, runtime, captured: () => captured! };
 }
+
+test("embedded chat uses the shell's versions and existing reporter", async (t) => {
+  const versions = { app: "desktop-fixture", jini: "shell-fixture" };
+  const reporter: NonNullable<DesktopChatMainOptions["reporter"]> = {
+    record: () => assert.fail("boot should not record an incident"),
+    describe: () => assert.fail("boot should not describe an incident"),
+  };
+  const s = setup(t, { diagnostics: { reporter, versions } });
+  await s.runtime;
+
+  const { diagnostics } = s.captured().required;
+  assert.equal(diagnostics.versions, versions);
+  assert.equal(diagnostics.createReporter({ versions }), reporter);
+});
 
 test("the agent runtime gets its work dir under userData, the conversation store for gaps, and the owner setting", async (t) => {
   const readFullCliAccess = async () => false;

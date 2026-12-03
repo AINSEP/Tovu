@@ -49,6 +49,7 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
   const native = {};
   const handlers = new Map<string, (event: unknown, input: unknown) => unknown>();
   const siteTools = { answerSurface: async (input: unknown) => input };
+  const desktopVersions = { app: "desktop-fixture", jini: "shell-fixture" };
   let captured: DesktopChatMainDeps | undefined;
   let capturedOptions: unknown;
   const bind = sourceFunction({ source, name: "startSitesHomeChat" }, { bindings: {
@@ -57,12 +58,13 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
       assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, handler);
     } },
     app: { getPath: () => "/profile" }, desktopPartitions: { beforeAddedRows: () => {} }, readSiteName: () => "site",
-    quitPhase: "idle", shell: {}, dialog: {}, desktopReporter: {}, desktopOperations: {},
+    quitPhase: "idle", shell: {}, dialog: {}, desktopReporter: {}, desktopOperations: {}, desktopVersions,
   } });
   bind({ projectsPath: "/profile/projects.json", readSender: () => current,
     start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } }, { siteTools });
   assert.ok(captured);
   assert.equal((capturedOptions as { siteTools: unknown }).siteTools, siteTools);
+  assert.equal((capturedOptions as { versions?: unknown }).versions, desktopVersions);
   registerSiteSurfaceHandlers({ deps: captured, answerSiteSurface: siteTools.answerSurface });
   assert.ok(handlers.has("workspace:chat:site-surface-answer"));
   assert.equal(captured.agentRuntime, native);

@@ -2,7 +2,7 @@
 import type { Request, Response } from "express";
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { OperationAttributes } from "@jini-ai/core/contracts/observability";
-import { wasAdmittedInRequest } from "./request-admissions.js";
+import { wasAdmittedInRequest } from "#src/server/inbound/shared/request-admissions";
 
 type Reporter = Pick<ErrorReporter, "record">;
 

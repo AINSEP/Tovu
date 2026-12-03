@@ -29,8 +29,7 @@ import { buildToolCatalogQuery, createMemoryCatalogStoreFactory } from "@jini-ai
 import type { HostSignals } from "@tovu/contracts/host-signals";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { daemonRouteHost, mountJiniRoutes } from "../../website/src/platform/express/jini-routes.ts";
-import { processBuildConstants } from "../../website/src/server/runtime/composition/build-constants.ts";
-import { createTovuErrorReporter } from "../../website/src/server/runtime/composition/error-reporter.ts";
+import { createTovuErrorReporter, type TovuErrorReporterPorts } from "../../website/src/server/runtime/composition/error-reporter.ts";
 import { createDesktopExpressBridge } from "./desktop-agent-express.ts";
 import { bindDesktopExecution, bindDesktopShutdown } from "./desktop-agent-runtime.ts";
 import { buildDesktopAgentTools, type TurnAddressee } from "./desktop-agent-tools.ts";
@@ -86,6 +85,7 @@ function resolveTrackedAddressee(
 
 interface DesktopChatMainOptions {
   reporter?: ReturnType<typeof createTovuErrorReporter>;
+  versions?: TovuErrorReporterPorts["versions"];
   identityOperations?: SiteIdentityOptions["operations"];
   siteTools?: Pick<DesktopSiteToolGateway, "prepareRun"> & Partial<Pick<DesktopSiteToolGateway, "answerSurface">>;
   createHost?: (required: DesktopHostRequired, optional?: DesktopHostOptions) => Promise<DesktopHost>;
@@ -151,7 +151,8 @@ function desktopHostBindings(
 /** Register handlers immediately, then bind one host over the same transcript store used by IPC. */
 function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOptions = {}): Promise<DesktopHost> {
   const clock = createSystemClock();
-  const versions = processBuildConstants();
+  // Standalone callers without shell metadata can still boot without a server artifact lookup.
+  const versions = optional.versions ?? { app: "unknown", jini: "unknown" };
   // This app's own core factories: its daemon throws this copy's ClientFacingError (see createTovuErrorReporter).
   const reporter = optional.reporter ?? createTovuErrorReporter({
     logger: createConsoleLogger({ prefix: "" }), tracker: { error: () => undefined }, clock, versions,
