@@ -5,31 +5,38 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { buildSelftestTracker, reportBootFailure, type BootFailurePorts } from "./boot-failure.ts";
 
 
+const ERROR_ID = "ERR-0000-0000-0000-0001";
+
 function harness(overrides: Partial<BootFailurePorts> = {}) {
   const effects: string[] = [];
+  const { reporter, reports, entries } = createRecordingReporter({ ids: [ERROR_ID], iso: "2026-11-28T00:00:00Z" });
   const ports: BootFailurePorts = {
+    reporter,
     selftest: false,
     isUnattended: () => false,
     showError: ({ title, content }) => { effects.push(`errorBox:${title}:${content}`); },
-    logError: ({ message }) => { effects.push(`log:${message}`); },
     setExitCode: ({ code }) => { effects.push(`exitCode:${code}`); },
     openSiteCount: () => 0,
     quit: () => { effects.push("quit"); },
     exit: ({ code }) => { effects.push(`exit:${code}`); },
     ...overrides,
   };
-  return { ports, effects };
+  return { ports, effects, reports, entries };
 }
 
 test("a real failure with nothing open: logged, exit code 1, error box, then a hard exit(1)", async () => {
   const h = harness();
-  await reportBootFailure({ error: new Error("SITE_NEWER_THAN_RUNTIME"), ports: h.ports });
+  await reportBootFailure({ error: new Error("PRIVATE_BOOT_PATH"), ports: h.ports });
   assert.deepEqual(h.effects, [
-    "log:tovu desktop: SITE_NEWER_THAN_RUNTIME", "exitCode:1", "errorBox:Tovu could not start:SITE_NEWER_THAN_RUNTIME", "exit:1",
+    "exitCode:1", `errorBox:Tovu could not start:Open Tovu again. If it still fails, contact support with reference ${ERROR_ID}.`, "exit:1",
   ]);
+  assert.equal(h.reports.length, 1);
+  assert.equal(h.reports[0]?.context.incidentId, ERROR_ID);
+  assert.ok(JSON.stringify(h.entries[0]).includes(ERROR_ID));
 });
 
 test("a failure after an earlier site opened quits gracefully so before-quit can stop that child", async () => {
@@ -42,10 +49,12 @@ test("a failure after an earlier site opened quits gracefully so before-quit can
 test("self-test and unattended launches never show the blocking error box; self-test never asks unattended", async () => {
   const selftest = harness({ selftest: true, isUnattended: () => assert.fail("not consulted in a self-test") });
   await reportBootFailure({ error: new Error("x"), ports: selftest.ports });
-  assert.deepEqual(selftest.effects, ["log:tovu desktop: x", "exitCode:1", "exit:1"]);
+  assert.deepEqual(selftest.effects, ["exitCode:1", "exit:1"]);
+  assert.equal(selftest.reports[0]?.context.incidentId, ERROR_ID);
   const unattended = harness({ isUnattended: () => true });
   await reportBootFailure({ error: new Error("x"), ports: unattended.ports });
-  assert.deepEqual(unattended.effects, ["log:tovu desktop: x", "exitCode:1", "exit:1"]);
+  assert.deepEqual(unattended.effects, ["exitCode:1", "exit:1"]);
+  assert.equal(unattended.reports[0]?.context.incidentId, ERROR_ID);
 });
 
 function fakeWindow(url: string, title: string) {

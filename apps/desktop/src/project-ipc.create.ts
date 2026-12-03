@@ -1,3 +1,4 @@
+import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import { withFileLock as withDirectoryFileLock } from "@jini-ai/platform/fs";
 import { createSitesWorkspace, shareSiteDirectories, type SitesWorkspace } from "./shared-sites.ts";
 import { formatErrorForLog } from "@jini-ai/core";
@@ -24,9 +25,9 @@ import { SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
 export function planNewSiteDir({ name }: { name: string }, {
   workspace = createSitesWorkspace({}),
 }: { workspace?: Pick<SitesWorkspace, "home" | "homeAvailable"> } = {}): string {
-  if (typeof name !== "string") throw new Error("Website name must be a string.");
+  if (typeof name !== "string") throw new DesktopIpcRefusal("Website name must be a string.");
   const home = workspace.home({});
-  if (!workspace.homeAvailable({})) throw new Error(`Sites home volume is unavailable: ${home}. Mount it or choose a local folder in Sites settings.`);
+  if (!workspace.homeAvailable({})) throw new DesktopIpcRefusal(`Sites home volume is unavailable: ${home}. Mount it or choose a local folder in Sites settings.`);
   const folder = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "website";
   let target = path.join(home, folder), suffix = 2;
   while (fs.existsSync(target)) {
@@ -73,13 +74,13 @@ export async function handleCreate(
   // classification, rather than recording its existing site as one this app made.
   const wasEmpty = deps.classifySiteDir({ dir: target }) === "empty";
   assertTokensCanReachFolder({ tokens: agentPluginTokens, folderWasEmpty: wasEmpty });
-  if (!wasEmpty && input.adminPassword !== undefined) throw new Error("An admin password can only be set while creating a new site. Change an existing site's password under Users.");
-  if (!wasEmpty) throw new Error("The new website folder was created by another app. Try creating this website again.");
+  if (!wasEmpty && input.adminPassword !== undefined) throw new DesktopIpcRefusal("An admin password can only be set while creating a new site. Change an existing site's password under Users.");
+  if (!wasEmpty) throw new DesktopIpcRefusal("The new website folder was created by another app. Try creating this website again.");
   const names = otherSiteNames({ deps, siteDir: target });
   const displayName = uniqueSiteName({ name: input.displayName, names });
   const init = { output: "" };
   const adopt = async () => {
-    if (deps.classifySiteDir({ dir: target }) !== "empty") throw new Error("The new website folder was created by another app. Try creating this website again.");
+    if (deps.classifySiteDir({ dir: target }) !== "empty") throw new DesktopIpcRefusal("The new website folder was created by another app. Try creating this website again.");
     return deps.adoptSiteDir({
     dir: target,
     repoRoot: deps.repoRoot,
@@ -130,16 +131,16 @@ export function recordCreatedSite(
  */
 function validateCreateInput({ input }: { input: CreateSiteInput }, _options = {}) {
   const nameError = siteNameError({ name: input.displayName });
-  if (nameError) throw new Error(nameError);
+  if (nameError) throw new DesktopIpcRefusal(nameError);
   const kind = input.database?.kind;
   if (kind !== undefined && kind !== "sqlite") {
-    throw new Error(`This app only creates SQLite sites, which live in the folder you choose. "${kind}" needs a hosted-database provisioner this app does not have.`);
+    throw new DesktopIpcRefusal(`This app only creates SQLite sites, which live in the folder you choose. "${kind}" needs a hosted-database provisioner this app does not have.`);
   }
   // Checked before the dialog for the same reason as the database choice: a malformed map is refused
   // before anyone picks a folder.
   const agentPluginTokens = cleanCreateTokens({ raw: input.agentPluginTokens });
   if (input.adminPassword !== undefined && (typeof input.adminPassword !== "string" || input.adminPassword.length === 0)) {
-    throw new Error("Admin password must be a nonempty string.");
+    throw new DesktopIpcRefusal("Admin password must be a nonempty string.");
   }
   return agentPluginTokens;
 }
@@ -150,11 +151,15 @@ function validateCreateInput({ input }: { input: CreateSiteInput }, _options = {
  *
  * @complexity One CLI spawn.
  */
-export async function handleTokenSignInPlugins(deps: Pick<ProjectIpcDeps, "repoRoot" | "cliMode" | "listTokenSignInPlugins">): Promise<TokenSignInPlugin[]> {
+export async function handleTokenSignInPlugins(
+  deps: Pick<ProjectIpcDeps, "repoRoot" | "cliMode" | "listTokenSignInPlugins">,
+  { propagateFailure = false }: { propagateFailure?: boolean } = {},
+): Promise<TokenSignInPlugin[]> {
   try {
     return await (deps.listTokenSignInPlugins ?? listTokenSignInPluginsReal)({ repoRoot: deps.repoRoot, cliMode: deps.cliMode });
   } catch (error) {
-    console.warn(`[desktop] could not list the services a new site can connect: ${error instanceof Error ? error.message : String(error)}`);
+    if (propagateFailure) throw error;
+    console.warn("[desktop] Could not list the services a new site can connect.");
     return [];
   }
 }

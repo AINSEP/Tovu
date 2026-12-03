@@ -1,0 +1,8 @@
+# Jini requests from Tovu desktop error handling
+
+These are additive requests against the 0.7.5 APIs consumed by Tovu. Tovu's codes, copy and metadata admission remain host policy.
+
+- **Diagnostics / Fetch.** Let `trackFetch` accept a host-supplied fixed operation and target category without passing the request URL to the observability port. Test that the original Fetch request, credentials, abort and streaming response pass through unchanged, with exactly one failed outcome when Fetch rejects.
+- **Diagnostics / synchronous operations.** Expose a synchronous operation helper over `trackOperation` for native adapters that cannot change their call contract to return a promise. Test failed outcomes and original error propagation without a second automatic incident. Tovu uses the existing operation port for synchronous SQLite snapshots.
+- **Desktop host / recovery.** Consider extracting per-window prompt ownership and navigation-scoped guest failure forwarding to the desktop host package when another consumer needs either pattern. Keep the caller's native dialog, navigation identity, reporter and approved copy injectable. Test a process-loss event followed by a rejected load on the same window and a guest message from a retired navigation.
+- **Chat / cancellation acknowledgement.** Expose an additive cancellation error notice and keep the last observed run state when the regular Stop request rejects. In 0.7.5, the synchronous React cancel helper can mark a turn canceled before the transport acknowledges it. Test a rejected cancellation and an eventual genuine terminal event. Tovu's shell toast already shows the incident reference independently of the run event stream.

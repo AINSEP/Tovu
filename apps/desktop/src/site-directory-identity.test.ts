@@ -79,7 +79,7 @@ test("a copy whose databases live outside its folder gets its own snapshot of th
 test("only a copy of a registered, still-present site is given a new identity", (t) => {
   const s = copiedSite(t);
   const mint = () => assert.fail("no new identity may be minted");
-  ensureIndependentSiteIdentity({ siteDir: s.original }, { workspace: s.workspace, newIdentity: mint });
+  ensureIndependentSiteIdentity({ siteDir: s.original }, { workspace: s.workspace, newIdentity: mint, operations: { trackOperation: () => assert.fail("marker lookup has no snapshot span") } });
   const stranger = path.join(s.root, "stranger");
   fs.mkdirSync(stranger);
   fs.writeFileSync(path.join(stranger, ".site-meta.json"), JSON.stringify({ siteId: "unregistered-id" }));
@@ -143,5 +143,40 @@ test("if the copied marker cannot be written, the new external database snapshot
   const target = path.dirname(s.workspace.databasePath({ dir: s.copy, id: "copy-id", filename: "content.db", placement: "appData" }));
   assert.equal(fs.existsSync(target), false);
   assert.equal(fs.readlinkSync(link), external);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.copy, ".site-meta.json"), "utf8")), s.originalMeta);
+});
+
+test("a source-open fault marks only the snapshot operation failed and rolls back a partial copy", async (t) => {
+  const s = copiedSite(t);
+  const external = path.join(s.root, "external-data");
+  fs.mkdirSync(external);
+  fs.symlinkSync(external, path.join(s.copy, "data.nosync"));
+  const { DatabaseSync } = await import("node:sqlite");
+  for (const name of ["content.db", "chat.db"]) {
+    const db = new DatabaseSync(path.join(external, name));
+    db.exec("CREATE TABLE pages (title TEXT);");
+    db.close();
+  }
+  const observed: unknown[] = [];
+  const cause = new Error("PRIVATE_SOURCE");
+  assert.throws(() => ensureIndependentSiteIdentity({ siteDir: s.copy }, {
+    workspace: s.workspace, newIdentity: () => "copy-id",
+    openSource: ({ path: from, readOnly }) => {
+      assert.equal(readOnly, true);
+      if (from.endsWith("chat.db")) throw cause;
+      return new DatabaseSync(from, { readOnly });
+    },
+    operations: { trackOperation: ({ name }) => {
+      observed.push(name);
+      return { run: fn => fn(), end: outcome => observed.push(outcome) };
+    } },
+  }), (error: Error) => error.cause === cause);
+  assert.deepEqual(observed, [
+    "desktop.site-copy.snapshot", { outcome: "completed", failed: false },
+    "desktop.site-copy.snapshot", { outcome: "failed", failed: true },
+  ]);
+  const partial = s.workspace.databasePath({ dir: s.copy, id: "copy-id", filename: "content.db", placement: "appData" });
+  assert.equal(fs.existsSync(partial), false);
+  assert.ok(fs.existsSync(path.join(external, "content.db")));
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.copy, ".site-meta.json"), "utf8")), s.originalMeta);
 });

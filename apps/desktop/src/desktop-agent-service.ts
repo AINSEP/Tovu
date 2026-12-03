@@ -2,6 +2,7 @@
 import { createProcessControlPort, nodeCommandShell } from "@jini-ai/node-adapters/process";
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from "@jini-ai/platform/process";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { spawn as nodeSpawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -33,6 +34,7 @@ const nodeProcessControl = createProcessControlPort({ functions: { listProcessSn
 export interface DesktopAgentServiceOptions {
   readonly spawn?: NodeDaemonProcessOptions["spawn"];
   readonly registry?: SupervisorRegistry;
+  readonly reporter?: Pick<ErrorReporter, "record">;
   readonly terminate?: DaemonSupervisorRequired["terminateProcess"];
   readonly stdout?: NodeDaemonProcessOptions["stdout"];
   readonly stderr?: NodeDaemonProcessOptions["stderr"];
@@ -117,7 +119,7 @@ interface ServiceState {
   readonly notices: Set<(input: { pid: number }, options?: Record<string, never>) => void>;
   readonly withdrawals: Map<SiteScopeKey, Promise<void>>;
 }
-type ServiceContext = { state: ServiceState; supervisor: Supervisor };
+type ServiceContext = { state: ServiceState; supervisor: Supervisor; reporter?: Pick<ErrorReporter, "record"> };
 /** One owned child's control binding: the workspace it proved and whether it is gone. */
 type SiteBinding = { workspaceId: string | undefined; closed: boolean };
 
@@ -332,15 +334,26 @@ function bindOwnedServer({ ctx, child, siteDir }: { ctx: ServiceContext; child: 
   state.notices.add(notify);
   function dispose(): void {
     if (binding.closed) return;
-    binding.closed = true; control.dispose({}); state.bindings.delete(dispose); state.notices.delete(notify);
+    binding.closed = true;
+    child.off("disconnect", dispose);
+    control.dispose({});
+    state.bindings.delete(dispose);
+    state.notices.delete(notify);
   }
-  // The main process owns exit cleanup for stops AND crashes. The site supervisor intentionally
-  // suppresses deliberate-stop notices, and a dying server may never deliver its own withdrawal.
+  // Only exit proves the owned server no longer requires the scope. Disconnect releases control.
   child.once("exit", () => {
     dispose();
-    void withdrawSite({ ctx, scopeKey }, { server: child }).catch(error => console.warn(`[desktop-agent-service] scope withdrawal failed: ${String(error)}`));
+    void withdrawSite({ ctx, scopeKey }, { server: child }).catch(error => {
+      if (ctx.reporter) {
+        ctx.reporter.record({ error, operation: "desktop.agent-scope.withdraw", step: "Release desktop assistant scope" },
+          { attributes: { scopeKey } });
+      } else {
+        console.warn("[desktop-agent-service] Could not release the assistant scope");
+      }
+    });
   });
-  state.bindings.add(dispose); child.once("disconnect", dispose);
+  state.bindings.add(dispose);
+  child.once("disconnect", dispose);
   return { setIdentity({ siteId }: { siteId: string }, _options = {}) { binding.workspaceId = siteId; }, dispose,
     stopIfIdle(_required = {}, _options = {}): Promise<boolean> { return stopSiteIfIdle({ control, binding }); },
   };
@@ -364,7 +377,7 @@ export function createDesktopAgentService({ repoRoot, registryPath, cliMode = "c
   };
   const redact = createSiteRedactor({ state });
   const processPorts = createDaemonPorts({ state, repoRoot, registry, spawnEnv, args: daemonLaunch({ repoRoot, cliMode }), redact }, optional);
-  const ctx: ServiceContext = { state, supervisor: createDesktopSupervisor({ state, processPorts, registry }, optional) };
+  const ctx: ServiceContext = { state, reporter: optional.reporter, supervisor: createDesktopSupervisor({ state, processPorts, registry }, optional) };
 
   return {
     demand: (config: ScopedSite, { server }: { server?: ChildProcess } = {}) => demandSite({ ctx, config }, { server }),

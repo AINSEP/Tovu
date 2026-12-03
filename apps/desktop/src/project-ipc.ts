@@ -1,3 +1,6 @@
+import { AddSitePointerError } from "./add-site-pointer.ts";
+import type { DesktopIpcFailureCode } from "./contracts/desktop-ipc-failure.ts";
+import { DesktopIpcRefusal, recordDesktopIpcFailure } from "./desktop-ipc-failure.ts";
 import { SITE_IPC_CHANNELS, SITE_PRESENCE_CHANNEL } from "./contracts/project.ts";
 import { readIdleSiteSleepMinutes } from "./site-view-preference.ts";
 import fs from "node:fs";
@@ -105,9 +108,10 @@ export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, option
   const isSleepPreferenceSender = deps.isPresenceShell ?? (() => false);
   const offSleep = registerIdleSiteSleepIpc<PresenceSender & { getURL(): string }>({ ipcMain: deps.ipcMain, allowed: ({ sender }) => isSleepPreferenceSender(sender),
     preferencePath });
-  registerSiteCrudHandlers({ deps, ctx });
-  registerSiteSettingsHandlers({ deps });
-  registerSiteImportHandlers({ deps, ctx });
+  const ipc = bindProjectDispatch(deps);
+  registerSiteCrudHandlers({ deps, ctx, ipc });
+  registerSiteSettingsHandlers({ deps, ipc });
+  registerSiteImportHandlers({ deps, ctx, ipc });
   const { cancelAll, ...lifecycle } = createLifecycleApi({ ctx });
   return { ...presence, ...lifecycle, dispose: () => {
     cancelAll();
@@ -117,46 +121,79 @@ export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, option
   } };
 }
 
+type ProjectDispatch = Pick<ProjectIpcDeps["ipcMain"], "handle">;
+const PROJECT_FAILURES: readonly (readonly [readonly string[], string, DesktopIpcFailureCode])[] = [
+  [[SITE_IPC_CHANNELS.list, SITE_IPC_CHANNELS.rescan], "desktop.project.catalog", "PROJECT_CATALOG_FAILED"],
+  [[SITE_IPC_CHANNELS.start, SITE_IPC_CHANNELS.stop, SITE_IPC_CHANNELS.keepRunning], "desktop.project.lifecycle", "PROJECT_LIFECYCLE_FAILED"],
+  [[SITE_IPC_CHANNELS.planNewDir, SITE_IPC_CHANNELS.listFolders, SITE_IPC_CHANNELS.setHome, SITE_IPC_CHANNELS.saveSettings,
+    SITE_IPC_CHANNELS.addFolder, SITE_IPC_CHANNELS.removeFolder], "desktop.project.settings", "PROJECT_SETTINGS_FAILED"],
+  [[SITE_IPC_CHANNELS.addSite, SITE_IPC_CHANNELS.importArchive, SITE_IPC_CHANNELS.cancelImport], "desktop.project.import", "PROJECT_IMPORT_FAILED"],
+  [[SITE_IPC_CHANNELS.create, SITE_IPC_CHANNELS.rename, SITE_IPC_CHANNELS.delete], "desktop.project.write", "PROJECT_WRITE_FAILED"],
+  [[SITE_IPC_CHANNELS.openExternal, SITE_IPC_CHANNELS.preview, SITE_IPC_CHANNELS.locate], "desktop.project.view", "PROJECT_VIEW_FAILED"],
+  [[SITE_IPC_CHANNELS.tokenSignInPlugins], "desktop.project.signin", "PROJECT_SIGNIN_FAILED"],
+];
+
+function bindProjectDispatch(
+  { ipcMain, projectReporter: reporter, allowProjectIpc }: Pick<ProjectIpcDeps, "ipcMain" | "projectReporter" | "allowProjectIpc">,
+  _optional = {},
+): ProjectDispatch {
+  if (!reporter && !allowProjectIpc) return ipcMain;
+  return { handle: (channel, handler) => {
+    const family = PROJECT_FAILURES.find(([channels]) => channels.includes(channel));
+    ipcMain.handle(channel, async (event, ...args) => {
+      if (allowProjectIpc && !allowProjectIpc(event)) {
+        throw new DesktopIpcRefusal("Projects are only available from the desktop window.");
+      }
+      try { return await handler(event, ...args); }
+      catch (error) {
+        if (!family || error instanceof DesktopIpcRefusal || error instanceof AddSitePointerError) throw error;
+        const [, operation, code] = family;
+        return recordDesktopIpcFailure({ reporter, error, operation, code });
+      }
+    });
+  } };
+}
+
 /** List/create/delete/start/stop/keep-running channels. Handlers share the live host ports: settings
  * and discovery may be supplied after registration, so they are read at dispatch and the
  * registration-owned runtime is passed explicitly, without mutating deps.
  */
-function registerSiteCrudHandlers<TCtx>({ deps, ctx }: { deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>> }, _optional = {}): void {
+function registerSiteCrudHandlers<TCtx>({ deps, ctx, ipc }: { deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>>; ipc: ProjectDispatch }, _optional = {}): void {
   const states = ctx.states;
   const relocationGate = createDirectoryRelocationGate<SiteRow>({
     directoryOf: ({ row }) => row.siteDir,
     classifyDirectory: ({ directory }) => deps.classifySiteDir({ dir: directory }),
   });
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.list, () => handleList({ ...deps, siteRuntime: states, relocationGate }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.planNewDir, (_event, input) => ({
+  ipc.handle(SITE_IPC_CHANNELS.list, () => handleList({ ...deps, siteRuntime: states, relocationGate }));
+  ipc.handle(SITE_IPC_CHANNELS.planNewDir, (_event, input) => ({
     path: planNewSiteDir({ name: input?.name }, { workspace: deps.sharedSites }), homeDir: os.homedir(),
   }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.create, (_event, input) => handleCreate(input, { ...deps, siteRuntime: states }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.delete, (_event, id) => {
+  ipc.handle(SITE_IPC_CHANNELS.create, (_event, input) => handleCreate(input, { ...deps, siteRuntime: states }));
+  ipc.handle(SITE_IPC_CHANNELS.delete, (_event, id) => {
     cancel({ ctx, siteDir: id, forget: true });
     return handleDelete({ id, deps });
   });
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.openExternal, (_event, input) => handleOpenExternal(input, deps));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.start, (_event, id) => {
+  ipc.handle(SITE_IPC_CHANNELS.openExternal, (_event, input) => handleOpenExternal(input, deps));
+  ipc.handle(SITE_IPC_CHANNELS.start, (_event, id) => {
     manualStart({ ctx, siteDir: id });
     return startSite({ ctx, siteDir: id, state: stateFor({ ctx, siteDir: id }) }, { manual: true });
   });
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.stop, (_event, id) => {
+  ipc.handle(SITE_IPC_CHANNELS.stop, (_event, id) => {
     cancel({ ctx, siteDir: id });
     return handleStop({ id, deps: { ...deps, siteRuntime: states } });
   });
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.keepRunning, ({ sender }, input: { id?: unknown } | undefined) => keepSiteRunning({ deps, ctx, sender, input }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.rescan, () => rescanSites({ ...deps, siteRuntime: states }));
+  ipc.handle(SITE_IPC_CHANNELS.keepRunning, ({ sender }, input: { id?: unknown } | undefined) => keepSiteRunning({ deps, ctx, sender, input }));
+  ipc.handle(SITE_IPC_CHANNELS.rescan, () => rescanSites({ ...deps, siteRuntime: states }));
 }
 
 /** Keep one tracked site running from the desktop window; the choice survives automatic recovery. */
 function keepSiteRunning<TCtx>({ deps, ctx, sender, input }: {
   deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>>; sender: PresenceSender & { getURL(): string }; input: { id?: unknown } | undefined;
 }, _optional = {}): void {
-  if (sender.isDestroyed() || !deps.isPresenceShell?.(sender)) throw new Error('Keep running is only available from the desktop window.');
+  if (sender.isDestroyed() || !deps.isPresenceShell?.(sender)) throw new DesktopIpcRefusal('Keep running is only available from the desktop window.');
   const siteDir = input?.id;
   if (typeof siteDir !== 'string' || !readTrackedSites({ projectsPath: deps.projectsPath }).some(site => site.siteDir === siteDir)) {
-    throw new Error('Keep running needs a tracked site.');
+    throw new DesktopIpcRefusal('Keep running needs a tracked site.');
   }
   // Preserve the choice across automatic recovery; Stop/delete/manual Start release it in cancel.
   const state = stateFor({ ctx, siteDir });
@@ -168,43 +205,43 @@ function keepSiteRunning<TCtx>({ deps, ctx, sender, input }: {
 }
 
 /** Sites-home, settings and sites-folder channels. */
-function registerSiteSettingsHandlers<TCtx>({ deps }: { deps: ProjectIpcDeps<TCtx> }, _optional = {}): void {
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.setHome, async () => {
-    if (!deps.sharedSites) throw new Error("Sites home settings are unavailable in this desktop version.");
+function registerSiteSettingsHandlers<TCtx>({ deps, ipc }: { deps: ProjectIpcDeps<TCtx>; ipc: ProjectDispatch }, _optional = {}): void {
+  ipc.handle(SITE_IPC_CHANNELS.setHome, async () => {
+    if (!deps.sharedSites) throw new DesktopIpcRefusal("Sites home settings are unavailable in this desktop version.");
     const picked = await deps.dialog.showOpenDialog({ title: "Choose Tovu Sites home", buttonLabel: "Use this folder", properties: ["openDirectory", "createDirectory"] });
     if (picked.canceled || !picked.filePaths[0]) return null;
     const selected = picked.filePaths[0];
-    if (!path.isAbsolute(selected) || !fs.statSync(selected).isDirectory()) throw new Error("Choose an existing absolute sites folder.");
+    if (!path.isAbsolute(selected) || !fs.statSync(selected).isDirectory()) throw new DesktopIpcRefusal("Choose an existing absolute sites folder.");
     deps.sharedSites.setHome({ path: selected });
     return { ...(deps.siteFolders?.read({}) ?? { roots: [], extraRoots: [] }), home: deps.sharedSites.home({}) };
   });
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.saveSettings, (_event, input: import("./contracts/project.ts").SiteSettingsPatch) => {
-    if (!deps.sharedSites || !deps.siteFolders) throw new Error("Sites settings are unavailable in this desktop version.");
+  ipc.handle(SITE_IPC_CHANNELS.saveSettings, (_event, input: import("./contracts/project.ts").SiteSettingsPatch) => {
+    if (!deps.sharedSites || !deps.siteFolders) throw new DesktopIpcRefusal("Sites settings are unavailable in this desktop version.");
     const invalidMessage = 'Sites settings accept only databases: "inSite" or "appData". Choose folders with the native picker.';
-    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error(invalidMessage);
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new DesktopIpcRefusal(invalidMessage);
     if (Object.keys(input).some((key) => key !== "databases") ||
-      (input.databases !== "inSite" && input.databases !== "appData")) throw new Error(invalidMessage);
+      (input.databases !== "inSite" && input.databases !== "appData")) throw new DesktopIpcRefusal(invalidMessage);
     deps.sharedSites.updateConfig({ patch: { databases: input.databases } });
     return deps.siteFolders.read({});
   });
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.listFolders, () => deps.siteFolders?.read({}) ?? { roots: deps.siteScanRoots, extraRoots: [] });
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.addFolder, () => handleAddSiteFolder({ deps }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.removeFolder, (_event, input: { root: string }) => {
-    if (typeof input?.root !== "string" || !path.isAbsolute(input.root)) throw new Error("Choose an absolute sites folder path to remove.");
-    if (!deps.siteFolders) throw new Error("Sites folders settings are unavailable in this desktop version.");
+  ipc.handle(SITE_IPC_CHANNELS.listFolders, () => deps.siteFolders?.read({}) ?? { roots: deps.siteScanRoots, extraRoots: [] });
+  ipc.handle(SITE_IPC_CHANNELS.addFolder, () => handleAddSiteFolder({ deps }));
+  ipc.handle(SITE_IPC_CHANNELS.removeFolder, (_event, input: { root: string }) => {
+    if (typeof input?.root !== "string" || !path.isAbsolute(input.root)) throw new DesktopIpcRefusal("Choose an absolute sites folder path to remove.");
+    if (!deps.siteFolders) throw new DesktopIpcRefusal("Sites folders settings are unavailable in this desktop version.");
     return deps.siteFolders.remove({ root: input.root });
   });
 }
 
 /** Rename, add, import, preview, locate and token-plugin channels. */
-function registerSiteImportHandlers<TCtx>({ deps, ctx }: { deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>> }, _optional = {}): void {
+function registerSiteImportHandlers<TCtx>({ deps, ctx, ipc }: { deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>>; ipc: ProjectDispatch }, _optional = {}): void {
   const states = ctx.states;
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.rename, (_event, input) => handleRename(input, { ...deps, siteRuntime: states }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.addSite, (_event, input) => handleAddSite({ ...deps, siteRuntime: states }, input ?? {}));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.importArchive, (_event, input) => handleImportArchive(input, { ...deps, siteRuntime: states }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.cancelImport, () => deps.stopRunningImports({}, { reason: "cancel" }));
+  ipc.handle(SITE_IPC_CHANNELS.rename, (_event, input) => handleRename(input, { ...deps, siteRuntime: states }));
+  ipc.handle(SITE_IPC_CHANNELS.addSite, (_event, input) => handleAddSite({ ...deps, siteRuntime: states }, input ?? {}));
+  ipc.handle(SITE_IPC_CHANNELS.importArchive, (_event, input) => handleImportArchive(input, { ...deps, siteRuntime: states }));
+  ipc.handle(SITE_IPC_CHANNELS.cancelImport, () => deps.stopRunningImports({}, { reason: "cancel" }));
   // Read cached bytes on demand; the reader hashes the id instead of using it as a file path.
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.preview, (_event, id) => deps.readPreviewDataUrl({ id }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.locate, (_event, id) => handleLocate({ id, deps: { ...deps, siteRuntime: states } }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.tokenSignInPlugins, () => handleTokenSignInPlugins(deps));
+  ipc.handle(SITE_IPC_CHANNELS.preview, (_event, id) => deps.readPreviewDataUrl({ id }));
+  ipc.handle(SITE_IPC_CHANNELS.locate, (_event, id) => handleLocate({ id, deps: { ...deps, siteRuntime: states } }));
+  ipc.handle(SITE_IPC_CHANNELS.tokenSignInPlugins, () => handleTokenSignInPlugins(deps, { propagateFailure: Boolean(deps.projectReporter) }));
 }

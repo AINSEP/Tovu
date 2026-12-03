@@ -376,7 +376,8 @@ function registeredSignInGuest(current = `${APP_ORIGIN}/admin`) {
   const registrar = source.slice(start, source.indexOf("\n}\n", start) + 2);
   const permissionWindows = source.match(/^const signInWindows = .+;$/m)?.[0] ?? "";
   runInNewContext(`${stripTypeScriptTypes(permissionWindows + "\n" + registrar)}; registerGuestNavigationPolicy();`, {
-    app, BrowserWindow: Popup, URL, shell: { openExternal: (url: string) => opened.push(url) },
+    app, BrowserWindow: Popup, URL, desktopReporter: {},
+    loadSignInPopup: ({ popup, url }: { popup: Popup; url: string }) => popup.loadURL(url), shell: { openExternal: (url: string) => opened.push(url) },
     installWebviewGuestPolicy, installGuestWindowOpenPolicy, isSameOrigin, isExternalBrowserUrl, ...signInLinks,
     isSupervisedGuestUrl: ({ raw }: { raw: string }) => { try { return [APP_ORIGIN, "http://127.0.0.1:4568"].includes(new URL(raw).origin); } catch { return false; } },
   });

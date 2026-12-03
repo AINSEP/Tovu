@@ -20,7 +20,14 @@ const OPERATIONS = new Set([
   "assistant.visitor-tool", "assistant.visitor-approval-resume", "site.export",
   "assistant.extensions.agent-plugins", "assistant.extensions.skills", "assistant.extensions.plugin-capabilities",
   "assistant.extensions.executable-agent-plugins",
-  "desktop-chat.boot", "desktop-chat.bridge", "desktop-site-tools.shutdown", "site_assistant.chat",
+  "desktop.preview.frame", "desktop.preview.listener", "desktop.preview.open", "desktop.preview.watch", "desktop.preview.unwatch",
+  "desktop.site-preview.fetch", "desktop.site-tools.fetch", "desktop.site-copy.snapshot", "desktop.project.catalog", "desktop.project.lifecycle", "desktop.project.settings", "desktop.project.import",
+  "desktop.project.write", "desktop.project.view", "desktop.project.signin", "desktop.owner-store", "desktop.storage.list", "desktop.storage.preview", "desktop.storage.act",
+  "desktop.site-maintenance", "desktop.server_exit", "desktop.sign-in.load",
+  "desktop.boot", "desktop.shell.load", "desktop.shell.mount", "desktop.shell.render", "desktop.window-recovery", "desktop.agent-scope.withdraw", "desktop.process_gone",
+  "desktop.chat.start", "desktop.chat.attach", "desktop.chat.stop", "desktop.chat.status",
+  "desktop.chat.inventory", "desktop.chat.conversation", "desktop.chat.directory", "desktop.chat.answer",
+  "desktop-chat.boot", "desktop-chat.bridge", "desktop.sites-tool", "desktop-site-tools.shutdown", "site_assistant.chat",
   "theme-preview:render", "theme-preview:refresh", "tool-access:lower", "site-update:status", "routines:store-open",
   "agent-plugins:write-note",
   "routes/agent-plugins/admin-surfaces", "routes/agent-plugins/files", "routes/agent-plugins/install-response",
@@ -97,7 +104,8 @@ const ID = /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const METHOD = /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE|OTHER)$/;
 const ROUTE = /^(?:unmatched|\/(?:[a-zA-Z0-9_:-]+\/)*[a-zA-Z0-9_:-]*)$/;
-const PROCESS = /^(?:server|daemon|desktop-main)$/;
+const PROCESS = /^(?:server|daemon|desktop-main|renderer|GPU|Utility|Zygote|sandbox-helper|pepper-plugin|pepper-broker|unknown)$/;
+const PROCESS_LOSS = /^(?:abnormal-exit|killed|crashed|oom|launch-failed|integrity-failure|unknown)$/;
 const TRACE = /^[a-f0-9]{32}$/;
 const SPAN = /^[a-f0-9]{16}$/;
 const STARTUP_STAGE = /^(?:custom-instructions|attachment-preparation|agent-plugin-preparation|tool-access-consent|session-binding|cli-launch|native-tool-policy|tool-gap-audit-subscription|runtime-preferences|shell-environment|cli-bridge-preparation|cli-execution)$/;
@@ -107,12 +115,13 @@ export function admittedOperation({ operation }: { operation?: string }, _option
 }
 
 const coordinates = { runId: UUID, batchId: UUID, requestId: UUID, principalId: UUID };
-const hostLabels = { route: ROUTE, "http.route": ROUTE, method: METHOD, "http.method": METHOD, process: PROCESS, stage: STARTUP_STAGE, executionId: UUID };
+const hostLabels = { route: ROUTE, "http.route": ROUTE, method: METHOD, "http.method": METHOD, process: PROCESS, processLossReason: PROCESS_LOSS, target: /^site-session$/, exitSignal: /^SIG[A-Z0-9]{1,12}$/, scopeKey: TRACE, stage: STARTUP_STAGE, executionId: UUID };
 const wireLabels = { incidentId: ID, traceId: TRACE, spanId: SPAN };
 const hostCoordinateLabels: Record<string, RegExp> = { ...coordinates, ...hostLabels };
 const wireCoordinateLabels: Record<string, RegExp> = { ...coordinates, ...wireLabels };
 
-function isHttpStatus({ key, value }: { key: string; value: number }): boolean {
+function admittedNumericCoordinate({ key, value }: { key: string; value: number }): boolean {
+  if (key === "exitCode") return Number.isInteger(value) && value >= 0 && value <= 255;
   return (key === "status" || key === "http.status_code") && Number.isInteger(value) && value >= 100 && value <= 599;
 }
 
@@ -125,7 +134,7 @@ export function admittedDiagnosticAttributes(
   const accepted: Record<string, string | number> = {};
   for (const [key, value] of Object.entries(attributes ?? {})) {
     if (typeof value === "number") {
-      if (!wire && isHttpStatus({ key, value })) accepted[key] = value;
+      if (!wire && admittedNumericCoordinate({ key, value })) accepted[key] = value;
       continue;
     }
     if (typeof value !== "string" || value.length > 128 || !Object.hasOwn(labels, key)) continue;

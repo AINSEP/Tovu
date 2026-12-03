@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerSiteThemePreviewIpc } from './site-theme-preview-ipc.ts';
@@ -23,7 +24,7 @@ test('IPC claims are scoped to a trusted sender and tab; closing tabs or destroy
   watch({ sender: { ...sender, id: 2 }, senderFrame: TOP_FRAME }, { siteDir: '/b', subscriptionId: '1' });
   assert.equal(claimed, 1);
   assert.deepEqual(deliveries, [{ siteDir: '/a', revision: 'one' }]);
-  handlers.get(channels.unwatch)!({ sender }, { subscriptionId: '1' });
+  handlers.get(channels.unwatch)!({ sender, senderFrame: TOP_FRAME }, { subscriptionId: '1' });
   assert.equal(cleaned, 1);
   watch({ sender, senderFrame: TOP_FRAME }, { siteDir: '/a', subscriptionId: '2' });
   destroyed(); assert.equal(cleaned, 2);
@@ -51,8 +52,9 @@ test('disposing releases every live claim of every sender, unhooks their destroy
 
 test('IPC ignores untrusted, destroyed or malformed claims and never pushes to a destroyed sender', () => {
   const handlers = new Map<string, Function>(), deliveries: unknown[] = [], detached: string[] = [];
+  let destroy!: () => void;
   let destroyed = false, claimed = 0, push!: (required: { frame: { siteDir: string; revision: string } }) => void;
-  const sender = { id: 1, getURL: () => 'file:///sites-home.html', once: () => {}, removeListener: (event: string) => { detached.push(event); }, isDestroyed: () => destroyed, send: (_channel: string, frame: unknown) => deliveries.push(frame) };
+  const sender = { id: 1, getURL: () => 'file:///sites-home.html', once: (_event: string, fn: () => void) => { destroy = fn; }, removeListener: (event: string) => { detached.push(event); }, isDestroyed: () => destroyed, send: (_channel: string, frame: unknown) => deliveries.push(frame) };
   const stranger = { ...sender, id: 2 };
   registerSiteThemePreviewIpc({
     ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); }, removeHandler: () => {} },
@@ -67,20 +69,20 @@ test('IPC ignores untrusted, destroyed or malformed claims and never pushes to a
   assert.equal(claimed, 0);
   // Unwatching an unknown sender or a malformed id is a no-op, not a throw.
   unwatch({ sender: stranger }, { subscriptionId: '1' });
-  unwatch({ sender }, { subscriptionId: '../x' });
+  unwatch({ sender, senderFrame: TOP_FRAME }, { subscriptionId: '../x' });
   unwatch({ sender }, null);
   watch({ sender, senderFrame: TOP_FRAME }, { siteDir: '/a', subscriptionId: '1' });
   watch({ sender, senderFrame: TOP_FRAME }, { siteDir: '/b', subscriptionId: '2' });
   assert.equal(claimed, 2);
   // One of two claims closed keeps the sender's destroy hook; the last one releases it.
-  unwatch({ sender }, { subscriptionId: '1' });
+  unwatch({ sender, senderFrame: TOP_FRAME }, { subscriptionId: '1' });
   assert.deepEqual(detached, []);
   destroyed = true;
   push({ frame: { siteDir: '/b', revision: 'late' } });
   assert.deepEqual(deliveries, []);
   watch({ sender, senderFrame: TOP_FRAME }, { siteDir: '/c', subscriptionId: '3' });
   assert.equal(claimed, 2);
-  unwatch({ sender }, { subscriptionId: '2' });
+  destroy();
   assert.deepEqual(detached, ['destroyed']);
 });
 
@@ -99,4 +101,37 @@ test('a non-top-frame preview invocation does not acquire a subscription', () =>
   // A frame torn down mid-flight arrives with no senderFrame at all: unknown origin, same refusal.
   handlers.get(channels.watch)!({ sender, senderFrame: null }, { siteDir: '/a', subscriptionId: 'frame-2' });
   assert.equal(claimed, 0, 'a subframe must not acquire a preview subscription');
+});
+
+test('admitted watch and unwatch faults carry references and release their claims', () => {
+  const ids = ['ERR-0000-0000-0000-0001', 'ERR-0000-0000-0000-0002'];
+  const { reporter, reports } = createRecordingReporter({ ids, iso: '2026-11-28T00:00:00Z' });
+  const handlers = new Map<string, Function>();
+  const delivered: unknown[] = [];
+  let attempts = 0, unhooked = 0;
+  const sender = { id: 1, getURL: () => TOP_FRAME.url, once: () => {}, removeListener: () => { unhooked++; },
+    isDestroyed: () => false, send: (_channel: string, frame: unknown) => delivered.push(frame) };
+  registerSiteThemePreviewIpc({
+    ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); }, removeHandler: () => {} },
+    allowed: ({ sender: source }) => source === sender,
+    reporter,
+    subscriptions: { watch: ({ siteDir, listener }) => {
+      if (++attempts === 1) throw new Error('PRIVATE_WATCH');
+      listener({ frame: { siteDir, revision: 'one' } });
+      return () => { throw new Error('PRIVATE_UNWATCH'); };
+    } },
+  });
+  const event = { sender, senderFrame: TOP_FRAME };
+  const input = { siteDir: '/site', subscriptionId: 'same' };
+  const watch = handlers.get(channels.watch)!, unwatch = handlers.get(channels.unwatch)!;
+  assert.equal(watch({ ...event, senderFrame: null }, input), undefined);
+  assert.equal(attempts, 0);
+  assert.deepEqual(watch(event, input), { kind: 'desktop-failure', code: 'PREVIEW_WATCH_FAILED', errorId: ids[0] });
+  assert.equal(watch(event, input), undefined);
+  assert.equal(attempts, 2);
+  assert.deepEqual(delivered, [{ siteDir: '/site', revision: 'one' }]);
+  assert.deepEqual(unwatch(event, input), { kind: 'desktop-failure', code: 'PREVIEW_UNWATCH_FAILED', errorId: ids[1] });
+  assert.equal(unwatch(event, input), undefined);
+  assert.equal(unhooked, 2);
+  assert.deepEqual(reports.map(report => report.context.incidentId), ids);
 });

@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 /** Binding S3: main-frame-only IPC, project-only saves, the confirmed legacy import and the start-up settle. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -351,4 +352,28 @@ test('the disconnect confirmation says so when no site uses the shared connectio
   const { detail } = disconnectConfirmation({ report: { id: 'oauth', label: 'Calendar', sites: [], revision: 1, sourceDigest: 'none',
     applied: false, status: 'connected', remoteRevocation: 'pending' } });
   assert.equal(detail.split('\n\n').slice(0, 2).join('\n\n'), 'Calendar\n\nNo sites currently use this shared connection.');
+});
+
+test("rejected import and disconnect join the canonical reporter without poisoning the next operation", async () => {
+  const ids = ["ERR-0000-0000-0000-0001", "ERR-0000-0000-0000-0002"];
+  const { reporter, reports } = createRecordingReporter({ ids, iso: "2026-11-28T00:00:00Z" });
+  const controller = createOwnerStoreController({
+    reporter, pickBackup: async () => backupPath, confirmImport: async () => true,
+    run: async ({ action }) => {
+      if (action !== "status") throw new Error(secret);
+      return { version: 1, ok: true, action, data: { legacy: "none", entries: 0, grants: 0 } } as OwnerStoreReply<typeof action>;
+    },
+  });
+  const imported = await controller.execute({ action: "import", input: { source: "backup", passphrase: secret } });
+  const disconnected = await controller.execute({ action: "disconnect", input: { id: "oauth", expectedRevision: 2 } });
+  for (const [i, result] of [imported, disconnected].entries()) {
+    assert.equal(result.ok, false);
+    if (result.ok) assert.fail("fault must return operation-failed");
+    assert.equal(result.error.code, "operation-failed");
+    assert.equal(result.error.errorId, ids[i]);
+    assert.doesNotMatch(JSON.stringify(result), new RegExp(secret));
+    assert.equal(reports[i]?.context.incidentId, ids[i]);
+  }
+  assert.equal((await controller.execute({ action: "status", input: {} })).ok, true);
+  assert.equal(reports.length, 2);
 });

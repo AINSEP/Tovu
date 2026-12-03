@@ -1,24 +1,43 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { readDesktopIpcFailure, type DesktopIpcFailure } from "./desktop-ipc-failure.js";
 /** Preload's narrow DI adapter: Electron events and credentials never reach the listener. */
 import { SITE_THEME_PREVIEW_CHANNELS as channels, type SiteThemePreviewRefresh } from './project.js';
+
+type SiteThemePreviewWatch = (required: {
+  siteDir: string;
+  listener: (frame: SiteThemePreviewRefresh) => void;
+  onFailure?: (failure: DesktopIpcFailure) => void;
+}, optional?: {}) => () => void;
 
 export function createSiteThemePreviewBridge(
   { invoke, subscribe }: {
     invoke: (required: { channel: string; input: { subscriptionId: string; siteDir?: string } }, options?: {}) => Promise<unknown>;
     subscribe: (required: { channel: string; listener: (frame: SiteThemePreviewRefresh) => void }, options?: {}) => () => void;
   }, _optional = {},
-) {
+): SiteThemePreviewWatch {
   let sequence = 0;
-  return ({ siteDir, listener }: { siteDir: string; listener: (frame: SiteThemePreviewRefresh) => void }, _optional = {}) => {
+  return ({ siteDir, listener, onFailure }, _optional = {}): (() => void) => {
     sequence++;
     const subscriptionId = `theme-preview-${sequence}`;
     let closed = false;
     const detach = subscribe({ channel: channels.event, listener: (frame) => { if (!closed) listener(frame); } });
-    void invoke({ channel: channels.watch, input: { siteDir, subscriptionId } }).catch((error: unknown) => console.error("[theme-preview] Could not watch the site", describeErrorForLog({ err: error })));
+    const releaseListener = (): void => {
+      if (closed) return;
+      closed = true;
+      detach();
+    };
+    void invoke({ channel: channels.watch, input: { siteDir, subscriptionId } }).then(value => {
+      const failure = readDesktopIpcFailure({ value });
+      if (!failure || closed) return;
+      releaseListener();
+      onFailure?.(failure);
+    }, releaseListener).catch(() => {});
     return () => {
       if (closed) return;
-      closed = true; detach();
-      void invoke({ channel: channels.unwatch, input: { subscriptionId } }).catch((error: unknown) => console.error("[theme-preview] Could not stop watching the site", describeErrorForLog({ err: error })));
+      releaseListener();
+      void invoke({ channel: channels.unwatch, input: { subscriptionId } }).then(value => {
+        const failure = readDesktopIpcFailure({ value });
+        if (failure) onFailure?.(failure);
+      }, () => {}).catch(() => {});
     };
   };
 }

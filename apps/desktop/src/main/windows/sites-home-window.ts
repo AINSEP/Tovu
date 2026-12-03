@@ -62,6 +62,7 @@ interface SitesHomePorts<W extends SitesHomeWindow> {
   openExternal: (required: { url: string }) => void;
   relayFindResults: (args: { window: W }) => unknown;
   registerSpellCheck: (args: { webContents: SpellCheckWebContents }) => unknown;
+  recoverLoadFailure?: (required: { window: W; error: unknown; operation: string; step: string; retry: () => void }) => void;
   registerPreviewGuest?: (args: { window: W; webContents: SpellCheckWebContents }) => unknown;
   showErrorBox: (required: { title: string; message: string }) => void;
   logError: (required: { message: string }) => void;
@@ -165,6 +166,22 @@ function installGuestAttachPolicy<W extends SitesHomeWindow>({ window, ports }: 
   });
 }
 
+function loadSitesHome<W extends SitesHomeWindow>(
+  { window, ports }: { window: W; ports: SitesHomePorts<W> },
+  _optional = {},
+): void {
+  const onFailure = (error: unknown): void => {
+    if (window.isDestroyed()) return;
+    ports.recoverLoadFailure?.({
+      window, error, operation: "desktop.shell.load", step: "Load the Projects window",
+      retry: () => loadSitesHome({ window, ports }),
+    });
+  };
+  // Keep the synchronous window return, while owning both native load failure modes.
+  try { void window.loadFile(ports.rendererPath).catch(onFailure); }
+  catch (error) { onFailure(error); }
+}
+
 /**
  * Open the sites home UI, ported from Tovu-Runner (the Projects screen). Boot mode 0 — see `main.ts`'s header.
  *
@@ -224,7 +241,7 @@ function openSitesHomeWindow<W extends SitesHomeWindow>(
     openExternal: ports.openExternal,
   });
 
-  void window.loadFile(ports.rendererPath);
+  loadSitesHome({ window, ports });
   return window;
 }
 

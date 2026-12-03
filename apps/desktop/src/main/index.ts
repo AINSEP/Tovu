@@ -105,7 +105,6 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
  *   real launch — see the constant's own doc for why this exists instead of scoping `HOME`.
  */
 import type { CliMode } from "../tovu-server.ts";
-import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
 import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from "../shared-sites.ts";
 import fs from "node:fs";
@@ -149,10 +148,19 @@ import { registerFindInPageIpc, relayFindResults } from "../find-in-page-ipc.ts"
 import { registerHandoffForwarding } from "@jini-ai/desktop-host/electron/handoff";
 import { IMPORT_HANDOFF_CHANNELS, IMPORT_HANDOFF_SENDER_REFUSED, importHandoffRequest } from "../contracts/import-handoff.ts";
 import { registerRunnerIpcStubs } from "../runner-ipc-stubs.ts";
+import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createErrorReporter, NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createSystemClock } from "@jini-ai/platform/system";
+import { createTovuErrorReporter } from "../../../website/src/server/runtime/composition/error-reporter.ts";
+import { processBuildConstants } from "../../../website/src/server/runtime/composition/build-constants.ts";
 import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
+import { bindDesktopSiteFetch } from "./boot/site-session-fetch.ts";
 import { createDesktopResources } from "../desktop-resources.ts";
-import { reportDesktopServerExit } from '../product-telemetry.ts';
+import type { ProjectIpcDeps } from "../project-ipc.types.ts";
+import { bindDesktopSiteExit, createSiteMaintenanceTick } from "../project-ipc.site-lifecycle.ts";
 import { registerResourcesIpc } from "../resources-ipc.ts";
 import { runOwnerStoreCli } from "../owner-store-cli.ts";
 import { createOwnerStoreController, disconnectConfirmation, importConfirmation, registerOwnerStoreIpc, settleLegacyOwnerStore } from "../owner-store-ipc.ts";
@@ -204,6 +212,9 @@ import type { SelftestTracker } from "@jini-ai/desktop-host/electron/selftest";
 import { promptForSiteDir as promptForSiteFolder } from "./windows/site-folder-prompt.ts";
 import { createAppWindow } from "./windows/app-window.ts";
 import { desktopCopy } from "../desktop-i18n.ts";
+import { registerShellRecoveryIpc } from "../product-telemetry-ipc.ts";
+import { loadSignInPopup } from "./windows/sign-in-popup.ts";
+import { createWindowRecovery } from "./windows/window-recovery.ts";
 import { openSitesHomeWindow as openSitesHomeWindowWith } from "./windows/sites-home-window.ts";
 import { openSiteWindow as openSiteWindowWith } from "./windows/site-window.ts";
 import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-navigation";
@@ -217,7 +228,7 @@ import { startRoutineSiteInBackground } from "../project-ipc.server.ts";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/desktop-updater.ts";
 import { explainOthersOpen, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
-import { armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
+import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
 import { createSiteBackend } from "./boot/site-backend.ts";
 import { createDesktopAgentService } from "../desktop-agent-service.ts";
 import { createSitePreviewCapture, createPreviewTargetResolver, sweepSitePreviewsOnBoot as sweepSitePreviewsOnBootIn, PREVIEW_CAPTURE_DEBOUNCE_MS, type PreviewTarget } from "./boot/site-preview.ts";
@@ -439,12 +450,25 @@ const sharedSites = createSitesWorkspace({}, { cwd: PAYLOAD_ROOT, sourceRoots, c
 const siteDiscovery = createSiteDiscoveryLanes({ discover: ({ scanRoots, signal }) => discoverDesktopSites({ statePath: stateFilePath({ userDataDir: app.getPath("userData") }), scanRoots,
   workspaceOptions: { cwd: PAYLOAD_ROOT, sourceRoots } }, { signal }) });
 
+/** The product telemetry handle (a no-op until boot) and the listeners `before-quit` disposes. */
+const productState = createDesktopProductState();
+// Keep one incident owner before readiness and across the switch to consent-aware destinations.
+const desktopReporter = createTovuErrorReporter({
+  logger: createConsoleLogger({ prefix: "" }), clock: createSystemClock(), versions: processBuildConstants(),
+  tracker: { error: (required, optional) => productState.product.tracker.error(required, optional) },
+}, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
+armDesktopProcessReporting({ state: productState, reporter: desktopReporter });
+
+const desktopOperations: Pick<ObservabilityPort, "trackOperation"> = {
+  trackOperation: (input) => productState.product.operations?.trackOperation(input) ?? NOOP_OPERATION_TRACKER,
+};
+
 // Only the payload child opens project.db or a legacy owner.db. Electron chooses the profile
 // (Roaming on Windows) and the native backup picker; no path comes from the renderer.
 const runOwnerStore: Parameters<typeof createOwnerStoreController>[0]["run"] = (input) =>
   runOwnerStoreCli({ ...input, repoRoot: PAYLOAD_ROOT, userDataDir: app.getPath("userData") }, { cliMode: resolveCliMode() });
 const ownerStore = createOwnerStoreController({
-  run: runOwnerStore,
+  run: runOwnerStore, reporter: desktopReporter,
   pickBackup: async () => {
     const filters = [{ name: "Tovu shared keys backup", extensions: ["tovu-owner-backup"] }];
     const pick = await dialog.showOpenDialog({ title: "Import shared keys", filters, properties: ["openFile"] });
@@ -489,25 +513,37 @@ const recoveringSiteWindows = new Map<string, BrowserWindow>();
  * to "Start site", and the 4 s renderer poll re-read an answer that could not change.
  */
 const openSites = createChildEntries<OpenSite>({
-  onUnexpectedExit: ({ key: siteDir, exit, entry }) => {
-    sitePreviewScheduler.cancel({ key: siteDir }, {});
-    siteThemePreviews.stop({ siteDir }, {});
-    // The row exists to let the NEXT launch reap a child this process left running. This one is
-    // already gone, so the row is now a lie that `reconcileOrphans` would spend a `ps` call on.
-    // Narrowed by pid: this instance's own file can also hold a still-draining earlier child's row
-    // for this same site (D-07).
-    siteChildRegistry.recordClosed({ registryDir: registryDirPath({ userDataDir: app.getPath("userData") }), key: siteDir }, { pid: entry.server.pid });
-    if (quitPhase !== "idle") return;
-    if (entry.window) recoveringSiteWindows.set(siteDir, entry.window);
-    siteLifecycle?.onServerExit({ siteDir, exit, server: entry.server }, {});
-    if (exit.code === SITE_SLEEP_EXIT_CODE) return;
-    reportDesktopServerExit({ tracker: productState.product.tracker, code: exit.code, signal: exit.signal });
-    console.warn(`tovu desktop: ${siteDir}'s server exited on its own (code ${exit.code ?? "none"}, signal ${exit.signal ?? "none"}). Automatic restart follows this site's retry limit.`);
-  },
+  onUnexpectedExit: bindDesktopSiteExit<OpenSite>({
+    cancelPreview: ({ siteDir }) => sitePreviewScheduler.cancel({ key: siteDir }, {}),
+    stopPreview: ({ siteDir }) => siteThemePreviews.stop({ siteDir }, {}),
+    removeRegistryRow: ({ siteDir, pid }) => siteChildRegistry.recordClosed({
+      registryDir: registryDirPath({ userDataDir: app.getPath("userData") }), key: siteDir,
+    }, { pid }),
+    isQuitting: () => quitPhase !== "idle",
+    onExit: ({ siteDir, exit, entry, errorId }) => {
+      if (entry.window) recoveringSiteWindows.set(siteDir, entry.window);
+      siteLifecycle?.onServerExit({ siteDir, exit, server: entry.server }, { errorId });
+    },
+    reporter: desktopReporter,
+    warn: ({ errorId }) => console.warn(`Tovu could not keep a site running. Check Projects for its status. Reference ${errorId}.`),
+  }),
 });
 
-/** The product telemetry handle (a no-op until boot) and the listeners `before-quit` disposes. */
-const productState = createDesktopProductState();
+const recoverDesktopWindow = createWindowRecovery<BrowserWindow>({
+  reporter: desktopReporter,
+  askToRetry: async ({ window, errorId }) => {
+    if (SELFTEST || isUnattendedSiteLaunch()) return false;
+    const { response } = await dialog.showMessageBox(window, {
+      type: "error", message: "Tovu could not load this window.",
+      detail: `Reload this window to try again. Reference ${errorId}.`,
+      buttons: ["Reload", "Cancel"], defaultId: 0, cancelId: 1,
+    });
+    return response === 0;
+  },
+});
+app.on("browser-window-created", (_event, window) => {
+  window.webContents.on("did-finish-load", () => recoverDesktopWindow.reset({ window }));
+});
 // One cache/sampler serves the chip, Resources panel and product observations in every boot mode.
 const desktopResources = createDesktopResources({ desktopPid: process.pid, platform: process.platform,
   listUsage: () => listProcessUsage(), now: Date.now, totalMem: totalmem,
@@ -522,19 +558,35 @@ async function initializeDesktopProductTelemetry(): Promise<void> {
   const preferencePath = desktopPreferencesPath();
   await initializeProductTelemetryIn({ app, processInfo: process, crashReporter, ipcMain, webContents, windows: BrowserWindow,
     preferencePath, isShellPage: ({ url }) => isShellPage({ raw: url }), monitor: desktopResources, state: productState,
+    reporter: desktopReporter,
+    recoverRenderer: ({ contents, failure, attributes }) => {
+      const window = BrowserWindow.getAllWindows().find(candidate => candidate.webContents === contents);
+      if (!window || window.isDestroyed()) return false;
+      recoverDesktopWindow({ ...failure, window, retry: () => window.reload() }, { attributes });
+      return true;
+    },
     armConsent: () => armFirstProductConsent<BrowserWindow>({ app, dialog, menu: Menu, preferencePath, state: productState }) });
 }
 
+const fetchThemePreview = bindDesktopSiteFetch({
+  session: ({ partition }) => desktopPartitions.siteSession({ partition }),
+  operation: "desktop.site-preview.fetch", operations: desktopOperations,
+});
+const fetchSiteTools = bindDesktopSiteFetch({
+  session: ({ partition }) => desktopPartitions.siteSession({ partition }),
+  operation: "desktop.site-tools.fetch", operations: desktopOperations,
+});
+
 /** Main owns the authenticated transport; tabs hold disposable claims, never credentials. */
-const siteThemePreviews = createSiteThemePreviewSubscriptions({ ports: {
+const siteThemePreviews = createSiteThemePreviewSubscriptions({ reporter: desktopReporter, ports: {
   current: ({ siteDir }) => {
     const entry = openSites.get(siteDir);
     return entry ? { port: entry.server.port, workspaceId: entry.server.workspaceId,
       partition: sitePartition({ siteDir }), lifecycle: entry.server } : undefined;
   },
   open: ({ target, getRevision, onFrame }) => openSiteThemePreviewStream({
-    target, getRevision, onFrame,
-    fetch: (url, init) => desktopPartitions.siteSession({ partition: target.partition }).fetch(String(url), { ...init, credentials: "include" }),
+    target, getRevision, onFrame, reporter: desktopReporter,
+    fetch: (url, init) => fetchThemePreview({ partition: target.partition, url: String(url), init: { ...init, credentials: "include" } }),
   }),
 } });
 
@@ -550,8 +602,7 @@ const desktopSiteTools = createDesktopSiteToolGateway({
   request: ({ target, path: route, init }) => {
     const entry = [...openSites.values()].find(row => row.server === target.generation);
     if (!entry) throw new Error("Site stopped or restarted");
-    return desktopPartitions.siteSession({ partition: sitePartition({ siteDir: entry.siteDir }) })
-      .fetch(new URL(route, target.origin).href, init);
+    return fetchSiteTools({ partition: sitePartition({ siteDir: entry.siteDir }), url: new URL(route, target.origin).href, init });
   },
 });
 
@@ -659,6 +710,7 @@ function createWindow({ url }: { url: string }, { title, partition }: { title?: 
 /** Open the sites home UI (boot mode 0); `null` when the renderer is not built. See `sites-home-window.ts`. */
 function openSitesHomeWindow(): BrowserWindow | null {
   return openSitesHomeWindowWith<BrowserWindow>({ ports: {
+    recoverLoadFailure: recoverDesktopWindow,
     rendererPath: SITES_RENDERER_PATH, sitesPreloadPath: SITES_PRELOAD_PATH, guestPreloadPath: SPEECH_PRELOAD_PATH,
     userDataDir: app.getPath("userData"), fileExists: ({ filePath }) => fs.existsSync(filePath),
     createBrowserWindow: (options) => new BrowserWindow(options), getAllDisplays: () => screen.getAllDisplays(),
@@ -675,6 +727,7 @@ function openSitesHomeWindow(): BrowserWindow | null {
 /** One main owns the desktop capability, regardless of its window/site count. It is never
  * republished when this instance attaches to another main's server. */
 const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
+  reporter: desktopReporter, identityOperations: desktopOperations,
   projectsPath: sitesFilePath({ userDataDir: app.getPath("userData") }),
   beforeAddedRows: desktopPartitions.beforeAddedRows,
   revealPath: async ({ target }) => { shell.showItemInFolder(target); },
@@ -685,7 +738,7 @@ const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
 const desktopAgentService = createDesktopAgentService({
   repoRoot: PAYLOAD_ROOT, cliMode: resolveCliMode(),
   registryPath: agentServiceRegistryPath({ registryDir: registryDirPath({ userDataDir: app.getPath("userData") }) }, {}),
-}, {});
+}, { reporter: desktopReporter });
 const siteBackend = createSiteBackend<TovuServerHandle>({ ports: {
   agentService: desktopAgentService,
   partitionFor: ({ siteDir }) => sitePartition({ siteDir }),
@@ -807,7 +860,15 @@ function registerGuestNavigationPolicy(): void {
       installGuestWindowOpenPolicy({ contents: popup.webContents, isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl({ raw: url }), openExternal: ({ url: next }) => void shell.openExternal(next) });
       popup.webContents.on("will-navigate", (event, next) => { if (!isExternalBrowserUrl({ raw: next })) event.preventDefault(); });
       popup.webContents.on("will-redirect", (event) => { if (event.isMainFrame && !isExternalBrowserUrl({ raw: event.url })) event.preventDefault(); });
-      void popup.loadURL(url);
+      void loadSignInPopup({ popup, url, reporter: desktopReporter, offerRecovery: async ({ errorId }) => {
+        if (SELFTEST || contents.isDestroyed()) return;
+        const parent = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
+        if (!parent || parent.isDestroyed()) return;
+        await dialog.showMessageBox(parent, {
+          type: "error", message: "Could not open the sign-in page.",
+          detail: `Open the sign-in link again from the site. Reference ${errorId}.`, buttons: ["Back to site"],
+        });
+      } });
     } }));
 }
 
@@ -843,10 +904,10 @@ function refreshAppMenu(ctx: SiteOpenCtx): void {
 }
 
 /** Report a boot failure where the user can actually see it — see `boot-failure.ts`. */
-function reportBootFailure({ error }: { error: Error }, _optional = {}): Promise<void> {
+function reportBootFailure({ error }: { error: unknown }, _optional = {}): Promise<void> {
   return reportBootFailureIn({ error, ports: { selftest: SELFTEST,
     isUnattended: isUnattendedSiteLaunch,
-    showError: ({ title, content }) => dialog.showErrorBox(title, content), logError: ({ message }) => console.error(message),
+    showError: ({ title, content }) => dialog.showErrorBox(title, content), reporter: desktopReporter,
     setExitCode: ({ code }) => { process.exitCode = code; }, openSiteCount: () => openSites.size, quit: () => app.quit(), exit: ({ code }) => app.exit(code) } });
 }
 
@@ -960,6 +1021,13 @@ function armQuitSignals(): void {
 
 /** The IPC every boot mode's windows may call, registered before the mode split. */
 function registerAppWideIpc(): void {
+  registerShellRecoveryIpc({ ipcMain, reporter: desktopReporter,
+    isShellPage: ({ url }) => url === pathToFileURL(SITES_RENDERER_PATH).href,
+    recoverMount: ({ sender, failure }) => {
+      const window = BrowserWindow.getAllWindows().find(candidate => candidate.webContents === sender);
+      return window ? recoverDesktopWindow({ ...failure, window, retry: () => window.reload() }) : undefined;
+    },
+  });
   // Registered before either boot-mode branch so a window's very first `isAvailable()`
   // call (fired from the preload the instant the page mounts) never races an unregistered
   // channel — see `SPEECH_PRELOAD_PATH`'s own doc for why this and the preload path are both
@@ -980,7 +1048,7 @@ function registerAppWideIpc(): void {
     read: () => readMaximumLiveSiteViews({ preferencePath: desktopPreferencesPath() }),
     write: saveMaximumLiveSiteViews,
   });
-  registerSiteThemePreviewIpc({ ipcMain, subscriptions: siteThemePreviews,
+  registerSiteThemePreviewIpc({ ipcMain, subscriptions: siteThemePreviews, reporter: desktopReporter,
     allowed: ({ sender }) => !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,
   });
   // P11 ST-18a.T desktop Storage sheet — DARK: STORAGE_SHEET_ENABLED is false, so nothing is built or registered.
@@ -1003,7 +1071,7 @@ function desktopStorageSheetDeps(_requiredArgs: Record<string, never> = {}, _opt
       fs: nodePartitionPassFs({ fs }), root: { isManaged: desktopPartitions.isManaged }, newToken: () => randomBytes(16).toString("hex") }),
     confirmDialog: async (input) => (await dialog.showMessageBox(storageConfirmDialog(input))).response === 1,
     itemIds: createStorageItemIds<StorageTarget>({ randomId: () => randomBytes(16).toString("hex"), now: () => Date.now() }),
-    reportError: ({ where, error }) => console.error(`[storage-sheet] ${where}: ${error instanceof Error ? error.message : String(error)}`),
+    reportError: ({ where, error }) => desktopReporter.record({ error, operation: `desktop.storage.${where}`, step: "Use the Storage sheet" }),
     now: () => new Date(),
     ...bindStorageSheetSources({
       projectsPath: sitesFilePath({ userDataDir: app.getPath("userData") }), readProjects: readProjectsFile, ledger: desktopRetirement.ledger, measure: cacheMeasure,
@@ -1050,7 +1118,12 @@ type SitesHomeCtx = ReturnType<typeof sitesHomeCtx>;
 
 /** `project-ipc.ts`'s deps bag — built once, see `runSitesHomeBoot`. */
 function buildProjectDeps(sitesCtx: SitesHomeCtx) {
+  const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
   return {
+    projectReporter: desktopReporter,
+    allowProjectIpc: ({ sender, senderFrame }: Parameters<NonNullable<ProjectIpcDeps["allowProjectIpc"]>>[0]) =>
+      senderFrame?.parent === null && senderFrame.url === shellUrl && isSitesHomeMainFrame({ sender: sender as WebContents, shellUrl }),
+
     // Use the same canonical shell page as preview and settings authorization.
     isPresenceShell: (sender: { isDestroyed(): boolean; getURL(): string }) =>
       !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,
@@ -1106,7 +1179,7 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
       sitePreviewScheduler.cancel({ key: siteDir }, {});
       siteThemePreviews.stop({ siteDir }, {});
     },
-    sharedSites,
+    sharedSites, identityOperations: desktopOperations,
     // The erase arm's sign-in removal proof (ST-2b): the profile's one ledger, shared with the interlock.
     retirement: desktopRetirement.port,
     // The card's Stop for a site `npm run dev` (or another instance) serves — owner 2026-10-13.
@@ -1173,11 +1246,12 @@ function singleWindowPorts({ openWindow }: { openWindow: () => void }, _optional
 function registerProjectLifecycle(projectDeps: ReturnType<typeof buildProjectDeps>): void {
   siteLifecycle ??= registerSiteIpcHandlers(projectDeps);
   if (siteMaintenanceTimer) return;
-  siteMaintenanceTimer = setInterval(() => {
-    void desktopResources.get({ panelOpen: true }, {})
-      .then(snapshot => siteLifecycle?.maintain({ snapshot }, {}))
-      .catch(() => console.warn("tovu desktop: site maintenance deferred; resource state is unavailable."));
-  }, 30_000);
+  const tick = createSiteMaintenanceTick({
+    sample: () => desktopResources.get({ panelOpen: true }, {}),
+    maintain: ({ snapshot }) => siteLifecycle?.maintain({ snapshot }, {}),
+    reporter: desktopReporter,
+  });
+  siteMaintenanceTimer = setInterval(() => { void tick(); }, 30_000);
   siteMaintenanceTimer.unref();
 }
 
@@ -1213,7 +1287,7 @@ function startSitesHomeChat(
         ...(typeof currentDirectory === "string" ? { defaultPath: currentDirectory } : {}) });
       return selection.canceled ? null : selection.filePaths[0] ?? null;
     },
-  }, options);
+  }, { ...options, reporter: desktopReporter, identityOperations: desktopOperations });
 }
 
 /** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */
@@ -1305,7 +1379,7 @@ function armRoutinesOnReady(_requiredArgs: Record<string, never> = {}, _optional
   void armed.booted.catch((error: unknown) => console.warn("[tovu-desktop] routines: background start failed", error));
 }
 
-app.whenReady().then(bootDesktop).catch((error: Error) => reportBootFailure({ error }));
+app.whenReady().then(bootDesktop).catch((error: unknown) => reportBootFailure({ error }));
 
 /**
  * Every spawned `tovu serve` must not outlive the app, and each must be given the chance to shut

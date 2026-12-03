@@ -1,8 +1,9 @@
 /** Admit only the trusted shell's main frame and the existing product catalog. */
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { Tracker } from '@jini-ai/core/contracts/site/diagnostics-observability';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { PRODUCT_EVENTS } from '../../website/src/server/runtime/composition/product-events.ts';
-import { PRODUCT_TELEMETRY_CHANNEL, type ShellTelemetryPayload } from './contracts/product-telemetry.ts';
+import { PRODUCT_TELEMETRY_CHANNEL, SHELL_RECOVERY_CHANNEL, type ShellFailureReply, type ShellTelemetryPayload } from './contracts/product-telemetry.ts';
 interface Sender { getURL(): string }
 interface TelemetryEvent { sender: Sender; senderFrame: { url: string; parent: unknown } | null }
 
@@ -75,4 +76,33 @@ export function registerProductTelemetryIpc({ ipcMain, isShellPage, tracker }: {
   };
   ipcMain.on(PRODUCT_TELEMETRY_CHANNEL, listener);
   return () => { ipcMain.removeListener(PRODUCT_TELEMETRY_CHANNEL, listener); };
+}
+
+type ShellIncident = Parameters<ErrorReporter['record']>[0];
+
+function shellIncident({ input }: { input: unknown }, _optional = {}): ShellIncident | undefined {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return;
+  const record = input as Record<string, unknown>;
+  if (record.kind !== 'mount' && record.kind !== 'render') return;
+  const payload = errorPayload({ record });
+  if (payload?.kind !== 'error') return;
+  const error = new Error(payload.message);
+  error.stack = payload.stack;
+  return { error, operation: record.kind === 'mount' ? 'desktop.shell.mount' : 'desktop.shell.render', step: 'Open the Projects view' };
+}
+
+/** Only the desktop shell's current top frame can request native recovery or a reference. */
+export function registerShellRecoveryIpc({ ipcMain, isShellPage, reporter, recoverMount }: {
+  ipcMain: { handle(channel: string, listener: (event: TelemetryEvent, input: unknown) => ShellFailureReply): unknown };
+  isShellPage: (required: { url: string }) => boolean;
+  reporter: Pick<ErrorReporter, 'record'>;
+  recoverMount: (required: { sender: Sender; failure: ShellIncident }) => ShellFailureReply;
+}, _optional = {}): void {
+  ipcMain.handle(SHELL_RECOVERY_CHANNEL, (event, input) => {
+    if (!fromShellMainFrame({ event, isShellPage })) return;
+    const failure = shellIncident({ input });
+    if (!failure) return;
+    if (failure.operation === 'desktop.shell.mount') return recoverMount({ sender: event.sender, failure });
+    return reporter.record(failure);
+  });
 }

@@ -1,3 +1,4 @@
+import type { DesktopIpcFailure } from "../contracts/desktop-ipc-failure.js";
 import type { TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
 import type { ChatMessage } from '@jini-ai/chat/core';
 import type { AgentInventorySummary } from '@jini-ai/core/contracts/agents/inventory';
@@ -84,8 +85,7 @@ export interface RunnerInventoryBridge {
   /** Read-only new-site destination, with the user home for display shortening. */
   planNewDir?: (input: { name: string }) => Promise<{ path: string; homeDir: string }>;
   createSite: (input: CreateSiteInput) => Promise<CreatedSiteRecord | null>;
-  /** The services the create form can offer a token field for. Never rejects; `[]` on failure.
-   *  Optional so an older preload without it simply offers none. */
+  /** Services the create form may offer. The form can continue without the optional fields. */
   listTokenSignInPlugins?: () => Promise<readonly TokenSignInPlugin[]>;
   /** Changes a site's display name (`config.json`'s `name`) and resolves the refreshed record.
    *  Rejects with an operator-facing reason — surface it verbatim; see `apps/desktop/src/renderer/use-site-rename.hooks.ts`. */
@@ -106,11 +106,12 @@ export interface RunnerInventoryBridge {
   deleteSite: (required: { id: string }, options?: {}) => Promise<void>;
   /** Hands one of a project's surfaces to the default browser. Main derives the url from the id. */
   openSiteExternal: (input: OpenSiteSurfaceInput) => Promise<void>;
-  chatStart: (input: WorkspaceChatStartInput) => Promise<WorkspaceChatStartResult>;
-  chatReattach: (input: WorkspaceChatReattachInput) => Promise<void>;
+  chatStart: (input: WorkspaceChatStartInput) => Promise<WorkspaceChatStartResult | DesktopIpcFailure>;
+  chatReattach: (input: WorkspaceChatReattachInput) => Promise<void | DesktopIpcFailure>;
   chatDetach: (required: { subscriptionId: string }, options?: {}) => Promise<void>;
-  chatStop: (required: { runId: string }, options?: {}) => Promise<void>;
-  chatStatus: (required: { runId: string }, options?: {}) => Promise<WorkspaceChatRunSnapshot | null>;
+  chatStop: (required: { runId: string }, options?: {}) => Promise<void | DesktopIpcFailure>;
+  onChatStopFailure?: (required: { listener: (failure: DesktopIpcFailure) => void }, optional?: {}) => () => void;
+  chatStatus: (required: { runId: string }, options?: {}) => Promise<WorkspaceChatRunSnapshot | null | DesktopIpcFailure>;
   /** Writes one dropped/picked file's bytes into Runner's staging directory; resolves its absolute path. */
   saveChatAttachment: (input: SaveChatAttachmentInput) => Promise<SaveChatAttachmentResult>;
   /** The fleet chat's persisted conversation threads. Most-recently-active first. */
@@ -130,7 +131,7 @@ export interface RunnerInventoryBridge {
   onOpenImport: (required: { listener: (request: ImportHandoffRequest) => void }, options?: {}) => () => void;
   /** Fires on the app menu's History > Back / Forward (Cmd+[ / Cmd+]); returns its teardown. */
   /** Owns this tab's main-process theme feed claim until cleanup (also for hidden public tabs). */
-  watchSitePreview?: (required: { siteDir: string; listener: (frame: SiteThemePreviewRefresh) => void }) => () => void;
+  watchSitePreview?: (required: { siteDir: string; listener: (frame: SiteThemePreviewRefresh) => void; onFailure?: (failure: DesktopIpcFailure) => void }) => () => void;
   onSiteHistory: (required: { listener: (command: SiteHistoryCommand) => void }, options?: {}) => () => void;
   /** Fires on the app menu's Find (Cmd+F); returns its teardown. See `use-find-in-page.hooks.ts`. */
   onFindToggle: (required: { listener: () => void }, options?: {}) => () => void;

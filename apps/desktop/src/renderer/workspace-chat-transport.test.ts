@@ -1,3 +1,5 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { registerWorkspaceChatIpc, WORKSPACE_CHAT_IPC, type ChatIpcMain, type WorkspaceChatIpcDeps } from "../workspace-chat-ipc.ts";
 /**
  * @file Coverage for `workspace-chat-transport.ts` — the demultiplexer/reducer pair described in
  * that file's own header.
@@ -30,9 +32,7 @@ import { mcpToolNameForVerb } from '../contracts/workspace-chat.js';
 import type {
   WorkspaceChatEventMessage,
   WorkspaceChatReattachInput,
-  WorkspaceChatRunSnapshot,
   WorkspaceChatStartInput,
-  WorkspaceChatStartResult,
 } from '../contracts/workspace-chat.js';
 import type { RunState } from '@jini-ai/protocol';
 import type { ChatMessage, ReattachRunOptions, RunHandlers, StartRunInput } from '@jini-ai/chat/core';
@@ -45,11 +45,11 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 // ---------------------------------------------------------------------------------------------
 
 interface FakeBridgeOverrides {
-  chatStart?: (input: WorkspaceChatStartInput) => Promise<WorkspaceChatStartResult>;
-  chatReattach?: (input: WorkspaceChatReattachInput) => Promise<void>;
+  chatStart?: (input: WorkspaceChatStartInput) => ReturnType<RunnerInventoryBridge["chatStart"]>;
+  chatReattach?: RunnerInventoryBridge["chatReattach"];
   chatDetach?: (required: { subscriptionId: string }, options?: {}) => Promise<void>;
-  chatStop?: (required: { runId: string }, options?: {}) => Promise<void>;
-  chatStatus?: (required: { runId: string }, options?: {}) => Promise<WorkspaceChatRunSnapshot | null>;
+  chatStop?: RunnerInventoryBridge["chatStop"];
+  chatStatus?: RunnerInventoryBridge["chatStatus"];
 }
 
 interface FakeBridge {
@@ -82,12 +82,12 @@ function createFakeBridge(overrides: FakeBridgeOverrides = {}): FakeBridge {
   let runSeq = 0;
 
   const chatMethods = {
-    chatStart: (input: WorkspaceChatStartInput): Promise<WorkspaceChatStartResult> => {
+    chatStart: (input: WorkspaceChatStartInput): ReturnType<RunnerInventoryBridge["chatStart"]> => {
       calls.chatStart.push(input);
       runSeq += 1;
       return overrides.chatStart ? overrides.chatStart(input) : Promise.resolve({ runId: `run-${runSeq}` });
     },
-    chatReattach: (input: WorkspaceChatReattachInput): Promise<void> => {
+    chatReattach: (input: WorkspaceChatReattachInput): ReturnType<RunnerInventoryBridge["chatReattach"]> => {
       calls.chatReattach.push(input);
       return overrides.chatReattach ? overrides.chatReattach(input) : Promise.resolve(undefined);
     },
@@ -95,11 +95,11 @@ function createFakeBridge(overrides: FakeBridgeOverrides = {}): FakeBridge {
       calls.chatDetach.push(subscriptionId);
       return overrides.chatDetach ? overrides.chatDetach({ subscriptionId }) : Promise.resolve(undefined);
     },
-    chatStop: ({ runId }: { runId: string }, _options = {}): Promise<void> => {
+    chatStop: ({ runId }: { runId: string }, _options = {}): ReturnType<RunnerInventoryBridge["chatStop"]> => {
       calls.chatStop.push(runId);
       return overrides.chatStop ? overrides.chatStop({ runId }) : Promise.resolve(undefined);
     },
-    chatStatus: ({ runId }: { runId: string }, _options = {}): Promise<WorkspaceChatRunSnapshot | null> =>
+    chatStatus: ({ runId }: { runId: string }, _options = {}): ReturnType<RunnerInventoryBridge["chatStatus"]> =>
       overrides.chatStatus ? overrides.chatStatus({ runId }) : Promise.resolve(null),
     onChatEvent: ({ listener: l }: { listener: (message: WorkspaceChatEventMessage) => void }, _options = {}): (() => void) => {
       registrations += 1;
@@ -1095,4 +1095,53 @@ test('malformed text and image blocks do not erase valid sibling attachments fro
     kind: 'tool_result', toolUseId: 'media-check', content: 'Rendered files', isError: false,
     media: [{ type: 'text', text: 'Preview' }, { type: 'image', mimeType: 'image/png', data: 'cG5n' }],
   }]);
+});
+
+test("the transport surfaces the reference and keeps the ID of an already accepted run", async () => {
+  const errorId = "ERR-0000-0000-0000-0001";
+  const accepted = createFakeBridge({ chatStart: async () => ({ kind: "desktop-failure", code: "CHAT_ATTACH_FAILED", errorId, runId: "already-running" }) });
+  const alerts: Error[] = [];
+  const transport = createWorkspaceChatTransport(accepted.bridge);
+  assert.deepEqual(await transport.startRun(startInput(), { ...dummyHandlers(), onError: error => alerts.push(error) }), { runId: "already-running" });
+  assert.equal(accepted.calls.chatStart.length, 1);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0]!.message, new RegExp(errorId));
+  transport.dispose();
+  assert.deepEqual(accepted.calls.chatDetach, []);
+
+  const refused = createFakeBridge({ chatStart: async () => ({ kind: "desktop-failure", code: "CHAT_START_FAILED", errorId }) });
+  const other = createWorkspaceChatTransport(refused.bridge);
+  await assert.rejects(() => other.startRun(startInput(), dummyHandlers()), new RegExp(errorId));
+  other.dispose();
+  assert.deepEqual(refused.calls.chatDetach, []);
+});
+
+test("a failed stop keeps the last run state and never fabricates a terminal event", async () => {
+  const errorId = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-11-28T00:00:00Z" });
+  const channels = new Map<string, Parameters<ChatIpcMain["handle"]>[1]>();
+  const lifecycle = {
+    cancel: async () => { throw new Error("PRIVATE_CANCEL"); },
+    get: async () => ({ id: "run-1", state: "running" }),
+  };
+  const runtime = Promise.resolve({ lifecycle }) as unknown as WorkspaceChatIpcDeps["runtime"];
+  registerWorkspaceChatIpc({
+    reporter, runtime, allowedSender: () => true,
+    ipcMain: { handle: (channel, handler) => { channels.set(channel, handler); } },
+    conversations: {} as WorkspaceChatIpcDeps["conversations"],
+    statDirectory: () => false, resolveAddressee: () => null, listAgents: async () => [], pickDirectory: async () => null,
+  });
+  const event = { sender: { send: () => assert.fail("no synthetic run events"), isDestroyed: () => false },
+    senderFrame: { url: "file:///shell", parent: null } };
+  const fake = createFakeBridge({
+    chatStop: async input => channels.get(WORKSPACE_CHAT_IPC.stop)!(event, input) as ReturnType<RunnerInventoryBridge["chatStop"]>,
+    chatStatus: async input => channels.get(WORKSPACE_CHAT_IPC.status)!(event, input) as ReturnType<RunnerInventoryBridge["chatStatus"]>,
+  });
+  const transport = createWorkspaceChatTransport(fake.bridge);
+  const handlers = { ...dummyHandlers(), onDone: () => assert.fail("no fabricated cancellation") };
+  await transport.startRun(startInput(), handlers);
+  await assert.rejects(() => transport.stopRun("run-1"), new RegExp(errorId));
+  assert.equal(await transport.fetchRunStatus("run-1"), "running");
+  assert.deepEqual(reports.map(row => row.context.incidentId), [errorId]);
+  transport.dispose();
 });

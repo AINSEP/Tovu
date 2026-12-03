@@ -279,6 +279,12 @@ function WorkspaceGuest({ workspace, project, guestRef, onSiteUpdated }: {
         allowpopups={'' as unknown as boolean}
       />
       <WorkspaceLoadingOverlay workspace={workspace} project={project} />
+      {workspace.guestRenderFailure && (
+        <div className="workspace__overlay" role="alert">
+          <p>The site admin could not open this view. Reference {workspace.guestRenderFailure.errorId}.</p>
+          <button type="button" onClick={workspace.recover}>Reload admin</button>
+        </div>
+      )}
       {workspace.stalled && (
         <div className="workspace__overlay">
           <SiteStartPanel

@@ -1,3 +1,5 @@
+import { bindDesktopSiteFetch } from "./main/boot/site-session-fetch.ts";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSiteThemePreviewSubscriptions, openSiteThemePreviewStream } from './site-theme-preview.ts';
@@ -33,16 +35,25 @@ test('one stream per running watched site, live target on restart, and stale cal
   manager.dispose();
 });
 
-test('a stopped site opens no stream; a throwing opener cannot fail a tab and may retry next lifecycle', () => {
-  let running = false, opens = 0;
-  const manager = createSiteThemePreviewSubscriptions({ ports: {
-    current: () => running ? { port: 4000, workspaceId: 'ws', partition: 'own', lifecycle: {} } : undefined,
-    open: () => { opens++; throw new Error('unavailable'); },
+test('a failed open is recorded and the next lifecycle sync owns exactly one stream', () => {
+  let running = false, opens = 0, closes = 0;
+  const target = { port: 4000, workspaceId: 'ws', partition: 'own', lifecycle: {} };
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0001'], iso: '2026-11-28T00:00:00Z' });
+  const manager = createSiteThemePreviewSubscriptions({ reporter, ports: {
+    current: () => running ? target : undefined,
+    open: () => { if (++opens === 1) throw new Error('PRIVATE_OPEN'); return () => { closes++; }; },
   } });
   const off = manager.watch({ siteDir: '/a', listener: () => assert.fail('no frames') });
   assert.equal(opens, 0);
-  running = true; assert.doesNotThrow(() => manager.sync({ siteDir: '/a' }));
-  assert.equal(opens, 1); off(); manager.dispose();
+  running = true;
+  const fault = manager.sync({ siteDir: '/a' });
+  assert.equal(fault?.errorId, reports[0]?.context.incidentId);
+  assert.equal(reports.length, 1);
+  assert.equal(manager.sync({ siteDir: '/a' }), undefined);
+  manager.sync({ siteDir: '/a' });
+  assert.equal(opens, 2);
+  off();
+  assert.equal(closes, 1);
 });
 
 test('stream uses injected authenticated fetch, passes the live revision on reconnect, and rejects malformed frames', () => {
@@ -120,19 +131,38 @@ test('by default the stream is a real EventSource over the injected fetch, deliv
   }
 });
 
-test('one tab whose listener throws cannot stop the other tabs of that site from refreshing', () => {
+test('an unexpected listener fault records once and the other tab still refreshes', () => {
   let onFrame!: (required: { frame: { revision: string } }) => void;
   const delivered: string[] = [];
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0001'], iso: '2026-11-28T00:00:00Z' });
   const target = { port: 4000, workspaceId: 'ws', partition: 'own', lifecycle: {} };
-  const manager = createSiteThemePreviewSubscriptions({ ports: {
+  const manager = createSiteThemePreviewSubscriptions({ reporter, ports: {
     current: () => target,
     open: (input) => { onFrame = input.onFrame; return () => {}; },
   } });
-  manager.watch({ siteDir: '/a', listener: () => { throw new Error('renderer destroyed'); } });
+  manager.watch({ siteDir: '/a', listener: () => { throw new Error('PRIVATE_LISTENER'); } });
+  manager.watch({ siteDir: '/a', listener: () => assert.fail('destroyed watcher') }, { isLive: () => false });
   manager.watch({ siteDir: '/a', listener: ({ frame }) => delivered.push(frame.revision) });
   onFrame({ frame: { revision: 'one' } });
   assert.deepEqual(delivered, ['one']);
+  assert.deepEqual(reports.map(report => report.context.operation), ['desktop.preview.listener']);
   manager.dispose();
+});
+
+test('only a decoded feed frame can reach the stream callback incident owner', () => {
+  let emit!: (event: { data: string }) => void;
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0000-0000-0000-0001'], iso: '2026-11-28T00:00:00Z' });
+  openSiteThemePreviewStream({
+    target: { port: 4100, workspaceId: 'ws', partition: 'own', lifecycle: {} },
+    getRevision: () => undefined, reporter,
+    onFrame: () => { throw new Error('PRIVATE_CALLBACK'); },
+    fetch: async () => ({}) as never,
+  }, { open: () => ({ addEventListener: (_name, listener) => { emit = listener; }, close() {} }) });
+  emit({ data: 'malformed' });
+  emit({ data: '{"revision":7}' });
+  assert.deepEqual(reports, []);
+  emit({ data: '{"revision":"valid"}' });
+  assert.deepEqual(reports.map(report => report.context.operation), ['desktop.preview.frame']);
 });
 
 test('dispose closes every open stream even when one close throws, and stopping an unwatched site is a no-op', () => {
@@ -174,4 +204,37 @@ test('a stream from the previous lifecycle cannot advance the revision before th
     connections[1]!.push('replacement');
     assert.deepEqual(frames, ['first', 'replacement']);
   } finally { unwatch(); }
+});
+
+test("preview feed misses are observed through the site's own session with fixed coordinates", async () => {
+  const failure = new Error("PRIVATE_PREVIEW_FETCH");
+  const recorded: unknown[] = [];
+  const fetch = bindDesktopSiteFetch({
+    operation: "desktop.site-preview.fetch",
+    session: ({ partition }) => {
+      assert.equal(partition, "persist:theme");
+      return { fetch: async (_url, init) => {
+        assert.equal(init?.credentials, "include");
+        throw failure;
+      } };
+    },
+    operations: { trackOperation: input => {
+      recorded.push(input);
+      return { run: fn => fn(), end: outcome => recorded.push(outcome) };
+    } },
+  });
+  let request!: () => Promise<unknown>;
+  const target = { port: 4100, workspaceId: "private-workspace", partition: "persist:theme", lifecycle: {} };
+  const stop = openSiteThemePreviewStream({
+    target, getRevision: () => undefined, onFrame: () => assert.fail("the request failed"),
+    fetch: (url, init) => fetch({ partition: target.partition, url: String(url), init: { ...init, credentials: "include" } }),
+  }, { open: (_url, options) => {
+    request = () => options.fetch("unused", {});
+    return { addEventListener() {}, close() {} };
+  } });
+  try { await assert.rejects(request(), error => error === failure); }
+  finally { stop(); }
+  assert.deepEqual(recorded, [
+    { name: "desktop.site-preview.fetch", attributes: { target: "site-session" } }, { outcome: "failed", failed: true },
+  ]);
 });

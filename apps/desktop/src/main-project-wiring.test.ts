@@ -1,3 +1,7 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { createChildEntries, type ChildExit } from "@jini-ai/sidecar/supervisor";
+import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
+import { bindDesktopSiteExit } from "./project-ipc.site-lifecycle.ts";
 /**
  * @file Static-analysis tests for the Electron entry's (`src/main/index.ts`, formerly `main.ts`)
  * project-discovery wiring — the boot pass that makes a site on disk appear on the Projects screen
@@ -121,15 +125,32 @@ test("deskfx2 SHOULD-1: desktop main explicitly enables catalog recovery", () =>
 
 
 
-test("B2 sleep skips crash telemetry/warnings after preserving exit cleanup", () => {
-  const callback = source.slice(source.indexOf('onUnexpectedExit: ({ key: siteDir, exit, entry })'), source.indexOf('const productState ='));
-  for (const effect of ['siteChildRegistry.recordClosed(', 'sitePreviewScheduler.cancel({ key: siteDir }, {})', 'siteThemePreviews.stop(']) {
-    assert.notEqual(callback.indexOf(effect), -1, `missing exit cleanup: ${effect}`);
-    assert.ok(callback.indexOf(effect) < callback.indexOf('if (exit.code === SITE_SLEEP_EXIT_CODE) return;'));
+test("the bound supervisor callback cleans up park and crash exits and warns once for the crash", () => {
+  const errorId = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-11-28T00:00:00Z" });
+  const effects: string[] = [];
+  const listeners = new Map<string, (exit: ChildExit) => void>();
+  type FixtureEntry = { server: { pid: number; onExit: (input: { listener: (exit: ChildExit) => void }) => void } };
+  const callback = bindDesktopSiteExit<FixtureEntry>({
+    reporter, cancelPreview: ({ siteDir }) => { effects.push(`cancel:${siteDir}`); },
+    stopPreview: ({ siteDir }) => { effects.push(`stop:${siteDir}`); },
+    removeRegistryRow: ({ siteDir, pid }) => { effects.push(`remove:${siteDir}:${pid}`); },
+    isQuitting: () => false,
+    onExit: ({ siteDir, errorId }) => { effects.push(`lifecycle:${siteDir}${errorId ? `:${errorId}` : ""}`); },
+    warn: ({ errorId }) => { effects.push(`warn:${errorId}`); },
+  });
+  const supervisor = createChildEntries<FixtureEntry>({ onUnexpectedExit: callback });
+  for (const [key, pid, code] of [["park", 1, SITE_SLEEP_EXIT_CODE], ["crash", 2, 1]] as const) {
+    supervisor.set(key, { server: { pid, onExit: ({ listener }: { listener: (exit: ChildExit) => void }) => { listeners.set(key, listener); } } });
+    listeners.get(key)!({ code, signal: null });
+    assert.equal(supervisor.has(key), false);
   }
-  assert.ok(callback.indexOf('if (exit.code === SITE_SLEEP_EXIT_CODE) return;') < callback.indexOf('reportDesktopServerExit('));
-  assert.ok(callback.indexOf('if (exit.code === SITE_SLEEP_EXIT_CODE) return;') < callback.indexOf('exited on its own'));
-  assert.match(source, /desktopResources.get\(\{ panelOpen: true \}, \{\}\)/);
+  assert.deepEqual(effects, [
+    "cancel:park", "stop:park", "remove:park:1", "lifecycle:park",
+    "cancel:crash", "stop:crash", "remove:crash:2", `lifecycle:crash:${errorId}`, `warn:${errorId}`,
+  ]);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0]?.context.incidentId, errorId);
   assert.match(source, /setInterval\([\s\S]*?30_000\)/);
   assert.match(source, /clearInterval\(siteMaintenanceTimer\)/);
 });

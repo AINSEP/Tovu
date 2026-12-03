@@ -1,3 +1,4 @@
+import { bindDesktopSiteFetch } from "./main/boot/site-session-fetch.ts";
 /**
  * @file The desktop chat's composition root (`desktop-chat-main.ts`): which tracked site a
  * renderer-reported folder resolves to, and what `startDesktopChat` hands the agent runtime. The
@@ -186,4 +187,33 @@ test("the desktop reveal tool passes the tracked folder to the native reveal por
   assert.ok(reveal);
   await reveal.handler({ executionId: "reveal", principal: { id: "owner" }, run: { id: "r" }, input: { siteDir }, signal: new AbortController().signal });
   assert.deepEqual(revealed, [siteDir]);
+});
+
+test("the site tools fetch keeps the selected session and records a bounded outbound failure", async () => {
+  const observed: unknown[] = [];
+  const requests: unknown[] = [];
+  const failure = new Error("PRIVATE_FETCH");
+  const response = new Response(new ReadableStream({ start(controller) { controller.close(); } }));
+  let fail = true;
+  const fetchSite = bindDesktopSiteFetch({
+    operation: "desktop.site-tools.fetch",
+    session: ({ partition }) => {
+      assert.equal(partition, "persist:correct");
+      return { fetch: async (url, init) => { requests.push({ url, init }); if (fail) throw failure; return response; } };
+    },
+    operations: { trackOperation: input => {
+      observed.push(input);
+      return { run: fn => fn(), end: outcome => observed.push(outcome) };
+    } },
+  });
+  const url = "http://127.0.0.1:3456/admin?site=PRIVATE_URL";
+  const init = { credentials: "include" as const, headers: { authorization: "Bearer PRIVATE_TOKEN", cookie: "PRIVATE_COOKIE" } };
+  await assert.rejects(fetchSite({ partition: "persist:correct", url, init }), error => error === failure);
+  assert.deepEqual(requests, [{ url, init }]);
+  assert.deepEqual(observed, [
+    { name: "desktop.site-tools.fetch", attributes: { target: "site-session" } }, { outcome: "failed", failed: true },
+  ]);
+  fail = false;
+  assert.equal(await fetchSite({ partition: "persist:correct", url, init }), response);
+  assert.equal(response.bodyUsed, false);
 });

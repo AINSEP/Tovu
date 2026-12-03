@@ -17,6 +17,8 @@
  *    Website files are never touched by it.
  *  - Listing never removes anything and never takes a lease or a writer lock.
  */
+import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
+import type { DesktopIpcFailure, DesktopIpcFailureCode } from "../contracts/desktop-ipc-failure.ts";
 import type {
   DesktopStorageActionKind, DesktopStorageActionResult, DesktopStorageFolder, DesktopStoragePreview,
   DesktopStorageSignIn, DesktopStorageSite, DesktopStorageTidyAction, DesktopStorageView,
@@ -57,7 +59,7 @@ export interface StorageSheetRequired {
   readonly confirmDialog: (required: { action: DesktopStorageActionKind; label: string }) => Promise<boolean>;
   readonly tidyActions: () => Promise<readonly DesktopStorageTidyAction[]>;
   readonly itemIds: StorageItemIds<StorageTarget>;
-  readonly reportError: (required: { where: string; error: unknown }) => void;
+  readonly reportError: (required: { where: "list" | "preview" | "act"; error: unknown }) => void | { errorId: string };
   readonly now: () => Date;
 }
 
@@ -160,18 +162,36 @@ async function performConfirmedAction({ deps, target }: { deps: StorageSheetRequ
   return { state: "relist" };
 }
 
-/**
- * Registers the three named channels. Every handler refuses a non-allowed sender or a non-main
- * frame, and never returns raw exception text.
- * @param optional.reportTimeoutMs unused here (the report limiter owns it); kept for the documented signature.
- */
+const STORAGE_FAILURE_CODES = {
+  list: "STORAGE_LIST_FAILED", preview: "STORAGE_PREVIEW_FAILED", act: "STORAGE_ACTION_FAILED",
+} as const satisfies Record<keyof typeof STORAGE_SHEET_CHANNELS, DesktopIpcFailureCode>;
+
+function storageHandler<T>(
+  { deps, where, refused, run }: {
+    deps: StorageSheetRequired; where: keyof typeof STORAGE_SHEET_CHANNELS; refused: T;
+    run: (senderId: number, payload: unknown) => Promise<T> | T;
+  },
+  _optional = {},
+): (event: StorageIpcEvent, payload: unknown) => Promise<T | DesktopIpcFailure> {
+  return async (event, payload) => {
+    if (event.sender.isDestroyed() || !isMainFrame(event) || !deps.allowedSender({ sender: event.sender })) return refused;
+    try { return await run(event.sender.id, payload); }
+    catch (error) {
+      const incident = deps.reportError({ where, error });
+      return { kind: "desktop-failure", code: STORAGE_FAILURE_CODES[where], errorId: incident ? incident.errorId : UNAVAILABLE_ERROR_ID };
+    }
+  };
+}
+
+/** Register only the fixed, main-frame Storage sheet channels. */
 export function registerStorageSheetIpc(deps: StorageSheetRequired, _optional: Record<string, never> = {}): void {
-  const guard = <T>(where: string, refused: T, run: (senderId: number, payload: unknown) => Promise<T> | T) =>
-    async (event: StorageIpcEvent, payload: unknown): Promise<T> => {
-      if (event.sender.isDestroyed() || !isMainFrame(event) || !deps.allowedSender({ sender: event.sender })) return refused;
-      try { return await run(event.sender.id, payload); } catch (error) { deps.reportError({ where, error }); return refused; }
-    };
-  deps.ipcMain.handle(STORAGE_SHEET_CHANNELS.list, guard("list", null, (senderId) => listStorageView({ deps, senderId })));
-  deps.ipcMain.handle(STORAGE_SHEET_CHANNELS.preview, guard<DesktopStoragePreview>("preview", { state: "relist" }, (senderId, payload) => previewStorageAction({ deps, senderId, payload })));
-  deps.ipcMain.handle(STORAGE_SHEET_CHANNELS.act, guard<DesktopStorageActionResult>("act", { state: "relist" }, (senderId, payload) => actOnStorageItem({ deps, senderId, payload })));
+  deps.ipcMain.handle(STORAGE_SHEET_CHANNELS.list, storageHandler<DesktopStorageView | null>({
+    deps, where: "list", refused: null, run: senderId => listStorageView({ deps, senderId }),
+  }));
+  deps.ipcMain.handle(STORAGE_SHEET_CHANNELS.preview, storageHandler<DesktopStoragePreview>({
+    deps, where: "preview", refused: { state: "relist" }, run: (senderId, payload) => previewStorageAction({ deps, senderId, payload }),
+  }));
+  deps.ipcMain.handle(STORAGE_SHEET_CHANNELS.act, storageHandler<DesktopStorageActionResult>({
+    deps, where: "act", refused: { state: "relist" }, run: (senderId, payload) => actOnStorageItem({ deps, senderId, payload }),
+  }));
 }

@@ -2344,7 +2344,7 @@ test("service discovery with no injected lister uses the real CLI, and any failu
   assert.deepEqual(await handleTokenSignInPlugins({ repoRoot: tempDir(), cliMode: "compiled" }), []);
   assert.equal(warn.mock.callCount(), 1);
   assert.deepEqual(await handleTokenSignInPlugins({ repoRoot: "/repo", cliMode: "source", listTokenSignInPlugins: async () => { throw "cli vanished"; } }), []);
-  assert.equal(warn.mock.calls[1]!.arguments[0], "[desktop] could not list the services a new site can connect: cli vanished");
+  assert.equal(warn.mock.calls[1]!.arguments[0], "[desktop] Could not list the services a new site can connect.");
 });
 
 test("Locate and Add Site share the folder into the shared catalog when shared settings are on", async () => {

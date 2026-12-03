@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 /**
  * @file Coverage for `sites-mcp-tools.ts` — the tool table the assistant is offered and the
  * handlers behind it.
@@ -241,46 +242,32 @@ test("reveal_site_folder refuses a sensitive path a model might invent", async (
   assert.deepEqual(revealed, []);
 });
 
-test("reveal_site_folder surfaces a file-manager failure as a readable tool error", async () => {
-  const userDataDir = tempDir();
-  const siteDir = siteFixture();
-  const context = {
-    userDataDir,
-    projectsPath: sitesFilePath({ userDataDir }),
-    beforeAddedRows: () => {},
-    revealPath: async () => {
-      throw new Error("could not run 'open': ENOENT");
-    },
-  };
-  trackSite({ beforeAddedRows: () => {}, projectsPath: context.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+for (const fault of [new Error("PRIVATE_FILE_MANAGER"), "PRIVATE_FILE_MANAGER"]) {
+  test(`reveal_site_folder records a safe tool failure for a thrown ${typeof fault}`, async () => {
+    const userDataDir = tempDir();
+    const siteDir = siteFixture();
+    const id = "ERR-0000-0000-0000-0001";
+    const { reporter, reports, entries } = createRecordingReporter({ iso: "2026-11-28T00:00:00Z", ids: [id] });
+    const context = {
+      projectsPath: sitesFilePath({ userDataDir }), beforeAddedRows: () => {}, reporter,
+      revealPath: async () => { throw fault; },
+    };
+    trackSite({ beforeAddedRows: () => {}, projectsPath: context.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+    const refusal = await runSitesMcpTool({ name: "reveal_site_folder", args: {}, context });
+    assert.equal(refusal.isError, true);
+    assert.equal(reports.length, 0);
 
-  const result = await runSitesMcpTool({ name: "reveal_site_folder", args: { siteDir }, context });
-
-  assert.equal(result.isError, true);
-  // The cause is passed through, not flattened into "it failed" — the model has to be able to tell
-  // the operator what went wrong.
-  assert.match(result.content[0]!.text, /could not run 'open': ENOENT/);
-});
-
-test("a handler that rejects with a non-Error value still yields a readable tool error naming the tool", async () => {
-  const userDataDir = tempDir();
-  const siteDir = siteFixture();
-  const context = {
-    userDataDir,
-    projectsPath: sitesFilePath({ userDataDir }),
-    beforeAddedRows: () => {},
-    revealPath: async () => {
-      // Some spawn wrappers reject with a bare string rather than an Error.
-      throw "file manager unavailable";
-    },
-  };
-  trackSite({ beforeAddedRows: () => {}, projectsPath: context.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
-
-  const result = await runSitesMcpTool({ name: "reveal_site_folder", args: { siteDir }, context });
-
-  assert.equal(result.isError, true);
-  assert.equal(result.content[0]!.text, "The Tovu desktop app could not complete 'reveal_site_folder': file manager unavailable");
-});
+    const result = await runSitesMcpTool({ name: "reveal_site_folder", args: { siteDir }, context });
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent?.code, "DESKTOP_TOOL_FAILED");
+    assert.equal(result.structuredContent?.errorId, id);
+    assert.match(result.content[0]!.text, new RegExp(id));
+    assert.doesNotMatch(JSON.stringify(result), /PRIVATE_FILE_MANAGER/);
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0]?.context.incidentId, id);
+    assert.ok(JSON.stringify(entries[0]).includes(id));
+  });
+}
 
 test("an unknown tool name is an error RESULT naming the real tools, not a thrown protocol error", async () => {
   const { context } = fakeContext();

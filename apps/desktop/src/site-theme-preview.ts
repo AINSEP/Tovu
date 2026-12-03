@@ -1,5 +1,8 @@
 /** Tovu theme feed adapter. Transport and lifecycle ports keep the desktop shell replaceable.
  * NEEDS-JINI: reusable watched-stream ownership belongs in @jini-ai/desktop-host (read-only dispatch). */
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import type { DesktopIpcFailure } from './contracts/desktop-ipc-failure.ts';
+import { recordDesktopIpcFailure } from './desktop-ipc-failure.ts';
 import { EventSource } from 'eventsource';
 import type { SiteThemePreviewRefresh } from './contracts/project.ts';
 
@@ -18,11 +21,12 @@ interface StreamSource {
 type StreamFetch = NonNullable<ConstructorParameters<typeof EventSource>[1]>['fetch'];
 
 export function openSiteThemePreviewStream(
-  { target, getRevision, onFrame, fetch }: {
+  { target, getRevision, onFrame, fetch, reporter }: {
     target: SiteThemePreviewTarget;
     getRevision: () => string | undefined;
     onFrame: (required: { frame: ThemePreviewFrame }, optional?: {}) => void;
     fetch: NonNullable<StreamFetch>;
+    reporter?: Pick<ErrorReporter, "record">;
   },
   { open = (url, options) => new EventSource(url, options) }: {
     open?: (url: string, options: { fetch: NonNullable<StreamFetch> }) => StreamSource;
@@ -37,15 +41,25 @@ export function openSiteThemePreviewStream(
     if (revision) next.searchParams.set('themeRevision', revision);
     return fetch(next.href, init);
   } });
-  source.addEventListener('theme-preview-refresh', (event) => {
+  const receive = (event: { data: string }): void => {
     if (closed) return;
-    try {
-      const frame: unknown = JSON.parse(event.data);
-      const refresh = themePreviewFrame({ frame });
-      if (refresh) onFrame({ frame: refresh });
-    } catch { /* A bad frame must never break independent settings notifications or the host window. */ }
-  });
+    const refresh = parseThemePreviewFrame({ data: event.data });
+    if (!refresh) return;
+    try { onFrame({ frame: refresh }); }
+    catch (error) { reporter?.record({ error, operation: 'desktop.preview.frame', step: 'Deliver a theme preview frame' }); }
+  };
+  try { source.addEventListener('theme-preview-refresh', receive); }
+  catch (error) {
+    try { source.close(); } catch { /* The failed registration still owns the incident. */ }
+    throw error;
+  }
   return () => { closed = true; source.close(); };
+}
+
+function parseThemePreviewFrame({ data }: { data: string }, _optional = {}): ThemePreviewFrame | undefined {
+  let frame: unknown;
+  try { frame = JSON.parse(data); } catch { return undefined; }
+  return themePreviewFrame({ frame });
 }
 
 /** Validate the Tovu feed's refresh frame; unsupported frames are ignored.
@@ -73,51 +87,83 @@ interface SiteThemePreviewPorts {
   open: (required: { siteDir: string; target: SiteThemePreviewTarget; getRevision: () => string | undefined; onFrame: (required: { frame: ThemePreviewFrame }, optional?: {}) => void }, optional: {}) => () => void;
 }
 
+type PreviewListener = (required: { frame: SiteThemePreviewRefresh }, optional?: {}) => void;
+type PreviewWatcher = { listener: PreviewListener; isLive: () => boolean };
+type PreviewStream = { target: SiteThemePreviewTarget; close?: () => void; revision?: string };
+type Scope = { siteDir: string };
+type WatchOptions = { isLive?: () => boolean; onOpenFailure?: (failure: DesktopIpcFailure) => void; observeClose?: boolean };
+
+function deliverPreview(
+  { watchers, frame, reporter }: { watchers: Iterable<PreviewWatcher>; frame: SiteThemePreviewRefresh; reporter?: Pick<ErrorReporter, 'record'> },
+  _optional = {},
+): void {
+  for (const { listener, isLive } of watchers) {
+    if (!isLive()) continue;
+    try { listener({ frame }); }
+    catch (error) {
+      if (isLive()) reporter?.record({ error, operation: 'desktop.preview.listener', step: 'Notify a site preview watcher' });
+    }
+  }
+}
+
 export function createSiteThemePreviewSubscriptions(
-  { ports }: { ports: SiteThemePreviewPorts }, _optional = {},
-) {
-  const watchers = new Map<string, Set<(required: { frame: SiteThemePreviewRefresh }, optional?: {}) => void>>();
-  const streams = new Map<string, { target: SiteThemePreviewTarget; close?: () => void; revision?: string }>();
-  const stop = ({ siteDir }: { siteDir: string }, _optional = {}) => {
+  { ports, reporter }: { ports: SiteThemePreviewPorts; reporter?: Pick<ErrorReporter, 'record'> },
+  _optional = {},
+): {
+  sync(required: Scope, optional?: {}): DesktopIpcFailure | undefined;
+  stop(required: Scope, optional?: {}): void;
+  watch(required: Scope & { listener: PreviewListener }, optional?: WatchOptions): () => void;
+  dispose(required?: {}, optional?: {}): void;
+} {
+  const watchers = new Map<string, Set<PreviewWatcher>>();
+  const streams = new Map<string, PreviewStream>();
+  const stop = ({ siteDir }: Scope, { observeClose = false }: { observeClose?: boolean } = {}): void => {
     const stream = streams.get(siteDir);
     // Remove ownership before closing: late callbacks cannot affect the replacement lifecycle.
     streams.delete(siteDir);
-    try { stream?.close?.(); } catch { /* Best-effort teardown cannot block stopping a site. */ }
+    try { stream?.close?.(); }
+    catch (error) { if (observeClose) throw error; }
   };
-  const sync = ({ siteDir }: { siteDir: string }, _optional = {}) => {
+  const sync = ({ siteDir }: Scope, _optional = {}): DesktopIpcFailure | undefined => {
     const target = ports.current({ siteDir }, {});
-    if (!target || !watchers.get(siteDir)?.size) { stop({ siteDir }); return; }
+    const listeners = watchers.get(siteDir);
+    if (!target || !listeners?.size) { stop({ siteDir }); return; }
     if (streams.get(siteDir)?.target.lifecycle === target.lifecycle) return;
     stop({ siteDir });
-    const stream: { target: SiteThemePreviewTarget; close?: () => void; revision?: string } = { target };
+    const stream: PreviewStream = { target };
     streams.set(siteDir, stream);
     try {
-      stream.close = ports.open({ siteDir, target, getRevision: () => stream.revision, onFrame: ({ frame }, _optional = {}) => {
+      stream.close = ports.open({ siteDir, target, getRevision: () => stream.revision, onFrame: ({ frame }) => {
         if (streams.get(siteDir) !== stream || ports.current({ siteDir }, {})?.lifecycle !== target.lifecycle || stream.revision === frame.revision) return;
         stream.revision = frame.revision;
-        // A live stream implies watchers for its site: `sync` opens one only for a watched site, and
-        // every path that empties a site's watchers (`watch`'s unsubscribe, `dispose`) stops it first.
-        const listeners = watchers.get(siteDir);
-        if (!listeners) throw new Error(`theme preview stream has no watchers for ${siteDir}`);
-        for (const listener of listeners) {
-          try { listener({ frame: { siteDir, ...frame } }); } catch { /* A destroyed renderer cannot stop other tabs' notifications. */ }
-        }
+        deliverPreview({ watchers: listeners, frame: { siteDir, ...frame }, reporter });
       } }, {});
-    } catch { streams.delete(siteDir); }
+    } catch (error) {
+      streams.delete(siteDir);
+      // A later watch or lifecycle sync owns reopening this stream.
+      return recordDesktopIpcFailure({ error, reporter, operation: 'desktop.preview.open', code: 'PREVIEW_WATCH_FAILED' });
+    }
   };
-  return {
-    sync, stop,
-    watch({ siteDir, listener }: { siteDir: string; listener: (required: { frame: SiteThemePreviewRefresh }, optional?: {}) => void }, _optional = {}) {
-      const listeners = watchers.get(siteDir) ?? new Set();
-      watchers.set(siteDir, listeners); listeners.add(listener); sync({ siteDir });
-      return () => {
-        listeners.delete(listener);
-        if (listeners.size === 0) { watchers.delete(siteDir); stop({ siteDir }); }
-      };
-    },
-    dispose(_required = {}, _optional = {}) {
-      for (const siteDir of streams.keys()) stop({ siteDir });
-      watchers.clear();
-    },
+  const watch = ({ siteDir, listener }: Scope & { listener: PreviewListener }, {
+    isLive = () => true, onOpenFailure, observeClose,
+  }: WatchOptions = {}): (() => void) => {
+    const listeners = watchers.get(siteDir) ?? new Set<PreviewWatcher>();
+    const watcher = { listener, isLive };
+    const unsubscribe = (): void => {
+      if (!listeners.delete(watcher) || listeners.size !== 0) return;
+      watchers.delete(siteDir);
+      stop({ siteDir }, { observeClose });
+    };
+    watchers.set(siteDir, listeners);
+    listeners.add(watcher);
+    try {
+      const failure = sync({ siteDir });
+      if (failure && onOpenFailure) { unsubscribe(); onOpenFailure(failure); }
+    } catch (error) { unsubscribe(); throw error; }
+    return unsubscribe;
   };
+  return { sync, stop, watch, dispose: (_required = {}, _optional = {}) => {
+    for (const siteDir of streams.keys()) stop({ siteDir });
+    watchers.clear();
+  } };
 }

@@ -2,6 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
 import { createRequire } from "node:module";
 import { copySqliteInto } from "@jini-ai/db/kernel/sqlite";
 import { createNodeAtomicFilesystem, readDirectoryIdentity, writeJsonFileAtomic, type AtomicFilesystemPort } from "@jini-ai/platform/fs";
@@ -14,6 +17,8 @@ export interface SiteIdentityOptions {
   workspace?: Pick<SitesWorkspace, "registry" | "databasePath">;
   filesystem?: AtomicFilesystemPort;
   newIdentity?: () => string;
+  openSource?: (required: { path: string; readOnly: true }) => DatabaseSync;
+  operations?: Pick<ObservabilityPort, "trackOperation">;
 }
 
 /** Give a Finder copy its own identity and external DB snapshots before admission/start; aliases and moves keep theirs.
@@ -47,14 +52,14 @@ export function ensureIndependentSiteIdentity({ siteDir }: { siteDir: string }, 
  * @complexity O(m) time and space in marker bytes; Jini replaces the marker atomically.
  */
 function replaceCopiedIdentity({ marker, id }: { marker: string; id: string },
-  { filesystem = createNodeAtomicFilesystem({}), newIdentity = randomUUID, workspace = createSitesWorkspace({}) }: SiteIdentityOptions = {},
+  { filesystem = createNodeAtomicFilesystem({}), newIdentity = randomUUID, workspace = createSitesWorkspace({}), openSource, operations }: SiteIdentityOptions = {},
 ): void {
   const meta = JSON.parse(fs.readFileSync(marker, "utf8")) as Record<string, unknown>;
   if (meta.siteId !== id) return;
   const siteId = newIdentity();
   withCopiedDatabases({ siteDir: path.dirname(marker), id, siteId, workspace, commit: () => {
     writeJsonFileAtomic({ filePath: marker, data: { ...meta, siteId, siteKeyId: meta.siteKeyId ?? id }, fs: filesystem }, { refuseSymlink: true });
-  } });
+  } }, { openSource, operations });
 }
 
 /** Snapshot externally held content/chat before publishing the copied identity. Local files already
@@ -65,7 +70,7 @@ function replaceCopiedIdentity({ marker, id }: { marker: string; id: string },
  */
 function withCopiedDatabases({ siteDir, id, siteId, workspace, commit }: {
   siteDir: string; id: string; siteId: string; workspace: NonNullable<SiteIdentityOptions['workspace']>; commit: () => void;
-}, _options = {}): void {
+}, { openSource, operations }: Pick<SiteIdentityOptions, "openSource" | "operations"> = {}): void {
   const sources = ['content.db', 'chat.db'].map(filename => ({ filename,
     from: workspace.databasePath({ dir: siteDir, id, filename }),
     to: workspace.databasePath({ dir: siteDir, id: siteId, filename, placement: 'appData' }),
@@ -76,7 +81,7 @@ function withCopiedDatabases({ siteDir, id, siteId, workspace, commit }: {
     backupPath: ({ index }) => path.join(siteDir, `.copied-database-${siteId}-${index}`),
     commit,
     filesystem: nodeCopiedDatabaseFilesystem,
-    snapshot: snapshotDatabase,
+    snapshot: input => snapshotDatabase(input, { openSource, operations }),
   });
 }
 
@@ -92,8 +97,24 @@ const nodeCopiedDatabaseFilesystem: CopiedDatabaseFilesystem = {
 /** Bind the built-in SQLite client to Jini's existing snapshot owner, only when a copy needs it.
  * @throws Open/snapshot errors; always closes the read-only source. @complexity O(database bytes).
  */
-function snapshotDatabase({ from, to }: { from: string; to: string }, _options = {}): void {
+function openReadonlySource({ path: from, readOnly }: { path: string; readOnly: true }, _optional = {}): DatabaseSync {
   const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
-  const source = new DatabaseSync(from, { readOnly: true });
-  try { copySqliteInto({ source, targetPath: to }); } finally { source.close(); }
+  return new DatabaseSync(from, { readOnly });
+}
+
+function snapshotDatabase(
+  { from, to }: { from: string; to: string },
+  { openSource = openReadonlySource, operations }: Pick<SiteIdentityOptions, "openSource" | "operations"> = {},
+): void {
+  const operation = operations?.trackOperation({ name: "desktop.site-copy.snapshot" }) ?? NOOP_OPERATION_TRACKER;
+  try {
+    operation.run(() => {
+      const source = openSource({ path: from, readOnly: true });
+      try { copySqliteInto({ source, targetPath: to }); } finally { source.close(); }
+    });
+  } catch (error) {
+    operation.end({ outcome: "failed", failed: true });
+    throw error;
+  }
+  operation.end({ outcome: "completed", failed: false });
 }

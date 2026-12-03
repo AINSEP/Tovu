@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";
@@ -32,7 +33,7 @@ class DaemonChild extends EventEmitter {
   kill() { this.connected = false; this.emit("exit", 0, null); return true; }
 }
 
-function harness(cliMode: "compiled" | "source" = "compiled", { respond }: { respond?: DaemonResponder } = {}) {
+function harness(cliMode: "compiled" | "source" = "compiled", { respond, reporter }: { respond?: DaemonResponder; reporter?: NonNullable<Parameters<typeof createDesktopAgentService>[1]>["reporter"] } = {}) {
   const spawnArgs: string[][] = [];
   const children: DaemonChild[] = []; const environments: NodeJS.ProcessEnv[] = [];
   const output = new PassThrough(); let text = "";
@@ -43,7 +44,7 @@ function harness(cliMode: "compiled" | "source" = "compiled", { respond }: { res
   }, write: async () => {}, removeIfCurrent: async () => {} };
   const service = createDesktopAgentService({ repoRoot: "/repo", registryPath: "/instance/daemon", cliMode,
     env: { PATH: "/bin", TOVU_AGENT_DAEMON_TOKEN: "foreign-proxy", TOVU_TOOL_EXEC_TOKEN: "foreign-rpc", TOVU_SITE_DIR: "/foreign" } }, {
-    registry, stdout: output, stderr: output, spawn: ({ args, options }) => {
+    reporter, registry, stdout: output, stderr: output, spawn: ({ args, options }) => {
       spawnArgs.push([...args]);
       assert.ok(Array.isArray(options.stdio)); assert.equal(options.stdio[3], "ipc");
       environments.push(options.env ?? {});
@@ -655,16 +656,23 @@ test("a daemon-unavailable notice the site cannot receive is logged, not thrown"
   } finally { await h.service.shutdown({}, {}); }
 });
 
-test("a scope withdrawal the daemon refuses after a server exit is logged and the scope is still released", async t => {
-  const warnings = t.mock.method(console, "warn", () => {});
-  const h = harness("compiled", { respond: payload => payload.operation === "withdraw" ? Promise.resolve({ ok: false }) : undefined });
+test("a failed withdrawal after exit records once and disposes the boot before disconnect", async () => {
+  const id = "ERR-0000-0000-0000-0001";
+  const { reporter, reports, entries } = createRecordingReporter({ ids: [id], iso: "2026-11-28T00:00:00Z" });
+  const h = harness("compiled", { reporter, respond: payload => payload.operation === "withdraw" ? Promise.resolve({ ok: false }) : undefined });
   try {
     const boot = serverBoot(h, "old");
     assert.equal((await boot.register()).ok, true);
-    boot.child.exitCode = 1; boot.child.emit("exit", 1, null);
-    await waitFor(() => warnings.mock.callCount() > 0, "the failed withdrawal was logged");
-    assert.deepEqual(warnings.mock.calls.map(call => call.arguments[0]), ["[desktop-agent-service] scope withdrawal failed: Error: IPC request refused"]);
-    assert.equal((await serverBoot(h, "new").register()).ok, true, "a new boot of the directory is not refused");
+    boot.child.exitCode = 1;
+    boot.child.emit("exit", 1, null);
+    boot.child.emit("disconnect");
+    await waitFor(() => reports.length === 1, "withdrawal incident recorded");
+    assert.equal(reports[0]?.context.incidentId, id);
+    assert.ok(JSON.stringify(entries[0]).includes(id));
+    assert.equal(daemonOperations(h).filter(row => row.operation === "withdraw").length, 1);
+    assert.equal(boot.child.listenerCount("message"), 0);
+    assert.equal(boot.child.listenerCount("disconnect"), 0);
+    assert.equal((await serverBoot(h, "new").register()).ok, true);
   } finally { await h.service.shutdown({}, {}); }
 });
 

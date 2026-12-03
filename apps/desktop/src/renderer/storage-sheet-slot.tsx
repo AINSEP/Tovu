@@ -3,6 +3,7 @@
  * hook bound to the fixed `tovuStorageSheet` bridge. `storageSheetSlot` returns nothing while the
  * release flag is off (or the preload exposed no bridge), and no slot means no entry anywhere.
  */
+import { desktopIpcFailureError, type DesktopIpcFailure } from '../contracts/desktop-ipc-failure.js';
 import { useCallback, useEffect, useState } from 'react';
 import type { DesktopStorageActionResult, DesktopStorageView } from '@tovu/contracts/desktop-storage';
 import type { StorageSheetBridge } from '../contracts/storage-sheet.js';
@@ -38,20 +39,40 @@ export function StorageButton({ onClick, className, children }: StorageButtonPro
 
 /**
  * The production hook: lists on mount, asks main for a confirmation, and calls `act` only from
- * `confirm`. Any failed call reads as `relist` — never a raw error string.
+ * `confirm`. A recorded failure keeps its reference. A lost IPC connection reads as `relist` — never a raw error string.
  */
 export function useStorageSheetBridge({ bridge }: { bridge: StorageSheetBridge }, _optional = {}): StorageSheetState {
   const [view, setView] = useState<DesktopStorageView | null>(null);
   const [pending, setPending] = useState<ReadyStoragePreview | null>(null);
   const [result, setResult] = useState<DesktopStorageActionResult | null>(null);
-  const relist = useCallback(() => { bridge.list().then(setView, () => setView(null)); }, [bridge]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const showFailure = useCallback((fault: DesktopIpcFailure) => {
+    setPending(null);
+    setResult(null);
+    setFailure(desktopIpcFailureError({ failure: fault }).message);
+  }, []);
+  const relist = useCallback(() => {
+    void bridge.list().then(reply => {
+      if (reply && 'kind' in reply) { setView(null); showFailure(reply); return; }
+      setView(reply);
+    }, () => setView(null));
+  }, [bridge, showFailure]);
   useEffect(relist, [relist]);
-  const settle = (next: DesktopStorageActionResult) => { setResult(next); relist(); };
+  const settle = (next: DesktopStorageActionResult | DesktopIpcFailure) => {
+    if ('kind' in next) { showFailure(next); return; }
+    setResult(next);
+    relist();
+  };
   return {
-    view, pending, result,
+    view, pending, result, failure,
     ask: ({ id, action }) => {
       setResult(null);
-      bridge.preview({ id, action }).then((preview) => (preview.state === 'ready' ? setPending(preview) : settle({ state: 'relist' })), () => settle({ state: 'relist' }));
+      setFailure(null);
+      void bridge.preview({ id, action }).then(preview => {
+        if ('kind' in preview) { showFailure(preview); return; }
+        if (preview.state === 'ready') setPending(preview);
+        else settle({ state: 'relist' });
+      }, () => settle({ state: 'relist' }));
     },
     confirm: () => {
       if (!pending) return;

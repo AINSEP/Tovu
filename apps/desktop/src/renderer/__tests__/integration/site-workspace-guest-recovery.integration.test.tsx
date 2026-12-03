@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test, { after } from 'node:test';
+import { act, closeHost, dom, openFirstSite, renderApp, site } from '../../app-render-harness.js';
+import { GUEST_RECOVERY_CHANNELS } from '../../../contracts/guest-recovery.js';
+
+after(closeHost);
+
+test('an already loaded desktop guest shows the recorded reference and drops messages from a prior navigation', async t => {
+  const project = site({ id: 'loaded' }, { fields: { status: 'running', port: 4100 } });
+  const app = await renderApp(t, { listSites: async () => [project] });
+  await openFirstSite(app);
+  const guest = app.container.querySelector('webview')!;
+  const keys: string[] = [];
+  Object.assign(guest, { send: async (channel: string, key: string) => {
+    assert.equal(channel, GUEST_RECOVERY_CHANNELS.scope);
+    keys.push(key);
+  } });
+  const emit = async (type: string, detail: object = {}) => {
+    await act(async () => { guest.dispatchEvent(Object.assign(new dom.window.Event(type), detail)); });
+  };
+  const errorId = 'ERR-0000-0000-0000-0001';
+  const failure = { code: 'ADMIN_RENDER_FAILED', errorId };
+  await emit('did-finish-load');
+  assert.equal(keys.length, 1);
+  await emit('ipc-message', { channel: GUEST_RECOVERY_CHANNELS.failure, args: [{ ...failure, navigation: keys[0] }] });
+  assert.match(app.container.querySelector('[role="alert"]')?.textContent ?? '', new RegExp(errorId));
+  assert.ok(app.byText({ text: 'Open in browser' }));
+  assert.ok(app.byText({ text: 'Reload admin' }));
+
+  await emit('did-start-navigation', { isMainFrame: true, isInPlace: false });
+  await emit('did-finish-load');
+  assert.equal(keys.length, 2);
+  await emit('ipc-message', { channel: GUEST_RECOVERY_CHANNELS.failure, args: [{ ...failure, navigation: keys[0] }] });
+  assert.doesNotMatch(app.text(), new RegExp(errorId));
+  assert.ok(app.byText({ text: 'Open in browser' }));
+});

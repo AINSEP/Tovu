@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { formatErrorForLog } from '@jini-ai/core';
 import { createNoopTracker } from '@jini-ai/diagnostics/observability';
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { Tracker } from '@jini-ai/core/contracts/site/diagnostics-observability';
 import { createTracker } from '@jini-ai/diagnostics/observability/node';
 import { bootProductTelemetry } from '../../website/src/server/runtime/composition/product-telemetry.ts';
@@ -9,6 +10,7 @@ import type { ProductTelemetry, ProductConsent } from '@tovu/contracts/product-t
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
 export interface DesktopProductLaunch { configPath: string; preferencePath: string; release: string }
 export interface DesktopProductTelemetry {
+  operations?: Pick<ObservabilityPort, "trackOperation">;
   tracker: Tracker; launch: DesktopProductLaunch | undefined;
   consentChanged(preference: ProductConsent): void;
   dispose(): Promise<void>;
@@ -52,7 +54,7 @@ export async function bootDesktopProductTelemetry({ launch, readConsent, crashRe
   const nativeStarted = startNativeReporting({ active, product, readConsent, crashReporter, observabilityExportEnabled }, { warn });
   const captureStarted = startedCapture({ active, readConsent, tracker, launchMode });
   captureStarted();
-  return { tracker, launch: active ? launch : undefined,
+  return { tracker, operations: product?.observability, launch: active ? launch : undefined,
     consentChanged({ crashes }: ProductConsent) {
       if (nativeStarted && !crashes) crashReporter.setUploadToServer(false);
       captureStarted();

@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 /** Drive the registered callbacks with renderer payloads, observing disk and host effects. */
 import { SITE_IPC_CHANNELS } from "./contracts/project.ts";
 import { isolatedCatalogHome } from "../../website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.ts";
@@ -19,7 +20,7 @@ import { addSitePointer } from "./add-site-pointer.ts";
 import { NO_RETIREMENT } from "./test-support/site-retirement.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 
-function fixture({ t }: { t: TestContext }) {
+function fixture({ t, boundary }: { t: TestContext; boundary?: Pick<ProjectIpcDeps, "projectReporter" | "allowProjectIpc"> }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-ipc-dispatch-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   type Handler = Parameters<ProjectIpcDeps["ipcMain"]["handle"]>[1];
@@ -87,16 +88,17 @@ function fixture({ t }: { t: TestContext }) {
     ctx: {},
     importSiteArchive: async () => { throw new Error("unused"); },
     stopRunningImports: async () => { throw new Error("unused"); },
+    ...boundary,
   };
   registerSiteIpcHandlers(deps);
   return {
     root, deps, openSites, site, pickedFolders, opened, dialogs, adoptions, previews, deletedPreviews, closed,
     stops: () => stops,
-    invoke({ channel, payload }: { channel: string; payload?: unknown }) {
+    invoke({ channel, payload, admitted = true }: { channel: string; payload?: unknown; admitted?: boolean }) {
       const handler = handlers.get(channel);
       assert.ok(handler, `missing registered handler: ${channel}`);
       // Distinct event and payload catch forwarding the Electron event as the renderer argument.
-      return handler({ sender: "renderer-event" }, payload);
+      return handler({ sender: "renderer-event", senderFrame: admitted ? { parent: null, url: "file:///shell" } : null }, payload);
     },
   };
 }
@@ -550,4 +552,42 @@ test("registered importArchive forwards the renderer payload, not the event, to 
   assert.deepEqual(asked, [{ source: { url: "https://example.test/s/abc" }, repoRoot: f.deps.repoRoot, cliMode: "source" }]);
   await assert.rejects(async () => f.invoke({ channel: SITE_IPC_CHANNELS.importArchive, payload: {} }), /needs a file or a share link/);
   assert.equal(asked.length, 1, "an input without a source never reaches the importer");
+});
+
+test("the registered project boundary reports admitted I/O faults and preserves refusals and cancellation", async t => {
+  const ids = Array.from({ length: 7 }, (_, index) => `ERR-0000-0000-0000-000${index + 1}`);
+  const { reporter, reports, entries } = createRecordingReporter({ ids, iso: "2026-11-28T00:00:00Z" });
+  const f = fixture({ t, boundary: { projectReporter: reporter, allowProjectIpc: ({ senderFrame }) => senderFrame?.url === "file:///shell" } });
+  const id = f.site({ name: "tracked" });
+  trackSite({ beforeAddedRows: () => {}, projectsPath: f.deps.projectsPath, siteDir: id });
+  let calls = 0;
+  const broken = (): never => { calls++; throw new Error("PRIVATE_PROJECT_IO"); };
+  const pick = f.deps.dialog.showOpenDialog;
+  f.deps.dialog.showOpenDialog = broken;
+  f.deps.readPreviewVersion = broken;
+  f.deps.readPreviewDataUrl = broken;
+  f.deps.openSiteServer = broken;
+  f.deps.importSiteArchive = broken;
+  f.deps.listTokenSignInPlugins = broken;
+  f.deps.sharedSites = createSitesWorkspace({}, { homeDir: f.root, env: {}, sourceRoots: [] });
+  await assert.rejects(() => f.invoke({ channel: SITE_IPC_CHANNELS.preview, payload: id, admitted: false }), /only available from the desktop window/);
+  assert.equal(calls, 0);
+  for (const [index, [channel, code, payload]] of [
+    [SITE_IPC_CHANNELS.list, "PROJECT_CATALOG_FAILED", undefined],
+    [SITE_IPC_CHANNELS.start, "PROJECT_LIFECYCLE_FAILED", id],
+    [SITE_IPC_CHANNELS.setHome, "PROJECT_SETTINGS_FAILED", undefined],
+    [SITE_IPC_CHANNELS.importArchive, "PROJECT_IMPORT_FAILED", { file: "/example.tovu.zip" }],
+    [SITE_IPC_CHANNELS.preview, "PROJECT_VIEW_FAILED", id],
+    [SITE_IPC_CHANNELS.locate, "PROJECT_VIEW_FAILED", id],
+    [SITE_IPC_CHANNELS.tokenSignInPlugins, "PROJECT_SIGNIN_FAILED", undefined],
+  ].entries()) {
+    const errorId = ids[index];
+    assert.deepEqual(await f.invoke({ channel: String(channel), payload }), { kind: "desktop-failure", code, errorId });
+    assert.equal(reports[index]?.context.incidentId, errorId);
+    assert.ok(JSON.stringify(entries[index]).includes(errorId!));
+  }
+  f.deps.dialog.showOpenDialog = pick;
+  assert.equal(await f.invoke({ channel: SITE_IPC_CHANNELS.addSite }), null);
+  await assert.rejects(() => f.invoke({ channel: SITE_IPC_CHANNELS.start, payload: "/missing" }), /Unknown project/);
+  assert.equal(reports.length, ids.length);
 });

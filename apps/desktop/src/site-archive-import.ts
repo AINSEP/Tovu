@@ -4,6 +4,7 @@
  * archive's bytes (the verifier buffers up to 300 MiB) and the code it runs is the same code the
  * packaged app already ships for `tovu serve`.
  */
+import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import type { CliMode } from "./tovu-server.ts";
 import { spawn as nodeSpawn } from "node:child_process";
 import fs from "node:fs";
@@ -133,7 +134,11 @@ export async function importSiteArchive(
   const { code, stdout, stderr, stopReason } = await runImportChild({ request: source, repoRoot, cliMode }, optional);
   if (code === 0) return parseResult({ stdout });
   if (stopReason === "cancel") return null;
-  throw new Error(stopReason === null ? failureMessage({ stderr, code }) : STOP_MESSAGES[stopReason]);
+  if (stopReason === "quit") throw new DesktopIpcRefusal(STOP_MESSAGES.quit);
+  if (stopReason === "timeout") throw new Error(STOP_MESSAGES.timeout);
+  const cliError = parseCliErrorLine({ text: stderr });
+  if (cliError?.code === "VALIDATION") throw new DesktopIpcRefusal(cliError.message);
+  throw new Error(failureMessage({ stderr, code, cliError }));
 }
 
 /**
@@ -155,9 +160,7 @@ export async function tidyInterruptedImports(
   } catch { /* No folder yet, or a child that could not start: nothing to report at launch. */ }
 }
 
-function failureMessage({ stderr, code }: { stderr: string; code: number | null }): string {
-  const cliError = parseCliErrorLine({ text: stderr });
-  if (cliError?.code === "VALIDATION") return cliError.message;
+function failureMessage({ stderr, code, cliError }: { stderr: string; code: number | null; cliError: ReturnType<typeof parseCliErrorLine> }, _optional = {}): string {
   const detail = cliError === null ? `exit code ${code}: ${stderr.trim().slice(-500)}` : `${cliError.code}: ${cliError.message}`;
   return `The import stopped before it finished. No website was created. Details: ${detail}`;
 }

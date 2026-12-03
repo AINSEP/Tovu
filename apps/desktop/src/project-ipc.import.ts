@@ -1,3 +1,4 @@
+import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import { shareSiteDirectories } from "./shared-sites.ts";
 import path from "node:path";
 import { uniqueSiteName } from "./site-name-policy.ts";
@@ -33,14 +34,14 @@ import { recordCreatedSite } from "./project-ipc.create.ts";
  * @complexity O(n) in the tracked-project count, plus one classification.
  */
 export async function handleAddSite(
-  deps: Pick<ProjectIpcDeps, "dialog" | "addSitePointer" | "projectsPath" | "beforeAddedRows" | "openSites" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "transitions" | "sharedSites" | "siteRuntime">,
+  deps: Pick<ProjectIpcDeps, "dialog" | "addSitePointer" | "identityOperations" | "projectsPath" | "beforeAddedRows" | "openSites" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "transitions" | "sharedSites" | "siteRuntime">,
   input: { folder?: unknown } = {},
 ) {
   // A dropped folder arrives with its path; everything else goes through main's own dialog.
   const folder = input.folder === undefined ? await pickSiteFolder(deps) : droppedPath({ value: input.folder });
   if (folder === null) return null;
 
-  const { siteDir, alreadyTracked } = deps.addSitePointer({ siteDir: folder, projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows }, { workspace: deps.sharedSites });
+  const { siteDir, alreadyTracked } = deps.addSitePointer({ siteDir: folder, projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows }, { workspace: deps.sharedSites, operations: deps.identityOperations });
   if (deps.sharedSites) shareSiteDirectories({ workspace: deps.sharedSites, dirs: [siteDir], createdBy: "Desktop", allowRelocation: true });
   // addSitePointer just tracked this exact siteDir above.
   const row = readTrackedSites({ projectsPath: deps.projectsPath }).find((entry) => entry.siteDir === siteDir);
@@ -75,14 +76,14 @@ async function pickSiteFolder(deps: Pick<ProjectIpcDeps, "dialog">): Promise<str
 
 /** A path the renderer read off a drop. What it holds is checked by the verb it goes to. */
 function droppedPath({ value }: { value: unknown }): string {
-  if (typeof value !== "string" || !path.isAbsolute(value)) throw new Error("That drop did not include a location on this computer. Use the Choose button instead.");
+  if (typeof value !== "string" || !path.isAbsolute(value)) throw new DesktopIpcRefusal("That drop did not include a location on this computer. Use the Choose button instead.");
   return value;
 }
 
 /** A dropped archive: it must at least be a .zip on this computer; what is inside it is checked by the importer. */
 function droppedArchive({ value }: { value: unknown }): SiteArchiveSource {
   const file = droppedPath({ value });
-  if (!/\.zip$/i.test(file)) throw new Error("That is not a .tovu.zip file. Export a website from Tovu to get one.");
+  if (!/\.zip$/i.test(file)) throw new DesktopIpcRefusal("That is not a .tovu.zip file. Export a website from Tovu to get one.");
   return { file };
 }
 
@@ -101,7 +102,7 @@ async function archiveSource(
 ): Promise<SiteArchiveSource | null> {
   if (typeof input?.url === "string") return { url: input.url };
   if (input?.file !== undefined) return droppedArchive({ value: input.file });
-  if (input?.pick !== true) throw new Error("Import needs a file or a share link.");
+  if (input?.pick !== true) throw new DesktopIpcRefusal("Import needs a file or a share link.");
   return pickArchive(deps);
 }
 

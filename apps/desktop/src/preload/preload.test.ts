@@ -50,6 +50,7 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
   // way and wrote a second coverage image of them (coverage-runner-split.test.ts guards that).
   const exposed = new Map<string, Record<string, (...args: unknown[]) => unknown>>();
   const invokes: unknown[][] = [];
+  let stopReply: unknown;
   const sends: unknown[][] = [];
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   const availability = { available: true };
@@ -69,6 +70,7 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
         invoke: async (channel: string, ...args: unknown[]) => {
         invokes.push([channel, ...args]);
         if (channel === IPC_CHANNEL_IS_AVAILABLE) return availability;
+        if (channel === CHAT.stop && stopReply) return stopReply;
         return channel === IPC_CHANNEL_TRANSCRIBE ? transcription : `reply:${channel}`;
       } },
       webFrame: {
@@ -82,7 +84,7 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
   assert.deepEqual([...exposed.keys()], ["tovuOwnerStore", "tovuTelemetry", "tovuRunner", "tovuVoice"]);
   const telemetry = exposed.get('tovuTelemetry')!;
   assert.ok(Object.isFrozen(telemetry));
-  assert.deepEqual(Object.keys(telemetry), ['report']);
+  assert.deepEqual(Object.keys(telemetry), ['report', 'reportShellFailure']);
   telemetry.report!({ payload: { kind: 'action', id: 'open_admin' } });
   assert.deepEqual(sends, [['tovu:product-telemetry', { kind: 'action', id: 'open_admin' }]]);
   const runner = exposed.get("tovuRunner")!;
@@ -123,6 +125,14 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
     assert.deepEqual(invokes.at(-1), [channel, privateInput]);
   }
   await assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls, file });
+  const notices: unknown[] = [];
+  const offStop = runner.onChatStopFailure!({ listener: (notice: unknown) => notices.push(notice) }) as () => void;
+  stopReply = { kind: "desktop-failure", code: "CHAT_STOP_FAILED", errorId: "ERR-0000-0000-0000-0001" };
+  assert.deepEqual(await runner.chatStop!({ runId: "run-1" }), stopReply);
+  assert.deepEqual(notices, [stopReply]);
+  offStop();
+  await runner.chatStop!({ runId: "run-1" });
+  assert.deepEqual(notices, [stopReply]);
 });
 
 /**
@@ -225,6 +235,6 @@ async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls
   assert.equal(invokes[1]![0], THEME.unwatch);
 
   const covered = new Set([...cases.map(([method]) => method), "onChatEvent", "onNavigate", "onFindResult", "getZoomLevel", "setZoomLevel",
-    "getPathForFile", "watchSitePreview", "onSiteHistory", "onMaximumLiveSiteViewsChanged", "onFindToggle", "onZoomCommand", "onOpenImport"]);
+    "getPathForFile", "watchSitePreview", "onChatStopFailure", "onSiteHistory", "onMaximumLiveSiteViewsChanged", "onFindToggle", "onZoomCommand", "onOpenImport"]);
   assert.deepEqual(Object.keys(runner).filter((key) => !covered.has(key)), [], "a new bridge method needs a case here");
 }

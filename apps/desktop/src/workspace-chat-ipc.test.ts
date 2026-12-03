@@ -1,3 +1,4 @@
+import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
 /**
  * @file `registerWorkspaceChatIpc` — the main-process half of the desktop chat — driven through a
  * fake `ipcMain` (a handler table), a fake agent runtime (a hand-written `RunLifecycle` slice), and a
@@ -13,6 +14,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { RunProtocolEvent } from "@jini-ai/protocol";
 import {
   AGENT_INVENTORY_IPC,
@@ -56,16 +58,17 @@ const ev = (kind: string): RunProtocolEvent => ({ kind } as unknown as RunProtoc
  * The whole fixture. `streamBehaviour` decides what `lifecycle.stream` does for a run: replay some
  * events synchronously, then answer one of Jini's real `StreamSubscribeResult`s, or throw.
  */
-function setup({ stream, ready, allowedSender = () => true, answerSiteSurface }: { ready?: Promise<void>; allowedSender?: (input: { sender: EventSink }) => boolean; answerSiteSurface?: WorkspaceChatIpcDeps["answerSiteSurface"]; stream?: (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }) => Promise<StreamResult> } = {}) {
+function setup({ stream, ready, fault, reporter, allowedSender = () => true, answerSiteSurface }: { fault?: string; reporter?: WorkspaceChatIpcDeps["reporter"]; ready?: Promise<void>; allowedSender?: (input: { sender: EventSink }) => boolean; answerSiteSurface?: WorkspaceChatIpcDeps["answerSiteSurface"]; stream?: (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }) => Promise<StreamResult> } = {}) {
   const handlers = new Map<string, Handler>();
+  const fail = (channel: string): void => { if (fault === channel) throw new Error("PRIVATE_CHAT_PORT"); };
   const calls: Record<string, unknown[]> = { startTurn: [], stream: [], cancel: [], get: [], unsubscribe: [], listAgents: [], pick: [], resolve: [] };
   const store = {
-    list: () => { calls.list = [true]; return [{ id: "c1", title: "One", messageCount: 0, createdAt: 1, updatedAt: 1 }]; },
-    create: () => { calls.create = [true]; return { id: "c2", title: "New", messageCount: 0, createdAt: 2, updatedAt: 2 }; },
-    rename: (input: unknown) => { calls.rename = [input]; },
-    remove: (input: unknown) => { calls.remove = [input]; },
-    loadMessages: (input: unknown) => { calls.loadMessages = [input]; return [{ id: "m1" }]; },
-    saveMessage: (input: unknown) => { calls.saveMessage = [input]; },
+    list: () => { fail(CONVERSATION_IPC.list); calls.list = [true]; return [{ id: "c1", title: "One", messageCount: 0, createdAt: 1, updatedAt: 1 }]; },
+    create: () => { fail(CONVERSATION_IPC.create); calls.create = [true]; return { id: "c2", title: "New", messageCount: 0, createdAt: 2, updatedAt: 2 }; },
+    rename: (input: unknown) => { fail(CONVERSATION_IPC.rename); calls.rename = [input]; },
+    remove: (input: unknown) => { fail(CONVERSATION_IPC.delete); calls.remove = [input]; },
+    loadMessages: (input: unknown) => { fail(CONVERSATION_IPC.loadMessages); calls.loadMessages = [input]; return [{ id: "m1" }]; },
+    saveMessage: (input: unknown) => { fail(CONVERSATION_IPC.saveMessage); calls.saveMessage = [input]; },
     appendToolGap: () => undefined,
     listToolGaps: () => [],
   };
@@ -75,23 +78,23 @@ function setup({ stream, ready, allowedSender = () => true, answerSiteSurface }:
       if (stream) return stream(input, options);
       return { kind: "ok", unsubscribe: () => { calls.unsubscribe!.push(input.runId); } };
     },
-    cancel: async (input: unknown) => { calls.cancel!.push(input); },
-    get: async ({ runId }: { runId: string }) => { calls.get!.push(runId); return runId === "known" ? { id: "known", state: "running" } : undefined; },
+    cancel: async (input: unknown) => { calls.cancel!.push(input); fail(WORKSPACE_CHAT_IPC.stop); },
+    get: async ({ runId }: { runId: string }) => { calls.get!.push(runId); fail(WORKSPACE_CHAT_IPC.status); return runId === "known" ? { id: "known", state: "running" } : undefined; },
   };
   const runtime = {
     lifecycle,
-    startTurn: async (required: unknown, optional: unknown) => { calls.startTurn!.push({ required, optional }); return { runId: "run-1" }; },
+    startTurn: async (required: unknown, optional: unknown) => { calls.startTurn!.push({ required, optional }); fail(WORKSPACE_CHAT_IPC.start); return { runId: "run-1" }; },
   };
   const deps = {
-    answerSiteSurface,
+    answerSiteSurface, reporter,
     ipcMain: { handle: (channel: string, listener: Handler) => { assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, listener); } },
     runtime: (ready ?? Promise.resolve()).then(() => runtime),
     allowedSender,
-    statDirectory: ({ directory }: { directory: string }) => fs.statSync(directory).isDirectory(),
+    statDirectory: ({ directory }: { directory: string }) => { fail("stat"); return fs.statSync(directory).isDirectory(); },
     conversations: store,
     resolveAddressee: ({ siteDir }: { siteDir: string }, _options = {}) => { calls.resolve!.push(siteDir); return siteDir === "/tracked" ? { siteDir, name: "Tracked" } : null; },
-    listAgents: async (required: { rescan: boolean }) => { calls.listAgents!.push(required); return []; },
-    pickDirectory: async (_required: Record<string, never> = {}, { currentDirectory }: { currentDirectory?: string } = {}) => { calls.pick!.push(currentDirectory); return "/picked"; },
+    listAgents: async (required: { rescan: boolean }) => { calls.listAgents!.push(required); fail(required.rescan ? AGENT_INVENTORY_IPC.rescan : AGENT_INVENTORY_IPC.list); return []; },
+    pickDirectory: async (_required: Record<string, never> = {}, { currentDirectory }: { currentDirectory?: string } = {}) => { calls.pick!.push(currentDirectory); fail(WORKING_DIRECTORY_IPC.pick); return fault === "cancel-picker" ? null : "/picked"; },
   } as unknown as WorkspaceChatIpcDeps;
   const registered = registerWorkspaceChatIpc(deps);
   // The trusted shell's main frame: every handler admits only a top-level senderFrame (B115).
@@ -247,7 +250,6 @@ test("reattach passes the cursor through (null when absent) and reports a replay
     async () => ({ kind: "replay-gap", requestedCursor: "c3", oldestAvailableCursor: "c5" }),
     async () => ({ kind: "unknown-run" }),
     async () => ({ kind: "invalid-cursor", requestedCursor: "zz" }),
-    async () => { throw new Error("lifecycle crashed"); },
     async () => ({ kind: "ok", unsubscribe: () => undefined }),
   ];
   const { invoke, calls, activeSubscriptions } = setup({ stream: () => outcomes.shift()!() });
@@ -256,21 +258,18 @@ test("reattach passes the cursor through (null when absent) and reports a replay
   await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "gap", runId: "r1", afterCursor: "c3" });
   await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "lost", runId: "r2" });
   await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "bad-cursor", runId: "r3", afterCursor: "zz" });
-  await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "broken", runId: "r4" });
   await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "live", runId: "r5" });
 
   assert.deepEqual(calls.stream, [
     { runId: "r1", afterCursor: "c3" },
     { runId: "r2", afterCursor: null },
     { runId: "r3", afterCursor: "zz" },
-    { runId: "r4", afterCursor: null },
     { runId: "r5", afterCursor: null },
   ]);
   assert.deepEqual(sent, [
     { subscriptionId: "gap", kind: "closed", reason: "replay-gap" },
     { subscriptionId: "lost", kind: "closed", reason: "unknown-run" },
     { subscriptionId: "bad-cursor", kind: "closed", reason: "replay-gap" },
-    { subscriptionId: "broken", kind: "closed", reason: "unknown-run" },
   ]);
   assert.equal(activeSubscriptions(), 1);
 });
@@ -494,4 +493,108 @@ test("a tab switch after start cannot change the captured run scope", async () =
   input.activeSiteDir = "/different-tab";
   await invoke(WORKSPACE_CHAT_IPC.status, sender, { runId: "known" });
   assert.deepEqual((calls.startTurn![0] as { optional: { scope: unknown } }).optional.scope, { siteDir: "/tracked", name: "Tracked" });
+});
+
+const INCIDENT = "ERR-0000-0000-0000-0001";
+const recording = () => createRecordingReporter({ ids: [INCIDENT], iso: "2026-11-28T00:00:00Z" });
+
+test("failed start and failed attach release the reservation and distinguish an allocated run", async () => {
+  const { sender, sent } = fakeSender();
+  const input = { subscriptionId: "s1", agentId: "claude", prompt: "PRIVATE_PROMPT" };
+  const startRecord = recording();
+  const failed = setup({ reporter: startRecord.reporter, fault: WORKSPACE_CHAT_IPC.start });
+  assert.deepEqual(await failed.invoke(WORKSPACE_CHAT_IPC.start, sender, input), {
+    kind: "desktop-failure", code: "CHAT_START_FAILED", errorId: INCIDENT,
+  });
+  assert.equal(failed.activeSubscriptions(), 0);
+  assert.equal(failed.calls.stream?.length, 0);
+  assert.equal(startRecord.reports[0]?.context.incidentId, INCIDENT);
+
+  const attachRecord = recording();
+  const disconnected = setup({ reporter: attachRecord.reporter, stream: async () => { throw new Error("PRIVATE_STREAM"); } });
+  assert.deepEqual(await disconnected.invoke(WORKSPACE_CHAT_IPC.start, sender, input), {
+    kind: "desktop-failure", code: "CHAT_ATTACH_FAILED", runId: "run-1", errorId: INCIDENT,
+  });
+  assert.equal(disconnected.activeSubscriptions(), 0);
+  assert.equal(disconnected.calls.startTurn?.length, 1);
+  assert.equal(attachRecord.reports[0]?.context.incidentId, INCIDENT);
+  assert.deepEqual(sent, []);
+});
+
+test("reattach failure releases the same reservation for a later reattach with its cursor", async () => {
+  const { sender } = fakeSender();
+  const { reporter, reports } = recording();
+  let attempts = 0;
+  const h = setup({ reporter, stream: async () => {
+    if (++attempts === 1) throw new Error("PRIVATE_STREAM");
+    return { kind: "ok", unsubscribe() {} };
+  } });
+  const input = { subscriptionId: "same", runId: "known", afterCursor: "c7" };
+  assert.deepEqual(await h.invoke(WORKSPACE_CHAT_IPC.reattach, sender, input), {
+    kind: "desktop-failure", code: "CHAT_ATTACH_FAILED", errorId: INCIDENT,
+  });
+  assert.equal(h.activeSubscriptions(), 0);
+  assert.equal(await h.invoke(WORKSPACE_CHAT_IPC.reattach, sender, input), undefined);
+  assert.deepEqual(h.calls.stream, [{ runId: "known", afterCursor: "c7" }, { runId: "known", afterCursor: "c7" }]);
+  assert.equal(h.activeSubscriptions(), 1);
+  assert.deepEqual(h.calls.startTurn, []);
+  assert.equal(reports[0]?.context.incidentId, INCIDENT);
+});
+
+test("admitted chat I/O returns stable incident replies and usual missing or cancellation outcomes", async () => {
+  const { sender } = fakeSender();
+  for (const [channel, code, input, fault] of [
+    [WORKSPACE_CHAT_IPC.stop, "CHAT_STOP_FAILED", { runId: "known" }],
+    [WORKSPACE_CHAT_IPC.status, "CHAT_STATUS_FAILED", { runId: "known" }],
+    [AGENT_INVENTORY_IPC.list, "CHAT_INVENTORY_FAILED", undefined],
+    [AGENT_INVENTORY_IPC.rescan, "CHAT_INVENTORY_FAILED", undefined],
+    [CONVERSATION_IPC.list, "CHAT_CONVERSATION_FAILED", undefined],
+    [CONVERSATION_IPC.create, "CHAT_CONVERSATION_FAILED", undefined],
+    [CONVERSATION_IPC.rename, "CHAT_CONVERSATION_FAILED", { id: "c1", title: "Changed" }],
+    [CONVERSATION_IPC.delete, "CHAT_CONVERSATION_FAILED", { id: "c1" }],
+    [CONVERSATION_IPC.loadMessages, "CHAT_CONVERSATION_FAILED", { conversationId: "c1" }],
+    [CONVERSATION_IPC.saveMessage, "CHAT_CONVERSATION_FAILED", { conversationId: "c1" }],
+    [WORKING_DIRECTORY_IPC.pick, "CHAT_DIRECTORY_FAILED", undefined],
+    [WORKING_DIRECTORY_IPC.exists, "CHAT_DIRECTORY_FAILED", "/private", "stat"],
+    [WORKING_DIRECTORY_IPC.normalize, "CHAT_DIRECTORY_FAILED", "/private", "stat"],
+  ] as const) {
+    const { reporter, reports, entries } = recording();
+    const h = setup({ fault: fault ?? channel, reporter });
+    const result = await h.invoke(channel, sender, input);
+    assert.deepEqual(result, { kind: "desktop-failure", code, errorId: INCIDENT }, channel);
+    assert.equal(reports.length, 1, channel);
+    assert.equal(reports[0]?.context.incidentId, INCIDENT, channel);
+    assert.ok(JSON.stringify(entries[0]).includes(INCIDENT), channel);
+  }
+  const canceled = setup({ fault: "cancel-picker" });
+  assert.equal(await canceled.invoke(WORKING_DIRECTORY_IPC.pick, sender), null);
+  assert.equal(await canceled.invoke(WORKSPACE_CHAT_IPC.status, sender, { runId: "missing" }), null);
+});
+
+test("a live approval answer fault returns its reference without retrying the answer", async () => {
+  const { sender } = fakeSender();
+  const { reporter, reports } = recording();
+  let requests = 0;
+  const h = setup({ reporter, answerSiteSurface: async () => {
+    requests++;
+    throw new Error("PRIVATE_APPROVAL");
+  } });
+  const result = await h.invoke("workspace:chat:site-surface-answer", sender, { toolName: "content.write", params: { __exchangeId: "live" } });
+  assert.deepEqual(result, { kind: "desktop-failure", code: "CHAT_ANSWER_FAILED", errorId: INCIDENT });
+  assert.equal(requests, 1);
+  assert.equal(reports[0]?.context.incidentId, INCIDENT);
+});
+
+test("approval IPC preserves a trusted upstream reference and keeps expired approvals incident-free", async () => {
+  const { sender } = fakeSender();
+  const { reporter, reports } = recording();
+  const upstreamId = "ERR-0000-0000-0000-0002";
+  const h = setup({ reporter, answerSiteSurface: async ({ toolName }) => {
+    if (toolName === "expired") throw new DesktopIpcRefusal("Unknown or expired site approval");
+    throw new RecordedDesktopIpcError({ errorId: upstreamId });
+  } });
+  const reply = await h.invoke("workspace:chat:site-surface-answer", sender, { toolName: "valid", params: { __exchangeId: "live" } });
+  assert.deepEqual(reply, { kind: "desktop-failure", code: "CHAT_ANSWER_FAILED", errorId: upstreamId });
+  await assert.rejects(() => h.invoke("workspace:chat:site-surface-answer", sender, { toolName: "expired", params: {} }), /Unknown or expired site approval/);
+  assert.deepEqual(reports, []);
 });

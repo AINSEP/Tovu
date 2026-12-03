@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
+import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
 import { assertLoopbackAdminUrl } from "./desktop-auth.ts";
 import type { TurnAddressee } from "./desktop-agent-tools.ts";
 
@@ -16,6 +17,15 @@ interface GatewayPorts {
   resolveSite(required: { siteDir: string }, optional?: Pad): DesktopSiteToolTarget | undefined;
   request(required: { target: DesktopSiteToolTarget; path: string; init: RequestInit }, optional?: Pad): Promise<Response>;
 }
+type ScheduleDeadline = (required: { expire: () => void; timeoutMs: number }) => () => void;
+type RequestPorts = GatewayPorts & { scheduleDeadline: ScheduleDeadline };
+type ReadSiteReply<T> = (response: Response, signal: AbortSignal) => Promise<T>;
+
+function scheduleNativeDeadline({ expire, timeoutMs }: { expire: () => void; timeoutMs: number }, _optional = {}): () => void {
+  const timer = setTimeout(expire, timeoutMs);
+  return () => clearTimeout(timer);
+}
+
 export interface PreparedDesktopSiteTools {
   descriptors: readonly ToolDescriptor[];
   executor: ToolExecutor;
@@ -40,14 +50,14 @@ function unavailable({ scope }: { scope: TurnAddressee }, _optional = {}): Prepa
 
 /** Bound the whole fetch/body operation, including ports that ignore AbortSignal. */
 async function siteRequest<T>({ ports, target, path, method, body, read, timeoutMs, signal }: {
-  ports: GatewayPorts; target: DesktopSiteToolTarget; path: string; method: string; body?: unknown;
-  read: (response: Response) => Promise<T>; timeoutMs: number; signal?: AbortSignal;
+  ports: RequestPorts; target: DesktopSiteToolTarget; path: string; method: string; body?: unknown;
+  read: ReadSiteReply<T>; timeoutMs: number; signal?: AbortSignal;
 }, _optional = {}): Promise<T> {
+  signal?.throwIfAborted();
   const controller = new AbortController();
   const abort = () => controller.abort(signal?.reason);
-  if (signal?.aborted) abort();
-  else signal?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(() => controller.abort(new Error("Site tool request timed out")), timeoutMs);
+  signal?.addEventListener("abort", abort, { once: true });
+  const cancelDeadline = ports.scheduleDeadline({ expire: () => controller.abort(new Error("Site tool request timed out")), timeoutMs });
   let rejectAbort!: () => void;
   const aborted = new Promise<never>((_resolve, reject) => {
     rejectAbort = () => reject(controller.signal.reason ?? new Error("Site tool request cancelled"));
@@ -56,17 +66,20 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
   });
   try {
     assertLoopbackAdminUrl({ adminUrl: target.origin });
-    controller.signal.throwIfAborted();
-    return await Promise.race([aborted, ports.request({ target, path, init: {
-      method, signal: controller.signal, redirect: "error", credentials: "include",
-      headers: { origin: target.origin, "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    } }).then(response => {
-      if (!response.ok) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status})` });
-      return read(response);
+    const send = async (): Promise<Response> => {
+      controller.signal.throwIfAborted();
+      return ports.request({ target, path, init: {
+        method, signal: controller.signal, redirect: "error", credentials: "include",
+        headers: { origin: target.origin, "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      } });
+    };
+    return await Promise.race([aborted, send().then(response => {
+      if (!response.ok && path !== ANSWERS) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status})` });
+      return read(response, controller.signal);
     })]);
   } finally {
-    clearTimeout(timer);
+    cancelDeadline();
     signal?.removeEventListener("abort", abort);
     controller.signal.removeEventListener("abort", rejectAbort);
     controller.abort();
@@ -83,15 +96,43 @@ async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   return line.result;
 }
 
+type AnswerFailureBody = { errorId?: unknown; code?: unknown; error?: { errorId?: unknown } };
+
+async function readApprovalReply({ response }: { response: Response }, _optional = {}): Promise<unknown> {
+  if (response.ok) return response.json();
+  if (response.status === 401 || response.status === 403) {
+    void response.body?.cancel().catch(() => {});
+    throw new DesktopIpcRefusal("The site did not allow this approval. Open its admin and sign in again.");
+  }
+  const body: AnswerFailureBody | undefined = await response.json().catch(() => undefined);
+  if (response.status === 409 && body?.code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
+  // This response came through the captured generation's authenticated loopback session.
+  const errorId = body?.errorId ?? body?.error?.errorId;
+  if (response.status >= 500 && typeof errorId === "string" && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId)) {
+    throw new RecordedDesktopIpcError({ errorId });
+  }
+  throw new Error(`Could not deliver site approval (HTTP ${response.status})`);
+}
+
 /** Jini owns the wire format; this adapter only reads Electron's Web Response stream. */
-async function executionStream({ response, emitSurface, onTerminal }: { response: Response; emitSurface?: SurfaceEmitter; onTerminal?: () => void }, _optional = {}): Promise<ToolExecutionResult> {
+async function executionStream({ response, emitSurface, onTerminal, signal }: { response: Response; emitSurface?: SurfaceEmitter; onTerminal?: () => void; signal: AbortSignal }, _optional = {}): Promise<ToolExecutionResult> {
   if (!response.body) throw new Error("Missing site tool stream");
   const reader = response.body.getReader();
+  let released = false;
+  const releaseReader = (): void => {
+    if (released) return;
+    released = true;
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  };
+  signal.addEventListener("abort", releaseReader, { once: true });
   const decoder = new TextDecoder();
   let buffer = "";
   try {
     while (true) {
+      signal.throwIfAborted();
       const chunk = await reader.read();
+      signal.throwIfAborted();
       const { lines, rest } = splitStreamLines({ buffer: buffer + decoder.decode(chunk.value, { stream: !chunk.done }), done: chunk.done });
       buffer = rest;
       for (const text of lines) {
@@ -100,7 +141,10 @@ async function executionStream({ response, emitSurface, onTerminal }: { response
       }
       if (chunk.done) throw new Error("Site tool outcome missing");
     }
-  } finally { void reader.cancel().catch(() => {}); reader.releaseLock(); }
+  } finally {
+    signal.removeEventListener("abort", releaseReader);
+    releaseReader();
+  }
 }
 
 /** Splits the buffered stream text into its complete non-blank lines plus the unterminated remainder,
@@ -137,22 +181,23 @@ function assertGrantedCall({ call, requireConfirmation, runId, principal, descri
 
 function grantExecutor({ runId, principal, descriptors, request, assertLive, exchanges, active }: {
   runId: string; principal: Principal; descriptors: readonly ToolDescriptor[];
-  request: <T>(path: string, method: string, body: unknown, read: (response: Response) => Promise<T>, signal?: AbortSignal) => Promise<T>;
+  request: <T>(path: string, method: string, body: unknown, read: ReadSiteReply<T>, signal?: AbortSignal) => Promise<T>;
   assertLive: () => void; exchanges: Map<string, Exchange>; active: Map<string, AbortController>;
 }, _optional = {}): ToolExecutor {
   return {
     execute: async (call, options = {}) => {
       assertLive();
       assertGrantedCall({ call, requireConfirmation: options.requireConfirmation, runId, principal, descriptors });
+      options.signal?.throwIfAborted();
       const executionId = randomUUID();
       const controller = new AbortController();
       const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
       const owned = new Set<string>();
       let terminalKnown = false;
       active.set(executionId, controller);
-      const answer = (body: unknown) => { assertLive(); return request(ANSWERS, "POST", body, response => response.json(), signal); };
+      const answer = (body: unknown) => { assertLive(); return request(ANSWERS, "POST", body, response => readApprovalReply({ response }), signal); };
       try {
-        return await request("executions", "POST", { executionId, toolId: call.toolId, input: call.input }, response => executionStream({ response, onTerminal: () => { terminalKnown = true; },
+        return await request("executions", "POST", { executionId, toolId: call.toolId, input: call.input }, (response, requestSignal) => executionStream({ response, signal: requestSignal, onTerminal: () => { terminalKnown = true; },
           emitSurface: async emission => {
             signal.throwIfAborted();
             rememberExchanges({ emission, toolName: call.toolId, answer, exchanges, owned });
@@ -184,7 +229,7 @@ function validateCatalog({ tools }: { tools: ToolDescriptor[] }, _optional = {})
 }
 
 async function prepareSite({ ports, target, runId, principal, scope, timeoutMs, signal, exchanges }: {
-  ports: GatewayPorts; target: DesktopSiteToolTarget; runId: string; principal: Principal; scope: TurnAddressee;
+  ports: RequestPorts; target: DesktopSiteToolTarget; runId: string; principal: Principal; scope: TurnAddressee;
   timeoutMs: number; signal?: AbortSignal; exchanges: Map<string, Exchange>;
 }, _optional = {}): Promise<PreparedDesktopSiteTools> {
   const base = { ports, target, timeoutMs };
@@ -212,7 +257,7 @@ async function prepareSite({ ports, target, runId, principal, scope, timeoutMs, 
     const listed = await siteRequest({ ...base, path: `${root}/tools?${query}`, method: "GET", read: response => response.json() as Promise<{ tools: ToolDescriptor[] }>, signal });
     validateCatalog(listed);
     const descriptors = Object.freeze(structuredClone(listed.tools));
-    const request = <T>(path: string, method: string, body: unknown, read: (response: Response) => Promise<T>, callSignal?: AbortSignal) => {
+    const request = <T>(path: string, method: string, body: unknown, read: ReadSiteReply<T>, callSignal?: AbortSignal) => {
       assertLive();
       return siteRequest({ ...base, path: path === ANSWERS ? path : `${root}/${path}`, method,
         body: path === ANSWERS ? body : { ...(body as object), workspaceId: target.workspaceId, runId }, read, signal: callSignal });
@@ -223,8 +268,11 @@ async function prepareSite({ ports, target, runId, principal, scope, timeoutMs, 
   } catch (error) { await release(); throw error; }
 }
 
-export function createDesktopSiteToolGateway({ resolveSite, request }: GatewayPorts, { timeoutMs = 60_000 }: { timeoutMs?: number } = {}): DesktopSiteToolGateway {
-  const ports = { resolveSite, request };
+export function createDesktopSiteToolGateway(
+  { resolveSite, request }: GatewayPorts,
+  { timeoutMs = 60_000, scheduleDeadline = scheduleNativeDeadline }: { timeoutMs?: number; scheduleDeadline?: ScheduleDeadline } = {},
+): DesktopSiteToolGateway {
+  const ports = { resolveSite, request, scheduleDeadline };
   const exchanges = new Map<string, Exchange>();
   return {
     prepareRun: async ({ runId, scope, principal }, { signal } = {}) => {
@@ -241,7 +289,7 @@ export function createDesktopSiteToolGateway({ resolveSite, request }: GatewayPo
     answerSurface: async ({ toolName, params }) => {
       const id = params.__exchangeId;
       const exchange = typeof id === "string" ? exchanges.get(id) : undefined;
-      if (!exchange || exchange.toolName !== toolName) throw new Error("Unknown or expired site approval");
+      if (!exchange || exchange.toolName !== toolName) throw new DesktopIpcRefusal("Unknown or expired site approval");
       return exchange.answer({ toolName, params });
     },
   };

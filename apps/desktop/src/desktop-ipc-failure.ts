@@ -1,0 +1,22 @@
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { DesktopIpcFailure, DesktopIpcFailureCode } from "./contracts/desktop-ipc-failure.ts";
+
+export class DesktopIpcRefusal extends Error {}
+
+/** A trusted host boundary already recorded this failure and supplied its reference. */
+export class RecordedDesktopIpcError extends Error {
+  readonly errorId: string;
+  constructor({ errorId }: { errorId: string }, _optional = {}) {
+    super("An incident was recorded for this desktop operation");
+    this.errorId = errorId;
+  }
+}
+
+export function recordDesktopIpcFailure(
+  { reporter, error, operation, code }: { reporter?: Pick<ErrorReporter, "record">; error: unknown; operation: string; code: DesktopIpcFailureCode },
+  { runId }: { runId?: string } = {},
+): DesktopIpcFailure {
+  const errorId = error instanceof RecordedDesktopIpcError ? error.errorId
+    : reporter?.record({ error, operation, step: operation }).errorId ?? UNAVAILABLE_ERROR_ID;
+  return { kind: "desktop-failure", code, errorId, ...(runId === undefined ? {} : { runId }) };
+}

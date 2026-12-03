@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { ResourcesSnapshot } from "./contracts/resources.ts";
 import {
-  createLifecycleApi, createSiteLifecycleCtx, notePresence, siteFailureDetails, startSite, stateFor,
+  createSiteMaintenanceTick, createLifecycleApi, createSiteLifecycleCtx, notePresence, siteFailureDetails, startSite, stateFor,
   type LifecycleDeps, type OpenSiteEntry,
 } from "./project-ipc.site-lifecycle.ts";
 import { trackSite } from "./tracked-sites.ts";
@@ -237,4 +238,38 @@ test("the default retry scheduler runs its task and its canceller revokes it", a
   // Equal-delay timers fire in creation order, so the revoked one would have run before this one.
   await new Promise<void>(resolve => { ctx.schedule({ delayMs: 0, run: () => { ran.push("kept"); resolve(); } }); });
   assert.deepEqual(ran, ["kept"]);
+});
+
+test("the bound maintenance tick reports a failed sample and maintains the next available snapshot", async () => {
+  const errorId = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-11-28T00:00:00Z" });
+  const snapshot = unavailable(200);
+  const maintained: ResourcesSnapshot[] = [];
+  let attempts = 0;
+  const tick = createSiteMaintenanceTick({ reporter,
+    sample: async () => { if (++attempts === 1) throw new Error("PRIVATE_RESOURCE"); return snapshot; },
+    maintain: async ({ snapshot }) => { maintained.push(snapshot); },
+  });
+  await tick();
+  assert.deepEqual(maintained, []);
+  assert.equal(reports[0]?.context.incidentId, errorId);
+  assert.equal(reports[0]?.context.operation, "desktop.site-maintenance");
+  await tick();
+  assert.deepEqual(maintained, [snapshot]);
+  assert.equal(reports.length, 1);
+});
+
+test("a crash report keeps its same reference in the existing lifecycle status", () => {
+  const h = harness();
+  const errorId = "ERR-0000-0000-0000-0001";
+  try {
+    for (let failure = 0; failure < 4; failure++) {
+      h.api.onServerExit({ siteDir: "/sites/a", exit: { code: 1, signal: null }, server: {
+        outputTail: () => "PRIVATE_CHILD_OUTPUT",
+      } }, { errorId });
+    }
+    const detail = stateFor({ ctx: h.ctx, siteDir: "/sites/a" }).detail ?? "";
+    assert.match(detail, new RegExp(errorId));
+    assert.doesNotMatch(detail, /PRIVATE_CHILD_OUTPUT/);
+  } finally { h.api.cancelAll(); h.cleanup(); }
 });

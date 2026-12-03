@@ -1,3 +1,4 @@
+import { readDesktopIpcFailure, unwrapDesktopIpcReply, type DesktopIpcFailure } from "../contracts/desktop-ipc-failure.js";
 import { STORAGE_SHEET_ENABLED, createStorageSheetBridge } from '../contracts/storage-sheet.js';
 /**
  * Deliberately narrow renderer bridge for the SITES HOME window. This is a native ESM Electron preload:
@@ -65,7 +66,7 @@ import {
 } from '../contracts/workspace-conversations.js';
 import type { RunnerSectionId } from '../contracts/sections.js';
 import { IMPORT_HANDOFF_CHANNELS, type ImportHandoffRequest } from '../contracts/import-handoff.js';
-import { PRODUCT_TELEMETRY_CHANNEL, type ShellTelemetryPayload } from '../contracts/product-telemetry.js';
+import { PRODUCT_TELEMETRY_CHANNEL, SHELL_RECOVERY_CHANNEL, type ShellFailurePayload, type ShellTelemetryPayload } from '../contracts/product-telemetry.js';
 
 /**
  * Jini's subscriber drops the raw IPC event and returns a cleanup that removes exactly this
@@ -95,66 +96,91 @@ if (STORAGE_SHEET_ENABLED) {
 }
 contextBridge.exposeInMainWorld('tovuTelemetry', Object.freeze({
   report: ({ payload }: { payload: ShellTelemetryPayload }, _options = {}) => ipcRenderer.send(PRODUCT_TELEMETRY_CHANNEL, payload),
+  reportShellFailure: ({ payload }: { payload: ShellFailurePayload }, _options = {}) =>
+    ipcRenderer.invoke(SHELL_RECOVERY_CHANNEL, { kind: payload.kind, message: payload.message, stack: payload.stack }),
 }));
+
+async function invokeDesktopIo({ channel, args = [] }: { channel: string; args?: unknown[] }, _optional = {}): Promise<unknown> {
+  const value: unknown = await ipcRenderer.invoke(channel, ...args);
+  return unwrapDesktopIpcReply({ value });
+}
+
+const chatStopListeners = new Set<(failure: DesktopIpcFailure) => void>();
+
+async function requestChatStop({ runId }: { runId: string }, _optional = {}): Promise<unknown> {
+  const reply: unknown = await ipcRenderer.invoke(WORKSPACE_CHAT_CHANNELS.stop, { runId });
+  const failure = readDesktopIpcFailure({ value: reply });
+  if (failure?.code === "CHAT_STOP_FAILED") {
+    // Stop's promise still rejects at the transport, while the shell notice can outlive the pane.
+    for (const listener of chatStopListeners) {
+      try { listener(failure); } catch { /* The subscriber no longer has a live view. */ }
+    }
+  }
+  return reply;
+}
 
 contextBridge.exposeInMainWorld(
   'tovuRunner',
   Object.freeze({
-    answerSiteToolSurface: (input: { toolName: string; params: Record<string, unknown> }) => ipcRenderer.invoke("workspace:chat:site-surface-answer", { toolName: input.toolName, params: input.params }),
+    answerSiteToolSurface: (input: { toolName: string; params: Record<string, unknown> }) => invokeDesktopIo({ channel: "workspace:chat:site-surface-answer", args: [{ toolName: input.toolName, params: input.params }] }),
     getAppVersion: () => ipcRenderer.invoke(RUNNER_APP_VERSION_CHANNEL),
     getIdleSiteSleepMinutes: () => ipcRenderer.invoke(IDLE_SITE_SLEEP_CHANNELS.read),
     setIdleSiteSleepMinutes: (minutes: IdleSiteSleepMinutes) => ipcRenderer.invoke(IDLE_SITE_SLEEP_CHANNELS.write, minutes),
-    keepSiteRunning: ({ id }: { id: string }, _options = {}) => ipcRenderer.invoke(SITE_IPC_CHANNELS.keepRunning, { id }),
+    keepSiteRunning: ({ id }: { id: string }, _options = {}) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.keepRunning, args: [{ id }] }),
     reportOpenSiteTabs: ({ siteIds }: { siteIds: readonly string[] }, _options = {}) => ipcRenderer.invoke(SITE_PRESENCE_CHANNEL, { siteIds }),
     getMaximumLiveSiteViews: () => ipcRenderer.invoke(SITE_VIEW_PREFERENCE_CHANNELS.read),
     setMaximumLiveSiteViews: ({ maximum }: { maximum: number }, _options = {}) => ipcRenderer.invoke(SITE_VIEW_PREFERENCE_CHANNELS.write, maximum),
     onMaximumLiveSiteViewsChanged: ({ listener }: { listener: (maximum: number) => void }, _options = {}) => subscribe({ channel: SITE_VIEW_PREFERENCE_CHANNELS.changed, listener }),
     getResources: (input: ResourcesRequest, _options = {}) => ipcRenderer.invoke(RUNNER_RESOURCES_GET_CHANNEL, input),
     checkForUpdates: () => ipcRenderer.invoke(RUNNER_APP_CHECK_FOR_UPDATES_CHANNEL),
-    listAgents: () => ipcRenderer.invoke(RUNNER_AGENT_INVENTORY_CHANNELS.list),
-    rescanAgents: () => ipcRenderer.invoke(RUNNER_AGENT_INVENTORY_CHANNELS.rescan),
+    listAgents: () => invokeDesktopIo({ channel: RUNNER_AGENT_INVENTORY_CHANNELS.list }),
+    rescanAgents: () => invokeDesktopIo({ channel: RUNNER_AGENT_INVENTORY_CHANNELS.rescan }),
     daemonOnline: () => ipcRenderer.invoke(RUNNER_AGENT_INVENTORY_CHANNELS.daemonOnline),
-    listSites: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.list),
-    rescanSites: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.rescan),
-    listSiteFolders: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.listFolders),
-    saveSiteSettings: (input: import("../contracts/project.js").SiteSettingsPatch) => ipcRenderer.invoke(SITE_IPC_CHANNELS.saveSettings, input),
-    setSitesHome: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.setHome),
-    addSiteFolder: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.addFolder),
-    removeSiteFolder: (input: { root: string }) => ipcRenderer.invoke(SITE_IPC_CHANNELS.removeFolder, input),
+    listSites: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.list }),
+    rescanSites: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.rescan }),
+    listSiteFolders: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.listFolders }),
+    saveSiteSettings: (input: import("../contracts/project.js").SiteSettingsPatch) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.saveSettings, args: [input] }),
+    setSitesHome: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.setHome }),
+    addSiteFolder: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.addFolder }),
+    removeSiteFolder: (input: { root: string }) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.removeFolder, args: [input] }),
     /** "Add Tovu Website" — track a folder that ALREADY holds a site. Takes no argument: main owns
      *  the folder dialog, so the renderer never names a filesystem path. Resolves null on cancel;
      *  otherwise returns the record and alreadyTracked flag. Rejects unusable folders with an
      *  actionable message. See `SITE_IPC_CHANNELS.addSite`. */
-    addSite: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.addSite),
+    addSite: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.addSite }),
     /** The same verb for a folder dropped on the Import page, whose path the drop already gave. */
-    addDroppedSite: (input: { folder: string }) => ipcRenderer.invoke(SITE_IPC_CHANNELS.addSite, input),
+    addDroppedSite: (input: { folder: string }) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.addSite, args: [input] }),
     /** .tovu.zip or share link to a new site. See `SITE_IPC_CHANNELS.importArchive`. */
-    importSiteArchive: (input: import("../contracts/project.js").ImportArchiveInput) => ipcRenderer.invoke(SITE_IPC_CHANNELS.importArchive, input),
-    cancelSiteImport: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.cancelImport),
-    planNewDir: (input: { name: string }) => ipcRenderer.invoke(SITE_IPC_CHANNELS.planNewDir, input),
-    createSite: (input: CreateSiteInput) => ipcRenderer.invoke(SITE_IPC_CHANNELS.create, input),
+    importSiteArchive: (input: import("../contracts/project.js").ImportArchiveInput) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.importArchive, args: [input] }),
+    cancelSiteImport: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.cancelImport }),
+    planNewDir: (input: { name: string }) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.planNewDir, args: [input] }),
+    createSite: (input: CreateSiteInput) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.create, args: [input] }),
     /** The services "+ Create website" can offer a token field for. See `SITE_IPC_CHANNELS.tokenSignInPlugins`. */
-    listTokenSignInPlugins: () => ipcRenderer.invoke(SITE_IPC_CHANNELS.tokenSignInPlugins),
+    listTokenSignInPlugins: () => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.tokenSignInPlugins }),
     /** Change a site's display name — `config.json`'s `name`. Rejects with an operator-facing
      *  reason when the row is unknown, the folder is no longer a Tovu site, its recorded identity
      *  no longer matches, or the name is empty/blank/over 200 chars after trimming. Surface that
      *  message verbatim. See `SITE_IPC_CHANNELS.rename`. */
-    renameSite: (input: RenameSiteInput) => ipcRenderer.invoke(SITE_IPC_CHANNELS.rename, input),
+    renameSite: (input: RenameSiteInput) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.rename, args: [input] }),
     /** A site's cached preview as a `data:` URL, or `null` when no capture exists yet. Fetched on
      *  demand rather than carried on `SiteRecord` — see that field's own doc. See `SITE_IPC_CHANNELS.preview`. */
-    getSitePreview: ({ id }: { id: string }, _options = {}) => ipcRenderer.invoke(SITE_IPC_CHANNELS.preview, id),
+    getSitePreview: ({ id }: { id: string }, _options = {}) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.preview, args: [id] }),
     /** A missing card's Locate — main opens the folder picker and points the card at the pick.
      *  Rejects with an operator-facing reason; surface it verbatim. See `SITE_IPC_CHANNELS.locate`. */
-    locateSite: ({ id }: { id: string }, _options = {}) => ipcRenderer.invoke(SITE_IPC_CHANNELS.locate, id),
-    startSite: ({ id }: { id: string }, _options = {}) => ipcRenderer.invoke(SITE_IPC_CHANNELS.start, id),
-    stopSite: ({ id }: { id: string }, _options = {}) => ipcRenderer.invoke(SITE_IPC_CHANNELS.stop, id),
-    deleteSite: ({ id }: { id: string }, _options = {}) => ipcRenderer.invoke(SITE_IPC_CHANNELS.delete, id),
+    locateSite: ({ id }: { id: string }, _options = {}) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.locate, args: [id] }),
+    startSite: ({ id }: { id: string }, _options = {}) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.start, args: [id] }),
+    stopSite: ({ id }: { id: string }, _options = {}) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.stop, args: [id] }),
+    deleteSite: ({ id }: { id: string }, _options = {}) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.delete, args: [id] }),
     openSiteExternal: (input: OpenSiteSurfaceInput) =>
-      ipcRenderer.invoke(SITE_IPC_CHANNELS.openExternal, input),
+      invokeDesktopIo({ channel: SITE_IPC_CHANNELS.openExternal, args: [input] }),
     chatStart: (input: WorkspaceChatStartInput) => ipcRenderer.invoke(WORKSPACE_CHAT_CHANNELS.start, input),
     chatReattach: (input: WorkspaceChatReattachInput) => ipcRenderer.invoke(WORKSPACE_CHAT_CHANNELS.reattach, input),
     chatDetach: ({ subscriptionId }: { subscriptionId: string }, _options = {}) => ipcRenderer.invoke(WORKSPACE_CHAT_CHANNELS.detach, { subscriptionId }),
-    chatStop: ({ runId }: { runId: string }, _options = {}) => ipcRenderer.invoke(WORKSPACE_CHAT_CHANNELS.stop, { runId }),
+    chatStop: requestChatStop,
+    onChatStopFailure: ({ listener }: { listener: (failure: DesktopIpcFailure) => void }, _optional = {}) => {
+      chatStopListeners.add(listener);
+      return () => { chatStopListeners.delete(listener); };
+    },
     chatStatus: ({ runId }: { runId: string }, _options = {}) => ipcRenderer.invoke(WORKSPACE_CHAT_CHANNELS.status, { runId }),
     onChatEvent: ({ listener }: { listener: (message: WorkspaceChatEventMessage) => void }, _options = {}) =>
       subscribe({ channel: WORKSPACE_CHAT_CHANNELS.event, listener }),
@@ -194,22 +220,22 @@ contextBridge.exposeInMainWorld(
     // arguments across the isolation boundary specifically to make this call possible.
     getPathForFile: (file: File) => webUtils.getPathForFile(file),
     pickWorkingDirectory: (_required: Record<string, never>, { currentDirectory }: { currentDirectory?: string } = {}) =>
-      ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.pick, currentDirectory),
+      invokeDesktopIo({ channel: RUNNER_WORKING_DIRECTORY_CHANNELS.pick, args: [currentDirectory] }),
     workingDirectoryExists: ({ directory }: { directory: string }, _options = {}) =>
-      ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.exists, directory),
+      invokeDesktopIo({ channel: RUNNER_WORKING_DIRECTORY_CHANNELS.exists, args: [directory] }),
     normalizeWorkingDirectory: ({ directory }: { directory: string }, _options = {}) =>
-      ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.normalize, directory),
+      invokeDesktopIo({ channel: RUNNER_WORKING_DIRECTORY_CHANNELS.normalize, args: [directory] }),
     saveChatAttachment: (input: SaveChatAttachmentInput) =>
       ipcRenderer.invoke(RUNNER_CHAT_ATTACHMENT_CHANNELS.save, input),
-    listConversations: () => ipcRenderer.invoke(WORKSPACE_CONVERSATION_CHANNELS.list),
-    createConversation: () => ipcRenderer.invoke(WORKSPACE_CONVERSATION_CHANNELS.create),
+    listConversations: () => invokeDesktopIo({ channel: WORKSPACE_CONVERSATION_CHANNELS.list }),
+    createConversation: () => invokeDesktopIo({ channel: WORKSPACE_CONVERSATION_CHANNELS.create }),
     renameConversation: (input: RenameConversationInput) =>
-      ipcRenderer.invoke(WORKSPACE_CONVERSATION_CHANNELS.rename, input),
-    deleteConversation: ({ id }: { id: string }, _options = {}) => ipcRenderer.invoke(WORKSPACE_CONVERSATION_CHANNELS.delete, { id }),
+      invokeDesktopIo({ channel: WORKSPACE_CONVERSATION_CHANNELS.rename, args: [input] }),
+    deleteConversation: ({ id }: { id: string }, _options = {}) => invokeDesktopIo({ channel: WORKSPACE_CONVERSATION_CHANNELS.delete, args: [{ id }] }),
     loadConversationMessages: ({ conversationId }: { conversationId: string }, _options = {}) =>
-      ipcRenderer.invoke(WORKSPACE_CONVERSATION_CHANNELS.loadMessages, { conversationId }),
+      invokeDesktopIo({ channel: WORKSPACE_CONVERSATION_CHANNELS.loadMessages, args: [{ conversationId }] }),
     saveConversationMessage: (input: SaveConversationMessageInput) =>
-      ipcRenderer.invoke(WORKSPACE_CONVERSATION_CHANNELS.saveMessage, input),
+      invokeDesktopIo({ channel: WORKSPACE_CONVERSATION_CHANNELS.saveMessage, args: [input] }),
   }),
 );
 

@@ -5,6 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { createWindowRecovery } from "./window-recovery.ts";
 
 import { openSitesHomeWindow, sitesHomeWindowOptions } from "./sites-home-window.ts";
 import type { SitesHomePorts, SitesHomeWebContents, SitesHomeWindow, SitesHomeWindowOptions } from "./sites-home-window.ts";
@@ -248,4 +250,53 @@ test("preview registration belongs to the exact shell and guest that emitted att
   assert.deepEqual(registrations, [
     { window: home.window, webContents: first }, { window: home.window, webContents: second },
   ]);
+});
+
+test("a rejected renderer load offers one matching reference and retries inside the same shell", async () => {
+  const id = "ERR-0000-0000-0000-0001";
+  const { reporter, entries, reports } = createRecordingReporter({ ids: [id], iso: "2026-11-28T00:00:00Z" });
+  const dialogs: Array<{ window: FakeHomeWindow; errorId: string }> = [];
+  const recover = createWindowRecovery<FakeHomeWindow>({
+    reporter, askToRetry: async ({ window, errorId }) => { dialogs.push({ window, errorId }); return true; },
+  });
+  const home = fakeHome({ recoverLoadFailure: recover });
+  let loads = 0;
+  home.window.loadFile = async () => { if (++loads === 1) throw new Error("PRIVATE_SHELL_PATH"); };
+  assert.equal(openSitesHomeWindow({ ports: home.ports }), home.window);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(dialogs, [{ window: home.window, errorId: id }]);
+  assert.equal(home.created.length, 1);
+  assert.equal(loads, 2);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0]?.context.incidentId, id);
+  assert.ok(JSON.stringify(entries[0]).includes(id));
+});
+
+test("closing the shell during loading does not start recovery", async () => {
+  const home = fakeHome({ recoverLoadFailure: () => assert.fail("the closed shell cannot recover") });
+  let rejectLoad!: (error: Error) => void;
+  home.window.loadFile = () => new Promise((_resolve, reject) => { rejectLoad = reject; });
+  openSitesHomeWindow({ ports: home.ports });
+  home.window.state.destroyed = true;
+  rejectLoad(new Error("navigation stopped"));
+  await new Promise(resolve => setImmediate(resolve));
+});
+
+test("a process loss and load rejection for one shell reuse the reference after the prompt closes", async () => {
+  const errorId = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: "2026-11-28T00:00:00Z" });
+  const home = fakeHome();
+  const prompts: string[] = [];
+  const recover = createWindowRecovery<FakeHomeWindow>({ reporter, askToRetry: async ({ errorId }) => {
+    prompts.push(errorId);
+    return false;
+  } });
+  const window = home.window;
+  const first = recover({ window, retry: () => assert.fail("declined"), error: new Error("renderer lost"), operation: "desktop.process_gone", step: "Observe loss" });
+  await new Promise(resolve => setImmediate(resolve));
+  const duplicate = recover({ window, retry: () => assert.fail("declined"), error: new Error("load rejected"), operation: "desktop.shell.load", step: "Load shell" });
+  assert.equal(first?.errorId, errorId);
+  assert.equal(duplicate?.errorId, errorId);
+  assert.deepEqual(prompts, [errorId]);
+  assert.equal(reports.length, 1);
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { createDesktopMcpHttpRuntime, startDesktopMcpHttp } from './desktop-mcp-http.ts';
 import { createSitesMcpToolHost } from './sites-mcp-tools.ts';
 import { trackSite, sitesFilePath } from './tracked-sites.ts';
@@ -23,11 +24,12 @@ async function fixture(t: test.TestContext, revealPath: (target: string) => Prom
   const projectsPath = sitesFilePath({ userDataDir: dir });
   // Use the registry owner, so authorization exercises the actual tool handler.
   trackSite({ beforeAddedRows: () => {}, projectsPath, siteDir: '/sites/example' });
-  const server = await startDesktopMcpHttp({ context: { beforeAddedRows: () => {}, projectsPath, revealPath: ({ target }) => revealPath(target) } });
+  const { reporter, reports } = createRecordingReporter({ iso: "2026-11-28T00:00:00Z", ids: ["ERR-0000-0000-0000-0001"] });
+  const server = await startDesktopMcpHttp({ context: { beforeAddedRows: () => {}, projectsPath, reporter, revealPath: ({ target }) => revealPath(target) } });
   t.after(() => server.close({}));
   const emptySiteDir = path.join(dir, 'empty');
   fs.mkdirSync(emptySiteDir);
-  return { ...server, emptySiteDir };
+  return { ...server, emptySiteDir, reports };
 }
 
 test('missing wrong and other-instance tokens dispatch zero tools', async (t) => {
@@ -106,6 +108,20 @@ test('desktop tools work without keyring or stored row', async (t) => {
   assert.equal(invalid.result.isError, true);
   const unknown = await send('unrecognized-method');
   assert.equal(unknown.error.code, -32601);
+});
+
+test('the desktop MCP HTTP response carries a redacted tool failure and its recorded reference', async (t) => {
+  const server = await fixture(t, async () => { throw new Error("PRIVATE_MCP_HTTP"); });
+  const response = await fetch(server.url, { method: 'POST', headers: { ...headers, Authorization: `Bearer ${server.token}` }, body: call('/sites/example') });
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  const { result } = JSON.parse(body) as { result: { isError: boolean; structuredContent: { code: string; errorId: string } } };
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent.code, 'DESKTOP_TOOL_FAILED');
+  assert.equal(result.structuredContent.errorId, 'ERR-0000-0000-0000-0001');
+  assert.doesNotMatch(body, /PRIVATE_MCP_HTTP/);
+  assert.equal(server.reports.length, 1);
+  assert.equal(server.reports[0]?.context.incidentId, result.structuredContent.errorId);
 });
 
 test('queued desktop mutations cannot overtake an unfinished mutation', async (t) => {

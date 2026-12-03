@@ -1,3 +1,5 @@
+import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ChildExit } from "@jini-ai/sidecar/supervisor";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
 /**
@@ -58,7 +60,7 @@ interface SiteLifecycleOptions {
 
 /** The slice of the host's `deps` the engine reads. */
 interface LifecycleDeps extends Pick<ProjectIpcDeps,
-  "projectsPath" | "serializer" | "pendingTeardowns" | "onRestartStopped" | "onServerRestarted"
+  "projectsPath" | "serializer" | "pendingTeardowns" | "onRestartStopped" | "onServerRestarted" | "projectReporter"
 > {
   openSites: Pick<ProjectIpcDeps["openSites"], "get" | "has">;
 }
@@ -205,9 +207,21 @@ async function attemptStart<TDeps extends LifecycleDeps>(
     return record;
   } catch (error) {
     // An already-observed post-ready exit counts once, even if adoption also rejects.
-    if (allowed() && state.failures === failures) recordFailure({ ctx, siteDir, state, detail: siteFailureDetails({ error }) });
-    if (manual) throw error;
+    const incident = allowed() && state.failures === failures ? reportSiteStartFailure({ ctx, siteDir, state, error }) : undefined;
+    if (manual) throw incident ? new RecordedDesktopIpcError(incident) : error;
   }
+}
+
+function reportSiteStartFailure<TDeps extends LifecycleDeps>(
+  { ctx, siteDir, state, error }: { ctx: SiteLifecycleCtx<TDeps>; siteDir: string; state: SiteRuntime; error: unknown },
+  _optional = {},
+): { errorId: string } | undefined {
+  const incident = error instanceof DesktopIpcRefusal ? undefined : ctx.deps.projectReporter?.record({
+    error, operation: "desktop.project.lifecycle", step: "Start the website",
+  });
+  const detail = incident ? `Could not start the website. Reference ${incident.errorId}.` : siteFailureDetails({ error });
+  recordFailure({ ctx, siteDir, state, detail });
+  return incident;
 }
 
 /** Publish success only for the still-current intent. A new failure observed during boot owns
@@ -252,13 +266,14 @@ function recordFailure<TDeps extends LifecycleDeps>(
 /** Main has already removed the exited child and done PID-specific cleanup. Sleep isn't failure. */
 function onServerExit<TDeps extends LifecycleDeps>({ ctx, siteDir, exit, server }: {
   ctx: SiteLifecycleCtx<TDeps>; siteDir: string; exit: ChildExit; server: OpenSiteEntry["server"];
-}, _options = {}): void {
+}, { errorId }: { errorId?: string } = {}): void {
   if (ctx.disposed || server.external) return;
   const state = stateFor({ ctx, siteDir });
   if (state.cancelled) return;
   if (exit.code !== SITE_SLEEP_EXIT_CODE) {
     state.restartAfterExit = undefined;
-    recordFailure({ ctx, siteDir, state, detail: siteFailureDetails({ exit, server }) });
+    const detail = errorId ? `The site server stopped unexpectedly. Reference ${errorId}.` : siteFailureDetails({ exit, server });
+    recordFailure({ ctx, siteDir, state, detail });
     return;
   }
   if (state.restartAfterExit === server) {
@@ -332,7 +347,7 @@ async function maintainSite<TDeps extends LifecycleDeps>(
 function createLifecycleApi<TDeps extends LifecycleDeps>({ ctx }: { ctx: SiteLifecycleCtx<TDeps> }, _optional = {}) {
   return {
     keepAwake: () => { ctx.keptAwake = true; },
-    onServerExit: (input: { siteDir: string; exit: ChildExit; server: OpenSiteEntry["server"] }, _options = {}) => onServerExit({ ctx, ...input }),
+    onServerExit: (input: { siteDir: string; exit: ChildExit; server: OpenSiteEntry["server"] }, options: { errorId?: string } = {}) => onServerExit({ ctx, ...input }, options),
     manualStart: ({ siteDir }: { siteDir: string }, _options = {}) => manualStart({ ctx, siteDir }),
     cancel: ({ siteDir, forget }: { siteDir: string; forget?: boolean }, _options = {}) => cancel({ ctx, siteDir, forget }),
     onBootFailure({ siteDir, error }: { siteDir: string; error: unknown }, _options = {}): void {
@@ -353,3 +368,57 @@ function createLifecycleApi<TDeps extends LifecycleDeps>({ ctx }: { ctx: SiteLif
 
 export { cancel, createLifecycleApi, createSiteLifecycleCtx, notePresence, siteFailureDetails, stateFor, startSite, manualStart };
 export type { LifecycleDeps, OpenSiteEntry, SiteLifecycleCtx, SiteLifecycleOptions, SiteRuntime };
+
+/** Bind the production fleet pass without owning its interval or the site's retry policy. */
+export function createSiteMaintenanceTick(
+  { sample, maintain, reporter }: {
+    sample: () => Promise<ResourcesSnapshot>;
+    maintain: (required: { snapshot: ResourcesSnapshot }) => Promise<void> | undefined;
+    reporter: Pick<ErrorReporter, "record">;
+  },
+  _optional = {},
+): () => Promise<void> {
+  return async () => {
+    try { await maintain({ snapshot: await sample() }); }
+    catch (error) {
+      reporter.record({ error, operation: "desktop.site-maintenance", step: "Check running sites" });
+    }
+  };
+}
+
+/** The supervisor already removed the live entry. Clear its preview and persistent row first. */
+export function bindDesktopSiteExit<E extends { server: { pid?: number } }>(
+  { cancelPreview, stopPreview, removeRegistryRow, isQuitting, onExit, reporter, warn }: {
+    cancelPreview: (required: { siteDir: string }) => void;
+    stopPreview: (required: { siteDir: string }) => void;
+    removeRegistryRow: (required: { siteDir: string; pid?: number }) => void;
+    isQuitting: () => boolean;
+    onExit: (required: { siteDir: string; exit: ChildExit; entry: E; errorId?: string }) => void;
+    reporter: Pick<ErrorReporter, "record">;
+    warn: (required: { errorId: string }) => void;
+  },
+  _optional = {},
+): (required: { key: string; exit: ChildExit; entry: E }) => void {
+  return ({ key: siteDir, exit, entry }) => {
+    cancelPreview({ siteDir });
+    stopPreview({ siteDir });
+    // The PID protects a still-draining predecessor's row for the same site.
+    removeRegistryRow({ siteDir, pid: entry.server.pid });
+    if (isQuitting()) return;
+    const incident = exit.code === SITE_SLEEP_EXIT_CODE ? undefined : recordSiteServerExit({ exit, reporter });
+    onExit({ siteDir, exit, entry, errorId: incident?.errorId });
+    if (incident) warn(incident);
+  };
+}
+
+function recordSiteServerExit(
+  { exit, reporter }: { exit: ChildExit; reporter: Pick<ErrorReporter, "record"> },
+  _optional = {},
+): { errorId: string } {
+  return reporter.record({ error: new Error("Site server exited"), operation: "desktop.server_exit", step: "Observe site server exit" }, {
+    attributes: {
+      ...(exit.code === null ? {} : { exitCode: exit.code }),
+      ...(exit.signal === null ? {} : { exitSignal: exit.signal }),
+    },
+  });
+}

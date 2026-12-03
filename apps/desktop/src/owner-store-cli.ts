@@ -24,7 +24,7 @@ export interface OwnerStoreCliInput<A extends OwnerStoreAction = OwnerStoreActio
  */
 export function ownerStoreFailure<A extends OwnerStoreAction>({ action, code }: {
   action: A; code: string;
-}, _options = {}): OwnerStoreReply<A> {
+}, { errorId }: { errorId?: string } = {}): OwnerStoreReply<A> {
   const messages: Record<string, string> = {
     'invalid-input': 'Provide a valid shared-key request.',
     'recovery-required': 'The older shared-key store cannot be opened. Restore its original owner.key.',
@@ -40,7 +40,8 @@ export function ownerStoreFailure<A extends OwnerStoreAction>({ action, code }: 
   };
   const safeCode = Object.hasOwn(messages, code) ? code : 'operation-failed';
   return { version: 1, ok: false, action, error: { code: safeCode,
-    message: messages[safeCode] ?? 'The shared-key operation failed. Refresh the inventory and retry.' } };
+    message: messages[safeCode] ?? 'Could not complete the shared-key request. Refresh the key list to check its state.',
+    ...(errorId === undefined ? {} : { errorId }) } };
 }
 
 /** Run one bounded request under Electron-as-node, secrets exclusively on stdin.

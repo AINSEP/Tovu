@@ -2,12 +2,12 @@ import { storageSheetSlot } from './storage-sheet-slot.js';
 import { STORAGE_SHEET_ENABLED, type StorageSheetBridge } from '../contracts/storage-sheet.js';
 /**
  * @file Renderer composition root: wires the real `document`, `createRoot` and `<App sitesSettings={{ storageSheet }} />` into
- * `mountRenderer` (from `@jini-ai/ui/browser`, tested there). No logic of its own lives here.
+ * the shell mount with its renderer and native recovery ports.
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TooltipLayer } from '@jini-ai/ui';
-import { mountRenderer } from '@jini-ai/ui/browser';
+import { mountDesktopShell } from './desktop-shell-root.js';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from './jini-kits.js';
 import { bindDesktopSiteToolSurfaces } from './desktop-site-tool-surfaces.js';
@@ -29,7 +29,8 @@ const releaseSiteToolSurfaces = bindDesktopSiteToolSurfaces({ hostOrigin: window
 window.addEventListener("pagehide", releaseSiteToolSurfaces, { once: true });
 // P11 ST-18a.T: undefined while STORAGE_SHEET_ENABLED is off, so the sites home shows no Storage entry.
 const storageSheet = storageSheetSlot({ enabled: STORAGE_SHEET_ENABLED, bridge: (window as { tovuStorageSheet?: StorageSheetBridge }).tovuStorageSheet });
-mountRenderer({
+mountDesktopShell({
+  report: async payload => window.tovuTelemetry?.reportShellFailure?.({ payload }),
   document,
   createRoot,
   app: (

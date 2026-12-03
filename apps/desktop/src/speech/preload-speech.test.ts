@@ -80,12 +80,15 @@ test("the compiled preload requires nothing but \"electron\" — a sandboxed pre
 function preloadAt(pathname: string) {
   const exposed: Record<string, any> = {};
   const invokes: unknown[][] = [];
+  const sent: unknown[][] = [];
+  const listeners = new Map<string, (...args: unknown[]) => void>();
   const files: unknown[] = [];
   const availability = { available: true };
   const transcription = { text: "hello", elapsedMs: 7 };
   const electron = {
     contextBridge: { exposeInMainWorld: (key: string, value: unknown) => { exposed[key] = value; } },
-    ipcRenderer: { invoke: async (channel: string, ...args: unknown[]) => {
+    ipcRenderer: { on: (channel: string, listener: (...args: unknown[]) => void) => { listeners.set(channel, listener); },
+      sendToHost: (...args: unknown[]) => { sent.push(args); }, invoke: async (channel: string, ...args: unknown[]) => {
       invokes.push([channel, ...args]);
       if (channel === IMPORT_HANDOFF_CHANNELS.request) return { opened: true };
       return channel === IPC_CHANNEL_IS_AVAILABLE ? availability : transcription;
@@ -97,9 +100,9 @@ function preloadAt(pathname: string) {
     return electron;
   };
   const moduleExports = {};
-  const context = { require: requireStub, exports: moduleExports, module: { exports: moduleExports }, window: { location: { pathname } } };
+  const context = { require: requireStub, exports: moduleExports, module: { exports: moduleExports }, window: { location: { pathname } }, process: { isMainFrame: true } };
   vm.runInNewContext(compiledText, context, { filename: COMPILED_PATH });
-  return { exposed, invokes, files, availability, transcription };
+  return { exposed, invokes, files, availability, transcription, sent, listeners };
 }
 
 function exposedGlobalsAt(pathname: string): string[] {
@@ -108,7 +111,7 @@ function exposedGlobalsAt(pathname: string): string[] {
 
 test("window.tovuFiles and window.tovuImport are exposed on the admin surface — /admin and every path under /admin/", () => {
   for (const pathname of ["/admin", "/admin/", "/admin/posts/42"]) {
-    assert.deepEqual(exposedGlobalsAt(pathname), ["tovuVoice", "tovuFiles", "tovuImport"], `at ${pathname}`);
+    assert.deepEqual(exposedGlobalsAt(pathname), ["tovuVoice", "tovuFiles", "tovuImport", "tovuGuestRecovery"], `at ${pathname}`);
   }
 });
 
@@ -158,4 +161,17 @@ test("compiled admin import bridge asks main to open the Import tab, forwarding 
     [IMPORT_HANDOFF_CHANNELS.request, {}],
     [IMPORT_HANDOFF_CHANNELS.request, {}],
   ]);
+});
+
+test("the sandboxed admin preload sends only a valid reference on the host's current navigation", () => {
+  const f = preloadAt("/admin/");
+  const errorId = "ERR-0000-0000-0000-0001";
+  const navigation = "00000000-0000-4000-8000-000000000001";
+  f.exposed.tovuGuestRecovery.report({ code: "ADMIN_RENDER_FAILED", errorId, message: "PRIVATE_CONSOLE" });
+  assert.deepEqual(f.sent, []);
+  f.listeners.get("tovu:guest-recovery:scope")!({}, navigation);
+  assert.equal(JSON.stringify(f.sent), JSON.stringify([["tovu:guest-recovery:failure", { code: "ADMIN_RENDER_FAILED", errorId, navigation }]]));
+  f.exposed.tovuGuestRecovery.report({ code: "ADMIN_RENDER_FAILED", errorId: "PRIVATE" });
+  assert.equal(f.sent.length, 1);
+  assert.equal(preloadAt("/").exposed.tovuGuestRecovery, undefined);
 });

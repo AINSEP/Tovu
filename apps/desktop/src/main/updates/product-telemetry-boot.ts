@@ -6,7 +6,8 @@
  */
 import type { MessageBoxOptions } from "electron";
 import { createNoopTracker } from "@jini-ai/diagnostics/observability";
-import { installProcessErrorReporting, installUnhandledRejectionGuard } from "../../../../website/src/server/runtime/boot/process-error-guards.ts";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { installProcessErrorReporting } from "../../../../website/src/server/runtime/boot/process-error-guards.ts";
 import { resolveTovuObservabilityExport } from "../../../../website/src/server/runtime/composition/observability-export.ts";
 import { bootDesktopProductTelemetry, desktopProductLaunch, reportDesktopProcessGone } from "../../product-telemetry.ts";
 import type { DesktopProductTelemetry } from "../../product-telemetry.ts";
@@ -27,6 +28,7 @@ import type { ApplicationMenuPort } from "@jini-ai/desktop-host/electron/prefere
 export interface DesktopProductState {
   product: DesktopProductTelemetry;
   disposers: (() => void)[];
+  processReportingArmed?: boolean;
 }
 
 /** A no-op product until boot: every boot mode reads `state.product.tracker` safely. */
@@ -49,6 +51,8 @@ export interface ProductAppPort {
   on(event: "render-process-gone", listener: (event: unknown, contents: unknown, details: { reason: string }) => void): unknown;
   on(event: "child-process-gone", listener: (event: unknown, details: { type: string; reason: string }) => void): unknown;
   on(event: "browser-window-focus" | "browser-window-blur", listener: () => void): unknown;
+  off(event: "render-process-gone", listener: (event: unknown, contents: unknown, details: { reason: string }) => void): unknown;
+  off(event: "child-process-gone", listener: (event: unknown, details: { type: string; reason: string }) => void): unknown;
   off(event: "browser-window-focus" | "browser-window-blur", listener: () => void): unknown;
 }
 
@@ -90,33 +94,69 @@ export interface ProductTelemetryBootArgs {
   state: DesktopProductState;
   /** Arms the first-run dialog; called only when product telemetry booted with a launch config. */
   armConsent: () => void;
+  reporter?: Pick<ErrorReporter, "record">;
+  recoverRenderer?: (required: { contents: unknown; failure: Parameters<ErrorReporter["record"]>[0]; record: ErrorReporter["record"]; attributes: { process: string; processLossReason: string } }) => boolean;
 }
 
 export interface ProductTelemetryBootOptions {
   boot?: typeof bootDesktopProductTelemetry;
   observabilityExport?: typeof resolveTovuObservabilityExport;
-  installRejectionGuard?: () => unknown;
   installErrorReporting?: typeof installProcessErrorReporting;
   registerIpc?: typeof registerProductTelemetryIpc;
   startMemory?: typeof startProductMemoryTelemetry;
   schedule?: typeof startVisibleInterval;
 }
 
+/** Own process failures from launch. Product boot calls this too for hosts that bind it there. */
+export function armDesktopProcessReporting(
+  { state, reporter }: Pick<ProductTelemetryBootArgs, "state" | "reporter">,
+  { installErrorReporting = installProcessErrorReporting }: Pick<ProductTelemetryBootOptions, "installErrorReporting"> = {},
+): void {
+  if (state.processReportingArmed) return;
+  const dispose = installErrorReporting({ tracker: state.product.tracker, processRole: "desktop-main" }, { reporter });
+  state.processReportingArmed = true;
+  state.disposers.push(() => {
+    state.processReportingArmed = false;
+    dispose();
+  });
+}
+
+const PROCESS_TYPES = new Set(["renderer", "GPU", "Utility", "Zygote", "sandbox-helper", "pepper-plugin", "pepper-broker"]);
+const LOSS_REASONS = new Set(["abnormal-exit", "killed", "crashed", "oom", "launch-failed", "integrity-failure"]);
+
+function observeProcessLoss(
+  { reporter, state, recoverRenderer }: Pick<ProductTelemetryBootArgs, "reporter" | "state" | "recoverRenderer">,
+  _optional = {},
+): (required: { type: string; reason: string; contents?: unknown }) => void {
+  return ({ type, reason, contents }) => {
+    if (reason === "clean-exit") return;
+    if (!reporter) { reportDesktopProcessGone({ tracker: state.product.tracker, type, reason }); return; }
+    const normalizedType = type.replace(/^(?:Sandbox helper|Pepper Plugin|Pepper Broker)$/, value => value.toLowerCase().replace(" ", "-"));
+    const process = PROCESS_TYPES.has(normalizedType) ? normalizedType : "unknown";
+    const processLossReason = LOSS_REASONS.has(reason) ? reason : "unknown";
+    const failure = { error: new Error(`Desktop process lost (${processLossReason})`), operation: "desktop.process_gone", step: "Observe desktop process loss" };
+    const attributes = { process, processLossReason };
+    if (contents && recoverRenderer?.({ contents, failure, attributes, record: reporter.record })) return;
+    reporter.record(failure, { attributes });
+  };
+}
+
 /** Product IPC and process-gone reports; registered for every boot, launch config or not. */
-function wireProcessReports({ app, ipcMain, isShellPage, state }: ProductTelemetryBootArgs, {
-  installRejectionGuard = installUnhandledRejectionGuard,
-  installErrorReporting = installProcessErrorReporting,
-  registerIpc = registerProductTelemetryIpc,
-}: ProductTelemetryBootOptions): void {
-  // The reporter's rejection listener alone would silence Electron's own rejection warning; the
-  // guard keeps every rejection in the main log for the process's whole life (never disposed).
-  installRejectionGuard();
-  state.disposers.push(installErrorReporting({ tracker: state.product.tracker, processRole: "desktop-main" }));
+function wireProcessReports(args: ProductTelemetryBootArgs, { registerIpc = registerProductTelemetryIpc }: ProductTelemetryBootOptions = {}): void {
+  const { app, ipcMain, isShellPage, state } = args;
   // Speech's shared predicate also admits supervised admin origins; product IPC is shell-only.
   state.disposers.push(registerIpc({ ipcMain,
     isShellPage: ({ url }) => isShellPage({ url }) && url.startsWith("file:"), tracker: state.product.tracker }));
-  app.on("render-process-gone", (_event, _contents, details) => reportDesktopProcessGone({ tracker: state.product.tracker, type: "renderer", reason: details.reason }));
-  app.on("child-process-gone", (_event, details) => reportDesktopProcessGone({ tracker: state.product.tracker, type: details.type, reason: details.reason }));
+  const observe = observeProcessLoss(args);
+  const rendererGone = (_event: unknown, contents: unknown, { reason }: { reason: string }): void =>
+    observe({ type: "renderer", reason, contents });
+  const childGone = (_event: unknown, details: { type: string; reason: string }): void => observe(details);
+  app.on("render-process-gone", rendererGone);
+  app.on("child-process-gone", childGone);
+  state.disposers.push(() => {
+    app.off("render-process-gone", rendererGone);
+    app.off("child-process-gone", childGone);
+  });
 }
 
 /** Memory observations, sampled only while an app window is focused. */
@@ -148,6 +188,7 @@ export async function initializeDesktopProductTelemetry(args: ProductTelemetryBo
   state.product = await boot({ launch, readConsent, crashReporter,
     observabilityExportEnabled: observabilityExport({ env: processInfo.env, packagedDesktop: app.isPackaged }),
     launchMode: desktopLaunchMode({ argv: processInfo.argv }) });
+  armDesktopProcessReporting(args, options);
   wireProcessReports(args, options);
   if (!state.product.launch) return;
   startMemorySampling({ args, readConsent }, options);

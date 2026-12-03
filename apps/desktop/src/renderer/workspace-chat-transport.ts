@@ -13,7 +13,7 @@
  * that package's own contract, so `translateRunEvent` below is the only place the two vocabularies
  * meet.
  */
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { desktopIpcFailureError, readDesktopIpcFailure, unwrapDesktopIpcReply } from "../contracts/desktop-ipc-failure.js";
 import { buildTranscript } from '@jini-ai/chat/core';
 import type { ChatRunStatus, ChatTransport, ReattachRunOptions, RunHandlers, StartRunInput } from '@jini-ai/chat/core';
 import type { RunAgentPayload, RunProtocolEvent, RunState } from '@jini-ai/protocol';
@@ -295,10 +295,9 @@ function buildChatStartPayload({ subscriptionId, agentId, input }: { subscriptio
  * explicitly rather than closing over the outer one, so this stays testable independent of
  * `createWorkspaceChatTransport`'s closure.
  */
-function wireCancelSignal({ bridge, cancelSignal, runId }: { bridge: RunnerInventoryBridge; cancelSignal: AbortSignal | undefined; runId: string }, _options: Record<string, never> = {}): void {
-  const stop = (): void => {
-    void bridge.chatStop({ runId }).catch((error: unknown) => console.error('[workspace-chat] Could not stop the run', describeErrorForLog({ err: error })));
-  };
+function wireCancelSignal({ stopRun, cancelSignal, runId }: { stopRun: (runId: string) => Promise<void>; cancelSignal: AbortSignal | undefined; runId: string }, _options = {}): void {
+  // The awaited stop path already projects the refusal; this abort listener cannot await it.
+  const stop = (): void => { void stopRun(runId).catch(() => {}); };
   if (cancelSignal?.aborted === true) stop();
   else cancelSignal?.addEventListener('abort', stop, { once: true });
 }
@@ -315,45 +314,20 @@ export function createWorkspaceChatTransport(bridge: RunnerInventoryBridge): Wor
   /** Detaches the browser side. The run keeps going in main — that is exactly `StartRunInput.signal`'s contract. */
   const detach = createSubscriptionDetacher(records, bridge);
 
+  const stopRun = async (runId: string): Promise<void> => {
+    unwrapDesktopIpcReply({ value: await bridge.chatStop({ runId }) });
+  };
   return {
-    startRun: createWorkspaceRunStarter({ open, records, detach, bridge }),
+    startRun: createWorkspaceRunStarter({ open, records, detach, bridge, stopRun }),
 
-    async reattachRun(runId: string, handlers: RunHandlers, options?: ReattachRunOptions): Promise<void> {
-      const { subscriptionId, record } = open(handlers);
-
-      // Resolves only when the stream ends — the same shape an SSE reader has, and what
-      // `ReattachRunOptions.signal` exists to interrupt.
-      const streamed = new Promise<void>((resolve) => {
-        record.finish = resolve;
-      });
-
-      const abort = (): void => {
-        detach({ subscriptionId });
-        record.finish?.();
-      };
-      if (options?.signal?.aborted === true) {
-        records.delete(subscriptionId);
-        return;
-      }
-      options?.signal?.addEventListener('abort', abort, { once: true });
-
-      try {
-        await bridge.chatReattach({ subscriptionId, runId });
-      } catch (error) {
-        records.delete(subscriptionId);
-        throw error;
-      }
-      await streamed;
-    },
+    reattachRun: createWorkspaceRunReattacher({ open, detach, records, bridge }),
 
     async fetchRunStatus(runId: string): Promise<ChatRunStatus | null> {
-      const snapshot = await bridge.chatStatus({ runId });
+      const snapshot = unwrapDesktopIpcReply({ value: await bridge.chatStatus({ runId }) });
       return snapshot === null ? null : toChatRunStatus({ state: snapshot.state });
     },
 
-    async stopRun(runId: string): Promise<void> {
-      await bridge.chatStop({ runId });
-    },
+    stopRun,
 
     dispose(): void {
       offChatEvent();
@@ -362,7 +336,35 @@ export function createWorkspaceChatTransport(bridge: RunnerInventoryBridge): Wor
   };
 }
 
-function createWorkspaceRunStarter({ open, records, detach, bridge }: { open: ReturnType<typeof createSubscriptionOpener>; records: Map<string, SubscriptionRecord>; detach: ReturnType<typeof createSubscriptionDetacher>; bridge: RunnerInventoryBridge }) {
+type RendererSubscriptions = {
+  open: ReturnType<typeof createSubscriptionOpener>;
+  records: Map<string, SubscriptionRecord>;
+  detach: ReturnType<typeof createSubscriptionDetacher>;
+  bridge: RunnerInventoryBridge;
+};
+
+function createWorkspaceRunReattacher({ open, detach, records, bridge }: RendererSubscriptions, _optional = {}): ChatTransport["reattachRun"] {
+  return async (runId, handlers, options) => {
+    const signal = options?.signal;
+    if (signal?.aborted) return;
+    const { subscriptionId, record } = open(handlers);
+    // An invoke acknowledgement opens the stream. The transport resolves at terminal, abort or teardown.
+    const streamed = new Promise<void>(resolve => { record.finish = resolve; });
+    const abort = (): void => { detach({ subscriptionId }); };
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      unwrapDesktopIpcReply({ value: await bridge.chatReattach({ subscriptionId, runId }) });
+      await streamed;
+    } catch (error) {
+      records.delete(subscriptionId);
+      throw error;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+    }
+  };
+}
+
+function createWorkspaceRunStarter({ open, records, detach, bridge, stopRun }: RendererSubscriptions & { stopRun: (runId: string) => Promise<void> }, _optional = {}): ChatTransport["startRun"] {
   return async function startRun(input: StartRunInput, handlers: RunHandlers): Promise<{ runId: string }> {
       const agentId = input.agentId;
       if (agentId === undefined || agentId === '') {
@@ -378,11 +380,19 @@ function createWorkspaceRunStarter({ open, records, detach, bridge }: { open: Re
       else input.signal.addEventListener('abort', () => detach({ subscriptionId }), { once: true });
 
       try {
-        const { runId } = await bridge.chatStart(buildChatStartPayload({ subscriptionId, agentId, input }));
+        const result = await bridge.chatStart(buildChatStartPayload({ subscriptionId, agentId, input }));
+        const failure = readDesktopIpcFailure({ value: result });
+        if (failure?.code === "CHAT_ATTACH_FAILED" && failure.runId) {
+          records.delete(subscriptionId);
+          if (!input.signal.aborted) handlers.onError(desktopIpcFailureError({ failure }));
+          wireCancelSignal({ stopRun, cancelSignal: input.cancelSignal, runId: failure.runId });
+          return { runId: failure.runId };
+        }
+        const { runId } = unwrapDesktopIpcReply({ value: result });
         // Main now owns the subscription; a pane that was already gone must detach it too.
         // The pane is gone, so a late teardown failure has no remaining listener to notify.
         if (alreadyDetached) void bridge.chatDetach({ subscriptionId }).catch(() => {});
-        wireCancelSignal({ bridge, cancelSignal: input.cancelSignal, runId });
+        wireCancelSignal({ stopRun, cancelSignal: input.cancelSignal, runId });
         return { runId };
       } catch (error) {
         records.delete(subscriptionId);
@@ -393,7 +403,10 @@ function createWorkspaceRunStarter({ open, records, detach, bridge }: { open: Re
 
 function createSubscriptionDetacher(records: Map<string, SubscriptionRecord>, bridge: RunnerInventoryBridge) {
   return function detach({ subscriptionId }: { subscriptionId: string }, _options: Record<string, never> = {}): void {
-    if (!records.delete(subscriptionId)) return;
+    const record = records.get(subscriptionId);
+    if (!record) return;
+    records.delete(subscriptionId);
+    record.finish?.();
     void bridge.chatDetach({ subscriptionId }).catch(() => {
       // The renderer is already done with this subscription; a failed teardown invoke (window
       // closing, main already torn down) has no remedy and nothing left to report to.

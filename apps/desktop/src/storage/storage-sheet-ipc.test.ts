@@ -1,3 +1,4 @@
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 /** P11 ST-18a.T — the desktop Storage sheet's main-process authority rules, against injected ports. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -244,12 +245,30 @@ test("a payload that is not an object is relisted without resolving anything", a
   assert.equal(h.calls.dialogs, 0);
 });
 
-test("a handler that throws reports the error in main and answers with the refusal, never the error text", async () => {
-  const reported: { where: string; error: unknown }[] = [];
-  const failure = new Error("registry unreadable at /sites");
-  const h = harness({ listStrict: async () => { throw failure; }, reportError: (entry) => { reported.push(entry); } });
-  assert.equal(await h.call(STORAGE_SHEET_CHANNELS.list), null);
-  assert.deepEqual(reported, [{ where: "list", error: failure }]);
+test("admitted storage faults carry the host reference; denied and spent requests report nothing", async () => {
+  const ids = ["ERR-0000-0000-0000-0001", "ERR-0000-0000-0000-0002", "ERR-0000-0000-0000-0003"];
+  const { reporter, reports } = createRecordingReporter({ ids, iso: "2026-11-28T00:00:00Z" });
+  const failure = new Error("PRIVATE_STORAGE_PATH");
+  const reportError: StorageSheetRequired["reportError"] = ({ where, error }) =>
+    reporter.record({ error, operation: `desktop.storage.${where}`, step: "Use the Storage sheet" });
+  const badList = harness({ listStrict: async () => { throw failure; }, reportError });
+  assert.equal(await badList.call(STORAGE_SHEET_CHANNELS.list, {}, { sender: badList.sender(1), senderFrame: {} }), null);
+  assert.deepEqual(reports, []);
+  assert.deepEqual(await badList.call(STORAGE_SHEET_CHANNELS.list), { kind: "desktop-failure", code: "STORAGE_LIST_FAILED", errorId: ids[0] });
+
+  const itemIds = createStorageItemIds<StorageTarget>({ randomId: () => "id", now: () => 0 });
+  const invalidPreview = harness({ itemIds: { ...itemIds, resolve: () => { throw new Error("PRIVATE_PREVIEW"); } }, reportError });
+  assert.deepEqual(await invalidPreview.call(STORAGE_SHEET_CHANNELS.preview, { id: "id", action: "remove-sign-in" }),
+    { kind: "desktop-failure", code: "STORAGE_PREVIEW_FAILED", errorId: ids[1] });
+
+  let removals = 0;
+  const badAct = harness({ removePartition: async () => { removals++; throw new Error("PRIVATE_ACT"); }, reportError });
+  const id = (await list(badAct)).signIns.items[0]!.id;
+  const input = await badAct.call(STORAGE_SHEET_CHANNELS.preview, { id, action: "remove-sign-in" }) as { confirmationId: string };
+  assert.deepEqual(await badAct.call(STORAGE_SHEET_CHANNELS.act, input), { kind: "desktop-failure", code: "STORAGE_ACTION_FAILED", errorId: ids[2] });
+  assert.deepEqual(await badAct.call(STORAGE_SHEET_CHANNELS.act, input), { state: "relist" });
+  assert.equal(removals, 1);
+  assert.deepEqual(reports.map(report => report.context.incidentId), ids);
 });
 
 test("a listed item that expires while its confirmation is still live is relisted without a dialog or removal", async () => {

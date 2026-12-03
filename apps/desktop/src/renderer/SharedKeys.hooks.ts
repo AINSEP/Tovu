@@ -7,7 +7,7 @@ const FAILED = 'Shared Keys could not finish the request. Refresh the key list a
 /** Fixed copy ignores arbitrary reply/transport messages that might contain submitted secrets.
  * @complexity O(1); no effects.
  */
-function failureText({ code }: { code: string }, _options = {}): string {
+function failureText({ code, errorId }: { code: string; errorId?: string }, _options = {}): string {
   const messages: Record<string, string> = {
     'recovery-required': 'The older key store needs its original owner.key. Restore it, or import a backup.',
     'invalid-backup': 'Check the encrypted backup and passphrase.',
@@ -18,7 +18,8 @@ function failureText({ code }: { code: string }, _options = {}): string {
     'source-changed': 'This saved connection or its sites changed. Refresh and review the disconnect again.',
     timeout: 'The operation timed out. Refresh before retrying.',
   };
-  return messages[code] ?? FAILED;
+  const text = messages[code] ?? FAILED;
+  return errorId && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId) ? `${text} Reference ${errorId}.` : text;
 }
 
 /** Import feedback counts the report; sites never change, so their copies are only mentioned.
@@ -65,7 +66,7 @@ export function useSharedKeys({ bridge }: { bridge: OwnerStoreBridge | undefined
     const reply = await bridge.list({ store: 'project' }, {});
     if (!mounted.current) return;
     if (!reply.ok) {
-      setEntries([]); setLoaded(false); setError(failureText({ code: reply.error.code })); return;
+      setEntries([]); setLoaded(false); setError(failureText(reply.error)); return;
     }
     setEntries(reply.data.entries); setLoaded(true);
   }, [bridge]);
@@ -77,7 +78,7 @@ export function useSharedKeys({ bridge }: { bridge: OwnerStoreBridge | undefined
       if (action) {
         const reply = await action();
         if (!mounted.current) return;
-        if (!reply.ok) { setError(failureText({ code: reply.error.code })); return; }
+        if (!reply.ok) { setError(failureText(reply.error)); return; }
         setMessage(successText({ reply }));
       }
       await read();

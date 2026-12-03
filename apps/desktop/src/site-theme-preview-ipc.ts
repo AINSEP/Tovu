@@ -1,4 +1,7 @@
 /** One sender owns its own claims. Closing a tab or destroying its window releases the stream. */
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import type { DesktopIpcFailure } from './contracts/desktop-ipc-failure.ts';
+import { recordDesktopIpcFailure } from './desktop-ipc-failure.ts';
 import { SITE_THEME_PREVIEW_CHANNELS as channels, type SiteThemePreviewRefresh } from './contracts/project.ts';
 import type { createSiteThemePreviewSubscriptions } from './site-theme-preview.ts';
 interface PreviewSender {
@@ -10,54 +13,82 @@ interface PreviewSender {
   send: (channel: string, frame: SiteThemePreviewRefresh) => void;
 }
 
-export function registerSiteThemePreviewIpc(
-  { ipcMain, subscriptions, allowed }: {
-    ipcMain: {
-      handle: (channel: string, listener: (event: { sender: PreviewSender; senderFrame?: { parent: unknown } | null }, input: unknown) => void) => void;
-      removeHandler: (channel: string) => void;
-    };
-    subscriptions: Pick<ReturnType<typeof createSiteThemePreviewSubscriptions>, 'watch'>;
-    allowed: (required: { sender: PreviewSender }) => boolean;
-  }, _optional = {},
-): () => void {
-  type Owner = { claims: Map<string, () => void>; destroy: () => void };
-  const owners = new Map<PreviewSender, Owner>();
-  // Every caller already holds the sender's live owner, and each path removes it (and its destroy
-  // hook) before anything else, so an owner is released at most once.
-  const release = ({ sender, owner }: { sender: PreviewSender; owner: Owner }, _optional = {}) => {
+type PreviewEvent = { sender: PreviewSender; senderFrame?: { parent: unknown } | null };
+type Watch = ReturnType<typeof createSiteThemePreviewSubscriptions>['watch'];
+type PreviewOwner = { claims: Map<string, () => void>; destroy: () => void };
+
+interface PreviewIpcPorts {
+  ipcMain: {
+    handle: (channel: string, listener: (event: PreviewEvent, input: unknown) => DesktopIpcFailure | undefined) => void;
+    removeHandler: (channel: string) => void;
+  };
+  subscriptions: { watch: Watch };
+  allowed: (required: { sender: PreviewSender }) => boolean;
+  reporter?: Pick<ErrorReporter, 'record'>;
+}
+
+function getPreviewOwner(
+  { owners, sender }: { owners: Map<PreviewSender, PreviewOwner>; sender: PreviewSender }, _optional = {},
+): PreviewOwner {
+  const existing = owners.get(sender);
+  if (existing) return existing;
+  const owner: PreviewOwner = { claims: new Map(), destroy: () => {
     owners.delete(sender);
     sender.removeListener('destroyed', owner.destroy);
-    for (const off of owner.claims.values()) off();
-  };
-  ipcMain.handle(channels.watch, ({ sender, senderFrame }, input) => {
-    const id = previewSubscriptionId({ input });
-    // An iframe inside the trusted window shares its sender, so only a top-level frame may claim a
-    // stream (B115) — the admission `owner-store-ipc.ts` applies. A missing frame is unknown origin.
-    if (!senderFrame || senderFrame.parent !== null) return;
-    if (!allowed({ sender }) || sender.isDestroyed() || !id) return;
-    const siteDir = watchSiteDirectory({ input });
-    if (siteDir === undefined) return;
-    let owner = owners.get(sender);
-    if (!owner) {
-      const created: Owner = { claims: new Map(), destroy: () => release({ sender, owner: created }) };
-      owner = created;
-      owners.set(sender, owner); sender.once('destroyed', owner.destroy);
+    // A lost renderer cannot use a teardown notification; each remaining claim still releases.
+    for (const off of owner.claims.values()) {
+      try { off(); } catch { /* The claim was removed before its underlying stream closed. */ }
     }
-    if (owner.claims.has(id)) return;
-    owner.claims.set(id, subscriptions.watch({ siteDir, listener: ({ frame }, _optional = {}) => {
-      if (!sender.isDestroyed()) sender.send(channels.event, frame);
-    } }));
-  });
-  ipcMain.handle(channels.unwatch, ({ sender }, input) => {
+    owner.claims.clear();
+  } };
+  owners.set(sender, owner);
+  try { sender.once('destroyed', owner.destroy); }
+  catch (error) { owners.delete(sender); throw error; }
+  return owner;
+}
+
+export function registerSiteThemePreviewIpc(
+  { ipcMain, subscriptions, allowed, reporter }: PreviewIpcPorts, _optional = {},
+): () => void {
+  const owners = new Map<PreviewSender, PreviewOwner>();
+  const admitted = ({ sender, senderFrame }: PreviewEvent): boolean =>
+    senderFrame?.parent === null && !sender.isDestroyed() && allowed({ sender });
+  ipcMain.handle(channels.watch, (event, input) => {
     const id = previewSubscriptionId({ input });
-    if (!id) return;
-    const owner = owners.get(sender);
-    owner?.claims.get(id)?.(); owner?.claims.delete(id);
-    if (owner?.claims.size === 0) release({ sender, owner });
+    const siteDir = watchSiteDirectory({ input });
+    if (!id || siteDir === undefined || !admitted(event)) return;
+    const { sender } = event;
+    let owner: PreviewOwner | undefined;
+    try {
+      owner = getPreviewOwner({ owners, sender });
+      if (owner.claims.has(id)) return;
+      let failure: DesktopIpcFailure | undefined;
+      const isLive = () => !sender.isDestroyed();
+      const off = subscriptions.watch({ siteDir, listener: ({ frame }) => {
+        if (isLive()) sender.send(channels.event, frame);
+      } }, { observeClose: true, isLive, onOpenFailure: fault => { failure = fault; } });
+      if (failure) return failure;
+      owner.claims.set(id, off);
+    } catch (error) {
+      if (!sender.isDestroyed()) return recordDesktopIpcFailure({ reporter, error, operation: 'desktop.preview.watch', code: 'PREVIEW_WATCH_FAILED' });
+    } finally { if (owner?.claims.size === 0) owner.destroy(); }
+  });
+  ipcMain.handle(channels.unwatch, (event, input) => {
+    const id = previewSubscriptionId({ input });
+    if (!id || !admitted(event)) return;
+    const owner = owners.get(event.sender);
+    const off = owner?.claims.get(id);
+    if (!owner || !off) return;
+    owner.claims.delete(id);
+    try { off(); }
+    catch (error) {
+      if (!event.sender.isDestroyed()) return recordDesktopIpcFailure({ reporter, error, operation: 'desktop.preview.unwatch', code: 'PREVIEW_UNWATCH_FAILED' });
+    } finally { if (owner.claims.size === 0) owner.destroy(); }
   });
   return () => {
-    for (const [sender, owner] of owners) release({ sender, owner });
-    ipcMain.removeHandler(channels.watch); ipcMain.removeHandler(channels.unwatch);
+    for (const owner of owners.values()) owner.destroy();
+    ipcMain.removeHandler(channels.watch);
+    ipcMain.removeHandler(channels.unwatch);
   };
 }
 

@@ -1,3 +1,4 @@
+import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import { shareSiteDirectories } from "./shared-sites.ts";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
@@ -105,11 +106,11 @@ export async function handleLocate({ id, deps }: { id: string; deps: Pick<Projec
   });
   const [siteDir] = picked.filePaths; // Use the first picked path only after checking it exists.
   if (picked.canceled || siteDir === undefined) {
-    throw new Error("No folder was chosen.");
+    throw new DesktopIpcRefusal("No folder was chosen.");
   }
   const kind = deps.classifySiteDir({ dir: siteDir });
   if (kind !== "site") {
-    throw new Error(`${siteDir} is not a complete Tovu site (${kind}). Pick the folder that holds this website.`);
+    throw new DesktopIpcRefusal(`${siteDir} is not a complete Tovu site (${kind}). Pick the folder that holds this website.`);
   }
   // The old row was repointed onto, or merged into, this exact siteDir above.
   const row = repointTrackedSite({ projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, fromDir: id, toDir: siteDir }).find((entry) => entry.siteDir === siteDir);
@@ -198,7 +199,7 @@ export async function rescanSites(deps: Pick<ProjectIpcDeps, "siteScanRoots" | "
  * @complexity O(n log n) bounded discovery in the worker, then O(r) settings for r roots.
  */
 export async function handleAddSiteFolder({ deps }: { deps: Pick<ProjectIpcDeps, "dialog" | "siteFolders" | "discoverSites" | "classifySiteDir" | "recentSiteDirs" | "sharedSites"> }, _options = {}) {
-  if (!deps.siteFolders) throw new Error("Sites folders settings are unavailable in this desktop version.");
+  if (!deps.siteFolders) throw new DesktopIpcRefusal("Sites folders settings are unavailable in this desktop version.");
   const picked = await deps.dialog.showOpenDialog({
     title: "Add sites folder", message: "Choose a folder containing Tovu website folders. Use Rescan to discover them.",
     buttonLabel: "Add folder", properties: ["openDirectory"],

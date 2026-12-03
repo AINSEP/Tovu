@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDesktopSiteToolGateway } from "./desktop-site-tool-gateway.ts";
 
-function harness() {
+function harness(options: Parameters<typeof createDesktopSiteToolGateway>[1] = {}) {
   let target: { origin: string; workspaceId: string; generation: object } | undefined = {
     origin: "http://127.0.0.1:3001", workspaceId: "a", generation: {},
   };
@@ -16,7 +16,7 @@ function harness() {
   const gateway = createDesktopSiteToolGateway({
     resolveSite: () => target,
     request: async args => { requests.push(args); return respond(args); },
-  }, { timeoutMs: 20 });
+  }, { timeoutMs: 20, ...options });
   const prepare = () => gateway.prepareRun({ runId: "r", scope: { siteDir: "/a", name: "A" }, principal: { id: "desktop-operator" } });
   return { gateway, prepare, requests, current: () => target!, setTarget: (next: typeof target) => { target = next; },
     respond: (next: typeof respond) => { respond = next; } };
@@ -93,33 +93,54 @@ test("forwards approval surfaces in order and preserves terminal denial", async 
 test("rejects calls from another run and execution after release before dispatch", async () => {
   const h = harness();
   const view = (await h.prepare())!;
-  await assert.rejects(view.executor.execute({ ...call, run: { id: "other" } }));
+  await assert.rejects(view.executor.execute({ ...call, run: { id: "other" } }), { message: "Foreign site tool call" });
+  assert.equal(h.requests.filter(row => row.path.endsWith("/executions")).length, 0);
   await view.release?.({});
-  await assert.rejects(view.executor.execute(call));
+  await assert.rejects(view.executor.execute(call), { message: "Site stopped or restarted; tools unavailable for this run" });
   assert.equal(h.requests.filter(row => row.path.endsWith("/executions")).length, 0);
 });
 
-test("approval answers are correlated to their originating run and call", async () => {
-  const h = harness();
+test("aborting an in-flight mutation keeps its unknown outcome and disposes the reader and deadline", async () => {
+  const deadlines = new Set<() => void>();
+  const h = harness({ scheduleDeadline: ({ expire }) => {
+    deadlines.add(expire);
+    return () => { deadlines.delete(expire); };
+  } });
   const view = (await h.prepare())!;
   const emission = { channel: "mcp-ui", payload: { params: { __exchangeId: "approval-1" } } };
-  h.respond(async ({ path }) => {
-    if (path.endsWith("/executions")) return new Response(new ReadableStream({ start(controller) {
-      controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: "surface", emission }) + "\n"));
-    } }));
-    return Response.json({ delivered: true }, { status: 202 });
+  let canceled = 0;
+  const stream = new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode(JSON.stringify({ type: "surface", emission }) + "\n")); },
+    cancel() { canceled++; },
   });
+  h.respond(async ({ path }) => path.endsWith("/executions") ? new Response(stream) : Response.json({ delivered: true }, { status: 202 }));
   const controller = new AbortController();
+  const reason = new Error("operator left the conversation");
   let shown!: () => void;
   const visible = new Promise<void>(resolve => { shown = resolve; });
   const execution = view.executor.execute(call, { signal: controller.signal, emitSurface: async () => { shown(); } });
+  const rejected = assert.rejects(execution, (error: unknown) =>
+    error instanceof Error && (error as Error & { code?: string }).code === "TOOL_OUTCOME_UNKNOWN" && error.cause === reason);
   await visible;
-  await assert.rejects(h.gateway.answerSurface({ toolName: "other", params: { __exchangeId: "approval-1" } }));
+  assert.equal(deadlines.size, 1);
+  await assert.rejects(h.gateway.answerSurface({ toolName: "other", params: { __exchangeId: "approval-1" } }), { message: "Unknown or expired site approval" });
   await h.gateway.answerSurface({ toolName: "content.read", params: { __exchangeId: "approval-1", decision: "confirm" } });
   assert.equal(h.requests.at(-1)!.path, "/api/admin/v1/mcp-ui/tool-calls");
-  controller.abort();
-  await assert.rejects(execution);
-  await assert.rejects(h.gateway.answerSurface({ toolName: "content.read", params: { __exchangeId: "approval-1" } }));
+  controller.abort(reason);
+  await rejected;
+  assert.equal(canceled, 1);
+  assert.equal(stream.locked, false);
+  assert.equal(deadlines.size, 0);
+  await assert.rejects(h.gateway.answerSurface({ toolName: "content.read", params: { __exchangeId: "approval-1" } }), { message: "Unknown or expired site approval" });
+  assert.equal(h.requests.filter(row => row.path.endsWith("/executions")).length, 1);
+});
+
+test("an abort before dispatch preserves the reason and sends zero execution posts", async () => {
+  const h = harness();
+  const view = (await h.prepare())!;
+  const reason = new Error("turn already closed");
+  await assert.rejects(view.executor.execute(call, { signal: AbortSignal.abort(reason) }), error => error === reason);
+  assert.equal(h.requests.filter(row => row.path.endsWith("/executions")).length, 0);
 });
 
 test("server errors retain their machine code rather than becoming an uncertain transport failure", async () => {

@@ -14,6 +14,7 @@ import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/s
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
 import { isSitesHomeMainFrame } from "./main/boot/sites-home-sender.ts";
 import { sourceFunction } from "./renderer/source.test-support.ts";
+import { registerWorkspaceChatIpc, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
 import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
 
 const source = fs.readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
@@ -29,14 +30,12 @@ function registerSiteSurfaceHandlers(
   { deps, answerSiteSurface }: { deps: DesktopChatMainDeps; answerSiteSurface: (input: unknown) => Promise<unknown> },
   _optional = {},
 ) {
-  const ipcSource = fs.readFileSync(new URL("./workspace-chat-ipc.ts", import.meta.url), "utf8");
-  const isAdmitted = sourceFunction({ source: ipcSource, name: "isAdmitted" });
-  const assertAdmitted = sourceFunction({ source: ipcSource, name: "assertAdmitted" }, { bindings: { isAdmitted, WorkspaceChatIpcError: Error } });
-  // tfeat3 owns the sole surface handler here; only unrelated run and conversation wiring is stubbed.
-  const register = sourceFunction({ source: ipcSource, name: "registerWorkspaceChatIpc" }, { bindings: {
-    assertAdmitted, registerRunHandlers: () => () => 0, registerAuxiliaryHandlers: () => {},
-  } });
-  register({ ipcMain: deps.ipcMain, allowedSender: deps.allowedSender, answerSiteSurface, runtime: Promise.resolve({}) });
+  registerWorkspaceChatIpc({
+    ipcMain: deps.ipcMain, allowedSender: deps.allowedSender, answerSiteSurface,
+    runtime: new Promise<Awaited<WorkspaceChatIpcDeps["runtime"]>>(() => {}),
+    conversations: {} as WorkspaceChatIpcDeps["conversations"],
+    statDirectory: () => false, resolveAddressee: () => null, listAgents: async () => [], pickDirectory: async () => null,
+  });
 }
 
 test("main binds chat to the exact live sites-home window and its loaded shell page", async () => {
@@ -58,7 +57,7 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
       assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, handler);
     } },
     app: { getPath: () => "/profile" }, desktopPartitions: { beforeAddedRows: () => {} }, readSiteName: () => "site",
-    quitPhase: "idle", shell: {}, dialog: {},
+    quitPhase: "idle", shell: {}, dialog: {}, desktopReporter: {}, desktopOperations: {},
   } });
   bind({ projectsPath: "/profile/projects.json", readSender: () => current,
     start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } }, { siteTools });

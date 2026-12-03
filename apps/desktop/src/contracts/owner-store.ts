@@ -60,7 +60,7 @@ export interface OwnerStoreData {
   disconnect: SharedOAuthDisconnectReport;
   import: LegacyImportReport;
 }
-interface OwnerStoreError { code: string; message: string }
+interface OwnerStoreError { code: string; message: string; errorId?: string }
 export type OwnerStoreReply<A extends OwnerStoreAction = OwnerStoreAction> =
   | { version: 1; ok: true; action: A; data: OwnerStoreData[A] }
   | { version: 1; ok: false; action: A; error: OwnerStoreError };

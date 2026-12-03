@@ -1,3 +1,4 @@
+import type { DesktopIpcFailure } from "../contracts/desktop-ipc-failure.js";
 /**
  * @file `App` rendered whole under jsdom, with the REAL default hooks for everything except the two
  * sites-settings seams (`useFolders`, `useSiteSettings`), against a hand-written desktop bridge set
@@ -570,4 +571,19 @@ test('App: the web admin\'s "Open Import in Tovu" leaves a site\'s tab for the I
   await act(async () => { for (const listener of app.listeners.openImport) listener({}); });
   await settle();
   assert.equal(address?.value, 'https://example.com/about', 'a hand-off without an address keeps what is typed');
+});
+
+test("App: the desktop shows the cancel failure's reference while leaving the workspace open", async t => {
+  let receive!: (failure: DesktopIpcFailure) => void;
+  const errorId = 'ERR-0000-0000-0000-0001';
+  const app = await renderApp(t, {
+    listSites: async () => [site({ id: 'a' }, { fields: { status: 'running', port: 4100 } })],
+    onChatStopFailure: ({ listener }) => { receive = listener; return () => {}; },
+  });
+  await openFirstSite(app);
+  const guest = app.container.querySelector('webview');
+  assert.ok(guest);
+  await act(async () => receive({ kind: 'desktop-failure', code: 'CHAT_STOP_FAILED', errorId }));
+  assert.match(app.container.querySelector('.site-toast')?.textContent ?? '', new RegExp(errorId));
+  assert.equal(app.container.querySelector('webview'), guest);
 });

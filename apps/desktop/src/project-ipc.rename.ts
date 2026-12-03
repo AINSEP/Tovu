@@ -1,3 +1,4 @@
+import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import { duplicateSiteNameError } from "./site-name-policy.ts";
 import { siteNameError } from "./contracts/site-name.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
@@ -39,9 +40,9 @@ function acceptedNewSiteName({ requestedName, siteDir, deps }: {
   requestedName: unknown; siteDir: string; deps: Pick<ProjectIpcDeps, "projectsPath" | "readSiteName">;
 }, _options = {}): string {
   const nameError = siteNameError({ name: requestedName });
-  if (nameError || typeof requestedName !== "string") throw new Error(nameError ?? "A site name is required to rename a website.");
+  if (nameError || typeof requestedName !== "string") throw new DesktopIpcRefusal(nameError ?? "A site name is required to rename a website.");
   const duplicateError = duplicateSiteNameError({ name: requestedName, names: otherSiteNames({ deps, siteDir }) });
-  if (duplicateError) throw new Error(duplicateError);
+  if (duplicateError) throw new DesktopIpcRefusal(duplicateError);
   return requestedName;
 }
 
@@ -89,21 +90,21 @@ export function handleRename(input: Partial<RenameSiteInput>, deps: Pick<Project
   const id = input?.id;
   const row = readTrackedSites({ projectsPath: deps.projectsPath }).find((tracked) => tracked.siteDir === id);
   if (row === undefined) {
-    throw new Error(`This app is not tracking a site at ${id}, so there is nothing to rename.`);
+    throw new DesktopIpcRefusal(`This app is not tracking a site at ${id}, so there is nothing to rename.`);
   }
 
   // The SAFE classifier (`deps.classifySiteDir` is `classifySiteDirSafely` — see `main.ts`), so an
   // unreadable directory becomes a refusal with a reason rather than a throw from inside the guard.
   const kind = deps.classifySiteDir({ dir: row.siteDir });
   if (kind !== "site") {
-    throw new Error(
+    throw new DesktopIpcRefusal(
       `${row.siteDir} is no longer a complete Tovu site (${kind}), so its name cannot be changed. ` +
         `If you moved the site, remove this card and add it again from its new location.`,
     );
   }
 
   if (identityHasChanged(row)) {
-    throw new Error(
+    throw new DesktopIpcRefusal(
       `The site now at ${row.siteDir} is not the one this card was made for, so it was not renamed. ` +
         `Remove this card and add the site again from its current location.`,
     );

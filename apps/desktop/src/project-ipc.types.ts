@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { SiteIdentityOptions } from "./site-directory-identity.ts";
 import type { ChildExit, ChildTransitions } from "@jini-ai/sidecar/supervisor";
 import type { SiteProcessRow } from "./site-child-registry.ts";
 import type { addSitePointer } from "./add-site-pointer.ts";
@@ -21,7 +23,7 @@ export type SiteRow = Pick<TrackedSiteRow, "siteDir" | "createdAt" | "displayNam
 };
 
 export interface ProjectSiteLifecycle extends SitePresence<PresenceSender & { getURL(): string }> {
-  onServerExit(input: { siteDir: string; exit: ChildExit; server: OpenSiteEntry["server"] }, options?: {}): void;
+  onServerExit(input: { siteDir: string; exit: ChildExit; server: OpenSiteEntry["server"] }, options?: { errorId?: string }): void;
   maintain(input: { snapshot: ResourcesSnapshot }, options?: {}): Promise<void>;
   /** Keep running in background: no idle sleep until this launch ends. Memory restarts still run. */
   keepAwake(): void;
@@ -112,6 +114,9 @@ type AdoptSiteDirInput = Pick<Parameters<typeof adoptSiteDir>[0],
  * file's own tests do) never has to fabricate the fields it does not touch.
  */
 export interface ProjectIpcDeps<TCtx = unknown> {
+  identityOperations?: SiteIdentityOptions["operations"];
+  projectReporter?: Pick<ErrorReporter, "record">;
+  allowProjectIpc?: (event: { sender: PresenceSender & { getURL(): string }; senderFrame?: { parent: unknown; url: string } | null }) => boolean;
   /** Main owns the canonical shell URL. Missing authority rejects presence/preferences IPC. */
   isPresenceShell?: (sender: PresenceSender & { getURL(): string }) => boolean;
   /** Native site windows need the same final plain-words error as the shell's SiteRecord. */

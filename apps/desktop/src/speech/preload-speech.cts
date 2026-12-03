@@ -72,7 +72,34 @@ const pathname = window.location.pathname;
 /** `IMPORT_HANDOFF_CHANNELS.request` in `contracts/import-handoff.ts`, inlined for the same reason
  *  the speech namespace is (this sandboxed bundle resolves nothing at runtime); its test pins it. */
 const IMPORT_HANDOFF_REQUEST_CHANNEL = "tovu:import:open";
+type GuestRecoveryContract = typeof import("../contracts/guest-recovery.js", { with: { "resolution-mode": "import" } });
+const { GUEST_RECOVERY_CHANNELS, readGuestRenderFailure }: GuestRecoveryContract = require("../contracts/guest-recovery.js");
+
+function exposeGuestRecovery(_required = {}, _optional = {}): void {
+  let navigation: string | undefined;
+  let pending: ReturnType<typeof readGuestRenderFailure>;
+  const send = (): void => {
+    if (!pending || !navigation) return;
+    ipcRenderer.sendToHost(GUEST_RECOVERY_CHANNELS.failure, { ...pending, navigation });
+    pending = undefined;
+  };
+  ipcRenderer.on(GUEST_RECOVERY_CHANNELS.scope, (_event, key: unknown) => {
+    if (typeof key !== "string" || !/^[a-f0-9-]{36}$/.test(key)) return;
+    navigation = key;
+    send();
+  });
+  contextBridge.exposeInMainWorld("tovuGuestRecovery", {
+    report: (input: unknown) => {
+      const failure = readGuestRenderFailure({ value: input });
+      if (!failure) return;
+      pending = failure;
+      send();
+    },
+  });
+}
+
 if (pathname === ADMIN_PATH_PREFIX || pathname.startsWith(`${ADMIN_PATH_PREFIX}/`)) {
+  if (process.isMainFrame) exposeGuestRecovery();
   contextBridge.exposeInMainWorld("tovuFiles", {
     getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   });

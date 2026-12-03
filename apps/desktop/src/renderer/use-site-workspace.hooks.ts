@@ -1,3 +1,5 @@
+import { useGuestRenderFailure } from "./guest-recovery.hooks.js";
+import type { GuestRenderFailure } from "../contracts/guest-recovery.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 /**
  * @file One project tab's toolbar: which surface the tab asked for, where its guest actually is,
@@ -318,6 +320,7 @@ export async function prepareExternalWorkspace({ project, bridge }: {
 }
 
 interface SiteWorkspace extends WorkspaceActions {
+  guestRenderFailure?: GuestRenderFailure;
   /** Running status with a real port; a port-zero record never mounts a guest. */
   running: boolean;
   attachError: string | null;
@@ -343,6 +346,8 @@ interface SiteWorkspace extends WorkspaceActions {
  * Per tab, never lifted into `App`: every open project stays mounted at once, so a shared value
  * would move every other tab's guest too.
  */
+const guestNavigationKey = (): string => globalThis.crypto.randomUUID();
+
 export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hidden: boolean }, { adminPage, parked, getBridge = runnerInventoryBridge }: {
   adminPage?: SiteAdminPage;
   /** This tab's last release (`useLiveViews`): the route and scroll its next guest comes back to. */
@@ -363,6 +368,7 @@ export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hid
     return () => { active = false; };
   }, [project.id, project.externalUrl, getBridge]);
   const { failed, stalled, loaded, guest, guestRef } = useWebviewLoadFailure<HTMLWebViewElement>({ resetKey: loadResetKey(state) });
+  const guestRenderFailure = useGuestRenderFailure({ guest, newKey: guestNavigationKey });
 
   // A new guest node (a remount, or the guest appearing at all) has its own, empty history.
   useEffect(() => {
@@ -400,6 +406,7 @@ export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hid
   });
   return {
     ...actions,
+    guestRenderFailure,
     running: src !== '',
     attachError,
     src,

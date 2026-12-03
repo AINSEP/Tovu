@@ -39,6 +39,7 @@ import { bindDesktopTurnPolicy } from "./desktop-agent-turn-policy.ts";
 import { resolveDesktopHostSignals } from "./desktop-host-signals.ts";
 import { desktopJsonFile } from "./durable-json-file.ts";
 import { registerWorkspaceChatIpc, WORKSPACE_CHAT_IPC, type ChatIpcMain, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
+import type { SiteIdentityOptions } from "./site-directory-identity.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
 
 type Pad = Record<string, never>;
@@ -84,6 +85,8 @@ function resolveTrackedAddressee(
 }
 
 interface DesktopChatMainOptions {
+  reporter?: ReturnType<typeof createTovuErrorReporter>;
+  identityOperations?: SiteIdentityOptions["operations"];
   siteTools?: Pick<DesktopSiteToolGateway, "prepareRun"> & Partial<Pick<DesktopSiteToolGateway, "answerSurface">>;
   createHost?: (required: DesktopHostRequired, optional?: DesktopHostOptions) => Promise<DesktopHost>;
   mcpServeScript?: string;
@@ -91,13 +94,13 @@ interface DesktopChatMainOptions {
 }
 
 function bindDesktopTools(
-  { deps, siteTools, clock }: { deps: DesktopChatMainDeps; siteTools: Pick<DesktopSiteToolGateway, "prepareRun">; clock: Clock },
-  _optional: Pad = {},
+  { deps, siteTools, clock, reporter }: { deps: DesktopChatMainDeps; siteTools: Pick<DesktopSiteToolGateway, "prepareRun">; clock: Clock; reporter: ReturnType<typeof createTovuErrorReporter> },
+  { identityOperations }: Pick<DesktopChatMainOptions, "identityOperations"> = {},
 ): DesktopHostRequired["tools"] {
   return {
     prepareRun: (required, optional = {}) => siteTools.prepareRun(required, optional),
     build: (_required, _optional = {}) => buildDesktopAgentTools({
-      sitesToolContext: { projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath },
+      sitesToolContext: { projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath, reporter, identityOperations },
       navigate: ({ section }) => deps.broadcast({ channel: WORKSPACE_CHAT_IPC.navigate, payload: section }),
     }),
     catalog: ({ registry }, _optional = {}) => buildToolCatalogQuery({
@@ -118,7 +121,7 @@ function desktopHostBindings(
     versions: DesktopHostRequired["diagnostics"]["versions"];
     reporter: ReturnType<typeof createTovuErrorReporter>;
   },
-  { mcpServeScript, installConnector = installOwnedJsonAgent, siteTools = createDesktopSiteToolGateway({ resolveSite: () => undefined, request: async () => { throw new Error("Site unavailable"); } }) }: DesktopChatMainOptions = {},
+  { mcpServeScript, identityOperations, installConnector = installOwnedJsonAgent, siteTools = createDesktopSiteToolGateway({ resolveSite: () => undefined, request: async () => { throw new Error("Site unavailable"); } }) }: DesktopChatMainOptions = {},
 ): DesktopHostRequired {
   const { agentRuntime, readFullCliAccess } = deps;
   const { hostEnv } = agentRuntime;
@@ -131,7 +134,7 @@ function desktopHostBindings(
       execPath: process.execPath, platform: process.platform, homeDirectory: homedir, installConnector,
       resolveMcpEntry: () => import.meta.resolve("@jini-ai/mcp"),
     }, { mcpServeScript }),
-    tools: bindDesktopTools({ deps, siteTools, clock }),
+    tools: bindDesktopTools({ deps, siteTools, clock, reporter }, { identityOperations }),
     conversations,
     credentials: createNodeCredentialCrypto({}),
     turn: bindDesktopTurnPolicy({ hostEnv, readFullCliAccess, readLoginShellEnvironment, resolveSignals: resolveDesktopHostSignals }),
@@ -150,7 +153,7 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   const clock = createSystemClock();
   const versions = processBuildConstants();
   // This app's own core factories: its daemon throws this copy's ClientFacingError (see createTovuErrorReporter).
-  const reporter = createTovuErrorReporter({
+  const reporter = optional.reporter ?? createTovuErrorReporter({
     logger: createConsoleLogger({ prefix: "" }), tracker: { error: () => undefined }, clock, versions,
   }, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
   const conversations = createJsonConversationStore<ChatMessage>({
@@ -165,6 +168,7 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   });
   registerWorkspaceChatIpc({
     ipcMain: deps.ipcMain,
+    reporter,
     allowedSender: deps.allowedSender,
     answerSiteSurface: optional.siteTools?.answerSurface,
     statDirectory: ({ directory }) => statSync(directory).isDirectory(),

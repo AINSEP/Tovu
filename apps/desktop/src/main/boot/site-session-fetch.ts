@@ -1,0 +1,27 @@
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+
+type Target = 'desktop.site-preview.fetch' | 'desktop.site-tools.fetch';
+type SiteFetch = (required: { partition: string; url: string; init?: RequestInit }) => Promise<Response>;
+
+/** Track only a fixed target. The selected native session owns cookies and the response stream. */
+export function bindDesktopSiteFetch(
+  { session, operation, operations }: {
+    session: (required: { partition: string }) => { fetch: (input: string, init?: RequestInit) => Promise<Response> };
+    operation: Target;
+    operations: Pick<ObservabilityPort, 'trackOperation'>;
+  },
+  _optional = {},
+): SiteFetch {
+  return async ({ partition, url, init }) => {
+    const span = operations.trackOperation({ name: operation, attributes: { target: 'site-session' } });
+    let response: Response;
+    try { response = await span.run(() => session({ partition }).fetch(url, init)); }
+    catch (error) {
+      span.end({ outcome: 'failed', failed: true });
+      throw error;
+    }
+    // Headers settle the outbound request. Readers retain cancellation and streaming ownership.
+    span.end({ outcome: response.ok ? 'completed' : 'http-error', failed: !response.ok });
+    return response;
+  };
+}

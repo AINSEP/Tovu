@@ -1,3 +1,4 @@
+import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 /**
  * @file "+ Create website"'s optional "Connect services" step (2026-09-29): the same access-token
  * fields the admin's create form offers, delivered through Tovu's own CLI like everything else this
@@ -51,7 +52,7 @@ const TOKEN_LIMITS: TokenMapLimits = { pluginIdPattern: PLUGIN_ID_PATTERN, maxTo
  */
 function cleanCreateTokens({ raw }: { raw: unknown }, _options = {}): Record<string, string> {
   const parsed = parsePluginTokenMap({ raw, limits: TOKEN_LIMITS }, {});
-  if (!parsed.ok) throw new Error("The access tokens for the new site were not in the expected shape. Nothing was created.");
+  if (!parsed.ok) throw new DesktopIpcRefusal("The access tokens for the new site were not in the expected shape. Nothing was created.");
   // The engine's result has no prototype so an id like `__proto__` is only a key; callers get an ordinary object.
   return { ...parsed.tokens };
 }
@@ -63,7 +64,7 @@ function cleanCreateTokens({ raw }: { raw: unknown }, _options = {}): Record<str
  */
 function assertTokensCanReachFolder({ tokens, folderWasEmpty }: { tokens: Readonly<Record<string, string>>; folderWasEmpty: boolean }, _options = {}): void {
   if (Object.keys(tokens).length > 0 && !folderWasEmpty) {
-    throw new Error("That folder already holds a website, so the access tokens could not be added to it. Choose an empty folder, or leave the tokens empty and ask the site's assistant to connect the service.");
+    throw new DesktopIpcRefusal("That folder already holds a website, so the access tokens could not be added to it. Choose an empty folder, or leave the tokens empty and ask the site's assistant to connect the service.");
   }
 }
 

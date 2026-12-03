@@ -1,3 +1,6 @@
+import { useEffect } from 'react';
+import { desktopIpcFailureError } from '../contracts/desktop-ipc-failure.js';
+import { runnerInventoryBridge } from './runner-api.js';
 /**
  * @file The "new site" toast's wording and classes, bound into Jini's `useSiteToast` / `SiteToast`
  * (which own the one-at-a-time state, the timers and the markup). Kept out of `App`, which is at its
@@ -29,5 +32,10 @@ export const SITE_TOAST_CLASSES: SiteToastClassNames = {
 export function useSiteToast(
   { lastCreated }: { lastCreated: CreatedSiteRecord | null }, options: { autoHideMs?: number } = {},
 ) {
-  return useJiniSiteToast({ lastCreated, copy: SITE_TOAST_COPY }, options);
+  const toast = useJiniSiteToast({ lastCreated, copy: SITE_TOAST_COPY }, options);
+  const { showToast } = toast;
+  useEffect(() => runnerInventoryBridge()?.onChatStopFailure?.({
+    listener: failure => showToast({ message: desktopIpcFailureError({ failure }).message }),
+  }), [showToast]);
+  return toast;
 }

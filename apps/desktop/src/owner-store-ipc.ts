@@ -1,6 +1,7 @@
 /** S3 trusted sites-home bridge. The CLI owns persistence; main owns dialogs, files and scheduling.
  * Shared keys are project references: nothing here copies a key into a site or opens an owner store.
  */
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { createKeyedSerializer } from '@jini-ai/sidecar/supervisor';
 import { ownerStoreFailure } from './owner-store-cli.ts';
@@ -12,6 +13,7 @@ type OwnerStoreRun = <A extends OwnerStoreAction>(input: {
 }, options?: {}) => Promise<OwnerStoreReply<A>>;
 interface OwnerStorePorts {
   run: OwnerStoreRun;
+  reporter?: Pick<ErrorReporter, "record">;
   /** Native open dialog for a legacy backup; never a renderer-supplied path. */
   pickBackup: () => Promise<string | null>;
   /** Native confirmation listing the dry run; true imports. */
@@ -25,25 +27,26 @@ interface OwnerStoreController {
 }
 
 const INVALID_REQUEST = 'Invalid shared-key request.';
+class InvalidOwnerRequest extends Error {}
 
 /** Small strict outer request: destination paths/profile/unknown fields cannot become CLI options.
  * @throws A fixed error for invalid input; no submitted values are interpolated.
  * @complexity O(request bytes), capped at 64 KiB before spawning.
  */
 function requestInput({ action, input }: { action: OwnerStoreAction; input: unknown }, _options = {}): Record<string, unknown> {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(INVALID_REQUEST);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new InvalidOwnerRequest(INVALID_REQUEST);
   const fields: Record<OwnerStoreAction, readonly string[]> = { status: [], list: ['store'], put: ['entry', 'store'], delete: ['id', 'expectedRevision'],
     disconnect: ['id', 'expectedRevision'],
     import: ['source', 'passphrase'] };
-  if (Object.keys(input).some(field => !fields[action].includes(field))) throw new Error(INVALID_REQUEST);
-  if ('store' in input && input.store !== 'project') throw new Error(INVALID_REQUEST);
-  if (Buffer.byteLength(JSON.stringify(input)) > 64 * 1024) throw new Error(INVALID_REQUEST);
+  if (Object.keys(input).some(field => !fields[action].includes(field))) throw new InvalidOwnerRequest(INVALID_REQUEST);
+  if ('store' in input && input.store !== 'project') throw new InvalidOwnerRequest(INVALID_REQUEST);
+  if (Buffer.byteLength(JSON.stringify(input)) > 64 * 1024) throw new InvalidOwnerRequest(INVALID_REQUEST);
   return input as Record<string, unknown>;
 }
 
 /** Validate required string fields without exposing content in thrown errors. */
 function requiredString({ value }: { value: unknown }, _options = {}): string {
-  if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new Error(INVALID_REQUEST);
+  if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new InvalidOwnerRequest(INVALID_REQUEST);
   return value;
 }
 
@@ -51,10 +54,10 @@ function requiredString({ value }: { value: unknown }, _options = {}): string {
 async function importFields({ request, ports }: { request: Record<string, unknown>; ports: OwnerStorePorts }, _options = {}): Promise<Omit<OwnerStoreCliFields['import'], 'apply'> | null> {
   const source = request.source as LegacyImportSource;
   if (source === 'owner-store') {
-    if (request.passphrase !== undefined) throw new Error(INVALID_REQUEST);
+    if (request.passphrase !== undefined) throw new InvalidOwnerRequest(INVALID_REQUEST);
     return { source };
   }
-  if (source !== 'backup') throw new Error(INVALID_REQUEST);
+  if (source !== 'backup') throw new InvalidOwnerRequest(INVALID_REQUEST);
   const passphrase = requiredString({ value: request.passphrase });
   const filePath = await ports.pickBackup();
   return filePath === null ? null : { source, filePath, passphrase };
@@ -91,7 +94,7 @@ async function disconnectRequest({ request, ports, serialize }: {
 }): Promise<OwnerStoreReply<'disconnect'>> {
   const id = requiredString({ value: request.id });
   const expectedRevision = request.expectedRevision;
-  if (typeof expectedRevision !== 'number' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new Error(INVALID_REQUEST);
+  if (typeof expectedRevision !== 'number' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new InvalidOwnerRequest(INVALID_REQUEST);
   const fields = { id, expectedRevision };
   const reviewed = await serialize({ work: () => ports.run({ action: 'disconnect', fields: { ...fields, apply: false } }) });
   if (!reviewed.ok) return reviewed;
@@ -122,6 +125,11 @@ async function executeRequest({ action, input, ports, serialize }: {
   return handlers[action]();
 }
 
+function exactImportSecrets({ action, input }: { action: OwnerStoreAction; input: unknown }, _optional = {}): string[] {
+  if (action !== "import" || !input || typeof input !== "object" || !("passphrase" in input)) return [];
+  return typeof input.passphrase === "string" ? [input.passphrase] : [];
+}
+
 /** Serialize CLI work using the shell's existing keyed queue.
  * @param ports CLI, native backup picker and import confirmation; all effects are injected.
  * @returns The execute port. Opaque I/O errors become fixed wire failures.
@@ -134,7 +142,12 @@ export function createOwnerStoreController(ports: OwnerStorePorts, _options = {}
   return {
     execute: async ({ action, input }, _options = {}) => {
       try { return await executeRequest({ action, input, ports, serialize }); }
-      catch { return ownerStoreFailure({ action, code: 'operation-failed' }); }
+      catch (error) {
+        const incident = error instanceof InvalidOwnerRequest ? undefined : ports.reporter?.record({
+          error, operation: "desktop.owner-store", step: "Use Shared Keys",
+        }, { exactSecrets: exactImportSecrets({ action, input }) });
+        return ownerStoreFailure({ action, code: 'operation-failed' }, incident);
+      }
     },
   };
 }

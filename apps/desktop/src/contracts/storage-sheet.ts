@@ -7,6 +7,7 @@
  * each call is allowed to carry — never a path, a partition name or a "confirmed" flag — and main
  * treats even those as `unknown` (see `storage/storage-sheet-ipc.ts`).
  */
+import type { DesktopIpcFailure } from "./desktop-ipc-failure.ts";
 import type {
   DesktopStorageActionKind, DesktopStorageActionResult, DesktopStoragePreview, DesktopStorageView,
 } from "@tovu/contracts/desktop-storage";
@@ -25,9 +26,9 @@ export const STORAGE_SHEET_CHANNELS = {
 
 /** What the renderer may ask. `list` answers `null` when main refused the caller. */
 export interface StorageSheetBridge {
-  list(): Promise<DesktopStorageView | null>;
-  preview(required: { id: string; action: DesktopStorageActionKind }, _optional?: Record<string, never>): Promise<DesktopStoragePreview>;
-  act(required: { confirmationId: string }, _optional?: Record<string, never>): Promise<DesktopStorageActionResult>;
+  list(): Promise<DesktopStorageView | null | DesktopIpcFailure>;
+  preview(required: { id: string; action: DesktopStorageActionKind }, _optional?: Record<string, never>): Promise<DesktopStoragePreview | DesktopIpcFailure>;
+  act(required: { confirmationId: string }, _optional?: Record<string, never>): Promise<DesktopStorageActionResult | DesktopIpcFailure>;
 }
 
 /**
@@ -39,8 +40,8 @@ export function createStorageSheetBridge(
   _optional: Record<string, never> = {},
 ): StorageSheetBridge {
   return {
-    list: () => invoke(STORAGE_SHEET_CHANNELS.list) as Promise<DesktopStorageView | null>,
-    preview: ({ id, action }) => invoke(STORAGE_SHEET_CHANNELS.preview, { id, action }) as Promise<DesktopStoragePreview>,
-    act: ({ confirmationId }) => invoke(STORAGE_SHEET_CHANNELS.act, { confirmationId }) as Promise<DesktopStorageActionResult>,
+    list: () => invoke(STORAGE_SHEET_CHANNELS.list) as Promise<DesktopStorageView | null | DesktopIpcFailure>,
+    preview: ({ id, action }) => invoke(STORAGE_SHEET_CHANNELS.preview, { id, action }) as Promise<DesktopStoragePreview | DesktopIpcFailure>,
+    act: ({ confirmationId }) => invoke(STORAGE_SHEET_CHANNELS.act, { confirmationId }) as Promise<DesktopStorageActionResult | DesktopIpcFailure>,
   };
 }

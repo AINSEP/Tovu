@@ -52,8 +52,10 @@
 import { ToolInputError } from "@jini-ai/core";
 import path from "node:path";
 import type { McpToolDef } from "@jini-ai/mcp";
+import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { appendSerialTask } from "@jini-ai/core/primitives";
 
+import type { SiteIdentityOptions } from "./site-directory-identity.ts";
 import { AddSitePointerError, addSitePointer } from "./add-site-pointer.ts";
 import { readTrackedSites, type BeforeAddedRows } from "./tracked-sites.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
@@ -74,6 +76,8 @@ interface ToolContext {
   beforeAddedRows: BeforeAddedRows;
   revealPath: (required: { target: string }) => Promise<void>;
   classifySiteDir?: ClassifySiteDirFn;
+  reporter?: Pick<ErrorReporter, "record">;
+  identityOperations?: SiteIdentityOptions["operations"];
 }
 
 /** What a handler resolves with, before {@link runSitesMcpTool} wraps it as an MCP tool result.
@@ -197,7 +201,7 @@ function addSitePointerTool(args: ToolArgs, context: ToolContext): ToolHandlerRe
     // the classifier, rather than silently resolving somewhere surprising.
     cwd: path.sep,
     classifySiteDir: context.classifySiteDir,
-  });
+  }, { operations: context.identityOperations });
   return { structured: result, text: describeAddResult(result) };
 }
 
@@ -327,10 +331,6 @@ function describeSitesMcpTools() {
  * on. Raising them as transport errors would hide the reason behind a generic failure and leave the
  * model with nothing to correct.
  *
- * An unexpected internal fault is reported as an error result too, but with its message passed
- * through — the alternative is an assistant that says "it failed" while the actual cause sits only
- * in a log nobody is reading at the time.
- *
  * @complexity O(n) in the tool count, plus the chosen handler's own cost.
  */
 async function runSitesMcpTool({ name, args, context }: { name: string; args: ToolArgs; context: ToolContext }, _optional = {}): Promise<McpToolResult> {
@@ -344,8 +344,20 @@ async function runSitesMcpTool({ name, args, context }: { name: string; args: To
   } catch (err) {
     if (err instanceof ToolInputError) return toolError({ message: err.message });
     if (err instanceof AddSitePointerError) return toolError({ message: err.message }, { structured: { code: err.code } });
-    return toolError({ message: `The Tovu desktop app could not complete '${name}': ${err instanceof Error ? err.message : String(err)}` });
+    return unexpectedToolFailure({ error: err, name, reporter: context.reporter });
   }
+}
+
+function unexpectedToolFailure(
+  { error, name, reporter }: { error: unknown; name: string; reporter: ToolContext["reporter"] },
+  _optional = {},
+): McpToolResult {
+  const { errorId } = reporter?.record({ error, operation: "desktop.sites-tool", step: "Run desktop site tool" })
+    ?? { errorId: UNAVAILABLE_ERROR_ID };
+  const guidance = name === "reveal_site_folder" ? "Could not open the site folder. Open it from Projects."
+    : name === "add_site_pointer" ? "Could not add the site. Check Projects before trying again."
+    : "Could not list the sites. Open Projects to check the site list.";
+  return toolError({ message: `${guidance} Reference ${errorId}.` }, { structured: { code: "DESKTOP_TOOL_FAILED", errorId } });
 }
 
 /** One failed tool result. @complexity O(1). */

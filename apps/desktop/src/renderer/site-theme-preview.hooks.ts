@@ -1,3 +1,4 @@
+import { desktopIpcFailureError, type DesktopIpcFailure } from "../contracts/desktop-ipc-failure.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 /** Reload only this tab's public guest; Electron can throw from calls on detached webviews. */
 import type { SiteThemePreviewRefresh } from '../contracts/project.js';
@@ -19,7 +20,9 @@ export function subscribeWorkspaceThemePreview(
     siteDir: string; port: number; running: boolean; url: string;
     guest: (Pick<HTMLWebViewElement, 'reloadIgnoringCache' | 'loadURL'> & Partial<Pick<HTMLWebViewElement, 'getURL'>>) | null;
     dispatch: (action: { type: 'soft-load' }) => void;
-  }, _optional = {},
+  }, { onFailure = (failure) => console.warn(desktopIpcFailureError({ failure }).message) }: {
+    onFailure?: (failure: DesktopIpcFailure) => void;
+  } = {},
 ): (() => void) | undefined {
   if (!running || !guest || !bridge?.watchSitePreview) return undefined;
   const origin = `http://127.0.0.1:${port}`;
@@ -31,7 +34,7 @@ export function subscribeWorkspaceThemePreview(
   };
   if (!ownPublicUrl({ raw: url })) return undefined;
   let closed = false, previous: string | undefined;
-  const dispose = bridge.watchSitePreview({ siteDir, listener: (frame: SiteThemePreviewRefresh) => {
+  const dispose = bridge.watchSitePreview({ siteDir, onFailure, listener: (frame: SiteThemePreviewRefresh) => {
     if (closed || !refreshFrameAccepted({ frame, siteDir, previous })) return;
     previous = frame.revision;
     try {

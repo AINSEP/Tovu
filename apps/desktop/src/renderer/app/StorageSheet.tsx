@@ -19,6 +19,7 @@ export interface StorageSheetState {
   view: DesktopStorageView | null;
   pending: ReadyStoragePreview | null;
   result: DesktopStorageActionResult | null;
+  failure?: string | null;
   ask: (required: { id: string; action: DesktopStorageActionKind }) => void;
   confirm: () => void;
   cancel: () => void;
@@ -83,11 +84,12 @@ export function StorageSheet({ useStorageSheet, copy, components: { Button }, on
   components: StorageSheetComponents; onClose: () => void;
 }, _optionalArgs = {}) {
   const state = useStorageSheet();
-  const { view, result } = state;
+  const { view, result, failure } = state;
   const parts = { state, copy, Button };
   return <section className="storage-sheet" aria-label={copy.title}>
     <header><h2>{copy.title}</h2><Button onClick={onClose}>{copy.close}</Button></header>
-    {view === null ? <p>{copy.loading}</p> : <>
+    {failure && <p role="alert">{failure}</p>}
+    {view === null ? (!failure && <p>{copy.loading}</p>) : <>
       <SitesSection {...parts} state={{ ...state, view }} />
       <SignInsSection {...parts} state={{ ...state, view }} />
       <FoldersSection {...parts} state={{ ...state, view }} />

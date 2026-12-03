@@ -9,10 +9,12 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import type { MessageBoxOptions } from "electron";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createNoopTracker } from "@jini-ai/diagnostics/observability";
 import type { DesktopProductTelemetry } from "../../product-telemetry.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import {
+  armDesktopProcessReporting,
   armFirstProductConsent,
   createDesktopProductState,
   desktopLaunchMode,
@@ -20,6 +22,7 @@ import {
   initializeDesktopProductTelemetry,
 } from "./product-telemetry-boot.ts";
 import type { ProductTelemetryBootArgs, ProductTelemetryBootOptions } from "./product-telemetry-boot.ts";
+import { installProcessErrorReporting } from "../../../../website/src/server/runtime/boot/process-error-guards.ts";
 import { SHARING_SAVE_ERROR } from "./settings-menu.ts";
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -67,11 +70,13 @@ function bootHarness({ launch, argv = ["electron", "."], isPackaged = false, env
     state,
     armConsent: () => calls.push("armConsent"),
   };
+  const { reporter, reports } = createRecordingReporter({ iso: "2026-11-28T00:00:00Z", ids: ["ERR-0000-0000-0000-0001", "ERR-0000-0000-0000-0002"] });
+  args.reporter = reporter;
   const options: ProductTelemetryBootOptions = {
     boot: async (input) => { calls.push("boot"); bootInputs.push(input); return product; },
     observabilityExport: (input) => { exportInputs.push(input); return true; },
-    installRejectionGuard: () => calls.push("rejectionGuard"),
-    installErrorReporting: ({ tracker, processRole }) => {
+    installErrorReporting: ({ tracker, processRole }, options) => {
+      assert.equal(options?.reporter, reporter);
       assert.equal(tracker, product.tracker);
       calls.push(`errorReporting:${processRole}`);
       return () => calls.push("dispose:errorReporting");
@@ -90,7 +95,7 @@ function bootHarness({ launch, argv = ["electron", "."], isPackaged = false, env
     },
     schedule: ({ periodMs: ms }, { doc: visibility } = {}) => { scheduled.push({ ms, visibility }); return () => {}; },
   };
-  return { args, options, calls, bootInputs, memoryInputs, ipcPredicates, scheduled, exportInputs, app, product, state, errors };
+  return { args, options, calls, bootInputs, memoryInputs, ipcPredicates, scheduled, exportInputs, app, product, state, errors, reports };
 }
 
 test("a relaunch after an install is an update launch; anything else is fresh", () => {
@@ -127,9 +132,9 @@ test("a focused app window counts as visible; focus and blur both wake the sampl
 test("a dev launch with no product config boots inactive: process reports wired, no sampler, no dialog", async () => {
   const h = bootHarness();
   await initializeDesktopProductTelemetry(h.args, h.options);
-  assert.deepEqual(h.calls, ["boot", "rejectionGuard", "errorReporting:desktop-main", "ipc"]);
+  assert.deepEqual(h.calls, ["boot", "errorReporting:desktop-main", "ipc"]);
   assert.equal(h.state.product, h.product);
-  assert.equal(h.state.disposers.length, 2);
+  assert.equal(h.state.disposers.length, 3);
   assert.equal(h.bootInputs[0]!.launch, undefined);
   assert.equal(h.bootInputs[0]!.launchMode, "fresh");
   assert.equal(h.bootInputs[0]!.observabilityExportEnabled, true);
@@ -172,23 +177,30 @@ test("product IPC accepts only shell pages served from file:", async () => {
   assert.equal(allowed({ url: "file:///elsewhere/index.html" }), false);
 });
 
-test("crashed renderers and children are reported to the booted product; clean exits are not", async () => {
+test("process loss binds one reference to recovery for the affected renderer; clean exit is quiet", async () => {
   const h = bootHarness();
-  await initializeDesktopProductTelemetry(h.args, h.options);
-  h.app.emit("render-process-gone", {}, {}, { reason: "crashed" });
+  const affected = {};
+  const recovered: string[] = [];
+  await initializeDesktopProductTelemetry({ ...h.args, recoverRenderer: ({ contents, failure, record, attributes }) => {
+    assert.equal(contents, affected);
+    const { errorId } = record(failure, { attributes });
+    recovered.push(errorId);
+    return true;
+  } }, h.options);
+  h.app.emit("render-process-gone", {}, affected, { reason: "crashed" });
   h.app.emit("child-process-gone", {}, { type: "GPU", reason: "oom" });
+  h.app.emit("render-process-gone", {}, {}, { reason: "clean-exit" });
   h.app.emit("child-process-gone", {}, { type: "Utility", reason: "clean-exit" });
-  assert.deepEqual(h.errors, [
-    { process: "renderer", code: "crashed" },
-    { process: "GPU", code: "oom" },
-  ]);
+  assert.deepEqual(h.reports.map(row => row.context.operation), ["desktop.process_gone", "desktop.process_gone"]);
+  assert.deepEqual(recovered, [h.reports[0]?.context.incidentId]);
+  assert.deepEqual(h.errors, [], "the incident is the only tracker path");
 });
 
 test("a configured launch also samples memory and then arms the first-run dialog", async () => {
   const h = bootHarness({ launch: LAUNCH });
   await initializeDesktopProductTelemetry(h.args, h.options);
-  assert.deepEqual(h.calls, ["boot", "rejectionGuard", "errorReporting:desktop-main", "ipc", "memory", "armConsent"]);
-  assert.equal(h.state.disposers.length, 3);
+  assert.deepEqual(h.calls, ["boot", "errorReporting:desktop-main", "ipc", "memory", "armConsent"]);
+  assert.equal(h.state.disposers.length, 4);
   const memory = h.memoryInputs[0]!;
   assert.equal(memory.desktopPid, 4242);
   assert.equal(memory.tracker, h.product.tracker);
@@ -361,4 +373,21 @@ test("a failed save or a failed dialog shows the sharing error and changes nothi
     assert.deepEqual(h.consents, []);
     assert.deepEqual(h.sharing.map(item => item.checked), [false, false]);
   }
+});
+
+test("early desktop rejection ownership records once before the product tracker boots", () => {
+  const state = createDesktopProductState();
+  const processEvents = new EventEmitter();
+  const id = "ERR-0000-0000-0000-0001";
+  const { reporter, reports, entries } = createRecordingReporter({ ids: [id], iso: "2026-11-28T00:00:00Z" });
+  const installErrorReporting: typeof installProcessErrorReporting = (required, optional = {}) =>
+    installProcessErrorReporting(required, { ...optional, target: processEvents });
+  armDesktopProcessReporting({ state, reporter }, { installErrorReporting });
+  armDesktopProcessReporting({ state, reporter }, { installErrorReporting });
+  processEvents.emit("unhandledRejection", new Error("PRIVATE_PROCESS_REJECTION"));
+  assert.equal(processEvents.listenerCount("unhandledRejection"), 1);
+  assert.deepEqual(reports.map(row => [row.context.operation, row.context.incidentId]), [["process.unhandled_rejection", id]]);
+  assert.ok(JSON.stringify(entries[0]).includes(id));
+  for (const dispose of state.disposers) dispose();
+  assert.equal(processEvents.listenerCount("unhandledRejection"), 0);
 });

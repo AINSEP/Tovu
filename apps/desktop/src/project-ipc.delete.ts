@@ -1,3 +1,4 @@
+import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import { type SitesWorkspace } from "./shared-sites.ts";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
@@ -199,9 +200,9 @@ function assertNoOtherServer(
 ): void {
   const ownPid = openEntry?.server.pid;
   const shared = deps.sharedSites?.running({ path: id }).read({});
-  if (shared && (shared.pid !== ownPid || openEntry?.server.external)) throw new Error(`Running in ${shared.app} (port ${shared.port}). Stop it in that app before deleting.`);
+  if (shared && (shared.pid !== ownPid || openEntry?.server.external)) throw new DesktopIpcRefusal(`Running in ${shared.app} (port ${shared.port}). Stop it in that app before deleting.`);
   const foreign = liveForeignServers({ deps, siteDir: id, ownPid });
-  if (foreign.length > 0) throw new Error(foreignServerMessage({ siteDir: id, foreign }));
+  if (foreign.length > 0) throw new DesktopIpcRefusal(foreignServerMessage({ siteDir: id, foreign }));
 }
 
 /** Drop an erased site from the shared catalog; a failure only warns, the folder is already gone.
@@ -247,7 +248,7 @@ async function eraseProjectDirectory(
   catch (error) {
     const reason = (error as NodeJS.ErrnoException).code === 'EACCES'
       ? 'Permission was denied.' : 'The folder could not be removed.';
-    throw new Error(`Could not delete this website. ${reason} Its card has been kept so you can try again.`);
+    throw new Error(`Could not delete this website. ${reason} Its card has been kept so you can try again.`, { cause: error });
   }
 }
 

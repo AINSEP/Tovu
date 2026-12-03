@@ -1,3 +1,4 @@
+import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import { shareSiteDirectories } from "./shared-sites.ts";
 import { ensureIndependentSiteIdentity } from "./site-directory-identity.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
@@ -22,7 +23,7 @@ import { buildSiteRecord, type SharedRunning } from "./project-ipc.records.ts";
 export async function handleOpenExternal(input: OpenSiteSurfaceInput, deps: Pick<ProjectIpcDeps, "openSites" | "shell">): Promise<void> {
   const openEntry = deps.openSites.get(input.siteId);
   if (openEntry === undefined) {
-    throw new Error(PROJECT_NOT_OPEN_MESSAGE);
+    throw new DesktopIpcRefusal(PROJECT_NOT_OPEN_MESSAGE);
   }
   const url = `${openEntry.server.origin}${input.view === "site" ? "/" : "/admin/"}`;
   await deps.shell.openExternal(url);
@@ -56,15 +57,15 @@ export async function handleOpenExternal(input: OpenSiteSurfaceInput, deps: Pick
  * @complexity O(n + r + m) for n tracked rows, r catalog rows and m marker bytes, beyond
  *   `openSiteServer` and any already-queued operation on the same site.
  */
-export async function handleStart<TCtx>({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps<TCtx>, "serializer" | "projectsPath" | "openSiteServer" | "ctx" | "openSites" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "transitions" | "sharedSites" | "siteRuntime"> & Partial<Pick<ProjectIpcDeps, "classifySiteDir" | "startAllowed">> }, _options = {}) {
+export async function handleStart<TCtx>({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps<TCtx>, "serializer" | "projectsPath" | "openSiteServer" | "ctx" | "openSites" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "transitions" | "sharedSites" | "siteRuntime"> & Partial<Pick<ProjectIpcDeps, "classifySiteDir" | "startAllowed" | "identityOperations">> }, _options = {}) {
   return await deps.serializer.run({ key: id, fn: async () => {
     const row = readTrackedSites({ projectsPath: deps.projectsPath }).find((entry) => entry.siteDir === id);
     if (row === undefined) {
-      throw new Error(`Unknown project: ${id}`);
+      throw new DesktopIpcRefusal(`Unknown project: ${id}`);
     }
     if (deps.startAllowed && !deps.startAllowed()) return buildSiteRecord(row, deps);
-    if ((deps.classifySiteDir ?? classifySiteDirSafely)({ dir: row.siteDir }) !== "site") throw new Error("Folder moved or not a site. Locate the website folder or remove this card.");
-    ensureIndependentSiteIdentity({ siteDir: row.siteDir }, { workspace: deps.sharedSites });
+    if ((deps.classifySiteDir ?? classifySiteDirSafely)({ dir: row.siteDir }) !== "site") throw new DesktopIpcRefusal("Folder moved or not a site. Locate the website folder or remove this card.");
+    ensureIndependentSiteIdentity({ siteDir: row.siteDir }, { workspace: deps.sharedSites, operations: deps.identityOperations });
     if (deps.sharedSites) shareSiteDirectories({ workspace: deps.sharedSites, dirs: [row.siteDir], createdBy: "Desktop", allowRelocation: true });
     await markTransition({ transitions: deps.transitions, siteDir: id, transition: "starting", body: () => explainMissingSiteDir({ siteDir: id, starting: deps.openSiteServer({ siteDir: id, ctx: deps.ctx }) }) });
     return buildSiteRecord(row, deps);
@@ -85,7 +86,7 @@ async function explainMissingSiteDir({ siteDir, starting }: { siteDir: string; s
     if (!(error instanceof Error) || !error.message.includes("SITE_DIR_INVALID")) throw error;
     const folderExists = await fsp.stat(siteDir).then(() => true, () => false);
     if (folderExists) throw error;
-    throw new Error(`Site folder not found: ${siteDir}. It was moved, renamed or deleted — remove this site from the list, then use Add Site on its new location.`);
+    throw new DesktopIpcRefusal(`Site folder not found: ${siteDir}. It was moved, renamed or deleted — remove this site from the list, then use Add Site on its new location.`);
   }
 }
 
@@ -139,7 +140,7 @@ export async function handleStop({ id, deps }: { id: string; deps: Pick<ProjectI
   return await deps.serializer.run({ key: id, fn: async () => {
     const row = readTrackedSites({ projectsPath: deps.projectsPath }).find((entry) => entry.siteDir === id);
     if (row === undefined) {
-      throw new Error(`Unknown project: ${id}`);
+      throw new DesktopIpcRefusal(`Unknown project: ${id}`);
     }
     const running = deps.sharedSites?.running({ path: id }).read({});
     const openEntry = deps.openSites.get(id);
@@ -147,7 +148,7 @@ export async function handleStop({ id, deps }: { id: string; deps: Pick<ProjectI
     if (running && (!openEntry || openEntry.server.external) && externalSites) {
       await markTransition({ transitions: deps.transitions, siteDir: id, transition: "stopping", body: () => stopExternalServer({ id, lease: running, externalSites, deps }) });
     } else {
-      if (running && !openEntry) throw new Error(`Running in ${running.app} (port ${running.port}). Stop it in that app.`);
+      if (running && !openEntry) throw new DesktopIpcRefusal(`Running in ${running.app} (port ${running.port}). Stop it in that app.`);
       await markTransition({ transitions: deps.transitions, siteDir: id, transition: "stopping", body: () => stopSiteServer({ id, deps }) });
     }
     return buildSiteRecord(row, deps);

@@ -3,6 +3,7 @@
  * the process/dialog effects `main.ts` used to apply inline, extracted so each decision runs against
  * fakes. Electron's `app`/`dialog`, `console` and `process.exitCode` arrive as ports.
  */
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createSelftestTracker, type SelftestTracker } from "@jini-ai/desktop-host/electron/selftest";
 
 /** The process and dialog effects a boot failure may apply. */
@@ -13,7 +14,7 @@ export interface BootFailurePorts {
   isUnattended: () => boolean;
   /** `dialog.showErrorBox`. */
   showError: (required: { title: string; content: string }) => void;
-  logError: (required: { message: string }) => void;
+  reporter: Pick<ErrorReporter, "record">;
   setExitCode: (required: { code: number }) => void;
   /** `openSites.size`. */
   openSiteCount: () => number;
@@ -22,15 +23,18 @@ export interface BootFailurePorts {
 }
 
 /** An unattended or self-test launch must never block on a modal nobody can dismiss. */
-function shouldShowErrorBox(ports: BootFailurePorts): boolean {
+function shouldShowErrorBox({ ports }: { ports: BootFailurePorts }, _optional = {}): boolean {
   return !ports.selftest && !ports.isUnattended();
 }
 
 /** Report a boot failure, preserving nonblocking exits for unattended launches. @complexity O(1). */
-export async function reportBootFailure({ error, ports }: { error: Error; ports: BootFailurePorts }, _optional = {}): Promise<void> {
-  ports.logError({ message: `tovu desktop: ${error.message}` });
+export async function reportBootFailure({ error, ports }: { error: unknown; ports: BootFailurePorts }, _optional = {}): Promise<void> {
+  const { errorId } = ports.reporter.record({ error, operation: "desktop.boot", step: "Start Tovu" });
   ports.setExitCode({ code: 1 });
-  if (shouldShowErrorBox(ports)) ports.showError({ title: "Tovu could not start", content: error.message });
+  if (shouldShowErrorBox({ ports })) ports.showError({
+    title: "Tovu could not start",
+    content: `Open Tovu again. If it still fails, contact support with reference ${errorId}.`,
+  });
   // `app.exit(1)` ONLY when nothing is open — a boot failure this early (resolving which site
   // dir(s) to serve, before any window exists) always has `openSites` empty, so there is nothing
   // for the graceful `before-quit` drain to do, and `app.exit` guarantees the process actually
