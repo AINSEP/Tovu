@@ -29,7 +29,12 @@ function context(t: { after: (fn: () => void) => void }, rows: { siteDir: string
   const revealed: string[] = [];
   return { revealed, ctx: { beforeAddedRows: () => {}, projectsPath, revealPath: async ({ target }: { target: string }) => { revealed.push(target); }, classifySiteDir: ({ dir }: { dir: string }) => (present.has(dir) ? 'site' : 'empty') as never } };
 }
-const errorText = (result: Awaited<ReturnType<typeof runSitesMcpTool>>) => { assert.equal(result.isError, true); return result.content[0]?.text; };
+const errorText = (result: Awaited<ReturnType<typeof runSitesMcpTool>>): string => {
+  assert.equal(result.isError, true);
+  const text = result.content[0]?.text;
+  assert.ok(typeof text === 'string');
+  return text;
+};
 
 test("reveal_site_folder: a missing, non-string or blank siteDir is a tool error naming the parameter; nothing is revealed", async t => {
   const { ctx, revealed } = context(t, [{ siteDir: '/sites/a', createdAt: 'c' }]);
@@ -45,7 +50,7 @@ test('reveal_site_folder opens only a TRACKED folder, compared after resolving t
   const { ctx, revealed } = context(t, [{ siteDir: '/sites/a', createdAt: 'c' }]);
   for (const siteDir of ['/sites/b', '/sites', '/sites/a/sub', 'sites/b']) {
     const text = errorText(await runSitesMcpTool({ name: 'reveal_site_folder', args: { siteDir }, context: ctx }));
-    assert.match(text!, /is not one of this app's websites, so it will not be opened/);
+    assert.match(text, /is not one of this app's websites, so it will not be opened/);
   }
   assert.deepEqual(revealed, []);
   for (const siteDir of ['/sites/a', '/sites/x/../a', 'sites/a']) {

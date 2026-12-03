@@ -2,6 +2,7 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { ServerRoute } from "@jini-ai/core/contracts/server";
 import { toolCatalogRoutes } from "@jini-ai/daemon/http";
 import { daemonRouteHost, mountJiniRoutes } from "../../website/src/platform/express/jini-routes.ts";
@@ -83,13 +84,14 @@ test("the bridge closes errors from every mounted descriptor with the recorded r
   t.after(() => lease.close({}));
   for (const [index, path] of ["/first", "/second"].entries()) {
     const response = await fetch(lease.url + path);
-    const body = await response.json();
+    const body = { value: await response.json() };
     assert.equal(response.status, 500);
     const errorId = reports[index]?.context.incidentId;
     assert.match(errorId ?? "", /^ERR-/);
-    assert.equal(body.errorId, errorId);
+    assert.ok(isNonArrayRecord(body));
+    assert.equal(body.value.errorId, errorId);
     assert.ok(JSON.stringify(entries[index]).includes(errorId!));
-    assert.doesNotMatch(JSON.stringify(body), /PRIVATE_BRIDGE_ROUTE/);
+    assert.doesNotMatch(JSON.stringify(body.value), /PRIVATE_BRIDGE_ROUTE/);
   }
   assert.equal(reports.length, 2);
 });

@@ -170,6 +170,9 @@ declare global {
   }
 }
 
+// Node-side preload tests import the bridge type, so keep the renderer global declaration local.
+declare const window: Window;
+
 export function runnerInventoryBridge(): RunnerInventoryBridge | undefined {
   return window.tovuRunner;
 }

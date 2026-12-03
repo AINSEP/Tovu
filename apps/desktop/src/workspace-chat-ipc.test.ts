@@ -595,6 +595,8 @@ test("approval IPC preserves a trusted upstream reference and keeps expired appr
   } });
   const reply = await h.invoke("workspace:chat:site-surface-answer", sender, { toolName: "valid", params: { __exchangeId: "live" } });
   assert.deepEqual(reply, { kind: "desktop-failure", code: "CHAT_ANSWER_FAILED", errorId: upstreamId });
-  await assert.rejects(() => h.invoke("workspace:chat:site-surface-answer", sender, { toolName: "expired", params: {} }), /Unknown or expired site approval/);
+  const expired = h.invoke("workspace:chat:site-surface-answer", sender, { toolName: "expired", params: {} });
+  assert.ok(expired instanceof Promise);
+  await assert.rejects(expired, /Unknown or expired site approval/);
   assert.deepEqual(reports, []);
 });

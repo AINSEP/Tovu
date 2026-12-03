@@ -2,7 +2,16 @@ import { bindDesktopSiteFetch } from "./main/boot/site-session-fetch.ts";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { EventSourceFetchInit, FetchLike } from 'eventsource';
 import { createSiteThemePreviewSubscriptions, openSiteThemePreviewStream } from './site-theme-preview.ts';
+
+const streamInit: EventSourceFetchInit = {
+  signal: new AbortController().signal,
+  headers: { Accept: 'text/event-stream' },
+  mode: 'cors',
+  cache: 'no-store',
+  redirect: 'follow',
+};
 
 test('one stream per running watched site, live target on restart, and stale callbacks cannot cross lifecycles', () => {
   const targets = new Map<string, { port: number; workspaceId: string; partition: string; lifecycle: object }>();
@@ -60,7 +69,7 @@ test('stream uses injected authenticated fetch, passes the live revision on reco
   const events = new Map<string, (event: { data: string }) => void>();
   const received: unknown[] = [], calls: unknown[] = [];
   let revision: string | undefined, closed = false;
-  let fetchStream!: (url: string, init: unknown) => Promise<unknown>;
+  let fetchStream!: FetchLike;
   const dispose = openSiteThemePreviewStream({
     target: { port: 4100, workspaceId: 'own ws', partition: 'own', lifecycle: {} },
     getRevision: () => revision,
@@ -69,11 +78,11 @@ test('stream uses injected authenticated fetch, passes the live revision on reco
   }, {
     open: (url, options) => {
       assert.equal(url, 'http://127.0.0.1:4100/api/admin/v1/workspaces/own%20ws/settings/events?themePreview=1');
-      fetchStream = options.fetch as never;
+      fetchStream = options.fetch;
       return { addEventListener: (name, listener) => { events.set(name, listener); }, close: () => { closed = true; } };
     },
   });
-  void fetchStream('ignored', {}); revision = 'saved'; void fetchStream('ignored', {});
+  void fetchStream('ignored', streamInit); revision = 'saved'; void fetchStream('ignored', streamInit);
   assert.equal(new URL(String((calls[1] as unknown[])[0])).searchParams.get('themeRevision'), 'saved');
   for (const data of ['bad json', '{}', '{"revision":7}', '{"revision":"bad space"}']) events.get('theme-preview-refresh')!({ data });
   events.get('theme-preview-refresh')!({ data: '{"revision":"valid","path":"/about"}' });
@@ -160,7 +169,7 @@ test('only a decoded feed frame can reach the stream callback incident owner', (
   }, { open: () => ({ addEventListener: (_name, listener) => { emit = listener; }, close() {} }) });
   emit({ data: 'malformed' });
   emit({ data: '{"revision":7}' });
-  assert.deepEqual(reports, []);
+  assert.equal(reports.length, 0);
   emit({ data: '{"revision":"valid"}' });
   assert.deepEqual(reports.map(report => report.context.operation), ['desktop.preview.frame']);
 });
@@ -229,7 +238,7 @@ test("preview feed misses are observed through the site's own session with fixed
     target, getRevision: () => undefined, onFrame: () => assert.fail("the request failed"),
     fetch: (url, init) => fetch({ partition: target.partition, url: String(url), init: { ...init, credentials: "include" } }),
   }, { open: (_url, options) => {
-    request = () => options.fetch("unused", {});
+    request = () => options.fetch("unused", streamInit);
     return { addEventListener() {}, close() {} };
   } });
   try { await assert.rejects(request(), error => error === failure); }

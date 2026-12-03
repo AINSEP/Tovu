@@ -1,6 +1,7 @@
 /** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
 import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
 import { assertLoopbackAdminUrl } from "./desktop-auth.ts";
@@ -96,7 +97,12 @@ async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   return line.result;
 }
 
-type AnswerFailureBody = { errorId?: unknown; code?: unknown; error?: { errorId?: unknown } };
+function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { errorId: unknown; code: unknown } | undefined {
+  if (!isNonArrayRecord(input)) return undefined;
+  const { code, error, errorId } = input.value;
+  const nested = { value: error };
+  return { code, errorId: errorId ?? (isNonArrayRecord(nested) ? nested.value.errorId : undefined) };
+}
 
 async function readApprovalReply({ response }: { response: Response }, _optional = {}): Promise<unknown> {
   if (response.ok) return response.json();
@@ -104,10 +110,10 @@ async function readApprovalReply({ response }: { response: Response }, _optional
     void response.body?.cancel().catch(() => {});
     throw new DesktopIpcRefusal("The site did not allow this approval. Open its admin and sign in again.");
   }
-  const body: AnswerFailureBody | undefined = await response.json().catch(() => undefined);
+  const body = decodeApprovalFailure({ value: await response.json().catch(() => undefined) });
   if (response.status === 409 && body?.code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
   // This response came through the captured generation's authenticated loopback session.
-  const errorId = body?.errorId ?? body?.error?.errorId;
+  const errorId = body?.errorId;
   if (response.status >= 500 && typeof errorId === "string" && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId)) {
     throw new RecordedDesktopIpcError({ errorId });
   }

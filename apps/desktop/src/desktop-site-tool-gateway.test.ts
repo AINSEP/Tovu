@@ -143,6 +143,34 @@ test("an abort before dispatch preserves the reason and sends zero execution pos
   assert.equal(h.requests.filter(row => row.path.endsWith("/executions")).length, 0);
 });
 
+test("approval replies preserve upstream references and handle malformed failure bodies", async () => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  const approval = { toolName: call.toolId, params: { __exchangeId: "approval-1" } };
+  const emission = { channel: "mcp-ui", payload: approval };
+  const errorId = "ERR-0000-0000-0000-0001";
+  const replies = [
+    Response.json({ errorId }, { status: 500 }),
+    Response.json({ error: { errorId } }, { status: 500 }),
+    Response.json({ code: "SURFACE_NOT_PENDING" }, { status: 409 }),
+    Response.json({ errorId: 7, error: { errorId } }, { status: 500 }),
+    Response.json({ error: null }, { status: 500 }),
+    new Response("invalid json", { status: 500 }),
+  ];
+  h.respond(async ({ path }) => path.endsWith("/executions") ? new Response([
+    { type: "surface", emission }, { type: "result", result: { executionId: "e", status: "confirmation-denied" } },
+  ].map(line => JSON.stringify(line)).join("\n") + "\n") : replies.shift()!);
+  const result = await view.executor.execute(call, { emitSurface: async () => {
+    await assert.rejects(h.gateway.answerSurface(approval), { errorId });
+    await assert.rejects(h.gateway.answerSurface(approval), { errorId });
+    await assert.rejects(h.gateway.answerSurface(approval), { message: "Unknown or expired site approval" });
+    for (let remaining = replies.length; remaining > 0; remaining--) {
+      await assert.rejects(h.gateway.answerSurface(approval), { message: "Could not deliver site approval (HTTP 500)" });
+    }
+  } });
+  assert.equal(result.status, "confirmation-denied");
+});
+
 test("server errors retain their machine code rather than becoming an uncertain transport failure", async () => {
   const h = harness();
   const view = (await h.prepare())!;
