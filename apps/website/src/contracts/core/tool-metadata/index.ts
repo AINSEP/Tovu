@@ -1,3 +1,4 @@
+import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
 import { projectToolMetadata } from '@jini-ai/core';
@@ -115,7 +116,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'external-mcp', tools: external_mcp },
   { domain: 'entries', tools: entries },
   { domain: 'forms', tools: forms },
-  { domain: 'frontend-control', tools: frontend_control },
+  { domain: 'frontend-control', tools: { ...frontend_control, ...adminLiveContentMetadata } },
   { domain: 'fs-files', tools: fs_files },
   { domain: 'identity', tools: identity },
   { domain: 'files-copy', tools: files_copy },

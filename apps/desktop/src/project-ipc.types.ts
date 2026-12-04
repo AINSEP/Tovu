@@ -122,6 +122,7 @@ export interface ProjectIpcDeps<TCtx = unknown> {
   /** Native site windows need the same final plain-words error as the shell's SiteRecord. */
   onRestartStopped?: (input: { siteDir: string; detail: string }) => void;
   /** Repoint an existing own-site window after authentication of a replacement server. */
+  retainRestartWindow?: (required: { id: string }, optional?: {}) => (() => void) | undefined;
   onServerRestarted?: (input: { siteDir: string }) => Promise<void>;
   /** Internal live status belongs to this registration, never persisted with tracked sites. */
   siteRuntime?: ReadonlyMap<string, SiteRuntime>;

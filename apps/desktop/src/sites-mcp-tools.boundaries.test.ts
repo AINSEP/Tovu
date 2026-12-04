@@ -11,7 +11,7 @@ import { describeSitesMcpTools, runSitesMcpTool } from './sites-mcp-tools.ts';
 const SITE_DIR_PROPERTY = { type: 'string', description: "Absolute path to the Tovu site's folder — the `siteDir` value returned by `list_sites`. A site folder is the one containing `config.json` and `.site-meta.json`." };
 
 test('the published tool contract: names, input schemas and annotations exactly', () => {
-  assert.deepEqual(describeSitesMcpTools().map(({ name, inputSchema, annotations }) => ({ name, inputSchema, annotations })), [
+  assert.deepEqual(describeSitesMcpTools({}, { legacyOnly: true }).map(({ name, inputSchema, annotations }) => ({ name, inputSchema, annotations })), [
     { name: 'list_sites', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { title: 'List Tovu websites', readOnlyHint: true } },
     { name: 'add_site_pointer', inputSchema: { type: 'object', properties: { siteDir: { type: 'string', description: "Absolute path to the existing site's folder — the one containing `config.json` and `.site-meta.json`." } }, required: ['siteDir'], additionalProperties: false },
       annotations: { title: 'Add an existing Tovu website', readOnlyHint: false } },
@@ -76,7 +76,7 @@ test('list_sites: the empty sentence, and a missing folder is marked per row', a
 
 test('an unknown tool lists the available ones; an internal fault provides safe guidance', async t => {
   const { ctx } = context(t, []);
-  assert.equal(errorText(await runSitesMcpTool({ name: 'delete_site', args: {}, context: ctx })), "Unknown tool 'delete_site'. Available: list_sites, add_site_pointer, reveal_site_folder.");
+  assert.equal(errorText(await runSitesMcpTool({ name: 'delete_site', args: {}, context: ctx })), "Unknown tool 'delete_site'. Available: list_sites, add_site_pointer, reveal_site_folder, get_page_context, site_open, site_power.");
   const tracked = context(t, [{ siteDir: '/sites/a', createdAt: 'c' }]);
   const failing = await runSitesMcpTool({ name: 'reveal_site_folder', args: { siteDir: '/sites/a' }, context: { ...tracked.ctx, revealPath: async () => { throw new Error('shell unavailable'); } } });
   assert.match(errorText(failing), /Could not open the site folder.*ERR-/);

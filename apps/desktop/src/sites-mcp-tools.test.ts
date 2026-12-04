@@ -1,3 +1,4 @@
+import { createSitePower } from "./project-ipc.site-lifecycle.ts";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 /**
  * @file Coverage for `sites-mcp-tools.ts` — the tool table the assistant is offered and the
@@ -78,7 +79,7 @@ test("describeSitesMcpTools publishes the table without leaking handlers", () =>
   const described = describeSitesMcpTools();
   assert.deepEqual(
     described.map((tool) => tool.name),
-    ["list_sites", "add_site_pointer", "reveal_site_folder"],
+    ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power"],
   );
   for (const tool of described) {
     assert.equal("handler" in tool, false, "a handler function reached the wire payload");
@@ -280,4 +281,53 @@ test("an unknown tool name is an error RESULT naming the real tools, not a throw
   assert.equal(result.isError, true);
   assert.match(result.content[0]!.text, /Unknown tool 'delete_everything'/);
   assert.match(result.content[0]!.text, /list_sites/);
+});
+
+test("site_open uses distinct opaque refs and refuses stale refs and missing folders", async () => {
+  const fixture = fakeContext();
+  const opened: string[] = [];
+  const context = { ...fixture.context, siteRef: ({ siteDir }: { siteDir: string }) => refs.get(siteDir)!,
+    openSiteTab: async ({ id }: { id: string }) => { opened.push(id); } };
+  const sites = [siteFixture("same"), siteFixture("same"), "/gone/same"];
+  const refs = new Map(sites.map((siteDir, index) => [siteDir, "opaque-" + index]));
+  for (const siteDir of sites) trackSite({ beforeAddedRows: () => {}, projectsPath: context.projectsPath, siteDir });
+  const listed = await runSitesMcpTool({ name: "list_sites", args: {}, context });
+  assert.deepEqual(new Set(listed.structuredContent.sites.map((site: { id: string }) => site.id)), new Set(refs.values()));
+  const open = (id: string) => runSitesMcpTool({ name: "site_open", args: { id }, context });
+  assert.equal((await open("opaque-1")).isError, undefined);
+  assert.equal((await open("opaque-2")).isError, true);
+  untrackSite({ projectsPath: context.projectsPath, siteDir: sites[0]! });
+  assert.equal((await open("opaque-0")).isError, true);
+  assert.deepEqual(opened, [sites[1]]);
+});
+
+test("a self-stop leaves an operation receipt after the requesting connection goes away", async () => {
+  const fixture = fakeContext();
+  const siteDir = siteFixture("live");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: fixture.context.projectsPath, siteDir });
+  let status: "running" | "stopped" = "running";
+  let release!: () => void;
+  const drain = new Promise<void>(resolve => { release = resolve; });
+  const power = createSitePower({
+    serializer: { run: ({ fn }) => fn() }, read: () => ({ status }),
+    stop: async () => { await drain; status = "stopped"; }, start: async () => assert.fail("unexpected start"),
+  });
+  let pending: Promise<unknown> | undefined;
+  const context = { ...fixture.context, siteRef: () => "opaque", powerReceipt: power.receipt,
+    powerSite: (input: Parameters<typeof power.act>[0]) => (pending = power.act(input)) };
+  const args = { id: "opaque", operationId: "self-stop", action: "stop", expectedState: "running" };
+  const submitted = await runSitesMcpTool({ name: "site_power", args, context });
+  assert.equal(submitted.structuredContent.receipt.outcome, "pending");
+  release();
+  await pending;
+  const reconciled = await runSitesMcpTool({ name: "get_page_context", args: { id: args.id, operationId: args.operationId }, context });
+  assert.deepEqual(reconciled.structuredContent.receipt,
+    { operationId: "self-stop", action: "stop", outcome: "completed", observedState: "stopped" });
+});
+
+test("desktop get_page_context returns the admitted screen supplied by main", async () => {
+  const { context } = fakeContext();
+  const screen = { windowId: 3, surface: "admin", id: "opaque", lifecycle: "running", route: "/admin/posts" };
+  const result = await runSitesMcpTool({ name: "get_page_context", args: {}, context: { ...context, readScreen: () => screen } });
+  assert.deepEqual(result.structuredContent, screen);
 });

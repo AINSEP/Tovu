@@ -1,4 +1,5 @@
-import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
+import type { SiteLifecycleStatus, SitePowerInput, SitePowerReceipt, SiteRecord } from "./contracts/project.ts";
+import { DesktopIpcRefusal, RecordedDesktopIpcError, SitePowerRefusal } from "./desktop-ipc-failure.ts";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ChildExit } from "@jini-ai/sidecar/supervisor";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
@@ -182,7 +183,7 @@ function manualStart<TDeps extends LifecycleDeps>({ ctx, siteDir }: { ctx: SiteL
 
 /** Recheck cancellation inside handleStart's serializer as well as before queueing it. */
 function startSite<TDeps extends LifecycleDeps>(
-  input: { ctx: SiteLifecycleCtx<TDeps>; siteDir: string; state: SiteRuntime }, optional: { manual?: boolean } = {},
+  input: { ctx: SiteLifecycleCtx<TDeps>; siteDir: string; state: SiteRuntime }, optional: { manual?: boolean; lockedDeps?: TDeps } = {},
 ) {
   if (input.state.starting) return input.state.starting;
   const work = attemptStart(input, optional).finally(() => {
@@ -195,15 +196,15 @@ function startSite<TDeps extends LifecycleDeps>(
 
 /** Quit waits for an already-started boot, then drains any child it adopted after cancellation. */
 async function attemptStart<TDeps extends LifecycleDeps>(
-  { ctx, siteDir, state }: { ctx: SiteLifecycleCtx<TDeps>; siteDir: string; state: SiteRuntime }, { manual = false } = {},
+  { ctx, siteDir, state }: { ctx: SiteLifecycleCtx<TDeps>; siteDir: string; state: SiteRuntime }, { manual = false, lockedDeps }: { manual?: boolean; lockedDeps?: TDeps } = {},
 ) {
   const allowed = () => !ctx.disposed && !state.cancelled && ctx.states.get(siteDir) === state;
   if (!allowed()) return;
   const failures = state.failures;
   state.cancelRetry = undefined;
   try {
-    const record = await ctx.ports.handleStart({ id: siteDir, deps: { ...ctx.deps, siteRuntime: ctx.states, startAllowed: allowed } });
-    await finishStart({ ctx, siteDir, state, failures, allowed });
+    const record = await ctx.ports.handleStart({ id: siteDir, deps: { ...(lockedDeps ?? ctx.deps), siteRuntime: ctx.states, startAllowed: allowed } });
+    await finishStart({ ctx, siteDir, state, failures, allowed }, { lockedDeps });
     return record;
   } catch (error) {
     handleStartFailure({ ctx, siteDir, state, error, failures, allowed }, { manual });
@@ -238,8 +239,8 @@ function reportSiteStartFailure<TDeps extends LifecycleDeps>(
  */
 async function finishStart<TDeps extends LifecycleDeps>({ ctx, siteDir, state, failures, allowed }: {
   ctx: SiteLifecycleCtx<TDeps>; siteDir: string; state: SiteRuntime; failures: number; allowed: () => boolean;
-}, _options = {}): Promise<void> {
-  if (ctx.disposed) { await ctx.ports.handleStop({ id: siteDir, deps: ctx.deps }); return; }
+}, { lockedDeps }: { lockedDeps?: TDeps } = {}): Promise<void> {
+  if (ctx.disposed) { await ctx.ports.handleStop({ id: siteDir, deps: lockedDeps ?? ctx.deps }); return; }
   if (!allowed() || state.failures !== failures) return;
   if (ctx.deps.openSites.has(siteDir)) await ctx.deps.onServerRestarted?.({ siteDir });
   state.status = undefined; state.detail = undefined;
@@ -430,4 +431,120 @@ function recordSiteServerExit(
       ...(exit.signal === null ? {} : { exitSignal: exit.signal }),
     },
   });
+}
+
+type PowerRecord = Pick<SiteRecord, "status"> & Partial<Pick<SiteRecord, "folderMissing" | "externalUrl">>;
+type PowerPorts<RecordType extends PowerRecord> = {
+  serializer: ProjectIpcDeps["serializer"];
+  read(required: { id: string }): RecordType;
+  retainRestartWindow?(required: { id: string }, optional?: {}): (() => void) | undefined;
+  start(required: { id: string }): Promise<unknown>;
+  stop(required: { id: string }, optional?: { externalStop: { allowed?: boolean; confirmedUrl?: string } }): Promise<unknown>;
+};
+interface SitePowerOptions {
+  assertCurrent?: () => void;
+  allowExternalStop?: boolean;
+  legacy?: boolean;
+}
+export interface DesktopSitePower<RecordType extends PowerRecord = SiteRecord> {
+  act(required: SitePowerInput, optional?: SitePowerOptions): Promise<RecordType>;
+  receipt(required: { id: string; operationId: string }, optional?: {}): SitePowerReceipt | undefined;
+}
+
+function assertPowerAllowed({ input, site, options }: {
+  input: SitePowerInput; site: PowerRecord; options: SitePowerOptions;
+}, _optional = {}): void {
+  if (input.expectedState !== undefined && input.expectedState !== site.status) {
+    throw new SitePowerRefusal({ guidance: "The site changed state. Read its current state and choose the action again." });
+  }
+  if (requiresExternalConfirmation({ input, site, options })) {
+    throw new SitePowerRefusal({ guidance: "Another process serves this site. Use the Stop confirmation in Projects." });
+  }
+  if (options.legacy) return;
+  if ((site.folderMissing && input.action !== "stop") || !(input.action === "start"
+    ? ["stopped", "failed", "sleeping"].includes(site.status) : site.status === "running")) {
+    throw new SitePowerRefusal({ guidance: "That power action is unavailable in the site's current state. Check the site in Projects." });
+  }
+}
+
+function requiresExternalConfirmation({ input, site, options }: {
+  input: SitePowerInput; site: PowerRecord; options: SitePowerOptions;
+}, _optional = {}): boolean {
+  if (!site.externalUrl || input.action === "start") return false;
+  return input.action === "restart" || (!options.allowExternalStop && input.confirmedExternalUrl !== site.externalUrl);
+}
+
+async function executeSitePower<RecordType extends PowerRecord>(
+  { input, ports }: { input: SitePowerInput; ports: PowerPorts<RecordType> },
+  options: SitePowerOptions = {},
+): Promise<RecordType> {
+  return await ports.serializer.run({ key: input.id, fn: async () => {
+    options.assertCurrent?.();
+    assertPowerAllowed({ input, site: ports.read({ id: input.id }), options });
+    await applySitePower({ input, ports }, options);
+    return ports.read({ id: input.id });
+  } });
+}
+
+async function applySitePower<RecordType extends PowerRecord>(
+  { input, ports }: { input: SitePowerInput; ports: PowerPorts<RecordType> },
+  options: SitePowerOptions = {},
+): Promise<void> {
+  if (input.action === "restart") {
+    const releaseWindow = ports.retainRestartWindow?.({ id: input.id });
+    try {
+      await ports.stop({ id: input.id }, { externalStop: {} });
+      options.assertCurrent?.();
+      assertPowerAllowed({ input: { id: input.id, action: "start" }, site: ports.read({ id: input.id }), options });
+      await ports.start({ id: input.id });
+    } finally {
+      releaseWindow?.();
+    }
+    return;
+  }
+  if (input.action === "stop") {
+    await ports.stop({ id: input.id }, { externalStop: { allowed: options.allowExternalStop, confirmedUrl: input.confirmedExternalUrl } });
+    return;
+  }
+  await ports.start({ id: input.id });
+}
+
+/** Keep receipts in main because the caller's own server can exit before it receives the reply.
+ * The operation id is chosen by the caller so it can look up an interrupted result. */
+export function createSitePower<RecordType extends PowerRecord>(ports: PowerPorts<RecordType>, _options = {}): DesktopSitePower<RecordType> {
+  const receipts = new Map<string, SitePowerReceipt>();
+  const keyFor = ({ id, operationId }: { id: string; operationId: string }) => JSON.stringify([id, operationId]);
+  return {
+    receipt: (input, _optional = {}) => receipts.get(keyFor(input)),
+    async act(input, options = {}) {
+      const { operationId, action } = input;
+      if (operationId === undefined) return executeSitePower({ input, ports }, options);
+      const key = keyFor({ id: input.id, operationId });
+      if (receipts.has(key)) throw new SitePowerRefusal({ guidance: "This operation already has a receipt. Read it before issuing another power action." });
+      // Completed receipts are expendable. A pending operation must remain reconcilable.
+      if (receipts.size >= 128) {
+        const settled = [...receipts].find(([, receipt]) => receipt.outcome !== "pending");
+        if (!settled) throw new SitePowerRefusal({ guidance: "Wait for a desktop power operation to settle before issuing another." });
+        receipts.delete(settled[0]);
+      }
+      receipts.set(key, { operationId, action, outcome: "pending" });
+      try {
+        const record = await executeSitePower({ input, ports }, options);
+        receipts.set(key, { operationId, action, outcome: "completed", observedState: record.status });
+        return record;
+      } catch (error) {
+        const observedState = readFailedPowerState({ input, ports });
+        receipts.set(key, { operationId, action, outcome: "failed", observedState,
+          guidance: error instanceof SitePowerRefusal ? error.guidance : "Check the site in Projects before retrying the power action." });
+        throw error;
+      }
+    },
+  };
+}
+
+function readFailedPowerState({ input, ports }: {
+  input: SitePowerInput; ports: Pick<PowerPorts<PowerRecord>, "read">;
+}, _optional = {}): SiteLifecycleStatus | undefined {
+  try { return ports.read({ id: input.id }).status; }
+  catch { return undefined; }
 }

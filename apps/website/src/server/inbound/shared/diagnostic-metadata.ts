@@ -27,7 +27,7 @@ const OPERATIONS = new Set([
   "desktop.boot", "desktop.shell.load", "desktop.shell.mount", "desktop.shell.render", "desktop.window-recovery", "desktop.agent-scope.withdraw", "desktop.process_gone",
   "desktop.chat.start", "desktop.chat.attach", "desktop.chat.stop", "desktop.chat.status",
   "desktop.chat.inventory", "desktop.chat.conversation", "desktop.chat.directory", "desktop.chat.answer",
-  "desktop-chat.boot", "desktop-chat.bridge", "desktop.sites-tool", "desktop-site-tools.shutdown", "site_assistant.chat",
+  "desktop-chat.boot", "desktop-chat.bridge", "desktop.sites-tool", "desktop.site-power", "desktop-site-tools.shutdown", "site_assistant.chat",
   "theme-preview:render", "theme-preview:refresh", "tool-access:lower", "site-update:status", "routines:store-open",
   "agent-plugins:write-note",
   "routes/agent-plugins/admin-surfaces", "routes/agent-plugins/files", "routes/agent-plugins/install-response",

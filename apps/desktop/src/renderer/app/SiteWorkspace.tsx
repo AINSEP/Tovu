@@ -8,7 +8,7 @@ import type { SiteAdminPage } from '../import-site-entry.js';
 import { useComposedGuestRef } from '../use-find-in-page.hooks.js';
 import { type FindableGuest } from '@jini-ai/ui/find';
 import type { ZoomableGuest } from '@jini-ai/ui/zoom';
-import type { SiteRecord, SiteSurface } from '../../contracts/project.js';
+import type { SiteRecord, SiteSurface, SiteSurfaceRequest } from '../../contracts/project.js';
 import { SiteStartPanel } from './SiteStartPanel.js';
 import { Spinner } from '@jini-ai/ui';
 
@@ -38,6 +38,7 @@ export function SiteWorkspaces({
   registerZoomGuest,
   onSiteUpdated,
   adminPages,
+  surfaceRequests,
   useLiveViewsHook = useLiveViews,
 }: {
   inSites: boolean;
@@ -51,6 +52,7 @@ export function SiteWorkspaces({
   onSiteUpdated: (record: SiteRecord) => void;
   /** The admin page each tab was opened on (`useProjectTabs`). */
   adminPages: Readonly<Record<string, SiteAdminPage>>;
+  surfaceRequests?: Readonly<Record<string, SiteSurfaceRequest>>;
   useLiveViewsHook?: typeof useLiveViews;
 }) {
   const live = useLiveViewsHook({ openIds: openSites.map((project) => project.id), focusedId: inSites ? visibleWorkspaceId : null });
@@ -71,6 +73,7 @@ export function SiteWorkspaces({
           registerZoomGuest={registerZoomGuest}
           onSiteUpdated={onSiteUpdated}
           adminPage={adminPages[project.id]}
+          surfaceRequest={surfaceRequests?.[project.id]}
         />
       ))}
     </>
@@ -116,6 +119,7 @@ function SiteWorkspace({
   registerZoomGuest,
   onSiteUpdated,
   adminPage,
+  surfaceRequest,
   useSiteWorkspaceHook = useSiteWorkspace,
   useComposedGuestRefHook = useComposedGuestRef,
 }: {
@@ -134,13 +138,14 @@ function SiteWorkspace({
   onSiteUpdated: (record: SiteRecord) => void;
   /** Opens this tab's admin on that page rather than its root (the "Import site" entry). */
   adminPage?: SiteAdminPage;
+  surfaceRequest?: SiteSurfaceRequest;
   useSiteWorkspaceHook?: typeof useSiteWorkspace;
   useComposedGuestRefHook?: typeof useComposedGuestRef;
 }) {
   // Everything this tab remembers and every action its bar takes: which surface it asked for, where
   // its guest is, its history, and Reload that keeps that history. Per tab, never lifted into `App`.
   // `did-fail-load` (`failed`/`stalled`) still comes from `useWebviewLoadFailure`, inside it.
-  const workspace = useSiteWorkspaceHook({ project, hidden }, { adminPage, parked });
+  const workspace = useSiteWorkspaceHook({ project, hidden }, { adminPage, parked, ...(surfaceRequest ? { surfaceRequest } : {}) });
   // `guestRef` is a CALLBACK ref, not a ref object, and that distinction is the whole of D-03: the
   // hooks' listeners have to attach when the guest actually mounts, and this tab mounts it
   // conditionally (`running && !workspace.failed` below). See `useWebviewLoadFailure`'s own doc.

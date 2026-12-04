@@ -1,3 +1,4 @@
+import type { DesktopSiteOpen, DesktopSiteScreen, SitePowerInput, SitePowerReply } from "../contracts/project.js";
 import type { DesktopIpcFailure } from "../contracts/desktop-ipc-failure.js";
 import type { TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
 import type { ChatMessage } from '@jini-ai/chat/core';
@@ -51,6 +52,9 @@ export interface RunnerInventoryBridge {
   getIdleSiteSleepMinutes?: () => Promise<import('../contracts/site-view-preference.js').IdleSiteSleepMinutes>;
   setIdleSiteSleepMinutes?: (minutes: import('../contracts/site-view-preference.js').IdleSiteSleepMinutes) => Promise<import('../contracts/site-view-preference.js').IdleSiteSleepMinutes>;
   /** Complete open-tab list, including hidden tabs whose guest has been released. */
+  reportDesktopSiteScreen?: (required: DesktopSiteScreen, optional?: {}) => Promise<void>;
+  onDesktopOpenSite?: (required: { listener: (input: DesktopSiteOpen) => void }, optional?: {}) => () => void;
+  powerSite?: (required: SitePowerInput, optional?: {}) => Promise<SitePowerReply>;
   reportOpenSiteTabs?: (input: { siteIds: readonly string[] }, options?: {}) => Promise<void>;
   /** The gear menu's Loaded sites stepper saves here; main clamps to 1–5, answers with the saved
    *  value and pushes it through `onMaximumLiveSiteViewsChanged`. Absent → no stepper row. */

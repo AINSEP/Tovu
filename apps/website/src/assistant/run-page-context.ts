@@ -5,7 +5,7 @@ import { assertExistingAbsoluteDirectory } from "@jini-ai/cms/fs-files/custom-ro
  * rendered into the block `agent-daemon-server.ts`'s `onStarted` puts directly in front of the
  * operator's own words.
  *
- * A model that does not know context is missing has no reason to discover a context tool.
+ * The send-time snapshot introduces the live get_page_context tool for selections and navigation.
  * The admin already knows the screen at
  * send time, so it sends it with every message (`assistant-transport.ts`'s `buildLocalCliContextRef`)
  * and every turn — including a resumed CLI session that only receives the newest message — carries
@@ -141,6 +141,7 @@ export function buildPageContextPromptBlock({ context }: { context: RunPageConte
     `- Section: ${JSON.stringify(context.section)}`,
     ...(context.view === undefined ? [] : [`- Screen: ${JSON.stringify(context.view)}`]),
     `- Open entry: ${describeEntry({ entry: context.entry })}`,
+    "If the user refers to a selection or their current view, call get_page_context on the bound admin tab for live context.",
     ...(context.drawingSurface === undefined ? [] : [DRAWING_SURFACE_LINES[context.drawingSurface]]),
   ].join("\n");
 }

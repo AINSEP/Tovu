@@ -1,7 +1,10 @@
+import { PostAutosaveRecoveryBanner } from "@jini-ai/admin/posts/editor/notices/PostAutosaveRecoveryBanner";
+import { standingDraftRecoveryMessage } from "@jini-ai/ui/panel-kit";
+import { AdminContentEditorContext, completeAdminContentResponse, createAdminContentExecutors, type AdminContentEditor } from "@/lib/admin-live-content";
 import { useState } from "react";
 import { useLoadedPostApply } from "../hooks/use-loaded-post-apply.hooks";
 import { createPostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-route-key";
-import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
+import { act, fireEvent, render, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
@@ -2233,4 +2236,54 @@ it("leaves the post unsavable and preserves the server refusal when applying the
   expect(result.current.bodyReady).toBe(false);
   expect(result.current.error).toBe("This version of the post is unavailable.");
   expect(applyLoadedPost).toHaveBeenCalledExactlyOnceWith({ ...first, liveEditor: editor });
+});
+
+it("the real Restore banner and the authenticated tool commit the same post working copy", async () => {
+  const seeded = { bodyFormat: "doc" as const,
+    bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Recovered body" }] }] },
+    title: "New title", slug: "new-title", baseVersion: POST.version,
+    savedAt: "2026-09-06T00:00:00.000Z", savedByPrincipalId: "editor",
+  };
+  const prior = location.pathname + location.search;
+  history.replaceState({}, "", "/admin/posts/p1");
+  async function restore(via: "banner" | "tool") {
+    const slot = { current: null as AdminContentEditor | null };
+    const port = { ...createFakePostEditorPort({ post: POST, autosave: seeded }), getBackupPrincipalId: () => "editor" };
+    const write = vi.spyOn(port, "putAutosave");
+    function WorkingCopy() {
+      const ctrl = usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } });
+      return <>
+        {ctrl.recoverableDraft && <PostAutosaveRecoveryBanner recoverableDraft={ctrl.recoverableDraft}
+          serverUpdatedAt={POST.updatedAt} onRestore={ctrl.restoreRecoveredDraft} onDiscard={ctrl.discardRecoveredDraft}
+          t={fakeT} standingDraftRecoveryMessage={standingDraftRecoveryMessage} />}
+        <output data-testid="copy">{JSON.stringify({ title: ctrl.title, slug: ctrl.slug, body: ctrl.bodyJson })}</output>
+      </>;
+    }
+    const view = render(<AdminContentEditorContext.Provider value={slot}><WorkingCopy /></AdminContentEditorContext.Provider>);
+    try {
+      const button = await view.findByRole("button", { name: "Restore" });
+      if (via === "banner") fireEvent.click(button);
+      else {
+        const execute = createAdminContentExecutors({
+          readEditor: () => slot.current, readScreen: () => ({ path: "/posts/p1", section: "posts" }),
+          readPath: () => "/posts/p1", isAttached: () => true,
+        });
+        const state = await execute.content_draft_state!("content_draft_state", { id: "p1" });
+        if (typeof state === "function") throw new Error("Expected draft state");
+        const output = await execute.content_draft_resolve!("content_draft_resolve", {
+          id: "p1", action: "restore", expectedDraftRevision: state.draftRevision, expectedSavedVersion: state.savedVersion,
+        });
+        expect(write).not.toHaveBeenCalled();
+        expect(view.getByTestId("copy").textContent).toContain(POST.title);
+        act(() => { expect(completeAdminContentResponse({ capabilityId: "content_draft_resolve", output })).toEqual({ status: "restored" }); });
+      }
+      expect(view.queryByRole("button", { name: "Restore" })).toBeNull();
+      return view.getByTestId("copy").textContent;
+    } finally { view.unmount(); }
+  }
+  try {
+    const clicked = await restore("banner");
+    expect(clicked).toContain("Recovered body");
+    expect(await restore("tool")).toBe(clicked);
+  } finally { history.replaceState({}, "", prior); }
 });

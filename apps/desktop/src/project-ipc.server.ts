@@ -1,4 +1,4 @@
-import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
+import { DesktopIpcRefusal, SitePowerRefusal } from "./desktop-ipc-failure.ts";
 import { shareSiteDirectories } from "./shared-sites.ts";
 import { ensureIndependentSiteIdentity } from "./site-directory-identity.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
@@ -132,7 +132,7 @@ async function explainMissingSiteDir({ siteDir, starting }: { siteDir: string; s
  * @complexity O(1) beyond `server.stop()`'s own drain (bounded by grace plus exit wait), plus however long
  *   an already-queued operation on the same site takes to settle.
  */
-export async function handleStop({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "serializer" | "projectsPath" | "openSites" | "cancelPreviewCapture" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "registryPath" | "recordSiteClosed" | "transitions" | "sharedSites" | "siteRuntime" | "pendingTeardowns" | "externalSites" | "routineWithdrawals"> }, _options = {}) {
+export async function handleStop({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "serializer" | "projectsPath" | "openSites" | "cancelPreviewCapture" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "registryPath" | "recordSiteClosed" | "transitions" | "sharedSites" | "siteRuntime" | "pendingTeardowns" | "externalSites" | "routineWithdrawals"> }, { externalStop }: { externalStop?: { allowed?: boolean; confirmedUrl?: string } } = {}) {
   // Recorded BEFORE the stop is queued, not inside it: a routine background start that is already
   // past its first check re-checks withdrawal right before it starts, and must see this Stop even
   // while the stop itself still waits for this site's serializer key.
@@ -146,6 +146,11 @@ export async function handleStop({ id, deps }: { id: string; deps: Pick<ProjectI
     const openEntry = deps.openSites.get(id);
     const externalSites = deps.externalSites;
     if (running && (!openEntry || openEntry.server.external) && externalSites) {
+      // A different main can publish a lease while this key is held. Check the confirmation at dispatch.
+      if (externalStop && !externalStop.allowed
+          && (!externalStop.confirmedUrl || externalStop.confirmedUrl !== buildSiteRecord(row, deps).externalUrl)) {
+        throw new SitePowerRefusal({ guidance: "Another process serves this site. Use the current Stop confirmation in Projects." });
+      }
       await markTransition({ transitions: deps.transitions, siteDir: id, transition: "stopping", body: () => stopExternalServer({ id, lease: running, externalSites, deps }) });
     } else {
       if (running && !openEntry) throw new DesktopIpcRefusal(`Running in ${running.app} (port ${running.port}). Stop it in that app.`);

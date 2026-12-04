@@ -167,7 +167,7 @@ test("createFrontendControl registers exactly the seven chat.* verbs as callable
 // e9b7746a) because `createFrontendCapabilityRegistrations` projects no read-only flag from `risk`.
 // These three are marked: page.highlight and page.scroll_to are also `risk: 'read'` but change
 // what the person sees, and every write verb must stay refused.
-test("only page.find_elements, admin.capture_screenshot and chat.get_state are registered read-only", () => {
+test("only approved frontend reads are registered read-only", () => {
   const frontendControl = createFrontendControl({
     capabilities: FRONTEND_CONTROL_CAPABILITIES,
     setTimer: () => ({ cancel: () => undefined }), resolveBindToken: () => undefined,
@@ -176,7 +176,7 @@ test("only page.find_elements, admin.capture_screenshot and chat.get_state are r
     .filter((registration) => isReadOnlyTool({ descriptor: registration.descriptor }))
     .map((registration) => registration.descriptor.id)
     .sort();
-  assert.deepEqual(readOnlyIds, ["admin.capture_screenshot", "chat.get_state", "page.find_elements"]);
+  assert.deepEqual(readOnlyIds, ["admin.capture_screenshot", "chat.get_state", "content_draft_state", "content_locate", "get_page_context", "page.find_elements"]);
 });
 
 test("marking read-only projects domain metadata and keeps each registration's handler and policy", () => {

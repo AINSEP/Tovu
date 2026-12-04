@@ -1,3 +1,4 @@
+import { adminLiveContentMetadata } from "../contracts/core/tool-metadata/admin-live-content.js";
 /**
  * @file Frontend manifest for the daemon; executors are supplied by apps/admin/src/App.hooks.ts.
  * Page actions use human chat-card approval before browser dispatch. The daemon has no kernel
@@ -44,6 +45,35 @@ const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     risk: "read",
     surface: "session",
+  },
+  {
+    id: "get_page_context",
+    description: "Read the authenticated admin tab's current route, open entry, editor mode, revisions and selection. Use this for what the operator is looking at now.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    risk: "read", surface: "session",
+  },
+  {
+    id: "content_locate",
+    description: "Find text or a region in the open editor. Returns matching block or region IDs and reports ambiguity on the selected saved or live-draft basis.",
+    inputSchema: { type: "object", properties: { id: { type: "string" }, basis: { enum: ["saved", "live-draft"] },
+      text: { type: "string", maxLength: 300 }, region: { type: "string", maxLength: 300 } },
+      required: ["basis"], additionalProperties: false },
+    risk: "read", surface: "session",
+  },
+  {
+    id: "content_draft_state",
+    description: "Read the active post editor's recovered draft token and saved version for Restore. The draft belongs to the attached admin principal.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, additionalProperties: false },
+    risk: "read", surface: "session",
+  },
+  {
+    id: "content_draft_resolve",
+    description: "Restore the exact recovered post draft into the working copy with the editor's Restore action. Read content_draft_state first. A dirty editor requires human review.",
+    inputSchema: { type: "object", properties: {
+      id: { type: "string" }, action: { enum: ["restore"] }, expectedDraftRevision: { type: "string" },
+      expectedSavedVersion: { type: "integer" },
+    }, required: ["id", "action", "expectedDraftRevision", "expectedSavedVersion"], additionalProperties: false },
+    risk: "write", surface: "session",
   },
   // Reuse the publish owner's descriptor; only the dialog's human click can publish.
   PUBLISH_CONTENT_CAPABILITY,
@@ -92,7 +122,7 @@ export const FRONTEND_CONTROL_CAPABILITIES: readonly CapabilityDef[] = [
  * - `chat.get_state` reads pane fields and summarizes the last message (Jini's `getStateAction`),
  *   without focusing, scrolling, opening, marking as read, or writing state.
  */
-export const READ_ONLY_FRONTEND_CAPABILITY_IDS: ReadonlySet<string> = new Set(["page.find_elements", "admin.capture_screenshot", "chat.get_state"]);
+export const READ_ONLY_FRONTEND_CAPABILITY_IDS: ReadonlySet<string> = new Set(["page.find_elements", "admin.capture_screenshot", "chat.get_state", "get_page_context", "content_locate", "content_draft_state"]);
 
 /**
  * Marks the {@link READ_ONLY_FRONTEND_CAPABILITY_IDS} registrations `readOnly: true`. Every other
@@ -101,7 +131,7 @@ export const READ_ONLY_FRONTEND_CAPABILITY_IDS: ReadonlySet<string> = new Set(["
  * @complexity O(n) in the registration count.
  */
 export function withReadOnlyFrontendCapabilities({ registrations }: { registrations: readonly ToolRegistration[] }, _optional: Record<string, never> = {}): readonly ToolRegistration[] {
-  return withToolMetadata({ registrations, metadata: toolMetadata }).map((registration) =>
+  return withToolMetadata({ registrations, metadata: { ...toolMetadata, ...adminLiveContentMetadata } }).map((registration) =>
     READ_ONLY_FRONTEND_CAPABILITY_IDS.has(registration.descriptor.id)
       ? { ...registration, descriptor: { ...registration.descriptor, readOnly: true } }
       : registration,

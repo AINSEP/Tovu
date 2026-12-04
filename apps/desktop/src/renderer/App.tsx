@@ -1,3 +1,4 @@
+import { useDesktopSiteScreen } from "./use-desktop-site-screen.hooks.js";
 import { reportShellTelemetry } from './product-telemetry.js';
 import { useProductScreen } from './use-product-screen.hooks.js';
 import { findSection, type RunnerSectionId } from '../contracts/sections.js';
@@ -5,7 +6,7 @@ import { useTheme } from './theme.js';
 import { appPresentation, deriveSitesHomeView } from './sites-home-view.js';
 import { countRunningSites, useSiteRescan, useApplySiteRecord, useSitesPolling } from './use-sites-inventory.hooks.js';
 import { useProjectMutations } from './use-project-mutations.hooks.js';
-import { useProjectTabs } from './use-project-tabs.hooks.js';
+import { useDesktopOpenSite, useProjectTabs } from './use-project-tabs.hooks.js';
 import { useRunnerNavigation, useSectionNav } from './use-section-nav.hooks.js';
 import { useTabCloseAsk } from './use-tab-close-ask.hooks.js';
 import { TabCloseAsk } from './app/TabCloseAsk.js';
@@ -140,7 +141,8 @@ function AppProjects({ state,
   const { projects, setProjects } = state.projectState;
   const { applySiteRecord } = state;
   const { openProjectTab, closeProjectTab } = state.tabs;
-  const { startCreating, stopCreating, startImporting, stopImporting } = state.nav;
+  const { startCreating, stopCreating, startImporting, stopImporting, setActiveId, closeAppearance } = state.nav;
+  useDesktopOpenSite({ openProjectTab, showProjects: () => { setActiveId('projects'); closeAppearance(); } });
   const mutations = useProjectMutationsHook({
       projects,
       setProjects,
@@ -185,6 +187,8 @@ function AppNavigation({ state, imports, useExpanded = useExpandedMode,
   const { addNotice } = imports.added;
   const view = deriveSitesHomeView({ activeId, appearanceOpen, activeTab, openTabs, projects, isCreating, isImporting });
   const { showSiteTab, showSitesHome, visibleWorkspaceId, inSites } = view;
+  const screen = appScreen({ appearanceOpen, showSitesHome, isCreating, isImporting, activeId });
+  useDesktopSiteScreen({ id: visibleWorkspaceId, surface: screen ?? "site-tab" });
   const expansion = useExpanded({ showSiteTab });
   const { expanded } = expansion;
   const presentation = appPresentation({
@@ -203,7 +207,7 @@ function AppNavigation({ state, imports, useExpanded = useExpandedMode,
   const tabClose = useTabCloseAskHook({ projects, closeTab: closeProjectTab, onSiteUpdated: applySiteRecord });
   const runningCount = countRunningSites({ projects });
   const active = findSection({ id: activeId });
-  useProductScreenHook({ screen: appScreen({ appearanceOpen, showSitesHome, isCreating, isImporting, activeId }) });
+  useProductScreenHook({ screen });
 
   return <AppView state={state} imports={imports} navigation={{ view, expansion, presentation, find, zoom, chrome, tabClose, runningCount, active }} />;
 }
@@ -263,7 +267,7 @@ function AppView({ state, imports, navigation }: Pick<Parameters<typeof AppNavig
           // `useSiteStart`'s own doc on why a tab's "Start site" needs it too: without it, main's
           // resolved record sits unused and the tab waits on `useSitesPolling`'s 4s poll to agree
           // the site is actually up.
-          onSiteUpdated={applySiteRecord} adminPages={state.tabs.adminPages}
+          onSiteUpdated={applySiteRecord} adminPages={state.tabs.adminPages} surfaceRequests={state.tabs.surfaceRequests}
         />
       </main>
 

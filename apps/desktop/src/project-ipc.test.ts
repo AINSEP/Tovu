@@ -40,7 +40,7 @@ import { readRegistry, isLiveServeRow, instanceFilePath } from "./site-child-reg
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { createSitePresence } from "@jini-ai/desktop-host/shell/site-presence";
-import { SITE_PRESENCE_CHANNEL } from "./contracts/project.ts";
+import { DESKTOP_SITE_CHANNELS, SITE_PRESENCE_CHANNEL } from "./contracts/project.ts";
 import { IDLE_SITE_SLEEP_CHANNELS } from "./contracts/site-view-preference.ts";
 import { writeIdleSiteSleepMinutes } from "./site-view-preference.ts";
 import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
@@ -1284,7 +1284,7 @@ test("registerSiteIpcHandlers registers exactly the real channels declared in SI
 
   registerSiteIpcHandlers(deps as ProjectIpcDeps); // only start/stop are invoked below
 
-  assert.deepEqual([...registered.keys()].sort(), [...Object.values(SITE_IPC_CHANNELS), SITE_PRESENCE_CHANNEL, ...Object.values(IDLE_SITE_SLEEP_CHANNELS)].sort());
+  assert.deepEqual([...registered.keys()].sort(), [...Object.values(SITE_IPC_CHANNELS), DESKTOP_SITE_CHANNELS.power, SITE_PRESENCE_CHANNEL, ...Object.values(IDLE_SITE_SLEEP_CHANNELS)].sort());
   const running = await registered.get(SITE_IPC_CHANNELS.start)({}, siteDir);
   assert.equal(starts, 1);
   assert.equal(stops, 0);

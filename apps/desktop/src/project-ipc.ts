@@ -1,16 +1,17 @@
 import { AddSitePointerError } from "./add-site-pointer.ts";
 import type { DesktopIpcFailureCode } from "./contracts/desktop-ipc-failure.ts";
-import { DesktopIpcRefusal, recordDesktopIpcFailure } from "./desktop-ipc-failure.ts";
-import { SITE_IPC_CHANNELS, SITE_PRESENCE_CHANNEL } from "./contracts/project.ts";
+import { DesktopIpcRefusal, recordDesktopIpcFailure, SitePowerRefusal } from "./desktop-ipc-failure.ts";
+import { DESKTOP_SITE_CHANNELS, SITE_IPC_CHANNELS, SITE_PRESENCE_CHANNEL, type SitePowerInput, type SitePowerReply, type SiteRecord } from "./contracts/project.ts";
 import { readIdleSiteSleepMinutes } from "./site-view-preference.ts";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { cancel, createLifecycleApi, createSiteLifecycleCtx, manualStart, notePresence, startSite, stateFor, type SiteLifecycleCtx, type SiteLifecycleOptions } from "./project-ipc.site-lifecycle.ts";
+import { cancel, createLifecycleApi, createSiteLifecycleCtx, createSitePower, type DesktopSitePower, manualStart, notePresence, startSite, stateFor, type SiteLifecycleCtx, type SiteLifecycleOptions } from "./project-ipc.site-lifecycle.ts";
 import { registerIdleSiteSleepIpc } from "./site-view-preference.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
 import { createDirectoryRelocationGate } from "@jini-ai/platform/fs";
 import { type ProjectIpcDeps, type ProjectSiteLifecycle, type SiteRow } from "./project-ipc.types.ts";
+import { buildSiteRecord } from "./project-ipc.records.ts";
 import { handleStart, handleStop, handleOpenExternal } from "./project-ipc.server.ts";
 import { createSitePresence, type PresenceSender } from "@jini-ai/desktop-host/shell/site-presence";
 import { handleList, rescanSites, handleAddSiteFolder, handleLocate } from "./project-ipc.catalog.ts";
@@ -90,7 +91,12 @@ import { handleAddSite, handleImportArchive } from "./project-ipc.import.ts";
  * @complexity O(1) registration; O(s) retained policy/observation state for s sites. Maintenance
  *   costs O(s*p) snapshot lookups; retry decisions use Jini's bounded rolling failure window.
  */
-export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, options: SiteLifecycleOptions = {}): ProjectSiteLifecycle {
+export interface ProjectIpcLifecycle extends ProjectSiteLifecycle {
+  power: DesktopSitePower;
+  readSite(required: { id: string }, optional?: { row?: SiteRow }): SiteRecord;
+}
+
+export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, options: SiteLifecycleOptions = {}): ProjectIpcLifecycle {
   const preferencePath = () => path.join(path.dirname(deps.statePath), 'desktop-preferences.json');
   const ctx = createSiteLifecycleCtx<ProjectIpcDeps<TCtx>>({ deps, ports: { handleStart, handleStop }, options,
     sleepMinutes: () => readIdleSiteSleepMinutes({ preferencePath: preferencePath() }) });
@@ -109,11 +115,12 @@ export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, option
   const offSleep = registerIdleSiteSleepIpc<PresenceSender & { getURL(): string }>({ ipcMain: deps.ipcMain, allowed: ({ sender }) => isSleepPreferenceSender(sender),
     preferencePath });
   const ipc = bindProjectDispatch(deps);
-  registerSiteCrudHandlers({ deps, ctx, ipc });
+  const { power, readSite } = bindSitePower({ ctx });
+  registerSiteCrudHandlers({ deps, ctx, ipc, power });
   registerSiteSettingsHandlers({ deps, ipc });
   registerSiteImportHandlers({ deps, ctx, ipc });
   const { cancelAll, ...lifecycle } = createLifecycleApi({ ctx });
-  return { ...presence, ...lifecycle, dispose: () => {
+  return { ...presence, ...lifecycle, power, readSite, dispose: () => {
     cancelAll();
     presence.dispose();
     deps.ipcMain.removeHandler?.(SITE_PRESENCE_CHANNEL);
@@ -124,7 +131,7 @@ export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, option
 type ProjectDispatch = Pick<ProjectIpcDeps["ipcMain"], "handle">;
 const PROJECT_FAILURES: readonly (readonly [readonly string[], string, DesktopIpcFailureCode])[] = [
   [[SITE_IPC_CHANNELS.list, SITE_IPC_CHANNELS.rescan], "desktop.project.catalog", "PROJECT_CATALOG_FAILED"],
-  [[SITE_IPC_CHANNELS.start, SITE_IPC_CHANNELS.stop, SITE_IPC_CHANNELS.keepRunning], "desktop.project.lifecycle", "PROJECT_LIFECYCLE_FAILED"],
+  [[SITE_IPC_CHANNELS.start, SITE_IPC_CHANNELS.stop, SITE_IPC_CHANNELS.keepRunning, DESKTOP_SITE_CHANNELS.power], "desktop.project.lifecycle", "PROJECT_LIFECYCLE_FAILED"],
   [[SITE_IPC_CHANNELS.planNewDir, SITE_IPC_CHANNELS.listFolders, SITE_IPC_CHANNELS.setHome, SITE_IPC_CHANNELS.saveSettings,
     SITE_IPC_CHANNELS.addFolder, SITE_IPC_CHANNELS.removeFolder], "desktop.project.settings", "PROJECT_SETTINGS_FAILED"],
   [[SITE_IPC_CHANNELS.addSite, SITE_IPC_CHANNELS.importArchive, SITE_IPC_CHANNELS.cancelImport], "desktop.project.import", "PROJECT_IMPORT_FAILED"],
@@ -158,7 +165,7 @@ function bindProjectDispatch(
  * and discovery may be supplied after registration, so they are read at dispatch and the
  * registration-owned runtime is passed explicitly, without mutating deps.
  */
-function registerSiteCrudHandlers<TCtx>({ deps, ctx, ipc }: { deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>>; ipc: ProjectDispatch }, _optional = {}): void {
+function registerSiteCrudHandlers<TCtx>({ deps, ctx, ipc, power }: { deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>>; ipc: ProjectDispatch; power: DesktopSitePower }, _optional = {}): void {
   const states = ctx.states;
   const relocationGate = createDirectoryRelocationGate<SiteRow>({
     directoryOf: ({ row }) => row.siteDir,
@@ -174,16 +181,64 @@ function registerSiteCrudHandlers<TCtx>({ deps, ctx, ipc }: { deps: ProjectIpcDe
     return handleDelete({ id, deps });
   });
   ipc.handle(SITE_IPC_CHANNELS.openExternal, (_event, input) => handleOpenExternal(input, deps));
-  ipc.handle(SITE_IPC_CHANNELS.start, (_event, id) => {
-    manualStart({ ctx, siteDir: id });
-    return startSite({ ctx, siteDir: id, state: stateFor({ ctx, siteDir: id }) }, { manual: true });
-  });
-  ipc.handle(SITE_IPC_CHANNELS.stop, (_event, id) => {
+  ipc.handle(SITE_IPC_CHANNELS.start, (_event, id: string) => power.act({ id, action: "start" }, { legacy: true }));
+  ipc.handle(SITE_IPC_CHANNELS.stop, (_event, id: string) => {
     cancel({ ctx, siteDir: id });
-    return handleStop({ id, deps: { ...deps, siteRuntime: states } });
+    deps.routineWithdrawals?.withdraw({ siteDir: id });
+    return power.act({ id, action: "stop" }, { legacy: true, allowExternalStop: true });
   });
+  ipc.handle(DESKTOP_SITE_CHANNELS.power, (_event, input: SitePowerInput) => handlePowerIpc({ input, power }));
   ipc.handle(SITE_IPC_CHANNELS.keepRunning, ({ sender }, input: { id?: unknown } | undefined) => keepSiteRunning({ deps, ctx, sender, input }));
   ipc.handle(SITE_IPC_CHANNELS.rescan, () => rescanSites({ ...deps, siteRuntime: states }));
+}
+
+async function handlePowerIpc({ input, power }: { input: SitePowerInput; power: DesktopSitePower }, _options = {}): Promise<SitePowerReply> {
+  const action = input?.action;
+  if (typeof input?.id !== "string" || (action !== "start" && action !== "stop" && action !== "restart")) {
+    return { kind: "site-power-refusal", guidance: "Choose a project and a power action in Projects." };
+  }
+  try {
+    return await power.act({ id: input.id, action, expectedState: input.expectedState, confirmedExternalUrl: input.confirmedExternalUrl });
+  } catch (error) {
+    if (error instanceof SitePowerRefusal) return { kind: "site-power-refusal", guidance: error.guidance };
+    throw error;
+  }
+}
+
+/** Start, Stop and Restart hold the same key as delete, maintenance and ordinary boot.
+ * The inner server handlers borrow that lock from the action so Restart cannot deadlock itself. */
+function bindSitePower<TCtx>({ ctx }: { ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>> }, _optional = {}): Pick<ProjectIpcLifecycle, "power" | "readSite"> {
+  const { deps } = ctx;
+  const locked = { ...deps, siteRuntime: ctx.states, serializer: { run: <T>({ fn }: { fn: () => T }) => fn() } };
+  const readSite = ({ id }: { id: string }, { row: tracked }: { row?: SiteRow } = {}): SiteRecord => {
+    const row = tracked ?? readTrackedSites({ projectsPath: deps.projectsPath }).find(entry => entry.siteDir === id);
+    if (row === undefined) throw new SitePowerRefusal({ guidance: "Unknown project. Refresh Projects." });
+    return buildSiteRecord(row, locked);
+  };
+  const power = createSitePower({
+    serializer: deps.serializer,
+    read: readSite,
+    retainRestartWindow: deps.retainRestartWindow,
+    start: async ({ id }) => {
+      manualStart({ ctx, siteDir: id });
+      return startSite({ ctx, siteDir: id, state: stateFor({ ctx, siteDir: id }) }, { manual: true, lockedDeps: locked });
+    },
+    stop: ({ id }, options = undefined) => {
+      cancel({ ctx, siteDir: id });
+      return handleStop({ id, deps: locked }, options);
+    },
+  });
+  return { readSite, power: {
+    receipt: power.receipt,
+    act(input, options = {}) {
+      const work = power.act(input, { ...options, assertCurrent: () => {
+        if (ctx.disposed) throw new SitePowerRefusal({ guidance: "Desktop is closing. Reopen Projects to change the site's power." });
+        options.assertCurrent?.();
+      } });
+      deps.pendingTeardowns?.track({ promise: work });
+      return work;
+    },
+  } };
 }
 
 /** Keep one tracked site running from the desktop window; the choice survives automatic recovery. */

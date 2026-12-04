@@ -48,7 +48,7 @@ function harness(overrides: Partial<DesktopAgentToolDeps> = {}) {
 
 test("every shared desktop verb is offered under desktop., with its own description and read-only flag", () => {
   const h = harness();
-  const shared = describeSitesMcpTools();
+  const shared = describeSitesMcpTools({}, { legacyOnly: true });
   for (const row of shared) {
     const tool = h.tool(`${DESKTOP_TOOL_PREFIX}${row.name}`);
     assert.equal(tool.descriptor.description, row.description, "one description, never re-declared");

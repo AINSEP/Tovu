@@ -38,7 +38,7 @@ const NAVIGABLE_SECTIONS = Object.freeze(["projects", "marketplace"]);
  * @complexity O(n) in the table size.
  */
 function sharedDesktopTools({ context }: { context: ToolContext }, _optional = {}): ToolRegistration[] {
-  return describeSitesMcpTools().map(({ name, description, inputSchema, annotations }) => ({
+  return describeSitesMcpTools({}, { legacyOnly: true }).map(({ name, description, inputSchema, annotations }) => ({
     descriptor: {
       id: `${DESKTOP_TOOL_PREFIX}${name}`,
       description,

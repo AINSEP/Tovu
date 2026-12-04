@@ -13,22 +13,29 @@ import { saveExternalMcpServer } from "#src/features/external-mcp/external-mcp-s
 import { createAssistantServerFederation } from "#src/server/runtime/composition/modules/assistant-server-federation";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
-async function fixture(t: test.TestContext, { deferEndpoint = false } = {}) {
+async function fixture(t: test.TestContext, { deferEndpoint = false, hostParity = false } = {}) {
+  const hostCalls: string[] = [];
   const host = await startMcpHttpToolServer({ name: "desktop", version: "1", resolveBaseUrl: () => "", tools: [
     { name: "list_sites", description: "List websites", inputSchema: { type: "object" }, annotations: { readOnlyHint: true }, handler: async () => ({ count: 2 }) },
+    ...(hostParity ? ["get_page_context", "site_open", "site_power"].map(name => ({
+      name, description: "Desktop " + name, inputSchema: { type: "object" as const },
+      annotations: { readOnlyHint: name === "get_page_context" },
+      handler: async () => { hostCalls.push(name); return { name }; },
+    })) : []),
   ] });
   t.after(() => host.close({}));
   const env = { ...(!deferEndpoint ? { TOVU_DESKTOP_MCP_URL: host.url, TOVU_DESKTOP_MCP_TOKEN: host.token } : {}), TOVU_DESKTOP_MCP_HANDOFF_TOKEN: "b".repeat(64) };
   const runtime = createDesktopMcpRuntime({ env }, {});
   const deps = createRouteDeps();
-  deps.authorize = async () => ({ allowed: true, reason: "matched" });
+  deps.authorize = async ({ principalId }) => !hostParity || principalId === "owner"
+    ? { allowed: true, reason: "matched" } : { allowed: false, reason: "insufficient_permission" };
   const connectHttp = createDefaultConnect({ resolver: tovuStdioLaunchResolverFromEnv({}) }, { bearerToken: runtime.bearerToken });
   const stdioAttempts: string[] = [];
   const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { desktopMcpRuntime: runtime, federationConnect: async connection => {
     if ("command" in connection.launch) { stdioAttempts.push(connection.config.connectionId); throw new Error("stored stdio fixture"); }
     return connectHttp(connection);
   } });
-  return { host, runtime, deps, surface, env, stdioAttempts };
+  return { host, runtime, deps, surface, env, stdioAttempts, hostCalls };
 }
 
 test("desktop tools work without keyring or stored row", async t => {
@@ -163,4 +170,20 @@ test("an accepted handoff whose reload does not admit the preset answers 503; a 
     assert.equal(reloads, 1);
     assert.deepEqual(failures.map(error => (error as Error).message), expected === 500 ? ["reload failed"] : []);
   }
+});
+
+test("the desktop preset discovers and invokes host parity tools only for an eligible operator", async t => {
+  const { surface, hostCalls } = await fixture(t, { hostParity: true });
+  await surface.readFederationAdmissions({}, {});
+  const tools = await surface.daemonCalls.listToolsFor({ principalId: "owner" });
+  for (const name of ["get_page_context", "site_open", "site_power"]) {
+    const toolId = "mcp__tovu-desktop__" + name;
+    assert.ok(tools.some(tool => tool.id === toolId));
+    const input = name === "get_page_context" ? {} : { id: "opaque" };
+    const result = await surface.daemonCalls.executor.execute({ principal: { id: "owner" }, run: { id: name }, toolId, input });
+    assert.equal(result.status, "completed", JSON.stringify(result));
+    const denied = await surface.daemonCalls.executor.execute({ principal: { id: "visitor" }, run: { id: name }, toolId, input });
+    assert.notEqual(denied.status, "completed");
+  }
+  assert.deepEqual(hostCalls, ["get_page_context", "site_open", "site_power"]);
 });

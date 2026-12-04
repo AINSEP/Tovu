@@ -1,6 +1,10 @@
+import { AdminContentEditorContext, completeAdminContentResponse, createAdminContentExecutors } from "./lib/admin-live-content";
+import { readAgentScreenContext } from "@jini-ai/admin/shell/lib/agent-screen-context";
+import { getAdminDraftIdentity } from "@jini-ai/admin/shell/lib/admin-draft-identity";
+import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import { parsePublishContentToolInput, PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM, decodePublishCriteriaFromQuery } from "@tovu/publish-content-ui";
 import { ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ContextType, type DragEvent } from "react";
 import { createFrontendSessionBridge, createFrontendRequestCaller, createFrontendNavigationGuard, type FrontendSessionBridge } from "@jini-ai/chat/react";
 import { createAdminShellNavigation } from "@jini-ai/admin/browser/shell-navigation";
 import { createDomPageDriver, createDriverPagePort } from "@jini-ai/agentic/dom";
@@ -19,7 +23,7 @@ import {
 } from "@jini-ai/admin/shell/lib/agent-screenshot";
 import { renderAdminScreenshotCanvas } from "./lib/agent-screenshot";
 import { publishScreenshotCaptured, subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
-import { ADMIN_BASE, installInternalLinkInterceptor, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
+import { ADMIN_BASE, currentRoutePath, installInternalLinkInterceptor, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { aiAssistantApi } from "./features/ai-assistant/api/ai-assistant-api";
 import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { authApi } from "./features/auth/api/auth-api";
@@ -805,6 +809,81 @@ export function registerAdminWebMcpTool(
   }
 }
 
+type AdminPageBridgePorts = {
+  pageDriver: ReturnType<typeof createDomPageDriver>;
+  editorSlot: ContextType<typeof AdminContentEditorContext>;
+  principalId: string | null;
+  executors: ReturnType<typeof buildAdminCapabilityExecutors>;
+  createBridge: typeof createFrontendSessionBridge;
+  openStream: typeof openTabEventSource;
+};
+
+function attachAdminPageBridge({ pageDriver, editorSlot, principalId, executors, createBridge, openStream }: AdminPageBridgePorts,
+  _optional = {},
+): { bridge: FrontendSessionBridge; close(): void } {
+  const pageNavigation = createFrontendNavigationGuard({});
+  const stopNavigation = createAdminShellNavigation({ location: window.location, window, document }).subscribe({
+    base: ADMIN_BASE, onChange: pageNavigation.noteNavigation,
+  });
+  let readBinding = (): string | undefined => undefined;
+  const contentExecutors = editorSlot && principalId ? createAdminContentExecutors({
+    readEditor: () => editorSlot.current,
+    readScreen: () => readAgentScreenContext(),
+    readPath: () => currentRoutePath({}),
+    isAttached: () => readBinding() !== undefined && getAdminDraftIdentity({}) === principalId,
+    readBinding: () => readBinding(),
+  }) : undefined;
+  const bridge = createBridge({ baseUrl: "", fetch,
+    headers: () => ({ "x-frontend-tab-id": adminFrontendTabId }),
+    // EventSource cannot send custom headers; its authenticated stream carries the same tab id.
+    openStream: ({ url }) => openStream({ url: `${url}&tabId=${encodeURIComponent(adminFrontendTabId)}` }, { ports: adminBrowserStreamPorts() }),
+  }, {
+    page: createDriverPagePort({ driver: pageDriver }),
+    preparePageInput: pageNavigation.preparePageInput,
+    onBeforeResponse: ({ action, output }) => pageNavigation.onBeforeResponse({
+      action, output: completeAdminContentResponse({ capabilityId: action.capabilityId, output }),
+    }),
+    executors: { ...executors, ...contentExecutors },
+    onError: (error) => logFrontendSessionError({ error }),
+  });
+  // `ready` reports only first attachment. Dock wake/send uses rebind for the current one;
+  // a parked or failed stream remains closed until that explicit activation succeeds.
+  bridge.ready.catch((error: unknown) => console.error("[admin] page control never attached", error));
+  readBinding = () => bridge.bindToken();
+  return { bridge, close() {
+    readBinding = () => undefined;
+    stopNavigation();
+    bridge.close();
+  } };
+}
+
+function attachAdminPageWebMcp({ pageDriver, agentBridge, executors }: Pick<AdminPageBridgePorts, "pageDriver" | "executors"> & {
+  agentBridge: FrontendSessionBridge;
+}, _optional = {}): () => void {
+  // Plan §4 S5: expose the SAME admin dispatcher and page driver as the assistant relay.
+  // Its own AbortController, not bridge.close()'s lifetime: these are unrelated surfaces
+  // (daemon-relayed SSE vs. page-native WebMCP). Opting out unregisters browser tools while
+  // keeping the assistant attached. Abort is the draft's only unregister mechanism.
+  const webMcpController = new AbortController();
+  registerAdminWebMcpTool({ executors, signal: webMcpController.signal });
+  const requestPageAction = createFrontendRequestCaller({
+    path: "/api/frontend-sessions/request", fetch,
+    bindToken: () => agentBridge.bindToken(), onSurface: emission => publishAdminPageSurface({ emission }),
+  }, { headers: () => ({ "x-frontend-tab-id": adminFrontendTabId }) });
+  registerAdminPageWebMcpTools({
+    driver: pageDriver, signal: webMcpController.signal, directPageAction,
+    isEnabled: () => browserAgentSettingsPort.getEnabled({}),
+    onError: ({ name, error }) => console.warn(`[admin] WebMCP registration failed: ${name}`, error),
+  }, {
+    requestPageAction: async (request, _options = {}) => {
+      if (!agentBridge.bindToken()) await prepareAssistantPageBinding({ bridge: agentBridge, signal: request.signal });
+      else await agentBridge.rebind({ signal: request.signal }, {});
+      return requestPageAction(request);
+    },
+  });
+  return () => webMcpController.abort();
+}
+
 export function useAgentPageBridge(
   { createBridge = createFrontendSessionBridge, openStream = openTabEventSource }: {
     createBridge?: typeof createFrontendSessionBridge; openStream?: typeof openTabEventSource;
@@ -815,6 +894,8 @@ export function useAgentPageBridge(
   const [agentBridge, setAgentBridge] = useState<FrontendSessionBridge | null>(null);
   const { enabled: webMcpEnabled } = useAdminBrowserAgentSettings({});
   const routeLocation = useRouteLocation();
+  const editorSlot = useContext(AdminContentEditorContext);
+  const { principalId, checking } = useAdminBootScope({});
   // Stable for the app's lifetime: rebuilding it would tear down the driver (and with it the SSE
   // connection) on every render.
   const agentPages = useMemo(() => buildAdminAgentPages(), []);
@@ -822,63 +903,17 @@ export function useAgentPageBridge(
   const executors = useMemo(() => buildAdminCapabilityExecutors({ contentEl }), [contentEl]);
 
   useEffect(() => {
-    if (!pageDriver) return undefined;
-
-    const pageNavigation = createFrontendNavigationGuard({});
-    const stopNavigation = createAdminShellNavigation({ location: window.location, window, document }).subscribe({
-      base: ADMIN_BASE, onChange: pageNavigation.noteNavigation,
+    if (!pageDriver) return;
+    const { bridge, close } = attachAdminPageBridge({
+      pageDriver, editorSlot, principalId: checking ? null : principalId, executors, createBridge, openStream,
     });
-    const bridge = createBridge({ baseUrl: "", fetch,
-      headers: () => ({ "x-frontend-tab-id": adminFrontendTabId }),
-      // EventSource cannot send custom headers; its authenticated stream carries the same tab id.
-      openStream: ({ url }) => openStream({ url: `${url}&tabId=${encodeURIComponent(adminFrontendTabId)}` }, { ports: adminBrowserStreamPorts() }),
-    }, {
-      page: createDriverPagePort({ driver: pageDriver }),
-      preparePageInput: pageNavigation.preparePageInput,
-      onBeforeResponse: pageNavigation.onBeforeResponse,
-      executors,
-      onError: (error) => logFrontendSessionError({ error }),
-    });
-    // `ready` reports only first attachment. Dock wake/send uses rebind for the current one;
-    // a parked or failed stream remains closed until that explicit activation succeeds.
-    bridge.ready.catch((error: unknown) => console.error("[admin] page control never attached", error));
     setAgentBridge(bridge);
-
-    return () => {
-      stopNavigation();
-      bridge.close();
-      // A plain `null`, not a `current === bridge ? null : current` updater: React runs this
-      // cleanup before the next setup in the same passive-effect flush, so the queue is always
-      // [null, nextBridge] and the newer bridge still wins; on an unmount/detach, null is exactly
-      // right. The "a newer bridge already landed" arm of that updater could never be reached.
-      setAgentBridge(null);
-    };
-  }, [pageDriver, executors, createBridge, openStream]);
+    return () => { close(); setAgentBridge(null); };
+  }, [pageDriver, executors, createBridge, openStream, editorSlot, principalId, checking]);
 
   useEffect(() => {
     if (!pageDriver || !webMcpEnabled || !agentBridge) return undefined;
-    // Plan §4 S5: expose the SAME admin dispatcher and page driver as the assistant relay.
-    // Its own AbortController, not bridge.close()'s lifetime: these are unrelated surfaces
-    // (daemon-relayed SSE vs. page-native WebMCP). Opting out unregisters browser tools while
-    // keeping the assistant attached. Abort is the draft's only unregister mechanism.
-    const webMcpController = new AbortController();
-    registerAdminWebMcpTool({ executors, signal: webMcpController.signal });
-    const requestPageAction = createFrontendRequestCaller({
-      path: "/api/frontend-sessions/request", fetch,
-      bindToken: () => agentBridge.bindToken(), onSurface: emission => publishAdminPageSurface({ emission }),
-    }, { headers: () => ({ "x-frontend-tab-id": adminFrontendTabId }) });
-    registerAdminPageWebMcpTools({
-      driver: pageDriver, signal: webMcpController.signal, directPageAction,
-      isEnabled: () => browserAgentSettingsPort.getEnabled({}),
-      onError: ({ name, error }) => console.warn(`[admin] WebMCP registration failed: ${name}`, error),
-    }, {
-      requestPageAction: async (request, _options = {}) => {
-        if (!agentBridge.bindToken()) await prepareAssistantPageBinding({ bridge: agentBridge, signal: request.signal });
-        else await agentBridge.rebind({ signal: request.signal }, {});
-        return requestPageAction(request);
-      },
-    });
-    return () => webMcpController.abort();
+    return attachAdminPageWebMcp({ pageDriver, agentBridge, executors });
   }, [pageDriver, executors, webMcpEnabled, agentBridge, routeLocation]);
 
   return { contentEl, setContentEl, agentBridge };
