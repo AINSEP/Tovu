@@ -69,7 +69,15 @@ jobs:
           TEST_CONCURRENCY: 2
           TEST_SHARD: ${{ matrix.shard }}/8
           COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
-        run: npm test
+        shell: bash
+        run: |
+          # PGlite can hit V8's fatal jit_page check on Node 24 (nodejs/node#67556).
+          # Use Bash to pass the flag to the existing npm test script and its Node workers.
+          node() {
+            command node --no-wasm-code-gc "$@"
+          }
+          export -f node
+          npm --script-shell=bash test
 
   admin-tests:
     name: Admin tests (shard ${{ matrix.shard }}/2)
