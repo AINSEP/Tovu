@@ -62,7 +62,10 @@ interface CompositionCommerceRequired {
 
 /** Assemble the commerce runtime with this process's existing site and worker ownership.
  * @complexity O(1) composition; the commerce service owns subsequent bounded work. */
-export function compositionCommerce(required: CompositionCommerceRequired, _optional = {}) {
+export function compositionCommerce(
+  required: CompositionCommerceRequired,
+  { reporter }: Pick<NonNullable<Parameters<typeof composeCommerce>[1]>, "reporter"> = {},
+): ReturnType<typeof composeCommerce> {
   const { dbPath, overrides, resolvedSiteBinding, agentPluginLayout, kernel, workspaceId, clock, idGen, settingsRepo, siteSettingsReady, projectSiteId, providerConfigSource, providerPlugins, observability } = required;
   return composeCommerce({ kernel: kernel as unknown as KyselyKernel<unknown>,
     workspaceId, siteId: projectSiteId || workspaceId, workspaceRoot: agentPluginLayout.forWorkspace({ workspaceId }).root,
@@ -71,5 +74,5 @@ export function compositionCommerce(required: CompositionCommerceRequired, _opti
     // Commerce reads only registered setting definitions (ready with `siteSettingsReady`); gating it on `siteTitleReady` made /products wait on the legacy-title pin.
     settingsReady: siteSettingsReady,
     httpClient: { send: ({ request }, options) => createDefaultHttpClient({ policy: SINGLE_HOP_HTTPS_EGRESS_POLICY }, { observability }).send(request, options) }, clock, idGen,
-  });
+  }, { reporter, observability });
 }

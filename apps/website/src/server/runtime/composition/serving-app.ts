@@ -1,7 +1,8 @@
 import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 import { createCleanupPreviewStore, createRetentionRunner } from "@jini-ai/platform/retention";
-import { formatErrorForLog } from "@jini-ai/core";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
+import type { OperationTracker } from "@jini-ai/core/contracts/observability";
+import type { Tracker, TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { claimSiteRunning } from "#src/platform/site-dir/site-running";
 import { servingDatabaseCopies, siteRetentionPolicies, startSiteRetention, type FreePagesWork } from "./retention.js";
 import { createMediaBytesPolicy } from "./retention-policies/media-bytes.js";
@@ -35,9 +36,9 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 
 const consoleLogger = createConsoleLogger({ prefix: "" });
 
-// Only the website serving runtime starts this service. Recomposition/site switches replace its
-// active site's watcher; exporter apps and the separate agent daemon never own another one.
+// The factory holds the previous watch handle so a new serve replaces it synchronously.
 const startThemeWatcher = createThemeWatcher({ onError: reportThemeWatchError });
+type ThemeWatcher = ReturnType<typeof startThemeWatcher>;
 
 /**
  * @file `createApp` plus the site-serving process's background loops — the outbox drainer
@@ -126,11 +127,12 @@ type ServingAppOptions = {
 export function createServingApp(
   routeDeps: ServingRouteDeps,
   optional: ServingAppOptions = {}
-): { routines: ServingRoutines; siteRetention?: ReturnType<typeof startSiteRetention>; app: Express; outboxDrainer: OutboxDrainer; trashSweeper: TrashSweeper; themeWatcher: ReturnType<typeof startThemeWatcher>; formPullTrigger: { stop(): Promise<void> }; postGoLiveSweep: { stop(): Promise<void> }; webhookDeliveryWorker: WebhookDeliveryWorker; domainBindingSweeper: DomainBindingSweeper; siteSearchMaintenance: SiteSearchMaintenance; bootWork: Promise<void>[]; releaseOnShutdown: () => void } {
-  const { siteRetention, siteStorage } = startServingStorage({ routeDeps }, optional);
+): { routines: ServingRoutines; siteRetention?: ReturnType<typeof startSiteRetention>; app: Express; outboxDrainer: OutboxDrainer; trashSweeper: TrashSweeper; themeWatcher: ThemeWatcher; formPullTrigger: { stop(): Promise<void> }; postGoLiveSweep: { stop(): Promise<void> }; webhookDeliveryWorker: WebhookDeliveryWorker; domainBindingSweeper: DomainBindingSweeper; siteSearchMaintenance: SiteSearchMaintenance; bootWork: Promise<void>[]; releaseOnShutdown: () => void } {
+  const errors = { reporter: siteFailureReporter({ routeDeps }, {}), observability: NO_OPERATION_TRACKING };
+  const { siteRetention, siteStorage } = startServingStorage({ routeDeps, reporter: errors.reporter }, optional);
   const bootWork: Promise<void>[] = [];
   const shutdownReleases: Array<() => void> = [];
-  const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId });
+  const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId }, { reporter: errors.reporter });
   // Routines (P3-T1a.T): the slot is placed inside createApp's admin routes; the host composes into it
   // after createApp returns. Absent `optional.routines` (tests, hermetic roots) means ineligible and dark.
   const routineRouter = Router();
@@ -142,19 +144,21 @@ export function createServingApp(
   const assistantRoutineBoot = { isLeaseOwner: () => routinesCanRun, whenInterrupted: async () => {
     await routinesReady;
   } };
-  const errors = { reporter: siteFailureReporter({ routeDeps }, {}), observability: NO_OPERATION_TRACKING };
   const app = mountServingApp({ routeDeps, errors, assistantRoutineBoot, siteStorage, formPull, bootWork, shutdownReleases, routineRouter, routinesReady, routinesCanRun }, optional);
   // `siteFailureReporter` is memoized per routeDeps, so routines record through the reporter `createApp` bound above.
   const routines = startServingRoutineHost({ routeDeps, errors, routineRouter }, optional);
   bindRoutines(routines.ready);
-  const background = startServingBackgroundWork({ routeDeps, formPull }, optional);
+  const background = startServingBackgroundWork({ routeDeps, formPull, reporter: errors.reporter }, optional);
   return { app, routines, siteRetention, ...background, bootWork,
     releaseOnShutdown: () => { for (const release of shutdownReleases) release(); } };
 }
 
 /** Retention and its shared HTTP/tool cleanup grant store exist only for the owning serve. */
-function startServingStorage({ routeDeps }: { routeDeps: ServingRouteDeps }, optional: Pick<ServingAppOptions, "runningLease" | "dbFreePages">) {
-  const reportRetentionError = ({ error }: { error: Error }, _optional: Record<string, never>) => console.warn(formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
+function startServingStorage({ routeDeps, reporter }: { routeDeps: ServingRouteDeps; reporter: ReturnType<typeof siteFailureReporter> }, optional: Pick<ServingAppOptions, "runningLease" | "dbFreePages">) {
+  const reportRetentionError = ({ error, policyId }: { error: Error; policyId?: string }): void => {
+    reporter.record({ error, operation: "storage.retention", step: "Run storage retention" },
+      { attributes: policyId ? { retentionPolicy: policyId } : undefined });
+  };
   // Exporter, daemon, attached serve and memory-only roots do not own this runner.
   const siteRetention = optional.runningLease && !optional.runningLease.attached
     ? startSiteRetention({
@@ -167,7 +171,7 @@ function startServingStorage({ routeDeps }: { routeDeps: ServingRouteDeps }, opt
       freePagesForSignal: optional.dbFreePages,
       reportError: reportRetentionError,
       log: line => console.log(line),
-    }, {})
+    }, { observability: routeDeps.observability })
     : undefined;
   const siteStorage: SiteStoragePort | undefined = siteRetention && {
     measure: () => measureSiteStorage({ siteDir: routeDeps.siteBinding.dir, paths: servingStoragePaths({ siteDir: routeDeps.siteBinding.dir, ...routeDeps.siteStoragePaths, themesDir: routeDeps.themesDir }) }),
@@ -219,34 +223,15 @@ function startServingRoutineHost(
 
 /** Start content and delivery workers only after their Express subscribers are mounted. */
 function startServingBackgroundWork(
-  { routeDeps, formPull }: { routeDeps: ServingRouteDeps; formPull: ReturnType<typeof createServingFormPullTrigger> },
+  { routeDeps, formPull, reporter }: { routeDeps: ServingRouteDeps; formPull: ReturnType<typeof createServingFormPullTrigger>; reporter: ReturnType<typeof siteFailureReporter> },
   optional: Pick<ServingAppOptions, "outboxDrainIntervalMs" | "trashSweepIntervalMs" | "webhookDeliveryIntervalMs" | "domainBindingSweepIntervalMs">,
 ) {
   const outboxDrainer = startOutboxDrainer(
     { outbox: routeDeps.outbox, bus: routeDeps.bus, clock: routeDeps.clock },
     { intervalMs: optional.outboxDrainIntervalMs, tracker: routeDeps.tracker, ...outboxQueueMetrics({ routeDeps }) }
   );
-  // Unlike the drainer, the sweeper has no ordering dependency on `createApp` — it reads and writes
-  // only `trashed_items` and the domain markers, and publishes nothing onto the bus. It starts here
-  // anyway, and only here, for the other half of the drainer's reason: this is the one process pair
-  // that serves a site. A sweep in the exporter or the agent daemon would hard-delete a site's rows
-  // from a process nobody is watching, on a schedule nobody set.
-  const trashSweeper = startTrashSweeper(
-    {
-      sweep: (...args) => routeDeps.tracker.trace({ name: "trash.purge", run: () => routeDeps.sweepTrash(...args) }), clock: { nowMs: () => Date.parse(routeDeps.clock.nowIso()) },
-      scheduler: createTrashScheduler({}), leaseOwner: `trash-sweeper-${randomUUID()}`
-    },
-    {
-      intervalMs: optional.trashSweepIntervalMs,
-      onError: ({ error }) => console.error("[trash-sweeper] sweep failed; retrying after the idle interval", error)
-    }
-  );
-  const candidates = routeDeps.postGoLiveCandidates;
-  const postGoLiveSweep = candidates
-    ? startPostGoLiveSweep({ deps: { repo: candidates, outbox: routeDeps.outbox, clock: routeDeps.clock }, workspaceId: routeDeps.workspaceId,
-      onError: ({ error }) => console.error("[post-go-live-sweep] sweep failed; retrying after the idle interval", error) }, { tracker: routeDeps.tracker })
-    : { stop: async () => {} };
-  const themeWatcher = startThemeWatcher({ themesDir: routeDeps.themesDir, refresh: ({ themesDir }) => refreshWatchedThemes({ themes: routeDeps.themes, themesDir }) });
+  const { trashSweeper, postGoLiveSweep } = startServingContentSweeps({ routeDeps, reporter }, optional);
+  const themeWatcher = startThemeWatcher({ themesDir: routeDeps.themesDir, refresh: ({ themesDir }) => refreshWatchedThemes({ themes: routeDeps.themes, themesDir }) }, { onError: input => reportThemeWatchError(input, { reporter }) });
   const webhookDeliveryWorker = startServingWebhookDeliveryWorker(
     { deps: routeDeps },
     optional.webhookDeliveryIntervalMs === undefined ? {} : { intervalMs: optional.webhookDeliveryIntervalMs }
@@ -261,6 +246,83 @@ function startServingBackgroundWork(
   // Site search upkeep (reconcile + resumable backfill, and the boot rebuild for a site with no index
   // yet). Serving-only for the sweeper's reason: it writes to search backends on a schedule, which only
   // the process serving the site may do. A no-op handle when the composition has no search runtime.
-  const siteSearchMaintenance = startSiteSearchMaintenance({ runtime: routeDeps.siteSearch });
+  const siteSearchMaintenance = startSiteSearchMaintenance({ runtime: routeDeps.siteSearch }, { reporter });
   return { outboxDrainer, trashSweeper, themeWatcher, formPullTrigger: { stop: formPull.stop }, postGoLiveSweep, webhookDeliveryWorker, domainBindingSweeper, siteSearchMaintenance };
+}
+
+// Only the serving process owns destructive trash sweeps or announcements for due posts.
+function startServingContentSweeps(
+  { routeDeps, reporter }: { routeDeps: ServingRouteDeps; reporter: ReturnType<typeof siteFailureReporter> },
+  { trashSweepIntervalMs }: Pick<ServingAppOptions, "trashSweepIntervalMs"> = {},
+): { trashSweeper: TrashSweeper; postGoLiveSweep: ReturnType<typeof startPostGoLiveSweep> } {
+  // The sweeper awaits its callback before the next pass, so the failed span belongs to that callback.
+  let failedTracker: OperationTracker | undefined;
+  const trashSweeper = startTrashSweeper({
+    async sweep(...args) {
+      const tracker = startOperation({ name: "trash.purge", observability: routeDeps.observability });
+      try {
+        const result = await tracker.run(() => routeDeps.sweepTrash(...args));
+        endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
+        return result;
+      } catch (error) {
+        failedTracker = tracker;
+        // The worker owns retries and records the incident through onError.
+        throw error;
+      }
+    },
+    clock: { nowMs: () => Date.parse(routeDeps.clock.nowIso()) },
+    scheduler: createTrashScheduler({}), leaseOwner: `trash-sweeper-${randomUUID()}`,
+  }, {
+    intervalMs: trashSweepIntervalMs,
+    onError: ({ error }) => {
+      const tracker = failedTracker;
+      failedTracker = undefined;
+      const { errorId } = reporter.record({ error, tracker, operation: "trash.purge", step: "Purge expired trash" });
+      if (tracker) endOnce({ tracker, verdict: { outcome: "failed", failed: true, attributes: { incidentId: errorId } } });
+    },
+  });
+  return { trashSweeper, postGoLiveSweep: startServingGoLive({ routeDeps, reporter }) };
+}
+
+function startServingGoLive(
+  { routeDeps, reporter }: { routeDeps: ServingRouteDeps; reporter: ReturnType<typeof siteFailureReporter> },
+  _optional = {},
+): ReturnType<typeof startPostGoLiveSweep> {
+  const candidates = routeDeps.postGoLiveCandidates;
+  if (!candidates) return { stop: async () => {} };
+  let postId: string | undefined;
+  const outbox: ServingRouteDeps["outbox"] = { ...routeDeps.outbox, async enqueue(event) {
+    try { await routeDeps.outbox.enqueue(event); }
+    catch (error) {
+      // The sweep only writes go-live events. Their aggregate identifies the candidate whose
+      // enqueue failed, while a failure listing candidates has no post coordinate.
+      postId = event.aggregateId;
+      throw error;
+    }
+  } };
+  return startPostGoLiveSweep({
+    deps: { repo: candidates, outbox, clock: routeDeps.clock }, workspaceId: routeDeps.workspaceId,
+    onError: ({ error }) => {
+      const attributes = postId ? { postId } : undefined;
+      postId = undefined;
+      reporter.record({ error, operation: "post.go_live.sweep", step: "Announce posts that went live" }, { attributes });
+    },
+  }, { tracker: goLiveOutcomeTracker({ tracker: routeDeps.tracker }) });
+}
+
+/** The sweep callback records the fault once. Its trace only receives the pass outcome. */
+function goLiveOutcomeTracker({ tracker }: { tracker: Tracker }, _optional = {}): Tracker {
+  const trace = async <T>({ name, run }: { name: string; run: (span: TrackerSpan) => T | Promise<T> }): Promise<T> => {
+    const result = await tracker.trace({ name, run: async span => {
+      try { return { ok: true as const, value: await run(span) }; }
+      catch (error) {
+        span.setOutcome({ outcome: "failed", failed: true });
+        return { ok: false as const, error };
+      }
+    } });
+    if (!result.ok) throw result.error;
+    return result.value;
+  };
+  // The pinned sweep only opens operation spans, without request or agent options.
+  return { ...tracker, trace: trace as Tracker["trace"] };
 }

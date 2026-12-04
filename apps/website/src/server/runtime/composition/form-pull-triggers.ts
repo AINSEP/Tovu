@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createFormPullTrigger } from "@jini-ai/cms/forms";
 import type { AdminSignInPort } from "#src/server/inbound/admin-http/dev-auth";
 import type { FormsAutoPullPort } from "@jini-ai/cms/forms/site/import-remote-submissions";
@@ -39,12 +40,15 @@ export const FORM_PULL_STOP_LATE_LINE = "[form-submissions] a form pull was stil
  */
 export function createServingFormPullTrigger(
   required: { autoPull: FormsAutoPullPort | undefined; workspaceId: string },
-  _optional: Record<string, never> = {},
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
 ): { signIn: AdminSignInPort; pullNow(): void; stop(): Promise<void> } {
   const { autoPull, workspaceId } = required;
   const trigger = createFormPullTrigger({
     run: async () => { await autoPull?.run({ workspaceId }); },
-    onError: () => console.warn(FORM_PULL_FAILED_LINE),
+    onError: (error) => {
+      if (reporter) reporter.record({ error, operation: "forms.automatic-pull", step: "Pull form submissions" });
+      else console.warn(FORM_PULL_FAILED_LINE);
+    },
   });
   // `trigger.run` never rejects, so neither sign-in nor boot waits on or fails because of a pull.
   const pullNow = (): void => { void trigger.run({}); };

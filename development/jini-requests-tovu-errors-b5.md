@@ -1,0 +1,8 @@
+# Jini requests for Tovu error handling Batch 5
+
+Checked against Jini 0.7.5 at `9571ef8eb`. These changes should be additive so existing hosts retain their behavior.
+
+- **H18 · CMS form handler.** Add an optional host response callback for unexpected submit failures at the existing error mapper. Provide the original cause and the negotiated response mode. Test JSON and native HTML with a rejecting store, and confirm validation, attempt-token retries, and flash cookies stay on their existing paths. Tovu currently intercepts the final write on a request-local response facade.
+- **J17 · Mail retention.** Pass the original cause to the existing optional `onError` callback in `packages/platform/src/mail/sql/retention.ts`. Test the original rejection reaching the callback while the timer still retries and shutdown drains. Tovu currently observes the purge transaction through the injected database port.
+- **O08 · Site import backend.** Add an optional operation port and terminal failure projection to the engine. Cover verify, restore, and post-commit start without changing ownership or adding a second write attempt. Let the host project a safe reference into the existing import error field inside the same registry write. Test a start rejection, a persisted incident, and owner setup replay returning the already-created site. Tovu currently projects the reference at the registry adapter.
+- **O09 · Settlement relay.** Provide the contained projection cause as an optional field of the stopped relay outcome, so the worker's existing cause-bearing warning can record the original diagnostic. Keep the relay quiet and leave pending rows available for redelivery. The pinned settlement worker already supplies its warning cause for J29.

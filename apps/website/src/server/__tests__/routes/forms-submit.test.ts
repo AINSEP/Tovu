@@ -1,3 +1,4 @@
+import { createComposedIncidentReporter, assertRecordedIncidentId } from "../helpers/route-incident-reporter.js";
 import type { Request } from "express";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import assert from "node:assert/strict";
@@ -833,22 +834,45 @@ test("POST /forms/:slug/submit: Accept: text/html + a validation failure whose f
   assert.equal(res.headers.get("set-cookie"), null, "`definition?.fields ?? []` degrades to an empty field list rather than throwing when the second lookup returns null");
 });
 
-test("POST /forms/:slug/submit: an error submitForm never actually raises today (a plain, untyped repo failure) still degrades to a generic 500 INTERNAL_ERROR, not an unhandled rejection", async (t) => {
-  const realSubmissionRepo = new InMemoryFormSubmissionRepo();
-  const brokenSubmissionRepo = withThrowingMethod(realSubmissionRepo, "create");
-  const { server, baseUrl, definitionRepo } = await startTestApp({ submissionRepo: brokenSubmissionRepo as InMemoryFormSubmissionRepo });
-  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  await definitionRepo.create(makeDefinition());
+for (const html of [false, true]) {
+  test(`POST /forms/:slug/submit: ${html ? "native HTML" : "JSON"} failure carries the recorded incident`, async t => {
+    const repo = new InMemoryFormSubmissionRepo();
+    const broken = withThrowingMethod(repo, "create");
+    const { app, server, baseUrl, definitionRepo } = await startTestApp({ submissionRepo: broken });
+    t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+    const incidents = createComposedIncidentReporter({ clock: { nowMs: () => Date.parse(NOW) } });
+    app.locals.failureReporter = incidents.reporter;
+    await definitionRepo.create(makeDefinition());
 
-  const res = await fetch(`${baseUrl}/forms/contact/submit`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "Ada" }),
+    const response = await fetch(`${baseUrl}/forms/contact/submit`, {
+      method: "POST", redirect: "manual",
+      headers: { accept: html ? "text/html" : "application/json",
+        "content-type": html ? "application/x-www-form-urlencoded" : "application/json" },
+      body: html ? "name=private-answer" : JSON.stringify({ name: "private-answer" }),
+    });
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("location"), null);
+    assert.equal(response.headers.get("set-cookie"), null);
+    const text = await response.text();
+    assert.doesNotMatch(text, /private-answer|simulated repo failure/);
+    assert.match(text, /We could not confirm that your form was received\./);
+    assert.match(text, /Contact the site owner with this error ID before sending the form again\./);
+    const errorId = assertRecordedIncidentId({ report: incidents.reports[0] });
+    assert.ok(text.includes(errorId));
+    assert.equal(incidents.entries.length, 1);
+    assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, errorId);
+
+    const invalid = await fetch(`${baseUrl}/forms/contact/submit`, {
+      method: "POST", redirect: "manual",
+      headers: { accept: "text/html", "content-type": "application/x-www-form-urlencoded" },
+      body: "name=",
+    });
+    assert.equal(invalid.status, 303);
+    assert.match(invalid.headers.get("location") ?? "", /validation/);
+    assert.equal(incidents.entries.length, 1);
   });
-  assert.equal(res.status, 500);
-  const body = (await res.json()) as { code: string };
-  assert.equal(body.code, "INTERNAL_ERROR");
-});
+}
 
 test("POST /forms/:slug/submit: `req.get(\"host\") ?? \"localhost\"` and `req.params.slug ?? \"\"` fallbacks, forced via a direct handler call -- Host is mandated by HTTP/1.1 but not enforced by Express, so no real request can omit it", async (t) => {
   const { server, app, definitionRepo } = await startTestApp();

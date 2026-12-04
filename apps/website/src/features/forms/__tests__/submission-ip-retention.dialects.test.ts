@@ -1,3 +1,4 @@
+import { startSubmissionIpExpirySweep } from "../submission-ip-expiry-sweep.js";
 import { createSubmissionIpRetentionRepo } from "#src/features/forms/submission-ip-retention";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -76,7 +77,12 @@ test("old NOT NULL schema rejects before changing a submission", async () => {
     assert.equal((await kernel.query<{ source_ip: string }>(sql`SELECT source_ip FROM form_submissions WHERE id = 'old'`))[0]?.source_ip, "203.0.113.8");
     // A failed schema gate is retried, rather than cached forever after hot installation.
     await install(kernel);
-    assert.equal(await repo.clearExpiredIps({ submittedBeforeOrAt: CUTOFF }, { limit: 500 }), 1);
+    const incidents: unknown[] = [];
+    const stop = startSubmissionIpExpirySweep({ kernel }, { now: () => NOW, reporter: { record(input) {
+      incidents.push(input); return { errorId: "ERR-1111-2222-3333-4444" };
+    } } });
+    await stop();
+    assert.deepEqual(incidents, []);
     assert.equal((await kernel.query<{ source_ip: string | null }>(sql`SELECT source_ip FROM form_submissions WHERE id = 'old'`))[0]?.source_ip, null);
   } finally { await kernel.close(); }
 });

@@ -53,28 +53,25 @@ test("a missing parent channel (not spawned with ipc) installs nothing", () => {
   assert.equal(called, false);
 });
 
-test("a rejected or throwing reconcile is logged, never thrown", async () => {
+test("a rejected or throwing reconcile passes its original fault to the incident owner", async () => {
   const c = fakeChannel();
-  const logs: unknown[] = [];
+  const reports: unknown[] = [];
+  const asyncFault = new Error("db closed");
+  const syncFault = new Error("sync boom");
   let mode: "reject" | "throw" | "odd" = "reject";
   installRoutineWakeReceiver({
     channel: c.channel,
     reconcile: (): Promise<void> => {
-      if (mode === "throw") throw new Error("sync boom");
-      return Promise.reject(mode === "odd" ? "odd" : new Error("db closed"));
+      if (mode === "throw") throw syncFault;
+      return Promise.reject(mode === "odd" ? "odd" : asyncFault);
     },
     eligible: true,
-    log: (entry) => { logs.push(entry); },
-  });
+  }, { onError: ({ error }) => { reports.push(error); } });
   const wake = { type: "routines.reconcile", reason: "wake" };
   c.emit(wake); await flush();
   mode = "throw"; c.emit(wake); await flush();
   mode = "odd"; c.emit(wake); await flush();
-  assert.deepEqual(logs, [
-    { event: "routine-wake-reconcile-failed", error: "db closed" },
-    { event: "routine-wake-reconcile-failed", error: "sync boom" },
-    { event: "routine-wake-reconcile-failed", error: "odd" },
-  ]);
+  assert.deepEqual(reports, [asyncFault, syncFault, "odd"]);
 });
 
 test("teardown: dispose removes the listener, so a later wake is ignored", async () => {

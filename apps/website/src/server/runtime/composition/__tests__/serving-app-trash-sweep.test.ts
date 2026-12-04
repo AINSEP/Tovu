@@ -6,59 +6,42 @@ import type { TrashSweepReport } from "@jini-ai/cms/trash";
 import { createRouteDeps } from "../app.js";
 import { createServingApp } from "../serving-app.js";
 
-test("a trash sweep pass traces trash.purge and returns the sweep result", async (t) => {
+test("trash purge records one failed operation and incident, then succeeds on its existing timer", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const deps = createRouteDeps();
+  const spans: string[] = [];
+  const incidents: unknown[] = [];
+  const failure = new Error("disk failure");
   const report: TrashSweepReport = { claimed: 0, purged: 0, results: [] };
-  const names: string[] = [];
-  let tracedResult: unknown;
-  deps.sweepTrash = async () => report;
-  deps.tracker = {
-    ...deps.tracker,
-    async trace({ name, run }) {
-      names.push(name);
-      const result = await run({ setOutcome() {} });
-      tracedResult = result;
+  let passes = 0;
+  let trackedResult: unknown;
+  deps.sweepTrash = async () => { if (++passes === 1) throw failure; return report; };
+  deps.observability = { ...deps.observability, trackOperation({ name }) {
+    return { run: work => {
+      const result = work();
+      if (result instanceof Promise) void result.then(value => { trackedResult = value; }, () => {});
       return result;
-    },
-  };
-  const { webhookDeliveryWorker, outboxDrainer, trashSweeper } = createServingApp(deps);
+    }, end: ({ outcome }) => spans.push(`${name}:${outcome}`) };
+  } };
+  deps.tracker = { ...deps.tracker, error: (_, options) => incidents.push(options?.context) };
+  const serving = createServingApp(deps, { trashSweepIntervalMs: 10 });
   try {
     t.mock.timers.tick(0);
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.deepEqual(names, ["trash.purge"]);
-    assert.equal(tracedResult, report);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(spans, ["trash.purge:failed"]);
+    assert.equal(incidents.length, 1);
+    assert.match(JSON.stringify(incidents[0]), /"operation":"trash.purge".*ERR-/);
+    t.mock.timers.tick(10);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(passes, 2);
+    assert.equal(trackedResult, report);
+    assert.deepEqual(spans, ["trash.purge:failed", "trash.purge:completed"]);
+    assert.equal(incidents.length, 1);
   } finally {
-    await webhookDeliveryWorker.stop();
-    await outboxDrainer.stop();
-    await trashSweeper.stop({});
-  }
-});
-
-test("a rejected trash sweep fails its trace and reaches the existing error callback", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const deps = createRouteDeps(), failure = new Error("sweep failed");
-  const errors = t.mock.method(console, "error", () => {});
-  const outcomes: Array<{ name: string; failed: boolean }> = [];
-  deps.sweepTrash = async () => { throw failure; };
-  deps.tracker = {
-    ...deps.tracker,
-    async trace({ name, run }) {
-      try { const result = await run({ setOutcome() {} }); outcomes.push({ name, failed: false }); return result; }
-      catch (error) { outcomes.push({ name, failed: true }); throw error; }
-    },
-  };
-  const { webhookDeliveryWorker, outboxDrainer, trashSweeper } = createServingApp(deps);
-  try {
-    t.mock.timers.tick(0);
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.deepEqual(outcomes, [{ name: "trash.purge", failed: true }]);
-    const logged = errors.mock.calls.find((call) => String(call.arguments[0]).startsWith("[trash-sweeper]"));
-    assert.ok(logged, "the trash sweeper logs the rejected sweep");
-    assert.equal(logged.arguments[1], failure);
-  } finally {
-    await webhookDeliveryWorker.stop();
-    await outboxDrainer.stop();
-    await trashSweeper.stop({});
+    await serving.webhookDeliveryWorker.stop();
+    await serving.outboxDrainer.stop();
+    await serving.trashSweeper.stop({});
+    await serving.themeWatcher.stop();
+    await serving.domainBindingSweeper.stop();
   }
 });

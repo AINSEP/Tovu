@@ -84,3 +84,23 @@ test("with no composed automatic pull every trigger is a no-op and stop returns 
   assert.ok(Date.now() - before < FORM_PULL_STOP_GRACE_MS / 2, "stop did not wait for the grace");
   assert.deepEqual(warned, [], "nothing failed and nothing was late");
 });
+
+test("sign-in returns immediately, reports one pull fault, and another sign-in can pull", async () => {
+  const failure = new Error("pull rejected");
+  const records: unknown[] = [];
+  let runs = 0;
+  const trigger = createServingFormPullTrigger({
+    workspaceId: "ws",
+    autoPull: {
+      run: async () => { if (++runs === 1) throw failure; },
+      drained: async () => {},
+    },
+  }, { reporter: { record(input) { records.push(input); return { errorId: "ERR-1111-2222-3333-4444" }; } } });
+  assert.doesNotThrow(() => trigger.signIn.signedIn());
+  await new Promise<void>(resolve => setImmediate(resolve));
+  trigger.pullNow();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  await trigger.stop();
+  assert.equal(runs, 2);
+  assert.deepEqual(records, [{ error: failure, operation: "forms.automatic-pull", step: "Pull form submissions" }]);
+});

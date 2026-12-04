@@ -1,4 +1,4 @@
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { createFormsAdmissionMiddleware } from "./forms-admission.js";
 import { captureVisitorEvent, visitorAnalyticsProvenance } from "@jini-ai/analytics/site/visitor-analytics";
 import { FormSubmissionValidationError, FormSchemaChangedError, FormAttachmentSpaceError, FormRateLimitExceededError, FormDefinitionNotFoundError, FormSubmissionTooFastError, type SubmissionAttempts } from "@jini-ai/cms/forms";
@@ -13,6 +13,10 @@ import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { isHttpsRequest } from "../../../../../platform/express/public-origin.js";
 import { clearFormSubmissionResultQueryParams, encodeFormSubmissionResultQuery } from "@jini-ai/cms/forms/result-query";
 import { encodeFormFlashCookieValue } from "@jini-ai/cms/forms/result-flash";
+import { recordHttpFailure } from "../../../shared/failure-recording.js";
+import { markTerminalResponse } from "../../../shared/request-admissions.js";
+import { writeVisitorFailure } from "../../../shared/visitor-failure.js";
+import { FORM_SUBMIT_FAILURE } from "../../http/site/form-feedback-policy.js";
 import { FORM_FLASH_COOKIE_NAME, FORM_RESULT_QUERY_KEYS } from "../../http/site/form-wire-policy.js";
 
 /**
@@ -77,20 +81,72 @@ export function registerFormsSubmitRoute({ app, deps }: { app: Express; deps: Re
       submit: async () => { throw new FormRateLimitExceededError({ message: `Too many form requests. Wait ${retryAfterSeconds} seconds, then send the form again.`, retryAfterSeconds }); },
     }, {})(request, response),
   });
-  app.post("/forms/:slug/submit", admission, express.urlencoded({ extended: false, limit: "1mb", parameterLimit: 2002 }), express.raw({ type: "multipart/form-data", limit: "12mb" }), parseFormMultipartMiddleware, (request, response) => createFormSubmitHandler({
+  app.post("/forms/:slug/submit", admission,
+    express.urlencoded({ extended: false, limit: "1mb", parameterLimit: 2002 }),
+    express.raw({ type: "multipart/form-data", limit: "12mb" }), parseFormMultipartMiddleware,
+    (req, res, next) => handleFormSubmit({ req, res, deps, resultDeps }).catch(next));
+}
+
+async function handleFormSubmit(
+  { req, res, deps, resultDeps }: {
+    req: Request; res: Response; deps: RegisterFormsSubmitRouteDeps;
+    resultDeps: Omit<CreateFormSubmitHandlerRequired, "submit">;
+  },
+  _optional = {},
+): Promise<void> {
+  let unexpected: { error: unknown } | undefined;
+  const handler = createFormSubmitHandler({
     ...resultDeps,
     submit: async ({ input }) => {
-      const analyticsProvenance = await visitorAnalyticsProvenance({ deps, request });
-      try { return await submitForm({ deps: deps.submitForm, input }, { analyticsProvenance, attempts: deps.formSubmissionAttempts }); }
-      catch (error) {
-        // The timing refusal is bot screening, not a failed human conversion attempt.
+      try {
+        const analyticsProvenance = await visitorAnalyticsProvenance({ deps, request: req });
+        return await submitForm({ deps: deps.submitForm, input }, { analyticsProvenance, attempts: deps.formSubmissionAttempts });
+      } catch (error) {
+        // Bot screening is an expected refusal, outside conversion analytics.
         if (!(error instanceof FormSubmissionTooFastError)) {
-          void captureVisitorEvent({ deps, request, name: "form_submit_failed", properties: formFailureProperties({ error }) });
+          const properties = formFailureProperties({ error });
+          if (properties.reason === "internal") unexpected = { error };
+          void captureVisitorEvent({ deps, request: req, name: "form_submit_failed", properties });
         }
         throw error;
       }
     },
-  }, {})(request, response));
+  });
+  try { await handler(req, formSubmitResponse({ res, unexpected: () => unexpected })); }
+  catch (error) {
+    if (!unexpected || !Object.is(error, unexpected.error)) throw error;
+    sendFormSubmitFailure({ req, res, error });
+  }
+}
+
+/** The pinned mapper has no unexpected-error hook. Intercept only its terminal write for an
+ * unexpected submit failure so typed refusals still use the package's flash and retry pages.
+ * The facade is request-local and leaves Express's response methods and middleware intact.
+ */
+function formSubmitResponse(
+  { res, unexpected }: { res: Response; unexpected: () => { error: unknown } | undefined },
+  _optional = {},
+): Response {
+  return new Proxy(res, { get(target, key) {
+    const failure = unexpected();
+    if (failure && (key === "status" || key === "redirect")) return () => { throw failure.error; };
+    const value: unknown = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+}
+
+function sendFormSubmitFailure({ req, res, error }: { req: Request; res: Response; error: unknown }, _optional = {}): void {
+  const { errorId } = recordHttpFailure({ req, res, error, operation: "forms.submit" });
+  if ((req.get("accept") ?? "").includes("text/html")) {
+    writeVisitorFailure({ res, errorId }, FORM_SUBMIT_FAILURE);
+    return;
+  }
+  markTerminalResponse({ res }, { errorId });
+  res.status(500).set("Cache-Control", "no-store").json({
+    code: "INTERNAL_ERROR",
+    error: `${FORM_SUBMIT_FAILURE.message} ${FORM_SUBMIT_FAILURE.action} ${errorId}`,
+    errorId,
+  });
 }
 
 /** Keep refusal reasons bounded; field names, answers, slugs and exception messages stay local.

@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createHash } from "node:crypto";
 import { PAGES_EDIT_HTML_PERMISSION } from "#src/features/pages/permissions";
 import { registerPageHtmlReverter } from "@jini-ai/cms/pages/html-reverter";
@@ -208,7 +209,10 @@ interface AssembleRouteDepsPhaseRequired {
   consoleLogger: ReturnType<typeof createConsoleLogger>;
 }
 
-export function assembleRouteDepsPhase(required: AssembleRouteDepsPhaseRequired, _optional = {}) {
+export function assembleRouteDepsPhase(
+  required: AssembleRouteDepsPhaseRequired,
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
+) {
   const { mediaAccessEvidence, dbPath, overrides, onStoreClose, formCollectionProviders, agentPluginLayout, agentPluginLifecycle, assistantAgentInventory, federatedMcpPresetRegistry, resolvedSiteBinding, resolvedThemesDir, skillLayout, kernel, blobStore, isMediaRemote, mediaIsRemoteByEnv, resolvedUploadsDir, workspaceId, publishTrustRevocations, chat, mediaProviders, clock, idGen, pluginActivationRepo, postSearchBackfillReady, reportToolAuditError, pluginRuntime, adminPasswordResetReady, analyticsSettingsReady, assistantSettingsReady, commentsSettingsReady, executionSettingsReady, identity, presentationRepo, seoReady, settingsPrincipals, settingsReady, settingsRepo, settingsUiTabsReady, siteDisplayName, siteSettingsReady, siteTimeZone, siteTitlePreservationStore, siteTitleReady, siteTitleSettingsDeps, blobHydrationReady, commentsReady, mediaTransformReady, menuBindingsReady, menuRepo, navLocationBindingRepo, newsletterListRepo, newsletterReady, transformDefinitionRepo, assetRenditionRepo, bus, originRegistry, outbox, redirectHitSink, redirectRepo, formDeliveryRepo, trashRegistry, trashRepo, trashAdapters, isInTrash, removePlugin, removeUser, trash, trashTransaction, redirectsWriteDeps, databaseIntrospection, databaseLedgerRepo, dbOps, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, entryRefsRepo, entryRepo, formDefinitionRepo, sqliteEntryTermRepo, stampWatermark, taxonomyRepo, taxonomyRevisionRepo, termRepo, widgetBindingRepo, commentsCapability, commentsModule, contentTypeIndexProvisioner, contentTypeRepo, formSubmissionRepo, memberRepo, newsletterHooks, newsletterKeyring, newsletterSubscriberDirectory, runtimeMode, siteAssistantSecretKeyring, siteAssistantSecretSealer, externalMcpOAuthDevices, externalMcpServerRepo, siteAssistantCredentialRepo, siteReferenceRepo, projectSiteId, projectStore, projectVault, customCredentialSetRepo, providerConfigSource, providerPlugins, projectKeys, aiTraceSink, observability, tracker, customCredentialsHttpClient, mailDurableOutboxReady, mediaImportHttpClient, outboundTestOrigins, publishContentPeerHttpClient, resolvedMailer, siteBackupHttpClient, assetBlobRepo, mediaRepo, postRepo, changeSets, mediaContentTypeStore, publishContentBaselineRepo, publishContentBundleRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, siteThemes, publishContentApplyPort, agentPluginConnections, derivedPublicOrigin, externalMcpOAuthHttpPorts, guardedOutboundHttpClient, consoleLogger } = required;
   const { adminSurfaceHandlersReady, siteAppBootWork, seoDeps, sitemapService, resolveRouteDeps, siteConsentReady, pluginExports, agentPluginMcp } = composePreAssembly({ kernel, agentPluginConnections, postRepo, settingsRepo, mediaRepo, mediaContentTypeStore, transformDefinitionRepo, originRegistry, clock, siteTitleSettingsDeps, siteSettingsReady, identity, workspaceId, routeDeps: () => routeDeps, agentPluginLifecycle, customCredentialSetRepo, siteAssistantSecretSealer, externalMcpServerRepo, siteAssistantSecretKeyring });
   const routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps = {
@@ -258,7 +262,7 @@ export function assembleRouteDepsPhase(required: AssembleRouteDepsPhaseRequired,
     env: process.env, dbOps, ids: idGen, lock: createOperationUpdateLock({ lock: { acquireOperationLock, releaseOperationLock }, siteId: workspaceId, clock }), getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
   });
 
-  const commerceBinding = compositionCommerce({ dbPath, overrides, resolvedSiteBinding, agentPluginLayout, kernel, workspaceId, clock, idGen, settingsRepo, siteSettingsReady, projectSiteId, providerConfigSource, providerPlugins, observability });
+  const commerceBinding = compositionCommerce({ dbPath, overrides, resolvedSiteBinding, agentPluginLayout, kernel, workspaceId, clock, idGen, settingsRepo, siteSettingsReady, projectSiteId, providerConfigSource, providerPlugins, observability }, { reporter });
 
   routeDeps.commerce = commerceBinding.commerce;
   routeDeps.commerceCatalog = commerceBinding.commerceCatalog;
@@ -300,7 +304,10 @@ interface FinishRouteDepsPhaseRequired {
   widgetAdoptionReady: ReturnType<typeof assembleRouteDepsPhase>["widgetAdoptionReady"];
 }
 
-export function finishRouteDepsPhase(required: FinishRouteDepsPhaseRequired, _optional = {}) {
+export function finishRouteDepsPhase(
+  required: FinishRouteDepsPhaseRequired,
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
+): void {
   const { dbPath, opened, agentPluginLayout, resolvedSiteBinding, resolvedThemesDir, skillLayout, blobStore, mediaStorePorts, provideMediaCredentials, resolvedUploadsDir, workspaceId, postSearchBackfillReady, pluginRuntime, adminPasswordResetReady, identity, settingsRepo, blobHydrationReady, originReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, observability, tracker, publishContentPeerHttpClient, guardedOutboundHttpClient, adminSurfaceHandlersReady, siteAppBootWork, routeDeps, widgetAdoptionReady } = required;
   routeDeps.pluginRuntimeReady = pluginRuntime.attachEnabledPluginsAtBoot();
   opened.beforeStoreClose({ drain: async () => {
@@ -317,7 +324,7 @@ export function finishRouteDepsPhase(required: FinishRouteDepsPhaseRequired, _op
   const savedKeys = composeSiteSavedKeys({ workspaceId, sealer: siteAssistantSecretSealer });
   configureSiteSharing({ dbPath, resolvedSiteBinding, agentPluginLayout, skillLayout, resolvedThemesDir, resolvedUploadsDir, mediaStorePorts, blobStore, workspaceId, identity, settingsRepo, siteAssistantSecretKeyring, siteAssistantSecretSealer, publishContentPeerHttpClient, guardedOutboundHttpClient, routeDeps, savedKeys });
 
-  configureSiteImports({ resolvedSiteBinding, workspaceId, observability, tracker, routeDeps, savedKeys });
+  configureSiteImports({ resolvedSiteBinding, workspaceId, observability, tracker, routeDeps, savedKeys }, { reporter });
 
   routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
   configureVisitorConsentAnalytics({ routeDeps, workspaceId });

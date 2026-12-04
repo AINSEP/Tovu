@@ -139,3 +139,29 @@ test("the owner step restores the staged archive through the composed restore an
   assert.deepEqual(fs.readFileSync(path.join(entry.path, "uploads", STORAGE_KEY)), MEDIA);
   await h.assertOwnerLogin({ dir: entry.path, rejectedPassword: "source-password" });
 });
+
+test("a failed post-commit start persists its incident and owner setup replay returns the same site", async t => {
+  const h = await importFixture(t);
+  const errors: unknown[] = [];
+  const failure = new Error("private start failure");
+  const backend = composeSiteImportBackend({
+    workspaceId: "start-failure", workspace: h.workspace, savedKeys: { restore: leaveSavedKeysOut },
+    startSite: async () => { throw failure; },
+  }, { reporter: { record({ error, operation }) {
+    errors.push([error, operation]);
+    return { errorId: "ERR-1111-2222-3333-4444" };
+  } } });
+  const principalId = "owner";
+  const source = await backend.upload({ principalId, archive: h.archive });
+  const { importId } = await backend.importBackup({ principalId, source });
+  const input = { principalId, importId, adminPassword: OWNER_PASSWORD };
+  const created = await backend.completeOwner(input);
+  assert.equal(created.status, "ready");
+  assert.ok(created.newSiteId);
+  assert.equal(created.error, "Site created with its owner. Start it from Sites to open admin. Contact support with error ID ERR-1111-2222-3333-4444.");
+  assert.equal(backend.get(input).error, created.error);
+  const retried = await backend.completeOwner(input);
+  assert.equal(retried.newSiteId, created.newSiteId);
+  assert.equal(retried.error, created.error);
+  assert.deepEqual(errors, [[failure, "site.import.start"]]);
+});

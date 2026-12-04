@@ -216,14 +216,30 @@ test("the default OS watcher refreshes discovery and the preview marker after a 
   assert.deepEqual(errors, []);
 });
 
-test("without an onError option, an opening failure is logged rather than thrown", async (t) => {
-  const logged: unknown[][] = [];
-  t.mock.method(console, "error", (...args: unknown[]) => { logged.push(args); });
-  const missing = path.join(os.tmpdir(), `tovu-theme-watch-missing-${process.pid}-${Date.now()}`);
-  const startThemeWatcher = createThemeWatcher({ onError: reportThemeWatchError });
-  const watcher = startThemeWatcher({ themesDir: missing, refresh: ({ themesDir }) => refreshWatchedThemes({ themes: [], themesDir }) });
-  await watcher.stop();
-  assert.equal(logged.length, 1);
-  assert.equal(logged[0][0], "[theme-watcher] theme refresh failed");
-  assert.equal((logged[0][1] as NodeJS.ErrnoException).code, "ENOENT");
+test("a failed refresh records one incident and the next change still refreshes", async (t) => {
+  const f = fixture(t);
+  await f.watcher.stop();
+  const records: unknown[] = [];
+  const error = new Error("refresh failed");
+  const reporter = { record: (input: unknown) => {
+    records.push(input);
+    return { errorId: "ERR-1111-2222-3333-4444" };
+  } };
+  let changed!: Parameters<ThemeWatchPort["open"]>[0]["onChange"];
+  let refreshes = 0;
+  const start = createThemeWatcher({ onError: input => reportThemeWatchError(input, { reporter }) });
+  const watcher = start({
+    themesDir: f.themesDir,
+    refresh: () => { if (++refreshes === 1) throw error; },
+  }, { watchPort: { open: input => { changed = input.onChange; return { close() {} }; } } });
+  try {
+    changed({ filename: "static/basic/theme.json" });
+    t.mock.timers.tick(400);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    changed({ filename: "static/basic/theme.json" });
+    t.mock.timers.tick(400);
+    await watcher.stop();
+    assert.equal(refreshes, 2);
+    assert.deepEqual(records, [{ error, operation: "theme.watch.refresh", step: "Refresh watched themes" }]);
+  } finally { await watcher.stop(); }
 });

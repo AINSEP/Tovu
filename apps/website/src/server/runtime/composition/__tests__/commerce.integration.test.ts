@@ -101,10 +101,10 @@ async function fixture(t: test.TestContext, dialect: 'sqlite' | 'pglite') {
     assert.equal(new URL(form.get('success_url')!).origin, configuration.publicOrigin);
     return { status: 200, headers: {}, bodyText: JSON.stringify(session) };
   } };
-  const boot = (workerOwner = true) => {
+  const boot = (workerOwner = true, options: Parameters<typeof composeCommerce>[1] = {}) => {
     current = composeCommerce({ kernel: kernel!, workerOwner, workerDirectory: root, workspaceRoot: root,
       workspaceId: 'shop', siteId: 'site', settingsRepo, settingsReady: Promise.resolve(), providerConfig,
-      providers: { paymentProviders: () => slots }, httpClient, clock, idGen }, { warn: message => warnings.push(message) });
+      providers: { paymentProviders: () => slots }, httpClient, clock, idGen }, { warn: message => warnings.push(message), ...options });
     return current;
   };
   const stop = async () => { await current?.close(); current = undefined; };
@@ -190,7 +190,22 @@ for (const dialect of ['sqlite', 'pglite'] as const) {
     assert.deepEqual(await receiver.receive({ endpoint: endpoint.endpoint, ...f.sign() }), { status: 200, body: { received: 1, duplicates: 0, ignored: false } });
     assert.equal((await runtime.commerce.readOrder({ memberId: 'buyer', orderId: created.order.id })).order.status, 'pending', 'non-owner composition does not run settlement');
     await f.stop();
-    runtime = f.boot(true);
+    const reports: unknown[] = [];
+    const ownershipFault = new Error('settlement lock unavailable');
+    let acquisitions = 0;
+    runtime = f.boot(true, {
+      settlementOwnership: async run => {
+        if (++acquisitions === 1) throw ownershipFault;
+        await run();
+        return { acquired: true };
+      },
+      reporter: { record(input, options) {
+        reports.push([input.operation, input.error, options?.attributes]);
+        return { errorId: 'ERR-1111-2222-3333-4444' };
+      } },
+    });
+    await eventually(async () => reports.length, count => count === 1);
+    assert.deepEqual(reports, [['commerce.settlement', ownershipFault, { settlementStage: 'ownership' }]]);
     const settled = await eventually(() => runtime.commerce.readOrder({ memberId: 'buyer', orderId: created.order.id }), view => view.order.status === 'paid');
     assert.deepEqual([settled.order.status, settled.order.version, settled.payment?.status, f.requests.length], ['paid', 2, 'succeeded', 1]);
     assert.deepEqual(await sqlPaymentsLedger({ kernel: f.kernel() }).transaction({ fn: tx => tx.listPendingOutbox({ limit: 10 }) }), []);

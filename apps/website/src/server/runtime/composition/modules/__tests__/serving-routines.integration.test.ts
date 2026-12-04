@@ -1,3 +1,4 @@
+import { RoutineService } from "@jini-ai/daemon";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -36,11 +37,12 @@ function site(t: { after: (fn: () => void) => void }) {
   return { hooks };
 }
 
-function boot(t: { after: (fn: () => void) => void }, { desktopEligible = true, hooks = site(t).hooks, holderId = "boot-a", opened = { count: 0 } } = {}) {
+function boot(t: { after: (fn: () => void) => void }, { desktopEligible = true, hooks = site(t).hooks, holderId = "boot-a", opened = { count: 0 },
+  reporter = { record: () => assert.fail("no incident is expected") } as Parameters<typeof startServingRoutines>[0]["reporter"] } = {}) {
   const routeErrors = createRouteIncidentReporter().errors;
   const router = Router();
   const channel = fakeChannel();
-  const serving = startServingRoutines({ errors: routeErrors, routeDeps, router, desktopEligible, releaseEnabled: true, reporter: { record: () => assert.fail("no incident is expected") } }, { storeHooks: hooks, channel, composeOverrides: {
+  const serving = startServingRoutines({ errors: routeErrors, routeDeps, router, desktopEligible, releaseEnabled: true, reporter }, { storeHooks: hooks, channel, composeOverrides: {
     timers: { schedule: () => () => {} }, log: () => {}, writeBeacon: async () => {},
     openSqlite: (file) => { opened.count += 1; return openNativeSqlite(file); },
     policy: { releaseEnabled: true, access: async ({ actor }) => actor.principalId === "owner-1" } } });
@@ -87,6 +89,33 @@ test("a verified boot installs the wake receiver and stop removes it", async (t)
   assert.equal(channel.listeners.size, 1);
   await serving.stop();
   assert.equal(channel.listeners.size, 0);
+});
+
+test("the serving wake callback records synchronous and asynchronous faults once each", async t => {
+  const incidents = createRouteIncidentReporter();
+  const { serving, channel } = boot(t, { reporter: incidents.reporter });
+  await serving.ready;
+  const sync = new Error("synchronous wake fault");
+  const rejected = new Error("asynchronous wake fault");
+  let calls = 0;
+  t.mock.method(RoutineService.prototype, "reconcile", () => {
+    if (++calls === 1) throw sync;
+    return Promise.reject(rejected);
+  });
+  try {
+    const wake = { type: "routines.reconcile", reason: "wake" };
+    for (const listener of channel.listeners) {
+      listener({ type: "other" });
+      listener(wake);
+      listener(wake);
+    }
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(calls, 2);
+    assert.equal(incidents.entries.length, 2);
+    assert.deepEqual(incidents.reports.map(report => [report.context.operation, report.error]), [
+      ["routine.wake", sync], ["routine.wake", rejected],
+    ]);
+  } finally { await serving.stop(); }
 });
 
 test("passive profile: a second window on the same site sees other-window", async (t) => {

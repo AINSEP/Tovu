@@ -1,3 +1,4 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { providerPluginBoot } from "./provider-identity.js";
 import type { ByokToolSurfaceDeps } from "#src/assistant/index";
@@ -18,7 +19,10 @@ interface ConfigureSiteImportsRequired {
   savedKeys: ReturnType<typeof composeSiteSavedKeys>;
 }
 
-export function configureSiteImports(required: ConfigureSiteImportsRequired, _optional = {}): void {
+export function configureSiteImports(
+  required: ConfigureSiteImportsRequired,
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
+): void {
   const { resolvedSiteBinding, workspaceId, observability, tracker, routeDeps, savedKeys } = required;
   // Import needs local site creation and a known sites home, not the switcher: desktop serves
   // `<home>/<name>` pinned and starts its own sites, so it has no supervisor here.
@@ -29,7 +33,7 @@ export function configureSiteImports(required: ConfigureSiteImportsRequired, _op
     routeDeps.siteImportBackend = composeSiteImportBackend({ workspaceId, workspace, savedKeys,
       // Wait for the new site to answer, so the import's "Open" link never points at a port still booting.
       startSite: async input => importSupervisor ? startLocalSiteWhenRunning({ supervisor: importSupervisor, name: input.name }) : { adminUrl: null, status: "stopped" },
-    }, { tracker, observability,
+    }, { tracker, observability, reporter,
       setupBase: "/api/admin/v1/workspaces/" + encodeURIComponent(workspaceId) + "/site-imports",
       report: ({ importId, status }) => console.info("[site-import]", importId, status) });
   }

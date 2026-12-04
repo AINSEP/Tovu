@@ -1,3 +1,5 @@
+import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
+import type { ObservabilityPort, OperationTracker } from "@jini-ai/core/contracts/observability";
 import { isOwnShareFolder } from "#src/features/site-backup/share-service";
 import { lstat, readdir, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -89,20 +91,54 @@ function createRetentionReports({ signal, reportOnlyForSignal, reportError, log 
   reportOnlyForSignal: ((signal: AbortSignal) => readonly ReportOnlyRetentionPolicy[]) | undefined;
   reportError: ReportErrorHook;
   log: (line: string) => void;
-}) {
+}, { takeOperation }: { takeOperation: () => OperationTracker }) {
   let report: RetentionReport | undefined;
   let reported: Promise<RetentionReport> | undefined;
   const policies = reportOnlyForSignal?.(signal) ?? [];
   return {
     onReport(value: RetentionReport) {
+      const tracker = takeOperation();
       reported = withReportOnly({ value, policies, reportError }, {}).then(full => {
         report = full;
+        const failed = full.status === "completed" && full.policies.some(policy => policy.status === "failed");
+        endOnce({ tracker, verdict: { outcome: failed ? "failed" : full.status, failed } });
         log(`[storage-retention] ${JSON.stringify(full)}`);
         return full;
       });
     },
     pending: () => reported,
     lastReport: () => report,
+  };
+}
+
+interface RetentionOptions {
+  bootDelayMs?: number;
+  intervalMs?: number;
+  scheduledDryRun?: boolean;
+  freePagesDelayMs?: number;
+  freePagesIntervalMs?: number;
+  observability?: Pick<ObservabilityPort, "trackOperation">;
+}
+
+function trackRetentionPolicies(
+  { policies, observability }: { policies: readonly RetentionPolicy[]; observability?: RetentionOptions["observability"] },
+  _optional = {},
+): { policies: RetentionPolicy[]; takeOperation: () => OperationTracker } {
+  let active: OperationTracker | undefined;
+  const operation = (): OperationTracker => active ??= startOperation({ name: "storage.retention", observability });
+  return {
+    policies: policies.map(policy => ({
+      ...policy,
+      measure: () => operation().run(() => policy.measure()),
+      sweep: input => operation().run(() => policy.sweep(input)),
+    })),
+    takeOperation() {
+      // Jini delivers onReport before starting the next pass. Report-only measurements can
+      // finish asynchronously, so release this slot before awaiting them.
+      const tracker = operation();
+      active = undefined;
+      return tracker;
+    },
   };
 }
 
@@ -118,16 +154,17 @@ export function startSiteRetention(
     reportError: ReportErrorHook;
     log: (line: string) => void;
   },
-  { bootDelayMs = 300000, intervalMs = 86400000, scheduledDryRun = true, freePagesDelayMs = 600000, freePagesIntervalMs = 86400000 } = {},
+  { bootDelayMs = 300000, intervalMs = 86400000, scheduledDryRun = true, freePagesDelayMs = 600000, freePagesIntervalMs = 86400000, observability }: RetentionOptions = {},
 ) {
   const controller = new AbortController();
   let timer: unknown;
-  const reports = createRetentionReports({ signal: controller.signal, reportOnlyForSignal, reportError, log });
+  const tracked = trackRetentionPolicies({ policies: policiesForSignal(controller.signal), observability });
+  const reports = createRetentionReports({ signal: controller.signal, reportOnlyForSignal, reportError, log }, tracked);
   const freePagesWork = freePagesForSignal?.(controller.signal);
   const freePages = freePagesWork && startFreePageSchedule({ work: freePagesWork, scheduler, signal: controller.signal, reportError }, { delayMs: freePagesDelayMs, intervalMs: freePagesIntervalMs });
   let ready = false;
   const runner = createRunner({
-    policies: policiesForSignal(controller.signal), clock, scheduler,
+    policies: tracked.policies, clock, scheduler,
     reportError: (error, { policyId }) => reportError({ error, policyId }, {}),
   }, { intervalMs, scheduledDryRun, onReport: reports.onReport });
   return {

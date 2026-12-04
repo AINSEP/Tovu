@@ -489,14 +489,55 @@ test("maintenance: stop during a pass skips the remaining steps and schedules no
   assert.equal(queue.length, 0);
 });
 
-test("maintenance: a pass whose ready rejects is logged and rescheduled; the default logger is console.error", async (t) => {
-  const errors = t.mock.method(console, "error", () => undefined);
-  const { runtime } = maintenanceRuntime({ ready: Promise.reject(new Error("never")) });
-  const { timers, queue, fire } = manualTimers();
-  const loop = startSiteSearchMaintenance({ runtime }, { timers });
+for (const phase of ["reconcile", "backfill"] as const) {
+  test(`maintenance: reports a failed ${phase} phase and preserves phase ordering`, async () => {
+    const failure = new Error("index unavailable");
+    const { runtime, calls } = maintenanceRuntime({ [phase]: async () => { throw failure; } });
+    const { timers, queue, fire } = manualTimers();
+    const records: string[] = [];
+    const loop = startSiteSearchMaintenance({ runtime }, { timers, reporter: { record(input) {
+      assert.equal(input.error, failure);
+      records.push(input.operation);
+      return { errorId: "ERR-1111-2222-3333-4444" };
+    } } });
+    await fire();
+    assert.deepEqual(records, [`site.search.maintenance.${phase}`]);
+    assert.deepEqual(calls.filter(Array.isArray).map(call => call[0]), ["startRebuild", "reconcile", "backfill"]);
+    assert.equal(queue.length, 1);
+    await loop.stop();
+  });
+}
+
+test("maintenance: a rejected readiness records one pass incident and reschedules once", async () => {
+  const failure = new Error("never ready");
+  const { runtime } = maintenanceRuntime({ ready: Promise.reject(failure) });
+  const { timers, queue, fire, cleared } = manualTimers();
+  const records: string[] = [];
+  const loop = startSiteSearchMaintenance({ runtime }, { timers, reporter: { record(input) {
+    assert.equal(input.error, failure);
+    records.push(input.operation);
+    return { errorId: "ERR-1111-2222-3333-4444" };
+  } } });
   await fire();
-  assert.equal(errors.mock.calls[0]!.arguments[0], "[site-search] maintenance pass failed; retrying after the idle interval");
+  assert.deepEqual(records, ["site.search.maintenance"]);
   assert.equal(queue.length, 1);
+  await loop.stop();
+  assert.equal(cleared.length, 1);
+});
+test("maintenance: an escaped reschedule fault records one pass incident", async () => {
+  const { runtime } = maintenanceRuntime();
+  const failure = new Error("timer unavailable");
+  const { timers, queue, fire } = manualTimers();
+  const records: unknown[] = [];
+  const loop = startSiteSearchMaintenance({ runtime }, {
+    timers: { ...timers, set(input) { if (input.ms > 0) throw failure; return timers.set(input); } },
+    reporter: { record({ error, operation }) {
+      records.push([error, operation]); return { errorId: "ERR-1111-2222-3333-4444" };
+    } },
+  });
+  await fire();
+  assert.deepEqual(records, [[failure, "site.search.maintenance"]]);
+  assert.equal(queue.length, 0);
   await loop.stop();
 });
 

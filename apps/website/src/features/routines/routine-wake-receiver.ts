@@ -34,16 +34,21 @@ export function installRoutineWakeReceiver(
     reconcile: (input: { reason: "wake" }, optional: Record<string, never>) => Promise<unknown>;
     eligible: boolean;
     /** The serving site's diagnostic logger, injected (required) so a failure lands where the host logs. */
-    log: (entry: RoutineWakeReceiverLogEntry) => void;
+    log?: (entry: RoutineWakeReceiverLogEntry) => void;
   },
-  _optional: Record<string, never> = {},
+  { onError }: { onError?: (required: { error: unknown }) => void } = {},
 ): () => void {
   if (!eligible || channel === undefined) return () => {};
   const onMessage = (message: unknown): void => {
     if (!isRoutineReconcileMessage({ value: message })) return;
-    const fail = (error: unknown): void => { log({ event: "routine-wake-reconcile-failed", error: errorMessageOf({ error }) }); };
+    const fail = (error: unknown): void => {
+      try {
+        if (onError) onError({ error });
+        else log?.({ event: "routine-wake-reconcile-failed", error: errorMessageOf({ error }) });
+      } catch { /* A hint must never crash the serving child through its reporting callback. */ }
+    };
     try {
-      reconcile({ reason: "wake" }, {}).catch(fail);
+      void reconcile({ reason: "wake" }, {}).catch(fail);
     } catch (error) {
       fail(error);
     }

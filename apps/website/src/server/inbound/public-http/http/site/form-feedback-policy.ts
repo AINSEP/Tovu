@@ -12,6 +12,11 @@ export const FORM_RESULT_MARKUP = {
   hooks: { form: FORM_PRESENTATION_NAMES.formAttr, success: "data-jini-form-success", error: FORM_PRESENTATION_NAMES.errorAttr },
 };
 
+export const FORM_SUBMIT_FAILURE = {
+  message: "We could not confirm that your form was received.",
+  action: "Contact the site owner with this error ID before sending the form again.",
+};
+
 export const FORM_FEEDBACK = {
   validationMessages: ({ html, formHtml, errors }: {
     html: string; formHtml: string; errors: ReadonlyArray<{ field: string; reason: string }>;

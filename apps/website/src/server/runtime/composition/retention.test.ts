@@ -367,3 +367,28 @@ test("stop waits for report-only measurements and a failed one does not hide the
   assert.deepEqual(events, ["next measured", "logged", "stopped"]);
   assert.equal(lifecycle.lastReport(), result);
 });
+
+test("a failed retention policy marks the pass failed and its sibling still measures", async () => {
+  const failure = new Error("cannot stat storage");
+  const spans: unknown[] = [];
+  const incidents: unknown[] = [];
+  const lifecycle = startSiteRetention({
+    createRunner: createRetentionRunner,
+    policiesForSignal: () => [
+      { id: "database-copies", kind: "old-copy", measure: async () => { throw failure; }, sweep: async () => ({ freedBytes: 0, removed: 0 }) },
+      { id: "temp-roots", kind: "old-copy", measure: async () => ({ bytes: 5 }), sweep: async () => ({ freedBytes: 0, removed: 0 }) },
+    ],
+    clock: { now: () => 0 }, scheduler: globalThis, log: () => {},
+    reportError: ({ policyId }) => incidents.push(policyId),
+  }, { observability: { trackOperation(input) {
+    spans.push(input);
+    return { run: work => work(), end: outcome => spans.push(outcome) };
+  } } });
+  try {
+    const report = await lifecycle.runOnce({ dryRun: true });
+    assert.equal(report.status, "completed");
+    assert.deepEqual(report.status === "completed" && report.policies.map(policy => policy.status), ["failed", "measured"]);
+    assert.deepEqual(incidents, ["database-copies"]);
+    assert.deepEqual(spans, [{ name: "storage.retention" }, { outcome: "failed", failed: true }]);
+  } finally { await lifecycle.stop(); }
+});

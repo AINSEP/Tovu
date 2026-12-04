@@ -1,3 +1,8 @@
+import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { bindProcessIncidents } from "#src/server/runtime/composition/error-reporter";
+import { processBuildConstants } from "#src/server/runtime/composition/build-constants";
 import type { SiteImportSource, SiteImportView } from "@jini-ai/core/contracts/site/site-import-history";
 import { randomBytes } from "node:crypto";
 import fsp from "node:fs/promises";
@@ -48,6 +53,8 @@ export async function runImportLocalCommand(
     readRequest?: () => Promise<string>;
     workspace?: SitesWorkspace;
     backend?: SiteImportBackend;
+    reporter?: Pick<ErrorReporter, "record">;
+    observability?: ObservabilityPort;
     mintOwnerPassword?: () => string;
     writeStdout?: (text: string) => void;
     /** Aborts the import; the backend then removes its stage and any half-made site, as for any failure. */
@@ -58,17 +65,30 @@ export async function runImportLocalCommand(
   const text = await (optional.readRequest ?? (() => readRequestLine({ input: process.stdin, stop })))();
   const request = parseRequest({ text });
   const workspace = optional.workspace ?? createSitesWorkspace({});
-  const backend = optional.backend ?? composeSiteImportBackend({ workspaceId: LOCAL_WORKSPACE, workspace, savedKeys: { restore: leaveSavedKeysOut },
-    // The desktop starts the new site itself once it has the result.
+  const reporter = optional.reporter ?? bindProcessIncidents({
+    logger: createConsoleLogger({ prefix: "[import-local]" }), clock: { nowMs: Date.now }, versions: processBuildConstants(),
+  }).reporter;
+  const errors = { reporter, observability: optional.observability };
+  const backendFor = (): SiteImportBackend => optional.backend ?? composeSiteImportBackend({
+    workspaceId: LOCAL_WORKSPACE, workspace, savedKeys: { restore: leaveSavedKeysOut },
+    // The desktop starts the site only after receiving the result protocol.
     startSite: async () => ({ adminUrl: null, status: "stopped" }),
-  });
-  if (request.tidy) { await inPlainWords({ run: () => backend.tidy({}) }); return null; }
+  }, { observability: optional.observability });
+  if (request.tidy) {
+    await inPlainWords({ stage: "tidy", run: () => backendFor().tidy({}), errors });
+    return null;
+  }
   const signal = optional.signal ?? terminationSignal({ stop });
-  const done = await inPlainWords({ run: async () => {
+  const { backend, staged } = await inPlainWords({ stage: "verify", errors, run: async () => {
+    const backend = backendFor();
     const source = await resolveSource({ request, backend });
     const staged = await backend.importBackup({ principalId: LOCAL_PRINCIPAL, source }, { signal });
-    return backend.completeOwner({ principalId: LOCAL_PRINCIPAL, importId: staged.importId, adminPassword: (optional.mintOwnerPassword ?? mintOwnerPassword)() }, { signal });
-  } });
+    return { backend, staged };
+  } }, { signal });
+  const done = await inPlainWords({ stage: "restore", errors, run: () => backend.completeOwner({
+    principalId: LOCAL_PRINCIPAL, importId: staged.importId,
+    adminPassword: (optional.mintOwnerPassword ?? mintOwnerPassword)(),
+  }, { signal }) }, { signal });
   const result = localResult({ view: done, home: workspace.home({}) });
   (optional.writeStdout ?? ((line: string) => process.stdout.write(line)))(`${JSON.stringify(result)}\n`);
   return result;
@@ -139,18 +159,46 @@ async function readBoundedArchive({ file }: { file: string }): Promise<Buffer> {
   } finally { await handle.close(); }
 }
 
-/** The importer's refusals are already written for a person; anything else keeps its raw text for details. */
-async function inPlainWords<T>({ run }: { run: () => Promise<T> }, _options = {}): Promise<T> {
-  try { return await run(); }
-  catch (error) {
-    if (error instanceof SiteShareRefusal) throw new ValidationError({ message: error.message });
-    // Import-history refusals (missing, damaged, newer, busy) already carry a plain sentence and an error ID.
-    if (error instanceof ImportHistoryUnavailable) throw new ValidationError({ message: error.message });
-    // A second app window importing at the same time waits on the first one's lock, then gives up.
-    if (error instanceof FileLockTimeoutError) throw new ValidationError({ message: IMPORT_BUSY });
-    // The zip reader's own sentence for a file that is not a zip; the person gets words they can act on.
-    if (error instanceof Error && /end of central directory|not a zip file/i.test(error.message)) throw new ValidationError({ message: NOT_A_ZIP });
-    throw error;
+const IMPORT_STAGE_FAILURE = {
+  verify: "The archive could not be staged. No site was created.",
+  restore: "The import outcome could not be confirmed. Check Sites before trying again.",
+  tidy: "Old import files could not be cleared.",
+};
+
+function importRefusal({ error }: { error: unknown }, _optional = {}): ValidationError | undefined {
+  if (error instanceof ValidationError) return error;
+  if (error instanceof SiteShareRefusal || error instanceof ImportHistoryUnavailable) return new ValidationError({ message: error.message });
+  if (error instanceof FileLockTimeoutError) return new ValidationError({ message: IMPORT_BUSY });
+  // The ZIP reader provides no typed error for a missing central directory.
+  if (error instanceof Error && /end of central directory|not a zip file/i.test(error.message)) return new ValidationError({ message: NOT_A_ZIP });
+  return undefined;
+}
+
+async function inPlainWords<T>(
+  { run, stage, errors }: {
+    run: () => T | Promise<T>; stage: keyof typeof IMPORT_STAGE_FAILURE;
+    errors: { reporter: Pick<ErrorReporter, "record">; observability?: ObservabilityPort };
+  },
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<T> {
+  const { reporter, observability } = errors;
+  const operation = `site.import.${stage}`;
+  const tracker = startOperation({ name: operation, observability });
+  try {
+    const result = await tracker.run(run);
+    endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
+    return result;
+  } catch (error) {
+    const refusal = signal?.aborted && Object.is(error, signal.reason)
+      ? new ValidationError({ message: STOPPED })
+      : importRefusal({ error });
+    if (refusal) {
+      endOnce({ tracker, verdict: { outcome: "refused", failed: false } });
+      throw refusal;
+    }
+    const { errorId } = reporter.record({ error, operation, tracker, step: operation });
+    endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
+    throw new ValidationError({ message: `${IMPORT_STAGE_FAILURE[stage]} Contact support with error ID ${errorId}.` });
   }
 }
 

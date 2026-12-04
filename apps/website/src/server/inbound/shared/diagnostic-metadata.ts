@@ -29,7 +29,8 @@ const OPERATIONS = new Set([
   "desktop.chat.inventory", "desktop.chat.conversation", "desktop.chat.directory", "desktop.chat.answer",
   "desktop-chat.boot", "desktop-chat.bridge", "desktop.sites-tool", "desktop-site-tools.shutdown", "site_assistant.chat",
   "theme-preview:render", "theme-preview:refresh", "tool-access:lower", "site-update:status", "routines:store-open",
-  "agent-plugins:write-note",
+  "agent-plugins:write-note", "forms.submission-ip-expiry", "mail.retention", "trash.purge", "post.go_live.sweep", "storage.retention", "forms.automatic-pull", "site.import.verify", "site.import.restore", "site.import.tidy", "site.import.start", "forms.submit", "commerce.settlement", "theme.watch.refresh", "routine.wake",
+  "site.search.maintenance", "site.search.maintenance.boot-rebuild", "site.search.maintenance.reconcile", "site.search.maintenance.backfill",
   "routes/agent-plugins/admin-surfaces", "routes/agent-plugins/files", "routes/agent-plugins/install-response",
   "routes/agent-plugins/list", "routes/agent-plugins/memory", "routes/agent-plugins/set-enabled",
   "routes/api-keys/deps", "routes/assistant/delete-execution-credential", "routes/assistant/delete-site-credential",
@@ -115,7 +116,7 @@ export function admittedOperation({ operation }: { operation?: string }, _option
 }
 
 const coordinates = { runId: UUID, batchId: UUID, requestId: UUID, principalId: UUID };
-const hostLabels = { route: ROUTE, "http.route": ROUTE, method: METHOD, "http.method": METHOD, process: PROCESS, processLossReason: PROCESS_LOSS, target: /^site-session$/, exitSignal: /^SIG[A-Z0-9]{1,12}$/, scopeKey: TRACE, stage: STARTUP_STAGE, executionId: UUID };
+const hostLabels = { route: ROUTE, "http.route": ROUTE, method: METHOD, "http.method": METHOD, process: PROCESS, processLossReason: PROCESS_LOSS, target: /^site-session$/, exitSignal: /^SIG[A-Z0-9]{1,12}$/, scopeKey: TRACE, stage: STARTUP_STAGE, postId: UUID, settlementStage: /^(?:schema|binding|inbox|projection|reconcile|ownership)$/, retentionPolicy: /^(?:share-files|database-copies|temp-roots|media-bytes|db-free-pages)$/, executionId: UUID };
 const wireLabels = { incidentId: ID, traceId: TRACE, spanId: SPAN };
 const hostCoordinateLabels: Record<string, RegExp> = { ...coordinates, ...hostLabels };
 const wireCoordinateLabels: Record<string, RegExp> = { ...coordinates, ...wireLabels };

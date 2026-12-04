@@ -152,7 +152,8 @@ export function startServingRoutines(required: ServingRoutinesRequired, optional
     policy: { releaseEnabled, access }, reporter: required.reporter, ...optional.composeOverrides,
   }, ownerChatRunHandler({ routeDeps, access }, optional)).then((handle) => {
     if (!stopped) removeReceiver = installRoutineWakeReceiver({ channel: optional.channel ?? parentChannel(), reconcile: handle.reconcile,
-      eligible: desktopEligible && releaseEnabled, log: ({ event, error }) => logRoutineEvent({ event, error }) });
+      eligible: desktopEligible && releaseEnabled,
+    }, { onError: ({ error }) => required.reporter.record({ error, operation: "routine.wake", step: "Reconcile routines after wake" }) });
     return handle;
   }).finally(settle);
   ready.catch((error: unknown) => logRoutineEvent({ event: "routine-compose-failed", error }));

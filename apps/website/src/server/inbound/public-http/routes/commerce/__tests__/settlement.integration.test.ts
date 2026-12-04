@@ -1,3 +1,4 @@
+import { createCommerceWorker, traceSettlementPass } from "#src/server/runtime/composition/commerce-worker";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -215,7 +216,30 @@ for (const dialect of ["sqlite", "pglite", "postgres"] as const) {
       await projector.handle({ message });
       throw new Error("fixture crash after durable projection, before relay acknowledgment");
     } } });
-    assert.deepEqual(await crashRelay.runOnce({ limit: 10 }), { published: 0, stopped: true });
+    const spans: unknown[] = [], incidents: unknown[] = [];
+    const settlement = createCommerceWorker({
+      owner: true, directory: "unused", active: async () => true, hasPending: async () => true, warn: () => {},
+      run: () => traceSettlementPass({ run: async ({ setStage }) => {
+        setStage("projection");
+        const projection = await crashRelay.runOnce({ limit: 10 });
+        assert.deepEqual(projection, { published: 0, stopped: true });
+        if (projection.stopped) throw new Error("Durable order projection is delayed.");
+      } }, { observability: { trackOperation(input) {
+        spans.push(input);
+        return { run: work => work(), end: verdict => spans.push(verdict) };
+      } } }),
+    }, {
+      acquire: () => () => {}, schedule: () => () => {},
+      reporter: { record(input, options) {
+        incidents.push([input.operation, options?.attributes]);
+        return { errorId: "ERR-1111-2222-3333-4444" };
+      } },
+    });
+    try { await settlement.kick(); } finally { await settlement.close(); }
+    assert.deepEqual(spans, [
+      { name: "commerce.settlement" }, { outcome: "failed", failed: true, attributes: { settlementStage: "projection" } },
+    ]);
+    assert.deepEqual(incidents, [["commerce.settlement", { settlementStage: "projection" }]]);
     const projected = await f.request(`${ordersPath}/${placed.order.id}`);
     assert.deepEqual([((await projected.json()) as CommerceBuyerOrder).order.status, (await f.pending())[0]?.id], ["paid", outbox.id]);
     // Recreate the SQL adapter and consumer after the crash; no in-memory dedupe can hide a second write.

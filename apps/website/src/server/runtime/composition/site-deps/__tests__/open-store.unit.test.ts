@@ -90,14 +90,3 @@ test("a supplied database is not overwritten by the site's stock seed", async t 
   t.after(async () => { await release(); closeSqliteConnection({ source: db }); });
   assert.equal(fs.existsSync(dbPath), false, "the stock seed was copied to the database path");
 });
-
-test("a mail-retention pass that fails on the owner's store is reported as a warning", async t => {
-  const real = await openCompositionStore({ dbPath: ":memory:" }, { overrides: { storeRole: "client" } });
-  t.after(real.release);
-  const down = new Proxy({}, { get: () => () => Promise.reject(new Error("database down")) });
-  const warnings = t.mock.method(console, "warn", () => undefined);
-  const supplied = { ...real.store, content: down } as unknown as Overrides["store"];
-  const { release } = await openCompositionStore({ dbPath: ":memory:" }, { overrides: { store: supplied, chatExpirySweep: { intervalMs: 3_600_000 } } });
-  await release();
-  assert.deepEqual(warnings.mock.calls.map(call => call.arguments).filter(([message]) => String(message).startsWith("[mail-retention]")), [["[mail-retention] purge failed"]]);
-});

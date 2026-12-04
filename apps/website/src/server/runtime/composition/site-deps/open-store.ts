@@ -1,3 +1,7 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { bindProcessIncidents } from "../error-reporter.js";
+import { processBuildConstants } from "../build-constants.js";
 import type { SiteStorage } from "#src/platform/site-dir/types";
 import { openSiteStore, type SiteStore, type SiteStoreRole } from "../open-site-store.js";
 import { builtInContentSeedDbPath, defaultChatDbPath } from "../site-paths.js";
@@ -11,6 +15,8 @@ import { startChatExpirySweep } from "#src/assistant/persistence/chat-expiry-swe
 import { startMailRetention } from "@jini-ai/platform/mail/sql";
 import { startSubmissionIpExpirySweep } from "#src/features/forms/submission-ip-expiry-sweep";
 import { type CreateSiteRouteDepsOverrides, resolveSiteBindingOverride } from "./overrides.js";
+
+let sweepBuildVersions: ReturnType<typeof processBuildConstants> | undefined;
 
 /**
  * First-boot-only: turns a deployed container's stock `content.seed.db` into this site's live
@@ -45,6 +51,24 @@ function prepareCompositionStorage({ dbPath, overrides }: {
  */
 export type StoreCloseRegistration = (() => unknown) | Promise<() => unknown>;
 
+type SweepReporter = Pick<ErrorReporter, "record">;
+type OpenStoreOverrides = Partial<CreateSiteRouteDepsOverrides> & { sweepReporter?: SweepReporter };
+
+interface OwnerSweeps {
+  stopChatSweep(): Promise<void>;
+  stopSubmissionIpSweep(): Promise<void>;
+  stopMailRetention(): Promise<void>;
+  backgroundReporter?: SweepReporter;
+  admitSweepTracker: ReturnType<typeof bindProcessIncidents>["admit"];
+}
+
+interface CompositionStore extends Pick<OwnerSweeps, "backgroundReporter" | "admitSweepTracker"> {
+  store: SiteStore;
+  release(): Promise<void>;
+  onClose(required: { registration: StoreCloseRegistration }, optional?: Record<string, never>): void;
+  beforeClose(required: { drain: () => Promise<void> }, optional?: Record<string, never>): void;
+}
+
 /**
  * The prelude's store step (R1 plan R1d): the site's storage choice from its `.site-meta.json`
  * (absent = SQLite), then the content + chat store it names. When `overrides.db` is supplied (the
@@ -65,8 +89,9 @@ export type StoreCloseRegistration = (() => unknown) | Promise<() => unknown>;
  */
 export async function openCompositionStore(
   { dbPath }: { dbPath: string },
-  { overrides = {} }: { overrides?: Partial<CreateSiteRouteDepsOverrides> } = {}
-): Promise<{ store: SiteStore; release: () => Promise<void>; onClose: (required: { registration: StoreCloseRegistration }, optional?: Record<string, never>) => void; beforeClose: (required: { drain: () => Promise<void> }, optional?: Record<string, never>) => void }> {
+  { overrides: storeOverrides = {}, sweepReporter }: { overrides?: Partial<CreateSiteRouteDepsOverrides>; sweepReporter?: SweepReporter } = {},
+): Promise<CompositionStore> {
+  const overrides: OpenStoreOverrides = { ...storeOverrides, sweepReporter };
   const storage = prepareCompositionStorage({ dbPath, overrides });
   hydrateContentDbIfNeeded({ dbPath, storage }, { overrides });
   const role = overrides.storeRole ?? "owner";
@@ -75,7 +100,8 @@ export async function openCompositionStore(
   // seed) unless `overrides.db`, then `chat.db` beside it (`defaultChatDbPath`). `chat.db`'s
   // directory is `dirname(dbPath)`, which the content open already required to exist.
   const opened = supplied ?? (await openSiteStore({ storage, dbPath, chatDbPath: resolveChatDbPath({ dbPath }, { overrides }), role }, { db: overrides.db, ...(overrides.sqliteOpen ? { sqliteOpen: overrides.sqliteOpen } : {}) }));
-  const { stopChatSweep, stopSubmissionIpSweep, stopMailRetention } = startOwnerSweeps({ role, opened }, { overrides });
+  const { stopChatSweep, stopSubmissionIpSweep, stopMailRetention, backgroundReporter, admitSweepTracker } =
+    startOwnerSweeps({ role, opened }, { overrides });
   const registrations: StoreCloseRegistration[] = [];
   const bootDrains: Array<() => Promise<void>> = [];
   const stopStoreUsers = async (): Promise<void> => {
@@ -94,6 +120,8 @@ export async function openCompositionStore(
   overrides.onStoreOpened?.({ store: store });
   return {
     store,
+    backgroundReporter,
+    admitSweepTracker,
     release: supplied === undefined ? store.close : stopStoreUsers,
     onClose: ({ registration }, _optional = {}) => { registrations.push(registration); },
     beforeClose: ({ drain }, _optional = {}) => { bootDrains.push(drain); },
@@ -118,11 +146,37 @@ export function resolveChatDbPath(
  */
 function startOwnerSweeps(
   { role, opened }: { role: SiteStoreRole; opened: SiteStore },
-  { overrides = {} }: { overrides?: Partial<CreateSiteRouteDepsOverrides> } = {}
-): { stopChatSweep: () => Promise<void>; stopSubmissionIpSweep: () => Promise<void>; stopMailRetention: () => Promise<void> } {
-  if (role !== "owner") return { stopChatSweep: async () => {}, stopSubmissionIpSweep: async () => {}, stopMailRetention: async () => {} };
+  { overrides = {} }: { overrides?: OpenStoreOverrides } = {},
+): OwnerSweeps {
+  const stop = async (): Promise<void> => {};
+  if (role !== "owner") return { stopChatSweep: stop, stopSubmissionIpSweep: stop, stopMailRetention: stop, admitSweepTracker: () => {} };
+  // The first purge can fail while the site's providers are still booting.
+  const incidents = overrides.sweepReporter
+    ? { reporter: overrides.sweepReporter, admit: () => {} }
+    : bindProcessIncidents({
+      logger: createConsoleLogger({ prefix: "" }), clock: { nowMs: Date.now }, versions: sweepBuildVersions ??= processBuildConstants(),
+    });
+  const { reporter } = incidents;
   const stopChatSweep = startChatExpirySweep({ store: opened.chat }, overrides.chatExpirySweep);
-  const stopSubmissionIpSweep = startSubmissionIpExpirySweep({ kernel: opened.content });
-  const stopMailRetention = startMailRetention({ db: opened.content }, { onError: () => console.warn("[mail-retention] purge failed") });
-  return { stopChatSweep, stopSubmissionIpSweep, stopMailRetention };
+  const stopSubmissionIpSweep = startSubmissionIpExpirySweep({ kernel: opened.content }, { reporter });
+  const stopMailRetention = startMailRetention({ db: mailRetentionKernel({ db: opened.content, reporter }) });
+  return { stopChatSweep, stopSubmissionIpSweep, stopMailRetention, backgroundReporter: reporter, admitSweepTracker: incidents.admit };
+}
+
+// In the pinned runner the callback drops the cause. The purge transaction is the narrowest
+// port that sees the original database failure, while the runner still owns scheduling and drain.
+function mailRetentionKernel(
+  { db, reporter }: { db: SiteStore["content"]; reporter: Pick<ErrorReporter, "record"> },
+  _optional = {},
+): SiteStore["content"] {
+  return {
+    ...db,
+    async transaction(run) {
+      try { return await db.transaction(run); }
+      catch (error) {
+        reporter.record({ error, operation: "mail.retention", step: "Purge expired mail activity" });
+        throw error;
+      }
+    },
+  };
 }

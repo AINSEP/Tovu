@@ -1,3 +1,5 @@
+import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { SiteImportRecord } from "@jini-ai/core/contracts/site/site-import-history";
 import fs from "node:fs";
 import type { ImportHistoryPolicy } from "@jini-ai/core/contracts/site/site-import-history";
 import type { SqliteSyncClient } from "@jini-ai/core/contracts/storage";
@@ -41,6 +43,7 @@ export function composeSiteImportBackend(
   },
   optional: {
     tracker?: Tracker;
+    reporter?: Pick<ErrorReporter, "record">;
     observability?: ObservabilityPort;
     setupBase?: string;
     report?: (required: { importId: string; status: string }) => void;
@@ -51,8 +54,14 @@ export function composeSiteImportBackend(
   const clock = { nowMs: () => Date.now() };
   const payloadFs = createSiteImportPayloadFs({});
   const { authority, backfill } = bindImportHistory({ directory, clock, payloadFs });
+  const start = bindImportedSiteStart({ startSite }, optional);
   // Binds Jini's site import registry to this host's node durable-JSON files and file lock.
-  const registry = new SiteImportRegistry({ directory, history: authority.history, payload: {
+  const registry = new class extends SiteImportRegistry {
+    override put({ row }: { row: SiteImportRecord }): void {
+      start.project({ row });
+      super.put({ row });
+    }
+  }({ directory, history: authority.history, payload: {
     fs: payloadFs, clock, lock: { withFileLock },
     // Typed here: the published registry types its `payload` as an index into a private member,
     // which declaration emit erases (NEEDS-JINI: export the payload-ports type by name).
@@ -61,7 +70,7 @@ export function composeSiteImportBackend(
   } });
   const args: Parameters<typeof createSiteImportBackend>[0] & { backfill: ReturnType<typeof bindSiteImportBackfill> } = {
     registry, backfill, authority,
-    workspace, createSite, startSite,
+    workspace, createSite, startSite: start.startSite,
     restoreStagedImport: (input, options) => restoreStagedImport({ ...input, savedKeys }, options),
     reader: createShareArchiveReader({ yauzl }),
     http: createDefaultHttpClient({ policy: SITE_IMPORT_EGRESS_POLICY }, { observability: optional.observability }),
@@ -72,6 +81,39 @@ export function composeSiteImportBackend(
     ...(optional.setupBase ? { setupBase: optional.setupBase } : {}),
   };
   return createSiteImportBackend(args, optional.report ? { report: optional.report } : {});
+}
+
+type StartImportedSite = Parameters<typeof composeSiteImportBackend>[0]["startSite"];
+
+function bindImportedSiteStart(
+  { startSite }: { startSite: StartImportedSite },
+  { reporter, observability }: Pick<NonNullable<Parameters<typeof composeSiteImportBackend>[1]>, "reporter" | "observability"> = {},
+): { startSite: StartImportedSite; project: (required: { row: SiteImportRecord }) => void } {
+  let failure: { name: string; message: string } | undefined;
+  return {
+    async startSite(input) {
+      if (!reporter) return startSite(input);
+      const tracker = startOperation({ name: "site.import.start", observability });
+      try {
+        const result = await tracker.run(() => startSite(input));
+        if (result.status === "crashed") throw new Error("The imported site stopped during startup.");
+        endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
+        return result;
+      } catch (error) {
+        const { errorId } = reporter.record({ error, tracker, operation: "site.import.start", step: "Start the imported site" });
+        endOnce({ tracker, verdict: { outcome: "failed", failed: true } });
+        failure = { name: input.name, message: `Site created with its owner. Start it from Sites to open admin. Contact support with error ID ${errorId}.` };
+        return { adminUrl: null, status: "stopped" };
+      }
+    },
+    project({ row }) {
+      if (!failure || row.status !== "ready" || row.newSiteName !== failure.name) return;
+      // The engine calls start while holding the import lock, then writes this same row and
+      // projects its response. Use the existing error field for both the reply and stored replay.
+      row.error = failure.message;
+      failure = undefined;
+    },
+  };
 }
 
 /** Bind fresh history sessions, backfill and the opener to one policy and integrity memo. */

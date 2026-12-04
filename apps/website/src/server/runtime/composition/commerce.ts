@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { type ProviderConfigSource } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import type { ToolRegistration } from "@jini-ai/core";
 import { formatErrorForLog } from "@jini-ai/core";
@@ -6,7 +8,7 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { buildRegistrations as buildCommerceStatusTools, buildCommerceCatalogRegistrations } from "@jini-ai/commerce/tools";
 import { buildCommerceResolutionRegistrations, type CommerceResolutionToolsRequired } from "@jini-ai/commerce/payments/tools";
-import { createCommerceWorker } from "./commerce-worker.js";
+import { createCommerceWorker, traceSettlementPass } from "./commerce-worker.js";
 import { tableExists, withKernelSessionLock, kernelSessionPoolMax, type KyselyKernel } from "@jini-ai/db/kernel";
 import type { Clock, HttpClientPort, IdGenerator } from "@jini-ai/core/primitives";
 import type { SettingsRepoPort } from "@jini-ai/core/settings";
@@ -71,7 +73,14 @@ function evictOldestAlert({ alerted }: { alerted: Set<string> }, _optional = {})
 
 /** Compose lazily: commerce-off boot neither migrates nor queries catalog or payment tables.
  * @complexity O(1) per request plus existing bounded repository/provider work. */
-export function composeCommerce(required: ComposeCommerceRequired, optional: { warn?: (message: string) => void } = {}): {
+interface ComposeCommerceOptional {
+  warn?: (message: string) => void;
+  reporter?: Pick<ErrorReporter, 'record'>;
+  observability?: Pick<ObservabilityPort, 'trackOperation'>;
+  settlementOwnership?: NonNullable<Parameters<typeof createCommerceWorker>[1]>['withOwnership'];
+}
+
+export function composeCommerce(required: ComposeCommerceRequired, optional: ComposeCommerceOptional = {}): {
   commerce: CommerceRuntime;
   commerceCatalog: {
     listProducts(required?: Record<string, never>, optional?: { readiness?: { active: boolean; ready: boolean } }): ReturnType<ReturnType<typeof commerceStorefrontFor>['listProducts']>;
@@ -95,7 +104,7 @@ export function composeCommerce(required: ComposeCommerceRequired, optional: { w
   const relay = createCommerceProjectionRelay(required, { ledger, sharedDeps, alerts, projector });
   const operator = createPaymentsOperator(sharedDeps, { alerts });
   const { readyServer, checkoutServer } = createCommerceCheckout(storage.poolProblem, resolve);
-  const worker = createCommerceSettlementWorker(required, { storage, ledger, sharedDeps, operator, inbox, relay, isActive, resolve, warn });
+  const worker = createCommerceSettlementWorker({ required, storage, ledger, sharedDeps, operator, inbox, relay, isActive, resolve, warn }, optional);
   const readStatus = createCommerceStatusReader(required, { resolve, isActive, poolProblem: storage.poolProblem });
   const needsAttention = createCommerceAttentionReader(required, { storage, ledger, sharedDeps });
   const warming = warmCommerceRuntime({ storage, isActive, resolve, worker, warn });
@@ -310,33 +319,54 @@ function createCommerceCheckout(poolProblem: string | null, resolve: () => Promi
   return { readyServer, checkoutServer };
 }
 
-function createCommerceSettlementWorker(required: ComposeCommerceRequired, { storage, ledger, sharedDeps, operator, inbox, relay, isActive, resolve, warn }: {
+function createCommerceSettlementWorker({ required, storage, ledger, sharedDeps, operator, inbox, relay, isActive, resolve, warn }: {
+  required: ComposeCommerceRequired;
   storage: ReturnType<typeof createCommerceStorage>; ledger: ReturnType<typeof sqlPaymentsLedger>;
   sharedDeps: ReturnType<typeof createCommerceSharedDeps>; operator: ReturnType<typeof createPaymentsOperator>;
   inbox: ReturnType<typeof createInboxWorker>; relay: ReturnType<typeof createCommerceProjectionRelay>;
   isActive: () => Promise<boolean>; resolve: () => Promise<Binding | null>; warn: (message: string) => void;
-}) {
+}, { reporter, observability, settlementOwnership }: ComposeCommerceOptional = {}): ReturnType<typeof createCommerceWorker> {
   let lastReconcile = 0;
   return createCommerceWorker({ owner: required.workerOwner, directory: required.workerDirectory,
-    // The worker's logger takes the object-args shape; this module's `warn` still takes a bare string.
     warn: ({ message }) => warn(message),
     active: isActive, hasPending: async () => {
       if (!storage.storageReady) return false;
       if (await ledger.transaction({ fn: tx => tx.hasOpenPayment({ workspaceId: required.workspaceId }) })) return true;
       return ledger.transaction({ fn: async tx => (await tx.listDueInbox({ now: Number.MAX_SAFE_INTEGER, limit: 1 })).length > 0
         || (await tx.listPendingOutbox({ limit: 1 })).length > 0 });
-    }, run: async () => {
+    }, run: () => traceSettlementPass({ run: async ({ setStage }) => {
+      setStage('schema');
       if (await isActive()) await storage.ensureSchema();
       else await storage.ensurePaymentSchema();
+      setStage('binding');
       await resolve(); // Refresh original-scope drain selection even when there is no provider I/O.
+      setStage('inbox');
       await inbox.runOnce({ limit: 25 });
+      setStage('projection');
       const projected = storage.catalogReady ? await relay.runOnce({ limit: 25 }) : { stopped: false };
+      setStage('reconcile');
       if (sharedDeps.now() - lastReconcile >= 60_000) {
         lastReconcile = sharedDeps.now();
         for (const mode of ['test', 'live'] as const) await operator.reconcileUnknown({ olderThanMs: 60_000, limit: 10 }, { scope: { workspaceId: required.workspaceId, mode } });
       }
-      if (projected.stopped) throw new Error('Durable order projection is delayed; its outbox message remains queued.');
-    } }, required.kernel.transport === 'node-postgres' ? { withOwnership: run => withKernelSessionLock({ kernel: required.kernel, key: JSON.stringify(['commerce:settlement-worker', required.workspaceId, required.siteId]), run }) } : {});
+      if (projected.stopped) {
+        setStage('projection');
+        throw new Error('Durable order projection is delayed; its outbox message remains queued.');
+      }
+    } }, { observability }) }, {
+    reporter,
+    withOwnership: settlementOwnership ?? settlementSessionOwnership({ required }),
+  });
+}
+
+function settlementSessionOwnership(
+  { required }: { required: ComposeCommerceRequired },
+  _optional = {},
+): ComposeCommerceOptional['settlementOwnership'] {
+  if (required.kernel.transport !== 'node-postgres') return undefined;
+  return run => withKernelSessionLock({
+    kernel: required.kernel, key: JSON.stringify(['commerce:settlement-worker', required.workspaceId, required.siteId]), run,
+  });
 }
 
 async function warmCommerceRuntime(context: {

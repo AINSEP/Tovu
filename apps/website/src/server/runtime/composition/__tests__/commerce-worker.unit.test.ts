@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createCommerceWorker } from '../commerce-worker.js';
+import { createCommerceWorker, traceSettlementPass } from '../commerce-worker.js';
 
 function fixture({ owner = true, active = true, pending = false } = {}) {
   const timers: (() => void)[] = [];
@@ -141,4 +141,70 @@ test('unreadable activation cannot strand previously recorded payment work', asy
     acquire: () => () => {}, schedule: () => () => {},
   });
   await worker.kick(); assert.equal(runs, 1); await worker.close();
+});
+
+test('ownership faults retain their cause and queued settlement runs after the existing retry', async () => {
+  const failure = new Error('lock I/O failed');
+  const incidents: unknown[] = [], warnings: string[] = [], timers: (() => void)[] = [];
+  let acquisitions = 0, runs = 0;
+  const worker = createCommerceWorker({
+    owner: true, directory: 'unused',
+    active: async () => false, hasPending: async () => runs === 0,
+    run: async () => { runs++; },
+    warn: ({ message }) => warnings.push(message),
+  }, {
+    withOwnership: async run => {
+      if (++acquisitions === 1) throw failure;
+      await run(); return { acquired: true };
+    },
+    schedule: run => { timers.push(run); return () => {}; },
+    reporter: { record(input, options) {
+      incidents.push([input.operation, input.error, options?.attributes]);
+      return { errorId: 'ERR-1111-2222-3333-4444' };
+    } },
+  });
+  try {
+    await worker.kick(); await tick();
+    assert.equal(runs, 0);
+    assert.deepEqual(incidents, [['commerce.settlement', failure, { settlementStage: 'ownership' }]]);
+    assert.deepEqual(warnings, []);
+    const retry = timers.shift();
+    assert.ok(retry); retry(); await tick();
+    assert.equal(runs, 1);
+    assert.equal(incidents.length, 1);
+  } finally { await worker.close(); }
+});
+
+test('settlement records a fresh incident after a successful pass clears the delayed state', async () => {
+  const timers: (() => void)[] = [];
+  const faults: unknown[] = [];
+  const cause = new Error('projection unavailable');
+  let runs = 0;
+  const worker = createCommerceWorker({
+    owner: true, directory: 'unused', active: async () => true, hasPending: async () => true, warn: () => {},
+    run: () => traceSettlementPass({ run: async ({ setStage }) => {
+      setStage('projection');
+      if (++runs !== 3) throw cause;
+    } }),
+  }, {
+    acquire: () => () => {}, schedule: run => { timers.push(run); return () => {}; },
+    reporter: { record({ error }) {
+      faults.push(error);
+      return { errorId: `ERR-1111-2222-3333-000${faults.length}` };
+    } },
+  });
+  try {
+    await worker.kick();
+    for (let index = 0; index < 3; index++) {
+      const retry = timers.shift();
+      assert.ok(retry); retry(); await tick();
+    }
+    assert.equal(runs, 4);
+    assert.equal(faults.length, 2);
+    assert.notEqual(faults[0], faults[1]);
+    for (const error of faults) {
+      assert.ok(error instanceof Error);
+      assert.equal(error.cause, cause);
+    }
+  } finally { await worker.close(); }
 });

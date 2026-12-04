@@ -128,7 +128,7 @@ test("the published sweep runs by default and registers one timer", async t => {
   } finally { await stop(); }
 });
 
-test("without onError, failures are warned with their message (or string form); a non-positive interval is refused", async t => {
+test("without onError, failures are warned without their diagnostic; a non-positive interval is refused", async t => {
   const timer = interval(t);
   const warned: unknown[][] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => { warned.push(args); });
@@ -138,7 +138,7 @@ test("without onError, failures are warned with their message (or string form); 
     await turn();
     timer.tick();
     await turn();
-    assert.deepEqual(warned, [["[submission-ip-expiry-sweep] sweep failed: disk full"], ["[submission-ip-expiry-sweep] sweep failed: opaque"]]);
+    assert.deepEqual(warned, [["[submission-ip-expiry-sweep] purge failed"], ["[submission-ip-expiry-sweep] purge failed"]]);
   } finally { await stop(); }
   for (const intervalMs of [0, -1, 1.5]) {
     assert.throws(() => startSubmissionIpExpirySweep({ kernel, sweep: async () => 0 }, { intervalMs }), { name: "RangeError", message: "submission IP sweep interval must be positive" });

@@ -1,3 +1,6 @@
+import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { runDetached } from "./assistant-detached-task.js";
 import type { HttpClientPort as JiniHttpClientPort } from "@jini-ai/core/primitives";
 import { afterSettled } from "@jini-ai/core/errors/idioms";
 import { getEffective, type SetValueRequired, type SettingsRepoPort } from "@jini-ai/core/settings";
@@ -320,6 +323,7 @@ interface SiteSearchMaintenanceOptional {
   readonly pageBudget?: number;
   readonly timers?: MaintenanceTimers;
   readonly log?: (message: string, error?: unknown) => void;
+  readonly reporter?: Pick<ErrorReporter, "record">;
 }
 
 /** First pass only: a site with no active and no building target starts filling its configured provider. */
@@ -344,41 +348,41 @@ export function startSiteSearchMaintenance(required: { readonly runtime?: SiteSe
   const { runtime } = required;
   if (!runtime) return { stop: async () => undefined };
   const { intervalMs = 30_000, reconcileLimit = 50, pageBudget = 5, timers = defaultTimers } = optional;
-  const log = optional.log ?? ((message: string, error?: unknown) => console.error(message, error));
+  const report = searchMaintenanceReporter({ reporter: optional.reporter, log: optional.log });
   const scope = { siteId: runtime.siteId, workspaceId: runtime.workspaceId };
   let stopped = false;
   let booted = false;
   let handle: unknown;
   let running: Promise<void> = Promise.resolve();
 
-  /** One bounded step; true when it completed. A stop between steps skips the rest of the pass. */
-  const step = async ({ name, run }: { name: string; run: () => Promise<unknown> }, _optional = {}): Promise<boolean> => {
+  const step = async ({ phase, run }: { phase: "boot rebuild" | "reconcile" | "backfill"; run: () => Promise<unknown> }): Promise<boolean> => {
     if (stopped) return false;
     try {
       await run();
       return true;
     } catch (error) {
-      log(`[site-search] ${name} failed; retrying after the idle interval`, error);
+      const label = phase === "boot rebuild" ? "boot-rebuild" : phase;
+      report.record({ error, operation: `site.search.maintenance.${label}`, step: phase });
       return false;
     }
   };
 
-  const pass = async () => {
+  const pass = async (): Promise<void> => {
     await runtime.ready;
-    // Retried on every pass until it succeeds once (e.g. the settings read failed at boot).
-    if (!booted) booted = await step({ name: "boot rebuild", run: () => ensureBootTarget(runtime) });
-    await step({ name: "reconcile", run: () => runtime.indexer.reconcile(scope, { limit: reconcileLimit }) });
-    await step({ name: "backfill", run: () => runtime.indexer.backfill(scope, { pageBudget }) });
+    // Retry boot setup until it succeeds, and let each subsequent phase make progress independently.
+    if (!booted) booted = await step({ phase: "boot rebuild", run: () => ensureBootTarget(runtime) });
+    await step({ phase: "reconcile", run: () => runtime.indexer.reconcile(scope, { limit: reconcileLimit }) });
+    await step({ phase: "backfill", run: () => runtime.indexer.backfill(scope, { pageBudget }) });
   };
-
-  const schedule = ({ ms }: { ms: number }, _optional = {}) => {
-    handle = timers.set({ run: () => {
-      running = pass()
-        .catch((error: unknown) => log("[site-search] maintenance pass failed; retrying after the idle interval", error))
-        .finally(() => { if (!stopped) schedule({ ms: intervalMs }); });
-    }, ms });
+  const passOperation = "site.search.maintenance";
+  const dispatch = (): void => {
+    if (stopped) return;
+    running = runDetached({ reporter: report, operation: passOperation, work: async () => {
+      await runDetached({ reporter: report, operation: passOperation, work: pass });
+      if (!stopped) handle = timers.set({ run: dispatch, ms: intervalMs });
+    } });
   };
-  schedule({ ms: 0 });
+  void runDetached({ reporter: report, operation: passOperation, work: () => { handle = timers.set({ run: dispatch, ms: 0 }); } });
 
   return {
     async stop() {
@@ -387,6 +391,23 @@ export function startSiteSearchMaintenance(required: { readonly runtime?: SiteSe
       await running;
     },
   };
+}
+
+function searchMaintenanceReporter(
+  { reporter, log }: Pick<SiteSearchMaintenanceOptional, "reporter" | "log">,
+  _optional = {},
+): Pick<ErrorReporter, "record"> {
+  if (reporter) return reporter;
+  return { record({ error, step, operation }) {
+    const phase = operation === "site.search.maintenance" ? "maintenance pass" : step;
+    const message = `[site-search] ${phase} failed; retrying after the idle interval`;
+    // The compatibility logger must not prevent scheduling or change a phase's outcome.
+    try {
+      if (log) log(message, error);
+      else console.error(message);
+    } catch { /* Legacy logger failure is contained. */ }
+    return { errorId: UNAVAILABLE_ERROR_ID };
+  } };
 }
 
 /** The site's concrete pieces {@link bindSiteSearchPorts} turns into ports. */
