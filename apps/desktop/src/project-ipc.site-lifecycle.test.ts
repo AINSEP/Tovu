@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ResourcesSnapshot } from "./contracts/resources.ts";
+import { SitePowerRefusal } from "./desktop-ipc-failure.ts";
 import {
   createSitePower, createSiteMaintenanceTick, createLifecycleApi, createSiteLifecycleCtx, notePresence, siteFailureDetails, startSite, stateFor,
   type LifecycleDeps, type OpenSiteEntry,
@@ -314,4 +315,51 @@ test("site power blocks restart after failed stop and hands an external stop to 
   assert.equal(power.receipt({ id, operationId: "failed-restart" })?.outcome, "failed");
   external = true;
   await assert.rejects(power.act({ id, action: "stop", operationId: "external-stop" }), /Projects/);
+});
+
+test("site power retains pending receipts at capacity and evicts the oldest completed receipt", async () => {
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const running = new Set<string>();
+  const power = createSitePower({
+    serializer: { run: async ({ fn }) => { await blocked; return fn(); } },
+    read: ({ id }) => ({ status: running.has(id) ? "running" as const : "stopped" as const }),
+    start: async ({ id }) => { running.add(id); },
+    stop: async () => assert.fail("unexpected Stop"),
+  });
+  const operationId = "start";
+  const oldest = { id: "/sites/0", operationId };
+  const next = { id: "/sites/128", operationId };
+  const pending = Array.from({ length: 128 }, (_, index) =>
+    power.act({ id: `/sites/${index}`, operationId, action: "start" }));
+  try {
+    await assert.rejects(power.act({ ...oldest, action: "start" }), /already has a receipt/);
+    await assert.rejects(power.act({ ...next, action: "start" }), /Wait for a desktop power operation/);
+    assert.equal(power.receipt(oldest)?.outcome, "pending");
+    assert.equal(power.receipt(next), undefined);
+  } finally {
+    release();
+    await Promise.all(pending);
+  }
+
+  await power.act({ ...next, action: "start" });
+  assert.equal(power.receipt(oldest), undefined);
+  assert.equal(power.receipt({ id: "/sites/1", operationId })?.outcome, "completed");
+  assert.equal(power.receipt(next)?.observedState, "running");
+});
+
+test("site power records the original refusal even when the project state cannot be read", async () => {
+  const refusal = new SitePowerRefusal({ guidance: "Unknown project. Refresh Projects." });
+  const power = createSitePower({
+    serializer: { run: ({ fn }) => fn() },
+    read: () => { throw refusal; },
+    start: async () => assert.fail("unexpected Start"),
+    stop: async () => assert.fail("unexpected Stop"),
+  });
+  const reference = { id: "/sites/removed", operationId: "start-removed" };
+  await assert.rejects(power.act({ ...reference, action: "start" }), error => error === refusal);
+  assert.deepEqual(power.receipt(reference), {
+    operationId: reference.operationId, action: "start", outcome: "failed",
+    observedState: undefined, guidance: refusal.guidance,
+  });
 });

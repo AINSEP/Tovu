@@ -463,18 +463,21 @@ async function runSitesMcpTool({ name, args, context }: { name: string; args: To
   }
 }
 
+const UNEXPECTED_TOOL_GUIDANCE: ReadonlyMap<string, string> = new Map([
+  ["reveal_site_folder", "Could not open the site folder. Open it from Projects."],
+  ["add_site_pointer", "Could not add the site. Check Projects before trying again."],
+  ["site_open", "Could not open the project tab. Open the site in Projects."],
+  ["get_page_context", "Could not read desktop context. Focus a Tovu window and try again."],
+  ["site_power", "Could not look up the site for this power action. Refresh Projects before trying again."],
+]);
+
 function unexpectedToolFailure(
   { error, name, reporter }: { error: unknown; name: string; reporter: ToolContext["reporter"] },
   _optional = {},
 ): McpToolResult {
   const { errorId } = reporter?.record({ error, operation: "desktop.sites-tool", step: "Run desktop site tool" })
     ?? { errorId: UNAVAILABLE_ERROR_ID };
-  const guidance = name === "reveal_site_folder" ? "Could not open the site folder. Open it from Projects."
-    : name === "add_site_pointer" ? "Could not add the site. Check Projects before trying again."
-    : name === "site_open" ? "Could not open the project tab. Open the site in Projects."
-    : name === "get_page_context" ? "Could not read desktop context. Focus a Tovu window and try again."
-    : name === "site_power" ? "Could not look up the site for this power action. Refresh Projects before trying again."
-    : "Could not list the sites. Open Projects to check the site list.";
+  const guidance = UNEXPECTED_TOOL_GUIDANCE.get(name) ?? "Could not list the sites. Open Projects to check the site list.";
   return toolError({ message: `${guidance} Reference ${errorId}.` }, { structured: { code: "DESKTOP_TOOL_FAILED", errorId } });
 }
 

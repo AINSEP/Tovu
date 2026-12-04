@@ -287,12 +287,14 @@ test("site_open uses distinct opaque refs and refuses stale refs and missing fol
   const fixture = fakeContext();
   const opened: string[] = [];
   const context = { ...fixture.context, siteRef: ({ siteDir }: { siteDir: string }) => refs.get(siteDir)!,
+    readSiteState: () => "stopped" as const,
     openSiteTab: async ({ id }: { id: string }) => { opened.push(id); } };
   const sites = [siteFixture("same"), siteFixture("same"), "/gone/same"];
   const refs = new Map(sites.map((siteDir, index) => [siteDir, "opaque-" + index]));
   for (const siteDir of sites) trackSite({ beforeAddedRows: () => {}, projectsPath: context.projectsPath, siteDir });
   const listed = await runSitesMcpTool({ name: "list_sites", args: {}, context });
   assert.deepEqual(new Set(listed.structuredContent.sites.map((site: { id: string }) => site.id)), new Set(refs.values()));
+  assert.match(listed.content[0]!.text, /id opaque-2, stopped, folder missing/);
   const open = (id: string) => runSitesMcpTool({ name: "site_open", args: { id }, context });
   assert.equal((await open("opaque-1")).isError, undefined);
   assert.equal((await open("opaque-2")).isError, true);
@@ -314,7 +316,7 @@ test("a self-stop leaves an operation receipt after the requesting connection go
   });
   let pending: Promise<unknown> | undefined;
   const context = { ...fixture.context, siteRef: () => "opaque", powerReceipt: power.receipt,
-    powerSite: (input: Parameters<typeof power.act>[0]) => (pending = power.act(input)) };
+    powerSite: (...input: Parameters<typeof power.act>) => (pending = power.act(...input)) };
   const args = { id: "opaque", operationId: "self-stop", action: "stop", expectedState: "running" };
   const submitted = await runSitesMcpTool({ name: "site_power", args, context });
   assert.equal(submitted.structuredContent.receipt.outcome, "pending");
@@ -330,4 +332,53 @@ test("desktop get_page_context returns the admitted screen supplied by main", as
   const screen = { windowId: 3, surface: "admin", id: "opaque", lifecycle: "running", route: "/admin/posts" };
   const result = await runSitesMcpTool({ name: "get_page_context", args: {}, context: { ...context, readScreen: () => screen } });
   assert.deepEqual(result.structuredContent, screen);
+});
+
+test("site_power refuses malformed requests before calling the host", async () => {
+  const { context: fixture } = fakeContext();
+  const siteDir = siteFixture("power-validation");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: fixture.projectsPath, siteDir });
+  const context = { ...fixture, siteRef: () => "opaque", powerSite: async () => assert.fail("invalid action reached main") };
+  const request = { id: "opaque", operationId: "start-one", action: "start", expectedState: "stopped" };
+  for (const [overrides, guidance] of [
+    [{ id: "" }, /opaque id from list_sites/],
+    [{ action: "sleep" }, /Choose start, stop or restart/],
+    [{ expectedState: undefined }, /current lifecycle state/],
+    [{ operationId: "not valid" }, /Use an operation id/],
+  ] as const) {
+    const result = await runSitesMcpTool({ name: "site_power", args: { ...request, ...overrides }, context });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0]!.text, guidance);
+  }
+});
+
+test("site_power reports an unrecorded action and context reports its unknown receipt", async () => {
+  const { context: fixture } = fakeContext();
+  const siteDir = siteFixture("power-receipt");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: fixture.projectsPath, siteDir });
+  const args = { id: "opaque", operationId: "not-recorded", action: "stop", expectedState: "running" };
+  const context = { ...fixture, siteRef: () => "opaque" };
+  const unbound = await runSitesMcpTool({ name: "site_power", args, context });
+  assert.equal(unbound.isError, true);
+  assert.match(unbound.content[0]!.text, /owning desktop app/);
+
+  const unrecorded = await runSitesMcpTool({ name: "site_power", args, context: { ...context, powerSite: async () => {} } });
+  assert.equal(unrecorded.isError, true);
+  assert.match(unrecorded.content[0]!.text, /Desktop did not record the power action/);
+
+  const receipt = await runSitesMcpTool({ name: "get_page_context", args: { id: args.id, operationId: args.operationId }, context });
+  assert.deepEqual(receipt.structuredContent, { surface: "unavailable", receipt: { operationId: args.operationId, outcome: "unknown" } });
+});
+
+test("unexpected desktop context errors include tool-specific guidance and a reference", async () => {
+  const { context: fixture } = fakeContext();
+  const errorId = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ iso: "2026-11-28T00:00:00Z", ids: [errorId] });
+  const readScreen = () => { throw new TypeError("PRIVATE_SCREEN_STATE"); };
+  const result = await runSitesMcpTool({ name: "get_page_context", args: {}, context: { ...fixture, reporter, readScreen } });
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent.errorId, errorId);
+  assert.match(result.content[0]!.text, /Focus a Tovu window/);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE_SCREEN_STATE/);
+  assert.equal(reports[0]?.context.incidentId, errorId);
 });

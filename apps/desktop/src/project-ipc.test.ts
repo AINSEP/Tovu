@@ -1162,6 +1162,20 @@ test("Stop on a site npm run dev serves goes through externalSites, reads stoppi
   assert.equal(record.externalUrl, undefined);
 });
 
+test("Power Stop rechecks the external URL before signaling the owner", async t => {
+  const { site, deps, calls, lease } = externalLeaseFixture(t);
+  for (const externalStop of [{}, { confirmedUrl: "http://localhost:4554/admin/" }]) {
+    await assert.rejects(handleStop({ id: site, deps }, { externalStop }), /current Stop confirmation/);
+    assert.equal(deps.sharedSites.running({ path: site }).read({})?.token, lease.record.token);
+  }
+  assert.equal(calls.some(call => call.startsWith("stop:")), false);
+
+  const confirmedUrl = "http://localhost:4555/admin/";
+  const stopped = await handleStop({ id: site, deps }, { externalStop: { confirmedUrl } });
+  assert.equal(stopped.status, "stopped");
+  assert.equal(calls.filter(call => call === "stop:true:true:stopping").length, 1);
+});
+
 test("Stop withdraws this window's own attachment BEFORE signalling the external owner", async (t) => {
   const { site, deps, calls } = externalLeaseFixture(t);
   const closed: unknown[] = [];
