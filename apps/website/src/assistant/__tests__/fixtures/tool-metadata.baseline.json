@@ -2504,8 +2504,20 @@
       "class": "edit",
       "confirmation": "direct"
     },
+    "content_draft_resolve": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "content_draft_state": {
+      "class": "read",
+      "confirmation": "direct"
+    },
     "content_duplicate": {
       "class": "edit",
+      "confirmation": "direct"
+    },
+    "content_locate": {
+      "class": "read",
       "confirmation": "direct"
     },
     "content_post_create": {
@@ -2830,6 +2842,10 @@
     "fs_write_files": {
       "class": "publish",
       "confirmation": "policy"
+    },
+    "get_page_context": {
+      "class": "read",
+      "confirmation": "direct"
     },
     "identity_policy_attach": {
       "class": "edit",

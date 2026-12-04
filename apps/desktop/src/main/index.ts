@@ -161,7 +161,7 @@ import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
 import { bindDesktopSiteFetch } from "./boot/site-session-fetch.ts";
 import { createDesktopResources } from "../desktop-resources.ts";
-import type { ProjectIpcDeps } from "../project-ipc.types.ts";
+import type { ProjectIpcDeps, SiteRow } from "../project-ipc.types.ts";
 import { bindDesktopSiteExit, createSiteMaintenanceTick } from "../project-ipc.site-lifecycle.ts";
 import { registerResourcesIpc } from "../resources-ipc.ts";
 import { runOwnerStoreCli } from "../owner-store-cli.ts";
@@ -752,15 +752,24 @@ function openDesktopSiteTab(input: DesktopSiteOpen, _optional = {}): Promise<voi
   return Promise.resolve();
 }
 
+function isAdmittedDesktopContents({ focused, window, siteDir, standalone }: {
+  focused: WebContents; window: BrowserWindow; siteDir: string; standalone: boolean;
+}, _optional = {}): boolean {
+  if (standalone && focused === window.webContents) return true;
+  return focused.hostWebContents === window.webContents
+    && focused.getType() === "webview"
+    && focused.session === desktopPartitions.heldSiteSession({ partition: sitePartition({ siteDir }) });
+}
+
 function admittedDesktopRoute({ window, siteDir }: { window: BrowserWindow; siteDir: string }, _optional = {}): string | undefined {
   const entry = openSites.get(siteDir);
   const focused = webContents.getFocusedWebContents();
   if (!entry || !focused || focused.isDestroyed()) return undefined;
-  const admitted = entry.window === window && focused === window.webContents
-    || focused.hostWebContents === window.webContents && focused.getType() === "webview" && focused.session === desktopPartitions.heldSiteSession({ partition: sitePartition({ siteDir }) });
-  if (!admitted) return undefined;
-  const url = URL.canParse(focused.getURL()) ? new URL(focused.getURL()) : undefined;
-  return url && url.origin === entry.server.origin ? url.pathname.slice(0, 300) : undefined;
+  if (!isAdmittedDesktopContents({ focused, window, siteDir, standalone: entry.window === window })) return undefined;
+  const rawUrl = focused.getURL();
+  if (!URL.canParse(rawUrl)) return undefined;
+  const url = new URL(rawUrl);
+  return url.origin === entry.server.origin ? url.pathname.slice(0, 300) : undefined;
 }
 
 function readDesktopSiteScreen(_required: Record<string, never>, _optional = {}): object {
@@ -770,18 +779,31 @@ function readDesktopSiteScreen(_required: Record<string, never>, _optional = {})
   const row = readTrackedSites({ projectsPath: desktopProjectsPath() }).find(entry =>
     shell ? entry.siteDir === shell.id : openSites.get(entry.siteDir)?.window === window);
   if (!row) return shell ? { windowId: window.id, surface: shell.surface } : { surface: "unavailable" };
+  return describeTrackedDesktopScreen({ window, row, shell });
+}
+
+function describeTrackedDesktopScreen({ window, row, shell }: {
+  window: BrowserWindow; row: SiteRow; shell: DesktopSiteScreen | undefined;
+}, _optional = {}): object {
   const route = admittedDesktopRoute({ window, siteDir: row.siteDir });
-  return { windowId: window.id, surface: route ? ((route === "/admin" || route.startsWith("/admin/")) ? "admin" : "site") : shell?.surface ?? "site-window",
-    id: desktopSiteRef(row), lifecycle: siteLifecycle?.readSite({ id: row.siteDir }, { row }).status, route };
+  const onAdminRoute = route === "/admin" || route?.startsWith("/admin/");
+  const surface = route ? (onAdminRoute ? "admin" : "site") : shell?.surface ?? "site-window";
+  return { windowId: window.id, surface, id: desktopSiteRef(row),
+    lifecycle: siteLifecycle?.readSite({ id: row.siteDir }, { row }).status, route };
+}
+
+function readReportedDesktopSiteScreen({ input }: { input: DesktopSiteScreen }, _optional = {}): DesktopSiteScreen | undefined {
+  if (typeof input?.surface !== "string" || input.surface.length > 50) return undefined;
+  if (input.id !== null && typeof input.id !== "string") return undefined;
+  return input;
 }
 
 function registerDesktopSiteScreenIpc(_required: Record<string, never>, _optional = {}): void {
   const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
   ipcMain.handle(DESKTOP_SITE_CHANNELS.context, ({ sender, senderFrame }, input: DesktopSiteScreen) => {
     if (senderFrame?.parent !== null || senderFrame.url !== shellUrl || !isSitesHomeMainFrame({ sender, shellUrl })) return;
-    if (typeof input?.surface !== "string" || input.surface.length > 50) return;
-    if (input.id !== null && typeof input.id !== "string") return;
-    desktopShellScreens.set(sender, input);
+    const screen = readReportedDesktopSiteScreen({ input });
+    if (screen) desktopShellScreens.set(sender, screen);
   });
 }
 

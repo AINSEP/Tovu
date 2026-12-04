@@ -205,6 +205,13 @@ interface SitePowerCallbacks {
   onStarted?: (id: string) => void;
 }
 
+function applyCardPowerRecord({ action, id, record }: { action: SitePowerOperation; id: string; record: SiteRecord },
+  { onSiteUpdated, onStarted }: SitePowerCallbacks = {},
+): void {
+  onSiteUpdated?.(record);
+  if (action === 'start' && record.status === 'running') onStarted?.(id);
+}
+
 /**
  * One Start/Stop press, end to end: the bridge call, then what its outcome means for the window.
  *
@@ -227,8 +234,7 @@ export async function runPowerToggle(
   reportShellTelemetry({ payload: { kind: 'action', id: action === 'start' ? 'start_site' : 'stop_site' } });
   const result = await performPowerAction({ action, id, bridge });
   if (result.error !== undefined) return result.error;
-  onSiteUpdated?.(result.record);
-  if (action === 'start' && result.record.status === 'running') onStarted?.(id);
+  applyCardPowerRecord({ action, id, record: result.record }, { onSiteUpdated, onStarted });
   return null;
 }
 
@@ -276,8 +282,7 @@ async function runCardPower({ input, bridge }: { input: SitePowerInput; bridge: 
   try {
     const reply = await bridge.powerSite(input);
     if ("kind" in reply) return describePowerReply({ reply });
-    onSiteUpdated?.(reply);
-    if (action === 'start' && reply.status === 'running') onStarted?.(id);
+    applyCardPowerRecord({ action, id, record: reply }, { onSiteUpdated, onStarted });
     return null;
   } catch {
     return 'The desktop bridge disconnected. Reopen Projects to check whether the site changed state.';

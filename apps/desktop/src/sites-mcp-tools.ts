@@ -313,7 +313,7 @@ async function openTrackedSite(args: ToolArgs, context: ToolContext): Promise<To
   return { structured: { id: args?.id, requested: true }, text: "The Projects window received the request to open the site tab." };
 }
 
-function requestSitePower(args: ToolArgs, context: ToolContext): ToolHandlerResult {
+function readSitePowerRequest({ args, context }: { args: ToolArgs; context: ToolContext }, _optional = {}) {
   const id = resolveSiteRef({ args, context });
   const action = args?.action;
   if (action !== "start" && action !== "stop" && action !== "restart") {
@@ -322,16 +322,21 @@ function requestSitePower(args: ToolArgs, context: ToolContext): ToolHandlerResu
   const expectedState = POWER_STATES.find(state => state === args?.expectedState);
   if (!expectedState) throw new SitePowerRefusal({ guidance: "Pass the current lifecycle state from list_sites as expectedState." });
   const operationId = requireOperationId({ args });
+  return { id, action, expectedState, operationId } as const;
+}
+
+function requestSitePower(args: ToolArgs, context: ToolContext): ToolHandlerResult {
+  const input = readSitePowerRequest({ args, context });
   if (!context.powerSite) {
     throw new SitePowerRefusal({ guidance: "Use a unique operation id and run this action in the owning desktop app." });
   }
   // Main finishes the accepted action even if the site's own daemon disconnects during Stop.
-  void context.powerSite({ id, action, expectedState, operationId }, {
+  void context.powerSite(input, {
     assertCurrent: () => { resolveSiteRef({ args, context }); },
   }).catch(error => {
     if (!(error instanceof SitePowerRefusal)) context.reporter?.record({ error, operation: "desktop.site-power", step: "Apply site power" });
   });
-  const receipt = context.powerReceipt?.({ id, operationId });
+  const receipt = context.powerReceipt?.({ id: input.id, operationId: input.operationId });
   if (!receipt) throw new SitePowerRefusal({ guidance: "Desktop did not record the power action. Check the site in Projects before submitting it again." });
   return { structured: { id: args?.id, receipt },
     text: `${JSON.stringify(receipt)}. Read the receipt with desktop get_page_context using this site id and operationId.` };

@@ -439,39 +439,42 @@ type PowerPorts<RecordType extends PowerRecord> = {
   read(required: { id: string }): RecordType;
   retainRestartWindow?(required: { id: string }, optional?: {}): (() => void) | undefined;
   start(required: { id: string }): Promise<unknown>;
-  stop(required: { id: string }, optional?: { externalStop: { allowed?: boolean; confirmedUrl?: string } }): Promise<unknown>;
+  stop(required: { id: string }, optional?: { externalStop: { confirmedUrl?: string } }): Promise<unknown>;
 };
 interface SitePowerOptions {
   assertCurrent?: () => void;
-  allowExternalStop?: boolean;
-  legacy?: boolean;
 }
 export interface DesktopSitePower<RecordType extends PowerRecord = SiteRecord> {
   act(required: SitePowerInput, optional?: SitePowerOptions): Promise<RecordType>;
   receipt(required: { id: string; operationId: string }, optional?: {}): SitePowerReceipt | undefined;
 }
 
-function assertPowerAllowed({ input, site, options }: {
-  input: SitePowerInput; site: PowerRecord; options: SitePowerOptions;
+function assertPowerAllowed({ input, site }: {
+  input: SitePowerInput; site: PowerRecord;
 }, _optional = {}): void {
   if (input.expectedState !== undefined && input.expectedState !== site.status) {
     throw new SitePowerRefusal({ guidance: "The site changed state. Read its current state and choose the action again." });
   }
-  if (requiresExternalConfirmation({ input, site, options })) {
+  if (requiresExternalConfirmation({ input, site })) {
     throw new SitePowerRefusal({ guidance: "Another process serves this site. Use the Stop confirmation in Projects." });
   }
-  if (options.legacy) return;
-  if ((site.folderMissing && input.action !== "stop") || !(input.action === "start"
-    ? ["stopped", "failed", "sleeping"].includes(site.status) : site.status === "running")) {
+  if (!isPowerActionAvailable({ action: input.action, site })) {
     throw new SitePowerRefusal({ guidance: "That power action is unavailable in the site's current state. Check the site in Projects." });
   }
 }
 
-function requiresExternalConfirmation({ input, site, options }: {
-  input: SitePowerInput; site: PowerRecord; options: SitePowerOptions;
+function isPowerActionAvailable({ action, site }: {
+  action: SitePowerInput["action"]; site: PowerRecord;
+}, _optional = {}): boolean {
+  if (site.folderMissing && action !== "stop") return false;
+  return action === "start" ? ["stopped", "failed", "sleeping"].includes(site.status) : site.status === "running";
+}
+
+function requiresExternalConfirmation({ input, site }: {
+  input: SitePowerInput; site: PowerRecord;
 }, _optional = {}): boolean {
   if (!site.externalUrl || input.action === "start") return false;
-  return input.action === "restart" || (!options.allowExternalStop && input.confirmedExternalUrl !== site.externalUrl);
+  return input.action === "restart" || input.confirmedExternalUrl !== site.externalUrl;
 }
 
 async function executeSitePower<RecordType extends PowerRecord>(
@@ -480,7 +483,7 @@ async function executeSitePower<RecordType extends PowerRecord>(
 ): Promise<RecordType> {
   return await ports.serializer.run({ key: input.id, fn: async () => {
     options.assertCurrent?.();
-    assertPowerAllowed({ input, site: ports.read({ id: input.id }), options });
+    assertPowerAllowed({ input, site: ports.read({ id: input.id }) });
     await applySitePower({ input, ports }, options);
     return ports.read({ id: input.id });
   } });
@@ -495,7 +498,7 @@ async function applySitePower<RecordType extends PowerRecord>(
     try {
       await ports.stop({ id: input.id }, { externalStop: {} });
       options.assertCurrent?.();
-      assertPowerAllowed({ input: { id: input.id, action: "start" }, site: ports.read({ id: input.id }), options });
+      assertPowerAllowed({ input: { id: input.id, action: "start" }, site: ports.read({ id: input.id }) });
       await ports.start({ id: input.id });
     } finally {
       releaseWindow?.();
@@ -503,7 +506,7 @@ async function applySitePower<RecordType extends PowerRecord>(
     return;
   }
   if (input.action === "stop") {
-    await ports.stop({ id: input.id }, { externalStop: { allowed: options.allowExternalStop, confirmedUrl: input.confirmedExternalUrl } });
+    await ports.stop({ id: input.id }, { externalStop: { confirmedUrl: input.confirmedExternalUrl } });
     return;
   }
   await ports.start({ id: input.id });

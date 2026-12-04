@@ -22,6 +22,8 @@ import { toolMetadata } from "@jini-ai/core/tool-metadata/frontend-control";
 import { CHAT_CAPABILITIES } from "@jini-ai/chat/core";
 import { PUBLISH_CONTENT_CAPABILITY } from "../features/publish-content/ui/index.js";
 
+const LOCATOR_TEXT_PROPERTY = { type: "string", maxLength: 300 } as const;
+
 /** Host capabilities use the same frontend-session channel as page and chat actions. */
 const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
   {
@@ -55,8 +57,8 @@ const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
   {
     id: "content_locate",
     description: "Find text or a region in the open editor. Returns matching block or region IDs and reports ambiguity on the selected saved or live-draft basis.",
-    inputSchema: { type: "object", properties: { id: { type: "string" }, basis: { enum: ["saved", "live-draft"] },
-      text: { type: "string", maxLength: 300 }, region: { type: "string", maxLength: 300 } },
+    inputSchema: { type: "object", properties: { id: { type: "string" }, basis: { type: "string", enum: ["saved", "live-draft"] },
+      text: LOCATOR_TEXT_PROPERTY, region: LOCATOR_TEXT_PROPERTY },
       required: ["basis"], additionalProperties: false },
     risk: "read", surface: "session",
   },
@@ -70,7 +72,7 @@ const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
     id: "content_draft_resolve",
     description: "Restore the exact recovered post draft into the working copy with the editor's Restore action. Read content_draft_state first. A dirty editor requires human review.",
     inputSchema: { type: "object", properties: {
-      id: { type: "string" }, action: { enum: ["restore"] }, expectedDraftRevision: { type: "string" },
+      id: { type: "string" }, action: { type: "string", enum: ["restore"] }, expectedDraftRevision: { type: "string" },
       expectedSavedVersion: { type: "integer" },
     }, required: ["id", "action", "expectedDraftRevision", "expectedSavedVersion"], additionalProperties: false },
     risk: "write", surface: "session",

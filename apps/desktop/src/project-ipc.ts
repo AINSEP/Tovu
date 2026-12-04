@@ -181,11 +181,10 @@ function registerSiteCrudHandlers<TCtx>({ deps, ctx, ipc, power }: { deps: Proje
     return handleDelete({ id, deps });
   });
   ipc.handle(SITE_IPC_CHANNELS.openExternal, (_event, input) => handleOpenExternal(input, deps));
-  ipc.handle(SITE_IPC_CHANNELS.start, (_event, id: string) => power.act({ id, action: "start" }, { legacy: true }));
+  ipc.handle(SITE_IPC_CHANNELS.start, (_event, id: string) => startProject({ ctx, id }));
   ipc.handle(SITE_IPC_CHANNELS.stop, (_event, id: string) => {
     cancel({ ctx, siteDir: id });
-    deps.routineWithdrawals?.withdraw({ siteDir: id });
-    return power.act({ id, action: "stop" }, { legacy: true, allowExternalStop: true });
+    return handleStop({ id, deps: { ...deps, siteRuntime: states } });
   });
   ipc.handle(DESKTOP_SITE_CHANNELS.power, (_event, input: SitePowerInput) => handlePowerIpc({ input, power }));
   ipc.handle(SITE_IPC_CHANNELS.keepRunning, ({ sender }, input: { id?: unknown } | undefined) => keepSiteRunning({ deps, ctx, sender, input }));
@@ -193,39 +192,44 @@ function registerSiteCrudHandlers<TCtx>({ deps, ctx, ipc, power }: { deps: Proje
 }
 
 async function handlePowerIpc({ input, power }: { input: SitePowerInput; power: DesktopSitePower }, _options = {}): Promise<SitePowerReply> {
-  const action = input?.action;
-  if (typeof input?.id !== "string" || (action !== "start" && action !== "stop" && action !== "restart")) {
+  if (typeof input?.id !== "string" || !["start", "stop", "restart"].includes(input.action)) {
     return { kind: "site-power-refusal", guidance: "Choose a project and a power action in Projects." };
   }
   try {
-    return await power.act({ id: input.id, action, expectedState: input.expectedState, confirmedExternalUrl: input.confirmedExternalUrl });
+    return await power.act({ id: input.id, action: input.action, expectedState: input.expectedState, confirmedExternalUrl: input.confirmedExternalUrl });
   } catch (error) {
     if (error instanceof SitePowerRefusal) return { kind: "site-power-refusal", guidance: error.guidance };
     throw error;
   }
 }
 
+function startProject<TCtx>({ ctx, id }: { ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>>; id: string },
+  { lockedDeps }: { lockedDeps?: ProjectIpcDeps<TCtx> } = {},
+) {
+  manualStart({ ctx, siteDir: id });
+  return startSite({ ctx, siteDir: id, state: stateFor({ ctx, siteDir: id }) }, { manual: true, lockedDeps });
+}
+
 /** Start, Stop and Restart hold the same key as delete, maintenance and ordinary boot.
  * The inner server handlers borrow that lock from the action so Restart cannot deadlock itself. */
 function bindSitePower<TCtx>({ ctx }: { ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>> }, _optional = {}): Pick<ProjectIpcLifecycle, "power" | "readSite"> {
   const { deps } = ctx;
-  const locked = { ...deps, siteRuntime: ctx.states, serializer: { run: <T>({ fn }: { fn: () => T }) => fn() } };
+  const borrowedSerializer = { run: <T>({ fn }: { fn: () => T }) => fn() };
+  // Read host ports at dispatch, including the shared workspace wired after registration.
+  const lockedDeps = () => ({ ...deps, siteRuntime: ctx.states, serializer: borrowedSerializer });
   const readSite = ({ id }: { id: string }, { row: tracked }: { row?: SiteRow } = {}): SiteRecord => {
     const row = tracked ?? readTrackedSites({ projectsPath: deps.projectsPath }).find(entry => entry.siteDir === id);
     if (row === undefined) throw new SitePowerRefusal({ guidance: "Unknown project. Refresh Projects." });
-    return buildSiteRecord(row, locked);
+    return buildSiteRecord(row, { ...deps, siteRuntime: ctx.states });
   };
   const power = createSitePower({
     serializer: deps.serializer,
     read: readSite,
-    retainRestartWindow: deps.retainRestartWindow,
-    start: async ({ id }) => {
-      manualStart({ ctx, siteDir: id });
-      return startSite({ ctx, siteDir: id, state: stateFor({ ctx, siteDir: id }) }, { manual: true, lockedDeps: locked });
-    },
+    retainRestartWindow: input => deps.retainRestartWindow?.(input),
+    start: async ({ id }) => startProject({ ctx, id }, { lockedDeps: lockedDeps() }),
     stop: ({ id }, options = undefined) => {
       cancel({ ctx, siteDir: id });
-      return handleStop({ id, deps: locked }, options);
+      return handleStop({ id, deps: lockedDeps() }, options);
     },
   });
   return { readSite, power: {

@@ -16,7 +16,7 @@ import { RUNNER_RESOURCES_GET_CHANNEL } from "../contracts/resources.ts";
 import { SITE_VIEW_PREFERENCE_CHANNELS as VIEWS } from "../contracts/site-view-preference.ts";
 import { OWNER_STORE_CHANNELS } from "../contracts/owner-store.ts";
 import { RUNNER_AGENT_INVENTORY_CHANNELS as INVENTORY } from "../contracts/runtime-inventory.ts";
-import { SITE_IPC_CHANNELS as SITE, SITE_THEME_PREVIEW_CHANNELS as THEME } from "../contracts/project.ts";
+import { DESKTOP_SITE_CHANNELS, SITE_IPC_CHANNELS as SITE, SITE_THEME_PREVIEW_CHANNELS as THEME } from "../contracts/project.ts";
 import { SITE_PRESENCE_CHANNEL } from "../contracts/project.ts";
 import { IDLE_SITE_SLEEP_CHANNELS as SLEEP } from "../contracts/site-view-preference.ts";
 import { WORKSPACE_CHAT_CHANNELS as CHAT } from "../contracts/workspace-chat.ts";
@@ -135,22 +135,11 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
   assert.deepEqual(notices, [stopReply]);
 });
 
-/**
- * Every `tovuRunner` method against the Electron stand-in above. The preload IS the composition edge
- * where Electron is wired in, so Electron is replaced at its module boundary and every assertion is
- * on what crosses that boundary. Runs on the SAME module instance as the test above (a second
- * `import()` would be a second, separately-counted copy of the preload).
- */
-async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls, file }: {
-  exposed: Map<string, Record<string, (...args: unknown[]) => unknown>>; invokes: unknown[][];
-  listeners: Map<string, Set<(...args: unknown[]) => void>>; frameCalls: unknown[][]; file: unknown;
-}): Promise<void> {
-  const runner = exposed.get("tovuRunner")!;
-  assert.ok(Object.isFrozen(runner), "the page must not be able to swap a bridge method");
-
-  const input = { marker: "renderer-input" };
-  const surfaceAnswer = { toolName: "content_post_delete", params: { __exchangeId: "exchange-1", allow: true } };
-  const cases: [method: string, args: unknown[], expected: unknown[]][] = [
+const input = { marker: "renderer-input" };
+const surfaceAnswer = { toolName: "content_post_delete", params: { __exchangeId: "exchange-1", allow: true } };
+const siteScreen = { id: "site-1", surface: "admin" };
+const powerRequest = { id: "site-1", action: "restart", expectedState: "running" };
+const invokeCases: [method: string, args: unknown[], expected: unknown[]][] = [
     ["answerSiteToolSurface", [{ toolName: "content.write", params: { __exchangeId: "approval-1" }, url: "https://untrusted.invalid" }],
       ["workspace:chat:site-surface-answer", { toolName: "content.write", params: { __exchangeId: "approval-1" } }]],
     ["answerSiteToolSurface", [{ ...surfaceAnswer, ignored: "must not cross bridge" }], ["workspace:chat:site-surface-answer", surfaceAnswer]],
@@ -159,6 +148,7 @@ async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls
     ["setIdleSiteSleepMinutes", [5], [SLEEP.write, 5]],
     ["keepSiteRunning", [{ id: "/sites/a" }], [SITE.keepRunning, { id: "/sites/a" }]],
     ["reportOpenSiteTabs", [{ siteIds: ['a', 'b'] }], [SITE_PRESENCE_CHANNEL, { siteIds: ['a', 'b'] }]],
+    ["reportDesktopSiteScreen", [siteScreen], [DESKTOP_SITE_CHANNELS.context, siteScreen]],
     ["getResources", [{ panelOpen: true }, {}], [RUNNER_RESOURCES_GET_CHANNEL, { panelOpen: true }]],
     ["checkForUpdates", [], [RUNNER_APP_CHECK_FOR_UPDATES_CHANNEL]],
     ["getMaximumLiveSiteViews", [], [VIEWS.read]],
@@ -185,6 +175,7 @@ async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls
     ["locateSite", [{ id: "site-1" }], [SITE.locate, "site-1"]],
     ["startSite", [{ id: "site-1" }], [SITE.start, "site-1"]],
     ["stopSite", [{ id: "site-1" }], [SITE.stop, "site-1"]],
+    ["powerSite", [powerRequest], [DESKTOP_SITE_CHANNELS.power, powerRequest]],
     ["deleteSite", [{ id: "site-1" }], [SITE.delete, "site-1"]],
     ["openSiteExternal", [input], [SITE.openExternal, input]],
     ["chatStart", [input], [CHAT.start, input]],
@@ -204,14 +195,29 @@ async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls
     ["deleteConversation", [{ id: "c1" }], [CONVERSATION.delete, { id: "c1" }]],
     ["loadConversationMessages", [{ conversationId: "c1" }], [CONVERSATION.loadMessages, { conversationId: "c1" }]],
     ["saveConversationMessage", [input], [CONVERSATION.saveMessage, input]],
-  ];
-  for (const [method, args, expected] of cases) {
+];
+
+const eventCases = [
+  ["onChatEvent", CHAT.event], ["onNavigate", CHAT.navigate], ["onFindResult", FIND_RESULT_CHANNEL],
+  ["onMaximumLiveSiteViewsChanged", VIEWS.changed], ["onOpenImport", IMPORT_HANDOFF.open],
+  ["onDesktopOpenSite", DESKTOP_SITE_CHANNELS.open],
+] as const;
+
+/** Check each bridge method against the same Electron stand-in used by the exposure test. */
+async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls, file }: {
+  exposed: Map<string, Record<string, (...args: unknown[]) => unknown>>; invokes: unknown[][];
+  listeners: Map<string, Set<(...args: unknown[]) => void>>; frameCalls: unknown[][]; file: unknown;
+}): Promise<void> {
+  const runner = exposed.get("tovuRunner")!;
+  assert.ok(Object.isFrozen(runner), "the page must not be able to swap a bridge method");
+
+  for (const [method, args, expected] of invokeCases) {
     invokes.length = 0;
     assert.equal(await runner[method]!(...args), `reply:${expected[0]}`, `${method} resolves main's reply`);
     assert.deepEqual(invokes, [expected], method);
   }
 
-  for (const [method, channel] of [["onChatEvent", CHAT.event], ["onNavigate", CHAT.navigate], ["onFindResult", FIND_RESULT_CHANNEL], ["onMaximumLiveSiteViewsChanged", VIEWS.changed], ["onOpenImport", IMPORT_HANDOFF.open]] as const) {
+  for (const [method, channel] of eventCases) {
     const received: unknown[] = [];
     const off = runner[method]!({ listener: (value: unknown) => received.push(value) }) as () => void;
     for (const handler of listeners.get(channel)!) handler({ sender: "must not cross bridge" }, "payload");
@@ -234,7 +240,7 @@ async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls
   assert.equal(invokes[0]![0], THEME.watch);
   assert.equal(invokes[1]![0], THEME.unwatch);
 
-  const covered = new Set([...cases.map(([method]) => method), "onChatEvent", "onNavigate", "onFindResult", "getZoomLevel", "setZoomLevel",
-    "getPathForFile", "watchSitePreview", "onChatStopFailure", "onSiteHistory", "onMaximumLiveSiteViewsChanged", "onFindToggle", "onZoomCommand", "onOpenImport"]);
+  const covered = new Set([...invokeCases.map(([method]) => method), ...eventCases.map(([method]) => method),
+    "getZoomLevel", "setZoomLevel", "getPathForFile", "watchSitePreview", "onChatStopFailure", "onSiteHistory", "onFindToggle", "onZoomCommand"]);
   assert.deepEqual(Object.keys(runner).filter((key) => !covered.has(key)), [], "a new bridge method needs a case here");
 }
