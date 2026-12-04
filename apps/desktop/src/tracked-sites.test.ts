@@ -2,7 +2,7 @@
  * @file Coverage for `tracked-sites.ts` — the tracked-project JSON store the Projects screen's
  * list is built from.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -11,9 +11,12 @@ import path from "node:path";
 import { SITE_ORIGIN, normalizeOrigin, sitesFilePath, readTrackedSites, trackSite, untrackSite, seedDevFallbackSite, retireDevFallbackSite, isSiteDirKnown, migrateLegacyDismissals, discoverSiteDirs, adoptDiscoveredSites, readProjectsFile, updateProjectsFile } from "./tracked-sites.ts";
 import { writeTrackedSites } from "./test-support/tracked-sites.ts";
 import { classifySiteDir } from "./site-dir-store.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-tracked-sites-"));
+  return makeTempDir({ prefix: "tovu-desktop-tracked-sites-" });
 }
 
 test("T-2a.14 the tracked-list writer invalidates added rows before publishing, and a refusal publishes nothing", () => {
@@ -467,7 +470,7 @@ test("discoverSiteDirs skips a scan-root child it cannot even stat, and still re
   // `throwIfNoEntry` suppresses ENOENT ALONE. A symlink cycle raises ELOOP out of `statSync`
   // itself, before `classifySiteDir` is ever consulted, so the guard's own line throws and takes
   // the whole boot scan with it.
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-discover-"));
+  const root = makeTempDir({ prefix: "tovu-desktop-discover-" });
   const good = path.join(root, "a-real-site");
   fs.mkdirSync(good);
   fs.writeFileSync(path.join(good, "config.json"), JSON.stringify({ name: "A real site" }));
@@ -485,7 +488,7 @@ test("discoverSiteDirs skips a scan-root child it cannot even stat, and still re
 test("discoverSiteDirs skips a candidate whose classifier throws, rather than aborting the scan", () => {
   // The same blast radius one level in: `classifySiteDir` is INJECTED here, so a scan that trusts
   // it not to throw is a scan whose robustness depends on a caller it does not control.
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-discover-"));
+  const root = makeTempDir({ prefix: "tovu-desktop-discover-" });
   const good = path.join(root, "fine");
   const bad = path.join(root, "explodes");
   fs.mkdirSync(good);
@@ -506,7 +509,7 @@ test("discoverSiteDirs skips a candidate whose classifier throws, rather than ab
 test("seedDevFallbackSite declines an unreadable fallback instead of aborting boot", () => {
   // D-01, arm 4: this runs one line before `projectDeps` is built, in the same `whenReady()` chain.
   const projectsPath = sitesFilePath({ userDataDir: tempDir() });
-  const notADirectory = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-seed-")), "not-a-dir");
+  const notADirectory = path.join(makeTempDir({ prefix: "tovu-desktop-seed-" }), "not-a-dir");
   fs.writeFileSync(notADirectory, "x");
 
   const seeded = seedDevFallbackSite({ beforeAddedRows: () => {}, projectsPath, devFallbackDir: notADirectory, classifySiteDir: (dir) => {

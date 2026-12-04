@@ -3,10 +3,9 @@
  * token, and its two cleanup paths. Real files in a temp userData dir: the whole module is about
  * what is on disk, and a mocked `fs` would assert that it calls the functions it plainly calls.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
@@ -20,9 +19,12 @@ import {
   sweepOrphanedPreviews,
 } from "./site-preview-store.ts";
 import { sitePartition } from "./desktop-auth.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-preview-"));
+  return makeTempDir({ prefix: "tovu-desktop-preview-" });
 }
 
 /** A tiny but REAL png, so `readPreviewDataUrl`'s output is something a browser would accept. */

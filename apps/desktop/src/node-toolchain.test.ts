@@ -5,13 +5,15 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { execFileSync } from "node:child_process";
 
 import { bindNodeToolchain } from "@jini-ai/desktop-host/shell/node-toolchain";
 import { assertCmdQuotable } from "@jini-ai/desktop-host/node-toolchain";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 // Bound with the same literals `main/index.ts` passes (pinned by main-node-toolchain-wiring.test.ts).
 const { buildNodeToolchainEnv, buildNodeToolchainShims, writeNodeToolchain } = bindNodeToolchain({
@@ -22,7 +24,7 @@ const ELECTRON = "/Applications/Tovu.app/Contents/MacOS/Tovu";
 const NPM_ROOT = "/Applications/Tovu.app/Contents/Resources/npm";
 
 function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-node-toolchain-"));
+  return makeTempDir({ prefix: "tovu-desktop-node-toolchain-" });
 }
 
 test("buildNodeToolchainShims: POSIX node re-execs Electron itself, with ELECTRON_RUN_AS_NODE exported on its own line", () => {

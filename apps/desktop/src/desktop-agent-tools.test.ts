@@ -3,10 +3,8 @@
  * it returns: the shared desktop table adapted under `desktop.` and `desktop.navigate`.
  * Site descriptors are prepared separately for each run by the gateway.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 
@@ -18,9 +16,12 @@ import {
 } from "./desktop-agent-tools.ts";
 import { describeSitesMcpTools } from "./sites-mcp-tools.ts";
 import { SITE_ORIGIN, sitesFilePath, trackSite } from "./tracked-sites.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-agent-tools-"));
+  return makeTempDir({ prefix: "tovu-desktop-agent-tools-" });
 }
 
 /** One call's context, as Jini's ToolExecutor hands it to a handler. */

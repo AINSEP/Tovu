@@ -3,10 +3,9 @@
  * (`sites/tovu-com` → `sites/tovu-dev`, commit bc015d6c5) heals itself instead of leaving a card
  * for a folder that no longer exists. Temp dirs only; nothing here touches the real userData files.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import { classifySiteDirSafely } from "./site-dir-store.ts";
@@ -14,9 +13,12 @@ import { readRelocationId, relocateMovedSites, repointTrackedSite } from "./trac
 import { createDirectoryRelocationGate } from "@jini-ai/platform/fs";
 import { sitesFilePath, readTrackedSites, trackSite, readProjectsFile } from "./tracked-sites.ts";
 import { writeTrackedSites } from "./test-support/tracked-sites.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-site-relocation-"));
+  return makeTempDir({ prefix: "tovu-desktop-site-relocation-" });
 }
 
 /** A folder carrying the `.site-meta.json` `tovu init` writes, with whichever ids it is given. */

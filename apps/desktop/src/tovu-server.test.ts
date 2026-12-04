@@ -10,7 +10,7 @@
  * supervision contract — ready, boot timeout, premature exit, error-line reporting — is driven
  * against a fake child that can be made to do each of those on demand.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import os from "node:os";
@@ -34,6 +34,9 @@ import {
   allocatePort,
   startTovuServer,
 } from "./tovu-server.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 // The same CommonJS resolution `tovu-server.ts` uses, from the same directory, so the expected
 // loader path below is derived exactly the way the code under test derives it.
@@ -117,7 +120,7 @@ interface MakeTempRepoOptions {
 }
 
 function makeTempRepo({ withCli = true, withAdminDist = true, withTsCli = false, withSiteChatDist = true }: MakeTempRepoOptions = {}): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-test-"));
+  const root = makeTempDir({ prefix: "tovu-desktop-test-" });
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ bin: { tovu: "dist/src/cli/main.js" } }));
   if (withCli) {
     fs.mkdirSync(path.join(root, "dist", "src", "cli"), { recursive: true });
@@ -175,7 +178,7 @@ test("resolveCliEntry fails with a build instruction when the CLI is not built",
 });
 
 test("resolveCliEntry fails loudly when the manifest has no bin.tovu", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-test-"));
+  const root = makeTempDir({ prefix: "tovu-desktop-test-" });
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "no-bin" }));
   assert.throws(() => resolveCliEntry({ repoRoot: root }), /has no "bin\.tovu" field/);
 });

@@ -13,18 +13,20 @@
  * classifier would make the "did it write into the folder" assertions vacuous — there would be
  * nothing on disk for an accidental `tovu init` to land in.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import { AddSitePointerError, addSitePointer } from "./add-site-pointer.ts";
 import { SITE_ORIGIN, sitesFilePath, readTrackedSites, trackSite, untrackSite } from "./tracked-sites.ts";
 import { STATE_FILE_NAME, classifySiteDir } from "./site-dir-store.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-add-site-"));
+  return makeTempDir({ prefix: "tovu-desktop-add-site-" });
 }
 
 /** A folder that is a complete Tovu site: both marker files `classifySiteDir` requires. */

@@ -82,34 +82,43 @@ export function buildJiniEntryScript(
   const desktopScript = join(dirname(createRequire(join(asar, "package.json")).resolve("@jini-ai/mcp")), "bin", "serve.js");
   const entries = [injection, { ...injection, args: [desktopScript] }].map(options =>
     buildMcpJsonServerEntry({ runId: "release-smoke", options }, { credential: "smoke" }));
-  const { mkdtempSync, rmSync } = require("node:fs");
-  const temporary = mkdtempSync(join(require("node:os").tmpdir(), "desktop-http-smoke-"));
-  const { startDesktopMcpHttp } = await import(pathToFileURL(join(asar, "src/desktop-mcp-http.ts")).href);
-  const host = await startDesktopMcpHttp({ context: { projectsPath: join(temporary, "projects.json"), revealPath: async () => {} } });
-  try {
-    const send = async (method, params = {}) => {
-      const response = await fetch(host.url, { method: "POST", headers: { Authorization: "Bearer " + host.token,
-        "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(5000) });
-      if (!response.ok) throw new Error("Desktop tools smoke call returned HTTP " + response.status + ".");
-      const reply = await response.json();
-      if (reply.error || reply.result?.isError) throw new Error("desktop HTTP protocol failed");
-      return reply.result;
-    };
-    const refused = await fetch(host.url, { method: "POST", body: "malformed", signal: AbortSignal.timeout(5000) });
-    await refused.body?.cancel();
-    if (refused.status !== 403) throw new Error("desktop HTTP accepted an anonymous request");
-    const initialized = await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } });
-    if (initialized.serverInfo?.name !== "tovu-desktop") throw new Error("desktop HTTP identity mismatch");
-    const listed = await send("tools/list");
-    if (listed.tools?.map(tool => tool.name).join(",") !== "list_sites,add_site_pointer,reveal_site_folder") throw new Error("desktop HTTP roster mismatch");
-    const called = await send("tools/call", { name: "list_sites", arguments: {} });
-    if (called.structuredContent?.count !== 0) throw new Error("desktop HTTP result mismatch");
-  } finally { await host.close({}); rmSync(temporary, { recursive: true, force: true }); }
+${DESKTOP_HTTP_SMOKE_SCRIPT}
   console.log(JSON.stringify({ entries, desktopHttp: true }));
 })().catch(error => { console.error(error.stack || error.message); process.exitCode = 1; });
 `;
 }
+
+const DESKTOP_HTTP_SMOKE_SCRIPT = `  const { mkdtempSync, rmSync } = require("node:fs");
+  const temporary = mkdtempSync(join(require("node:os").tmpdir(), "desktop-http-smoke-"));
+  // The fixture also needs cleanup when startup or host shutdown fails.
+  try {
+    const { startDesktopMcpHttp } = await import(pathToFileURL(join(asar, "src/desktop-mcp-http.ts")).href);
+    const host = await startDesktopMcpHttp({ context: { projectsPath: join(temporary, "projects.json"), revealPath: async () => {} } });
+    try {
+      const send = async (method, params = {}) => {
+        const response = await fetch(host.url, { method: "POST", headers: { Authorization: "Bearer " + host.token,
+          "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(5000) });
+        if (!response.ok) throw new Error("Desktop tools smoke call returned HTTP " + response.status + ".");
+        const reply = await response.json();
+        if (reply.error || reply.result?.isError) throw new Error("desktop HTTP protocol failed");
+        return reply.result;
+      };
+      const refused = await fetch(host.url, { method: "POST", body: "malformed", signal: AbortSignal.timeout(5000) });
+      await refused.body?.cancel();
+      if (refused.status !== 403) throw new Error("desktop HTTP accepted an anonymous request");
+      const initialized = await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } });
+      if (initialized.serverInfo?.name !== "tovu-desktop") throw new Error("desktop HTTP identity mismatch");
+      const listed = await send("tools/list");
+      if (listed.tools?.map(tool => tool.name).join(",") !== "list_sites,add_site_pointer,reveal_site_folder") throw new Error("desktop HTTP roster mismatch");
+      const called = await send("tools/call", { name: "list_sites", arguments: {} });
+      if (called.structuredContent?.count !== 0) throw new Error("desktop HTTP result mismatch");
+    } finally {
+      await host.close({});
+    }
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }`;
 
 /** Rejects incomplete resolver output so a failed packaged bootstrap cannot silently skip a bridge. */
 export function parseJiniEntries({ stdout }: { stdout: string }, _options = {}): BridgeCommand[] {

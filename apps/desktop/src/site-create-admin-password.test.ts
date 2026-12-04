@@ -7,11 +7,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
-import test from "node:test";
+import test, { after } from "node:test";
 import { adoptSiteDir, initSiteDir, resolveOrInitSiteDir, stateFilePath } from "./site-dir-store.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 test("every desktop create arm passes a private password on stdin and strips inherited credentials", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-owner-spawn-"));
+  const root = makeTempDir({ prefix: "tovu-desktop-owner-spawn-" });
   fs.mkdirSync(path.join(root, "dist", "src", "cli"), { recursive: true });
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ bin: { tovu: "dist/src/cli/main.js" } }));
   fs.writeFileSync(path.join(root, "dist", "src", "cli", "main.js"), "");

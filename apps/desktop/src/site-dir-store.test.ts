@@ -5,7 +5,7 @@
  * else, so the folder validation is asserted without paying for a site creation per
  * case. Nothing here touches the repo's own `sites/`.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import fs from "node:fs";
@@ -18,9 +18,12 @@ import { validatePasswordPolicy } from "@jini-ai/user-management/server";
 
 import { stateFilePath, rememberSiteDir, existingRecentSiteDirs, classifySiteDir, classifySiteDirSafely, initSiteDir, resolveOrInitSiteDir, adoptSiteDir } from "./site-dir-store.ts";
 import { createSitesWorkspace } from "./shared-sites.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-sitedir-"));
+  return makeTempDir({ prefix: "tovu-desktop-sitedir-" });
 }
 
 /** A directory that looks like a booted Tovu site to `classifySiteDir` — both marker files present. */

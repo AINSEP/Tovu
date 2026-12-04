@@ -6,6 +6,7 @@ import { createRequire, syncBuiltinESMExports } from "node:module";
 import childProcess, { execFileSync } from "node:child_process";
 import { initSiteDir } from "../../apps/desktop/src/site-dir-store.ts";
 import { sitesFilePath, trackSite, SITE_ORIGIN } from "../../apps/desktop/src/tracked-sites.ts";
+import { createTempDirAllocator } from "../test-support/temp-dir.ts";
 
 /**
  * @file End-to-end coverage for `apps/desktop`, driven through Playwright's Electron driver.
@@ -27,6 +28,7 @@ const DESKTOP_DIR = path.join(REPO_ROOT, "apps", "desktop");
 const desktopRequire = createRequire(path.join(DESKTOP_DIR, "package.json"));
 const ELECTRON_BIN: string = desktopRequire("electron");
 let fixtureRoot: string;
+const makeTempDir = createTempDirAllocator({ registerCleanup: cleanup => test.afterEach(cleanup) });
 
 // Source of truth: ./desktop/_fixtures.ts siteContentDb; importing it also resolves packaged apps.
 function siteContentDb(dir: string): string {
@@ -49,7 +51,7 @@ function siteContentDb(dir: string): string {
  * trusting it.
  */
 function scratchHome(label: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `tovu-desktop-e2e-${label}-`));
+  return makeTempDir({ prefix: `tovu-desktop-e2e-${label}-` });
 }
 
 function emptySiteFolder(label: string): string {
@@ -92,7 +94,7 @@ type MenuLike = { items: MenuItemLike[]; closePopup(): void };
  */
 async function launchShell(env: Record<string, string>, options: { preload?: string } = {}): Promise<ElectronApplication> {
   const userDataDir =
-    env.TOVU_DESKTOP_USER_DATA_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-e2e-userdata-"));
+    env.TOVU_DESKTOP_USER_DATA_DIR ?? makeTempDir({ prefix: "tovu-desktop-e2e-userdata-" });
   const app = await electron.launch({
     executablePath: ELECTRON_BIN,
     args: [...(options.preload ? ["-r", options.preload] : []), "."],
@@ -100,16 +102,21 @@ async function launchShell(env: Record<string, string>, options: { preload?: str
     env: { ...process.env, ...env, TOVU_DESKTOP_USER_DATA_DIR: userDataDir } as Record<string, string>,
     timeout: 150_000,
   });
-  const resolvedUserDataDir = await app.evaluate(({ app: electronApp }) => electronApp.getPath("userData"));
-  if (resolvedUserDataDir === REAL_USER_DATA_DIR) {
+  try {
+    const resolvedUserDataDir = await app.evaluate(({ app: electronApp }) => electronApp.getPath("userData"));
+    if (resolvedUserDataDir === REAL_USER_DATA_DIR) {
+      throw new Error(
+        `e2e isolation failure: Electron resolved userData to the operator's real directory (${REAL_USER_DATA_DIR}) ` +
+          "instead of the scratch dir this suite passed via TOVU_DESKTOP_USER_DATA_DIR. Refusing to continue rather " +
+          "than pollute it.",
+      );
+    }
+    return app;
+  } catch (error) {
+    // The caller has no app handle when validation fails.
     await app.close();
-    throw new Error(
-      `e2e isolation failure: Electron resolved userData to the operator's real directory (${REAL_USER_DATA_DIR}) ` +
-        "instead of the scratch dir this suite passed via TOVU_DESKTOP_USER_DATA_DIR. Refusing to continue rather " +
-        "than pollute it.",
-    );
+    throw error;
   }
-  return app;
 }
 
 test.describe("apps/desktop shell", () => {
@@ -547,7 +554,6 @@ test.describe("apps/desktop shell", () => {
         } finally {
           childProcess.spawn = originalSpawn;
           syncBuiltinESMExports();
-          fs.rmSync(captureDir, { recursive: true, force: true });
         }
       }
     });
@@ -586,7 +592,6 @@ test.describe("apps/desktop shell", () => {
       }
     } finally {
       await app.close();
-      fs.rmSync(userDataDir, { recursive: true, force: true });
     }
   });
 
@@ -633,7 +638,6 @@ test.describe("apps/desktop shell", () => {
       await expect.poll(async () => (await readFab())?.expanded).toBe("true");
     } finally {
       await app.close();
-      fs.rmSync(userDataDir, { recursive: true, force: true });
     }
   });
 });

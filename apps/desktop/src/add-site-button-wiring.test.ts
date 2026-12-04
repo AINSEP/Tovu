@@ -6,10 +6,9 @@
  * The emitted preload chooses the channel. The Electron mock dispatches that call to the handler
  * registered for it, so a mismatch fails before the folder or registry can be touched.
  */
-import test, { type TestContext } from "node:test";
+import test, { after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import { registerSiteIpcHandlers } from "./project-ipc.ts";
@@ -20,9 +19,12 @@ import { classifySiteDirSafely } from "./site-dir-store.ts";
 import { readRegistry, isLiveServeRow, registryDirPath } from "./site-child-registry.ts";
 import { SITE_IPC_CHANNELS } from "./contracts/project.ts";
 import { loadEmittedPreload } from "./preload/emitted-preload.test-support.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-add-button-"));
+  return makeTempDir({ prefix: "tovu-desktop-add-button-" });
 }
 
 function siteFixture(name = "existing-site") {

@@ -320,18 +320,23 @@ function runCoverageGate(ctx: CoverageGateContext): number {
     }
     const config: CoverageConfig = JSON.parse(readFileSync(configPath, "utf8"));
     const tmp = mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-cov-"));
-    const lcovPaths = TEST_PASSES.map((pass) => path.join(tmp, `${pass.id}.lcov`));
+    let failed: boolean;
+    try {
+      const lcovPaths = TEST_PASSES.map((pass) => path.join(tmp, `${pass.id}.lcov`));
 
-    const suitePassed = produceCoverage({ config, lcovPaths, ctx });
-    const coverage = mergeCoverage({ lcovPaths, desktopRoot: ctx.root });
-    const areas = evaluateAreas({ config, coverage, ctx });
-    warnForeignImages({ lcovPaths, ctx });
-    const perFileFailed = evaluatePerFile({ config, coverage, files: areas.files }, ctx);
-    const inventoryFailed = evaluateInventory({ config }, ctx);
-    printExcluded(config, ctx);
-    rmSync(tmp, { recursive: true, force: true });
+      const suitePassed = produceCoverage({ config, lcovPaths, ctx });
+      const coverage = mergeCoverage({ lcovPaths, desktopRoot: ctx.root });
+      const areas = evaluateAreas({ config, coverage, ctx });
+      warnForeignImages({ lcovPaths, ctx });
+      const perFileFailed = evaluatePerFile({ config, coverage, files: areas.files }, ctx);
+      const inventoryFailed = evaluateInventory({ config }, ctx);
+      printExcluded(config, ctx);
+      failed = [!suitePassed, areas.failed, perFileFailed, inventoryFailed].some(Boolean);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
 
-    if ([!suitePassed, areas.failed, perFileFailed, inventoryFailed].some(Boolean)) {
+    if (failed) {
       ctx.err("\ncheck-coverage: FAILED\n");
       return 1;
     }

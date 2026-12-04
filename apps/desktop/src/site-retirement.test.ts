@@ -5,10 +5,9 @@
  * (untrack, failed erase, folder still present). Real ledger, real durable JSON, real temp folders.
  */
 import { NO_RETIREMENT } from "./test-support/site-retirement.ts";
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { readRegistry, isLiveServeRow } from "./site-child-registry.ts";
@@ -18,8 +17,11 @@ import { SITE_ORIGIN, sitesFilePath, trackSite, readTrackedSites } from "./track
 import { sitePartition } from "./desktop-auth.ts";
 import { desktopJsonFile } from "./durable-json-file.ts";
 import { bindDesktopRetirement, bindTrackedAgainRetirement, createSiteRetirement, type SiteRetirementPort } from "./site-retirement.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
 
-const tempDir = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-retirement-")));
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
+
+const tempDir = () => fs.realpathSync(makeTempDir({ prefix: "tovu-desktop-retirement-" }));
 
 function writeSite(dir: string, siteId: string): string {
   fs.mkdirSync(dir, { recursive: true });

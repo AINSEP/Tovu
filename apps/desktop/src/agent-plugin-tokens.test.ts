@@ -5,10 +5,9 @@
  * back on the created record. The service list comes from `tovu agent-plugins token-sign-in`.
  * No real CLI: every spawn is a fake child.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -25,11 +24,14 @@ import { initSiteDir } from "./site-dir-store.ts";
 import { handleCreate, handleTokenSignInPlugins } from "./project-ipc.create.ts";
 import { createSitesWorkspace } from "./shared-sites.ts";
 import { sitesFilePath } from "./tracked-sites.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 const TOKEN = "sbp_desktop_test_token_never_in_argv";
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-agent-plugin-tokens-"));
+  return makeTempDir({ prefix: "tovu-desktop-agent-plugin-tokens-" });
 }
 
 /** A repo root just complete enough for `resolveCliEntry` to succeed (as `site-dir-store.test.ts`). */

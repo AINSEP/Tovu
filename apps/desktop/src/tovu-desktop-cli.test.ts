@@ -8,10 +8,9 @@
  * to tell), a refusal writes nothing, and an unquoted multi-word path is refused rather than
  * silently adding only its first word.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -22,9 +21,12 @@ import { randomUUID } from "node:crypto";
 import { sitePartition } from "./desktop-auth.ts";
 import { desktopJsonFile } from "./durable-json-file.ts";
 import { bindDesktopRetirement } from "./site-retirement.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-cli-"));
+  return makeTempDir({ prefix: "tovu-desktop-cli-" });
 }
 
 function siteFixture(name = "site"): string {

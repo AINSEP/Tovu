@@ -6,10 +6,9 @@
  * E2E suite; this file's job is the IPC wiring and the pure `buildSiteRecord` join.
  */
 import { writeJsonFileAtomic } from "./durable-json-file.ts";
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import { PROJECT_NOT_OPEN_MESSAGE, SITE_IPC_CHANNELS } from "./contracts/project.ts";
@@ -44,6 +43,9 @@ import { createSitePresence } from "@jini-ai/desktop-host/shell/site-presence";
 import { SITE_PRESENCE_CHANNEL } from "./contracts/project.ts";
 import { IDLE_SITE_SLEEP_CHANNELS } from "./contracts/site-view-preference.ts";
 import { writeIdleSiteSleepMinutes } from "./site-view-preference.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 test('presence replaces each sender list and releases only that sender on destroy or renderer loss', () => {
   class Sender extends EventEmitter { isDestroyed() { return false; } }
@@ -136,7 +138,7 @@ test('without a shell predicate, presence and sleep preferences refuse every sen
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-project-ipc-"));
+  return makeTempDir({ prefix: "tovu-desktop-project-ipc-" });
 }
 
 /** What these tests store per site through `createSiteSupervisor` — mirrors

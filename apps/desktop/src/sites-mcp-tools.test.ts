@@ -13,7 +13,7 @@ import { createRecordingReporter } from "@jini-ai/core/errors/testing";
  *    that is not already a site and write nothing; `reveal_site_folder` must refuse a path the
  *    app is not tracking and must not reach the file manager at all.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -21,9 +21,12 @@ import path from "node:path";
 
 import { describeSitesMcpTools, runSitesMcpTool } from "./sites-mcp-tools.ts";
 import { SITE_ORIGIN, sitesFilePath, readTrackedSites, trackSite, untrackSite } from "./tracked-sites.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-mcp-tools-"));
+  return makeTempDir({ prefix: "tovu-desktop-mcp-tools-" });
 }
 
 function siteFixture(name: string = "site"): string {

@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { readAgentPluginMetadata } from "@jini-ai/agent-plugins/manifest";
 import { agentPluginSourceDir } from "../../../development/test-support/agent-plugin-source.mjs";
 
@@ -37,6 +37,9 @@ import {
   stageTransitiveDependencies,
   stripNonRuntimeFiles,
 } from "./stage-payload-lib.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 const packagingFs = createNodePackagingFilesystem({});
 
@@ -63,7 +66,7 @@ test("desktop payload ships the Fly host-signal declaration as unchanged plain d
 });
 
 function tempDir() {
-  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-stage-payload-lib-")));
+  return fs.realpathSync.native(makeTempDir({ prefix: "tovu-desktop-stage-payload-lib-" }));
 }
 
 /** Writes a file (creating parent directories), stamps it with `mtimeMs`, and returns the mtime the

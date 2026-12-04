@@ -4,16 +4,18 @@
  * ON DISK after a write, and a mocked `fs` would assert that the code calls the functions it
  * obviously calls while proving nothing about the file a site's next boot has to parse.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import { normalizeSiteName, writeSiteName, readCatalogSite, catalogSiteIdentity } from "./site-config.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-site-config-"));
+  return makeTempDir({ prefix: "tovu-desktop-site-config-" });
 }
 
 /** A site dir whose `config.json` holds `contents`. */

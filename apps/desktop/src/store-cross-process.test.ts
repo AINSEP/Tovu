@@ -11,10 +11,9 @@
  * file. This process then makes its own change. Without cross-process exclusion the child's write
  * lands last and erases this process's; with it, this process waits its turn and both survive.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -23,6 +22,9 @@ import { fileURLToPath } from "node:url";
 
 import { sitesFilePath, readTrackedSites, trackSite, readProjectsFile } from "./tracked-sites.ts";
 import { stateFilePath, rememberSiteDir } from "./site-dir-store.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 const SRC_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -53,7 +55,7 @@ else store[exportName](filePath, value);
 `;
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-store-race-"));
+  return makeTempDir({ prefix: "tovu-desktop-store-race-" });
 }
 
 /** Resolves once `sentinelPath` exists; rejects if the child exits first or never gets there. */

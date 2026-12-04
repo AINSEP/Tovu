@@ -8,7 +8,7 @@
  * fabricated argv that stands in for a site dir and port.
  */
 import { writeJsonFileAtomic } from "./durable-json-file.ts";
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -21,12 +21,15 @@ import type { TestContext } from "node:test";
 
 import { agentServiceRegistryPath, registryDirPath, legacyRegistryFilePath, instanceFilePath, readRegistryFile, readRegistry, siteChildRegistry, siteChildProcess, isLiveServeRow, isServeProcessForSite } from "./site-child-registry.ts";
 import { tempPathFor } from "./durable-json-file.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 const { isProcessAlive, readProcessCommand, readProcessParentPid, isOrphanedProcess } = siteChildProcess;
 
 /** A fresh registry DIRECTORY, not yet created — exactly as a first launch finds `userData`. */
 function tempRegistryDir(): string {
-  return registryDirPath({ userDataDir: fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-registry-")) });
+  return registryDirPath({ userDataDir: makeTempDir({ prefix: "tovu-desktop-registry-" }) });
 }
 
 // The product deliberately proves orphanhood by reparenting to launchd (ppid 1).

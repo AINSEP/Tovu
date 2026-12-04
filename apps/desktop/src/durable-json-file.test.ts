@@ -4,17 +4,19 @@
  * mechanism underneath, including the two branches no store can reach on purpose: a lock whose owner
  * crashed, and a lock this process no longer owns.
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 import { readJsonFile, tempPathFor, writeJsonFileAtomic, quarantineUnreadableFile, withFileLock, salvageJsonPrefix } from "./durable-json-file.ts";
+import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
+
+const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 function tempFile(): string {
-  return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-durable-")), "store.json");
+  return path.join(makeTempDir({ prefix: "tovu-desktop-durable-" }), "store.json");
 }
 
 /** A pid that certainly named a process and certainly does not now. */
