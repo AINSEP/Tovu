@@ -93,24 +93,25 @@ test("a serving boot with no owning store never opens the routine database, even
   await serving.stop();
 });
 
-test("a wake whose reconcile fails is logged as a [routines] console warning, never thrown into the IPC listener", async (t) => {
-  const warn = t.mock.method(console, "warn", () => {});
+test("a wake whose reconcile fails records a routine incident without throwing into the IPC listener", async (t) => {
+  const incidents = createRouteIncidentReporter();
   const channel = new EventEmitter();
   const opened: Array<ReturnType<typeof openNativeSqlite>> = [];
-  const serving = startServingRoutines({ errors: createRouteIncidentReporter().errors, routeDeps, router: Router(), desktopEligible: true, releaseEnabled: true,
-    reporter: { record: () => assert.fail("no incident is expected") } }, { channel, storeHooks: site(t), composeOverrides: {
+  const serving = startServingRoutines({ errors: incidents.errors, routeDeps, router: Router(), desktopEligible: true, releaseEnabled: true,
+    reporter: incidents.reporter }, { channel, storeHooks: site(t), composeOverrides: {
     timers: { schedule: () => () => {} }, writeBeacon: async () => {}, log: () => {},
     policy: { releaseEnabled: true, access: async () => false },
     openSqlite: (file) => { const db = openNativeSqlite(file); opened.push(db); return db; } } });
-  await serving.ready;
-  assert.equal(channel.listenerCount("message"), 1);
-  for (const db of opened) db.close();
-  channel.emit("message", { type: "routines.reconcile", reason: "wake" });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  const wakeFailures = warn.mock.calls.map((call) => call.arguments).filter(([message]) => message === "[routines] routine-wake-reconcile-failed");
-  assert.equal(wakeFailures.length, 1);
-  assert.equal(wakeFailures[0]?.[1], "The database connection is not open", "the receiver logs the failure as its message text");
-  await serving.stop();
+  try {
+    await serving.ready;
+    assert.equal(channel.listenerCount("message"), 1);
+    for (const db of opened) db.close();
+    assert.doesNotThrow(() => channel.emit("message", { type: "routines.reconcile", reason: "wake" }));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(incidents.reports.map(({ context, error }) => [context.operation, error.message]), [
+      ["routine.wake", "The database connection is not open"],
+    ]);
+  } finally { await serving.stop(); }
   assert.equal(channel.listenerCount("message"), 0);
 });
 

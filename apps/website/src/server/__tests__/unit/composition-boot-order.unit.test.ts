@@ -157,7 +157,7 @@ test("createSiteRouteDeps prelude: store open, then the awaited workspace, deny 
   const deps = readCode("server/runtime/composition/deps.ts");
   const root = functionBody(deps, "export async function createSiteRouteDeps(");
   const openStore = indexOfAnchor(root, "await openCompositionStore({ dbPath }, { overrides })");
-  const compose = indexOfAnchor(root, "await composeSiteRouteDeps({ dbPath, opened: { store: opened.store, onStoreClose: opened.onClose, beforeStoreClose: opened.beforeClose } }, { overrides })");
+  const compose = indexOfAnchor(root, "await composeSiteRouteDeps({ dbPath, opened: { store: opened.store,");
   const release = indexOfAnchor(root, "await opened.release()");
   assert.ok(openStore < compose && compose < release, "the store opens first; a failed composition releases it");
   const body = functionBody(deps, "async function composeSiteRouteDeps(");

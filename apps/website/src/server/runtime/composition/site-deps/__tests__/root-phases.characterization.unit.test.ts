@@ -53,6 +53,7 @@ test("R: the root is its fixed points and the phase calls, in order", () => {
     "formCollectionProviders = () => providerPlugins.formCollectionProviders?.() ?? createFormC",
     "setServerLogTraceReader({ traceIds: () => observability.activeTraceIds?.() });",
     "lifecycleTracker = tracker;",
+    "opened.admitSweepTracker({ tracker });",
     "const { resolvedMailer, mailDurableOutboxReady, customCredentialsHttpClient, siteBackupHtt",
     "if ((overrides.storeRole ?? \"owner\") === \"owner\") await protectExistingFormFiles({ kernel,",
     "const { mediaContentTypeStore, publishContentBundleRepo, publishContentBaselineRepo, publi",

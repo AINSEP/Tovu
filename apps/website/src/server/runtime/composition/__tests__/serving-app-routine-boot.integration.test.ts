@@ -149,7 +149,8 @@ test("a storage read failure is reported and retained as a failed media measurem
   const kernel = deps.contentKernel!;
   // Only the read port handed to storage fails; the site's already-bound repositories stay live.
   deps.contentKernel = Object.assign(Object.create(kernel) as typeof kernel, { run: async () => { throw failure; } });
-  const warnings = t.mock.method(console, "warn", () => {});
+  const errors = t.mock.fn<typeof deps.tracker.error>(() => {});
+  deps.tracker = { ...deps.tracker, error: errors };
   const serving = createServingApp(deps, { runningLease: lease });
   try {
     assert.ok(serving.siteRetention, "an owning serve has a storage runner");
@@ -159,8 +160,12 @@ test("a storage read failure is reported and retained as a failed media measurem
     assert.deepEqual(pass.policies.filter(policy => policy.id === "media-bytes"), [
       { id: "media-bytes", kind: "old-copy", status: "failed", message: "This storage report could not be measured." },
     ]);
-    const reported = warnings.mock.calls.filter(call => String(call.arguments[0]).includes("Storage report for media-bytes could not be measured."));
+    const reported = errors.mock.calls.filter(call => call.arguments[1]?.context?.operation === "storage.retention");
     assert.equal(reported.length, 1);
+    const [{ error }, options] = reported[0]!.arguments;
+    assert.equal(error.message, "Storage report for media-bytes could not be measured.");
+    assert.equal(options?.context?.attributes?.retentionPolicy, "media-bytes");
+    assert.match(String(options?.context?.attributes?.incidentId), /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
   } finally { await stopServing({ serving }); }
 });
 
@@ -171,14 +176,19 @@ test("the serving go-live sweep reports an injected repository failure for this 
   const failure = new Error("scheduled pages unavailable");
   const reads: unknown[][] = [];
   deps.postGoLiveCandidates = { listGoLiveCandidates: async (...args) => { reads.push(args); throw failure; } };
-  const errors = t.mock.method(console, "error", () => {});
+  const errors = t.mock.fn<typeof deps.tracker.error>(() => {});
+  deps.tracker = { ...deps.tracker, error: errors };
   const serving = createServingApp(deps);
   try {
     // stop drains the immediate boot pass; no observation window or periodic timer is needed.
     await serving.postGoLiveSweep.stop();
     assert.deepEqual(reads, [[{ workspaceId: deps.workspaceId, nowIso: now }, {}]]);
-    assert.deepEqual(errors.mock.calls.filter(call => call.arguments[0] === "[post-go-live-sweep] sweep failed; retrying after the idle interval")
-      .map(call => call.arguments), [["[post-go-live-sweep] sweep failed; retrying after the idle interval", failure]]);
+    const reported = errors.mock.calls.filter(call => call.arguments[1]?.context?.operation === "post.go_live.sweep");
+    assert.equal(reported.length, 1);
+    const [{ error }, options] = reported[0]!.arguments;
+    assert.equal(error.message, failure.message);
+    assert.equal(options?.context?.attributes?.postId, undefined);
+    assert.match(String(options?.context?.attributes?.incidentId), /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
   } finally { await stopServing({ serving }); }
 });
 
