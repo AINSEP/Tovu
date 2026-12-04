@@ -36,7 +36,7 @@ it("contains a rejected panel import and keeps real admin navigation usable", as
   expect(within(recovery).getByText("Reload this page", { selector: "a[href]" })).toHaveAttribute("href", "");
   expect(within(recovery).queryByRole("button", { name: "Try again" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("link", { name: "Pages", exact: true }));
+  fireEvent.click(screen.getByRole("link", { name: "Pages" }));
   expect(await main.findByRole("heading", { name: "Pages panel ready" })).toBeVisible();
   expect(main.queryByText(/This admin panel could not open/)).toBeNull();
 });

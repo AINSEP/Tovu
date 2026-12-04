@@ -31,7 +31,8 @@ import { adminStreamActivity, type StreamActivity } from "@jini-ai/admin/shell/l
 import { adminBrowserStreamPorts } from "./shell-collaborators";
 import { reportAdminBrowserFailure, type AdminBrowserFailureReporter } from "./browser-telemetry";
 
-function isLocalPreviewPath({ path }: { path: unknown }, _optional = {}): path is string {
+function isLocalPreviewPath(frame: { path: unknown }, _optional = {}): frame is { path: string } {
+  const { path } = frame;
   return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !/[\\\u0000-\u0020]/.test(path);
 }
 
@@ -39,11 +40,11 @@ function decodePreviewFrame({ data }: { data: string }, _optional = {}): ThemePr
   let parsed: unknown;
   try { parsed = JSON.parse(data); }
   catch { return undefined; }
-  if (parsed === null || typeof parsed !== "object") return undefined;
-  const { revision, path } = parsed as Partial<ThemePreviewRefresh>;
+  if (parsed === null || typeof parsed !== "object" || !("revision" in parsed)) return undefined;
+  const { revision } = parsed;
   if (typeof revision !== "string" || !/^[\w-]{1,100}$/.test(revision)) return undefined;
-  if (path === undefined) return { revision };
-  return isLocalPreviewPath({ path }) ? { revision, path } : undefined;
+  if (!("path" in parsed) || parsed.path === undefined) return { revision };
+  return isLocalPreviewPath(parsed) ? { revision, path: parsed.path } : undefined;
 }
 
 /**

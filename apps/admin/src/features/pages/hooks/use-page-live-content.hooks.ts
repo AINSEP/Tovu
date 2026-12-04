@@ -44,7 +44,8 @@ export function usePageLiveContent({ controller, routeSlug }: { controller: Cont
       // change editor state and schedule autosave, so use its last published HTML.
       const selectedHtml = basis === "saved" ? page.bodyHtml : html;
       if (selectedHtml === null) return { status: "html_unavailable" };
-      const result = locateContent({ text, region, regions: htmlRegions({ html: selectedHtml, createTemplate }) });
+      // An omitted body has no searchable regions, so preserve the empty search result.
+      const result = locateContent({ text, region, regions: htmlRegions({ html: selectedHtml ?? "", createTemplate }) });
       return { ...result, ...(basis === "live-draft" && view === "interactive" ? { mayHaveUnflushedEdits: true } : {}) };
     },
   } : null });
