@@ -1,10 +1,11 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import userEvent from "@testing-library/user-event";
-import { Suspense, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
+import { getPanelRouteScreen } from "@/__tests__/panel-route.fixture";
 import { mediaApi } from "@/features/media/api/media-api";
 import { authApi } from "@/features/auth/api/auth-api";
 import { usersApi } from "@/features/users/api/users-api";
@@ -70,10 +71,8 @@ describe("Library panel registration", () => {
 
   it("passes ?tab= through to the page", () => {
     const library = ADMIN_PANELS.find((panel) => panel.id === "library")!;
-    // Route pages now load lazily beneath the registry's Suspense boundary.
-    const boundary = library.render({ view: null, params: {}, query: new URLSearchParams("tab=documents"), Placeholder, useAdminLocaleHook: useHostAdminLocale }) as ReactElement<{ children: ReactElement }>;
-    expect(boundary.type).toBe(Suspense);
-    const element = boundary.props.children;
+    const route = library.render({ view: null, params: {}, query: new URLSearchParams("tab=documents"), Placeholder, useAdminLocaleHook: useHostAdminLocale });
+    const element = getPanelRouteScreen({ route }) as ReactElement;
     expect(element.type).toBe(LibraryRoute);
     expect(element.props).toMatchObject({ tabId: "documents" });
   });

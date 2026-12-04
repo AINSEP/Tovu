@@ -1,4 +1,4 @@
-import { Suspense, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { buildAgentPageMap, buildNav } from "@jini-ai/admin/core";
@@ -65,13 +65,14 @@ import {
 } from "../../panel-pages";
 import { Placeholder } from "../../components/Placeholder";
 import { ModulePanel } from "../../integrations/jini-admin/ModulePanel";
+import { getPanelRouteScreen, getPanelRouteSuspense } from "../panel-route.fixture";
 
 /**
  * @file Coverage for `panels.tsx`'s `ADMIN_PANELS` (4/45 funcs — one `render` thunk per panel).
  *
- * `PanelRenderer` returns a `ReactNode` via `React.createElement` (JSX) — calling `panel.render(ctx)`
- * directly builds a Suspense boundary; unwrapping it does NOT invoke the lazy component's body,
- * only builds the element description (`.type`/`.props`/`.key`). That is what makes exercising all
+ * `panel.render(ctx)` builds a recovery boundary around Suspense and the selected panel renderer.
+ * Inspecting the selected renderer's result gives the element description (`.type`/`.props`/`.key`)
+ * without loading the lazy component. That is what makes exercising all
  * 45 renderers tractable in one file
  * without mounting (and therefore needing to stub the dependencies of) every feature screen in this
  * app: this file proves each panel wires to the RIGHT component with the RIGHT props for the RIGHT
@@ -91,11 +92,7 @@ function panel(id: string) {
   if (!found) throw new Error(`panel not found in ADMIN_PANELS: ${id}`);
   return {
     ...found,
-    render: (context: PanelRouteContext) => {
-      const boundary = found.render(context) as ReactElement<{ children: ReactElement }>;
-      expect(boundary.type).toBe(Suspense);
-      return boundary.props.children;
-    },
+    render: (context: PanelRouteContext) => getPanelRouteScreen({ route: found.render(context) }),
   };
 }
 
@@ -107,8 +104,8 @@ function ctx(overrides: Partial<PanelRouteContext> = {}): PanelRouteContext {
 
 it("shows the translated route loading status as every panel's Suspense fallback, read through the context's locale hook", () => {
   const localeHook = vi.fn(() => "en");
-  const boundary = ADMIN_PANELS[0]!.render(ctx({ useAdminLocaleHook: localeHook })) as ReactElement<{ fallback: ReactElement }>;
-  render(boundary.props.fallback);
+  const route = ADMIN_PANELS[0]!.render(ctx({ useAdminLocaleHook: localeHook }));
+  render(getPanelRouteSuspense({ route }).props.fallback);
   expect(screen.getByRole("status")).toHaveTextContent("Loading Tovu…");
   expect(localeHook).toHaveBeenCalledWith({}, {});
 });

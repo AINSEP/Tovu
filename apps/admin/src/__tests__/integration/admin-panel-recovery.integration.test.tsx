@@ -28,8 +28,12 @@ it("contains a rejected panel import and keeps real admin navigation usable", as
   const recovery = await main.findByRole("alert");
   expect(recovery).toHaveTextContent(/This admin panel could not open\. Reference ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/);
   const [reference] = recovery.textContent!.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)!;
-  expect(local).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reference), expect.objectContaining({ errorId: reference }));
-  expect(within(recovery).getByRole("link", { name: "Reload this page" })).toHaveAttribute("href", "");
+  const incidents = local.mock.calls.filter(([message]) => typeof message === "string" && message.startsWith("[admin] [incident] "));
+  expect(incidents).toEqual([[
+    expect.stringContaining(reference),
+    expect.objectContaining({ errorId: reference, step: "admin.panel.render" }),
+  ]]);
+  expect(within(recovery).getByText("Reload this page", { selector: "a[href]" })).toHaveAttribute("href", "");
   expect(within(recovery).queryByRole("button", { name: "Try again" })).toBeNull();
 
   fireEvent.click(screen.getByRole("link", { name: "Pages", exact: true }));

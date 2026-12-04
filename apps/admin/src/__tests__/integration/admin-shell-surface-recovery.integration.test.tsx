@@ -70,13 +70,17 @@ afterEach(() => {
 });
 
 function expectLocalRecovery(
-  { copy, local }: { copy: RegExp; local: typeof console.error },
+  { copy, operation, logCalls }: { copy: RegExp; operation: string; logCalls: readonly (readonly unknown[])[] },
   _optional = {},
 ): void {
   const recovery = screen.getByText(copy);
   const reference = recovery.textContent!.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
   expect(reference).toBeDefined();
-  expect(local).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reference!), expect.objectContaining({ errorId: reference }));
+  const incidents = logCalls.filter(([message]) => typeof message === "string" && message.startsWith("[admin] [incident] "));
+  expect(incidents).toEqual([[
+    expect.stringContaining(reference!),
+    expect.objectContaining({ errorId: reference, step: operation }),
+  ]]);
 }
 
 it("contains a dock render failure and keeps the dock controls and main content interactive", async () => {
@@ -84,7 +88,7 @@ it("contains a dock render failure and keeps the dock controls and main content 
   const local = vi.spyOn(console, "error").mockImplementation(() => {});
   const { container } = renderShell();
   fireEvent.click(container.querySelector<HTMLButtonElement>(".chat-fab")!);
-  expectLocalRecovery({ copy: /The admin assistant could not open/, local });
+  expectLocalRecovery({ copy: /The admin assistant could not open/, operation: "admin.shell.dock.render", logCalls: local.mock.calls });
   expect(screen.getByRole("complementary", { name: "Assistant" })).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "Main count 0" }));
   expect(screen.getByRole("button", { name: "Main count 1" })).toBeVisible();
@@ -98,7 +102,7 @@ it("contains a render failure in the mounted publish portal and lets the operato
   let request!: ReturnType<typeof requestPublish>;
   act(() => { request = requestPublish({}); });
   fireEvent.click(await screen.findByRole("button", { name: "Fail publish portal" }));
-  expectLocalRecovery({ copy: /The Publish dialog could not open/, local });
+  expectLocalRecovery({ copy: /The Publish dialog could not open/, operation: "admin.shell.publish.render", logCalls: local.mock.calls });
   fireEvent.click(await screen.findByRole("button", { name: "Main count 0" }));
   expect(screen.getByRole("button", { name: "Main count 1" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Close Publish dialog" }));

@@ -31,7 +31,7 @@ afterEach(async () => {
 it("offers reload when the admin bootstrap never reaches React", () => {
   installBootMarkup();
   expect(screen.getByRole("status")).toHaveTextContent("Waiting for Tovu Admin to open");
-  expect(screen.getByRole("link", { name: "Reload Tovu Admin" })).toHaveAttribute("href", "");
+  expect(screen.getByText("Reload Tovu Admin", { selector: "a[href]" })).toHaveAttribute("href", "");
 });
 
 it.each([false, true])("recovers above the session provider with one matching incident (session admitted=%s)", async (admitted) => {
@@ -62,7 +62,7 @@ it.each([false, true])("recovers above the session provider with one matching in
   const reference = recovery.textContent?.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
   expect(reference).toBeDefined();
   expect(screen.getByRole("button", { name: "Try opening admin again" })).toBeVisible();
-  expect(screen.queryByRole("link", { name: "Reload Tovu Admin" })).toBeNull();
+  expect(screen.queryByText("Reload Tovu Admin")).toBeNull();
   expect(local).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reference!), expect.objectContaining({ errorId: reference }));
   expect(guestReport).toHaveBeenCalledExactlyOnceWith({ code: "ADMIN_RENDER_FAILED", errorId: reference });
   expect(JSON.stringify(local.mock.calls)).not.toContain(secret);
