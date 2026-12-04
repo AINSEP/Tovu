@@ -1,0 +1,60 @@
+{
+  "apps/website/src/server/runtime/composition/app.ts": {
+    "http": {
+      "app": {
+        "closing": ["respondToOversizedBody", "/api/admin:createClosingResponder", "/api:createClosingResponder", "/internal:createClosingResponder", "createClosingResponder"],
+        "after": ["applyPublicMiddleware", "registerPluginContributionRoutes", "mountCoreContent", "mountMembersNewsletter", "mountAdminSystem", "mountAdminFeatures", "mountAssistant", "mountAdminData", "registerAdminSpa", "mountPublicSite"]
+      },
+      "internalRouter": { "delegate": "Site createApp terminal responders" }
+    }
+  },
+  "apps/website/src/server/runtime/composition/commerce-http.ts": {
+    "http": { "storefront": { "delegate": "Public site createApp responder" } }
+  },
+  "apps/website/src/server/runtime/composition/modules/desktop-site-tools-lazy.ts": {
+    "http": { "router": { "delegate": "Site createApp internal responder" } }
+  },
+  "apps/website/src/server/runtime/composition/serving-app.ts": {
+    "http": { "routineRouter": { "delegate": "Site createApp internal responder" } }
+  },
+  "apps/website/src/server/inbound/public-http/routes/plugin-contributions.ts": {
+    "http": { "router": { "delegate": "Jini parser/dispatcher and site createApp terminal responder" } }
+  },
+  "apps/website/src/server/inbound/assistant/agent-daemon-server.ts": {
+    "http": { "app": { "closing": ["createClosingResponder"], "after": ["/s/:scopeKey:dispatchScopedDaemon", "mountStandaloneScope"], "exclude": ["app"] } }
+  },
+  "apps/website/src/server/inbound/assistant/agent-daemon-scope-http.ts": {
+    "http": { "app": { "closing": ["respondToOversizedBody", "createClosingResponder"], "after": ["mountIntake", "mountGuards", "mountRunRoutes", "mountDelegatedRoutes", "mountSurfaceRoutes"] } }
+  },
+  "apps/desktop/src/desktop-agent-express.ts": {
+    "http": { "app": { "closing": ["closeBridgeFailure"], "after": ["mountJiniRoutes"], "before": ["listenOnLoopback"] } }
+  },
+  "apps/website/src/index.ts": {
+    "native": ["node:http#createServer", "node:https#createServer"],
+    "reason": "Inbound boot binds the swappable composition, with no outbound transport or datastore."
+  },
+  "apps/website/src/server/runtime/boot/site-daemon-listener.ts": {
+    "native": ["node:http#createServer"],
+    "reason": "Boot-only daemon listener binds the composed request handler."
+  },
+  "apps/website/src/server/runtime/composition/modules/assistant-daemon-client.ts": {
+    "native": ["node:http#default"],
+    "reason": "Composition owns the Unix-socket daemon transport under the existing assistant operation."
+  },
+  "apps/website/src/platform/db/kernel/drivers/sqlite.ts": {
+    "native": ["better-sqlite3#default"],
+    "reason": "The SQLite driver injects native access behind the composed database port."
+  },
+  "apps/desktop/src/admin-dev-proxy.ts": {
+    "native": ["node:http#request", "node:https#request"],
+    "reason": "The development-only local admin proxy owns the upstream transport."
+  },
+  "apps/desktop/src/main/boot/site-session-fetch.ts": {
+    "native": ["electron#fetch"],
+    "reason": "The partition-bound Fetch adapter records outbound operation duration and result."
+  },
+  "apps/desktop/src/site-directory-identity.ts": {
+    "native": ["node:sqlite"],
+    "reason": "Boot identity reads an isolated database copy and reports via the desktop composition."
+  }
+}

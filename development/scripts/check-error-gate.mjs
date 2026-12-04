@@ -1,8 +1,5 @@
 /**
- * Error gate, WARN mode (error-system step E0). Runs the three error rules over production source
- * and compares the result with a checked-in debt list that may only shrink. In WARN mode a new or
- * worsened entry is printed and the exit code stays 0; step E11 turns a package to ERROR when its
- * debt rows reach 0 (`--strict` already does that for a local run).
+ * Error gate. Runs the error rules over production source against the trusted base and retained head debt.
  *
  * The rules are owned by Jini (`scripts/eslint-rules/errors/`). The three files beside the other
  * rules in `development/eslint-rules/` are byte-identical copies; `check-error-rule-copies.mjs`
@@ -25,9 +22,13 @@ import tseslint from 'typescript-eslint';
 import catchReadsError from '../eslint-rules/catch-reads-error.mjs';
 import failureTextFromCatalog from '../eslint-rules/failure-text-from-catalog.mjs';
 import noGenericFailureText from '../eslint-rules/no-generic-failure-text.mjs';
+import { readGitFile, resolveCommit, snapshotChanges } from './error-gate-git.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const debtFile = 'development/scripts/error-gate-debt.json';
+// Freeze the last reviewed main source for the WARN-to-strict rollout. CI records its exact
+// excess over the checked-in floor, and a finding fixed on the base cannot borrow that allowance.
+const bootstrapRef = 'aef796e33822781c633061400d7409f9f178ffb6';
 const sourceGlob = '{apps,packages}/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
 const excludedFiles = [
   '**/{__tests__,__mocks__,__fixtures__,__measurements__,test,tests,fixtures}/**',
@@ -68,20 +69,23 @@ export function errorGateConfig(_required = {}, optional = {}) {
   }];
 }
 
-/** Every finding in production code, grouped by file + rule with a count and the lines. */
-export async function findErrorGateViolations(_required = {}, { files: only } = {}) {
-  const production = globSync(sourceGlob, { cwd: root, exclude: excludedFiles }).map(file => file.split(path.sep).join('/'))
-    .filter(file => !sanctionedModules.includes(file));
-  const files = only === undefined ? production : production.filter(file => only.includes(file));
-  if (!files.length) throw new Error(only === undefined ? 'No production source files found for the error gate.' : `None of these is a production source file the gate covers: ${only.join(', ')}`);
-  const eslint = new ESLint({ cwd: root, overrideConfigFile: true, allowInlineConfig: false, errorOnUnmatchedPattern: false, overrideConfig: errorGateConfig() });
+function productionSource(file) {
+  return path.matchesGlob(file, sourceGlob) && !excludedFiles.some(pattern => path.matchesGlob(file, pattern))
+    && !sanctionedModules.includes(file);
+}
+
+function errorGateLinter() {
+  return new ESLint({ cwd: root, overrideConfigFile: true, allowInlineConfig: false, errorOnUnmatchedPattern: false, overrideConfig: errorGateConfig() });
+}
+
+function errorRows(results) {
   const grouped = new Map();
-  for (const result of await eslint.lintFiles(files)) {
+  for (const result of results) {
     const file = path.relative(root, result.filePath).split(path.sep).join('/');
     for (const message of result.messages) {
       const rule = message.ruleId?.replace(/^errors\//, '');
       if (!ruleNames.includes(rule)) throw new Error(`ESLint failed on ${file}:${message.line ?? '?'}: ${message.message}`);
-      const key = `${file}\u0000${rule}`;
+      const key = debtKey({ file, rule });
       const entry = grouped.get(key) ?? { file, rule, value: 0, lines: [] };
       entry.value += 1;
       entry.lines.push(message.line);
@@ -91,11 +95,34 @@ export async function findErrorGateViolations(_required = {}, { files: only } = 
   return [...grouped.values()].sort((a, b) => a.file.localeCompare(b.file, 'en') || a.rule.localeCompare(b.rule, 'en'));
 }
 
+/** Every finding in production code, grouped by file + rule with a count and the lines. */
+export async function findErrorGateViolations(_required = {}, { files: only } = {}) {
+  const production = globSync(sourceGlob, { cwd: root, exclude: excludedFiles }).map(file => file.split(path.sep).join('/'))
+    .filter(file => !sanctionedModules.includes(file));
+  const files = only === undefined ? production : production.filter(file => only.includes(file));
+  if (!files.length) throw new Error(only === undefined ? 'No production source files found for the error gate.' : `None of these is a production source file the gate covers: ${only.join(', ')}`);
+  return errorRows(await errorGateLinter().lintFiles(files));
+}
+
+async function findingsAt({ commit, current }, _optional = {}) {
+  const changes = snapshotChanges({ root, commit });
+  const old = current.filter(row => !changes.has(row.file));
+  const linter = errorGateLinter();
+  for (const [file, status] of changes) {
+    if (status === 'A' || !productionSource(file)) continue;
+    const source = readGitFile({ root, commit, file });
+    old.push(...errorRows(await linter.lintText(source, { filePath: file })));
+  }
+  return old;
+}
+
+const debtKey = ({ file, rule }) => `${file}\u0000${rule}`;
+const indexDebt = rows => new Map(rows.map(row => [debtKey(row), row]));
+
 /** Added / worsened / improved / stale entries of `current` relative to the allowed `debt`. */
 export function compareErrorGateDebt({ debt, current }, _optional = {}) {
-  const index = list => new Map(list.map(item => [`${item.file}\u0000${item.rule}`, item]));
-  const allowed = index(debt);
-  const actual = index(current);
+  const allowed = indexDebt(debt);
+  const actual = indexDebt(current);
   const result = { added: [], worsened: [], improved: [], stale: [] };
   for (const [identity, violation] of actual) {
     const prior = allowed.get(identity);
@@ -107,25 +134,87 @@ export function compareErrorGateDebt({ debt, current }, _optional = {}) {
   return result;
 }
 
+function validateDebt(rows) {
+  if (!Array.isArray(rows) || !rows.every(row => row && typeof row.file === 'string' && ruleNames.includes(row.rule)
+    && Number.isSafeInteger(row.value) && row.value > 0) || indexDebt(rows).size !== rows.length) {
+    throw new Error('Invalid error-gate debt: use unique file/rule rows with positive integer counts.');
+  }
+}
+
+function allowances({ debt, baseDebt, baseFindings, bootstrapFindings }) {
+  const allowed = indexDebt(debt);
+  const base = indexDebt(baseDebt);
+  const actual = indexDebt(baseFindings);
+  for (const row of bootstrapFindings) {
+    const key = debtKey(row);
+    const retained = allowed.get(key)?.value ?? 0;
+    // An explicit floor reduction wins over the rollout allowance.
+    if (retained < (base.get(key)?.value ?? 0)) continue;
+    const value = Math.min(row.value, actual.get(key)?.value ?? 0);
+    if (value > retained) allowed.set(key, { ...row, value });
+  }
+  return [...allowed.values()];
+}
+
+export function evaluateErrorGate({ baseDebt, headDebt, current, baseFindings, bootstrapFindings, bootstrapDebt = baseDebt }, _optional = {}) {
+  validateDebt(baseDebt);
+  validateDebt(headDebt);
+  return {
+    debtGrowth: compareErrorGateDebt({ debt: baseDebt, current: headDebt }),
+    againstBase: compareErrorGateDebt({ debt: allowances({ debt: baseDebt, baseDebt, baseFindings, bootstrapFindings }), current }),
+    againstHead: compareErrorGateDebt({ debt: allowances({ debt: headDebt, baseDebt, baseFindings, bootstrapFindings }), current }),
+    bootstrapExcess: compareErrorGateDebt({ debt: bootstrapDebt, current: bootstrapFindings }),
+  };
+}
+
+function countsFor({ rows }, _optional = {}) {
+  const counts = Object.fromEntries(ruleNames.map(rule => [rule, 0]));
+  for (const row of rows) counts[row.rule] += row.value;
+  return counts;
+}
+
+function publishGate({ revisions, report, findings }, _optional = {}) {
+  const countsByRule = Object.fromEntries(Object.entries(findings).map(([key, rows]) => [key, countsFor({ rows })]));
+  const additions = Object.fromEntries(Object.entries(report).map(([name, { added, worsened }]) => [name, { added, worsened }]));
+  const artifact = JSON.stringify({ revisions, countsByRule, ...additions }, null, 2);
+  console.log(artifact);
+  if (process.env.ERROR_GATE_REPORT) writeFileSync(process.env.ERROR_GATE_REPORT, `${artifact}\n`);
+}
+
+async function strictGate({ current, headDebt }, _optional = {}) {
+  const head = resolveCommit({ root, ref: 'HEAD' });
+  const requestedBase = process.env.ERROR_GATE_BASE_REF;
+  const base = resolveCommit({ root, ref: requestedBase && !/^0+$/.test(requestedBase) ? requestedBase : 'HEAD^' });
+  const bootstrap = resolveCommit({ root, ref: bootstrapRef });
+  const debtAt = commit => JSON.parse(readGitFile({ root, commit, file: debtFile }));
+  const baseDebt = debtAt(base);
+  const bootstrapFindings = await findingsAt({ commit: bootstrap, current });
+  const baseFindings = base === bootstrap ? bootstrapFindings : await findingsAt({ commit: base, current });
+  const report = evaluateErrorGate({ baseDebt, headDebt, current, baseFindings, bootstrapFindings, bootstrapDebt: debtAt(bootstrap) });
+  publishGate({ revisions: { head, pullRequestHead: process.env.ERROR_GATE_PR_HEAD || undefined, base, bootstrap }, report, findings: { head: current, base: baseFindings, bootstrap: bootstrapFindings } });
+  return [report.debtGrowth, report.againstBase, report.againstHead].some(result => result.added.length || result.worsened.length) ? 1 : 0;
+}
+
 async function main(argv) {
   const only = argv.includes('--files') ? argv[argv.indexOf('--files') + 1]?.split(',') : undefined;
+  const strict = argv.includes('--strict');
+  if (strict && (argv.includes('--update') || only)) throw new Error('Strict comparisons require the full source and read-only debt.');
   const current = await findErrorGateViolations({}, only === undefined ? {} : { files: only });
   if (argv.includes('--list')) {
     for (const entry of current) console.log(`[${entry.rule}] ${entry.file} (${entry.value}; lines ${entry.lines.join(', ')})`);
     return 0;
   }
-  const stored = current.map(({ file, rule, value }) => ({ file, rule, value }));
-  if (argv.includes('--update')) { writeFileSync(path.join(root, debtFile), `${JSON.stringify(stored, null, 2)}\n`); console.log(`Wrote ${stored.length} entries to ${debtFile}.`); return 0; }
-  const { added, worsened, improved, stale } = compareErrorGateDebt({ debt: JSON.parse(readFileSync(path.join(root, debtFile), 'utf8')), current: stored });
-  for (const entry of added) console.log(`New: [${entry.rule}] ${entry.file} (${entry.value})`);
-  for (const { prior, violation } of worsened) console.log(`Worse: [${violation.rule}] ${violation.file} (${prior.value} -> ${violation.value})`);
-  const shrink = improved.length + stale.length;
-  if (shrink) console.log(`${shrink} entries improved or are gone: run with --update to lower the debt list.`);
-  const total = stored.reduce((sum, entry) => sum + entry.value, 0);
-  const failing = added.length + worsened.length;
-  console.log(failing ? `Error gate (WARN mode): ${failing} new or worse entries. Not failing the build yet; fix them or use a named idiom.`
-    : `Error gate passed: ${total} findings in ${stored.length} file/rule entries.`);
-  return failing && argv.includes('--strict') ? 1 : 0;
+  const headDebt = JSON.parse(readFileSync(path.join(root, debtFile), 'utf8'));
+  if (strict) return strictGate({ current, headDebt });
+  const { added, worsened, improved, stale } = compareErrorGateDebt({ debt: headDebt, current });
+  if (argv.includes('--update')) {
+    if (process.env.CI || added.length || worsened.length) throw new Error('The debt update is local and shrink-only.');
+    const stored = current.map(({ file, rule, value }) => ({ file, rule, value }));
+    writeFileSync(path.join(root, debtFile), `${JSON.stringify(stored, null, 2)}\n`);
+  }
+  publishGate({ revisions: { head: resolveCommit({ root, ref: 'HEAD' }) }, findings: { head: current }, report: { againstHead: { added, worsened } } });
+  if (improved.length || stale.length) console.log(`${improved.length + stale.length} entries improved or are gone.`);
+  return 0;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exitCode = await main(process.argv.slice(2));

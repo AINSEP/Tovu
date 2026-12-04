@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from "@opentelemetry/sdk-trace-base";
 
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createOtelObservabilityPort } from "../fixtures/otel-sdk.js";
@@ -71,11 +72,44 @@ for (const adapter of ADAPTERS) {
     }
   });
 
-  test(`${adapter.name}: two trackRequest() calls in flight at once produce two independent trackers (ending one must not end the other)`, () => {
-    const port = adapter.build();
-    const first = port.trackRequest(REQUESTS[0]);
-    const second = port.trackRequest(REQUESTS[1]);
-    assert.doesNotThrow(() => first.end(OUTCOMES[0]));
-    assert.doesNotThrow(() => second.end(OUTCOMES[1]));
-  });
 }
+
+test("noop: ending concurrent request trackers never throws", () => {
+  const port = createNoopObservabilityPort({});
+  const first = port.trackRequest(REQUESTS[0]!);
+  const second = port.trackRequest(REQUESTS[1]!);
+  assert.doesNotThrow(() => second.end(OUTCOMES[1]!));
+  assert.doesNotThrow(() => first.end(OUTCOMES[0]!));
+});
+
+function exportedRequest({ span }: { span: ReadableSpan }, _optional = {}) {
+  return {
+    requestId: span.attributes["http.request.id"],
+    route: span.attributes["http.route"],
+    statusCode: span.attributes["http.status_code"],
+    spanStatus: span.status.code,
+    duration: span.duration,
+  };
+}
+
+test("otel exports each concurrent request only on its own completion", () => {
+  const exporter = new InMemorySpanExporter();
+  let now = 1_700_000_000_000;
+  const port = createOtelObservabilityPort({ config: OTEL_CONFIG }, {
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
+    now: () => now,
+  });
+  const first = port.trackRequest(REQUESTS[0]!, { requestId: "request-first" });
+  now += 5;
+  const second = port.trackRequest(REQUESTS[1]!, { requestId: "request-second" });
+  now += 7;
+  second.end(OUTCOMES[3]!);
+  const failed = { requestId: "request-second", route: "/api/admin/posts/:id", statusCode: 500, spanStatus: SpanStatusCode.ERROR, duration: [0, 7_000_000] };
+  assert.deepEqual(exporter.getFinishedSpans().map(span => exportedRequest({ span })), [failed]);
+  now += 11;
+  first.end(OUTCOMES[0]!);
+  assert.deepEqual(exporter.getFinishedSpans().map(span => exportedRequest({ span })), [
+    failed,
+    { requestId: "request-first", route: "/welcome", statusCode: 200, spanStatus: SpanStatusCode.UNSET, duration: [0, 23_000_000] },
+  ]);
+});

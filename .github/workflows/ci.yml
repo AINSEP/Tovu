@@ -195,10 +195,21 @@ jobs:
         continue-on-error: true
         run: npm run check:error-rule-copies
 
-      - name: Error gate (WARN mode)
-        # error-system E0: prints new or worsened entries against development/scripts/error-gate-debt.json
-        # and always exits 0. E11 turns it to ERROR per package (--strict) once that package's rows reach 0.
-        run: npm run check:errors
+      - name: Error gate (strict)
+        id: gate-errors
+        continue-on-error: true
+        env:
+          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ERROR_GATE_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          ERROR_GATE_REPORT: ${{ runner.temp }}/error-gate.json
+        run: npm run check:errors -- --strict
+
+      - name: Publish error gate evidence
+        if: ${{ always() && steps.gate-errors.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: error-gate-evidence
+          path: ${{ runner.temp }}/error-gate.json
 
       - name: Check seed-content drift
         # Added 2026-08-21 (Sol audit finding, MEDIUM): development/scripts/ci-local.sh has run
@@ -283,6 +294,25 @@ jobs:
           npm run complexity -- --rule 'complexity: off' --rule 'sonarjs/cognitive-complexity: off'
           --rule 'max-lines: off' --rule 'max-lines-per-function: off'
 
+      - name: Audit failure boundary source
+        id: gate-boundary-source
+        continue-on-error: true
+        env:
+          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run check:boundary-source
+
+      - name: Require HTTP, process, provider and visitor scenarios
+        id: gate-boundary-website
+        continue-on-error: true
+        run: |
+          npm run check:boundary-scenarios -- website
+          npm run check:boundary-scenarios -- gate-fixtures
+
+      - name: Require targeted failure mutations to be detected
+        id: gate-boundary-mutations
+        continue-on-error: true
+        run: npm run check:boundary-mutations
+
       - name: Install admin dependencies
         run: npm ci --prefix apps/admin
 
@@ -291,6 +321,11 @@ jobs:
         continue-on-error: true
         working-directory: apps/admin
         run: npx --no-install vitest run --maxWorkers=2 src/lib/__tests__/admin-literal-copy.unit.test.ts src/lib/__tests__/untranslated-copy.unit.test.ts
+
+      - name: Require mounted admin recovery scenarios
+        id: gate-boundary-admin
+        continue-on-error: true
+        run: npm run check:boundary-scenarios -- admin
 
       - name: Typecheck (admin)
         id: gate-admin-typecheck
@@ -331,6 +366,7 @@ jobs:
           check "${{ steps.gate-hooks.outcome }}"              "check:hooks"
           check "${{ steps.gate-env.outcome }}"                "check:env"
           check "${{ steps.gate-why-comments.outcome }}"       "check:why-comments"
+          check "${{ steps.gate-errors.outcome }}"             "check:errors (strict)"
           check "${{ steps.gate-error-rule-copies.outcome }}"  "check:error-rule-copies"
           check "${{ steps.gate-seed-content-drift.outcome }}" "check:seed-content-drift"
           check "${{ steps.gate-shipped-theme-drift.outcome }}" "shipped theme/reference/reset drift"
@@ -339,8 +375,10 @@ jobs:
           check "${{ steps.gate-default-credential.outcome }}" "check:default-credential"
           check "${{ steps.gate-test-safety.outcome }}"       "check:test-safety (assertion messages)"
           check "${{ steps.gate-eslint-boundaries.outcome }}"  "complexity (ESLint import boundaries)"
-          # Keep hardwiring informational until devops publishes the guard exports
-          # and the coordinator updates the installed version and lockfile.
+          check "${{ steps.gate-boundary-source.outcome }}"    "failure boundary source"
+          check "${{ steps.gate-boundary-website.outcome }}"   "HTTP, process, provider and visitor scenarios"
+          check "${{ steps.gate-boundary-mutations.outcome }}" "targeted failure mutations"
+          check "${{ steps.gate-boundary-admin.outcome }}"     "mounted admin recovery scenarios"
           check "${{ steps.gate-admin-typecheck.outcome }}"    "typecheck (admin)"
           check "${{ steps.gate-admin-copy.outcome }}"         "admin untranslated copy and dictionary parity"
           echo "---"
@@ -354,3 +392,25 @@ jobs:
             exit 1
           fi
           echo "All build-and-test gates passed."
+
+  desktop-error-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+      - run: npm ci
+      - name: Audit typed desktop task ownership
+        env:
+          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run check:boundary-source -- --desktop
+      - name: Require desktop window load and renderer recovery scenarios
+        run: |
+          npm run check:boundary-scenarios -- desktop-main
+          npm run check:boundary-scenarios -- desktop-renderer

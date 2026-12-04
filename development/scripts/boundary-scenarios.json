@@ -1,0 +1,271 @@
+{
+  "website": [
+    {
+      "file": "apps/website/src/server/__tests__/integration/http-terminal-failures.integration.test.ts",
+      "tests": [
+        "home, slug and member rendering faults return the recorded reference in safe visitor HTML",
+        "the real authenticated admin parser refuses malformed JSON before updating presentation",
+        "escaped errors on real public and private mounts use their registered response families"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/inbound/shared/__tests__/observability-error-report.test.ts",
+      "tests": [
+        "a canonical incident keeps its reference when the same error crosses the closing responder",
+        "an unrelated earlier report in the request does not skip this failure's tracker report",
+        "an escaped failure after headers records once and closes the request span",
+        "two site compositions do not share incident ownership"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/__tests__/error-reporter.unit.test.ts",
+      "tests": [
+        "record with exactSecrets ['canary-secret'] never reaches the provider",
+        "a throwing tracker never replaces the failure: record still returns the id",
+        "incident metadata admits the run coordinate and derives the incident identity for both sinks"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/boot/__tests__/integration/process-fatal-exit.integration.test.ts",
+      "tests": [
+        "a real uncaught exception writes one redacted incident and exits despite a hung drain"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/lifecycle/__tests__/agent-daemon-real-spawn.test.ts",
+      "tests": [
+        "startAssistantDaemon passes the resolved port, site, socket and identity through the real spawn env"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/inbound/assistant/__tests__/agent-daemon-scope.behavior.integration.test.ts",
+      "tests": [
+        "scope stays available after run rehydration fails and records the bootstrap fault",
+        "the real scoped app closes authenticated parser refusals without reporting them"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/modules/__tests__/agent-daemon-core-rpc.integration.test.ts",
+      "tests": [
+        "daemon diagnostic metadata is admitted on the sender and the authenticated receiver"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/__tests__/integration/observability-ingress.integration.test.ts",
+      "tests": [
+        "the authenticated telemetry ingress correlates a limiter failure and submits no event"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/__tests__/provider-plugins.unit.test.ts",
+      "tests": [
+        "independent providers receive the same incident once when the first exporter succeeds",
+        "independent providers receive the same incident once when the first exporter throws",
+        "the provider deadline retires a late factory exactly once while the survivor keeps delivering",
+        "retiring a provider inside one delivery leaves the other destination live",
+        "local HTTP incidents keep their reference when the provider accepts",
+        "local HTTP incidents keep their reference when the provider declines",
+        "local HTTP incidents keep their reference when the provider throws",
+        "env configured: product catalog projection is independent from site consent; browser/AI/visitor stay site-only and both resources dispose"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/__tests__/integration/provider-receipts.integration.test.ts",
+      "tests": [
+        "installed provider receipts match independent SDK deliveries and site consent",
+        "installed exporters keep two sites independent when their requests finish out of order"
+      ]
+    },
+    {
+      "file": "apps/website/src/platform/observability/__tests__/unit/contract.unit.test.ts",
+      "tests": [
+        "otel exports each concurrent request only on its own completion"
+      ]
+    },
+    {
+      "file": "apps/website/src/features/deployments/__tests__/export-run.test.ts",
+      "operation": "site.export",
+      "tests": [
+        "separate accepted exports can report the same engine error independently"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/modules/__tests__/site-search.unit.test.ts",
+      "operation": "site.search.maintenance",
+      "tests": [
+        "maintenance: a rejected readiness records one pass incident and reschedules once"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/retention.test.ts",
+      "operation": "storage.retention",
+      "tests": [
+        "a failed retention policy marks the pass failed and its sibling still measures"
+      ]
+    },
+    {
+      "file": "apps/site-chat/src/__tests__/integration/site-chat-root-recovery.integration.test.ts",
+      "tests": [
+        "the visitor mount contains a widget render failure, records a private reference and retries locally"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/__tests__/commerce-worker.unit.test.ts",
+      "tests": [
+        "ownership faults retain their cause and queued settlement runs after the existing retry",
+        "settlement records a fresh incident after a successful pass clears the delayed state",
+        "settlement records a fresh incident after a successful pass clears the delayed state"
+      ],
+      "operation": "commerce.settlement"
+    },
+    {
+      "file": "apps/website/src/features/site-backup/__tests__/import-backend.unit.test.ts",
+      "tests": [
+        "import verification and owner restore trace their completed work",
+        "archive rejection fails the verification trace and preserves failure cleanup"
+      ],
+      "operation": "site.import.verify / site.import.restore"
+    },
+    {
+      "file": "apps/website/src/server/inbound/admin-http/routes/system/__tests__/integration/export-site.integration.test.ts",
+      "tests": [
+        "export-site: an accepted output failure polls as a safe incident"
+      ],
+      "operation": "site.export"
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/__tests__/deps-observability-wiring.integration.test.ts",
+      "tests": [
+        "a configured provider selection: content and chat kernels are decorated with its port, which RouteDeps carries"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/inbound/assistant/__tests__/shared-agent-daemon.integration.test.ts",
+      "tests": [
+        "a registered scope that fails to open replies once through the process incident owner",
+        "an unowned rejection and a fatal fault are written by the real shared daemon process"
+      ]
+    },
+    {
+      "file": "apps/website/src/server/inbound/admin-http/routes/system/__tests__/integration/export-site.integration.test.ts",
+      "tests": [
+        "export-site: an accepted output failure polls as a safe incident"
+      ],
+      "operation": "site.export"
+    },
+    {
+      "file": "apps/website/src/features/site-backup/__tests__/import-backend.unit.test.ts",
+      "tests": [
+        "import verification and owner restore trace their completed work",
+        "archive rejection fails the verification trace and preserves failure cleanup"
+      ],
+      "operation": "site.import.verify / site.import.restore"
+    },
+    {
+      "file": "apps/website/src/server/runtime/composition/modules/__tests__/assistant-byok.inputs-pin.test.ts",
+      "tests": [
+        "a throwing BYOK per-run tool binding ends the open stream with one referenced failure"
+      ]
+    }
+  ],
+  "admin": [
+    {
+      "file": "apps/admin/src/__tests__/integration/admin-root-recovery.integration.test.tsx",
+      "tests": [
+        "recovers above the session provider with one matching incident (session admitted=false)",
+        "recovers above the session provider with one matching incident (session admitted=true)"
+      ]
+    },
+    {
+      "file": "apps/admin/src/__tests__/integration/admin-panel-recovery.integration.test.tsx",
+      "tests": [
+        "contains a rejected panel import and keeps real admin navigation usable"
+      ]
+    },
+    {
+      "file": "apps/admin/src/__tests__/integration/admin-shell-surface-recovery.integration.test.tsx",
+      "tests": [
+        "contains a dock render failure and keeps the dock controls and main content interactive",
+        "contains a render failure in the mounted publish portal and lets the operator close it"
+      ]
+    }
+  ],
+  "desktop-main": [
+    {
+      "file": "apps/desktop/src/main/windows/sites-home-window.test.ts",
+      "tests": [
+        "a rejected renderer load offers one matching reference and retries inside the same shell",
+        "a process loss and load rejection for one shell reuse the reference after the prompt closes"
+      ]
+    },
+    {
+      "file": "apps/desktop/src/desktop-agent-express.test.ts",
+      "tests": [
+        "the bridge closes errors from every mounted descriptor with the recorded reference",
+        "auth infrastructure failure has a reference while malformed JSON is a refusal"
+      ]
+    },
+    {
+      "file": "apps/desktop/src/project-ipc-dispatch.test.ts",
+      "tests": [
+        "the registered project boundary reports admitted I/O faults and preserves refusals and cancellation"
+      ]
+    },
+    {
+      "file": "apps/desktop/src/desktop-chat-main.test.ts",
+      "tests": [
+        "the site tools fetch keeps the selected session and records a bounded outbound failure"
+      ]
+    }
+  ],
+  "desktop-renderer": [
+    {
+      "file": "apps/desktop/src/renderer/__tests__/integration/desktop-shell-recovery.integration.test.tsx",
+      "tests": [
+        "the actual desktop mount shows the recorded reference and can retry its child"
+      ]
+    },
+    {
+      "file": "apps/desktop/src/renderer/__tests__/integration/site-workspace-guest-recovery.integration.test.tsx",
+      "tests": [
+        "an already loaded desktop guest shows the recorded reference and drops messages from a prior navigation"
+      ]
+    }
+  ],
+  "gate-fixtures": [
+    {
+      "file": "development/eslint-rules/__tests__/boundary-rules.test.mjs",
+      "tests": [
+        "caught aliases reaching HTTP, SSE, IPC, MCP or UI disclosure sinks are reported",
+        "detached callback and finally checks allow an explicit owner but require the entire cleanup chain",
+        "test proof flags matcherless rejection, conditional assertions, bare returns and source-only behavior claims",
+        "approved response projection and typed refusal codes stay valid"
+      ]
+    },
+    {
+      "file": "development/scripts/__tests__/boundary-source.test.mjs",
+      "tests": [
+        "Express inventory finds alias constructors, missing ownership and unobserved request callbacks",
+        "closing compositions require the expected parser and terminal placements",
+        "an approved native import is exact and type-only imports do not occupy an adapter slot",
+        "a named async handler cannot bypass the Express 4 dispatcher"
+      ]
+    },
+    {
+      "file": "development/scripts/__tests__/boundary-results.test.mjs",
+      "tests": [
+        "required scenarios need a unique executed pass by exact file and name",
+        "audited suppressions need a reason and a future expiry",
+        "a mutation must fail at the targeted assertion, not a skip, timeout or hook failure"
+      ]
+    },
+    {
+      "file": "development/scripts/__tests__/error-gate-ratchet.test.ts",
+      "tests": [
+        "strict debt rejects larger head allowances, and findings above a shrunk head floor",
+        "bootstrap excess is bounded by both the pinned evidence and remaining base findings",
+        "debt allowances are unique positive counts"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "snapshot": "e0d30f481b47c0008ff0b898409186f136457277",
+  "expires": "2027-04-01",
+  "reason": "The Batch 1–5 source is the reviewed starting point for the new source checks. The gate additionally caps each allowance at the current trusted base's actual findings."
+}

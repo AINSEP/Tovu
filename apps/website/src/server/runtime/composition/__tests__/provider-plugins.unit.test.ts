@@ -6,11 +6,16 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from "node:test";
+import express from "express";
+import { startTestServer } from "../../../__tests__/helpers/http-test-server.js";
+import { applyRequestTracking, createClosingResponder } from "../../../inbound/shared/observability-middleware.js";
+import { createTovuErrorReporter } from "../error-reporter.js";
 
 import { createNoopTracker } from "@jini-ai/diagnostics/observability";
 import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
+  type ErrorReport,
   type ObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
 import type { ProductAnalyticsPort, ProductEvent } from "@jini-ai/core/contracts/observability";
@@ -252,22 +257,159 @@ test("nothing configured: nothing is loaded, telemetry is inert, application wor
 
 test("installed + enabled + configured OTel and Sentry: mapped inputs, one fanned-out port, both disposed", async () => {
   const otel: Calls = { inputs: [], disposed: 0 }, sentry: Calls = { inputs: [], disposed: 0 };
-  const seen: string[] = [];
+  const otelSignals: string[] = [];
+  const sentrySignals: string[] = [];
   const { runtime, requested } = fakeRuntime({ installed: ["observability-opentelemetry", "observability-sentry"], factories: {
-    "observability-opentelemetry": { contract: "observability", id: "opentelemetry", factory: fakeFactory({ calls: otel, port: recordingObservability(seen) }) },
-    "observability-sentry": { contract: "observability", id: "sentry", factory: fakeFactory({ calls: sentry, port: recordingObservability(seen) }) },
+    "observability-opentelemetry": { contract: "observability", id: "opentelemetry", factory: fakeFactory({ calls: otel, port: recordingObservability(otelSignals) }) },
+    "observability-sentry": { contract: "observability", id: "sentry", factory: fakeFactory({ calls: sentry, port: recordingObservability(sentrySignals) }) },
   } });
   const ports = await bootProviderPlugins({ runtime, config: configOf(CONFIGS), serviceName: "tovu", site: SITE, ...consentAlways }, { warn: quiet });
   assert.deepEqual(requested, [["observability-opentelemetry"], ["observability-sentry"]]);
   assert.deepEqual(otel.inputs, [{ serviceName: "tovu", release: RELEASE, environment: SITE.environment, attribution: OBS_ATTRIBUTION, endpoint: "https://otlp.example.test/otlp", headers: "Authorization=Basic MTIzNDU2OmdsY190b2tlbg==" }]);
   assert.deepEqual(sentry.inputs, [{ serviceName: "tovu", release: RELEASE, environment: SITE.environment, attribution: OBS_ATTRIBUTION, dsn: "https://public@sentry.example.test/1" }]);
   ports.observability.trackOperation({ name: "publish" }).end({ outcome: "completed", failed: false });
-  ports.observability.reportError({ error: new Error("x"), context: { operation: "deploy" } });
-  assert.deepEqual(seen, ["op:publish", "op:publish", "error:deploy", "error:deploy"]);
+  assert.deepEqual(otelSignals, ["op:publish"]);
+  assert.deepEqual(sentrySignals, ["op:publish"]);
   await ports.dispose({});
   await ports.dispose({});
   assert.deepEqual([otel.disposed, sentry.disposed], [1, 1]);
 });
+
+for (const throwing of [false, true]) {
+  test(`independent providers receive the same incident once when the first exporter ${throwing ? "throws" : "succeeds"}`, async t => {
+    type Report = Parameters<ObservabilityPort["reportError"]>[0];
+    const first: Report[] = [];
+    const second: Report[] = [];
+    const noop = createNoopObservabilityPort({});
+    const { runtime } = fakeRuntime({
+      installed: ["observability-opentelemetry", "observability-sentry"],
+      factories: {
+        "observability-opentelemetry": { contract: "observability", id: "opentelemetry", factory: () => ({
+          port: { ...noop, reportError(report: Report) {
+            first.push(report);
+            if (throwing) throw new Error("exporter unavailable");
+            return true;
+          } },
+          dispose() {},
+        }) },
+        "observability-sentry": { contract: "observability", id: "sentry", factory: () => ({
+          port: { ...noop, reportError(report: Report) { second.push(report); return true; } },
+          dispose() {},
+        }) },
+      },
+    });
+    const ports = await bootProviderPlugins({ runtime, config: configOf(CONFIGS), serviceName: "tovu", site: SITE, ...consentAlways }, { warn: quiet, env: {} });
+    t.after(() => ports.dispose({}));
+    const incident = { error: new Error("failed"), context: { operation: "telemetry.test", incidentId: "ERR-00000000-0000-4000-8000-000000000001" } };
+    ports.observability.reportError(incident);
+    assert.deepEqual(first, [incident]);
+    assert.deepEqual(second, [incident]);
+  });
+}
+
+test("retiring a provider inside one delivery leaves the other destination live", async t => {
+  const retired: string[] = [], survivor: string[] = [];
+  let disposalCount = 0;
+  const { runtime } = fakeRuntime({
+    installed: ["observability-opentelemetry", "observability-sentry"],
+    factories: {
+      "observability-opentelemetry": { contract: "observability", id: "opentelemetry", factory: () => ({
+        port: { ...recordingObservability(survivor), reportError({ context }: ErrorReport) {
+          survivor.push(context.operation);
+          runtime.providerContributions.detach({ pluginId: "observability-sentry" });
+          return true;
+        } },
+        dispose() {},
+      }) },
+      "observability-sentry": { contract: "observability", id: "sentry", factory: () => ({
+        port: recordingObservability(retired), dispose() { disposalCount += 1; },
+      }) },
+    },
+  });
+  const ports = await bootProviderPlugins({ runtime, config: configOf(CONFIGS), serviceName: "tovu", site: SITE, ...consentAlways }, { warn: quiet, env: {} });
+  t.after(() => ports.dispose({}));
+  for (const operation of ["telemetry.test", "public.http"]) {
+    ports.observability.reportError({ error: new Error("failed"), context: { operation } });
+  }
+  await ports.dispose({});
+  assert.deepEqual(survivor, ["telemetry.test", "public.http"]);
+  assert.deepEqual(retired, []);
+  assert.equal(disposalCount, 1);
+});
+
+type Delivery = "accepts" | "declines" | "throws";
+
+async function incidentFixture({ t, delivery }: { t: test.TestContext; delivery: Delivery }, _optional = {}) {
+  const reports: ErrorReport[] = [];
+  const host: unknown[][] = [];
+  const { runtime } = fakeRuntime({
+    installed: ["observability-opentelemetry"], factories: {
+      "observability-opentelemetry": { contract: "observability", id: "opentelemetry", factory: () => ({
+        port: { ...createNoopObservabilityPort({}), reportError(report: ErrorReport) {
+          reports.push(report);
+          if (delivery === "throws") throw new Error("destination disconnected");
+          return delivery === "accepts";
+        } },
+        dispose() {},
+      }) },
+    },
+  });
+  const providers = await bootProviderPlugins({ runtime, config: configOf(CONFIGS), serviceName: "tovu", site: SITE, ...consentAlways }, { warn: quiet, env: {} });
+  t.after(() => providers.dispose({}));
+  const reporter = createTovuErrorReporter({ tracker: providers.tracker, clock: { nowMs: () => 0 }, versions: { app: "1", jini: "1" },
+    logger: { error: (...args) => { host.push(args); }, warn: (...args) => { host.push(args); } } });
+  const app = express();
+  applyRequestTracking({ app, deps: { tracker: providers.tracker } });
+  app.get("/api/recorded", (_req, _res, next) => {
+    const error = new Error("private cause");
+    reporter.record({ error, operation: "public.http", step: "Read public page" });
+    next(error);
+  });
+  app.get("/api/ancillary", (_req, _res, next) => {
+    reporter.record({ error: new Error("prefetch"), operation: "public.http", step: "Prefetch public page" });
+    next(new Error("render"));
+  });
+  const afterHeaders = Promise.withResolvers<() => void>();
+  app.get("/api/stream", (_req, res, next) => {
+    res.status(200).write("prefix");
+    afterHeaders.resolve(() => next(new Error("stream")));
+  });
+  app.use(createClosingResponder({ reporter }, { surface: "api" }));
+  return { base: await startTestServer(app, t), afterHeaders, host, reports };
+}
+
+for (const delivery of ["accepts", "declines", "throws"] as const) {
+  test(`local HTTP incidents keep their reference when the provider ${delivery}`, async t => {
+    const { base, afterHeaders, host, reports } = await incidentFixture({ t, delivery });
+    const first = await fetch(`${base}/api/recorded`);
+    assert.equal(first.status, 500);
+    const recorded = await first.json() as { errorId: string };
+    assert.equal(reports.length, 1);
+    assert.equal(host.length, 1);
+    assert.equal(reports[0]!.context.attributes?.incidentId, recorded.errorId);
+    assert.ok(JSON.stringify(host[0]).includes(recorded.errorId), "the host retained the wire reference");
+
+    const second = await fetch(`${base}/api/ancillary`);
+    assert.equal(second.status, 500);
+    const terminal = await second.json() as { errorId: string };
+    assert.equal(reports.length, 3);
+    assert.equal(host.length, 3);
+    assert.notEqual(reports[1]!.context.attributes?.incidentId, terminal.errorId);
+    assert.equal(reports[2]!.context.attributes?.incidentId, terminal.errorId);
+    assert.ok(JSON.stringify(host[2]).includes(terminal.errorId), "the unrelated incident did not claim the terminal reference");
+
+    const stream = await fetch(`${base}/api/stream`);
+    const reader = stream.body!.getReader();
+    assert.equal(new TextDecoder().decode((await reader.read()).value), "prefix");
+    (await afterHeaders.promise)();
+    await assert.rejects(() => reader.read(), TypeError);
+    assert.equal(reports.length, 4);
+    assert.equal(host.length, 4);
+    const streamIncident = reports[3]!.context.attributes?.incidentId;
+    assert.match(String(streamIncident), /^ERR-/);
+    assert.ok(JSON.stringify(host[3]).includes(String(streamIncident)), "the stream incident was retained after headers");
+  });
+}
 
 test("configured but not installed or not enabled: that contract stays on the noop and its factory never runs", async () => {
   const calls: Calls = { inputs: [], disposed: 0 };
@@ -318,29 +460,64 @@ test("providerInputOf: a blank public field takes the plugin's declared default;
   assert.equal(providerInputOf({ declaration, saved: { settings: {}, secrets: {} } }), undefined);
 });
 
-test("a throwing factory, an invalid port and a hung initialization each leave only their own contract on the noop", async () => {
+test("a throwing factory and an invalid port each leave only their own contract on the noop", async () => {
   const warnings: string[] = [];
   const seen: string[] = [];
   const good: Calls = { inputs: [], disposed: 0 };
-  const { runtime } = fakeRuntime({ installed: ["observability-opentelemetry", "observability-sentry", "analytics-posthog", "ai-trace-langfuse"], factories: {
+  const { runtime } = fakeRuntime({ installed: ["observability-opentelemetry", "observability-sentry", "analytics-posthog"], factories: {
     "observability-opentelemetry": { contract: "observability", id: "opentelemetry", factory: () => { throw new Error("bad endpoint https://secret@collector.example"); } },
     "observability-sentry": { contract: "observability", id: "sentry", factory: fakeFactory({ calls: good, port: recordingObservability(seen) }) },
     "analytics-posthog": { contract: "product_analytics", id: "posthog", factory: fakeFactory({ calls: good, port: { capture: "nope" } }) },
-    "ai-trace-langfuse": { contract: "ai_trace", id: "langfuse", factory: () => new Promise(() => {}) },
   } });
-  const ports = await bootProviderPlugins({ runtime, config: configOf(CONFIGS), serviceName: "tovu", site: SITE, ...consentAlways }, { warn: (message) => warnings.push(message), initializeTimeoutMs: 20 });
+  const ports = await bootProviderPlugins({ runtime, config: configOf(CONFIGS), serviceName: "tovu", site: SITE, ...consentAlways }, { warn: (message) => warnings.push(message) });
   assert.ok(!warnings.join("\n").includes("secret@"), "an SDK error message never reaches the log");
   ports.observability.trackOperation({ name: "still-works" }).end({ outcome: "completed", failed: false });
   assert.deepEqual(seen, ["op:still-works"]);
   assert.notEqual(ports.tracker, createNoopTracker({}), "the stable wrapper can become active later");
-  assert.notEqual(ports.aiTraceSink, undefined, "a declared trace slot can become active later");
   assert.deepEqual(warnings, [
     "provider plugin 'observability-opentelemetry' did not initialize: Error",
     "provider plugin 'analytics-posthog' did not initialize: PluginProviderError",
-    "provider plugin 'ai-trace-langfuse' did not initialize: PluginProviderError",
   ]);
   await ports.dispose({});
   assert.equal(good.disposed, 2);
+});
+
+test("the provider deadline retires a late factory exactly once while the survivor keeps delivering", { timeout: 5_000 }, async t => {
+  // Jini 0.7.5 owns the timer and exports no scheduler. Advance its timer only after the factory starts.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const started = Promise.withResolvers<void>();
+  const late = Promise.withResolvers<Awaited<ReturnType<PluginProviderFactory>>>();
+  const disposed = Promise.withResolvers<void>();
+  const retiredSignals: string[] = [];
+  const survivorSignals: string[] = [];
+  let lateDisposals = 0;
+  const { runtime } = fakeRuntime({
+    installed: ["observability-opentelemetry", "observability-sentry"],
+    factories: {
+      "observability-opentelemetry": { contract: "observability", id: "opentelemetry", factory: () => {
+        started.resolve();
+        return late.promise;
+      } },
+      "observability-sentry": { contract: "observability", id: "sentry", factory: () => ({
+        port: recordingObservability(survivorSignals), dispose() {},
+      }) },
+    },
+  });
+  const boot = bootProviderPlugins({ runtime, config: configOf(CONFIGS), serviceName: "tovu", site: SITE, ...consentAlways }, { warn: quiet, env: {} });
+  await started.promise;
+  t.mock.timers.tick(10_000);
+  const ports = await boot;
+  t.after(() => ports.dispose({}));
+  const report = { error: new Error("diagnostic"), context: { operation: "before.late" } };
+  ports.observability.reportError(report);
+  assert.deepEqual(survivorSignals, ["error:before.late"]);
+  late.resolve({ port: recordingObservability(retiredSignals), dispose: () => { lateDisposals += 1; disposed.resolve(); } });
+  await disposed.promise;
+  ports.observability.reportError({ ...report, context: { operation: "after.late" } });
+  await ports.dispose({});
+  assert.deepEqual(retiredSignals, []);
+  assert.deepEqual(survivorSignals, ["error:before.late", "error:after.late"]);
+  assert.equal(lateDisposals, 1);
 });
 
 test("product analytics: consent first; a revoke that lands while consent is being read drops the event", async () => {

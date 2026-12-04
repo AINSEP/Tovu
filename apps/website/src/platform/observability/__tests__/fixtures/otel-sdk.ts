@@ -39,6 +39,7 @@ import { createAsyncLocalSpanScope } from "@jini-ai/diagnostics/observability/no
 /** Test seam: replace the OTLP batch pipeline with explicit SDK span processors. */
 export interface OtelAdapterOptions {
   spanProcessors: SpanProcessor[];
+  now?: () => number;
 }
 
 const SDK_SPAN_KINDS: Record<TraceSpanKind, SpanKind> = { server: SpanKind.SERVER, client: SpanKind.CLIENT, internal: SpanKind.INTERNAL };
@@ -47,13 +48,13 @@ const SDK_SPAN_KINDS: Record<TraceSpanKind, SpanKind> = { server: SpanKind.SERVE
 const sdkSpans = new WeakMap<TraceSpanPort, Span>();
 
 /** Translates object-shaped diagnostics span methods to SDK calls; no lifecycle policy here. */
-function adaptSpan({ span }: { span: Span }): TraceSpanPort {
+function adaptSpan({ span }: { span: Span }, { now }: Pick<OtelAdapterOptions, "now"> = {}): TraceSpanPort {
   const port: TraceSpanPort = {
     updateName: ({ name }) => { span.updateName(name); },
     setAttribute: ({ name, value }) => { span.setAttribute(name, value); },
     setStatus: ({ description }) => { span.setStatus({ code: SpanStatusCode.ERROR, ...(description ? { message: description } : {}) }); },
     addEvent: ({ name, attributes }) => { span.addEvent(name, attributes); },
-    end: () => { span.end(); },
+    end: () => { span.end(now?.()); },
   };
   sdkSpans.set(port, span);
   return port;
@@ -65,12 +66,12 @@ function adaptSpan({ span }: { span: Span }): TraceSpanPort {
  * context manager — the same "never take over @opentelemetry/api's process-wide registration" rule
  * this file's header gives for the provider.
  */
-function adaptTracer({ tracer }: { tracer: Tracer }): TracerPort {
+function adaptTracer({ tracer }: { tracer: Tracer }, { now }: Pick<OtelAdapterOptions, "now"> = {}): TracerPort {
   return {
     startSpan: ({ name, kind, attributes }, { parent } = {}) => {
       const parentSpan = parent ? sdkSpans.get(parent) : undefined;
       const context = parentSpan ? trace.setSpan(ROOT_CONTEXT, parentSpan) : undefined;
-      return adaptSpan({ span: tracer.startSpan(name, { kind: SDK_SPAN_KINDS[kind], attributes }, context) });
+      return adaptSpan({ span: tracer.startSpan(name, { kind: SDK_SPAN_KINDS[kind], attributes, startTime: now?.() }, context) }, { now });
     },
   };
 }
@@ -97,7 +98,7 @@ export function createOtelObservabilityPort({ config }: { config: ObservabilityC
   return createDiagnosticOtelPort({ config, exporterFactory: { create: () => undefined }, tracerProviderFactory: {
     create: ({ serviceName }) => {
       const provider = new NodeTracerProvider({ resource: resourceFromAttributes({ [ATTR_SERVICE_NAME]: serviceName }), spanProcessors: options.spanProcessors });
-      return { getTracer: ({ name }) => adaptTracer({ tracer: provider.getTracer(name) }) };
+      return { getTracer: ({ name }) => adaptTracer({ tracer: provider.getTracer(name) }, { now: options.now }) };
     },
   } }, {
     scope: createAsyncLocalSpanScope({}),
