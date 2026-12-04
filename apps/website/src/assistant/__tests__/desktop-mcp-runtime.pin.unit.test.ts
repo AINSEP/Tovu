@@ -24,7 +24,7 @@ test("the runtime keeps its five members; none but the bearer supplier and the h
   const connection = runtime.connection({});
   assert.deepEqual(connection?.launch, { url: cap.url, headers: {} });
   assert.deepEqual([connection?.config.allowedToolNames, connection?.config.writeAllowedToolNames, [...(connection?.config.readOnlyRemoteNames ?? [])]],
-    [["list_sites", "add_site_pointer", "reveal_site_folder"], ["add_site_pointer", "reveal_site_folder"], ["list_sites"]]);
+    [["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power"], ["add_site_pointer", "reveal_site_folder", "site_open", "site_power"], ["list_sites", "get_page_context"]]);
   const exposed = JSON.stringify([connection, runtime.owned, runtime.accept(cap)], (_key, value: unknown) => (value instanceof Set ? [...value] : value));
   assert.doesNotMatch(exposed, /[a-f0-9]{64}/);
 });

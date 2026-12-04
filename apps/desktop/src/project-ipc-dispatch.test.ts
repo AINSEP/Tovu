@@ -1,6 +1,6 @@
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 /** Drive the registered callbacks with renderer payloads, observing disk and host effects. */
-import { SITE_IPC_CHANNELS } from "./contracts/project.ts";
+import { DESKTOP_SITE_CHANNELS, SITE_IPC_CHANNELS } from "./contracts/project.ts";
 import { isolatedCatalogHome } from "../../website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -90,9 +90,9 @@ function fixture({ t, boundary }: { t: TestContext; boundary?: Pick<ProjectIpcDe
     stopRunningImports: async () => { throw new Error("unused"); },
     ...boundary,
   };
-  registerSiteIpcHandlers(deps);
+  const lifecycle = registerSiteIpcHandlers(deps);
   return {
-    root, deps, openSites, site, pickedFolders, opened, dialogs, adoptions, previews, deletedPreviews, closed,
+    root, deps, lifecycle, openSites, site, pickedFolders, opened, dialogs, adoptions, previews, deletedPreviews, closed,
     stops: () => stops,
     invoke({ channel, payload, admitted = true }: { channel: string; payload?: unknown; admitted?: boolean }) {
       const handler = handlers.get(channel);
@@ -554,8 +554,60 @@ test("registered importArchive forwards the renderer payload, not the event, to 
   assert.equal(asked.length, 1, "an input without a source never reaches the importer");
 });
 
+test("registered Power IPC starts, restarts and stops a site under the same serializer", async t => {
+  const f = fixture({ t });
+  t.after(() => f.lifecycle.dispose());
+  const id = f.site({ name: "power" });
+  trackSite({ beforeAddedRows: () => {}, projectsPath: f.deps.projectsPath, siteDir: id });
+  const windowHandoff: string[] = [];
+  f.deps.retainRestartWindow = ({ id: restarting }) => {
+    assert.equal(restarting, id);
+    windowHandoff.push("retain");
+    return () => { windowHandoff.push("release"); };
+  };
+  f.deps.onServerRestarted = async () => { windowHandoff.push("started"); };
+  const channel = DESKTOP_SITE_CHANNELS.power;
+  const started = await f.invoke({ channel, payload: { id, action: "start", expectedState: "stopped" } });
+  assert.equal(started.status, "running");
+  assert.equal(f.lifecycle.readSite({ id }).port, 4321);
+  windowHandoff.length = 0;
+
+  const restarted = await f.invoke({ channel, payload: { id, action: "restart", expectedState: "running" } });
+  assert.equal(restarted.status, "running");
+  assert.deepEqual(windowHandoff, ["retain", "started", "release"]);
+  assert.equal(f.stops(), 1);
+
+  const stopped = await f.invoke({ channel, payload: { id, action: "stop", expectedState: "running" } });
+  assert.equal(stopped.status, "stopped");
+  assert.equal(f.stops(), 2);
+  assert.equal(f.openSites.has(id), false);
+});
+
+test("registered Power IPC returns typed refusals for malformed, stale and closed requests", async t => {
+  const f = fixture({ t });
+  const id = f.site({ name: "power-refused" });
+  trackSite({ beforeAddedRows: () => {}, projectsPath: f.deps.projectsPath, siteDir: id });
+  const channel = DESKTOP_SITE_CHANNELS.power;
+  for (const [payload, guidance] of [
+    [undefined, /Choose a project and a power action/],
+    [{ id, action: "sleep" }, /Choose a project and a power action/],
+    [{ id: "/untracked", action: "start" }, /Unknown project/],
+    [{ id, action: "stop", expectedState: "running" }, /site changed state/],
+  ] as const) {
+    const reply = await f.invoke({ channel, payload });
+    assert.equal(reply.kind, "site-power-refusal");
+    assert.match(reply.guidance, guidance);
+  }
+  f.lifecycle.dispose();
+  const closed = await f.invoke({ channel, payload: { id, action: "start" } });
+  assert.equal(closed.kind, "site-power-refusal");
+  assert.match(closed.guidance, /Desktop is closing/);
+  assert.equal(f.stops(), 0);
+  assert.equal(f.openSites.size, 0);
+});
+
 test("the registered project boundary reports admitted I/O faults and preserves refusals and cancellation", async t => {
-  const ids = Array.from({ length: 7 }, (_, index) => `ERR-0000-0000-0000-000${index + 1}`);
+  const ids = Array.from({ length: 8 }, (_, index) => `ERR-0000-0000-0000-000${index + 1}`);
   const { reporter, reports, entries } = createRecordingReporter({ ids, iso: "2026-11-28T00:00:00Z" });
   const f = fixture({ t, boundary: { projectReporter: reporter, allowProjectIpc: ({ senderFrame }) => senderFrame?.url === "file:///shell" } });
   const id = f.site({ name: "tracked" });
@@ -575,6 +627,7 @@ test("the registered project boundary reports admitted I/O faults and preserves 
   for (const [index, [channel, code, payload]] of [
     [SITE_IPC_CHANNELS.list, "PROJECT_CATALOG_FAILED", undefined],
     [SITE_IPC_CHANNELS.start, "PROJECT_LIFECYCLE_FAILED", id],
+    [DESKTOP_SITE_CHANNELS.power, "PROJECT_LIFECYCLE_FAILED", { id, action: "start" }],
     [SITE_IPC_CHANNELS.setHome, "PROJECT_SETTINGS_FAILED", undefined],
     [SITE_IPC_CHANNELS.importArchive, "PROJECT_IMPORT_FAILED", { file: "/example.tovu.zip" }],
     [SITE_IPC_CHANNELS.preview, "PROJECT_VIEW_FAILED", id],

@@ -53,6 +53,7 @@ test("the prompt block names the open entry by title, id, kind, slug and status"
       '- Section: "pages"',
       '- Screen: "page-editor"',
       '- Open entry: page "Landing sample — xai" (id "4f220108-5113-415a-a264-e787d13d2ec4", slug "/", status "published")',
+      "If the user refers to a selection or their current view, call get_page_context on the bound admin tab for live context.",
     ].join("\n"),
   );
 });

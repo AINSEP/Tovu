@@ -1,3 +1,6 @@
+import { mintEditorRevision } from "@/lib/admin-live-content";
+import { usePostLiveContent } from "./use-post-live-content.hooks";
+import { standingDraftLocalBackup } from "@/lib/shell-collaborators";
 import { isUnexpectedServerFailure } from "@jini-ai/admin/shell/lib/server-failure";
 import { ApiError } from "@/lib/admin-http/request";
 import { publishLocalAdminFailure } from "@/lib/admin-failure-channel";
@@ -449,8 +452,8 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // TipTap's content lives in the editor's own imperative state, not React state, so nothing here
   // re-renders when the body changes on its own — `onUpdate` below exists solely to force one, so
   // `current.bodyJson` (read fresh via `editor.getJSON()` every render) actually gets re-evaluated
-  // after a keystroke. The counter's value itself is never read.
-  const [, setBodyVersion] = useState(0);
+  // after a keystroke. The same counter invalidates the live draft revision.
+  const [bodyVersion, setBodyVersion] = useState(0);
   // Snapshot of the last loaded-or-saved state for `useDirtyGuard` to diff against (audit finding:
   // no editor screen tracks this at all today — confirmed live losing an edit on this exact
   // screen). `null` until the post has loaded AND the editor has actually applied that content —
@@ -499,6 +502,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // The loaded row only once it exists server-side — a new post's local working copy (id `""`)
   // has no row to autosave against, name to the assistant, refresh or preview yet.
   const savedPost = loadedId ? post : null;
+  const consumedRecovery = useRef<StandingDraftAutosaveSnapshot | null>(null);
   const autosave = useStandingDraftAutosave({ port, entryId: loadedId, enabled: savedPost !== null, serverUpdatedAt: post?.updatedAt });
   // The slug this editor's own save just moved the URL to — the load effect skips that `postId` change:
   // it is the record already on screen, not a new one to fetch (see `runSave`).
@@ -1099,13 +1103,17 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     setSlug({ value: draft.slug });
     if (draft.author !== undefined) setAuthor(draft.author ?? "");
     if (draft.showAuthor !== undefined) setShowAuthor(draft.showAuthor);
+    consumedRecovery.current = draft;
     autosave.dismissRecoverable();
   }
 
   /** Discards the recovered draft server-side and dismisses the banner, without applying it. */
   async function discardRecoveredDraft(): Promise<void> {
     // keepOnFailure: the banner stays until the server confirms, so a failed discard is retryable.
+    const pendingRecovery = autosave.recoverableDraft;
+    consumedRecovery.current = pendingRecovery;
     const { discarded } = await autosave.clearStandingDraft({}, { keepOnFailure: true });
+    if (!discarded && consumedRecovery.current === pendingRecovery) consumedRecovery.current = null;
     if (!discarded) setError(t("Could not discard the recovered draft. It is still saved and the banner is still here, so you can try Discard again or Restore it."));
   }
 
@@ -1131,6 +1139,12 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // one controller instead of calling a second hook itself. See `use-post-editor-ui.hooks.ts`'s file
   // header for which handlers deliberately stayed OUT of this hook (and why).
   const ui = usePostEditorUi({ save, setConfirmingDelete, setShowTemplateModal, dirty: isDirty || !post?.id, setConfirmingUnchangedSave, unchangedSaveHandlers });
+
+  usePostLiveContent({
+    post: savedPost, routeId: postId, editor, mode: view, title, slug, author, showAuthor, bodyVersion,
+    dirty: isDirty || saving || deleting || saveConflict !== null || pendingExternalVersion !== null,
+    draft: autosave.recoverableDraft, consumed: consumedRecovery, restore: restoreRecoveredDraft,
+  }, { ...port, readLocal: standingDraftLocalBackup.read, newToken: newLiveContentToken });
 
   return {
     ...ui,
@@ -1214,3 +1228,5 @@ export function useWiredPostEditor({ postId, routeKeys }: { postId: string; rout
   };
   return usePostEditor({ postId: postId, deps: { port: defaultPostEditorPort, navigate, t, routeKeys } });
 }
+
+function newLiveContentToken(): string { return mintEditorRevision({}); }

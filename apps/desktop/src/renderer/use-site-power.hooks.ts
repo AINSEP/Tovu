@@ -22,8 +22,9 @@
 import { useCallback, useState } from 'react';
 import { reportShellTelemetry } from './product-telemetry.js';
 
+import { readDesktopIpcFailure } from '../contracts/desktop-ipc-failure.js';
 import { runnerInventoryBridge } from './runner-api.js';
-import type { SiteLifecycleStatus, SiteRecord } from '../contracts/project.js';
+import type { SiteLifecycleStatus, SitePowerInput, SitePowerReply, SiteRecord } from '../contracts/project.js';
 import { desktopCopy, runtimeLocale } from '../desktop-i18n.js';
 import { omitKeys } from '@jini-ai/core/records';
 import { performSiteStart, type SiteStartResult } from './use-site-start.hooks.js';
@@ -31,6 +32,11 @@ import { performSiteStart, type SiteStartResult } from './use-site-start.hooks.j
 /** Which way a click moves a site. */
 type SitePowerAction = 'start' | 'stop';
 type SitePowerOperation = SitePowerAction | 'restart';
+type PowerBridge = {
+  startSite: (required: { id: string }, options?: {}) => Promise<SiteRecord>;
+  stopSite: (required: { id: string }, options?: {}) => Promise<SiteRecord>;
+  powerSite?: (required: SitePowerInput, options?: {}) => Promise<SitePowerReply>;
+};
 
 /** Await a graceful stop before starting; never start if stopping failed. */
 export async function performSiteRestart({ id, bridge }: {
@@ -179,7 +185,7 @@ export const IN_FLIGHT_STATUS: Record<SitePowerAction, SiteLifecycleStatus> = {
  * @complexity O(1) beyond the IPC round trip, which for a stop includes the child's own drain.
  */
 export async function performPowerAction(
-  { action, id, bridge }: { action: SitePowerAction; id: string; bridge: { startSite: (required: { id: string }, options?: {}) => Promise<SiteRecord>; stopSite: (required: { id: string }, options?: {}) => Promise<SiteRecord> } | undefined }, _options: Record<string, never> = {},
+  { action, id, bridge }: { action: SitePowerAction; id: string; bridge: PowerBridge | undefined }, _options: Record<string, never> = {},
 ): Promise<SiteStartResult> {
   if (bridge === undefined) return { error: 'The desktop bridge is unavailable.' };
   if (action === 'start') return performSiteStart({ id, bridge });
@@ -197,6 +203,13 @@ interface SitePowerCallbacks {
   /** Opens the site that was just started. The caller passes the card's own open callback, so a
    *  Start lands in exactly the tab a click on the card would have opened — one open path, not two. */
   onStarted?: (id: string) => void;
+}
+
+function applyCardPowerRecord({ action, id, record }: { action: SitePowerOperation; id: string; record: SiteRecord },
+  { onSiteUpdated, onStarted }: SitePowerCallbacks = {},
+): void {
+  onSiteUpdated?.(record);
+  if (action === 'start' && record.status === 'running') onStarted?.(id);
 }
 
 /**
@@ -221,8 +234,7 @@ export async function runPowerToggle(
   reportShellTelemetry({ payload: { kind: 'action', id: action === 'start' ? 'start_site' : 'stop_site' } });
   const result = await performPowerAction({ action, id, bridge });
   if (result.error !== undefined) return result.error;
-  onSiteUpdated?.(result.record);
-  if (action === 'start' && result.record.status === 'running') onStarted?.(id);
+  applyCardPowerRecord({ action, id, record: result.record }, { onSiteUpdated, onStarted });
   return null;
 }
 
@@ -242,6 +254,39 @@ export function powerToggleIntent({ action, project, inFlight, confirmed }: {
   // Another process serves this site, so Stop ends THAT process: ask first. See `externalStopConfirm`.
   if (action === 'stop' && project.externalUrl && !confirmed) return 'confirm-stop';
   return action;
+}
+
+async function runLegacyCardPower({ action, id, bridge }: { action: SitePowerOperation; id: string; bridge: PowerBridge | undefined },
+  { onSiteUpdated, onStarted }: SitePowerCallbacks = {},
+): Promise<string | null> {
+  if (action !== 'restart') return runPowerToggle({ action, id, bridge }, { onSiteUpdated, onStarted });
+  const result = await performSiteRestart({ id, bridge }, { onStopped: onSiteUpdated });
+  if (result.error !== undefined) return result.error;
+  onSiteUpdated?.(result.record);
+  return null;
+}
+
+function describePowerReply({ reply }: { reply: Exclude<SitePowerReply, SiteRecord> }, _optional = {}): string {
+  if (reply.kind === "site-power-refusal") return reply.guidance;
+  const failure = readDesktopIpcFailure({ value: reply });
+  return "Check the site's running state in Projects before issuing another power action."
+    + (failure ? " Reference " + failure.errorId + "." : "");
+}
+
+async function runCardPower({ input, bridge }: { input: SitePowerInput; bridge: PowerBridge | undefined },
+  { onSiteUpdated, onStarted }: SitePowerCallbacks = {},
+): Promise<string | null> {
+  const { action, id } = input;
+  if (!bridge?.powerSite) return runLegacyCardPower({ action, id, bridge }, { onSiteUpdated, onStarted });
+  if (action !== 'restart') reportShellTelemetry({ payload: { kind: 'action', id: action === 'start' ? 'start_site' : 'stop_site' } });
+  try {
+    const reply = await bridge.powerSite(input);
+    if ("kind" in reply) return describePowerReply({ reply });
+    applyCardPowerRecord({ action, id, record: reply }, { onSiteUpdated, onStarted });
+    return null;
+  } catch {
+    return 'The desktop bridge disconnected. Reopen Projects to check whether the site changed state.';
+  }
 }
 
 /**
@@ -280,20 +325,13 @@ export function useSitePower(
   const errorOf = useCallback(({ id }: { id: string }, _options = {}) => errors[id] ?? null, [errors]);
 
   // Hold the site lock through callbacks; release it with the final pending update.
-  const runOperation = useCallback(async ({ id, operation }: { id: string; operation: SitePowerOperation }, _options = {}) => {
+  const runOperation = useCallback(async (input: SitePowerInput, _options = {}) => {
+    const { id, action } = input;
     inFlight.add(id);
-    setPending(current => ({ ...current, [id]: operation }));
+    setPending(current => ({ ...current, [id]: action }));
     setErrors(current => omitKeys({ source: current, keys: [id] }));
     try {
-      let error: string | null;
-      if (operation === 'restart') {
-        const result = await performSiteRestart({ id, bridge: getBridge() }, { onStopped: onSiteUpdated });
-        if (result.error === undefined) onSiteUpdated?.(result.record);
-        error = result.error ?? null;
-      } else {
-        error = await runPowerToggle({ action: operation, id, bridge: getBridge() }, { onSiteUpdated, onStarted });
-      }
-      const message = error;
+      const message = await runCardPower({ input, bridge: getBridge() }, { onSiteUpdated, onStarted });
       if (message !== null) setErrors(current => ({ ...current, [id]: message }));
     } finally {
       inFlight.delete(id);
@@ -306,7 +344,8 @@ export function useSitePower(
     const intent = powerToggleIntent({ action, project, inFlight, confirmed });
     if (intent === null) return;
     if (intent === 'confirm-stop') { setConfirmingStopId(project.id); return; }
-    await runOperation({ id: project.id, operation: intent });
+    await runOperation({ id: project.id, action: intent, expectedState: project.status,
+      confirmedExternalUrl: confirmed ? project.externalUrl : undefined });
   }, [statusOf, inFlight, runOperation]);
 
   const restartControlOf = useCallback((project: SiteRecord) => restartControl({
@@ -315,7 +354,7 @@ export function useSitePower(
 
   const restart = useCallback(async (project: SiteRecord) => {
     if (restartControlOf(project).disabled || inFlight.has(project.id)) return;
-    await runOperation({ id: project.id, operation: 'restart' });
+    await runOperation({ id: project.id, action: 'restart', expectedState: project.status });
   }, [inFlight, restartControlOf, runOperation]);
 
   const cancelStop = useCallback(() => setConfirmingStopId(null), []);

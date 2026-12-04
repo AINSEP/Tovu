@@ -19,12 +19,46 @@ function fixtureTree(): string {
   return root;
 }
 
-function runCheck(required: { ranks: Record<string, unknown> }, _optional: Record<string, never> = {}) {
+function fixtureGit(required: { root: string; args: string[] }): string {
+  const result = spawnSync('git', required.args, { cwd: required.root, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+function commitBase(required: { root: string; table: string }, optional: { contents?: string } = {}): string {
+  const { root, table } = required;
+  fixtureGit({ root, args: ['init', '-q'] });
+  if (optional.contents !== undefined) {
+    writeFileSync(table, optional.contents);
+    fixtureGit({ root, args: ['add', 'ranks.json'] });
+  }
+  fixtureGit({ root, args: [
+    '-c', 'user.name=Tovu fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false',
+    '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'base ranks', '--allow-empty',
+  ] });
+  return fixtureGit({ root, args: ['rev-parse', 'HEAD'] });
+}
+
+function runCheck(
+  required: { ranks: Record<string, unknown> },
+  optional: { base?: { contents?: string; ref?: string; useDefault?: boolean } } = {},
+): { status: number | null; problems: string[]; summary: string } {
   const root = fixtureTree();
   try {
     const table = path.join(root, 'ranks.json');
+    const args = [script, root, table, '--features', 'features'];
+    if (optional.base) {
+      const commit = commitBase({ root, table }, optional.base);
+      args.push('--strict', '--base', optional.base.ref ?? commit);
+      if (optional.base.useDefault) {
+        fixtureGit({ root, args: ['update-ref', 'refs/remotes/origin/main', commit] });
+        fixtureGit({ root, args: ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'] });
+      }
+    }
     writeFileSync(table, JSON.stringify(required.ranks));
-    const result = spawnSync(process.execPath, [script, root, table, '--features', 'features'], { encoding: 'utf8' });
+    const env = { ...process.env };
+    delete env.TOVU_DEBT_DEFAULT_REF;
+    const result = spawnSync(process.execPath, args, { encoding: 'utf8', env });
     return { status: result.status, problems: result.stderr.split('\n').filter(Boolean).map((line) => line.replace(table, '<table>')), summary: result.stdout.trim() };
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -72,4 +106,43 @@ test('feature rank check reports a rank that is not a non-negative integer', () 
     ],
     summary: '3 feature folders with production code; 2 problem(s)',
   });
+});
+
+const BASE_RANKS = JSON.stringify({ ranked: 0, nested: 1 });
+
+test('strict feature rank check rejects increases, decreases and positive ranks for new features', () => {
+  const result = runCheck({ ranks: { ranked: 1, leaf: 2, nested: 0 } }, { base: { contents: BASE_RANKS } });
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.problems, [
+    'changed feature rank: ranked (0 -> 1)',
+    'new feature must start at rank 0: leaf (found 2)',
+    'changed feature rank: nested (1 -> 0)',
+  ]);
+});
+
+test('strict feature rank check accepts unchanged ranks and a new rank-0 feature', () => {
+  const result = runCheck({ ranks: { ranked: 0, leaf: 0, nested: 1 } }, { base: { contents: BASE_RANKS } });
+  assert.equal(result.status, 0);
+  assert.deepEqual(result.problems, []);
+});
+
+test('strict feature rank check uses the default branch for a zero base SHA', () => {
+  const result = runCheck({ ranks: { ranked: 1, leaf: 0, nested: 1 } }, {
+    base: { contents: BASE_RANKS, ref: '0'.repeat(40), useDefault: true },
+  });
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.problems, ['changed feature rank: ranked (0 -> 1)']);
+});
+
+test('strict feature rank check rejects a missing or unreadable base file', () => {
+  const required = { ranks: { ranked: 0, leaf: 0, nested: 1 } };
+  const missing = runCheck(required, { base: {} });
+  assert.equal(missing.status, 1);
+  assert.match(missing.problems.join('\n'), /Cannot read ranks\.json from debt base/);
+  const malformed = runCheck(required, { base: { contents: '{' } });
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.problems.join('\n'), /Invalid JSON in ranks\.json at debt base/);
+  const unresolved = runCheck(required, { base: { contents: BASE_RANKS, ref: 'does-not-exist' } });
+  assert.equal(unresolved.status, 1);
+  assert.match(unresolved.problems.join('\n'), /Cannot resolve debt base does-not-exist/);
 });

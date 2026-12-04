@@ -37,6 +37,10 @@ import { OWNER_STORE_CHANNELS, type OwnerStoreBridge } from '../contracts/owner-
 import {
   SITE_HISTORY_CHANNEL,
   SITE_PRESENCE_CHANNEL,
+  DESKTOP_SITE_CHANNELS,
+  type DesktopSiteOpen,
+  type DesktopSiteScreen,
+  type SitePowerInput,
   SITE_IPC_CHANNELS,
   type CreateSiteInput,
   type RenameSiteInput,
@@ -127,6 +131,10 @@ contextBridge.exposeInMainWorld(
     getIdleSiteSleepMinutes: () => ipcRenderer.invoke(IDLE_SITE_SLEEP_CHANNELS.read),
     setIdleSiteSleepMinutes: (minutes: IdleSiteSleepMinutes) => ipcRenderer.invoke(IDLE_SITE_SLEEP_CHANNELS.write, minutes),
     keepSiteRunning: ({ id }: { id: string }, _options = {}) => invokeDesktopIo({ channel: SITE_IPC_CHANNELS.keepRunning, args: [{ id }] }),
+    reportDesktopSiteScreen: (input: DesktopSiteScreen, _options = {}) => ipcRenderer.invoke(DESKTOP_SITE_CHANNELS.context, input),
+    onDesktopOpenSite: ({ listener }: { listener: (input: DesktopSiteOpen) => void }, _options = {}) =>
+      subscribe({ channel: DESKTOP_SITE_CHANNELS.open, listener }),
+    powerSite: (input: SitePowerInput, _options = {}) => ipcRenderer.invoke(DESKTOP_SITE_CHANNELS.power, input),
     reportOpenSiteTabs: ({ siteIds }: { siteIds: readonly string[] }, _options = {}) => ipcRenderer.invoke(SITE_PRESENCE_CHANNEL, { siteIds }),
     getMaximumLiveSiteViews: () => ipcRenderer.invoke(SITE_VIEW_PREFERENCE_CHANNELS.read),
     setMaximumLiveSiteViews: ({ maximum }: { maximum: number }, _options = {}) => ipcRenderer.invoke(SITE_VIEW_PREFERENCE_CHANNELS.write, maximum),

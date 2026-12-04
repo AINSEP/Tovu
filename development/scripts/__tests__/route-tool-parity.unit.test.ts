@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { listRoutes, mountPathOf, resolveRoute, type RouterLayer } from "../lib/admin-route-walk.js";
 import {
+  checkStrictParity,
   classifyParity,
   hasProblems,
   isValidChatlessReason,
@@ -90,6 +91,82 @@ test("a fully classified, in-step file has no problems even with gaps and untria
   const report = classifyParity({ routes: ROUTES, toolIds: TOOL_IDS, file });
   assert.equal(report.untriaged.length, 5);
   assert.equal(hasProblems(report), false);
+});
+
+const FORM_LIST = `GET ${WS}/forms`;
+const FORM_DELETE = `DELETE ${WS}/forms/:formId`;
+const KNOWN_DEBT = {
+  routes: {
+    [FORM_LIST]: { chatless: "intentional:manual review" },
+    [FORM_DELETE]: { gap: "no forms delete tool" },
+  },
+};
+
+test("strict parity rejects equal-count swaps between debt buckets", () => {
+  const file = { routes: {
+    [FORM_LIST]: { gap: "no forms list tool" },
+    [FORM_DELETE]: { chatless: "intentional:manual review" },
+  } };
+  const { problems } = checkStrictParity({ routes: ROUTES.slice(0, 2), toolIds: TOOL_IDS, file, base: KNOWN_DEBT });
+  assert.deepEqual(problems, [`new gap: ${FORM_LIST}`, `new intentional exemption: ${FORM_DELETE}`]);
+});
+
+test("strict parity rejects a route rename carrying a gap at the same count", () => {
+  const renamed = { method: "DELETE", path: `${WS}/forms/:id` };
+  const file = { routes: {
+    [FORM_LIST]: KNOWN_DEBT.routes[FORM_LIST],
+    [`DELETE ${renamed.path}`]: { gap: "no forms delete tool" },
+  } };
+  const { problems } = checkStrictParity({ routes: [ROUTES[0]!, renamed], toolIds: TOOL_IDS, file, base: KNOWN_DEBT });
+  assert.deepEqual(problems, [`new gap: DELETE ${renamed.path}`]);
+});
+
+test("strict parity accepts unchanged debt and debt removal", () => {
+  const required = { routes: ROUTES.slice(0, 2), toolIds: TOOL_IDS, base: KNOWN_DEBT };
+  assert.deepEqual(checkStrictParity({ ...required, file: KNOWN_DEBT }).problems, []);
+  const file = { routes: { [FORM_LIST]: { tools: ["forms_list_submissions"] } } };
+  assert.deepEqual(checkStrictParity({ ...required, routes: ROUTES.slice(0, 1), file }).problems, []);
+});
+
+test("strict parity fails closed with missing or malformed base data", () => {
+  const required = { routes: ROUTES.slice(0, 2), toolIds: TOOL_IDS, file: KNOWN_DEBT };
+  for (const base of [null, {}, { routes: [] }]) {
+    assert.deepEqual(checkStrictParity({ ...required, base }).problems, ["Base parity file must contain a routes object"]);
+  }
+  const base = { routes: { [FORM_DELETE]: { gap: 1 } } };
+  assert.deepEqual(checkStrictParity({ ...required, base }).problems, [`Invalid base parity entry: ${FORM_DELETE}`]);
+});
+
+test("strict parity identifies every live validation failure bucket", () => {
+  const revert = `POST ${WS}/change-sets/:changeSetId/revert`;
+  const boot = "POST /api/admin/v1/auth/boot-session";
+  const posts = `GET ${WS}/posts`;
+  const stale = "GET /api/admin/v1/gone";
+  const file = { routes: {
+    [FORM_DELETE]: { tools: [], suggested: ["trash_item"] },
+    [revert]: { tools: ["no_such_tool"] },
+    [boot]: { chatless: "intentional:  " },
+    [posts]: { tools: "content_post_search" },
+    [stale]: { tools: ["trash_item"] },
+  } };
+  const { problems } = checkStrictParity({ routes: ROUTES, toolIds: TOOL_IDS, file, base: KNOWN_DEBT });
+  assert.equal(problems.length, 6);
+  for (const expected of [
+    `unclassified route: ${FORM_LIST}`, `untriaged route: ${FORM_DELETE}`, `stale entry: ${stale}`,
+    `unknown tool ID: ${revert} -> no_such_tool`, `invalid chatless reason: ${boot}: intentional:  `,
+    `malformed entry: ${posts}`,
+  ]) {
+    assert.ok(problems.some((problem) => problem.startsWith(expected)), expected);
+  }
+});
+
+test("strict parity reports non-object entries and conflicting classification fields", () => {
+  for (const entry of [null, [], { tools: [], gap: "both" }, { chatless: true }, { gap: " " }]) {
+    const file = { routes: { [FORM_LIST]: entry } };
+    const { problems } = checkStrictParity({ routes: ROUTES.slice(0, 1), toolIds: TOOL_IDS, file, base: KNOWN_DEBT });
+    assert.equal(problems.length, 1);
+    assert.ok(problems[0]?.startsWith(`malformed entry: ${FORM_LIST}`));
+  }
 });
 
 test("isValidChatlessReason accepts the fixed list and the two prefixed forms only", () => {

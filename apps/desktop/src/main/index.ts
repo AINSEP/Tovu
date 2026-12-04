@@ -123,6 +123,7 @@ import { startDesktopCaptureBridge } from "../desktop-capture.ts";
 import { initializeStartupSecrets } from '../../../website/src/platform/secrets/startup-secrets.ts';
 // The shared boot env schema: a side-effect-free module (it imports no website server entry).
 import { readTovuBootEnv } from "../../../website/src/server/runtime/configuration/env-schema.ts";
+import { SitePowerRefusal } from "../desktop-ipc-failure.ts";
 import { createDesktopMcpHttpRuntime } from "../desktop-mcp-http.ts";
 import { writeNodeToolchain, buildNodeToolchainEnv } from "../node-toolchain-host.ts";
 import { resolveAdminDevProxyUrl } from "../admin-dev-proxy.ts";
@@ -176,6 +177,7 @@ import { createStorageItemIds } from "../storage/storage-item-ids.ts";
 import { bindStorageSignInRemoval, mountStorageSheet, storageConfirmDialog } from "./boot/storage-sheet-binding.ts";
 import { bindStorageSheetSources } from "./boot/storage-sheet-sources.ts";
 import { isSitesHomeMainFrame } from "./boot/sites-home-sender.ts";
+import { createDesktopSiteUi, retainSiteRestartWindow } from "./desktop-site-ui.ts";
 import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassRun } from "./boot/desktop-partition-pass.ts";
 import { bindDesktopPartitions, nodePartitionFs } from "../desktop-partition-lock.ts";
 import { bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron, measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE } from "./boot/desktop-cache-policy.ts";
@@ -729,11 +731,33 @@ function openSitesHomeWindow(): BrowserWindow | null {
   } }, { selftest: SELFTEST, trackWindow: (window) => trackAppWindow({ window }) });
 }
 
+const desktopProjectsPath = () => sitesFilePath({ userDataDir: app.getPath("userData") });
+const desktopSiteUi = createDesktopSiteUi({
+  shellUrl: pathToFileURL(SITES_RENDERER_PATH).href,
+  siteRefKey: randomBytes(32),
+  getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
+  getFocusedContents: () => webContents.getFocusedWebContents(),
+  listShellWindows: openSitesHomeWindows,
+  readTrackedSites: () => readTrackedSites({ projectsPath: desktopProjectsPath() }),
+  readOpenSite: ({ siteDir }) => openSites.get(siteDir),
+  readPartitionSession: ({ siteDir }) => desktopPartitions.heldSiteSession({ partition: sitePartition({ siteDir }) }),
+  readSiteState: ({ row }) => siteLifecycle?.readSite({ id: row.siteDir }, { row }).status,
+});
+
 /** One main owns the desktop capability, regardless of its window/site count. It is never
  * republished when this instance attaches to another main's server. */
 const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   reporter: desktopReporter, identityOperations: desktopOperations,
-  projectsPath: sitesFilePath({ userDataDir: app.getPath("userData") }),
+  projectsPath: desktopProjectsPath(),
+  siteRef: desktopSiteUi.siteRef,
+  readSiteState: ({ row }) => siteLifecycle?.readSite({ id: row.siteDir }, { row }).status ?? "stopped",
+  readScreen: desktopSiteUi.readScreen,
+  openSiteTab: desktopSiteUi.openSiteTab,
+  powerSite: async (input, options = {}) => {
+    if (!siteLifecycle) throw new SitePowerRefusal({ guidance: "Open Projects before managing the site's power." });
+    return siteLifecycle.power.act(input, options);
+  },
+  powerReceipt: input => siteLifecycle?.power.receipt(input),
   beforeAddedRows: desktopPartitions.beforeAddedRows,
   revealPath: async ({ target }) => { shell.showItemInFolder(target); },
 }, warn: ({ message }) => console.warn(message) });
@@ -1026,6 +1050,7 @@ function armQuitSignals(): void {
 
 /** The IPC every boot mode's windows may call, registered before the mode split. */
 function registerAppWideIpc(): void {
+  desktopSiteUi.registerScreenIpc({ ipcMain });
   registerShellRecoveryIpc({ ipcMain, reporter: desktopReporter,
     isShellPage: ({ url }) => url === pathToFileURL(SITES_RENDERER_PATH).href,
     recoverMount: ({ sender, failure }) => {
@@ -1140,6 +1165,7 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     onRestartStopped: ({ siteDir, detail }: { siteDir: string; detail: string }) => {
       if (recoveringSiteWindows.has(siteDir)) dialog.showErrorBox("This site couldn’t stay running", detail);
     },
+    retainRestartWindow: ({ id }: { id: string }) => retainSiteRestartWindow({ id, window: openSites.get(id)?.window, recoveringWindows: recoveringSiteWindows }),
     onServerRestarted: async ({ siteDir }: { siteDir: string }) => {
       const window = recoveringSiteWindows.get(siteDir);
       recoveringSiteWindows.delete(siteDir);

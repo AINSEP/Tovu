@@ -1,0 +1,72 @@
+import { matchesRecoveredDraft } from "../hooks/use-standing-draft-autosave.hooks";
+/** Batch 1, live editor context and recovered post Restore. */
+import { expect, test, vi } from "vitest";
+import { completeAdminContentResponse, createAdminContentExecutors, locateContent, prepareRecoveredPostRestore } from "./admin-live-content";
+
+test("page context reads the current selection and rejects an editor from another route", async () => {
+  let route = "/posts/a";
+  let selection = "before send";
+  const execute = createAdminContentExecutors({
+    readScreen: () => ({ path: route, section: "posts" }),
+    readEditor: () => ({ path: "/posts/a", id: "a", kind: "post", mode: "visual", savedVersion: 4,
+      revision: "draft-1", readSelection: () => selection, locate: () => ({ status: "missing" }) }),
+    readPath: () => route,
+    isAttached: () => true,
+  });
+  selection = "after send";
+  expect(await execute.get_page_context!("get_page_context", {})).toMatchObject({ editor: { selection: "after send" } });
+  route = "/posts/b";
+  expect(await execute.get_page_context!("get_page_context", {})).not.toHaveProperty("editor");
+});
+
+test("content locator returns every matching region and reports ambiguity", () => {
+  expect(locateContent({ text: "headline", regions: [{ id: "a", text: "Headline" }, { id: "b", text: "A headline" }] }))
+    .toMatchObject({ status: "ambiguous", matches: ["a", "b"] });
+});
+
+test("Restore preparation is effect-free and checks the token, principal and saved version at apply time", () => {
+  const restore = vi.fn();
+  let candidate = { id: "a", principal: "author", token: "draft-1", savedVersion: 4, dirty: false };
+  const input = { id: "a", principal: "author", token: "draft-1", savedVersion: 4 };
+  const prepare = () => prepareRecoveredPostRestore({ input, read: () => candidate, restore });
+  const stale = prepare();
+  expect(restore).not.toHaveBeenCalled();
+  candidate = { ...candidate, principal: "other" };
+  expect(stale()).toEqual({ status: "stale" });
+  candidate = { ...candidate, principal: "author", savedVersion: 5 };
+  expect(prepare()()).toEqual({ status: "stale" });
+  candidate = { ...candidate, savedVersion: 4, dirty: true };
+  expect(prepare()()).toEqual({ status: "human_review" });
+  candidate = { ...candidate, dirty: false };
+  expect(prepare()()).toEqual({ status: "restored" });
+  expect(restore).toHaveBeenCalledOnce();
+});
+
+test("a prepared Restore is revoked when the authenticated frontend rebinds", async () => {
+  let binding = "tab-one";
+  const restore = vi.fn();
+  const snapshot = { id: "a", principal: "author", token: "draft-one", savedVersion: 4, dirty: false };
+  const execute = createAdminContentExecutors({
+    readScreen: () => ({ path: "/posts/a", section: "posts" }),
+    readEditor: () => ({ path: "/posts/a", id: "a", kind: "post", mode: "edit", savedVersion: 4,
+      revision: "draft-body", readSelection: () => undefined, locate: () => ({ status: "missing" }),
+      recovery: { snapshot, read: () => snapshot, verify: async () => true, restore } }),
+    readPath: () => "/posts/a",
+    isAttached: () => true,
+    readBinding: () => binding,
+  });
+  const input = { id: "a", expectedDraftRevision: "draft-one", expectedSavedVersion: 4, action: "restore" };
+  await execute.content_draft_state!("content_draft_state", {});
+  const output = await execute.content_draft_resolve!("content_draft_resolve", input);
+  expect(restore).not.toHaveBeenCalled();
+  binding = "tab-two";
+  expect(completeAdminContentResponse({ capabilityId: "content_draft_resolve", output })).toEqual({ status: "stale" });
+  expect(restore).not.toHaveBeenCalled();
+});
+
+test("a newer cross-tab autosave invalidates the offered draft even at the same saved version", () => {
+  const shown = { bodyFormat: "doc" as const, bodyJson: { type: "doc" }, title: "Original", slug: "a",
+    savedAt: "2026-12-03T08:01:00.000Z", baseVersion: 4, savedByPrincipalId: "author" };
+  const server = { ...shown, title: "New from another tab", savedAt: "2026-12-03T08:02:00.000Z" };
+  expect(matchesRecoveredDraft({ shown, server, local: null, principal: "author" })).toBe(false);
+});

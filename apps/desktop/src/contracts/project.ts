@@ -1,3 +1,5 @@
+import type { DesktopIpcFailure } from "./desktop-ipc-failure.js";
+
 /**
  * Browser-safe project-registry contract shared by the Electron main process and
  * renderer. Mirrors runtime-inventory.ts's shape: types + IPC channel constants only,
@@ -315,3 +317,33 @@ export const SITE_THEME_PREVIEW_CHANNELS = {
   unwatch: 'runner:sites:theme-preview:unwatch',
   event: 'runner:sites:theme-preview:event',
 } as const;
+
+export const DESKTOP_SITE_CHANNELS = {
+  open: "runner:sites:open-tab",
+  context: "runner:sites:screen-context",
+  power: "runner:sites:power",
+} as const;
+
+export type SitePowerAction = "start" | "stop" | "restart";
+export interface SitePowerInput {
+  id: string;
+  action: SitePowerAction;
+  expectedState?: SiteLifecycleStatus;
+  operationId?: string;
+  confirmedExternalUrl?: string;
+}
+export interface SitePowerReceipt {
+  operationId: string;
+  action: SitePowerAction;
+  outcome: "pending" | "completed" | "failed";
+  observedState?: SiteLifecycleStatus;
+  guidance?: string;
+}
+export interface DesktopSiteScreen {
+  id: string | null;
+  surface: string;
+}
+
+export type SitePowerReply = SiteRecord | DesktopIpcFailure | { kind: "site-power-refusal"; guidance: string };
+export interface DesktopSiteOpen { id: string; view?: SiteSurface }
+export interface SiteSurfaceRequest { view: SiteSurface }

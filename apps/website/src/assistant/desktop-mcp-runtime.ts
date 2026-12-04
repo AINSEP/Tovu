@@ -39,7 +39,7 @@ export interface DesktopMcpRuntime {
  * connection is built from the pinned URL only: the token leaves the runtime through `bearerToken`
  * for that exact URL and no other way, so it is never a header on the connection.
  * @example const runtime = createDesktopMcpRuntime({ env });
- * @complexity O(1) time/state; one fixed three-tool host preset.
+ * @complexity O(1) time/state; one fixed desktop host preset.
  */
 export function createDesktopMcpRuntime({ env }: { env: NodeJS.ProcessEnv }, _options = {}): DesktopMcpRuntime {
   const pinned = createPinnedCapabilityRuntime({ env, names: CAPABILITY_NAMES, isCapability: (value: unknown): value is DesktopMcpCapability => isDesktopMcpCapability({ value }) });
@@ -52,8 +52,8 @@ export function createDesktopMcpRuntime({ env }: { env: NodeJS.ProcessEnv }, _op
       const url = pinned.endpointUrl({});
       if (url === null) return null;
       return { config: { ...FEDERATED_CONNECTION_DEFAULTS, connectionId: DESKTOP_MCP_ID, label: "Tovu Desktop",
-        origin: { kind: "preset" }, allowedToolNames: ["list_sites", "add_site_pointer", "reveal_site_folder"],
-        writeAllowedToolNames: ["add_site_pointer", "reveal_site_folder"], readOnlyRemoteNames: new Set(["list_sites"]),
+        origin: { kind: "preset" }, allowedToolNames: ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power"],
+        writeAllowedToolNames: ["add_site_pointer", "reveal_site_folder", "site_open", "site_power"], readOnlyRemoteNames: new Set(["list_sites", "get_page_context"]),
       }, launch: { url, headers: {} } };
     },
   };

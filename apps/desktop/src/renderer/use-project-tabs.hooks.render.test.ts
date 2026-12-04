@@ -1,3 +1,4 @@
+import type { DesktopSiteOpen } from "../contracts/project.js";
 import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useProjectTabs` rendered from its real module under jsdom. Moved from
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
 import { settle } from './app-hooks.test-support.js';
-import { useProjectTabs } from './use-project-tabs.hooks.js';
+import { useDesktopOpenSite, useProjectTabs } from './use-project-tabs.hooks.js';
 
 test('useProjectTabs: opening adds once and selects, remembers an admin page, and closing picks a neighbour', (t) => {
   const hook = renderHook({ t, useHook: () => useProjectTabs() });
@@ -88,4 +89,27 @@ test('a refused presence report does not prevent the next complete report', asyn
   assert.deepEqual(calls, [{ siteIds: [] }, { siteIds: ['catalog'] }, { siteIds: ['catalog', 'orders'] }]);
   assert.deepEqual(logged.mock.calls.map(({ arguments: args }) => args), [['[tovu-desktop] report open site tabs:', failure]]);
   assert.equal(hook.current().activeTab, 'orders');
+});
+
+test('desktop site_open uses the same tab owner and unsubscribes on unmount', (t) => {
+  let open: ((input: DesktopSiteOpen) => void) | undefined;
+  const getBridge = () => ({ onDesktopOpenSite: ({ listener }: { listener: (input: DesktopSiteOpen) => void }) => {
+    open = listener;
+    return () => { open = undefined; };
+  } });
+  let shown = 0;
+  const hook = renderHook({ t, useHook: () => {
+    const tabs = useProjectTabs();
+    useDesktopOpenSite({ openProjectTab: tabs.openProjectTab, showProjects: () => { shown++; } }, { getBridge });
+    return tabs;
+  } });
+  act(() => hook.current().openProjectTab({ id: 'one' }));
+  act(() => open?.({ id: 'two', view: 'site' }));
+  assert.deepEqual(hook.current().surfaceRequests, { two: { view: 'site' } });
+  act(() => open?.({ id: 'one' }));
+  assert.deepEqual(hook.current().openTabs, ['one', 'two']);
+  assert.equal(hook.current().activeTab, 'one');
+  assert.equal(shown, 2);
+  hook.unmount();
+  assert.equal(open, undefined);
 });

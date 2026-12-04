@@ -98,7 +98,7 @@ test('desktop tools work without keyring or stored row', async (t) => {
   const initialized = await send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'desktop-test', version: '1' } });
   assert.equal(initialized.result.serverInfo.name, 'tovu-desktop');
   const listed = await send('tools/list');
-  assert.deepEqual(listed.result.tools.map((tool: { name: string }) => tool.name), ['list_sites', 'add_site_pointer', 'reveal_site_folder']);
+  assert.deepEqual(listed.result.tools.map((tool: { name: string }) => tool.name), ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power"]);
   const sites = await send('tools/call', { name: 'list_sites', arguments: {} });
   assert.equal(sites.result.structuredContent.count, 1);
   const refused = await send('tools/call', { name: 'add_site_pointer', arguments: { siteDir: server.emptySiteDir } });

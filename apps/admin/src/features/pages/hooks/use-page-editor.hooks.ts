@@ -1,3 +1,5 @@
+import { mintEditorRevision } from "@/lib/admin-live-content";
+import { usePageLiveContent } from "./use-page-live-content.hooks";
 import { bindPageEditorHostHooks } from "@jini-ai/admin/pages/hooks/page-editor-host.hooks";
 import { useFetchMutation, useCachedLoader, useInvalidate } from "@jini-ai/ui/fetch-query";
 import { useDirtyGuard, useSettlementGeneration } from "@jini-ai/ui/panel-kit";
@@ -22,7 +24,7 @@ import { defaultPageEditorPort } from "./page-editor-dependencies.hooks";
 import { defaultThemeCanvasPort } from "./theme-canvas-dependencies.hooks";
 import { resolveCanvasTemplateChoice, useThemeCanvasStyling } from "./use-theme-canvas-styling.hooks";
 
-export const { usePageEditor, useWiredPageEditor } = bindPageEditorHostHooks({
+export const { usePageEditor, useWiredPageEditor: useBoundPageEditor } = bindPageEditorHostHooks({
   hooks: {
     useDevicePreviewDevice, usePreviewPaneWidth, useAgentScreenEntry, useExternalEntryRefresh, useContentRefreshSubscription,
     useCachedLoader, useInvalidate, useFetchMutation, useLocaleHook: useAdminLocale,
@@ -38,3 +40,10 @@ export const { usePageEditor, useWiredPageEditor } = bindPageEditorHostHooks({
   },
   navigate,
 });
+
+const pageLiveContentPorts = { createTemplate: () => document.createElement("template"), newToken: () => mintEditorRevision({}) };
+
+export function useWiredPageEditor({ routeSlug }: { routeSlug: string }, _optional = {}): ReturnType<typeof useBoundPageEditor> {
+  const controller = useBoundPageEditor({ routeSlug });
+  return usePageLiveContent({ controller, routeSlug }, pageLiveContentPorts);
+}

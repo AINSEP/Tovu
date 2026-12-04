@@ -13,7 +13,8 @@
  * my other site"), so a tool that could only act on its own host would be the wrong shape from the
  * first line. Every tool that names a site takes a `siteDir`, resolved against the tracked-projects
  * registry — the same JSON file the Projects screen renders — and {@link listSites} is what lets
- * the assistant discover the valid values rather than guess a path.
+ * the assistant discover the valid values rather than guess a path. Open and Power use the opaque
+ * id assigned by main, while the original folder tools retain siteDir.
  *
  * ## Trust declarations are honest, and they are declarations, not grants
  *
@@ -23,7 +24,7 @@
  * actually does:
  *
  * - `readOnlyHint: true` — the tool reads and has no effect at all outside its own answer.
- *   {@link listSites} is the only one that qualifies.
+ *   Inventory and the focused context/receipt read qualify.
  * - `readOnlyHint: false` — the tool writes, or has any other observable effect on the world.
  *   {@link addSitePointerTool} writes a registry row. {@link revealSiteFolder} writes nothing
  *   anywhere — and still declares `false`, **deliberately**, which is the one judgement call in this
@@ -57,7 +58,9 @@ import { appendSerialTask } from "@jini-ai/core/primitives";
 
 import type { SiteIdentityOptions } from "./site-directory-identity.ts";
 import { AddSitePointerError, addSitePointer } from "./add-site-pointer.ts";
-import { readTrackedSites, type BeforeAddedRows } from "./tracked-sites.ts";
+import { readTrackedSites, type BeforeAddedRows, type TrackedSiteRow } from "./tracked-sites.ts";
+import type { DesktopSiteOpen, SiteLifecycleStatus, SitePowerInput, SitePowerReceipt } from "./contracts/project.ts";
+import { SitePowerRefusal } from "./desktop-ipc-failure.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
 
 /** One `tools/call` arguments bag, as received off the wire — untrusted until a handler validates
@@ -78,6 +81,12 @@ interface ToolContext {
   classifySiteDir?: ClassifySiteDirFn;
   reporter?: Pick<ErrorReporter, "record">;
   identityOperations?: SiteIdentityOptions["operations"];
+  siteRef?: (required: { siteDir: string; createdAt: string; siteId?: string | null }, optional?: {}) => string;
+  readSiteState?: (required: { row: TrackedSiteRow }, optional?: {}) => SiteLifecycleStatus;
+  readScreen?: (required: Record<string, never>, optional?: {}) => object;
+  openSiteTab?: (required: DesktopSiteOpen, optional?: {}) => Promise<void>;
+  powerSite?: (required: SitePowerInput, optional?: { assertCurrent?: () => void }) => Promise<unknown>;
+  powerReceipt?: (required: { id: string; operationId: string }, optional?: {}) => SitePowerReceipt | undefined;
 }
 
 /** What a handler resolves with, before {@link runSitesMcpTool} wraps it as an MCP tool result.
@@ -157,11 +166,13 @@ const SITE_DIR_SCHEMA = Object.freeze({
  * and an assistant telling the operator what a delete will do must read the same fact the shell
  * enforces rather than guess from the path.
  *
- * @complexity O(n) in the tracked-row count, one `stat` pair per row.
+ * @complexity O(n) in the tracked-row count, with no effects on tracked site state.
  */
 function listSites(_args: ToolArgs, context: ToolContext): ToolHandlerResult {
   const sites = readTrackedSites({ projectsPath: context.projectsPath }).map((row) => ({
     siteDir: row.siteDir,
+    ...(context.siteRef ? { id: context.siteRef(row) } : {}),
+    ...(context.readSiteState ? { lifecycle: context.readSiteState({ row }) } : {}),
     name: path.basename(row.siteDir),
     origin: row.origin,
     addedAt: row.createdAt,
@@ -172,8 +183,13 @@ function listSites(_args: ToolArgs, context: ToolContext): ToolHandlerResult {
     text:
       sites.length === 0
         ? "This Tovu desktop app is not tracking any websites yet."
-        : sites.map((p) => `${p.name} — ${p.siteDir}${p.present ? "" : " (folder missing)"}`).join("\n"),
+        : sites.map((site) => describeListedSite({ site })).join("\n"),
   };
+}
+
+function describeListedSite({ site }: { site: { name: string; siteDir: string; id?: string; lifecycle?: string; present: boolean } }, _optional = {}): string {
+  const details = [site.id && "id " + site.id, site.lifecycle, !site.present && "folder missing"].filter(Boolean);
+  return `${site.name} — ${site.siteDir}${details.length ? " (" + details.join(", ") + ")" : ""}`;
 }
 
 /**
@@ -249,6 +265,83 @@ async function revealSiteFolder(args: ToolArgs, context: ToolContext): Promise<T
   };
 }
 
+const POWER_STATES = ["provisioning", "starting", "running", "stopping", "stopped", "sleeping", "failed", "blocked"] as const;
+const SITE_REF_PROPERTY = { type: "string", description: "Opaque id returned by list_sites." };
+const OPERATION_ID_PROPERTY = { type: "string", pattern: "^[A-Za-z0-9_-]{1,96}$",
+  description: "A unique operation id chosen before issuing the action. Keep it for reconciliation." };
+
+function resolveSiteRef({ args, context }: { args: ToolArgs; context: ToolContext }, _optional = {}): string {
+  const id = args?.id;
+  if (typeof id !== "string" || id.length > 96 || !id) {
+    throw new SitePowerRefusal({ guidance: "Pass the site's opaque id from list_sites." });
+  }
+  const row = readTrackedSites({ projectsPath: context.projectsPath }).find(entry => context.siteRef?.(entry) === id);
+  if (!row) throw new SitePowerRefusal({ guidance: "This site reference is stale. Use the id from a fresh list_sites call." });
+  return row.siteDir;
+}
+
+function requireOperationId({ args }: { args: ToolArgs }, _optional = {}): string {
+  const operationId = args?.operationId;
+  if (typeof operationId !== "string" || !/^[A-Za-z0-9_-]{1,96}$/.test(operationId)) {
+    throw new SitePowerRefusal({ guidance: "Use an operation id of up to 96 letters, digits, underscores or hyphens." });
+  }
+  return operationId;
+}
+
+function getPageContext(args: ToolArgs, context: ToolContext): ToolHandlerResult {
+  const screen = context.readScreen?.({}) ?? { surface: "unavailable" };
+  if (args?.operationId === undefined && args?.id === undefined) {
+    return { structured: screen, text: JSON.stringify(screen) };
+  }
+  const id = resolveSiteRef({ args, context });
+  const operationId = requireOperationId({ args });
+  const receipt = context.powerReceipt?.({ id, operationId }) ?? { operationId, outcome: "unknown" };
+  return { structured: { ...screen, receipt }, text: JSON.stringify(receipt) };
+}
+
+async function openTrackedSite(args: ToolArgs, context: ToolContext): Promise<ToolHandlerResult> {
+  const siteDir = resolveSiteRef({ args, context });
+  if ((context.classifySiteDir ?? classifySiteDirSafely)({ dir: siteDir }) !== "site") {
+    throw new SitePowerRefusal({ guidance: "The site folder is missing. Locate it in Projects before opening." });
+  }
+  if (!context.openSiteTab) throw new SitePowerRefusal({ guidance: "Open a Projects window before opening a site tab." });
+  const view = args?.view;
+  if (view !== undefined && view !== "admin" && view !== "site") {
+    throw new SitePowerRefusal({ guidance: "Choose the admin or site view." });
+  }
+  await context.openSiteTab({ id: siteDir, view });
+  return { structured: { id: args?.id, requested: true }, text: "The Projects window received the request to open the site tab." };
+}
+
+function readSitePowerRequest({ args, context }: { args: ToolArgs; context: ToolContext }, _optional = {}) {
+  const id = resolveSiteRef({ args, context });
+  const action = args?.action;
+  if (action !== "start" && action !== "stop" && action !== "restart") {
+    throw new SitePowerRefusal({ guidance: "Choose start, stop or restart." });
+  }
+  const expectedState = POWER_STATES.find(state => state === args?.expectedState);
+  if (!expectedState) throw new SitePowerRefusal({ guidance: "Pass the current lifecycle state from list_sites as expectedState." });
+  const operationId = requireOperationId({ args });
+  return { id, action, expectedState, operationId } as const;
+}
+
+function requestSitePower(args: ToolArgs, context: ToolContext): ToolHandlerResult {
+  const input = readSitePowerRequest({ args, context });
+  if (!context.powerSite) {
+    throw new SitePowerRefusal({ guidance: "Use a unique operation id and run this action in the owning desktop app." });
+  }
+  // Main finishes the accepted action even if the site's own daemon disconnects during Stop.
+  void context.powerSite(input, {
+    assertCurrent: () => { resolveSiteRef({ args, context }); },
+  }).catch(error => {
+    if (!(error instanceof SitePowerRefusal)) context.reporter?.record({ error, operation: "desktop.site-power", step: "Apply site power" });
+  });
+  const receipt = context.powerReceipt?.({ id: input.id, operationId: input.operationId });
+  if (!receipt) throw new SitePowerRefusal({ guidance: "Desktop did not record the power action. Check the site in Projects before submitting it again." });
+  return { structured: { id: args?.id, receipt },
+    text: `${JSON.stringify(receipt)}. Read the receipt with desktop get_page_context using this site id and operationId.` };
+}
+
 /**
  * The published tool surface. Order is the order `tools/list` reports.
  *
@@ -264,7 +357,7 @@ const SITES_MCP_TOOLS: readonly ToolEntry[] = Object.freeze([
     description:
       "List the Tovu websites this desktop app is tracking, with the absolute folder path of each. " +
       "Call this first whenever a request concerns a specific site — the `siteDir` values it returns " +
-      "are the only valid site addresses for the other desktop tools. Reads nothing but the app's own list.",
+      "address legacy folder tools. Use the opaque id for Open, Power and operation receipts.",
     inputSchema: Object.freeze({ type: "object", properties: {}, additionalProperties: false }),
     annotations: Object.freeze({ title: "List Tovu websites", readOnlyHint: true }),
     handler: listSites,
@@ -308,13 +401,34 @@ const SITES_MCP_TOOLS: readonly ToolEntry[] = Object.freeze([
     annotations: Object.freeze({ title: "Reveal a website's folder", readOnlyHint: false }),
     handler: revealSiteFolder,
   }),
+  {
+    name: "get_page_context", description: "Read the focused desktop window and project. Supply id and operationId to reconcile a power action after disconnect.",
+    inputSchema: { type: "object", properties: { id: SITE_REF_PROPERTY, operationId: OPERATION_ID_PROPERTY }, additionalProperties: false },
+    annotations: { title: "Read desktop context", readOnlyHint: true }, handler: getPageContext,
+  },
+  {
+    name: "site_open", description: "Open or select a tracked website tab in the Projects window. Use the opaque id from list_sites.",
+    inputSchema: { type: "object", properties: { id: SITE_REF_PROPERTY, view: { enum: ["admin", "site"] } }, required: ["id"], additionalProperties: false },
+    annotations: { title: "Open desktop site tab", readOnlyHint: false }, handler: openTrackedSite,
+  },
+  {
+    name: "site_power", description: "Start, stop or restart a tracked site. Retain operationId and read the receipt after any disconnect. External stops require the Projects confirmation.",
+    inputSchema: { type: "object", properties: { id: SITE_REF_PROPERTY, action: { enum: ["start", "stop", "restart"] },
+      expectedState: { enum: [...POWER_STATES] }, operationId: OPERATION_ID_PROPERTY },
+      required: ["id", "action", "expectedState", "operationId"], additionalProperties: false },
+    annotations: { title: "Manage desktop site power", readOnlyHint: false }, handler: requestSitePower,
+  },
 ]);
+
+const LEGACY_TOOL_NAMES: ReadonlySet<string> = new Set(["list_sites", "add_site_pointer", "reveal_site_folder"]);
+type McpToolDefDescription = Omit<ToolEntry, "handler">;
 
 /** The `tools/list` payload: the table minus its handlers. Built rather than stored so a tool can
  *  never be published with a description that drifts from the handler it dispatches to.
  *  @complexity O(n) in the tool count. */
-function describeSitesMcpTools() {
-  return SITES_MCP_TOOLS.map(({ name, description, inputSchema, annotations }) => ({
+function describeSitesMcpTools(_required: Record<string, never> = {}, { legacyOnly = false } = {}): McpToolDefDescription[] {
+  const tools = legacyOnly ? SITES_MCP_TOOLS.filter(({ name }) => LEGACY_TOOL_NAMES.has(name)) : SITES_MCP_TOOLS;
+  return tools.map(({ name, description, inputSchema, annotations }) => ({
     name,
     description,
     inputSchema,
@@ -342,11 +456,20 @@ async function runSitesMcpTool({ name, args, context }: { name: string; args: To
     const { text, structured } = await tool.handler(args ?? {}, context);
     return { content: [{ type: "text", text }], structuredContent: structured };
   } catch (err) {
+    if (err instanceof SitePowerRefusal) return toolError({ message: err.guidance });
     if (err instanceof ToolInputError) return toolError({ message: err.message });
     if (err instanceof AddSitePointerError) return toolError({ message: err.message }, { structured: { code: err.code } });
     return unexpectedToolFailure({ error: err, name, reporter: context.reporter });
   }
 }
+
+const UNEXPECTED_TOOL_GUIDANCE: ReadonlyMap<string, string> = new Map([
+  ["reveal_site_folder", "Could not open the site folder. Open it from Projects."],
+  ["add_site_pointer", "Could not add the site. Check Projects before trying again."],
+  ["site_open", "Could not open the project tab. Open the site in Projects."],
+  ["get_page_context", "Could not read desktop context. Focus a Tovu window and try again."],
+  ["site_power", "Could not look up the site for this power action. Refresh Projects before trying again."],
+]);
 
 function unexpectedToolFailure(
   { error, name, reporter }: { error: unknown; name: string; reporter: ToolContext["reporter"] },
@@ -354,9 +477,7 @@ function unexpectedToolFailure(
 ): McpToolResult {
   const { errorId } = reporter?.record({ error, operation: "desktop.sites-tool", step: "Run desktop site tool" })
     ?? { errorId: UNAVAILABLE_ERROR_ID };
-  const guidance = name === "reveal_site_folder" ? "Could not open the site folder. Open it from Projects."
-    : name === "add_site_pointer" ? "Could not add the site. Check Projects before trying again."
-    : "Could not list the sites. Open Projects to check the site list.";
+  const guidance = UNEXPECTED_TOOL_GUIDANCE.get(name) ?? "Could not list the sites. Open Projects to check the site list.";
   return toolError({ message: `${guidance} Reference ${errorId}.` }, { structured: { code: "DESKTOP_TOOL_FAILED", errorId } });
 }
 

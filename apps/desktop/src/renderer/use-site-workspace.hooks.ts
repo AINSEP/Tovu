@@ -24,10 +24,10 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
  * them with a fake guest. This package has no React renderer; `useSiteWorkspace` only wires them to
  * `useReducer` and two effects.
  */
-import { useEffect, useReducer, useState, type Dispatch } from 'react';
+import { useEffect, useReducer, useRef, useState, type Dispatch } from 'react';
 import { useWebviewLoadFailure } from '@jini-ai/ui/live-views';
 import { runnerInventoryBridge, type RunnerInventoryBridge } from './runner-api.js';
-import type { SiteHistoryCommand, SiteRecord, SiteSurface } from '../contracts/project.js';
+import type { SiteHistoryCommand, SiteRecord, SiteSurface, SiteSurfaceRequest } from '../contracts/project.js';
 import { PROJECT_NOT_OPEN_MESSAGE } from '../contracts/project.js';
 import { subscribeWorkspaceThemePreview } from './site-theme-preview.hooks.js';
 import { sitePortPresentation } from './site-port.rules.js';
@@ -348,8 +348,9 @@ interface SiteWorkspace extends WorkspaceActions {
  */
 const guestNavigationKey = (): string => globalThis.crypto.randomUUID();
 
-export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hidden: boolean }, { adminPage, parked, getBridge = runnerInventoryBridge }: {
+export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hidden: boolean }, { adminPage, parked, surfaceRequest, getBridge = runnerInventoryBridge }: {
   adminPage?: SiteAdminPage;
+  surfaceRequest?: SiteSurfaceRequest;
   /** This tab's last release (`useLiveViews`): the route and scroll its next guest comes back to. */
   parked?: ParkedView;
   /** The bridge port; defaults to the preload's `window.tovuRunner`. */
@@ -404,6 +405,7 @@ export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hid
     port: project.port,
     externalUrl: project.externalUrl,
   });
+  useRequestedSiteSurface({ request: surfaceRequest, selectView: actions.selectView });
   return {
     ...actions,
     guestRenderFailure,
@@ -420,4 +422,16 @@ export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hid
     loaded,
     guestRef,
   };
+}
+
+/** Each Open request chooses the view once. Toolbar and history may move independently afterward. */
+function useRequestedSiteSurface({ request, selectView }: {
+  request: SiteSurfaceRequest | undefined; selectView: WorkspaceActions["selectView"];
+}, _optional = {}): void {
+  const handled = useRef<SiteSurfaceRequest | undefined>(undefined);
+  useEffect(() => {
+    if (!request || handled.current === request) return;
+    handled.current = request;
+    selectView({ option: request.view });
+  }, [request, selectView]);
 }

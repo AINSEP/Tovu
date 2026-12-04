@@ -3,6 +3,15 @@ import type { DesktopIpcFailure, DesktopIpcFailureCode } from "./contracts/deskt
 
 export class DesktopIpcRefusal extends Error {}
 
+/** Fixed refusals travel to MCP separately from exceptions raised by process operations. */
+export class SitePowerRefusal extends DesktopIpcRefusal {
+  readonly guidance: string;
+  constructor({ guidance }: { guidance: string }, _optional = {}) {
+    super(guidance);
+    this.guidance = guidance;
+  }
+}
+
 /** A trusted host boundary already recorded this failure and supplied its reference. */
 export class RecordedDesktopIpcError extends Error {
   readonly errorId: string;

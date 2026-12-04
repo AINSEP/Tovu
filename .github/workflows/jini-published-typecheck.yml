@@ -5,9 +5,8 @@ name: Jini Published Typecheck
 # `gh api repos/AINSEP/Tovu/actions/workflows`) and carries a dozen gates, several
 # intentionally red-by-policy or report-only (check:architecture, check:inventory, the full
 # repo-wide test suite, etc.) -- turning that whole workflow back on would bury this signal in
-# pre-existing noise. This workflow does exactly one thing: prove Tovu still typechecks against
-# the @jini-ai/* versions actually published to npm, in the ~2 minutes that costs, well before the
-# Docker build gets anywhere near it.
+# pre-existing noise. This workflow proves Tovu still typechecks against the @jini-ai/* versions
+# published to npm and uses that same installation to enforce route/tool parity and feature ranks.
 #
 # THE BUG THIS CATCHES. Tovu's dev `node_modules/@jini-ai/*` are `npm link`-style symlinks into a
 # sibling Jini checkout (development/scripts/link-jini.mjs) -- often newer than what's actually
@@ -38,6 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -113,3 +114,18 @@ jobs:
 
       - name: Typecheck lane S/U table and kind pins
         run: npx tsc -p tsconfig.lane-su-pins.json --noEmit
+
+      # On pull_request, checkout's merge result includes the target changes. Compare that result
+      # with the target SHA so a stale PR branch cannot revive debt already removed from the target.
+      - name: Route/tool parity (strict)
+        env:
+          TOVU_DEBT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TOVU_DEBT_DEFAULT_REF: refs/remotes/origin/${{ github.event.repository.default_branch }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request|push) : "${TOVU_DEBT_BASE_REF:?Missing base SHA for $GITHUB_EVENT_NAME}" ;;
+            *) export TOVU_DEBT_BASE_REF="$TOVU_DEBT_DEFAULT_REF" ;;
+          esac
+          node --import tsx --test development/scripts/__tests__/route-tool-parity.unit.test.ts development/scripts/__tests__/check-feature-ranks.test.ts
+          npm run check:route-tool-parity -- --strict
+          node development/scripts/check-feature-ranks.mjs . development/boundaries/feature-ranks.json --strict

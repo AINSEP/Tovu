@@ -110,7 +110,7 @@ const DESKTOP_HTTP_SMOKE_SCRIPT = `  const { mkdtempSync, rmSync } = require("no
       const initialized = await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } });
       if (initialized.serverInfo?.name !== "tovu-desktop") throw new Error("desktop HTTP identity mismatch");
       const listed = await send("tools/list");
-      if (listed.tools?.map(tool => tool.name).join(",") !== "list_sites,add_site_pointer,reveal_site_folder") throw new Error("desktop HTTP roster mismatch");
+      if (listed.tools?.map(tool => tool.name).join(",") !== "list_sites,add_site_pointer,reveal_site_folder,get_page_context,site_open,site_power") throw new Error("desktop HTTP roster mismatch");
       const called = await send("tools/call", { name: "list_sites", arguments: {} });
       if (called.structuredContent?.count !== 0) throw new Error("desktop HTTP result mismatch");
     } finally {
