@@ -74,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+        with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       - name: Install release inputs (root and apps/desktop, one workspace install)
         run: npm ci
       - name: Site identity guard and release-wiring regression tests
@@ -115,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+        with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       # `npm run build` at the root: the desktop suite's initSiteDir integration test spawns Tovu's
       # real CLI (`bin.tovu` -> dist/src/cli/main.js), which a fresh checkout does not have.
       # Vendored Jini tarballs (vendor/jini/, removed) used to be installed here to get unpublished
@@ -153,7 +153,7 @@ jobs:
         run: git config --global core.longpaths true                      # long paths on the Windows runner
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24 }
+        with: { node-version: 24, check-latest: true }
       - if: runner.os == 'Windows'
         run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"   # npm scripts assume bash
       - name: Runner arch is the target arch (never cross-build)
@@ -433,7 +433,7 @@ jobs:
       - run: git config --global core.longpaths true
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24 }
+        with: { node-version: 24, check-latest: true }
       - run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
       - name: Build Tovu payload inputs
         run: |
@@ -479,7 +479,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+        with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       # For js-yaml (electron-updater's manifest parser) and the Jini manifest merger, lockfile-pinned.
       # apps/desktop is a root workspace: `--workspace` limits the install to its dependencies (js-yaml
       # 4 stays nested under apps/desktop/node_modules, where merge-latest-mac.ts resolves it).

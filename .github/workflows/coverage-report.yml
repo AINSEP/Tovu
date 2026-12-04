@@ -32,6 +32,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          check-latest: true
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -90,6 +91,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          check-latest: true
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -129,7 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+        with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       # desktop.yml supplies the real CLI and browser needed by desktop integration/layout tests.
       - run: npm ci
       - run: npm run build
@@ -162,7 +164,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+        with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       - run: node development/scripts/install-without-desktop.mjs ci
       - uses: actions/download-artifact@v4
         # A completely red setup can produce zero artifacts; the report still lists missing shards.

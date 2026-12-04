@@ -41,6 +41,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          check-latest: true
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -82,6 +83,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          check-latest: true
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -99,7 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+        with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
       - run: npm ci
       - run: npm run build --workspace=packages/sdk

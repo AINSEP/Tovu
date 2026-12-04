@@ -29,6 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          check-latest: true
       # Host Node runs only the dependency-free adapter. Semgrep runs inside its official image;
       # using docker run avoids Alpine job-container incompatibility with JS-based Actions.
       - name: Test custom rules (blocking)
