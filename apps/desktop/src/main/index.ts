@@ -109,7 +109,7 @@ import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
 import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from "../shared-sites.ts";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { bindDesktopRetirement } from "../site-retirement.ts";
 import { desktopJsonFile } from "../durable-json-file.ts";
 import path from "node:path";
@@ -123,7 +123,6 @@ import { startDesktopCaptureBridge } from "../desktop-capture.ts";
 import { initializeStartupSecrets } from '../../../website/src/platform/secrets/startup-secrets.ts';
 // The shared boot env schema: a side-effect-free module (it imports no website server entry).
 import { readTovuBootEnv } from "../../../website/src/server/runtime/configuration/env-schema.ts";
-import { DESKTOP_SITE_CHANNELS, type DesktopSiteOpen, type DesktopSiteScreen } from "../contracts/project.ts";
 import { SitePowerRefusal } from "../desktop-ipc-failure.ts";
 import { createDesktopMcpHttpRuntime } from "../desktop-mcp-http.ts";
 import { writeNodeToolchain, buildNodeToolchainEnv } from "../node-toolchain-host.ts";
@@ -161,7 +160,7 @@ import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
 import { bindDesktopSiteFetch } from "./boot/site-session-fetch.ts";
 import { createDesktopResources } from "../desktop-resources.ts";
-import type { ProjectIpcDeps, SiteRow } from "../project-ipc.types.ts";
+import type { ProjectIpcDeps } from "../project-ipc.types.ts";
 import { bindDesktopSiteExit, createSiteMaintenanceTick } from "../project-ipc.site-lifecycle.ts";
 import { registerResourcesIpc } from "../resources-ipc.ts";
 import { runOwnerStoreCli } from "../owner-store-cli.ts";
@@ -178,6 +177,7 @@ import { createStorageItemIds } from "../storage/storage-item-ids.ts";
 import { bindStorageSignInRemoval, mountStorageSheet, storageConfirmDialog } from "./boot/storage-sheet-binding.ts";
 import { bindStorageSheetSources } from "./boot/storage-sheet-sources.ts";
 import { isSitesHomeMainFrame } from "./boot/sites-home-sender.ts";
+import { createDesktopSiteUi, retainSiteRestartWindow } from "./desktop-site-ui.ts";
 import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassRun } from "./boot/desktop-partition-pass.ts";
 import { bindDesktopPartitions, nodePartitionFs } from "../desktop-partition-lock.ts";
 import { bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron, measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE } from "./boot/desktop-cache-policy.ts";
@@ -731,91 +731,28 @@ function openSitesHomeWindow(): BrowserWindow | null {
   } }, { selftest: SELFTEST, trackWindow: (window) => trackAppWindow({ window }) });
 }
 
-const desktopSiteRefKey = randomBytes(32);
-const desktopShellScreens = new WeakMap<WebContents, DesktopSiteScreen>();
 const desktopProjectsPath = () => sitesFilePath({ userDataDir: app.getPath("userData") });
-
-function desktopSiteRef({ siteDir, createdAt, siteId }: {
-  siteDir: string; createdAt: string; siteId?: string | null;
-}, _optional = {}): string {
-  // Include the row incarnation so removing and re-adding a path revokes its old address.
-  return createHmac("sha256", desktopSiteRefKey).update(JSON.stringify([siteDir, createdAt, siteId])).digest("base64url");
-}
-
-function openDesktopSiteTab(input: DesktopSiteOpen, _optional = {}): Promise<void> {
-  const windows = openSitesHomeWindows().filter(window => desktopShellScreens.has(window.webContents) && !window.webContents.isCrashed());
-  const window = windows.find(candidate => candidate.isFocused()) ?? windows[0];
-  if (!window) throw new SitePowerRefusal({ guidance: "Open Projects in Tovu Desktop, then ask to open the site tab again." });
-  window.show();
-  window.focus();
-  window.webContents.send(DESKTOP_SITE_CHANNELS.open, input);
-  return Promise.resolve();
-}
-
-function isAdmittedDesktopContents({ focused, window, siteDir, standalone }: {
-  focused: WebContents; window: BrowserWindow; siteDir: string; standalone: boolean;
-}, _optional = {}): boolean {
-  if (standalone && focused === window.webContents) return true;
-  return focused.hostWebContents === window.webContents
-    && focused.getType() === "webview"
-    && focused.session === desktopPartitions.heldSiteSession({ partition: sitePartition({ siteDir }) });
-}
-
-function admittedDesktopRoute({ window, siteDir }: { window: BrowserWindow; siteDir: string }, _optional = {}): string | undefined {
-  const entry = openSites.get(siteDir);
-  const focused = webContents.getFocusedWebContents();
-  if (!entry || !focused || focused.isDestroyed()) return undefined;
-  if (!isAdmittedDesktopContents({ focused, window, siteDir, standalone: entry.window === window })) return undefined;
-  const rawUrl = focused.getURL();
-  if (!URL.canParse(rawUrl)) return undefined;
-  const url = new URL(rawUrl);
-  return url.origin === entry.server.origin ? url.pathname.slice(0, 300) : undefined;
-}
-
-function readDesktopSiteScreen(_required: Record<string, never>, _optional = {}): object {
-  const window = BrowserWindow.getFocusedWindow();
-  if (!window || window.webContents.isCrashed()) return { surface: "unavailable" };
-  const shell = openSitesHomeWindows().includes(window) ? desktopShellScreens.get(window.webContents) : undefined;
-  const row = readTrackedSites({ projectsPath: desktopProjectsPath() }).find(entry =>
-    shell ? entry.siteDir === shell.id : openSites.get(entry.siteDir)?.window === window);
-  if (!row) return shell ? { windowId: window.id, surface: shell.surface } : { surface: "unavailable" };
-  return describeTrackedDesktopScreen({ window, row, shell });
-}
-
-function describeTrackedDesktopScreen({ window, row, shell }: {
-  window: BrowserWindow; row: SiteRow; shell: DesktopSiteScreen | undefined;
-}, _optional = {}): object {
-  const route = admittedDesktopRoute({ window, siteDir: row.siteDir });
-  const onAdminRoute = route === "/admin" || route?.startsWith("/admin/");
-  const surface = route ? (onAdminRoute ? "admin" : "site") : shell?.surface ?? "site-window";
-  return { windowId: window.id, surface, id: desktopSiteRef(row),
-    lifecycle: siteLifecycle?.readSite({ id: row.siteDir }, { row }).status, route };
-}
-
-function readReportedDesktopSiteScreen({ input }: { input: DesktopSiteScreen }, _optional = {}): DesktopSiteScreen | undefined {
-  if (typeof input?.surface !== "string" || input.surface.length > 50) return undefined;
-  if (input.id !== null && typeof input.id !== "string") return undefined;
-  return input;
-}
-
-function registerDesktopSiteScreenIpc(_required: Record<string, never>, _optional = {}): void {
-  const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
-  ipcMain.handle(DESKTOP_SITE_CHANNELS.context, ({ sender, senderFrame }, input: DesktopSiteScreen) => {
-    if (senderFrame?.parent !== null || senderFrame.url !== shellUrl || !isSitesHomeMainFrame({ sender, shellUrl })) return;
-    const screen = readReportedDesktopSiteScreen({ input });
-    if (screen) desktopShellScreens.set(sender, screen);
-  });
-}
+const desktopSiteUi = createDesktopSiteUi({
+  shellUrl: pathToFileURL(SITES_RENDERER_PATH).href,
+  siteRefKey: randomBytes(32),
+  getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
+  getFocusedContents: () => webContents.getFocusedWebContents(),
+  listShellWindows: openSitesHomeWindows,
+  readTrackedSites: () => readTrackedSites({ projectsPath: desktopProjectsPath() }),
+  readOpenSite: ({ siteDir }) => openSites.get(siteDir),
+  readPartitionSession: ({ siteDir }) => desktopPartitions.heldSiteSession({ partition: sitePartition({ siteDir }) }),
+  readSiteState: ({ row }) => siteLifecycle?.readSite({ id: row.siteDir }, { row }).status,
+});
 
 /** One main owns the desktop capability, regardless of its window/site count. It is never
  * republished when this instance attaches to another main's server. */
 const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   reporter: desktopReporter, identityOperations: desktopOperations,
   projectsPath: desktopProjectsPath(),
-  siteRef: desktopSiteRef,
+  siteRef: desktopSiteUi.siteRef,
   readSiteState: ({ row }) => siteLifecycle?.readSite({ id: row.siteDir }, { row }).status ?? "stopped",
-  readScreen: readDesktopSiteScreen,
-  openSiteTab: openDesktopSiteTab,
+  readScreen: desktopSiteUi.readScreen,
+  openSiteTab: desktopSiteUi.openSiteTab,
   powerSite: async (input, options = {}) => {
     if (!siteLifecycle) throw new SitePowerRefusal({ guidance: "Open Projects before managing the site's power." });
     return siteLifecycle.power.act(input, options);
@@ -1113,7 +1050,7 @@ function armQuitSignals(): void {
 
 /** The IPC every boot mode's windows may call, registered before the mode split. */
 function registerAppWideIpc(): void {
-  registerDesktopSiteScreenIpc({});
+  desktopSiteUi.registerScreenIpc({ ipcMain });
   registerShellRecoveryIpc({ ipcMain, reporter: desktopReporter,
     isShellPage: ({ url }) => url === pathToFileURL(SITES_RENDERER_PATH).href,
     recoverMount: ({ sender, failure }) => {
@@ -1210,14 +1147,6 @@ function sitesHomeCtx() {
 type SitesHomeCtx = ReturnType<typeof sitesHomeCtx>;
 
 /** `project-ipc.ts`'s deps bag — built once, see `runSitesHomeBoot`. */
-/** Reuse the crash-recovery window handoff for an explicit Restart. */
-function retainDesktopRestartWindow({ id }: { id: string }, _optional = {}): (() => void) | undefined {
-  const window = openSites.get(id)?.window;
-  if (!window) return undefined;
-  recoveringSiteWindows.set(id, window);
-  return () => { if (recoveringSiteWindows.get(id) === window) recoveringSiteWindows.delete(id); };
-}
-
 function buildProjectDeps(sitesCtx: SitesHomeCtx) {
   const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
   return {
@@ -1236,7 +1165,7 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     onRestartStopped: ({ siteDir, detail }: { siteDir: string; detail: string }) => {
       if (recoveringSiteWindows.has(siteDir)) dialog.showErrorBox("This site couldn’t stay running", detail);
     },
-    retainRestartWindow: retainDesktopRestartWindow,
+    retainRestartWindow: ({ id }: { id: string }) => retainSiteRestartWindow({ id, window: openSites.get(id)?.window, recoveringWindows: recoveringSiteWindows }),
     onServerRestarted: async ({ siteDir }: { siteDir: string }) => {
       const window = recoveringSiteWindows.get(siteDir);
       recoveringSiteWindows.delete(siteDir);

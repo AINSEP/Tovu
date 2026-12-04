@@ -303,6 +303,21 @@ test("site_open uses distinct opaque refs and refuses stale refs and missing fol
   assert.deepEqual(opened, [sites[1]]);
 });
 
+test("site_open guides the caller when Projects is unavailable or the requested view is invalid", async () => {
+  const { context: fixture } = fakeContext();
+  const siteDir = siteFixture("open-guidance");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: fixture.projectsPath, siteDir });
+  const context = { ...fixture, siteRef: () => "opaque" };
+  const unbound = await runSitesMcpTool({ name: "site_open", args: { id: "opaque" }, context });
+  assert.equal(unbound.isError, true);
+  assert.match(unbound.content[0]!.text, /Open a Projects window/);
+
+  const invalid = await runSitesMcpTool({ name: "site_open", args: { id: "opaque", view: "settings" },
+    context: { ...context, openSiteTab: async () => assert.fail("invalid view reached Projects") } });
+  assert.equal(invalid.isError, true);
+  assert.match(invalid.content[0]!.text, /Choose the admin or site view/);
+});
+
 test("a self-stop leaves an operation receipt after the requesting connection goes away", async () => {
   const fixture = fakeContext();
   const siteDir = siteFixture("live");
@@ -368,6 +383,25 @@ test("site_power reports an unrecorded action and context reports its unknown re
 
   const receipt = await runSitesMcpTool({ name: "get_page_context", args: { id: args.id, operationId: args.operationId }, context });
   assert.deepEqual(receipt.structuredContent, { surface: "unavailable", receipt: { operationId: args.operationId, outcome: "unknown" } });
+});
+
+test("site_power records an unexpected asynchronous host failure", async () => {
+  const { context: fixture } = fakeContext();
+  const siteDir = siteFixture("power-failure");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: fixture.projectsPath, siteDir });
+  const errorId = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ iso: "2026-11-28T00:00:00Z", ids: [errorId] });
+  const args = { id: "opaque", operationId: "failed-start", action: "start", expectedState: "stopped" };
+  const receipt = { operationId: args.operationId, action: "start", outcome: "pending" } as const;
+  const context = { ...fixture, siteRef: () => "opaque", reporter, powerReceipt: () => receipt,
+    powerSite: async () => { throw new Error("PRIVATE_HOST_FAILURE"); } };
+
+  const submitted = await runSitesMcpTool({ name: "site_power", args, context });
+  assert.deepEqual(submitted.structuredContent.receipt, receipt);
+  assert.doesNotMatch(JSON.stringify(submitted), /PRIVATE_HOST_FAILURE/);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0]?.context.operation, "desktop.site-power");
+  assert.equal(reports[0]?.context.incidentId, errorId);
 });
 
 test("unexpected desktop context errors include tool-specific guidance and a reference", async () => {

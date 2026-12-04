@@ -20,7 +20,24 @@ import { bindStorageSignInRemoval } from "./storage-sheet-binding.ts";
 
 const sleep = ({ ms }: { ms: number }) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function fixture({ sessionData }: { sessionData?: string } = {}) {
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function partitionPassRunner({ claims, ledger, root, log }: Pick<DesktopPartitionPassRequired, "claims" | "ledger" | "root" | "log">) {
+  return ({ passFs = nodePartitionPassFs({ fs }), maintenance = [], bootWaitMs, partitionPass = runPartitionPass,
+    mono = () => performance.now(), scheduler = { sleep } }: {
+    passFs?: PartitionPassFsPort; maintenance?: PartitionMaintenance[]; bootWaitMs?: number; scheduler?: DesktopPartitionPassRequired["scheduler"];
+    partitionPass?: DesktopPartitionPassRequired["partitionPass"]; mono?: () => number;
+  } = {}) => runDesktopPartitionPass({
+    partitionPass, claims, ledger, fs: passFs, root,
+    maintenance, log, mono, scheduler, newToken: () => randomUUID().replace(/-/g, ""),
+  }, bootWaitMs === undefined ? {} : { bootWaitMs });
+}
+
+function fixture({ sessionData, interlockSleep = sleep }: { sessionData?: string; interlockSleep?: typeof sleep } = {}) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "st2c-")));
   const userData = path.join(base, "profile"), partitionsRoot = path.join(userData, "Partitions");
   fs.mkdirSync(partitionsRoot, { recursive: true });
@@ -34,7 +51,7 @@ function fixture({ sessionData }: { sessionData?: string } = {}) {
     session: { fromPartition: (partition) => ({ name: partition }) },
     fs: nodePartitionFs({ fs }), fileLock: { withFileLock },
     clock: { mono: () => performance.now(), now: () => Date.now() },
-    scheduler: { sleep, every: () => ({ cancel: () => {} }) },
+    scheduler: { sleep: interlockSleep, every: () => ({ cancel: () => {} }) },
     process: { pid: process.pid, bootId: "boot", hostname: os.hostname(), isAlive: ({ pid }) => pid === process.pid, newToken: () => `a${(tokens += 1).toString(16)}` },
     projectsPath, catalog: { listSiteDirs: () => [] }, instances: [],
     retirement: {
@@ -66,15 +83,7 @@ function fixture({ sessionData }: { sessionData?: string } = {}) {
     retirement.port.append({ candidate }, {});
     return { siteDir, partitionDir };
   };
-  const run = ({ passFs = nodePartitionPassFs({ fs }), maintenance = [], bootWaitMs, partitionPass = runPartitionPass, mono = () => performance.now() }: {
-    passFs?: PartitionPassFsPort; maintenance?: PartitionMaintenance[]; bootWaitMs?: number;
-    partitionPass?: DesktopPartitionPassRequired["partitionPass"]; mono?: () => number;
-  } = {}) =>
-    runDesktopPartitionPass({
-      partitionPass, claims: binding, ledger: retirement.ledger, fs: passFs, root: { isManaged: binding.isManaged },
-      maintenance, log: (event) => logs.push(event), mono, scheduler: { sleep },
-      newToken: () => randomUUID().replace(/-/g, ""),
-    }, bootWaitMs === undefined ? {} : { bootWaitMs });
+  const run = partitionPassRunner({ claims: binding, ledger: retirement.ledger, root: { isManaged: binding.isManaged }, log: (event) => logs.push(event) });
   return { base, userData, partitionsRoot, projectsPath, binding, retirement, logs, writeProjects, partitionFor, retired, run };
 }
 
@@ -178,23 +187,44 @@ test("a session root outside the profile is never swept, and that is logged once
   assert.deepEqual(f.logs, [{ event: "pass-skipped", detail: "foreign-session-root" }]);
 });
 
-test("the boot wait ends at bootWaitMs, but the writer keeps the fence until the pass settles", async () => {
-  const f = fixture();
+test("the boot wait ends at bootWaitMs, but the writer keeps the fence until the pass settles", async (t) => {
+  const fencePoll = deferred(), resumePoll = deferred();
+  const f = fixture({ interlockSleep: () => { fencePoll.resolve(); return resumePoll.promise; } });
   const siteDir = path.join(f.base, "site-live");
   fs.mkdirSync(siteDir);
   f.writeProjects([siteDir]);
   f.partitionFor(siteDir);
-  let release!: () => void;
-  const hook: PartitionMaintenance = () => new Promise<void>((done) => { release = done; });
-  const run = await f.run({ maintenance: [hook], bootWaitMs: 30 });
+  const maintenanceEntered = deferred(), releaseMaintenance = deferred(), bootBudget = deferred();
+  const hook: PartitionMaintenance = () => { maintenanceEntered.resolve(); return releaseMaintenance.promise; };
+  let scheduledMs: number | undefined;
+  let now = 0;
+  const boot = f.run({ maintenance: [hook], bootWaitMs: 30, mono: () => now,
+    scheduler: { sleep: ({ ms }) => { scheduledMs = ms; return bootBudget.promise; } } });
+  let opening: ReturnType<typeof f.binding.acquireSite> | undefined;
+  t.after(async () => {
+    bootBudget.resolve();
+    releaseMaintenance.resolve();
+    resumePoll.resolve();
+    await (await boot).settled;
+    await opening?.catch(() => {});
+    fs.rmSync(f.base, { recursive: true, force: true });
+  });
+
+  assert.equal(await Promise.race([maintenanceEntered.promise.then(() => "maintaining"), boot]), "maintaining",
+    "maintenance entered under the writer fence before the boot wait ended");
+  assert.equal(scheduledMs, 30);
+  now = 30;
+  bootBudget.resolve();
+  const run = await boot;
   assert.equal(run.wait, "continuing", "the UI stops waiting at the budget");
+  assert.equal(run.waitedMs, 30);
   assert.equal(run.lastReport(), null, "no report until the pass settles");
-  let acquired = false;
-  const opening = f.binding.acquireSite({ siteDir }).then((result) => { acquired = true; return result; });
-  await sleep({ ms: 150 });
-  assert.equal(acquired, false, "an open still waits: the outstanding writer was not released by the timeout");
-  release();
+  opening = f.binding.acquireSite({ siteDir });
+  assert.equal(await Promise.race([fencePoll.promise.then(() => "polling"), opening]), "polling",
+    "the open reached a busy fence after the boot wait ended");
+  releaseMaintenance.resolve();
   const report = await run.settled;
+  resumePoll.resolve();
   assert.equal(run.lastReport(), report, "Storage can read the settled background report without awaiting it");
   assert.equal((await opening).state, "held");
   assert.equal(report.result, "done");
