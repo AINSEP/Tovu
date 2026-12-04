@@ -148,7 +148,10 @@ function registerServeExportCommands(program: Command): void {
     // their terminal. See `boot-session-token.ts` for what the token is and what it cannot do.
     .option("--emit-boot-token", "print a single-use loopback token on stdout that a launching process can exchange once for an admin session")
     .action(async (dir: string, options: { port?: string; host?: string; workspace?: string; emitBootToken?: boolean }) => {
-      await runServeCommand({ dir, port: options.port, host: options.host, workspaceId: options.workspace, emitBootToken: options.emitBootToken === true });
+      await runServeCommand({ dir, port: options.port, host: options.host, workspaceId: options.workspace, emitBootToken: options.emitBootToken === true }, {
+        // If the event loop drains during rollback, the CLI still exits with failure.
+        markStartupFailed: () => { process.exitCode = 1; },
+      });
     });
 
   program

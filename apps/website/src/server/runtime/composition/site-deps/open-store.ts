@@ -55,9 +55,7 @@ type SweepReporter = Pick<ErrorReporter, "record">;
 type OpenStoreOverrides = Partial<CreateSiteRouteDepsOverrides> & { sweepReporter?: SweepReporter };
 
 interface OwnerSweeps {
-  stopChatSweep(): Promise<void>;
-  stopSubmissionIpSweep(): Promise<void>;
-  stopMailRetention(): Promise<void>;
+  stop(): Promise<void>;
   backgroundReporter?: SweepReporter;
   admitSweepTracker: ReturnType<typeof bindProcessIncidents>["admit"];
 }
@@ -75,9 +73,8 @@ interface CompositionStore extends Pick<OwnerSweeps, "backgroundReporter" | "adm
  * install-dir `serve` path), that SAME handle is reused rather than opening/migrating a second db —
  * `bootSiteDir` has already validated, migrated, and stamped it (BR-05/BR-06).
  *
- * The API process (`owner`) also starts the hourly guest-chat expiry sweep here, on the chat kernel
- * of that store, plus daily form-submitter IP cleanup when the package/schema gates are ready;
- * the agent daemon (`client`) leaves retention to it. The returned store's `close()`
+ * The API process (`owner`) binds guest-chat, submission-IP and mail retention to the store.
+ * The CLI can defer their start until critical boot succeeds. The returned store's `close()`
  * drains boot work before disposing registrations, then stops the sweeps (waiting for a pass in
  * flight) before closing the underlying store, so no pass ever queries a closed store.
  * `release` is what {@link createSiteRouteDeps} runs when the rest of
@@ -100,15 +97,14 @@ export async function openCompositionStore(
   // seed) unless `overrides.db`, then `chat.db` beside it (`defaultChatDbPath`). `chat.db`'s
   // directory is `dirname(dbPath)`, which the content open already required to exist.
   const opened = supplied ?? (await openSiteStore({ storage, dbPath, chatDbPath: resolveChatDbPath({ dbPath }, { overrides }), role }, { db: overrides.db, ...(overrides.sqliteOpen ? { sqliteOpen: overrides.sqliteOpen } : {}) }));
-  const { stopChatSweep, stopSubmissionIpSweep, stopMailRetention, backgroundReporter, admitSweepTracker } =
-    startOwnerSweeps({ role, opened }, { overrides });
+  const sweeps = startOwnerSweeps({ role, opened }, { overrides });
   const registrations: StoreCloseRegistration[] = [];
   const bootDrains: Array<() => Promise<void>> = [];
   const stopStoreUsers = async (): Promise<void> => {
     // Boot still uses the inventory, journal and repos that the disposers below release.
     await Promise.all(bootDrains.map((drain) => drain()));
     await Promise.all(registrations.splice(0).map(async (registration) => (await registration)()));
-    await Promise.all([stopChatSweep(), stopSubmissionIpSweep(), stopMailRetention()]);
+    await sweeps.stop();
   };
   const store: SiteStore = {
     ...opened,
@@ -120,8 +116,8 @@ export async function openCompositionStore(
   overrides.onStoreOpened?.({ store: store });
   return {
     store,
-    backgroundReporter,
-    admitSweepTracker,
+    backgroundReporter: sweeps.backgroundReporter,
+    admitSweepTracker: sweeps.admitSweepTracker,
     release: supplied === undefined ? store.close : stopStoreUsers,
     onClose: ({ registration }, _optional = {}) => { registrations.push(registration); },
     beforeClose: ({ drain }, _optional = {}) => { bootDrains.push(drain); },
@@ -148,19 +144,27 @@ function startOwnerSweeps(
   { role, opened }: { role: SiteStoreRole; opened: SiteStore },
   { overrides = {} }: { overrides?: OpenStoreOverrides } = {},
 ): OwnerSweeps {
-  const stop = async (): Promise<void> => {};
-  if (role !== "owner") return { stopChatSweep: stop, stopSubmissionIpSweep: stop, stopMailRetention: stop, admitSweepTracker: () => {} };
-  // The first purge can fail while the site's providers are still booting.
+  if (role !== "owner") return { stop: async () => {}, admitSweepTracker: () => {} };
+  // Hosts that start the sweeps during composition can report before a tracker is available.
   const incidents = overrides.sweepReporter
     ? { reporter: overrides.sweepReporter, admit: () => {} }
     : bindProcessIncidents({
       logger: createConsoleLogger({ prefix: "" }), clock: { nowMs: Date.now }, versions: sweepBuildVersions ??= processBuildConstants(),
     });
   const { reporter } = incidents;
-  const stopChatSweep = startChatExpirySweep({ store: opened.chat }, overrides.chatExpirySweep);
-  const stopSubmissionIpSweep = startSubmissionIpExpirySweep({ kernel: opened.content }, { reporter });
-  const stopMailRetention = startMailRetention({ db: mailRetentionKernel({ db: opened.content, reporter }) });
-  return { stopChatSweep, stopSubmissionIpSweep, stopMailRetention, backgroundReporter: reporter, admitSweepTracker: incidents.admit };
+  const stops: Array<() => Promise<void>> = [];
+  const start = (): void => {
+    stops.push(startChatExpirySweep({ store: opened.chat }, overrides.chatExpirySweep));
+    stops.push(startSubmissionIpExpirySweep({ kernel: opened.content }, { reporter }));
+    stops.push(startMailRetention({ db: mailRetentionKernel({ db: opened.content, reporter }) }));
+  };
+  if (overrides.deferBackgroundWork) overrides.deferBackgroundWork({ start });
+  else start();
+  return {
+    async stop() { await Promise.all(stops.map(stop => stop())); },
+    backgroundReporter: reporter,
+    admitSweepTracker: incidents.admit,
+  };
 }
 
 // In the pinned runner the callback drops the cause. The purge transaction is the narrowest

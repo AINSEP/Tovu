@@ -15,7 +15,9 @@ import { SITE_BINDING_NOT_SWITCHABLE_ENV } from "../../platform/site-dir/site-re
 import { closeSiteDirBoot, type BootSiteDirResult } from "../../platform/site-dir/boot-site-dir.js";
 import { bootSiteDir } from "#src/server/runtime/composition/site-dir";
 import type { SiteStore } from "../../server/runtime/composition/open-site-store.js";
+import type { CreateSiteRouteDepsOverrides } from "../../server/runtime/composition/site-deps/overrides.js";
 import { awaitBootWorkWithinBound } from "@jini-ai/server/shutdown/boot-work";
+import { closeWithinBound } from "@jini-ai/server/shutdown";
 import { resolveDirectoryTarget } from "@jini-ai/platform/fs";
 import { ensureAgentDaemonPortResolved } from "../../server/runtime/lifecycle/agent-daemon-port.js";
 import { installProcessErrorReporting } from "../../server/runtime/boot/process-error-guards.js";
@@ -175,6 +177,7 @@ export interface RunServeCommandOptional {
   registerPluginSdkResolver?: typeof registerPluginSdkResolver;
   createServingApp?: typeof createServingApp;
   prepareSiteHttpServing?: typeof prepareSiteHttpServing;
+  markStartupFailed?: () => void;
 }
 
 /**
@@ -189,22 +192,14 @@ export interface RunServeCommandOptional {
  * @overallScore 100
  */
 export async function runServeCommand(input: RunServeCommandInput, optional: RunServeCommandOptional = {}): Promise<void> {
-  // Install before boot: detached identity seed promises can reject independently of identityReady.
-  // See runtime/boot/process-error-guards.ts for the process-wide guard rationale.
+  // Detached identity seed promises can reject independently of identityReady.
   const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
   installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
-  // Server log capture (gap A-04): keeps recent console output in memory, redacted, so the admin
-  // server-logs route and the `system_read_server_logs` chat tool can show recent errors. Installed
-  // right after the rejection guard so boot-time failures are captured too.
+  // Capture redacted boot logs for the admin server-logs route and chat tool.
   installServerLogCapture({ release: processBuildRelease({}), environment: telemetryEnvironment({ env: process.env }) });
 
-  // CIC U-002/ADR-005 (ESCALATE_SECURITY) — see this file's header. Must precede `createApp()`
-  // below (and therefore every route it mounts, including the `plugins` module's
-  // `PLUGIN_SET_ENABLED`) and every boot step that could lead there; placed here, with no `await`
-  // ahead of it, for the same reason `index.ts`'s own call site gives.
+  // CIC U-002/ADR-005: register the resolver synchronously before boot can load plugins.
   (optional.registerPluginSdkResolver ?? registerPluginSdkResolver)();
-  // Temporary folders are tidied by the serving retention runner's `temp-roots` policy (owned roots
-  // only, proven-dead owners only), not by a boot-time prefix scan here.
 
   // The resolver must remain synchronous before startup IPC's first await. Never put the
   // received capabilities back into process.env: every later child inherits that environment.
@@ -233,16 +228,13 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   let bootResult: BootSiteDirResult;
   try { bootResult = await bootSiteDir({ dir: target }, { workspaceId: input.workspaceId }); }
   catch (error) { runningLease.release(); throw error; }
-  // From here on this command owns what `bootSiteDir` opened: any failure before the listener is
-  // bound (bad port/host, a composition or lifecycle failure, the daemon port, `EADDRINUSE`) stops
-  // the workers already started and closes the store before the error reaches `cli/main.ts`, so a
-  // refused boot never leaves a PGlite owner lock/socket or a Postgres pool behind.
+  // Roll back the site's workers and storage on a failed startup.
   const owned: ServeOwnership = { bootResult, composedStore: undefined, workers: [], bootWork: [], runningLease };
   try {
     await serveBootedSite({ input: input, target: target, owned: owned, optional: optional, bootEnv, incidents });
   } catch (err) {
-    await releaseServeOwnership({ owned });
-    runningLease.release();
+    optional.markStartupFailed?.();
+    await closeWithinBound({ close: () => releaseServeOwnership({ owned }), label: "the refused site's resources", logger: consoleLogger });
     throw err;
   }
 }
@@ -265,6 +257,7 @@ async function releaseServeOwnership({ owned }: { owned: ServeOwnership }, _opti
   await Promise.allSettled(owned.workers.map((worker) => worker.stop()));
   await awaitBootWorkWithinBound({ work: owned.bootWork, logger: consoleLogger });
   await closeSiteDirBoot(owned.bootResult, { composed: owned.composedStore });
+  owned.runningLease.release();
 }
 
 /** Writes the per-site key before anything reads it, then warns when a local boot has none. */
@@ -287,13 +280,17 @@ async function prepareSiteKey({ target }: { target: string }): Promise<void> {
 }
 
 /** Composes the route deps for the booted site, recording the store it opens in `owned`. */
-async function createServeRouteDeps({ target, owned, dbPath, chatDbPath }: { target: string; owned: ServeOwnership; dbPath: string; chatDbPath: string }) {
+async function createServeRouteDeps(
+  { target, owned, dbPath, chatDbPath }: { target: string; owned: ServeOwnership; dbPath: string; chatDbPath: string },
+  { deferBackgroundWork }: Pick<CreateSiteRouteDepsOverrides, "deferBackgroundWork">,
+) {
   const { bootResult } = owned;
   return createSiteRouteDeps({}, { dbPath, overrides: {
     db: bootResult.db,
     chatDbPath,
     store: bootResult.store,
     workspaceId: bootResult.workspaceId,
+    deferBackgroundWork,
     onStoreOpened: ({ store }, _optional = {}) => (owned.composedStore = store),
     uploadsDir: path.join(target, "uploads"),
     // Same install-dir-relative reasoning as `uploadsDir` right above (CR-R01): the default themes
@@ -366,7 +363,10 @@ async function serveBootedSite({ input, target, owned, optional, bootEnv, incide
   await prepareSiteKey({ target });
   reportSitesSyncWarning({});
   const { contentDbPath: dbPath, chatDbPath } = resolveSiteDatabasePaths({ dir: target });
-  const deps = await createServeRouteDeps({ target, owned, dbPath, chatDbPath });
+  const backgroundWork: Array<() => void> = [];
+  const deps = await createServeRouteDeps({ target, owned, dbPath, chatDbPath }, {
+    deferBackgroundWork: ({ start }) => { backgroundWork.push(start); },
+  });
   if (deps.legacyPublishCredentialsReady) owned.bootWork.push(deps.legacyPublishCredentialsReady);
   incidents.admit({ tracker: deps.tracker, flush: deps.flushTelemetry });
 
@@ -377,5 +377,6 @@ async function serveBootedSite({ input, target, owned, optional, bootEnv, incide
   // routes, so no inbound request can ever reach `getAgentDaemonUrl()` before it has something to
   // return. See this file's own header and `agent-daemon-port.ts`'s for the full contract.
   await ensureAgentDaemonPortResolved();
+  for (const start of backgroundWork.splice(0)) start();
   await serveListening({ input, target, owned, optional, deps, listen: { host, port } });
 }

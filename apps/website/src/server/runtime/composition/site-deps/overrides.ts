@@ -60,6 +60,8 @@ export interface CreateSiteRouteDepsOverrides {
    * `"client"`; omitted means `"owner"` (the API process, which also runs the guest-chat sweep).
    */
   storeRole: SiteStoreRole;
+  /** The CLI queues composition-owned jobs here until the critical boot modules are ready. */
+  deferBackgroundWork: (required: { start: () => void }, optional?: Record<string, never>) => void;
   /**
    * The owner's guest-chat expiry sweep timing (`startChatExpirySweep`): its re-run interval and
    * clock. Omitted, the sweep runs hourly on `Date.now`; tests pass a short interval and a

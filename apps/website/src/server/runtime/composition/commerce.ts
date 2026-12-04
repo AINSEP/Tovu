@@ -21,6 +21,7 @@ import { migrateCommerceDatabase } from "#src/platform/db/migrations/index";
 import { createAgentPluginEnabledReader } from "@jini-ai/agent-plugins/site/activation-effects";
 import { agentPluginActivations } from "#src/features/agent-plugins/activation-effects";
 import type { ProviderPluginPorts } from "./provider-plugins.js";
+import type { CreateSiteRouteDepsOverrides } from "./site-deps/overrides.js";
 
 
 export type CommerceServer = ReturnType<typeof createCommerceServer>;
@@ -78,6 +79,7 @@ interface ComposeCommerceOptional {
   reporter?: Pick<ErrorReporter, 'record'>;
   observability?: Pick<ObservabilityPort, 'trackOperation'>;
   settlementOwnership?: NonNullable<Parameters<typeof createCommerceWorker>[1]>['withOwnership'];
+  deferBackgroundWork?: CreateSiteRouteDepsOverrides['deferBackgroundWork'];
 }
 
 export function composeCommerce(required: ComposeCommerceRequired, optional: ComposeCommerceOptional = {}): {
@@ -107,7 +109,10 @@ export function composeCommerce(required: ComposeCommerceRequired, optional: Com
   const worker = createCommerceSettlementWorker({ required, storage, ledger, sharedDeps, operator, inbox, relay, isActive, resolve, warn }, optional);
   const readStatus = createCommerceStatusReader(required, { resolve, isActive, poolProblem: storage.poolProblem });
   const needsAttention = createCommerceAttentionReader(required, { storage, ledger, sharedDeps });
-  const warming = warmCommerceRuntime({ storage, isActive, resolve, worker, warn });
+  let warming: Promise<void> | undefined;
+  const start = (): void => { warming = warmCommerceRuntime({ storage, isActive, resolve, worker, warn }); };
+  if (optional.deferBackgroundWork) optional.deferBackgroundWork({ start });
+  else start();
   const commerce = createCommerceRuntime(required, { ...ports, isActive, resolve, readyServer, checkoutServer,
     worker, readStatus, needsAttention, sharedPayments, operator, resolveReceiver: resolve.resolveReceiver,
   });
@@ -147,8 +152,11 @@ function createCommerceStorage(required: ComposeCommerceRequired) {
   let closed = false;
   let storageReady = false;
   let catalogReady = false;
-  const storageProbe = Promise.all([tableExists({ kernel: required.kernel, table: 'commerce_payments' }), tableExists({ kernel: required.kernel, table: 'commerce_products' })])
-    .then(([payments, products]) => { storageReady = payments; catalogReady = products; });
+  let storageProbe: Promise<void> | undefined;
+  const probeStorage = (): Promise<void> => storageProbe ??= Promise.all([
+    tableExists({ kernel: required.kernel, table: 'commerce_payments' }),
+    tableExists({ kernel: required.kernel, table: 'commerce_products' }),
+  ]).then(([payments, products]) => { storageReady = payments; catalogReady = products; });
   const poolProblem = required.kernel.transport === 'node-postgres' && (kernelSessionPoolMax({ kernel: required.kernel }) ?? 2) < 2
     ? 'Checkout is paused because payment settlement requires a PostgreSQL pool with at least 2 connections.' : null;
   const ensurePaymentSchema = async () => {
@@ -159,7 +167,7 @@ function createCommerceStorage(required: ComposeCommerceRequired) {
     schema ??= migrateCommerceDatabase({ kernel: required.kernel }).then(ensurePaymentSchema).then(() => { storageReady = true; catalogReady = true; });
     try { await schema; } catch (error) { schema = undefined; throw error; }
   };
-  return { storageProbe, poolProblem, ensureSchema, ensurePaymentSchema,
+  return { get storageProbe() { return probeStorage(); }, poolProblem, ensureSchema, ensurePaymentSchema,
     get schema() { return schema; }, get storageReady() { return storageReady; }, get catalogReady() { return catalogReady; },
     get closed() { return closed; }, set closed(value: boolean) { closed = value; },
   };

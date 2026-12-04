@@ -30,7 +30,7 @@ import type { composeProviderConfig } from "./provider-identity.js";
 import type { composeProviderConfigSource } from "./provider-config.js";
 import type { providerPluginBoot } from "./provider-identity.js";
 import { compositionProjectKeys } from "./project-keys.js";
-import { watchProviderRevisions } from "@jini-ai/plugins/host";
+import { watchProviderRevisions as startProviderRevisionWatch } from "@jini-ai/plugins/host";
 import { providerPluginOf } from "@jini-ai/user-management/project-keys/service";
 import { siteProviderRevisions } from "../provider-revision-watch.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
@@ -124,7 +124,10 @@ interface ComposeProviderLifecyclePhaseRequired {
   providerPlugins: Awaited<ReturnType<ReturnType<typeof providerPluginBoot>>>;
 }
 
-export function composeProviderLifecyclePhase(required: ComposeProviderLifecyclePhaseRequired, _optional = {}) {
+export function composeProviderLifecyclePhase(
+  required: ComposeProviderLifecyclePhaseRequired,
+  { deferBackgroundWork }: Pick<Partial<CreateSiteRouteDepsOverrides>, "deferBackgroundWork"> = {},
+) {
   const { onStoreClose, bindSharedApiOAuth, resolvedSiteBinding, kernel, workspaceId, clock, pluginRuntime, projectKeyReferences, projectSiteId, projectStore, providerConfigSource, providerPlugins } = required;
   onStoreClose({ registration: async () => {
     // Provider disposal may perform late imports from its retained graph. Release copies only
@@ -138,9 +141,21 @@ export function composeProviderLifecyclePhase(required: ComposeProviderLifecycle
     pluginIdOf: providerPluginOf,
     reapply: input => providerPlugins.reapply(input) }, {
     readSite: () => siteProviderRevisions({ kernel: kernel as unknown as KyselyKernel<unknown>, workspaceId }),
+    deferBackgroundWork,
   }) });
   const { observability, tracker, aiTraceSink } = providerPlugins;
   return { projectKeys, observability, tracker, aiTraceSink };
+}
+
+function watchProviderRevisions(
+  required: Parameters<typeof startProviderRevisionWatch>[0],
+  { deferBackgroundWork, ...options }: NonNullable<Parameters<typeof startProviderRevisionWatch>[1]>
+    & Pick<Partial<CreateSiteRouteDepsOverrides>, "deferBackgroundWork"> = {},
+): ReturnType<typeof startProviderRevisionWatch> {
+  if (!deferBackgroundWork) return startProviderRevisionWatch(required, options);
+  let stop: ReturnType<typeof startProviderRevisionWatch> | undefined;
+  deferBackgroundWork({ start: () => { stop = startProviderRevisionWatch(required, options); } });
+  return () => stop?.();
 }
 
 interface ComposeInstrumentedContentPhaseRequired {

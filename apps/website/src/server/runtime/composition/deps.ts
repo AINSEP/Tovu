@@ -154,7 +154,7 @@ async function composeSiteRouteDeps(
   const providerPlugins = await providerPluginBoot({ overrides })({
     ...siteProviderBootArgs({ overrides, runtime: pluginRuntime, config: providerConfigSource, workspaceId, binding: resolvedSiteBinding, runtimeMode, projectId, settingsRepo }),
   });
-  const { projectKeys, observability, tracker, aiTraceSink } = composeProviderLifecyclePhase({ onStoreClose, bindSharedApiOAuth: () => bindSharedApiOAuth, resolvedSiteBinding, kernel, workspaceId, clock, pluginRuntime, projectKeyReferences, projectSiteId, projectStore, providerConfigSource, providerPlugins });
+  const { projectKeys, observability, tracker, aiTraceSink } = composeProviderLifecyclePhase({ onStoreClose, bindSharedApiOAuth: () => bindSharedApiOAuth, resolvedSiteBinding, kernel, workspaceId, clock, pluginRuntime, projectKeyReferences, projectSiteId, projectStore, providerConfigSource, providerPlugins }, { deferBackgroundWork: overrides.deferBackgroundWork });
   formCollectionProviders = () => providerPlugins.formCollectionProviders?.() ?? createFormCollectionRegistry({});
   // Local logging reads only the current site tracing scope, through the live gated provider ports.
   setServerLogTraceReader({ traceIds: () => observability.activeTraceIds?.() });

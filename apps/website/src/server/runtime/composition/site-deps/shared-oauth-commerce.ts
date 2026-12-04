@@ -74,5 +74,5 @@ export function compositionCommerce(
     // Commerce reads only registered setting definitions (ready with `siteSettingsReady`); gating it on `siteTitleReady` made /products wait on the legacy-title pin.
     settingsReady: siteSettingsReady,
     httpClient: { send: ({ request }, options) => createDefaultHttpClient({ policy: SINGLE_HOP_HTTPS_EGRESS_POLICY }, { observability }).send(request, options) }, clock, idGen,
-  }, { reporter, observability });
+  }, { reporter, observability, deferBackgroundWork: overrides.deferBackgroundWork });
 }
