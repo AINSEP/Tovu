@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as settingsRefreshBus from "@jini-ai/admin/shell/lib/settings-refresh-bus";
+import { fakeBrowserOrigin, StreamFake } from "./browser-stream.fakes";
+import { resetThemePreviewRefresh, subscribeThemePreviewRefresh } from "../../features/themes/theme-preview-refresh";
 import { subscribeToSettingsChanges } from "../settings-events";
 
 /**
@@ -174,4 +176,41 @@ describe("subscribeToSettingsChanges", () => {
 
     expect(source.closed).toBe(true);
   });
+});
+
+it("ignores malformed preview frames and consumes a throwing subscriber's revision before resuming", () => {
+  const tab = fakeBrowserOrigin().tab();
+  const sources: StreamFake[] = [];
+  const failure = new Error("preview subscriber failed");
+  const reportFailure = vi.fn(() => ({ errorId: "ERR-1234-5678-90AB-CDEF" }));
+  const listener = vi.fn().mockImplementationOnce(() => { throw failure; });
+  const stopListening = subscribeThemePreviewRefresh({ listener });
+  const stop = subscribeToSettingsChanges({ workspaceId: "preview-cursor" }, {
+    ports: { ...tab.ports, requestLock: undefined }, reportFailure,
+    open: (url) => {
+      const source = new StreamFake(url);
+      sources.push(source);
+      return source;
+    },
+  });
+  try {
+    sources[0]!.emit("theme-preview-refresh", "{broken", "7");
+    sources[0]!.emit("theme-preview-refresh", '{"revision":42}', "8");
+    expect(listener).not.toHaveBeenCalled();
+    expect(reportFailure).not.toHaveBeenCalled();
+
+    sources[0]!.emit("theme-preview-refresh", '{"revision":"theme-9","path":"/posts"}', "9");
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith({ error: failure, operation: "admin.settings.preview.dispatch" });
+    tab.hide();
+    tab.advance(30_000);
+    tab.show();
+    expect(sources[1]!.url).toContain("afterRevision=9&themeRevision=theme-9");
+    sources[1]!.emit("theme-preview-refresh", '{"revision":"theme-10"}', "10");
+    expect(listener.mock.calls).toEqual([[{ revision: "theme-9", path: "/posts" }], [{ revision: "theme-10" }]]);
+    expect(reportFailure).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    stopListening();
+    resetThemePreviewRefresh();
+  }
 });

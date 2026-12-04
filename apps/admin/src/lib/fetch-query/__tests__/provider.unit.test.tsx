@@ -30,7 +30,7 @@ describe('admin TanStack provider composition', () => {
     // jsdom replaces the global URL, so a file URL from import.meta.url is not one node:fs accepts.
     const entry = readFileSync(path.resolve(__dirname, '../../../main.tsx'), 'utf8');
     expect(entry).toContain('import { FetchQueryProvider } from "./lib/fetch-query/provider";');
-    expect(entry).toContain('<FetchQueryProvider>');
+    expect(entry).toContain('queryProvider: FetchQueryProvider');
   });
 
   it('binds existing Jini imports and imperative loaders to the TanStack client', async () => {

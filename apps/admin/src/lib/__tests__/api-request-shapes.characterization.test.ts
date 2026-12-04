@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi, type Mock } from "vitest";
 
 import { API_CLIENTS } from "./api-request-shapes.clients";
 import samples from "./api-request-shapes.samples.json";
@@ -121,5 +121,73 @@ describe("URL builders: the string each one returns", () => {
       full: build(...(revive({ value: SAMPLES[member].full }) as unknown[])),
     };
     expect(row).toMatchSnapshot();
+  });
+});
+
+function recordFetch(): Mock<typeof globalThis.fetch> {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => jsonOk());
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+describe("request contracts for security-sensitive and encoded inputs", () => {
+  test("site creation sends only the supplied fields in its minimal and full JSON requests", async () => {
+    const fetch = recordFetch();
+    const createSite = ownerOf({ member: "createSite" }).createSite;
+    const minimal = { name: "blog" };
+    const full = { name: "news", adminPassword: "fixture-password", agentPluginTokens: { docs: "fixture-token" } };
+    await createSite(minimal);
+    await createSite(full);
+    expect(fetch.mock.calls.map(([input, init]) => ({
+      input, method: init?.method, credentials: init?.credentials,
+      contentType: new Headers(init?.headers).get("Content-Type"), body: init?.body,
+    }))).toEqual([
+      { input: "/api/admin/v1/workspaces/workspace-local/system/sites", method: "POST", credentials: "same-origin",
+        contentType: "application/json", body: '{"name":"blog"}' },
+      { input: "/api/admin/v1/workspaces/workspace-local/system/sites", method: "POST", credentials: "same-origin",
+        contentType: "application/json", body: '{"name":"news","adminPassword":"fixture-password","agentPluginTokens":{"docs":"fixture-token"}}' },
+    ]);
+  });
+
+  test("credential copy preserves the caller's precondition and signal with session credentials and JSON", async () => {
+    const fetch = recordFetch();
+    const copy = ownerOf({ member: "copyCredentials" }).copyCredentials;
+    const { signal } = new AbortController();
+    await copy({ sourceSiteId: "shared-keys", ids: ["key-1"], overwrite: false }, { signal, headers: { "If-Match": '"v7"' } });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/admin/v1/workspaces/workspace-local/system/credential-copy", expect.objectContaining({
+      method: "POST", credentials: "same-origin", signal,
+      body: '{"sourceSiteId":"shared-keys","ids":["key-1"],"overwrite":false}',
+    }));
+    const headers = new Headers(fetch.mock.calls[0]![1]?.headers);
+    expect(headers.get("Content-Type")).toBe("application/json");
+    expect(headers.get("If-Match")).toBe('"v7"');
+  });
+
+  test("credential copy rejects an invalid header before sending the credential request", async () => {
+    const fetch = recordFetch();
+    const copy = ownerOf({ member: "copyCredentials" }).copyCredentials;
+    await expect(copy({ sourceSiteId: "shared-keys", ids: ["key-1"], overwrite: false }, {
+      headers: { "Invalid Header": "fixture" },
+    })).rejects.toThrow(TypeError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test("media credentials encode the provider as one segment and grid cursors as one query value", async () => {
+    const fetch = recordFetch();
+    await ownerOf({ member: "patchMediaProvider" }).patchMediaProvider({
+      providerId: "a/b ?#", fields: { baseUrl: "https://example.test" },
+    });
+    await ownerOf({ member: "listMediaGrid" }).listMediaGrid({ tab: "all", orderBy: "created" }, { cursor: "a+b&c=d /?" });
+    expect(fetch.mock.calls).toEqual([
+      ["/api/admin/v1/workspaces/workspace-local/media/providers/a%2Fb%20%3F%23", expect.objectContaining({
+        method: "PATCH", credentials: "same-origin", body: '{"baseUrl":"https://example.test"}',
+      })],
+      ["/api/admin/v1/workspaces/workspace-local/media/grid?tab=all&orderBy=created&cursor=a%2Bb%26c%3Dd+%2F%3F", expect.objectContaining({
+        credentials: "same-origin",
+      })],
+    ]);
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("Content-Type")).toBe("application/json");
+    expect(fetch.mock.calls[1]![1]?.method ?? "GET").toBe("GET");
+    expect(fetch.mock.calls[1]![1]?.body).toBeUndefined();
   });
 });

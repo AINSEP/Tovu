@@ -1,12 +1,12 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { UiKitProvider } from "@jini-ai/ui/react-kit";
 import { uiKit } from "@/integrations/jini-kits";
 import { renderToStaticMarkup } from "react-dom/server";
-import { fireEvent, render, waitFor } from "@/__tests__/render-with-jini-kits";
+import { fireEvent, render, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import { DEFAULT_PROVIDER_PRESETS, mediaProviderCatalogPolicy } from "@jini-ai/integrations/media-providers/catalog";
 import { AgentCliEnvFields, ByokProviderForm, MediaProvidersTab, SourceConfigField, useMediaProvidersTab } from "@jini-ai/ui";
 import { Users as JiniUsers } from "@jini-ai/user-management/react";
@@ -201,14 +201,6 @@ function scanDir(root: string): InputFinding[] {
   return sourceFiles(root).flatMap((full) => findCredentialInputs(path.relative(root, full), readFileSync(full, "utf8")));
 }
 
-/**
- * The admin also renders Jini's React credential fields (`ByokProviderForm`, `AgentCliEnvFields`,
- * `SourceConfigField`, `MediaProvidersTab`). Their `.tsx` exists only where `@jini-ai/ui` is linked to
- * a Jini checkout; the published package ships `dist/` only, so the scan skips there.
- */
-const JINI_UI_SRC = path.resolve(SRC, "../node_modules/@jini-ai/ui/src");
-const HAS_JINI_UI_SRC = existsSync(JINI_UI_SRC);
-
 describe("findCredentialInputs: the detector", () => {
   it("recognizes only the recovery kit's existing-password proof, without exempting its other fields", () => {
     const file = "features/security/RecoveryCodesCard.tsx";
@@ -324,23 +316,7 @@ describe("admin credential inputs", () => {
   });
 });
 
-describe.skipIf(!HAS_JINI_UI_SRC)("Jini UI credential inputs the admin renders (linked checkout only)", () => {
-  const findings = HAS_JINI_UI_SRC ? scanDir(JINI_UI_SRC) : [];
-
-  it("finds the four credential components", () => {
-    const files = new Set(findings.filter((f) => f.passwordType).map((f) => path.basename(f.file)));
-    expect([...files].sort()).toEqual(
-      expect.arrayContaining(["AgentCliEnvFields.tsx", "ByokProviderForm.tsx", "MediaProviderCard.tsx", "SourceConfigField.tsx"]),
-    );
-  });
-
-  it("every credential-shaped input has an explicit, honored autoComplete", () => {
-    expect(violations(findings)).toEqual([]);
-  });
-});
-
-
-describe("installed Jini credential components (source checkout not required)", () => {
+describe("installed Jini credential components", () => {
   const noop = () => {};
   it("the External Providers host slot renders a protected credential input", () => {
     const container = document.createElement("div");
@@ -356,31 +332,54 @@ describe("installed Jini credential components (source checkout not required)", 
   });
 
   const components = [
-    ["ByokProviderForm", () => createElement(ByokProviderForm, {
-      config: { protocol: "openai", providerId: null, apiKey: "", baseUrl: "https://example.test/v1", model: "fixture" },
-      presets: DEFAULT_PROVIDER_PRESETS, onConfigChange: noop, preset: null, modelDiscovery: { status: "idle" }, connectionTest: { status: "idle" }, onTestConnection: noop,
-    })],
-    ["AgentCliEnvFields", () => createElement(AgentCliEnvFields, {
-      agentId: "fixture", fields: [{ agentId: "fixture", envKey: "API_KEY", label: "API key", secret: true }],
-      config: { agentId: "fixture", modelByAgentId: {} }, onChange: noop,
-    })],
-    ["SourceConfigField", () => createElement(SourceConfigField, {
-      spec: { key: "apiKey", label: "API key", kind: "password" }, value: "", onChange: noop,
-    })],
-    ["MediaProvidersTab", () => createElement(MediaProvidersTab, {
-      useMediaProvidersTabHook: useMediaProvidersTab,
-      catalog: [{ id: "fixture", label: "Fixture" }], catalogPolicy: mediaProviderCatalogPolicy, initialProviders: {},
-      port: {
-        fetchMediaProviders: async () => { throw new Error("static credential render must not fetch"); },
-        saveMediaProviders: async () => { throw new Error("static credential render must not save"); },
-      },
-    })],
+    {
+      name: "BYOK form", credential: /^API key/, ordinary: /^Base URL/, ordinaryType: "url", ordinaryAutocomplete: null,
+      build: () => createElement(ByokProviderForm, {
+        config: { protocol: "openai", providerId: null, apiKey: "", baseUrl: "https://example.test/v1", model: "fixture" },
+        presets: DEFAULT_PROVIDER_PRESETS, onConfigChange: noop, preset: null, modelDiscovery: { status: "idle" },
+        connectionTest: { status: "idle" }, onTestConnection: noop,
+      }),
+    },
+    {
+      name: "agent CLI environment", credential: "API key", ordinary: "Config directory", ordinaryType: "text", ordinaryAutocomplete: "off",
+      build: () => createElement(AgentCliEnvFields, {
+        agentId: "fixture", config: { agentId: "fixture", modelByAgentId: {} }, onChange: noop,
+        fields: [
+          { agentId: "fixture", envKey: "API_KEY", label: "API key", secret: true },
+          { agentId: "fixture", envKey: "CONFIG_DIR", label: "Config directory" },
+        ],
+      }),
+    },
+    {
+      name: "source configuration", credential: "API key", ordinary: "Source URL", ordinaryType: "url", ordinaryAutocomplete: null,
+      build: () => createElement(Fragment, null,
+        createElement(SourceConfigField, { spec: { key: "apiKey", label: "API key", kind: "password" }, value: "", onChange: noop }),
+        createElement(SourceConfigField, { spec: { key: "url", label: "Source URL", kind: "url" }, value: "", onChange: noop }),
+      ),
+    },
+    {
+      name: "media providers", credential: "Fixture API key", ordinary: "Fixture Base URL", ordinaryType: "url", ordinaryAutocomplete: null,
+      build: () => createElement(MediaProvidersTab, {
+        useMediaProvidersTabHook: useMediaProvidersTab,
+        catalog: [{ id: "fixture", label: "Fixture" }], catalogPolicy: mediaProviderCatalogPolicy, initialProviders: {},
+        port: {
+          fetchMediaProviders: async () => { throw new Error("static credential render must not fetch"); },
+          saveMediaProviders: async () => { throw new Error("static credential render must not save"); },
+        },
+      }),
+    },
   ] as const;
-  it.each(components)("%s renders an explicitly protected password input", (_name, build) => {
+
+  it.each(components)("$name protects its labeled credential field and excludes its ordinary field", fixture => {
     const container = document.createElement("div");
-    container.innerHTML = renderToStaticMarkup(createElement(UiKitProvider, { kit: uiKit, children: build() }));
-    const passwords = container.querySelectorAll('input[type="password"]');
-    expect(passwords).toHaveLength(1);
-    expect(passwords[0].getAttribute("autocomplete")).toBe("new-password");
+    container.innerHTML = renderToStaticMarkup(createElement(UiKitProvider, { kit: uiKit, children: fixture.build() }));
+    const view = within(container);
+    const credential = view.getByLabelText(fixture.credential);
+    const ordinary = view.getByLabelText(fixture.ordinary);
+    expect(credential).toHaveAttribute("type", "password");
+    expect(credential).toHaveAttribute("autocomplete", "new-password");
+    expect(ordinary).toHaveAttribute("type", fixture.ordinaryType);
+    expect(ordinary.getAttribute("autocomplete")).toBe(fixture.ordinaryAutocomplete);
+    expect([...container.querySelectorAll('input[type="password"], input[autocomplete="new-password"]')]).toEqual([credential]);
   });
 });

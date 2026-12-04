@@ -29,6 +29,22 @@ import type { BrowserStreamPorts } from "@jini-ai/admin/shell/lib/browser-stream
 import { subscribeToSettingsChanges as subscribe } from "@jini-ai/admin/browser/settings-events";
 import { adminStreamActivity, type StreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
 import { adminBrowserStreamPorts } from "./shell-collaborators";
+import { reportAdminBrowserFailure, type AdminBrowserFailureReporter } from "./browser-telemetry";
+
+function isLocalPreviewPath({ path }: { path: unknown }, _optional = {}): path is string {
+  return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !/[\\\u0000-\u0020]/.test(path);
+}
+
+function decodePreviewFrame({ data }: { data: string }, _optional = {}): ThemePreviewRefresh | undefined {
+  let parsed: unknown;
+  try { parsed = JSON.parse(data); }
+  catch { return undefined; }
+  if (parsed === null || typeof parsed !== "object") return undefined;
+  const { revision, path } = parsed as Partial<ThemePreviewRefresh>;
+  if (typeof revision !== "string" || !/^[\w-]{1,100}$/.test(revision)) return undefined;
+  if (path === undefined) return { revision };
+  return isLocalPreviewPath({ path }) ? { revision, path } : undefined;
+}
 
 /**
  * Shares the change feed for this workspace/principal across tabs and returns a disposer.
@@ -42,16 +58,16 @@ import { adminBrowserStreamPorts } from "./shell-collaborators";
  * `EventSource` retries forever otherwise, including after the component that opened it is gone.
  * @complexity O(1).
  */
-
-
 export function subscribeToSettingsChanges({ workspaceId }: { workspaceId: string }, {
   open = (url: string) => new EventSource(url, { withCredentials: true }),
   principalId = "session", ports, activity = adminStreamActivity,
   publishSettings = publishSettingsRefresh, publishPreview = publishThemePreviewRefresh,
+  reportFailure = reportAdminBrowserFailure,
 }: {
   open?: (url: string) => Pick<EventSource, "addEventListener" | "close" | "readyState">;
   principalId?: string; ports?: BrowserStreamPorts; activity?: StreamActivity;
   publishSettings?: typeof publishSettingsRefresh; publishPreview?: typeof publishThemePreviewRefresh;
+  reportFailure?: AdminBrowserFailureReporter;
 } = {}): () => void {
   return subscribe({
     workspaceId, principalId, open, ports: ports ?? adminBrowserStreamPorts(), activity,
@@ -64,11 +80,12 @@ export function subscribeToSettingsChanges({ workspaceId }: { workspaceId: strin
   }, { supplemental: {
     event: "theme-preview-refresh",
     consume: ({ data }) => {
-      try {
-        const preview = JSON.parse(data) as ThemePreviewRefresh;
-        publishPreview(preview);
-        return preview.revision;
-      } catch { /* A malformed theme frame must not break the independent settings feed. */ }
+      const preview = decodePreviewFrame({ data });
+      if (!preview) return undefined;
+      try { publishPreview(preview); }
+      catch (error) { reportFailure({ error, operation: "admin.settings.preview.dispatch" }); }
+      // The frame was valid and consumed. A subscriber fault must not make it replay on handoff.
+      return preview.revision;
     },
   } });
 }

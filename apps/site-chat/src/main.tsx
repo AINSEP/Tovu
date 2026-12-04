@@ -1,3 +1,9 @@
+import { useState, type ReactNode } from "react";
+import { KitErrorBoundary } from "@jini-ai/ui";
+import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
+import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
+import { createErrorReporter, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { createRoot, type Root } from "react-dom/client";
 
 import { installRemixIconOverride } from "./remixicon-override";
@@ -28,21 +34,80 @@ installRemixIconOverride();
  */
 const MOUNT_ID = "tovu-site-assistant-root";
 
+const WIDGET_RENDER_OPERATION = "site-chat.widget.render";
+const siteChatReporter = createErrorReporter({
+  ids: { newId: () => mintToolErrorId({
+    randomHex: ({ bytes }) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
+      byte => byte.toString(16).padStart(2, "0")).join(""),
+  }) },
+  clock: { nowMs: () => Date.now() },
+  logger: createConsoleLogger({ prefix: "[site-chat]" }),
+  catalog: createErrorCatalog({ sentences: [], scopes: [] }),
+  versions: { app: "site-chat", jini: "unavailable" },
+  // The widget has no admitted visitor error transport.
+  observability: { reportError: () => false },
+});
+
+function WidgetRecovery(
+  { reporter }: { reporter: Pick<ErrorReporter, "record"> },
+  _optional = {},
+): ReactNode {
+  const [reference, setReference] = useState<string>();
+  const onError = (): void => {
+    // A thrown value may quote the transcript. Record only the fixed render diagnosis.
+    const { errorId } = reporter.record({
+      error: "Site chat widget render failed.", operation: WIDGET_RENDER_OPERATION, step: WIDGET_RENDER_OPERATION,
+    }, { tracker: "skip" });
+    setReference(errorId);
+  };
+  const title = reference ? `Site chat could not open. Reference ${reference}.` : "Site chat could not open.";
+  return (
+    <>
+      {/* The mount is at the end of the page. Keep the failure in sight of the floating launcher. */}
+      <style>{`
+        #${MOUNT_ID} > .jini-kit-error {
+          position: fixed;
+          inset-inline-end: 16px;
+          bottom: 16px;
+          z-index: 2147483000;
+          box-sizing: border-box;
+          max-inline-size: min(24rem, calc(100vw - 32px));
+          padding: 16px;
+          border: 1px solid #bbb;
+          border-radius: 12px;
+          color: #222;
+          background: #fff;
+          font: 1rem/1.5 system-ui, sans-serif;
+        }
+      `}</style>
+      <KitErrorBoundary onError={onError} title={title}>
+        <UiKitProvider kit={uiKit}>
+          <ChatSurfacesProvider surfaces={chatSurfaces}><SiteAssistantWidget /></ChatSurfacesProvider>
+        </UiKitProvider>
+      </KitErrorBoundary>
+    </>
+  );
+}
+
 /** Mount the widget into the page root (creating one if absent).
  * @returns the React root, so a host (or a test) can unmount it. */
-export function mount(): Root {
-  let el = document.getElementById(MOUNT_ID);
+export function mount(
+  { document: page = document, createRoot: renderRoot = createRoot }: { document?: Document; createRoot?: typeof createRoot } = {},
+  { reporter = siteChatReporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
+): Root {
+  let el = page.getElementById(MOUNT_ID);
   if (!el) {
     // Defensive, not the expected path: `render.ts` injects this element itself, ahead of this
     // `defer`red script, on every real page. Created here too so the widget still renders (e.g.
     // this bundle loaded directly against a page that doesn't inject the mount node) rather than
     // silently doing nothing.
-    el = document.createElement("div");
+    el = page.createElement("div");
     el.id = MOUNT_ID;
-    document.body.appendChild(el);
+    page.body.appendChild(el);
   }
-  const root = createRoot(el);
-  root.render(<UiKitProvider kit={uiKit}><ChatSurfacesProvider surfaces={chatSurfaces}><SiteAssistantWidget /></ChatSurfacesProvider></UiKitProvider>);
+  // React's default caught-error logging can include visitor text. The widget boundary owns it.
+  const root = renderRoot(el, { onCaughtError: () => {} });
+  root.render(<WidgetRecovery reporter={reporter} />);
   return root;
 }
 

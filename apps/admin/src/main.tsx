@@ -1,28 +1,14 @@
-import React from "react";
-import { KitProvider } from "@jini-ai/ui-kit/react";
-import { AdminKitProvider } from "@jini-ai/admin/react/kit";
-import { UiKitProvider } from "@jini-ai/ui/react-kit";
-import { UserManagementKitProvider } from "@jini-ai/user-management/react/kit";
-import { ChatSurfacesProvider } from "@jini-ai/chat/react";
-import { chatSurfaces } from "./integrations/jini-surfaces";
-import { adminKit, uiKit, userManagementKit } from "./integrations/jini-kits";
-import { useHostAdminLocale } from "./hooks/admin-locale-dependencies.hooks";
-import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
 import ReactDOM from "react-dom/client";
 // Settings-dialog chrome stylesheet: loaded from the host entry (not from individual screens) so it
 // keeps its place ahead of every feature stylesheet in the cascade.
 import "@jini-ai/ui/settings-dialog.css";
-import { App } from "./App";
-import { useAdminSession } from "./App.hooks";
-import { CommentQueueScopeProvider } from "@jini-ai/admin/comments/react";
-import { createCommentsQueueScope } from "./integrations/jini-admin/comments-ports";
-import { TovuAdminFailureNotice, TovuServerRestartingBanner } from "./lib/shell-notices-wiring";
+import { mountAdminRoot } from "./admin-root";
 import { FetchQueryProvider } from "./lib/fetch-query/provider";
 import { redirectLegacyHashUrl } from "@jini-ai/admin/shell/lib/router";
 import { bindShellFailureLogger } from "@jini-ai/admin/shell/lib/shell-failure-log";
 import { adminLogger } from "./lib/shell-collaborators";
 import { adminTelemetry } from "./lib/browser-telemetry";
-import { installBrowserErrorListeners, createReactRootErrorHandlers } from "@jini-ai/admin/browser";
+import { installBrowserErrorListeners } from "@jini-ai/admin/browser";
 import remixiconCss from "@jini-ai/ui/remixicon.css?inline";
 import "./styles.css";
 import "./styles/forms.css";
@@ -60,7 +46,7 @@ remixiconStyle.textContent = remixiconCss;
 document.head.appendChild(remixiconStyle);
 
 // The admin's own errors go to the server's telemetry route (no vendor code here): window-level
-// errors and rejections, plus every error a React boundary caught or none did (root options below).
+// errors and rejections. The React mount owns render incidents and recovery.
 installBrowserErrorListeners({ target: window, telemetry: adminTelemetry });
 // The shell buses report a throwing subscriber here (Jini writes no console output of its own).
 bindShellFailureLogger({ logger: adminLogger });
@@ -69,43 +55,13 @@ bindShellFailureLogger({ logger: adminLogger });
 // existing `/admin/#/section/settings` bookmark becomes `/admin/settings` in place.
 redirectLegacyHashUrl();
 
-/** Keep one session owner above App so Jini receives the current queue identity before rendering.
- * Boot and login still use App's existing gates. O(1) composition; session I/O stays in its hook.
- */
-function SessionApp({
-  useAdminSessionHook = useAdminSession }: {
-  useAdminSessionHook?: typeof useAdminSession; } = {}) {
-  const session = useAdminSessionHook();
-  // The same function `adminKit.hooks.useAdminLocale` holds: one host locale hook, two references.
-  const app = <App useSession={() => session} useAdminLocaleHook={useHostAdminLocale} />;
-  if (session.checking || !session.user) return app;
-  return <CommentQueueScopeProvider scope={createCommentsQueueScope({ principalId: session.user.id })}>
-    {app}
-  </CommentQueueScopeProvider>;
-}
-
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("admin app root element is missing");
-ReactDOM.createRoot(rootElement, createReactRootErrorHandlers({ telemetry: adminTelemetry, report: ({ error }) => { console.error(error); } })).render(
-  <React.StrictMode>
-    {/* Server-state cache for every section that reads through `fetch-query`.
-        Sections not yet migrated are unaffected — they still call `api.*`
-        directly, and the two styles coexist without interfering. */}
-    <KitProvider kit={tovuKit} agent={tovuAgentAttrs}>
-    <FetchQueryProvider>
-      <UiKitProvider kit={uiKit}>
-      <ChatSurfacesProvider surfaces={chatSurfaces}>
-      <AdminKitProvider kit={adminKit}>
-      <UserManagementKitProvider kit={userManagementKit}>
-      {/* Outside `App` so it also shows on the login and boot screens while the API restarts. */}
-      <TovuServerRestartingBanner />
-      <TovuAdminFailureNotice />
-      <SessionApp />
-      </UserManagementKitProvider>
-      </AdminKitProvider>
-      </ChatSurfacesProvider>
-      </UiKitProvider>
-    </FetchQueryProvider>
-    </KitProvider>
-  </React.StrictMode>
-);
+const { tovuGuestRecovery } = window as Window & {
+  tovuGuestRecovery?: NonNullable<Parameters<typeof mountAdminRoot>[1]>["guestRecovery"];
+};
+mountAdminRoot({
+  element: rootElement,
+  createRoot: ReactDOM.createRoot,
+  queryProvider: FetchQueryProvider,
+}, { guestRecovery: tovuGuestRecovery });

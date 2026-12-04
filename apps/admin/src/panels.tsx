@@ -24,6 +24,7 @@ import { useWiredAiAssistant, useAiAssistantTab } from "@/features/ai-assistant/
 import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
 import { useWiredSettingsLocaleSync } from "@/integrations/jini-admin/settings-locale-sync.hooks";
 import { Suspense, type ReactNode } from "react";
+import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { IntegrationsRedirect } from "@jini-ai/admin/screens/integrations/IntegrationsRedirect";
 import { useAddonsRedirect } from "./lib/use-addons-redirect.hooks";
 import type { AdminPanel } from "@jini-ai/admin/core";
@@ -1336,6 +1337,13 @@ function PanelRouteLoading({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdmi
   return <p role="status">{tApp({ locale, key: "Loading Tovu…" })}</p>;
 }
 
+function SelectedAdminPanel(
+  { panel, ctx, options }: { panel: TovuAdminPanel; ctx: PanelRenderContext; options: Record<string, never> },
+  _optional = {},
+): ReactNode {
+  return panel.render(ctx, options);
+}
+
 /**
  * Keep route metadata eager for navigation, permission gates and agent discovery. Only the
  * selected page suspends; App's shell, auth, navigation and assistant dock remain mounted.
@@ -1345,8 +1353,13 @@ function PanelRouteLoading({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdmi
 export const ADMIN_PANELS: readonly TovuAdminPanel[] = PANELS.map(panel => ({
   ...panel,
   render: (ctx: PanelRenderContext, options: Record<string, never> = {}) => (
-    <Suspense fallback={<PanelRouteLoading useAdminLocaleHook={ctx.useAdminLocaleHook} />}>
-      {panel.render(ctx, options)}
-    </Suspense>
+    <AdminRecoveryBoundary
+      key={panel.id} title="This admin panel could not open." operation="admin.panel.render"
+      recovery={{ kind: "reload", label: "Reload this page" }}
+    >
+      <Suspense fallback={<PanelRouteLoading useAdminLocaleHook={ctx.useAdminLocaleHook} />}>
+        <SelectedAdminPanel panel={panel} ctx={ctx} options={options} />
+      </Suspense>
+    </AdminRecoveryBoundary>
   ),
 }));

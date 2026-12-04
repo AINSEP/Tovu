@@ -68,38 +68,44 @@ describe("registerAdminWebMcpTool", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it.each(["synchronous", "asynchronous"] as const)("a %s host registration failure warns without breaking the shell", async (mode) => {
+  it.each(["synchronous", "asynchronous"] as const)("a %s publish registration failure records one incident without breaking the shell", async (mode) => {
     const failure = new Error("browser host refused registration");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const reportFailure = vi.fn(() => ({ errorId: "ERR-1234-5678-90AB-CDEF" }));
     const registerTool = () => {
       if (mode === "synchronous") throw failure;
       return Promise.reject(failure);
     };
-    expect(() => registerAdminWebMcpTool({ executors: { "admin.": vi.fn() }, signal: new AbortController().signal }, { modelContext: { registerTool } })).not.toThrow();
+    expect(() => registerAdminWebMcpTool({ executors: { "admin.": vi.fn() }, signal: new AbortController().signal }, {
+      modelContext: { registerTool }, reportFailure,
+    })).not.toThrow();
     await Promise.resolve();
-    expect(warn).toHaveBeenCalledExactlyOnceWith("[admin] WebMCP publish registration failed", failure);
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith({
+      error: failure, operation: "admin.webmcp.publish.register", capabilityId: PUBLISH_CONTENT_CAPABILITY.id,
+    });
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it("a host failure after registration was aborted does not log a stale warning", async () => {
+  it("a host failure after registration was aborted records no incident", async () => {
     const controller = new AbortController();
     let rejectRegistration!: (error: Error) => void;
     const registration = new Promise<void>((_, reject) => { rejectRegistration = reject; });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    registerAdminWebMcpTool({ executors: { "admin.": vi.fn() }, signal: controller.signal }, { modelContext: { registerTool: () => registration } });
+    const reportFailure = vi.fn(() => ({ errorId: "ERR-1234-5678-90AB-CDEF" }));
+    registerAdminWebMcpTool({ executors: { "admin.": vi.fn() }, signal: controller.signal }, { modelContext: { registerTool: () => registration }, reportFailure });
     controller.abort();
     rejectRegistration(new Error("closed host"));
     await Promise.resolve();
-    expect(warn).not.toHaveBeenCalled();
+    expect(reportFailure).not.toHaveBeenCalled();
   });
 
-  it("a host that aborts while throwing does not log a stale warning", () => {
+  it("a host that aborts while throwing records no incident", () => {
     const controller = new AbortController();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const reportFailure = vi.fn(() => ({ errorId: "ERR-1234-5678-90AB-CDEF" }));
     registerAdminWebMcpTool({ executors: { "admin.": vi.fn() }, signal: controller.signal }, { modelContext: { registerTool: () => {
       controller.abort();
       throw new Error("closed host");
-    } } });
-    expect(warn).not.toHaveBeenCalled();
+    } }, reportFailure });
+    expect(reportFailure).not.toHaveBeenCalled();
   });
 
   it("an already-aborted registration never reaches the browser host", () => {
@@ -145,6 +151,27 @@ describe("registerAdminWebMcpTool", () => {
 
     expect(adminExecutor).toHaveBeenCalledWith(PUBLISH_CONTENT_CAPABILITY.id, { types: ["page"] });
     expect(result).toBe("planned");
+  });
+
+  it("projects an unexpected publish failure and leaves schema refusals incident-free", async () => {
+    const registerTool = vi.fn<(tool: WebMcpToolRegistration) => void>();
+    const failure = new Error("private dispatcher diagnostic");
+    const execute = vi.fn().mockRejectedValue(failure);
+    const reportFailure = vi.fn(() => ({ errorId: "ERR-1234-5678-90AB-CDEF" }));
+    registerAdminWebMcpTool({ executors: { "admin.": execute }, signal: new AbortController().signal }, {
+      modelContext: { registerTool }, reportFailure,
+    });
+    const [registration] = registerTool.mock.calls[0]!;
+    await expect(registration.execute({ types: "page" })).rejects.toThrow(/Expected input/);
+    expect(execute).not.toHaveBeenCalled();
+    expect(reportFailure).not.toHaveBeenCalled();
+
+    await expect(registration.execute({ types: ["page"] })).rejects.toThrow(
+      /^Tovu could not prepare the Publish dialog\. Reference ERR-1234-5678-90AB-CDEF\.$/,
+    );
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith({
+      error: failure, operation: "admin.webmcp.publish.execute", capabilityId: PUBLISH_CONTENT_CAPABILITY.id,
+    });
   });
 
   it("forwards the caller's abort signal to the host", () => {
@@ -366,16 +393,23 @@ it("forwards a bridge event's application error to the frontend-session logger",
   expect(error).toHaveBeenCalledWith("[admin] frontend session", failure);
 });
 
-it("names the page capability whose browser registration failed", async () => {
+it("records the failing page capability once and keeps sibling registrations", async () => {
   const failure = new Error("browser refused page registration");
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const reportFailure = vi.fn(() => ({ errorId: "ERR-1234-5678-90AB-CDEF" }));
+  const registered = new Set<string>();
   const registerTool = vi.fn((registration: WebMcpToolRegistration) => {
-    if (registration.name === "page.click") throw failure;
+    if (registration.name === "page.click") return Promise.reject(failure);
+    registered.add(registration.name);
   });
   Object.defineProperty(document, "modelContext", { configurable: true, value: { registerTool } });
-  act(() => browserAgentSettingsPort.setEnabled({ enabled: true }));
-  const { result } = renderHook(() => useAgentPageBridge({ createBridge }));
+  const { result } = renderHook(() => useAgentPageBridge({ createBridge }, { reportFailure }));
   await act(async () => result.current.setContentEl(document.createElement("main")));
-  expect(registerTool.mock.calls.map(([tool]) => tool.name)).toContain("page.click");
-  expect(warn).toHaveBeenCalledWith("[admin] WebMCP registration failed: page.click", failure);
+  expect(registered).toEqual(new Set([
+    PUBLISH_CONTENT_CAPABILITY.id, ...PAGE_CAPABILITIES.map(capability => capability.id).filter(id => id !== "page.click"),
+  ]));
+  expect(reportFailure).toHaveBeenCalledExactlyOnceWith({
+    error: failure, operation: "admin.webmcp.page.register", capabilityId: "page.click",
+  });
+  expect(warn).not.toHaveBeenCalled();
 });

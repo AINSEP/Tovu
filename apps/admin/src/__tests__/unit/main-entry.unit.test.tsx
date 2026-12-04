@@ -14,7 +14,7 @@ import { afterAll, expect, it, vi } from "vitest";
  */
 
 vi.hoisted(() => {
-  document.body.innerHTML = '<div id="root"></div>';
+  document.body.innerHTML = '<div id="root"><p data-boot-status>Waiting for Tovu Admin to open.</p></div>';
   window.history.replaceState(null, "", "/admin/#/section/settings");
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "unauthenticated", code: "UNAUTHENTICATED" }), { status: 401, headers: { "content-type": "application/json" } }));
 });
@@ -39,4 +39,5 @@ it("installs the icon-font override, rewrites a legacy hash URL and mounts the a
   await act(async () => {});
   expect(await screen.findByRole("button", { name: /sign in/i }, { timeout: 10000 })).toBeInTheDocument();
   expect(root.childElementCount).toBeGreaterThan(0);
+  expect(root.querySelector("[data-boot-status]")).toBeNull();
 }, 30000);

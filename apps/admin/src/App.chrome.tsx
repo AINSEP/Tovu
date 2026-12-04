@@ -12,6 +12,7 @@ import { DockHeaderTip } from "@jini-ai/admin/shell/components/AssistantDock/Doc
 import { PublishContentDialog } from "@jini-ai/cms/react/publish-content/PublishContentDialog";
 import { usePublishContentConfirm } from "./features/publish-content/hooks/publish-content-dependencies.hooks";
 import "./styles/native-domain-dialogs.css";
+import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { closePublishRequest, type usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
 import { t as tApp } from "./app-i18n";
@@ -129,15 +130,18 @@ export function ChatDockAside(props: {
       onDropCapture={handleDockDropCapture}
     >
       <SheetBar sheetExpanded={sheetExpanded} setSheetExpanded={setSheetExpanded} setChatOpen={setChatOpen} dockT={dockT} />
-      {deepLinkNotice === null ? null : <p role="status" className="chat-dock-notice">{deepLinkNotice}</p>}
-      <AssistantDock
-        query={props.query}
-        useConversationDeepLink={props.useConversationDeepLink}
-        deepLinkPorts={{ openDock: () => setChatOpen(true), notify: ({ key }) => setDeepLinkNotice(routinesT({ locale, key })) }}
-        agentBridge={agentBridge}
-        principalId={principalId}
-        onFolderDropCaptureReady={publishDropCapture}
-      />
+      {/* The aside stays mounted so opening and closing still has a stable focus target. */}
+      <AdminRecoveryBoundary operation="admin.shell.dock.render" title="The admin assistant could not open.">
+        {deepLinkNotice === null ? null : <p role="status" className="chat-dock-notice">{deepLinkNotice}</p>}
+        <AssistantDock
+          query={props.query}
+          useConversationDeepLink={props.useConversationDeepLink}
+          deepLinkPorts={{ openDock: () => setChatOpen(true), notify: ({ key }) => setDeepLinkNotice(routinesT({ locale, key })) }}
+          agentBridge={agentBridge}
+          principalId={principalId}
+          onFolderDropCaptureReady={publishDropCapture}
+        />
+      </AdminRecoveryBoundary>
     </aside>
   );
 }
@@ -213,6 +217,20 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
   );
 }
 
+function ScreenshotConsentToast(
+  { dismiss, dockT }: { dismiss: () => void; dockT: DockT },
+  _optional = {},
+): ReactNode {
+  return (
+    <Toast
+      message={dockT({ key: "The assistant just captured a screenshot of this screen." })}
+      tone="default"
+      ttlMs={5000}
+      onDismiss={dismiss}
+    />
+  );
+}
+
 /** Screenshot-consent toast and the Publish dialog, rendered after the assistant chrome. */
 export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboardT }: {
   screenshot: { announced: boolean; dismiss: () => void };
@@ -226,29 +244,31 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
         screenshot while the panel is collapsed (a background run in flight), and the operator must
         see the announcement either way — see `screenshot.announced`'s own comment above. */}
     {screenshot.announced ? (
-      <Toast
-        message={dockT({ key: "The assistant just captured a screenshot of this screen." })}
-        tone="default"
-        ttlMs={5000}
-        onDismiss={screenshot.dismiss}
-      />
+      <AdminRecoveryBoundary
+        operation="admin.shell.screenshot.render" title="The screenshot notice could not open."
+        recovery={{ kind: "dismiss", label: "Dismiss screenshot notice", dismiss: screenshot.dismiss }}
+      >
+        <ScreenshotConsentToast dismiss={screenshot.dismiss} dockT={dockT} />
+      </AdminRecoveryBoundary>
     ) : null}
-    {/* publish-criteria-tool-webmcp-plan-2026-09-24.md §4 S2 — `key={requestId}` remounts the
-        dialog fresh per request, so a stale instance can never call a newer request's own
-        `resolve` (see `publish-request.store.ts`'s header). This is
-        the one real (non-test) mount, so the injected hook resolves the host's default port. */}
+    {/* The boundary and dialog both belong to this request. A newer request starts with a fresh view. */}
     {openPublishRequest ? (
-      <PublishContentDialog
-        key={openPublishRequest.requestId}
-        criteria={openPublishRequest.criteria}
-        scope={openPublishRequest.scope}
-        onPlanned={openPublishRequest.resolve}
-        onCancel={closePublishRequest}
-        t={(key) => dashboardT({ key })}
-        kit={{ Dialog }}
-        hooks={{ usePublishContentConfirmHook: usePublishContentConfirm }}
-        deps={{ formRecipientNotice: "Form notification recipients stay local on each site; copying a form does not copy them." }}
-      />
+      <AdminRecoveryBoundary
+        key={openPublishRequest.requestId} operation="admin.shell.publish.render" title="The Publish dialog could not open."
+        recovery={{ kind: "dismiss", label: "Close Publish dialog", dismiss: closePublishRequest }}
+      >
+        <PublishContentDialog
+          key={openPublishRequest.requestId}
+          criteria={openPublishRequest.criteria}
+          scope={openPublishRequest.scope}
+          onPlanned={openPublishRequest.resolve}
+          onCancel={closePublishRequest}
+          t={(key) => dashboardT({ key })}
+          kit={{ Dialog }}
+          hooks={{ usePublishContentConfirmHook: usePublishContentConfirm }}
+          deps={{ formRecipientNotice: "Form notification recipients stay local on each site; copying a form does not copy them." }}
+        />
+      </AdminRecoveryBoundary>
     ) : null}
     </>
   );

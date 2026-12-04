@@ -56,7 +56,7 @@ describe("error sources", () => {
     expect(reportError.mock.calls).toEqual([[{ error: boom }], [{ error: "nope" }]]);
   });
 
-  it("an error a React boundary catches is reported with its component stack and still logged", async () => {
+  it("the Jini root hook forwards the caught value and component stack once", async () => {
     const reportError = vi.fn();
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -68,7 +68,6 @@ describe("error sources", () => {
     const host = document.createElement("div");
     const root = createRoot(host, createReactRootErrorHandlers({ telemetry: { reportError }, report: ({ error }) => { console.error(error); } }));
     await act(async () => { root.render(<Boundary><Exploding /></Boundary>); });
-    expect(host.textContent).toBe("fallback");
     expect(reportError).toHaveBeenCalledTimes(1);
     const [{ error, componentStack }] = reportError.mock.calls[0]!;
     expect((error as Error).message).toBe("render failed");
