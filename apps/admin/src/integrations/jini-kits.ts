@@ -13,7 +13,7 @@ import { ErrorNotice, useAsyncAction, useDirtyGuard, useFocusTrap, useSettlement
   LOCAL_BACKUP_PRINCIPAL_ID, useSerialWrites, hasPermission, standingDraftRecoveryMessage, createStandingDraftLocalBackup,
   createFailureChannel, canAcceptRefresh, mergeSaveStates, SAVE_DEBOUNCE_MS, useSettingsSlice, useStandingDraftAutosave, retryWhileUnreachable } from '@jini-ai/ui/panel-kit';
 import { useCursorPages } from '@jini-ai/ui/fetch-query';
-import { findEditorBlockOpening, isEditorSourceError } from '@jini-ai/ui/html-editor';
+import { findEditorBlockOpening as findUiEditorBlockOpening, isEditorSourceError } from '@jini-ai/ui/html-editor';
 import { renderMarkdownToSafeHtml } from '@jini-ai/ui/renderers';
 import { InfoTip, Lightbox, Select as WidgetSelect, useInfoTip, usePanelPosition, useSelectDropdown, openLightboxDialog,
   closeLightboxDialog, SeeMore, useDebouncedHtmlPreview, resolveSelectTriggerLabel, infoTipBubbleStyle } from '@jini-ai/ui/admin-widgets';
@@ -36,7 +36,7 @@ import { adminSurfaceFrameAttributes, readAdminSurfaceTheme, adminSurfaceThemeMe
   openAdminSurfaceLink, readAdminSurfaceResize, validateAdminSurfaceMessage } from '@jini-ai/agent-plugins/admin-surfaces';
 import { isProviderSettingRequired } from '@jini-ai/plugins/host';
 import type { AdminKit, KitConversationListProps } from '@jini-ai/admin/react/kit';
-import { createElement } from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { useHostAdminLocale } from '../hooks/admin-locale-dependencies.hooks';
 import type { UserManagementKit } from '@jini-ai/user-management/react/kit';
 import type { UiKit } from '@jini-ai/ui/react-kit';
@@ -51,6 +51,25 @@ function ConversationList({ hooks, ...props }: KitConversationListProps) {
 
 function isConversationListHooks(value: unknown): value is ConversationListHooks {
   return typeof value === 'object' && value !== null && 'useConversationListView' in value && 'useT' in value;
+}
+
+/** Admin 0.7.5 needs the authored tag as well as ui 0.7.5's exact source offsets. */
+function findEditorBlockOpening(required: Parameters<typeof findUiEditorBlockOpening>[0], optional: object = {}) {
+  const opening = findUiEditorBlockOpening(required, optional);
+  return opening && { ...opening, openingTag: required.html.slice(opening.start, opening.end) };
+}
+
+/** Bridge admin's smaller hook contract to ui's picker without discarding a supplied close. */
+function RoutineSchedulePicker({ useRecurringSchedulePicker, ...props }: ComponentProps<RoutinesKit['RecurringSchedulePicker']>, _optional: Record<string, never> = {}) {
+  const usePicker: NonNullable<ComponentProps<typeof RecurringSchedulePicker>['useRecurringSchedulePicker']> = (required, _optional = {}) => {
+    const picker = useRecurringSchedulePicker(required);
+    const close = 'close' in picker ? picker.close : undefined;
+    return { ...picker, close: () => {
+      if (typeof close === 'function') close();
+      else if (picker.open) picker.toggleOpen();
+    } };
+  };
+  return createElement(RecurringSchedulePicker, { ...props, useRecurringSchedulePicker: usePicker });
 }
 
 /** Tovu picks the implementations; @jini-ai/admin only states what it renders. ui-kit facades (not
@@ -92,8 +111,8 @@ export const adminKit = {
     midRunUserMessageSlotKey, MCP_UI_EXT_EVENT_NAME, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME, SECRET_REDACTED_NOTICE, CREDENTIAL_CARD_GUIDANCE },
 } satisfies AdminKit;
 
-/** The Routines screen's structural kit: Jini admin's table, row menu and confirm, plus ui's schedule picker. Binding only; no behaviour. */
-export const routinesKit = { DataTable, RowMenu, ConfirmDialog: AdminConfirmDialog, RecurringSchedulePicker } satisfies RoutinesKit;
+/** The Routines screen's kit, with ui's schedule picker adapted to admin's structural hook contract. */
+export const routinesKit = { DataTable, RowMenu, ConfirmDialog: AdminConfirmDialog, RecurringSchedulePicker: RoutineSchedulePicker } satisfies RoutinesKit;
 
 /** ui's own kit (selects and secret inputs): ui-kit's real implementations. The alias keeps ui-kit's
  *  `SecretInput` apart from ui's own component of the same name. ui-kit's `useOverlayContainer` keeps

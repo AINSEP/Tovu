@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import type { ChatMessage, ChatTransport, RunHandlers } from "@jini-ai/chat/core";
+import type { ChatMessage, ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/core";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 
 import { createTovuAssistantTransport } from "../assistant-transport";
+import { adminLogger } from "../shell-collaborators";
 import { createStreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
 import { createLocalCliTransport, flushMicrotasks } from "./assistant-transport.test-helpers";
 
@@ -96,35 +97,95 @@ describe("host callback forwarding", () => {
   });
 });
 
-describe("pending-turn cancel port", () => {
-  test("a Stop before acceptance posts the turn's identity to /api/runs/pending/cancel", async () => {
-    let acceptRun: (() => void) | undefined;
-    const fetchMock = vi.fn((url: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
-      if (url === "/api/runs") return new Promise((resolve) => { acceptRun = () => resolve(Response.json({ run: { id: "run-1" } })); });
-      return Promise.resolve(new Response(null, { status: 204 }));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const cancel = new AbortController();
-    const started = createLocalCliTransport().startRun({
-      history: [{ id: "u1", role: "user", content: "hi" }],
-      agentId: "claude",
-      context: { conversationId: "conv-1" },
-      signal: new AbortController().signal,
-      cancelSignal: cancel.signal,
-    }, NO_OP_HANDLERS);
-    await flushMicrotasks();
-    cancel.abort();
-    acceptRun!();
-    await started.catch(() => undefined);
+function stubPendingRunAcceptance() {
+  const detach = new AbortController();
+  let acceptRun!: () => void;
+  const acceptance = new Promise<Response>((resolve) => {
+    acceptRun = () => {
+      // Keep the accepted run from opening an unrelated stream in these tests.
+      detach.abort();
+      resolve(Response.json({ run: { id: "run-1" } }));
+    };
+  });
+  const fetchMock = vi.fn((url: RequestInfo | URL, _init?: RequestInit) =>
+    url === "/api/runs" ? acceptance : Promise.resolve(new Response(null, { status: 204 })),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return { acceptRun, fetchMock, signal: detach.signal };
+}
 
-    const accepted = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as { idempotencyKey: string };
-    const cancelCall = fetchMock.mock.calls.find(([url]) => url === "/api/runs/pending/cancel")!;
-    expect(cancelCall[1]).toStrictEqual({
+async function expectPendingStop({ startOptions, cancelBody }: {
+  startOptions: Pick<StartRunInput, "context"> & { assistantMessageId: string };
+  cancelBody: { messageId: string; conversationId?: string };
+}, _optional = {}): Promise<void> {
+  const { acceptRun, fetchMock, signal } = stubPendingRunAcceptance();
+  const cancel = new AbortController();
+  const started = createLocalCliTransport().startRun({
+    history: [{ id: "u1", role: "user", content: "hi" }],
+    agentId: "claude",
+    signal,
+    cancelSignal: cancel.signal,
+    ...startOptions,
+  }, NO_OP_HANDLERS);
+  try {
+    await flushMicrotasks();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toStrictEqual(["/api/runs"]);
+    const runBody = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string) as { idempotencyKey: string };
+    expect(runBody.idempotencyKey).toBe(startOptions.assistantMessageId);
+    cancel.abort();
+
+    // Assert while acceptance is pending so its cancellation retry cannot satisfy this check.
+    expect(fetchMock.mock.calls[1]).toStrictEqual(["/api/runs/pending/cancel", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messageId: accepted.idempotencyKey, conversationId: "conv-1" }),
-    });
+      body: JSON.stringify(cancelBody),
+    }]);
+  } finally {
+    acceptRun();
+    await started;
+  }
+}
+
+describe("pending-turn cancel port", () => {
+  test("a Stop without a conversation ID still posts only the message ID to /api/runs/pending/cancel", () =>
+    expectPendingStop({
+      startOptions: { assistantMessageId: "a1" },
+      cancelBody: { messageId: "a1" },
+    }),
+  );
+
+  test("a Stop before acceptance posts the turn's identity to /api/runs/pending/cancel", () =>
+    expectPendingStop({
+      startOptions: { assistantMessageId: "a1", context: { conversationId: "conv-1" } },
+      cancelBody: { messageId: "a1", conversationId: "conv-1" },
+    }),
+  );
+
+  test("a Stop without an assistant message ID skips pending cancellation without throwing", async () => {
+    const { acceptRun, fetchMock, signal } = stubPendingRunAcceptance();
+    const cancel = new AbortController();
+    // The acceptance wrapper catches and logs cancellation errors, so check the logger too.
+    const logError = vi.spyOn(adminLogger, "error");
+    try {
+      const started = createLocalCliTransport().startRun({
+        history: [{ id: "u1", role: "user", content: "hi" }],
+        agentId: "claude",
+        context: { conversationId: "conv-1" },
+        signal,
+        cancelSignal: cancel.signal,
+      }, NO_OP_HANDLERS);
+      await flushMicrotasks();
+      expect(fetchMock.mock.calls.map(([url]) => url)).toStrictEqual(["/api/runs"]);
+
+      cancel.abort();
+      acceptRun();
+      await expect(started).resolves.toStrictEqual({ runId: "run-1" });
+      expect(fetchMock.mock.calls.map(([url]) => url)).toStrictEqual(["/api/runs"]);
+      expect(logError).not.toHaveBeenCalled();
+    } finally {
+      logError.mockRestore();
+    }
   });
 });
 

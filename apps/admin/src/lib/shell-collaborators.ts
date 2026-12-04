@@ -116,8 +116,9 @@ export function createAdminTypedAnswerPoster({ fetch }: { fetch: typeof globalTh
 }
 
 /** Host route/cookie wiring for A2UI card actions; Jini owns exchange addressing and delivery outcomes. */
-export function createA2uiActionPoster({ baseUrl }: { baseUrl: string }, options: CreateA2uiActionPosterOptions = {}) {
-  return createChatA2uiActionPoster({ baseUrl, path: options.path ?? "/api/admin/v1/a2ui/actions", fetch: (url, init) => fetch(url, init),
+export function createA2uiActionPoster({ baseUrl, path = "/api/admin/v1/a2ui/actions" }: { baseUrl: string; path?: string }, options: CreateA2uiActionPosterOptions = {}) {
+  // Jini 0.7.5 takes route identity alongside baseUrl, while timeout and headers remain options.
+  return createChatA2uiActionPoster({ baseUrl, path, fetch: (url, init) => fetch(url, init),
     reportFailure: ({ args }) => console.error(...args),
   }, { timeoutMs: options.timeoutMs, headers: options.headers });
 }

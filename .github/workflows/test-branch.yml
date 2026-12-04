@@ -14,6 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Release 0.1.35 reached main with 46 admin type errors because this run had no typecheck.
+  jini-published-typecheck:
+    uses: ./.github/workflows/jini-published-typecheck.yml
+
   root-tests:
     name: Root tests (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest

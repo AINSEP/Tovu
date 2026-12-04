@@ -16,7 +16,7 @@ import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { publishContentRefresh, resetContentRefreshBus } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 import { useMedia } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
-import { useGridPages } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
+import { useAdminGridPages as useGridPages } from "../hooks/media-dependencies.hooks";
 import { useMediaWrites } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
 import { MEDIA_RESOURCE, visibleMediaError as visibleMediaErrorRule } from "@jini-ai/admin/screens/media/rules";
 

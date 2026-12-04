@@ -8,7 +8,7 @@ import { usersApi } from "@/features/users/api/users-api";
 import { trashApi } from "@/features/trash/api/trash-api";
 import type { MediaPort } from "@jini-ai/admin/screens/media/hooks/media-port.hooks";
 import type { MediaGridPort, MediaGridView } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
-import { bindMedia } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
+import { bindMedia, type MediaDependencies } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
 import { bindEditMediaPanel } from "@jini-ai/admin/screens/media/hooks/use-edit-media-panel.hooks";
 import { parseMediaHtmlAttributes } from "@jini-ai/admin/media";
 import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
@@ -50,9 +50,18 @@ export const defaultMediaPort: MediaPort & MediaGridPort = {
 
 /** Bind both Jini controllers to the same host media port and operator locale. */
 export const useWiredMedia = bindMedia({
-  hooks: { useLocaleHook: useAdminLocale, useGridPages, useMediaWrites, useFetchQuery, useFetchMutation, useInvalidate, useContentRefreshSubscription },
+  hooks: { useLocaleHook: useAdminLocale, useGridPages: useAdminGridPages, useMediaWrites, useFetchQuery, useFetchMutation, useInvalidate, useContentRefreshSubscription },
   deps: { port: defaultMediaPort, translate, describeApiError, sizeRefusalFromError, readFileAsBase64, maxJsonUploadBytes: MEDIA_JSON_UPLOAD_MAX_BYTES },
 });
+
+/** CMS 0.7.5 retries the retained cursor through loadMore; admin names that action separately. */
+export function useAdminGridPages(
+  required: Parameters<MediaDependencies["hooks"]["useGridPages"]>[0],
+  optional: Parameters<MediaDependencies["hooks"]["useGridPages"]>[1] = {},
+): ReturnType<MediaDependencies["hooks"]["useGridPages"]> {
+  const grid = useGridPages(required, optional);
+  return { ...grid, retryLoadMore: grid.loadMore };
+}
 
 export const useWiredEditMediaPanel = bindEditMediaPanel({
   hooks: { useLocaleHook: useAdminLocale, useFetchMutation, useFetchQuery },
