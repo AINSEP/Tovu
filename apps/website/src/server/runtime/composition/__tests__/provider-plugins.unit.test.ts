@@ -483,7 +483,7 @@ test("a throwing factory and an invalid port each leave only their own contract 
 });
 
 test("the provider deadline retires a late factory exactly once while the survivor keeps delivering", { timeout: 5_000 }, async t => {
-  // Jini 0.7.5 owns the timer and exports no scheduler. Advance its timer only after the factory starts.
+  // Jini 0.7.5 owns the timers and exports no scheduler.
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const started = Promise.withResolvers<void>();
   const late = Promise.withResolvers<Awaited<ReturnType<PluginProviderFactory>>>();
@@ -505,6 +505,8 @@ test("the provider deadline retires a late factory exactly once while the surviv
   });
   const boot = bootProviderPlugins({ runtime, config: configOf(CONFIGS), serviceName: "tovu", site: SITE, ...consentAlways }, { warn: quiet, env: {} });
   await started.promise;
+  // Both providers boot concurrently. Let the survivor finish and clear its timer before expiring the late factory.
+  await new Promise<void>(resolve => setImmediate(resolve));
   t.mock.timers.tick(10_000);
   const ports = await boot;
   t.after(() => ports.dispose({}));
