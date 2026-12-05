@@ -31,6 +31,7 @@ import { parseArgs } from "node:util";
 
 import { createApp, createRouteDeps } from "../../apps/website/src/server/runtime/composition/app.js";
 import { FRONTEND_CONTROL_CAPABILITIES } from "../../apps/website/src/assistant/frontend-control-capabilities.js";
+import { ALL_CHAT_DELETE_TOOLS } from "../../apps/website/src/assistant/permanent-delete-tool-gate.js";
 import { buildEvalToolRegistry } from "../evals/tool-search-eval-registry.js";
 import { listRoutes, type RouterLayer } from "./lib/admin-route-walk.js";
 import { debtAtBase } from "./lib/debt-base.mjs";
@@ -60,7 +61,10 @@ function readParityFile(): ParityFile {
 async function liveTools(): Promise<ParityTool[]> {
   const deps = createRouteDeps();
   await deps.identityReady;
-  const registry = buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0]);
+  // Compare against the same eligible handlers as production boot. Owner grants still gate use per run.
+  const registry = buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0], undefined, {
+    permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS,
+  });
   const tools = registry.list({}).map((d) => ({ id: d.id, readOnly: d.readOnly === true }));
   const frontend = FRONTEND_CONTROL_CAPABILITIES.map((c) => ({ id: c.id, readOnly: false }));
   return [...tools, ...frontend];

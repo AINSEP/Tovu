@@ -1,21 +1,10 @@
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { ALL_CHAT_DELETE_TOOLS } from "../permanent-delete-tool-gate.js";
-import { createContributionRegistry } from "@jini-ai/core";
-import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createToolRegistry } from "@jini-ai/core";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
-import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
-
-import { buildAssistantToolRegistrations } from "../tool-registrations.js";
-import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
+import { buildEvalToolRegistry } from "../../../../../development/evals/tool-search-eval-registry.js";
 import { buildToolCatalogQuery } from "../tool-catalog-query.js";
-
-const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
-};
 
 /** Owner n01: real FTS catalog competition, including softer Trash and disable tools. */
 const QUERIES: Record<string, string[]> = {
@@ -31,16 +20,13 @@ const QUERIES: Record<string, string[]> = {
 };
 
 test("permanent deletes rank in the top three for owner vocabulary", async () => {
-  contributions.contributors.clear({});
-  installFirstPartyToolContributors({ contributions });
   const deps = createRouteDeps();
   await deps.identityReady;
-  const registry = createToolRegistry({});
-  for (const r of buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces: undefined, options: { contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } })) registry.register(r);
+  const registry = buildEvalToolRegistry(deps, undefined, { permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS });
+  const ids = new Set(registry.list({}).map(({ id }) => id));
+  for (const id of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.ok(ids.has(id), `${id} must resolve in the opt-in catalog`);
   const catalog = buildToolCatalogQuery(registry);
-  const offRegistry = createToolRegistry({});
-  for (const registration of buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces: undefined, options: { contributions } })) offRegistry.register(registration);
-  const offCatalog = buildToolCatalogQuery(offRegistry);
+  const offCatalog = buildToolCatalogQuery(buildEvalToolRegistry(deps));
   for (const id of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.equal(offCatalog.describe({ id }), null, `${id} must be hidden by default`);
 
   const misses: string[] = [];

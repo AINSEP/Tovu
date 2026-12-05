@@ -34,6 +34,54 @@
     "GET /api/admin/v1/auth/me/password-status": {
       "chatless": "auth-session"
     },
+    "POST /api/admin/v1/auth/recovery-codes": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/recover-owner": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/reset-owner": {
+      "chatless": "auth-session"
+    },
+    "GET /api/admin/v1/auth/owner-recovery": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/mfa/enroll": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/mfa/confirm": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/mfa/remove": {
+      "chatless": "auth-session"
+    },
+    "GET /api/admin/v1/auth/mfa": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/passkeys/enroll": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/passkeys/confirm": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/passkeys/begin-login": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/passkeys/login": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/passkeys/remove": {
+      "chatless": "auth-session"
+    },
+    "GET /api/admin/v1/auth/passkeys": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/mfa/login": {
+      "chatless": "auth-session"
+    },
+    "POST /api/admin/v1/auth/local-boot-session": {
+      "chatless": "auth-session"
+    },
     "GET /api/admin/v1/content-types": {
       "tools": [
         "content_read.collection_content_type"
@@ -260,6 +308,32 @@
         "agent_plugin_write_note"
       ]
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/agent-plugins/install/zip": {
+      "tools": [
+        "agent_plugins_install"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/update/zip": {
+      "tools": [
+        "agent_plugins_update"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/surfaces": {
+      "chatless": "ui-only-asset",
+      "note": "Discovers the installed plugin’s admin surfaces."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/surfaces/:surfaceId/bootstrap": {
+      "chatless": "streaming-transport",
+      "note": "Starts and relays an installed plugin’s interactive admin surface."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/surfaces/:surfaceId/actions": {
+      "chatless": "streaming-transport",
+      "note": "Starts and relays an installed plugin’s interactive admin surface."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/connections/sign-in/:handoffId": {
+      "chatless": "auth-session",
+      "note": "Continues an existing browser sign-in handoff."
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/analytics/recent-hits": {
       "tools": [
         "analytics_list_recent_hits"
@@ -301,6 +375,16 @@
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
       "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/assistant/visitor-tools": {
+      "tools": [
+        "visitor_tools_list"
+      ]
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/assistant/visitor-tools": {
+      "tools": [
+        "visitor_tool_configure"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/change-sets": {
       "tools": [
@@ -356,11 +440,6 @@
     "PUT /api/admin/v1/workspaces/:workspaceId/comments/settings": {
       "tools": [
         "comments_update_settings"
-      ]
-    },
-    "GET /api/admin/v1/workspaces/:workspaceId/commerce/status": {
-      "tools": [
-        "commerce_get_status"
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/entries/:hostEntryId/widget-embeds": {
@@ -422,6 +501,11 @@
     "POST /api/admin/v1/workspaces/:workspaceId/forms/submissions/pull": {
       "tools": [
         "forms_pull_submissions"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/forms/_providers": {
+      "tools": [
+        "forms_list_providers"
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
@@ -508,6 +592,19 @@
     "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/tool-approvals": {
       "gap": "no tool lists external MCP 'Always allow' approvals"
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/sign-in": {
+      "chatless": "auth-session",
+      "note": "Continues browser OAuth for an existing connection."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/shared": {
+      "gap": "No tool lists the site-scoped shared authorization grants for one MCP server."
+    },
+    "DELETE /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/shared": {
+      "gap": "No tool switches an external MCP server from a shared grant back to its local connection."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/shared": {
+      "gap": "No tool applies the owner’s shared OAuth grant to a site."
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/media": {
       "tools": [
         "content_read.media_asset"
@@ -554,8 +651,41 @@
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/media/providers": {
       "tools": [
-        "media_propose_provider_credential"
+        "credential_save"
+      ],
+      "note": "Use kind media-provider. The tool saves one provider per card."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/media/grid": {
+      "tools": [
+        "content_read.media_asset"
+      ],
+      "note": "Lists or reads assets. The grid response is shaped for the admin picker."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used": {
+      "gap": "No tool lists the posts, pages and widgets that reference one media asset."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/text": {
+      "gap": "No tool pages through the extracted text of a stored document asset."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/media/providers/catalog": {
+      "tools": [
+        "media_list_providers"
       ]
+    },
+    "PATCH /api/admin/v1/workspaces/:workspaceId/media/providers/:providerId": {
+      "tools": [
+        "credential_save"
+      ],
+      "note": "Use kind media-provider. The tool saves one provider at a time."
+    },
+    "PATCH /api/admin/v1/workspaces/:workspaceId/media/providers": {
+      "tools": [
+        "credential_save"
+      ],
+      "note": "Partial coverage. The tool saves one provider per card, while the route accepts a batch of patches."
+    },
+    "DELETE /api/admin/v1/workspaces/:workspaceId/media/providers/:providerId": {
+      "gap": "No tool removes one provider’s saved media credentials."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/members": {
       "tools": [
@@ -575,6 +705,11 @@
     "POST /api/admin/v1/workspaces/:workspaceId/members/request-magic-link": {
       "tools": [
         "members_request_magic_link"
+      ]
+    },
+    "DELETE /api/admin/v1/workspaces/:workspaceId/members/:memberId": {
+      "tools": [
+        "members_delete"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/menus": {
@@ -778,6 +913,18 @@
         "plugins_install"
       ]
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/provider-settings": {
+      "tools": [
+        "provider_status"
+      ],
+      "note": "Partial coverage. Returns readiness and missing fields without revealing saved values."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/provider-settings": {
+      "tools": [
+        "credential_save"
+      ],
+      "note": "Use kind provider-settings."
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/policies": {
       "tools": [
         "content_read.identity_policy"
@@ -854,6 +1001,10 @@
       "tools": [
         "content_post_preview"
       ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/posts/:postId/template-preview/embeds": {
+      "chatless": "ui-only-asset",
+      "note": "Projects iframe links from the editor’s rendered post preview."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/presentation": {
       "tools": [
@@ -1124,8 +1275,9 @@
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/custom/credentials": {
       "tools": [
-        "custom_credential_create"
-      ]
+        "credential_save"
+      ],
+      "note": "Use kind api and a new label."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/system/custom/credentials/:id": {
       "tools": [
@@ -1134,9 +1286,10 @@
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/custom/credentials/:id": {
       "tools": [
-        "custom_credential_set_token",
+        "credential_save",
         "custom_credential_set_username"
-      ]
+      ],
+      "note": "Use kind api and the existing credential label."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/deployment-overview": {
       "gap": "no tool reads the Deployment Overview snapshot (how this instance runs: runtime, site-key source, default-password warning)"
@@ -1192,8 +1345,9 @@
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials": {
       "tools": [
-        "deployment_propose_custom_provider_credential"
-      ]
+        "credential_save"
+      ],
+      "note": "Use kind publish-host."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id": {
       "tools": [
@@ -1202,8 +1356,9 @@
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id": {
       "tools": [
-        "deployment_propose_custom_provider_credential"
-      ]
+        "credential_save"
+      ],
+      "note": "Use kind publish-host."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id/verify": {
       "gap": "no tool re-verifies a saved static-publish credential against its host"
@@ -1255,8 +1410,9 @@
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials": {
       "tools": [
-        "source_control_propose_credential"
-      ]
+        "credential_save"
+      ],
+      "note": "Use kind source-control."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials/:id": {
       "tools": [
@@ -1265,12 +1421,156 @@
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials/:id": {
       "tools": [
-        "source_control_propose_credential"
-      ]
+        "credential_save"
+      ],
+      "note": "Use kind source-control."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/source-control/providers": {
       "tools": [
         "source_control_get_capabilities"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/observability/test-error": {
+      "tools": [
+        "observability_send_test_error"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/tool-gaps": {
+      "tools": [
+        "tool_gaps_list"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/mail-providers": {
+      "tools": [
+        "mail_list_providers"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/mail-providers/:providerId/credential": {
+      "tools": [
+        "mail_configure_provider"
+      ],
+      "note": "Reads the credential setup requirements and points to the secure save card."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/system/mail-providers/:providerId/credential": {
+      "tools": [
+        "credential_save",
+        "custom_credential_set_username"
+      ],
+      "note": "Use the plugin-provider card for a declared mail credential or the API credential card and username tool for a custom setup."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/mail-providers/:providerId/activate": {
+      "tools": [
+        "mail_set_provider"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/mail-dns": {
+      "tools": [
+        "mail_dns_status"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/mail-dns/verify": {
+      "tools": [
+        "mail_dns_verify"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/mail-test-send": {
+      "tools": [
+        "mail_send_test"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/mail-uses": {
+      "tools": [
+        "mail_get_readiness"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/mail-activity": {
+      "tools": [
+        "mail_list_activity"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/mail-activity/:activityId": {
+      "tools": [
+        "mail_get_activity"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/mail-suppressions": {
+      "tools": [
+        "mail_list_suppressions"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/mail-suppressions/remove": {
+      "tools": [
+        "mail_remove_suppression"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/mail-feedback": {
+      "tools": [
+        "mail_get_feedback_setup"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/mail-capture/clear": {
+      "tools": [
+        "mail_clear_captured"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-full-cli": {
+      "gap": "No tool reads the owner’s full CLI permissions and environment locks."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/system/assistant-full-cli": {
+      "gap": "Full CLI grants require an acknowledged owner action in the admin UI."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes": {
+      "gap": "No tool reads the owner’s permanent-delete grant settings."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes": {
+      "gap": "Permanent-delete grants require an acknowledged owner action in the admin UI."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/sites/config": {
+      "gap": "The site listing tool does not read the site switcher configuration."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/system/sites/config": {
+      "gap": "No tool changes the local site switcher configuration."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/system/sites/home": {
+      "gap": "No tool changes the local sites home directory."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/sites/:name/preview": {
+      "chatless": "ui-only-asset",
+      "note": "Serves the local Sites card screenshot."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/start": {
+      "gap": "No tool starts a named local site without switching to it."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/stop": {
+      "gap": "No tool stops a named local site."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/trash": {
+      "gap": "No tool moves a whole local site to the Sites Trash."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/sites/trash/:id/restore": {
+      "gap": "No tool restores a whole local site from the Sites Trash."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/sites/trash/:id/delete": {
+      "gap": "Permanent site deletion is outside the chat delete policy."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/site-update/status": {
+      "gap": "site_update_check covers release checks on configured hosts. Its runtime is absent in the parity app, and the tool does not report the last update attempt."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/publish/destinations": {
+      "tools": [
+        "deployment_get_static_publish_capabilities"
+      ],
+      "note": "Partial coverage. Reports each provider’s last successful publish, while the picker also includes prior destinations."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/credential-copy": {
+      "tools": [
+        "credential_copy_from_project"
+      ],
+      "note": "The inventory is shown only in the owner’s secure picker."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/credential-copy": {
+      "tools": [
+        "credential_copy_from_project"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/themes": {
@@ -1332,6 +1632,15 @@
       "tools": [
         "theme_rescan"
       ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/themes/preview-reload": {
+      "tools": [
+        "preview_reload"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/themes/:themeId/preview": {
+      "chatless": "ui-only-asset",
+      "note": "Serves the Themes card screenshot."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/trash": {
       "tools": [
@@ -1462,6 +1771,10 @@
         "widgets_remove_embed"
       ]
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/widgets/preview": {
+      "chatless": "ui-only-asset",
+      "note": "Renders an unsaved widget for the editor."
+    },
     "GET /api/admin/storage/report": {
       "tools": [
         "site_storage_report"
@@ -1471,6 +1784,171 @@
       "tools": [
         "site_storage_cleanup"
       ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/email-templates": {
+      "tools": [
+        "email_template_list"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/email-templates": {
+      "tools": [
+        "email_template_create"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/email-templates/preview": {
+      "tools": [
+        "email_template_preview"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/email-templates/:templateId": {
+      "tools": [
+        "email_template_get"
+      ]
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/email-templates/:templateId/html": {
+      "tools": [
+        "email_template_edit"
+      ]
+    },
+    "PATCH /api/admin/v1/workspaces/:workspaceId/email-templates/:templateId": {
+      "gap": "email_template_edit replaces HTML but cannot rename the template."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/email-templates/:templateId/render": {
+      "tools": [
+        "email_template_preview"
+      ],
+      "note": "Use sent mode to render for delivery."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/held-back-themes": {
+      "gap": "No tool lists the themes held back during site import."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/held-back-themes/check": {
+      "gap": "No tool checks held-back themes for safe restoration."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/held-back-themes/restore/approval": {
+      "gap": "No tool starts approval to restore a held-back theme."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/held-back-themes/restore": {
+      "gap": "No tool restores a held-back theme after approval."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/site-shares": {
+      "tools": [
+        "site_share_list"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-shares": {
+      "tools": [
+        "site_share_create"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/site-shares/static/options": {
+      "gap": "site_export_static accepts a selection but does not list selectable routes and naming options."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-shares/static": {
+      "tools": [
+        "site_export_static"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-shares/:shareId/password": {
+      "chatless": "auth-session",
+      "note": "Reveals the saved-keys archive password only to the owner’s signed-in browser."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-shares/:shareId/acknowledge": {
+      "gap": "site_share_create directs the owner to acknowledge credential warnings in Exports before downloading."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/site-shares/:shareId/download": {
+      "chatless": "ui-only-asset",
+      "note": "Serves the ZIP bytes from a download link returned by the share tool."
+    },
+    "DELETE /api/admin/v1/workspaces/:workspaceId/site-shares/:shareId": {
+      "tools": [
+        "site_share_revoke"
+      ]
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/site-shares/artifacts/:token/:file": {
+      "chatless": "streaming-transport",
+      "note": "Artifact delivery and cleanup callbacks for a connected computer."
+    },
+    "DELETE /api/admin/v1/workspaces/:workspaceId/site-shares/artifacts/:token/:file": {
+      "chatless": "streaming-transport",
+      "note": "Artifact delivery and cleanup callbacks for a connected computer."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/site-imports": {
+      "tools": [
+        "site_import_list"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-imports": {
+      "tools": [
+        "site_import_backup"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-imports/uploads": {
+      "chatless": "streaming-transport",
+      "note": "Transfers ZIP bytes for a site import."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/owner": {
+      "chatless": "auth-session",
+      "note": "Owner account setup for the newly imported site."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/owner": {
+      "chatless": "auth-session",
+      "note": "Owner account setup for the newly imported site."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-backups/plan": {
+      "tools": [
+        "site_backup_plan"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-backups/push": {
+      "tools": [
+        "site_backup_push"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/consent/settings": {
+      "tools": [
+        "consent_get_settings"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/consent/readiness": {
+      "tools": [
+        "consent_get_readiness"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/consent/dry-run": {
+      "tools": [
+        "consent_get_readiness",
+        "consent_explain_blocked"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/consent/preview": {
+      "chatless": "ui-only-asset",
+      "note": "Renders the unsaved consent banner preview."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/consent/settings": {
+      "tools": [
+        "consent_update_settings"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/consent/publish": {
+      "tools": [
+        "consent_publish_settings"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/chart-providers": {
+      "chatless": "ui-only-asset",
+      "note": "Loads the admin chart renderer catalog and its versioned assets."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/chart-providers/assets/:pluginId/:version/:digest/:asset": {
+      "chatless": "ui-only-asset",
+      "note": "Loads the admin chart renderer catalog and its versioned assets."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/project-keys/:keyId/use": {
+      "tools": [
+        "project_key_use",
+        "credential_copy_from_project"
+      ],
+      "note": "Use the owner picker to grant and the use tool to revoke."
     }
   }
 }

@@ -139,9 +139,24 @@ test("the Full access card is the plugin's own, saves to the account connection,
   assert.match(form, /keeps your site's sending key/);
 });
 
-/** Exercise the registered tool and existing save owner with memory stores and injected HTTP/sealing.
- * The sealer records opaque handles so assertions can catch plaintext leaking into stored rows. */
-async function saveAccountKey({ toolId }, _optional = {}) {
+/** Keep plaintext behind opaque handles so assertions can detect leaks into stored rows. */
+function accountKeySealer() {
+  const plaintexts = new Map();
+  return {
+    seal: async ({ plaintext, key, aad }) => {
+      assert.ok(aad);
+      const ciphertext = `opaque-${plaintexts.size}`;
+      plaintexts.set(ciphertext, plaintext);
+      return { keyId: key.keyId, ciphertext, nonce: "fixture-nonce", alg: "fixture" };
+    },
+    open: async ({ sealed }) => {
+      assert.ok(plaintexts.has(sealed.ciphertext));
+      return plaintexts.get(sealed.ciphertext);
+    },
+  };
+}
+
+async function prepareAccountKeyFixture() {
   const server = await readServer();
   const parsed = parsePluginCredentialCards({ raw: await readFile(path.join(PACKAGE_ROOT, "plugin.json"), "utf8") });
   assert.equal(parsed.ok, true);
@@ -154,19 +169,7 @@ async function saveAccountKey({ toolId }, _optional = {}) {
   const keyring = new InMemoryKeyring();
   const clock = createSystemClock();
   const idGen = createRandomUuidGenerator();
-  const plaintexts = new Map();
-  const sealer = {
-    seal: async ({ plaintext, key, aad }) => {
-      assert.ok(aad);
-      const ciphertext = `opaque-${plaintexts.size}`;
-      plaintexts.set(ciphertext, plaintext);
-      return { keyId: key.keyId, ciphertext, nonce: "fixture-nonce", alg: "fixture" };
-    },
-    open: async ({ sealed }) => {
-      assert.ok(plaintexts.has(sealed.ciphertext));
-      return plaintexts.get(sealed.ciphertext);
-    },
-  };
+  const sealer = accountKeySealer();
   await createCustomCredential({ repo: credentials, sealer, keyring, clock, idGen }, {
     workspaceId, label, category: "ops", baseUrl: "https://api.resend.com", connection: { token: "site-sending-key" },
   });
@@ -187,10 +190,41 @@ async function saveAccountKey({ toolId }, _optional = {}) {
   };
   // Model a provisioned older declaration: reconciliation must retain the operator's grants.
   await provisionAgentPluginMcpServers(deps.mcp, {
-    workspaceId, pluginId: "resend", servers: { resend: { ...server, tovuAuthMode: "oauth" } }, principalId: "operator",
+    workspaceId, pluginId: "resend", servers: { resend: { ...server, authMode: "oauth" } }, principalId: "operator",
   });
   const oldRow = await repo.findByServerId({ workspaceId, serverId: "resend" });
+  assert.equal(oldRow?.authMode, "oauth");
   await repo.upsert({ ...oldRow, enabled: true, allowedToolNames: JSON.stringify(["list-domains"]), writeAllowedToolNames: "[]" });
+  return { deps, surfaces, card, repo, credentials, sealer, label, workspaceId, sendingBefore, requests };
+}
+
+async function submitAccountKey({ registration, toolId, surfaces }) {
+  const emitted = [];
+  const { promise: cardOpened, resolve: openCard } = Promise.withResolvers();
+  const pending = registration.handler({
+    executionId: "account-key", run: { id: "run" }, principal: { id: "operator" }, signal: AbortSignal.timeout(5000),
+    input: toolId === "agent_plugin_connect" ? { pluginId: "resend" } : { kind: "plugin-provider", target: "resend-mcp" },
+  }, { emitSurface: async surface => {
+    emitted.push(surface);
+    const html = surface.payload.resource.resource.text;
+    const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1];
+    if (exchangeId) openCard(exchangeId);
+  } });
+  // Connect reads activation before opening the card. Observe the emission instead of counting
+  // event-loop turns while the filesystem read is pending.
+  const exchangeId = await Promise.race([cardOpened, pending.then(() => undefined)]);
+  assert.ok(exchangeId, "the actual secure token card must open");
+  assert.match(JSON.stringify(emitted), /Connect Resend with a Full access key/);
+  assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId, principalId: "operator", params: { token: "account-full-access-key" } }, { toolId: "credential_save" }), { ok: true });
+  const result = await pending;
+  if (toolId === "agent_plugin_connect") assert.equal(result.status, "connected");
+  else assert.equal(result.saved, true);
+  assert.ok(!JSON.stringify([result, emitted]).includes("account-full-access-key"));
+}
+
+/** Exercise the registered tool and real save owner with memory stores and injected HTTP/sealing. */
+async function saveAccountKey({ toolId }) {
+  const { deps, surfaces, card, repo, credentials, sealer, label, workspaceId, sendingBefore, requests } = await prepareAccountKeyFixture();
   const unused = async () => { throw new Error("unexpected credential owner"); };
   const adapters = {
     apiCreate: unused, apiRotate: unused, mediaProvider: unused, sourceControl: unused, publishHost: unused, pluginProvider: unused,
@@ -201,23 +235,7 @@ async function saveAccountKey({ toolId }, _optional = {}) {
   });
   const registration = registrations.find(entry => entry.descriptor.id === toolId);
   assert.ok(registration);
-  const emitted = [];
-  let exchangeId;
-  const pending = registration.handler({
-    executionId: "account-key", run: { id: "run" }, principal: { id: "operator" }, signal: new AbortController().signal,
-    input: toolId === "agent_plugin_connect" ? { pluginId: "resend" } : { kind: "plugin-provider", target: "resend-mcp" },
-  }, { emitSurface: async surface => {
-    emitted.push(surface);
-    const html = surface.payload.resource.resource.text;
-    exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1] ?? exchangeId;
-  } });
-  for (let tick = 0; tick < 100 && !exchangeId; tick++) await new Promise(resolve => setImmediate(resolve));
-  assert.ok(exchangeId, "the actual secure token card must open");
-  assert.match(JSON.stringify(emitted), /Connect Resend with a Full access key/);
-  assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId, principalId: "operator", params: { token: "account-full-access-key" } }, { toolId: "credential_save" }), { ok: true });
-  const result = await pending;
-  if (toolId === "agent_plugin_connect") assert.equal(result.status, "connected");
-  else assert.equal(result.saved, true);
+  await submitAccountKey({ registration, toolId, surfaces });
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, "https://api.resend.com/domains");
   assert.equal(requests[0].headers.Authorization, "Bearer account-full-access-key");
@@ -229,11 +247,11 @@ async function saveAccountKey({ toolId }, _optional = {}) {
   assert.equal(row.enabled, true);
   assert.deepEqual(await credentials.listByWorkspace({ workspaceId }), sendingBefore);
   assert.equal((await resolveCustomCredentialByLabel({ repo: credentials, sealer }, { workspaceId, label })).connection.token, "site-sending-key");
-  assert.ok(!JSON.stringify([row, result, emitted]).includes("account-full-access-key"));
+  assert.ok(!JSON.stringify(row).includes("account-full-access-key"));
   assert.equal(surfaces.surfaceExchanges.size(), 0);
 }
 
-test("resend_account_connection_is_key_based", async () => {
+test("resend_account_connection_is_key_based", { timeout: 15000 }, async () => {
   await saveAccountKey({ toolId: "agent_plugin_connect" });
   await saveAccountKey({ toolId: "credential_save" });
 });

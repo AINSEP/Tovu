@@ -26,6 +26,7 @@ import { createContributionRegistry, createToolRegistry, type ToolRegistration, 
 import { getEffective, InMemorySettingsRepo } from "@jini-ai/core/settings";
 import { buildAssistantToolRegistrations } from "../../apps/website/src/assistant/tool-registrations.js";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 import { toAssistantRegistryDeps, type RegistryDepsWithoutLimiter } from "../../apps/website/src/assistant/__tests__/fixtures/registry-deps.js";
 import type { AssistantToolContributions, DerivedToolContributor, ToolContributor } from "../../apps/website/src/assistant/tool-registrations.js";
 import { installFirstPartyToolContributors } from "../../apps/website/src/server/runtime/composition/tool-catalog-manifest.js";
@@ -109,7 +110,10 @@ export function createEvalToolContributions(): AssistantToolContributions {
 export function buildEvalToolRegistry(
   routeDeps: RegistryDepsWithoutLimiter,
   surfaces?: AssistantSurfaceDeps,
-  options?: { readonly includeContentReadCollapse?: boolean },
+  options: {
+    readonly includeContentReadCollapse?: boolean;
+    readonly permanentDeletePolicy?: AssistantPermanentDeletesPolicy;
+  } = {},
 ): ToolRegistry {
   // A fresh pair of contribution registries per build, the same way `createAssistantByokModule`
   // makes its own: the core registries start empty, so the install must fill THIS pair and the
