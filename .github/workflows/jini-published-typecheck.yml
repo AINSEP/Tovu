@@ -117,7 +117,9 @@ jobs:
 
       # On pull_request, checkout's merge result includes the target changes. Compare that result
       # with the target SHA so a stale PR branch cannot revive debt already removed from the target.
-      - name: Route/tool parity (strict)
+      # Control inventory and the admin write-transport ratchet use the same trusted base as routes.
+      # Rendered redirect parity runs in test-branch.yml so this deploy gate never launches a browser.
+      - name: Route, control and admin transport parity (strict)
         env:
           TOVU_DEBT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
           TOVU_DEBT_DEFAULT_REF: refs/remotes/origin/${{ github.event.repository.default_branch }}

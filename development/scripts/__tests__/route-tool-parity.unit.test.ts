@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 
+import { checkToolInvokeImports, scanAdminRequestSites } from "../lib/route-tool-control-sources.js";
 import { listRoutes, mountPathOf, resolveRoute, type RouterLayer } from "../lib/admin-route-walk.js";
 import {
   checkStrictParity,
@@ -110,6 +111,9 @@ test("strict parity rejects equal-count swaps between debt buckets", () => {
   } };
   const { problems } = checkStrictParity({ routes: ROUTES.slice(0, 2), toolIds: TOOL_IDS, file, base: KNOWN_DEBT });
   assert.deepEqual(problems, [`new gap: ${FORM_LIST}`, `new intentional exemption: ${FORM_DELETE}`]);
+  const base = { routes: {}, controls: { [CONTROL_ID]: { ...writeControl, transport: "invoke" }, [PAGE_ID]: pageControl } };
+  const candidate = { routes: {}, controls: { [CONTROL_ID]: writeControl, [PAGE_ID]: pageControl } };
+  assert.deepEqual(checkStrictParity({ ...controlInput, file: candidate, base }).problems, [`new legacy transport: ${CONTROL_ID}`]);
 });
 
 test("strict parity rejects a route rename carrying a gap at the same count", () => {
@@ -120,6 +124,9 @@ test("strict parity rejects a route rename carrying a gap at the same count", ()
   } };
   const { problems } = checkStrictParity({ routes: [ROUTES[0]!, renamed], toolIds: TOOL_IDS, file, base: KNOWN_DEBT });
   assert.deepEqual(problems, [`new gap: DELETE ${renamed.path}`]);
+  const base = { routes: {}, controls: { "request:old": writeControl, [PAGE_ID]: pageControl } };
+  const candidate = { routes: {}, controls: { [CONTROL_ID]: writeControl, [PAGE_ID]: pageControl } };
+  assert.deepEqual(checkStrictParity({ ...controlInput, file: candidate, base }).problems, [`new legacy transport: ${CONTROL_ID}`]);
 });
 
 test("strict parity accepts unchanged debt and debt removal", () => {
@@ -171,7 +178,7 @@ test("strict parity reports non-object entries and conflicting classification fi
 });
 
 test("isValidChatlessReason accepts the fixed list and the two prefixed forms only", () => {
-  for (const ok of ["auth-session", "ui-only-asset", "streaming-transport", "internal-health", "covered-by-generic:trash_item", "intentional:owner-only"]) {
+  for (const ok of ["auth-session", "ui-only-asset", "streaming-transport", "internal-health", "binary-ingress", "bytes-download", "inbound-callback", "secret-once", "covered-by-generic:trash_item", "intentional:owner-only"]) {
     assert.equal(isValidChatlessReason(ok), true, ok);
   }
   for (const bad of ["", "auth", "intentional:", "covered-by-generic:"]) assert.equal(isValidChatlessReason(bad), false, bad);
@@ -374,4 +381,74 @@ test("human-act needs a reason and live assistant links without weakening the ex
   assert.deepEqual(classify({ chatless: "human-act", reason: "Owner click", assistedBy: ["missing"] }).unknownToolIds,
     [{ route: key, toolId: "missing" }]);
   assert.equal(classify({ chatless: "auth-session", reason: "Owner click", assistedBy: ["sites_list"] }).malformed.length, 1);
+});
+
+const CONTROL_ID = "request:example.ts|POST|/forms|create";
+const PAGE_ID = "context:posts";
+const controlInput = {
+  routes: [], toolIds: TOOL_IDS,
+  controls: {
+    sources: new Map([[CONTROL_ID, "request"], [PAGE_ID, "context"]] as const),
+    tools: new Map([["forms_create_definition", { surfaces: ["server"], inputSchema: {
+      type: "object", properties: { title: { type: "string" } }, required: ["title"],
+    } }], ["get_page_context", { surfaces: ["frontend"], inputSchema: { type: "object", properties: {} } }]]),
+    contexts: new Map([[PAGE_ID, "route"]] as const),
+  },
+};
+const writeControl = { toolId: "forms_create_definition", input: { title: "Contact" }, surface: "server",
+  watch: "needs-binding", transport: "legacy" };
+const pageControl = { toolId: "get_page_context", input: {}, surface: "frontend", watch: "ineligible", context: "route" };
+
+test("rejects missing and stale controls", () => {
+  const report = classifyParity({ ...controlInput, file: { routes: {}, controls: { "request:gone": writeControl } } });
+  assert.deepEqual(report.controlProblems, [
+    `missing control: ${CONTROL_ID}`, `missing control: ${PAGE_ID}`, "stale control: request:gone",
+  ]);
+});
+
+test("rejects a hidden tool or unsupported variant", () => {
+  const report = classifyParity({ ...controlInput, file: { routes: {}, controls: {
+    [CONTROL_ID]: { ...writeControl, input: { status: "not supported" } },
+    [PAGE_ID]: { ...pageControl, surface: "server" },
+  } } });
+  assert.ok(report.controlProblems.some(problem => problem.includes("unsupported input")));
+  assert.ok(report.controlProblems.some(problem => problem.includes("not exposed")));
+});
+
+test("requires context and watch classification", () => {
+  const report = classifyParity({ ...controlInput, file: { routes: {}, controls: {
+    [CONTROL_ID]: { ...writeControl, watch: undefined },
+    [PAGE_ID]: { ...pageControl, context: "selection" },
+  } } });
+  assert.ok(report.controlProblems.some(problem => problem.includes("watch classification")));
+  assert.ok(report.controlProblems.some(problem => problem.includes("context coverage")));
+});
+
+test("strict parity allows only a same-route intentional conversion with a stable issue ID", () => {
+  const routes = ROUTES.slice(0, 1);
+  const file = { routes: { [FORM_LIST]: { gap: "Missing controls", issue: "TOVU-PARITY-TEST" } } };
+  assert.deepEqual(checkStrictParity({ routes, file, toolIds: TOOL_IDS, base: KNOWN_DEBT }).problems, []);
+  const base = { routes: { [FORM_LIST]: { chatless: "ui-only-asset" } } };
+  assert.deepEqual(checkStrictParity({ routes, file, toolIds: TOOL_IDS, base }).problems, [`new gap: ${FORM_LIST}`]);
+});
+
+
+test("request parity keys different bodies at the same endpoint as different write variants", () => {
+  const file = "example.ts";
+  const scan = (value: boolean) => scanAdminRequestSites({ file, source:
+    `authenticatedAdminRequest({ path: "/menu", method: "PATCH", body: { enabled: ${value} } });`,
+  });
+  assert.equal(scan(true)[0]?.kind, "request");
+  assert.match(scan(true)[0]?.id ?? "", /^request:example.ts\|PATCH\|\/menu\|/);
+  assert.notEqual(scan(true)[0]?.id, scan(false)[0]?.id);
+  assert.equal(scanAdminRequestSites({ file, source: 'createHttpMenuApi({ basePath: "/menus", transport });' })[0]?.kind, "adapter");
+});
+
+test("the tool call transport cannot import a plugin, MCP or frontend executor", () => {
+  for (const file of ["apps/admin/src/lib/admin-http/tool-invoke.ts", "apps/website/src/server/inbound/admin-http/routes/tools/call.ts"]) {
+    const source = 'import "./plugin-runtime"; import { bridge } from "./frontend-capabilities"; await import("./mcp");';
+    assert.equal(checkToolInvokeImports({ file, source }).length, 3);
+  }
+  assert.equal(checkToolInvokeImports({ file: "apps/admin/src/App.hooks.ts", source: 'import { invoke } from "./lib/admin-http/tool-invoke";' }).length, 1);
+  assert.deepEqual(checkToolInvokeImports({ file: "apps/admin/src/lib/admin-http/tool-invoke.ts", source: 'import type { requestOnce } from "./request";' }), []);
 });

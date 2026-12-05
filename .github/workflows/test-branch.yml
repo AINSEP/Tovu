@@ -115,3 +115,25 @@ jobs:
       - run: npm run build --workspace=packages/sdk
       - name: Test desktop
         run: npm --workspace apps/desktop test
+
+  redirects-tool-invoke-journey:
+    name: Redirect edit parity (browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
+      - run: node development/scripts/install-without-desktop.mjs ci
+      - run: npm run build --workspace=packages/sdk
+      - run: npm ci --prefix apps/admin
+      - run: npm ci --prefix apps/site-chat
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+      - run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts --project=chromium

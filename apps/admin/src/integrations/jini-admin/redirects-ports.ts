@@ -1,13 +1,15 @@
-/** Host bindings for the Jini redirects owner; authentication stays with mediaTransport. */
+/** Host bindings for the Jini redirects owner; authentication stays with mediaTransport.
+ * Pilot edits use the same session client through its single-send port. */
 import { createHttpRedirectsApi, type RedirectsTransportPort } from '@jini-ai/admin/redirects/adapters/http';
-import { REDIRECTS_RESOURCE, type AdminRedirectsPort, type RedirectsEventsPort, type RedirectsTranslate } from '@jini-ai/admin/redirects';
+import { REDIRECTS_RESOURCE, type AdminRedirect, type AdminRedirectsPort, type RedirectsEventsPort, type RedirectsTranslate } from '@jini-ai/admin/redirects';
 import { hasPermission } from '@jini-ai/ui/panel-kit';
-import { toAdminApiError } from '../../lib/admin-http/request';
+import { requestOnce, toAdminApiError } from '../../lib/admin-http/request';
 import { WORKSPACE_ID } from '@jini-ai/admin/shell/lib/admin-http/config';
 import { contentRefreshApplies, subscribeToContentRefresh } from '@jini-ai/admin/shell/lib/content-refresh-bus';
 import { serverLabel } from '@jini-ai/admin/shell/lib/status-labels';
 import { actionsForRedirectLabel, createdLabel, failedItemLabel, importResultSummary, t as translateRedirects } from '@jini-ai/admin/screens/redirects/redirects-i18n';
 import { mediaTransport } from './media-ports';
+import { createAdminToolInvoke, type AdminToolInvoke } from '../../lib/admin-http/tool-invoke';
 
 import { interpolate } from '@jini-ai/core/text';
 export interface RedirectsHostPorts {
@@ -23,9 +25,9 @@ export const redirectsEvents: RedirectsEventsPort = {
 
 /** Bind workspace requests to the existing adapter and translate only the host error identity.
  * @returns API and filtered refresh ports; API failures retain status/code/raw body.
- * @example createRedirectsHostPorts({ transport: mediaTransport });
+ * @example createRedirectsHostPorts({ transport: mediaTransport, invoke: createAdminToolInvoke({ request: requestOnce, workspaceId: WORKSPACE_ID }) });
  */
-export function createRedirectsHostPorts({ transport }: { transport: RedirectsTransportPort }, { workspaceId = WORKSPACE_ID }: { workspaceId?: string } = {}): RedirectsHostPorts {
+export function createRedirectsHostPorts({ transport, invoke }: { transport: RedirectsTransportPort; invoke: AdminToolInvoke }, { workspaceId = WORKSPACE_ID }: { workspaceId?: string } = {}): RedirectsHostPorts {
   const hostTransport: RedirectsTransportPort = {
     url: transport.url,
     async request<T>(required: Parameters<RedirectsTransportPort['request']>[0], optional: Record<string, never> = {}): Promise<T> {
@@ -36,15 +38,45 @@ export function createRedirectsHostPorts({ transport }: { transport: RedirectsTr
       }
     },
   };
+  /** POST a bulk-import batch (1-500 rules, `MAX_IMPORT_BATCH_SIZE`). Always answers `207` on the
+   * wire; `fetch`/`request()` treat 2xx (incl. 207) as success, so the per-item `created`/`failed`
+   * breakdown always comes back as the resolved value, never a thrown `ApiError`. */
+  const api = createHttpRedirectsApi({ transport: hostTransport, basePath: `/workspaces/${workspaceId}/redirects` });
+  return { redirectsApi: withRedirectToolEdits({ api, invoke }), redirectsEvents };
+}
+
+const REDIRECT_PROJECTION_FIELDS = [
+  'id', 'matchType', 'fromPattern', 'toTarget', 'statusCode', 'status', 'override', 'priority', 'source',
+  'sourceEntryId', 'fromPathAtCapture', 'toPathAtCapture', 'createdByPrincipal', 'createdByPluginId',
+  'createdAt', 'updatedAt', 'version',
+] as const satisfies readonly (keyof AdminRedirect)[];
+
+function isRedirectProjection({ rule }: { rule: Partial<AdminRedirect> }, _optional = {}): rule is AdminRedirect {
+  return REDIRECT_PROJECTION_FIELDS.every(key => Object.hasOwn(rule, key));
+}
+
+function withRedirectToolEdits({ api, invoke }: { api: AdminRedirectsPort; invoke: AdminToolInvoke }, _optional = {}): AdminRedirectsPort {
+  async function invokeRedirect(args: Parameters<AdminToolInvoke>[0], _optional = {}): Promise<AdminRedirect> {
+    try {
+      const { rule } = await invoke<{ rule: Partial<AdminRedirect> & { id: string } }>(args);
+      // The tool intentionally omits actor and lineage fields. Fetch only this row and retain the
+      // tool's fields, which describe this exact write even if another edit landed before the read.
+      if (isRedirectProjection({ rule })) return rule;
+      const projection = await api.getRedirect({ id: rule.id });
+      return { ...projection, ...rule };
+    } catch (error) {
+      toAdminApiError({ error });
+    }
+  }
   return {
-    /** POST a bulk-import batch (1-500 rules, `MAX_IMPORT_BATCH_SIZE`). Always answers `207` on the
-     * wire; `fetch`/`request()` treat 2xx (incl. 207) as success, so the per-item `created`/`failed`
-     * breakdown always comes back as the resolved value, never a thrown `ApiError`. */
-    redirectsApi: createHttpRedirectsApi({ transport: hostTransport, basePath: `/workspaces/${workspaceId}/redirects` }),
-    redirectsEvents,
+    ...api,
+    createRedirect: (input, options = {}) => invokeRedirect({ toolId: 'redirects_create', input: { ...input, ...options } }),
+    updateRedirect: ({ id }, patch = {}) => invokeRedirect({ toolId: 'redirects_update', input: { ...patch, id } }),
   };
 }
-export const redirectsHostPorts = createRedirectsHostPorts({ transport: mediaTransport });
+
+export const redirectsHostPorts = createRedirectsHostPorts({ transport: mediaTransport,
+  invoke: createAdminToolInvoke({ request: requestOnce, workspaceId: WORKSPACE_ID }) });
 
 /** Bind the existing dictionary, parameterized helper tables and shared protocol labels.
  * @returns A pure translator; unknown keys and server values retain their current fallback.

@@ -1,0 +1,117 @@
+import type { ToolDescriptor } from "@jini-ai/core";
+import { defineJsonRoute, err, ok, validationError, type Result, type RouteInputContext, type RouteErrorPorts, type ServerApiError } from "@jini-ai/core/contracts/server";
+import type { ToolExecutionResult, ToolExecutor } from "@jini-ai/daemon";
+import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
+import type { Express } from "express";
+import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
+import type { OperatorPrincipalRecord } from "../../dev-auth.js";
+
+const TOOL_FIELDS = {
+  redirects_create: ["matchType", "fromPattern", "toTarget", "statusCode", "priority", "override"],
+  redirects_update: ["id", "status", "matchType", "fromPattern", "toTarget", "statusCode", "priority", "override"],
+} as const;
+type PilotToolId = keyof typeof TOOL_FIELDS;
+type CallInput = { toolId: string; input: Record<string, unknown> };
+type CallOutput = { data: unknown; executionId: string };
+type OperatorRun = { id: string; initiator: "operator-session" };
+
+export interface AdminToolCallDeps extends AdminJsonRoutePortDeps {
+  execute: ToolExecutor["execute"];
+  describe(required: { toolId: string }): ToolDescriptor | undefined;
+  mintOperationId(): string;
+}
+
+function asRecord({ value }: { value: unknown }, _optional = {}): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined;
+}
+
+function parseCall({ body, query }: Pick<RouteInputContext, "body" | "query">, _optional = {}): Result<CallInput> {
+  if (Object.keys(query).length !== 0) {
+    return err({ error: validationError({ message: "Send the redirect edit in the request body, without query parameters." }) });
+  }
+  const candidate = asRecord({ value: body });
+  if (!candidate || Object.keys(candidate).some(key => key !== "toolId" && key !== "input")) {
+    return err({ error: validationError({ message: "Send only toolId and input when editing redirects." }) });
+  }
+  const input = asRecord({ value: candidate.input });
+  if (typeof candidate.toolId !== "string" || !input) {
+    return err({ error: validationError({ message: "Enter a tool ID and send its redirect fields as an object." }) });
+  }
+  return ok({ value: { toolId: candidate.toolId, input } });
+}
+
+function admitted({ toolId, descriptor }: { toolId: string; descriptor: ToolDescriptor | undefined }, _optional = {}): toolId is PilotToolId {
+  // Registration independently checks handler risk. A session cookie can also accompany agent
+  // clicks, so no protected or spend tool can use this transport without a trusted-click gate.
+  const approval = descriptor?.metadata?.approval;
+  return Object.hasOwn(TOOL_FIELDS, toolId) && isDirectEdit({ descriptor })
+    && approval?.class === "edit" && approval.confirmation === "direct" && !approval.rule && !approval.input;
+}
+
+function isDirectEdit({ descriptor }: { descriptor: ToolDescriptor | undefined }, _optional = {}): boolean {
+  return descriptor?.sideEffects === "mutates-durable-state" && descriptor.readOnly === false
+    && descriptor.requiresConfirmation !== true && !descriptor.metadata?.mcpSource;
+}
+
+const REDIRECT_FAILURES: Readonly<Record<string, ServerApiError>> = {
+  REDIRECTS_FORBIDDEN: { code: "FORBIDDEN", message: "Your operator session does not have permission to manage redirects." },
+  REDIRECTS_NOT_FOUND: { code: "NOT_FOUND", message: "This redirect no longer exists. Refresh the redirect list." },
+  REDIRECTS_CONFLICT: { code: "CONFLICT", message: "A redirect already uses this source. Edit the existing rule or choose another source." },
+  REDIRECTS_VALIDATION: { code: "VALIDATION_FAILED", message: "Check the redirect match type, source pattern, destination, status code and priority." },
+  REDIRECTS_LOOP: { code: "VALIDATION_FAILED", message: "That destination would create a redirect loop. Choose another destination." },
+  REDIRECTS_TARGET_NOT_ALLOWED: { code: "VALIDATION_FAILED", message: "Choose an allowed redirect destination, such as a public path on this site." },
+};
+
+function failedCall({ result }: { result: ToolExecutionResult }, _optional = {}): Result<CallOutput> {
+  if (result.status === "denied" || result.status === "confirmation-denied") {
+    return err({ error: REDIRECT_FAILURES.REDIRECTS_FORBIDDEN! });
+  }
+  // The model result may include input and recovery guidance. Only use its allowlisted code.
+  if (result.errorKind === "validation") {
+    const code = /^REDIRECTS_[A-Z_]+(?=:)/.exec(result.error ?? "")?.[0] ?? "";
+    return err({ error: REDIRECT_FAILURES[code] ?? REDIRECT_FAILURES.REDIRECTS_VALIDATION! });
+  }
+  return err({ error: { code: "SERVICE_UNAVAILABLE",
+    message: "The redirect edit did not return a result. Check the redirect list before submitting again." } });
+}
+
+async function handleCall({ input: { toolId, input }, context, deps }: {
+  input: CallInput; context?: OperatorPrincipalRecord | undefined; deps: AdminToolCallDeps;
+}, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<Result<CallOutput>> {
+  if (!context) return err({ error: { code: "UNAUTHORIZED", message: "Sign in to the admin to edit redirects." } });
+  if (!admitted({ toolId, descriptor: deps.describe({ toolId }) })) {
+    return err({ error: { code: "FORBIDDEN", message: "Only redirect creation and updates are available through this admin tool route." } });
+  }
+  const fields: readonly string[] = TOOL_FIELDS[toolId];
+  if (Object.keys(input).some(key => !fields.includes(key))) {
+    return err({ error: validationError({ message: "Send only redirect fields in input. The admin session supplies the site and caller." }) });
+  }
+  const initiator = "operator-session";
+  // Jini's published attempt audit records runId, not an initiator column. Namespace this
+  // server-minted ID there; the initiator is never inferred from the principal or used as a grant.
+  const run: OperatorRun = { initiator, id: `${initiator}:${deps.mintOperationId()}` };
+  const result = await deps.execute({ toolId, input, principal: { id: context.id }, run }, signal ? { signal } : {});
+  if (result.status !== "completed") return failedCall({ result });
+  return ok({ value: { data: result.output, executionId: result.executionId } });
+}
+
+const toolCallRoute = defineJsonRoute<CallInput, CallOutput, AdminToolCallDeps, OperatorPrincipalRecord>({
+  method: "post",
+  path: "/api/admin/v1/workspaces/:workspaceId/tools/call",
+  parse: parseCall,
+  handle: handleCall,
+}, { requireSameOrigin: true });
+
+/** Bind the two edit-class redirect tools without granting the session additional permissions. */
+export function registerAdminToolCallRoute({ app, errors, deps }: {
+  app: Express; errors: RouteErrorPorts; deps: AdminToolCallDeps;
+}, _optional = {}): void {
+  mountAdminJsonRoute({ app, errors, spec: toolCallRoute, deps }, {
+    authorization: "direct",
+    sessionCredentialOnly: { permission: "admin.redirects.manage", message: "Sign in with an operator session to edit redirects. API keys are not accepted here." },
+    workspaceRefusal: () => ({ status: 404, body: { error: { code: "NOT_FOUND", message: "This admin session cannot edit redirects in that workspace." } } }),
+    failure: { operation: "admin.tools.call", code: "INTERNAL_ERROR",
+      message: "The redirect edit did not return a result. Check the redirect list before submitting again." },
+  });
+}
