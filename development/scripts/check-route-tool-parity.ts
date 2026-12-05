@@ -27,7 +27,6 @@
  *   --base    compare strict mode with this Git ref. Fetch first and use --strict --base origin/main.
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -146,10 +145,7 @@ function checkLiveContextProvider({ problems }: { problems: string[] }, _optiona
   }
 }
 
-// SHA256 of the explicitly reviewed T2/T3 snapshot, consulted only before controls land on base.
-const REVIEWED_INITIAL_CONTROLS = "00c548439312d7f3557cffbc2c212da7e62cb17b65f088770cb97c455d4f775a";
-
-function liveControls({ tools, file }: { tools: readonly LiveTool[]; file: ParityFile }, _optional = {}) {
+function liveControls({ tools }: { tools: readonly LiveTool[] }, _optional = {}) {
   const sources = new Map<string, ControlSourceKind>();
   const invokeIds = new Map<string, string>();
   const discoveryProblems: string[] = [];
@@ -167,9 +163,7 @@ function liveControls({ tools, file }: { tools: readonly LiveTool[]; file: Parit
   for (const capability of FRONTEND_CONTROL_CAPABILITIES) sources.set(`frontend:${capability.id}`, "frontend");
   const contexts = pageContexts({ problems: discoveryProblems });
   for (const id of contexts.keys()) sources.set(id, "context");
-  const digest = createHash("sha256").update(JSON.stringify(file.controls ?? {})).digest("hex");
-  return { sources, invokeIds, contexts, discoveryProblems, tools: new Map(tools.map(tool => [tool.id, tool])),
-    allowInitialBaseline: digest === REVIEWED_INITIAL_CONTROLS };
+  return { sources, invokeIds, contexts, discoveryProblems, tools: new Map(tools.map(tool => [tool.id, tool])) };
 }
 
 function adminRoutes(): { method: string; path: string }[] {
@@ -221,7 +215,7 @@ if (args.seed) {
   writeFileSync(parityFile, `${JSON.stringify(file, null, 2)}\n`);
   console.log(`seeded ${path.relative(repoRoot, parityFile)}`);
 }
-const input = { routes, toolIds: new Set(tools.map((t) => t.id)), file, controls: liveControls({ tools, file }) };
+const input = { routes, toolIds: new Set(tools.map((t) => t.id)), file, controls: liveControls({ tools }) };
 const { report, problems } = base
   ? checkStrictParity({ ...input, base: base.data })
   : { report: classifyParity(input), problems: [] };

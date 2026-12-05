@@ -433,15 +433,39 @@ test("strict parity allows only a same-route intentional conversion with a stabl
 });
 
 
-test("request parity keys different bodies at the same endpoint as different write variants", () => {
+test("legacy request IDs survive formatting, body renames, and header edits", () => {
   const file = "example.ts";
-  const scan = (value: boolean) => scanAdminRequestSites({ file, source:
-    `authenticatedAdminRequest({ path: "/menu", method: "PATCH", body: { enabled: ${value} } });`,
+  const original = 'authenticatedAdminRequest({ path: "/menu", method: "PATCH", body: payload });';
+  const edited = `authenticatedAdminRequest({
+    path: "/menu", method: "PATCH", body: menuUpdate, headers: { "X-Client": "admin" },
+  });`;
+  const [before] = scanAdminRequestSites({ file, source: original });
+  const [after] = scanAdminRequestSites({ file, source: edited });
+  assert.ok(before && after);
+  assert.equal(after.id, before.id);
+});
+
+test("request parity keys sorted literal body keys at the same endpoint as write variants", () => {
+  const file = "example.ts";
+  const scan = (body: string) => scanAdminRequestSites({ file, source:
+    `authenticatedAdminRequest({ path: "/menu", method: "PATCH", body: { ${body} } });`,
   });
-  assert.equal(scan(true)[0]?.kind, "request");
-  assert.match(scan(true)[0]?.id ?? "", /^request:example.ts\|PATCH\|\/menu\|/);
-  assert.notEqual(scan(true)[0]?.id, scan(false)[0]?.id);
+  const [site] = scan('enabled: true, settings: { title: "Menu" }');
+  assert.equal(site?.kind, "request");
+  assert.match(site?.id ?? "", /^request:example.ts\|PATCH\|\/menu\|/);
+  assert.equal(site?.id, scan('settings: { label: "New menu" }, enabled: false')[0]?.id);
+  assert.notEqual(site?.id, scan('visible: true, settings: { title: "Menu" }')[0]?.id);
   assert.equal(scanAdminRequestSites({ file, source: 'createHttpMenuApi({ basePath: "/menus", transport });' })[0]?.kind, "adapter");
+});
+
+test("request parity reads literal keys from a JSON-stringified body in request init", () => {
+  const scan = (body: string) => scanAdminRequestSites({ file: "example.ts", source:
+    `request({ path: "/menu" }, { init: { method: "PATCH", body: JSON.stringify(${body}) } });`,
+  })[0];
+  const original = scan("{ title }");
+  assert.ok(original);
+  assert.equal(original.id, scan('{ "title": nextTitle }')?.id);
+  assert.notEqual(original.id, scan("{ enabled }")?.id);
 });
 
 test("the tool call transport cannot import a plugin, MCP or frontend executor", () => {

@@ -276,7 +276,7 @@ export function checkStrictParity(required: ParityInput & { readonly base: unkno
       problems.push(`new intentional exemption: ${key}`);
     }
   }
-  if (required.controls) problems.push(...controlDebtProblems({ ...required, controls: required.controls }));
+  if (required.controls) problems.push(...controlDebtProblems({ file: required.file, base: required.base }));
   return { report, problems };
 }
 
@@ -449,7 +449,6 @@ type ControlInput = {
   contexts?: ReadonlyMap<string, ContextCoverage>;
   invokeIds?: ReadonlyMap<string, string>;
   discoveryProblems?: readonly string[];
-  allowInitialBaseline?: boolean;
 };
 
 const ISSUE = /^TOVU-PARITY-[A-Z0-9-]+$/;
@@ -571,14 +570,15 @@ function matchesDescriptor({ schema, input }: { schema: unknown; input: unknown 
   }
 }
 
-function controlDebtProblems({ file, base, controls }: ParityInput & { base: unknown; controls: ControlInput }, _optional = {}): string[] {
+function controlDebtProblems({ file, base }: { file: unknown; base: unknown }, _optional = {}): string[] {
   const current = parityControls(file);
   if (!current) return [];
   const trusted = parityControls(base);
   if (!trusted) {
+    // SHA256 of the explicitly reviewed T2/T3 snapshot, consulted only before controls land on base.
     // The first reviewed snapshot may introduce debt only once. Later runs use the trusted base.
-    return controls.allowInitialBaseline && isRecord(base) && !Object.hasOwn(base, "controls")
-      ? [] : ["Base parity file must contain reviewed controls"];
+    // That bootstrap is retired. The trusted base must now always contain controls.
+    return ["Base parity file must contain reviewed controls"];
   }
   const problems = validateBaseControls({ trusted });
   for (const [id, entry] of Object.entries(current)) {
