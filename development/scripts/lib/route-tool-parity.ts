@@ -586,11 +586,10 @@ function controlDebtProblems({ file, base }: { file: unknown; base: unknown }, _
     return digest === REVIEWED_INITIAL_CONTROLS && isRecord(base) && !Object.hasOwn(base, "controls")
       ? [] : ["Base parity file must contain reviewed controls"];
   }
-  const problems = validateBaseControls({ trusted });
+  const problems = [...validateBaseControls({ trusted }), ...legacyTransportProblems({ current, trusted })];
   for (const [id, entry] of Object.entries(current)) {
     if (!isRecord(entry)) continue;
     const previous = trusted[id];
-    if (entry.transport === "legacy" && (!isRecord(previous) || previous.transport !== "legacy")) problems.push(`new legacy transport: ${id}`);
     if (entry.gap !== undefined && (!isRecord(previous) || previous.issue !== entry.issue)) problems.push(`new control gap: ${id}`);
   }
   return problems;
@@ -603,4 +602,33 @@ function validateBaseControls({ trusted }: { trusted: Record<string, unknown> },
     if (entry.transport !== undefined && !TRANSPORT.has(entry.transport as string)) return [`Invalid base control transport: ${id}`];
     return [];
   });
+}
+
+const EMPTY_BODY_KEY_HASH = createHash("sha256").update("[]").digest("hex").slice(0, 12);
+
+function legacyTransportCounts({ controls }: { controls: Record<string, unknown> }, _optional = {}): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const [id, entry] of Object.entries(controls)) {
+    if (!isRecord(entry) || entry.transport !== "legacy") continue;
+    // The trailing variant already fingerprints sorted literal body keys. File and path text can change independently.
+    const [, method, ...targetAndVariant] = sourceIdOf(id).split("|");
+    const variant = targetAndVariant.at(-1);
+    // Bindings fingerprint their adapter operation instead, and unresolved calls have no discovered literal keys.
+    const bodyKeyHash = id.startsWith("adapter:") || variant === "unresolved" ? EMPTY_BODY_KEY_HASH : variant;
+    const group = `${method}|${bodyKeyHash}`;
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function legacyTransportProblems({ current, trusted }: {
+  current: Record<string, unknown>; trusted: Record<string, unknown>;
+}, _optional = {}): string[] {
+  const allowed = legacyTransportCounts({ controls: trusted });
+  const problems: string[] = [];
+  for (const [group, count] of legacyTransportCounts({ controls: current })) {
+    const previous = allowed.get(group) ?? 0;
+    if (count > previous) problems.push(`new legacy transport: ${group} (base ${previous}, live ${count})`);
+  }
+  return problems;
 }

@@ -17,6 +17,7 @@
  * triaged and rejects invalid mappings and new gaps or intentional exemptions by exact route ID.
  * The same check validates request variants, frontend capabilities and page context, and ratchets
  * legacy write expressions by their exact control IDs.
+ * The exact-ID debt rule has since changed to counts by method and sorted literal body keys, independent of file or path.
  *
  * Usage:
  *   npm run check:route-tool-parity -- [--seed] [--strict [--base <ref>]] [--json]

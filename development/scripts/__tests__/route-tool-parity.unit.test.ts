@@ -111,9 +111,6 @@ test("strict parity rejects equal-count swaps between debt buckets", () => {
   } };
   const { problems } = checkStrictParity({ routes: ROUTES.slice(0, 2), toolIds: TOOL_IDS, file, base: KNOWN_DEBT });
   assert.deepEqual(problems, [`new gap: ${FORM_LIST}`, `new intentional exemption: ${FORM_DELETE}`]);
-  const base = { routes: {}, controls: { [CONTROL_ID]: { ...writeControl, transport: "invoke" }, [PAGE_ID]: pageControl } };
-  const candidate = { routes: {}, controls: { [CONTROL_ID]: writeControl, [PAGE_ID]: pageControl } };
-  assert.deepEqual(checkStrictParity({ ...controlInput, file: candidate, base }).problems, [`new legacy transport: ${CONTROL_ID}`]);
 });
 
 test("strict parity rejects a route rename carrying a gap at the same count", () => {
@@ -124,9 +121,6 @@ test("strict parity rejects a route rename carrying a gap at the same count", ()
   } };
   const { problems } = checkStrictParity({ routes: [ROUTES[0]!, renamed], toolIds: TOOL_IDS, file, base: KNOWN_DEBT });
   assert.deepEqual(problems, [`new gap: DELETE ${renamed.path}`]);
-  const base = { routes: {}, controls: { "request:old": writeControl, [PAGE_ID]: pageControl } };
-  const candidate = { routes: {}, controls: { [CONTROL_ID]: writeControl, [PAGE_ID]: pageControl } };
-  assert.deepEqual(checkStrictParity({ ...controlInput, file: candidate, base }).problems, [`new legacy transport: ${CONTROL_ID}`]);
 });
 
 test("strict parity accepts unchanged debt and debt removal", () => {
@@ -398,6 +392,75 @@ const controlInput = {
 const writeControl = { toolId: "forms_create_definition", input: { title: "Contact" }, surface: "server",
   watch: "needs-binding", transport: "legacy" };
 const pageControl = { toolId: "get_page_context", input: {}, surface: "frontend", watch: "ineligible", context: "route" };
+
+function legacyRequest({ file = "example.ts", path, method = "PATCH", body = "name, enabled" }: {
+  file?: string; path: string; method?: string; body?: string;
+}, _optional = {}): string {
+  const source = `authenticatedAdminRequest({ path: ${path}, method: "${method}", body: { ${body} } });`;
+  const [site] = scanAdminRequestSites({ file, source });
+  assert.ok(site?.kind === "request");
+  return site.id;
+}
+
+function strictLegacyProblems({ before, after }: { before: readonly string[]; after: readonly string[] }, _optional = {}): string[] {
+  const base = { routes: {}, controls: Object.fromEntries(before.map(id => [id, writeControl])) };
+  const file = { routes: {}, controls: Object.fromEntries(after.map(id => [id, writeControl])) };
+  const sources = new Map(after.map(id => [id, id.startsWith("adapter:") ? "adapter" : "request"] as const));
+  return checkStrictParity({ ...controlInput, controls: { ...controlInput.controls, sources }, file, base }).problems;
+}
+
+test("strict legacy counts survive path constant and parameter renames and reordered body keys", () => {
+  const before = [legacyRequest({ path: '`${BACKUPS}/plan|preview`' }), legacyRequest({ path: "themePath({ themeId })" }),
+    legacyRequest({ path: "IMPORTS" })];
+  const after = [legacyRequest({ path: '`${BACKUP_ROOT}/plan|preview`', body: "enabled, name" }),
+    legacyRequest({ path: "themePath({ id })" }), legacyRequest({ path: "IMPORT_ROOT" })];
+  assert.notDeepEqual(after, before);
+  assert.deepEqual(strictLegacyProblems({ before, after }), []);
+});
+
+test("strict legacy counts survive moving a request to another file", () => {
+  const path = "SHARES";
+  const before = [legacyRequest({ path, file: "site-transfer.ts" })];
+  const after = [legacyRequest({ path, file: "transfers/site-transfer.ts" })];
+  assert.notDeepEqual(after, before);
+  assert.deepEqual(strictLegacyProblems({ before, after }), []);
+});
+
+test("strict legacy counts do not use adapter operation names as body keys", () => {
+  const before = scanAdminRequestSites({ file: "example.ts", source: "createHttpMenuApi({ basePath: MENUS, transport });" });
+  const after = scanAdminRequestSites({ file: "example.ts", source: "createHttpFormApi({ basePath: FORMS, transport });" });
+  assert.equal(before.length, 1);
+  assert.equal(after.length, 1);
+  assert.deepEqual(strictLegacyProblems({ before: before.map(site => site.id), after: after.map(site => site.id) }), []);
+});
+
+test("strict legacy counts reject an additional request in an existing group", () => {
+  const existing = legacyRequest({ path: '`${IMPORTS}/queued|preview`' });
+  const added = legacyRequest({ path: "SHARES", file: "site-transfer.ts" });
+  const problems = strictLegacyProblems({ before: [existing], after: [existing, added] });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /^new legacy transport: PATCH\|[a-f0-9]{12} \(base 1, live 2\)$/);
+});
+
+test("strict legacy counts reject growth in a different method or body-key group", () => {
+  const path = "IMPORTS";
+  const existing = legacyRequest({ path });
+  for (const changed of [legacyRequest({ path, method: "POST" }), legacyRequest({ path, body: "name" })]) {
+    const problems = strictLegacyProblems({ before: [existing], after: [changed] });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0]!, /^new legacy transport: (PATCH|POST)\|[a-f0-9]{12} \(base 0, live 1\)$/);
+  }
+});
+
+test("strict legacy counts do not credit a non-legacy row in the base", () => {
+  const id = legacyRequest({ path: "IMPORTS" });
+  const base = { routes: {}, controls: { [id]: { ...writeControl, transport: "exempt" } } };
+  const file = { routes: {}, controls: { [id]: writeControl } };
+  const sources = new Map([[id, "request"]] as const);
+  const { problems } = checkStrictParity({ ...controlInput, controls: { ...controlInput.controls, sources }, file, base });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /^new legacy transport: PATCH\|[a-f0-9]{12} \(base 0, live 1\)$/);
+});
 
 test("rejects missing and stale controls", () => {
   const report = classifyParity({ ...controlInput, file: { routes: {}, controls: { "request:gone": writeControl } } });
