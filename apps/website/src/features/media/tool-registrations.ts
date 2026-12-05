@@ -226,12 +226,13 @@ const usageTool: AgentToolDefinition = {
   inputSchema: { type: "object", additionalProperties: false, required: ["mediaId"], properties: { mediaId: { type: "string", minLength: 1 } } },
 };
 
+export const mediaUsageCatalog = [usageTool] as const;
 export const mediaUsageRisk: DerivedRiskByToolId = new Map([[usageTool.name, "none"]]);
 
 export function buildMediaUsageRegistrations(deps: MediaUsageToolDeps, _optional = {}): ToolRegistration[] {
   return buildDomainRegistrations({
     domain: "media-usage", catalogModule: "features/media/tool-registrations.ts", metadata: mediaUsageMetadata,
-    catalog: indexCatalogById({ catalog: [usageTool] }), derivedRisk: mediaUsageRisk,
+    catalog: indexCatalogById({ catalog: mediaUsageCatalog }), derivedRisk: mediaUsageRisk,
     handlers: { media_where_used: async ctx => {
       const input = requireInputRecord({ input: ctx.input });
       refuseUnexpectedKeys({ input, allowed: ["mediaId"] });

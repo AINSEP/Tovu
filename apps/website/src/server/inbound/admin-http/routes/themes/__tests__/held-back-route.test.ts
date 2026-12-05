@@ -430,15 +430,19 @@ test("held-back restore tool refuses stale, replayed and wrong-actor approval", 
   const check = tools.find(tool => tool.descriptor.id === "theme_check_held_back")!;
   const restore = tools.find(tool => tool.descriptor.id === "theme_restore_held_back")!;
   const { digest } = await check.handler({ ...ctx, input: { themeId: GOOD } }) as { digest: string };
+  let exchangeId: string | undefined;
+  const options = { toolId: restore.descriptor.id };
+  const params = { decision: "confirm" };
   await assert.rejects(restore.handler({ ...ctx, input: { themeId: GOOD, digest } }, { emitSurface: async () => {
-    const exchangeId = exchanges.findTypedAnswerTarget({ principalId: ctx.principal.id, toolId: restore.descriptor.id })!;
-    const reply = { exchangeId, principalId: ctx.principal.id, params: { decision: "confirm" } };
-    const options = { toolId: restore.descriptor.id };
-    assert.equal(exchanges.deliver({ ...reply, principalId: "different-user" }, options).ok, false);
+    exchangeId = exchanges.findTypedAnswerTarget({ principalId: ctx.principal.id, toolId: restore.descriptor.id });
+    assert.ok(exchangeId);
+    const reply = { exchangeId, principalId: ctx.principal.id, params };
+    assert.deepEqual(exchanges.deliver({ ...reply, principalId: "different-user" }, options), { ok: false, reason: "binding-mismatch" });
     const manifest = path.join(held, "themes", GOOD, "theme.json");
     fs.appendFileSync(manifest, "\n");
     assert.equal(exchanges.deliver(reply, options).ok, true);
-    assert.equal(exchanges.deliver(reply, options).ok, false);
   } }), { code: "CHANGED_SINCE_CHECK" });
+  assert.ok(exchangeId);
+  assert.deepEqual(exchanges.deliver({ exchangeId, principalId: ctx.principal.id, params }, options), { ok: false, reason: "unknown-or-closed" });
   assert.equal(fs.existsSync(path.join(held, "themes", GOOD)), true);
 });

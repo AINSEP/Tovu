@@ -1,7 +1,12 @@
-import { supportsCombinedDeletePlan } from "../contracts/headless/assistant-permanent-deletes-policy.js";
 import { applyBatchInputs as applyCoreBatchInputs, batchEligibilityFor, defaultBatchableTools, ToolInputError, type ToolRegistration, type BatchableTool, type BatchOptOut } from '@jini-ai/core';
 import { THEME_CONTENT_REPLACEMENT_TOOL_IDS } from '../contracts/core/tool-metadata/theme.js';
 import { PERMANENT_DELETE_TOOLS } from '../contracts/headless/index.js';
+
+export function supportsCombinedDeletePlan({ toolId }: { toolId: string }, _optional = {}): boolean {
+  return toolId !== "trash_empty" && toolId !== "deployment_ops_unset_secret" &&
+    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" &&
+    PERMANENT_DELETE_TOOLS.some(tool => tool.id === toolId);
+}
 
 /** Cheap row-level writes the assistant repeats by the dozen (owner evidence, 2026-10-22: 145
  *  taxonomy_create_term, 83 redirects_tombstone, 51 taxonomy_assign_terms, 51

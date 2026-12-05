@@ -12,7 +12,7 @@ import { ADMIN_PERMANENT_DELETES_COPY } from "../owner-grant-bindings";
 
 /**
  * @file Host wiring for the engine's permanent-deletes screen (its behaviour is tested in
- * `@jini-ai/admin`): this admin's real 13-tool policy, its danger list, its canonical admin
+ * `@jini-ai/admin`): this admin's permanent-delete policy, its danger list, its canonical admin
  * destinations and its product copy reach the screen.
  */
 function fakePort(initial: AssistantPermanentDeletesSettings) {
@@ -36,15 +36,19 @@ describe("permanent deletes host wiring", () => {
     const dialog = screen.getByRole("dialog", { name: "Allow permanent deletes from chat?" });
     for (const danger of PERMANENT_DELETE_DANGERS) expect(within(dialog).getByText(danger)).toBeVisible();
   });
-  it("lists the 13 tools in their two groups", async () => {
+  it("lists every permanent-delete tool in its policy group", async () => {
     mount(fakePort({ enabled: true, allowedToolIds: [], canEdit: true })); await ready();
-    expect(screen.getAllByRole("checkbox")).toHaveLength(14);
-    expect(screen.getByRole("group", { name: "Content purges" })).toBeVisible(); expect(screen.getByRole("group", { name: "Settings deletes" })).toBeVisible();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(PERMANENT_DELETE_TOOLS.length + 1);
+    for (const tool of PERMANENT_DELETE_TOOLS) {
+      const group = within(screen.getByRole("group", { name: tool.group }));
+      expect(group.getByRole("checkbox", { name: tool.label })).toBeVisible();
+    }
   });
   it("uses the canonical admin destinations and does not invent a secret-removal screen", async () => {
     mount(fakePort({ enabled: true, allowedToolIds: [], canEdit: true })); await ready();
     const links = screen.getAllByRole("link", { name: "Open admin screen" });
-    expect(links.map(link => link.getAttribute("href"))).toEqual(PERMANENT_DELETE_TOOLS.flatMap(tool => tool.adminPath ? [tool.adminPath] : []));
+    const destinations = PERMANENT_DELETE_TOOLS.flatMap(tool => tool.adminPath ? [tool.adminPath] : []);
+    expect(links.map(link => link.getAttribute("href")).sort()).toEqual(destinations.sort());
     expect(screen.getByText("No Tovu admin screen for this operation.")).toBeVisible();
   });
 });

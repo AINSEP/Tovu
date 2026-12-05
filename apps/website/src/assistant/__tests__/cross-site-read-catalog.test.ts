@@ -23,6 +23,14 @@ type Schema = { type?: string; properties?: Record<string, Schema>; required?: s
   minimum?: number; minLength?: number; minItems?: number; items?: Schema; format?: string; anyOf?: Schema[]; oneOf?: Schema[] };
 const properties = (tool: ToolRegistration) => (tool.descriptor.inputSchema as Schema)?.properties ?? {};
 
+const ACTIVE_SITE_READ_DOMAINS = {
+  ...CROSS_SITE_EXCLUDED,
+  'site-update': 'Update status reads the serving host runtime and its journal.',
+  'media-usage': 'Media usage binds the active site reference scanner.',
+  'sites-admin': 'Sites configuration belongs to the local installation.',
+  'theme-held-back': 'Held-back themes use the active quarantine and restore-plan gateway.',
+};
+
 /** Required fields only, using each schema's vocabulary; explicit inputs below cover runtime XOR selectors. */
 function minimal(schema: Schema): unknown {
   if (schema.const !== undefined) return schema.const;
@@ -55,16 +63,16 @@ test('complete production catalog classifies every reader and exercises every sc
   const reads = raw.filter(tool => isReadOnlyTool({ descriptor: tool.descriptor }));
   const toolExcluded = (tool: ToolRegistration) => Object.hasOwn(CROSS_SITE_EXCLUDED_TOOLS, tool.descriptor.id);
   const crossSite = reads.filter(tool => CROSS_SITE_READ_DOMAINS.has(byTool.get(tool.descriptor.id) ?? '') && !toolExcluded(tool));
-  const excluded = reads.filter(tool => Object.hasOwn(CROSS_SITE_EXCLUDED, byTool.get(tool.descriptor.id) ?? '') || toolExcluded(tool));
+  const excluded = reads.filter(tool => Object.hasOwn(ACTIVE_SITE_READ_DOMAINS, byTool.get(tool.descriptor.id) ?? '') || toolExcluded(tool));
   const counts = `${crossSite.length} cross-site tools, ${excluded.length} EXCLUDED tools`;
   t.diagnostic(counts);
   const unclassified = reads.filter(tool => {
     const domain = byTool.get(tool.descriptor.id) ?? '<unknown>';
-    return Number(CROSS_SITE_READ_DOMAINS.has(domain)) + Number(Object.hasOwn(CROSS_SITE_EXCLUDED, domain)) !== 1;
+    return Number(CROSS_SITE_READ_DOMAINS.has(domain)) + Number(Object.hasOwn(ACTIVE_SITE_READ_DOMAINS, domain)) !== 1;
   }).map(tool => `${byTool.get(tool.descriptor.id) ?? '<unknown>'}: ${tool.descriptor.id}`);
   assert.deepEqual(unclassified, [], `${counts}; unclassified/overlapping domains: ${unclassified.join(', ')}`);
   assert.ok(crossSite.length > 0 && excluded.length > 0, counts);
-  for (const domain of CROSS_SITE_READ_DOMAINS) assert.ok(!Object.hasOwn(CROSS_SITE_EXCLUDED, domain), `${counts}; overlapping ${domain}`);
+  for (const domain of CROSS_SITE_READ_DOMAINS) assert.ok(!Object.hasOwn(ACTIVE_SITE_READ_DOMAINS, domain), `${counts}; overlapping ${domain}`);
   // A per-tool exclusion carves one read out of an otherwise cross-site domain; anywhere else it is dead config.
   for (const id of Object.keys(CROSS_SITE_EXCLUDED_TOOLS)) {
     const tool = reads.find(read => read.descriptor.id === id);

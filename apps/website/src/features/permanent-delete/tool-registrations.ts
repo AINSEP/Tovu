@@ -1,7 +1,7 @@
 import { bindPermanentDeleteTools, type PermanentDeleteRuntimeDeps } from "@jini-ai/cms/trash/permanent/tool-registrations";
 import { createPermanentDeleteAgentToolCatalog, createPermanentDeleteSpecs } from "@jini-ai/cms/trash/permanent/agent-tools";
 import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, refuseUnexpectedKeysPort as refuseUnexpectedKeys, type AgentToolDefinition, type DerivedRiskByToolId, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, refuseUnexpectedKeys, refuseUnexpectedKeysPort, type AgentToolDefinition, type DerivedRiskByToolId, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { mediaProviderDeleteMetadata } from "../../contracts/core/tool-metadata/admin-parity.js";
@@ -26,7 +26,7 @@ export interface PermanentDeleteHostDeps {
 export type PermanentDeleteToolDeps = PermanentDeleteRuntimeDeps;
 
 export const { buildPermanentDeleteRegistrations, contributePermanentDeleteTools } = bindPermanentDeleteTools({
-  host: { specs: PERMANENT_DELETE_SPECS, catalog: permanentDeleteAgentToolCatalog, approvalToolHandler, notConfirmedResult, refuseUnexpectedKeys },
+  host: { specs: PERMANENT_DELETE_SPECS, catalog: permanentDeleteAgentToolCatalog, approvalToolHandler, notConfirmedResult, refuseUnexpectedKeys: refuseUnexpectedKeysPort },
 });
 
 // The admin media provider row uses the same integrations permission.
@@ -39,6 +39,7 @@ const mediaProviderDeleteTool: AgentToolDefinition = {
   inputSchema: { type: "object", additionalProperties: false, required: ["providerId"],
     properties: { providerId: { type: "string", minLength: 1, maxLength: 200 } } },
 };
+export const mediaProviderDeleteCatalog = [mediaProviderDeleteTool] as const;
 export const mediaProviderDeleteRisk: DerivedRiskByToolId = new Map([[DELETE_MEDIA_PROVIDER, "deletes-durable-state"]]);
 
 export function buildMediaProviderDeleteRegistrations(
@@ -71,7 +72,7 @@ export function buildMediaProviderDeleteRegistrations(
     },
   }, { flag: "removed" });
   return buildDomainRegistrations({ domain: "media-provider-delete", catalogModule: "features/permanent-delete/tool-registrations.ts",
-    catalog: indexCatalogById({ catalog: [mediaProviderDeleteTool] }), derivedRisk: mediaProviderDeleteRisk, metadata: mediaProviderDeleteMetadata,
+    catalog: indexCatalogById({ catalog: mediaProviderDeleteCatalog }), derivedRisk: mediaProviderDeleteRisk, metadata: mediaProviderDeleteMetadata,
     handlers: { [DELETE_MEDIA_PROVIDER]: remove },
   });
 }

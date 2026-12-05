@@ -146,7 +146,7 @@ export interface HeldBackToolDeps {
 
 const HELD_BACK_RESTORE_ID = "theme_restore_held_back";
 const THEME_ID = { type: "string", minLength: 1, maxLength: 160 } as const;
-const heldBackCatalog: readonly AgentToolDefinition[] = [
+export const heldBackCatalog: readonly AgentToolDefinition[] = [
   { name: "theme_list_held_back", description: "List quarantined themes and the held-back theme the imported site had selected.",
     sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
     inputSchema: { type: "object", additionalProperties: false, properties: {} } },

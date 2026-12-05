@@ -39,7 +39,7 @@ import { createToolExecutor } from "@jini-ai/daemon";
 import { adminScreenLinkAgentToolCatalog } from "../admin-screen-link-tool.js";
 import { toolGapsAgentToolCatalog } from "../tool-gaps-tool.js";
 import { resolveBatchableTools, applyBatchInputs } from "../batch-tool-inputs.js";
-import { permanentDeleteAgentToolCatalog } from "../../features/permanent-delete/tool-registrations.js";
+import { mediaProviderDeleteCatalog, permanentDeleteAgentToolCatalog } from "../../features/permanent-delete/tool-registrations.js";
 import { agentPluginConnectDomainCatalog } from "../../features/agent-plugins/tool-registrations.js";
 import { databaseTransferAgentToolCatalog } from "../../features/database-transfer/tool-registrations.js";
 import { agentPluginSearchToolCatalog } from "@jini-ai/agent-plugins/lifecycle/host-tools";
@@ -74,6 +74,7 @@ import { catalog as agentPauseCatalog } from "../../server/runtime/composition/a
 import { siteUpdateCatalog } from "../../features/site-update/tools.js";
 import { storageAgentToolCatalog } from "../../features/storage/agent-tools.js";
 import { convertVideoToolDefinition } from "@jini-ai/cms/media";
+import { mediaUsageCatalog } from "../../features/media/tool-registrations.js";
 import { withLargeUploadRouting } from "@jini-ai/cms/media/site/large-upload-routing";
 import { LARGE_UPLOAD_ROUTING } from "../../features/media/large-upload-routing-copy.js";
 import { assistantHistoryToolCatalog } from "@jini-ai/chat/store/runtime";
@@ -95,6 +96,7 @@ import { getSettingsAgentToolCatalog } from "@jini-ai/core/settings";
 import { uiLocalesAgentToolCatalog } from "@jini-ai/cms/settings/site/ui-locales-tool";
 import { siteInspectionAgentToolCatalog } from "#src/features/site-inspection/catalog-host";
 import { sitesAgentToolCatalog } from "../../features/sites/index.js";
+import { sitesAdminCatalog } from "../../features/sites/agent-tools.js";
 import { siteBackupAgentToolCatalog } from "../../features/site-backup/tool-registrations.js";
 import { sourceControlAgentToolCatalog } from "../../features/source-control/tool-registrations.js";
 import { siteEvidenceAgentToolCatalog } from "@jini-ai/diagnostics/web-evidence/agent-tools";
@@ -107,6 +109,7 @@ import { identityAgentToolCatalog } from "@jini-ai/user-management/server";
 import { USER_CREATE_DESCRIPTION_SUFFIX, withoutPassword } from "@jini-ai/user-management/identity/tool-registrations";
 import { getWebhooksAgentToolCatalog } from "@jini-ai/integrations/webhooks/tools";
 import { getThemesAgentToolCatalog } from "../../features/theme/agent-tools.js";
+import { heldBackCatalog } from "../../features/theme/tool-registrations.js";
 import { setActiveThemeAgentToolCatalog } from "../../features/theme/set-active-theme-tool.js";
 import { previewSwitcherAgentToolCatalog } from "../../features/theme/preview-switcher-tools.js";
 import { duplicateThemeAgentToolCatalog } from "../../features/theme/duplicate-theme-tool.js";
@@ -268,7 +271,7 @@ function wiredRegistration(toolId: string, existing?: ContentTypeRecord): ToolRe
  * Catalog-local AgentToolDefinition types have differing required fields (for example inputSchema
  * and actorClassRule), so structural casts adapt them to this map's common catalog type.
  */
-const CATALOGS_BY_DOMAIN: Record<string, AgentToolDefinition[]> = {
+const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   observability: createObservabilityAgentToolCatalog({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }),
   "project-keys": projectKeysCatalog,
   consent: consentAgentToolCatalog,
@@ -287,6 +290,10 @@ const CATALOGS_BY_DOMAIN: Record<string, AgentToolDefinition[]> = {
   "theme-set-page-published": themePagePublishedCatalog as unknown as AgentToolDefinition[],
 
   "permanent-delete": permanentDeleteAgentToolCatalog,
+  "media-usage": mediaUsageCatalog,
+  "sites-admin": sitesAdminCatalog,
+  "theme-held-back": heldBackCatalog,
+  "media-provider-delete": mediaProviderDeleteCatalog,
   "domain-dns": [...domainDnsAgentToolCatalog, ...dnsChangeAgentToolCatalog, ...mailDnsAgentToolCatalog] as unknown as AgentToolDefinition[],
   "email-templates": emailTemplatesAgentToolCatalog as unknown as AgentToolDefinition[],
   "content-types": contentTypesAgentToolCatalog,
@@ -646,7 +653,10 @@ test("the returned fields array is a copy — a tool caller cannot mutate domain
 // ---------------------------------------------------------------------------
 
 /** The gated-mutation execute tools wired through `humanConfirmedToolHandler` . */
-const HUMAN_CONFIRMED_TOOL_IDS: readonly string[] = ["backup_execute_restore", "database_execute_migrate_forward", "taxonomy_execute_merge_term", "publish_content_execute_pull"];
+const HUMAN_CONFIRMED_TOOL_IDS: readonly string[] = [
+  "backup_execute_restore", "database_execute_migrate_forward", "taxonomy_execute_merge_term",
+  "publish_content_execute_pull", "theme_restore_held_back",
+];
 
 test("the real catalog and this layer's independent classification agree for every wired tool", () => {
   for (const id of registrationsById().keys()) {
@@ -693,7 +703,7 @@ test("a tool declaring confirmer-must-equal-own-delegatedBy cannot be wired with
   );
 });
 
-test("the only wired tools carrying a confirmation-requiring actor-class rule are the four that ask the human in chat", () => {
+test("only the reviewed human-confirmed tools carry a confirmation-requiring actor-class rule", () => {
   const carrying: string[] = [];
   for (const id of registrationsById().keys()) {
     if (DERIVED_CONTENT_READ_IDS.has(id)) continue; // read-only by construction — see DERIVED_CONTENT_READ_IDS's own doc

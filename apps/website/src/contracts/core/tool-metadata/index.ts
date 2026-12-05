@@ -39,7 +39,7 @@ import { toolMetadata as newsletter } from '@jini-ai/core/tool-metadata/newslett
 import { toolMetadata as pages } from '@jini-ai/core/tool-metadata/pages';
 import { toolMetadata as permanent_delete } from '@jini-ai/core/tool-metadata/permanent-delete';
 import { createPluginRuntimeToolMetadata } from '@jini-ai/core/tool-metadata/plugin-runtime';
-import { toolMetadata as post } from '@jini-ai/core/tool-metadata/post';
+import { toolMetadata as jiniPost } from '@jini-ai/core/tool-metadata/post';
 import { toolMetadata as publish_content } from '@jini-ai/cms/publish/content/tool-metadata';
 import { toolMetadata as recovery } from '@jini-ai/core/tool-metadata/recovery';
 import { toolMetadata as redirects } from '@jini-ai/core/tool-metadata/redirects';
@@ -90,6 +90,18 @@ type HostToolApprovalRule = 'http-method' | 'page-control' | 'export-commit' | '
 /** The core contract leaves `rule` open to any host; this app's catalog and evaluator use its own six rule names. */
 export type HostToolApprovalPolicy = ToolApprovalPolicy<HostToolApprovalRule>;
 
+const postUpdate = jiniPost.content_post_update;
+/** Tovu's Pages vocabulary helps distinguish CMS status edits from theme and collection actions. */
+export const postUpdateSearch = {
+  ...postUpdate.search,
+  queries: [
+    ...postUpdate.search.queries,
+    "Temporarily unpublish an existing page and return it to draft in Pages.",
+    "Unpublish a live CMS page and keep it offline for now.",
+    "Take a published page offline until its edits are ready.",
+  ],
+} as const;
+
 /**
  * One projection pass over domain-owned registration contracts, never handler-derived risk.
  * Shared placement lets the session callback gate read these facts without importing handlers
@@ -133,7 +145,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'pages', tools: pages },
   { domain: 'permanent-delete', tools: { ...permanent_delete, ...mediaProviderDeleteMetadata } },
   { domain: 'plugin-runtime', tools: pluginRuntimeToolMetadata },
-  { domain: 'post', tools: post },
+  { domain: 'post', tools: { ...jiniPost, content_post_update: { ...postUpdate, search: postUpdateSearch } } },
   { domain: 'publish-content', tools: publish_content },
   { domain: 'recovery', tools: recovery },
   { domain: 'redirects', tools: redirects },

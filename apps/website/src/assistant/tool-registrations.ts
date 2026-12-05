@@ -1,4 +1,3 @@
-import { supportsCombinedDeletePlan } from "../contracts/headless/assistant-permanent-deletes-policy.js";
 import type { BatchableTool } from "@jini-ai/core";
 import { withBatchInput } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -44,7 +43,7 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { PermanentDeleteHostDeps } from "../features/permanent-delete/tool-registrations.js";
 import { currentToolIdFor, deriveContentReadRegistrations } from "./content-read-tool.js";
-import { applyBatchInputs } from "./batch-tool-inputs.js";
+import { applyBatchInputs, supportsCombinedDeletePlan } from "./batch-tool-inputs.js";
 import type { AssistantToolContributions as GenericToolContributions } from "./tool-contribution-registry.js";
 
 import type { ContentTypesToolDeps } from "@jini-ai/cms/content-types";

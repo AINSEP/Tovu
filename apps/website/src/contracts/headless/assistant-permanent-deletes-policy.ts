@@ -28,11 +28,6 @@ export const PERMANENT_DELETE_TOOLS = [
   { id: "media_delete_provider_credential", group: SETTINGS_DELETES, label: "Delete a saved media provider credential", adminPath: "/admin/media?tab=external-providers" },
 ] as const satisfies readonly { readonly id: TovuChatPermanentDeleteToolId; readonly group: string; readonly label: string; readonly adminPath: string | null }[];
 export const PERMANENT_DELETE_TOOL_IDS: readonly TovuChatPermanentDeleteToolId[] = PERMANENT_DELETE_TOOLS.map(tool => tool.id);
-export function supportsCombinedDeletePlan({ toolId }: { toolId: string }, _optional = {}): boolean {
-  return toolId !== "trash_empty" && toolId !== "deployment_ops_unset_secret" &&
-    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" &&
-    PERMANENT_DELETE_TOOLS.some(tool => tool.id === toolId);
-}
 export const ASSISTANT_PERMANENT_DELETES_NAMESPACE = "core.assistant-permanent-deletes";
 export const ASSISTANT_PERMANENT_DELETES_KEY = "policy";
 export const ASSISTANT_PERMANENT_DELETES_WRITE_REASON = "Only the owner can change permanent delete access through the Admin AI Assistant danger confirmation.";

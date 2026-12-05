@@ -57,13 +57,21 @@ test("a check-only self-hosted installation never writes a target tag or restart
   const deps = (siteUpdateRuntime: SiteUpdateToolDeps["runtime"]) => ({ authorize: async () => undefined, readOwnerId: async () => "owner-1", runtime: siteUpdateRuntime });
   const registrations = buildSiteUpdateRegistrations(deps(runtime), { surfaceExchanges: {} } as never);
   assert.deepEqual(registrations.map((r) => r.descriptor.id), ["site_update_check"]);
-  const checked = await registrations[0]!.handler({ executionId: "e", principal: { id: "owner-1" }, run: { id: "r" }, input: {}, signal: new AbortController().signal } as never, {} as never) as { available: boolean; latest?: string };
+  const ctx = { executionId: "e", principal: { id: "owner-1" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
+  const checked = await registrations[0]!.handler(ctx) as { available: boolean; latest?: string };
   assert.equal(checked.available, true);
   assert.equal(checked.latest, "1.3.0");
+  const unavailable = buildSiteUpdateRegistrations(deps(bindSiteUpdateRuntime(base({}))), {} as never);
+  assert.deepEqual(unavailable.map((r) => r.descriptor.id), ["site_update_check"]);
+  assert.deepEqual(await unavailable[0]!.handler(ctx), {
+    availability: { kind: "unavailable" },
+    checked: false,
+    available: false,
+    message: "Site updates are unavailable on this host.",
+  });
   assert.deepEqual(fileWrites.filter((file) => file.includes("update-target-tag")), [], "boot and a check never write a target tag");
   assert.deepEqual(fileWrites, []);
   assert.deepEqual(restarts, []);
-  assert.deepEqual(buildSiteUpdateRegistrations(deps(bindSiteUpdateRuntime(base({}))), {} as never), []);
 });
 
 test("backup is a restore point kept under an opaque id, rollback restores it, and snapshot capability alone is not readiness", async () => {

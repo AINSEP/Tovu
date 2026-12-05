@@ -1,4 +1,5 @@
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
+import { postUpdateSearch } from "#src/contracts/core/tool-metadata/index";
 import { bindSitesAdminTools, listToolSiteTrash } from "./modules/sites.js";
 import { buildSitesAdminRegistrations, sitesAdminDerivedRisk } from "#src/features/sites/tool-registrations";
 import { bindHeldBackTools } from "./modules/theme-held-back.js";
@@ -497,6 +498,17 @@ function installSitesListTools({ contributions }: { contributions: AssistantTool
   } });
 }
 
+function installPostTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
+  const post = contributePostTools();
+  contributions.contributors.register({ contribution: { ...post, build: (deps, surfaces) =>
+    post.build(deps, surfaces).map(registration => {
+      const { descriptor } = registration;
+      if (descriptor.id !== "content_post_update") return registration;
+      return { ...registration, descriptor: { ...descriptor, metadata: { ...descriptor.metadata, search: postUpdateSearch } } };
+    }),
+  } });
+}
+
 function installSiteUpdateTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
   // Site update: absent unless the host composes a platform runtime as `siteUpdateRuntime` (desktop, self-hosted).
   // Only apply is now gated on that runtime; the status read can report unavailability.
@@ -663,7 +675,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   });
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
-  contributions.contributors.register({ contribution: contributePostTools() });
+  installPostTools({ contributions });
   contributions.contributors.register({ contribution: contributePostPreviewTools({ renderPostPreview: async ({ deps, input }) => {
     try { return await renderPostPreview({ deps: deps as Parameters<typeof renderPostPreview>[0]["deps"], input }); }
     catch (error) {

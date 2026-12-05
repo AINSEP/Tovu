@@ -16,12 +16,12 @@ export const toolMetadata = {
   },
   theme_check_held_back: {
     search: { keywords: "check validate held back quarantined theme digest restore plan" },
-    prerequisiteRead: "theme_list_held_back",
     approval: { class: "read", confirmation: "direct" },
   },
   theme_restore_held_back: {
+    title: "Restore a held-back theme",
+    summary: "Moves the checked version of a quarantined theme into the installed themes folder.",
     search: { keywords: "restore recover quarantined held back imported theme" },
-    prerequisiteRead: "theme_check_held_back",
     // Moving checked files out of quarantine changes the host trust boundary.
     approval: { class: "escalation", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
