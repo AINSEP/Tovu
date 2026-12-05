@@ -138,6 +138,11 @@ test("custom_credential_write_files runs normally and cannot be executed by a su
 const EXPECTED_ALLOWLIST = [
   // Site update: the apply card is the only way an update lands (its exchange-only click is redeemed on that card).
   "site_update_apply",
+  "sites_update_config",
+  "sites_set_home",
+  "sites_delete_trashed_site",
+  "media_delete_provider_credential",
+  "theme_restore_held_back",
   // Consent writes now use the same principal-bound policy exchange as other publish cards.
   "consent_update_settings",
   "consent_publish_settings",

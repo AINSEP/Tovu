@@ -132,7 +132,7 @@ export const sitesAgentToolCatalog: readonly AgentToolDefinition[] = [
 /** Catalog for the admin service exposed through this standalone contributor. */
 export const sitesReadAgentToolCatalog: AgentToolDefinition[] = [{
   name: "sites_list",
-  description: "Lists local client sites on this computer and the site currently serving. Call before sites_duplicate_site to find a source name, or to distinguish the running site from a queued switch for next restart. Returns {sites, currentSite, persistedSiteName, switchingEnabled}; includes the served directory even when unregistered. Read-only and available when site switching is disabled. Does not create, switch or duplicate sites. Pass a site's name as `site` to any read tool to read that site.",
+  description: "Lists local client sites on this computer and the site currently serving. Call before sites_duplicate_site to find a source name, or to distinguish the running site from a queued switch for next restart. Returns {sites, currentSite, persistedSiteName, switchingEnabled}; includes the served directory even when unregistered. Read-only and available when site switching is disabled. Does not create, switch or duplicate sites. Pass a site's name as `site` to any read tool to read that site. On hosts managing local sites, trash includes a bounded list of Trash IDs for restore or permanent removal.",
   sideEffects: "none",
   authorization: { permission: "system.read" },
   inputSchema: { type: "object", additionalProperties: false, properties: {} },
@@ -142,3 +142,32 @@ export const sitesReadAgentToolCatalog: AgentToolDefinition[] = [{
   sideEffects: "none", authorization: { permission: "system.read" },
   inputSchema: { type: "object", additionalProperties: false, required: ["name"], properties: { name: { type: "string", minLength: 1 } } },
 }];
+
+const SITE_ID_SCHEMA = { type: "string", minLength: 1, maxLength: 138 } as const;
+const NAMED_SITE_INPUT = { type: "object", additionalProperties: false, required: ["name"], properties: { name: SITE_FOLDER_NAME_SCHEMA } } as const;
+const TRASHED_SITE_INPUT = { type: "object", additionalProperties: false, required: ["id"], properties: { id: SITE_ID_SCHEMA } } as const;
+
+export const sitesAdminCatalog: readonly AgentToolDefinition[] = [
+  { name: "sites_get_config", description: "Read the local Sites configuration, including the home, discovery roots and database placement.",
+    sideEffects: "none", authorization: { permission: "system.read" },
+    inputSchema: { type: "object", additionalProperties: false, properties: {} } },
+  { name: "sites_update_config", description: "Change the local Sites settings after the human approves the exact changes.",
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION },
+    inputSchema: { type: "object", additionalProperties: false, minProperties: 1, properties: {
+      sitesHome: { type: "string", minLength: 1 }, siteRoots: { type: "array", items: { type: "string", minLength: 1 } },
+      databases: { type: "string", enum: ["inSite", "appData"] },
+    } } },
+  { name: "sites_set_home", description: "Choose the absolute folder where new local sites are created, after the human approves the exact path.",
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION },
+    inputSchema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: { type: "string", minLength: 1 } } } },
+  { name: "sites_start_site", description: "Start hosting the named local site from sites_list.",
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: NAMED_SITE_INPUT },
+  { name: "sites_stop_site", description: "Stop a named local site from sites_list.",
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: NAMED_SITE_INPUT },
+  { name: "sites_trash_site", description: "Move a stopped local site to recoverable Trash. Use sites_list to find its name.",
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: NAMED_SITE_INPUT },
+  { name: "sites_restore_site", description: "Restore a site from Trash by its ID from sites_list. Refuses an occupied destination.",
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: TRASHED_SITE_INPUT },
+  { name: "sites_delete_trashed_site", description: "Permanently delete one site by its Trash ID from sites_list. Requires the owner's grant and approval of that exact site.",
+    sideEffects: "deletes-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: TRASHED_SITE_INPUT },
+];

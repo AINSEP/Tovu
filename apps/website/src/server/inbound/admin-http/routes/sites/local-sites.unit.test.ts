@@ -37,7 +37,7 @@ function fixture() {
     await handler({ params, body }, res);
     return capture;
   }
-  return { app, effects, request, requestWithParams, supervisor, writes: () => writes, deny: () => { allowed = false; }, disable: () => { enabled = false; } };
+  return { app, deps, effects, request, requestWithParams, supervisor, writes: () => writes, deny: () => { allowed = false; }, disable: () => { enabled = false; } };
 }
 
 for (const action of ["restore", "delete"] as const) {
@@ -123,4 +123,25 @@ test("without an injected siteTrash the routes use the real site-trash module ag
   const { res, capture } = createCapturingResponse(); res.locals.principal = { id: "owner" };
   await handler({ params: { workspaceId: "ws", id: "alpha--00000000-0000-0000-0000-000000000000" }, body: {} }, res);
   assert.deepEqual(capture, { statusCode: 404, jsonBody: { code: "SITE_NOT_FOUND", error: "SITE_NOT_FOUND" } });
+});
+
+test("Sites lifecycle tools preserve host, running-site and restore-conflict guards", async () => {
+  const f = fixture();
+  const { bindSitesAdminTools } = await import("#src/server/runtime/composition/modules/sites");
+  const { buildSitesAdminRegistrations } = await import("#src/features/sites/tool-registrations");
+  const { LocalSiteError } = await import("#src/platform/site-dir/index");
+  let host = false;
+  const deps = { ...f.deps, get localSiteSupervisor() { return host ? f.supervisor : undefined; },
+    siteTrash: { ...f.deps.siteTrash!, restore() { throw new LocalSiteError({ code: "SITE_ALREADY_EXISTS" }); } } };
+  const tools = buildSitesAdminRegistrations({ deps: bindSitesAdminTools({ deps }, { supervisorForHost: () => undefined }), surfaces: {} as never });
+  const call = (id: string, input: unknown) => tools.find(tool => tool.descriptor.id === id)!.handler({
+    executionId: "e", run: { id: "r" }, principal: { id: "operator" }, input, signal: new AbortController().signal,
+  });
+  await assert.rejects(call("sites_start_site", { name: "alpha" }), /SITE_HOST_UNAVAILABLE/);
+  host = true;
+  await call("sites_start_site", { name: "alpha" });
+  await assert.rejects(call("sites_trash_site", { name: "alpha" }), /SITE_RUNNING/);
+  await call("sites_stop_site", { name: "alpha" });
+  assert.deepEqual(await call("sites_trash_site", { name: "alpha" }), { site: { id: "trash-id", name: "alpha", displayName: "alpha" } });
+  await assert.rejects(call("sites_restore_site", { id: "alpha--00000000-0000-0000-0000-000000000000" }), /SITE_ALREADY_EXISTS/);
 });

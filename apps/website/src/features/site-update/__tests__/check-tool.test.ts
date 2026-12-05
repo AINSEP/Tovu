@@ -83,9 +83,33 @@ for (const { label, raw, notes, message } of [
     const { toolDeps, authorized, fake } = deps({ latest: { version: "1.3.0", notes: raw } });
     const result = await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"));
 
-    assert.deepEqual(result, { checked: true, available: true, runningVersion: "1.2.0", latest: "1.3.0", notes, message });
+    assert.deepEqual(result, { checked: true, available: true, runningVersion: "1.2.0", latest: "1.3.0", notes, message, availability: { kind: "available", runningVersion: "1.2.0", latest: "1.3.0", notes: raw } });
     assert.deepEqual(authorized, ["system.read"]);
     assert.deepEqual(fake.calls, []);
     assert.equal(fake.state.liveVersion, "1.2.0");
   });
 }
+
+test("site_update_check reports unavailable on a host with no update runtime", async () => {
+  const { toolDeps, fake } = deps({ runtime: null });
+  const tools = buildSiteUpdateRegistrations(toolDeps, surfaces);
+  assert.deepEqual(tools.map(tool => tool.descriptor.id), ["site_update_check"]);
+  assert.deepEqual(await call(find(tools, "site_update_check")), {
+    checked: false, available: false, availability: { kind: "unavailable" },
+    message: "Site updates are unavailable on this host.",
+  });
+  assert.deepEqual(fake.calls, []);
+});
+
+test("site_update_check keeps a safely projected last attempt when the feed fails", async () => {
+  const { toolDeps } = deps();
+  const attempt = { status: "updating" as const, toVersion: "1.3.0", summary: "Update pending." };
+  toolDeps.runtime = { ...toolDeps.runtime!,
+    feed: { latestRelease: async () => { throw new Error("private feed URL"); } },
+    readLastAttempt: async () => ({ ...attempt, path: "/private/journal" }),
+  };
+  assert.deepEqual(await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check")), {
+    checked: false, available: false, availability: { kind: "check-failed" }, lastAttempt: attempt,
+    runningVersion: "1.2.0", message: "Could not check for updates. Nothing was changed.",
+  });
+});

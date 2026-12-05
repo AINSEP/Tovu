@@ -7,7 +7,7 @@ import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registration
 import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 import { installFirstPartyToolContributors } from "../tool-catalog-manifest.js";
 
-/** @file The site-update tools are in the first-party catalog and metadata, and stay absent until a host supplies a runtime. */
+/** @file The site-update tools are in the first-party catalog and metadata, with apply gated on a host runtime. */
 
 function siteUpdateContributor() {
   const contributions = {
@@ -20,8 +20,8 @@ function siteUpdateContributor() {
   return contributor;
 }
 
-test("site-update has no tools when the host supplies no update runtime", () => {
-  assert.deepEqual(siteUpdateContributor().build({ authorize: async () => ({ allowed: true, reason: "matched" }), workspaceId: "ws" } as never, {} as never), []);
+test("site-update exposes only its status read when the host supplies no update runtime", () => {
+  assert.deepEqual(siteUpdateContributor().build({ authorize: async () => ({ allowed: true, reason: "matched" }), workspaceId: "ws" } as never, {} as never).map(tool => tool.descriptor.id), ["site_update_check"]);
 });
 
 test("site-update offers both tools once a host supplies a runtime with a durable hand-off (FIX 16), and metadata covers them", () => {

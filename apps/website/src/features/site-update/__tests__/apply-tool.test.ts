@@ -149,6 +149,7 @@ test("the approval is for the version on the card: a feed that moves on while th
   assert.deepEqual(await invoke(check, {}), {
     checked: true, available: true, runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise.",
     message: "Version 1.4.0 is available: Surprise.",
+    availability: { kind: "available", runningVersion: "1.2.0", latest: "1.4.0", notes: "Surprise." },
   });
   assert.deepEqual(fake.calls, [], "checking the changed feed must not start the approved update");
   answer(surfaceExchanges, ui!, "confirm");

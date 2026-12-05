@@ -23,16 +23,32 @@ export interface ParityTool {
  * One route's classification. Exactly one of the shapes:
  * - `{ tools: ["id", ...] }` (non-empty): covered by those chat tools.
  * - `{ chatless: "<reason>" }`: no chat tool on purpose; the reason comes from {@link CHATLESS_REASONS}.
+ * - `{ chatless: "human-act", reason: "<why>", assistedBy: ["id", ...] }`: an authenticated human action.
  * - `{ gap: "<note>" }`: a confirmed gap: the chat should do this but cannot yet.
  * - `{ tools: [] }`: not triaged yet; `--seed` adds `suggested` / `suggestedChatless` hints.
  */
-export interface ParityEntry {
-  readonly tools?: readonly string[];
-  readonly chatless?: string;
-  readonly gap?: string;
+export type ParityEntry = ParityHints & (HumanActParityEntry | OtherParityEntry);
+
+interface ParityHints {
   readonly suggested?: readonly string[];
   readonly suggestedChatless?: string;
   readonly note?: string;
+}
+
+interface HumanActParityEntry {
+  readonly chatless: "human-act";
+  readonly reason: string;
+  readonly assistedBy: readonly [string, ...string[]];
+  readonly tools?: never;
+  readonly gap?: never;
+}
+
+interface OtherParityEntry {
+  readonly tools?: readonly string[];
+  readonly chatless?: Exclude<(typeof CHATLESS_REASONS)[number], "human-act"> | `${(typeof CHATLESS_REASON_PREFIXES)[number]}${string}`;
+  readonly gap?: string;
+  readonly reason?: never;
+  readonly assistedBy?: never;
 }
 
 export interface ParityFile {
@@ -41,7 +57,7 @@ export interface ParityFile {
 }
 
 /** Fixed reason vocabulary; the last two take a `:<detail>` suffix. */
-export const CHATLESS_REASONS = ["auth-session", "ui-only-asset", "streaming-transport", "internal-health"] as const;
+export const CHATLESS_REASONS = ["auth-session", "ui-only-asset", "streaming-transport", "internal-health", "human-act"] as const;
 export const CHATLESS_REASON_PREFIXES = ["covered-by-generic:", "intentional:"] as const;
 const [GENERIC_REASON, INTENTIONAL_REASON] = CHATLESS_REASON_PREFIXES;
 const ROUTE_ID = /^[A-Z][A-Z-]* \/\S*$/;
@@ -97,6 +113,9 @@ function isEntryField({ name, value }: { name: string; value: unknown }): boolea
     case "tools":
     case "suggested":
       return Array.isArray(value) && value.every(isNonBlankString);
+    case "assistedBy":
+      return Array.isArray(value) && value.length > 0 && value.every(isNonBlankString);
+    case "reason":
     case "gap":
       return isNonBlankString(value);
     case "chatless":
@@ -109,7 +128,10 @@ function isEntryField({ name, value }: { name: string; value: unknown }): boolea
 }
 
 function isParityEntry(entry: unknown): entry is ParityEntry {
-  return isRecord(entry) && Object.entries(entry).every(([name, value]) => isEntryField({ name, value }));
+  if (!isRecord(entry) || !Object.entries(entry).every(([name, value]) => isEntryField({ name, value }))) return false;
+  return entry.chatless === "human-act"
+    ? entry.reason !== undefined && entry.assistedBy !== undefined
+    : entry.reason === undefined && entry.assistedBy === undefined;
 }
 
 function parityRoutes(file: unknown): Record<string, unknown> | undefined {
@@ -143,7 +165,7 @@ function checkReferences({ report, key, entry, toolIds }: {
     return;
   }
   const generic = reason?.startsWith(GENERIC_REASON) ? [reason.slice(GENERIC_REASON.length)] : [];
-  for (const toolId of entry.tools ?? generic) {
+  for (const toolId of entry.tools ?? entry.assistedBy ?? generic) {
     if (!toolIds.has(toolId)) report.unknownToolIds.push({ route: key, toolId });
   }
 }

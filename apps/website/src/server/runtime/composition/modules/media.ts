@@ -328,14 +328,22 @@ export const registerAdminMediaDeleteProviderRoute: MediaProviderRouteRegistrar 
 /** The `RouteDeps` slice the usage route reads (the usage scan's repos plus the port fields). */
 type MediaWhereUsedDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "mediaRepo" | "entryRefsRepo" | "postRepo">;
 
+/** Resolve the same workspace-scoped asset and reference scan for either entry point. */
+export function bindMediaUsage({ deps }: { deps: MediaWhereUsedDeps }, _optional = {}): import("#src/features/media/tool-registrations").MediaUsageToolDeps {
+  return {
+    workspaceId: deps.workspaceId, authorize: (input) => deps.authorize(input),
+    mediaRepo: { findById: (input) => deps.mediaRepo.findById(input) },
+    findWhereUsed: (input) => findMediaWhereUsed({ deps, input }),
+  };
+}
+
 /** GET where-used (Jini spec `mediaWhereUsedRoute`). It read `deps.authorize` directly, never the
  *  publishing-credential override, so it mounts with `authorizeDirectOrRespond` semantics. The usage
  *  scan reads `deps` per request, so a test's later replacement of a repo method is still honoured. */
 export const registerAdminMediaWhereUsedRoute = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: MediaWhereUsedDeps }, _optional: Record<string, never> = {}): void => {
   mountAdminJsonRoute({ errors, app, spec: mediaWhereUsedRoute, deps: {
     ...mediaPortDeps({ deps }),
-    mediaRepo: { findById: (input) => deps.mediaRepo.findById(input) },
-    findWhereUsed: (input) => findMediaWhereUsed({ deps, input }),
+    ...bindMediaUsage({ deps }),
   } }, adminRouteMountOptions({ operation: "routes/media/where-used", authorization: "direct" }));
 };
 

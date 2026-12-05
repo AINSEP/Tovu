@@ -98,3 +98,24 @@ export function resolveSitesDeps(deps: SitesToolDeps) {
     duplicateSite: deps.duplicateSite ?? duplicateSiteReal,
   };
 }
+
+export type SitesSettingsAction = "config" | "home";
+export type SitesLifecycleAction = "start" | "stop" | "trash" | "restore" | "delete";
+export interface SiteTrashTarget {
+  id: string;
+  name: string;
+  displayName: string;
+  /** Private identity used only to invalidate a parked approval. */
+  fingerprint: string;
+}
+
+export interface SitesAdminToolDeps {
+  workspaceId: string;
+  authorize: AuthorizeFn;
+  settingsEnabled: () => boolean;
+  getConfig(required: Record<string, never>, optional?: { signal?: AbortSignal }): Promise<unknown>;
+  validateSettings(required: { action: SitesSettingsAction; input: Record<string, unknown> }): Record<string, unknown>;
+  saveSettings(required: { action: SitesSettingsAction; input: Record<string, unknown> }, optional?: { signal?: AbortSignal }): Promise<unknown>;
+  lifecycle(required: { action: SitesLifecycleAction; name?: string; id?: string; expected?: SiteTrashTarget }, optional?: { signal?: AbortSignal }): Promise<unknown>;
+  readTrashTarget(required: { id: string }): SiteTrashTarget;
+}

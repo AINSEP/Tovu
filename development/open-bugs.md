@@ -2150,3 +2150,14 @@ FIX: `retryTransientEvaluate` in `development/e2e/desktop/_fixtures.ts` retries 
 - **`dock-cleanup-done-keeps-ticks` (fixed, found by the visual check):** "Done" left chats ticked, so the next cleanup reopened with old rows counted in "Delete selected". useWiredChatCleanup now clears the ticks on close.
 - **Not fixed:** in dark theme the conversation row's hover background is nearly invisible.
 - These reach the desktop app with 0.1.34.
+
+### Media where-used scans every post in the workspace
+
+The admin route and `media_where_used` both call `findMediaWhereUsed`. Its
+`postRepo.list` loads every workspace post to find references that the widget
+index does not contain. Keep the current results while planning a separate
+migration. Backfill post and page references outside requests, then maintain
+them transactionally on writes. Cover HTML, structured bodies, SEO fields,
+current and retired slugs, and trashed entries used by the purge guard. Switch
+both readers to the index after comparing results with the current scan on
+existing sites.

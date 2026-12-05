@@ -19,6 +19,25 @@ export interface ReadSiteUpdateStatusRequired {
   readLastAttempt?: ((required: Record<string, never>, optional?: SiteUpdateCallOptions) => Promise<SiteUpdateStatusReply["lastAttempt"]>) | undefined;
 }
 
+/** The read half of the platform runtime, copied port by port so the write ports never travel with it. */
+function siteUpdateReadPorts({ runtime }: { runtime: SiteUpdateCheckRuntime | null | undefined }, _optional = {}): SiteUpdateStatusPorts | null {
+  if (!runtime) return null;
+  return { runningVersion: () => runtime.runningVersion(), feed: runtime.feed, ids: runtime.ids };
+}
+
+/** The runtime's read-only journal read alone, so no other supervisor port travels with it. */
+function lastAttemptReader({ runtime }: { runtime: SiteUpdateCheckRuntime | null | undefined }, _optional = {}): ReadSiteUpdateStatusRequired["readLastAttempt"] {
+  return runtime?.readLastAttempt?.bind(runtime);
+}
+
+/** Shared read binding for route and assistant, with no apply ports. */
+export function siteUpdateStatusRead(
+  { runtime, reportFailure }: { runtime: SiteUpdateCheckRuntime | null | undefined; reportFailure: ReadSiteUpdateStatusRequired["reportFailure"] },
+  _optional = {},
+): ReadSiteUpdateStatusRequired {
+  return { runtime: siteUpdateReadPorts({ runtime }), reportFailure, readLastAttempt: lastAttemptReader({ runtime }) };
+}
+
 /**
  * -> `unavailable` without I/O when no platform can update; otherwise `current`/`available`, or
  * `check-failed` when either read fails, plus `lastAttempt` when a journal reader is bound and has one.

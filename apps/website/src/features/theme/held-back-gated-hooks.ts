@@ -1,3 +1,8 @@
+import { confirm, execute, plan, type GatewayDeps } from "#src/contracts/core/gated-mutations/gateway";
+import { buildConfirmOnlyHooks } from "#src/contracts/core/gated-mutations/composition";
+import type { PrincipalKind } from "@jini-ai/core/gated-mutations";
+import { checkHeldBackTheme, listHeldBackThemes, restoreHeldBackTheme } from "./held-back-themes.js";
+import { chosenThemeHeldBack } from "./held-back-choice.js";
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
 import { planHashOf, resolveActorClassIdentity } from "#src/contracts/core/gated-mutations/composition";
 
@@ -49,4 +54,49 @@ export function buildHeldBackRestoreHooks<TResult>(
     executeMutation: async () => required.restore(),
     resolveActorClassIdentity,
   };
+}
+
+type HeldBackActor = { principalId: string; principalKind: PrincipalKind };
+
+interface HeldBackOperationsDeps extends Omit<Parameters<typeof restoreHeldBackTheme>[0], "themeId" | "approvedDigest"> {
+  workspaceId: string;
+  gateway: () => GatewayDeps;
+  readActiveThemeId: () => Promise<string | null>;
+  refreshPreviews: () => void;
+}
+
+/** Bind the quarantine and gateway operations once for both surfaces. */
+export function bindHeldBackOperations(deps: HeldBackOperationsDeps, _optional = {}): HeldBackOperations {
+  const scope = ({ themeId, digest }: { themeId: string; digest: string }) => ({
+    workspaceId: deps.workspaceId, siteDir: deps.siteDir, themeId, digest,
+  });
+  const confirmHooks = buildConfirmOnlyHooks({ domain: HELD_BACK_RESTORE_DOMAIN, readPermission: HELD_BACK_READ_PERMISSION,
+    mutatePermission: HELD_BACK_RESTORE_PERMISSION, scopeId: deps.workspaceId });
+  return {
+    list: async () => {
+      const activeThemeId = await deps.readActiveThemeId();
+      return { themes: listHeldBackThemes(deps), chosenThemeHeldBack: chosenThemeHeldBack({ siteDir: deps.siteDir, activeThemeId }) };
+    },
+    check: ({ themeId }) => checkHeldBackTheme({ ...deps, themeId }),
+    plan: ({ actor, themeId, digest }) => plan({ deps: deps.gateway(), ...actor,
+      hooks: buildHeldBackRestoreHooks({ scope: scope({ themeId, digest }), restore: () => {
+        throw new Error("held-back plan hooks never restore");
+      } }) }),
+    confirm: ({ actor, planId, planHash }, options) => confirm({ deps: deps.gateway(), ...actor, hooks: confirmHooks,
+      planId, planHash, ...(options?.signal ? { signal: options.signal } : {}) }),
+    execute: ({ actor, themeId, digest, confirmationToken }, options) => execute({ deps: deps.gateway(), ...actor,
+      hooks: buildHeldBackRestoreHooks({ scope: scope({ themeId, digest }),
+        restore: () => restoreHeldBackTheme({ ...deps, themeId, approvedDigest: digest }) }),
+      confirmationToken, ...(options?.signal ? { signal: options.signal } : {}) }),
+    refreshPreviews: deps.refreshPreviews,
+  };
+}
+
+export interface HeldBackOperations {
+  list(required: Record<string, never>): Promise<{ themes: ReturnType<typeof listHeldBackThemes>; chosenThemeHeldBack: ReturnType<typeof chosenThemeHeldBack> }>;
+  check(required: { themeId: string }): ReturnType<typeof checkHeldBackTheme>;
+  plan(required: { actor: HeldBackActor; themeId: string; digest: string }): ReturnType<typeof plan>;
+  confirm(required: { actor: HeldBackActor; planId: string; planHash: string }, optional?: { signal?: AbortSignal }): ReturnType<typeof confirm>;
+  execute(required: { actor: HeldBackActor; themeId: string; digest: string; confirmationToken: string }, optional?: { signal?: AbortSignal }): Promise<ReturnType<typeof restoreHeldBackTheme>>;
+  refreshPreviews(required: Record<string, never>): void;
 }

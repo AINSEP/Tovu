@@ -92,7 +92,7 @@ function buildApp(options: { allowed?: (permission: string) => boolean; activeTh
     assert.ok(module.registerRoutes);
     module.registerRoutes({ errors: routeErrors, app });
   } else registerAdminHeldBackThemeRoutes({ errors: routeErrors, app, deps });
-  return { app, themes, permissions, presentation, ...site };
+  return { app, deps, themes, permissions, presentation, ...site };
 }
 
 async function call(t: import("node:test").TestContext, app: express.Express, options: { path?: string; body?: unknown; principal?: string; workspaceId?: string } = {}) {
@@ -414,4 +414,31 @@ test("held-back check that throws a non-Error value answers 500 with a reference
   assert.equal(unexpected.status, 500);
   assert.match(JSON.stringify(unexpected.json), /ERR-/);
   assert.doesNotMatch(JSON.stringify(unexpected.json), /disk exploded/);
+});
+
+test("held-back restore tool refuses stale, replayed and wrong-actor approval", async t => {
+  const { deps, siteDir, held } = buildApp();
+  t.after(() => fs.rmSync(siteDir, { recursive: true, force: true }));
+  const { bindHeldBackTools } = await import("#src/server/runtime/composition/modules/theme-held-back");
+  const { buildHeldBackRegistrations } = await import("#src/features/theme/tool-registrations");
+  const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
+  const { createTimeoutScheduler } = await import("@jini-ai/daemon/scheduler");
+  const { createRandomUuidGenerator, createSystemClock } = await import("@jini-ai/platform/system");
+  const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const tools = buildHeldBackRegistrations({ deps: bindHeldBackTools({ deps }), surfaces: { surfaceExchanges: exchanges } });
+  const ctx = { executionId: "e", run: { id: "r" }, principal: { id: "test-principal" }, signal: new AbortController().signal };
+  const check = tools.find(tool => tool.descriptor.id === "theme_check_held_back")!;
+  const restore = tools.find(tool => tool.descriptor.id === "theme_restore_held_back")!;
+  const { digest } = await check.handler({ ...ctx, input: { themeId: GOOD } }) as { digest: string };
+  await assert.rejects(restore.handler({ ...ctx, input: { themeId: GOOD, digest } }, { emitSurface: async () => {
+    const exchangeId = exchanges.findTypedAnswerTarget({ principalId: ctx.principal.id, toolId: restore.descriptor.id })!;
+    const reply = { exchangeId, principalId: ctx.principal.id, params: { decision: "confirm" } };
+    const options = { toolId: restore.descriptor.id };
+    assert.equal(exchanges.deliver({ ...reply, principalId: "different-user" }, options).ok, false);
+    const manifest = path.join(held, "themes", GOOD, "theme.json");
+    fs.appendFileSync(manifest, "\n");
+    assert.equal(exchanges.deliver(reply, options).ok, true);
+    assert.equal(exchanges.deliver(reply, options).ok, false);
+  } }), { code: "CHANGED_SINCE_CHECK" });
+  assert.equal(fs.existsSync(path.join(held, "themes", GOOD)), true);
 });

@@ -7,7 +7,6 @@ import test from "node:test";
 import { InMemoryPostRepo } from "../../post/index.js";
 import { InMemoryPagesHtmlDocumentStore } from "@jini-ai/cms/pages/html-document-store.memory";
 import { buildEmailTemplatesRegistrations, contributeEmailTemplatesTools, emailTemplatesAgentToolCatalog } from "../tool-registrations.js";
-import { emailTemplatesDerivedRisk } from "@jini-ai/platform/mail/email-template-tool-registrations";
 
 const WS = "ws-1";
 const HTML = '<html><head><meta name="email-fields" content="name=Ada"><title>Hi {{name}}</title></head><body><p>Hello {{name}}</p></body></html>';
@@ -36,11 +35,10 @@ function harness(granted: ReadonlySet<string>) {
 test("every catalog tool is registered with its declared risk, and the contributor carries the same builder", () => {
   const { byName } = harness(new Set());
   assert.deepEqual([...byName.keys()].sort(), emailTemplatesAgentToolCatalog.map((tool) => tool.name).sort());
-  for (const tool of emailTemplatesAgentToolCatalog) assert.equal(emailTemplatesDerivedRisk.get(tool.name), tool.sideEffects);
   const contribution = contributeEmailTemplatesTools();
+  for (const tool of emailTemplatesAgentToolCatalog) assert.equal(contribution.risk.get(tool.name), tool.sideEffects);
   assert.equal(contribution.domain, "email-templates");
   assert.equal(contribution.build, buildEmailTemplatesRegistrations);
-  assert.equal(contribution.risk, emailTemplatesDerivedRisk);
 });
 
 test("create, edit, get, list and preview each call the shared operation behind their permission", async () => {
@@ -85,4 +83,16 @@ test("S7b: a delayed basis-less template edit cannot overwrite a completed save"
   }), { name: "ToolInputError", message: new RegExp(`EMAIL_TEMPLATES_VERSION_CONFLICT:.*version ${saved.version}, not ${delayed.version}`) });
   assert.deepEqual(await call("email_template_get", { id: created.id }), saved);
   assert.deepEqual((byName.get("email_template_edit")!.descriptor.inputSchema as { required: string[] }).required, ["id", "html", "expectedVersion"]);
+});
+
+test("email template rename preserves HTML and existing validation", async () => {
+  const { call, asked } = harness(new Set(["content.read", "pages.edit_html"]));
+  const created = await call("email_template_create", { name: "Welcome", html: HTML }) as { id: string; version: number; html: string };
+  await assert.rejects(call("email_template_rename", { id: created.id, name: " " }), /EMAIL_TEMPLATES_INVALID_INPUT/);
+  await assert.rejects(call("email_template_rename", { id: created.id, name: "New name", expectedVersion: 99 }), /EMAIL_TEMPLATES_VERSION_CONFLICT/);
+  const renamed = await call("email_template_rename", { id: created.id, name: "New name", expectedVersion: created.version }) as typeof created & { name: string };
+  assert.equal(renamed.name, "New name");
+  assert.equal(renamed.html, created.html);
+  assert.equal(asked.at(-1), "pages.edit_html");
+  assert.deepEqual(await call("email_template_get", { id: created.id }), renamed);
 });

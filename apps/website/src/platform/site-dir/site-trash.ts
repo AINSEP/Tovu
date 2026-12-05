@@ -51,6 +51,7 @@ function trashRoot({ base }: { base: string }, { create = false, ...optional }: 
 function restoreRoot({ base }: { base: string }, optional: SiteTrashOptions = {}): string {
   const home = sitesWorkspace({ base }, optional).home({});
   fs.mkdirSync(home, { recursive: true });
+  if (!fs.lstatSync(home).isDirectory()) throw new LocalSiteError({ code: "SITE_PATH_UNSAFE" });
   const root = fs.realpathSync(home);
   assertRealDirectory({ dir: root });
   return root;
@@ -91,17 +92,17 @@ function trashDir({ root, id }: { root: string; id: string }): string {
 }
 
 /** A validated Trash entry for a mutation; the id is checked before the Trash folder is created. */
-function trashEntry({ base, id }: { base: string; id: string }, optional: SiteTrashOptions = {}) {
+function trashEntry({ base, id }: { base: string; id: string }, { create = true, ...optional }: SiteTrashOptions & { create?: boolean } = {}) {
   const name = siteTrashName({ id });
-  return { dir: trashDir({ root: trashRoot({ base }, { ...optional, create: true }), id }), name };
+  return { dir: trashDir({ root: trashRoot({ base }, { ...optional, create }), id }), name };
 }
 
 /** A Trash list exposes only validated site folders. @complexity O(n) in Trash entries. */
-export function listSiteTrash({ base }: { base: string }, optional: SiteTrashOptions = {}): AdminTrashedSite[] {
+export function listSiteTrash({ base }: { base: string }, { limit, ...optional }: SiteTrashOptions & { limit?: number } = {}): AdminTrashedSite[] {
   if (!fs.existsSync(path.join(base, "site-trash"))) return [];
   const root = trashRoot({ base }, optional);
   const rows: AdminTrashedSite[] = [];
-  for (const id of fs.readdirSync(root)) {
+  for (const id of trashEntryNames({ root }, { limit })) {
     const name = TRASH_ID.exec(id)?.[1];
     if (name === undefined) continue;
     try {
@@ -109,6 +110,40 @@ export function listSiteTrash({ base }: { base: string }, optional: SiteTrashOpt
     } catch { /* A malformed or externally edited Trash entry is never offered for deletion. */ }
   }
   return rows;
+}
+
+// The assistant view bounds directory entries inspected as well as rows returned.
+function* trashEntryNames({ root }: { root: string }, { limit }: { limit?: number | undefined } = {}): Generator<string> {
+  if (limit === undefined) {
+    yield* fs.readdirSync(root);
+    return;
+  }
+  const directory = fs.opendirSync(root);
+  try {
+    for (let i = 0; i < limit; i++) {
+      const entry = directory.readSync();
+      if (!entry) break;
+      yield entry.name;
+    }
+  } finally {
+    directory.closeSync();
+  }
+}
+
+function trashFingerprint({ dir, siteId, workspace }: { dir: string; siteId: string; workspace: SitesWorkspace }, _optional = {}): string {
+  const { dev, ino, ctimeNs } = fs.lstatSync(dir, { bigint: true });
+  const { appData, databases } = workspace.config({});
+  return JSON.stringify([dir, siteId, dev.toString(), ino.toString(), ctimeNs.toString(), appData, databases]);
+}
+
+/** Read one direct Trash child. The fingerprint stays on the server while a confirmation is open. */
+export function readSiteTrashTarget({ base, id }: { base: string; id: string }, optional: SiteTrashOptions = {}): AdminTrashedSite & { fingerprint: string } {
+  siteTrashName({ id });
+  if (!fs.existsSync(path.join(base, "site-trash"))) throw new LocalSiteError({ code: "SITE_NOT_FOUND" });
+  const { dir, name } = trashEntry({ base, id }, { ...optional, create: false });
+  const { config, meta } = readSiteDir({ dir });
+  return { id, name, displayName: config.name,
+    fingerprint: trashFingerprint({ dir, siteId: meta.siteId, workspace: sitesWorkspace({ base }, optional) }) };
 }
 
 /** Caller holds the supervisor's stopped-site lane. @complexity O(1), atomic same-filesystem move. */
@@ -146,6 +181,7 @@ type PermanentDeleteOptions = SiteTrashOptions & {
   databasePaths?: (required: { dir: string; workspace: SitesWorkspace }) => { contentDbPath: string; chatDbPath: string };
   databaseFs?: SiteDatabaseDirFs;
   identityLock?: SiteIdentityLock;
+  expectedFingerprint?: string;
 };
 
 /** Default resolution: the same lookup boot uses, minus the identity reservation a delete must not write. */
@@ -198,11 +234,12 @@ function trashedSiteDatabaseDirs(
  * Only the Trash route calls permanent removal, after checkbox + confirm. App-data placement keeps the
  * site's databases outside its folder, so their `<appData>/databases/<siteId>/` folder goes too (B229),
  * unless a live site or another Trash entry still claims that siteId.
+ * Chat also calls it after its authenticated card and pins the Trash entry inside this lock.
  * @complexity O(bytes) plus O(n) Trash entries and catalog records, plus the identity lock wait.
  */
 export function permanentlyDeleteTrashedSite(
   { base, id, checked, confirmed }: { base: string; id: string; checked: boolean; confirmed: boolean },
-  { databasePaths, databaseFs, identityLock = withSiteIdentityLock, ...optional }: PermanentDeleteOptions = {},
+  { databasePaths, databaseFs, identityLock = withSiteIdentityLock, expectedFingerprint, ...optional }: PermanentDeleteOptions = {},
 ): void {
   if (!checked || !confirmed) throw new LocalSiteError({ code: "SITE_CONFIRM_REQUIRED" });
   const workspace = sitesWorkspace({ base }, optional);
@@ -211,6 +248,9 @@ export function permanentlyDeleteTrashedSite(
   identityLock({ appData: workspace.config({}).appData, run: () => {
     const { dir } = trashEntry({ base, id }, optional);
     const { meta } = readSiteDir({ dir });
+    if (expectedFingerprint !== undefined && trashFingerprint({ dir, siteId: meta.siteId, workspace }) !== expectedFingerprint) {
+      throw new LocalSiteError({ code: "SITE_TRASH_TARGET_CHANGED" });
+    }
     // Resolved and checked before anything is removed, so a refusal deletes nothing.
     const databaseDirs = trashedSiteDatabaseDirs({ dir, id, siteId: meta.siteId, workspace }, { databasePaths, databaseFs });
     // Folder first: if the database removal then fails, orphaned databases stay on disk rather than

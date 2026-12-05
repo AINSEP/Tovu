@@ -123,12 +123,12 @@ for (const kind of ["desktop", "self-hosted"] as const) {
   });
 }
 
-test("no host kind, or one this build does not know, gives no runtime and the tools are absent", () => {
+test("no host kind, or one this build does not know, gives no runtime and registers a status read only", () => {
   const { shared } = world();
   for (const host of [{ kind: "none" }, { kind: "hosted-elsewhere" }] as unknown as SiteUpdateHost[]) {
     const runtime = createSiteUpdateRuntime({ host, shared });
     assert.equal(runtime, null);
-    assert.deepEqual(buildSiteUpdateRegistrations({ authorize: async () => {}, readOwnerId: async () => "owner-1", runtime }, {} as never), []);
+    assert.deepEqual(buildSiteUpdateRegistrations({ authorize: async () => {}, readOwnerId: async () => "owner-1", runtime }, {} as never).map(tool => tool.descriptor.id), ["site_update_check"]);
   }
 });
 

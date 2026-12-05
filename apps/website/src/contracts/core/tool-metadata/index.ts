@@ -1,3 +1,4 @@
+import { emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, sitesAdminMetadata, staticOptionsMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -112,7 +113,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'deploy-ops', tools: deployOpsToolMetadata },
   { domain: 'deployments', tools: deployments },
   { domain: 'domain-dns', tools: domain_dns },
-  { domain: 'email-templates', tools: email_templates },
+  { domain: 'email-templates', tools: { ...email_templates, ...emailTemplateRenameMetadata } },
   { domain: 'external-mcp', tools: external_mcp },
   { domain: 'entries', tools: entries },
   { domain: 'forms', tools: forms },
@@ -122,7 +123,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },
   { domain: 'mail-status', tools: mail_status },
-  { domain: 'media', tools: media },
+  { domain: 'media', tools: { ...media, ...mediaUsageMetadata } },
   { domain: 'media-generation', tools: media_generation },
   { domain: 'media-import', tools: media_import },
   { domain: 'media-video-conversion', tools: media_video_conversion },
@@ -130,7 +131,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'navigation', tools: navigation },
   { domain: 'newsletter', tools: newsletter },
   { domain: 'pages', tools: pages },
-  { domain: 'permanent-delete', tools: permanent_delete },
+  { domain: 'permanent-delete', tools: { ...permanent_delete, ...mediaProviderDeleteMetadata } },
   { domain: 'plugin-runtime', tools: pluginRuntimeToolMetadata },
   { domain: 'post', tools: post },
   { domain: 'publish-content', tools: publish_content },
@@ -143,13 +144,13 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'observability', tools: observability },
   { domain: 'settings', tools: settings },
   { domain: 'visitor-tools', tools: visitor_tools },
-  { domain: 'site-backup', tools: siteBackupToolMetadata },
+  { domain: 'site-backup', tools: { ...siteBackupToolMetadata, ...staticOptionsMetadata } },
   { domain: 'site-evidence', tools: site_evidence },
   { domain: 'site-guide', tools: siteGuideToolMetadata },
   { domain: 'agent-pause', tools: agent_pause },
   { domain: 'site-inspection', tools: site_inspection },
   { domain: 'site-update', tools: site_update },
-  { domain: 'sites', tools: sites },
+  { domain: 'sites', tools: { ...sites, ...sitesAdminMetadata } },
   { domain: 'skills', tools: skills },
   { domain: 'source-control', tools: source_control },
   { domain: 'system-storage', tools: storage },

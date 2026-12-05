@@ -1,3 +1,8 @@
+import { refuseUnexpectedKeys, requireInputRecord, requireString, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, buildDomainRegistrations, indexCatalogById, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type ToolContributor } from "@jini-ai/core";
+import { humanConfirmedToolHandler } from "../../contracts/core/human-confirm.js";
+import { HELD_BACK_READ_PERMISSION, HELD_BACK_RESTORE_PERMISSION, type HeldBackOperations } from "./held-back-gated-hooks.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
+import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 /**
  * @file Themes' half of ADR-049 Decision 4: maps every one of `agent-tools.ts`'s catalog entries
  * onto real filesystem reads/writes inside one theme's own folder, as `ToolRegistration`s
@@ -33,8 +38,6 @@ import { toolMetadata } from "../../contracts/core/tool-metadata/theme.js";
 import { syncThemeRoster } from "@jini-ai/cms/themes/preview/roster";
 import { themeRosterPorts } from "./theme-roster-ports.js";
 import { normalizeThemeReadInput } from "./theme-read-content.js";
-import { buildDomainRegistrations, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
-import type { ToolContributor } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { protectThemeFileTools } from "./file-mutation-tools.js";
 import { preview_reload, theme_rescan, theme_list, theme_list_page_publications, theme_list_files, theme_read_file } from "./theme-read-tools.js";
@@ -133,4 +136,93 @@ export function buildThemesRegistrations(
  */
 export function contributeThemesTools(): ToolContributor<ThemeToolDeps, AssistantSurfaceDeps> {
   return { domain: "themes", build: buildThemesRegistrations, risk: themesDerivedRisk };
+}
+
+export interface HeldBackToolDeps {
+  workspaceId: string;
+  authorize: AuthorizeFn;
+  operations: HeldBackOperations;
+}
+
+const HELD_BACK_RESTORE_ID = "theme_restore_held_back";
+const THEME_ID = { type: "string", minLength: 1, maxLength: 160 } as const;
+const heldBackCatalog: readonly AgentToolDefinition[] = [
+  { name: "theme_list_held_back", description: "List quarantined themes and the held-back theme the imported site had selected.",
+    sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
+    inputSchema: { type: "object", additionalProperties: false, properties: {} } },
+  { name: "theme_check_held_back", description: "Check one quarantined theme and return its digest and restore plan if the check passes.",
+    sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
+    inputSchema: { type: "object", additionalProperties: false, required: ["themeId"], properties: { themeId: THEME_ID } } },
+  { name: HELD_BACK_RESTORE_ID, description: "Restore one quarantined theme after the human approves the exact digest returned by theme_check_held_back.",
+    sideEffects: "mutates-durable-state", authorization: { permission: HELD_BACK_RESTORE_PERMISSION },
+    actorClassRule: "confirmer-must-equal-own-delegatedBy",
+    inputSchema: { type: "object", additionalProperties: false, required: ["themeId", "digest"],
+      properties: { themeId: THEME_ID, digest: { type: "string", pattern: "^[a-f0-9]{64}$" } } } },
+];
+export const heldBackDerivedRisk: DerivedRiskByToolId = new Map([
+  ["theme_list_held_back", "none"], ["theme_check_held_back", "none"], [HELD_BACK_RESTORE_ID, "mutates-durable-state"],
+]);
+
+function authorizeHeldBack({ deps, ctx, permission }: { deps: HeldBackToolDeps; ctx: ToolExecutionContext; permission: string }, _optional = {}): Promise<void> {
+  return requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+    principalId: ctx.principal.id, permission }, { entityType: "theme" });
+}
+
+function heldBackRestoreHandler({ deps, surfaces }: { deps: HeldBackToolDeps; surfaces: AssistantSurfaceDeps }, _optional = {}): ToolHandler {
+  return humanConfirmedToolHandler(surfaces, {
+    flag: "restored",
+    prepare: async ({ ctx }) => {
+      const input = requireInputRecord({ input: ctx.input });
+      refuseUnexpectedKeys({ input, allowed: ["themeId", "digest"] });
+      const themeId = requireString({ input, key: "themeId" });
+      const digest = requireString({ input, key: "digest" });
+      await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_RESTORE_PERMISSION });
+      await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
+      const checked = deps.operations.check({ themeId });
+      if (!checked.passes || checked.digest !== digest) {
+        throw new ToolInputError({ message: "The theme no longer matches the passing check. Check the held-back theme again." });
+      }
+      const plan = await deps.operations.plan({ actor: { principalId: ctx.principal.id, principalKind: "agent" }, themeId, digest });
+      return { themeId, digest, plan };
+    },
+    dialog: ({ themeId, digest }) => ({ toolId: HELD_BACK_RESTORE_ID, errorCode: "THEME_RESTORE_HELD_BACK",
+      title: "Restore this held-back theme?", details: [{ label: "Theme", value: themeId }, { label: "Digest", value: digest }],
+      description: "Move this checked version to the installed themes folder.", confirmLabel: "Restore theme" }),
+    run: async ({ ctx, prepared, confirmer }) => {
+      const { themeId, digest, plan: { planId, planHash } } = prepared;
+      const options = { signal: ctx.signal };
+      const token = await deps.operations.confirm({ actor: { principalId: confirmer.id, principalKind: confirmer.kind }, planId, planHash }, options);
+      const restored = await deps.operations.execute({ actor: { principalId: ctx.principal.id, principalKind: "agent" },
+        themeId, digest, confirmationToken: token.confirmationToken }, options);
+      deps.operations.refreshPreviews({});
+      return { restored: true, ...restored };
+    },
+  });
+}
+
+export function buildHeldBackRegistrations(
+  { deps, surfaces }: { deps: HeldBackToolDeps; surfaces: AssistantSurfaceDeps },
+  _optional = {},
+): ToolRegistration[] {
+  return buildDomainRegistrations({ domain: "theme-held-back", catalogModule: "features/theme/tool-registrations.ts",
+    catalog: indexCatalogById({ catalog: heldBackCatalog }), derivedRisk: heldBackDerivedRisk, metadata: toolMetadata,
+    handlers: {
+      theme_list_held_back: async ctx => {
+        refuseUnexpectedKeys({ input: requireInputRecord({ input: ctx.input ?? {} }), allowed: [] });
+        await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
+        return deps.operations.list({});
+      },
+      theme_check_held_back: async ctx => {
+        const input = requireInputRecord({ input: ctx.input });
+        refuseUnexpectedKeys({ input, allowed: ["themeId"] });
+        await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
+        const checked = deps.operations.check({ themeId: requireString({ input, key: "themeId" }) });
+        if (!checked.passes || !checked.digest) return { ...checked, approval: null };
+        const { planId, planHash } = await deps.operations.plan({ actor: { principalId: ctx.principal.id, principalKind: "agent" },
+          themeId: checked.themeId, digest: checked.digest });
+        return { ...checked, approval: { planId, planHash } };
+      },
+      [HELD_BACK_RESTORE_ID]: heldBackRestoreHandler({ deps, surfaces }),
+    },
+  });
 }

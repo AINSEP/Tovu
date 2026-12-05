@@ -4,11 +4,12 @@ import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import express from 'express';
-import { DocumentTextExtractionError } from '@jini-ai/cms/media';
+import { buildMediaRegistrations, DocumentTextExtractionError } from '@jini-ai/cms/media';
+import { createHash } from 'node:crypto';
 import { buildZipFixture } from '#src/features/agent-plugins/__tests__/fixtures/build-zip';
 import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 import { downloadDocuments } from '#src/features/media/__tests__/download-documents.fixture';
-import { libraryFixture } from '#src/features/media/__tests__/library.fixture';
+import { libraryContext, libraryFixture } from '#src/features/media/__tests__/library.fixture';
 import { registerPublicMediaRoutes } from '#src/server/inbound/public-http/routes/site/media-rendition';
 import type { MediaRenditionRouteDeps } from '../deps.js';
 import { registerAdminMediaUploadRoute } from '#src/server/runtime/composition/modules/media';
@@ -106,7 +107,7 @@ test('Library HTTP: configured text extraction returns its page; typed failures 
   assertAdminResponse({ actual: await unexpected.json(), expected: { error: 'internal error' } }, { failure: {"message":"The media could not be loaded.","action":"Try loading them again. If it still fails, copy details and report this problem.","step":"Load media"} });
 });
 
-test('Library HTTP: 64 KiB pages, Trash exclusion, wrong workspace and denied principals fail before blob I/O', async t => {
+test('library_read matches route paging, and HTTP refuses trashed, foreign and unauthorized documents', async t => {
   const { app, deps, deny } = appFixture(); const base = await startTestServer(app, t);
   const source = 'a'.repeat(65535) + '🌍' + 'tail';
   const response = await post(base, root, { kind: 'document', filename: 'large.md', dataBase64: Buffer.from(source).toString('base64') });
@@ -115,6 +116,10 @@ test('Library HTTP: 64 KiB pages, Trash exclusion, wrong workspace and denied pr
   assert.equal(Buffer.byteLength(first.text), 65535); assert.equal(first.nextOffset, 65535); assert.equal(first.truncated, true);
   const last = await (await fetch(`${base}${root}/${media.id}/text?offset=${first.nextOffset}`)).json();
   assert.equal(first.text + last.text, source); assert.equal(last.nextOffset, null);
+  const read = buildMediaRegistrations({ ...deps, createHash }).find(entry => entry.descriptor.id === 'library_read');
+  assert.ok(read);
+  assert.deepEqual(await read.handler(libraryContext({ documentId: media.id })), first);
+  assert.deepEqual(await read.handler(libraryContext({ documentId: media.id, offset: first.nextOffset })), last);
   assert.equal((await fetch(`${base}${root}/${media.id}/text?offset=65536`)).status, 400);
   assert.equal((await post(base, `${root}/${media.id}/trash`, {})).status, 200);
   assert.deepEqual((await (await fetch(base + root + '?kind=document')).json()).media, []);

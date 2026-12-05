@@ -1,6 +1,6 @@
 {
   "crossSiteReads": {
-    "sitesListDescription": "Lists local client sites on this computer and the site currently serving. Call before sites_duplicate_site to find a source name, or to distinguish the running site from a queued switch for next restart. Returns {sites, currentSite, persistedSiteName, switchingEnabled}; includes the served directory even when unregistered. Read-only and available when site switching is disabled. Does not create, switch or duplicate sites. Pass a site's name as `site` to any read tool to read that site.",
+    "sitesListDescription": "Lists local client sites on this computer and the site currently serving. Call before sites_duplicate_site to find a source name, or to distinguish the running site from a queued switch for next restart. Returns {sites, currentSite, persistedSiteName, switchingEnabled}; includes the served directory even when unregistered. Read-only and available when site switching is disabled. Does not create, switch or duplicate sites. Pass a site's name as `site` to any read tool to read that site. On hosts managing local sites, trash includes a bounded list of Trash IDs for restore or permanent removal.",
     "siteInput": {
       "type": "string",
       "description": "Optional. Another local site's name from sites_list; reads that site instead of this one."
@@ -373,7 +373,22 @@
     "routine_list": "routines list scheduled recurring ai jobs hourly daily weekly desktop schedule",
     "routine_create": "routine create new schedule recurring ai job hourly daily weekdays weekly timezone prompt agent model",
     "routine_set_enabled": "routine pause resume enable disable turn on off scheduled recurring job",
-    "routine_delete": "routine delete remove cancel scheduled recurring job"
+    "routine_delete": "routine delete remove cancel scheduled recurring job",
+    "email_template_rename": "rename change email template name",
+    "media_where_used": "media asset references usage where used image posts pages widgets",
+    "site_export_static_options": "static export theme options active available themes",
+    "sites_get_config": "get read sites config settings home roots database placement",
+    "sites_update_config": "change update sites settings config roots databases",
+    "sites_set_home": "set choose sites home folder directory new sites",
+    "sites_start_site": "start run boot local site supervisor",
+    "sites_stop_site": "stop shut down local site supervisor",
+    "sites_trash_site": "trash move remove local site recoverable folder",
+    "sites_restore_site": "restore recover local site from trash",
+    "sites_delete_trashed_site": "purge permanently delete trashed local site folder database",
+    "media_delete_provider_credential": "remove delete media generation provider credential API key",
+    "theme_list_held_back": "list held back quarantined import themes",
+    "theme_check_held_back": "check validate held back quarantined theme digest restore plan",
+    "theme_restore_held_back": "restore recover quarantined held back imported theme"
   },
   "queries": {
     "library_save_attachment": [
@@ -2126,6 +2141,15 @@
     "routine_delete": [
       "Delete a routine.",
       "Remove the weekly routine."
+    ],
+    "email_template_rename": [
+      "Rename my welcome email template"
+    ],
+    "media_where_used": [
+      "Which pages use this image?"
+    ],
+    "site_export_static_options": [
+      "Which themes can I export as static HTML?"
     ]
   },
   "approvals": {
@@ -3826,6 +3850,66 @@
     "routine_delete": {
       "class": "edit",
       "confirmation": "direct"
+    },
+    "email_template_rename": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "media_where_used": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "site_export_static_options": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "sites_get_config": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "sites_update_config": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
+    "sites_set_home": {
+      "class": "escalation",
+      "confirmation": "plan"
+    },
+    "sites_start_site": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "sites_stop_site": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "sites_trash_site": {
+      "class": "trash",
+      "confirmation": "direct"
+    },
+    "sites_restore_site": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "sites_delete_trashed_site": {
+      "class": "delete",
+      "confirmation": "plan"
+    },
+    "media_delete_provider_credential": {
+      "class": "delete",
+      "confirmation": "plan"
+    },
+    "theme_list_held_back": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "theme_check_held_back": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "theme_restore_held_back": {
+      "class": "escalation",
+      "confirmation": "plan"
     }
   },
   "policyConfirmationIds": [
@@ -3892,7 +3976,12 @@
     "theme_duplicate",
     "commerce_resolve_unknown",
     "site_update_apply",
-    "site_storage_cleanup"
+    "site_storage_cleanup",
+    "sites_update_config",
+    "sites_set_home",
+    "sites_delete_trashed_site",
+    "media_delete_provider_credential",
+    "theme_restore_held_back"
   ],
   "secretForms": {
     "credential_save": {
@@ -3999,7 +4088,12 @@
     "site_storage_cleanup",
     "routine_create",
     "routine_set_enabled",
-    "routine_delete"
+    "routine_delete",
+    "sites_update_config",
+    "sites_set_home",
+    "sites_delete_trashed_site",
+    "media_delete_provider_credential",
+    "theme_restore_held_back"
   ],
   "exchangeOnlyIds": [
     "members_delete",
@@ -4073,7 +4167,12 @@
     "site_storage_cleanup",
     "routine_create",
     "routine_set_enabled",
-    "routine_delete"
+    "routine_delete",
+    "sites_update_config",
+    "sites_set_home",
+    "sites_delete_trashed_site",
+    "media_delete_provider_credential",
+    "theme_restore_held_back"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,
@@ -4090,7 +4189,9 @@
       "source_control_delete_credential",
       "webhooks_delete_subscription",
       "identity_role_delete",
-      "identity_policy_delete"
+      "identity_policy_delete",
+      "sites_delete_trashed_site",
+      "media_delete_provider_credential"
     ],
     "alwaysForbiddenToolIds": [
       "workspace_delete",

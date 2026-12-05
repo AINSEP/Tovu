@@ -1,3 +1,7 @@
+import { isDeepStrictEqual } from "node:util";
+import { ToolInputError } from "@jini-ai/core";
+import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
+import { mediaProviderSetRevision, removeMediaProvider, type MediaProviderCredentialRowDeps } from "@jini-ai/cms/media/site/provider-credential-store";
 import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
 import { CREDENTIAL_SAVE_TOOL_ID } from "../../contracts/headless/index.js";
 import { assertCredentialFreeField } from '../../contracts/core/credential-token.js';
@@ -41,3 +45,56 @@ export const mediaProviderHost = {
     return card.handler({ surfaceExchanges: surfaces.surfaceExchanges, askThenReport })(ctx, optional);
   },
 } satisfies Parameters<typeof saveMediaCredential>[0]['host'];
+
+type ProviderRepo = MediaProviderCredentialRowDeps["repo"];
+interface MediaProviderDeleteHostDeps {
+  workspaceId: string;
+  authorize: AuthorizeFn;
+  mediaProviderCredentialRepo: ProviderRepo;
+}
+
+export interface MediaProviderDeletePorts {
+  workspaceId: string;
+  authorize: AuthorizeFn;
+  prepareRemoval(required: { providerId: string }): Promise<{ providerId: string; remove(): Promise<void> }>;
+}
+
+/** Validate and freeze one provider row without resolving its secret. */
+export function bindMediaProviderDelete({ deps }: { deps: MediaProviderDeleteHostDeps }, _optional = {}): MediaProviderDeletePorts {
+  return { workspaceId: deps.workspaceId, authorize: input => deps.authorize(input), prepareRemoval: ({ providerId }) =>
+    prepareProviderRemoval({ providerId, workspaceId: deps.workspaceId, repo: deps.mediaProviderCredentialRepo }),
+  };
+}
+
+async function prepareProviderRemoval({ providerId, workspaceId, repo }: { providerId: string; workspaceId: string; repo: ProviderRepo }, _optional = {}): ReturnType<MediaProviderDeletePorts["prepareRemoval"]> {
+  // The route's provider-row parser is internal to CMS; apply the same ID bounds before the card.
+  if (!providerId.trim() || providerId.length > 200 || /[\u0000-\u001f\u007f]/u.test(providerId)) {
+    throw new ToolInputError({ message: "Choose a provider ID from media_list_providers." });
+  }
+  try {
+    assertCredentialFreeField({ value: providerId, field: "providerId" });
+  } catch {
+    throw new ToolInputError({ message: "Choose a provider ID from media_list_providers." });
+  }
+  const rows = await repo.listByWorkspaceId({ workspaceId });
+  const find = (records: readonly (typeof rows)[number][]) => records.find(row => row.providerId === providerId);
+  const row = find(rows);
+  if (!row) throw new ToolInputError({ message: "No credential is saved for that provider. Check media_list_providers." });
+  const snapshot = structuredClone(row);
+  const revision = mediaProviderSetRevision({ records: [row], sha256Hex: MEDIA_CREDENTIAL_BINDINGS.sha256Hex });
+  const guarded: ProviderRepo = {
+    listByWorkspaceId: (input) => repo.listByWorkspaceId(input),
+    replaceWorkspace: ({ plan, ...input }) => repo.replaceWorkspace({ ...input, plan: ({ existing }) => {
+      // Compare inside Jini's atomic planner, so a rotation between approval and the write cannot be lost.
+      const current = find(existing);
+      if (!current || !isDeepStrictEqual({ ...current }, snapshot) ||
+          mediaProviderSetRevision({ records: [current], sha256Hex: MEDIA_CREDENTIAL_BINDINGS.sha256Hex }) !== revision) {
+        throw new ToolInputError({ message: "The provider credential changed while confirmation was open. Request a new approval; nothing was deleted." });
+      }
+      return plan({ existing });
+    } }),
+  };
+  return { providerId, remove: async () => {
+    await removeMediaProvider({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, repo: guarded }, workspaceId, providerId });
+  } };
+}

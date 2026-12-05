@@ -1,8 +1,13 @@
-import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import { ToolInputError } from "@jini-ai/core";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { DirectoryUserConfigRefusal, validateDirectoryUserConfig } from "@jini-ai/platform/fs";
+import type { SitesAdminToolDeps, SitesLifecycleAction, SitesSettingsAction } from "#src/features/sites/deps";
+import { readSiteTrashTarget } from "#src/platform/site-dir/site-trash";
+import type { JsonRouteAuthorize, RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
-import { localSiteLifecycleRoutes } from "@jini-ai/cms/admin-http/routes/sites/local-sites";
-import { sitesConfigReadRoute, sitesHomeSetRoute } from "@jini-ai/cms/admin-http/routes/sites/sites-home";
+import { localSiteLifecycleRoutes, localSiteStartRoute, localSiteStopRoute, localSiteTrashRoute, localSiteTrashRestoreRoute, localSiteTrashDeleteRoute, type LocalSiteLifecycleRouteDeps } from "@jini-ai/cms/admin-http/routes/sites/local-sites";
+import { parseSitesSettingsDirectory, sitesConfigReadRoute, sitesConfigSaveRoute, sitesHomeSetRoute, validateSitesSettingsDirectories } from "@jini-ai/cms/admin-http/routes/sites/sites-home";
 import { siteActivateRoute, siteCreateRoute, siteTokenSignInPluginsRoute, type SiteCreateRouteDeps } from "@jini-ai/cms/admin-http/routes/system/sites";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
@@ -115,16 +120,31 @@ export interface LocalSitesRouteDeps extends Pick<RouteDeps, "workspaceId" | "au
  * @complexity O(1).
  */
 export function registerLocalSitesRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: LocalSitesRouteDeps }, _options = {}): void {
-  const siteTrash = deps.siteTrash ?? { trash: trashSite, restore: restoreSite, remove: permanentlyDeleteTrashedSite };
-  const routeDeps = {
-    workspaceId: deps.workspaceId, authorize: deps.authorize, localSiteSupervisor: deps.localSiteSupervisor, siteTrash, siteTrashName,
-    afterTrash: deps.afterTrash,
-    siteSwitchBase: () => resolveSiteSwitchBase({ binding: deps.siteBinding, switchingEnabled: deps.isSiteSwitcherEnabled() }),
-    localSiteErrorCode: (error: unknown) => (error instanceof LocalSiteError ? error.code : undefined),
-  };
+  const routeDeps = localSiteLifecycleDeps({ deps });
   // No mount options: the hand-written lifecycle handler called `authorizeOrRespond` (the `"guarded"`
   // default) and answered an unexpected failure with `sendAdminFailure`'s route-derived copy (no options).
   for (const spec of localSiteLifecycleRoutes) mountAdminJsonRoute({ errors, app, spec, deps: routeDeps });
+}
+
+/** The HTTP and assistant lifecycle calls share the same supervisor, binding and Trash operations. */
+function localSiteLifecycleDeps({ deps }: { deps: LocalSitesRouteDeps }, _optional = {}): LocalSiteLifecycleRouteDeps & Pick<LocalSitesRouteDeps, "workspaceId" | "authorize"> {
+  const siteTrash = deps.siteTrash ?? { trash: trashSite, restore: restoreSite, remove: permanentlyDeleteTrashedSite };
+  return {
+    workspaceId: deps.workspaceId, authorize: deps.authorize, siteTrash, siteTrashName,
+    get localSiteSupervisor() { return deps.localSiteSupervisor; },
+    afterTrash: deps.afterTrash,
+    siteSwitchBase: () => resolveSiteSwitchBase({ binding: deps.siteBinding, switchingEnabled: deps.isSiteSwitcherEnabled() }),
+    localSiteErrorCode: (error: unknown) => error instanceof LocalSiteError && error.code !== "SITE_TRASH_TARGET_CHANGED" ? error.code : undefined,
+  };
+}
+
+function repairDefaultAfterTrash({ deps }: { deps: Pick<AdminSitesDeps, "siteBinding" | "readPersistedActiveSite" | "persistActiveSite"> }, _optional = {}): NonNullable<LocalSitesRouteDeps["afterTrash"]> {
+  return ({ base, name }) => {
+    // A next-launch default must not silently recreate the folder just moved to Trash.
+    if ((deps.readPersistedActiveSite ?? readPersistedActiveSiteReal)({ cwd: base }) === name) {
+      (deps.persistActiveSite ?? persistActiveSiteReal)({ name: deps.siteBinding.name }, { cwd: base });
+    }
+  };
 }
 
 function registerSitesSupportRoutes({ errors, app, ports }: { errors: RouteErrorPorts; app: Express; ports: SitesPorts }): void {
@@ -132,12 +152,7 @@ function registerSitesSupportRoutes({ errors, app, ports }: { errors: RouteError
   registerDevWarmSiteRoute({ app, warmServer });
   registerSitePreviewRoutes({ errors, app, deps: { workspaceId: deps.workspaceId, authorize: deps.authorize, sitePreviews } });
   registerLocalSitesRoutes({ errors, app, deps: { ...deps, localSiteSupervisor, isSiteSwitcherEnabled,
-    afterTrash({ base, name }) {
-      // A next-launch default must not silently recreate the folder just moved to Trash.
-      if (readPersistedActiveSite({ cwd: base }) === name) {
-        (deps.persistActiveSite ?? persistActiveSiteReal)({ name: deps.siteBinding.name }, { cwd: base });
-      }
-    },
+    afterTrash: repairDefaultAfterTrash({ deps: { ...deps, readPersistedActiveSite } }),
   } });
 }
 
@@ -187,4 +202,128 @@ export function registerAdminSitesRoutes({ errors, app, deps }: { errors: RouteE
   registerSitesSupportRoutes({ errors, app, ports });
   app.get(base, (req, res) => handleListSites({ ports, req, res }));
   registerSiteAdminSpecs({ errors, app, ports });
+}
+
+type SitesToolHost = Pick<AdminSitesDeps, "workspaceId" | "authorize" | "siteBinding" | "sitesWorkspace" |
+  "isSiteSwitcherEnabled" | "localSiteSupervisor" | "siteTrash" | "readPersistedActiveSite" | "persistActiveSite">;
+
+const SITE_LIFECYCLE = { start: localSiteStartRoute, stop: localSiteStopRoute, trash: localSiteTrashRoute,
+  restore: localSiteTrashRestoreRoute, delete: localSiteTrashDeleteRoute } satisfies Record<SitesLifecycleAction, typeof localSiteStartRoute>;
+
+// These specs share the HTTP guards. The tool handler has already authorized the bound principal.
+const alreadyAuthorized: JsonRouteAuthorize = async () => {};
+
+function refuseSiteTool({ error }: { error: unknown }, _optional = {}): never {
+  if (error instanceof LocalSiteError && error.code === "SITE_TRASH_TARGET_CHANGED") {
+    throw new ToolInputError({ message: "The Trash entry or its database location changed. Request a new approval; nothing was deleted." });
+  }
+  if (error instanceof RouteRefusalError) {
+    const body = error.response.body;
+    if (typeof body === "object" && body !== null && "error" in body && typeof body.error === "string") {
+      const code = "code" in body && typeof body.code === "string" ? body.code : undefined;
+      throw new ToolInputError({ message: code && code !== body.error ? `${code}: ${body.error}` : body.error });
+    }
+  }
+  throw error;
+}
+
+function unwrapSiteReply<T>({ result }: { result: { ok: true; value: T } | { ok: false } }, _optional = {}): T {
+  if (!result.ok) throw new ToolInputError({ message: "The Sites operation refused the supplied input. Check the site name and paths in Admin." });
+  return result.value;
+}
+
+function validateSettingsForTool({ action, input }: { action: SitesSettingsAction; input: Record<string, unknown> }, _optional = {}): Record<string, unknown> {
+  const directories = nodeSitesDirectoryProbe;
+  try {
+    if (action === "home") {
+      const path = parseSitesSettingsDirectory({ directory: input.path, directories });
+      validateSitesSettingsDirectories({ patch: { sitesHome: path }, directories });
+      return { path };
+    }
+    const patch = validateDirectoryUserConfig({ value: input });
+    validateSitesSettingsDirectories({ patch, directories });
+    return { ...patch };
+  } catch (error) {
+    if (error instanceof DirectoryUserConfigRefusal) {
+      throw new ToolInputError({ message: "Provide a sites home, a list of discovery roots or a database placement of inSite or appData." });
+    }
+    return refuseSiteTool({ error });
+  }
+}
+
+async function saveToolSettings(
+  { workspace, settingsEnabled, action, input }: { workspace: SitesWorkspace; settingsEnabled: () => boolean; action: SitesSettingsAction; input: Record<string, unknown> },
+  optional: { signal?: AbortSignal } = {},
+): Promise<unknown> {
+  const directories = nodeSitesDirectoryProbe;
+  const authorize = alreadyAuthorized;
+  optional.signal?.throwIfAborted();
+  try {
+    if (action === "home") return unwrapSiteReply({ result: await sitesHomeSetRoute.handle({
+      input: { path: input.path }, deps: { workspace, switcherEnabled: settingsEnabled, directories }, authorize,
+    }, optional) });
+    return unwrapSiteReply({ result: await sitesConfigSaveRoute.handle({ input: { body: input }, authorize, deps: {
+      directories, validatePatch: validateDirectoryUserConfig,
+      workspace: { updateConfig: ({ patch }) => workspace.updateConfig({ patch: validateDirectoryUserConfig({ value: patch }) }) },
+    } }, optional) });
+  } catch (error) {
+    return refuseSiteTool({ error });
+  }
+}
+
+async function executeSiteLifecycle(
+  { deps, args }: { deps: LocalSitesRouteDeps; args: Parameters<SitesAdminToolDeps["lifecycle"]>[0] },
+  optional: { signal?: AbortSignal } = {},
+): Promise<unknown> {
+  const bound = localSiteLifecycleDeps({ deps });
+  const { action, name = "", id = "", expected } = args;
+  // Flags are generated only for this already-admitted tool call; the model's schema has no flags.
+  const input = { name, id, checked: action === "delete", confirmed: action === "delete" || action === "trash" };
+  if (action === "delete") {
+    if (!expected || expected.id !== id) throw new ToolInputError({ message: "Approve this exact Trash entry before deleting it." });
+    bound.siteTrash = { ...bound.siteTrash, remove: (required) => {
+      // The stopped-site lane can outlive the tab that opened it.
+      optional.signal?.throwIfAborted();
+      permanentlyDeleteTrashedSite(required, { expectedFingerprint: expected.fingerprint });
+    } };
+  }
+  optional.signal?.throwIfAborted();
+  try {
+    return unwrapSiteReply({ result: await SITE_LIFECYCLE[action].handle({ input, deps: bound, authorize: alreadyAuthorized }, optional) });
+  } catch (error) {
+    return refuseSiteTool({ error });
+  }
+}
+
+export function bindSitesAdminTools(
+  { deps }: { deps: SitesToolHost },
+  { supervisorForHost = localSiteSupervisorForHost }: { supervisorForHost?: typeof localSiteSupervisorForHost } = {},
+): SitesAdminToolDeps {
+  const settingsEnabled = () => (deps.isSiteSwitcherEnabled ?? isSiteSwitcherEnabledReal)();
+  const workspace = () => deps.sitesWorkspace ?? createSitesWorkspace({});
+  const local = (): LocalSitesRouteDeps => ({
+    ...deps, isSiteSwitcherEnabled: settingsEnabled, afterTrash: repairDefaultAfterTrash({ deps }),
+    // Jini checks the serving binding before accessing this potentially process-owning port.
+    get localSiteSupervisor() { return deps.localSiteSupervisor ?? supervisorForHost({ binding: deps.siteBinding, workspaceId: deps.workspaceId }); },
+  });
+  return {
+    workspaceId: deps.workspaceId, authorize: input => deps.authorize(input), settingsEnabled,
+    getConfig: async () => workspace().config({}),
+    validateSettings: validateSettingsForTool,
+    saveSettings: (args, options) => saveToolSettings({ ...args, workspace: workspace(), settingsEnabled }, options),
+    lifecycle: (args, options) => executeSiteLifecycle({ deps: local(), args }, options),
+    readTrashTarget: ({ id }) => {
+      const host = local();
+      const gate = localSiteLifecycleDeps({ deps: host }).siteSwitchBase();
+      if (!gate.ok) throw new ToolInputError({ message: "This installation cannot manage local site Trash." });
+      if (!host.localSiteSupervisor) throw new ToolInputError({ message: "This installation has no local site supervisor." });
+      return readSiteTrashTarget({ base: gate.switcherBase, id });
+    },
+  };
+}
+
+export function listToolSiteTrash({ deps }: { deps: SitesToolHost }, _optional = {}): ReturnType<typeof listSiteTrash> | undefined {
+  const gate = resolveSiteSwitchBase({ binding: deps.siteBinding, switchingEnabled: (deps.isSiteSwitcherEnabled ?? isSiteSwitcherEnabledReal)() });
+  if (!gate.ok) return undefined;
+  return listSiteTrash({ base: gate.switcherBase }, { limit: 50 });
 }

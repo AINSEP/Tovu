@@ -334,7 +334,7 @@ async function rejection(promise: Promise<unknown>): Promise<ToolInputError> {
 
 test("both tools are registered; the plan is read-only and the push is not", (t) => {
   const h = harness(t);
-  assert.deepEqual([...h.tools.keys()].sort(), ["site_backup_plan", "site_backup_push", "site_export_static", "site_import_backup", "site_import_list", "site_share_create", "site_share_list", "site_share_revoke"]);
+  assert.deepEqual([...h.tools.keys()].sort(), ["site_backup_plan", "site_backup_push", "site_export_static", "site_export_static_options", "site_import_backup", "site_import_list", "site_share_create", "site_share_list", "site_share_revoke"]);
   assert.equal(h.planTool.descriptor.readOnly, true);
   assert.equal(h.pushTool.descriptor.readOnly, false);
 });
@@ -1277,8 +1277,8 @@ test("the contributor exposes the backup registrations and their independent ris
   const h = harness(t);
   const contributor = contributeSiteBackupTools({}, {});
   assert.equal(contributor.domain, "site-backup");
-  assert.equal(contributor.risk, siteBackupDerivedRisk);
-  assert.deepEqual(contributor.build(h.deps as never, { surfaceExchanges: h.surfaceExchanges }).map(registration => registration.descriptor.id), ["site_import_backup", "site_import_list", "site_backup_plan", "site_backup_push", "site_share_create", "site_export_static", "site_share_list", "site_share_revoke"]);
+  assert.deepEqual(contributor.risk, new Map([...siteBackupDerivedRisk, ["site_export_static_options", "none"]]));
+  assert.deepEqual(contributor.build(h.deps as never, { surfaceExchanges: h.surfaceExchanges }).map(registration => registration.descriptor.id), ["site_import_backup", "site_import_list", "site_backup_plan", "site_backup_push", "site_share_create", "site_export_static", "site_share_list", "site_share_revoke", "site_export_static_options"]);
 });
 
 test("a malformed saved API URL is ignored during automatic credential selection", async t => {
@@ -1465,4 +1465,30 @@ test("the plan reports credential warnings and push refuses before writing", asy
       "Call site_backup_plan again, review every warning, then call site_backup_push with the new planId and acknowledgeCredentialWarnings: true to back up the original bytes to this private repository.",
   }, "push refuses the warning-bearing plan");
   assert.equal(h.github.writes().length, writesBeforePush, "the refused push makes no repository writes");
+});
+
+test("static export options match the admin picker without starting an export", async t => {
+  const { siteShareStaticOptionsRoute } = await import("@jini-ai/cms/admin-http/routes/system/site-shares");
+  const h = harness(t);
+  const options = { activeThemeId: "poster", themes: [{ themeId: "poster", name: "Poster" }] };
+  let reads = 0;
+  const unused = () => assert.fail("listing options must not start or change an export");
+  const backend = {
+    staticOptions: async () => { reads++; return options; },
+    create: async () => unused(),
+    list: async () => [],
+    revoke: async () => unused(),
+    acknowledge: async () => unused(),
+  };
+  const route = await siteShareStaticOptionsRoute.handle({
+    raw: { params: { workspaceId: WORKSPACE_ID }, query: {}, body: undefined, readBody: async () => unused() },
+    context: { id: OWNER_PRINCIPAL }, authorize: async ({ permission }) => assert.equal(permission, "site-backup.push"),
+    deps: { workspaceId: WORKSPACE_ID, backend: () => backend, isPublishTrusted: () => false, maxArchiveBytes: 1,
+      readCreateInput: unused, readStaticInput: unused, isArtifactIdentity: unused, invalidArtifact: unused,
+      receiveArtifact: async () => unused(), removeArtifact: async () => unused(), failureReply: unused },
+  }, { signal: new AbortController().signal });
+  assert.equal(route.status, 200);
+  assert.deepEqual(await call(overriddenTool(h, "site_export_static_options", { siteShareBackend: backend }), {}), await route.json());
+  assert.equal(reads, 2);
+  assert.deepEqual(h.dbOps.captureCalls, []);
 });

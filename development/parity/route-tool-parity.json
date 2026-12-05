@@ -1,5 +1,5 @@
 {
-  "_about": "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is {tools:[ids]} (covered), {chatless:'<reason>'} (auth-session | ui-only-asset | streaming-transport | internal-health | covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), or {tools:[]} (untriaged; `suggested` is a heuristic hint, not coverage).",
+  "_about": "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is {tools:[ids]} (covered), {chatless:'<reason>'} (auth-session | ui-only-asset | streaming-transport | internal-health | covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), {chatless:'human-act',reason:'<why>',assistedBy:[ids]} (human action), or {tools:[]} (untriaged; `suggested` is a heuristic hint, not coverage).",
   "routes": {
     "POST /api/admin/v1/a2ui/actions": {
       "chatless": "intentional:chat card round-trip transport (the chat's own UI channel)"
@@ -597,13 +597,28 @@
       "note": "Continues browser OAuth for an existing connection."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/shared": {
-      "gap": "No tool lists the site-scoped shared authorization grants for one MCP server."
+      "chatless": "human-act",
+      "reason": "Only the signed-in owner can review saved account connections for the tool source.",
+      "assistedBy": [
+        "external_mcp_list",
+        "assistant_admin_screen_link"
+      ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/shared": {
-      "gap": "No tool switches an external MCP server from a shared grant back to its local connection."
+      "chatless": "human-act",
+      "reason": "Only the signed-in owner can switch this tool source back to local OAuth.",
+      "assistedBy": [
+        "external_mcp_list",
+        "assistant_admin_screen_link"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/shared": {
-      "gap": "No tool applies the owner’s shared OAuth grant to a site."
+      "chatless": "human-act",
+      "reason": "Only the signed-in owner can grant this agent tool source access to the owner account.",
+      "assistedBy": [
+        "external_mcp_list",
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/media": {
       "tools": [
@@ -662,10 +677,14 @@
       "note": "Lists or reads assets. The grid response is shaped for the admin picker."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used": {
-      "gap": "No tool lists the posts, pages and widgets that reference one media asset."
+      "tools": [
+        "media_where_used"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/text": {
-      "gap": "No tool pages through the extracted text of a stored document asset."
+      "tools": [
+        "library_read"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/media/providers/catalog": {
       "tools": [
@@ -685,7 +704,9 @@
       "note": "Partial coverage. The tool saves one provider per card, while the route accepts a batch of patches."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/media/providers/:providerId": {
-      "gap": "No tool removes one provider’s saved media credentials."
+      "tools": [
+        "media_delete_provider_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/members": {
       "tools": [
@@ -1514,47 +1535,81 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-full-cli": {
-      "gap": "No tool reads the owner’s full CLI permissions and environment locks."
+      "chatless": "human-act",
+      "reason": "The owner reviews the full CLI grant in the authenticated grant screen.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/assistant-full-cli": {
-      "gap": "Full CLI grants require an acknowledged owner action in the admin UI."
+      "chatless": "human-act",
+      "reason": "Only the owner can acknowledge and change the full CLI grant.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes": {
-      "gap": "No tool reads the owner’s permanent-delete grant settings."
+      "chatless": "human-act",
+      "reason": "The owner reviews the permanent-delete grant in the authenticated grant screen.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes": {
-      "gap": "Permanent-delete grants require an acknowledged owner action in the admin UI."
+      "chatless": "human-act",
+      "reason": "Only the owner can acknowledge and change the permanent-delete grant.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites/config": {
-      "gap": "The site listing tool does not read the site switcher configuration."
+      "tools": [
+        "sites_get_config"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/sites/config": {
-      "gap": "No tool changes the local site switcher configuration."
+      "tools": [
+        "sites_update_config"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/sites/home": {
-      "gap": "No tool changes the local sites home directory."
+      "tools": [
+        "sites_set_home"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites/:name/preview": {
       "chatless": "ui-only-asset",
       "note": "Serves the local Sites card screenshot."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/start": {
-      "gap": "No tool starts a named local site without switching to it."
+      "tools": [
+        "sites_start_site"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/stop": {
-      "gap": "No tool stops a named local site."
+      "tools": [
+        "sites_stop_site"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/trash": {
-      "gap": "No tool moves a whole local site to the Sites Trash."
+      "tools": [
+        "sites_trash_site"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/trash/:id/restore": {
-      "gap": "No tool restores a whole local site from the Sites Trash."
+      "tools": [
+        "sites_restore_site"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/trash/:id/delete": {
-      "gap": "Permanent site deletion is outside the chat delete policy."
+      "tools": [
+        "sites_delete_trashed_site"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-update/status": {
-      "gap": "site_update_check covers release checks on configured hosts. Its runtime is absent in the parity app, and the tool does not report the last update attempt."
+      "tools": [
+        "site_update_check"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/destinations": {
       "tools": [
@@ -1811,7 +1866,9 @@
       ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/email-templates/:templateId": {
-      "gap": "email_template_edit replaces HTML but cannot rename the template."
+      "tools": [
+        "email_template_rename"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/email-templates/:templateId/render": {
       "tools": [
@@ -1820,16 +1877,27 @@
       "note": "Use sent mode to render for delivery."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/held-back-themes": {
-      "gap": "No tool lists the themes held back during site import."
+      "tools": [
+        "theme_list_held_back"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/held-back-themes/check": {
-      "gap": "No tool checks held-back themes for safe restoration."
+      "tools": [
+        "theme_check_held_back"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/held-back-themes/restore/approval": {
-      "gap": "No tool starts approval to restore a held-back theme."
+      "chatless": "human-act",
+      "reason": "The human approves restoration of the exact checked theme digest.",
+      "assistedBy": [
+        "theme_check_held_back",
+        "theme_restore_held_back"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/held-back-themes/restore": {
-      "gap": "No tool restores a held-back theme after approval."
+      "tools": [
+        "theme_restore_held_back"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/site-shares": {
       "tools": [
@@ -1842,7 +1910,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/site-shares/static/options": {
-      "gap": "site_export_static accepts a selection but does not list selectable routes and naming options."
+      "tools": [
+        "site_export_static_options"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/site-shares/static": {
       "tools": [
@@ -1854,7 +1924,11 @@
       "note": "Reveals the saved-keys archive password only to the owner’s signed-in browser."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/site-shares/:shareId/acknowledge": {
-      "gap": "site_share_create directs the owner to acknowledge credential warnings in Exports before downloading."
+      "chatless": "human-act",
+      "reason": "The person reviews credential warnings before unlocking export delivery or download.",
+      "assistedBy": [
+        "site_share_create"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/site-shares/:shareId/download": {
       "chatless": "ui-only-asset",

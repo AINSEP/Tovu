@@ -1,8 +1,14 @@
+import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
+import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
+import { sitesAdminMetadata } from "../../contracts/core/tool-metadata/admin-parity.js";
+import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
+import { requireChatDeleteGrant } from "../../contracts/core/chat-delete-grant.js";
 import { createSitesWorkspace } from "#src/platform/site-dir/index";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/sites';
 import path from "node:path";
 
-import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, ToolInputError, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, refuseUnexpectedKeys, ToolInputError, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 
@@ -16,8 +22,8 @@ import {
 } from "#src/platform/site-dir/index";
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 
-import { SITES_WRITE_PERMISSION, sitesAgentToolCatalog, sitesReadAgentToolCatalog } from "./agent-tools.js";
-import { resolveSitesDeps, type SitesToolDeps } from "./deps.js";
+import { SITES_WRITE_PERMISSION, sitesAdminCatalog, sitesAgentToolCatalog, sitesReadAgentToolCatalog } from "./agent-tools.js";
+import { resolveSitesDeps, type SitesAdminToolDeps, type SitesLifecycleAction, type SitesSettingsAction, type SitesToolDeps } from "./deps.js";
 import { createSiteForOwner, resolveSiteSwitchBase, type SiteAdminRefusal, type SiteAdminRefusalCode } from "./site-admin.js";
 import { activateSiteWithWarmServer } from "./warm-switch.js";
 
@@ -254,7 +260,7 @@ export function contributeSitesTools(): ToolContributor<SitesToolDeps, unknown> 
 }
 
 /** The boot binding is supplied by composition, never re-derived from current environment. */
-export interface SitesReadToolDeps { workspaceId: string; authorize: AuthorizeFn; siteBinding: SiteBinding; listSites?: (optional?: ListSitesOptional) => readonly SiteListEntry[]; readPersistedActiveSite?: (optional?: { cwd?: string }) => string | null; isSiteSwitcherEnabled?: () => boolean; }
+export interface SitesReadToolDeps { workspaceId: string; authorize: AuthorizeFn; siteBinding: SiteBinding; listSites?: (optional?: ListSitesOptional) => readonly SiteListEntry[]; readPersistedActiveSite?: (optional?: { cwd?: string }) => string | null; isSiteSwitcherEnabled?: () => boolean; listTrashForTools?: () => readonly AdminTrashedSite[] | undefined; }
 
 /** Independently derived from the service calls below. */
 export const sitesReadDerivedRisk: DerivedRiskByToolId = new Map([
@@ -282,7 +288,11 @@ export function buildSitesReadRegistrations(deps: SitesReadToolDeps, _optional: 
       currentSite: { ...binding, listed: serving?.registration === "registered" },
       persistedSiteName: switcherBase === null ? null : (deps.readPersistedActiveSite ?? readPersistedActiveSite)({ cwd: switcherBase }) };
   };
-  const handlers: Record<string, ToolHandler> = { sites_list: listSites };
+  const handlers: Record<string, ToolHandler> = { sites_list: async ctx => {
+    const listed = await listSites(ctx);
+    const trash = deps.listTrashForTools?.();
+    return trash === undefined ? listed : { ...listed, trash };
+  } };
   /** A list is complete locally, so filtering its card is an authoritative single-site read. */
   handlers.sites_get_site = async ctx => {
     const name = requireString({ input: requireInputRecord({ input: ctx.input }), key: "name" });
@@ -300,4 +310,116 @@ export function buildSitesReadRegistrations(deps: SitesReadToolDeps, _optional: 
 /** Installs this distinct domain without replacing its existing sibling tools. */
 export function contributeSitesListTools(): ToolContributor<SitesReadToolDeps, unknown> {
   return { domain: "sites-list", build: deps => buildSitesReadRegistrations(deps), risk: sitesReadDerivedRisk };
+}
+
+const UPDATE_CONFIG = "sites_update_config";
+const SET_HOME = "sites_set_home";
+const DELETE_TRASH = "sites_delete_trashed_site";
+
+export const sitesAdminDerivedRisk: DerivedRiskByToolId = new Map([
+  ["sites_get_config", "none"],
+  [UPDATE_CONFIG, "mutates-durable-state"], [SET_HOME, "mutates-durable-state"],
+  ["sites_start_site", "mutates-durable-state"], ["sites_stop_site", "mutates-durable-state"],
+  ["sites_trash_site", "mutates-durable-state"], ["sites_restore_site", "mutates-durable-state"],
+  [DELETE_TRASH, "deletes-durable-state"],
+]);
+
+function requireSitesAdminPermission({ deps, ctx, permission }: { deps: SitesAdminToolDeps; ctx: ToolExecutionContext; permission: string }, _optional = {}): Promise<void> {
+  return requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+    principalId: ctx.principal.id, permission }, { entityType: "site-registry" });
+}
+
+async function admitSettings({ deps, ctx, permission }: { deps: SitesAdminToolDeps; ctx: ToolExecutionContext; permission: string }, _optional = {}): Promise<void> {
+  if (!deps.settingsEnabled()) throw new ToolInputError({ message: "Local sites management is disabled." });
+  await requireSitesAdminPermission({ deps, ctx, permission });
+}
+
+function settingsConfirmation({ action, prepared }: { action: SitesSettingsAction; prepared: Record<string, unknown> }, _optional = {}): HumanConfirmSpec {
+  const home = action === "home";
+  return {
+    toolId: home ? SET_HOME : UPDATE_CONFIG, errorCode: "SITES_SETTINGS",
+    title: home ? "Change the local Sites home?" : "Change local Sites settings?",
+    description: "These settings change where the host can discover or create local sites.",
+    details: Object.entries(prepared).map(([label, value]) => ({ label, value: JSON.stringify(value) ?? "" })),
+    confirmLabel: "Save Sites settings",
+  };
+}
+
+function settingsHandler({ deps, surfaces, action }: { deps: SitesAdminToolDeps; surfaces: ChatDeleteSurfaceDeps; action: SitesSettingsAction }, _optional = {}): ToolHandler {
+  const home = action === "home";
+  return approvalToolHandler({ surfaces,
+    prepare: async ({ ctx }) => {
+      await admitSettings({ deps, ctx, permission: SITES_WRITE_PERMISSION });
+      const input = structuredClone(requireInputRecord({ input: ctx.input }));
+      refuseUnexpectedKeys({ input, allowed: home ? ["path"] : ["sitesHome", "siteRoots", "databases"] });
+      if (!Object.keys(input).length) throw new ToolInputError({ message: "Provide the Sites settings to change." });
+      return deps.validateSettings({ action, input });
+    },
+    describe: ({ prepared }) => settingsConfirmation({ action, prepared }),
+    run: async ({ ctx, prepared }) => {
+      await admitSettings({ deps, ctx, permission: SITES_WRITE_PERMISSION });
+      ctx.signal.throwIfAborted();
+      return deps.saveSettings({ action, input: prepared }, { signal: ctx.signal });
+    },
+  }, { flag: "saved" });
+}
+
+function lifecycleHandler({ deps, action }: { deps: SitesAdminToolDeps; action: Exclude<SitesLifecycleAction, "delete"> }, _optional = {}): ToolHandler {
+  const key = action === "restore" ? "id" : "name";
+  return async ctx => {
+    const input = requireInputRecord({ input: ctx.input });
+    refuseUnexpectedKeys({ input, allowed: [key] });
+    const value = requireString({ input, key });
+    await requireSitesAdminPermission({ deps, ctx, permission: SITES_WRITE_PERMISSION });
+    ctx.signal.throwIfAborted();
+    return deps.lifecycle({ action, [key]: value }, { signal: ctx.signal });
+  };
+}
+
+function purgeSiteHandler({ deps, surfaces }: { deps: SitesAdminToolDeps; surfaces: ChatDeleteSurfaceDeps }, _optional = {}): ToolHandler {
+  return approvalToolHandler({ surfaces,
+    prepare: async ({ ctx }) => {
+      const input = requireInputRecord({ input: ctx.input });
+      refuseUnexpectedKeys({ input, allowed: ["id"] });
+      const id = requireString({ input, key: "id" });
+      await requireSitesAdminPermission({ deps, ctx, permission: SITES_WRITE_PERMISSION });
+      await requireChatDeleteGrant({ surfaces, toolId: DELETE_TRASH, principalId: ctx.principal.id });
+      return deps.readTrashTarget({ id });
+    },
+    describe: ({ prepared }) => ({
+      toolId: DELETE_TRASH, errorCode: "PERMANENT_DELETE", title: "Permanently delete this local site?",
+      details: [{ label: "Site", value: prepared.displayName }, { label: "Folder", value: prepared.name }, { label: "Trash ID", value: prepared.id }],
+      warning: "This deletes the site folder and its unshared databases. It cannot be undone.",
+      danger: true, confirmLabel: "Permanently delete site",
+    }),
+    run: async ({ ctx, prepared }) => {
+      await requireSitesAdminPermission({ deps, ctx, permission: SITES_WRITE_PERMISSION });
+      ctx.signal.throwIfAborted();
+      await deps.lifecycle({ action: "delete", id: prepared.id, expected: prepared }, { signal: ctx.signal });
+      return { removed: true, id: prepared.id };
+    },
+  }, { flag: "removed" });
+}
+
+export function buildSitesAdminRegistrations(
+  { deps, surfaces }: { deps: SitesAdminToolDeps; surfaces: ChatDeleteSurfaceDeps },
+  _optional = {},
+): ToolRegistration[] {
+  return buildDomainRegistrations({ domain: "sites-admin", catalogModule: "features/sites/agent-tools.ts", metadata: sitesAdminMetadata,
+    catalog: indexCatalogById({ catalog: sitesAdminCatalog }), derivedRisk: sitesAdminDerivedRisk,
+    handlers: {
+      sites_get_config: async ctx => {
+        refuseUnexpectedKeys({ input: requireInputRecord({ input: ctx.input ?? {} }), allowed: [] });
+        await admitSettings({ deps, ctx, permission: "system.read" });
+        return deps.getConfig({}, { signal: ctx.signal });
+      },
+      [UPDATE_CONFIG]: settingsHandler({ deps, surfaces, action: "config" }),
+      [SET_HOME]: settingsHandler({ deps, surfaces, action: "home" }),
+      sites_start_site: lifecycleHandler({ deps, action: "start" }),
+      sites_stop_site: lifecycleHandler({ deps, action: "stop" }),
+      sites_trash_site: lifecycleHandler({ deps, action: "trash" }),
+      sites_restore_site: lifecycleHandler({ deps, action: "restore" }),
+      [DELETE_TRASH]: purgeSiteHandler({ deps, surfaces }),
+    },
+  });
 }

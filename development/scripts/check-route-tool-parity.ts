@@ -22,7 +22,7 @@
  *             (`tools: []` + heuristic `suggested` ids), untriaged ones get fresh suggestions,
  *             classified entries are kept as they are.
  *   --json    print the full report as JSON (for triage tooling) instead of the summary.
- *   --base    compare strict mode with this Git ref (local default: HEAD).
+ *   --base    compare strict mode with this Git ref. Fetch first and use --strict --base origin/main.
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -40,7 +40,7 @@ import { checkStrictParity, classifyParity, seedParity, type ParityFile, type Pa
 const ABOUT =
   "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is " +
   "{tools:[ids]} (covered), {chatless:'<reason>'} (auth-session | ui-only-asset | streaming-transport | internal-health | " +
-  "covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), or {tools:[]} (untriaged; " +
+  "covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), {chatless:'human-act',reason:'<why>',assistedBy:[ids]} (human action), or {tools:[]} (untriaged; " +
   "`suggested` is a heuristic hint, not coverage).";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -51,6 +51,7 @@ const { values: args } = parseArgs({ options: {
   seed: { type: "boolean" },
   json: { type: "boolean" },
   base: { type: "string" },
+  help: { type: "boolean" },
 } });
 
 function readParityFile(): ParityFile {
@@ -92,6 +93,12 @@ function printSummary({ report, toolCount }: { report: ParityReport; toolCount: 
   list("BAD CHATLESS REASONS", report.badReasons.map((b) => `${b.route}: ${b.reason}`));
   list("MALFORMED ENTRIES", report.malformed.map((m) => `${m.route}: ${m.why}`));
   list("GAPS", report.gaps);
+}
+
+if (args.help) {
+  console.log("npm run check:route-tool-parity -- [--seed] [--strict --base origin/main] [--json]");
+  console.log(ABOUT);
+  process.exit(0);
 }
 
 const base = args.strict ? debtAtBase({ root: repoRoot, file: parityPath }, {

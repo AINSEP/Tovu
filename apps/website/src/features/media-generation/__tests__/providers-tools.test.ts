@@ -497,3 +497,27 @@ test('an invalid secret-looking reason fails before a card opens and an approved
   assertNoSecret(result);
   assertNoSecret(emitted);
 });
+
+test("media provider deletion rejects model-supplied confirmation and stale approval", async () => {
+  const f = fixture();
+  const { buildMediaProviderDeleteRegistrations } = await import("../../permanent-delete/tool-registrations.js");
+  const { bindMediaProviderDelete } = await import("../provider-card-host.js");
+  const providerId = "stored-provider";
+  const { workspaceId } = f.deps;
+  const initial = { workspaceId, providerId, baseUrl: null, model: "old", sealed: null, keyTail: null,
+    aadVersion: 0, createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z" };
+  await f.repo.upsert(initial);
+  const [tool] = buildMediaProviderDeleteRegistrations({ deps: bindMediaProviderDelete({ deps: f.deps }),
+    surfaces: { surfaceExchanges: f.surfaces, assertChatDeleteAllowed: async () => {} },
+  });
+  assert.ok(tool);
+  const ctx = { executionId: "e", run: { id: "r" }, principal: { id: "person" }, signal: new AbortController().signal };
+  await assert.rejects(tool.handler({ ...ctx, input: { providerId, confirmed: true } }), /confirmed/);
+  await assert.rejects(tool.handler({ ...ctx, input: { providerId, checked: true } }), /checked/);
+  await assert.rejects(tool.handler({ ...ctx, input: { providerId } }, { emitSurface: async () => {
+    await f.repo.upsert({ ...initial, model: "new", updatedAt: "2026-10-02T00:00:00.000Z" });
+    const exchangeId = f.surfaces.findTypedAnswerTarget({ principalId: "person", toolId: tool.descriptor.id })!;
+    assert.equal(f.surfaces.deliver({ exchangeId, principalId: "person", params: { decision: "confirm" } }, { toolId: tool.descriptor.id }).ok, true);
+  } }), /changed while confirmation was open/);
+  assert.equal((await f.repo.listByWorkspaceId({ workspaceId }))[0]?.model, "new");
+});

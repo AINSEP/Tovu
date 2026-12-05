@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 
 import { listRoutes, mountPathOf, resolveRoute, type RouterLayer } from "../lib/admin-route-walk.js";
 import {
@@ -63,7 +64,7 @@ test("classifyParity buckets each live route by its entry shape", () => {
 });
 
 test("classifyParity reports stale entries, unknown tool ids, bad reasons and malformed entries", () => {
-  const file: ParityFile = {
+  const file = {
     routes: {
       [`GET ${WS}/forms`]: { tools: ["forms_list_submissions", "forms_delete_definition"] },
       [`DELETE ${WS}/forms/:formId`]: { chatless: "because" },
@@ -270,4 +271,107 @@ test("resolveRoute tells ok, wrong-method and no-route apart", () => {
   assert.equal(resolveRoute(stack, "GET", "/a"), "ok");
   assert.equal(resolveRoute(stack, "POST", "/a"), "wrong-method");
   assert.equal(resolveRoute(stack, "GET", "/b"), "no-route");
+});
+
+const DEPLOY_TOOLS = {
+  "PATCH /email-templates/:templateId": "email_template_rename",
+  "GET /held-back-themes": "theme_list_held_back",
+  "POST /held-back-themes/check": "theme_check_held_back",
+  "POST /held-back-themes/restore": "theme_restore_held_back",
+  "GET /system/sites/config": "sites_get_config",
+  "PUT /system/sites/config": "sites_update_config",
+  "PUT /system/sites/home": "sites_set_home",
+  "POST /system/sites/:name/start": "sites_start_site",
+  "POST /system/sites/:name/stop": "sites_stop_site",
+  "POST /system/sites/:name/trash": "sites_trash_site",
+  "POST /system/sites/trash/:id/restore": "sites_restore_site",
+  "POST /system/sites/trash/:id/delete": "sites_delete_trashed_site",
+  "GET /site-shares/static/options": "site_export_static_options",
+  "GET /system/site-update/status": "site_update_check",
+  "GET /media/:mediaId/where-used": "media_where_used",
+  "GET /media/:mediaId/text": "library_read",
+  "DELETE /media/providers/:providerId": "media_delete_provider_credential"
+};
+
+const HUMAN_ROUTES = {
+  "POST /held-back-themes/restore/approval": [
+    "theme_check_held_back",
+    "theme_restore_held_back"
+  ],
+  "GET /system/assistant-full-cli": [
+    "assistant_admin_screen_link"
+  ],
+  "PUT /system/assistant-full-cli": [
+    "assistant_admin_screen_link"
+  ],
+  "GET /system/assistant-permanent-deletes": [
+    "assistant_admin_screen_link"
+  ],
+  "PUT /system/assistant-permanent-deletes": [
+    "assistant_admin_screen_link"
+  ],
+  "POST /site-shares/:shareId/acknowledge": [
+    "site_share_create"
+  ],
+  "GET /mcp-servers/:serverId/oauth/shared": [
+    "external_mcp_list",
+    "assistant_admin_screen_link"
+  ],
+  "DELETE /mcp-servers/:serverId/oauth/shared": [
+    "external_mcp_list",
+    "assistant_admin_screen_link"
+  ],
+  "POST /mcp-servers/:serverId/oauth/shared": [
+    "external_mcp_list",
+    "assistant_admin_screen_link"
+  ]
+};
+
+function workspaceRouteId(id: string): string {
+  const [method, path] = id.split(" ");
+  return `${method} ${WS}${path}`;
+}
+
+function deployMapping(): ParityFile {
+  return JSON.parse(readFileSync(new URL("../../parity/route-tool-parity.json", import.meta.url), "utf8"));
+}
+
+test("strict parity closes the 26 deploy routes against the origin/main debt rules", () => {
+  const mapping = deployMapping();
+  const paths = [...Object.keys(DEPLOY_TOOLS), ...Object.keys(HUMAN_ROUTES)].map(workspaceRouteId);
+  const file = { routes: Object.fromEntries(paths.map(path => [path, mapping.routes[path]])) };
+  const base = { routes: Object.fromEntries(paths.map(path => [path, { gap: "Pending parity on the deploy branch." }])) };
+  const routes = paths.map(id => {
+    const [method, path] = id.split(" ");
+    return { method: method!, path: path! };
+  });
+  const toolIds = new Set([...Object.values(DEPLOY_TOOLS), ...Object.values(HUMAN_ROUTES).flat()]);
+  const { report, problems } = checkStrictParity({ file, base, routes, toolIds });
+  assert.deepEqual(problems, []);
+  assert.equal(report.covered.length, 17);
+  assert.equal(report.chatless.length, 9);
+  for (const [route, tool] of Object.entries(DEPLOY_TOOLS)) {
+    assert.deepEqual(file.routes[workspaceRouteId(route)]?.tools, [tool]);
+  }
+});
+
+test("grant settings, shared OAuth and credential acknowledgement expose no assistant tool", () => {
+  const { routes } = deployMapping();
+  for (const [route, assistedBy] of Object.entries(HUMAN_ROUTES)) {
+    const entry = routes[workspaceRouteId(route)];
+    assert.equal(entry?.tools, undefined, route);
+    assert.equal(entry?.chatless, "human-act", route);
+    assert.deepEqual(entry?.assistedBy, assistedBy, route);
+    assert.ok(entry?.reason?.trim(), route);
+  }
+});
+
+test("human-act needs a reason and live assistant links without weakening the exact-route debt ratchet", () => {
+  const route = ROUTES[0]!;
+  const key = `${route.method} ${route.path}`;
+  const classify = (entry: unknown) => classifyParity({ routes: [route], toolIds: TOOL_IDS, file: { routes: { [key]: entry } } });
+  assert.equal(classify({ chatless: "human-act", reason: " ", assistedBy: [] }).malformed.length, 1);
+  assert.deepEqual(classify({ chatless: "human-act", reason: "Owner click", assistedBy: ["missing"] }).unknownToolIds,
+    [{ route: key, toolId: "missing" }]);
+  assert.equal(classify({ chatless: "auth-session", reason: "Owner click", assistedBy: ["sites_list"] }).malformed.length, 1);
 });

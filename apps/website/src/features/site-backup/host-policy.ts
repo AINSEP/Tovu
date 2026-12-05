@@ -23,6 +23,8 @@ import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-port
 /** The slice of the route-deps bag these tools read. Structural, so this module never imports
  *  `server/routes/types`. */
 export interface TovuSiteBackupDeps extends SiteBackupRequestDeps<SiteBackupSources, SiteBackupPlanContent> {
+  readonly siteShareBackend?: NonNullable<import("@jini-ai/devops/backup/site/tool-registrations").SiteBackupToolDeps["siteShareBackend"]> &
+    Partial<import("@jini-ai/devops/backup/site/share-backend").SiteShareBackend>;
   readonly customCredentialSetRepo: CustomCredentialSetRepoPort;
   /** The connections chat's "Connect <host>" form saves (`credential_save with kind source-control`); a
    *  host's default one is used when no custom credential points at it. `RouteDeps` has it. */

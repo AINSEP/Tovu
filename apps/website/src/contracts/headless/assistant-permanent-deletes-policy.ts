@@ -5,6 +5,9 @@ const SETTINGS_DELETES = "Settings deletes";
 const TRASH_ADMIN_PATH = "/admin/trash";
 
 const CONTENT_PURGES = "Content purges";
+/** Tovu owns these site-level grants; the shared policy persists tool IDs as strings. */
+export type TovuChatPermanentDeleteToolId = ChatPermanentDeleteToolId | "sites_delete_trashed_site" | "media_delete_provider_credential";
+
 /** Per-site chat grant; these labels and destinations are shared by server, UI and tests.
  * A null path means Tovu has no human admin screen for this operation. */
 export const PERMANENT_DELETE_TOOLS = [
@@ -21,8 +24,15 @@ export const PERMANENT_DELETE_TOOLS = [
   { id: "webhooks_delete_subscription", group: SETTINGS_DELETES, label: "Delete a webhook subscription", adminPath: "/admin/addons/integrations?tab=webhooks" },
   { id: "identity_role_delete", group: SETTINGS_DELETES, label: "Delete a custom role", adminPath: "/admin/roles" },
   { id: "identity_policy_delete", group: SETTINGS_DELETES, label: "Delete a custom policy and its permissions", adminPath: "/admin/roles" },
-] as const satisfies readonly { readonly id: ChatPermanentDeleteToolId; readonly group: string; readonly label: string; readonly adminPath: string | null }[];
-export const PERMANENT_DELETE_TOOL_IDS: readonly ChatPermanentDeleteToolId[] = PERMANENT_DELETE_TOOLS.map(tool => tool.id);
+  { id: "sites_delete_trashed_site", group: CONTENT_PURGES, label: "Delete a local site from Trash", adminPath: "/admin/sites?tab=trash" },
+  { id: "media_delete_provider_credential", group: SETTINGS_DELETES, label: "Delete a saved media provider credential", adminPath: "/admin/media?tab=external-providers" },
+] as const satisfies readonly { readonly id: TovuChatPermanentDeleteToolId; readonly group: string; readonly label: string; readonly adminPath: string | null }[];
+export const PERMANENT_DELETE_TOOL_IDS: readonly TovuChatPermanentDeleteToolId[] = PERMANENT_DELETE_TOOLS.map(tool => tool.id);
+export function supportsCombinedDeletePlan({ toolId }: { toolId: string }, _optional = {}): boolean {
+  return toolId !== "trash_empty" && toolId !== "deployment_ops_unset_secret" &&
+    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" &&
+    PERMANENT_DELETE_TOOLS.some(tool => tool.id === toolId);
+}
 export const ASSISTANT_PERMANENT_DELETES_NAMESPACE = "core.assistant-permanent-deletes";
 export const ASSISTANT_PERMANENT_DELETES_KEY = "policy";
 export const ASSISTANT_PERMANENT_DELETES_WRITE_REASON = "Only the owner can change permanent delete access through the Admin AI Assistant danger confirmation.";

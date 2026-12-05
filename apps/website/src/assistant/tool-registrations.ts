@@ -1,3 +1,4 @@
+import { supportsCombinedDeletePlan } from "../contracts/headless/assistant-permanent-deletes-policy.js";
 import type { BatchableTool } from "@jini-ai/core";
 import { withBatchInput } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -456,7 +457,7 @@ function scopeAssistantRegistrations(inputRegistrations: ToolRegistration[], { o
 function batchAssistantRegistrations(scopedRegistrations: ToolRegistration[], options: NonNullable<NonNullable<Parameters<typeof buildAssistantToolRegistrations>[1]>['options']>): ToolRegistration[] {
   return applyBatchInputs({ registrations: scopedRegistrations }, { tools: options.batchableTools }).map(registration => {
     const toolId = registration.descriptor.id;
-    if (!PERMANENT_DELETE_TOOLS.some(tool => tool.id === toolId) || toolId === "trash_empty" || toolId === "deployment_ops_unset_secret") return registration;
+    if (!supportsCombinedDeletePlan({ toolId })) return registration;
     // The domain's approval lifecycle prepares all selections and asks once. Do not put the
     // ordinary per-item batch executor around it: that would create one confirmation per item.
     const plan = withBatchInput({ registration, tool: { toolId } }, { mode: 'plan' });

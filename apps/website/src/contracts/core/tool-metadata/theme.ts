@@ -10,6 +10,22 @@ export const THEME_CONTENT_REPLACEMENT_TOOL_IDS = ['theme_write_file', 'theme_ed
 
 /** theme registration declarations; shared placement rationale is in ./index.ts. */
 export const toolMetadata = {
+  theme_list_held_back: {
+    search: { keywords: "list held back quarantined import themes" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  theme_check_held_back: {
+    search: { keywords: "check validate held back quarantined theme digest restore plan" },
+    prerequisiteRead: "theme_list_held_back",
+    approval: { class: "read", confirmation: "direct" },
+  },
+  theme_restore_held_back: {
+    search: { keywords: "restore recover quarantined held back imported theme" },
+    prerequisiteRead: "theme_check_held_back",
+    // Moving checked files out of quarantine changes the host trust boundary.
+    approval: { class: "escalation", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
   "theme_get_preview_switcher": {
     search: { keywords: "theme preview switcher banner demo installed choices read settings" },
     approval: { class: 'read', confirmation: 'direct' },

@@ -8,7 +8,7 @@ import { resolveSiteDatabasePaths } from "../../site-databases.js";
 import { createSitesWorkspace } from "../../sites-home.js";
 import type { listSites, SiteListEntry } from "../../site-registry.js";
 import {
-  assertManagedSiteDirectory, listSiteTrash, permanentlyDeleteTrashedSite, restoreSite, siteTrashName, trashSite,
+  assertManagedSiteDirectory, listSiteTrash, permanentlyDeleteTrashedSite, readSiteTrashTarget, restoreSite, siteTrashName, trashSite,
 } from "../../site-trash.js";
 
 /**
@@ -546,4 +546,38 @@ test("a folder without a valid Trash id cannot claim another entry's app-data da
   assert.equal(fs.existsSync(deleted), false);
   assert.equal(fs.existsSync(dbDir), false);
   assert.equal(fs.readFileSync(path.join(unmanaged, "content.db"), "utf8"), "precious content");
+});
+
+test("site purge refuses a replaced Trash directory after its approval was prepared", t => {
+  const { base, options } = fixture(t);
+  const id = `alpha--${SITE_ID}`;
+  const dir = writeSite({ dir: trashFolder({ base, id }), siteId: SITE_ID });
+  const expected = readSiteTrashTarget({ base, id }, options);
+  fs.renameSync(dir, path.join(base, "prior-trash-entry"));
+  writeSite({ dir, siteId: SITE_ID });
+  assert.throws(() => permanentlyDeleteTrashedSite({ base, id, checked: true, confirmed: true },
+    { ...options, expectedFingerprint: expected.fingerprint }), { code: "SITE_TRASH_TARGET_CHANGED" });
+  assert.equal(fs.existsSync(dir), true);
+});
+
+test("site Trash listing limits inspected directory entries without mutating the directory", t => {
+  const { base, options } = fixture(t);
+  for (const name of ["alpha", "beta", "gamma"]) {
+    writeSite({ dir: trashFolder({ base, id: `${name}--${SITE_ID}` }), siteId: SITE_ID });
+  }
+  assert.equal(listSiteTrash({ base }, { ...options, limit: 2 }).length, 2);
+  assert.equal(listSiteTrash({ base }, options).length, 3);
+});
+
+test("site restore preserves Trash when the destination is a directory symlink", t => {
+  const { base, options, home } = fixture(t);
+  const id = `alpha--${SITE_ID}`;
+  const dir = writeSite({ dir: trashFolder({ base, id }), siteId: SITE_ID });
+  const elsewhere = path.join(base, "elsewhere");
+  fs.mkdirSync(elsewhere);
+  fs.mkdirSync(home);
+  fs.symlinkSync(elsewhere, path.join(home, "alpha"), "dir");
+  assert.throws(() => restoreSite({ base, id }, options), { code: "SITE_ALREADY_EXISTS" });
+  assert.equal(fs.existsSync(dir), true);
+  assert.deepEqual(fs.readdirSync(elsewhere), []);
 });

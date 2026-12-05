@@ -1,3 +1,4 @@
+import { supportsCombinedDeletePlan } from "../contracts/headless/assistant-permanent-deletes-policy.js";
 import { applyBatchInputs as applyCoreBatchInputs, batchEligibilityFor, defaultBatchableTools, ToolInputError, type ToolRegistration, type BatchableTool, type BatchOptOut } from '@jini-ai/core';
 import { THEME_CONTENT_REPLACEMENT_TOOL_IDS } from '../contracts/core/tool-metadata/theme.js';
 import { PERMANENT_DELETE_TOOLS } from '../contracts/headless/index.js';
@@ -73,11 +74,16 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "taxonomy_execute_merge_term", reason: `permanently merges terms; ${ASKS}` },
   { toolId: "plugin_source_delete", reason: `permanently deletes plugin source; ${ASKS}` },
   // Batched through ONE combined confirmation plan in `tool-registrations.ts` instead.
-  ...PERMANENT_DELETE_TOOLS.filter(tool => tool.id !== "trash_empty" && tool.id !== "deployment_ops_unset_secret")
+  ...PERMANENT_DELETE_TOOLS.filter(tool => supportsCombinedDeletePlan({ toolId: tool.id }))
     .map(tool => ({ toolId: tool.id, reason: "batched through one combined confirmation plan, not per-item asks" })),
   { toolId: "trash_empty", reason: "already empties the whole Trash in one call" },
   { toolId: "deployment_ops_unset_secret", reason: `removes a live secret; ${ASKS}` },
   // Server restart, site switch and whole-site actions.
+  { toolId: "sites_update_config", reason: `changes discovery and storage settings; ${ASKS}` },
+  { toolId: "sites_set_home", reason: `changes where new sites can be created; ${ASKS}` },
+  { toolId: "sites_delete_trashed_site", reason: `pins one Trash entry and its storage at a time; ${ASKS}` },
+  { toolId: "media_delete_provider_credential", reason: `pins one saved credential revision at a time; ${ASKS}` },
+  { toolId: "theme_restore_held_back", reason: `approves one theme digest at a time; ${ASKS}` },
   { toolId: "sites_switch_site", reason: "switches the active site; later calls run on the new site" },
   { toolId: "sites_create_site", reason: "creates and registers a whole site" },
   { toolId: "sites_duplicate_site", reason: "one call already copies a whole site" },

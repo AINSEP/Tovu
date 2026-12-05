@@ -2,16 +2,19 @@
  * @file Assistant tools for updating this site from the site itself. `site_update_check` is
  * read-only. The platform side (desktop, self-hosted) is injected as `SiteUpdateRuntime`, so the
  * tools know nothing about HOW an update lands and are simply absent where no platform can update.
+ * The status read now remains available on those hosts so it can report unavailability.
  */
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { SiteUpdateStatusReply } from "@jini-ai/core/contracts/site/devops-deploy";
-import { checkForUpdateFromFeed, type SiteUpdateCallOptions, type MigrationReadinessPort, type ReleaseFeedPort, type SiteBackupPort, type SiteUpdatePlan, type SiteUpdatePort } from "@jini-ai/devops/deploy";
+import type { SiteUpdateCallOptions, MigrationReadinessPort, ReleaseFeedPort, SiteBackupPort, SiteUpdatePlan, SiteUpdatePort } from "@jini-ai/devops/deploy";
 import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
 import { refuseUnexpectedKeys } from "@jini-ai/core";
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/site-update";
 import { handOffApproved, type ApprovedHandoffPorts } from "./approved-handoff.js";
+
+import { readSiteUpdateStatus, siteUpdateStatusRead, type ReadSiteUpdateStatusRequired } from "./read-status.js";
 
 const SITE_UPDATE_CHECK_TOOL_ID = "site_update_check";
 const SITE_UPDATE_APPLY_TOOL_ID = "site_update_apply";
@@ -52,8 +55,10 @@ export interface SiteUpdateToolDeps {
   /**
    * Null where this host cannot even check: the tools are then not registered at all. A check-only runtime (no apply
    * ports, e.g. self-hosted with no update driver) registers `site_update_check` alone.
+   * The status read now also registers for a null runtime and reports unavailable.
    */
   runtime: SiteUpdateCheckRuntime | null;
+  reportStatusFailure?: ReadSiteUpdateStatusRequired["reportFailure"];
 }
 
 const NO_INPUT = { type: "object", additionalProperties: false, properties: {} } as const;
@@ -80,18 +85,27 @@ function refuseInput({ input }: { input: unknown }, _optional = {}): void {
 }
 
 /** -> one feed call plus a version compare; writes nothing. */
-async function checkTool({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; runtime: SiteUpdateCheckRuntime; ctx: ToolExecutionContext }, _optional = {}) {
+async function checkTool({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<unknown> {
   refuseInput({ input: ctx.input });
   await deps.authorize({ ctx, permission: "system.read" });
-  const runningVersion = await runtime.runningVersion();
-  try {
-    const update = await checkForUpdateFromFeed({ runningVersion, feed: runtime.feed }, { signal: ctx.signal, ids: runtime.ids });
-    if (!update) return { checked: true, available: false, runningVersion, message: `You are on the latest version (${runningVersion}).` };
-    const notes = update.notes.trim();
-    return { checked: true, available: true, runningVersion, latest: update.latest, notes, message: `Version ${update.latest} is available${notes ? `: ${notes}` : "."}` };
-  } catch {
-    return { checked: false, available: false, runningVersion, message: "Could not check for updates. Nothing was changed." };
+  const read = siteUpdateStatusRead({ runtime: deps.runtime, reportFailure: deps.reportStatusFailure ?? (() => {}) });
+  let runningVersion: string | undefined;
+  const runtime = read.runtime;
+  // Keep the old tool field on feed failure, while the HTTP reply exposes only check-failed.
+  if (runtime) read.runtime = { ...runtime, runningVersion: async () => runningVersion = await runtime.runningVersion() };
+  const status = await readSiteUpdateStatus(read, { signal: ctx.signal });
+  const { availability } = status;
+  if (availability.kind === "available") {
+    const { latest } = availability;
+    const notes = availability.notes.trim();
+    return { ...status, checked: true, available: true, runningVersion, latest, notes, message: `Version ${latest} is available${notes ? `: ${notes}` : "."}` };
   }
+  if (availability.kind === "current") {
+    return { ...status, checked: true, available: false, runningVersion, message: `You are on the latest version (${runningVersion}).` };
+  }
+  const message = availability.kind === "unavailable" ? "Site updates are unavailable on this host."
+    : "Could not check for updates. Nothing was changed.";
+  return { ...status, checked: false, available: false, ...(runningVersion === undefined ? {} : { runningVersion }), message };
 }
 
 /** The plan frozen when the card is drawn; null when nothing newer is on offer. */
@@ -159,10 +173,9 @@ function canApply(runtime: SiteUpdateCheckRuntime, _optional = {}): runtime is A
 
 export function buildSiteUpdateRegistrations(deps: SiteUpdateToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
   const { runtime } = deps;
-  if (!runtime) return [];
-  const check = { [SITE_UPDATE_CHECK_TOOL_ID]: (ctx: ToolExecutionContext) => checkTool({ deps, runtime, ctx }) };
+  const check = { [SITE_UPDATE_CHECK_TOOL_ID]: (ctx: ToolExecutionContext) => checkTool({ deps, ctx }) };
   const spec = { metadata: toolMetadata, domain: "site-update", catalogModule: "features/site-update/tools.ts", catalog: indexCatalogById({ catalog: siteUpdateCatalog }), derivedRisk: siteUpdateDerivedRisk };
-  if (canApply(runtime)) return buildDomainRegistrations({ ...spec, handlers: { ...check, [SITE_UPDATE_APPLY_TOOL_ID]: applyTool({ deps, runtime, surfaces }) } });
+  if (runtime && canApply(runtime)) return buildDomainRegistrations({ ...spec, handlers: { ...check, [SITE_UPDATE_APPLY_TOOL_ID]: applyTool({ deps, runtime, surfaces }) } });
   // Declared unwired rather than merely omitted: the catalog assertion fails on a silently missing handler.
   return buildDomainRegistrations({ ...spec, handlers: check }, { unwiredToolIds: new Set([SITE_UPDATE_APPLY_TOOL_ID]) });
 }

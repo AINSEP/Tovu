@@ -64,6 +64,26 @@ async function existsOnDisk(target: string): Promise<boolean> {
   }
 }
 
+// Both Jini failure branches surface PLUGIN_SETUP_FAILED. Capture the throw site before HTTP
+// translates the error, keeping the real loader and its activation behavior in the test.
+function captureEnableFailure(required: { deps: ReturnType<typeof createRouteDeps> }): () => string {
+  const { deps } = required;
+  const enable = deps.onPluginEnabled;
+  let branch = "activation callback did not throw";
+  deps.onPluginEnabled = async (id) => {
+    try {
+      await enable(id);
+    } catch (error) {
+      const stack = error instanceof Error ? error.stack ?? "" : "";
+      branch = stack.includes("assertAttachmentCurrent") ? "attachment epoch superseded or SDK missing"
+        : stack.includes("performPluginAttachment") ? "loader failed (setup threw for PLUGIN_SETUP_FAILED)"
+          : "failure outside plugin attachment";
+      throw error;
+    }
+  };
+  return () => branch;
+}
+
 test("site plugin end to end: remove -> list in Trash -> restore disabled -> remove -> purge", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-uninstall-lifecycle-"));
   const installDir = path.join(root, "plugins");
@@ -72,6 +92,9 @@ test("site plugin end to end: remove -> list in Trash -> restore disabled -> rem
     await writeRealPluginFixture(installDir, pluginId);
 
     const deps = createRouteDeps({ installDir });
+    // createApp does not await the boot preparation that bootstrap runs before serving.
+    await deps.pluginRuntimeReady;
+    const enableFailure = captureEnableFailure({ deps });
     const app = createApp(deps);
     const { baseUrl, cookie } = await bootAuthenticated(app, t);
     const pluginsBase = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/plugins`;
@@ -83,7 +106,7 @@ test("site plugin end to end: remove -> list in Trash -> restore disabled -> rem
       headers: { cookie, "content-type": "application/json" },
       body: JSON.stringify({ enabled: true }),
     });
-    if (enableResponse.status !== 200) assert.fail(`enable returned ${enableResponse.status}: ${await enableResponse.text()}`);
+    if (enableResponse.status !== 200) assert.fail(`enable returned ${enableResponse.status}: ${await enableResponse.text()} (${enableFailure()})`);
 
     // --- save while enabled: proves the real on-disk plugin actually ran ---
     const saveResponse = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/posts`, {
@@ -246,6 +269,9 @@ test("PLUGIN_ENABLED: DELETE .../plugins/:pluginId while still enabled is 409, r
   try {
     await writeRealPluginFixture(installDir, pluginId);
     const deps = createRouteDeps({ installDir });
+    // createApp does not await the boot preparation that bootstrap runs before serving.
+    await deps.pluginRuntimeReady;
+    const enableFailure = captureEnableFailure({ deps });
     const app = createApp(deps);
     const { baseUrl, cookie } = await bootAuthenticated(app, t);
     const pluginsBase = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/plugins`;
@@ -255,7 +281,7 @@ test("PLUGIN_ENABLED: DELETE .../plugins/:pluginId while still enabled is 409, r
       headers: { cookie, "content-type": "application/json" },
       body: JSON.stringify({ enabled: true }),
     });
-    if (enableResponse.status !== 200) assert.fail(`enable returned ${enableResponse.status}: ${await enableResponse.text()}`);
+    if (enableResponse.status !== 200) assert.fail(`enable returned ${enableResponse.status}: ${await enableResponse.text()} (${enableFailure()})`);
 
     const uninstallResponse = await fetch(`${pluginsBase}/${pluginId}`, { method: "DELETE", headers: { cookie } });
     assert.equal(uninstallResponse.status, 409);

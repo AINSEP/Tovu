@@ -2,8 +2,8 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 import { TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import { isReservedThemePreviewPath } from "#src/features/theme/preview-policy";
-import { checkHeldBackTheme, listHeldBackThemes, restoreHeldBackTheme, type ExplainThemeTree } from "#src/features/theme/held-back-themes";
-import { chosenThemeHeldBack, HeldBackThemeError } from "#src/features/theme/held-back-choice";
+import { type ExplainThemeTree } from "#src/features/theme/held-back-themes";
+import { HeldBackThemeError } from "#src/features/theme/held-back-choice";
 import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import {
   heldBackApprovalRoute, heldBackCheckRoute, heldBackListRoute, heldBackRestoreRoute,
@@ -13,12 +13,8 @@ import { gatedPrincipalKindFor, type OperatorPrincipalRecord } from "#src/server
 import { adminRequestFactsFor } from "#src/server/inbound/admin-http/admin-request-facts";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
-import { confirm, execute, plan } from "#src/contracts/core/gated-mutations/gateway";
 import { ForbiddenError, PlanStaleError } from "@jini-ai/core/gated-mutations";
-import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
-
-import { buildConfirmOnlyHooks } from "#src/contracts/core/gated-mutations/composition";
-import { buildHeldBackRestoreHooks, HELD_BACK_READ_PERMISSION, HELD_BACK_RESTORE_DOMAIN, HELD_BACK_RESTORE_PERMISSION, type HeldBackRestoreScope } from "#src/features/theme/held-back-gated-hooks";
+import { bindHeldBackOperations, type HeldBackOperations } from "#src/features/theme/held-back-gated-hooks";
 import type { RouteDeps } from "#src/server/routes/types";
 
 /**
@@ -61,11 +57,15 @@ function actor(context: OperatorPrincipalRecord): { principalId: string; princip
   return { principalId: context.id, principalKind: gatedPrincipalKindFor(adminRequestFactsFor({ context }).credentialKind) };
 }
 
-/** Hooks for one theme at one version; `restore` defaults to a tripwire because plan() never restores. */
-function restoreHooks(required: { deps: HeldBackRouteDeps; scope: Omit<HeldBackRestoreScope, "workspaceId" | "siteDir">; restore?: () => unknown }): GatedMutationHooks<unknown, unknown> {
-  const { deps, scope } = required;
-  const restore = required.restore ?? (() => { throw new Error("held-back plan hooks never restore"); });
-  return buildHeldBackRestoreHooks({ scope: { workspaceId: deps.workspaceId, siteDir: deps.siteBinding.dir, ...scope }, restore }) as GatedMutationHooks<unknown, unknown>;
+/** Hooks for one theme at one version; `restore` defaults to a tripwire because plan() never restores.
+ * Bind the same operations for the route and assistant. */
+export function heldBackOperationsForSite({ deps }: { deps: HeldBackRouteDeps }, _optional = {}): HeldBackOperations {
+  const { siteBinding, themesDir, themes, explainThemeTree, workspaceId } = deps;
+  return bindHeldBackOperations({ siteDir: siteBinding.dir, themesDir, themes, explainThemeTree, workspaceId,
+    gateway: () => deps.gatedMutations.gatewayDeps,
+    readActiveThemeId: async () => (await deps.presentationRepo.findByWorkspaceId({ workspaceId }))?.activeThemeId ?? null,
+    refreshPreviews: () => { requestThemePreviewRefresh({ themesDir, isReservedPath: isReservedThemePreviewPath }); },
+  });
 }
 
 const checkRoute = heldBackCheckRoute<OperatorPrincipalRecord>();
@@ -86,27 +86,20 @@ const mountOptions = (step: string): AdminJsonRouteMountOptions => ({ authorizat
  */
 export function registerAdminHeldBackThemeRoutes(required: { errors: RouteErrorPorts; app: Express; deps: HeldBackRouteDeps }, _optional: Record<string, never> = {}): void {
   const { app, deps } = required;
-  const { siteBinding, themesDir, themes, explainThemeTree } = deps;
-  const gateway = deps.gatedMutations.gatewayDeps;
-  mountAdminJsonRoute({ errors: required.errors, app, spec: heldBackListRoute, deps: { ...deps, ...failures, listHeldBack: async () => {
-    const active = (await deps.presentationRepo.findByWorkspaceId({ workspaceId: deps.workspaceId }))?.activeThemeId ?? null;
-    return { themes: listHeldBackThemes({ siteDir: siteBinding.dir, themesDir }), chosenThemeHeldBack: chosenThemeHeldBack({ siteDir: siteBinding.dir, activeThemeId: active }) };
-  } } }, mountOptions("list"));
+  const operations = heldBackOperationsForSite({ deps });
+  mountAdminJsonRoute({ errors: required.errors, app, spec: heldBackListRoute, deps: { ...deps, ...failures,
+    listHeldBack: () => operations.list({}),
+  } }, mountOptions("list"));
   mountAdminJsonRoute({ errors: required.errors, app, spec: checkRoute, deps: { ...deps, ...failures,
-    checkTheme: ({ themeId }) => ({ ...checkHeldBackTheme({ siteDir: siteBinding.dir, themesDir, themeId, explainThemeTree }) }),
-    planRestore: ({ principal, themeId, digest }) => plan({ deps: gateway, ...actor(principal), hooks: restoreHooks({ deps, scope: { themeId, digest } }) }),
+    checkTheme: ({ themeId }) => ({ ...operations.check({ themeId }) }),
+    planRestore: ({ principal, themeId, digest }) => operations.plan({ actor: actor(principal), themeId, digest }),
   } }, mountOptions("check"));
   mountAdminJsonRoute({ errors: required.errors, app, spec: approvalRoute, deps: { ...deps, ...failures,
-    confirmRestore: ({ principal, planId, planHash }) => {
-      const hooks = buildConfirmOnlyHooks({ domain: HELD_BACK_RESTORE_DOMAIN, readPermission: HELD_BACK_READ_PERMISSION, mutatePermission: HELD_BACK_RESTORE_PERMISSION, scopeId: deps.workspaceId });
-      return confirm({ deps: gateway, ...actor(principal), hooks, planId, planHash });
-    },
+    confirmRestore: ({ principal, planId, planHash }) => operations.confirm({ actor: actor(principal), planId, planHash }),
   } }, mountOptions("approval"));
   mountAdminJsonRoute({ errors: required.errors, app, spec: restoreRoute, deps: { ...deps, ...failures,
-    restoreTheme: ({ principal, themeId, approvedDigest, confirmationToken }) => {
-      const restore = () => restoreHeldBackTheme({ siteDir: siteBinding.dir, themesDir, themes, themeId, approvedDigest, explainThemeTree });
-      return execute({ deps: gateway, ...actor(principal), hooks: restoreHooks({ deps, scope: { themeId, digest: approvedDigest }, restore }), confirmationToken });
-    },
-    refreshPreviews: () => requestThemePreviewRefresh({ themesDir, isReservedPath: isReservedThemePreviewPath }),
+    restoreTheme: ({ principal, themeId, approvedDigest, confirmationToken }) =>
+      operations.execute({ actor: actor(principal), themeId, digest: approvedDigest, confirmationToken }),
+    refreshPreviews: () => operations.refreshPreviews({}),
   } }, mountOptions("restore"));
 }

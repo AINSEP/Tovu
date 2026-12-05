@@ -1,3 +1,7 @@
+import { buildDomainRegistrations, indexCatalogById, refuseUnexpectedKeys, ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId } from "@jini-ai/core";
+import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
+import type { MediaWhereUsedRouteDeps } from "@jini-ai/cms/admin-http/routes/media/where-used";
+import { mediaUsageMetadata } from "../../contracts/core/tool-metadata/admin-parity.js";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
 import { captureMediaUploaded } from "@jini-ai/cms/media/site/analytics";
 import { withLargeUploadRouting } from "@jini-ai/cms/media/site/large-upload-routing";
@@ -208,4 +212,36 @@ export function contributeMediaTools(ports: MediaConversionPorts = {}): ToolCont
   // then: it writes a new derived asset (Jini's own classification of the same handler).
   const risk = ports.transcoder ? new Map([...mediaDerivedRisk, [CONVERT_VIDEO_TOOL_ID, "mutates-durable-state" as const]]) : mediaDerivedRisk;
   return { domain: "media", build: (routeDeps) => buildMediaRegistrationsForTovu({ routeDeps }, ports), risk };
+}
+
+export interface MediaUsageToolDeps extends MediaWhereUsedRouteDeps {
+  authorize: AuthorizeFn;
+}
+
+const usageTool: AgentToolDefinition = {
+  name: "media_where_used",
+  description: "Find posts, pages and widgets using a media asset by ID, including references to its current and retired slugs.",
+  sideEffects: "none",
+  authorization: { permission: "media.read" },
+  inputSchema: { type: "object", additionalProperties: false, required: ["mediaId"], properties: { mediaId: { type: "string", minLength: 1 } } },
+};
+
+export const mediaUsageRisk: DerivedRiskByToolId = new Map([[usageTool.name, "none"]]);
+
+export function buildMediaUsageRegistrations(deps: MediaUsageToolDeps, _optional = {}): ToolRegistration[] {
+  return buildDomainRegistrations({
+    domain: "media-usage", catalogModule: "features/media/tool-registrations.ts", metadata: mediaUsageMetadata,
+    catalog: indexCatalogById({ catalog: [usageTool] }), derivedRisk: mediaUsageRisk,
+    handlers: { media_where_used: async ctx => {
+      const input = requireInputRecord({ input: ctx.input });
+      refuseUnexpectedKeys({ input, allowed: ["mediaId"] });
+      const id = requireString({ input, key: "mediaId" });
+      const { workspaceId } = deps;
+      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId,
+        principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
+      const media = await deps.mediaRepo.findById({ workspaceId, id });
+      if (!media) throw new ToolInputError({ message: "Media was not found. Use content_read.media_asset to find an asset ID." });
+      return { mediaId: media.id, whereUsed: await deps.findWhereUsed({ workspaceId, mediaId: media.id, slug: media.slug }) };
+    } },
+  });
 }

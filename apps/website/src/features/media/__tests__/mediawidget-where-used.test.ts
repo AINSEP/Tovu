@@ -27,15 +27,16 @@ test('usage queries canonical id and slug and combines indexed widgets with curr
   assert.equal(other.count, 0);
 });
 
-test('usage HTTP route enforces workspace and media.read before any asset lookup', async () => {
+test('usage tool matches the route, which requires workspace and media.read before lookup', async () => {
   const { registerAdminMediaWhereUsedRoute } = await import('#src/server/runtime/composition/modules/media');
   const { InMemoryVersionedMediaRepo } = await import("@jini-ai/cms/media");
   let handler: (req: any, res: any) => Promise<void> = async () => {};
   let reads = 0, allowed = false, status = 200, body: any;
   class MediaRepo extends InMemoryVersionedMediaRepo { override async findById(input: Parameters<InstanceType<typeof InMemoryVersionedMediaRepo>['findById']>[0]) { reads++; return super.findById(input); } }
   const mediaRepo = new MediaRepo({});
+  const entryRefsRepo = new InMemoryEntryRefsRepo(), postRepo = new InMemoryPostRepo({});
   const app = { get: (_path: string, fn: typeof handler) => { handler = fn; } } as unknown as Parameters<typeof registerAdminMediaWhereUsedRoute>[0]['app'];
-  registerAdminMediaWhereUsedRoute({ errors: createRouteIncidentReporter().errors, app, deps: { workspaceId: 'ws', mediaRepo, entryRefsRepo: new InMemoryEntryRefsRepo(), postRepo: new InMemoryPostRepo({}), authorize: async () => ({ allowed, reason: allowed ? 'matched' : 'insufficient_permission' }) } });
+  registerAdminMediaWhereUsedRoute({ errors: createRouteIncidentReporter().errors, app, deps: { workspaceId: 'ws', mediaRepo, entryRefsRepo, postRepo, authorize: async () => ({ allowed, reason: allowed ? 'matched' : 'insufficient_permission' }) } });
   const res = { req: { method: 'GET', route: { path: '/api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used' } },
     locals: { principal: { id: 'owner', kind: 'user' } }, status: (code: number) => { status = code; return res; }, json: (value: unknown) => { body = value; return res; } };
   await handler({ params: { workspaceId: 'other', mediaId: 'm' } }, res);
@@ -46,8 +47,22 @@ test('usage HTTP route enforces workspace and media.read before any asset lookup
   await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, res);
   assert.equal(status, 404); assert.equal(reads, 1);
   await mediaRepo.save({ id: 'm', workspaceId: 'ws', slug: 'photo', title: 'Photo', alt: '', caption: '', credit: '', source: { sha256: 'photo-sha' }, status: 'active', createdAt: '2026-10-10T00:00:00.000Z', updatedAt: '2026-10-10T00:00:00.000Z', version: 1, width: null, height: null, cssClass: null, htmlAttributes: null });
+  await entryRefsRepo.replaceForSource({ workspaceId: 'ws', sourceEntryId: 'widget', refs: extractEntryRefs({
+    workspaceId: 'ws', sourceEntryId: 'widget', sourceEntryType: 'widget', bodyJson: null,
+    fieldsExt: { widget: { widgetType: 'media', config: { items: [{ slug: 'photo' }] } } },
+  }) });
   await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, res);
-  assert.deepEqual(body, { mediaId: 'm', whereUsed: { count: 0, references: [] } });
+  assert.equal(body.mediaId, 'm');
+  assert.equal(body.whereUsed.count, 1);
+  const { buildMediaUsageRegistrations } = await import('../tool-registrations.js');
+  const registrations = buildMediaUsageRegistrations({ workspaceId: 'ws', mediaRepo,
+    authorize: async () => ({ allowed: true, reason: 'matched' }),
+    findWhereUsed: input => findMediaWhereUsed({ deps: { entryRefsRepo, postRepo, mediaRepo }, input }),
+  });
+  const tool = registrations.find(registration => registration.descriptor.id === 'media_where_used');
+  assert.ok(tool);
+  assert.deepEqual(await tool.handler({ principal: { id: 'owner' }, input: { mediaId: 'm' } } as never), body);
+
   mediaRepo.findById = async () => { throw new Error('read failure'); };
   await handler({ params: { workspaceId: 'ws', mediaId: 'm' } }, res);
   // Shared admin failure envelope: exact route-owned copy and incident details, with a private cause.

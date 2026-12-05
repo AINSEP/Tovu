@@ -1,3 +1,8 @@
+import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
+import { bindSitesAdminTools, listToolSiteTrash } from "./modules/sites.js";
+import { buildSitesAdminRegistrations, sitesAdminDerivedRisk } from "#src/features/sites/tool-registrations";
+import { bindHeldBackTools } from "./modules/theme-held-back.js";
+import { bindMediaUsage } from "./modules/media.js";
 import { composePublishDestination } from "./publish-destination.js";
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 import { withPluginHookRefusals } from '@jini-ai/plugins/host/hook-refusals';
@@ -87,7 +92,7 @@ import { contributeThemeSetPagePublishedTools } from "#src/features/theme/index"
 import { registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
 import { contributeAgentPluginConnectTools, contributeAgentPluginSearchTools } from "#src/features/agent-plugins/tool-registrations";
 import { contributeCommentsTools } from "#src/features/comments/tool-registrations";
-import { contributePermanentDeleteTools } from "#src/features/permanent-delete/tool-registrations";
+import { buildMediaProviderDeleteRegistrations, contributePermanentDeleteTools, mediaProviderDeleteRisk } from "#src/features/permanent-delete/tool-registrations";
 import { buildPermanentDeleteDeps } from "./permanent-delete-deps.js";
 import { bindTrashUserForTool } from "./trash-user-tool-port.js";
 import { contributeContentDuplicationTools } from "@jini-ai/cms/content-duplication/tool-registrations";
@@ -148,7 +153,7 @@ import { contributePostPreviewTools } from "#src/features/post/preview-tool";
 import { contributeRecoveryTools } from "./recovery-tools.js";
 import { contributeTaxonomyTools } from "#src/features/taxonomy/tool-registrations";
 import { actorForMutation } from "./mutation-actor.js";
-import { contributeThemesTools } from "#src/features/theme/tool-registrations";
+import { buildHeldBackRegistrations, contributeThemesTools, heldBackDerivedRisk } from "#src/features/theme/tool-registrations";
 import { contributeSetActiveThemeTools } from "#src/features/theme/set-active-theme-tool";
 import { contributePreviewSwitcherTools } from "#src/features/theme/preview-switcher-tools";
 import { contributeDuplicateThemeTools } from "#src/features/theme/duplicate-theme-tool";
@@ -159,7 +164,7 @@ import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-regis
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
 import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
-import { contributeMediaTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
+import { buildMediaUsageRegistrations, contributeMediaTools, mediaUsageRisk, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
 import { deriveDuplicateName } from "#src/features/content-duplication/copy-naming-policy";
@@ -168,7 +173,7 @@ import { contributeImageTransformTools, buildImageTransformAgentToolCatalog } fr
 import { createMediaConversionPorts, createMediaVideoToolPorts } from "./media-video-ports.js";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import { contributeMediaGenerationTools } from "#src/features/media-generation/tool-registrations";
-import { mediaProviderHost } from "#src/features/media-generation/provider-card-host";
+import { bindMediaProviderDelete, mediaProviderHost } from "#src/features/media-generation/provider-card-host";
 import { saveMediaCredential, contributeMediaProviderTools } from "@jini-ai/cms/media/site-generation/providers-tools";
 import { contributeMediaImportTools } from "#src/features/media-import/tool-registrations";
 import { operatorLogVideoNote } from "@jini-ai/cms/media/site/import-video-conversion";
@@ -466,11 +471,43 @@ export function installFirstPartyToolContributors(
   const { findCandidate: findPublishCandidate, provisioning: publishTrustProvisioning } = composePublishDestination({ sourceRoot: () => bundledPluginsRoot, order: "candidates-first" });
   installCredentialSaveTools(contributions);
   installWorkspaceToolContributors(contributions);
+  installAdminParityTools({ contributions });
   if (routines) contributions.contributors.register({ contribution: contributeRoutineTools({ ...routines, requireHumanConfirm: requireRoutineHumanConfirm }) });
   installStorageTools(contributions, { siteStorage });
 }
 
 const STORAGE_TOOL_COPY = { protectedContent: PROTECTED_CONTENT_MESSAGE, cardTitle: "Clean up this site's storage?", confirmLabel: "Clean up" };
+
+/** The new admin operations use the existing host dependency bag at invocation. */
+function installAdminParityTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
+  contributions.contributors.register({ contribution: { domain: "media-usage", risk: mediaUsageRisk,
+    build: deps => buildMediaUsageRegistrations(bindMediaUsage({ deps })) } });
+  contributions.contributors.register({ contribution: { domain: "sites-admin", risk: sitesAdminDerivedRisk,
+    build: (deps, surfaces) => buildSitesAdminRegistrations({ deps: bindSitesAdminTools({ deps }), surfaces }) } });
+  contributions.contributors.register({ contribution: { domain: "theme-held-back", risk: heldBackDerivedRisk,
+    build: (deps, surfaces) => buildHeldBackRegistrations({ deps: bindHeldBackTools({ deps }), surfaces }) } });
+  contributions.contributors.register({ contribution: { domain: "media-provider-delete", risk: mediaProviderDeleteRisk,
+    build: (deps, surfaces) => buildMediaProviderDeleteRegistrations({ deps: bindMediaProviderDelete({ deps }), surfaces }) } });
+}
+
+function installSitesListTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
+  const sitesList = contributeSitesListTools();
+  contributions.contributors.register({ contribution: { ...sitesList,
+    build: (deps: AssistantToolRegistryDeps) => sitesList.build({ ...deps, listTrashForTools: () => listToolSiteTrash({ deps }) }, undefined),
+  } });
+}
+
+function installSiteUpdateTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
+  // Site update: absent unless the host composes a platform runtime as `siteUpdateRuntime` (desktop, self-hosted).
+  // Only apply is now gated on that runtime; the status read can report unavailability.
+  contributions.contributors.register({ contribution: { ...contributeSiteUpdateTools(), build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null; ownerPrincipalId?: Promise<string> }, surfaces) => contributeSiteUpdateTools().build({
+    authorize: ({ ctx, permission }) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission }, { entityType: "site-update" }),
+    // No owner id composed means no principal can match it, so every update approval is refused.
+    readOwnerId: async () => { if (!deps.ownerPrincipalId) throw new Error("The installation owner is not known."); return await deps.ownerPrincipalId; },
+    runtime: deps.siteUpdateRuntime ?? null,
+    reportStatusFailure: ({ error }) => deps.tracker?.error({ error: redactedTovuError({ error }) }, { context: { operation: "site-update:status" } }),
+  }, surfaces) } });
+}
 
 /** ST-15c: the owner-only storage tools over the serving port; the owner id is read from the built deps. */
 function installStorageTools(contributions: AssistantToolContributions, { siteStorage }: { siteStorage?: SiteStoragePort }) {
@@ -519,7 +556,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   // call — see `features/agent-plugins/tool-registrations.ts`'s "search_agent_plugin_local" section
   // header for why the two halves use different wiring seams.
   contributions.contributors.register({ contribution: contributeIdentityPolicyListPermissionsTools({ policy: { permission: "role.manage", policyReadToolId: "content_read.identity_policy" } }) });
-  contributions.contributors.register({ contribution: contributeSitesListTools() });
+  installSitesListTools({ contributions });
   contributions.contributors.register({ contribution: { ...contributePublishContentDisconnectTools(), build: (deps, surfaces) => contributePublishContentDisconnectTools().build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeThemeSetPagePublishedTools() });
   contributions.contributors.register({ contribution: contributeAgentPluginSearchTools() });
@@ -665,13 +702,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeSiteGuideTools({}) });
   // H4: the owner-approved resume of agent work the assistant switch paused (`agent-pause-gate.ts`).
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
-  // Site update: absent unless the host composes a platform runtime as `siteUpdateRuntime` (desktop, self-hosted).
-  contributions.contributors.register({ contribution: { ...contributeSiteUpdateTools(), build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null; ownerPrincipalId?: Promise<string> }, surfaces) => contributeSiteUpdateTools().build({
-    authorize: ({ ctx, permission }) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission }, { entityType: "site-update" }),
-    // No owner id composed means no principal can match it, so every update approval is refused.
-    readOwnerId: async () => { if (!deps.ownerPrincipalId) throw new Error("The installation owner is not known."); return await deps.ownerPrincipalId; },
-    runtime: deps.siteUpdateRuntime ?? null,
-  }, surfaces) } });
+  installSiteUpdateTools({ contributions });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });
   contributions.contributors.register({ contribution: contributeSitesTools() });
 }
