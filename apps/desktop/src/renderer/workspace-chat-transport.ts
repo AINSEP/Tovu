@@ -353,6 +353,24 @@ function applyResumeNotice({ record, message }: { record: SubscriptionRecord; me
   record.handlers.onEvent(event);
 }
 
+function applySubscriptionClose(
+  { record, message }: { record: SubscriptionRecord; message: Extract<WorkspaceChatEventMessage, { kind: 'closed' }> },
+  _options: Record<string, never> = {},
+): void {
+  // The end event may have already settled the turn, so a late close must not surface a new error.
+  if (message.reason !== 'terminal' && !record.settled) {
+    record.errored = true;
+    record.handlers.onError(
+      new Error(
+        message.reason === 'unknown-run'
+          ? 'Runner no longer has this run; send the message again.'
+          : "Runner couldn't replay this run's history; send the message again.",
+      ),
+    );
+  }
+  settle(record);
+}
+
 function listenToWorkspaceChatEvents(bridge: RunnerInventoryBridge, records: Map<string, SubscriptionRecord>) {
   return bridge.onChatEvent({ listener: (message: WorkspaceChatEventMessage) => {
     const record = records.get(message.subscriptionId);
@@ -366,17 +384,7 @@ function listenToWorkspaceChatEvents(bridge: RunnerInventoryBridge, records: Map
       return;
     }
     if (message.kind === 'closed') {
-      if (message.reason !== 'terminal' && !record.settled) {
-        record.errored = true;
-        record.handlers.onError(
-          new Error(
-            message.reason === 'unknown-run'
-              ? 'Runner no longer has this run; send the message again.'
-              : "Runner couldn't replay this run's history; send the message again.",
-          ),
-        );
-      }
-      settle(record);
+      applySubscriptionClose({ record, message });
       records.delete(message.subscriptionId);
     }
   } });
