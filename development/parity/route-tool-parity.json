@@ -600,7 +600,7 @@
       "chatless": "human-act",
       "reason": "Only the signed-in owner can review saved account connections for the tool source.",
       "assistedBy": [
-        "external_mcp_list",
+        "content_read.external_mcp",
         "assistant_admin_screen_link"
       ]
     },
@@ -608,7 +608,7 @@
       "chatless": "human-act",
       "reason": "Only the signed-in owner can switch this tool source back to local OAuth.",
       "assistedBy": [
-        "external_mcp_list",
+        "content_read.external_mcp",
         "assistant_admin_screen_link"
       ]
     },
@@ -616,7 +616,7 @@
       "chatless": "human-act",
       "reason": "Only the signed-in owner can grant this agent tool source access to the owner account.",
       "assistedBy": [
-        "external_mcp_list",
+        "content_read.external_mcp",
         "assistant_admin_screen_link"
       ]
     },

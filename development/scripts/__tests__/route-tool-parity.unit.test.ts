@@ -314,15 +314,15 @@ const HUMAN_ROUTES = {
     "site_share_create"
   ],
   "GET /mcp-servers/:serverId/oauth/shared": [
-    "external_mcp_list",
+    "content_read.external_mcp",
     "assistant_admin_screen_link"
   ],
   "DELETE /mcp-servers/:serverId/oauth/shared": [
-    "external_mcp_list",
+    "content_read.external_mcp",
     "assistant_admin_screen_link"
   ],
   "POST /mcp-servers/:serverId/oauth/shared": [
-    "external_mcp_list",
+    "content_read.external_mcp",
     "assistant_admin_screen_link"
   ]
 };
