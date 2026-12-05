@@ -51,17 +51,18 @@ const REDIRECT_PROJECTION_FIELDS = [
   'createdAt', 'updatedAt', 'version',
 ] as const satisfies readonly (keyof AdminRedirect)[];
 
-function isRedirectProjection({ rule }: { rule: Partial<AdminRedirect> }, _optional = {}): rule is AdminRedirect {
-  return REDIRECT_PROJECTION_FIELDS.every(key => Object.hasOwn(rule, key));
+function isRedirectProjection(required: { rule: Partial<AdminRedirect> }, _optional = {}): required is { rule: AdminRedirect } {
+  return REDIRECT_PROJECTION_FIELDS.every(key => Object.hasOwn(required.rule, key));
 }
 
 function withRedirectToolEdits({ api, invoke }: { api: AdminRedirectsPort; invoke: AdminToolInvoke }, _optional = {}): AdminRedirectsPort {
   async function invokeRedirect(args: Parameters<AdminToolInvoke>[0], _optional = {}): Promise<AdminRedirect> {
     try {
-      const { rule } = await invoke<{ rule: Partial<AdminRedirect> & { id: string } }>(args);
+      const result = await invoke<{ rule: Partial<AdminRedirect> & { id: string } }>(args);
       // The tool intentionally omits actor and lineage fields. Fetch only this row and retain the
       // tool's fields, which describe this exact write even if another edit landed before the read.
-      if (isRedirectProjection({ rule })) return rule;
+      if (isRedirectProjection(result)) return result.rule;
+      const { rule } = result;
       const projection = await api.getRedirect({ id: rule.id });
       return { ...projection, ...rule };
     } catch (error) {

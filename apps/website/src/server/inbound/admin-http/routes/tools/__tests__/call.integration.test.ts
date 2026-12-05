@@ -1,3 +1,4 @@
+import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
@@ -39,13 +40,9 @@ async function listen({ t, app, workspace }: { t: TestContext; app: express.Expr
     });
 }
 
-test("rejects invalid origin, machine credentials, foreign workspace and caller overrides before execution", async t => {
-  const { app, errors, deps } = fixture();
-  const calls: unknown[] = [];
-  const execute: AdminToolCallDeps["execute"] = async call => {
-    calls.push(call);
-    return { status: "completed", executionId: "unused", output: {} };
-  };
+function registerWithExecutor({ app, errors, deps, execute }: ReturnType<typeof fixture> & {
+  execute: AdminToolCallDeps["execute"];
+}, _optional = {}): void {
   registerAdminToolCallRoute({ app, errors, deps: {
     workspaceId: deps.workspaceId, authorize: deps.authorize, execute, mintOperationId: () => "unused",
     describe: ({ toolId }) => ({
@@ -53,6 +50,16 @@ test("rejects invalid origin, machine credentials, foreign workspace and caller 
       metadata: { approval: { class: "edit", confirmation: "direct" } },
     }),
   } });
+}
+
+test("rejects invalid origin, machine credentials, foreign workspace and caller overrides before execution", async t => {
+  const mounted = fixture();
+  const calls: unknown[] = [];
+  registerWithExecutor({ ...mounted, execute: async call => {
+    calls.push(call);
+    return { status: "completed", executionId: "unused", output: {} };
+  } });
+  const { app, deps } = mounted;
   const post = await listen({ t, app, workspace: deps.workspaceId });
   const input = { toolId: "redirects_create", input: rule };
   for (const [body, options, status, copy] of [
@@ -68,6 +75,18 @@ test("rejects invalid origin, machine credentials, foreign workspace and caller 
     assert.match(await response.text(), copy);
   }
   assert.deepEqual(calls, []);
+});
+
+test("the tool-call route supplies redirect-specific guidance if the executor throws", async t => {
+  const mounted = fixture();
+  registerWithExecutor({ ...mounted, execute: async () => { throw new TypeError("private executor failure"); } });
+  const post = await listen({ t, app: mounted.app, workspace: mounted.deps.workspaceId });
+  const response = await post({ toolId: "redirects_create", input: rule });
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.match(body.error, /The redirect edit did not return a result\. Check the redirect list before submitting again\./);
+  assert.equal(body.details.failure.step, "Edit redirect");
+  assert.doesNotMatch(JSON.stringify(body), /private executor failure/);
 });
 
 test("only admits the two pilot tools and shares one executor with agent calls", async t => {

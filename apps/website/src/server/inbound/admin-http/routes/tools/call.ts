@@ -41,12 +41,16 @@ function parseCall({ body, query }: Pick<RouteInputContext, "body" | "query">, _
   return ok({ value: { toolId: candidate.toolId, input } });
 }
 
-function admitted({ toolId, descriptor }: { toolId: string; descriptor: ToolDescriptor | undefined }, _optional = {}): toolId is PilotToolId {
+function isPilotTool(required: { toolId: string }, _optional = {}): required is { toolId: PilotToolId } {
+  return Object.hasOwn(TOOL_FIELDS, required.toolId);
+}
+
+function admitted({ descriptor }: { descriptor: ToolDescriptor | undefined }, _optional = {}): boolean {
   // Registration independently checks handler risk. A session cookie can also accompany agent
   // clicks, so no protected or spend tool can use this transport without a trusted-click gate.
   const approval = descriptor?.metadata?.approval;
-  return Object.hasOwn(TOOL_FIELDS, toolId) && isDirectEdit({ descriptor })
-    && approval?.class === "edit" && approval.confirmation === "direct" && !approval.rule && !approval.input;
+  return isDirectEdit({ descriptor }) && approval?.class === "edit"
+    && approval.confirmation === "direct" && !approval.rule && !approval.input;
 }
 
 function isDirectEdit({ descriptor }: { descriptor: ToolDescriptor | undefined }, _optional = {}): boolean {
@@ -63,6 +67,9 @@ const REDIRECT_FAILURES: Readonly<Record<string, ServerApiError>> = {
   REDIRECTS_TARGET_NOT_ALLOWED: { code: "VALIDATION_FAILED", message: "Choose an allowed redirect destination, such as a public path on this site." },
 };
 
+const EDIT_RESULT_UNKNOWN = "The redirect edit did not return a result.";
+const CHECK_REDIRECT_LIST = "Check the redirect list before submitting again.";
+
 function failedCall({ result }: { result: ToolExecutionResult }, _optional = {}): Result<CallOutput> {
   if (result.status === "denied" || result.status === "confirmation-denied") {
     return err({ error: REDIRECT_FAILURES.REDIRECTS_FORBIDDEN! });
@@ -73,16 +80,17 @@ function failedCall({ result }: { result: ToolExecutionResult }, _optional = {})
     return err({ error: REDIRECT_FAILURES[code] ?? REDIRECT_FAILURES.REDIRECTS_VALIDATION! });
   }
   return err({ error: { code: "SERVICE_UNAVAILABLE",
-    message: "The redirect edit did not return a result. Check the redirect list before submitting again." } });
+    message: `${EDIT_RESULT_UNKNOWN} ${CHECK_REDIRECT_LIST}` } });
 }
 
-async function handleCall({ input: { toolId, input }, context, deps }: {
+async function handleCall({ input: call, context, deps }: {
   input: CallInput; context?: OperatorPrincipalRecord | undefined; deps: AdminToolCallDeps;
 }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<Result<CallOutput>> {
   if (!context) return err({ error: { code: "UNAUTHORIZED", message: "Sign in to the admin to edit redirects." } });
-  if (!admitted({ toolId, descriptor: deps.describe({ toolId }) })) {
+  if (!isPilotTool(call) || !admitted({ descriptor: deps.describe({ toolId: call.toolId }) })) {
     return err({ error: { code: "FORBIDDEN", message: "Only redirect creation and updates are available through this admin tool route." } });
   }
+  const { toolId, input } = call;
   const fields: readonly string[] = TOOL_FIELDS[toolId];
   if (Object.keys(input).some(key => !fields.includes(key))) {
     return err({ error: validationError({ message: "Send only redirect fields in input. The admin session supplies the site and caller." }) });
@@ -112,6 +120,6 @@ export function registerAdminToolCallRoute({ app, errors, deps }: {
     sessionCredentialOnly: { permission: "admin.redirects.manage", message: "Sign in with an operator session to edit redirects. API keys are not accepted here." },
     workspaceRefusal: () => ({ status: 404, body: { error: { code: "NOT_FOUND", message: "This admin session cannot edit redirects in that workspace." } } }),
     failure: { operation: "admin.tools.call", code: "INTERNAL_ERROR",
-      message: "The redirect edit did not return a result. Check the redirect list before submitting again." },
+      message: EDIT_RESULT_UNKNOWN, failure: { step: "Edit redirect", action: CHECK_REDIRECT_LIST } },
   });
 }

@@ -12,7 +12,7 @@ import { act, render, renderHook, screen, waitFor } from "@/__tests__/render-wit
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
-import { useWiredRedirects } from "./redirects-harness";
+import { redirectCreateToolReply, useWiredHitCountCell, useWiredRedirects } from "./redirects-harness";
 import { reactModuleUi } from "@jini-ai/admin/core/react";
 import { FormsControllerContext } from "@jini-ai/admin/forms/react";
 import { RedirectsControllerContext } from "@jini-ai/admin/redirects/react";
@@ -108,6 +108,12 @@ function logRow(feature: string, action: string, calls: Call[]) {
 
 const ADMIN = "/api/admin/v1";
 const WORKSPACE = `${ADMIN}/workspaces/workspace-local`;
+const REDIRECT_RULE = {
+  id: "r1", matchType: "exact", fromPattern: "/old", toTarget: "/new", statusCode: 301,
+  status: "active", override: false, priority: 0, source: "manual", sourceEntryId: null,
+  fromPathAtCapture: null, toPathAtCapture: null, createdByPrincipal: "p1", createdByPluginId: null,
+  createdAt: "2026-08-01T00:00:00.000Z", updatedAt: "2026-08-01T00:00:00.000Z", version: 1,
+} as const;
 
 /** Compare the complete multiset, including duplicates and unexpected requests. The recorder's
  * responses resolve immediately; drain their processing and React notifications before the final
@@ -170,16 +176,11 @@ describe("redirects", () => {
   it("create redirect (save)", async () => {
     let listCallCount = 0;
     const { fn, calls } = createRecorder([
-      {
-        match: "/redirects",
-        respond: () => {
-          listCallCount += 1;
-          return jsonResponse({ data: [] });
-        },
-      },
+      { match: "/tools/call", method: "POST", respond: () => jsonResponse(redirectCreateToolReply({ rule: REDIRECT_RULE })) },
+      { match: "/redirects/r1", method: "GET", respond: () => jsonResponse({ data: REDIRECT_RULE }) },
+      { match: "/redirects", method: "GET", respond: () => jsonResponse({ data: listCallCount++ === 0 ? [] : [REDIRECT_RULE] }) },
     ]);
     vi.stubGlobal("fetch", fn);
-    const { useWiredRedirects } = await import("./redirects-harness");
     const { result } = renderHook(() => useWiredRedirects(), { wrapper });
     await waitFor(() => expect(result.current.redirects).not.toBeUndefined());
     calls.length = 0;
@@ -193,7 +194,7 @@ describe("redirects", () => {
       await result.current.createRedirect(form);
     });
     await waitFor(() => expect(result.current.saving).toBe(false));
-    await expectRequests(calls, [`POST ${WORKSPACE}/redirects`, `GET ${WORKSPACE}/redirects`]);
+    await expectRequests(calls, [`POST ${WORKSPACE}/tools/call`, `GET ${WORKSPACE}/redirects/r1`, `GET ${WORKSPACE}/redirects`]);
     logRow("redirects", "create (save)", calls);
     expect(calls.length).toBeGreaterThan(0);
   });
@@ -221,21 +222,18 @@ describe("redirects", () => {
   });
 
   it("PREFIX-FAN-OUT PROBE: does creating a redirect refetch an already-loaded hit-count cell for a DIFFERENT row?", async () => {
-    const RULE_A = { id: "rA", workspaceId: "w1", matchType: "exact", fromPattern: "/a", toTarget: "/a2", statusCode: 301, status: "active", override: false, priority: 0, source: "manual", sourceEntryId: null, fromPathAtCapture: null, toPathAtCapture: null, createdByPrincipal: "p1", createdByPluginId: null, createdAt: "2026-08-01T00:00:00.000Z", updatedAt: "2026-08-01T00:00:00.000Z", version: 1 };
+    const existingRule = { ...REDIRECT_RULE, id: "rA", fromPattern: "/a", toTarget: "/a2" };
+    const createdRule = { ...REDIRECT_RULE, fromPattern: "/new", toTarget: "/new2" };
+    let listCallCount = 0;
     const { fn, calls } = createRecorder([
       { match: "/redirects/rA/hits", respond: () => jsonResponse({ data: { hitCount: 5 } }) },
-      { match: "/redirects", method: "POST", respond: () => jsonResponse({ data: RULE_A }) },
-      { match: "/redirects", respond: () => jsonResponse({ data: [RULE_A] }) },
+      { match: "/tools/call", method: "POST", respond: () => jsonResponse(redirectCreateToolReply({ rule: createdRule })) },
+      { match: "/redirects/r1", method: "GET", respond: () => jsonResponse({ data: createdRule }) },
+      { match: "/redirects", method: "GET", respond: () => jsonResponse({ data: listCallCount++ === 0 ? [existingRule] : [existingRule, createdRule] }) },
     ]);
     vi.stubGlobal("fetch", fn);
-    const { useWiredRedirects } = await import("./redirects-harness");
-    const { useWiredHitCountCell } = await import("./redirects-harness");
-    // Both hooks MUST share one QueryClient to measure real cross-query fan-out — two independent
-    // `renderHook(..., { wrapper })` calls each mint their OWN `FetchQueryProvider`/client (`useMemo
-    // (provider cache factory, [])` runs fresh per mount), so an invalidation on one can never reach the
-    // other. A real screen (Jini redirects/react/pages/RedirectsPage.tsx + its HitCountCell children) shares exactly one client via
-    // `main.tsx`'s single top-level `FetchQueryProvider` — mount both hooks under one `renderHook`
-    // call to match that.
+    // Both hooks must share a QueryClient, like the real screen and its hit-count cell.
+    // Separate renderHook calls would isolate the caches and hide any fan-out.
     const combined = renderHook(
       () => ({
         list: useWiredRedirects(),
@@ -260,7 +258,7 @@ describe("redirects", () => {
     // KEYS.list is currently a prefix of KEYS.hits: exactly one loaded hit cell refetches.
     // This measures the existing topology, without assuming that fan-out is a product defect.
     await expectRequests(calls, [
-      `POST ${WORKSPACE}/redirects`, `GET ${WORKSPACE}/redirects`, `GET ${WORKSPACE}/redirects/rA/hits`,
+      `POST ${WORKSPACE}/tools/call`, `GET ${WORKSPACE}/redirects/r1`, `GET ${WORKSPACE}/redirects`, `GET ${WORKSPACE}/redirects/rA/hits`,
     ]);
 
     logRow("redirects", "PREFIX PROBE: create -> did /hits/rA refetch?", calls);

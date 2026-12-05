@@ -66,8 +66,11 @@ describe('redirects host ports', () => {
       sourceEntryId: null, fromPathAtCapture: null, toPathAtCapture: null, matchType: 'exact',
       fromPattern: '/old', toTarget: '/new', statusCode: 301, override: false, priority: 0,
       source: 'manual', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', version: 2 };
-    const send = vi.fn(async <T,>(): Promise<T> => ({ data: { rule } }) as T);
-    const transport: RedirectsTransportPort = { request: send, url: ({ path }) => path };
+    const send = vi.fn((_input: Parameters<RedirectsTransportPort['request']>[0]) => ({ data: { rule } }));
+    const transport: RedirectsTransportPort = {
+      request: async <T,>(input: Parameters<RedirectsTransportPort['request']>[0]): Promise<T> => send(input) as T,
+      url: ({ path }) => path,
+    };
     await expect(fixturePorts({ transport }).redirectsApi.updateRedirect({ id: 'r1' }, { status: 'active' })).resolves.toEqual(rule);
     expect(send).toHaveBeenCalledTimes(1);
   });
