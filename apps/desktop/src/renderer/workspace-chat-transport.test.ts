@@ -1164,3 +1164,47 @@ test("a failed stop keeps the last run state and never fabricates a terminal eve
   assert.deepEqual(reports.map(row => row.context.incidentId), [errorId]);
   transport.dispose();
 });
+
+test('sends the redacted latest message and preserves the transcript fallback', async () => {
+  const fake = createFakeBridge();
+  const transport = createWorkspaceChatTransport(fake.bridge);
+  const history: ChatMessage[] = [
+    { id: 'u1', role: 'user', content: 'Remember this' },
+    { id: 'a1', role: 'assistant', content: 'Remembered' },
+    { id: 'u2', role: 'user', content: 'Please save api_key=abcdef1234567890' },
+  ];
+  await transport.startRun(startInput({ history, assistantMessageId: 'a2' }), dummyHandlers());
+  const payload = fake.calls.chatStart[0]!;
+  assert.equal(payload.latestPrompt, 'Please save api_key=[token removed]');
+  assert.equal(payload.prompt, '## user\nRemember this\n\n## assistant\nRemembered\n\n## user\n' + payload.latestPrompt);
+  assert.equal(payload.previousAssistantMessageId, 'a1');
+  assert.equal(payload.assistantMessageId, 'a2');
+  assert.ok(!('resumeSessionId' in payload));
+});
+
+test('Stop reaches main while a conversation start is still pending', async () => {
+  let accept!: (reply: WorkspaceChatStartResult) => void;
+  const pending = new Promise<WorkspaceChatStartResult>(resolve => { accept = resolve; });
+  const fake = createFakeBridge({ chatStart: () => pending });
+  const transport = createWorkspaceChatTransport(fake.bridge);
+  const cancel = new AbortController();
+  const started = transport.startRun(startInput({
+    conversationId: 'c1', assistantMessageId: 'a1', cancelSignal: cancel.signal,
+  }), dummyHandlers());
+  cancel.abort();
+  assert.deepEqual(fake.calls.chatStop, [fake.calls.chatStart[0]!.subscriptionId]);
+  accept({ runId: 'accepted' });
+  assert.deepEqual(await started, { runId: 'accepted' });
+});
+
+test('a resume notice stays on its subscription without becoming reply text or an error', async () => {
+  const fake = createFakeBridge();
+  const transport = createWorkspaceChatTransport(fake.bridge);
+  const events: AgentEvent[] = [];
+  const handlers = dummyHandlers({ onEvent: event => events.push(event), onError: () => assert.fail('notice is not an error') });
+  await transport.startRun(startInput(), handlers);
+  const subscriptionId = fake.calls.chatStart[0]!.subscriptionId;
+  const message = 'The agent couldn’t reopen its session. Continuing from chat history.';
+  fake.emit({ subscriptionId, kind: 'notice', message });
+  assert.deepEqual(events, [{ kind: 'ext', name: 'desktop-resume-notice', data: message }]);
+});

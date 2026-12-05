@@ -5,7 +5,7 @@
  * site a renderer-reported `activeSiteDir` resolves to, where the agent's cwd and transcript live) is
  * testable without Electron: every Electron-owned effect arrives as a port.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -20,6 +20,8 @@ import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { createErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Clock } from "@jini-ai/core/primitives";
 import { createAssistantHost, type AssistantHost, type AssistantHostRequired } from "@jini-ai/daemon/host";
+import { createInMemoryAgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
+import { agentCarriesOwnMemory } from "@jini-ai/daemon/session-coordination";
 import { createJsonConversationStore } from "@jini-ai/daemon/host/store/json";
 import { createNodeCredentialCrypto } from "@jini-ai/daemon/run-credentials";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
@@ -34,16 +36,16 @@ import { createDesktopExpressBridge } from "./desktop-agent-express.ts";
 import { bindDesktopExecution, bindDesktopShutdown } from "./desktop-agent-runtime.ts";
 import { buildDesktopAgentTools, type TurnAddressee } from "./desktop-agent-tools.ts";
 import { createDesktopSiteToolGateway, type DesktopSiteToolGateway } from "./desktop-site-tool-gateway.ts";
-import { bindDesktopTurnPolicy } from "./desktop-agent-turn-policy.ts";
+import { bindDesktopTurnPolicy, type DesktopTurnScope } from "./desktop-agent-turn-policy.ts";
 import { resolveDesktopHostSignals } from "./desktop-host-signals.ts";
 import { desktopJsonFile } from "./durable-json-file.ts";
 import { registerWorkspaceChatIpc, WORKSPACE_CHAT_IPC, type ChatIpcMain, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
+import { desktopVerbForAgentToolName } from "./contracts/sections.ts";
 import type { SiteIdentityOptions } from "./site-directory-identity.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
 
-type Pad = Record<string, never>;
-type DesktopHost = AssistantHost<TurnAddressee>;
-type DesktopHostRequired = AssistantHostRequired<TurnAddressee, HostSignals, ChatMessage>;
+type DesktopHost = AssistantHost<DesktopTurnScope>;
+type DesktopHostRequired = AssistantHostRequired<DesktopTurnScope, HostSignals, ChatMessage>;
 type DesktopHostOptions = NonNullable<Parameters<typeof createAssistantHost>[1]>;
 
 const DESKTOP_OPERATOR: Principal = Object.freeze({ id: "desktop-operator", roles: Object.freeze(["owner"]) });
@@ -98,7 +100,7 @@ function bindDesktopTools(
   { identityOperations }: Pick<DesktopChatMainOptions, "identityOperations"> = {},
 ): DesktopHostRequired["tools"] {
   return {
-    prepareRun: (required, optional = {}) => siteTools.prepareRun(required, optional),
+    prepareRun: ({ scope, ...required }, optional = {}) => siteTools.prepareRun({ ...required, scope: scope?.addressee ?? null }, optional),
     build: (_required, _optional = {}) => buildDesktopAgentTools({
       sitesToolContext: { projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath, reporter, identityOperations },
       navigate: ({ section }) => deps.broadcast({ channel: WORKSPACE_CHAT_IPC.navigate, payload: section }),
@@ -116,20 +118,21 @@ function bindDesktopTools(
 }
 
 function desktopHostBindings(
-  { deps, clock, conversations, versions, reporter }: {
+  { deps, clock, conversations, versions, reporter, turn, workDir }: {
     deps: DesktopChatMainDeps; clock: Clock; conversations: DesktopHostRequired["conversations"];
+    turn: DesktopHostRequired["turn"]; workDir: string;
     versions: DesktopHostRequired["diagnostics"]["versions"];
     reporter: ReturnType<typeof createTovuErrorReporter>;
   },
   { mcpServeScript, identityOperations, installConnector = installOwnedJsonAgent, siteTools = createDesktopSiteToolGateway({ resolveSite: () => undefined, request: async () => { throw new Error("Site unavailable"); } }) }: DesktopChatMainOptions = {},
 ): DesktopHostRequired {
-  const { agentRuntime, readFullCliAccess } = deps;
+  const { agentRuntime } = deps;
   const { hostEnv } = agentRuntime;
   return {
     app: createDesktopExpressBridge({ hostEnv, express, daemonRouteHost, mountJiniRoutes }),
     identity: { principal: DESKTOP_OPERATOR, contextRef: DESKTOP_CHAT_CONTEXT, auditWorkspaceId: DESKTOP_CHAT_CONTEXT },
     ...bindDesktopExecution({
-      agentRuntime, workDir: path.join(deps.userDataDir, "desktop-agent"),
+      agentRuntime, workDir,
       ensureDirectory: async ({ path: dir }, _optional = {}) => { await mkdir(dir, { recursive: true }); },
       execPath: process.execPath, platform: process.platform, homeDirectory: homedir, installConnector,
       resolveMcpEntry: () => import.meta.resolve("@jini-ai/mcp"),
@@ -137,7 +140,7 @@ function desktopHostBindings(
     tools: bindDesktopTools({ deps, siteTools, clock, reporter }, { identityOperations }),
     conversations,
     credentials: createNodeCredentialCrypto({}),
-    turn: bindDesktopTurnPolicy({ hostEnv, readFullCliAccess, readLoginShellEnvironment, resolveSignals: resolveDesktopHostSignals }),
+    turn,
     diagnostics: {
       versions,
       createReporter: (_required, _optional = {}) => reporter,
@@ -162,11 +165,25 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
     now: clock.nowMs,
     newId: (_required, _optional = {}) => randomUUID(),
   });
+  const workDir = path.resolve(deps.userDataDir, "desktop-agent");
+  const turn = bindDesktopTurnPolicy({ hostEnv: deps.agentRuntime.hostEnv, readFullCliAccess: deps.readFullCliAccess,
+    readLoginShellEnvironment, resolveSignals: resolveDesktopHostSignals });
   const createHost = optional.createHost ?? createAssistantHost;
-  const runtime = Promise.resolve().then(() => createHost(desktopHostBindings({ deps, clock, conversations, versions, reporter }, optional)));
+  const runtime = Promise.resolve().then(() => createHost(desktopHostBindings({ deps, clock, conversations, versions, reporter, turn, workDir }, optional)));
   void runtime.catch((error: unknown) => {
     reporter.record({ error, step: "Start desktop chat", operation: "desktop-chat.boot" });
   });
+  bindChatIpc({ deps, runtime, reporter, conversations, turn, workDir }, optional);
+  return runtime;
+}
+
+function bindChatIpc(
+  { deps, runtime, reporter, conversations, turn, workDir }: {
+    deps: DesktopChatMainDeps; runtime: Promise<DesktopHost>; reporter: ReturnType<typeof createTovuErrorReporter>;
+    conversations: DesktopHostRequired["conversations"]; turn: ReturnType<typeof bindDesktopTurnPolicy>; workDir: string;
+  },
+  optional: DesktopChatMainOptions = {},
+): void {
   registerWorkspaceChatIpc({
     ipcMain: deps.ipcMain,
     reporter,
@@ -175,6 +192,15 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
     statDirectory: ({ directory }) => statSync(directory).isDirectory(),
     runtime,
     conversations,
+    nativeSessions: {
+      sessions: createInMemoryAgentSessionStore({}),
+      prepareScope: (required, _optional = {}) => turn.prepareScope({ ...required, workDir }),
+      carriesOwnMemory: ({ agentId }, _optional = {}) => agentCarriesOwnMemory({
+        agentId, agents: { lookup: ({ agentId: id }) => deps.agentRuntime.getAgentDef({ id }) ?? undefined },
+      }),
+      isDesktopTool: required => desktopVerbForAgentToolName(required) !== undefined,
+      fingerprint: ({ transcript }, _optional = {}) => createHash("sha256").update(transcript).digest("hex"),
+    },
     resolveAddressee: ({ siteDir }, _optional = {}) => resolveTrackedAddressee({
       siteDir,
       ports: {
@@ -191,7 +217,6 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
     }),
     pickDirectory: deps.pickDirectory,
   });
-  return runtime;
 }
 
 export { startDesktopChat, resolveTrackedAddressee };

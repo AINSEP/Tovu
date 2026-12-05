@@ -28,7 +28,7 @@ async function startFixture(t: TestContext) {
         policy: { authorize: () => "allow" },
         handler: async ({ run, principal }) => {
           executions++;
-          return { site: scopeOf({ runId: run.id })?.name, principal: principal.id };
+          return { site: scopeOf({ runId: run.id })?.addressee?.name, principal: principal.id };
         },
       }] },
     }, {
@@ -62,7 +62,7 @@ test("the bound desktop host executes a scoped tool through real Express, then r
   assert.deepEqual(injection.env, { ELECTRON_RUN_AS_NODE: "1" });
   assert.match(String(injection.args?.[0]), /bin[\\/]serve\.js$/);
 
-  const { runId } = await host.startTurn({ prompt: "who?", agentId: "codex" }, { scope: { siteDir: "/sites/a", name: "Alpha" } });
+  const { runId } = await host.startTurn({ prompt: "who?", agentId: "codex" }, { scope: { addressee: { siteDir: "/sites/a", name: "Alpha" } } });
   const token = await injection.credential?.({ runId });
   assert.equal(typeof token, "string");
   const headers = { Authorization: `Bearer ${token}` };

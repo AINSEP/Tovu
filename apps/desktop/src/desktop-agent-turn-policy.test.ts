@@ -164,7 +164,7 @@ test("a turn snapshots the tracked site and projects fresh owner grants into Cla
     readLoginShellEnvironment: async () => { loginReads++; return { PATH: "/operator/bin" }; },
   });
   const scope = { siteDir: "/sites/alpha", name: "Alpha" };
-  const snapshot = policy.snapshotScope({ scope });
+  const snapshot = policy.snapshotScope({ scope: { addressee: scope } });
   scope.name = "Beta";
   const input = { prompt: "Use Task", agentId: "claude" };
   const signals = await policy.readSignals({ agentId: input.agentId, scope: snapshot });
@@ -216,4 +216,30 @@ test("the platform login reader returns a filtered login environment for a local
   }, { readFullCliAccess: async () => true });
   assert.equal(access.nativeToolAccess, true);
   assert.ok(access.parityEnv && Object.keys(access.parityEnv).every(key => !key.startsWith("TOVU_") && !key.startsWith("JINI_")));
+});
+
+test("passes native session refs for Codex and Claude without replaying history", async () => {
+  const policy = bindDesktopTurnPolicy({ hostEnv: {}, resolveSignals: () => local, readLoginShellEnvironment: async () => ({}) });
+  for (const agentId of ["codex", "claude"]) {
+    const scope = policy.snapshotScope({ scope: { addressee: null, resumeSessionId: "native-thread" } });
+    const input = { agentId, prompt: "Newest question only" };
+    const turn = await policy.plan({ input, scope, signals: local, workDir: "/work" });
+    assert.equal(turn.runOptions.resumeSessionId, "native-thread");
+    assert.equal(turn.prompt, input.prompt);
+  }
+});
+
+test("the session lookup keys the same resolved cwd the host will actually launch in", async () => {
+  let enabled = true;
+  const policy = bindDesktopTurnPolicy({
+    hostEnv: {}, resolveSignals: () => local, readFullCliAccess: async () => enabled,
+    readLoginShellEnvironment: async () => ({}),
+  });
+  const bound = await policy.prepareScope({ scope: { addressee: { siteDir: "/site", name: "Site" } }, agentId: "codex", workDir: "/work" });
+  assert.equal(bound.cwd, "/site");
+  enabled = false;
+  const scope = policy.snapshotScope({ scope: bound.scope });
+  const plan = await policy.plan({ input: { agentId: "codex", prompt: "Hi" }, scope, workDir: "/work", signals: local });
+  assert.equal(plan.cwd, bound.cwd);
+  assert.equal(plan.runOptions.nativeToolAccess, true);
 });

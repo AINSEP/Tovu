@@ -4,7 +4,8 @@
  * (`workspace-chat-transport.ts`). Runner has no HTTP server (`AGENTS.md`), so the pane's
  * attachments go through the bridge's staging uploader rather than the daemon-backed one.
  */
-import { useCallback } from 'react';
+import { createElement, useCallback } from 'react';
+import { registerExtEventRenderer } from '@jini-ai/chat/react';
 import {
   useBridgedChatTransport,
   type BridgedChatTransport,
@@ -12,6 +13,14 @@ import {
 } from '@jini-ai/chat/react/bridged-chat';
 import { runnerInventoryBridge, type RunnerInventoryBridge } from './runner-api.js';
 import { createWorkspaceChatTransport, type WorkspaceChatTransport } from './workspace-chat-transport.js';
+
+// Keep the recovery explanation visible after the turn without adding it to the agent's reply text.
+registerExtEventRenderer({
+  name: 'desktop-resume-notice',
+  renderer: ({ events }) => typeof events[0] === 'string'
+    ? createElement('div', { className: 'jini-chat-pane__notice', role: 'status' }, events[0])
+    : null,
+});
 
 type WorkspaceChatBridge = RunnerInventoryBridge & Pick<ChatBridgePort, 'recentWorkingDirectories'>;
 

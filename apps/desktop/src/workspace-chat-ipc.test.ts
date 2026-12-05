@@ -31,6 +31,7 @@ import { RUNNER_AGENT_INVENTORY_CHANNELS } from "./contracts/runtime-inventory.t
 import { WORKSPACE_CONVERSATION_CHANNELS } from "./contracts/workspace-conversations.ts";
 import { RUNNER_WORKING_DIRECTORY_CHANNELS } from "./contracts/working-directory.ts";
 import type { WorkspaceChatEventMessage } from "./contracts/workspace-chat.ts";
+import { createInMemoryAgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import type { StreamSubscribeResult } from "@jini-ai/daemon";
 
 type Handler = (event: { sender: EventSink; senderFrame?: { parent: unknown; url: string } | null }, ...args: unknown[]) => unknown;
@@ -54,11 +55,49 @@ function fakeSender() {
 
 const ev = (kind: string): RunProtocolEvent => ({ kind } as unknown as RunProtocolEvent);
 
+function sessionFixturePorts({ cwd }: { cwd: () => string }, _optional = {}): WorkspaceChatIpcDeps["nativeSessions"] {
+  return {
+    sessions: createInMemoryAgentSessionStore({}),
+    carriesOwnMemory: () => true,
+    isDesktopTool: () => false,
+    prepareScope: async ({ scope }) => ({ cwd: cwd(), scope }),
+    fingerprint: ({ transcript }) => transcript,
+  };
+}
+
+type FixtureStream = (
+  input: { runId: string; onEvent: (event: RunProtocolEvent) => void },
+  options: { afterCursor: string | null },
+) => Promise<StreamResult>;
+
+function fakeLifecycle(
+  { calls, startTurn, fail, stream }: {
+    calls: Record<string, unknown[]>; startTurn?: (input: { runId: string }) => Promise<void>;
+    fail: (channel: string) => void; stream?: FixtureStream;
+  },
+  _optional = {},
+) {
+  return {
+    stream: async (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }): Promise<StreamResult> => {
+      calls.stream!.push({ runId: input.runId, afterCursor: options.afterCursor });
+      if (stream) return stream(input, options);
+      return { kind: "ok", unsubscribe: () => { calls.unsubscribe!.push(input.runId); } };
+    },
+    cancel: async (input: unknown) => { calls.cancel!.push(input); fail(WORKSPACE_CHAT_IPC.stop); },
+    get: async ({ runId }: { runId: string }) => {
+      calls.get!.push(runId);
+      fail(WORKSPACE_CHAT_IPC.status);
+      const started = startTurn && /^run-\d+$/.test(runId) && Number(runId.slice(4)) <= calls.startTurn!.length;
+      return runId === "known" || started ? { id: runId, state: "running" } : undefined;
+    },
+  };
+}
+
 /**
  * The whole fixture. `streamBehaviour` decides what `lifecycle.stream` does for a run: replay some
  * events synchronously, then answer one of Jini's real `StreamSubscribeResult`s, or throw.
  */
-function setup({ stream, ready, fault, reporter, allowedSender = () => true, answerSiteSurface }: { fault?: string; reporter?: WorkspaceChatIpcDeps["reporter"]; ready?: Promise<void>; allowedSender?: (input: { sender: EventSink }) => boolean; answerSiteSurface?: WorkspaceChatIpcDeps["answerSiteSurface"]; stream?: (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }) => Promise<StreamResult> } = {}) {
+function setup({ stream, ready, fault, reporter, allowedSender = () => true, answerSiteSurface, startTurn, cwd }: { startTurn?: (input: { runId: string }) => Promise<void>; cwd?: () => string; fault?: string; reporter?: WorkspaceChatIpcDeps["reporter"]; ready?: Promise<void>; allowedSender?: (input: { sender: EventSink }) => boolean; answerSiteSurface?: WorkspaceChatIpcDeps["answerSiteSurface"]; stream?: FixtureStream } = {}) {
   const handlers = new Map<string, Handler>();
   const fail = (channel: string): void => { if (fault === channel) throw new Error("PRIVATE_CHAT_PORT"); };
   const calls: Record<string, unknown[]> = { startTurn: [], stream: [], cancel: [], get: [], unsubscribe: [], listAgents: [], pick: [], resolve: [] };
@@ -72,18 +111,16 @@ function setup({ stream, ready, fault, reporter, allowedSender = () => true, ans
     appendToolGap: () => undefined,
     listToolGaps: () => [],
   };
-  const lifecycle = {
-    stream: async (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }): Promise<StreamResult> => {
-      calls.stream!.push({ runId: input.runId, afterCursor: options.afterCursor });
-      if (stream) return stream(input, options);
-      return { kind: "ok", unsubscribe: () => { calls.unsubscribe!.push(input.runId); } };
-    },
-    cancel: async (input: unknown) => { calls.cancel!.push(input); fail(WORKSPACE_CHAT_IPC.stop); },
-    get: async ({ runId }: { runId: string }) => { calls.get!.push(runId); fail(WORKSPACE_CHAT_IPC.status); return runId === "known" ? { id: "known", state: "running" } : undefined; },
-  };
+  const lifecycle = fakeLifecycle({ calls, startTurn, fail, stream });
   const runtime = {
     lifecycle,
-    startTurn: async (required: unknown, optional: unknown) => { calls.startTurn!.push({ required, optional }); fail(WORKSPACE_CHAT_IPC.start); return { runId: "run-1" }; },
+    startTurn: async (required: unknown, optional: unknown) => {
+      calls.startTurn!.push({ required, optional });
+      fail(WORKSPACE_CHAT_IPC.start);
+      const runId = startTurn ? `run-${calls.startTurn!.length}` : "run-1";
+      await startTurn?.({ runId });
+      return { runId };
+    },
   };
   const deps = {
     answerSiteSurface, reporter,
@@ -92,6 +129,7 @@ function setup({ stream, ready, fault, reporter, allowedSender = () => true, ans
     allowedSender,
     statDirectory: ({ directory }: { directory: string }) => { fail("stat"); return fs.statSync(directory).isDirectory(); },
     conversations: store,
+    nativeSessions: cwd && sessionFixturePorts({ cwd }),
     resolveAddressee: ({ siteDir }: { siteDir: string }, _options = {}) => { calls.resolve!.push(siteDir); return siteDir === "/tracked" ? { siteDir, name: "Tracked" } : null; },
     listAgents: async (required: { rescan: boolean }) => { calls.listAgents!.push(required); fail(required.rescan ? AGENT_INVENTORY_IPC.rescan : AGENT_INVENTORY_IPC.list); return []; },
     pickDirectory: async (_required: Record<string, never> = {}, { currentDirectory }: { currentDirectory?: string } = {}) => { calls.pick!.push(currentDirectory); fail(WORKING_DIRECTORY_IPC.pick); return fault === "cancel-picker" ? null : "/picked"; },
@@ -192,15 +230,15 @@ test("start forwards allowed turn fields, does not forward renderer paths, and a
     subscriptionId: "s2", prompt: "hi", agentId: "claude", conversationId: "c1", model: "haiku", reasoning: "low",
     attachmentPaths: ["/a.png"], activeSiteDir: "/tracked",
     attachments: { imagePaths: ["/etc/private.png"], extraAllowedDirs: ["/etc"], uploadRoot: "/" },
-    extraAllowedDirs: ["/etc"], cwd: "/etc",
+    extraAllowedDirs: ["/etc"], cwd: "/etc", resumeSessionId: "untrusted-renderer-id",
   });
 
   assert.deepEqual(minimal, { runId: "run-1" });
   assert.deepEqual(full, { runId: "run-1" });
   assert.deepEqual(calls.startTurn, [
-    { required: { prompt: "hi", agentId: "claude" }, optional: { scope: null } },
+    { required: { prompt: "hi", agentId: "claude" }, optional: { scope: { addressee: null } } },
     { required: { prompt: "hi", agentId: "claude" },
-      optional: { conversationId: "c1", model: "haiku", reasoning: "low", scope: { siteDir: "/tracked", name: "Tracked" } } },
+      optional: { conversationId: "c1", model: "haiku", reasoning: "low", scope: { addressee: { siteDir: "/tracked", name: "Tracked" } } } },
   ]);
   assert.deepEqual(calls.stream, [{ runId: "run-1", afterCursor: null }, { runId: "run-1", afterCursor: null }]);
   assert.equal(activeSubscriptions(), 2);
@@ -492,7 +530,7 @@ test("a tab switch after start cannot change the captured run scope", async () =
   await invoke(WORKSPACE_CHAT_IPC.start, sender, input);
   input.activeSiteDir = "/different-tab";
   await invoke(WORKSPACE_CHAT_IPC.status, sender, { runId: "known" });
-  assert.deepEqual((calls.startTurn![0] as { optional: { scope: unknown } }).optional.scope, { siteDir: "/tracked", name: "Tracked" });
+  assert.deepEqual((calls.startTurn![0] as { optional: { scope: unknown } }).optional.scope, { addressee: { siteDir: "/tracked", name: "Tracked" } });
 });
 
 const INCIDENT = "ERR-0000-0000-0000-0001";
@@ -599,4 +637,213 @@ test("approval IPC preserves a trusted upstream reference and keeps expired appr
   assert.ok(expired instanceof Promise);
   await assert.rejects(expired, /Unknown or expired site approval/);
   assert.deepEqual(reports, []);
+});
+
+type StartInput = import("./contracts/workspace-chat.ts").WorkspaceChatStartInput & { activeSiteDir?: string };
+const FIRST = {
+  subscriptionId: "first", conversationId: "resume-chat", assistantMessageId: "a1",
+  agentId: "codex", model: "model-a", latestPrompt: "First question", prompt: "## user\nFirst question",
+};
+const SECOND = {
+  ...FIRST, subscriptionId: "second", previousAssistantMessageId: "a1", assistantMessageId: "a2",
+  latestPrompt: "Follow up", prompt: FIRST.prompt + "\n\n## assistant\nFirst answer\n\n## user\nFollow up",
+};
+const RESUME_NOTICE = "The agent couldn’t reopen its session. Continuing from chat history.";
+
+function resumeFixture({ retryStarting, failAttach }: { retryStarting?: Promise<void>; failAttach?: boolean } = {}) {
+  const replay = new Map<string, RunProtocolEvent[]>();
+  const listeners = new Map<string, Set<(event: RunProtocolEvent) => void>>();
+  const { sender, sent } = fakeSender();
+  let cwd = "/work";
+  const h = setup({
+    startTurn: async ({ runId }) => {
+      if (runId === "run-3") await retryStarting;
+      replay.set(runId, []);
+      listeners.set(runId, new Set());
+    },
+    stream: async ({ runId, onEvent }) => {
+      const list = listeners.get(runId);
+      if (!list) return { kind: "unknown-run" };
+      if (failAttach && runId === "run-2" && list.size === 1) throw new Error("IPC_STREAM_FAILURE");
+      for (const event of replay.get(runId) ?? []) onEvent(event);
+      list.add(onEvent);
+      return { kind: "ok", unsubscribe: () => { list.delete(onEvent); } };
+    },
+    cwd: () => cwd,
+  });
+  const emit = ({ runId, event }: { runId: string; event: RunProtocolEvent }) => {
+    replay.get(runId)!.push(event);
+    for (const listener of listeners.get(runId)!) listener(event);
+  };
+  const start = (input: StartInput) => h.invoke(WORKSPACE_CHAT_IPC.start, sender, input);
+  const seed = async () => {
+    await start(FIRST);
+    await h.invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId: FIRST.subscriptionId });
+    emit({ runId: "run-1", event: agentWire({ type: "text_delta", delta: "First answer" }) });
+    emit({ runId: "run-1", event: runEnd({ status: "succeeded", code: 0, sessionRef: "native-1" }) });
+    await tick();
+  };
+  return { ...h, sender, sent, start, seed, emit, setCwd: (next: string) => { cwd = next; } };
+}
+
+function agentWire(payload: import("@jini-ai/protocol").RunAgentPayload): RunProtocolEvent {
+  return { kind: "agent", payload } as RunProtocolEvent;
+}
+
+function runEnd(payload: import("@jini-ai/protocol").RunEndPayload): RunProtocolEvent {
+  return { kind: "end", payload } as RunProtocolEvent;
+}
+
+function refuseResume({ emit }: Pick<ReturnType<typeof resumeFixture>, "emit">): void {
+  emit({ runId: "run-2", event: { kind: "error", payload: { message: "No session found" } } as RunProtocolEvent });
+  emit({ runId: "run-2", event: runEnd({ status: "failed", code: 1 }) });
+}
+
+function lastStart({ calls }: Pick<ReturnType<typeof resumeFixture>, "calls">) {
+  return calls.startTurn!.at(-1) as { required: { prompt: string }; optional: { scope: { resumeSessionId?: string } } };
+}
+
+test("captures a session after pane detach and resumes the next matching turn", async () => {
+  const h = resumeFixture();
+  await h.seed();
+  assert.deepEqual(h.sent, []);
+  await h.start(SECOND);
+  assert.equal(lastStart(h).required.prompt, "Follow up");
+  assert.equal(lastStart(h).optional.scope.resumeSessionId, "native-1");
+});
+
+test("starts cold for missing refs, runtime or model switches, forks, and edits", async () => {
+  const cases = [
+    { input: SECOND, skipSeed: true },
+    { input: { ...SECOND, agentId: "claude" } },
+    { input: { ...SECOND, model: "model-b" } },
+    { input: { ...SECOND, previousAssistantMessageId: "other-reply" } },
+    { input: { ...SECOND, prompt: SECOND.prompt.replace("First question", "Changed question") } },
+    { input: { ...SECOND, prompt: SECOND.prompt.replace("First answer", "Manually edited answer") } },
+    { input: SECOND, cwd: "/different-work-directory" },
+    { input: { ...SECOND, activeSiteDir: "/tracked" } },
+    { input: SECOND, deleted: true },
+  ];
+  for (const { input, skipSeed, cwd, deleted } of cases) {
+    const h = resumeFixture();
+    if (!skipSeed) await h.seed();
+    if (cwd) h.setCwd(cwd);
+    if (deleted) await h.invoke(CONVERSATION_IPC.delete, h.sender, { id: FIRST.conversationId });
+    await h.start(input);
+    assert.equal(lastStart(h).required.prompt, input.prompt);
+    assert.equal(lastStart(h).optional.scope.resumeSessionId, undefined);
+    assert.deepEqual(h.sent, []);
+  }
+});
+
+test("a concurrent start runs cold", async () => {
+  const h = resumeFixture();
+  await h.seed();
+  await Promise.all([h.start(SECOND), h.start({ ...SECOND, subscriptionId: "third", assistantMessageId: "a3" })]);
+  assert.deepEqual(h.calls.startTurn!.slice(1).map(call => (call as ReturnType<typeof lastStart>).required.prompt), [
+    SECOND.latestPrompt, SECOND.prompt,
+  ]);
+});
+
+test("retries an explicit resume refusal once with one notice and one completion", async () => {
+  const h = resumeFixture();
+  await h.seed();
+  assert.deepEqual(await h.start(SECOND), { runId: "run-2" });
+  refuseResume(h);
+  await tick();
+  assert.equal(lastStart(h).required.prompt, SECOND.prompt);
+  assert.equal(lastStart(h).optional.scope.resumeSessionId, undefined);
+  h.emit({ runId: "run-3", event: runEnd({ status: "failed", code: 1 }) });
+  await tick();
+  assert.equal(h.calls.startTurn!.length, 3);
+  assert.deepEqual(h.sent.flatMap(push => push.kind === "notice" ? [push.message] : []), [RESUME_NOTICE]);
+  const terminal = h.sent.flatMap(push => push.kind === "event" && push.event.kind === "end" ? [push.event] : []);
+  assert.equal(terminal.length, 1);
+  assert.equal(h.sent.filter(push => push.kind === "closed").length, 1);
+  assert.equal(h.sent.some(push => push.kind === "event" && push.event.kind === "error"), false);
+});
+
+test("never retries after activity or Stop", async () => {
+  const activity = [
+    { type: "tool_use", id: "tool", name: "site.call_tool", input: {} },
+    { type: "tool_result", toolUseId: "tool", content: "done" },
+    { type: "text_delta", delta: "I started" },
+    { type: "a2ui", message: {} },
+    { type: "mcp-ui", toolUseId: "tool", resource: {} },
+  ] satisfies import("@jini-ai/protocol").RunAgentPayload[];
+  for (const output of [...activity, undefined]) {
+    const h = resumeFixture();
+    await h.seed();
+    await h.start(SECOND);
+    if (output) h.emit({ runId: "run-2", event: agentWire(output) });
+    else await h.invoke(WORKSPACE_CHAT_IPC.stop, h.sender, { runId: "run-2" });
+    refuseResume(h);
+    await tick();
+    assert.equal(h.calls.startTurn!.length, 2);
+    assert.ok(h.sent.some(push => push.kind === "closed"));
+  }
+});
+
+test("does not retry a resume when its stream attach failed", async () => {
+  const h = resumeFixture({ failAttach: true });
+  await h.seed();
+  await h.start(SECOND);
+  refuseResume(h);
+  await tick();
+  assert.equal(h.calls.startTurn!.length, 2);
+});
+
+test("Stop during the retry stops the retried run", async () => {
+  const retry = deferred<void>();
+  const h = resumeFixture({ retryStarting: retry.promise });
+  await h.seed();
+  await h.start(SECOND);
+  refuseResume(h);
+  await tick();
+  assert.equal(h.calls.startTurn!.length, 3);
+  const stopped = h.invoke(WORKSPACE_CHAT_IPC.stop, h.sender, { runId: "run-2" });
+  await tick();
+  retry.resolve();
+  await stopped;
+  assert.deepEqual(h.calls.cancel, [{ runId: "run-3", reason: "Stopped by the operator." }]);
+});
+
+test("reattach after a reload finds the retried run", async () => {
+  const h = resumeFixture();
+  await h.seed();
+  await h.start(SECOND);
+  refuseResume(h);
+  await tick();
+  await h.invoke(WORKSPACE_CHAT_IPC.detach, h.sender, { subscriptionId: SECOND.subscriptionId });
+  const window = fakeSender();
+  await h.invoke(WORKSPACE_CHAT_IPC.reattach, window.sender, { subscriptionId: "new-pane", runId: "run-2" });
+  assert.deepEqual(await h.invoke(WORKSPACE_CHAT_IPC.status, window.sender, { runId: "run-2" }),
+    { runId: "run-2", state: "running" });
+  assert.equal(h.calls.get!.at(-1), "run-3");
+  const text = agentWire({ type: "text_delta", delta: "Second answer" });
+  const end = runEnd({ status: "succeeded", code: 0, sessionRef: "native-3" });
+  h.emit({ runId: "run-3", event: text });
+  h.emit({ runId: "run-3", event: end });
+  await tick();
+  assert.deepEqual(window.sent.flatMap(push => push.kind === "notice" ? [push.message] : []), [RESUME_NOTICE]);
+  assert.deepEqual(window.sent.flatMap(push => push.kind === "event" ? [push.event] : []), [text, end]);
+  await h.start({
+    ...SECOND, subscriptionId: "third", previousAssistantMessageId: "a2", assistantMessageId: "a3",
+    latestPrompt: "One more", prompt: SECOND.prompt + "\n\n## assistant\nSecond answer\n\n## user\nOne more",
+  });
+  assert.equal(lastStart(h).optional.scope.resumeSessionId, "native-3");
+});
+
+test("a startup Stop cancels the accepted run even if the pane already detached", async () => {
+  const entered = deferred<void>();
+  const accept = deferred<void>();
+  const h = setup({ startTurn: async () => { entered.resolve(); await accept.promise; } });
+  const { sender } = fakeSender();
+  const startup = h.invoke(WORKSPACE_CHAT_IPC.start, sender, FIRST);
+  await entered.promise;
+  await h.invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId: FIRST.subscriptionId });
+  await h.invoke(WORKSPACE_CHAT_IPC.stop, sender, { runId: FIRST.subscriptionId });
+  accept.resolve();
+  assert.deepEqual(await startup, { runId: "run-1" });
+  assert.deepEqual(h.calls.cancel, [{ runId: "run-1", reason: "Stopped by the operator." }]);
 });

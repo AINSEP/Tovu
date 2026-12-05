@@ -21,9 +21,11 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { DesktopIpcFailureCode } from "./contracts/desktop-ipc-failure.ts";
 import { DesktopIpcRefusal, recordDesktopIpcFailure } from "./desktop-ipc-failure.ts";
 import type { RunProtocolEvent } from "@jini-ai/protocol";
-import type { AssistantHost, ConversationStorePort, TurnOptions } from "@jini-ai/daemon/host";
+import type { ConversationStorePort } from "@jini-ai/daemon/host";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { TurnAddressee } from "./desktop-agent-tools.ts";
+import { createWorkspaceChatRuns, type ChatRuntime, type WorkspaceChatRun, type WorkspaceChatStop } from "./workspace-chat-runs.ts";
+import type { WorkspaceChatSessionPorts } from "./workspace-chat-sessions.ts";
 import type { WorkspaceChatEventMessage, WorkspaceChatReattachInput, WorkspaceChatRunSnapshot, WorkspaceChatStartInput } from "./contracts/workspace-chat.ts";
 import type { AgentInventorySummary } from "@jini-ai/core/contracts/agents/inventory";
 import type { RenameConversationInput, SaveConversationMessageInput } from "./contracts/workspace-conversations.ts";
@@ -107,7 +109,8 @@ interface WorkspaceChatIpcDeps {
   statDirectory: (required: { directory: string }, optional?: Record<string, never>) => boolean;
   /** A promise: the runtime binds its loopback listener asynchronously, while these handlers must
    *  be registered synchronously before the shell window can call any of them. */
-  runtime: Promise<Pick<AssistantHost<TurnAddressee>, "lifecycle" | "startTurn">>;
+  runtime: Promise<ChatRuntime>;
+  nativeSessions?: WorkspaceChatSessionPorts;
   conversations: ConversationStorePort<ChatMessage>;
   /** Resolves a renderer-reported site dir to a TRACKED site, or `null`. Never trusts the path itself. */
   resolveAddressee: (input: { siteDir: string }, options?: Record<string, never>) => TurnAddressee | null;
@@ -125,28 +128,15 @@ function addresseeForStart({ input, resolve }: { input: DesktopChatStartInput; r
   return typeof siteDir === "string" && siteDir !== "" ? resolve({ siteDir }) : null;
 }
 
-/** Translate only renderer DTO fields. Attachment grants require a trusted main-process binding. */
-function turnOptions(
-  { input, resolve }: { input: DesktopChatStartInput; resolve: WorkspaceChatIpcDeps["resolveAddressee"] },
-  _optional: Record<string, never> = {},
-): TurnOptions<TurnAddressee> {
-  const { conversationId, model, reasoning } = input;
-  return {
-    ...(conversationId === undefined ? {} : { conversationId }),
-    ...(model === undefined ? {} : { model }),
-    ...(reasoning === undefined ? {} : { reasoning }),
-    scope: addresseeForStart({ input, resolve }),
-  };
-}
-
-type ChatRuntime = Awaited<WorkspaceChatIpcDeps["runtime"]>;
 type RuntimeAccess = (required: { event: ChatInvokeEvent }, optional?: Record<string, never>) => Promise<ChatRuntime>;
 type SubscriptionInput = { subscriptionId: string };
 type RunInput = { runId: string };
 
+type RunControls = ReturnType<typeof createWorkspaceChatRuns>;
+type AttachInput = { run: WorkspaceChatRun; lifecycle: ChatRuntime["lifecycle"]; afterCursor: string | null };
 type Subscription = {
   sender: EventSink;
-  attach(required: RunInput & { lifecycle: ChatRuntime["lifecycle"]; afterCursor: string | null }, optional?: Record<string, never>): Promise<void>;
+  attach(required: AttachInput, optional?: Record<string, never>): Promise<boolean>;
   close(required: Record<string, never>, optional?: Record<string, never>): void;
 };
 
@@ -161,6 +151,7 @@ function createRunSubscription(
     closed = true;
     release();
     unsubscribe?.();
+    unsubscribe = undefined;
   };
   const push = ({ message }: { message: WorkspaceChatEventMessage }, _optional = {}) => {
     if (closed) return;
@@ -174,22 +165,83 @@ function createRunSubscription(
     push({ message: { subscriptionId, kind: "closed", reason: "terminal" } });
     close({});
   };
-  const attach: Subscription["attach"] = async ({ lifecycle, runId, afterCursor }, _optional = {}) => {
-    if (closed) return;
-    const result = await lifecycle.stream({ runId, onEvent }, { afterCursor });
-    if (result.kind === "ok") {
-      // Replay or detach can close the subscription before stream returns its handle.
-      if (closed) result.unsubscribe();
-      else unsubscribe = result.unsubscribe;
-      return;
-    }
-    push({ message: { subscriptionId, kind: "closed", reason: result.kind === "unknown-run" ? "unknown-run" : "replay-gap" } });
+  const notify = ({ message }: { message: string }, _optional = {}): void => push({ message: { subscriptionId, kind: "notice", message } });
+  const disconnected = ({ reason }: { reason: "unknown-run" | "replay-gap" }, _optional = {}): void => {
+    push({ message: { subscriptionId, kind: "closed", reason } });
     close({});
   };
+  const attach = bindSubscriptionAttach({ isClosed: () => closed, onEvent, notify, disconnected,
+    setUnsubscribe: ({ release: detach }) => {
+      unsubscribe?.();
+      if (closed) detach();
+      else unsubscribe = detach;
+    },
+  });
   return { sender: event.sender, attach, close };
 }
 
-type RunHandlerPorts = Pick<WorkspaceChatIpcDeps, "ipcMain" | "reporter" | "allowedSender" | "resolveAddressee"> & { getRuntime: RuntimeAccess };
+const RESUME_NOTICE = "The agent couldn’t reopen its session. Continuing from chat history.";
+
+function bindSubscriptionAttach(
+  { isClosed, onEvent, notify, disconnected, setUnsubscribe }: {
+    isClosed(): boolean;
+    onEvent(event: RunProtocolEvent): void;
+    notify(required: { message: string }): void;
+    disconnected(required: { reason: "unknown-run" | "replay-gap" }): void;
+    setUnsubscribe(required: { release: () => void }): void;
+  },
+  _optional = {},
+): Subscription["attach"] {
+  const attach: Subscription["attach"] = async ({ lifecycle, run, afterCursor }, _optional = {}) => {
+    if (isClosed()) return true;
+    if (run.retried) notify({ message: RESUME_NOTICE });
+    let resolveAttach!: (ok: boolean) => void;
+    const attached = new Promise<boolean>(resolve => { resolveAttach = resolve; });
+    const watcher = subscriptionWatcher({ run, onEvent, follow: async ({ next }) => {
+      if (!await attached) return;
+      await next.ready?.catch(() => undefined);
+      await attach({ lifecycle, run: next, afterCursor: null });
+    }, disconnected });
+    let ok = false;
+    try {
+      const result = await lifecycle.stream({ runId: run.runId, onEvent: watcher }, { afterCursor });
+      if (result.kind !== "ok") {
+        disconnected({ reason: result.kind === "unknown-run" ? "unknown-run" : "replay-gap" });
+        return false;
+      }
+      // Replay or detach can close the subscription before stream returns its handle.
+      setUnsubscribe({ release: result.unsubscribe });
+      ok = true;
+      return true;
+    } finally { resolveAttach(ok); }
+  };
+  return attach;
+}
+
+function subscriptionWatcher(
+  { run, onEvent, follow, disconnected }: {
+    run: WorkspaceChatRun;
+    onEvent(event: RunProtocolEvent): void;
+    follow(required: { next: WorkspaceChatRun }): Promise<void>;
+    disconnected(required: { reason: "replay-gap" }): void;
+  },
+  _optional = {},
+): (event: RunProtocolEvent) => void {
+  // Delay errors only for a resume candidate, so a refused attempt never paints a failed reply.
+  const errors: RunProtocolEvent[] = [];
+  const flushErrors = (): void => { for (const error of errors.splice(0)) onEvent(error); };
+  return event => {
+    if (run.active) flushErrors();
+    if (run.resume && !run.active && event.kind === "error") { errors.push(event); return; }
+    if (event.kind !== "end" || !run.next) { onEvent(event); return; }
+    void run.next.then(async next => {
+      if (next) await follow({ next });
+      else { flushErrors(); onEvent(event); }
+    }).catch(() => disconnected({ reason: "replay-gap" }));
+  };
+}
+
+type RunHandlerPorts = Pick<WorkspaceChatIpcDeps, "ipcMain" | "reporter" | "allowedSender" | "resolveAddressee"> & { getRuntime: RuntimeAccess; runs: RunControls };
 
 function subscriptionOwner(
   { allowedSender }: Pick<WorkspaceChatIpcDeps, "allowedSender">,
@@ -209,59 +261,92 @@ function subscriptionOwner(
 }
 
 function startAndAttach(
-  { getRuntime, resolveAddressee, reporter }: Omit<RunHandlerPorts, "ipcMain" | "allowedSender">,
+  { getRuntime, resolveAddressee, reporter, allowedSender, runs }: Omit<RunHandlerPorts, "ipcMain">,
   _optional = {},
-): (required: { event: ChatInvokeEvent; input: DesktopChatStartInput; subscription: Subscription }) => Promise<{ runId: string } | ReturnType<typeof recordDesktopIpcFailure>> {
-  return async ({ event, input, subscription }) => {
-    let acceptedRunId: string | undefined;
+): (required: { event: ChatInvokeEvent; input: DesktopChatStartInput; subscription: Subscription; stop: WorkspaceChatStop }) =>
+  Promise<{ runId: string } | ReturnType<typeof recordDesktopIpcFailure>> {
+  return async ({ event, input, subscription, stop }) => {
+    let run: WorkspaceChatRun | undefined;
     try {
       const runtime = await getRuntime({ event });
-      const { runId } = await runtime.startTurn({ prompt: input.prompt, agentId: input.agentId }, turnOptions({ input, resolve: resolveAddressee }));
-      acceptedRunId = runId;
-      await subscription.attach({ lifecycle: runtime.lifecycle, runId, afterCursor: null });
-      return { runId };
+      const scope = { addressee: addresseeForStart({ input, resolve: resolveAddressee }) };
+      run = await runs.start({ runtime, input, scope, stop, checkStart: () => {
+        assertAdmitted({ event, allowedSender });
+        if (stop.requested) throw new WorkspaceChatIpcError("The turn was stopped before the agent started.");
+      } });
+      stop.runId = run.runId;
+      if (stop.requested) await runs.stop({ runId: run.runId, runtime });
+      await run.ready;
+      const ok = await subscription.attach({ lifecycle: runtime.lifecycle, run, afterCursor: null });
+      run.attached?.({ ok });
+      return { runId: run.runId };
     } catch (error) {
+      run?.attached?.({ ok: false });
       subscription.close({});
       // Keep an accepted run available for reattachment; repeating start could repeat its work.
-      if (acceptedRunId === undefined) throw error;
-      return recordDesktopIpcFailure({ reporter, error, operation: "desktop.chat.attach", code: "CHAT_ATTACH_FAILED" }, { runId: acceptedRunId });
+      if (!run) throw error;
+      return recordDesktopIpcFailure({ reporter, error, operation: "desktop.chat.attach", code: "CHAT_ATTACH_FAILED" }, { runId: run.runId });
     }
   };
 }
 
-function registerRunHandlers(
-  { ipcMain, allowedSender, getRuntime, resolveAddressee, reporter }: RunHandlerPorts,
+type PendingStarts = Map<string, { stop: WorkspaceChatStop; sender: EventSink }>;
+
+function registerRunControls(
+  { ipcMain, getRuntime, runs, pending }: Pick<RunHandlerPorts, "ipcMain" | "getRuntime" | "runs"> & { pending: PendingStarts },
   _optional = {},
-): () => number {
+): void {
+  ipcMain.handle(WORKSPACE_CHAT_IPC.stop, async (event, { runId }: RunInput) => {
+    // Before start acknowledges, the sender can request Stop through its own subscription ID.
+    const starting = pending.get(runId);
+    if (starting?.sender === event.sender) {
+      starting.stop.requested = true;
+      if (!starting.stop.runId) return;
+      runId = starting.stop.runId;
+    }
+    const runtime = await getRuntime({ event });
+    await runs.stop({ runId, runtime });
+  });
+  ipcMain.handle(WORKSPACE_CHAT_IPC.status, async (event, { runId }: RunInput): Promise<WorkspaceChatRunSnapshot | null> => {
+    const { lifecycle } = await getRuntime({ event });
+    const live = await runs.target({ runId });
+    const run = await lifecycle.get({ runId: live.runId });
+    return run === undefined ? null : { runId, state: run.state };
+  });
+}
+
+function registerRunHandlers(ports: RunHandlerPorts, _optional = {}): () => number {
+  const { ipcMain, allowedSender, getRuntime, runs } = ports;
   const { subscriptions, reserve } = subscriptionOwner({ allowedSender });
-  const begin = startAndAttach({ getRuntime, resolveAddressee, reporter });
-  ipcMain.handle(WORKSPACE_CHAT_IPC.start, (event, input: DesktopChatStartInput) =>
-    begin({ event, input, subscription: reserve({ event, subscriptionId: input.subscriptionId }) }));
+  const pending: PendingStarts = new Map();
+  const begin = startAndAttach(ports);
+  ipcMain.handle(WORKSPACE_CHAT_IPC.start, (event, input: DesktopChatStartInput) => {
+    const { subscriptionId } = input;
+    if (pending.has(subscriptionId)) throw new WorkspaceChatIpcError("This subscription ID is already in use.");
+    const subscription = reserve({ event, subscriptionId });
+    const stop = { requested: false };
+    pending.set(subscriptionId, { sender: event.sender, stop });
+    return begin({ event, input, subscription, stop }).finally(() => { pending.delete(subscriptionId); });
+  });
   ipcMain.handle(WORKSPACE_CHAT_IPC.reattach, async (event, { subscriptionId, runId, afterCursor }: WorkspaceChatReattachInput) => {
     const subscription = reserve({ event, subscriptionId });
     try {
       const { lifecycle } = await getRuntime({ event });
-      await subscription.attach({ lifecycle, runId, afterCursor: afterCursor ?? null });
+      const run = await runs.target({ runId });
+      await run.ready?.catch(() => undefined);
+      await subscription.attach({ lifecycle, run, afterCursor: afterCursor ?? null });
     } catch (error) { subscription.close({}); throw error; }
   });
   ipcMain.handle(WORKSPACE_CHAT_IPC.detach, ({ sender }, { subscriptionId }: SubscriptionInput) => {
     const subscription = subscriptions.get(subscriptionId);
     if (subscription?.sender === sender) subscription.close({});
   });
-  ipcMain.handle(WORKSPACE_CHAT_IPC.stop, async (event, { runId }: RunInput) => {
-    const { lifecycle } = await getRuntime({ event });
-    await lifecycle.cancel({ runId, reason: "Stopped by the operator." });
-  });
-  ipcMain.handle(WORKSPACE_CHAT_IPC.status, async (event, { runId }: RunInput): Promise<WorkspaceChatRunSnapshot | null> => {
-    const { lifecycle } = await getRuntime({ event });
-    const run = await lifecycle.get({ runId });
-    return run === undefined ? null : { runId: run.id, state: run.state };
-  });
+  registerRunControls({ ipcMain, getRuntime, runs, pending });
   return () => subscriptions.size;
 }
 
 function registerAuxiliaryHandlers(
-  { ipcMain, conversations, listAgents, pickDirectory, statDirectory, isOnline }: Omit<WorkspaceChatIpcDeps, "runtime"> & { isOnline: () => boolean },
+  { ipcMain, conversations, listAgents, pickDirectory, statDirectory, isOnline, runs }: Omit<WorkspaceChatIpcDeps, "runtime"> & { isOnline: () => boolean; runs: RunControls },
   _optional = {},
 ): void {
   const existingDirectory = ({ directory }: { directory: unknown }, _optional = {}): string | null => {
@@ -281,7 +366,11 @@ function registerAuxiliaryHandlers(
   ipcMain.handle(CONVERSATION_IPC.list, () => conversations.list({}));
   ipcMain.handle(CONVERSATION_IPC.create, () => conversations.create({}));
   ipcMain.handle(CONVERSATION_IPC.rename, (_event, input: RenameConversationInput) => conversations.rename(input));
-  ipcMain.handle(CONVERSATION_IPC.delete, (_event, { id }: { id: string }) => conversations.remove({ id }));
+  ipcMain.handle(CONVERSATION_IPC.delete, async (_event, { id }: { id: string }) => {
+    const result = await conversations.remove({ id });
+    await runs.remove({ conversationId: id });
+    return result;
+  });
   ipcMain.handle(CONVERSATION_IPC.loadMessages, (_event, { conversationId }: { conversationId: string }) => conversations.loadMessages({ conversationId }));
   ipcMain.handle(CONVERSATION_IPC.saveMessage, (_event, input: SaveConversationMessageInput) => conversations.saveMessage(input));
   ipcMain.handle(WORKING_DIRECTORY_IPC.pick, (_event, currentDirectory?: string) => pickDirectory({}, { currentDirectory }));
@@ -335,8 +424,9 @@ function registerWorkspaceChatIpc(deps: WorkspaceChatIpcDeps, _optional: Record<
     if (!runtime) throw new WorkspaceChatIpcError("The desktop assistant is offline.");
     return runtime;
   };
-  const activeSubscriptions = registerRunHandlers({ ...deps, ipcMain, getRuntime });
-  registerAuxiliaryHandlers({ ...deps, ipcMain, isOnline: () => online });
+  const runs = createWorkspaceChatRuns(deps);
+  const activeSubscriptions = registerRunHandlers({ ...deps, ipcMain, getRuntime, runs });
+  registerAuxiliaryHandlers({ ...deps, ipcMain, runs, isOnline: () => online });
   const { answerSiteSurface } = deps;
   if (answerSiteSurface) {
     ipcMain.handle(ANSWER_CHANNEL, (_event, input) => answerSiteSurface(input));

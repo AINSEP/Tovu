@@ -15,7 +15,7 @@ import type { ToolExecutionContext } from "@jini-ai/core";
 
 import { resolveTrackedAddressee, startDesktopChat } from "./desktop-chat-main.ts";
 import type { TurnOptions } from "@jini-ai/daemon/host";
-import type { TurnAddressee } from "./desktop-agent-tools.ts";
+import type { DesktopTurnScope } from "./desktop-agent-turn-policy.ts";
 import type { DesktopChatMainOptions } from "./desktop-chat-main.ts";
 import { SITE_ORIGIN, trackSite } from "./tracked-sites.ts";
 import { AGENT_INVENTORY_IPC, CONVERSATION_IPC, WORKSPACE_CHAT_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
@@ -40,7 +40,7 @@ function setup(t: TestContext, extra: {
   const projectsPath = path.join(dir, "projects.json");
   const handlers = new Map<string, Parameters<ChatIpcMain["handle"]>[1]>();
   const broadcasts: unknown[][] = [];
-  const turns: TurnOptions<TurnAddressee>[] = [];
+  const turns: TurnOptions<DesktopTurnScope>[] = [];
   let captured: { required: Parameters<Factory>[0]; optional: Parameters<Factory>[1] } | undefined;
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const factory: Factory | undefined = extra.factory === null ? undefined : extra.factory ?? (async (required, optional) => {
@@ -145,7 +145,7 @@ test("host preparation exposes actual site descriptors and forwards release", as
     release: async () => { released = true; } }) };
   const s = setup(t, { siteTools });
   await s.runtime;
-  const prepared = await s.captured().required.tools.prepareRun!({ runId: "r", scope: { siteDir: "/a", name: "A" }, principal: { id: "p" } }, {});
+  const prepared = await s.captured().required.tools.prepareRun!({ runId: "r", scope: { addressee: { siteDir: "/a", name: "A" } }, principal: { id: "p" } }, {});
   assert.deepEqual(prepared!.descriptors.map(tool => tool.id), ["content.read"]);
   assert.equal(prepared!.executor, executor);
   await prepared!.release?.({});
@@ -160,7 +160,7 @@ test("a start's reported site becomes the turn's addressee only when this app tr
   const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
   await start(event, { prompt: "hi", agentId: "codex", subscriptionId: "s1", activeSiteDir: tracked });
   await start(event, { prompt: "hi", agentId: "codex", subscriptionId: "s2", activeSiteDir: path.join(s.dir, "elsewhere") });
-  assert.deepEqual(s.turns.map((turn) => turn.scope), [{ siteDir: tracked, name: "Site tracked-site" }, null]);
+  assert.deepEqual(s.turns.map((turn) => turn.scope), [{ addressee: { siteDir: tracked, name: "Site tracked-site" } }, { addressee: null }]);
 });
 
 test("a rejected host boot is reported once, redacted, and stays offline", async (t) => {

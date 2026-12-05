@@ -228,3 +228,35 @@ export function visibleSections(): readonly RunnerSection[] {
 export function runnerToolNames(): readonly string[] {
   return [RUNNER_NAVIGATE_TOOL, ...RUNNER_SECTIONS.flatMap((section) => section.tools)];
 }
+
+/**
+ * How a `desktop.*` verb is spelled once it has crossed MCP into an agent's own tool namespace.
+ *
+ * MCP tool names are matched against `^[a-zA-Z0-9_-]{1,64}$` by every client that forwards them to
+ * a model API, and `desktop.project.list` has dots in it. Underscores are the standard substitution,
+ * and the mapping is reversible because no allowlisted verb contains an underscore-vs-dot ambiguity.
+ * Lives in the shared contract rather than in main because BOTH ends need it: main advertises these
+ * names over the bridge, and the renderer has to recognise them coming back (see
+ * {@link desktopVerbForAgentToolName}).
+ */
+export function mcpToolNameForVerb({ verb }: { verb: string }, _options = {}): string {
+  return verb.replace(/\./g, '_');
+}
+
+/**
+ * Resolves an agent-reported tool name back to the `desktop.*` verb it invoked, or `undefined` when
+ * it is not one of ours.
+ *
+ * Accepts both the bare MCP name and a client-namespaced one (Claude Code reports
+ * `mcp__jini__desktop_project_list`), because the namespacing is the client's, not the server's, and
+ * differs between clients.
+ */
+export function desktopVerbForAgentToolName({ agentToolName }: { agentToolName: string }, _options = {}): string | undefined {
+  let bare = agentToolName;
+  if (bare.startsWith('mcp__')) {
+    const separator = bare.indexOf('__', 'mcp__'.length);
+    if (separator === -1) return undefined;
+    bare = bare.slice(separator + 2);
+  }
+  return runnerToolNames().find((verb) => mcpToolNameForVerb({ verb }) === bare);
+}

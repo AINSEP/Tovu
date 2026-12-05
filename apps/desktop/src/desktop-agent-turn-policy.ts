@@ -10,7 +10,12 @@ import type { TurnAddressee } from "./desktop-agent-tools.ts";
 
 type Pad = Record<string, never>;
 type HostEnv = Readonly<Record<string, string | undefined>>;
-type TurnPolicy = AssistantHostRequired<TurnAddressee, HostSignals, unknown>["turn"];
+export type DesktopTurnScope = { addressee: TurnAddressee | null; resumeSessionId?: string };
+type TurnPolicy = AssistantHostRequired<DesktopTurnScope, HostSignals, unknown>["turn"];
+type PreparedAccess = { signals: HostSignals; access: Awaited<ReturnType<typeof resolveDesktopTurnAccess>> };
+type DesktopTurnPolicy = TurnPolicy & {
+  prepareScope(required: { scope: DesktopTurnScope; agentId: string; workDir: string }, optional?: Pad): Promise<{ scope: DesktopTurnScope; cwd: string }>;
+};
 type TurnReaders = {
   readFullCliAccess?: (required: { addressee: TurnAddressee | null }, optional?: Pad) => Promise<boolean | AssistantCliPermissions>;
   readLoginShellEnvironment: typeof readLoginShellEnvironment;
@@ -27,11 +32,23 @@ const RESTRICTED_OVERLAY = DESKTOP_SYSTEM_OVERLAY.replace(
   TOOLS_FIRST_RULE, "Native shell/file tools, agents and workflows are unavailable for this chat. Use the registered catalog tools.",
 );
 
-function turnPrompt({ prompt, addressee }: { prompt: string; addressee: TurnAddressee | null }, _optional: Pad = {}): string {
-  const scope = addressee === null
+function desktopContext({ addressee }: { addressee: TurnAddressee | null }, _optional: Pad = {}): string {
+  return addressee === null
     ? "[Desktop context] No website is on screen. Only desktop.* tools apply this turn."
     : `[Desktop context] On screen: the website "${addressee.name}" (${addressee.siteDir}). site.list_tools / site.call_tool reach it this turn.`;
-  return `${scope}\n\n${prompt}`;
+}
+
+function turnPrompt({ prompt, addressee }: { prompt: string; addressee: TurnAddressee | null }, _optional: Pad = {}): string {
+  return `${desktopContext({ addressee })}\n\n${prompt}`;
+}
+
+function turnOverlay(
+  { addressee, nativeToolAccess, resuming }: { addressee: TurnAddressee | null; nativeToolAccess: boolean; resuming: boolean },
+  _optional: Pad = {},
+): string {
+  const overlay = nativeToolAccess ? DESKTOP_SYSTEM_OVERLAY : RESTRICTED_OVERLAY;
+  // Keep live site context in the instructions without replaying it as part of the newest user message.
+  return resuming ? `${overlay}\n${desktopContext({ addressee })}` : overlay;
 }
 
 /** Re-read owner policy for the selected provider before resolving its login environment. */
@@ -71,22 +88,24 @@ function turnLocation(
 
 function planTurn(
   { input, scope, signals, workDir, hostEnv, access }: {
-    input: TurnInput; scope: TurnAddressee | null; signals: HostSignals; workDir: string; hostEnv: HostEnv;
+    input: TurnInput; scope: DesktopTurnScope | null; signals: HostSignals; workDir: string; hostEnv: HostEnv;
     access: Awaited<ReturnType<typeof resolveDesktopTurnAccess>>;
   },
   _optional: Pad = {},
 ): TurnPlan {
   const { nativeCapabilities, nativeToolAccess, parityEnv } = access;
+  const { addressee, resumeSessionId } = scope ?? { addressee: null };
   return {
-    prompt: turnPrompt({ prompt: input.prompt, addressee: scope }),
-    ...turnLocation({ scope, workDir, nativeToolAccess }),
+    prompt: resumeSessionId === undefined ? turnPrompt({ prompt: input.prompt, addressee }) : input.prompt,
+    ...turnLocation({ scope: addressee, workDir, nativeToolAccess }),
     allowPersonalMcpSetup: nativeCapabilities.userMcp,
     runOptions: {
       permissionMode: isHostedAssistantRuntime({ env: hostEnv }, { hostSignals: signals }) ? "restricted" : "bypass",
       nativeToolAccess, nativeCapabilities, cliParity: nativeToolAccess,
+      ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
       ...(parityEnv === undefined ? {} : { env: parityEnv }),
       disallowedTools: resolveAssistantDisallowedTools({ nativeToolAccess }, {}),
-      systemPromptOverlay: nativeToolAccess ? DESKTOP_SYSTEM_OVERLAY : RESTRICTED_OVERLAY,
+      systemPromptOverlay: turnOverlay({ addressee, nativeToolAccess, resuming: resumeSessionId !== undefined }),
     },
   };
 }
@@ -95,12 +114,29 @@ function planTurn(
 export function bindDesktopTurnPolicy(
   { hostEnv, resolveSignals, ...readers }: TurnReaders & { hostEnv: HostEnv; resolveSignals: (required: { env: HostEnv }, optional?: Pad) => HostSignals },
   _optional: Pad = {},
-): TurnPolicy {
+): DesktopTurnPolicy {
+  // Key the resume lookup and the CLI launch on the same access decision, even if owner settings
+  // change during startup. A scope is unique to a desktop turn, not a process-wide policy cache.
+  const prepared = new WeakMap<DesktopTurnScope, PreparedAccess>();
+  const readAccess = ({ agentId, scope, signals }: { agentId: string; scope: DesktopTurnScope | null; signals: HostSignals }, _optional: Pad = {}) =>
+    resolveDesktopTurnAccess({ ...readers, agentId, addressee: scope?.addressee ?? null, hostEnv, hostSignals: signals });
   return {
-    snapshotScope: ({ scope }, _optional = {}) => scope === null ? null : { ...scope },
-    readSignals: (_required, _optional = {}) => resolveSignals({ env: hostEnv }),
+    prepareScope: async ({ scope, agentId, workDir }, _optional = {}) => {
+      const signals = resolveSignals({ env: hostEnv });
+      const access = await readAccess({ agentId, scope, signals });
+      prepared.set(scope, { signals, access });
+      return { scope, cwd: turnLocation({ scope: scope.addressee, workDir, nativeToolAccess: access.nativeToolAccess }).cwd };
+    },
+    snapshotScope: ({ scope }, _optional = {}) => {
+      if (scope === null) return null;
+      const snapshot = { ...scope, addressee: scope.addressee && { ...scope.addressee } };
+      const resolved = prepared.get(scope);
+      if (resolved) prepared.set(snapshot, resolved);
+      return snapshot;
+    },
+    readSignals: ({ scope }, _optional = {}) => (scope && prepared.get(scope)?.signals) || resolveSignals({ env: hostEnv }),
     plan: async ({ input, scope, signals, workDir }, _optional = {}) => {
-      const access = await resolveDesktopTurnAccess({ ...readers, agentId: input.agentId, addressee: scope, hostEnv, hostSignals: signals });
+      const access = (scope ? prepared.get(scope)?.access : undefined) ?? await readAccess({ agentId: input.agentId, scope, signals });
       return planTurn({ input, scope, signals, workDir, hostEnv, access });
     },
   };
