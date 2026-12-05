@@ -1,3 +1,7 @@
+import Ajv from "ajv";
+import { createHash } from "node:crypto";
+import type { ControlSourceKind } from "./route-tool-control-sources.js";
+
 /**
  * route-tool-parity.ts — pure classifier behind `check-route-tool-parity.ts`.
  *
@@ -47,6 +51,7 @@ interface OtherParityEntry {
   readonly tools?: readonly string[];
   readonly chatless?: Exclude<(typeof CHATLESS_REASONS)[number], "human-act"> | `${(typeof CHATLESS_REASON_PREFIXES)[number]}${string}`;
   readonly gap?: string;
+  readonly issue?: string;
   readonly reason?: never;
   readonly assistedBy?: never;
 }
@@ -54,10 +59,12 @@ interface OtherParityEntry {
 export interface ParityFile {
   readonly _about?: string;
   readonly routes: Record<string, ParityEntry>;
+  readonly controls?: Record<string, ControlEntry>;
 }
 
 /** Fixed reason vocabulary; the last two take a `:<detail>` suffix. */
-export const CHATLESS_REASONS = ["auth-session", "ui-only-asset", "streaming-transport", "internal-health", "human-act"] as const;
+export const CHATLESS_REASONS = ["auth-session", "ui-only-asset", "streaming-transport", "internal-health", "human-act",
+  "binary-ingress", "bytes-download", "inbound-callback", "secret-once"] as const;
 export const CHATLESS_REASON_PREFIXES = ["covered-by-generic:", "intentional:"] as const;
 const [GENERIC_REASON, INTENTIONAL_REASON] = CHATLESS_REASON_PREFIXES;
 const ROUTE_ID = /^[A-Z][A-Z-]* \/\S*$/;
@@ -75,6 +82,7 @@ export interface ParityReport {
   readonly unknownToolIds: { route: string; toolId: string }[];
   readonly badReasons: { route: string; reason: string }[];
   readonly malformed: { route: string; why: string }[];
+  readonly controlProblems: string[];
 }
 
 export function routeKey(route: { method: string; path: string }): string {
@@ -97,7 +105,7 @@ function kindOf(entry: ParityEntry): EntryKind {
 }
 
 function emptyReport(routes: number): ParityReport {
-  return { routes, covered: [], chatless: [], gaps: [], untriaged: [], unknownRoutes: [], staleEntries: [], unknownToolIds: [], badReasons: [], malformed: [] };
+  return { routes, covered: [], chatless: [], gaps: [], untriaged: [], unknownRoutes: [], staleEntries: [], unknownToolIds: [], badReasons: [], malformed: [], controlProblems: [] };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -115,6 +123,8 @@ function isEntryField({ name, value }: { name: string; value: unknown }): boolea
       return Array.isArray(value) && value.every(isNonBlankString);
     case "assistedBy":
       return Array.isArray(value) && value.length > 0 && value.every(isNonBlankString);
+    case "issue":
+      return isIssue(value);
     case "reason":
     case "gap":
       return isNonBlankString(value);
@@ -129,6 +139,7 @@ function isEntryField({ name, value }: { name: string; value: unknown }): boolea
 
 function isParityEntry(entry: unknown): entry is ParityEntry {
   if (!isRecord(entry) || !Object.entries(entry).every(([name, value]) => isEntryField({ name, value }))) return false;
+  if (entry.issue !== undefined && entry.gap === undefined) return false;
   return entry.chatless === "human-act"
     ? entry.reason !== undefined && entry.assistedBy !== undefined
     : entry.reason === undefined && entry.assistedBy === undefined;
@@ -174,6 +185,7 @@ interface ParityInput {
   readonly routes: readonly { method: string; path: string }[];
   readonly toolIds: ReadonlySet<string>;
   readonly file: unknown;
+  readonly controls?: ControlInput;
 }
 
 /**
@@ -196,12 +208,13 @@ export function classifyParity(required: ParityInput): ParityReport {
   for (const key of Object.keys(entries)) {
     if (!live.has(key)) report.staleEntries.push(key);
   }
+  if (required.controls) report.controlProblems.push(...controlProblems({ ...required.controls, file: required.file, routes: entries }));
   return report;
 }
 
 /** True when the existing report flags mapping errors. Strict mode also blocks untriaged routes and new debt. */
 export function hasProblems(report: ParityReport): boolean {
-  return report.unknownRoutes.length + report.staleEntries.length + report.unknownToolIds.length + report.badReasons.length + report.malformed.length > 0;
+  return report.unknownRoutes.length + report.staleEntries.length + report.unknownToolIds.length + report.badReasons.length + report.malformed.length + report.controlProblems.length > 0;
 }
 
 function isBaseEntry(entry: unknown): entry is ParityEntry {
@@ -230,6 +243,7 @@ function baseDebt(base: unknown): { gaps: Set<string>; intentional: Set<string>;
 
 function liveProblems(report: ParityReport): string[] {
   return [
+    ...report.controlProblems,
     ...report.unknownRoutes.map((key) => `unclassified route: ${key}`),
     ...report.untriaged.map((key) => `untriaged route: ${key}`),
     ...report.staleEntries.map((key) => `stale entry: ${key}`),
@@ -253,14 +267,22 @@ export function checkStrictParity(required: ParityInput & { readonly base: unkno
 
   const entries = parityRoutes(required.file);
   for (const key of report.gaps) {
-    if (!debt.gaps.has(key)) problems.push(`new gap: ${key}`);
+    const entry = entries?.[key];
+    if (debt.gaps.has(key) && routeIssueUnchanged({ entry, base: parityRoutes(required.base)?.[key] })) continue;
+    if (debt.intentional.has(key) && isRecord(entry) && isIssue(entry.issue)) continue;
+    problems.push(`new gap: ${key}`);
   }
   for (const key of report.chatless) {
     if (!debt.intentional.has(key) && isIntentionalExemption(entries?.[key])) {
       problems.push(`new intentional exemption: ${key}`);
     }
   }
+  if (required.controls) problems.push(...controlDebtProblems({ file: required.file, base: required.base }));
   return { report, problems };
+}
+
+function routeIssueUnchanged({ entry, base }: { entry: unknown; base: unknown }, _optional = {}): boolean {
+  return !isRecord(base) || base.issue === undefined || (isRecord(entry) && entry.issue === base.issue);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -386,7 +408,7 @@ export function seedParity(required: { routes: readonly { method: string; path: 
   }
   const sorted: Record<string, ParityEntry> = {};
   for (const key of Object.keys(next).sort(compareKeys)) sorted[key] = next[key]!;
-  return { ...(required.file._about ? { _about: required.file._about } : {}), routes: sorted };
+  return { ...required.file, routes: sorted };
 }
 
 /** Path first, then method, so all verbs of one path sit together. */
@@ -399,4 +421,218 @@ function compareKeys(a: string, b: string): number {
 function splitKey(key: string): [string, string] {
   const i = key.indexOf(" ");
   return [key.slice(0, i), key.slice(i + 1)];
+}
+
+type ControlSurface = "server" | "frontend";
+type ContextCoverage = "route" | "entity" | "selection";
+type Watch = "ineligible" | "needs-binding" | "protected-needs-binding";
+type Transport = "legacy" | "exempt" | "invoke";
+type ControlEntry = {
+  action?: string;
+  review?: string;
+  watch: Watch;
+  transport?: Transport;
+  context?: ContextCoverage;
+  toolId?: string;
+  input?: Record<string, unknown>;
+  surface?: ControlSurface;
+  issue?: string;
+  gap?: string;
+  chatless?: string;
+  reason?: string;
+  assistedBy?: readonly string[];
+  routes?: readonly string[];
+};
+type ControlTool = { surfaces: readonly string[]; inputSchema?: unknown };
+type ControlInput = {
+  sources: ReadonlyMap<string, ControlSourceKind>;
+  tools: ReadonlyMap<string, ControlTool>;
+  contexts?: ReadonlyMap<string, ContextCoverage>;
+  invokeIds?: ReadonlyMap<string, string>;
+  discoveryProblems?: readonly string[];
+};
+
+const ISSUE = /^TOVU-PARITY-[A-Z0-9-]+$/;
+const WATCH = new Set(["ineligible", "needs-binding", "protected-needs-binding"]);
+const TRANSPORT = new Set(["legacy", "exempt", "invoke"]);
+const TRANSPORT_EXEMPTIONS = new Set(["auth-session", "internal-health", "streaming-transport",
+  "binary-ingress", "bytes-download", "inbound-callback", "secret-once", "human-act"]);
+
+function isIssue(value: unknown): value is string {
+  return typeof value === "string" && ISSUE.test(value);
+}
+
+function parityControls(file: unknown): Record<string, unknown> | undefined {
+  return isRecord(file) && isRecord(file.controls) ? file.controls : undefined;
+}
+
+function sourceIdOf(id: string): string {
+  return id.split("#", 1)[0]!;
+}
+
+function controlProblems({ file, routes, sources, ...input }: ControlInput & {
+  file: unknown; routes: Record<string, unknown>;
+}, _optional = {}): string[] {
+  const controls = parityControls(file);
+  if (!controls) return ["Expected a controls object in the parity file"];
+  const problems = [...(input.discoveryProblems ?? [])];
+  const recorded = new Set(Object.keys(controls).map(sourceIdOf));
+  for (const source of sources.keys()) if (!recorded.has(source)) problems.push(`missing control: ${source}`);
+  for (const [id, entry] of Object.entries(controls)) {
+    const source = sourceIdOf(id);
+    const kind = sources.get(source);
+    if (!kind) { problems.push(`stale control: ${id}`); continue; }
+    if (!isRecord(entry)) { problems.push(`invalid control: ${id}`); continue; }
+    for (const problem of controlEntryProblems({ entry, source, kind, routes, ...input })) {
+      problems.push(`${problem}: ${id}`);
+    }
+  }
+  return problems;
+}
+
+function controlEntryProblems({ entry, source, kind, routes, tools, contexts, invokeIds }: Omit<ControlInput, "sources"> & {
+  entry: Record<string, unknown>; source: string; kind: ControlSourceKind; routes: Record<string, unknown>;
+}, _optional = {}): string[] {
+  const problems: string[] = [];
+  if (!WATCH.has(entry.watch as string)) problems.push("missing or invalid watch classification");
+  if (!transportMatches({ entry, kind })) problems.push("invalid write transport");
+  if (kind === "context" && !contextMatches({ entry, expected: contexts?.get(source) })) problems.push("invalid context coverage");
+  const shapes = [entry.toolId, entry.gap, entry.chatless, entry.routes].filter(value => value !== undefined);
+  if (shapes.length !== 1) return [...problems, "expected one control classification"];
+  const problem = controlCoverageProblem({ entry, kind, source, tools, routes, expectedToolId: invokeIds?.get(source) });
+  return problem ? [...problems, problem] : problems;
+}
+
+function transportMatches({ entry, kind }: { entry: Record<string, unknown>; kind: ControlSourceKind }, _optional = {}): boolean {
+  if (kind === "invoke") return entry.transport === "invoke" && entry.surface === "server";
+  if (kind !== "request" && kind !== "adapter") return entry.transport === undefined;
+  if (entry.transport === "legacy") return true;
+  return kind === "request" && entry.transport === "exempt"
+    && TRANSPORT_EXEMPTIONS.has(entry.chatless as string) && isIssue(entry.review);
+}
+
+function contextMatches({ entry, expected }: { entry: Record<string, unknown>; expected: ContextCoverage | undefined }, _optional = {}): boolean {
+  return expected !== undefined && entry.context === expected
+    && (entry.toolId === "get_page_context" || isIssue(entry.issue));
+}
+
+function controlCoverageProblem({ entry, kind, source, tools, routes, expectedToolId }: {
+  entry: Record<string, unknown>; kind: ControlSourceKind; source: string;
+  tools: ControlInput["tools"]; routes: Record<string, unknown>; expectedToolId: string | undefined;
+}, _optional = {}): string | undefined {
+  if (entry.toolId !== undefined) return callableProblem({ entry, tools, expectedToolId: expectedToolId ?? (kind === "frontend" ? source.slice("frontend:".length) : undefined) });
+  if (kind === "invoke" || kind === "frontend") return "expected a callable tool variant";
+  if (entry.gap !== undefined) return isNonBlankString(entry.gap) && isIssue(entry.issue) ? undefined : "control gap needs an issue ID and reason";
+  if (entry.routes !== undefined) return routeCoverageProblem({ entry, kind, routes });
+  return exemptionProblem({ entry, tools });
+}
+
+function routeCoverageProblem({ entry, kind, routes }: {
+  entry: Record<string, unknown>; kind: ControlSourceKind; routes: Record<string, unknown>;
+}, _optional = {}): string | undefined {
+  if (kind === "adapter" && Array.isArray(entry.routes) && entry.routes.length
+    && entry.routes.every(id => typeof id === "string" && liveRouteReference({ entry: routes[id] }))) return undefined;
+  return "adapter needs live route parity references";
+}
+
+function liveRouteReference({ entry }: { entry: unknown }, _optional = {}): boolean {
+  return isBaseEntry(entry) && kindOf(entry) !== "untriaged";
+}
+
+function exemptionProblem({ entry, tools }: { entry: Record<string, unknown>; tools: ControlInput["tools"] }, _optional = {}): string | undefined {
+  const chatless = entry.chatless;
+  if (typeof chatless !== "string" || !isValidChatlessReason(chatless) || chatless.startsWith(INTENTIONAL_REASON)
+    || !isNonBlankString(entry.reason)) return "invalid control exemption";
+  if (chatless.startsWith(GENERIC_REASON) && !tools.has(chatless.slice(GENERIC_REASON.length))) return "unknown exemption tool";
+  const links = entry.assistedBy;
+  if (links === undefined && chatless !== "human-act") return undefined;
+  if (!Array.isArray(links) || links.length === 0 || !links.every(id => typeof id === "string" && tools.has(id))) {
+    return "invalid assistedBy tools";
+  }
+}
+
+const schemaValidator = new Ajv({ validateSchema: false });
+
+function callableProblem({ entry, tools, expectedToolId }: {
+  entry: Record<string, unknown>; tools: ControlInput["tools"]; expectedToolId: string | undefined;
+}, _optional = {}): string | undefined {
+  if (typeof entry.toolId !== "string" || (expectedToolId && entry.toolId !== expectedToolId)) return "wrong callable tool";
+  const descriptor = tools.get(entry.toolId);
+  if (!descriptor?.surfaces.includes(entry.surface as string)) return "tool not exposed on intended surface";
+  if (!matchesDescriptor({ schema: descriptor.inputSchema, input: entry.input })) return "unsupported input variant";
+}
+
+function matchesDescriptor({ schema, input }: { schema: unknown; input: unknown }, _optional = {}): boolean {
+  if (!isRecord(schema) || !isRecord(input)) return false;
+  try {
+    return schemaValidator.validate(schema, input) === true;
+  } catch {
+    return false;
+  }
+}
+
+// SHA256 of the explicitly reviewed T2/T3 control snapshot (IDs from method + path + body keys).
+const REVIEWED_INITIAL_CONTROLS = "1b3b6ba624aed8fb1341e67467653c98c566c8f49b4dc8892530792669a91ae2";
+
+function controlDebtProblems({ file, base }: { file: unknown; base: unknown }, _optional = {}): string[] {
+  const current = parityControls(file);
+  if (!current) return [];
+  const trusted = parityControls(base);
+  if (!trusted) {
+    // SHA256 of the explicitly reviewed T2/T3 snapshot, consulted only before controls land on base.
+    // The first reviewed snapshot may introduce debt only once. Later runs use the trusted base.
+    // Only the exact reviewed snapshot passes, and only while base has no controls; dead once controls are on main.
+    const digest = createHash("sha256").update(JSON.stringify(current)).digest("hex");
+    return digest === REVIEWED_INITIAL_CONTROLS && isRecord(base) && !Object.hasOwn(base, "controls")
+      ? [] : ["Base parity file must contain reviewed controls"];
+  }
+  const problems = [...validateBaseControls({ trusted }), ...legacyTransportProblems({ current, trusted })];
+  for (const [id, entry] of Object.entries(current)) {
+    if (!isRecord(entry)) continue;
+    const previous = trusted[id];
+    if (entry.gap !== undefined && (!isRecord(previous) || previous.issue !== entry.issue)) problems.push(`new control gap: ${id}`);
+  }
+  return problems;
+}
+
+function validateBaseControls({ trusted }: { trusted: Record<string, unknown> }, _optional = {}): string[] {
+  return Object.entries(trusted).flatMap(([id, entry]) => {
+    if (!isRecord(entry) || !WATCH.has(entry.watch as string)) return [`Invalid base control entry: ${id}`];
+    if (entry.gap !== undefined && !isIssue(entry.issue)) return [`Invalid base control issue: ${id}`];
+    if (entry.transport !== undefined && !TRANSPORT.has(entry.transport as string)) return [`Invalid base control transport: ${id}`];
+    return [];
+  });
+}
+
+const EMPTY_BODY_KEY_HASH = createHash("sha256").update("[]").digest("hex").slice(0, 12);
+
+function legacyTransportCounts({ controls }: { controls: Record<string, unknown> }, _optional = {}): Map<string, number> {
+  const sourcesByGroup = new Map<string, Set<string>>();
+  for (const [id, entry] of Object.entries(controls)) {
+    if (!isRecord(entry) || entry.transport !== "legacy") continue;
+    const source = sourceIdOf(id);
+    // The trailing variant already fingerprints sorted literal body keys. File and path text can change independently.
+    const [, method, ...targetAndVariant] = source.split("|");
+    const variant = targetAndVariant.at(-1);
+    // Bindings fingerprint their adapter operation instead, and unresolved calls have no discovered literal keys.
+    const bodyKeyHash = id.startsWith("adapter:") || variant === "unresolved" ? EMPTY_BODY_KEY_HASH : variant;
+    const group = `${method}|${bodyKeyHash}`;
+    // Splitting or merging action rows must not change the legacy call count.
+    const sources = sourcesByGroup.get(group) ?? new Set<string>();
+    sources.add(source);
+    sourcesByGroup.set(group, sources);
+  }
+  return new Map([...sourcesByGroup].map(([group, sources]) => [group, sources.size]));
+}
+
+function legacyTransportProblems({ current, trusted }: {
+  current: Record<string, unknown>; trusted: Record<string, unknown>;
+}, _optional = {}): string[] {
+  const allowed = legacyTransportCounts({ controls: trusted });
+  const problems: string[] = [];
+  for (const [group, count] of legacyTransportCounts({ controls: current })) {
+    const previous = allowed.get(group) ?? 0;
+    if (count > previous) problems.push(`new legacy transport: ${group} (base ${previous}, live ${count})`);
+  }
+  return problems;
 }

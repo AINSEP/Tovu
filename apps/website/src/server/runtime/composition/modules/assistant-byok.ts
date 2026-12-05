@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import { registerAdminToolCallRoute } from "#src/server/inbound/admin-http/routes/tools/call";
 import { writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
@@ -107,6 +110,7 @@ interface AssistantByokModuleHandle extends ServerModuleHandle {
   readonly shutdownDesktopSiteTools: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   /** Mounts the agent daemon's tool RPC over `toolSurface` (`assistant-tool-exec.ts`). */
   readonly registerToolExecRoutes: (required: { readonly router: InternalRouteTarget }) => void;
+  readonly registerAdminToolCallRoute: (required: { app: Express; errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
   /** Serving owner only: export/preview compositions must never replace its listener or reader. */
   readonly activateServerFederation: (required: { readonly router: InternalRouteTarget }, optional?: Record<string, never>) => void;
 }
@@ -219,6 +223,11 @@ function byokModuleHandle({ context, serverFederation }: {
         return report.connections.some(connection => connection.connectionId === "tovu-desktop");
       } }, {});
     },
+    registerAdminToolCallRoute: ({ app, errors }) => registerAdminToolCallRoute({ app, errors, deps: {
+      workspaceId: routeDeps.workspaceId, authorize: args => routeDeps.authorize(args), mintOperationId: randomUUID,
+      execute: (call, options) => resolvedToolSurface.executor.execute(call, options),
+      describe: ({ toolId }) => resolvedToolSurface.registry.list({}).find(descriptor => descriptor.id === toolId),
+    } }),
     registerToolExecRoutes: ({ router }) => registerAssistantToolExecRoutes({ router, reporter, toolSurface: { daemonCalls: serverFederation.daemonCalls },
       runStore: routeDeps.chatRunLedger.durable, workspaceId: routeDeps.workspaceId, components: routeDeps, core: routeDeps,
       plugins: { controller: automaticPluginRuns, emit: publishDaemonPluginEvent,

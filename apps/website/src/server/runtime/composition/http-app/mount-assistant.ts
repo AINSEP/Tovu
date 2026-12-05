@@ -27,7 +27,7 @@ import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
 export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWorkByDeps, reporter }: ErrorBoundMountInput & { internalRouter: Router; bootWorkByDeps: typeof siteAppBootWorkByDeps; reporter: ErrorReporter },
   options: Pick<CreateAppOptions, "assistantToolSurface" | "activateAssistantFederation" | "recoverAssistantChatRuns" | "assistantRoutineBoot" | "onBootWork" | "onShutdown" | "mountAssistantRoutines"
     | "routines" | "routinesReleaseEnabled" | "routineApprovalReceiptsFor" | "siteStorage"> = {}): void {
-  const byokAssistantModule = bootAssistantByok({ routeDeps, internalRouter, bootWorkByDeps, reporter }, options);
+  const byokAssistantModule = bootAssistantByok({ app, errors, routeDeps, internalRouter, bootWorkByDeps, reporter }, options);
   options.onShutdown?.({ shutdown: () => {
     void byokAssistantModule.shutdownDesktopSiteTools({}, {}).catch(error => {
       reporter.record({ error, step: "Close desktop site tools", operation: "desktop-site-tools.shutdown" });
@@ -100,7 +100,7 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
 
 /** Build the tool surface once, track its boot and bind its internal routes. */
 function bootAssistantByok(
-  { routeDeps, internalRouter, bootWorkByDeps, reporter }: Pick<ErrorBoundMountInput, "routeDeps"> & {
+  { app, errors, routeDeps, internalRouter, bootWorkByDeps, reporter }: ErrorBoundMountInput & {
     internalRouter: Router; bootWorkByDeps: typeof siteAppBootWorkByDeps; reporter: ErrorReporter;
   },
   options: Pick<CreateAppOptions, "assistantToolSurface" | "siteStorage" | "routinesReleaseEnabled" | "routines"
@@ -123,6 +123,7 @@ function bootAssistantByok(
   trackByokBootWork({ routeDeps, byokAssistantModule, bootWorkByDeps }, options);
   // Through the handle, not a direct import, for the same zero-new-edge reason as `toolSurface` above.
   byokAssistantModule.registerToolExecRoutes({ router: internalRouter });
+  byokAssistantModule.registerAdminToolCallRoute({ app, errors });
 
   // Export/inspection apps keep federation cold; only serving composition binds process listeners.
   if (options.activateAssistantFederation) byokAssistantModule.activateServerFederation({ router: internalRouter }, {});

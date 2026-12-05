@@ -1,17 +1,21 @@
 {
-  "_about": "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is {tools:[ids]} (covered), {chatless:'<reason>'} (auth-session | ui-only-asset | streaming-transport | internal-health | covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), {chatless:'human-act',reason:'<why>',assistedBy:[ids]} (human action), or {tools:[]} (untriaged; `suggested` is a heuristic hint, not coverage).",
+  "_about": "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is {tools:[ids]} (covered), {chatless:'<reason>'} (auth-session | ui-only-asset | streaming-transport | internal-health | covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), {chatless:'human-act',reason:'<why>',assistedBy:[ids]} (human action), or {tools:[]} (untriaged; `suggested` is a heuristic hint, not coverage). T2 adds source/variant controls with callable inputs, issue IDs, explicit watch classifications and reviewed exemptions. Jini adapter-owned writes are covered at the listed routes, not by the Tovu request-site ratchet.",
   "routes": {
     "POST /api/admin/v1/a2ui/actions": {
-      "chatless": "intentional:chat card round-trip transport (the chat's own UI channel)"
+      "chatless": "streaming-transport",
+      "note": "The chat card response channel carries the current interaction and does not represent a standalone operator action."
     },
     "POST /api/admin/v1/api-keys": {
-      "chatless": "intentional:mints a bearer secret shown once; it must not pass through the model"
+      "chatless": "secret-once",
+      "note": "The newly issued bearer secret is shown once to the authenticated operator. Principal preparation and token revocation are separately tracked gaps."
     },
     "POST /api/admin/v1/api-keys/:id/revoke": {
-      "gap": "no tool revokes an API key"
+      "gap": "no tool revokes an API key",
+      "issue": "TOVU-PARITY-POST-API-KEYS-ID-REVOKE"
     },
     "POST /api/admin/v1/api-keys/principals": {
-      "gap": "no tool creates an API-key principal"
+      "gap": "no tool creates an API-key principal",
+      "issue": "TOVU-PARITY-POST-API-KEYS-PRINCIPALS"
     },
     "POST /api/admin/v1/assistant/ag-ui-run": {
       "chatless": "streaming-transport"
@@ -161,7 +165,8 @@
       ]
     },
     "POST /api/admin/v1/mcp-ui/tool-calls": {
-      "chatless": "intentional:chat card round-trip transport (the chat's own UI channel)"
+      "chatless": "streaming-transport",
+      "note": "The chat card response channel carries the current interaction and does not represent a standalone operator action."
     },
     "POST /api/admin/v1/recovery/deep-link": {
       "tools": [
@@ -260,7 +265,8 @@
       ]
     },
     "POST /api/admin/v1/telemetry": {
-      "chatless": "intentional:the admin browser's own error and page-view telemetry, not an operator action"
+      "chatless": "internal-health",
+      "note": "Browser error and page-view telemetry is sent automatically."
     },
     "GET /api/admin/v1/workspaces": {
       "tools": [
@@ -268,10 +274,12 @@
       ]
     },
     "POST /api/admin/v1/workspaces": {
-      "chatless": "intentional:v1 has exactly one addressable workspace; separate sites are the multi-site unit (sites_*)"
+      "chatless": "ui-only-asset",
+      "note": "Compatibility-only route. v1 cannot address the row it creates. Create a separate site for separate content."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId": {
-      "chatless": "intentional:v1 has exactly one addressable workspace; separate sites are the multi-site unit (sites_*)"
+      "chatless": "ui-only-asset",
+      "note": "Compatibility-only refusal. The single addressable workspace cannot be deleted in v1. Local site Trash has separate protected tools."
     },
     "GET /api/admin/v1/workspaces/:workspaceId": {
       "tools": [
@@ -301,7 +309,8 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/memory": {
-      "chatless": "intentional:each installed Agent Plugin contributes its own memory read tool at runtime (features/agent-plugins/tool-registrations.ts); no static tool id"
+      "gap": "No static tool reads the operator-selected plugin memory files. A plugin-specific memory tool is not an equivalent for every installed plugin.",
+      "issue": "TOVU-PARITY-GET-AGENT-PLUGINS-PLUGINID-MEMORY"
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/memory": {
       "tools": [
@@ -341,40 +350,52 @@
       "note": "owner deferred analytics, but this read tool already exists"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
+      "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool reads non-secret configuration and credential status for the signed-in operator’s execution.",
+      "issue": "TOVU-PARITY-GET-ASSISTANT-EXECUTION-CREDENTIAL"
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
+      "issue": "TOVU-PARITY-PUT-ASSISTANT-EXECUTION-CREDENTIAL"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/detect-agents": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/models": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-agent": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool tests the chosen CLI agent and model through the admin execution probe.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-AGENT"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-connection": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
-      "gap": "no tool reads the public site assistant settings (site.assistant.*; not a registered settings definition, so settings_get_effective cannot)"
+      "gap": "no tool reads the public site assistant settings (site.assistant.*; not a registered settings definition, so settings_get_effective cannot)",
+      "issue": "TOVU-PARITY-GET-ASSISTANT-SETTINGS"
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
-      "gap": "no tool turns the public site assistant on/off (site.assistant.*; not a registered settings definition, so settings_set_value cannot)"
+      "gap": "no tool turns the public site assistant on/off (site.assistant.*; not a registered settings definition, so settings_set_value cannot)",
+      "issue": "TOVU-PARITY-PUT-ASSISTANT-SETTINGS"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
+      "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool reads non-secret configuration and credential status for the workspace’s visitor assistant.",
+      "issue": "TOVU-PARITY-GET-ASSISTANT-SITE-CREDENTIAL"
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "chatless": "intentional:configures the assistant runtime the chat itself runs on (model/agent/key)"
+      "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
+      "issue": "TOVU-PARITY-PUT-ASSISTANT-SITE-CREDENTIAL"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/visitor-tools": {
       "tools": [
@@ -509,19 +530,33 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
-      "chatless": "intentional:sets which folder the chat's own file tools may read; a security boundary the owner sets, not the model"
+      "chatless": "human-act",
+      "reason": "The operator chooses whether to remove a custom filesystem authority boundary.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
-      "chatless": "intentional:sets which folder the chat's own file tools may read; a security boundary the owner sets, not the model"
+      "gap": "No tool reports whether the operator’s explicit filesystem boundary is configured, without altering it.",
+      "issue": "TOVU-PARITY-GET-FS-FILES-CUSTOM-ROOT"
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
-      "chatless": "intentional:sets which folder the chat's own file tools may read; a security boundary the owner sets, not the model"
+      "chatless": "human-act",
+      "reason": "The operator must explicitly elect to grant file access to a directory from their own machine.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/fs-files/folder-picker": {
-      "chatless": "intentional:shows the composer's folder button; opens an OS dialog on the owner's own screen, a human action the model cannot take"
+      "chatless": "ui-only-asset",
+      "note": "The composer reads this availability hint before showing the native folder picker."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/fs-files/folder-picker": {
-      "chatless": "intentional:opens an OS folder dialog on the owner's own screen for the composer; a human action the model cannot take"
+      "chatless": "human-act",
+      "reason": "The operator selects an approved directory using the native operating-system dialog.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/integrations/subscriptions": {
       "tools": [
@@ -564,7 +599,8 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth": {
-      "gap": "no tool disconnects an external MCP server's OAuth grant"
+      "gap": "no tool disconnects an external MCP server's OAuth grant",
+      "issue": "TOVU-PARITY-DELETE-MCP-SERVERS-SERVERID-OAUTH"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/connect": {
       "tools": [
@@ -582,7 +618,8 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/tool-approvals/:toolName": {
-      "gap": "no tool revokes an external MCP tool's 'Always allow' approval"
+      "gap": "no tool revokes an external MCP tool's 'Always allow' approval",
+      "issue": "TOVU-PARITY-DELETE-MCP-SERVERS-SERVERID-TOOL-APPROVALS-TOOLNAME"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/admissions": {
       "tools": [
@@ -590,7 +627,8 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/tool-approvals": {
-      "gap": "no tool lists external MCP 'Always allow' approvals"
+      "gap": "no tool lists external MCP 'Always allow' approvals",
+      "issue": "TOVU-PARITY-GET-MCP-SERVERS-TOOL-APPROVALS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/sign-in": {
       "chatless": "auth-session",
@@ -647,7 +685,8 @@
       "note": "serves the original bytes; the chat views them through media_view_image"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/replace": {
-      "gap": "no tool replaces a media asset's file in place (same id, new bytes)"
+      "gap": "no tool replaces a media asset's file in place (same id, new bytes)",
+      "issue": "TOVU-PARITY-POST-MEDIA-MEDIAID-REPLACE"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/trash": {
       "tools": [
@@ -744,7 +783,8 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/menus/:menuId": {
-      "gap": "in progress: trash_item (menu kind not in its entityType enum yet)"
+      "gap": "in progress: trash_item (menu kind not in its entityType enum yet)",
+      "issue": "TOVU-PARITY-DELETE-MENUS-MENUID"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/menus/:menuId": {
       "tools": [
@@ -847,7 +887,8 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/import": {
-      "gap": "no tool bulk-imports subscribers (newsletter_create_subscription is one at a time)"
+      "gap": "no tool bulk-imports subscribers (newsletter_create_subscription is one at a time)",
+      "issue": "TOVU-PARITY-POST-NEWSLETTER-LISTS-LISTID-SUBSCRIPTIONS-IMPORT"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/subscriptions/:id/resend-confirmation": {
       "tools": [
@@ -908,10 +949,12 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)"
+      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
+      "issue": "TOVU-PARITY-GET-PLUGINS-PLUGINID-PREVIEW"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)"
+      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
+      "issue": "TOVU-PARITY-POST-PLUGINS-PLUGINID-PREVIEW"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/install": {
       "tools": [
@@ -972,10 +1015,12 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions": {
-      "gap": "no tool adds a permission to a custom policy (identity_policy_update only renames)"
+      "gap": "no tool adds a permission to a custom policy (identity_policy_update only renames)",
+      "issue": "TOVU-PARITY-POST-POLICIES-POLICYID-PERMISSIONS"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions/:policyPermissionId": {
-      "gap": "no tool removes a permission from a custom policy"
+      "gap": "no tool removes a permission from a custom policy",
+      "issue": "TOVU-PARITY-DELETE-POLICIES-POLICYID-PERMISSIONS-POLICYPERMISSIONID"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts": {
       "tools": [
@@ -1005,13 +1050,16 @@
       "note": "partial: route also takes publishAt (schedule), featuredMediaId, templateChoice, overridesThemePage; content_post_update's schema has none of them (in progress: post schedule/featured image tool)"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "chatless": "intentional:editor's unsaved-draft buffer; the chat saves directly with content_post_update"
+      "gap": "No tool discards a recovered autosave. Restoring a draft or editing saved content is a different outcome.",
+      "issue": "TOVU-PARITY-DELETE-POSTS-POSTID-AUTOSAVE"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "chatless": "intentional:editor's unsaved-draft buffer; the chat saves directly with content_post_update"
+      "gap": "content_draft_state can inspect the current attached editor but cannot read an arbitrary post ID’s stored autosave.",
+      "issue": "TOVU-PARITY-GET-POSTS-POSTID-AUTOSAVE"
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "chatless": "intentional:editor's unsaved-draft buffer; the chat saves directly with content_post_update"
+      "gap": "No tool writes the recovery buffer without saving or publishing the post itself.",
+      "issue": "TOVU-PARITY-PUT-POSTS-POSTID-AUTOSAVE"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts/:postId/template-preview": {
       "tools": [
@@ -1039,7 +1087,8 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/backstop": {
-      "gap": "no tool hand-sends an item publishing does not cover (backstop); publish_backstop_gaps only reads"
+      "gap": "no tool hand-sends an item publishing does not cover (backstop); publish_backstop_gaps only reads",
+      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-BACKSTOP"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/backstop/gaps": {
       "tools": [
@@ -1047,22 +1096,28 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/backstop/status": {
-      "gap": "no tool reports whether the backstop (hand-send) is allowed here"
+      "gap": "no tool reports whether the backstop (hand-send) is allowed here",
+      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-BACKSTOP-STATUS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha": {
-      "chatless": "intentional:peer-to-peer publish transport called by the other Tovu instance; publish_content_publish / publish_content_plan_pull drive it"
+      "chatless": "bytes-download",
+      "note": "Peer publish transport streams a single blob; publish_content_plan_pull drives the transport when pulling."
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha": {
-      "chatless": "intentional:peer-to-peer publish transport called by the other Tovu instance; publish_content_publish / publish_content_plan_pull drive it"
+      "chatless": "binary-ingress",
+      "note": "A trusted peer transfers the bytes already named by the publish plan, not a new operator action."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/blobs/probe": {
-      "chatless": "intentional:peer-to-peer publish transport called by the other Tovu instance; publish_content_publish / publish_content_plan_pull drive it"
+      "chatless": "inbound-callback",
+      "note": "A trusted peer probes already-present blobs as part of the publish exchange."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/bundles": {
-      "chatless": "intentional:peer-to-peer publish transport called by the other Tovu instance; publish_content_publish / publish_content_plan_pull drive it"
+      "chatless": "inbound-callback",
+      "note": "A trusted peer hands off the approved bundle. The operator-facing write is publish_content_publish."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/capabilities": {
-      "chatless": "intentional:Publish dialog's type catalog; publish_content_publish validates the same types itself"
+      "chatless": "ui-only-asset",
+      "note": "The publish dialog reads the type catalogue. publish_content_publish independently validates its own types."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/destination": {
       "tools": [
@@ -1080,7 +1135,8 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/export": {
-      "chatless": "intentional:peer-to-peer publish transport called by the other Tovu instance; publish_content_publish / publish_content_plan_pull drive it"
+      "chatless": "bytes-download",
+      "note": "A trusted peer fetches a publish bundle through the pull workflow."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/import/confirm": {
       "tools": [
@@ -1098,16 +1154,20 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
-      "gap": "no tool lists named publish peers (chat only sees the one live destination via publish_content_status)"
+      "gap": "no tool lists named publish peers (chat only sees the one live destination via publish_content_status)",
+      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-PEERS"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
-      "gap": "no tool adds a named publish peer with its own credential (publish_content_connect covers only the live destination)"
+      "gap": "no tool adds a named publish peer with its own credential (publish_content_connect covers only the live destination)",
+      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-PEERS"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "no tool removes a named publish peer (publish_content_disconnect covers only the live destination)"
+      "gap": "no tool removes a named publish peer (publish_content_disconnect covers only the live destination)",
+      "issue": "TOVU-PARITY-DELETE-PUBLISH-CONTENT-PEERS-PEERID"
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "no tool renames a publish peer or rotates its credential"
+      "gap": "no tool renames a publish peer or rotates its credential",
+      "issue": "TOVU-PARITY-PATCH-PUBLISH-CONTENT-PEERS-PEERID"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/pull": {
       "tools": [
@@ -1130,13 +1190,16 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId": {
-      "chatless": "intentional:run-status poll; publish_content_publish / publish_content_execute_pull return the run status inline"
+      "chatless": "streaming-transport",
+      "note": "The client polls the publish run. publish_content_publish and publish_content_execute_pull return the outcome inline."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId/backstop": {
-      "gap": "no tool reads a run's backstop log"
+      "gap": "no tool reads a run's backstop log",
+      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-RUNS-RUNID-BACKSTOP"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId/undo-backstop": {
-      "gap": "no tool undoes a backstop hand-send"
+      "gap": "no tool undoes a backstop hand-send",
+      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-RUNS-RUNID-UNDO-BACKSTOP"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/redirects": {
       "tools": [
@@ -1229,7 +1292,8 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/definitions": {
-      "gap": "no tool registers/renames/retypes/tombstones a site-owned setting definition"
+      "gap": "no tool registers/renames/retypes/tombstones a site-owned setting definition",
+      "issue": "TOVU-PARITY-POST-SETTINGS-DEFINITIONS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/settings/effective": {
       "tools": [
@@ -1245,7 +1309,8 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/reset": {
-      "gap": "no tool resets a whole settings namespace (settings_clear_value clears one key)"
+      "gap": "no tool resets a whole settings namespace (settings_clear_value clears one key)",
+      "issue": "TOVU-PARITY-POST-SETTINGS-RESET"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/settings/value": {
       "tools": [
@@ -1263,7 +1328,8 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills": {
-      "gap": "no tool lists installed skills with their enabled state"
+      "gap": "no tool lists installed skills with their enabled state",
+      "issue": "TOVU-PARITY-GET-SKILLS"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/skills": {
       "tools": [
@@ -1271,10 +1337,12 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool uninstalls a skill"
+      "gap": "no tool uninstalls a skill",
+      "issue": "TOVU-PARITY-DELETE-SKILLS-TOOLID"
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool enables/disables an installed skill"
+      "gap": "no tool enables/disables an installed skill",
+      "issue": "TOVU-PARITY-PATCH-SKILLS-TOOLID"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills/:toolId/files": {
       "tools": [
@@ -1284,10 +1352,12 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills/:toolId/guidance": {
-      "chatless": "intentional:each installed skill is itself a chat tool whose call returns this guidance"
+      "chatless": "ui-only-asset",
+      "note": "The admin display fetches a dynamic skill’s guidance. Its installed callable returns the same guidance without this transport."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/assistant-daemon/restart": {
-      "chatless": "intentional:restarts the daemon the chat itself runs on; on-demand recovery already restarts it automatically"
+      "gap": "No tool requests a supervised daemon restart on demand. Automatic recovery does not cover this operation.",
+      "issue": "TOVU-PARITY-POST-SYSTEM-ASSISTANT-DAEMON-RESTART"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/custom/credentials": {
       "tools": [
@@ -1313,7 +1383,8 @@
       "note": "Use kind api and the existing credential label."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/deployment-overview": {
-      "gap": "no tool reads the Deployment Overview snapshot (how this instance runs: runtime, site-key source, default-password warning)"
+      "gap": "no tool reads the Deployment Overview snapshot (how this instance runs: runtime, site-key source, default-password warning)",
+      "issue": "TOVU-PARITY-GET-SYSTEM-DEPLOYMENT-OVERVIEW"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/dockerfile": {
       "tools": [
@@ -1341,13 +1412,16 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/module-status": {
-      "gap": "no tool reads the boot module-status list (each module's lifecycle status)"
+      "gap": "no tool reads the boot module-status list (each module's lifecycle status)",
+      "issue": "TOVU-PARITY-GET-SYSTEM-MODULE-STATUS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/observability-status": {
-      "gap": "no tool reports whether OpenTelemetry export is on"
+      "gap": "no tool reports whether OpenTelemetry export is on",
+      "issue": "TOVU-PARITY-GET-SYSTEM-OBSERVABILITY-STATUS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish": {
-      "chatless": "intentional:run-status poll; deployment_execute_static_publish runs the publish synchronously and returns the result"
+      "chatless": "streaming-transport",
+      "note": "The browser polls the deployment run. deployment_execute_static_publish returns the result inline."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/publish": {
       "tools": [
@@ -1382,7 +1456,8 @@
       "note": "Use kind publish-host."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id/verify": {
-      "gap": "no tool re-verifies a saved static-publish credential against its host"
+      "gap": "no tool re-verifies a saved static-publish credential against its host",
+      "issue": "TOVU-PARITY-POST-SYSTEM-PUBLISH-CREDENTIALS-ID-VERIFY"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/preview": {
       "tools": [
@@ -1390,25 +1465,35 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/server-logs": {
-      "gap": "in progress: system_read_server_logs"
+      "gap": "in progress: system_read_server_logs",
+      "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
-      "chatless": "intentional:site key ceremony: secret key material, owner-only, never through the model"
+      "gap": "No tool reads the safe status, fingerprint and recovery readiness without revealing key material.",
+      "issue": "TOVU-PARITY-GET-SYSTEM-SITE-KEY"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/generate": {
-      "chatless": "intentional:site key ceremony: secret key material, owner-only, never through the model"
+      "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
+      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-GENERATE"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/import": {
-      "chatless": "intentional:site key ceremony: secret key material, owner-only, never through the model"
+      "chatless": "human-act",
+      "reason": "The operator must paste the old key in a protected field. Its characters must never pass through the model.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/reveal": {
-      "chatless": "intentional:site key ceremony: secret key material, owner-only, never through the model"
+      "chatless": "secret-once",
+      "note": "Only the authenticated operator may explicitly reveal the raw site key. A status lookup is separate."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key/start-fresh": {
-      "chatless": "intentional:site key ceremony: secret key material, owner-only, never through the model"
+      "gap": "No tool previews which credentials would be lost or signing keys regenerated, without changing the site.",
+      "issue": "TOVU-PARITY-GET-SYSTEM-SITE-KEY-START-FRESH"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/start-fresh": {
-      "chatless": "intentional:site key ceremony: secret key material, owner-only, never through the model"
+      "gap": "No tool offers the protected, restore-point-backed destructive reset with explicit approval. Key reveal remains separate.",
+      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-START-FRESH"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites": {
       "tools": [
@@ -1416,13 +1501,17 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites": {
-      "gap": "in progress: sites_create_site"
+      "gap": "in progress: sites_create_site",
+      "issue": "TOVU-PARITY-POST-SYSTEM-SITES"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/activate": {
-      "gap": "in progress: sites_switch_site"
+      "tools": [
+        "sites_switch_site"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites/token-sign-in-plugins": {
-      "gap": "in progress: sites_create_site (new-site Agent Plugin token sign-in list)"
+      "gap": "in progress: sites_create_site (new-site Agent Plugin token sign-in list)",
+      "issue": "TOVU-PARITY-GET-SYSTEM-SITES-TOKEN-SIGN-IN-PLUGINS"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials": {
       "tools": [
@@ -1676,7 +1765,8 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/original": {
-      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option"
+      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option",
+      "issue": "TOVU-PARITY-POST-THEMES-THEMEID-ORIGINAL"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/page/publish": {
       "tools": [
@@ -1753,7 +1843,8 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/users/:principalId/reset-password": {
-      "gap": "no tool resets another user's password (needs an in-chat secret form so the password never reaches the model)"
+      "gap": "no tool resets another user's password (needs an in-chat secret form so the password never reaches the model)",
+      "issue": "TOVU-PARITY-POST-USERS-PRINCIPALID-RESET-PASSWORD"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/users/:principalId/roles": {
       "tools": [
@@ -1920,7 +2011,7 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/site-shares/:shareId/password": {
-      "chatless": "auth-session",
+      "chatless": "secret-once",
       "note": "Reveals the saved-keys archive password only to the owner’s signed-in browser."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/site-shares/:shareId/acknowledge": {
@@ -1958,7 +2049,7 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/site-imports/uploads": {
-      "chatless": "streaming-transport",
+      "chatless": "binary-ingress",
       "note": "Transfers ZIP bytes for a site import."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/owner": {
@@ -2023,6 +2114,1490 @@
         "credential_copy_from_project"
       ],
       "note": "Use the owner picker to grant and the use tool to revoke."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/tools/call": {
+      "tools": [
+        "redirects_create",
+        "redirects_update"
+      ]
+    }
+  },
+  "controls": {
+    "adapter:integrations/jini-admin/comments-ports.ts|BIND|/workspaces/${workspaceId}/comments|a7f740bfb149": {
+      "transport": "legacy",
+      "action": "Bind the package comments screen",
+      "routes": [
+        "POST /api/admin/v1/workspaces/:workspaceId/comments/:commentId/approve",
+        "POST /api/admin/v1/workspaces/:workspaceId/comments/:commentId/purge",
+        "POST /api/admin/v1/workspaces/:workspaceId/comments/:commentId/restore",
+        "POST /api/admin/v1/workspaces/:workspaceId/comments/:commentId/spam",
+        "POST /api/admin/v1/workspaces/:workspaceId/comments/:commentId/trash",
+        "PUT /api/admin/v1/workspaces/:workspaceId/comments/settings"
+      ],
+      "watch": "ineligible"
+    },
+    "adapter:integrations/jini-admin/forms-ports.ts|BIND|/workspaces/${workspaceId}/forms|50fb521d3777": {
+      "transport": "legacy",
+      "action": "Bind the package forms screen",
+      "routes": [
+        "POST /api/admin/v1/workspaces/:workspaceId/forms",
+        "PUT /api/admin/v1/workspaces/:workspaceId/forms/:formId",
+        "PUT /api/admin/v1/workspaces/:workspaceId/forms/:formId/authoring",
+        "DELETE /api/admin/v1/workspaces/:workspaceId/forms/:formId/submissions/:submissionId",
+        "POST /api/admin/v1/workspaces/:workspaceId/forms/submissions/pull"
+      ],
+      "watch": "ineligible"
+    },
+    "adapter:integrations/jini-admin/media-ports.ts|BIND|mediaBasePath|8a4cae0ac0eb": {
+      "transport": "legacy",
+      "action": "Bind the package media screen",
+      "routes": [
+        "POST /api/admin/v1/workspaces/:workspaceId/media",
+        "DELETE /api/admin/v1/workspaces/:workspaceId/media/:mediaId",
+        "PATCH /api/admin/v1/workspaces/:workspaceId/media/:mediaId",
+        "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/replace",
+        "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/trash",
+        "POST /api/admin/v1/workspaces/:workspaceId/media/import-url"
+      ],
+      "watch": "ineligible"
+    },
+    "adapter:integrations/jini-admin/redirects-ports.ts|BIND|/workspaces/${workspaceId}/redirects|dc38a140ace8": {
+      "transport": "legacy",
+      "action": "Bind legacy redirect list, import and deletion",
+      "routes": [
+        "DELETE /api/admin/v1/workspaces/:workspaceId/redirects/:id",
+        "POST /api/admin/v1/workspaces/:workspaceId/redirects/import"
+      ],
+      "watch": "ineligible"
+    },
+    "adapter:integrations/jini-admin/security-ports.ts|BIND|createHttpSecurityApi|1bc29e0578d5": {
+      "transport": "legacy",
+      "action": "Bind security credential stores and Shared Keys",
+      "routes": [
+        "POST /api/admin/v1/workspaces/:workspaceId/system/custom/credentials",
+        "DELETE /api/admin/v1/workspaces/:workspaceId/system/custom/credentials/:id",
+        "PUT /api/admin/v1/workspaces/:workspaceId/system/custom/credentials/:id",
+        "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials",
+        "DELETE /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id",
+        "PUT /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id",
+        "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id/verify",
+        "POST /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials",
+        "DELETE /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials/:id",
+        "PUT /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials/:id",
+        "POST /api/admin/v1/workspaces/:workspaceId/system/credential-copy",
+        "PUT /api/admin/v1/workspaces/:workspaceId/project-keys/:keyId/use"
+      ],
+      "watch": "ineligible"
+    },
+    "adapter:integrations/jini-admin/seo-ports.ts|BIND|/workspaces/${workspaceId}|dfd0ff0922f1": {
+      "transport": "legacy",
+      "action": "Bind the package SEO screen",
+      "routes": [
+        "PUT /api/admin/v1/workspaces/:workspaceId/seo/entries/:entryId",
+        "PUT /api/admin/v1/workspaces/:workspaceId/seo/settings",
+        "POST /api/admin/v1/workspaces/:workspaceId/seo/sitemap/regenerate"
+      ],
+      "watch": "ineligible"
+    },
+    "adapter:integrations/jini-admin/widgets-ports.ts|BIND|/workspaces/${workspaceId}|d3f00858169e": {
+      "transport": "legacy",
+      "action": "Bind the package widgets screen",
+      "routes": [
+        "POST /api/admin/v1/workspaces/:workspaceId/widgets",
+        "PUT /api/admin/v1/workspaces/:workspaceId/widgets/:id",
+        "POST /api/admin/v1/workspaces/:workspaceId/widgets/:id/trash",
+        "POST /api/admin/v1/workspaces/:workspaceId/widgets/regions",
+        "PUT /api/admin/v1/workspaces/:workspaceId/widgets/regions/:regionKey",
+        "POST /api/admin/v1/workspaces/:workspaceId/entries/:hostEntryId/widget-embeds",
+        "PUT /api/admin/v1/workspaces/:workspaceId/entries/:hostEntryId/widget-embeds",
+        "DELETE /api/admin/v1/workspaces/:workspaceId/entries/:hostEntryId/widget-embeds/:placementId"
+      ],
+      "watch": "ineligible"
+    },
+    "context:access-tokens": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:activity-log": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:admin-ui": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:agent-plugins": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:agent-plugins|/addons/agent-plugins": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-AGENT-PLUGINS-ADDONS-AGENT-PLUGINS",
+      "watch": "ineligible"
+    },
+    "context:ai-assistant": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:analytics": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:appearance": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:authentication": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:billing": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:collections": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:collections|/collections/:contentTypeKey": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-COLLECTIONS-COLLECTIONS-CONTENTTYPEKEY",
+      "watch": "ineligible"
+    },
+    "context:collections|/collections/:contentTypeKey/:entryId": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-COLLECTIONS-COLLECTIONS-CONTENTTYPEKEY-ENTRYID",
+      "watch": "ineligible"
+    },
+    "context:comments": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:consent": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:dashboard": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:database": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:deployment": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:email": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:email|/email/templates/:templateId": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-EMAIL-EMAIL-TEMPLATES-TEMPLATEID",
+      "watch": "ineligible"
+    },
+    "context:forms": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:forms|/forms/:formId": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-FORMS-FORMS-FORMID",
+      "watch": "ineligible"
+    },
+    "context:forms|/forms/:formId/submissions": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-FORMS-FORMS-FORMID-SUBMISSIONS",
+      "watch": "ineligible"
+    },
+    "context:import-export": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:integrations": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:integrations|/addons/integrations/:subscriptionId": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-INTEGRATIONS-ADDONS-INTEGRATIONS-SUBSCRIPTIONID",
+      "watch": "ineligible"
+    },
+    "context:library": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:media": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:members": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:menus": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:menus|/menus/:menuId": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-MENUS-MENUS-MENUID",
+      "watch": "ineligible"
+    },
+    "context:newsletter": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:observability": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:orders": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:pages": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:pages|/pages/:slug": {
+      "context": "selection",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:playground": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:plugins": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:posts": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:posts|/posts/:postId": {
+      "context": "selection",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:products": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:providers": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:recovery": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:redirects": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:roles": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:routines": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:seo": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:settings": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:sites": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:skills": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:source-control": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:storage": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:subscriptions": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:taxonomy": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:themes": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:trash": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:users": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:widget-regions": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:widget-regions|/widgets/:widgetId": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-WIDGET-REGIONS-WIDGETS-WIDGETID",
+      "watch": "ineligible"
+    },
+    "context:widget-regions|/widgets/regions/:regionKey": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-WIDGET-REGIONS-WIDGETS-REGIONS-REGIONKEY",
+      "watch": "ineligible"
+    },
+    "context:widgets": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:widgets|/widgets/:widgetId": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-WIDGETS-WIDGETS-WIDGETID",
+      "watch": "ineligible"
+    },
+    "context:widgets|/widgets/regions/:regionKey": {
+      "context": "entity",
+      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
+      "issue": "TOVU-PARITY-CONTEXT-WIDGETS-WIDGETS-REGIONS-REGIONKEY",
+      "watch": "ineligible"
+    },
+    "context:workspace": {
+      "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:admin.capture_screenshot": {
+      "toolId": "admin.capture_screenshot",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:admin.publish_content": {
+      "toolId": "admin.publish_content",
+      "input": {
+        "types": [
+          "redirects"
+        ]
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:chat.cancel_run": {
+      "toolId": "chat.cancel_run",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:chat.get_state": {
+      "toolId": "chat.get_state",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:chat.reset_conversation": {
+      "toolId": "chat.reset_conversation",
+      "input": {
+        "confirm": true
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:chat.select_agent": {
+      "toolId": "chat.select_agent",
+      "input": {
+        "agentId": "codex"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:chat.send_message": {
+      "toolId": "chat.send_message",
+      "input": {
+        "prompt": "Review these redirects"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:chat.set_draft": {
+      "toolId": "chat.set_draft",
+      "input": {
+        "text": "Review these redirects"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:chat.set_working_directory": {
+      "toolId": "chat.set_working_directory",
+      "input": {
+        "path": "/example/approved-workspace"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:content_draft_resolve": {
+      "toolId": "content_draft_resolve",
+      "input": {
+        "id": "post-123",
+        "action": "restore",
+        "expectedDraftRevision": "draft-123",
+        "expectedSavedVersion": 1
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:content_draft_state": {
+      "toolId": "content_draft_state",
+      "input": {
+        "id": "post-123"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:content_locate": {
+      "toolId": "content_locate",
+      "input": {
+        "basis": "live-draft",
+        "text": "About"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:get_page_context": {
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.click": {
+      "toolId": "page.click",
+      "input": {
+        "handle": "redirects-create-submit"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.fill": {
+      "toolId": "page.fill",
+      "input": {
+        "handle": "redirects-create-from-pattern",
+        "text": "/old"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.find_elements": {
+      "toolId": "page.find_elements",
+      "input": {
+        "withState": true
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.highlight": {
+      "toolId": "page.highlight",
+      "input": {
+        "handle": "redirects-create-from-pattern"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.navigate": {
+      "toolId": "page.navigate",
+      "input": {
+        "page": "redirects"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.scroll_to": {
+      "toolId": "page.scroll_to",
+      "input": {
+        "handle": "redirects-create-from-pattern"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.select_option": {
+      "toolId": "page.select_option",
+      "input": {
+        "handle": "redirects-create-match-type",
+        "option": "exact"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "invoke:integrations/jini-admin/redirects-ports.ts|POST|redirects_create|c4296c4faf06": {
+      "transport": "invoke",
+      "action": "Submit create redirect",
+      "toolId": "redirects_create",
+      "input": {
+        "matchType": "exact",
+        "fromPattern": "/old",
+        "toTarget": "/new",
+        "statusCode": 301
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "invoke:integrations/jini-admin/redirects-ports.ts|POST|redirects_update|32ebf575bb40#disable": {
+      "transport": "invoke",
+      "action": "Disable redirect",
+      "toolId": "redirects_update",
+      "input": {
+        "id": "redirect-123",
+        "status": "disabled"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "invoke:integrations/jini-admin/redirects-ports.ts|POST|redirects_update|32ebf575bb40#enable": {
+      "transport": "invoke",
+      "action": "Enable redirect",
+      "toolId": "redirects_update",
+      "input": {
+        "id": "redirect-123",
+        "status": "active"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:components/WidgetConfigFields/widget-config-fields-dependencies.hooks.ts|POST|/workspaces/${WORKSPACE_ID}/widgets/preview|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Render unsaved widget preview",
+      "chatless": "ui-only-asset",
+      "reason": "Renders an unsaved widget document for the editor frame.",
+      "watch": "ineligible"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Remove execution credential settings",
+      "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
+      "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Remove site credential settings",
+      "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
+      "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#cached": {
+      "transport": "legacy",
+      "action": "Detect local agents (cached)",
+      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS",
+      "watch": "needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#force": {
+      "transport": "legacy",
+      "action": "Detect local agents (force)",
+      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS",
+      "watch": "needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/models|4f53cda18c2b#pasted-key": {
+      "transport": "legacy",
+      "action": "Discover available models with a newly pasted key",
+      "chatless": "human-act",
+      "reason": "The operator supplies a one-request provider secret in the browser. The saved-credential probe is tracked separately.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/models|4f53cda18c2b#stored-credential": {
+      "transport": "legacy",
+      "action": "Discover available models using the stored credential",
+      "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS",
+      "watch": "needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-agent|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Test local CLI agent",
+      "gap": "No tool tests the chosen CLI agent and model through the admin execution probe.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-AGENT",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection|4f53cda18c2b#pasted-key": {
+      "transport": "legacy",
+      "action": "Test provider connection with a newly pasted key",
+      "chatless": "human-act",
+      "reason": "The operator supplies a one-request provider secret in the browser. The saved-credential probe is tracked separately.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection|4f53cda18c2b#stored-credential": {
+      "transport": "legacy",
+      "action": "Test provider connection using the stored credential",
+      "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/assistant-daemon/restart|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Restart the local assistant daemon",
+      "gap": "No tool requests a supervised daemon restart on demand. Automatic recovery does not cover this operation.",
+      "issue": "TOVU-PARITY-POST-SYSTEM-ASSISTANT-DAEMON-RESTART",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b#pasted-key": {
+      "transport": "legacy",
+      "action": "Save newly pasted execution key",
+      "chatless": "human-act",
+      "reason": "The operator pastes key material in a write-only browser field. Non-secret settings are separately tracked.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b#settings-only": {
+      "transport": "legacy",
+      "action": "Save execution credential settings",
+      "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
+      "issue": "TOVU-PARITY-PUT-ASSISTANT-EXECUTION-CREDENTIAL",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/settings|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Save public site assistant settings",
+      "gap": "no tool turns the public site assistant on/off (site.assistant.*; not a registered settings definition, so settings_set_value cannot)",
+      "issue": "TOVU-PARITY-PUT-ASSISTANT-SETTINGS",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b#pasted-key": {
+      "transport": "legacy",
+      "action": "Save newly pasted site key",
+      "chatless": "human-act",
+      "reason": "The operator pastes key material in a write-only browser field. Non-secret settings are separately tracked.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b#settings-only": {
+      "transport": "legacy",
+      "action": "Save site credential settings",
+      "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
+      "issue": "TOVU-PARITY-PUT-ASSISTANT-SITE-CREDENTIAL",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/content-analysis/hooks/content-analysis-dependencies.hooks.ts|POST|previewPath({ pluginId })|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Preview the configured analysis",
+      "gap": "No first-party callable previews an unsaved plugin-defined analysis using this form’s selected editor input.",
+      "issue": "TOVU-PARITY-PLUGIN-ANALYSIS-PREVIEW",
+      "watch": "needs-binding"
+    },
+    "request:features/import-export/hooks/git-backup-dependencies.hooks.ts|POST|${BACKUPS}/plan|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Plan a private Git backup",
+      "toolId": "site_backup_plan",
+      "input": {
+        "owner": "example-org",
+        "repo": "private-backups",
+        "include": {
+          "database": true
+        }
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/import-export/hooks/git-backup-dependencies.hooks.ts|POST|${BACKUPS}/push|4f53cda18c2b#acknowledged": {
+      "transport": "legacy",
+      "action": "Push after the operator acknowledges exact credential warnings",
+      "toolId": "site_backup_push",
+      "input": {
+        "planId": "approved-plan",
+        "acknowledgeCredentialWarnings": true
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/import-export/hooks/git-backup-dependencies.hooks.ts|POST|${BACKUPS}/push|4f53cda18c2b#push": {
+      "transport": "legacy",
+      "action": "Push approved Git backup",
+      "toolId": "site_backup_push",
+      "input": {
+        "planId": "approved-plan"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/plugins/hooks/agent-plugin-memory-dependencies.hooks.ts|PUT|endpoint({ pluginId })|cab73f447556": {
+      "transport": "legacy",
+      "action": "Save selected plugin memory file",
+      "toolId": "agent_plugin_write_note",
+      "input": {
+        "pluginId": "example-plugin",
+        "entryPath": "preferences.md",
+        "text": "Use plain language."
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/plugins/hooks/agent-plugin-surfaces-dependencies.hooks.ts|POST|${base({ pluginId })}/${encodeURIComponent(surfaceId)}/actions|957277bd45dc": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-T2-T3-TRANSPORT",
+      "action": "Deliver plugin surface action",
+      "chatless": "streaming-transport",
+      "reason": "Carries plugin-specific surface actions. Their separate capability/permission contracts own the outcomes.",
+      "watch": "ineligible"
+    },
+    "request:features/plugins/hooks/agent-plugin-surfaces-dependencies.hooks.ts|POST|${base({ pluginId })}/${encodeURIComponent(surfaceId)}/bootstrap|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-T2-T3-TRANSPORT",
+      "action": "Bootstrap plugin surface",
+      "chatless": "streaming-transport",
+      "reason": "Bootstraps a package-provided plugin surface interaction only.",
+      "watch": "ineligible"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/generate|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Generate site key",
+      "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
+      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-GENERATE",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/import|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Import site key",
+      "chatless": "human-act",
+      "reason": "The operator must paste the old key in a protected field. Its characters must never pass through the model.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/reveal|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Reveal site key",
+      "chatless": "secret-once",
+      "reason": "Only the authenticated operator may explicitly reveal the raw site key. A status lookup is separate.",
+      "watch": "ineligible"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/start-fresh|e8090f30f069": {
+      "transport": "legacy",
+      "action": "Start-Fresh site key",
+      "gap": "No tool offers the protected, restore-point-backed destructive reset with explicit approval. Key reveal remains separate.",
+      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-START-FRESH",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${encodeURIComponent(name)}/activate|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Choose next-launch site",
+      "toolId": "sites_switch_site",
+      "input": {
+        "name": "parity-site",
+        "restartNow": false
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${name}/activate|4421baf02c20": {
+      "transport": "legacy",
+      "action": "Switch to warm site now",
+      "toolId": "sites_switch_site",
+      "input": {
+        "name": "parity-site",
+        "restartNow": true
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${path}|b532d0ae57b8#delete": {
+      "transport": "legacy",
+      "action": "Delete local site",
+      "toolId": "sites_delete_trashed_site",
+      "input": {
+        "id": "trashed-site-123"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${path}|b532d0ae57b8#restore": {
+      "transport": "legacy",
+      "action": "Restore local site",
+      "toolId": "sites_restore_site",
+      "input": {
+        "id": "trashed-site-123"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${path}|b532d0ae57b8#start": {
+      "transport": "legacy",
+      "action": "Start local site",
+      "toolId": "sites_start_site",
+      "input": {
+        "name": "parity-site"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${path}|b532d0ae57b8#stop": {
+      "transport": "legacy",
+      "action": "Stop local site",
+      "toolId": "sites_stop_site",
+      "input": {
+        "name": "parity-site"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${path}|b532d0ae57b8#trash": {
+      "transport": "legacy",
+      "action": "Trash local site",
+      "toolId": "sites_trash_site",
+      "input": {
+        "name": "parity-site"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites|4f53cda18c2b#credentials": {
+      "transport": "legacy",
+      "action": "Enter initial site credentials",
+      "chatless": "human-act",
+      "reason": "The operator enters the initial password or optional provider tokens in protected fields.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites|4f53cda18c2b#owner-setup": {
+      "transport": "legacy",
+      "action": "Create site with initial owner or connection options",
+      "gap": "The create tool cannot perform the credential-free preparation for the optional first-owner/bootstrap configuration.",
+      "issue": "TOVU-PARITY-SITES-CREATE-WITH-SETUP",
+      "watch": "needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites|4f53cda18c2b#site-only": {
+      "transport": "legacy",
+      "action": "Create an empty local site",
+      "toolId": "sites_create_site",
+      "input": {
+        "name": "parity-site"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/sites/api/sites-api.ts|PUT|/workspaces/${WORKSPACE_ID}/system/sites/config|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Save local sites configuration",
+      "toolId": "sites_update_config",
+      "input": {
+        "databases": "appData"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|DELETE|${SHARES}/${encodeURIComponent(shareId)}|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Revoke share",
+      "toolId": "site_share_revoke",
+      "input": {
+        "shareId": "share-123"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|${IMPORTS}/${encodeURIComponent(importId)}/owner|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Set imported site owner credentials",
+      "chatless": "human-act",
+      "reason": "The initial owner sets their password and may unlock saved keys on the imported site.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|${IMPORTS}/uploads|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-T2-T3-TRANSPORT",
+      "action": "Upload site archive",
+      "chatless": "binary-ingress",
+      "reason": "Transfers ZIP bytes for a site import.",
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|${SHARES}/${encodeURIComponent(shareId)}/acknowledge|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Acknowledge saved-key warnings",
+      "chatless": "human-act",
+      "reason": "The person reviews credential warnings before unlocking export delivery or download.",
+      "assistedBy": [
+        "site_share_create"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|${SHARES}/${encodeURIComponent(shareId)}/password|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Reveal one export password",
+      "chatless": "secret-once",
+      "reason": "Reveals the saved-keys archive password only to the owner’s signed-in browser.",
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|${SHARES}/static|4f53cda18c2b#poll": {
+      "transport": "legacy",
+      "action": "Poll static export job",
+      "toolId": "site_export_static",
+      "input": {
+        "jobId": "static-job"
+      },
+      "surface": "server",
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|${SHARES}/static|4f53cda18c2b#selected": {
+      "transport": "legacy",
+      "action": "Start static export with selected themes",
+      "toolId": "site_export_static",
+      "input": {
+        "themeIds": [
+          "static/example"
+        ]
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|${SHARES}/static|4f53cda18c2b#start": {
+      "transport": "legacy",
+      "action": "Start rendered static export",
+      "toolId": "site_export_static",
+      "input": {},
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|IMPORTS|4f53cda18c2b#upload": {
+      "transport": "legacy",
+      "action": "Start import from uploaded archive",
+      "toolId": "site_import_backup",
+      "input": {
+        "uploadId": "upload-123"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|IMPORTS|4f53cda18c2b#url": {
+      "transport": "legacy",
+      "action": "Start import from a share URL",
+      "toolId": "site_import_backup",
+      "input": {
+        "url": "https://share.example/site.tovu.zip"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#custom-expiry": {
+      "transport": "legacy",
+      "action": "Create share with custom expiry",
+      "gap": "The portable share tool does not take the browser’s custom expiry duration.",
+      "issue": "TOVU-PARITY-SITE-SHARE-EXPIRY",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#include-saved-keys": {
+      "transport": "legacy",
+      "action": "Create share including saved keys",
+      "gap": "Portable tool exports exclude saved keys. The protected preparation for an export including saved keys has no matching variant.",
+      "issue": "TOVU-PARITY-SITE-SHARE-CREDENTIAL-EXPORT",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#poll": {
+      "transport": "legacy",
+      "action": "Poll portable export job",
+      "toolId": "site_share_create",
+      "input": {
+        "jobId": "export-job"
+      },
+      "surface": "server",
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#start": {
+      "transport": "legacy",
+      "action": "Create portable site share",
+      "toolId": "site_share_create",
+      "input": {},
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/themes/api/held-back-themes-api.ts|POST|${BASE_PATH}/check|2aa653c9367a": {
+      "transport": "legacy",
+      "action": "Check quarantined theme",
+      "toolId": "theme_check_held_back",
+      "input": {
+        "themeId": "static/example"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/themes/api/held-back-themes-api.ts|POST|${BASE_PATH}/restore/approval|c9844b9eff56": {
+      "transport": "legacy",
+      "action": "Approve restore of exact quarantined theme digest",
+      "chatless": "human-act",
+      "reason": "The human approves restoration of the exact checked theme digest.",
+      "assistedBy": [
+        "theme_check_held_back",
+        "theme_restore_held_back"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/themes/api/held-back-themes-api.ts|POST|${BASE_PATH}/restore|b4c04ab5e528": {
+      "transport": "legacy",
+      "action": "Restore quarantined theme",
+      "toolId": "theme_restore_held_back",
+      "input": {
+        "themeId": "static/example",
+        "digest": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/themes/api/held-back-themes-api.ts|POST|request|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-T2-T3-TRANSPORT",
+      "action": "Send held-back theme request",
+      "chatless": "auth-session",
+      "reason": "Session POST helper for the explicitly classified held-back theme calls; does not choose an action.",
+      "watch": "ineligible"
+    },
+    "request:features/themes/api/themes-api.ts|PATCH|/workspaces/${WORKSPACE_ID}/presentation|d4e7a9f6821e#activate": {
+      "transport": "legacy",
+      "action": "Activate selected theme",
+      "toolId": "theme_set_active",
+      "input": {
+        "themeId": "static/example"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|PATCH|/workspaces/${WORKSPACE_ID}/presentation|d4e7a9f6821e#turn-off": {
+      "transport": "legacy",
+      "action": "Turn active theme off",
+      "toolId": "theme_set_active",
+      "input": {
+        "themeId": "none"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|/workspaces/${WORKSPACE_ID}/themes/rescan|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Discover themes again",
+      "toolId": "theme_rescan",
+      "input": {},
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/duplicate` })|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Duplicate theme without activating it",
+      "toolId": "theme_duplicate",
+      "input": {
+        "sourceThemeId": "static/example",
+        "newName": "Parity copy"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/file/copy` })|39f0d1a2eda0": {
+      "transport": "legacy",
+      "action": "Copy theme file",
+      "toolId": "theme_copy_file",
+      "input": {
+        "themeId": "static/example",
+        "path": "pages/about.html"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/file/delete` })|39f0d1a2eda0": {
+      "transport": "legacy",
+      "action": "Move theme file to recoverable Trash",
+      "toolId": "theme_trash_file",
+      "input": {
+        "themeId": "static/example",
+        "path": "pages/about.html"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/file/rename` })|321b70eebfaa": {
+      "transport": "legacy",
+      "action": "Rename theme file",
+      "toolId": "theme_rename_file",
+      "input": {
+        "themeId": "static/example",
+        "path": "pages/about.html",
+        "name": "team.html"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/file/reset` })|39f0d1a2eda0": {
+      "transport": "legacy",
+      "action": "Reset file to installed bytes",
+      "toolId": "theme_reset_file",
+      "input": {
+        "themeId": "static/example",
+        "path": "pages/about.html"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/original` })|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Save current theme as reset baseline",
+      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option",
+      "issue": "TOVU-PARITY-POST-THEMES-THEMEID-ORIGINAL",
+      "watch": "needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/page/publish` })|cbe01f10b7bd#publish": {
+      "transport": "legacy",
+      "action": "Publish standalone theme page",
+      "toolId": "theme_set_page_published",
+      "input": {
+        "themeId": "static/example",
+        "page": "about",
+        "published": true
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/page/publish` })|cbe01f10b7bd#unpublish": {
+      "transport": "legacy",
+      "action": "Unpublish standalone theme page",
+      "toolId": "theme_set_page_published",
+      "input": {
+        "themeId": "static/example",
+        "page": "about",
+        "published": false
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "request:features/themes/api/themes-api.ts|PUT|themePath({ themeId }, { suffix: `/file` })|f547eb0fbe69": {
+      "transport": "legacy",
+      "action": "Save full theme file",
+      "toolId": "theme_write_file",
+      "input": {
+        "themeId": "static/example",
+        "path": "pages/about.html",
+        "content": "<main>About</main>"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/themes/theme-preview-refresh.ts|POST|/workspaces/${encodeURIComponent(WORKSPACE_ID)}/themes/preview-reload|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Reload theme preview tabs",
+      "toolId": "preview_reload",
+      "input": {},
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/workspace/hooks/workspace-dependencies.hooks.ts|PATCH|/workspaces/${WORKSPACE_ID}|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Save workspace name",
+      "toolId": "workspace_update",
+      "input": {
+        "expectedVersion": 1,
+        "name": "Parity workspace"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:integrations/jini-admin/media-ports.ts|POST|/workspaces/${WORKSPACE_ID}/trash/restore|08fa12295ab8": {
+      "transport": "legacy",
+      "action": "Restore selected media",
+      "toolId": "trash_restore_item",
+      "input": {
+        "entityType": "media",
+        "entityId": "media-123"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:lib/admin-http/tool-invoke.ts|POST|/workspaces/${encodeURIComponent(workspaceId)}/tools/call|a9dcb46d9c2f": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-T2-T3-TRANSPORT",
+      "action": "Send an admin tool call",
+      "chatless": "auth-session",
+      "reason": "The single-use session transport sends the literal tool ID and input. Operator outcomes are classified at the invoke sites.",
+      "watch": "ineligible"
+    },
+    "request:lib/assistant-chats.ts|DELETE|/${encodeURIComponent(id)}|4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Delete conversation",
+      "gap": "No callable deletes this stored conversation. Local-view reset leaves durable messages intact.",
+      "issue": "TOVU-PARITY-CHAT-DELETE",
+      "watch": "protected-needs-binding"
+    },
+    "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|db9f1b137477": {
+      "transport": "legacy",
+      "action": "Rename conversation",
+      "gap": "No callable renames a stored conversation.",
+      "issue": "TOVU-PARITY-CHAT-RENAME",
+      "watch": "needs-binding"
+    },
+    "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|89297663b881#pin": {
+      "transport": "legacy",
+      "action": "Pin conversation",
+      "gap": "No callable pins a conversation.",
+      "issue": "TOVU-PARITY-CHAT-PIN",
+      "watch": "needs-binding"
+    },
+    "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|89297663b881#unpin": {
+      "transport": "legacy",
+      "action": "Unpin conversation",
+      "gap": "No callable unpins a conversation.",
+      "issue": "TOVU-PARITY-CHAT-UNPIN",
+      "watch": "needs-binding"
+    },
+    "request:lib/assistant-chats.ts|POST|/cleanup/apply|e593227579c5": {
+      "transport": "legacy",
+      "action": "Confirm cleanup",
+      "gap": "No callable deletes the exact previewed list of old chats.",
+      "issue": "TOVU-PARITY-CHAT-CLEANUP-APPLY",
+      "watch": "protected-needs-binding"
+    },
+    "request:lib/assistant-chats.ts|POST|/cleanup/preview|3480493268b7": {
+      "transport": "legacy",
+      "action": "Preview cleanup",
+      "gap": "No callable previews which stored chats would be removed.",
+      "issue": "TOVU-PARITY-CHAT-CLEANUP-PREVIEW",
+      "watch": "needs-binding"
+    },
+    "request:lib/assistant-chats.ts|POST|/delete-selected|a32a5f7ad06b": {
+      "transport": "legacy",
+      "action": "Delete selected chats",
+      "gap": "No callable deletes an operator-selected set of durable chats.",
+      "issue": "TOVU-PARITY-CHAT-DELETE-SELECTION",
+      "watch": "protected-needs-binding"
+    },
+    "request:lib/assistant-chats.ts|POST||4f53cda18c2b": {
+      "transport": "legacy",
+      "action": "Create a durable conversation",
+      "gap": "No callable creates an empty or seeded durable conversation independently of starting a run.",
+      "issue": "TOVU-PARITY-CHAT-CREATE",
+      "watch": "needs-binding"
+    },
+    "request:lib/assistant-chats.ts|PUT|/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(message.id)}|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-T2-T3-TRANSPORT",
+      "action": "Persist message from chat",
+      "chatless": "streaming-transport",
+      "reason": "The chat shell persists a message from the current conversation protocol, not a separate operator control.",
+      "watch": "ineligible"
+    },
+    "request:lib/assistant-transport-ag-ui.ts|POST|/api/runs/${encodeURIComponent(runId)}/cancel|8a93f4d233a5": {
+      "transport": "legacy",
+      "action": "Cancel current AG-UI run from the attached pane",
+      "toolId": "chat.cancel_run",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "request:lib/browser-telemetry.ts|POST|/telemetry|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-T2-T3-TRANSPORT",
+      "action": "Send browser telemetry",
+      "chatless": "internal-health",
+      "reason": "Browser telemetry submits failure reports and view events without an operator action.",
+      "watch": "ineligible"
+    },
+    "request:lib/durable-run-subscription.ts|POST|/api/runs/pending/cancel|6517163bd57b": {
+      "transport": "legacy",
+      "action": "Cancel the current chat run, including the pending attach phase",
+      "toolId": "chat.cancel_run",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
     }
   }
 }

@@ -5,10 +5,19 @@ import test from 'node:test';
 import { ADMIN_FAILURE_VOCABULARY } from '../../../../../../../packages/contracts/src/admin-failure-copy.js';
 import { describeRequestFailure } from '@jini-ai/core';
 
+// This transport has no resource of its own. Its only write supplies redirect-specific failure
+// copy, pinned over HTTP by routes/tools/__tests__/call.integration.test.ts.
+const TOOL_CALL_SOURCE = 'routes/tools/call.ts';
+const TOOL_CALL_PATH = '/api/admin/v1/workspaces/:workspaceId/tools/call';
+
 test('every existing admin route family has approved nouns', () => {
   const routes = new URL('../routes/', import.meta.url);
   for (const entry of readdirSync(routes, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name.startsWith('__')) continue;
+    if (entry.name === 'tools') {
+      const sources = readdirSync(new URL('tools/', routes)).filter(name => name.endsWith('.ts'));
+      if (sources.length === 1 && `routes/tools/${sources[0]}` === TOOL_CALL_SOURCE) continue;
+    }
     assert.ok(Object.hasOwn(ADMIN_FAILURE_VOCABULARY.nouns, entry.name), `Missing route family wording: ${entry.name}`);
   }
 });
@@ -35,7 +44,11 @@ test('actual static admin route families have approved nouns, including director
     if (!path.endsWith('.ts') || path.includes('__tests__') || path.endsWith('.test.ts')) continue;
     const source = readFileSync(new URL(path, root), 'utf8');
     const families = source.matchAll(/\/api\/admin\/v1\/(?:workspaces\/:[^/`"']+\/)?([a-z][a-z0-9-]*)/g);
-    for (const match of families) assert.ok(Object.hasOwn(ADMIN_FAILURE_VOCABULARY.nouns, match[1]!), `Missing static route family ${match[1]} in ${path}`);
+    for (const match of families) {
+      const routeEnd = match.index + TOOL_CALL_PATH.length;
+      if (path === TOOL_CALL_SOURCE && source.startsWith(TOOL_CALL_PATH, match.index) && /[`"']/.test(source.charAt(routeEnd))) continue;
+      assert.ok(Object.hasOwn(ADMIN_FAILURE_VOCABULARY.nouns, match[1]!), `Missing static route family ${match[1]} in ${path}`);
+    }
   }
 });
 

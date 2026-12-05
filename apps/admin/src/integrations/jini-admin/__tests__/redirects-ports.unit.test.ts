@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminApiError, describeApiError } from '@jini-ai/core/admin-runtime';
 import type { RedirectsTransportPort } from '@jini-ai/admin/redirects/adapters/http';
-import { ApiError } from '../../../lib/admin-http/request';
+import { ApiError, type requestOnce } from '../../../lib/admin-http/request';
 import { publishContentRefresh, resetContentRefreshBus } from '@jini-ai/admin/shell/lib/content-refresh-bus';
+import { createAdminToolInvoke } from '../../../lib/admin-http/tool-invoke';
 import { createRedirectsHostPorts, createRedirectsTranslator, redirectsEvents, redirectsSessionGrants } from '../redirects-ports';
 
 afterEach(resetContentRefreshBus);
+
+function fixturePorts({ transport, workspaceId = 'workspace-local' }: { transport: RedirectsTransportPort; workspaceId?: string }) {
+  const request: typeof requestOnce = ({ path, init }) => transport.request({ path, method: 'POST', body: JSON.parse(init?.body as string) });
+  return createRedirectsHostPorts({ transport, invoke: createAdminToolInvoke({ request, workspaceId }) }, { workspaceId });
+}
 
 describe('redirects host ports', () => {
   it('uses the shared labels for English and localized redirect enums', () => {
@@ -25,6 +31,7 @@ describe('redirects host ports', () => {
     const partial = { created: [row], failed: [{ index: 1, code: 'INVALID', message: 'invalid target' }] };
     const calls = vi.fn<(input: Parameters<RedirectsTransportPort['request']>[0]) => unknown>(input => {
       if (input.path.endsWith('/import')) return partial;
+      if (input.path.endsWith('/tools/call')) return { data: { rule: { id: row.id, status: 'active' } } };
       if (input.path.endsWith('/hits')) return { data: { redirectId: 'r/1', hitCount: 0, lastHitAt: null } };
       return { data: input.path.endsWith('/redirects') && input.method === 'GET' ? [row] : row };
     });
@@ -32,10 +39,10 @@ describe('redirects host ports', () => {
       request: async <T,>(input: Parameters<RedirectsTransportPort['request']>[0]): Promise<T> => calls(input) as T,
       url: ({ path }) => path,
     };
-    const { redirectsApi: api } = createRedirectsHostPorts({ transport }, { workspaceId: 'ws1' });
+    const { redirectsApi: api } = fixturePorts({ transport, workspaceId: 'ws1' });
     expect(await api.listRedirects({})).toEqual([row]);
     expect(await api.getRedirect({ id: 'r/1' })).toEqual(row);
-    await api.createRedirect({ matchType: 'regex', fromPattern: '^/old$', toTarget: '/new', statusCode: 301 }, { override: true, priority: 7 });
+    expect(await api.createRedirect({ matchType: 'regex', fromPattern: '^/old$', toTarget: '/new', statusCode: 301 }, { override: true, priority: 7 })).toEqual({ ...row, status: 'active' });
     await api.updateRedirect({ id: 'r/1' }, { status: 'disabled' });
     await api.tombstoneRedirect({ id: 'r/1' });
     expect(await api.getRedirectHitStats({ id: 'r/1' })).toEqual({ redirectId: 'r/1', hitCount: 0, lastHitAt: null });
@@ -44,18 +51,45 @@ describe('redirects host ports', () => {
     expect(calls.mock.calls.map(([input]) => input)).toEqual([
       { path: '/workspaces/ws1/redirects', method: 'GET' },
       { path: '/workspaces/ws1/redirects/r%2F1', method: 'GET' },
-      { path: '/workspaces/ws1/redirects', method: 'POST', body: { matchType: 'regex', fromPattern: '^/old$', toTarget: '/new', statusCode: 301, override: true, priority: 7 } },
-      { path: '/workspaces/ws1/redirects/r%2F1', method: 'PATCH', body: { status: 'disabled' } },
+      { path: '/workspaces/ws1/tools/call', method: 'POST', body: { toolId: 'redirects_create', input: { matchType: 'regex', fromPattern: '^/old$', toTarget: '/new', statusCode: 301, override: true, priority: 7 } } },
+      { path: '/workspaces/ws1/redirects/r%2F1', method: 'GET' },
+      { path: '/workspaces/ws1/tools/call', method: 'POST', body: { toolId: 'redirects_update', input: { id: 'r/1', status: 'disabled' } } },
+      { path: '/workspaces/ws1/redirects/r%2F1', method: 'GET' },
       { path: '/workspaces/ws1/redirects/r%2F1', method: 'DELETE' },
       { path: '/workspaces/ws1/redirects/r%2F1/hits', method: 'GET' },
       { path: '/workspaces/ws1/redirects/import', method: 'POST', body: { rules } },
     ]);
   });
 
+  it('uses a complete rule result without an extra read', async () => {
+    const rule = { id: 'r1', status: 'active', createdByPrincipal: 'manager', createdByPluginId: null,
+      sourceEntryId: null, fromPathAtCapture: null, toPathAtCapture: null, matchType: 'exact',
+      fromPattern: '/old', toTarget: '/new', statusCode: 301, override: false, priority: 0,
+      source: 'manual', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', version: 2 };
+    const send = vi.fn((_input: Parameters<RedirectsTransportPort['request']>[0]) => ({ data: { rule } }));
+    const transport: RedirectsTransportPort = {
+      request: async <T,>(input: Parameters<RedirectsTransportPort['request']>[0]): Promise<T> => send(input) as T,
+      url: ({ path }) => path,
+    };
+    await expect(fixturePorts({ transport }).redirectsApi.updateRedirect({ id: 'r1' }, { status: 'active' })).resolves.toEqual(rule);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('never replays an ambiguous redirect write after a timeout', async () => {
+    const timeout = new ApiError({ status: 504, message: 'Check whether the redirect was saved.' }, { code: 'REQUEST_TIMEOUT' });
+    const send = vi.fn(async () => { throw timeout; });
+    const transport: RedirectsTransportPort = { request: send, url: ({ path }) => path };
+    const { redirectsApi } = fixturePorts({ transport });
+    await expect(redirectsApi.updateRedirect({ id: 'r1' }, { status: 'active' })).rejects.toMatchObject({ code: 'REQUEST_TIMEOUT' });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls).toEqual([[{ path: '/workspaces/workspace-local/tools/call', method: 'POST',
+      body: { toolId: 'redirects_update', input: { id: 'r1', status: 'active' } } }]]);
+  });
+
   it.each(['', 'operator error'])('retains host error fallback and details for message %j', async message => {
     const body = { detail: 'original detail' };
     const transport: RedirectsTransportPort = { request: async () => { throw new ApiError({ message, status: 409 }, { code: 'CONFLICT', body }); }, url: ({ path }) => path };
-    const { redirectsApi } = createRedirectsHostPorts({ transport });
+    const { redirectsApi } = fixturePorts({ transport });
     const error = await redirectsApi.listRedirects({}).catch(value => value);
     expect(error).toBeInstanceOf(AdminApiError);
     expect(error).toMatchObject({ message, status: 409, code: 'CONFLICT', body });
@@ -65,7 +99,7 @@ describe('redirects host ports', () => {
   it('passes non-host failures through unchanged', async () => {
     const error = new Error('network failed');
     const transport: RedirectsTransportPort = { request: async () => { throw error; }, url: ({ path }) => path };
-    await expect(createRedirectsHostPorts({ transport }).redirectsApi.listRedirects({})).rejects.toBe(error);
+    await expect(fixturePorts({ transport }).redirectsApi.listRedirects({})).rejects.toBe(error);
   });
 
   it('calls the existing copy owners, preserving variables and unknown-value fallback', () => {

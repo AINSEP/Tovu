@@ -15,6 +15,9 @@
  *
  * Report mode exits 0 after reporting parity issues. `--strict` requires every live route to be
  * triaged and rejects invalid mappings and new gaps or intentional exemptions by exact route ID.
+ * The same check validates request variants, frontend capabilities and page context, and ratchets
+ * legacy write expressions by their exact control IDs.
+ * The exact-ID debt rule has since changed to counts by method and sorted literal body keys, independent of file or path.
  *
  * Usage:
  *   npm run check:route-tool-parity -- [--seed] [--strict [--base <ref>]] [--json]
@@ -24,16 +27,18 @@
  *   --json    print the full report as JSON (for triage tooling) instead of the summary.
  *   --base    compare strict mode with this Git ref. Fetch first and use --strict --base origin/main.
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { createApp, createRouteDeps } from "../../apps/website/src/server/runtime/composition/app.js";
-import { FRONTEND_CONTROL_CAPABILITIES } from "../../apps/website/src/assistant/frontend-control-capabilities.js";
+import { ADMIN_SCREENS } from "../../apps/website/src/features/site-inspection/admin-screens.generated.js";
+import { FRONTEND_CONTROL_CAPABILITIES, READ_ONLY_FRONTEND_CAPABILITY_IDS } from "../../apps/website/src/assistant/frontend-control-capabilities.js";
 import { ALL_CHAT_DELETE_TOOLS } from "../../apps/website/src/assistant/permanent-delete-tool-gate.js";
 import { buildEvalToolRegistry } from "../evals/tool-search-eval-registry.js";
 import { listRoutes, type RouterLayer } from "./lib/admin-route-walk.js";
+import { checkToolInvokeImports, scanAdminRequestSites, type ControlSourceKind } from "./lib/route-tool-control-sources.js";
 import { debtAtBase } from "./lib/debt-base.mjs";
 import { checkStrictParity, classifyParity, seedParity, type ParityFile, type ParityReport, type ParityTool } from "./lib/route-tool-parity.js";
 
@@ -59,16 +64,107 @@ function readParityFile(): ParityFile {
   return JSON.parse(readFileSync(parityFile, "utf8")) as ParityFile;
 }
 
-async function liveTools(): Promise<ParityTool[]> {
+type LiveTool = ParityTool & { inputSchema?: unknown; surfaces: readonly string[] };
+
+async function liveTools(_required: Record<string, never> = {}, _optional = {}): Promise<LiveTool[]> {
   const deps = createRouteDeps();
   await deps.identityReady;
   // Compare against the same eligible handlers as production boot. Owner grants still gate use per run.
   const registry = buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0], undefined, {
     permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS,
   });
-  const tools = registry.list({}).map((d) => ({ id: d.id, readOnly: d.readOnly === true }));
-  const frontend = FRONTEND_CONTROL_CAPABILITIES.map((c) => ({ id: c.id, readOnly: false }));
+  const tools = registry.list({}).map((d) => ({
+    id: d.id, readOnly: d.readOnly === true, inputSchema: d.inputSchema, surfaces: ["server"],
+  }));
+  const frontend = FRONTEND_CONTROL_CAPABILITIES.map((c) => ({
+    id: c.id, readOnly: READ_ONLY_FRONTEND_CAPABILITY_IDS.has(c.id), inputSchema: c.inputSchema,
+    surfaces: frontendExecutorIsWired({ id: c.id }) ? ["frontend"] : [],
+  }));
   return [...tools, ...frontend];
+}
+
+const ADMIN = "apps/admin/src";
+const SOURCE_EXT = /\.[cm]?[jt]sx?$/;
+const TEST_EXT = /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/;
+const readSource = ({ file }: { file: string }): string => readFileSync(path.join(repoRoot, file), "utf8");
+const hooks = readSource({ file: `${ADMIN}/App.hooks.ts` });
+const chrome = readSource({ file: `${ADMIN}/App.chrome.tsx` });
+const liveContent = readSource({ file: `${ADMIN}/lib/admin-live-content.ts` });
+
+function frontendExecutorIsWired({ id }: { id: string }, _optional = {}): boolean {
+  if (id.startsWith("page.")) return /page:\s*createDriverPagePort\(\{ driver: pageDriver \}\)/.test(hooks);
+  if (id.startsWith("chat.")) return /createBridge\s*=\s*createFrontendSessionBridge/.test(hooks)
+    && /agentBridge=\{agentBridge\}/.test(chrome);
+  if (id === "admin.publish_content") return hooks.includes("capabilityId === PUBLISH_CONTENT_CAPABILITY.id");
+  if (id === "admin.capture_screenshot") return hooks.includes("capabilityId !== ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID");
+  return hooks.includes("...contentExecutors") && liveContent.includes(`${id}: execute`);
+}
+
+function adminSourceFiles({ folder }: { folder: string }, _optional = {}): string[] {
+  return readdirSync(path.join(repoRoot, folder), { withFileTypes: true }).flatMap(entry => {
+    if (entry.name.startsWith(".") || entry.name === "__tests__") return [];
+    const file = `${folder}/${entry.name}`;
+    if (entry.isDirectory()) return adminSourceFiles({ folder: file });
+    return SOURCE_EXT.test(file) && !TEST_EXT.test(file) ? [file] : [];
+  });
+}
+
+function panelScreenIds({ panels }: { panels: string }, _optional = {}): Set<string> {
+  const panelEntries = panels.matchAll(/^    id: "([\w-]+)",([\s\S]*?)(?=^    id:|(?![\s\S]))/gm);
+  const declared = new Set([...panelEntries]
+    .filter(match => !/^    agentReachable: false,/m.test(match[2] ?? ""))
+    .map(match => match[1]!));
+  for (const match of panels.matchAll(/^ +\{[^\n]*\bagentPageId: "([\w-]+)"/gm)) declared.add(match[1]!);
+  return declared;
+}
+
+function pageContexts({ problems }: { problems: string[] }, _optional = {}): Map<string, "route" | "entity" | "selection"> {
+  const panels = readSource({ file: `${ADMIN}/panels.tsx` });
+  const pages = readSource({ file: `${ADMIN}/lib/agent-pages.ts` });
+  if (!/buildAgentScreens\(\{ panels: ADMIN_PANELS \}/.test(pages)) problems.push("page context manifest is not wired to ADMIN_PANELS");
+  checkLiveContextProvider({ problems });
+  const inventory = new Map<string, "route" | "entity" | "selection">();
+  const declared = panelScreenIds({ panels });
+  const screens = new Set(ADMIN_SCREENS.map(screen => screen.id));
+  if (declared.has("routines")) screens.add("routines"); // The release flag gates rendering, not inventory.
+  for (const id of new Set([...declared, ...screens])) {
+    if (!declared.has(id) || !screens.has(id)) problems.push(`panel and page manifest disagree: ${id}`);
+    inventory.set(`context:${id}`, "route");
+  }
+  for (const { id, routeTemplates, entityTargets } of ADMIN_SCREENS) {
+    const entityRoutes = new Set([...routeTemplates.filter(route => route.includes(":")), ...entityTargets.map(item => item.routeTemplate)]);
+    for (const route of entityRoutes) inventory.set(`context:${id}|${route}`, id === "pages" || id === "posts" ? "selection" : "entity");
+  }
+  return inventory;
+}
+
+function checkLiveContextProvider({ problems }: { problems: string[] }, _optional = {}): void {
+  // Editor rows promise the stable ID and current selection, not just the slug in the address bar.
+  if (!hooks.includes("readScreen: () => readAgentScreenContext()")) problems.push("page context has no active-screen provider");
+  if (!/entry:\s*\{ id, kind \}/.test(liveContent) || !/selection:\s*editor.readSelection\(/.test(liveContent)) {
+    problems.push("page context has no live editor identity or selection");
+  }
+}
+
+function liveControls({ tools }: { tools: readonly LiveTool[] }, _optional = {}) {
+  const sources = new Map<string, ControlSourceKind>();
+  const invokeIds = new Map<string, string>();
+  const discoveryProblems: string[] = [];
+  for (const relative of adminSourceFiles({ folder: ADMIN })) {
+    const source = readSource({ file: relative });
+    discoveryProblems.push(...checkToolInvokeImports({ file: relative, source }));
+    for (const site of scanAdminRequestSites({ file: relative.slice(ADMIN.length + 1), source })) {
+      if (sources.has(site.id)) discoveryProblems.push(`duplicate request expression: ${site.id}`);
+      sources.set(site.id, site.kind);
+      if (site.toolId) invokeIds.set(site.id, site.toolId);
+    }
+  }
+  const callRoute = "apps/website/src/server/inbound/admin-http/routes/tools/call.ts";
+  discoveryProblems.push(...checkToolInvokeImports({ file: callRoute, source: readSource({ file: callRoute }) }));
+  for (const capability of FRONTEND_CONTROL_CAPABILITIES) sources.set(`frontend:${capability.id}`, "frontend");
+  const contexts = pageContexts({ problems: discoveryProblems });
+  for (const id of contexts.keys()) sources.set(id, "context");
+  return { sources, invokeIds, contexts, discoveryProblems, tools: new Map(tools.map(tool => [tool.id, tool])) };
 }
 
 function adminRoutes(): { method: string; path: string }[] {
@@ -93,6 +189,7 @@ function printSummary({ report, toolCount }: { report: ParityReport; toolCount: 
   list("BAD CHATLESS REASONS", report.badReasons.map((b) => `${b.route}: ${b.reason}`));
   list("MALFORMED ENTRIES", report.malformed.map((m) => `${m.route}: ${m.why}`));
   list("GAPS", report.gaps);
+  list("CONTROL INVENTORY", report.controlProblems);
 }
 
 if (args.help) {
@@ -119,7 +216,7 @@ if (args.seed) {
   writeFileSync(parityFile, `${JSON.stringify(file, null, 2)}\n`);
   console.log(`seeded ${path.relative(repoRoot, parityFile)}`);
 }
-const input = { routes, toolIds: new Set(tools.map((t) => t.id)), file };
+const input = { routes, toolIds: new Set(tools.map((t) => t.id)), file, controls: liveControls({ tools }) };
 const { report, problems } = base
   ? checkStrictParity({ ...input, base: base.data })
   : { report: classifyParity(input), problems: [] };

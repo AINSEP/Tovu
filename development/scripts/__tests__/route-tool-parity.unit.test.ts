@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 
+import { checkToolInvokeImports, scanAdminRequestSites } from "../lib/route-tool-control-sources.js";
 import { listRoutes, mountPathOf, resolveRoute, type RouterLayer } from "../lib/admin-route-walk.js";
 import {
   checkStrictParity,
@@ -171,7 +172,7 @@ test("strict parity reports non-object entries and conflicting classification fi
 });
 
 test("isValidChatlessReason accepts the fixed list and the two prefixed forms only", () => {
-  for (const ok of ["auth-session", "ui-only-asset", "streaming-transport", "internal-health", "covered-by-generic:trash_item", "intentional:owner-only"]) {
+  for (const ok of ["auth-session", "ui-only-asset", "streaming-transport", "internal-health", "binary-ingress", "bytes-download", "inbound-callback", "secret-once", "covered-by-generic:trash_item", "intentional:owner-only"]) {
     assert.equal(isValidChatlessReason(ok), true, ok);
   }
   for (const bad of ["", "auth", "intentional:", "covered-by-generic:"]) assert.equal(isValidChatlessReason(bad), false, bad);
@@ -374,4 +375,185 @@ test("human-act needs a reason and live assistant links without weakening the ex
   assert.deepEqual(classify({ chatless: "human-act", reason: "Owner click", assistedBy: ["missing"] }).unknownToolIds,
     [{ route: key, toolId: "missing" }]);
   assert.equal(classify({ chatless: "auth-session", reason: "Owner click", assistedBy: ["sites_list"] }).malformed.length, 1);
+});
+
+const CONTROL_ID = "request:example.ts|POST|/forms|create";
+const PAGE_ID = "context:posts";
+const controlInput = {
+  routes: [], toolIds: TOOL_IDS,
+  controls: {
+    sources: new Map([[CONTROL_ID, "request"], [PAGE_ID, "context"]] as const),
+    tools: new Map([["forms_create_definition", { surfaces: ["server"], inputSchema: {
+      type: "object", properties: { title: { type: "string" } }, required: ["title"],
+    } }], ["get_page_context", { surfaces: ["frontend"], inputSchema: { type: "object", properties: {} } }]]),
+    contexts: new Map([[PAGE_ID, "route"]] as const),
+  },
+};
+const writeControl = { toolId: "forms_create_definition", input: { title: "Contact" }, surface: "server",
+  watch: "needs-binding", transport: "legacy" };
+const pageControl = { toolId: "get_page_context", input: {}, surface: "frontend", watch: "ineligible", context: "route" };
+
+function legacyRequest({ file = "example.ts", path, method = "PATCH", body = "name, enabled" }: {
+  file?: string; path: string; method?: string; body?: string;
+}, _optional = {}): string {
+  const source = `authenticatedAdminRequest({ path: ${path}, method: "${method}", body: { ${body} } });`;
+  const [site] = scanAdminRequestSites({ file, source });
+  assert.ok(site?.kind === "request");
+  return site.id;
+}
+
+function strictLegacyProblems({ before, after }: { before: readonly string[]; after: readonly string[] },
+  { liveSources = after }: { liveSources?: readonly string[] } = {},
+): string[] {
+  const base = { routes: {}, controls: Object.fromEntries(before.map(id => [id, writeControl])) };
+  const file = { routes: {}, controls: Object.fromEntries(after.map(id => [id, writeControl])) };
+  const sources = new Map(liveSources.map(id => [id, id.startsWith("adapter:") ? "adapter" : "request"] as const));
+  return checkStrictParity({ ...controlInput, controls: { ...controlInput.controls, sources }, file, base }).problems;
+}
+
+test("strict legacy counts survive path constant and parameter renames and reordered body keys", () => {
+  const before = [legacyRequest({ path: '`${BACKUPS}/plan|preview`' }), legacyRequest({ path: "themePath({ themeId })" }),
+    legacyRequest({ path: "IMPORTS" })];
+  const after = [legacyRequest({ path: '`${BACKUP_ROOT}/plan|preview`', body: "enabled, name" }),
+    legacyRequest({ path: "themePath({ id })" }), legacyRequest({ path: "IMPORT_ROOT" })];
+  assert.notDeepEqual(after, before);
+  assert.deepEqual(strictLegacyProblems({ before, after }), []);
+});
+
+test("strict legacy counts survive moving a request to another file", () => {
+  const path = "SHARES";
+  const before = [legacyRequest({ path, file: "site-transfer.ts" })];
+  const after = [legacyRequest({ path, file: "transfers/site-transfer.ts" })];
+  assert.notDeepEqual(after, before);
+  assert.deepEqual(strictLegacyProblems({ before, after }), []);
+});
+
+test("strict legacy counts do not use adapter operation names as body keys", () => {
+  const before = scanAdminRequestSites({ file: "example.ts", source: "createHttpMenuApi({ basePath: MENUS, transport });" });
+  const after = scanAdminRequestSites({ file: "example.ts", source: "createHttpFormApi({ basePath: FORMS, transport });" });
+  assert.equal(before.length, 1);
+  assert.equal(after.length, 1);
+  assert.deepEqual(strictLegacyProblems({ before: before.map(site => site.id), after: after.map(site => site.id) }), []);
+});
+
+test("strict legacy counts reject an additional request in an existing group", () => {
+  const existing = legacyRequest({ path: '`${IMPORTS}/queued|preview`' });
+  const added = legacyRequest({ path: "SHARES", file: "site-transfer.ts" });
+  const problems = strictLegacyProblems({ before: [existing], after: [existing, added] });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /^new legacy transport: PATCH\|[a-f0-9]{12} \(base 1, live 2\)$/);
+});
+
+test("strict legacy counts allow splitting a request into action rows", () => {
+  const existing = legacyRequest({ path: "IMPORTS" });
+  const before = [existing];
+  const after = [`${existing}#a`, `${existing}#b`];
+  assert.deepEqual(strictLegacyProblems({ before, after }, { liveSources: [existing] }), []);
+});
+
+test("strict legacy counts reject a new request even when action rows merge", () => {
+  const existing = legacyRequest({ path: "IMPORTS" });
+  const added = legacyRequest({ path: "SHARES", file: "site-transfer.ts" });
+  const before = [`${existing}#a`, `${existing}#b`];
+  const problems = strictLegacyProblems({ before, after: [existing, added] });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /^new legacy transport: PATCH\|[a-f0-9]{12} \(base 1, live 2\)$/);
+});
+
+test("strict legacy counts reject growth in a different method or body-key group", () => {
+  const path = "IMPORTS";
+  const existing = legacyRequest({ path });
+  for (const changed of [legacyRequest({ path, method: "POST" }), legacyRequest({ path, body: "name" })]) {
+    const problems = strictLegacyProblems({ before: [existing], after: [changed] });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0]!, /^new legacy transport: (PATCH|POST)\|[a-f0-9]{12} \(base 0, live 1\)$/);
+  }
+});
+
+test("strict legacy counts do not credit a non-legacy row in the base", () => {
+  const id = legacyRequest({ path: "IMPORTS" });
+  const base = { routes: {}, controls: { [id]: { ...writeControl, transport: "exempt" } } };
+  const file = { routes: {}, controls: { [id]: writeControl } };
+  const sources = new Map([[id, "request"]] as const);
+  const { problems } = checkStrictParity({ ...controlInput, controls: { ...controlInput.controls, sources }, file, base });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /^new legacy transport: PATCH\|[a-f0-9]{12} \(base 0, live 1\)$/);
+});
+
+test("rejects missing and stale controls", () => {
+  const report = classifyParity({ ...controlInput, file: { routes: {}, controls: { "request:gone": writeControl } } });
+  assert.deepEqual(report.controlProblems, [
+    `missing control: ${CONTROL_ID}`, `missing control: ${PAGE_ID}`, "stale control: request:gone",
+  ]);
+});
+
+test("rejects a hidden tool or unsupported variant", () => {
+  const report = classifyParity({ ...controlInput, file: { routes: {}, controls: {
+    [CONTROL_ID]: { ...writeControl, input: { status: "not supported" } },
+    [PAGE_ID]: { ...pageControl, surface: "server" },
+  } } });
+  assert.ok(report.controlProblems.some(problem => problem.includes("unsupported input")));
+  assert.ok(report.controlProblems.some(problem => problem.includes("not exposed")));
+});
+
+test("requires context and watch classification", () => {
+  const report = classifyParity({ ...controlInput, file: { routes: {}, controls: {
+    [CONTROL_ID]: { ...writeControl, watch: undefined },
+    [PAGE_ID]: { ...pageControl, context: "selection" },
+  } } });
+  assert.ok(report.controlProblems.some(problem => problem.includes("watch classification")));
+  assert.ok(report.controlProblems.some(problem => problem.includes("context coverage")));
+});
+
+test("strict parity allows only a same-route intentional conversion with a stable issue ID", () => {
+  const routes = ROUTES.slice(0, 1);
+  const file = { routes: { [FORM_LIST]: { gap: "Missing controls", issue: "TOVU-PARITY-TEST" } } };
+  assert.deepEqual(checkStrictParity({ routes, file, toolIds: TOOL_IDS, base: KNOWN_DEBT }).problems, []);
+  const base = { routes: { [FORM_LIST]: { chatless: "ui-only-asset" } } };
+  assert.deepEqual(checkStrictParity({ routes, file, toolIds: TOOL_IDS, base }).problems, [`new gap: ${FORM_LIST}`]);
+});
+
+
+test("legacy request IDs survive formatting, body renames, and header edits", () => {
+  const file = "example.ts";
+  const original = 'authenticatedAdminRequest({ path: "/menu", method: "PATCH", body: payload });';
+  const edited = `authenticatedAdminRequest({
+    path: "/menu", method: "PATCH", body: menuUpdate, headers: { "X-Client": "admin" },
+  });`;
+  const [before] = scanAdminRequestSites({ file, source: original });
+  const [after] = scanAdminRequestSites({ file, source: edited });
+  assert.ok(before && after);
+  assert.equal(after.id, before.id);
+});
+
+test("request parity keys sorted literal body keys at the same endpoint as write variants", () => {
+  const file = "example.ts";
+  const scan = (body: string) => scanAdminRequestSites({ file, source:
+    `authenticatedAdminRequest({ path: "/menu", method: "PATCH", body: { ${body} } });`,
+  });
+  const [site] = scan('enabled: true, settings: { title: "Menu" }');
+  assert.equal(site?.kind, "request");
+  assert.match(site?.id ?? "", /^request:example.ts\|PATCH\|\/menu\|/);
+  assert.equal(site?.id, scan('settings: { label: "New menu" }, enabled: false')[0]?.id);
+  assert.notEqual(site?.id, scan('visible: true, settings: { title: "Menu" }')[0]?.id);
+  assert.equal(scanAdminRequestSites({ file, source: 'createHttpMenuApi({ basePath: "/menus", transport });' })[0]?.kind, "adapter");
+});
+
+test("request parity reads literal keys from a JSON-stringified body in request init", () => {
+  const scan = (body: string) => scanAdminRequestSites({ file: "example.ts", source:
+    `request({ path: "/menu" }, { init: { method: "PATCH", body: JSON.stringify(${body}) } });`,
+  })[0];
+  const original = scan("{ title }");
+  assert.ok(original);
+  assert.equal(original.id, scan('{ "title": nextTitle }')?.id);
+  assert.notEqual(original.id, scan("{ enabled }")?.id);
+});
+
+test("the tool call transport cannot import a plugin, MCP or frontend executor", () => {
+  for (const file of ["apps/admin/src/lib/admin-http/tool-invoke.ts", "apps/website/src/server/inbound/admin-http/routes/tools/call.ts"]) {
+    const source = 'import "./plugin-runtime"; import { bridge } from "./frontend-capabilities"; await import("./mcp");';
+    assert.equal(checkToolInvokeImports({ file, source }).length, 3);
+  }
+  assert.equal(checkToolInvokeImports({ file: "apps/admin/src/App.hooks.ts", source: 'import { invoke } from "./lib/admin-http/tool-invoke";' }).length, 1);
+  assert.deepEqual(checkToolInvokeImports({ file: "apps/admin/src/lib/admin-http/tool-invoke.ts", source: 'import type { requestOnce } from "./request";' }), []);
 });
