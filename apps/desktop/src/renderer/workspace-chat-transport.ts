@@ -152,13 +152,22 @@ function previousReplyId({ history }: Pick<StartRunInput, 'history'>, _options =
   return previous?.role === 'assistant' ? previous.id : undefined;
 }
 
+function buildResumeFields(
+  { history, assistantMessageId }: Pick<StartRunInput, 'history' | 'assistantMessageId'>,
+  _options: Record<string, never> = {},
+): Pick<WorkspaceChatStartInput, 'latestPrompt' | 'previousAssistantMessageId' | 'assistantMessageId'> {
+  const previousAssistantMessageId = previousReplyId({ history });
+  return {
+    latestPrompt: latestUserPromptFromHistory({ history }),
+    ...(previousAssistantMessageId === undefined ? {} : { previousAssistantMessageId }),
+    ...(assistantMessageId === undefined ? {} : { assistantMessageId }),
+  };
+}
+
 function buildChatStartPayload({ subscriptionId, agentId, input }: { subscriptionId: string; agentId: string; input: StartRunInput }, _options: Record<string, never> = {}): WorkspaceChatStartInput {
-  const previousAssistantMessageId = previousReplyId(input);
   return {
     subscriptionId,
-    latestPrompt: latestUserPromptFromHistory({ history: input.history }),
-    ...(previousAssistantMessageId === undefined ? {} : { previousAssistantMessageId }),
-    ...(input.assistantMessageId === undefined ? {} : { assistantMessageId: input.assistantMessageId }),
+    ...buildResumeFields(input),
     prompt: buildTranscript({ history: input.history }, { targetAgentId: agentId }),
     ...(input.conversationId == null ? {} : { conversationId: input.conversationId }),
     agentId,

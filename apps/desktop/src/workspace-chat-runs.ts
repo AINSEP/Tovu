@@ -83,6 +83,14 @@ function refused(
     && shouldClearSessionOnFailedResume({ event, attemptedResumeSessionId });
 }
 
+function sessionRefForSuccessfulRun(
+  { event, stop }: { event: EndEvent; stop: WorkspaceChatStop },
+  _optional: Pad = {},
+): string | undefined {
+  if (stop.requested || event.payload.status !== "succeeded") return undefined;
+  return extractSessionRefFromEndEvent({ event });
+}
+
 function observeAttempt(
   { run, lifecycle, end, failed, project }: {
     run: WorkspaceChatRun; lifecycle: ChatRuntime["lifecycle"];
@@ -179,8 +187,7 @@ function bindRouteObserver(
             if (replacement) return replacement;
           }
         }
-        const sessionRef = !stop.requested && event.payload.status === "succeeded"
-          ? extractSessionRefFromEndEvent({ event }) : undefined;
+        const sessionRef = sessionRefForSuccessfulRun({ event, stop });
         await finish({ sessionRef, events });
         return undefined;
       },
