@@ -607,18 +607,22 @@ function validateBaseControls({ trusted }: { trusted: Record<string, unknown> },
 const EMPTY_BODY_KEY_HASH = createHash("sha256").update("[]").digest("hex").slice(0, 12);
 
 function legacyTransportCounts({ controls }: { controls: Record<string, unknown> }, _optional = {}): Map<string, number> {
-  const counts = new Map<string, number>();
+  const sourcesByGroup = new Map<string, Set<string>>();
   for (const [id, entry] of Object.entries(controls)) {
     if (!isRecord(entry) || entry.transport !== "legacy") continue;
+    const source = sourceIdOf(id);
     // The trailing variant already fingerprints sorted literal body keys. File and path text can change independently.
-    const [, method, ...targetAndVariant] = sourceIdOf(id).split("|");
+    const [, method, ...targetAndVariant] = source.split("|");
     const variant = targetAndVariant.at(-1);
     // Bindings fingerprint their adapter operation instead, and unresolved calls have no discovered literal keys.
     const bodyKeyHash = id.startsWith("adapter:") || variant === "unresolved" ? EMPTY_BODY_KEY_HASH : variant;
     const group = `${method}|${bodyKeyHash}`;
-    counts.set(group, (counts.get(group) ?? 0) + 1);
+    // Splitting or merging action rows must not change the legacy call count.
+    const sources = sourcesByGroup.get(group) ?? new Set<string>();
+    sources.add(source);
+    sourcesByGroup.set(group, sources);
   }
-  return counts;
+  return new Map([...sourcesByGroup].map(([group, sources]) => [group, sources.size]));
 }
 
 function legacyTransportProblems({ current, trusted }: {

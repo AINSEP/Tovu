@@ -402,10 +402,12 @@ function legacyRequest({ file = "example.ts", path, method = "PATCH", body = "na
   return site.id;
 }
 
-function strictLegacyProblems({ before, after }: { before: readonly string[]; after: readonly string[] }, _optional = {}): string[] {
+function strictLegacyProblems({ before, after }: { before: readonly string[]; after: readonly string[] },
+  { liveSources = after }: { liveSources?: readonly string[] } = {},
+): string[] {
   const base = { routes: {}, controls: Object.fromEntries(before.map(id => [id, writeControl])) };
   const file = { routes: {}, controls: Object.fromEntries(after.map(id => [id, writeControl])) };
-  const sources = new Map(after.map(id => [id, id.startsWith("adapter:") ? "adapter" : "request"] as const));
+  const sources = new Map(liveSources.map(id => [id, id.startsWith("adapter:") ? "adapter" : "request"] as const));
   return checkStrictParity({ ...controlInput, controls: { ...controlInput.controls, sources }, file, base }).problems;
 }
 
@@ -438,6 +440,22 @@ test("strict legacy counts reject an additional request in an existing group", (
   const existing = legacyRequest({ path: '`${IMPORTS}/queued|preview`' });
   const added = legacyRequest({ path: "SHARES", file: "site-transfer.ts" });
   const problems = strictLegacyProblems({ before: [existing], after: [existing, added] });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /^new legacy transport: PATCH\|[a-f0-9]{12} \(base 1, live 2\)$/);
+});
+
+test("strict legacy counts allow splitting a request into action rows", () => {
+  const existing = legacyRequest({ path: "IMPORTS" });
+  const before = [existing];
+  const after = [`${existing}#a`, `${existing}#b`];
+  assert.deepEqual(strictLegacyProblems({ before, after }, { liveSources: [existing] }), []);
+});
+
+test("strict legacy counts reject a new request even when action rows merge", () => {
+  const existing = legacyRequest({ path: "IMPORTS" });
+  const added = legacyRequest({ path: "SHARES", file: "site-transfer.ts" });
+  const before = [`${existing}#a`, `${existing}#b`];
+  const problems = strictLegacyProblems({ before, after: [existing, added] });
   assert.equal(problems.length, 1);
   assert.match(problems[0]!, /^new legacy transport: PATCH\|[a-f0-9]{12} \(base 1, live 2\)$/);
 });
