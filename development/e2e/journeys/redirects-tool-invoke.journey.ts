@@ -1,7 +1,4 @@
-import type { Page } from "@playwright/test";
-import { createRouteIncidentReporter } from "../../../apps/website/src/server/__tests__/helpers/route-incident-reporter.js";
-import { createRouteDeps } from "../../../apps/website/src/server/runtime/composition/app.js";
-import { createAssistantByokModule } from "../../../apps/website/src/server/runtime/composition/modules/assistant-byok.js";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, expectStatus, test, uniqSlug, WS_API } from "./_fixtures.js";
 
 const CREATE = "redirects_create";
@@ -18,26 +15,29 @@ function observeWrites({ page, calls, legacy }: { page: Page; calls: PilotCall[]
   });
 }
 
-function agentFixture(_required: Record<string, never> = {}) {
-  // A second in-memory site lets the agent and rendered form use identical source paths without conflicts.
-  const deps = createRouteDeps();
-  deps.authorize = async ({ permission }) => ({ allowed: permission === "admin.redirects.manage", reason: "journey grant" });
-  const { errors } = createRouteIncidentReporter();
-  const { toolSurface } = createAssistantByokModule({ routeDeps: deps, reporter: errors.reporter });
-  const dispatch = async ({ toolId, input }: PilotCall): Promise<{ id: string }> => {
-    const result = await toolSurface.executor.execute({ toolId, input, run: { id: "journey-direct-agent" }, principal: { id: "journey-agent" } });
-    expect(result.status).toBe("completed");
-    return (result.output as { rule: { id: string } }).rule;
-  };
-  return { deps, dispatch };
+async function callTool({ request, origin, call }: {
+  request: APIRequestContext; origin: string; call: PilotCall;
+}): Promise<{ id: string }> {
+  const response = await request.post(`${WS_API}/tools/call`, { headers: { origin }, data: call });
+  await expectStatus(response, 200, `invoke ${call.toolId} over HTTP`);
+  return (await response.json()).data.rule;
 }
 
-test("redirect create, Disable and Enable match direct agent calls with one mutation each", async ({ page, request }) => {
+async function readRule({ request, id }: { request: APIRequestContext; id: string }): Promise<unknown> {
+  const response = await request.get(`${WS_API}/redirects/${id}`);
+  await expectStatus(response, 200, "read persisted redirect");
+  return (await response.json()).data;
+}
+
+test("redirect create, Disable and Enable match direct HTTP tool calls with one mutation each", async ({ page, request, journeySite }) => {
   const fromPattern = `/${uniqSlug("redirect-tool-pilot")}`;
+  // A second in-memory site lets the agent and rendered form use identical source paths without conflicts.
+  // The HTTP comparison uses a separate source path on the same site so Playwright never loads server modules.
+  const directPattern = `/${uniqSlug("redirect-tool-http")}`;
   const toTarget = "/redirect-tool-target";
   const calls: PilotCall[] = [];
-  const agent = agentFixture();
   const legacy: string[] = [];
+  const http = { request, origin: journeySite.adminURL };
   observeWrites({ page, calls, legacy });
   await page.goto("/admin/redirects");
   await page.locator('[data-agent-element="redirects-create-from-pattern"]').fill(fromPattern);
@@ -47,14 +47,14 @@ test("redirect create, Disable and Enable match direct agent calls with one muta
   await expect(row).toBeVisible();
   const create: PilotCall = { toolId: CREATE, input: { fromPattern, toTarget, matchType: "exact", statusCode: 301 } };
   expect(calls).toEqual([create]);
-  const direct = await agent.dispatch(create);
+  const direct = await callTool({ ...http, call: { ...create, input: { ...create.input, fromPattern: directPattern } } });
   const listing = await request.get(`${WS_API}/redirects`);
   await expectStatus(listing, 200, "read persisted redirects");
   const saved = (await listing.json()).data.filter((rule: { fromPattern: string }) => rule.fromPattern === fromPattern);
   expect(saved).toHaveLength(1);
   const initial = { fromPattern, toTarget, matchType: "exact", statusCode: 301, status: "active", version: 1 };
   expect(saved[0]).toMatchObject(initial);
-  expect(await agent.deps.redirectRepo.findById({ workspaceId: agent.deps.workspaceId, id: direct.id })).toMatchObject(initial);
+  expect(await readRule({ request, id: direct.id })).toMatchObject({ ...initial, fromPattern: directPattern });
   for (const [index, label, status] of [[0, "Disable", "disabled"], [1, "Enable", "active"]] as const) {
     await row.getByRole("button", { name: /Actions for redirect rule/ }).click();
     const settled = page.waitForResponse(response => new URL(response.url()).pathname === `${WS_API}/tools/call`);
@@ -63,12 +63,10 @@ test("redirect create, Disable and Enable match direct agent calls with one muta
     await expect(row.getByText(status === "active" ? "Active" : "Disabled", { exact: true })).toBeVisible();
     expect(calls).toHaveLength(index + 2);
     expect(calls.at(-1)).toEqual({ toolId: UPDATE, input: { id: saved[0].id, status } });
-    await agent.dispatch({ toolId: UPDATE, input: { id: direct.id, status } });
-    const browserRead = await request.get(`${WS_API}/redirects/${saved[0].id}`);
-    await expectStatus(browserRead, 200, "read updated redirect");
-    const agentRead = await agent.deps.redirectRepo.findById({ workspaceId: agent.deps.workspaceId, id: direct.id });
-    expect((await browserRead.json()).data).toMatchObject({ fromPattern, toTarget, status, version: index + 2 });
-    expect(agentRead).toMatchObject({ fromPattern, toTarget, status, version: index + 2 });
+    await callTool({ ...http, call: { toolId: UPDATE, input: { id: direct.id, status } } });
+    const expected = { fromPattern, toTarget, status, version: index + 2 };
+    expect(await readRule({ request, id: saved[0].id })).toMatchObject(expected);
+    expect(await readRule({ request, id: direct.id })).toMatchObject({ ...expected, fromPattern: directPattern });
   }
   expect(legacy).toEqual([]);
 });
