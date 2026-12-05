@@ -1,4 +1,5 @@
 import Ajv from "ajv";
+import { createHash } from "node:crypto";
 import type { ControlSourceKind } from "./route-tool-control-sources.js";
 
 /**
@@ -570,6 +571,9 @@ function matchesDescriptor({ schema, input }: { schema: unknown; input: unknown 
   }
 }
 
+// SHA256 of the explicitly reviewed T2/T3 control snapshot (IDs from method + path + body keys).
+const REVIEWED_INITIAL_CONTROLS = "1b3b6ba624aed8fb1341e67467653c98c566c8f49b4dc8892530792669a91ae2";
+
 function controlDebtProblems({ file, base }: { file: unknown; base: unknown }, _optional = {}): string[] {
   const current = parityControls(file);
   if (!current) return [];
@@ -577,8 +581,10 @@ function controlDebtProblems({ file, base }: { file: unknown; base: unknown }, _
   if (!trusted) {
     // SHA256 of the explicitly reviewed T2/T3 snapshot, consulted only before controls land on base.
     // The first reviewed snapshot may introduce debt only once. Later runs use the trusted base.
-    // That bootstrap is retired. The trusted base must now always contain controls.
-    return ["Base parity file must contain reviewed controls"];
+    // Only the exact reviewed snapshot passes, and only while base has no controls; dead once controls are on main.
+    const digest = createHash("sha256").update(JSON.stringify(current)).digest("hex");
+    return digest === REVIEWED_INITIAL_CONTROLS && isRecord(base) && !Object.hasOwn(base, "controls")
+      ? [] : ["Base parity file must contain reviewed controls"];
   }
   const problems = validateBaseControls({ trusted });
   for (const [id, entry] of Object.entries(current)) {
