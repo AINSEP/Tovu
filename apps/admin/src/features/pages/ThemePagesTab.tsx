@@ -1,6 +1,8 @@
 import "../../styles/theme-pages-tab.css";
+import "../../styles/feature-entrances.css";
 import { DataTable, RowMenu } from "@jini-ai/admin/react";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { Kui } from "kuinetic/react";
 import { useState, type ReactNode } from "react";
 
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
@@ -153,6 +155,32 @@ function ThemePagePublicUrlCell({ row, handle, t }: { row: ThemePageRow; handle:
   );
 }
 
+const THEME_ROWS_ENTRANCE = "fade-in 140ms target:'table>tbody>tr:nth-child(-n+3)' cascade:24ms on:load";
+
+function useThemeRowsEntrance(
+  { pages, activeThemeId }: { pages: ThemePageRow[] | null; activeThemeId: string | null },
+): string | undefined {
+  const [entry, setEntry] = useState<"waiting" | "active" | "spent">("waiting");
+  const loaded = pages !== null && activeThemeId !== null;
+  const hasRows = loaded && pages.length > 0;
+  // Commit the declaration with the initial rows, not one effect later. An empty first result
+  // or a refresh that removes the table spends the entrance, even if rows arrive later.
+  if (entry === "waiting" && loaded) setEntry(hasRows ? "active" : "spent");
+  if (entry === "active" && !hasRows) setEntry("spent");
+  return entry === "active" ? THEME_ROWS_ENTRANCE : undefined;
+}
+
+function ThemePagesEmptyState({ t }: { t: Translate }): ReactNode {
+  return (
+    <div className="card">
+      <div className="empty-state">
+        <p>{t("No theme pages.")}</p>
+        <p className="page-description">{t("The active theme doesn't ship any of its own static pages.")}</p>
+      </div>
+    </div>
+  );
+}
+
 /** Theme-page rows with one always-mounted details dialog.
  * The selected row ID is local view state; controller data owns loading and publishing.
  */
@@ -172,6 +200,7 @@ export function ThemePagesTab({
   t: Translate;
 }): ReactNode {
   const [detailPageId, setDetailPageId] = useState<string | null>(null);
+  const entrance = useThemeRowsEntrance({ pages, activeThemeId });
 
   // Localize controller fallback keys at the view boundary; unknown server details pass through.
   if (error && !pages) return <div className="notice error">{t(error)}</div>;
@@ -192,73 +221,66 @@ export function ThemePagesTab({
   return (
     <>
       {error ? <div className="notice error">{t(error)}</div> : null}
-      <DataTable
-        rows={pages}
-        rowKey={(row) => row.pageId}
-        empty={
-          <div className="card">
-            <div className="empty-state">
-              <p>{t("No theme pages.")}</p>
-              <p className="page-description">
-                {t("The active theme doesn't ship any of its own static pages.")}
-              </p>
-            </div>
-          </div>
-        }
-        columns={[
-          {
-            key: "page",
-            header: t("Page"),
-            // The page id IS the Theme Studio link (see this file's header) — same
-            // destination/handle/label the old standalone "Theme Studio" column carried. No
-            // `target`/`rel`: this is an in-app admin destination, and
-            // `installInternalLinkInterceptor` (`@jini-ai/admin/browser`) deliberately declines to
-            // intercept any anchor carrying a `target`, so `_blank` would cost a full SPA reload in
-            // a second tab.
-            cell: (row, index) => (
-              <a
-                href={themeStudioHref({ themeId, pageId: row.pageId })}
-                {...agentHandle({ handle: `${rowHandles[index]}-edit` }, { role: "link", label: "Open this theme page in Theme Studio" })}
-              >
-                {row.pageId}
-              </a>
-            ),
-          },
-          {
-            key: "url",
-            header: t("URL"),
-            cell: (row, index) => <ThemePagePublicUrlCell row={row} handle={rowHandles[index]} t={t} />,
-          },
-          {
-            key: "publish",
-            header: t("Publish"),
-            cell: (row, index) => (
-              <ThemePagePublishCell
-                row={row}
-                saving={savingPageId === row.pageId}
-                onSetPublished={(published) => setPagePublished(row.pageId, published)}
-                handle={rowHandles[index]}
-                t={t}
-              />
-            ),
-          },
-          {
-            key: "actions",
-            header: t("More"),
-            cell: (row, index) => (
-              <RowMenu
-                triggerLabel={t('Actions for "{title}"').replace("{title}", () => row.pageId)}
-                agentHandle={`${rowHandles[index]}-menu`}
-                items={themePageRowMenuItems({
-                  row,
-                  handlers: { onOpenDetails: setDetailPageId, onEdit: ({ pageId }, _options = {}) => navigate({ routePath: themeStudioRoutePath({ themeId, pageId }) }) },
-                  t,
-                })}
-              />
-            ),
-          },
-        ]}
-      />
+      <Kui fx={entrance}>
+        <DataTable
+          rows={pages}
+          rowKey={(row) => row.pageId}
+          empty={<ThemePagesEmptyState t={t} />}
+          columns={[
+            {
+              key: "page",
+              header: t("Page"),
+              // The page id IS the Theme Studio link (see this file's header) — same
+              // destination/handle/label the old standalone "Theme Studio" column carried. No
+              // `target`/`rel`: this is an in-app admin destination, and
+              // `installInternalLinkInterceptor` (`@jini-ai/admin/browser`) deliberately declines to
+              // intercept any anchor carrying a `target`, so `_blank` would cost a full SPA reload in
+              // a second tab.
+              cell: (row, index) => (
+                <a
+                  href={themeStudioHref({ themeId, pageId: row.pageId })}
+                  {...agentHandle({ handle: `${rowHandles[index]}-edit` }, { role: "link", label: "Open this theme page in Theme Studio" })}
+                >
+                  {row.pageId}
+                </a>
+              ),
+            },
+            {
+              key: "url",
+              header: t("URL"),
+              cell: (row, index) => <ThemePagePublicUrlCell row={row} handle={rowHandles[index]} t={t} />,
+            },
+            {
+              key: "publish",
+              header: t("Publish"),
+              cell: (row, index) => (
+                <ThemePagePublishCell
+                  row={row}
+                  saving={savingPageId === row.pageId}
+                  onSetPublished={(published) => setPagePublished(row.pageId, published)}
+                  handle={rowHandles[index]}
+                  t={t}
+                />
+              ),
+            },
+            {
+              key: "actions",
+              header: t("More"),
+              cell: (row, index) => (
+                <RowMenu
+                  triggerLabel={t('Actions for "{title}"').replace("{title}", () => row.pageId)}
+                  agentHandle={`${rowHandles[index]}-menu`}
+                  items={themePageRowMenuItems({
+                    row,
+                    handlers: { onOpenDetails: setDetailPageId, onEdit: ({ pageId }, _options = {}) => navigate({ routePath: themeStudioRoutePath({ themeId, pageId }) }) },
+                    t,
+                  })}
+                />
+              ),
+            },
+          ]}
+        />
+      </Kui>
       <ThemePageDetailsModal row={detailRow} onClose={() => setDetailPageId(null)} t={t} />
     </>
   );

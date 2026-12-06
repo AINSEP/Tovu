@@ -1,3 +1,5 @@
+import "../../styles/feature-entrances.css";
+import { Kui } from "kuinetic/react";
 import { AllSitesTab, SiteTrashTab } from "./sites-list-tabs";
 import { LocalSiteConfirmDialog } from "@jini-ai/admin/screens/sites/LocalSiteConfirmDialog";
 import { agentHandle } from "@jini-ai/core/agent-handles";
@@ -343,7 +345,7 @@ function SitesWriteNotices({ writeError, localError }: { writeError: string | nu
   </>;
 }
 
-export function Sites({ useReturnToSiteListOnCreateHook = useReturnToSiteListOnCreate, ...props }: SitesProps & { useReturnToSiteListOnCreateHook?: typeof useReturnToSiteListOnCreate } = {}) {
+export function Sites({ useReturnToSiteListOnCreateHook = useReturnToSiteListOnCreate, ...props }: SitesProps & { useReturnToSiteListOnCreateHook?: typeof useReturnToSiteListOnCreate } = {}): ReactNode {
   const controller = resolveSitesHook({ override: props.useSitesHook })();
   const { snapshot, listStatus, listError, writeError, switchingEnabled, outlook, createdName, sites, t } = controller;
   const listPrefs = resolveListPrefsHook({ override: props.useListPrefsHook })();
@@ -361,7 +363,7 @@ export function Sites({ useReturnToSiteListOnCreateHook = useReturnToSiteListOnC
 
   return (
     <div className="page sites-page">
-      <div className="page-header">
+      <Kui className="page-header" fx="fade-up 160ms distance:6px on:load">
         <div className="page-header-text">
           <p className="page-kicker">{t("Overview")}</p>
           <h1 className="page-title">{t("Sites")}</h1>
@@ -369,7 +371,7 @@ export function Sites({ useReturnToSiteListOnCreateHook = useReturnToSiteListOnC
             {t("Each site has its own content, uploads, themes, and admin. Start several sites at once.")}
           </p>
         </div>
-      </div>
+      </Kui>
 
       <SitesWriteNotices writeError={writeError} localError={controller.localSites?.error} />
       {switchingEnabled ? null : <SwitchingDisabledNotice t={t} />}

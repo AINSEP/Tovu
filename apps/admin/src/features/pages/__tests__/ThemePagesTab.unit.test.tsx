@@ -1,6 +1,8 @@
-import { render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
+import { fireEvent, render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
+import { Animator } from "kuinetic/core";
 import { ThemePagesTab } from "../ThemePagesTab";
 import type { ThemePageRow } from "@jini-ai/admin/pages/hooks/use-theme-pages.hooks";
 import { Pages } from "../Pages";
@@ -17,6 +19,73 @@ const candidate: ThemePageRow = { pageId: "pricing", filePath: "render/pages/pri
 function props() {
   return { pages: [candidate], activeThemeId: "north-star", error: null, savingPageId: null, setPagePublished: vi.fn(), t: (key: string) => key };
 }
+
+describe("Theme Pages — table entrance", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("staggers only the first three native body rows when the initial load resolves", () => {
+    const p = props();
+    const pages = [candidate, ...["about", "terms", "contact"].map((pageId) => ({ ...candidate, pageId }))];
+    const process = vi.spyOn(Animator.prototype, "processDeclaration");
+    const view = render(<ThemePagesTab {...p} pages={null} />);
+    expect(screen.getByText("Loading theme pages…")).toBeInTheDocument();
+    expect(process).not.toHaveBeenCalled();
+
+    view.rerender(<ThemePagesTab {...p} pages={pages} />);
+    const table = screen.getByRole("table");
+    expect(within(table).getByRole("columnheader", { name: "Page" })).toBeInTheDocument();
+    const rows = [...table.querySelectorAll("tbody > tr")];
+    expect(rows).toHaveLength(4);
+    const declaration = table.closest("[data-kui]")?.getAttribute("data-kui");
+    expect(declaration).toMatch(/^fade-in\b/);
+    expect(declaration).toMatch(/\btarget:/);
+    expect(declaration).toMatch(/\bcascade:/);
+    const host = table.closest("[data-kui]")!;
+    const animator = process.mock.contexts[0] as Animator;
+    expect(animator.derivedOf(host)).toEqual(rows.slice(0, 3));
+    expect(rows[3]).not.toHaveAttribute("data-kui-state");
+
+    fireEvent.click(within(table).getByRole("switch", { name: "Publish pricing" }));
+    expect(p.setPagePublished).toHaveBeenCalledWith("pricing", false);
+    view.rerender(<ThemePagesTab {...p} pages={pages} savingPageId="pricing" />);
+    const refreshed = pages.map((row) => ({ ...row, published: false }));
+    view.rerender(<ThemePagesTab {...p} pages={refreshed} />);
+    expect(screen.getByRole("table")).toBe(table);
+    expect(process).toHaveBeenCalledTimes(1);
+
+    view.rerender(<ThemePagesTab {...p} pages={null} />);
+    view.rerender(<ThemePagesTab {...p} pages={refreshed} />);
+    expect(screen.getByRole("table").closest("[data-kui]")).toBeNull();
+    expect(process).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not animate when the initial result is empty and a later refresh adds rows", () => {
+    const process = vi.spyOn(Animator.prototype, "processDeclaration");
+    const p = props();
+    const view = render(<ThemePagesTab {...p} pages={[]} />);
+    expect(screen.getByText("No theme pages.")).toBeInTheDocument();
+    view.rerender(<ThemePagesTab {...p} />);
+    expect(screen.getByRole("table").closest("[data-kui]")).toBeNull();
+    expect(process).not.toHaveBeenCalled();
+  });
+
+  it("releases the StrictMode probe binding and clears the row binding on unmount", () => {
+    const process = vi.spyOn(Animator.prototype, "processDeclaration");
+    const forget = vi.spyOn(Animator.prototype, "forget");
+    const view = render(<StrictMode><ThemePagesTab {...props()} /></StrictMode>);
+    const row = screen.getByRole("link", { name: "pricing" }).closest("tr")!;
+    const host = row.closest("[data-kui]")!;
+    expect(process).toHaveBeenCalledTimes(2);
+    expect(forget.mock.calls).toEqual([[host]]);
+    const animator = process.mock.contexts[1] as Animator;
+    expect(animator.derivedOf(host)).toEqual([row]);
+
+    view.unmount();
+    expect(forget.mock.calls).toEqual([[host], [host]]);
+    expect(animator.derivedOf(host)).toEqual([]);
+    expect(row).not.toHaveAttribute("data-kui-state");
+  });
+});
 
 it("shows an initial error instead of loading, then keeps loaded rows visible with a later error", () => {
   // F6.2 regression target: return an error-only view even after pages have loaded, or hide the error banner.

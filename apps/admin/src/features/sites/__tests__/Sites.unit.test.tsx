@@ -1,6 +1,8 @@
 import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, within } from "@/__tests__/render-with-jini-kits";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
+import { Animator } from "kuinetic/core";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { Sites } from "../Sites";
@@ -306,6 +308,51 @@ describe("Sites — load and error states", () => {
     expect(screen.getByText("A folder with that name already exists under sites/.")).toBeTruthy();
     // The grid is still rendered underneath the banner — `alpha`'s own card badge proves it.
     expect(screen.getAllByText("Serving now")).toHaveLength(1);
+  });
+});
+
+describe("Sites — header entrance", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("binds once the header loads and does not replay on tab changes or refetches", () => {
+    const process = vi.spyOn(Animator.prototype, "processDeclaration");
+    const useSitesHook = vi.fn(() => controllerFixture({ snapshot: undefined, sites: [], listStatus: "loading" }));
+    const view = render(<Sites useListPrefsHook={staticListPrefs} useSitesHook={useSitesHook} />);
+    expect(screen.getByText("Loading sites…")).toBeInTheDocument();
+    expect(process).not.toHaveBeenCalled();
+
+    useSitesHook.mockReturnValue(controllerFixture());
+    view.rerender(<Sites useListPrefsHook={staticListPrefs} useSitesHook={useSitesHook} />);
+    const heading = screen.getByRole("heading", { name: "Sites", level: 1 });
+    const header = heading.closest(".page-header");
+    expect(header).toHaveAttribute("data-kui", "fade-up 160ms distance:6px on:load");
+    expect(header?.parentElement).toHaveClass("sites-page");
+    expect(screen.getByRole("tab", { name: /All sites/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "New site" })).toBeInTheDocument();
+    expect(process).toHaveBeenCalledTimes(1);
+
+    view.rerender(<Sites useListPrefsHook={staticListPrefs} useSitesHook={useSitesHook} tabId="new" />);
+    useSitesHook.mockReturnValue(controllerFixture({ listStatus: "loading" }));
+    view.rerender(<Sites useListPrefsHook={staticListPrefs} useSitesHook={useSitesHook} tabId="new" />);
+    useSitesHook.mockReturnValue(controllerFixture());
+    view.rerender(<Sites useListPrefsHook={staticListPrefs} useSitesHook={useSitesHook} tabId="new" />);
+    expect(screen.getByRole("heading", { name: "Sites", level: 1 })).toBe(heading);
+    expect(process).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases the StrictMode probe binding and clears the real binding on unmount", () => {
+    const process = vi.spyOn(Animator.prototype, "processDeclaration");
+    const forget = vi.spyOn(Animator.prototype, "forget");
+    const controller = controllerFixture();
+    const view = render(<StrictMode><Sites useListPrefsHook={staticListPrefs} useSitesHook={() => controller} /></StrictMode>);
+    const header = screen.getByRole("heading", { name: "Sites", level: 1 }).closest(".page-header");
+    expect(process).toHaveBeenCalledTimes(2);
+    expect(forget.mock.calls).toEqual([[header]]);
+    expect(header).toHaveAttribute("data-kui-state");
+
+    view.unmount();
+    expect(forget.mock.calls).toEqual([[header], [header]]);
+    expect(header).not.toHaveAttribute("data-kui-state");
   });
 });
 
