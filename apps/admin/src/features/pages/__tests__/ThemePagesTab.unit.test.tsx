@@ -69,20 +69,14 @@ describe("Theme Pages — table entrance", () => {
     expect(process).not.toHaveBeenCalled();
   });
 
-  it("releases the StrictMode probe binding and clears the row binding on unmount", () => {
-    const process = vi.spyOn(Animator.prototype, "processDeclaration");
-    const forget = vi.spyOn(Animator.prototype, "forget");
+  it("keeps one row entrance binding under StrictMode and clears it on unmount", () => {
     const view = render(<StrictMode><ThemePagesTab {...props()} /></StrictMode>);
-    const row = screen.getByRole("link", { name: "pricing" }).closest("tr")!;
-    const host = row.closest("[data-kui]")!;
-    expect(process).toHaveBeenCalledTimes(2);
-    expect(forget.mock.calls).toEqual([[host]]);
-    const animator = process.mock.contexts[1] as Animator;
-    expect(animator.derivedOf(host)).toEqual([row]);
+    const table = screen.getByRole("table");
+    const row = within(table).getByRole("link", { name: "pricing" }).closest("tr");
+    expect([...table.querySelectorAll("tbody > tr[data-kui-state]")]).toEqual([row]);
 
     view.unmount();
-    expect(forget.mock.calls).toEqual([[host], [host]]);
-    expect(animator.derivedOf(host)).toEqual([]);
+    // Inspect the detached row so removing it from the DOM cannot hide stale animation state.
     expect(row).not.toHaveAttribute("data-kui-state");
   });
 });

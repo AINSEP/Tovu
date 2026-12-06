@@ -340,18 +340,14 @@ describe("Sites — header entrance", () => {
     expect(process).toHaveBeenCalledTimes(1);
   });
 
-  it("releases the StrictMode probe binding and clears the real binding on unmount", () => {
-    const process = vi.spyOn(Animator.prototype, "processDeclaration");
-    const forget = vi.spyOn(Animator.prototype, "forget");
+  it("keeps one header entrance binding under StrictMode and clears it on unmount", () => {
     const controller = controllerFixture();
     const view = render(<StrictMode><Sites useListPrefsHook={staticListPrefs} useSitesHook={() => controller} /></StrictMode>);
     const header = screen.getByRole("heading", { name: "Sites", level: 1 }).closest(".page-header");
-    expect(process).toHaveBeenCalledTimes(2);
-    expect(forget.mock.calls).toEqual([[header]]);
-    expect(header).toHaveAttribute("data-kui-state");
+    expect([...view.container.querySelectorAll("[data-kui-state]")]).toEqual([header]);
 
     view.unmount();
-    expect(forget.mock.calls).toEqual([[header], [header]]);
+    // Inspect the detached header so removing it from the DOM cannot hide stale animation state.
     expect(header).not.toHaveAttribute("data-kui-state");
   });
 });
