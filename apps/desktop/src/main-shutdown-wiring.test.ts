@@ -21,7 +21,9 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import os from "node:os";
 import { stripTypeScriptTypes } from "node:module";
+import { formatErrorForLog } from "@jini-ai/core";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { handleStop } from "./project-ipc.server.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 import { sitesFilePath, trackSite } from "./tracked-sites.ts";
@@ -234,14 +236,46 @@ test("a quit attempt during the drain is held until the drain completes, not let
   );
 });
 
-test("the drain arms the force-exit deadline itself, so a held quit cannot outlive a hung drain", () => {
-  // Holding a second Cmd+Q removed its accidental escape from a hung drain (endSiteSession's loopback
-  // logout has no timeout of its own). quit-signals.ts arms its deadline only for a signal.
-  const handler = beforeQuitHandler();
-  const draining = handler.indexOf('quitPhase = "draining";');
-  assert.notEqual(draining, -1, "expected before-quit to enter the draining phase");
-  assert.match(handler.slice(draining), /const drainDeadline = setTimeout\(\(\) => app\.exit\(1\), QUIT_DEADLINE_MS\);\s*drainDeadline\.unref\(\);/);
+test("signal and menu quits use the same shutdown deadline", () => {
   assert.match(source, /deadlineMs: QUIT_DEADLINE_MS,/, "a signal and a Cmd+Q must get the same bound");
+});
+
+test("macOS Quit hides all windows and the Dock icon before cleanup can stall", async () => {
+  const events: string[] = [];
+  const stuck = deferred();
+  let onQuit!: (event: { preventDefault: () => void }) => void;
+  let deadline!: () => void;
+  vm.runInNewContext(runnableBeforeQuitHandler(), {
+    app: {
+      on: (_event: string, listener: typeof onQuit) => { onQuit = listener; },
+      dock: { hide: () => { events.push("dock hidden"); } },
+      quit: () => assert.fail("the pending cleanup did not finish"),
+      exit: (code: number) => { events.push(`exit ${code}`); },
+    },
+    BrowserWindow: { getAllWindows: () => [1, 2].map(id => ({ hide: () => { events.push(`window ${id} hidden`); } })) },
+    lastWindowQuit: { onQuitStarted: () => {} }, stopSiteLifecycle: () => {},
+    disposeDesktopRoutines: () => {}, siteDiscovery: { abortAll: () => {} },
+    productState: { disposers: [], product: { dispose: () => { events.push("cleanup started"); return stuck.promise; } } },
+    desktopChatHost: undefined, desktopAgentRuntime: { dispose: async () => {} }, disposeDesktopAgentRuntime,
+    desktopMcpHttp: { close: async () => {} }, stopRunningImports: async () => {},
+    siteThemePreviews: { dispose: () => {} }, desktopAgentService: { shutdown: async () => {} },
+    quitPhase: "idle", openSites: new Map(), pendingTeardowns: createShutdownTracker({}),
+    decideBeforeQuit, desktopUpdater: { finalQuitHeldForUpdate: () => false },
+    setTimeout: (callback: () => void, ms: number) => {
+      assert.equal(ms, 15_000);
+      deadline = callback;
+      return { unref: () => {} };
+    },
+    QUIT_DEADLINE_MS: 15_000, console: { error: () => {} },
+  });
+  onQuit({ preventDefault: () => {} });
+  const hidden = ["dock hidden", "window 1 hidden", "window 2 hidden"];
+  assert.deepEqual(events.slice(0, hidden.length), hidden, "the UI must disappear synchronously, before waiting on cleanup");
+  await flush();
+  assert.deepEqual(events, [...hidden, "cleanup started"]);
+  onQuit({ preventDefault: () => {} });
+  deadline();
+  assert.deepEqual(events, [...hidden, "cleanup started", "exit 1"], "a stalled drain must still exit at the deadline");
 });
 
 test("a failed agent-service shutdown still waits for every tracked teardown before quitting", async () => {
@@ -255,6 +289,7 @@ test("a failed agent-service shutdown still waits for every tracked teardown bef
   const logged: string[] = [];
   vm.runInNewContext(runnableBeforeQuitHandler(), {
     console: { error: (line: string) => { logged.push(line); } },
+    formatErrorForLog, TOVU_ERROR_REDACTION_OPTIONS,
     lastWindowQuit: { onQuitStarted: () => {} },
     stopSiteLifecycle: () => {},
     app: {
@@ -286,6 +321,6 @@ test("a failed agent-service shutdown still waits for every tracked teardown bef
   }
   assert.equal(finalQuits, 1);
   assert.equal(logged.length, 1);
-  assert.match((logged[0] ?? ""), /agent service shutdown failed/);
+  assert.match((logged[0] ?? ""), /Could not stop the agent service during Quit/);
   assert.match((logged[0] ?? ""), /agent service stuck/);
 });

@@ -318,6 +318,7 @@ function buildCliEnv({ baseEnv, siteDir }: { baseEnv?: NodeJS.ProcessEnv; siteDi
       "JINI_DESKTOP_RENDER_URL", "JINI_DESKTOP_RENDER_TOKEN",
       // Only a main that spawned this server may supply its desktop capability.
       DESKTOP_MCP_URL_ENV, DESKTOP_MCP_TOKEN_ENV, DESKTOP_MCP_HANDOFF_ENV,
+      "TOVU_DESKTOP_CLI_PARENT_PID",
       ...(siteDir ? ["TOVU_SITE_DIR", "TOVU_AGENT_CWD"] : [])],
   }, { caseInsensitive: true });
   const env = isolated.env;
@@ -326,6 +327,7 @@ function buildCliEnv({ baseEnv, siteDir }: { baseEnv?: NodeJS.ProcessEnv; siteDi
   }
 
   env.ELECTRON_RUN_AS_NODE = "1";
+  env.TOVU_DESKTOP_CLI_PARENT_PID = String(process.pid);
 
   if (siteDir) {
     env.TOVU_SITE_DIR = siteDir;

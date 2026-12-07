@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "./desktop-lifetime.js";
 import { mapErrorToCliOutcome } from "./errors.js";
 import { printBareUsageAndExit, printUsageToStderr } from "./help.js";
 import { createProgram } from "./program.js";

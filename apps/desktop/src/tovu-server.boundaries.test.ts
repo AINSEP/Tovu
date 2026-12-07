@@ -2,7 +2,10 @@
  * (a one-char match would leak the rest), each CLI line regex is anchored per side, and the spawned
  * environment drops inherited relocation/render capabilities (site-scoped ones only with a site). */
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { buildCliEnv, parseBootLine, parseBootToken, parseCliErrorLine, redactBootToken } from './tovu-server.ts';
 
 test('redactBootToken removes the entire token line (LF or CRLF, empty token too) and keeps the rest', () => {
@@ -44,7 +47,7 @@ test('buildCliEnv drops inherited relocation and render capabilities, and the si
   const warnings: string[] = [];
   const withSite = buildCliEnv({ baseEnv: base, siteDir: '/sites/new' }, { warn: (m) => warnings.push(m) });
   const { TOVU_ADMIN_PASSWORD: password, ...rest } = withSite;
-  assert.deepEqual(rest, { PATH: '/bin', ELECTRON_RUN_AS_NODE: '1', TOVU_SITE_DIR: '/sites/new', TOVU_ADMIN_USER: 'admin' });
+  assert.deepEqual(rest, { PATH: '/bin', ELECTRON_RUN_AS_NODE: '1', TOVU_DESKTOP_CLI_PARENT_PID: String(process.pid), TOVU_SITE_DIR: '/sites/new', TOVU_ADMIN_USER: 'admin' });
   assert.match(password!, /^[0-9a-f]{64}$/, 'a fresh pair: the inherited password half is never reused');
   assert.notEqual(buildCliEnv({ baseEnv: base, siteDir: '/sites/new' }, { warn: () => {} }).TOVU_ADMIN_PASSWORD, password);
   assert.equal(warnings.length, 1);
@@ -56,4 +59,41 @@ test('buildCliEnv drops inherited relocation and render capabilities, and the si
   buildCliEnv({ baseEnv: { PATH: '/bin' } }, { warn: (m) => quiet.push(m) });
   assert.deepEqual(quiet, []);
   assert.equal(base.TOVU_PLUGINS_DIR, '/p', 'the caller env is never mutated');
+});
+
+test('the desktop CLI exits before running a command if its original launcher is already gone', () => {
+  const entry = fileURLToPath(new URL('../../website/src/cli/main.ts', import.meta.url));
+  const env = buildCliEnv({ baseEnv: process.env }, { warn: () => {} });
+  const run = (parent: number) => spawnSync(process.execPath, ['--import', 'tsx', entry, '--help'], {
+    env: { ...env, TOVU_DESKTOP_CLI_PARENT_PID: String(parent) }, encoding: 'utf8', timeout: 45_000,
+  });
+  const orphan = run(process.ppid); // It is an ancestor, but it is not this child's direct parent.
+  assert.ifError(orphan.error);
+  assert.equal(orphan.status, 1, 'an orphaned desktop CLI must not run the requested command');
+  assert.match(orphan.stderr, /Tovu Desktop closed/);
+  assert.equal(orphan.stdout, '');
+  const owned = run(process.pid);
+  assert.ifError(owned.error);
+  assert.equal(owned.status, 0, owned.stderr);
+  assert.match(owned.stdout, /Usage: tovu/);
+});
+
+test('a detached desktop CLI exits when its launcher IPC closes', async (t) => {
+  const entry = fileURLToPath(new URL('../../website/src/cli/main.ts', import.meta.url));
+  // Keep a real CLI subprocess busy after it has imported its entrypoint, without booting a site.
+  const keepAlive = `data:text/javascript,${encodeURIComponent(`process.once('beforeExit', () => {
+    setInterval(() => {}, 1000); process.send('ready');
+  });`)}`;
+  const child = spawn(process.execPath, ['--import', 'tsx', '--import', keepAlive, entry, 'introspect'], {
+    env: { ...buildCliEnv({ baseEnv: process.env }, { warn: () => {} }), TOVU_DESKTOP_CLI_PARENT_PID: String(process.pid) },
+    detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); });
+  await Promise.race([
+    once(child, 'message', { signal: AbortSignal.timeout(45_000) }),
+    once(child, 'exit').then(([code]) => assert.fail(`desktop CLI exited with ${code} before its launcher disconnected`)),
+  ]);
+  const exited = once(child, 'exit', { signal: AbortSignal.timeout(2_000) });
+  child.disconnect();
+  assert.deepEqual(await exited, [1, null]);
 });
