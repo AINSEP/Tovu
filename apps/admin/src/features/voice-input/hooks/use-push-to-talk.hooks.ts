@@ -83,7 +83,9 @@ export function describeAvailability({ availability }: { availability: Transcrip
   return { available: false, unavailableReason: describeVoiceUnavailability({ reason: availability.reason, appName: "Tovu" }) };
 }
 
-/** Cancelled attempts never send audio to the recognizer or deliver a transcript. */
+const TRANSCRIPTION_TIMEOUT_MS = 30_000;
+
+/** Release the recorder and discard any pending result. */
 function discardCapture(capture: PushToTalkCapture): void {
   void capture.cancel().catch((error: unknown) => {
     console.error("[voice] Could not cancel voice capture", describeErrorForLog({ err: error }));
@@ -97,6 +99,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
   const [state, setState] = useState<PushToTalkState>(INITIAL_PUSH_TO_TALK_STATE);
   const [availability, setAvailability] = useState<TranscriptionAvailability | null>(null);
   const captureRef = useRef<PushToTalkCapture | null>(null);
+  const transcriptionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useVoiceAvailability({ voicePort, setAvailability });
 
   // Event ordering must not rely on React committing a render between press and release.
@@ -106,6 +109,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
   }, []);
 
   useEffect(() => () => {
+    clearTimeout(transcriptionTimer.current);
     const capture = captureRef.current;
     captureRef.current = null;
     if (capture) discardCapture(capture);
@@ -121,7 +125,6 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
       () => {
         if (captureRef.current !== capture) return;
         transition({ type: "mic-granted" });
-        if (liveState.current.status !== "recording") captureRef.current = null;
       },
       (error: unknown) => {
         if (captureRef.current !== capture) return;
@@ -135,24 +138,33 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
     const capture = captureRef.current;
     if (!capture) return;
     if (liveState.current.status === "requesting-mic") {
-      transition({ type: "stop" });
+      // The obsolete grant can still settle, but no longer owns the current hold.
+      captureRef.current = null;
+      liveState.current = INITIAL_PUSH_TO_TALK_STATE;
+      setState(liveState.current);
       discardCapture(capture);
       return;
     }
     if (liveState.current.status !== "recording") return;
 
     transition({ type: "stop" });
+    const finish = (event: PushToTalkEvent) => {
+      if (captureRef.current !== capture) return false;
+      captureRef.current = null;
+      clearTimeout(transcriptionTimer.current);
+      transcriptionTimer.current = undefined;
+      transition(event);
+      return true;
+    };
+    transcriptionTimer.current = setTimeout(() => {
+      if (finish({ type: "transcribe-failed", reason: "Transcription timed out. Try again." })) discardCapture(capture);
+    }, TRANSCRIPTION_TIMEOUT_MS);
     void capture.stopAndTranscribe().then(
       (text) => {
-        if (captureRef.current !== capture) return;
-        captureRef.current = null;
-        transition({ type: "transcript-ready" });
-        if (text.trim().length > 0) onTranscript(text);
+        if (finish({ type: "transcript-ready" }) && text.trim().length > 0) onTranscript(text);
       },
       (error: unknown) => {
-        if (captureRef.current !== capture) return;
-        captureRef.current = null;
-        transition({ type: "transcribe-failed", reason: describeCaptureError({ error }) });
+        finish({ type: "transcribe-failed", reason: describeCaptureError({ error }) });
       },
     );
   }, [onTranscript, transition]);

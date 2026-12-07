@@ -110,12 +110,12 @@ describe("usePushToTalk — recording lifecycle", () => {
     expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
   });
 
-  it("can start a new hold after an early release even when discarding the old recording fails", async () => {
+  it("starts another hold before the previous microphone grant settles", async () => {
     let grant!: () => void;
     const start = new Promise<void>(resolve => { grant = resolve; });
     const discarded = fakeCapture({
       start: () => start,
-      cancel: vi.fn(async () => { throw new Error("discard failed"); }),
+
     });
     const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("next hold") });
     const port = fakePort();
@@ -127,13 +127,16 @@ describe("usePushToTalk — recording lifecycle", () => {
     await waitFor(() => expect(result.current.available).toBe(true));
     act(() => result.current.startHold());
     act(() => result.current.endHold());
-    await act(async () => { grant(); await start; });
     expect(discarded.cancel).toHaveBeenCalledTimes(1);
     expect(discarded.stopAndTranscribe).not.toHaveBeenCalled();
     expect(result.current.indicator.label).toBe("Hold to talk");
     expect(onTranscript).not.toHaveBeenCalled();
     act(() => result.current.startHold());
+    expect(next.start).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
+    await act(async () => { grant(); await start; });
+    expect(result.current.indicator.isRecording).toBe(true);
+    expect(discarded.stopAndTranscribe).not.toHaveBeenCalled();
     act(() => result.current.endHold());
     await waitFor(() => expect(onTranscript).toHaveBeenCalledWith("next hold"));
     expect(onTranscript).toHaveBeenCalledTimes(1);
@@ -266,6 +269,41 @@ describe("usePushToTalk — recording lifecycle", () => {
     await act(async () => { resolveStart(); await startPromise; });
     expect(result.current.indicator.isRecording).toBe(false);
     expect(onTranscript).not.toHaveBeenCalled();
+  });
+
+  it("times out a hung recognizer and ignores its late result during the next hold", async () => {
+    let deliverLate!: (text: string) => void;
+    const hung = fakeCapture({ stopAndTranscribe: () => new Promise((resolve) => { deliverLate = resolve; }) });
+    const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("second hold") });
+    const createCapture = vi.fn().mockReturnValueOnce(hung).mockReturnValueOnce(next);
+    const onTranscript = vi.fn();
+    const port = fakePort();
+    const { result } = renderHook(() => usePushToTalk({
+      options: { onTranscript, voicePort: port },
+      overrides: { createCapture },
+    }));
+    await waitFor(() => expect(result.current.available).toBe(true));
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => { result.current.startHold(); });
+      expect(result.current.indicator.isRecording).toBe(true);
+      act(() => result.current.endHold());
+      expect(result.current.indicator.label).toBe("Transcribing…");
+
+      act(() => vi.advanceTimersByTime(30_000));
+      expect(result.current.indicator.label).toBe("Transcription timed out. Try again.");
+      await act(async () => { result.current.startHold(); });
+      expect(result.current.indicator.isRecording).toBe(true);
+
+      await act(async () => { deliverLate("too late"); });
+      expect(onTranscript).not.toHaveBeenCalled();
+      expect(result.current.indicator.isRecording).toBe(true);
+      await act(async () => { result.current.endHold(); });
+      expect(onTranscript.mock.calls).toEqual([["second hold"]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a retry after an error works: pointerdown from the error state starts a fresh capture", async () => {
