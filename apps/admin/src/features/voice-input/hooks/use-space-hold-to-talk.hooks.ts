@@ -1,7 +1,6 @@
 /**
- * @file Binds the hold-space-to-talk gesture to the composer's own textarea. All of the "should
- * this fire" reasoning lives in Jini's `space-hold-rules` and is tested there directly; this hook owns
- * only the listeners, the timer, and the mic-must-never-stay-live cleanup.
+ * @file Binds hold-Space to the composer's textarea. This hook owns the empty-draft and IME
+ * guards, the hold threshold, key-repeat suppression, and release on keyup or focus loss.
  *
  * **How it reaches the textarea.** `@jini-ai/chat`'s `Composer` renders host content into
  * `.jini-composer-leading` inside `.jini-composer`, and exposes no ref to its own textarea. This
