@@ -177,6 +177,30 @@ describe("useSpaceHoldToTalk", () => {
     expect(onRelease).toHaveBeenCalledTimes(1);
   });
 
+  it("releases the old hold and binds to a replacement textarea without a hook rerender", async () => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    const onRelease = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease });
+    pressSpace(textarea);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(1);
+
+    const replacement = textarea.cloneNode() as HTMLTextAreaElement;
+    await act(async () => { textarea.replaceWith(replacement); });
+    expect(onRelease).toHaveBeenCalledTimes(1);
+
+    pressSpace(textarea);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(1);
+
+    pressSpace(replacement);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(2);
+    releaseSpace(replacement);
+    expect(onRelease).toHaveBeenCalledTimes(2);
+  });
+
   it("stops listening after unmount", () => {
     const { anchor, textarea } = mountComposerLikeDom();
     const onEngage = vi.fn();

@@ -69,9 +69,25 @@ export function useSpaceHoldToTalk(options: UseSpaceHoldToTalkOptions, _optional
   const callbacksRef = useRef({ onEngage, onRelease });
   callbacksRef.current = { onEngage, onRelease };
   useEffect(() => {
-    const textarea = findComposerTextarea({ anchor: anchorRef.current });
-    if (!textarea || !enabled) return undefined;
-    return bindSpaceHoldListeners({ textarea, phaseRef, timerRef, callbacksRef });
+    const composer = anchorRef.current?.closest(COMPOSER_ROOT_SELECTOR);
+    if (!enabled || !composer) return undefined;
+    let textarea: HTMLTextAreaElement | null = null;
+    let unbind: (() => void) | undefined;
+    const rebind = () => {
+      const next = findComposerTextarea({ anchor: anchorRef.current });
+      if (next === textarea) return;
+      unbind?.();
+      textarea = next;
+      unbind = next ? bindSpaceHoldListeners({ textarea: next, phaseRef, timerRef, callbacksRef }) : undefined;
+    };
+    rebind();
+    // The chat package can replace its textarea without rerendering this slot.
+    const observer = new MutationObserver(rebind);
+    observer.observe(composer, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      unbind?.();
+    };
   }, [anchorRef, enabled]);
 }
 
