@@ -2524,3 +2524,5 @@ Evidence: Open-Marketing ADS-memory/.local-artifacts/codex-runs/2026-12-03-day/f
 - auth-propagation x2 (tool search_tools Authorization header present / absent)
 - theme boundaries "rejects embedded palette and font literals…"
 - Gap: Nightly last ran on main 12-04; nothing ran the full suites on the 0.7.8 lanes before publish.
+- 06:30 PT (published 0.7.8 bug): @jini-ai/ui declares @radix-ui/react-slot ^1.3.3 as a peer. A host that also installs @excalidraw/excalidraw (which brings react-slot 1.1.2) gets npm ERESOLVE. Fix in deps-audit: Radix primitives go in ui dependencies, not peers.
+- 08:10 PT (published 0.7.8 bug, review-found): @jini-ai/server ./storage/legacy/sqlite imports @jini-ai/chat/store/legacy/sqlite, but server doesn't declare chat as a runtime dependency (it's only a dev dependency). It works only because @jini-ai/daemon pulls chat in transitively. Fix + a guard for undeclared sibling imports in deps-audit follow-up 6.
