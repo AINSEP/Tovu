@@ -117,7 +117,7 @@ jobs:
         run: npm --workspace apps/desktop test
 
   redirects-tool-invoke-journey:
-    name: Redirect edit parity (browser)
+    name: Redirect edit parity and assistant voice (browser)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -136,4 +136,4 @@ jobs:
       - run: npm ci --prefix apps/admin
       - run: npm ci --prefix apps/site-chat
       - run: npx --no-install playwright install --with-deps --only-shell chromium
-      - run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts --project=chromium
+      - run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts assistant-voice.journey.ts --project=chromium
