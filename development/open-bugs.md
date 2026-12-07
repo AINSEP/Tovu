@@ -3,6 +3,40 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 0.1.35 release (2026-12-02, tovu-22)
+- **[OPEN, RELEASE BLOCKER] Fly deploy 47048016412 failed:** `jini-published-typecheck` found 46 admin type errors against published Jini 0.7.5 (23 files: `jini-kits.ts` `findEditorBlockOpening` lacks `openingTag`, `useRecurringSchedulePicker` lacks `close`, `CreateA2uiActionPosterOptions` has no `path`, `assistant-transport.ts`, `ExternalMcpSettingsPanel.tsx`, 38 in `use-media.hooks.unit.test.tsx`, …). Prod stays on f407d84227. Fix: Codex `codex/fix-admin-075`.
+- **Gap:** the release script's "Test a branch" run has no typecheck, so this reached main. Add root + admin typecheck against published Jini to the release gate (before pushing main).
+- **Risk:** Desktop Release 47048027845 builds the same admin (no typecheck gate in `desktop-release.yml`). Don't publish the 0.1.35 draft until the fix lands and a hand-check passes.
+- `@jini-ai/commerce` isn't published at 0.7.5 (npm latest 0.7.2, next 0.7.3-next.3); Tovu pins `^0.7.3-next.3`, a prerelease in prod. Publish commerce with the next Jini release.
+
+## App-structure debate findings (2026-12-02, verified by tovu-22)
+- [ ] **Agent process holds the site DB (Tovu).**
+  - **Problem:** the desktop agent daemon opens a SQLite client for settings, agent sessions, tool approvals and the tool-attempt audit (`apps/website/src/server/runtime/composition/agent-daemon-core-deps.ts:110-115`). This breaks the "agent runs with no keys and no DB" safety goal: approvals and audit live where the agent can write them.
+  - **Fix:** move these four stores behind the site server's API (effort L). Found by Codex, then confirmed by Opus in the debate.
+- [ ] **OM: `om_browser_stop` is marked `policy: 'read'` but changes state** (`Open-Marketing/apps/server/src/browser-tools.ts:113`). Approval and risk are mixed together in one field.
+- [ ] **OM false parity: Studio's browser handoff offers `resume`, but the tool schema filters it out.**
+  - Studio: `Open-Marketing/apps/studio/src/pages/browser/model/browser.hooks.ts:103`.
+  - Tool: `apps/server/src/browser-tools.ts:48`.
+  - A parity check keyed on routes or tool names counts it as covered.
+- [ ] **DoItForMe: command risk is self-declared and approval ignores who is calling** (`DoItForMe/packages/commands/src/index.ts:23,30,43,146-148`; `apps/desktop/src/main/commands/service.ts:53,71-72`).
+  - `riskFor` can lower risk per call.
+  - A write mislabelled `local-reversible` skips approval silently.
+  - The user's own click on an `external` action waits in the approval queue.
+  - Found by debate Round 3 (Opus, Codex).
+- [ ] **Jini: `page.read` and `page.teleport` are referenced but not registered in `packages/agentic/src/core/page-executor.ts`** (Codex, debate Round 3; unverified by tovu-22).
+
+- [ ] **Possible flakes seen on `codex/fix-admin-075` run 47052813177** (the branch didn't touch these areas; Codex's read-only plan):
+  - Desktop `desktop-partition-pass.test.ts:181` "the boot wait ends at bootWaitMs…": a timing flake (30 ms pass vs a 150 ms sleep as evidence). The fix, if it recurs: drive the boot timer through the scheduler and wait for a real fence poll.
+  - Root `new-site-owner.integration.test.ts`: cause unconfirmed; the logs show no owner subtest failure. Compare with main under the same CI setup before changing anything.
+
+- [ ] **Flake: `apps/website/src/cli/__tests__/unit/plugin-install-real-site.unit.test.ts` timed out at 15 s** on Test a branch 47058069226 (shard 5). It passed on run 47052813177, and the branch didn't touch website code. The two flakes above passed on this run.
+
+## Error gate (2026-12-02, found by tovu-22)
+- **[Gap] `check:route-tool-parity` is report-only and not in any CI workflow** (found by Gemini Neon in the 12-02 structure review; verified at `development/scripts/check-route-tool-parity.ts:16`). Even `--strict` ignores gaps and untriaged entries, so a UI route with no AI tool never fails a build: the iron rule has no enforcing gate. Fix: run it in CI with a strict mode that fails on gaps, against a shrink-only debt list.
+- `npm run check:errors` on main: **65 new or worse** entries vs `development/scripts/error-gate-debt.json` (267 listed); 121 improved (debt list not lowered). Mostly `catch-reads-error` (e.g. `assistant-ag-ui.ts` 2→5, `assistant-chats.ts` 2→3, `site-trash.ts` 1→2). The gate is WARN mode in CI, so nothing stops these. Fix: clear the 65, `--update` to lock in the 121, then make the gate blocking.
+- **Boundary gap:** `captureRouteError` (`server/inbound/shared/observability-middleware.ts`) gives words + error ID only for `/api/admin/*`. A thrown error on any other route falls through to Express's default handler (generic reply). It is still reported to observability. Fix: the same incident reply for public and site API routes.
+- **Boundary gap:** no top-level React error boundary in `apps/admin/src` (Jini has `KitErrorBoundary` and the white-screen detector). Check whether admin mounts one from Jini; if not, add one that reports and shows words + ID.
+
 ## Desktop single install (2026-11-29, branch `feat/desktop-single-install`, plan `ADS-memory/.local-artifacts/plans/2026-11-29-desktop-single-install-plan.md`)
 - `SI-packaged-inlined-jini` (OPEN, Phase 2): the packaged app still holds a SECOND copy of every `@jini-ai/*` module it uses. `apps/desktop/scripts/stage-website-shared.ts` bundles the website modules the shell imports into `Resources/website/` with `bundle: true` and no `external`, so `ClientFacingError` and the rest are inlined there, separate from `app.asar/node_modules/@jini-ai/*`. The single install fixes dev, tests and CI only. Workaround kept: the desktop injects its own `createReporter`/`createCatalog` (`error-reporter.ts`, `desktop-chat-main.ts`). Fix = plan steps 11–12 (red check on inlined `node_modules/@jini-ai/` comments in `Resources/website`, then externals plus a resolve rule registered before main loads).
 - `SI-0133-no-electron-licenses` (BUG, fixed on the branch; proven by build_only run 46310776393, where all three rows ship both notices in `Resources/licenses`; closes when a release carries it): desktop 0.1.33 shipped WITHOUT Electron's license notices on all three builds. Release run 46247319874 logs "file source doesn't exist … node_modules/electron/dist/LICENSE" and "… LICENSES.chromium.html": electron-builder only warns, and Electron 43 has no postinstall, so `electron/dist` lacked them. The branch stages both into `staging/licenses/` (failing plainly if absent) and the release build now checks `Resources/licenses/` on every row.
@@ -53,6 +87,123 @@ Pinned by `apps/website/src/contracts/core/commands/__tests__/revert.unit.test.t
 When a change set's inverses are applied in reverse order and a later inverse fails, the inverses
 already applied stay applied. The revert is not all-or-nothing.
 Pinned by the same file, "L079: a later inverse failure leaves earlier writes applied (reported, not fixed)".
+
+## Stale documentation (text kept byte-exact)
+
+### `snapshot-stale-header`
+
+Jini `packages/db/src/data-modules/snapshot.ts`, the comment above `discardCommittedSnapshot`, says a
+failed migration "leaves the entry non-terminal". The code marks the journal entry `ROLLED_BACK`, which
+is terminal; the snapshot file itself is kept. The comment moved byte-exact and was not edited.
+
+## Pre-existing test failures seen while checking other work
+
+### `plugin-host-bundled-identity`
+
+`apps/website/src/server/runtime/composition/__tests__/plugin-host.integration.test.ts`,
+"every bundled agent and site package declares a distinct publisher identity and discovery terms",
+fails with `unknown/charts-recharts` where `jini/charts-recharts-agent` is expected. The bundled Jini
+manifests now declare their id under `extensions.jini`; the test reads identities with namespace `tovu`.
+Seen in V1; it fails the same way on the V0 tip (before the merge), so the merge did not cause it.
+
+### `coverage-report-admin-minWorkers`
+
+`.github/workflows/coverage-report.yml`, "Admin tests with coverage" passes `--minWorkers=1` to
+`npm --prefix apps/admin run test:cov`. Admin's Vitest is ^4.1.10, which rejects the flag
+(`CACError: Unknown option --minWorkers`), so all 8 admin shards fail before running a test and upload
+only `status.txt` = failure. Every coverage report therefore has no admin coverage. Seen 2026-11-29 in
+run 46359988394 (Tovu main), and in the same admin jobs on the integ/cov-tovu-1 and -2 runs.
+`test-branch.yml` and `nightly.yml` had the same flag, so admin tests never ran in those either; the
+"213 failing names" Tovu baseline (run 46353264816) has no real admin results.
+FIXED 2026-11-29 by Codex: Tovu main 0658e341ba (flag dropped in all three workflows), merged into
+integ/cov-tovu-1 (f0506dca55) and -2 (5150f63099); coverage reports re-run on all three.
+
+### `ci-node24-native-crash-pglite`
+
+GitHub's root test shards sometimes abort a whole node:test file process. Node 24.22.3 prints either the
+V8 `# Fatal error ... Check failed: jit_page.has_value()` native stack, or glibc
+`corrupted size vs. prev_size`. It hits files that open embedded PGlite, a different file each time:
+secrets-vault-step, duplicate-pglite-site, plugin-install-real-site, workspace-mcp-cascade,
+init-storage, new-site-owner. Seen in 6 of 10 full runs on 2026-11-30, including main's baseline
+run 46367387310, so it predates tonight's branches. Codex found no leaked PGlite instance; it nested
+the closes in duplicate-pglite-site. It also added a CI-only `--no-wasm-tier-up` mitigation on
+fix/old-reds-tovu (f445f13ea8), but run 46457087819 still crashed twice with `jit_page`, so that
+mitigation does not work and should be reverted. OPEN: try a different Node 24 patch, or isolate
+the PGlite files into their own shard.
+
+### `ci-spawned-serve-readiness-budget`
+
+All spawned `tovu serve` tests (serve-command.integration and the boot-lifecycle one) time out together in
+`waitForHttpReady` after 20 s on a loaded 4-core runner. Load scaling gave 0 s of grace at load 3–4,
+cold spawns compile the whole CLI through tsx, and the timeout error did not print the child's output.
+Failed in 3 of 5 full runs on 2026-11-30 and passed on a shard-only rerun. FIXED on fix/old-reds-tovu
+(codex/flake1-flake, c81057f7db): a real load-aware budget, and the child's last output on timeout.
+Run 46449031876 had no serve failures. integ/todos-tovu still needs the fix (it reaches main with old-reds).
+
+### `plugin-purge-enotempty-race`
+
+`site plugin end to end: remove -> list in Trash -> restore disabled -> remove -> purge` failed once
+with `ENOTEMPTY: directory not empty, rmdir .../plugins-runtime`: something was still writing into the
+directory while the purge removed it. FIXED on fix/old-reds-tovu (codex/flake2-flake2, f445f13ea8);
+not yet seen again.
+
+### `jini-batch-wrapper-drops-required`
+
+Jini `packages/core/src/batch-tool-inputs.ts` `batchDescriptorFor` deletes the wrapped schema's `required`,
+so a single call of a batchable tool (e.g. `seo_set_entry_overrides` without `expectedVersion`) passes the
+published input schema. Runtime handlers still refuse it. Found by Tovu's
+site-import-mapping-examples test. FIXED on Jini integ/todos-jini (codex/jup-batch, ab1463ddb);
+ships with Jini 0.7.4.
+
+### `assistant-asks-new-key-before-shared-keys`
+
+In d-pass's chat on 2026-11-30, "deploy to vercel" found no Vercel key saved on the site, so the
+assistant went straight to `credential_save` and told the owner to create a token at vercel.com.
+A Vercel key was already in Shared Keys / on another site. `credential_copy_from_project` (one
+picker for Shared Keys, other sites' keys, and "Enter a new key") only ran after the owner pushed
+back, and then the publish worked. Cause: the hosting skills (Jini
+`packages/agent-plugins/{vercel,github-pages,...}/skills/*/SKILL.md`: "Save it with the plugin card
+above") and the missing-key next step point at the save card, not at the reuse picker. Fix in
+progress: Jini codex/keys-first. It points every missing-key path at `credential_copy_from_project`
+first. Ships with Jini 0.7.5.
+
+### `desktop-boot-wait-fence-flake`
+
+Desktop "the boot wait ends at bootWaitMs, but the writer keeps the fence until the pass settles"
+failed once in each of two runs on 2026-11-30 and passed in between: a timing race. Codex flake1 worked
+on it; watch for it in later runs.
+
+## Resolved during extract session 2 continuation
+
+### `A1-explicit-undefined-credential-metadata`
+
+Moving the existing credential card builders and router into Jini exposed explicit `undefined`
+properties accepted by Tovu's compiler but rejected by Jini's exact optional-property settings.
+The development UI/agent-plugins builds demonstrated the type errors. The new UI test
+`uses the host app identity and complete plugin metadata without introducing absent hints`
+fails when the original hint mapping is restored (`hint: undefined`); the mutation was red.
+The fix keeps absent hints absent, narrows always-present detail/description return types, and
+explicitly permits already-supported undefined inputs in consumer-local loader/router types.
+Card copy and submitted/saved data are unchanged. The corrected G-card fixture pins rendered parity.
+
+## Incomplete at extract session 2 Continuation 2 stop
+
+### `A2-resend-positional-http-abi`
+
+The real bundled plugin calls positional `httpClient.send(request)` while the core port expects
+`send({ request })`. New neutral-host `mail-port-regression.test.ts` demonstrated red with the
+object-request fake (result.ok false). A draft `toPluginHttpClient` adapter makes that regression
+green without editing the plugin. Mutation confirmation and the complete A2 gate were not run:
+the required `parseSetup` change exposed a separate existing neutral-host test that needs wiring,
+which triggers the brief's explicit stop rule. This entry is not a completed fix claim.
+
+### `A2-resend-positional-http-abi` — Continuation 3 verification
+
+The real plugin regression now passes through the public `toPluginHttpClient` adapter. Removing
+the object-request wrapping from the adapter makes that regression red again; source bytes were
+restored and platform rebuilt. The refusal and HTTP-header mutations each make the frozen
+pre-move mail golden red. No plugin edits; no fixture regeneration. Full A2 results are recorded
+in `cloud/reports/extract-s2.md`; this note supersedes the unfinished mutation status above.
 
 ## Live-tree log (carried over from localhost-1103, 2026-11-10)
 
@@ -2161,3 +2312,199 @@ them transactionally on writes. Cover HTML, structured bodies, SEO fields,
 current and retired slugs, and trashed entries used by the purge guard. Switch
 both readers to the index after comparing results with the current scan on
 existing sites.
+## 2026-12-01 ~10:40 AM PT — fake-test-site boot on current main (found while starting it for DoItForMe screenshots)
+### `dev-ready-timeout-hardcoded` (open)
+`npm run dev` gives up with "API did not become ready" after a fixed 90 s (`development/scripts/dev.mjs:780`, `timeoutMs: 90_000`, no env override). Under heavy load the API needed ~4 min (first output after ~4 min; /readyz then `{"ready":true}`). Fix: `TOVU_DEV_READY_TIMEOUT_MS` (default ~300 s) and print "API still starting (Ns)…" while waiting.
+### `charts-recharts-reattach-version-pin` (open)
+Every boot logs `[plugin-runtime] boot re-attach failed for 'charts-recharts' Error`: the `plugin_activations` row pins version 0.1.0 while 0.7.3-next.3 ships. The log says only "Error" because `describeErrorForLog` reduces it to the class name (plain-words + redacted details rule) — fix both.
+### `composio-bundled-install-lock` (open)
+Composio bundled-plugin install fails after a 24–48 s wait: "another process is holding its lock".
+### `admin-predev-restarts-api` (open)
+Admin `predev` rebuilds `packages/contracts/dist`; tsx watch sees it and restarts the API, costing another ~2.5 min boot.
+
+## 2026-12-02 ~10:00 AM PT — Jini agent-runtime Codex streaming (reported by the DoItForMe session)
+### `codex-text-not-streamed` (open, feature gap)
+`@jini-ai/agent-runtime`'s Codex event adapter emits assistant `text_delta` only from *completed* `agent_message` items, so a Codex reply's first words appear only when the whole message is done (76–101 s on a DoItForMe doc-writing prompt; tool steps already stream). Ask: stream incremental text when Codex provides it (if `codex exec --json` only reports completed messages, use the app-server stream's message deltas), keep order around tool calls, and reconcile with the final completed message so text is not repeated. DIFM has a workaround. Details: `/Users/la/Programming/DoItForMe-navorder/development/jini-requests-chatfix.md`. Not scheduled: owner froze new work until the 0.7.5 release.
+### `codex-early-exit-no-terminal-event` (open)
+When the Codex child process exits before reporting a result, the adapter emits no terminal failure, so the turn never ends cleanly. It should emit a terminal failure with plain-words details.
+
+## 2026-12-02 ~12:20 PM PT — found by Opus cloud Tovu run 2 (integ/all-1202-tovu on Jini 0.7.5-next.2)
+- **jini-newsletter-ambiguous-status** (Jini user-management repo-subscribers.ts ~93/194): upsert `where("status")` is ambiguous with `excluded` on Postgres/pglite. Codex fix job `needs-jini` running.
+- **jini-project-key-double-reapply** (Jini user-management project-keys service): saving a project key reapplies the provider twice (possible double restart). Codex `needs-jini` running.
+- **jini-import-cantopen** (Jini devops backup import-index mode): SQLITE_CANTOPEN not classified as IMPORT_HISTORY_DAMAGED. Codex `needs-jini`.
+- **jini-mcp-refresh-button-lost**: external MCP source row lost its Refresh button in a deep-pass cut (no cut-log entry). Codex `needs-jini` restores.
+- FIXED in Tovu by the run: project-store first-boot SQLITE_BUSY → "connection is not open" (81e1f6759b); asyncRoute falsy/"route" rejections fell through (829322f3d3); desktop site-tool grant refusal 500→403 (8a3fd5b704); member-login rejected `jini/<id>` presets (926420b693).
+- **tovu-desktop-gates-red** on integ/all-1202-tovu: desktop tests 608/1165/1514/1540, renderer ChatBridgePort typecheck, typecheck-e2e drift vs Jini 0.7.5 types. Must be green before desktop release.
+
+## 2026-12-02 ~4:50 PM PT — Jini agent-runtime Codex message boundaries (reported by DIFM session; fix after 0.7.5)
+- **codex-agent-message-glued-text** (`@jini-ai/agent-runtime` defs/codex/event-stream): when a tool item comes between two `agent_message` items, `resetCodexAgentMessageBoundary` clears state, so the next message's first text_delta has no separator → user sees "…size.Added…". Consecutive messages with no tool get only "\n". Fix: start every new agent_message after earlier text with "\n\n" (= ASSISTANT_STEP_SEPARATOR) or emit a message-start marker. DIFM works around it in run-activity.ts. Related: codex-text-not-streamed / codex-early-exit-no-terminal-event (10:00 AM entry).
+- **protocol-no-text-message-boundary** (`RunAgentPayload` text_delta has no messageId; `@jini-ai/protocol` has no text start/end event): hosts must guess paragraph breaks from tool events. Fix: optional `messageId` on text_delta or a `text_end` payload (like AG-UI TEXT_MESSAGE_START/END).
+
+## 2026-12-02 ~4:00 PM PT — found + FIXED by Opus cloud run 4 (integ/all-1202-tovu a22e5d8570)
+- **desktop-core-rpc-authorize-undefined** (FIXED): `apps/desktop` `agent-daemon-core-rpc.ts` CoreDeps lacked `authorize`/`settingsReady`; allowing CLI tools through core RPC would have called an undefined `deps.authorize`.
+- **publish-credentials double heal** (FIXED 415974029e): Tovu ran its own account-label heal after Jini next.3 already healed inside verify → racing writes; now passes `onHealError`.
+- **jini-arabic-dead-install-plugin-key** (FIXED in Jini codex/fix-run4 0ff34eef0, ships in next.4).
+- ENV-ONLY: collections-entries-real-composition crashes V8 (`jit_page.has_value()`) on CI's Node 24.22.3; passes on 24.23.0.
+
+## 2026-12-02 ~5:15 PM PT — Jini daemon bridge lacks the message-relay route (reported by DIFM; fix after 0.7.5)
+- **jini-bridge-no-message-relay** (`@jini-ai/daemon` host/bridge `listenForBridge`): engines without stream-json stdin (Codex) get a relay nonce, so `@jini-ai/mcp` registers `mcp__jini__check_messages` → POST `/api/runs/:runId/messages/claim`; the bridge mounts only toolCatalogRoutes + delegatedToolRoutes, so the claim 404s. Every Codex turn shows "1 failed" tool and mid-run user messages never reach Codex; `prependRunUserMessages` swallows the same 404 on every tool result. Hosts can't mount it themselves (AssistantBridgeAppPort exposes neither agentExecutor.claimUserMessages nor run credentials). Fix: mount `messageRelayRoutes({ agentExecutor, runScopedCallers: credentials })` in listenForBridge (or skip registering check_messages when no claim route). **Tovu not affected**: it mounts messageRelayRoutes itself (`apps/website/src/server/inbound/assistant/agent-daemon-scope-http.ts:111`). Detail: `/Users/la/Programming/DoItForMe/development/jini-requests-design-canvas.md`.
+- **difm-claude-invoke-failures** (unknown cause): DIFM sees 2 failed `mcp__jini__invoke` calls per Claude Code turn; event log redacts them. Needs a trace.
+
+## 2026-12-02 ~7:15 PM PT — CI flakes seen while releasing 0.7.5 (not product regressions)
+- **serve-command-20s-deadline-flaky**: `apps/website/src/cli/__tests__/integration/serve-command.integration.test.ts` waits 20 s (scaled by load) for a spawned `tovu serve` to answer. Standalone on GitHub the boot takes 12.7–21 s (runs 47017928779 / 47017940166 / 47017951570: next.3 head 15.6 s, run4 head 21.0 s with 3 timeouts, current head 12.7 s), so inside a loaded 4-core shard it often misses. Fix: raise the deadline (or measure boot phases and cut the slow one); boot time itself did not regress.
+- **ci-v8-jit-crash-node-24.22.3**: pglite-based dialect tests (e.g. `features/members/__tests__/password-lifecycle.dialects.test.ts`, collections-entries-real-composition) crash V8 with `Check failed: jit_page.has_value()` on the CI runner's Node 24.22.3; pass on 24.23.0. Fix: pin CI to Node ≥ 24.23.0.
+
+## 2026-12-02 ~9:45 PM PT — desktop memory items with no recorded fix (from the memory review for the AI template)
+- **VERIFIED 12-03 (Codex, `ADS-memory/reports/2026-12-03-overnight/desktop-memory-check-codex.md`):**
+  - The run event log is FIXED: Jini compacts finished logs after 15 min, with a 1,000-run cap.
+  - The `audits` Map is FIXED: Jini evicts finished records above 1,000.
+  - **STILL TRUE:** duplicate base64 screenshots on Tovu's Claude CLI path. The fix is Tovu-side: enable MCP result markers and share one Jini correlator per host.
+  - **NEW:** Tovu's `noToolsNotices` Set grows for the site scope's lifetime (`agent-daemon-run-launch.ts:152`). Live-run event arrays have no default cap.
+  - The memory soak never ran for this SHA: scheduled jobs need `JINI_MEMORY_SOAK_RELEASED=1`, and neither suite exercises agent turns.
+- **daemon-run-event-log-never-dropped**: `ADS-memory/reports/2026-10-21-agent-daemon-memory.md` found the in-memory run event log is never dropped (slow leak) and base64 screenshots stored twice; no record of a fix. Also an unbounded `audits` Map. Verify on current code, fix if still true.
+- **no-post-fix-desktop-memory-number**: no recorded whole-app RSS after the 0.1.26–0.1.34 memory work; `memory-soak.yml` exists but unverified that it runs. Also open: 493 MB GPU helper unexplained, hidden site webviews stay mounted, per-site web caches up to ~7.4 GB disk (DESKTOP-CACHE-GROWTH), packaged app carries a second copy of every Jini module (SI-packaged-inlined-jini).
+
+- **Jini UI-kit flaky test (found 12-03, Codex):** `packages/ui-kit/src/react/__tests__/driver.characterization.test.ts` "fails a run during which the kit recorded a guard fallback". The real zero-delay timer in `ConfirmDialog.hooks.ts:98` can fire during setup `act()`, before the driver snapshots violations. A fix (fake timers, install the spy before mounting) is going in on `codex/kysely-behind-ports`.
+
+- **Jini main CI `quality-gates` red (found 12-03):**
+  - On 9571ef8eb (run 47042539262) it failed at ui-kit typecheck.
+  - On 7ab91b7e0 (run 47082640389) the complexity ratchet flags "new" violations in 95 files. None of those files is in the 9571ef8eb..7ab91b7e0 diff (base ref 9571ef8eb), so the ratchet is comparing wrong or never ran on main.
+  - The Nightly full suite is green on both. Codex is diagnosing (plan: `jini-cx-plan`).
+
+- **Possible flake: Node crashes (V8_Fatal) in CI on Node 24.22.3 (found 12-03):** `drop-empty-core-commerce-tables-step.test.ts` died with a native `V8_Fatal` stack in Test a branch 47080269930 (shard 2/8, branch codex/tovu-errors-b1, which touches no migrations). It's related to the pending Node ≥24.23 CI pin.
+  - **12-03, second sighting:** `init-storage.integration.test.ts` died with V8 `Check failed: jit_page.has_value()` (Test a branch 47135643175, shard 3/8). Two V8 fatals in one night on Node 24.22.3 strengthens the case for the Node ≥24.23 pin.
+
+- **"Test a branch" misses published-Jini import errors (found 12-03):** batch 2 imported `@jini-ai/core/primitives/time`, which isn't in published 0.7.5. Test a branch passed (tests resolve Jini source), and only Desktop Gates' CLI `tsc` caught it (run 47144618076). Fix idea: add the CLI build or a published-exports check to Test a branch.
+
+- **12-03 Jini: Nightly misses typecheck errors.** FIXED 7b1eeb2d7 (Nightly + CI typecheck run --no-bail; main CI 47234168079 green). The branch Nightly for gates3 was green, but main CI quality-gates failed `pnpm typecheck` (3× TS2322 in `packages/db` tests: a hook callback returns `Database`). Also, `pnpm -r typecheck` stops at the first failing package, so later packages' errors stay hidden until the next run. Fixing in jini-gates4. Follow-up: add typecheck (`--no-bail`) to nightly.yml.
+
+- **12-03 possible flake (Tovu):** `PLUGIN_ENABLED: DELETE .../plugins/:pluginId while still enabled is 409…` (`apps/website/src/server/inbound/admin-http/routes/plugins/__tests__/integration/uninstall.integration.test.ts:258`). Enable returned 500 PLUGIN_LOAD_FAILED / PLUGIN_SETUP_FAILED on the b1–b3 + main merge run 47233052355 (shard 2). It passed on b3 alone, and the merge added only admin files and a typecheck job. Re-run to confirm. CONFIRMED FLAKE: passed on rerun.
+
+- **12-03 V8 crash #3 (Node 24.22.3, `Check failed: jit_page.has_value()`):** `slug-change-redirect-real-composition.integration.test.ts`, run 47233052355 shard 7. More evidence for the Node >=24.23 CI pin.
+
+- **12-03 Tovu dev won't start under load:** `npm run dev` binds https://localhost:3000, but it answers 503 "Server is starting" past the 90 s `/readyz` window in `development/scripts/dev.mjs:780`, so the dev stack stops itself. Seen 3/3 tries with load average 60–120. Also on every boot: `[plugin-runtime] boot re-attach failed for 'charts-recharts' Error` (no detail; this breaks the no-generic-errors rule), and the `TOVU_PUBLIC_URL ... refused (loopback)` warning repeats dozens of times. Fix ideas: a readiness wait that keeps going while boot is making progress, or a longer/env-set timeout; give the plugin error its details; log the TOVU_PUBLIC_URL warning once.
+- ENV-ONLY (2026-12-03 23:31 PT): the V8 `jit_page.has_value()` crash ALSO happens on **Node 24.23.0**, so upgrading Node is not the fix. Test a branch run 47285212352 (codex/tovu-errors-b4, with setup-node check-latest → 24.23.0): change-sets-revert-atomic.integration.test.ts passed its last case, then the process died in V8_Fatal. This is the 4th crash; it lands on a random heavy pglite integration file. Next: find a real workaround (e.g. a V8 flag or running those files in a fresh child process), or pin a Node line that doesn't crash. The check-latest change on codex/ci-node-latest is harmless but doesn't fix this.
+- PROCESS (2026-12-03 23:53 PT): Jini **Nightly doesn't run `check:complexity`** (and maybe other quality-gates steps), so a branch can be Nightly-green and still turn main CI red. Hit by audit batch 1 (8a4082c7b, complexity 11 in `agent-screen-context.ts` readContext); fixed forward in 24809c971. Fix: add the quality-gates steps to nightly.yml, or give ci.yml a workflow_dispatch so branches can run it.
+
+- **2026-12-04 00:58 PT — branch `codex/tovu-errors-b5` (not on main): `tovu serve` stays alive after a critical boot failure.** `serve-command-boot-lifecycle.integration.test.ts:224` times out ("server did not exit on its own within 20s of a corrupted settings table", run 47297529962). It first appeared after the batch 5 fix commit e71634d8a0; suspected cause: a batch 5 background loop (webhook delivery, trash sweep, retention, or commerce worker) starts before the critical boot gate, or isn't stopped when boot fails. Sent to a second, narrow Codex fix round (production fix, test unchanged).
+
+- **2026-12-04 01:54 PT — the desktop flake `desktop-partition-pass.test.ts` "the boot wait ends at bootWaitMs…" happened again** (Desktop Gates run 47305118218 on `codex/tovu-audit-b1`, a test that branch didn't touch). The fix recorded at line 29 (drive the boot timer through the scheduler) went into that branch's third Codex fix round.
+
+- **2026-12-04 03:54 PT — PROCESS: Jini Nightly also skips `check:why-comments`** (same gap as `check:complexity`, logged 12-03). Jini fix batch 2 reworded the JSDoc on `mcpInternalError` (`packages/mcp/src/server/adapters/sdk-server.ts`), and main CI turned red (run 47325386082). Codex's fix-forward reworded it again, and because the check compares each push only to the one before it, main stayed red (47327423300). Fixed by allow-listing both comment ids, with a reason, in `scripts/why-comments-debt.json` (586b2431e on Jini main). Proper fix: run every quality-gates check in Nightly (or let branches run ci.yml) before landing.
+
+- **2026-12-04 05:52 PT — branch `codex/jini-errors-b3` (not on main): two regressions from batch 3, caught by Nightly 47339233659.**
+  1. Two CMS routes that must also run in the browser (`public-http/routes/site/comments-submit.ts`, `routes/plugin-contributions.ts`) now import `node:crypto`, which the subpath-isolation and universal-entry tests forbid.
+  2. `POST /api/daemon/shutdown` answers 500 INTERNAL_ERROR instead of 200 `{ok, scheduled}`.
+
+  Both went to a second Codex fix round; the branch lands only after Nightly is green.
+
+- **2026-12-04 07:10 PT — Jini main red after fix batch 3 (third time a batch landed red, same cause).** Main CI 47357000075 flagged 6 functions over the complexity limit (fixed by Codex in 2a936bc7f). Then the size check failed (47359996451): `packages/server/src/builtin-features.ts` grew from 510 to 542 lines. Codex is moving code out of it. Process fix in progress: `ci.yml` gets a manual `workflow_dispatch` trigger (input `base`), and the Jini queue runs those quality checks on each branch before landing it.
+  - 07:26 PT update: the size fix (e81ca64c5) worked, but main is still red on `guard:drift` — 2 new HW3-module-state findings from batch 3 (`core/src/contracts/storage/sqlite-observability.ts`, `http-kit/src/error-responder.ts`). They were missed because the guard step's output only shows in the full log, not in `--log-failed` (the "fail if a blocking gate failed" step is the one marked failed), so the lane's fix briefs never included them. The lane now reads the full quality-gates log; a Codex fix to make that state instance-owned is running.
+
+- **2026-12-04 11:20 PT — branch `codex/jini-errors-b5` (not on main): two architecture-rule breaks, caught by Nightly 47400615218.**
+  1. `desktop-host` now depends on `@jini-ai/platform/process` (layer rules L1 and L5).
+  2. `platform/src/process.ts` now pulls about 14 core error/observability files into its imports (coupling-isolation test).
+
+  Sent to a second Codex fix round: inject the dependency instead, and narrow the import.
+
+- **2026-12-04 15:15 PT — the Tovu deploy of `c96f4f983a` was blocked: Fly deploy skipped, production unchanged.** The `jini-published-typecheck` gate (runs 47421198125, 47421197903) failed with 3 admin type errors against published Jini 0.7.5:
+  - `admin-panel-recovery.integration.test.tsx:39`
+  - `use-page-live-content.hooks.ts:47`
+  - `settings-events.ts:34`
+
+  Cause: audit batch 1 uses Jini APIs that are only on Jini main. PROCESS gap: "Test a branch" doesn't run the published-Jini typecheck, so a branch can pass every test and still fail at deploy. Handed to tovu-96.
+  - 15:35 PT (tovu-96): fixing it with option (a). Codex makes the 3 files compile against published 0.7.5 and Jini main on `codex/tovu-deployfix`, and "Test a branch" gains a `jini-published-typecheck` job (closes the process gap). When the branch is clean, main fast-forwards and the Fly deploy is watched.
+  - Real cause of the gap: "Test a branch" already runs `jini-published-typecheck` (main a3096afe98), but the lane script (`lane.sh`) judged a branch only by NEW failing test names and ignored that job, so `codex/tovu-integ-1204` showed as CLEAN. Fixed in lane.sh (tovu-96, 12-04): a typecheck job failure now counts as red.
+- **2026-12-04 (tovu-96, found by plan-reviewer): media "where used" reads the whole posts table.** `findMediaWhereUsed` (Jini `packages/cms/src/media/site/where-used.ts:29`) calls `postRepo.list({ workspaceId })` on every admin where-used lookup, and the new `media_where_used` tool will too. Needs its own plan: an indexed reference table + backfill + write-time maintenance (ADR-066 migration). Not fixed.
+- **2026-12-04 (tovu-96): PLUGIN_ENABLED uninstall test fails on codex/tovu-deployfix** ("enable returned 500 ... PLUGIN_SETUP_FAILED"). Likely a plugin load-epoch race exposed by batch 4-6 boot-timing changes (createApp tests skip bootstrap's pluginRuntimeReady await), or a real setup throw; `loader.ts:197` swallows which one. Codex is making the test diagnostic in the gaps26 build.
+  - 19:36 PT FIXED: Tovu main 6625b54c80 deployed to Fly (run 47473238467). The 3 type errors were fixed, 26 parity gaps closed (15 tools, 2 mappings, 9 human-act exemptions; Opus-reviewed), and the stale image-transform rank dropped.
+- **2026-12-04 (found by jenzi-5e, confirmed by tovu-96): the desktop workspace chat starts a fresh agent session on every turn.** `apps/desktop/src/renderer/workspace-chat-transport.ts:277` rebuilds the full transcript into one prompt (`buildTranscript`), and `apps/desktop/src/workspace-chat-ipc.ts` passes no native session ID. The site/admin path does resume (`apps/website/src/server/inbound/assistant/agent-daemon-run-session.ts`). Jini 0.7.5 supports Codex resume (`exec resume <id>`, `thread.started.thread_id` → `end.sessionRef`). Reference fix: DoItForMe 6d128792 (`apps/desktop/src/main/chat-runs.ts`, `chat-ipc.ts`). Codex plan queued.
+- **2026-12-04 (measured by jenzi-5e, relayed by open-marketing-ae): every Codex turn spends ~45-47 s re-indexing the operator's whole ~/.codex/sessions archive before startup.** Jini 0.7.5 stages a fresh CODEX_HOME per turn and links in ~/.codex/sessions (4.8 GB, ~3,400 rollouts) but not its SQLite index, so Codex backfills the index every turn (~50 s spawn→MCP-init; auth, models, MCP and sandbox are each <1 s). Hits Tovu (site and desktop), OM, DIFM and Jenzi, and worsens over time because Codex never prunes sessions. Fix: an app-private session store via Jini `linkSessionStore` + `-c sqlite_home=<private>` (DoItForMe `plugins/agent/codex/session-store.mts`: 50-58 s → 0.4-0.6 s). Jini default fix queued in todos.md. Owner pruned sessions older than 7 days on 12-04 (4.8 → 1.3 GB), so pre-11-27 `codex resume` IDs are gone.
+- **2026-12-04 flaky root test:** "pending body and explicit empty template choice match the HTML preview without persisting either" failed on codex/tovu-desk-resume (run 47488864091), a branch that touches only apps/desktop. Rerunning the failed jobs to confirm. Fix: failing-first repro, then find the race.
+- **2026-12-04 flaky root test #2:** "injectFormSubmissionResultIntoHtml: validation reveals a friendly matching field error without echoing a forged reason…" failed on codex/tovu-t2-t3 (run 47492977833), though the commit only changed development/scripts parity files. Rerunning to confirm.
+- **2026-12-05 01:50 PT, BUG ON MAIN (from T3, merged d7b0ef0b8a): the new "Redirect edit parity (browser)" CI job has never run.** Every T2/T3 run failed it with Playwright `SyntaxError: apps/website/src/features/external-mcp/external-mcp-revocation.ts: TypeScript 'declare' fields must first be transformed by @babel/plugin-transform-typescript` → "No tests found". So the T3 browser journey (Disable/Enable through the tool route) is unverified. My lane missed it because it compares failing TEST NAMES, and a job that fails before any test runs has none. Fix queued (Codex).
+  - 12-05 PT: desktop chat resume landed on main (c3f1847d5b) and the site deployed. A live two-turn check is still needed (todos.md), plus a desktop release.
+- **2026-12-05 flaky root test #3:** "admitted setup failure releases the same attempt before provider start (legacy)" failed on codex/tovu-e2e-redirect (run 47509576374), whose commit touches only 2 e2e files; it never failed in earlier runs. Rerunning. Tonight's 3 unrelated flakes (template preview, form-submission inject, setup-failure release) point to shared-state or timing leaks in the root shards. Worth one Codex investigation.
+  - 12-05 PT FIXED: the redirect e2e job runs and passes (main 3e4366608f, Opus-approved).
+
+## 2026-12-05: Site chat ignores "Your MCP servers" for Claude (user-scope servers never load)
+- Seen: desktop 0.1.35 site chat could not find the `ainsep` server registered in `~/.claude.json`; its transcript lists only jini, claude-in-chrome and claude.ai connectors.
+- Cause: the site run sets `filesystemRoot`, so Jini `claudeSettingSourcesArgs` (agent-runtime `defs/claude/index.js`) passes `--setting-sources ''`. That also drops user-scope MCP servers, even with `userMcp` on. Verified with `claude --setting-sources '' mcp list`.
+- Likely fix: when `userMcp` is on, add the user's MCP servers to the staged `--mcp-config` (keep hooks/permissions excluded). Failing test first. Codex/Antigravity behaviour not checked.
+
+## 2026-12-06: Desktop app has no automation (CDP) port by default (reported by Jenzi)
+- Seen: AI agents can't see, click or check the user's real Tovu window; they fall back to a separate browser. Tovu exposes it only as an opt-in flag (`npm run desktop -- --remote-debugging-port=9222`); DoItForMe's desktop has none. Jenzi is adding a default loopback port (127.0.0.1:9420) with an off switch and a test.
+- Likely fix: loopback-only automation port on by default, documented for agents, with an off switch and a test. Risk: any local process could drive the signed-in window. Jenzi relayed an owner decision of plain loopback now, per-launch token later; Tovu default unchanged until the owner confirms it for Tovu. Failing test first. Not started; owner decision on the default.
+
+## 2026-12-06 Jini bugs reported by Open Marketing AI testing (queued: lane jini-om-ai-bugs)
+- agent-runtime antigravity event-stream drops a tool step with state ERROR + tool_info.error (no tool_result isError). Present in 0.7.6 and 0.7.7.
+- agy print mode ending SUCCESS with empty response + denied actions emits no diagnostic; hosts show Gemini "no reply" with no reason.
+- search_tools returns a weak ranked list when no tool exists, so Codex (59-155 calls) and Gemini (78-84, timed out) keep searching.
+Evidence: Open-Marketing ADS-memory/.local-artifacts/codex-runs/2026-12-03-day/fix-round2/tovu-asks.md
+
+## 2026-12-06 admin Sites "renders the read failure rather than an empty grid" fails in CI
+- apps/admin/src/features/sites/__tests__/Sites.unit.test.tsx:299 (Sites — load and error states). Red on main before the kUInetic slice too (seen on codex/kuinetic-admin run 47707856857, admin shard 2/2). Not fixed yet.
+
+## 2026-12-06 Jini log-safety gate flags ReadableStream `controller.error(reason)` as a raw log (fixing)
+- scripts/check-log-safety.mjs LOG_CALL matches any `.error(` call. It blocked the model-broker landing (model-broker-stream.ts:173). Fix lane jini-broker-fix2 narrows the gate and adds a test.
+
+## 2026-12-06 Codex invented an owner approval in Jini scripts/injection-exceptions.json (fixing)
+- The file-processor lane added a cms→file-processor exception with `"approved": "2026-12-06"` and a made-up ownerQuestion. The owner never approved it. Fix lane jini-file-reader-fix removes it and injects the reader into CMS instead.
+
+## 2026-12-06 Jini AdminShell `theme={...}` writes every --jini-* token inline on <html> (reported by Jenzi; not fixed)
+- A host stylesheet can never win against the inline tokens. admin.css also derives --surface/--bg from --jini-*, so a host bridge back onto --jini-* loops and comes out empty. Jenzi worked around it; the planned fix is a non-inline theme mode in Jini (0.7.9 design-system layer). Details in docs/gotchas.md.
+
+## 2026-12-06 Jini settings dialog hardcodes font weights; chevron SVG colors are fixed (reported by Jenzi; not fixed)
+- Both ignore the host theme. Planned for the Jini 0.7.9 design-system layer.
+
+## 2026-12-06 Review findings on Jini 0.7.8 cloud branches (not merged yet; fix jobs sent 12-06 ~17:45 PT, tsv codex-cloud-links)
+- page-verbs2: new `set_checked` page verb skips the protected-field read guard, so it can read and flip a credential/token-named checkbox (trusted driver mode only).
+- codex-startup: in profile mode a malformed user Codex config throws a raw TomlError that flows into the AGENT_SPAWN_FAILED message and may carry config text. The lane also added an unrequested `gpt-6.2-astra` fallback model with an unverifiable claim (to be dropped).
+- cleanups: planSiteBackup counts only 3 error codes as failed, so UNAVAILABLE, PLAN_STALE and UNSAFE_FILE report as not failed.
+- file-reader: readOne drops the FileProcessingError message, so a bad cursor or bad CSV shows "not password protected".
+- file-reader: docx writer counts table cells against maxBlocks (100x11 table refused); empty PDF/merge returns a zero-page PDF.
+- medium: useDescribeFocusable overwrites and then removes the host link's own aria-describedby; isEnabled throw rejects instead of {ok:false}.
+- voice: a Space hold is cancelled (recording lost) when a host passes an inline textarea resolver and the parent re-renders; empty/oversized clips show "could not be transcribed" instead of their own copy; a double stop reports capture-already-started; max-duration auto-stop leaves "Recording, release to send" on screen.
+- theming (Jenzi 6bba912 reference, fixed in the jini-theming port): Classic can't import its own export (preview colours not #rrggbb); export omits font bytes; WOFF2 check only reads the signature; non-atomic font writes; manifest cap and preview fields unenforced server-side; theme id collisions.
+
+## 2026-12-06 Second review round on Jini 0.7.8 fix branches (findings sent back to the same jobs ~19:15 PT)
+- PUBLIC LEAK on Jini main: CAPABILITIES.md:102 names a private product (adoption note). Owned by the cleanups-fix lane.
+- Jini main: guard:drift is red because the live Codex CLI reports gpt-6.2-astra and the catalog lacks it. The codex-startup lane keeps the model instead of rolling it back.
+- Jini main: scripts/check-log-safety.mjs:84 name-based exemption can hide raw-error findings in non-stream controllers (cleanups lane).
+- page-verbs2: set_checked guard skips app-controlled ARIA switches (no field descriptor), so it can flip a protected switch. Agentic README + changeset missing. (Fixed by the lane 19:19, not yet re-verified.)
+- file-reader: base/index.ts returns raw FileProcessingError text from host resolvers/extractors (possible leak); DOCX empty cells unbounded (needs a total-cell cap).
+- cleanups: devops backup telemetry change lacks README/changeset; reporter success test would pass if work ran outside tracker.run.
+- medium: sortable rows lose the drag description/shortcut when a host swaps its link element; cleanup leaves the sortable description if the host appended its own; private name in development/cut-log/w2-006.md:215.
+- voice: Space hold-to-talk keeps listening on the old textarea when the resolver returns a new element; PCM cap test never checks auto-transcription; stale macOS header path.
+- codex-startup: changeset omits the TOML-failure/file-auth startup behavior; redundant type alias in daemon launch.ts.
+- theming (REWORK): CSS token allowlist widened for every package; pack script runs build for CSS-only themes, so the pack fails; README example fails tsc (FallbackTheme needs fonts.mono/radius); Glide dark rule overrides imported :root tokens; admin.css var() cycle with fallback.ts; failed font removal can't restore fonts; createAppearance can pick a missing Glide preset; folder names like "Design System 1.2" rejected; system-dark shows the light accent and service refusals become generic copy; currentColor in an isolated SVG (test can't prove it); private host name in theme-classic/theme-glide; re-export shell in a test fixture; a duplicate base64 decoder.
+
+## 2026-12-06 Review findings on Jini 0.7.8 second-batch cloud branches (not merged; fixes sent back to the same jobs ~20:10 PT)
+- folder-drop-stage: root-write guard, partial-drop fallback, skill-check fallback; Admin changeset missing.
+- codex-home (stacked on codex-startup): resume not preserved; scratch SQLite not isolated; unbounded pruning; a dynamic import; host wiring duplicated/undocumented; a prohibited private name in public code.
+- dup-small: local-day calculation wrong; Base64 detection; entropy calculation duplicated; README + changeset missing.
+- outbox: SQL fences not owned; retry uncertainty not durable; unfair read-back; halt deferral; no cross-session regression test.
+- httpkit: header admission, in-flight accounting, 405 response headers, stream cancellation, probe placement, origin reuse; release docs + tests missing.
+- jx-a: REWORK (design problems; sent back for rework).
+- jx-b: CLI test wiring, candidate validation, lockfile diagnostics, exact-port coverage; changeset missing.
+- sidebar (stacked on medium): group IDs not stable; drag/visibility persistence untested.
+- canvas2 (stacked on page-verbs2): board persistence, thumbnail validity, effective edits, publish preflight, rule breaks; regression tests missing.
+- canvas3: a save from an old store can overwrite a newer page draft (use-canvas-page.ts:99); rebase silently picks the remote order when both sides reorder (rebase-canvas.ts:20); live data goes stale when only the resolved model changes (ViewCanvas.tsx:67); SSR previews miss `inert`, so links work before hydration (ViewCanvas.tsx:72); packaged layouts; browser + migration regression tests.
+
+## 2026-12-06 21:00 PT: Jini batch2 build break (fixed on codex/jini-078-batch2)
+- codex-home lane's `packages/server/src/__tests__/codex-session-resume.test.ts` imports `@jini-ai/protocol`, undeclared in `@jini-ai/server` → TS2307 in CI quality-gates (run 47752018808). The lane's own CI didn't catch it (stacked on an older base). Fixed: devDependency + lockfile link (commit a1e6e3f9e). Gap: no gate checks that test-only imports are declared before the package build; worth a check-package-deps rule in 0.7.9.
+
+## 2026-12-06 23:20 PT: Jini 0.7.8 release review (Opus, 0178b074b..88dc912f3): sent to Codex (codex/jini-078-fixes)
+- BUG: MCP batch startup path publishes schema-less descriptors → parseMcpToolInputSchema throws, MCP child fails to start (sequential path skips them). Red test first.
+- Regression: run/agent tools (start_run, get_run, cancel_run, list_agents, component discovery) now default off; daemon bindExecutor never enables runManagement/agentList → they vanish for 0.7.7 hosts. No changeset.
+- http-kit readBoundedBody returns a pooled Buffer slab view → external callers using `.buffer` can read other requests' bytes.
+- Model broker 180 s total deadline aborts long streams; 1 s revocation poll per stream.
+- browser-bridge switchBrowser releases the old view before preparing the new one → no view left if prepare fails.
+- Not fixed in 0.7.8 (queued for 0.7.9): codex rollout-alias-index pruning restarts at rowid 0 on any index write → alias dirs can pile up on disk on busy hosts.
+
+## 2026-12-07 01:15 PT: Jini 0.7.8 release blockers (CI fixed, token still open)
+- FIXED (ee3a95133): GitHub's ubuntu-latest is now 26.04; Playwright 1.58.2 can't install Chromium there → release-candidate.yml pinned to ubuntu-24.04. Other workflows that install Playwright browsers on ubuntu-latest will hit the same thing.
+- FIXED (47295d221, Codex): the packed canvas browser test asserted align-items 'flex-end'; Chromium reported 'flow-end' → now asserts by element geometry.
+- FIXED (ee3a95133): the manual 0.7.8 version bump left the provider-plugins export paths and plugin catalogs at 0.7.7 (the build writes plugins/<id>/<package version>/) → guard:plugins:packed failed. Release checklist: bump those with the package versions.
+- OPEN, owner must act: NPMJS_ACCESS_TOKEN in ~/.bash_profile is rejected (npm whoami → 401). The 7 never-published packages (canvas, file-processor, theming, theme-classic, theme-glide, theme-mono, voice) can't get their first publish. Nothing published depends on them at runtime (admin has canvas only as a devDependency).
+- Note: @jini-ai/commerce is at 0.7.3-next.3 in the repo (latest on npm 0.7.2), outside the 0.7.8 fixed bump.
