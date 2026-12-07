@@ -6,16 +6,18 @@ export interface PushToTalkCapture {
   stopAndTranscribe(): Promise<string>;
 }
 
-/** The speech bridge recognizes one utterance. Only this recorder has access to live audio. */
+// Forks @jini-ai/admin/screens/voice-input/hooks/mic-capture to add cancellation, late-grant cleanup, and a hard stop for audio frames.
 export function createMicPushToTalkCapture({ voicePort }: { voicePort: VoiceInputPort }, _optional = {}): PushToTalkCapture {
   let stream: MediaStream | undefined;
   let context: AudioContext | undefined;
   let processor: ScriptProcessorNode | undefined;
   const chunks: Float32Array[] = [];
   let cancelled = false;
+  let stopped = false;
 
   // Disconnect and stop the tracks before returning, even if AudioContext.close is still pending.
   function stop(): Promise<void> | undefined {
+    stopped = true;
     const audioContext = context;
     context = undefined;
     stream?.getTracks().forEach((track) => track.stop());
@@ -36,7 +38,7 @@ export function createMicPushToTalkCapture({ voicePort }: { voicePort: VoiceInpu
 
   async function start() {
     const granted = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (cancelled) {
+    if (stopped) {
       // getUserMedia cannot be aborted. A late grant never gets a recording graph.
       granted.getTracks().forEach((track) => track.stop());
       return;
@@ -46,7 +48,7 @@ export function createMicPushToTalkCapture({ voicePort }: { voicePort: VoiceInpu
       context = new AudioContext();
       processor = context.createScriptProcessor(4096, 1, 1);
       processor.onaudioprocess = (event) => {
-        chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+        if (!stopped) chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
       };
       context.createMediaStreamSource(stream).connect(processor);
       // Chromium only fires the processing callback for a connected graph.
@@ -58,9 +60,9 @@ export function createMicPushToTalkCapture({ voicePort }: { voicePort: VoiceInpu
   }
 
   async function stopAndTranscribe() {
-    const sampleRate = context?.sampleRate ?? 16000;
+    const sampleRate = context?.sampleRate;
     await stop();
-    if (cancelled) return "";
+    if (cancelled || sampleRate === undefined) return "";
     const samples = new Float32Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
     let offset = 0;
     for (const chunk of chunks) {

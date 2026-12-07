@@ -10,8 +10,8 @@ import type { VoiceInputPort } from "../../voice-input-port";
  * @file Tests `usePushToTalk`'s orchestration — availability probing, pointer-down/up wiring, and
  * every capture outcome (mic granted, mic denied, transcript delivered, transcribe failed) — all
  * against a FAKE `VoiceInputPort` and a FAKE `PushToTalkCapture`. No real microphone, `AudioContext`,
- * or Electron IPC is touched anywhere in this file; `mic-capture.ts`'s real implementation is
- * documented as hand-verified only (see this feature's handoff notes).
+ * or Electron IPC is touched anywhere in this file; recorder cleanup is covered separately in
+ * `../../__tests__/mic-capture.unit.test.ts`.
  */
 
 function fakePort(overrides: Partial<VoiceInputPort> = {}): VoiceInputPort {
@@ -115,7 +115,6 @@ describe("usePushToTalk — recording lifecycle", () => {
     const start = new Promise<void>(resolve => { grant = resolve; });
     const discarded = fakeCapture({
       start: () => start,
-
     });
     const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("next hold") });
     const port = fakePort();
