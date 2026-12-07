@@ -2806,3 +2806,9 @@ After landings: publish Jini, notify DIFM/OM/Jenzi with the version; document th
   3. Save a rendered chart (image + data + spec) as a findable item.
   4. Media folders: check whether cms/media MediaRecord holds a folder/path and AssetTreeBrowser shows it; add if not.
   Likely users: OM, DIFM, Sanaa Studio, Jenzi.
+- [ ] 12-07 (tovu-04) Open Marketing's AdminShell gaps, which block moving OM Studio onto AdminShell. NOT scheduled; the owner picks the release.
+  1. A `topbarStart` slot before the title (Back/Forward), with the title optional or replaceable.
+  2. A right-aligned topbar group (connection pill, chat icon, gear) inside the column that `assistantAside` shrinks.
+  3. Per-link nav options. `soon` already exists. Missing: `title`, extra DOM attributes (`data-agent-element`), child items.
+  4. A non-path route adapter (hash route plus a typed navigator).
+  Dedupe with the Jenzi header / bolt-style shell asks (app_factory decisions 12-03).
