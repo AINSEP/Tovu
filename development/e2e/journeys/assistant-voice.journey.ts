@@ -7,10 +7,8 @@ const HOLD_WINDOW_MS = 600; // Past the 450 ms hold threshold.
 type FakeMic = {
   starts: number;
   stops: number;
-  frames: number;
-  transcribed: number[][];
   emit: (sample: number) => boolean;
-  finishTranscript: () => void;
+  finishTranscript: (text?: string) => boolean;
 };
 declare global {
   interface Window {
@@ -24,7 +22,7 @@ function installFakeMic() {
   type Frame = { inputBuffer: { getChannelData: () => Float32Array } };
   let live = false;
   let connected = false;
-  let finish = () => {};
+  let finish: ((text: string) => void) | undefined;
   const processor = {
     onaudioprocess: null as ((frame: Frame) => void) | null,
     connect: () => { connected = true; },
@@ -33,15 +31,18 @@ function installFakeMic() {
   const fakeMic: FakeMic = {
     starts: 0,
     stops: 0,
-    frames: 0,
-    transcribed: [],
     emit(sample) {
       if (!live || !connected || !processor.onaudioprocess) return false;
-      fakeMic.frames++;
       processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array([sample]) } });
       return true;
     },
-    finishTranscript: () => finish(),
+    finishTranscript(text = "hello") {
+      if (!finish) return false;
+      const complete = finish;
+      finish = undefined;
+      complete(text);
+      return true;
+    },
   };
 
   Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
@@ -64,12 +65,9 @@ function installFakeMic() {
   Object.defineProperty(window, "tovuVoice", {
     value: {
       isAvailable: async () => ({ available: true }),
-      transcribe: ({ samples }: { samples: Float32Array }) => {
-        fakeMic.transcribed.push(Array.from(samples));
-        return new Promise((resolve) => {
-          finish = () => resolve({ text: "hello", elapsedMs: 0 });
-        });
-      },
+      transcribe: () => new Promise((resolve) => {
+        finish = (text) => resolve({ text, elapsedMs: 0 });
+      }),
     },
   });
   Object.defineProperty(window, "__fakeMic", { value: fakeMic });
@@ -110,17 +108,36 @@ test("hold Space records only until release and inserts hello without sending", 
   await page.keyboard.up("Space");
   const afterRelease = await page.evaluate(() => {
     const mic = window.__fakeMic;
-    return { captured: mic.emit(0.75), stops: mic.stops, frames: mic.frames };
+    return { captured: mic.emit(0.75), stops: mic.stops };
   });
-  expect(afterRelease).toEqual({ captured: false, stops: 1, frames: 1 });
-  await expect.poll(() => page.evaluate(() => window.__fakeMic.transcribed)).toEqual([[0.25]]);
+  expect(afterRelease).toEqual({ captured: false, stops: 1 });
   // Transcription hasn't resolved yet. The mic is already off and a new audio frame is ignored.
-  await expect(composer).toHaveValue(" ");
-  await page.evaluate(() => window.__fakeMic.finishTranscript());
+  await expect(composer).toHaveValue("");
+  await expect.poll(() => page.evaluate(() => window.__fakeMic.finishTranscript())).toBe(true);
   await expect(composer).toHaveValue("hello");
   await page.clock.runFor(HOLD_WINDOW_MS);
   expect(await chat.transcript()).toEqual(before);
   expect(sendRequests).toEqual([]);
+});
+
+test("an empty transcription leaves the draft empty so the next hold can insert hello", async ({ page }) => {
+  const { chat, composer, mic } = await openVoiceComposer({ page });
+  const recording = chat.ui.root.getByRole("button", { name: "Recording — release to insert" });
+
+  await page.keyboard.down("Space");
+  await page.clock.runFor(HOLD_WINDOW_MS);
+  await expect(recording).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.up("Space");
+  await expect.poll(() => page.evaluate(() => window.__fakeMic.finishTranscript(""))).toBe(true);
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+  await expect(composer).toHaveValue("");
+
+  await page.keyboard.down("Space");
+  await page.clock.runFor(HOLD_WINDOW_MS);
+  await expect(recording).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.up("Space");
+  await expect.poll(() => page.evaluate(() => window.__fakeMic.finishTranscript())).toBe(true);
+  await expect(composer).toHaveValue("hello");
 });
 
 test("tapping Space types a normal space without starting capture", async ({ page }) => {

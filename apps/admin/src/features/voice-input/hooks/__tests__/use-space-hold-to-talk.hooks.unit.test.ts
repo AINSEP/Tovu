@@ -150,6 +150,7 @@ describe("useSpaceHoldToTalk", () => {
     renderGesture({ anchor, onEngage, onRelease });
 
     pressSpace(textarea);
+    textarea.value = " "; // The default browser edit on the first keydown.
     textarea.dispatchEvent(new FocusEvent("blur"));
     // The timer must be dead, not merely ignored: a late engage would open the mic with the
     // composer no longer focused.
@@ -159,6 +160,7 @@ describe("useSpaceHoldToTalk", () => {
 
     expect(onEngage).not.toHaveBeenCalled();
     expect(onRelease).not.toHaveBeenCalled();
+    expect(textarea.value).toBe("");
   });
 
   it("releases a live hold on unmount", () => {

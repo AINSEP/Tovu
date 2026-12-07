@@ -90,6 +90,14 @@ function abandonHold({ phaseRef, timerRef, callbacksRef }: HoldGesture, _optiona
   if (wasEngaged) callbacksRef.current.onRelease();
 }
 
+/** Restore the empty draft without swallowing an ordinary tap or touching later edits. */
+function clearHoldSpace({ textarea }: { textarea: HTMLTextAreaElement }, _optional = {}) {
+  if (textarea.value !== SPACE_KEY) return;
+  textarea.setRangeText("", 0, 1, "end");
+  // A native edit plus input keeps the controlled composer draft in sync with the DOM.
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 function handleSpaceKeyDown({ event, textarea, phaseRef, timerRef, callbacksRef }: HoldGesture & { event: KeyboardEvent; textarea: HTMLTextAreaElement }, _optional = {}) {
   if (event.key !== SPACE_KEY || event.isComposing) return;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -98,8 +106,7 @@ function handleSpaceKeyDown({ event, textarea, phaseRef, timerRef, callbacksRef 
     return;
   }
   if (event.repeat || textarea.value !== "") return;
-  // The first keydown types one normal space. A tap leaves it intact. For a
-  // hold, the composer's insertText replaces that whitespace with the transcript.
+  // Let the browser type normally while a tap and a hold are still indistinguishable.
   phaseRef.current = "armed";
   timerRef.current = setTimeout(() => {
     timerRef.current = null;
@@ -108,6 +115,7 @@ function handleSpaceKeyDown({ event, textarea, phaseRef, timerRef, callbacksRef 
       return;
     }
     phaseRef.current = "engaged";
+    clearHoldSpace({ textarea });
     callbacksRef.current.onEngage();
   }, SPACE_HOLD_TO_TALK_MS);
 }
@@ -129,6 +137,7 @@ function bindSpaceHoldListeners({ textarea, ...gesture }: HoldGesture & { textar
   const endComposition = () => { composing = false; };
   const blur = () => {
     endComposition();
+    if (gesture.phaseRef.current === "armed") clearHoldSpace({ textarea });
     release();
   };
   textarea.addEventListener("keydown", handleKeyDown);

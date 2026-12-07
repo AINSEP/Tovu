@@ -10,7 +10,6 @@
  *
  * The joining rule is `@jini-ai/chat`'s own `appendComposerDiscovery`: a whitespace-only draft is
  * REPLACED by the inserted text, anything else gets `" "` + the text appended to its trimmed end.
- * That disposes of the single space the hold gesture's first keydown types.
  */
 
 import { useCallback, useRef } from "react";
