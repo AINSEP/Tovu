@@ -2508,3 +2508,19 @@ Evidence: Open-Marketing ADS-memory/.local-artifacts/codex-runs/2026-12-03-day/f
 - FIXED (ee3a95133): the manual 0.7.8 version bump left the provider-plugins export paths and plugin catalogs at 0.7.7 (the build writes plugins/<id>/<package version>/) → guard:plugins:packed failed. Release checklist: bump those with the package versions.
 - OPEN, owner must act: NPMJS_ACCESS_TOKEN in ~/.bash_profile is rejected (npm whoami → 401). The 7 never-published packages (canvas, file-processor, theming, theme-classic, theme-glide, theme-mono, voice) can't get their first publish. Nothing published depends on them at runtime (admin has canvas only as a devDependency).
 - Note: @jini-ai/commerce is at 0.7.3-next.3 in the repo (latest on npm 0.7.2), outside the 0.7.8 fixed bump.
+
+## 2026-12-07 03:15 PT: found by the new Jini packed-install guard (codex/jini-deps-audit, CI 47805513797), sent to Codex
+- @jini-ai/http-kit 0.7.8: the main entry imports express, which is only an optional peer → a standalone install without express fails to import @jini-ai/http-kit.
+- @jini-ai/integrations 0.7.8: ./saved-requests imports @cfworker/json-schema without declaring it as a dependency.
+- @jini-ai/admin 0.7.8: screens/email/EmailTemplateEditor imports ./email.css, but the build doesn't copy it to dist → the published import points at a missing file (CI 47810163853).
+
+## 2026-12-07 05:40 PT: 12 tests fail on Jini main (Nightly run 47826012388 on ee3a95133 = the published 0.7.8). The release CI (ci.yml + release-candidate) doesn't run the full suites, so they shipped
+- forms package-boundary (x2) "forms keeps its own published root entry and CMS exposes no forms alias"
+- scripts coupling-isolation x3 (model-discovery policy; platform OS helper command/process)
+- scripts extract-s3-source-contracts "F5 UI optional-peer strings preserve the original em-dash formatting"
+- scripts optional-peer-contract "all real default entries keep runtime libraries required…"
+- adapter-reporter "a thrown ClientFacingError is refused at its own status with no id"
+- integration-exports "declares the runtime and source for every public entry…"
+- auth-propagation x2 (tool search_tools Authorization header present / absent)
+- theme boundaries "rejects embedded palette and font literals…"
+- Gap: Nightly last ran on main 12-04; nothing ran the full suites on the 0.7.8 lanes before publish.
