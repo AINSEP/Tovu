@@ -2541,3 +2541,4 @@ Evidence: Open-Marketing ADS-memory/.local-artifacts/codex-runs/2026-12-03-day/f
   (a) The composer hook can arm on a whitespace-only draft.
   (b) An armed hold is not cancelled when IME composition starts.
   Fix both in Jini 0.7.9, each with a failing test first, before Tovu switches to the package.
+  Update (review of codex/tovu-voice-on): (a) may be deliberate. The hold's first Space keydown types a space, and Jini's `draft.trim()` rule tolerates that space. Tovu's strict `value === ""` check instead gets stuck after an empty hold. Decide (a) when Tovu's fix lands. Also: Tovu's mic-capture.ts forks Jini's createMicPushToTalkCapture and adds cancel() plus a late-grant guard. Move those into Jini and delete Tovu's copy.
