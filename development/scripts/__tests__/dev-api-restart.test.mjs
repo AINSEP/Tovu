@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { classifyChildExit, createApiRestarter, devRestartRefusal, handleDevRestartRequest, restoreDevSiteSelection, siteEnvForRestart, stopChildGroup } from "../dev.mjs";
+import { checkDevRestartTarget, classifyChildExit, createApiRestarter, devRestartRefusal, handleDevRestartRequest, restoreDevSiteSelection, siteEnvForRestart, stopChildGroup } from "../dev.mjs";
 
 /**
  * @file `dev.mjs` restart-on-request (owner decision OD-S1, 2026-10-05): the API-child restart state
@@ -177,13 +177,27 @@ test("a rollback persistence failure still restores the previous running API", a
   assert.equal(restarter.current().env.TOVU_SITE, "alpha");
 });
 
-test("an unreadable target leaves the old API running", async () => {
-  const { deps, events } = fakeDeps({ checkTarget: () => { throw new Error("invalid running lock"); } });
+test("an unreadable target leaves the old API running and logs a redacted cause", async () => {
+  const messages = [];
+  const { deps, events } = fakeDeps({
+    checkTarget: () => { throw new Error("invalid running lock (password=private-fixture-value)"); },
+    log: (message) => messages.push(message),
+  });
   const restarter = createApiRestarter(deps);
   const original = restarter.start({ TOVU_SITE: "alpha" });
   assert.equal(await restarter.restart("switch"), false);
   assert.equal(restarter.current(), original);
   assert.equal(events.length, 1);
+  assert.match(messages[0], /^tovu dev: could not verify the target site; the current API is still running\. .*invalid running lock/);
+  assert.doesNotMatch(messages[0], /private-fixture-value/);
+});
+
+test("the supervisor target check recognizes a live PID as an owner of its current site", async () => {
+  const env = { TOVU_SITE: "alpha" };
+  const refusal = await checkDevRestartTarget({ repoRoot: "/repo", env, currentEnv: env, child: { pid: process.pid } }, {
+    select: () => ({ dir: "/sites/alpha", running: { pid: process.pid, app: "Web", scheme: "http", port: 3000 } }),
+  });
+  assert.equal(refusal, null);
 });
 
 test("dev preflight observes the newly selected site and gives the existing Desktop URL", () => {
@@ -316,6 +330,14 @@ test("Windows restart stops the watcher and every descendant through the platfor
     stop: async (pids) => { stopped = pids; return { remainingPids: [] }; },
   });
   assert.deepEqual([...stopped].sort((a, b) => a - b), [10, 11, 12]);
+});
+
+test("Windows stop accepts a live PID from the platform process snapshot", async () => {
+  const child = { pid: process.pid, exitCode: null, signalCode: null };
+  await stopChildGroup({ child }, { platform: "win32", stop: async (pids) => {
+    assert.ok(pids.includes(child.pid));
+    return { remainingPids: [] }; // Observe the PIDs without terminating this test runner.
+  } });
 });
 
 test("a synchronous target spawn failure still boots the previous site", async () => {

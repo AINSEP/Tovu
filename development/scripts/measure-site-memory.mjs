@@ -146,7 +146,7 @@ async function footprintBytes({ pid }) {
 /** Every live process in `rootPid`'s tree; Jini owns traversal and bounded OS enumeration. */
 async function listTree({ rootPid }) {
   const rows = (await listProcessSnapshots({}, { commandLines: false })).map((row) => ({ ...row, name: path.basename(row.command) }));
-  const inTree = new Set(collectProcessTreePids(rows, [rootPid]));
+  const inTree = new Set(collectProcessTreePids({ processes: rows, rootPids: [rootPid] }));
   return rows.filter((row) => inTree.has(row.pid));
 }
 
@@ -333,12 +333,13 @@ export async function measureDesktop(input, optional = {}) {
   const usages = await ports.listUsage({ platform: ports.platform });
   const metadata = new Map(input.processes.map((row) => [row.pid, row]));
   const roots = [...input.groups.flatMap((group) => group.rootPids), ...metadata.keys()];
-  const pids = collectProcessTreePids(identities, roots);
+  const pids = collectProcessTreePids({ processes: identities, rootPids: roots });
   const sample = await ports.sampleMemory({ pids, platform: ports.platform });
   const after = await ports.listSnapshots({ platform: ports.platform }, { commandLines: false });
   const allIdentities = [...identities, ...after];
-  const memberships = input.groups.map((group) => ({ name: group.name, pids: new Set(collectProcessTreePids(allIdentities, group.rootPids)) }));
-  const allPids = [...new Set([...pids, ...collectProcessTreePids(after, roots)])];
+  const memberships = input.groups.map((group) => ({ name: group.name,
+    pids: new Set(collectProcessTreePids({ processes: allIdentities, rootPids: group.rootPids })) }));
+  const allPids = [...new Set([...pids, ...collectProcessTreePids({ processes: after, rootPids: roots })])];
   const liveBefore = new Set(identities.map((row) => row.pid));
   const liveAfter = new Set(after.map((row) => row.pid));
   const usage = new Map(usages.map((row) => [row.pid, row]));

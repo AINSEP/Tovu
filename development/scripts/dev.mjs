@@ -39,7 +39,10 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 import { waitForHttpOk } from "@jini-ai/platform";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { collectProcessTreePids, omitEnvironmentKeys } from "@jini-ai/core/contracts/runtime";
+import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { probeLoopbackHttp } from "@jini-ai/platform/net";
 import { createNodeAtomicFilesystem, createNodeDirectoryWorkspace, upsertEnvLine, writeFileAtomic } from "@jini-ai/platform/fs";
 import { createCommandInvocation } from "@jini-ai/platform/command";
@@ -500,9 +503,11 @@ function createRun({ deps, state, restoreChoice, stopCurrent, boot, recover }) {
         await onDecision({ accepted: false, reason: refusal });
         return false;
       }
-    } catch {
+    } catch (error) {
       const reason = "tovu dev: could not verify the target site; the current API is still running.";
-      deps.log(reason);
+      const detail = error instanceof Error && error.message ? error.message : describeErrorForLog({ err: error });
+      const cause = redactLocalText({ text: redactSecretShapes({ text: detail }).text }).replace(/\s+/g, " ").trim().slice(0, 200);
+      deps.log(`${reason} Cause: ${cause}`);
       restoreChoice();
       await onDecision({ accepted: false, reason });
       return false;
@@ -525,7 +530,7 @@ function createRun({ deps, state, restoreChoice, stopCurrent, boot, recover }) {
 }
 
 async function stopWindowsTree({ child, snapshots, stop }, _options = {}) {
-  const pids = collectProcessTreePids(await snapshots(), [child.pid]);
+  const pids = collectProcessTreePids({ processes: await snapshots(), rootPids: [child.pid] });
   const result = await stop(pids);
   if (result.remainingPids.length) throw new Error("API watcher processes are still running");
 }
@@ -595,6 +600,13 @@ export function devRestartRefusal({ repoRoot, env, currentEnv, apiPids = [] }, {
   const { app, port, scheme } = target.running;
   if (port > 0) return `tovu dev: switch refused; site is open in ${app} at ${scheme}://localhost:${port}/admin/. The current API is still running.`;
   return `tovu dev: switch refused; site is starting in ${app}. The current API is still running.`;
+}
+
+/** Check the target against the live watcher tree before switching. @complexity O(processes + sites). */
+export async function checkDevRestartTarget({ repoRoot, env, currentEnv, child }, options = {}) {
+  return devRestartRefusal({ repoRoot, env, currentEnv,
+    apiPids: collectProcessTreePids({ processes: await listProcessSnapshots(), rootPids: [child.pid] }),
+  }, options);
 }
 
 /** Restore only TOVU_SITE, preserving other settings through Jini's env transform and atomic
@@ -1000,9 +1012,8 @@ function buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv 
     waitForPortsFree: () => waitForPortsFree([API_PORT, DAEMON_PORT]),
     waitForReady: () => waitForDevApi({ apiPort: API_PORT, scheme }, { certificate }),
     shutdown,
-    checkTarget: async ({ env, currentEnv, child }) => devRestartRefusal({
-      repoRoot: REPO_ROOT, env: { ...process.env, ...env }, currentEnv: { ...process.env, ...currentEnv },
-      apiPids: collectProcessTreePids(await listProcessSnapshots(), [child.pid]),
+    checkTarget: ({ env, currentEnv, child }) => checkDevRestartTarget({
+      repoRoot: REPO_ROOT, env: { ...process.env, ...env }, currentEnv: { ...process.env, ...currentEnv }, child,
     }),
     restoreSite: ({ env }) => restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE }),
     envForRestart: () => {
