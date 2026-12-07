@@ -1,14 +1,13 @@
 /**
  * @file The ask when a running site's tab closes: "Stop {name} too?" (owner 2026-11-05). Closing a
  * tab never stopped anything, so without it a site can keep running with nothing on screen to say so.
- * Like the delete confirm, it is drawn in this window rather than in a `window.confirm`: a native
- * modal blocks the renderer, and that also freezes the IPC this window answers on.
+ * It is an in-page `<dialog>` (owner 2026-12-07: a centered modal), never a `window.confirm`: that
+ * blocks the renderer, and so freezes the IPC this window answers on.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { SiteRecord } from '../contracts/project.js';
 import { desktopCopy, runtimeLocale } from '../desktop-i18n.js';
 import { runnerInventoryBridge, type BridgeLookup } from './runner-api.js';
-import { dismissOnEscape } from '@jini-ai/ui/app-shell';
 import { externalStopConfirm, performPowerAction, powerControl } from './use-site-power.hooks.js';
 
 /**
@@ -60,13 +59,8 @@ export function useTabCloseAsk(
   const { id: askingId, stopping, error } = request ?? { id: null, stopping: false, error: null };
   const asking = projects.find((project) => project.id === askingId) ?? null;
 
+  // Escape and the backdrop reach this through the dialog's own cancel event (see `TabCloseAsk`).
   const cancel = () => setRequest(null);
-  useEffect(() => {
-    if (askingId === null) return undefined;
-    const onEscape = (event: KeyboardEvent) => dismissOnEscape({ event, dismiss: () => setRequest(null), busy: stopping });
-    document.addEventListener('keydown', onEscape, true);
-    return () => document.removeEventListener('keydown', onEscape, true);
-  }, [askingId, stopping]);
 
   const requestClose = ({ id }: { id: string }, _options: Record<string, never> = {}) => {
     const project = projects.find((candidate) => candidate.id === id);

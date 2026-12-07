@@ -128,12 +128,13 @@ test('App: closing a running site\'s tab asks; Keep running leaves it running, S
     listSites: async () => [site({ id: 'a' }, { fields: { status: 'running', port: 4100 } })],
     stopSite: async ({ id }: { id: string }, _options = {}) => { stops.push(id); return site({ id }, { fields: { status: 'stopped' } }); },
   });
-  const ask = () => app.container.querySelector('[role="alertdialog"]');
+  const ask = () => app.container.querySelector('dialog.tab-close');
   const button = (label: string) => [...(ask()?.querySelectorAll('button') ?? [])].find(item => item.textContent === label);
 
   await openFirstSite(app);
   await app.click({ el: app.byLabel({ label: 'Close Site a' }) });
-  assert.equal(ask()?.getAttribute('aria-label'), 'Stop Site a too?');
+  assert.equal(ask()?.querySelector('#tab-close-title')?.textContent, 'Stop Site a too?');
+  assert.equal(ask()?.getAttribute('aria-labelledby'), 'tab-close-title');
   assert.equal(app.all({ selector: '[role="tab"]' }).length, 2, 'the tab waits for the answer');
 
   await app.click({ el: button('Cancel') });
