@@ -1,6 +1,6 @@
 import { adminFailureChannel } from "../../../lib/admin-failure-channel";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
-import { request } from "../../../lib/admin-http/request";
+import { request, requestDevSiteSwitch } from "../../../lib/admin-http/request";
 import type { AdminGeneratedSiteKey, AdminImportedSiteKey, AdminRevealedSiteKey, AdminSiteKeyStartFreshPreview, AdminSiteKeyStatus, AdminStartedFreshSiteKey } from "@jini-ai/core/contracts/site/site-key";
 import type { AdminCreatedSite, AdminCreatedSiteAgentPluginTokens, AdminLocalSiteAction, AdminSiteActivation, AdminSitesSnapshot, AdminTokenSignInPlugin, SitesUserConfig, SitesUserConfigPatch } from "@jini-ai/core/contracts/site/admin-sites";
 
@@ -37,7 +37,7 @@ export const sitesApi = {
     ),
   manageLocalSite: (input: { name: string; action: AdminLocalSiteAction; confirmed?: boolean; checked?: boolean }) => {
     const name = encodeURIComponent(input.name);
-    if (input.action === "switch") return request<AdminSiteActivation>(
+    if (input.action === "switch") return requestDevSiteSwitch<AdminSiteActivation>(
       { path: `/workspaces/${WORKSPACE_ID}/system/sites/${name}/activate` }, { init: { method: "POST", body: JSON.stringify({ restartNow: true }) }, onOk: () => adminFailureChannel.reset() });
     const path = input.action === "restore" || input.action === "delete"
       ? `trash/${name}/${input.action}` : `${name}/${input.action}`;

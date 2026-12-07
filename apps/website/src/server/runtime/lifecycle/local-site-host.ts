@@ -5,6 +5,7 @@ import { switcherBaseForBinding, isSiteSwitcherEnabled } from "#src/platform/sit
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 import { resolveCheckoutRoot } from "#src/platform/site-dir/product-root";
 import { resolveDevTls, resolveDevTlsCertPaths } from "../../../platform/dev-host/dev-tls.js";
+import { DEV_WARM_SITE_READY_MS } from "../../../platform/dev-host/warm-site-timeouts.js";
 import { createLocalSiteProcessPort } from "./local-site-process.js";
 import { LocalSiteError, startLocalSiteWhenRunning } from "#src/platform/site-dir/index";
 /** Each binding's supervisor, with the removal of the process listeners it registered. */
@@ -31,12 +32,13 @@ export function warmSiteServerForHost({ binding, workspaceId }: { binding: SiteB
   const tls = resolveDevTls(resolveDevTlsCertPaths({ repoRoot: resolveCheckoutRoot({}) }));
   return async ({ name }: { name: string }): Promise<string> => {
     if (name === binding.name) return `${tls.active ? "https" : "http"}://localhost:${process.env.PORT ?? 3000}/admin/`;
-    const state = await startLocalSiteWhenRunning({ supervisor, name });
+    const intervalMs = 500;
+    const state = await startLocalSiteWhenRunning({ supervisor, name }, { intervalMs, attempts: DEV_WARM_SITE_READY_MS / intervalMs });
     if (state.status === "running" && state.adminUrl) return state.adminUrl;
     // Never hand out a still-booting URL. Stop this failed request before the restart fallback
     // tries to claim the same site's boot lease.
     if (!state.external) await supervisor.stop({ name });
-    throw new LocalSiteError({ code: "SITE_START_FAILED" });
+    throw new LocalSiteError({ code: state.status === "starting" ? "SITE_START_TIMEOUT" : "SITE_START_FAILED" });
   };
 }
 

@@ -5,6 +5,7 @@ import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/
 import type { SiteBinding } from '@jini-ai/core/contracts/site/platform-site-dir';
 import { resolveCheckoutRoot } from '#src/platform/site-dir/product-root';
 import { resolveDevTls, resolveDevTlsCertPaths } from '#src/platform/dev-host/dev-tls';
+import { DEV_WARM_SITE_CONTROL_MS } from '#src/platform/dev-host/warm-site-timeouts';
 
 /** Preserve the child's actual serving binding in a host-owned listing. O(sites) time/space. */
 export function warmSiteListing({ snapshot, binding }: { snapshot: Record<string, unknown>; binding: SiteBinding }, _options = {}) {
@@ -17,7 +18,7 @@ export function warmSiteListing({ snapshot, binding }: { snapshot: Record<string
  * so the host still authenticates/authorizes its own port-keyed session; no session is copied or
  * minted for a different site. The child subsequently authenticates on its own port as usual.
  * @returns True when this child delegates management; false for the host and every non-dev boot.
- * @complexity O(response bytes), bounded to 1 MiB and 55 seconds by the local HTTP adapter.
+ * @complexity O(response bytes), bounded to 1 MiB and a per-operation timeout by the local HTTP adapter.
  */
 export function registerWarmSiteControl({ app, binding, workspaceId }: { app: Express; binding: SiteBinding; workspaceId: string },
   { env = process.env }: { env?: NodeJS.ProcessEnv } = {}): boolean {
@@ -30,10 +31,11 @@ export function registerWarmSiteControl({ app, binding, workspaceId }: { app: Ex
     try {
       const suffix = req.originalUrl.slice(prefix.length);
       const target = `${origin}/api/admin/v1/workspaces/${encodeURIComponent(hostWorkspace)}/system/sites${suffix}`;
+      const timeoutMs = req.method === 'POST' && /\/activate\/?(?:\?|$)/.test(suffix) ? DEV_WARM_SITE_CONTROL_MS : 55_000;
       const reply = await requestLoopbackHttp({ url: target, method: req.method,
         headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' },
         ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
-      }, { certificate: tls.credentials?.cert, timeoutMs: 55_000 });
+      }, { certificate: tls.credentials?.cert, timeoutMs });
       sendHostReply({ res, reply, suffix, method: req.method, binding });
     } catch (error) {
       try {

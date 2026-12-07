@@ -69,8 +69,8 @@ export const REQUEST_TIMEOUT_CODE = "REQUEST_TIMEOUT";
  *  "hangs forever" — the failure this timeout exists to convert into something visible. */
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 
-function timeoutApiMessage(): string {
-  return `The Tovu API did not respond within ${DEFAULT_REQUEST_TIMEOUT_MS / 1000}s — the browser may be out of free connections for this origin (try closing other admin tabs) or the server is unresponsive`;
+function timeoutApiMessage({ ms }: { ms: number }): string {
+  return `The Tovu API did not respond within ${ms / 1000}s — the browser may be out of free connections for this origin (try closing other admin tabs) or the server is unresponsive`;
 }
 
 /**
@@ -185,8 +185,8 @@ export type AuthenticatedAdminRequestOptions = AdminHttpOptions<ApiError, AdminA
  * Session invalidation resets the failure channel BEFORE notifying listeners, so a stale notice
  * from the old session is never shown on the login screen.
  */
-const adminHttp = createAdminHttp<ApiError, AdminApiBasePath, "page">({
-  timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
+const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiBasePath, "page">({
+  timeoutMs,
   ports: {
     // Resolved at call time, so a test's stubbed global fetch/AbortSignal is the one used.
     fetch: ({ url, init }) => fetch(url, init),
@@ -198,7 +198,7 @@ const adminHttp = createAdminHttp<ApiError, AdminApiBasePath, "page">({
     createError: (required, optional) => new ApiError(required, optional),
     isRequestError: (required): required is { error: ApiError } => required.error instanceof ApiError,
     messages: {
-      timeout: () => timeoutApiMessage(),
+      timeout: timeoutApiMessage,
       unreachable: ({ status }) => unreachableApiMessage({}, status === undefined ? {} : { status }),
       requestFailed: ({ method, path, status }, { headers } = {}) => redactSecretShapes({ text: requestFailedMessage({ method, path, status }, { requestId: headers?.get(REQUEST_ID_HEADER) ?? undefined }) }).text,
     },
@@ -216,6 +216,10 @@ const adminHttp = createAdminHttp<ApiError, AdminApiBasePath, "page">({
     },
   },
 });
+const adminHttp = bindAdminHttp(DEFAULT_REQUEST_TIMEOUT_MS);
+
+/** The dev-only “Switch” action must outlast the warm site's host and control relay. */
+export const requestDevSiteSwitch = bindAdminHttp(120_000).request;
 
 /** `fetch` bounded by the request deadline; a rejection becomes an {@link ApiError} (or AbortError). */
 export const fetchOrThrowUnreachable = adminHttp.fetchOrThrowUnreachable;

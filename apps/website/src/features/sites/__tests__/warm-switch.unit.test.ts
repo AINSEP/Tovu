@@ -21,18 +21,20 @@ test('switching back to an opened site returns its own URL without restarting th
   assert.deepEqual(selected, ['other']);
 });
 
-test('a failed warm boot warns and uses the existing restart switch', async () => {
+test('a failed warm boot warns with a redacted cause and uses the existing restart switch', async () => {
   let restarted = false;
   const warnings: string[] = [];
   const result = await activateSiteWithWarmServer({ switcherBase: '/repo', name: 'other', restartNow: true }, {
     listSites: () => [{ name: 'other', dir: '/sites/other', displayName: 'Other', createdAt: '', active: false }],
     persistActiveSite() {}, readSiteRunning: () => null,
-    warmServer: async () => { throw new Error('boot failed'); }, warn: message => warnings.push(message),
+    warmServer: async () => { throw new Error('boot failed with password=private-fixture-value'); }, warn: message => warnings.push(message),
     devRestart: { requestRestart: () => { restarted = true; } },
   });
   assert.equal(result.ok && result.restarting, true);
   assert.equal(restarted, true);
   assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /boot failed with password=\[REDACTED\]/);
+  assert.doesNotMatch(warnings[0], /private-fixture-value/);
 });
 
 test('a full warm pool or failed retirement never restarts a busy site or persists a new selection', async () => {
@@ -152,7 +154,7 @@ test('a non-capacity supervisor error uses the default warning and falls back to
   assert.deepEqual(result, { ok: true, activeSiteName: 'other', restartRequired: true, restartInstructions: SITE_SWITCH_RESTARTING_NOTICE, restarting: true });
   assert.deepEqual(effects, [
     ['warm', { name: 'other' }],
-    ['warn', 'tovu dev: warm site could not start; falling back to the restart switch.'],
+    ['warn', 'tovu dev: warm site could not start; falling back to the restart switch. Cause: SITE_START_FAILED'],
     ['persist', { name: 'other' }, { cwd: '/repo' }],
     ['restart', { reason: "switch site to 'other'" }],
   ]);

@@ -146,7 +146,7 @@ test("a sibling whose child dies before readiness is stopped and refused as SITE
   assert.deepEqual(childEnv(siteDir), { controlUrl: "http://localhost:3000", workspace: "ws-62" });
 });
 
-test("a sibling booting in another host is refused without stopping it, then resolves when its owner is ready", async t => {
+test("a warm switch still accepts a sibling that becomes ready after 60 seconds", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { root, host, siteDir } = siteHome(t, "external-boot");
   withEnv(t, { TOVU_ENABLE_SITE_SWITCHER: "1", TOVU_DEV_WARM_SITES: "1",
@@ -162,18 +162,41 @@ test("a sibling booting in another host is refused without stopping it, then res
   assert.ok(supervisor);
   assert.equal(supervisor.list().find(site => site.name === "external-boot")?.status, "starting");
 
-  const refused = assert.rejects(resolve({ name: "external-boot" }), { name: "LocalSiteError", code: "SITE_START_FAILED" });
-  // The URL resolver owns a bounded 90 x 500 ms wait; advance virtual time, never sleep.
-  for (let attempt = 0; attempt < 90; attempt++) {
+  const opening = resolve({ name: "external-boot" });
+  void opening.catch(() => {}); // Observe any premature refusal when asserting the result below.
+  for (let attempt = 0; attempt < 120; attempt++) {
     await new Promise<void>(done => setImmediate(done));
     t.mock.timers.tick(500);
   }
-  await refused;
-  assert.equal(lease.isHeld(), true, "this pool cannot release another host's lease");
   assert.equal(supervisor.list().find(site => site.name === "external-boot")?.status, "starting");
   assert.equal(fs.existsSync(path.join(siteDir, "ops/logs/local-site.log")), false, "no replacement child was launched");
 
   lease.ready({ port: 3498 });
-  assert.equal(await resolve({ name: "external-boot" }), "http://localhost:3498/admin/");
+  t.mock.timers.tick(500);
+  assert.equal(await opening, "http://localhost:3498/admin/");
   assert.equal(lease.isHeld(), true);
+});
+
+test("a dev warm switch reports a readiness timeout after 90 seconds without stopping an external owner", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { root, host, siteDir } = siteHome(t, "external-slow");
+  withEnv(t, { TOVU_ENABLE_SITE_SWITCHER: "1", TOVU_DEV_WARM_SITES: "1", TOVU_SITES_HOME: path.join(root, "sites") });
+  const workspace = createSitesWorkspace({}, { env: process.env, cwd: root });
+  const lease = claimSiteRunning({ dir: siteDir, app: "Desktop" }, { workspace, log: () => {} });
+  t.after(() => lease.release());
+  const resolve = warmSiteServerForHost({ binding: host, workspaceId: "ws-external" });
+  assert.ok(resolve);
+  let settled = false;
+  const opening = resolve({ name: "external-slow" }).finally(() => { settled = true; });
+  const refused = assert.rejects(opening, { name: "LocalSiteError", code: "SITE_START_TIMEOUT" });
+  void refused.catch(() => {});
+  for (let attempt = 0; attempt < 179; attempt++) {
+    await new Promise<void>(done => setImmediate(done));
+    t.mock.timers.tick(500);
+  }
+  await new Promise<void>(done => setImmediate(done));
+  assert.equal(settled, false);
+  t.mock.timers.tick(500);
+  await refused;
+  assert.equal(lease.isHeld(), true, "this pool cannot release another host's lease");
 });

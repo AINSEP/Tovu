@@ -56,11 +56,15 @@ test("site configuration reads and writes keep their paths and payloads", async 
 });
 
 test("switching a local site requests an immediate restart through its activate route", async () => {
+  const timeout = vi.spyOn(AbortSignal, "timeout");
   const { calls, body } = stubFetchCapturing();
   await sitesApi.manageLocalSite({ name: "my/site", action: "switch", confirmed: true });
   expect(calls[0].url).toBe("/api/admin/v1/workspaces/workspace-local/system/sites/my%2Fsite/activate");
   expect(calls[0].init?.method).toBe("POST");
   expect(body()).toEqual({ restartNow: true });
+  expect(timeout).toHaveBeenLastCalledWith(120_000);
+  await sitesApi.listSites();
+  expect(timeout).toHaveBeenLastCalledWith(60_000);
 });
 
 test.each(["restore", "delete", "stop"] as const)("local site %s uses the correct active or trash route", async (action) => {
@@ -94,6 +98,7 @@ test.each(["restore", "delete", "stop"] as const)("local site %s uses the correc
  */
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
