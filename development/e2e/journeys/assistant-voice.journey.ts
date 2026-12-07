@@ -1,6 +1,26 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./_fixtures.js";
+import { expect, test as base } from "./_fixtures.js";
+import { startFakeModelServer } from "../harness/fake-model-server.js";
 import { createAdminChatDriver } from "../support/admin-chat-driver.js";
+import { configureScriptedByok, requestApi } from "../support/release-0113-fixtures.js";
+
+// Use the same ready BYOK setup as the scripted assistant journeys. The real dock
+// reads these settings, with no dependency on a CLI or daemon on the CI runner.
+const test = base.extend<{ scriptedByok: void }>({
+  scriptedByok: [async ({ request }, use) => {
+    const fake = await startFakeModelServer("anthropic");
+    try {
+      const restore = await configureScriptedByok({ api: requestApi({ request }), fake });
+      try {
+        await use();
+      } finally {
+        await restore();
+      }
+    } finally {
+      await fake.close();
+    }
+  }, { auto: true }],
+});
 
 const HOLD_WINDOW_MS = 600; // Past the 450 ms hold threshold.
 
@@ -80,6 +100,7 @@ async function openVoiceComposer({ page }: { page: Page }) {
   await chat.open({ navigate: true });
   const mic = chat.ui.root.getByRole("button", { name: "Hold to talk", exact: true });
   await expect(mic).toBeEnabled();
+  await expect(chat.ui.composer, "configured BYOK makes the real assistant composer editable").toBeEditable();
   await chat.ui.composer.fill("");
   await chat.ui.composer.focus();
   return { chat, mic, composer: chat.ui.composer };
