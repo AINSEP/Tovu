@@ -1,5 +1,7 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+
+import { SPACE_HOLD_TO_TALK_MS } from "@jini-ai/admin/screens/voice-input/hooks/space-hold-config";
 
 import { PushToTalkMicButton } from "../PushToTalkMicButton";
 import type { PushToTalkCapture } from "../mic-capture";
@@ -113,6 +115,36 @@ describe("PushToTalkMicButton", () => {
     });
     await waitFor(() => expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "false"));
     expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("pointerleave cannot stop a Space hold, even after a pointerdown during recording", async () => {
+    const capture = fakeCapture();
+    render(
+      <div className="jini-composer">
+        <textarea className="jini-composer-input" />
+        <PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} overrides={{ createCapture: () => capture }} />
+      </div>,
+    );
+    const button = await screen.findByRole("button", { name: "Hold to talk" });
+    const textarea = screen.getByRole("textbox");
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        fireEvent.keyDown(textarea, { key: " " });
+        vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS);
+      });
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      fireEvent.pointerDown(button);
+      fireEvent.pointerOut(button);
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
+
+      await act(async () => { fireEvent.keyUp(textarea, { key: " " }); });
+      expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pointercancel stops a recording too — a cancelled pointer (touch scroll, system gesture) never leaves the mic live", async () => {

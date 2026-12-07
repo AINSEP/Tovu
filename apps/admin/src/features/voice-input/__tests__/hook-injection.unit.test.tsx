@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PushToTalkMicButton } from "../PushToTalkMicButton";
+import type { useSpaceHoldToTalk } from "../hooks/use-space-hold-to-talk.hooks";
 
 /** @file Each voice-input component receives every hook it calls as a prop defaulted to the real hook. */
 
@@ -23,10 +24,10 @@ function inFrench(children: ReactNode) {
 
 describe("PushToTalkMicButton hooks", () => {
   const view = { className: "jini-push-to-talk", disabled: false, isRecording: false, label: "Hold to talk", ariaLive: "polite" } as const;
-  const talk = { available: true as const, unavailableReason: undefined, indicator: { label: "Hold to talk", ariaLive: "polite" as const, isRecording: false }, startHold: vi.fn(), endHold: vi.fn() };
+  const talk = { available: true as const, unavailableReason: undefined, indicator: { label: "Hold to talk", ariaLive: "polite" as const, isRecording: false }, startHold: vi.fn(() => true), endHold: vi.fn() };
 
   it("renders the view and translator supplied through the injected hooks", () => {
-    const useSpaceHoldToTalkHook = vi.fn();
+    const useSpaceHoldToTalkHook = vi.fn<typeof useSpaceHoldToTalk>();
     render(
       <PushToTalkMicButton
         voicePort={null}
@@ -38,7 +39,12 @@ describe("PushToTalkMicButton hooks", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "«Hold to talk»" })).toBeInTheDocument();
-    expect(useSpaceHoldToTalkHook).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, onEngage: talk.startHold, onRelease: talk.endHold }));
+    const [bindings] = useSpaceHoldToTalkHook.mock.calls[0];
+    expect(bindings.enabled).toBe(true);
+    bindings.onEngage();
+    bindings.onRelease();
+    expect(talk.startHold).toHaveBeenCalledTimes(1);
+    expect(talk.endHold).toHaveBeenCalledTimes(1);
   });
 
   it("renders the translated label from the real provider, not the key", () => {

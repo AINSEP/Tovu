@@ -100,9 +100,9 @@ describe("usePushToTalk — recording lifecycle", () => {
     const createCapture = vi.fn(() => capture);
     const { result } = renderHook(() => usePushToTalk({ options: { onTranscript, voicePort: port }, overrides: { createCapture } }));
     await waitFor(() => expect(result.current.available).toBe(true));
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     expect(createCapture).toHaveBeenCalledTimes(1);
     expect(result.current.indicator.isRecording).toBe(true);
     act(() => result.current.endHold());
@@ -124,13 +124,13 @@ describe("usePushToTalk — recording lifecycle", () => {
       createCapture: () => attempts++ === 0 ? discarded : next,
     } }));
     await waitFor(() => expect(result.current.available).toBe(true));
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     act(() => result.current.endHold());
     expect(discarded.cancel).toHaveBeenCalledTimes(1);
     expect(discarded.stopAndTranscribe).not.toHaveBeenCalled();
     expect(result.current.indicator.label).toBe("Hold to talk");
     expect(onTranscript).not.toHaveBeenCalled();
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     expect(next.start).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
     await act(async () => { grant(); await start; });
@@ -150,7 +150,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
 
     act(() => result.current.endHold());
@@ -169,7 +169,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
     act(() => result.current.endHold());
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(false));
@@ -184,7 +184,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.label).toBe("Permission denied"));
     expect(result.current.indicator.isRecording).toBe(false);
   });
@@ -197,7 +197,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
     act(() => result.current.endHold());
     await waitFor(() => expect(result.current.indicator.label).toBe("on-device-recognition-unavailable"));
@@ -212,7 +212,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     );
     await waitFor(() => expect(result.current.available).toBe(false));
 
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
 
     expect(capture.start).not.toHaveBeenCalled();
   });
@@ -259,7 +259,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.label).toBe("Requesting microphone…"));
 
     act(() => result.current.endHold());
@@ -316,10 +316,10 @@ describe("usePushToTalk — recording lifecycle", () => {
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.label).toBe("Permission denied"));
 
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
     act(() => result.current.endHold());
     await waitFor(() => expect(onTranscript).toHaveBeenCalledWith("retry worked"));
@@ -344,7 +344,7 @@ describe("usePushToTalk — unmount releases the microphone", () => {
     const onTranscript = vi.fn();
     const { result, unmount } = renderHook(() => usePushToTalk({ options: { onTranscript, voicePort: port }, overrides: { createCapture: () => capture } }));
     await waitFor(() => expect(result.current.available).toBe(true));
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     if (phase === "recording") await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
     else expect(result.current.indicator.label).toBe("Requesting microphone…");
     await act(async () => { unmount(); });
@@ -363,7 +363,7 @@ describe("usePushToTalk — unmount releases the microphone", () => {
       usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
 
     unmount();
@@ -388,7 +388,7 @@ describe("usePushToTalk — unmount releases the microphone", () => {
       usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
-    act(() => result.current.startHold());
+    act(() => { result.current.startHold(); });
     expect(capture.start).toHaveBeenCalledTimes(1);
 
     unmount();

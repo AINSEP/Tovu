@@ -39,13 +39,23 @@ interface PushToTalkMicButtonProps {
 export function PushToTalkMicButton({ onTranscript, voicePort, overrides, useTHook = useT, usePushToTalkHook = usePushToTalk, useMicButtonViewHook = useMicButtonView, useSpaceHoldToTalkHook = useSpaceHoldToTalk }: PushToTalkMicButtonProps, _optional = {}) {
   const t = useTHook();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const holdSource = useRef<"space" | "pointer" | null>(null);
   const { available, unavailableReason, indicator, startHold, endHold } = usePushToTalkHook({ options: { onTranscript, voicePort }, overrides });
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
+  const startFrom = (source: "space" | "pointer") => {
+    if (startHold()) holdSource.current = source;
+  };
+  const endFrom = (source: "space" | "pointer") => {
+    if (holdSource.current !== source) return;
+    holdSource.current = null;
+    endHold();
+  };
+  const endPointerHold = () => endFrom("pointer");
   useSpaceHoldToTalkHook({
     anchorRef: buttonRef,
     enabled: available === true,
-    onEngage: startHold,
-    onRelease: endHold,
+    onEngage: () => startFrom("space"),
+    onRelease: () => endFrom("space"),
   });
 
   if (!view) return null;
@@ -60,10 +70,10 @@ export function PushToTalkMicButton({ onTranscript, voicePort, overrides, useTHo
       aria-pressed={view.isRecording}
       aria-label={label}
       title={label}
-      onPointerDown={startHold}
-      onPointerUp={endHold}
-      onPointerLeave={endHold}
-      onPointerCancel={endHold}
+      onPointerDown={() => startFrom("pointer")}
+      onPointerUp={endPointerHold}
+      onPointerLeave={endPointerHold}
+      onPointerCancel={endPointerHold}
     >
       <MicButtonContent view={view} label={label} />
     </button>

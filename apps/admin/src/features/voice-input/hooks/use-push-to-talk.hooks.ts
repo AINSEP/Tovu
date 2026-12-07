@@ -56,8 +56,8 @@ interface PushToTalkController {
   unavailableReason: string | undefined;
   indicator: PushToTalkIndicator;
   /** Opens the microphone. Driven by the mic button's `onPointerDown` AND by the hold-space
-   *  gesture (`use-space-hold-to-talk.hooks.ts`) — hence the input-neutral name. */
-  startHold: () => void;
+   *  gesture. Returns true if this gesture started a new capture. */
+  startHold: () => boolean;
   /** Stops recording and transcribes. The button wires this to BOTH `onPointerUp` and
    *  `onPointerLeave` — dragging off the button before releasing must still stop the recording;
    *  the microphone must never stay live with nothing pointing at it. */
@@ -117,7 +117,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
 
   const { available, unavailableReason } = describeAvailability({ availability });
   const startHold = useCallback(() => {
-    if (!voicePort || available !== true || captureRef.current) return;
+    if (!voicePort || available !== true || captureRef.current) return false;
     const capture = createCapture({ voicePort });
     captureRef.current = capture;
     transition({ type: "start" });
@@ -132,6 +132,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
         transition({ type: "mic-denied", reason: describeCaptureError({ error }) });
       },
     );
+    return true;
   }, [available, voicePort, createCapture, transition]);
 
   const endHold = useCallback(() => {
