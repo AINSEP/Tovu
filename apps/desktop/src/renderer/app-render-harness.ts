@@ -32,6 +32,10 @@ class InertResizeObserver {
   disconnect() {}
 }
 dom.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+// jsdom has no native modal dialog. Electron supplies one in production, so a component's `showModal()` and
+// `close()` get these stand-ins here: they track `open`, which is all a render test can observe of them.
+dom.window.HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.open = true; };
+dom.window.HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.open = false; };
 dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 Object.assign(globalThis, {
   window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage,

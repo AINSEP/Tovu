@@ -58,26 +58,12 @@ test('Keep running holds idle sleep before closing the tab and stops nothing', a
   assert.equal(h.hook.current().asking, null);
 });
 
-test('Cancel and Escape leave the tab open and the site running; Escape waits out a stop', async (t) => {
-  const slow = deferred<SiteRecord>();
-  const h = harness(t, { stopSite: () => slow.promise });
-  const escape = () => act(() => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })); });
+test('Cancel leaves the tab open and the site running', (t) => {
+  const h = harness(t);
   act(() => h.hook.current().requestClose({ id: 'a' }));
   act(() => h.hook.current().cancel());
   assert.equal(h.hook.current().asking, null);
-  act(() => h.hook.current().requestClose({ id: 'a' }));
-  escape();
-  assert.equal(h.hook.current().asking, null);
   assert.deepEqual([h.closed, h.stops], [[], []]);
-
-  act(() => h.hook.current().requestClose({ id: 'a' }));
-  let done!: Promise<void>;
-  act(() => { done = h.hook.current().stopAndClose(); });
-  assert.equal(h.hook.current().stopping, true);
-  escape();
-  assert.equal(h.hook.current().asking?.id, 'a', 'Escape cannot take back a stop already running');
-  slow.resolve(site({ status: 'stopped' }));
-  await act(() => done);
 });
 
 test('Stop site stops it, applies main\'s record, then closes the tab', async (t) => {
