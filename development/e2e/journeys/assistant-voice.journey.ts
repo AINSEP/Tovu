@@ -12,7 +12,11 @@ type FakeMic = {
   emit: (sample: number) => boolean;
   finishTranscript: () => void;
 };
-type FakeMicWindow = Window & { __fakeMic: FakeMic };
+declare global {
+  interface Window {
+    __fakeMic: FakeMic;
+  }
+}
 
 /** Fake the Electron speech bridge and the hardware boundary, not the chat or voice hooks. */
 function installFakeMic() {
@@ -96,23 +100,23 @@ test("hold Space records only until release and inserts hello without sending", 
 
   const { chat, composer } = await openVoiceComposer({ page });
   const before = await chat.transcript();
-  expect(await page.evaluate(() => (window as FakeMicWindow).__fakeMic.emit(0.5))).toBe(false);
+  expect(await page.evaluate(() => window.__fakeMic.emit(0.5))).toBe(false);
 
   await page.keyboard.down("Space");
   await page.clock.runFor(HOLD_WINDOW_MS);
   await expect(chat.ui.root.getByRole("button", { name: "Recording — release to insert" })).toHaveAttribute("aria-pressed", "true");
-  expect(await page.evaluate(() => (window as FakeMicWindow).__fakeMic.emit(0.25))).toBe(true);
+  expect(await page.evaluate(() => window.__fakeMic.emit(0.25))).toBe(true);
 
   await page.keyboard.up("Space");
   const afterRelease = await page.evaluate(() => {
-    const mic = (window as FakeMicWindow).__fakeMic;
+    const mic = window.__fakeMic;
     return { captured: mic.emit(0.75), stops: mic.stops, frames: mic.frames };
   });
   expect(afterRelease).toEqual({ captured: false, stops: 1, frames: 1 });
-  await expect.poll(() => page.evaluate(() => (window as FakeMicWindow).__fakeMic.transcribed)).toEqual([[0.25]]);
+  await expect.poll(() => page.evaluate(() => window.__fakeMic.transcribed)).toEqual([[0.25]]);
   // Transcription hasn't resolved yet. The mic is already off and a new audio frame is ignored.
   await expect(composer).toHaveValue(" ");
-  await page.evaluate(() => (window as FakeMicWindow).__fakeMic.finishTranscript());
+  await page.evaluate(() => window.__fakeMic.finishTranscript());
   await expect(composer).toHaveValue("hello");
   await page.clock.runFor(HOLD_WINDOW_MS);
   expect(await chat.transcript()).toEqual(before);
@@ -125,7 +129,7 @@ test("tapping Space types a normal space without starting capture", async ({ pag
   await page.clock.runFor(HOLD_WINDOW_MS);
   await expect(composer).toHaveValue(" ");
   await expect(mic).toHaveAttribute("aria-pressed", "false");
-  expect(await page.evaluate(() => (window as FakeMicWindow).__fakeMic.starts)).toBe(0);
+  expect(await page.evaluate(() => window.__fakeMic.starts)).toBe(0);
 });
 
 for (const draft of ["draft", " "]) {
@@ -138,7 +142,7 @@ for (const draft of ["draft", " "]) {
     await expect(mic).toHaveAttribute("aria-pressed", "false");
     await page.keyboard.up("Space");
     await expect(composer).toHaveValue(draft + " ");
-    expect(await page.evaluate(() => (window as FakeMicWindow).__fakeMic.starts)).toBe(0);
+    expect(await page.evaluate(() => window.__fakeMic.starts)).toBe(0);
   });
 }
 
@@ -150,5 +154,5 @@ test("holding Space during IME composition does not arm voice", async ({ page })
   await expect(mic).toHaveAttribute("aria-pressed", "false");
   await composer.dispatchEvent("keyup", { key: " ", code: "Space", isComposing: true });
   await composer.dispatchEvent("compositionend");
-  expect(await page.evaluate(() => (window as FakeMicWindow).__fakeMic.starts)).toBe(0);
+  expect(await page.evaluate(() => window.__fakeMic.starts)).toBe(0);
 });
