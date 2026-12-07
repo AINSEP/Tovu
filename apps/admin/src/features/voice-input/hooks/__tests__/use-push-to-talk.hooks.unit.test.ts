@@ -232,13 +232,16 @@ describe("usePushToTalk — recording lifecycle", () => {
 
   it("cancels a press and release delivered in the same React batch", async () => {
     const capture = fakeCapture();
+    // Port identity drives the availability effect. Keep the fixture stable across rerenders.
+    const voicePort = fakePort();
+    const onTranscript = vi.fn();
     const { result } = renderHook(() => usePushToTalk({
-      options: { onTranscript: vi.fn(), voicePort: fakePort() },
+      options: { onTranscript, voicePort },
       overrides: { createCapture: () => capture },
     }));
     await waitFor(() => expect(result.current.available).toBe(true));
     await act(async () => {
-      result.current.startHold();
+      expect(result.current.startHold()).toBe(true);
       result.current.endHold();
       await Promise.resolve();
     });
@@ -253,20 +256,22 @@ describe("usePushToTalk — recording lifecycle", () => {
       resolveStart = resolve;
     });
     const capture = fakeCapture({ start: vi.fn().mockReturnValue(startPromise) });
+    const voicePort = fakePort();
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript, voicePort }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
     act(() => { result.current.startHold(); });
-    await waitFor(() => expect(result.current.indicator.label).toBe("Requesting microphone…"));
+    expect(result.current.indicator.label).toBe("Requesting microphone…");
 
     act(() => result.current.endHold());
     expect(capture.cancel).toHaveBeenCalledTimes(1);
     expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
+    expect(result.current.indicator.label).toBe("Hold to talk");
     await act(async () => { resolveStart(); await startPromise; });
-    expect(result.current.indicator.isRecording).toBe(false);
+    expect(result.current.indicator.label).toBe("Hold to talk");
     expect(onTranscript).not.toHaveBeenCalled();
   });
 
