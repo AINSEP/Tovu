@@ -676,6 +676,7 @@ test("a caller's import policy and Accept header govern the same guarded transpo
   assert.equal(fetched.contentType, "font/woff2");
   assert.deepEqual(fetched.bytes, bytes);
   assert.deepEqual(client.calls[0].headers, { Accept: "font/woff2" });
-  assert.equal(client.calls[0].maxResponseBytes, undefined, "the host transport retains its independent backstop");
+  assert.equal(client.calls[0].maxResponseBytes, bytes.length, "the caller's own limit rides on the request, so a small-cap import never reads up to the transport backstop");
+  assert.equal(client.calls[0].bodyAs, "bytes");
   await assert.rejects(fetchImage({ deps: { httpClient: client }, url: URL_UNDER_TEST }, { policy: { ...policy, maxBytes: bytes.length - 1 } }), /exceeds the 11-byte import limit/);
 });

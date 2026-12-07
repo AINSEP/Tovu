@@ -162,14 +162,16 @@ export function fetchImage(
     url: twin.packageUrl,
     httpClient: {
       send: ({ request }) => {
-        // Keep Tovu's independent transport backstop (60 MiB) above its accept limit (50 MiB).
-        // The package's request cap would collapse the two; byte validation still rejects every
-        // over-limit or clipped payload, with the existing feature-specific refusal wording.
-        const { maxResponseBytes: _packageResponseCap, ...hostRequest } = request;
+        // The package's request cap IS this call's accept limit (`policy.maxBytes`), so a body past
+        // it is clipped there and refused naming that limit. It stays set (it was once stripped, so
+        // the transport read up to its own backstop): the backstop sits above every accept limit
+        // (`MEDIA_IMPORT_EGRESS_POLICY`), so without this cap a 5 MB font import would read up to
+        // 512 MiB before refusing. `bodyAs: "bytes"` skips the lossy UTF-8 copy of a video-sized body.
         return deps.httpClient.send({
-          ...hostRequest,
+          ...request,
+          bodyAs: "bytes",
           ...(signal ? { signal } : {}),
-          url: twin.toReal({ value: hostRequest.url }),
+          url: twin.toReal({ value: request.url }),
           headers: { ...request.headers, Accept: accept },
         });
       },
