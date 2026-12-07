@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PushToTalkMicButton } from "../PushToTalkMicButton";
-import { VoiceInputPlaceholder } from "../VoiceInputPlaceholder";
 
 /** @file Each voice-input component receives every hook it calls as a prop defaulted to the real hook. */
 
@@ -14,26 +13,13 @@ afterEach(cleanup);
 /** A translator that is visibly not the key, so an assertion proves the injected hook ran. */
 const useQuotingT: typeof useT = () => (key) => `«${key}»`;
 
-const FR: Record<string, string> = { "Voice input (coming soon)": "Saisie vocale (bientôt disponible)", "Hold to talk": "Maintenir pour parler" };
+const FR: Record<string, string> = { "Hold to talk": "Maintenir pour parler" };
 
-/** The real chat provider with a French adapter; neither component reads the transport, so a bare object stands in for it. */
+/** The real chat provider with a French adapter; the mic does not read the transport, so a bare object stands in for it. */
 function inFrench(children: ReactNode) {
   const i18n = { locale: "fr", t: (key: string) => FR[key] ?? key };
   return <JiniChatProvider transport={{} as ChatTransport} i18n={i18n}>{children}</JiniChatProvider>;
 }
-
-describe("VoiceInputPlaceholder translation hook", () => {
-  it("renders the translator supplied through useTHook", () => {
-    render(<VoiceInputPlaceholder useTHook={useQuotingT} />);
-    expect(screen.getByRole("button", { name: "«Voice input (coming soon)»" })).toBeInTheDocument();
-  });
-
-  it("renders the translated label from the real provider, not the key", () => {
-    render(inFrench(<VoiceInputPlaceholder />));
-    expect(screen.getByRole("button", { name: "Saisie vocale (bientôt disponible)" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Voice input (coming soon)" })).not.toBeInTheDocument();
-  });
-});
 
 describe("PushToTalkMicButton hooks", () => {
   const view = { className: "jini-push-to-talk", disabled: false, isRecording: false, label: "Hold to talk", ariaLive: "polite" } as const;

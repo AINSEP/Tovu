@@ -39,6 +39,7 @@ function PaneRecorder(props: ComponentProps<typeof RealChatPane>) {
   chatPaneSpy(props);
   return (
     <section className="jini-chat-pane" data-testid="chat-pane">
+      {props.composerSlots?.footerLeadingAccessory}
       <button type="button" onClick={() => props.onExecutionModeChange?.("api")}>switch-to-api</button>
       <button type="button" onClick={() => props.onByokModelChange?.("gpt-5")}>pick-model</button>
       <button type="button" onClick={() => props.onSelectionChange?.({ agentId: "claude", model: "claude-sonnet-5" })}>
@@ -1044,8 +1045,7 @@ describe("AssistantDock — permanent conversation deletion", () => {
 
 /**
  * The four `ChatPane` props the dock passes only when they hold a value (`optionalChatPaneProps`),
- * and the voice slot that stays empty while `VOICE_INPUT_ENABLED` is off — pinned at the dock
- * boundary so the wiring, not just the pure builders, is proven.
+ * and the voice slot, pinned at the dock boundary rather than only testing the prop builders.
  */
 describe("AssistantDock optional ChatPane props", () => {
   it("scopes composer history to the signed-in admin when a principal id is given", async () => {
@@ -1061,10 +1061,14 @@ describe("AssistantDock optional ChatPane props", () => {
     expect(Object.keys(props)).not.toContain("conversationId");
   });
 
-  it("leaves the composer footer's voice slot undefined while voice input is switched off", async () => {
+  it("renders the real mic in the composer slot and explains why it is disabled in a browser", async () => {
     render(<AssistantDock {...DOCK_DEEP_LINK_OFF} useChats={() => fakeChats()} />);
-    await waitFor(() => expect(chatPaneSpy).toHaveBeenCalled());
-    const props = chatPaneSpy.mock.lastCall![0] as ComponentProps<typeof RealChatPane>;
-    expect(props.composerSlots?.footerLeadingAccessory).toBeUndefined();
+    const mic = await within(screen.getByTestId("chat-pane")).findByRole("button", {
+      name: "Voice input needs the Tovu desktop app — transcription runs on your Mac, never in the cloud.",
+    });
+    expect(mic).toBeDisabled();
+    expect(mic).toHaveClass("jini-push-to-talk--unavailable");
+    expect(mic).toHaveAttribute("title", mic.getAttribute("aria-label"));
+    expect(screen.queryByRole("button", { name: /coming soon/i })).not.toBeInTheDocument();
   });
 });

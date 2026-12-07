@@ -102,6 +102,5 @@ it("requires Tovu's prewarm binding and its reversible voice policy", () => {
   const { deps } = vi.mocked(bindDockChatPane).mock.calls[0][0];
   expect(hooks.usePrewarm).toBe(useTovuLocalCliDaemonPrewarm);
   expect(deps.voiceInputEnabled).toBe(VOICE_INPUT_ENABLED);
-  // Owner ruling 2026-09-13 / 2026-10-30: the composer mounts no mic button until this flag is flipped back.
-  expect(VOICE_INPUT_ENABLED).toBe(false);
+  expect(VOICE_INPUT_ENABLED).toBe(true);
 });

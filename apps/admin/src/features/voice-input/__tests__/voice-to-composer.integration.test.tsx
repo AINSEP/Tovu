@@ -163,7 +163,7 @@ describe("holding space in the composer", () => {
     });
     await flush();
     // Recording is genuinely open — the shared indicator, not a log line, says so.
-    expect(screen.getByRole("button", { name: "Recording — release to send" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recording — release to insert" })).toBeInTheDocument();
 
     await user.keyboard("[/Space]");
     await flush();
@@ -183,7 +183,7 @@ describe("holding space in the composer", () => {
     act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 2));
     await flush();
     expect(screen.getByRole("button", { name: "Hold to talk" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Recording — release to send" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Recording — release to insert" })).not.toBeInTheDocument();
     await user.keyboard(`[/Space][/${modifier}]`);
     await flush();
     expect(textarea.value).not.toBe("must not record");
@@ -216,7 +216,7 @@ describe("holding space in the composer", () => {
     await user.keyboard("[Space>]");
     act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
     await flush();
-    expect(screen.getByRole("button", { name: "Recording — release to send" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recording — release to insert" })).toBeInTheDocument();
     await act(async () => textarea.blur());
     await flush();
     expect(screen.getByRole("button", { name: "Hold to talk" })).toBeInTheDocument();
@@ -273,7 +273,7 @@ describe("holding space in the composer", () => {
     });
     await flush();
     // Repeats never restarted the gesture: exactly one recording is open.
-    expect(screen.getByRole("button", { name: "Recording — release to send" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recording — release to insert" })).toBeInTheDocument();
 
     // And a repeat DURING recording is swallowed too.
     expect(fireEvent.keyDown(textarea, { key: " ", repeat: true })).toBe(false);
