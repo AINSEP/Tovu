@@ -2812,3 +2812,4 @@ After landings: publish Jini, notify DIFM/OM/Jenzi with the version; document th
   3. Per-link nav options. `soon` already exists. Missing: `title`, extra DOM attributes (`data-agent-element`), child items.
   4. A non-path route adapter (hash route plus a typed navigator).
   Dedupe with the Jenzi header / bolt-style shell asks (app_factory decisions 12-03).
+- [ ] 12-07 (tovu-04, low, asked by Jenzi) Jini telemetry relay returns the minted incident ID. The CMS POST /telemetry returns 204 with no ID today, so a browser error-boundary reference (admin core/react/bind-react.ts DefaultRecoveryBoundary) never matches the server incident. Return the ID minted by createErrorReporter and show it as the boundary's reference. Users: Jenzi, Tovu.
