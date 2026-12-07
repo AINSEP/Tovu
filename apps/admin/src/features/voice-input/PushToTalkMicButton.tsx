@@ -16,8 +16,7 @@ import "@jini-ai/admin/screens/voice-input/push-to-talk-mic-button.css";
  *
  * Two ways to talk, one controller behind both:
  * - Press and hold this button (`startHold`/`endHold`).
- * - Hold the spacebar in an EMPTY composer (`useSpaceHoldToTalk`) — see `@jini-ai/chat/react/features/voice-input/space-hold-rules` for
- *   why the gesture is gated on emptiness and what happens to the space itself.
+ * - Hold the spacebar in an empty composer (`useSpaceHoldToTalk`). A tap remains ordinary typing.
  *
  * Rendering states are resolved in `mic-button-view.hooks.ts`, including why an unavailable runtime
  * now renders a disabled button with a reason rather than nothing at all.

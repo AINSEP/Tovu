@@ -8,9 +8,7 @@
  * mic button shows — the affordance renders and explains itself rather than vanishing, since a
  * control that is simply absent reads as a missing feature rather than an unavailable one.
  *
- * This module knows nothing about recording, keybindings, or UI — see
- * `hooks/push-to-talk-state.hooks.ts` for the state machine and `hooks/use-push-to-talk.hooks.ts`
- * for the hook that drives this port.
+ * This module knows nothing about recording, keybindings, or UI.
  */
 import type { SpeechBridge } from "@jini-ai/core/contracts/speech-transcription";
 

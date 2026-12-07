@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { PushToTalkMicButton } from "../PushToTalkMicButton";
-import type { PushToTalkCapture } from "@jini-ai/admin/screens/voice-input/hooks/mic-capture";
+import type { PushToTalkCapture } from "../mic-capture";
 import type { VoiceInputPort } from "../voice-input-port";
 
 /**
@@ -18,7 +18,7 @@ function fakePort(overrides: Partial<VoiceInputPort> = {}): VoiceInputPort {
 }
 
 function fakeCapture(overrides: Partial<PushToTalkCapture> = {}): PushToTalkCapture {
-  return { start: vi.fn().mockResolvedValue(undefined), stopAndTranscribe: vi.fn().mockResolvedValue(""), ...overrides };
+  return { start: vi.fn().mockResolvedValue(undefined), cancel: vi.fn().mockResolvedValue(undefined), stopAndTranscribe: vi.fn().mockResolvedValue(""), ...overrides };
 }
 
 describe("PushToTalkMicButton", () => {

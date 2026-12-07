@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { describeCaptureError, usePushToTalk } from "../use-push-to-talk.hooks";
-import type { PushToTalkCapture } from "@jini-ai/admin/screens/voice-input/hooks/mic-capture";
+import type { PushToTalkCapture } from "../../mic-capture";
 import type { TranscriptionAvailability } from "@jini-ai/core/contracts/speech-transcription";
 import type { VoiceInputPort } from "../../voice-input-port";
 
@@ -25,6 +25,7 @@ function fakePort(overrides: Partial<VoiceInputPort> = {}): VoiceInputPort {
 function fakeCapture(overrides: Partial<PushToTalkCapture> = {}): PushToTalkCapture {
   return {
     start: vi.fn().mockResolvedValue(undefined),
+    cancel: vi.fn().mockResolvedValue(undefined),
     stopAndTranscribe: vi.fn().mockResolvedValue(""),
     ...overrides,
   };
@@ -114,7 +115,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     const start = new Promise<void>(resolve => { grant = resolve; });
     const discarded = fakeCapture({
       start: () => start,
-      stopAndTranscribe: vi.fn(async () => { throw new Error("discarded transcription failed"); }),
+      cancel: vi.fn(async () => { throw new Error("discard failed"); }),
     });
     const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("next hold") });
     const port = fakePort();
@@ -127,7 +128,8 @@ describe("usePushToTalk — recording lifecycle", () => {
     act(() => result.current.startHold());
     act(() => result.current.endHold());
     await act(async () => { grant(); await start; });
-    expect(discarded.stopAndTranscribe).toHaveBeenCalledTimes(1);
+    expect(discarded.cancel).toHaveBeenCalledTimes(1);
+    expect(discarded.stopAndTranscribe).not.toHaveBeenCalled();
     expect(result.current.indicator.label).toBe("Hold to talk");
     expect(onTranscript).not.toHaveBeenCalled();
     act(() => result.current.startHold());
@@ -226,13 +228,24 @@ describe("usePushToTalk — recording lifecycle", () => {
     expect(result.current.indicator.isRecording).toBe(false);
   });
 
-  // REGRESSION (2026-09-06, section C item 4 of the tovu-8f handoff): releasing the key while the
-  // browser permission prompt is still open used to no-op (`endHold` only acted on `"recording"`),
-  // so once permission resolved the machine sailed into `recording` anyway with nothing holding
-  // the button down — the microphone stayed live with no way to stop it. `capture.start()` is left
-  // unresolved here to hold the hook in `requesting-mic` deliberately, so `endHold` fires into
-  // that exact window.
-  it("REGRESSION: releasing during requesting-mic still releases the microphone once permission resolves, and never enters recording", async () => {
+  it("cancels a press and release delivered in the same React batch", async () => {
+    const capture = fakeCapture();
+    const { result } = renderHook(() => usePushToTalk({
+      options: { onTranscript: vi.fn(), voicePort: fakePort() },
+      overrides: { createCapture: () => capture },
+    }));
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => {
+      result.current.startHold();
+      result.current.endHold();
+      await Promise.resolve();
+    });
+    expect(capture.cancel).toHaveBeenCalledTimes(1);
+    expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
+    expect(result.current.indicator.isRecording).toBe(false);
+  });
+
+  it("cancels on release before a pending permission prompt resolves", async () => {
     let resolveStart: () => void = () => {};
     const startPromise = new Promise<void>((resolve) => {
       resolveStart = resolve;
@@ -247,16 +260,10 @@ describe("usePushToTalk — recording lifecycle", () => {
     act(() => result.current.startHold());
     await waitFor(() => expect(result.current.indicator.label).toBe("Requesting microphone…"));
 
-    // The user let go before the permission prompt resolved.
     act(() => result.current.endHold());
-
-    // Permission now resolves — nothing is holding the button anymore, so the mic must be
-    // released immediately rather than entering `recording`. Resolving bare (not wrapped in a
-    // manual `act()`) and letting `waitFor` drive the aftermath matches this file's other
-    // deferred-capture tests below (e.g. the retry test's `callCount`-gated capture).
-    resolveStart();
-    await waitFor(() => expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1));
-
+    expect(capture.cancel).toHaveBeenCalledTimes(1);
+    expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
+    await act(async () => { resolveStart(); await startPromise; });
     expect(result.current.indicator.isRecording).toBe(false);
     expect(onTranscript).not.toHaveBeenCalled();
   });
@@ -294,7 +301,7 @@ describe("usePushToTalk — unmount releases the microphone", () => {
     const start = new Promise<void>(resolve => { grant = resolve; });
     const capture = fakeCapture({
       start: () => phase === "recording" ? Promise.resolve() : start,
-      stopAndTranscribe: vi.fn(async () => { throw new Error("cleanup transcription failed"); }),
+      cancel: vi.fn(async () => { throw new Error("cleanup failed"); }),
     });
     const port = fakePort();
     const onTranscript = vi.fn();
@@ -304,13 +311,11 @@ describe("usePushToTalk — unmount releases the microphone", () => {
     if (phase === "recording") await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
     else expect(result.current.indicator.label).toBe("Requesting microphone…");
     await act(async () => { unmount(); });
-    if (phase === "requesting-mic") {
-      expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
-      await act(async () => { grant(); await start; });
-    }
-    expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+    expect(capture.cancel).toHaveBeenCalledTimes(1);
+    if (phase === "requesting-mic") await act(async () => { grant(); await start; });
+    expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
     expect(onTranscript).not.toHaveBeenCalled();
-    await waitFor(() => expect(logError).toHaveBeenCalledWith("[voice] Could not stop or transcribe voice capture", "Error"));
+    await waitFor(() => expect(logError).toHaveBeenCalledWith("[voice] Could not cancel voice capture", "Error"));
     logError.mockRestore();
   });
 
@@ -326,7 +331,8 @@ describe("usePushToTalk — unmount releases the microphone", () => {
 
     unmount();
 
-    expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+    expect(capture.cancel).toHaveBeenCalledTimes(1);
+    expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(onTranscript).not.toHaveBeenCalled();
   });
@@ -349,16 +355,16 @@ describe("usePushToTalk — unmount releases the microphone", () => {
     expect(capture.start).toHaveBeenCalledTimes(1);
 
     unmount();
-    // Nothing is live yet, so nothing is stopped yet — stopping a capture that never started would
-    // only transcribe an empty recording.
-    expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
+    // A grant after unmount must not open a recording graph.
+    expect(capture.cancel).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       grantMic();
       await Promise.resolve();
     });
 
-    expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+    expect(capture.cancel).toHaveBeenCalledTimes(1);
+    expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
   });
 });
 

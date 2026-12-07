@@ -207,6 +207,32 @@ describe("useSpaceHoldToTalk", () => {
     expect(onRelease).toHaveBeenCalledTimes(1);
   });
 
+  it("never arms on whitespace already in the draft", () => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease: vi.fn() });
+    textarea.value = " ";
+    expect(pressSpace(textarea)).toBe(true);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 2));
+    expect(onEngage).not.toHaveBeenCalled();
+  });
+
+  it("disarms if IME starts during the hold delay and ignores Space until composition ends", () => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease: vi.fn() });
+    pressSpace(textarea);
+    textarea.dispatchEvent(new CompositionEvent("compositionstart"));
+    releaseSpace(textarea);
+    expect(pressSpace(textarea)).toBe(true);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 2));
+    expect(onEngage).not.toHaveBeenCalled();
+    textarea.dispatchEvent(new CompositionEvent("compositionend"));
+    pressSpace(textarea);
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+    expect(onEngage).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the LIVE draft, not the value captured when the listener was bound", () => {
     const { anchor, textarea } = mountComposerLikeDom();
     const onEngage = vi.fn();

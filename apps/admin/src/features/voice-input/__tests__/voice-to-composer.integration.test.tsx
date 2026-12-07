@@ -8,7 +8,7 @@ import type { ChatTransport, StartRunInput } from "@jini-ai/chat/core";
 import { PushToTalkMicButton } from "../PushToTalkMicButton";
 import { useComposerVoiceInput } from "../hooks/use-composer-voice-input.hooks";
 import { SPACE_HOLD_TO_TALK_MS } from "@jini-ai/admin/screens/voice-input/hooks/space-hold-config";
-import type { PushToTalkCapture } from "@jini-ai/admin/screens/voice-input/hooks/mic-capture";
+import type { PushToTalkCapture } from "../mic-capture";
 import type { VoiceInputPort } from "../voice-input-port";
 
 /**
@@ -49,6 +49,7 @@ function createRecordingTransport(): ChatTransport & { startRunCalls: StartRunIn
 function createFakeCapture(transcript: string): PushToTalkCapture {
   return {
     start: async () => {},
+    cancel: async () => {},
     stopAndTranscribe: async () => transcript,
   };
 }

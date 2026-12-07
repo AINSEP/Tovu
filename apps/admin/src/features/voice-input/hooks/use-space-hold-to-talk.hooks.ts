@@ -18,12 +18,6 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-import {
-  resolveSpaceHoldKeyDown,
-  resolveSpaceHoldKeyUp,
-  type SpaceHoldPhase,
-} from "@jini-ai/chat/react/features/voice-input/space-hold-rules";
-
 import { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "@jini-ai/admin/screens/voice-input/hooks/space-hold-config";
 
 /** The class `@jini-ai/chat`'s `Composer` puts on its root element. */
@@ -63,14 +57,14 @@ interface UseSpaceHoldToTalkOptions {
  * @complexity Time/space: O(1) per event; one timer at a time.
  */
 type HoldGesture = {
-  phaseRef: RefObject<SpaceHoldPhase>;
+  phaseRef: RefObject<"released" | "armed" | "engaged">;
   timerRef: RefObject<ReturnType<typeof setTimeout> | null>;
   callbacksRef: RefObject<Pick<UseSpaceHoldToTalkOptions, "onEngage" | "onRelease">>;
 };
 
 export function useSpaceHoldToTalk(options: UseSpaceHoldToTalkOptions, _optional = {}): void {
   const { anchorRef, enabled, onEngage, onRelease } = options;
-  const phaseRef = useRef<SpaceHoldPhase>("released");
+  const phaseRef = useRef<HoldGesture["phaseRef"]["current"]>("released");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Read at fire time, so a re-render with fresh callbacks never re-binds the listeners. */
   const callbacksRef = useRef({ onEngage, onRelease });
@@ -97,47 +91,59 @@ function abandonHold({ phaseRef, timerRef, callbacksRef }: HoldGesture, _optiona
 }
 
 function handleSpaceKeyDown({ event, textarea, phaseRef, timerRef, callbacksRef }: HoldGesture & { event: KeyboardEvent; textarea: HTMLTextAreaElement }, _optional = {}) {
+  if (event.key !== SPACE_KEY || event.isComposing) return;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-  const action = resolveSpaceHoldKeyDown({
-    key: event.key, holdKey: SPACE_KEY, isComposing: event.isComposing,
-    phase: phaseRef.current, draft: textarea.value,
-  });
-  if (action === "ignore") return;
-  if (action === "suppress") {
+  if (phaseRef.current !== "released") {
     event.preventDefault();
     return;
   }
+  if (event.repeat || textarea.value !== "") return;
+  // The first keydown types one normal space. A tap leaves it intact. For a
+  // hold, the composer's insertText replaces that whitespace with the transcript.
   phaseRef.current = "armed";
   timerRef.current = setTimeout(() => {
     timerRef.current = null;
+    if (textarea.value !== "" && textarea.value !== SPACE_KEY) {
+      phaseRef.current = "released";
+      return;
+    }
     phaseRef.current = "engaged";
     callbacksRef.current.onEngage();
   }, SPACE_HOLD_TO_TALK_MS);
 }
 
-function handleSpaceKeyUp({ event, phaseRef, timerRef, callbacksRef }: HoldGesture & { event: KeyboardEvent }, _optional = {}) {
-  const action = resolveSpaceHoldKeyUp({ key: event.key, holdKey: SPACE_KEY, phase: phaseRef.current });
-  if (action === "ignore") return;
-  clearHoldTimer({ timerRef });
-  phaseRef.current = "released";
-  // `"disarm"` is a quick tap: the browser already typed its space on keydown and nothing was
-  // started, so there is deliberately nothing to undo here.
-  if (action === "release") callbacksRef.current.onRelease();
-}
-
 function bindSpaceHoldListeners({ textarea, ...gesture }: HoldGesture & { textarea: HTMLTextAreaElement }, _optional = {}) {
-  const handleKeyDown = (event: KeyboardEvent) => handleSpaceKeyDown({ event, textarea, ...gesture });
-  const handleKeyUp = (event: KeyboardEvent) => handleSpaceKeyUp({ event, ...gesture });
+  const view = textarea.ownerDocument.defaultView;
+  let composing = false;
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (!composing) handleSpaceKeyDown({ event, textarea, ...gesture });
+  };
   const release = () => abandonHold(gesture);
+  const handleKeyUp = (event: KeyboardEvent) => {
+    if (event.key === SPACE_KEY) release();
+  };
+  const startComposition = () => {
+    composing = true;
+    release();
+  };
+  const endComposition = () => { composing = false; };
+  const blur = () => {
+    endComposition();
+    release();
+  };
   textarea.addEventListener("keydown", handleKeyDown);
   textarea.addEventListener("keyup", handleKeyUp);
-  textarea.addEventListener("blur", release);
-  window.addEventListener("blur", release);
+  textarea.addEventListener("compositionstart", startComposition);
+  textarea.addEventListener("compositionend", endComposition);
+  textarea.addEventListener("blur", blur);
+  view?.addEventListener("blur", blur);
   return () => {
     textarea.removeEventListener("keydown", handleKeyDown);
     textarea.removeEventListener("keyup", handleKeyUp);
-    textarea.removeEventListener("blur", release);
-    window.removeEventListener("blur", release);
+    textarea.removeEventListener("compositionstart", startComposition);
+    textarea.removeEventListener("compositionend", endComposition);
+    textarea.removeEventListener("blur", blur);
+    view?.removeEventListener("blur", blur);
     release();
   };
 }
