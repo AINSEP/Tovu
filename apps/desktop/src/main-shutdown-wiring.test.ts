@@ -68,10 +68,12 @@ function beforeQuitHandler() {
   return source.slice(start, end);
 }
 
-/** The same handler as JavaScript the VM can run. The entry is TypeScript, so a type annotation
- *  inside the handler is ordinary code there and a syntax error here unless it is stripped first. */
+/** The real handler and its adjacent helpers as JavaScript the VM can run with shared bindings. */
 function runnableBeforeQuitHandler(): string {
-  return stripTypeScriptTypes(`${beforeQuitHandler()}\n});`);
+  const handler = beforeQuitHandler();
+  const helpersStart = source.indexOf("\nfunction hideAppWhileQuitting(");
+  assert.notEqual(helpersStart, -1, "expected the quit helpers before the before-quit handler");
+  return stripTypeScriptTypes(`${source.slice(helpersStart, source.indexOf(handler))}${handler}\n});`);
 }
 
 test("before-quit waits on in-flight teardowns, not only on openSites", async () => {

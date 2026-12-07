@@ -1414,6 +1414,20 @@ function armRoutinesOnReady(_requiredArgs: Record<string, never> = {}, _optional
 
 app.whenReady().then(bootDesktop).catch((error: unknown) => reportBootFailure({ error }));
 
+/** Hide the UI before teardown without closing windows and firing their stop handlers. */
+function hideAppWhileQuitting(): void {
+  // Electron keeps the main GUI process (and its Dock tile) alive while quit is prevented.
+  if (quitPhase === "idle" && app.dock) {
+    app.dock.hide();
+    for (const window of BrowserWindow.getAllWindows()) window.hide();
+  }
+}
+
+function forceExitAfterQuitDeadline(): void {
+  console.error(`[tovu-desktop] Quit cleanup did not finish within ${QUIT_DEADLINE_MS / 1000} seconds. Tovu is closing without waiting for the remaining shutdown tasks.`);
+  app.exit(1);
+}
+
 /**
  * Every spawned `tovu serve` must not outlive the app, and each must be given the chance to shut
  * down properly rather than being cut off.
@@ -1429,12 +1443,7 @@ app.whenReady().then(bootDesktop).catch((error: unknown) => reportBootFailure({ 
  * children or one that was too wedged to notice (see this file's own header).
  */
 app.on("before-quit", (event) => {
-  // Electron keeps the main GUI process (and its Dock tile) alive while quit is prevented.
-  // Hide it before starting teardown, without closing windows and firing their stop handlers.
-  if (quitPhase === "idle" && app.dock) {
-    app.dock.hide();
-    for (const window of BrowserWindow.getAllWindows()) window.hide();
-  }
+  hideAppWhileQuitting();
   lastWindowQuit.onQuitStarted();
   stopSiteLifecycle();
   disposeDesktopRoutines();
@@ -1468,10 +1477,7 @@ app.on("before-quit", (event) => {
   // not only a termination signal. See `QUIT_DEADLINE_MS`. Cleared once the drain is done: it bounds
   // the DRAIN, and must not cut off a macOS update being handed to Squirrel after it (the updater
   // bounds that step itself, Jini desktop-host's `defaultUpdateTiming.stageTimeoutMs`).
-  const drainDeadline = setTimeout(() => {
-    console.error(`[tovu-desktop] Quit cleanup did not finish within ${QUIT_DEADLINE_MS / 1000} seconds. Tovu is closing without waiting for the remaining shutdown tasks.`);
-    app.exit(1);
-  }, QUIT_DEADLINE_MS);
+  const drainDeadline = setTimeout(forceExitAfterQuitDeadline, QUIT_DEADLINE_MS);
   siteThemePreviews.dispose({}, {});
   const stops = [...openSites.values()].map((entry) => entry.server.stop()
     .catch((error: unknown) => console.error(`[tovu-desktop] Could not stop a site during Quit: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`)));
