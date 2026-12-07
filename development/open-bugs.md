@@ -2537,3 +2537,7 @@ Evidence: Open-Marketing ADS-memory/.local-artifacts/codex-runs/2026-12-03-day/f
   (b) Excalidraw 0.18.1 pins @radix-ui/react-tabs 1.0.2, whose peer range stops at React 18. Hosts on React 19 need an override. Check that deps-audit's "Radix in ui dependencies, not peers" fix covers react-slot. Tabs is Excalidraw's own pin; document it or pin an override in canvas.
   (c) parse5 is pinned at 7.3.0 in the platform and diagnostics peers, which clashes with apps on parse5 8.x.
   (d) @jini-ai/canvas advertises html2canvas-pro ^1.6.1, but apps use 2.6.6. Widen the range.
+- OPEN 12-07 (tovu-04, found by Codex while planning the Tovu voice switch): `@jini-ai/voice` 0.7.8 has two Space-hold bugs that Tovu's own copy does not.
+  (a) The composer hook can arm on a whitespace-only draft.
+  (b) An armed hold is not cancelled when IME composition starts.
+  Fix both in Jini 0.7.9, each with a failing test first, before Tovu switches to the package.
