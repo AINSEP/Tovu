@@ -2,7 +2,7 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { TranscriptionAvailability } from "@jini-ai/core/contracts/speech-transcription";
-import { getVoiceInputPort, type VoiceInputPort } from "../voice-input-port";
+import type { VoiceInputPort } from "../voice-input-port";
 import { NO_DESKTOP_SHELL_REASON, describeVoiceUnavailability } from "@jini-ai/admin/screens/voice-input/voice-unavailability";
 import { createMicPushToTalkCapture, type PushToTalkCapture } from "@jini-ai/admin/screens/voice-input/hooks/mic-capture";
 import {
@@ -14,7 +14,7 @@ import {
 } from "@jini-ai/admin/screens/voice-input/hooks/push-to-talk-state.hooks";
 
 /**
- * @file Orchestrates the push-to-talk gesture: resolves the voice port, probes availability once,
+ * @file Orchestrates the push-to-talk gesture: probes the supplied voice port,
  * and drives {@link nextPushToTalkState} from whichever input started the hold — the mic button's
  * pointer events, or the hold-space gesture in `use-space-hold-to-talk.hooks.ts`. All decision
  * logic (which transitions are legal, what the indicator says) lives in
@@ -35,12 +35,10 @@ interface UsePushToTalkOptions {
   /** Called with the transcribed text once a recording finishes with non-empty content. Wire this
    *  to the composer's own text setter. */
   onTranscript: (text: string) => void;
+  voicePort: VoiceInputPort | null;
 }
 
 export interface UsePushToTalkOverrides {
-  /** Defaults to `getVoiceInputPort({ targetWindow: undefined })`. Pass `null` in a test to simulate a plain browser
-   *  tab (no desktop shell). */
-  voicePort?: VoiceInputPort | null;
   /** Defaults to {@link createMicPushToTalkCapture}. A test passes a fake that never touches
    *  `getUserMedia`/`AudioContext`. */
   createCapture?: (port: VoiceInputPort) => PushToTalkCapture;
@@ -196,8 +194,7 @@ function usePushToTalkState(
   { options, overrides }:
     Pick<Parameters<typeof usePushToTalk>[0], "options" | "overrides">, _optional = {},
 ) {
-  const { onTranscript } = options;
-  const voicePort = overrides && "voicePort" in overrides ? overrides.voicePort ?? null : getVoiceInputPort({ targetWindow: undefined });
+  const { onTranscript, voicePort } = options;
   const createCapture = resolveCreateCapture({ overrideCreateCapture: overrides?.createCapture });
 
   const [state, setState] = useState<PushToTalkState>(INITIAL_PUSH_TO_TALK_STATE);

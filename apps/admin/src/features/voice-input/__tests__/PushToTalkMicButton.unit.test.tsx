@@ -24,7 +24,7 @@ function fakeCapture(overrides: Partial<PushToTalkCapture> = {}): PushToTalkCapt
 describe("PushToTalkMicButton", () => {
   it("renders nothing while the availability probe is in flight", () => {
     const port = fakePort({ isAvailable: () => new Promise(() => {}) });
-    const { container } = render(<PushToTalkMicButton onTranscript={vi.fn()} overrides={{ voicePort: port }} />);
+    const { container } = render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={port} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -34,7 +34,7 @@ describe("PushToTalkMicButton", () => {
   // still renders nothing — see `mic-button-view.hooks.ts`.
   it("renders a disabled button carrying the port's own reason when it reports itself unavailable", async () => {
     const port = fakePort({ isAvailable: vi.fn().mockResolvedValue({ available: false, reason: "unsupported-platform:win32" }) });
-    render(<PushToTalkMicButton onTranscript={vi.fn()} overrides={{ voicePort: port }} />);
+    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={port} />);
 
     const button = await screen.findByRole("button", {
       name: "Voice input needs macOS — on-device transcription is not available here.",
@@ -44,7 +44,7 @@ describe("PushToTalkMicButton", () => {
   });
 
   it("renders the same disabled button in a plain browser tab, saying the desktop app is needed", async () => {
-    render(<PushToTalkMicButton onTranscript={vi.fn()} overrides={{ voicePort: null }} />);
+    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={null} />);
 
     const button = await screen.findByRole("button", {
       name: "Voice input needs the Tovu desktop app — transcription runs on your Mac, never in the cloud.",
@@ -58,7 +58,7 @@ describe("PushToTalkMicButton", () => {
 
   it("never starts a capture from the unavailable button, even if a click gets through", async () => {
     const capture = fakeCapture();
-    render(<PushToTalkMicButton onTranscript={vi.fn()} overrides={{ voicePort: null, createCapture: () => capture }} />);
+    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={null} overrides={{ createCapture: () => capture }} />);
     const button = await screen.findByRole("button");
 
     await act(async () => {
@@ -69,7 +69,7 @@ describe("PushToTalkMicButton", () => {
   });
 
   it("renders the mic button once availability is confirmed, not in the recording visual state", async () => {
-    render(<PushToTalkMicButton onTranscript={vi.fn()} overrides={{ voicePort: fakePort() }} />);
+    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(button.className).not.toContain("jini-push-to-talk--recording");
@@ -78,7 +78,7 @@ describe("PushToTalkMicButton", () => {
   it("shows the unmistakable recording state after pointerdown, and clears it after pointerup with the transcript delivered", async () => {
     const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("publish the homepage") });
     const onTranscript = vi.fn();
-    render(<PushToTalkMicButton onTranscript={onTranscript} overrides={{ voicePort: fakePort(), createCapture: () => capture }} />);
+    render(<PushToTalkMicButton onTranscript={onTranscript} voicePort={fakePort()} overrides={{ createCapture: () => capture }} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });
 
     await act(async () => {
@@ -97,7 +97,7 @@ describe("PushToTalkMicButton", () => {
 
   it("pointerleave stops a recording just like pointerup — a drag off the button never leaves the mic live", async () => {
     const capture = fakeCapture();
-    render(<PushToTalkMicButton onTranscript={vi.fn()} overrides={{ voicePort: fakePort(), createCapture: () => capture }} />);
+    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} overrides={{ createCapture: () => capture }} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });
 
     await act(async () => {
@@ -117,7 +117,7 @@ describe("PushToTalkMicButton", () => {
 
   it("pointercancel stops a recording too — a cancelled pointer (touch scroll, system gesture) never leaves the mic live", async () => {
     const capture = fakeCapture();
-    render(<PushToTalkMicButton onTranscript={vi.fn()} overrides={{ voicePort: fakePort(), createCapture: () => capture }} />);
+    render(<PushToTalkMicButton onTranscript={vi.fn()} voicePort={fakePort()} overrides={{ createCapture: () => capture }} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });
 
     await act(async () => {

@@ -1,17 +1,10 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { describeCaptureError, usePushToTalk } from "../use-push-to-talk.hooks";
 import type { PushToTalkCapture } from "@jini-ai/admin/screens/voice-input/hooks/mic-capture";
 import type { TranscriptionAvailability } from "@jini-ai/core/contracts/speech-transcription";
 import type { VoiceInputPort } from "../../voice-input-port";
-
-let originalVoiceBridge: PropertyDescriptor | undefined;
-beforeEach(() => { originalVoiceBridge = Object.getOwnPropertyDescriptor(window, "tovuVoice"); });
-afterEach(() => {
-  if (originalVoiceBridge) Object.defineProperty(window, "tovuVoice", originalVoiceBridge);
-  else Reflect.deleteProperty(window, "tovuVoice");
-});
 
 /**
  * @file Tests `usePushToTalk`'s orchestration — availability probing, pointer-down/up wiring, and
@@ -38,21 +31,12 @@ function fakeCapture(overrides: Partial<PushToTalkCapture> = {}): PushToTalkCapt
 }
 
 describe("usePushToTalk — availability", () => {
-  it.each([undefined, {}])("resolves the desktop bridge when voicePort is not overridden (%j)", async overrides => {
-    const port = fakePort();
-    Object.defineProperty(window, "tovuVoice", { configurable: true, value: port });
-    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn() }, overrides }));
-    await waitFor(() => expect(result.current.available).toBe(true));
-    expect(result.current.unavailableReason).toBeUndefined();
-    expect(port.isAvailable).toHaveBeenCalledTimes(1);
-  });
-
   it.each(["resolve", "reject"] as const)("ignores a replaced port's late probe %s", async outcome => {
     let resolve!: (value: TranscriptionAvailability) => void;
     let reject!: (error: Error) => void;
     const pending = new Promise<TranscriptionAvailability>((done, fail) => { resolve = done; reject = fail; });
     const oldPort = fakePort({ isAvailable: () => pending });
-    const { result, rerender } = renderHook(({ port }) => usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: port } }), {
+    const { result, rerender } = renderHook(({ port }) => usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: port }, overrides: undefined }), {
       initialProps: { port: oldPort },
     });
     expect(result.current.available).toBeNull();
@@ -68,7 +52,7 @@ describe("usePushToTalk — availability", () => {
   });
 
   it("reports unavailable immediately when there is no voice port at all (plain browser tab)", async () => {
-    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: null } }));
+    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: null }, overrides: undefined }));
     await waitFor(() => expect(result.current.available).toBe(false));
     // The affordance now renders in this state, so the reason has to be real copy an operator can
     // act on — not an empty tooltip and not the raw code.
@@ -79,7 +63,7 @@ describe("usePushToTalk — availability", () => {
 
   it("starts null (probe in flight) then settles to the port's own isAvailable() result", async () => {
     const port = fakePort({ isAvailable: vi.fn().mockResolvedValue({ available: true }) });
-    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: port } }));
+    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: port }, overrides: undefined }));
     expect(result.current.available).toBeNull();
     expect(result.current.unavailableReason).toBeUndefined();
     await waitFor(() => expect(result.current.available).toBe(true));
@@ -89,7 +73,7 @@ describe("usePushToTalk — availability", () => {
 
   it("settles to false when the port reports itself unavailable (e.g. on-device assets missing)", async () => {
     const port = fakePort({ isAvailable: vi.fn().mockResolvedValue({ available: false, reason: "on-device-recognition-unavailable" }) });
-    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: port } }));
+    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: port }, overrides: undefined }));
     await waitFor(() => expect(result.current.available).toBe(false));
     // The port's machine-readable code, mapped to operator copy — proves the code reaches the UI
     // rather than being dropped on the floor as it was before.
@@ -100,7 +84,7 @@ describe("usePushToTalk — availability", () => {
 
   it("settles to false rather than throwing when isAvailable() itself rejects", async () => {
     const port = fakePort({ isAvailable: vi.fn().mockRejectedValue(new Error("IPC channel closed")) });
-    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: port } }));
+    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: port }, overrides: undefined }));
     await waitFor(() => expect(result.current.available).toBe(false));
     // An unrecognized code falls back rather than leaking an internal message into the tooltip.
     expect(result.current.unavailableReason).toBe("Voice input is not available on this machine.");
@@ -113,7 +97,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     const port = fakePort();
     const onTranscript = vi.fn();
     const createCapture = vi.fn(() => capture);
-    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript }, overrides: { voicePort: port, createCapture } }));
+    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript, voicePort: port }, overrides: { createCapture } }));
     await waitFor(() => expect(result.current.available).toBe(true));
     act(() => result.current.startHold());
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
@@ -136,8 +120,8 @@ describe("usePushToTalk — recording lifecycle", () => {
     const port = fakePort();
     const onTranscript = vi.fn();
     let attempts = 0;
-    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript }, overrides: {
-      voicePort: port, createCapture: () => attempts++ === 0 ? discarded : next,
+    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript, voicePort: port }, overrides: {
+      createCapture: () => attempts++ === 0 ? discarded : next,
     } }));
     await waitFor(() => expect(result.current.available).toBe(true));
     act(() => result.current.startHold());
@@ -158,7 +142,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     const port = fakePort();
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript }, overrides: { voicePort: port, createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript, voicePort: port }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
@@ -177,7 +161,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("   ") });
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript }, overrides: { voicePort: fakePort(), createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
@@ -192,7 +176,7 @@ describe("usePushToTalk — recording lifecycle", () => {
   it("mic permission denial surfaces as the error indicator, not a silent no-op", async () => {
     const capture = fakeCapture({ start: vi.fn().mockRejectedValue(new Error("Permission denied")) });
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: fakePort(), createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
@@ -205,7 +189,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockRejectedValue(new Error("on-device-recognition-unavailable")) });
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript }, overrides: { voicePort: fakePort(), createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
@@ -220,7 +204,7 @@ describe("usePushToTalk — recording lifecycle", () => {
   it("ignores a hold start while unavailable — never starts a capture with no confirmed port", async () => {
     const capture = fakeCapture();
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: null, createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: null }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(false));
 
@@ -232,7 +216,7 @@ describe("usePushToTalk — recording lifecycle", () => {
   it("ignores a pointerup with no prior pointerdown (no matching in-flight capture)", async () => {
     const capture = fakeCapture();
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: fakePort(), createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
@@ -256,7 +240,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     const capture = fakeCapture({ start: vi.fn().mockReturnValue(startPromise) });
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript }, overrides: { voicePort: fakePort(), createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
@@ -283,7 +267,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     let callCount = 0;
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript }, overrides: { voicePort: fakePort(), createCapture: () => (callCount++ === 0 ? deniedCapture : grantedCapture) } }
+      usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => (callCount++ === 0 ? deniedCapture : grantedCapture) } }
       ),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
@@ -314,7 +298,7 @@ describe("usePushToTalk — unmount releases the microphone", () => {
     });
     const port = fakePort();
     const onTranscript = vi.fn();
-    const { result, unmount } = renderHook(() => usePushToTalk({ options: { onTranscript }, overrides: { voicePort: port, createCapture: () => capture } }));
+    const { result, unmount } = renderHook(() => usePushToTalk({ options: { onTranscript, voicePort: port }, overrides: { createCapture: () => capture } }));
     await waitFor(() => expect(result.current.available).toBe(true));
     act(() => result.current.startHold());
     if (phase === "recording") await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
@@ -334,7 +318,7 @@ describe("usePushToTalk — unmount releases the microphone", () => {
     const capture = fakeCapture();
     const onTranscript = vi.fn();
     const { result, unmount } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript }, overrides: { voicePort: fakePort(), createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
     act(() => result.current.startHold());
@@ -358,7 +342,7 @@ describe("usePushToTalk — unmount releases the microphone", () => {
       ),
     });
     const { result, unmount } = renderHook(() =>
-      usePushToTalk({ options: { onTranscript: vi.fn() }, overrides: { voicePort: fakePort(), createCapture: () => capture } }),
+      usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
     act(() => result.current.startHold());

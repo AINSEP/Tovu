@@ -29,6 +29,7 @@ describe("PushToTalkMicButton hooks", () => {
     const useSpaceHoldToTalkHook = vi.fn();
     render(
       <PushToTalkMicButton
+        voicePort={null}
         onTranscript={vi.fn()}
         useTHook={useQuotingT}
         usePushToTalkHook={() => talk}
@@ -43,7 +44,7 @@ describe("PushToTalkMicButton hooks", () => {
   it("renders the translated label from the real provider, not the key", () => {
     render(
       inFrench(
-        <PushToTalkMicButton onTranscript={vi.fn()} usePushToTalkHook={() => talk} useMicButtonViewHook={() => view} useSpaceHoldToTalkHook={vi.fn()} />,
+        <PushToTalkMicButton voicePort={null} onTranscript={vi.fn()} usePushToTalkHook={() => talk} useMicButtonViewHook={() => view} useSpaceHoldToTalkHook={vi.fn()} />,
       ),
     );
     expect(screen.getByRole("button", { name: "Maintenir pour parler" })).toBeInTheDocument();

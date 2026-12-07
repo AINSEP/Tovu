@@ -70,7 +70,7 @@ function VoiceComposerHarness({ transport, transcript }: { transport: ChatTransp
       leadingAccessory={
         <PushToTalkMicButton
           onTranscript={voiceInput.insertTranscript}
-          overrides={{ voicePort: fakeVoicePort, createCapture: () => createFakeCapture(transcript) }}
+          voicePort={fakeVoicePort} overrides={{ createCapture: () => createFakeCapture(transcript) }}
         />
       }
     />

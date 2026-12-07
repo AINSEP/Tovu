@@ -3,6 +3,7 @@ import { useT } from "@jini-ai/chat/react";
 
 import { useMicButtonView } from "@jini-ai/admin/screens/voice-input/hooks/mic-button-view.hooks";
 import { usePushToTalk, type UsePushToTalkOverrides } from "./hooks/use-push-to-talk.hooks";
+import type { VoiceInputPort } from "./voice-input-port";
 import { useSpaceHoldToTalk } from "./hooks/use-space-hold-to-talk.hooks";
 import "@jini-ai/admin/screens/voice-input/push-to-talk-mic-button.css";
 
@@ -26,6 +27,7 @@ interface PushToTalkMicButtonProps {
   /** Receives the transcript once a recording finishes with non-empty content. Wire this to
    *  `ChatPane`'s `composerHandle.insertText` — see `use-composer-voice-input.hooks.ts`. */
   onTranscript: (text: string) => void;
+  voicePort: VoiceInputPort | null;
   /** Injectable seam for testing (a fake voice port and/or capture backend), same "useX" DI
    *  convention `AssistantDockProps` already uses throughout this app. A real caller omits it. */
   overrides?: UsePushToTalkOverrides;
@@ -35,10 +37,10 @@ interface PushToTalkMicButtonProps {
   useSpaceHoldToTalkHook?: typeof useSpaceHoldToTalk;
 }
 
-export function PushToTalkMicButton({ onTranscript, overrides, useTHook = useT, usePushToTalkHook = usePushToTalk, useMicButtonViewHook = useMicButtonView, useSpaceHoldToTalkHook = useSpaceHoldToTalk }: PushToTalkMicButtonProps, _optional = {}) {
+export function PushToTalkMicButton({ onTranscript, voicePort, overrides, useTHook = useT, usePushToTalkHook = usePushToTalk, useMicButtonViewHook = useMicButtonView, useSpaceHoldToTalkHook = useSpaceHoldToTalk }: PushToTalkMicButtonProps, _optional = {}) {
   const t = useTHook();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const { available, unavailableReason, indicator, startHold, endHold } = usePushToTalkHook({ options: { onTranscript }, overrides });
+  const { available, unavailableReason, indicator, startHold, endHold } = usePushToTalkHook({ options: { onTranscript, voicePort }, overrides });
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
   useSpaceHoldToTalkHook({
     anchorRef: buttonRef,

@@ -30,6 +30,7 @@ import { useLocalCliSelectionSeam } from "./hooks/local-cli-selection.hooks";
 import { t as translateMedia } from "../../features/media/media-i18n";
 import { t as translateAiAssistant } from "../../features/ai-assistant/ai-assistant-i18n";
 import { PushToTalkMicButton } from "../../features/voice-input/PushToTalkMicButton";
+import { getVoiceInputPort } from "../../features/voice-input/voice-input-port";
 import { createAdminTypedAnswerPoster, onTovuSecretRedacted } from "../../lib/shell-collaborators";
 import { SKILL_INSTALL_CONFIRMATION_HOST } from "../../features/skills/skill-install-confirmation-host";
 import "../../styles/assistant.css";
@@ -48,7 +49,8 @@ export const AssistantDock = bindAssistantDockShell({
       selectedAgentWarning, nativeFolderPickerDeps, MESSAGE_CHANGE_DEPS: { isTerminalRunStatus }, publishMessages: (messages) => window.__tovuAssistantMessages = messages,
       resolveAssistantConversationTitle, defaultAssistantChatsPort, lookupOwnedConversation, assistantTitleKey: "Tovu assistant" },
   }, pane: {
-    kit: { JiniChatProvider, ChatSettingsDialog, ConversationTitle, PushToTalkMicButton, chat: { useT },
+    kit: { JiniChatProvider, ChatSettingsDialog, ConversationTitle, chat: { useT },
+      PushToTalkMicButton: ({ onTranscript }) => <PushToTalkMicButton onTranscript={onTranscript} voicePort={getVoiceInputPort({ targetWindow: undefined })} />,
       ChatCleanupPanel: (props) => <ChatCleanupPanel {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} />,
       ChatCleanupSelectionActions: (props) => <ChatCleanupSelectionActions {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} /> },
     hooks: { useDockChatCleanup, useWiredAssistantSubagentsSettings },

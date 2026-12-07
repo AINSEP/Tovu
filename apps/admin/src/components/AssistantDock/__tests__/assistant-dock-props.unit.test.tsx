@@ -52,15 +52,18 @@ describe("executionChatPaneProps", () => {
 });
 
 describe("voiceFooterAccessory", () => {
+  const Mic = ({ onTranscript }: { onTranscript: (text: string) => void }) =>
+    <PushToTalkMicButton onTranscript={onTranscript} voicePort={null} />;
+
   it("mounts the push-to-talk button, wired to the transcript sink, when voice input is on", () => {
     const onTranscript = vi.fn();
-    const slot = voiceFooterAccessory({ kit: { PushToTalkMicButton }, enabled: true, onTranscript });
-    expect(isValidElement(slot) && slot.type).toBe(PushToTalkMicButton);
+    const slot = voiceFooterAccessory({ kit: { PushToTalkMicButton: Mic }, enabled: true, onTranscript });
+    expect(isValidElement(slot) && slot.type).toBe(Mic);
     expect(isValidElement<{ onTranscript: unknown }>(slot) && slot.props.onTranscript).toBe(onTranscript);
   });
 
   it("shows no mic at all when voice input is off (owner 2026-10-30: hidden, not deleted)", () => {
-    expect(voiceFooterAccessory({ kit: { PushToTalkMicButton }, enabled: false, onTranscript: vi.fn() })).toBeUndefined();
+    expect(voiceFooterAccessory({ kit: { PushToTalkMicButton: Mic }, enabled: false, onTranscript: vi.fn() })).toBeUndefined();
   });
 });
 
