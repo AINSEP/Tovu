@@ -557,3 +557,13 @@ test("the tool call transport cannot import a plugin, MCP or frontend executor",
   assert.equal(checkToolInvokeImports({ file: "apps/admin/src/App.hooks.ts", source: 'import { invoke } from "./lib/admin-http/tool-invoke";' }).length, 1);
   assert.deepEqual(checkToolInvokeImports({ file: "apps/admin/src/lib/admin-http/tool-invoke.ts", source: 'import type { requestOnce } from "./request";' }), []);
 });
+
+test("a request wrapper with a suffix (requestDevSiteSwitch) resolves to the same endpoint id as plain request", () => {
+  const file = "example.ts";
+  const body = '{ path: `/sites/${name}/activate` }, { init: { method: "POST", body: JSON.stringify({ restartNow: true }) } }';
+  const [plain] = scanAdminRequestSites({ file, source: `request<A>(${body});` });
+  const [suffixed] = scanAdminRequestSites({ file, source: `requestDevSiteSwitch<A>(${body});` });
+  assert.ok(plain && suffixed);
+  assert.doesNotMatch(suffixed.id, /unresolved/);
+  assert.equal(suffixed.id, plain.id);
+});

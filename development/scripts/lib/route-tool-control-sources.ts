@@ -5,7 +5,7 @@ import ts from "typescript";
 export type ControlSourceKind = "request" | "adapter" | "invoke" | "frontend" | "context";
 export type RequestSource = { id: string; kind: "request" | "adapter" | "invoke"; expression: string; toolId?: string };
 
-const CALL = /\b(createHttp\w*Api|invoke\w*|\w*[rR]equest(?:Once)?|fetch|post)\s*(?:<[\s\S]{1,450}?>\s*)?\(/g;
+const CALL = /\b(createHttp\w*Api|invoke\w*|\w*[rR]equest\w*|fetch|post)\s*(?:<[\s\S]{1,450}?>\s*)?\(/g;
 const METHOD = /\bmethod\s*:\s*["'`](POST|PUT|PATCH|DELETE|CONNECT|OPTIONS|TRACE)["'`]/gi;
 const TOOL = /\btoolId\s*:\s*["']([\w.-]+)["']/;
 const PATH = /\b(?:path|basePath)\s*:\s*(`[^`]*`|"[^"]*"|'[^']*'|[\w.]+(?:\([^)]*\))?)/;

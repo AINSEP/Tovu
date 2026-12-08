@@ -6,7 +6,7 @@ Fixing one is its own piece of work: write the failing test first, then change t
 
 
 ## tovu.dev deploys blocked since 2026-12-07 16:51 PT by route-tool parity (tovu-04)
-- OPEN. Every push since 1a19e7ddb3 failed "Jini Published Typecheck" and "Deploy to Fly.io" at `check:route-tool-parity --strict`:
+- FIXED (this commit). Every push since 1a19e7ddb3 failed "Jini Published Typecheck" and "Deploy to Fly.io" at `check:route-tool-parity --strict`:
   `missing control: request:features/sites/api/sites-api.ts|POST|unresolved|unresolved`. The dev site switch fix renamed the call to
   `requestDevSiteSwitch(...)`; the scanner's call regex only knew names ending in `request`/`Request`/`RequestOnce`, so the
   endpoint went unresolved and the saved control looked stale. Nothing from the 12-07 batch, cold boot, Dock or media fixes reached tovu.dev.
