@@ -70,10 +70,12 @@ function readParityFile(): ParityFile {
 type LiveTool = ParityTool & { inputSchema?: unknown; surfaces: readonly string[]; unavailable?: string };
 
 async function liveTools({ coverage = false } = {}): Promise<LiveTool[]> {
+  let fixtureDir: string | undefined;
   if (coverage) {
     const { isolatedCatalogHome } = await import("../../apps/website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.js");
-    process.env.TOVU_SITE_DIR = path.join(isolatedCatalogHome, "site");
-    mkdirSync(process.env.TOVU_SITE_DIR, { recursive: true });
+    fixtureDir = path.join(isolatedCatalogHome, "site");
+    mkdirSync(fixtureDir, { recursive: true });
+    process.env.TOVU_SITE_DIR = fixtureDir;
   }
   const deps = createRouteDeps();
   await deps.identityReady;
@@ -82,14 +84,14 @@ async function liveTools({ coverage = false } = {}): Promise<LiveTool[]> {
     permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS,
   });
   const unavailable = new Map<string, string>();
-  if (coverage) {
+  if (fixtureDir) {
     const { forceRemove } = await import("../../apps/website/src/features/agent-plugins/__tests__/fixtures/force-remove.js");
     try {
       for (const [id, reason] of await addBundledToolRegistrations({ deps, registry })) unavailable.set(id, reason);
     } finally {
       // Seeded packages deliberately freeze their files. Thaw only this fixture before the
       // process-wide isolated home disposer runs, including on a failed registration.
-      await forceRemove(deps.siteBinding.dir);
+      await forceRemove(fixtureDir);
     }
   }
   const tools = registry.list({}).map((d) => ({
@@ -267,8 +269,8 @@ if (base?.ok === false) {
   process.exit(1);
 }
 
-const routes = adminRoutes();
 const tools = await liveTools({ coverage: args["tool-coverage"] });
+const routes = adminRoutes();
 let file = readParityFile();
 if (args.seed) {
   file = seedParity({ routes, tools, file: { ...file, _about: file._about ?? ABOUT } });
