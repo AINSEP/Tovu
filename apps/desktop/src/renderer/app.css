@@ -1687,13 +1687,19 @@ webview { display: flex; }
   gap: 0.375rem;
   min-height: 34px;
   padding: 0.4375rem 0.75rem;
+  /* Plain buttons use the same palette in both themes instead of native button colors. */
+  border: 1px solid var(--border);
   border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--fg);
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
 }
 
-.button--quiet { border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
+.button:where(:hover:not(:disabled)) { background: var(--surface-2); }
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
+.button--quiet { background: var(--surface); color: var(--muted); }
 .button--quiet:hover { background: var(--surface-2); color: var(--fg); }
 .button--primary, .button--create { border: 1px solid var(--primary); background: var(--primary); color: #fff; }
 .button--primary:hover, .button--create:hover { filter: brightness(0.96); }
@@ -1701,11 +1707,6 @@ webview { display: flex; }
 .button--danger:hover:not(:disabled) { filter: brightness(0.95); }
 .button--contrast { border: 1px solid var(--contrast); background: var(--contrast); color: var(--contrast-fg); }
 .button--contrast:hover:not(:disabled) { border-color: var(--contrast-hover); background: var(--contrast-hover); }
-.button--primary:disabled,
-.button--danger:disabled,
-.button--quiet:disabled,
-.button--contrast:disabled,
-.button--create:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* The Websites toolbar's secondary actions: square, the nav's 20px glyph, name in `aria-label`,
    sentence in a Jini tooltip. Hover and focus come from `.button--quiet` and the global ring. */
