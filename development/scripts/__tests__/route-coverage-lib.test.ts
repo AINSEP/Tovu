@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { pct } from "@jini-ai/devops/checks/coverage";
-import { isIntegrationTestFile, isMeasurableRouteFile, loadLcov, loadRouteCoverage } from "../route-coverage-lib.js";
+import { isIntegrationTestFile, isMeasurableRouteFile, loadLcov, loadRouteCoverage, mergeRouteCoverage } from "../route-coverage-lib.js";
 
 /**
  * @file Direct coverage for `isIntegrationTestFile` and `isMeasurableRouteFile` — the canonical
@@ -122,4 +122,19 @@ test("loadLcov normalizes records and counters; loadRouteCoverage filters source
 
 test("isIntegrationTestFile: a repo-relative path that starts at __tests__/integration/ is integration (shared classifier)", () => {
   assert.equal(isIntegrationTestFile("__tests__/integration/boot.test.ts"), true);
+});
+
+
+test("the route floor unions complementary hits without double-counting overlapping shards", () => {
+  const file = "apps/website/src/server/routes/pages.ts";
+  const member = (x: number, y: number) => ({
+    file, lf: 2, lh: 1, brf: 2, brh: 1, fnf: 2, fnh: 1,
+    entries: {
+      line: new Map([["1", x], ["2", y]]),
+      branch: new Map([["1,0,0", x], ["1,0,1", y]]),
+      funcs: new Map([["1:list", x], ["2:get", y]]),
+    },
+  });
+  const [merged] = mergeRouteCoverage([[member(1, 0)], [member(0, 1)], [member(1, 0)]]);
+  assert.deepEqual([merged.lf, merged.lh, merged.brf, merged.brh, merged.fnf, merged.fnh], [2, 2, 2, 2, 2, 2]);
 });

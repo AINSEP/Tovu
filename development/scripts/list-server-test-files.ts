@@ -32,7 +32,8 @@ export function listServerTestFiles(mode: "unit" | "integration"): string[] {
   const files = raw
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0)
+    .sort(); // Filesystem traversal order can differ across the runners taking separate shards.
   return files.filter((f) => (mode === "integration" ? isIntegrationTestFile(f) : !isIntegrationTestFile(f)));
 }
 

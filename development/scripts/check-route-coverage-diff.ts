@@ -78,12 +78,10 @@ import {
   type FileTierEvaluation,
 } from "@jini-ai/devops/checks/coverage";
 import {
-  LCOV_INTEGRATION_PATH,
-  LCOV_UNIT_PATH,
   MEASURABLE_ROUTE_PREFIXES,
   REPO_ROOT,
   isMeasurableRouteFile,
-  loadRouteCoverage,
+  loadRouteCoverageTier,
 } from "./route-coverage-lib.js";
 
 const UNIT_BRANCH_THRESHOLD = 99;
@@ -171,8 +169,8 @@ function main(): void {
     return;
   }
 
-  const unitByFile = new Map(loadRouteCoverage(LCOV_UNIT_PATH).map((f) => [f.file, f]));
-  const integrationByFile = new Map(loadRouteCoverage(LCOV_INTEGRATION_PATH).map((f) => [f.file, f]));
+  const unitByFile = new Map(loadRouteCoverageTier("unit").map((f) => [f.file, f]));
+  const integrationByFile = new Map(loadRouteCoverageTier("integration").map((f) => [f.file, f]));
   const failures: string[] = [];
 
   console.log(

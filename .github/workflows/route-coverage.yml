@@ -25,8 +25,14 @@ concurrency:
 
 jobs:
   route-coverage:
+    name: Route coverage (${{ matrix.tier }} ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [unit, integration]
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16
@@ -46,13 +52,6 @@ jobs:
       TSX_TSCONFIG_PATH: apps/site-chat/tsconfig.json
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
-          # `git merge-base` against the PR's base branch to know which route files changed. A
-          # shallow clone would make that resolution fail outright (the gate exits non-zero rather
-          # than silently passing -- see check-route-coverage-diff.ts's own error message).
-          fetch-depth: 0
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -76,60 +75,75 @@ jobs:
       - name: Commerce test database
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
-      - name: Route tests + coverage (src/server-scoped)
-        # Writes development/coverage/lcov.info AND development/coverage/test-results.tap in the
-        # same run (three simultaneous --test-reporter pairs -- see test:cov:server's own command).
-        #
-        # continue-on-error, DELIBERATELY and NOT quietly, same reasoning as build-and-test's Test
-        # step: this is the first time this workflow has ever run against general-work (see this
-        # file's header), so `npm run test:cov:server` is red on arrival -- 28 pre-existing failures
-        # under src/server/**, independently verified by the session's Coordinator against an
-        # isolated worktree at session start (byte-identical failing test names, zero new). UNLIKE
-        # build-and-test's Test step, this one IS backed by a real ratchet below (this scope already
-        # belongs to this task) -- the three steps after this one are the actual gates; this step
-        # existing only to produce their input files.
-        id: route-tests
-        continue-on-error: true
+      - name: Route tests + coverage (one tier shard)
         env:
           TEST_CONCURRENCY: 2
+          TEST_SHARD: ${{ matrix.shard }}/4
+          TEST_LCOV_PATH: development/coverage/lcov.${{ matrix.tier }}.${{ matrix.shard }}.info
+          TEST_TAP_PATH: development/coverage/route.${{ matrix.tier }}.${{ matrix.shard }}.tap
+          ROUTE_TIER: ${{ matrix.tier }}
         shell: bash
         run: |
           # PGlite can hit V8's fatal jit_page check on Node 24 (nodejs/node#67556).
           node() { command node --no-wasm-code-gc "$@"; }
           export -f node
-          npm --script-shell=bash run test:cov:server
+          rc=0
+          npm --script-shell=bash run "test:cov:server:$ROUTE_TIER" || rc=$?
+          test -s "$TEST_LCOV_PATH"
+          grep -Eq '^# tests [1-9][0-9]*$' "$TEST_TAP_PATH"
+          grep -Eq '^# duration_ms ' "$TEST_TAP_PATH"
+          if (( rc != 0 )); then
+            test "$rc" -eq 1 && grep -Eq '^# fail [1-9][0-9]*$' "$TEST_TAP_PATH"
+          fi
+      - name: Upload shard coverage and test outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: route-coverage-${{ matrix.tier }}-${{ matrix.shard }}
+          path: |
+            development/coverage/lcov.${{ matrix.tier }}.${{ matrix.shard }}.info
+            development/coverage/route.${{ matrix.tier }}.${{ matrix.shard }}.tap
+          if-no-files-found: error
 
-      - name: Route tests + coverage (tiered -- unit vs integration)
-        # 2026-08-18 two-tier redesign: `test:cov:server` above writes ONE combined lcov.info, which
-        # cannot tell a route file's unit branch coverage apart from its integration branch coverage
-        # -- exactly the gap that let a pure import-redirect push trip the old single-80%-number diff
-        # gate on pre-existing debt it couldn't see the shape of (see check-route-coverage-diff.ts's
-        # header, "Two-tier redesign"). This step runs the src/server test suite TWICE more, split by
-        # `route-coverage-lib.ts`'s `isIntegrationTestFile` convention, writing
-        # development/coverage/lcov.unit.info and lcov.integration.info -- inputs the diff gate below
-        # now reads instead of the combined file. Does NOT touch development/coverage/lcov.info or
-        # test-results.tap (the floor gate and test-failure-baseline step below still read those,
-        # produced by the step above) -- test:cov:server:unit/integration deliberately `rm -f` only
-        # their own output file, not the whole development/coverage/ directory.
-        #
-        # continue-on-error, same reasoning as the step above: the real gates are the explicit checks
-        # after this one, and this step exists only to produce their input files.
-        id: route-tests-tiered
-        continue-on-error: true
-        env:
-          TEST_CONCURRENCY: 2
+  route-coverage-gates:
+    name: Route coverage gates
+    needs: route-coverage
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TOVU_ROUTE_COVERAGE_SHARDS: "1,2,3,4"
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: node development/scripts/install-without-desktop.mjs ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: route-coverage-*
+          path: development/coverage
+          merge-multiple: true
+      - name: Merge completed TAP files
         shell: bash
         run: |
-          # PGlite can hit V8's fatal jit_page check on Node 24 (nodejs/node#67556).
-          node() { command node --no-wasm-code-gc "$@"; }
-          export -f node
-          npm --script-shell=bash run test:cov:server:tiered
+          for tier in unit integration; do
+            for shard in {1..4}; do
+              test -s "development/coverage/lcov.$tier.$shard.info"
+              grep -Eq '^# duration_ms ' "development/coverage/route.$tier.$shard.tap"
+            done
+          done
+          cat development/coverage/route.{unit,integration}.{1..4}.tap > development/coverage/test-results.tap
 
       - name: Check route coverage floor
         # src/server/routes/** aggregate must not backslide below the 2026-08-16 baseline (minus
         # margin) — see development/scripts/check-route-coverage-floor.ts's header for the exact
         # thresholds and where they came from. Unchanged by the 2026-08-18 two-tier redesign below —
-        # still reads the combined development/coverage/lcov.info from the step above.
+        # unions the same coverage entries from both tiers without running the tests again.
         id: gate-coverage-floor
         continue-on-error: true
         run: npm run check:route-coverage-floor
