@@ -429,7 +429,7 @@
 /* Social preview (2026-10-15): the ⓘ sits on the legend's / section title's baseline, not on a
    line of its own. */
 .jini-seo-entry-group > legend,
-.jini-seo-section-title:has(.info-tip) {
+.jini-seo-section-title:has(.jini-ui-info-tip) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);

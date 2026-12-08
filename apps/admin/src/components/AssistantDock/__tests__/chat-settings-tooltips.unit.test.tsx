@@ -28,7 +28,7 @@ const switches = [
 const options = [...toolCallOptions, ...switches];
 /** The one Tool calls tip: a "• Label: help" line per option (owner, 2026-10-18). */
 const toolCallsTip = toolCallOptions.map(({ label, tooltip }) => `• ${label}: ${tooltip}`).join("\n");
-const bubble = () => document.querySelector(".info-tip-bubble");
+const bubble = () => document.querySelector(".jini-ui-info-tip-bubble");
 const replyLengthTip = "How much the assistant writes back. Short: just the result and what needs you.";
 
 async function openSurface(surface: "gear" | "dialog") {
@@ -69,18 +69,18 @@ describe.each(["gear", "dialog"] as const)("%s setting help", (surface) => {
     const radios = within(group).getAllByRole(surface === "gear" ? "menuitemradio" : "radio");
     expect(radios.map(radio => radio.textContent || (radio as HTMLInputElement).labels?.[0]?.textContent)).toEqual(["Show", "Collapsed", "Hidden"]);
     // No ⓘ per option: the group's only help icon is the one after its title.
-    const icons = group.querySelectorAll<HTMLElement>(".info-tip-icon");
+    const icons = group.querySelectorAll<HTMLElement>(".jini-ui-info-tip-icon");
     expect(icons).toHaveLength(1);
     const help = icons[0];
     expect(help).toHaveAttribute("role", "button");
     expect(help).toHaveAttribute("aria-label", toolCallsTip);
     expect(help.closest("button, label")).toBeNull();
-    expect(help.closest(".info-tip")?.previousElementSibling).toHaveTextContent(/^Tool calls$/);
+    expect(help.closest(".jini-ui-info-tip")?.previousElementSibling).toHaveTextContent(/^Tool calls$/);
     radios.forEach(radio => expect(radio).not.toHaveAttribute("aria-describedby"));
     expect(document.getElementById(group.getAttribute("aria-describedby")!.split(" ").at(-1)!)?.textContent).toBe(toolCallsTip);
 
     await expectTapShowsOnly({ surface, user, panel, help, controls: radios, update, onClose });
-    const bullets = [...bubble()!.querySelectorAll(".info-tip-bullet")].map(line => line.lastElementChild?.textContent);
+    const bullets = [...bubble()!.querySelectorAll(".jini-ui-info-tip-bullet")].map(line => line.lastElementChild?.textContent);
     expect(bullets).toEqual(toolCallOptions.map(({ label, tooltip }) => `${label}: ${tooltip}`));
 
     fireEvent.keyDown(help, { key: "Escape" });
@@ -157,9 +157,9 @@ it("Reply length has one info tooltip beside its heading; tapping it leaves the 
   await user.click(screen.getByRole("button", { name: "Settings" }));
   const panel = screen.getByRole("menu");
   const group = within(panel).getByRole("group", { name: "Reply length" });
-  expect(group.querySelectorAll(".info-tip-icon")).toHaveLength(1);
+  expect(group.querySelectorAll(".jini-ui-info-tip-icon")).toHaveLength(1);
   const help = within(group).getByRole("button", { name: replyLengthTip });
-  expect(help.closest(".info-tip")?.previousElementSibling).toHaveTextContent(/^Reply length$/);
+  expect(help.closest(".jini-ui-info-tip")?.previousElementSibling).toHaveTextContent(/^Reply length$/);
   expect(group).toHaveAccessibleDescription(replyLengthTip);
   await expectTapShowsOnly({ surface: "gear", user, panel, help, controls: within(group).getAllByRole("menuitemradio"), update, onClose });
   expect(bubble()).toHaveTextContent(replyLengthTip);

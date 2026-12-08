@@ -11,7 +11,7 @@
   font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--jini-text-strong, var(--fg));
 }
 .jini-assistant-toggle-head > input { flex-shrink: 0; margin: 2px 0 0; }
-.jini-assistant-toggle-head .info-tip { margin-left: 0.3rem; }
+.jini-assistant-toggle-head .jini-ui-info-tip { margin-left: 0.3rem; }
 
 /* Admin tab: the three switches as one block at the top, ruled off from the CLI picker below. */
 .assistant-toggles {
@@ -71,7 +71,7 @@
   width: 1px; background: var(--jini-border);
 }
 .jini-visitor-step-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-height: 1.5rem; }
-.jini-visitor-step-head > .info-tip { margin-left: -0.25rem; }
+.jini-visitor-step-head > .jini-ui-info-tip { margin-left: -0.25rem; }
 /* Negative block margin keeps a select-bearing head as tall as a plain one, so the disc stays centred. */
 .jini-visitor-step-head > select { margin: -0.4rem 0 -0.4rem 0.5rem; }
 .jini-visitor-step-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--jini-text-strong); }
@@ -96,7 +96,7 @@
 .jini-visitor-step .jini-field-input-row > .jini-input,
 .jini-visitor-step .jini-byok-model-row > .jini-field,
 .jini-visitor-step .jini-byok-advanced { max-width: 30rem; }
-.jini-visitor-step .jini-byok-key-actions .info-tip { margin-left: -0.15rem; margin-right: 0.25rem; }
+.jini-visitor-step .jini-byok-key-actions .jini-ui-info-tip { margin-left: -0.15rem; margin-right: 0.25rem; }
 .jini-visitor-step .jini-byok-key-footer:has(> .assistant-key-footer:empty) { display: none; }
 /* The model control is as wide as the chosen model id, like the Provider select, capped at the key
    input's measure; long picker labels wrap inside it. Width, not a flex-basis: the mobile column
@@ -150,7 +150,7 @@
   /* The 44px floor grows the head's ⓘ and select past the 1.5rem disc, which centred the title
      ~8px under the disc's number (Chrome check, 2026-10-11). Negative block margins equal to that
      slack keep the 44px hit area but take it out of the row, so the head stays disc-high. */
-  .jini-visitor-step-head > :is(.info-tip, select) { margin-block: calc((1.5rem - 44px) / 2); }
+  .jini-visitor-step-head > :is(.jini-ui-info-tip, select) { margin-block: calc((1.5rem - 44px) / 2); }
   .jini-visitor-assistant .jini-input,
   .jini-visitor-assistant .jini-select-trigger { min-height: 40px; font-size: 16px; }
   .jini-visitor-assistant .jini-select.jini-input { min-height: 0; }
@@ -162,8 +162,8 @@
      the label-to-ⓘ join unbreakable, so when the text wraps the ⓘ goes with its final word. */
   .jini-assistant-toggle-copy { box-sizing: border-box; min-height: 40px; padding-block: 10px; line-height: 20px; white-space: nowrap; }
   .jini-assistant-toggle-copy > label { display: inline; padding-block: 12px; white-space: normal; }
-  .jini-assistant-toggle-copy > .info-tip { margin-left: 0; }
-  .jini-assistant-toggle-copy > .info-tip > .info-tip-icon { margin: calc((1.1rem - 44px) / 2); }
+  .jini-assistant-toggle-copy > .jini-ui-info-tip { margin-left: 0; }
+  .jini-assistant-toggle-copy > .jini-ui-info-tip > .jini-ui-info-tip-icon { margin: calc((1.1rem - 44px) / 2); }
   .jini-assistant-toggle-head > input { margin-top: 10px; }
   /* The 22px switch, centred on the first line like the 20px checkbox above. */
   .jini-assistant-toggle--switch .jini-assistant-toggle-head > input[role="switch"] { margin-top: 9px; }
