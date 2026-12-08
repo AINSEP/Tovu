@@ -4,6 +4,15 @@ Known behaviours that are kept on purpose for now. Each one has a name; reports 
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
 
+
+## tovu.dev deploys blocked since 2026-12-07 16:51 PT by route-tool parity (tovu-04)
+- OPEN. Every push since 1a19e7ddb3 failed "Jini Published Typecheck" and "Deploy to Fly.io" at `check:route-tool-parity --strict`:
+  `missing control: request:features/sites/api/sites-api.ts|POST|unresolved|unresolved`. The dev site switch fix renamed the call to
+  `requestDevSiteSwitch(...)`; the scanner's call regex only knew names ending in `request`/`Request`/`RequestOnce`, so the
+  endpoint went unresolved and the saved control looked stale. Nothing from the 12-07 batch, cold boot, Dock or media fixes reached tovu.dev.
+- Not caught: nobody checked the deploy run after pushing; the parity check doesn't run in the branch CI those fixes used.
+- Fix: the scanner matches any `request*`/`*Request*` wrapper name (development/scripts/lib/route-tool-control-sources.ts), with a test.
+
 ## Media grid "Active" tag squeezes the file name (2026-12-07, owner screenshot, tovu-04)
 - FIXED (this commit). tovu.dev/admin/media, medium/large card sizes: every card shows a green "Active" tag right after the
   file name in `.media-card-meta`. The tag is `flex: none`, so the name shrinks to 2–3 letters ("ag", "art").
