@@ -16,6 +16,7 @@ import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/c
 import { initSite } from "#src/server/runtime/composition/site-dir";
 
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
+import { waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
 
 const require = createRequire(import.meta.url);
 
@@ -142,34 +143,6 @@ async function getFreePort(): Promise<number> {
   });
 }
 
-/** See `serve-command.integration.test.ts`'s own `loadFactor` for why a flat deadline misreports
- *  on a contended machine. Same formula, same reason. */
-function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
-  return Math.min(Math.max(os.loadavg()[0] / Math.max(cores, 1), 1), 6);
-}
-
-async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 20000): Promise<void> {
-  const deadline = Date.now() + timeoutMs * loadFactor();
-  let exited = false;
-  let exitCode: number | null = null;
-  child.on("exit", (code) => {
-    exited = true;
-    exitCode = code;
-  });
-  while (Date.now() < deadline) {
-    if (exited) throw new Error(`serve exited early (code ${exitCode}) before becoming ready`);
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/`);
-      void res.text();
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  throw new Error(`timed out waiting for http://127.0.0.1:${port}/ (1-min load ${os.loadavg()[0].toFixed(2)})`);
-}
-
 test("the whole point: a marker-less but working site directory is REFUSED by serve, and tovu adopt is what makes it servable", async () => {
   const { parent, dir } = await markerlessFixture("Adoptable Site");
   let child: ChildProcessWithoutNullStreams | undefined;
@@ -190,7 +163,7 @@ test("the whole point: a marker-less but working site directory is REFUSED by se
     child = spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", dir, "--port", String(port)], {
       env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
     }) as ChildProcessWithoutNullStreams;
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
     const res = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(res.status, 200, "the adopted directory must actually serve its public site, not merely pass validation");
   } finally {
