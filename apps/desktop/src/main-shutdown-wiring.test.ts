@@ -20,7 +20,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import os from "node:os";
-import { stripTypeScriptTypes } from "node:module";
 import { formatErrorForLog } from "@jini-ai/core";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
@@ -28,11 +27,13 @@ import { handleStop } from "./project-ipc.server.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 import { sitesFilePath, trackSite } from "./tracked-sites.ts";
 import { sourceFunction } from "./renderer/source.test-support.ts";
+import { extractBeforeQuit } from "./test-support/before-quit.test-support.ts";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8");
+const { handler: beforeQuitHandler, runnable: runnableBeforeQuitHandler } = extractBeforeQuit({ source });
 
 test('the entry defines lifecycle cleanup that clears maintenance, retries and recovering windows', () => {
   const timer = {};
@@ -58,29 +59,11 @@ function deferred() {
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** Just the `app.on("before-quit", ...)` handler, up to its closing `});`. Anchored at a line start:
- *  a doc comment earlier in main.ts mentions `app.on("before-quit")` in prose. */
-function beforeQuitHandler() {
-  const start = source.indexOf('\napp.on("before-quit", ');
-  assert.notEqual(start, -1, 'expected an app.on("before-quit", ...) handler in main.ts');
-  const end = source.indexOf("\n});", start);
-  assert.notEqual(end, -1, "could not find the end of the before-quit handler");
-  return source.slice(start, end);
-}
-
-/** The real handler and its adjacent helpers as JavaScript the VM can run with shared bindings. */
-function runnableBeforeQuitHandler(): string {
-  const handler = beforeQuitHandler();
-  const helpersStart = source.indexOf("\nfunction hideAppWhileQuitting(");
-  assert.notEqual(helpersStart, -1, "expected the quit helpers before the before-quit handler");
-  return stripTypeScriptTypes(`${source.slice(helpersStart, source.indexOf(handler))}${handler}\n});`);
-}
-
 test("before-quit waits on in-flight teardowns, not only on openSites", async () => {
   // The defect: the `closed` handler empties `openSites` synchronously and only then begins
   // stopping the child, so closing the last window made this read "nothing to drain" while a
   // `detached` tovu serve was still alive — and it outlives the app.
-  const quit = source.slice(source.indexOf('app.on("before-quit"'));
+  const quit = beforeQuitHandler;
   assert.match(quit, /pendingTeardowns\.size === 0/, "before-quit must see that a teardown is still running");
   assert.match(quit, /pendingTeardowns\.drain\(\)/, "before-quit must actually wait for those teardowns");
   // P3-T1b.T: quit removes the routine resume listener and its debounce timer before the drain.
@@ -101,7 +84,7 @@ test("before-quit waits on in-flight teardowns, not only on openSites", async ()
   let finalQuits = 0;
   let lifecycleStops = 0;
   let quitNotifications = 0;
-  vm.runInNewContext(runnableBeforeQuitHandler(), {
+  vm.runInNewContext(runnableBeforeQuitHandler, {
     lastWindowQuit: { onQuitStarted: () => { quitNotifications++; } },
     stopSiteLifecycle: () => { lifecycleStops++; },
     app: {
@@ -171,7 +154,7 @@ test("Quit during a card Stop waits for its tracked teardown after openSites bec
   let quitNotifications = 0;
   let imports = 0;
   const shutdownOrder: string[] = [];
-  vm.runInNewContext(runnableBeforeQuitHandler(), {
+  vm.runInNewContext(runnableBeforeQuitHandler, {
     lastWindowQuit: { onQuitStarted: () => { quitNotifications++; } },
     stopSiteLifecycle: () => { lifecycleStops++; },
     app: {
@@ -220,7 +203,7 @@ test("a quit attempt during the drain is held until the drain completes, not let
   // The second Cmd+Q: it re-entered before-quit with the drain already running, and the old
   // `|| shuttingDown) return;` let it through without preventDefault(), so Electron exited before the
   // parallel server.stop() calls finished and stranded detached tovu serve children.
-  const handler = beforeQuitHandler();
+  const handler = beforeQuitHandler;
   assert.doesNotMatch(handler, /\|\| shuttingDown\) return;/, "a guard that returns mid-drain lets a second quit exit Electron");
   const decide = handler.indexOf("decideBeforeQuit({ phase: quitPhase,");
   // The proceed branch may itself hold the final quit for an update install (main-updater-wiring.test.ts);
@@ -247,7 +230,7 @@ test("macOS Quit hides all windows and the Dock icon before cleanup can stall", 
   const stuck = deferred();
   let onQuit!: (event: { preventDefault: () => void }) => void;
   let deadline!: () => void;
-  vm.runInNewContext(runnableBeforeQuitHandler(), {
+  vm.runInNewContext(runnableBeforeQuitHandler, {
     app: {
       on: (_event: string, listener: typeof onQuit) => { onQuit = listener; },
       dock: { hide: () => { events.push("dock hidden"); } },
@@ -266,7 +249,7 @@ test("macOS Quit hides all windows and the Dock icon before cleanup can stall", 
     setTimeout: (callback: () => void, ms: number) => {
       assert.equal(ms, 15_000);
       deadline = callback;
-      return { unref: () => {} };
+      return {};
     },
     QUIT_DEADLINE_MS: 15_000, console: { error: () => {} },
   });
@@ -289,7 +272,7 @@ test("a failed agent-service shutdown still waits for every tracked teardown bef
   let onQuit!: (event: { preventDefault: () => void }) => void;
   let finalQuits = 0;
   const logged: string[] = [];
-  vm.runInNewContext(runnableBeforeQuitHandler(), {
+  vm.runInNewContext(runnableBeforeQuitHandler, {
     console: { error: (line: string) => { logged.push(line); } },
     formatErrorForLog, TOVU_ERROR_REDACTION_OPTIONS,
     lastWindowQuit: { onQuitStarted: () => {} },

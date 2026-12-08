@@ -7,13 +7,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { stripTypeScriptTypes } from "node:module";
 import { pathToFileURL } from "node:url";
 import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
 import { isSitesHomeMainFrame } from "./main/boot/sites-home-sender.ts";
 import { sourceFunction } from "./renderer/source.test-support.ts";
+import { extractBeforeQuit } from "./test-support/before-quit.test-support.ts";
 import { registerWorkspaceChatIpc, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
 import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
 
@@ -130,10 +130,7 @@ test("desktop app creates one runtime outside window/site callbacks", async () =
 });
 
 test("quit waits for owned runtime disposal even without sites and disposes once across repeated quits", async () => {
-  const start = source.indexOf('\napp.on("before-quit", ');
-  assert.notEqual(start, -1);
-  const end = source.indexOf("\n});", start);
-  assert.notEqual(end, -1);
+  const { runnable } = extractBeforeQuit({ source });
   let finishDisposal!: () => void;
   const disposal = new Promise<void>((resolve) => { finishDisposal = resolve; });
   const hostBoot = deferred<{ close: () => Promise<void> }>();
@@ -175,8 +172,10 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     // before-quit now also disarms the routine wake relay (main-shutdown-wiring.test.ts pins that call).
     disposeDesktopRoutines: () => {},
     QUIT_DEADLINE_MS: 30_000,
-    setTimeout: () => ({ unref: () => {} }), clearTimeout: () => {},
+    setTimeout: () => ({}), clearTimeout: () => {},
+    BrowserWindow: { getAllWindows: () => [] },
     app: {
+      dock: { hide: () => {} },
       on: (channel: string, listener: typeof onQuit) => {
         assert.equal(channel, "before-quit");
         onQuit = listener;
@@ -185,8 +184,7 @@ test("quit waits for owned runtime disposal even without sites and disposes once
       exit: () => assert.fail("quit must drain rather than force exit"),
     },
   });
-  // The entry is TypeScript: strip the handler's type annotations before the VM runs it as JavaScript.
-  vm.runInContext(stripTypeScriptTypes(source.slice(start, end + "\n});".length)), context);
+  vm.runInContext(runnable, context);
   onQuit(event);
   onQuit(event);
   assert.equal(prevented, 2);
