@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { PassThrough } from "node:stream";
 import { finishDevStartup, waitForDevApi, observeDevApiAttachment, classifyChildExit } from "../dev.mjs";
 
 test("the dev entrypoint gates its admin startup through the API readiness result", () => {
   const source = fs.readFileSync(new URL("../dev.mjs", import.meta.url), "utf8");
-  assert.ok(source.includes("await finishDevStartup({ apiPort: API_PORT"));
-  assert.ok(source.includes("waitForReady: () => waitForDevApi({ apiPort, scheme }, { certificate })"));
-  assert.ok(source.includes("waitForReady: () => waitForDevApi({ apiPort: API_PORT, scheme }, { certificate })"));
+  assert.match(source, /await finishDevStartup\(\{ apiPort: API_PORT,.*\bchild\b/);
+  assert.match(source, /waitForReady: \(\{ child \}\) => waitForDevApi\(\{ apiPort: API_PORT, scheme, child \}/);
   assert.equal(source.includes("starting the admin anyway"), false);
 });
 
@@ -46,6 +46,34 @@ test("an API that exits during readiness cannot start admin Vite", async () => {
   }), false);
 });
 
+test("an API child that exits during a pending probe stops the stack immediately", async () => {
+  const child = Object.assign(new EventEmitter(), { pid: 123, exitCode: null, signalCode: null });
+  const input = { apiPort: 3002, vitePort: 5175, scheme: "http", child };
+  const probe = Promise.withResolvers();
+  const events = [];
+  const startup = finishDevStartup(input, {
+    waitForReady: (required, options) => waitForDevApi(required, { ...options,
+      probe: () => probe.promise,
+      wait: async ({ url }, options) => {
+        if (!await options.probe({ url, timeoutMs: 1500 })) throw new Error("not ready");
+      },
+    }),
+    isShuttingDown: () => false, warn: line => events.push(line), stop: code => events.push(code),
+    startAdmin: () => events.push("Vite started"), log: line => events.push(line),
+  });
+  child.exitCode = 7;
+  child.emit("exit", 7, null);
+  try {
+    assert.equal(await Promise.race([startup, new Promise(resolve => setImmediate(() => resolve("still waiting")))]), false);
+    assert.match(events[0], /API exited before it was ready.*code 7/);
+    assert.deepEqual(events.slice(1), [7]);
+  } finally {
+    probe.resolve(true);
+    await startup;
+  }
+  assert.deepEqual(events.slice(1), [7], "a late 200 must not start Vite after exit");
+});
+
 test("a bound API socket cannot announce readiness until readyz accepts the configured TLS leaf", async () => {
   const calls = [];
   const certificate = Buffer.from("configured leaf");
@@ -76,7 +104,8 @@ test("an API that binds before boot completes must answer readyz successfully be
   const paths = [];
   const server = createServer((request, response) => {
     paths.push(request.url);
-    response.writeHead(paths.length === 1 ? 503 : 200).end();
+    if (paths.length === 1) response.writeHead(503).end("Server is starting");
+    else response.writeHead(200).end();
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -116,10 +145,18 @@ test("a URL line without a lease for the selected site cannot attach to a differ
 
 test("readiness follows an attached site's address and startup continues without a second admin", async () => {
   const record = { pid: 123, port: 4328, scheme: "https", app: "Desktop", token: "owner" };
-  const readAttachment = () => record;
+  const child = Object.assign(new EventEmitter(), { pid: 456, exitCode: null, signalCode: null });
+  let attached;
+  const readAttachment = () => attached;
   const probed = [], lines = [];
-  assert.equal(await waitForDevApi({ apiPort: 4327, scheme: "http" }, {
-    readAttachment, wait: async ({ url }, options) => assert.equal(await options.probe({ url, timeoutMs: 100 }), true),
+  assert.equal(await waitForDevApi({ apiPort: 4327, scheme: "http", child }, {
+    readAttachment, wait: async ({ url }, options) => {
+      child.exitCode = 0;
+      child.emit("exit", 0, null);
+      attached = record;
+      child.emit("close", 0, null);
+      assert.equal(await options.probe({ url, timeoutMs: 100 }), true);
+    },
     probe: async ({ url }) => { probed.push(url); return true; },
   }), true);
   assert.deepEqual(probed, ["https://127.0.0.1:4328/readyz"]);
@@ -160,8 +197,7 @@ test("an attachment still starting cannot probe the requested port or report suc
   assert.deepEqual(probed, ["http://127.0.0.1:4328/readyz"]);
 });
 
-// Written before the timeout fix; the old implementation passes 90_000 for every env.
-for (const [raw, expected] of [[undefined, 300_000], ['240000', 240_000], ['1', 1],
+for (const [raw, expected] of [[undefined, 300_000], ['360000', 300_000], ['240000', 240_000], ['1', 1],
   ['', 300_000], ['-1', 300_000], ['Infinity', 300_000], ['2.5', 300_000], ['oops', 300_000]]) {
   test(`dev readiness timeout validates ${raw}`, async () => {
     let actual;
@@ -173,22 +209,36 @@ for (const [raw, expected] of [[undefined, 300_000], ['240000', 240_000], ['1', 
   });
 }
 
-test('a four minute boot stays visible and succeeds within the default five minute budget', async () => {
+test('a live API that still answers 503 past 90 seconds eventually starts Vite and prints one cold-boot notice', async t => {
   let elapsed = 0;
-  const messages = [];
-  const ready = await waitForDevApi({ apiPort: 3002, scheme: 'http' }, {
-    env: {}, now: () => elapsed, log: message => messages.push(message), readAttachment: () => null,
-    probe: async () => elapsed >= 240_000,
-    wait: async ({ url }, options) => {
-      for (elapsed = 0; elapsed <= 240_000; elapsed += 10_000) {
-        assert.ok(elapsed < options.timeoutMs);
-        if (await options.probe({ url, timeoutMs: 1500 })) return;
-      }
-      assert.fail('API should become ready');
-    },
+  const events = [];
+  const server = createServer((_request, response) => {
+    if (elapsed < 240_000) response.writeHead(503).end('Server is starting');
+    else response.writeHead(200).end();
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const child = Object.assign(new EventEmitter(), { pid: 123, exitCode: null, signalCode: null });
+  const ready = await finishDevStartup({ apiPort: server.address().port, vitePort: 5175, scheme: 'http', child }, {
+    waitForReady: (required, options) => waitForDevApi(required, { ...options,
+      env: {}, now: () => elapsed,
+      wait: async ({ url }, options) => {
+        for (elapsed of [0, 10_000, 30_000, 72_000, 90_000, 95_000, 240_000]) {
+          if (elapsed >= options.timeoutMs) throw new Error('timed out waiting for readyz');
+          if (await options.probe({ url, timeoutMs: 1500 })) return;
+        }
+        assert.fail('API should become ready');
+      },
+    }),
+    isShuttingDown: () => false, log: message => events.push([elapsed, message]),
+    stop: code => events.push([elapsed, code]), startAdmin: () => events.push([elapsed, 'Vite started']),
   });
   assert.equal(ready, true);
-  assert.match(messages[0], /API still starting \(10s\)…/);
-  assert.match(messages.at(-1), /API still starting \(230s\)…/);
-  assert.equal(messages.length, 23);
+  assert.deepEqual(events.map(([time]) => time), [30_000, 240_000, 240_000]);
+  assert.match(events[0][1], /first boot after an update can take a few minutes/i);
+  assert.match(events[1][1], /API is up/);
+  assert.equal(events[2][1], 'Vite started');
 });

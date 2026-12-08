@@ -284,8 +284,7 @@ export function buildDevChildEnv({ parent, env }, { warn = console.warn } = {}) 
 let devAttachment;
 
 /** Read one selected site's lease through Jini's canonical-path and PID-liveness owner.
- * No registry/config reads: once on attachment, then one small lease per readiness probe
- * (at most every 150 ms, 90 s cap); each record has only identity/address fields.
+ * Avoid registry/config reads on the readiness path, where this can run on every probe.
  */
 function readDevRunning({ dir }) {
   const homeDir = os.homedir();
@@ -781,40 +780,55 @@ export function startAdminVite({ apiPort, vitePort, apiScheme, extraCaCerts }, {
   return startChild("admin vite", "npm", args, env);
 }
 
-/** Tovu startup policy; invalid overrides retain a finite, usable default. */
 export function devReadyTimeoutMs({ env }, _optional = {}) {
+  const maxMs = 300_000;
   const value = Number(env.TOVU_DEV_READY_TIMEOUT_MS);
-  return Number.isSafeInteger(value) && value > 0 ? value : 300_000;
+  return Number.isSafeInteger(value) && value > 0 ? Math.min(value, maxMs) : maxMs;
 }
 
-/** Wait for the boot result, not the early 503 listener. Reuse the shared polling owner and the
- * configured loopback TLS trust policy; neither the watcher nor a bound TCP port proves boot.
- * @returns False on a failed/timed-out boot. @complexity Bounded probes within the configured startup budget (five minutes by default).
- */
-export async function waitForDevApi({ apiPort, scheme }, {
+/** Neither a live watcher nor the early 503 listener proves the API has booted. */
+export async function waitForDevApi({ apiPort, scheme, child }, {
   certificate, wait = waitForHttpOk, probe = probeLoopbackHttp, readAttachment = readDevAttachment,
   env = process.env, now = Date.now, log = console.log,
 } = {}) {
   const started = now();
-  let lastNotice = 0;
+  let showedNotice = false;
+  let exited = false;
+  const childExit = Promise.withResolvers();
+  const stopWaiting = () => { exited = true; childExit.resolve(false); };
+  // A clean exit can hand off to a running site. Its attachment line may arrive before close, not exit.
+  const onExit = code => { if (code !== 0) stopWaiting(); };
+  const onClose = code => {
+    try { if (code === 0 && readAttachment()) return; }
+    catch { /* An unreadable lease cannot replace the exited child. */ }
+    stopWaiting();
+  };
+  child?.once("error", stopWaiting);
+  child?.once("exit", onExit);
+  child?.once("close", onClose);
   try {
-    await wait({ url: `${scheme}://127.0.0.1:${apiPort}/readyz` }, { timeoutMs: devReadyTimeoutMs({ env }),
+    if (child && (child.exitCode !== null || child.signalCode !== null)) onClose(child.exitCode);
+    if (exited) return false;
+    const readiness = wait({ url: `${scheme}://127.0.0.1:${apiPort}/readyz` }, { timeoutMs: devReadyTimeoutMs({ env }),
       probe: async ({ url, timeoutMs }) => {
+        if (exited) return true; // End the shared polling loop without reporting the child as ready.
         const attached = readAttachment();
         const target = attached ? `${attached.scheme}://127.0.0.1:${attached.port}/readyz` : url;
         const ready = attached?.port === 0 ? false : await probe({ url: target },
           { certificate, servername: "localhost", timeoutMs: Math.min(1500, timeoutMs) });
-        const elapsed = now() - started;
-        // Use the existing poll cadence so progress adds no timer that can outlive startup.
-        if (!ready && elapsed - lastNotice >= 10_000) {
-          log(`tovu dev: API still starting (${Math.floor(elapsed / 1000)}s)…`);
-          lastNotice = elapsed;
+        if (!exited && !ready && !showedNotice && now() - started >= 30_000) {
+          showedNotice = true;
+          log("tovu dev: API is still starting. The first boot after an update can take a few minutes.");
         }
         return ready;
       },
-    });
-    return true;
-  } catch { return false; }
+    }).then(() => !exited);
+    return await Promise.race([readiness, childExit.promise]);
+  } catch { return false; } finally {
+    child?.off("error", stopWaiting);
+    child?.off("exit", onExit);
+    child?.off("close", onClose);
+  }
 }
 
 /** Complete initial stack startup only after the API is ready. A watch wrapper can survive a fatal
@@ -822,19 +836,23 @@ export async function waitForDevApi({ apiPort, scheme }, {
  * @returns Whether admin startup was completed; failure shuts down the entire watcher group.
  */
 export async function finishDevStartup(
-  { apiPort, vitePort, scheme, extraCaCerts, certificate, lite = false },
+  { apiPort, vitePort, scheme, extraCaCerts, certificate, child, lite = false },
   options = {},
 ) {
   const { waitForReady, isShuttingDown, log, warn, stop, startAdmin, readAttachment } = {
-    waitForReady: () => waitForDevApi({ apiPort, scheme }, { certificate }), isShuttingDown: () => shuttingDown,
+    waitForReady: waitForDevApi, isShuttingDown: () => shuttingDown,
     log: console.log, warn: console.warn, stop: shutdown, startAdmin: startAdminVite, readAttachment: readDevAttachment,
     ...options,
   };
-  const ready = await waitForReady();
+  const ready = await waitForReady({ apiPort, scheme, child }, { certificate, log });
   if (isShuttingDown()) return false;
   if (!ready) {
-    warn(`tovu dev: API did not become ready; stopping the dev stack. Inspect the API startup output above.`);
-    stop(1);
+    if (child?.exitCode != null || child?.signalCode != null) {
+      warn(`tovu dev: API exited before it was ready (code ${child.exitCode ?? "none"}, signal ${child.signalCode ?? "none"}); stopping the dev stack.`);
+    } else {
+      warn("tovu dev: API did not become ready; stopping the dev stack. Inspect the API startup output above.");
+    }
+    stop(child?.exitCode || 1);
     return false;
   }
   const attached = readAttachment();
@@ -950,7 +968,7 @@ async function main() {
   const extraCaCerts = resolveMkcertRootCaPath(tlsActive);
 
   console.log(
-    `tovu dev: starting API on ${scheme}://localhost:${API_PORT} (compiling TypeScript, ~5-10s)…\n` +
+    `tovu dev: starting API on ${scheme}://localhost:${API_PORT} (compiling TypeScript)…\n` +
     `tovu dev: admin will be served at ${scheme}://localhost:${API_PORT}/admin/ once the API is up ` +
     (lite ? `(prebuilt admin; no Vite process).\n` : `(same-origin proxy to Vite; Vite itself stays directly reachable at ${scheme}://localhost:${VITE_PORT}/admin/).\n`) +
     `tovu dev: Ctrl-C stops everything.\n`
@@ -967,7 +985,7 @@ async function main() {
   apiEnv[DEV_RESTART_REQUEST_FILE_ENV] = restartRequestFile;
   apiEnv.TOVU_DEV_SITE_PINNED = SHELL_TOVU_SITE === undefined ? "0" : "1";
   const apiRestarter = buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv });
-  apiRestarter.start(apiEnv);
+  const child = apiRestarter.start(apiEnv);
   watchRestartRequests(restartRequestFile, (request) => {
     void handleDevRestartRequest({ request, requestFile: restartRequestFile, restarter: apiRestarter })
       .catch(() => console.warn("tovu dev: could not acknowledge the restart request; inspect the supervisor output."));
@@ -992,7 +1010,7 @@ async function main() {
    * seconds before the daemon binds :4319. That one is handled where it belongs, in
    * `server/runtime/composition/modules/assistant.ts`'s proxy — see its retry note.
    */
-  await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, lite });
+  await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite });
 
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(sig, () => {
@@ -1010,7 +1028,7 @@ function buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv 
     markPlanned: (child) => plannedExits.add(child),
     markRunning: (child) => plannedExits.delete(child),
     waitForPortsFree: () => waitForPortsFree([API_PORT, DAEMON_PORT]),
-    waitForReady: () => waitForDevApi({ apiPort: API_PORT, scheme }, { certificate }),
+    waitForReady: ({ child }) => waitForDevApi({ apiPort: API_PORT, scheme, child }, { certificate }),
     shutdown,
     checkTarget: ({ env, currentEnv, child }) => checkDevRestartTarget({
       repoRoot: REPO_ROOT, env: { ...process.env, ...env }, currentEnv: { ...process.env, ...currentEnv }, child,
