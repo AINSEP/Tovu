@@ -114,10 +114,14 @@ async function visibleFilenameCharacters(text: Locator): Promise<number> {
       let left = 0;
       let right = document.documentElement.clientWidth;
       for (let box = node.parentElement; box; box = box.parentElement) {
-        if (getComputedStyle(box).overflowX === "visible") continue;
+        const style = getComputedStyle(box);
+        if (style.overflowX === "visible") continue;
         const edge = box.getBoundingClientRect().left + box.clientLeft;
+        // Don't count glyphs replaced by the ellipsis at the end of the head span.
+        const ellipsis = box === node.parentElement && style.textOverflow === "ellipsis"
+          && box.scrollWidth > box.clientWidth ? Number.parseFloat(style.fontSize) : 0;
         left = Math.max(left, edge);
-        right = Math.min(right, edge + box.clientWidth);
+        right = Math.min(right, edge + box.clientWidth - ellipsis);
       }
       // DOM text and an accessible name are still complete when the icon clips the actual glyphs.
       for (let index = 0; index < node.textContent!.length; index += 1) {
@@ -131,26 +135,26 @@ async function visibleFilenameCharacters(text: Locator): Promise<number> {
   });
 }
 
-test("medium media card keeps a 20-character filename readable", async ({ page }) => {
+test("medium media card keeps a 20-character filename readable", async ({ page, request }) => {
   const title = "media-filename-a";
   const filename = `${title}.png`;
+  await expect(await request.post(`${WS_API}/media`, { data: {
+    filename, contentType: "image/png", alt: title, dataBase64: TINY_PNG.toString("base64"),
+  } })).toBeOK();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript(() => localStorage.setItem("tovu.admin.media.cardSize", "medium"));
-  // Only the asset data is stubbed. The card, InfoTip, fonts and clipping come from the served admin.
-  await page.route(`**${WS_API}/media`, (route) => route.fulfill({ json: { media: [{
-    id: "filename-layout", workspaceId: "workspace-local", title, slug: title,
-    alt: title, caption: "", credit: "", contentType: "image/png", status: "active", version: 1,
-    createdAt: "2026-12-08T12:00:00Z", updatedAt: "2026-12-08T12:00:00Z",
-    width: 800, height: 600, publicUrl: null,
-  }] } }));
-  await page.goto("/admin/media");
-  const name = page.locator('.media-grid[data-size="medium"] .media-card-title')
-    .getByRole("button", { name: filename, exact: true }).locator(".jini-middle-truncate");
-  await expect(name).toHaveText(filename);
-  await page.evaluate(() => document.fonts.ready);
-  await expect.poll(() => visibleFilenameCharacters(name), {
-    message: `A medium media card should show at least 12 of ${filename.length} filename characters`,
-  }).toBeGreaterThanOrEqual(12);
+  try {
+    await page.goto("/admin/media");
+    const name = page.locator('.media-grid[data-size="medium"] .media-card-title')
+      .getByRole("button", { name: filename, exact: true }).locator(".jini-middle-truncate");
+    await expect(name).toHaveText(filename);
+    await page.evaluate(async () => { await document.fonts.ready; });
+    await expect.poll(() => visibleFilenameCharacters(name), {
+      message: `A medium media card should show at least 12 of ${filename.length} filename characters`,
+    }).toBeGreaterThanOrEqual(12);
+  } finally {
+    await purgeByTitle(request, [title]);
+  }
 });
 
 test.describe("W4 media lifecycle", () => {
