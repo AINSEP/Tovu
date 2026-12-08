@@ -8,7 +8,7 @@ const src = resolve("src");
 it("admin CSS only targets the current Jini InfoTip classes", () => {
   const stale: string[] = [];
   const legacyInfoTip = /\.info-tip(?:-[\w-]+)?(?![\w-])/;
-  for (const file of readdirSync(src, { recursive: true }).sort()) {
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" }).sort()) {
     if (!file.endsWith(".css")) continue;
     const css = parse(readFileSync(resolve(src, file), "utf8"), { from: file });
     css.walkRules((rule) => {
