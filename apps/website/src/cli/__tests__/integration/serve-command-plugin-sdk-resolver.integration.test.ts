@@ -11,6 +11,7 @@ import test, { after } from "node:test";
 
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
+import { loadFactor, waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
 
 const require = createRequire(import.meta.url);
 
@@ -65,20 +66,6 @@ async function getFreePort(): Promise<number> {
   });
 }
 
-/** Same scaling rationale as `serve-command.integration.test.ts`'s own `loadFactor` — this repo's
- *  own guardrail against flat timeouts misreporting load contention as a real failure. */
-function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
-  const ratio = os.loadavg()[0] / Math.max(cores, 1);
-  return Math.min(Math.max(ratio, 1), 6);
-}
-
-/** Same rationale as `serve-command.integration.test.ts`'s own `FETCH_POLL_TIMEOUT_MS`: a server
- *  that accepts a connection but never answers must not be able to wedge a single bare `fetch()`
- *  forever and starve this loop's own deadline re-check. Flat, not `loadFactor()`-scaled — the
- *  outer deadline already accounts for load. */
-const FETCH_POLL_TIMEOUT_MS = 2000;
-
 /** Bounds a single, non-retried fetch made after `waitForHttpReady` already proved the server is
  *  up, scaled by {@link loadFactor} like every other post-boot timing assumption in this file. */
 function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
@@ -110,28 +97,6 @@ function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}): ChildProcessWi
   return spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", ...args], {
     env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
   }) as ChildProcessWithoutNullStreams;
-}
-
-async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 20000): Promise<void> {
-  const factor = loadFactor();
-  const deadline = Date.now() + timeoutMs * factor;
-  let exited = false;
-  let exitCode: number | null = null;
-  child.on("exit", (code) => {
-    exited = true;
-    exitCode = code;
-  });
-  while (Date.now() < deadline) {
-    if (exited) throw new Error(`server process exited early (code ${exitCode}) before becoming ready`);
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(FETCH_POLL_TIMEOUT_MS) });
-      void res.text();
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  throw new Error(`timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s`);
 }
 
 async function stopGracefully(child: ChildProcessWithoutNullStreams, timeoutMs = 10000): Promise<number | null> {
@@ -245,7 +210,7 @@ test("CIC U-002 (ESCALATE_SECURITY): tovu serve must register the plugin SDK res
   });
 
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
 
     const workspaceIdMatch = /workspaceId=(\S+)/.exec(stdoutBuf);
     assert.ok(workspaceIdMatch, `expected the boot line to report workspaceId=... (stdout so far: ${stdoutBuf})`);
