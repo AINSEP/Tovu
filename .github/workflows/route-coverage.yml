@@ -50,8 +50,6 @@ jobs:
       PGPASSWORD: postgres
       COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
       TSX_TSCONFIG_PATH: apps/site-chat/tsconfig.json
-      # Some route browser fixtures replace HOME; launch the same Chromium that CI installs.
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/tovu-playwright
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -75,7 +73,11 @@ jobs:
       - name: Install site-chat dependencies
         run: npm ci --prefix apps/site-chat
       - name: Headless Chromium for route browser tests
-        run: npx --no-install playwright install --with-deps --only-shell chromium
+        run: |
+          # Some route browser fixtures replace HOME; launch the same Chromium that CI installs.
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/tovu-playwright"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
+          npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
