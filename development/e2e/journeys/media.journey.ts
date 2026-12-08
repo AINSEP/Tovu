@@ -105,6 +105,54 @@ function registerMediaUploadCases() {
   });
 }
 
+async function visibleFilenameCharacters(text: Locator): Promise<number> {
+  return text.evaluate((element) => {
+    const range = document.createRange();
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let visible = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      let left = 0;
+      let right = document.documentElement.clientWidth;
+      for (let box = node.parentElement; box; box = box.parentElement) {
+        if (getComputedStyle(box).overflowX === "visible") continue;
+        const edge = box.getBoundingClientRect().left + box.clientLeft;
+        left = Math.max(left, edge);
+        right = Math.min(right, edge + box.clientWidth);
+      }
+      // DOM text and an accessible name are still complete when the icon clips the actual glyphs.
+      for (let index = 0; index < node.textContent!.length; index += 1) {
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        const glyph = range.getBoundingClientRect();
+        if (glyph.width > 0 && glyph.left >= left && glyph.right <= right) visible += 1;
+      }
+    }
+    return visible;
+  });
+}
+
+test("medium media card keeps a 20-character filename readable", async ({ page }) => {
+  const title = "media-filename-a";
+  const filename = `${title}.png`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("tovu.admin.media.cardSize", "medium"));
+  // Only the asset data is stubbed. The card, InfoTip, fonts and clipping come from the served admin.
+  await page.route(`**${WS_API}/media`, (route) => route.fulfill({ json: { media: [{
+    id: "filename-layout", workspaceId: "workspace-local", title, slug: title,
+    alt: title, caption: "", credit: "", contentType: "image/png", status: "active", version: 1,
+    createdAt: "2026-12-08T12:00:00Z", updatedAt: "2026-12-08T12:00:00Z",
+    width: 800, height: 600, publicUrl: null,
+  }] } }));
+  await page.goto("/admin/media");
+  const name = page.locator('.media-grid[data-size="medium"] .media-card-title')
+    .getByRole("button", { name: filename, exact: true }).locator(".jini-middle-truncate");
+  await expect(name).toHaveText(filename);
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => visibleFilenameCharacters(name), {
+    message: `A medium media card should show at least 12 of ${filename.length} filename characters`,
+  }).toBeGreaterThanOrEqual(12);
+});
+
 test.describe("W4 media lifecycle", () => {
   registerMediaUploadCases();
 

@@ -22,6 +22,10 @@ Fixing one is its own piece of work: write the failing test first, then change t
 - Fix: hide `.status-active` in the card row at every size (Tovu `apps/admin/src/styles/media.css`); trashed keeps its
   tag. Jini follow-up for 0.7.9: render the tag only when the item isn't active.
 
+## Media filenames still clip after the Active tag is hidden (2026-12-08, owner report)
+- **OPEN.** Admin overrides still target the old InfoTip classes, so Jini's default 1.1rem icon clips medium and large media card filenames to a few letters.
+- Regression checks: reject stale selectors across admin CSS and measure how many characters fit in a real medium card in Chromium.
+
 ## 0.1.35 release (2026-12-02, tovu-22)
 - **[OPEN, RELEASE BLOCKER] Fly deploy 47048016412 failed:** `jini-published-typecheck` found 46 admin type errors against published Jini 0.7.5 (23 files: `jini-kits.ts` `findEditorBlockOpening` lacks `openingTag`, `useRecurringSchedulePicker` lacks `close`, `CreateA2uiActionPosterOptions` has no `path`, `assistant-transport.ts`, `ExternalMcpSettingsPanel.tsx`, 38 in `use-media.hooks.unit.test.tsx`, …). Prod stays on f407d84227. Fix: Codex `codex/fix-admin-075`.
 - **Gap:** the release script's "Test a branch" run has no typecheck, so this reached main. Add root + admin typecheck against published Jini to the release gate (before pushing main).
