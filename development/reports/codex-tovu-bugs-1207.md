@@ -99,3 +99,32 @@ Continued from `b74bc4bca3` on the same branch. Logged all three bugs first in `
 - `apps/website/src/server/runtime/composition/modules/__tests__/storage-routes.unit.test.ts`
 - `development/open-bugs.md`
 - `development/reports/codex-tovu-bugs-1207.md`
+
+## December 8 review follow-ups N–O
+
+Compared [branch run 48034010175](https://github.com/AINSEP/Tovu/actions/runs/48034010175) at `546cdbecc9` with main runs [47945483315](https://github.com/AINSEP/Tovu/actions/runs/47945483315) and [47960207334](https://github.com/AINSEP/Tovu/actions/runs/47960207334). No full local suites, tests-tsconfig check, or Jini changes.
+
+| Item | Verdict and SHA | Evidence |
+| --- | --- | --- |
+| N1 · Site-key test child coverage | Branch regression. Fixed in `70186a76d7` by passing `childProcessCoverageEnv` to the synthetic Node child. | The guard reproduced the missing env before the edit. Afterward all 25 guard checks and the focused site-key readiness regression passed. |
+| N2 · Marker-less site adoption | Load-sensitive test timeout. Fixed in `7440007944` by using the shared 45-second, load-scaled readiness wait. | Passed on both main runs. The branch timed out at one-minute load 3.21. A test-only 21-second HTTP probe delay reproduced the old timeout locally. The same real spawned-site test passed with the new wait under the same delay. |
+| N3 · Plugin SDK resolver boot | Load-sensitive test timeout. Fixed in `2665880a49` by using the same shared wait. The fixture and SDK assertions are unchanged. | Passed on both main runs. The branch reported a 20-second deadline. The targeted CIC U-002 case failed before and passed after the change under the same 21-second probe delay. |
+| N4a · Railway credential card | Pre-existing. No code changed. | Both main shard 6 logs show the same guidance test and `false == true` assertion at line 36. |
+| N4b · Fly package manifest | Pre-existing. No code changed. | Both main shard 6 logs show the same module-load failure. The deploy-target registry does not export `DEPLOY_TARGETS_FILENAME`. |
+| N5 · Purchase integration | Pre-existing. No code changed. | Both main shard 6 logs show the same session-rejection case failing with “member changed or is in Trash; re-read it before updating” in purchase setup. |
+| N6 · Stale owner session cleanup | Pre-existing. No code changed. | Both main shard 6 logs show the same `--apply` test failing at `SqliteDbOpsAdapter.captureRestorePoint`, `db-ops.ts:87`, with `runExclusive` read from undefined. |
+| N7 · Editor schema drift | Pre-existing. No code changed. | Both main shard 6 logs show the same editor node/mark guard unable to resolve `@tiptap/core` from `apps/admin/package.json`. |
+| O1 · Startup ceremony | Accepted trade-off logged in `70186a76d7`. | No behavior changed. After `a2c52bd492`, an in-app run no longer skips a site-authored startup ceremony by adding the development-only dispatch marker. It can run on each chat turn. |
+| O2 · Live component catalog | Coverage restored in `e859c37233`. | The added case first reproduced 404 with the daemon bearer. Both cases in `component-catalog-routes.integration.test.ts` passed with a real site and daemon, stubbing only agent execution. The live run uses the daemon-minted bridge credential. Search finds `native.data-table`, and describe checks required columns and rows plus the columns item schema. The existing 401 and runless 404 checks still pass. |
+
+The same five pre-existing failure signatures are in the [first main shard 6 log](https://github.com/AINSEP/Tovu/actions/runs/47945483315/job/147069752937) and [second main shard 6 log](https://github.com/AINSEP/Tovu/actions/runs/47960207334/job/147120338909). Neither file nor production code for those baseline failures was changed.
+
+### Review files touched
+
+- `apps/website/src/cli/__tests__/integration/adopt-command.integration.test.ts`
+- `apps/website/src/cli/__tests__/integration/serve-command-plugin-sdk-resolver.integration.test.ts`
+- `apps/website/src/cli/__tests__/integration/serve-command-site-key.integration.test.ts`
+- `apps/website/src/server/inbound/assistant/__tests__/integration/component-catalog-routes.integration.test.ts`
+- `apps/website/src/server/inbound/assistant/__tests__/integration/fixtures/catalog-bridge-executor.ts`
+- `development/open-bugs.md`
+- `development/reports/codex-tovu-bugs-1207.md`

@@ -2606,8 +2606,13 @@ Evidence: Open-Marketing ADS-memory/.local-artifacts/codex-runs/2026-12-03-day/f
 
 ### 2026-12-08 — Tovu overnight review follow-ups
 
-- N1 · OPEN — The site-key readiness regression test spawns a Node child without the coverage-isolation environment. The coverage wiring guard catches it.
-- N2 · OPEN — The adopted-site test still uses its own 20-second HTTP wait. In run 48034010175 it timed out with a one-minute load of 3.21.
-- N3 · OPEN — The plugin SDK serve integration test still uses a private 20-second HTTP wait and timed out in run 48034010175.
+- N1 · FIXED 70186a76d7 — the synthetic Node child now gets the same coverage-isolation environment as the other CLI fixtures.
+- N2 · FIXED 7440007944 — the adopted-site test now shares the 45-second, load-scaled spawned-serve wait instead of its own 20-second deadline.
+- N3 · FIXED 2665880a49 — the plugin SDK serve test now shares the 45-second, load-scaled wait. Its SDK checks are unchanged.
 - O1 · KNOWN (accepted) — Since a2c52bd492, in-app runs do not add the development dispatch marker. A site AGENTS.md with a startup ceremony can therefore run it on each chat turn.
-- O2 · OPEN — The real daemon catalog integration test retained the runless refusal cases but no longer checks live-run data-table search, describe, and props schema.
+- O2 · FIXED e859c37233 — the standalone daemon test now searches and describes the shipped data-table with a real run credential and checks the props schema, while keeping the runless refusals.
+- N4a · OPEN (pre-existing) — Railway guidance fails its credential-card assertion in both main baselines.
+- N4b · OPEN (pre-existing) — Fly's package-manifest test imports a missing `DEPLOY_TARGETS_FILENAME` export in both main baselines.
+- N5 · OPEN (pre-existing) — The purchase session-rejection fixture fails its member update in both main baselines.
+- N6 · OPEN (pre-existing) — Stale owner session cleanup cannot capture an apply-mode restore point because `db-ops.ts` reads `runExclusive` from undefined in both main baselines.
+- N7 · OPEN (pre-existing) — The editor schema drift guard cannot resolve `@tiptap/core` from the admin package in both main baselines.
