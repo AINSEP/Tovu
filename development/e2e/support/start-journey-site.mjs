@@ -14,9 +14,14 @@ if (!manifestPath || !["api", "pin-api", "api-site-import", "api-with-site-chat"
 const { site, env, apiCwd, outboundTestOrigins } = JSON.parse(readFileSync(manifestPath, "utf8"));
 // Capture the runner's shared build owner before clearing inherited site overrides below.
 const timingReport = process.env.TOVU_AI_TIMING_REPORT;
+const isolatedAi = process.env.TOVU_AI_COLD_START === "1" || process.env.TOVU_AI_JOURNEYS === "1";
 const adminBuildOwner = process.env.TOVU_E2E_ISOLATED_JOURNEYS
   ? JSON.parse(process.env.TOVU_E2E_ISOLATED_JOURNEYS).runtimeDir : site.runtimeDir;
+// The offline AI lane must not inherit ambient plugin tokens (some installers import them at boot).
+// Keep only OS/runtime plumbing, then apply the synthetic fixture environment below.
+const launchKeys = /^(?:PATH|SYSTEMROOT|WINDIR|LD_LIBRARY_PATH|DYLD_LIBRARY_PATH|LANG|LC_\w+|TZ|TMPDIR|TMP|TEMP|CI|(?:https?|all|no)_proxy)$/i;
 for (const key of Object.keys(process.env)) {
+  if (isolatedAi && !launchKeys.test(key)) delete process.env[key];
   if (/^(TOVU_|JINI_|VITE_TOVU_)/.test(key)) delete process.env[key];
 }
 // A Finder-launched app has no NODE_ENV; its child env (boot.json) deliberately omits one.
