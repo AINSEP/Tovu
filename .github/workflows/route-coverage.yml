@@ -1,6 +1,7 @@
 name: Route coverage
 
 on:
+  workflow_dispatch: {}
   push:
     branches: [main]
     paths:
@@ -24,27 +25,25 @@ concurrency:
 
 jobs:
   route-coverage:
-    # Deliberately a SEPARATE job, not a step tacked onto build-and-test above, so it runs in
-    # parallel and this repo's wall-clock CI time is max(build-and-test, route-coverage) rather
-    # than their sum. `npm run test:cov` (full src/** + packages/*, 4991 tests) was measured at
-    # 18.5 minutes on 2026-08-16 -- unacceptable to add to the critical path of every push. This
-    # job instead runs `test:cov:server`, scoped to src/server/**/*.test.ts only (the audit's own
-    # measurement command, ~7 minutes): every test that can exercise src/server/routes/** lives
-    # under src/server/**, so the two gates below lose no real signal from the narrower scope, and
-    # none of those tests need the Postgres service container build-and-test uses (verified: no
-    # src/server test references psql/pg-fixture/PGHOST) so this job skips that setup entirely.
-    #
-    # 2026-08-18: the "Route tests + coverage (tiered ...)" step below runs the same src/server
-    # suite two MORE times (split unit-only / integration-only, for the two-tier diff gate) on top
-    # of the combined run above (kept for the floor gate) -- accepted extra wall-clock cost for this
-    # job specifically, per this task's own scoping ("the floor gate is not the target of this
-    # redesign, use judgment, simplest is leaving it on the old combined lcov.info"); the
-    # integration-only run is small (12 files), the unit-only run is close to the combined run's own
-    # length since most tests are unit. If this job's wall-clock time becomes the bottleneck later,
-    # the fix is a real lcov merge (summing hit counts per line/branch across the two partial runs)
-    # so the floor gate can read `test:cov:server:tiered`'s output instead of a third full run --
-    # not attempted here since it needs the `lcov` CLI (or equivalent merge logic), not just Node.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
+      TSX_TSCONFIG_PATH: apps/site-chat/tsconfig.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +58,9 @@ jobs:
           node-version: 24
           check-latest: true
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            apps/site-chat/package-lock.json
 
       - name: Install root dependencies
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
@@ -67,6 +68,13 @@ jobs:
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: node development/scripts/install-without-desktop.mjs ci
+
+      - name: Build packages/sdk
+        run: npm run build --workspace=packages/sdk
+      - name: Install site-chat dependencies
+        run: npm ci --prefix apps/site-chat
+      - name: Commerce test database
+        run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
       - name: Route tests + coverage (src/server-scoped)
         # Writes development/coverage/lcov.info AND development/coverage/test-results.tap in the
@@ -84,7 +92,12 @@ jobs:
         continue-on-error: true
         env:
           TEST_CONCURRENCY: 2
-        run: npm run test:cov:server
+        shell: bash
+        run: |
+          # PGlite can hit V8's fatal jit_page check on Node 24 (nodejs/node#67556).
+          node() { command node --no-wasm-code-gc "$@"; }
+          export -f node
+          npm --script-shell=bash run test:cov:server
 
       - name: Route tests + coverage (tiered -- unit vs integration)
         # 2026-08-18 two-tier redesign: `test:cov:server` above writes ONE combined lcov.info, which
@@ -105,7 +118,12 @@ jobs:
         continue-on-error: true
         env:
           TEST_CONCURRENCY: 2
-        run: npm run test:cov:server:tiered
+        shell: bash
+        run: |
+          # PGlite can hit V8's fatal jit_page check on Node 24 (nodejs/node#67556).
+          node() { command node --no-wasm-code-gc "$@"; }
+          export -f node
+          npm --script-shell=bash run test:cov:server:tiered
 
       - name: Check route coverage floor
         # src/server/routes/** aggregate must not backslide below the 2026-08-16 baseline (minus
