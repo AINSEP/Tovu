@@ -1,3 +1,4 @@
+import { recordToolOutcome } from "../../../../../../development/test-support/record-tool-outcome.js";
 /**
  * @file Characterization of the Redirects agent-tool contract, built THROUGH THE HOST CONTRIBUTOR
  * (`contributeRedirectsTools(policy).build(deps, surfaces)`), so it pins what the assistant's composition
@@ -179,6 +180,7 @@ test("(e) one success call per tool returns the model-facing view", async () => 
   assert.equal(tombstoned.tombstoned, true);
   assert.equal(tombstoned.cancelled, false);
   assert.ok(tombstoned.rule);
+  for (const id of ["redirects_create", "redirects_list", "redirects_get", "redirects_get_hits", "redirects_update", "redirects_import", "redirects_tombstone"]) recordToolOutcome(id);
 });
 
 test("(f) redirects_list leaves out a rule whose isInTrash is true", async () => {

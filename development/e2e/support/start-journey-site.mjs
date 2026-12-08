@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { Writable } from "node:stream";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { recordApiReady } from "./startup-timing.mts";
 import { journeyAdminBundle } from "./journey-admin-bundle.mjs";
 
 // Run inside Playwright's webServer process. Clear owner site/DB/daemon overrides BEFORE loading
@@ -12,6 +13,7 @@ if (!manifestPath || !["api", "pin-api", "api-site-import", "api-with-site-chat"
 // `outboundTestOrigins`: harness-written, read only by the `api-site-import` target below.
 const { site, env, apiCwd, outboundTestOrigins } = JSON.parse(readFileSync(manifestPath, "utf8"));
 // Capture the runner's shared build owner before clearing inherited site overrides below.
+const timingReport = process.env.TOVU_AI_TIMING_REPORT;
 const adminBuildOwner = process.env.TOVU_E2E_ISOLATED_JOURNEYS
   ? JSON.parse(process.env.TOVU_E2E_ISOLATED_JOURNEYS).runtimeDir : site.runtimeDir;
 for (const key of Object.keys(process.env)) {
@@ -61,6 +63,7 @@ if (target === "soak") {
   }
   // Dockerfile pins use a disposable cwd because the real route resolves process.cwd().
   process.chdir(apiCwd ?? repoRoot);
+  if (timingReport) void recordApiReady({ file: timingReport, apiURL: site.apiURL });
   if (target === "pin-api") {
     const { startResettablePinApi } = await import("./resettable-pin-api.ts");
     await startResettablePinApi({ siteDir: site.siteDir, runtimeDir: site.runtimeDir, port: site.ports.api });

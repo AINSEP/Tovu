@@ -1,3 +1,4 @@
+import { coverageProblems } from "../lib/tool-outcome-coverage.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -566,4 +567,17 @@ test("a request wrapper with a suffix (requestDevSiteSwitch) resolves to the sam
   assert.ok(plain && suffixed);
   assert.doesNotMatch(suffixed.id, /unresolved/);
   assert.equal(suffixed.id, plain.id);
+});
+
+test("the behavior gate rejects new, uncovered and stale tool exceptions by exact ID", () => {
+  const tools = [
+    { id: "covered" }, { id: "todo" }, { id: "renamed" },
+    { id: "disabled", unavailable: "bundled add-on disabled by default" },
+  ];
+  const covered = new Set(["covered"]);
+  const base = new Set(["covered", "todo", "retired", "disabled"]);
+  assert.deepEqual(coverageProblems({ tools, covered, base, exceptions: new Set(["covered", "todo", "retired", "disabled", "typo"]) }), [
+    "no outcome evidence: renamed", "new exception: typo", "stale exception: covered", "stale exception: retired", "stale exception: disabled", "stale exception: typo",
+  ]);
+  assert.deepEqual(coverageProblems({ tools, covered: new Set(["covered", "renamed"]), base, exceptions: new Set(["todo"]) }), []);
 });

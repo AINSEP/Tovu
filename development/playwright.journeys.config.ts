@@ -2,6 +2,8 @@
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
 import { createIsolatedJourneySite, isolatedJourneyWebServers } from "./e2e/support/isolated-journey-site.js";
+import { journeyAdminBundle } from "../apps/website/src/platform/site-dir/local-admin-bundle.js";
+import { initializeTimingReport } from "./e2e/support/startup-timing.mts";
 import { CODEX_JOURNEY } from "./e2e/support/assistant-journey-state.js";
 
 /**
@@ -18,6 +20,9 @@ import { CODEX_JOURNEY } from "./e2e/support/assistant-journey-state.js";
  * Ports 9101-9103 (TOVU_JOURNEY_PORT_BASE + 1..3) serve the default project; media uses the helper's free-port selection.
  */
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const COLD = process.env.TOVU_AI_COLD_START === "1";
+const AI = COLD || process.env.TOVU_AI_JOURNEYS === "1";
+const timingReport = path.join(REPO_ROOT, "development/coverage/ai-startup-timing.json");
 const REAL_SERVICES = process.env.TOVU_E2E_REAL_SERVICES === "1";
 // Parallel test-queue lanes each set their own port base and output folder so runs never collide.
 const PORT_BASE = Number(process.env.TOVU_JOURNEY_PORT_BASE ?? 9100);
@@ -27,8 +32,13 @@ export default Promise.all([
     { suite: "journeys" }, { ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
       ...(CODEX_JOURNEY ? { database: "sqlite", runtime: "local-cli" } as const : {}) },
   ),
-  createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite" }),
-]).then(([site, mediaSite]) => defineConfig({
+  COLD ? undefined : createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite" }),
+]).then(async ([site, mediaSite]) => {
+  if (COLD && site.ownerPid === process.pid) {
+    initializeTimingReport(timingReport);
+    await journeyAdminBundle({ runtimeDir: site.runtimeDir, repoRoot: REPO_ROOT });
+  }
+  return defineConfig({
   testDir: "./e2e/journeys",
   testMatch: /\.journey\.ts$/,
   // Live paths are never discovered by a default web run, even in mixed offline files.
@@ -49,8 +59,8 @@ export default Promise.all([
   outputDir: path.join(REPO_ROOT, `development/test-results/journeys${LANE}`),
   reporter: [
     ["list"],
-    ["html", { outputFolder: path.join(REPO_ROOT, "development/playwright-report/journeys"), open: "never" }],
-    ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: [site, mediaSite] }],
+    ...(AI ? [] : [["html", { outputFolder: path.join(REPO_ROOT, "development/playwright-report/journeys"), open: "never" }]] as const),
+    ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: mediaSite ? [site, mediaSite] : [site] }],
   ],
   use: journeyBrowserOptions(site),
   projects: [
@@ -64,13 +74,13 @@ export default Promise.all([
       name: "real-service", testIgnore: /(?:^|\/)(?:media\.journey|admin-visual\.pins\.journey)\.ts$/,
       grep: /@real-service/, use: { trace: "off" as const, screenshot: "off" as const, video: "off" as const },
     }] : []),
-    {
+    ...(mediaSite ? [{
       name: "chromium-media", testMatch: /(?:^|\/)media\.journey\.ts$/,
       metadata: { isolatedJourneySite: mediaSite },
       use: { baseURL: mediaSite.adminURL, storageState: mediaSite.storageState },
       // Keep the established media screenshot paths when selecting a separate project.
       snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-chromium-{platform}{ext}",
-    },
+    }] : []),
     // Preserve the old visual regression matrix without running every web journey three times.
     ...[
       { name: "desktop", viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
@@ -79,10 +89,11 @@ export default Promise.all([
     ].map(({ name, ...use }) => ({ name, testMatch: /(?:^|\/)admin-visual\.pins\.journey\.ts$/, use })),
   ],
   webServer: [
-    ...isolatedJourneyWebServers({ site }, { buildSiteChat: !site.packaged }),
-    ...isolatedJourneyWebServers({ site: mediaSite }),
+    ...isolatedJourneyWebServers({ site }, { buildSiteChat: !COLD && !site.packaged, ...(COLD ? { timingReport } : {}) }),
+    ...(mediaSite ? isolatedJourneyWebServers({ site: mediaSite }) : []),
   ],
-}));
+  });
+});
 
 function journeyBrowserOptions(site: Awaited<ReturnType<typeof createIsolatedJourneySite>>) : NonNullable<Parameters<typeof defineConfig>[0]["use"]> {
   return {
@@ -95,8 +106,8 @@ function journeyBrowserOptions(site: Awaited<ReturnType<typeof createIsolatedJou
     viewport: { width: 1440, height: 900 },
     headless: true,
     launchOptions: { slowMo: Number(process.env.TOVU_E2E_SLOWMO ?? 0) },
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
+    trace: AI ? "off" : "retain-on-failure",
+    screenshot: AI ? "off" : "only-on-failure",
   };
 }
 

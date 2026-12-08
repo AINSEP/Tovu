@@ -183,7 +183,7 @@ function applyPackagedServerEnv(env: Record<string, string>, packaged: NonNullab
 
 /** Playwright owns both processes and shuts them down, including the API's supervised daemon. */
 export function isolatedJourneyWebServers(
-  { site }: { site: IsolatedJourneySite }, { buildSiteChat = false }: { buildSiteChat?: boolean } = {},
+  { site }: { site: IsolatedJourneySite }, { buildSiteChat = false, timingReport }: { buildSiteChat?: boolean; timingReport?: string } = {},
 ): Array<Exclude<NonNullable<PlaywrightTestConfig["webServer"]>, unknown[]>> {
   const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
   const boot = `node --import tsx development/e2e/support/start-journey-site.mjs ${quote(site.manifestPath)}`;
@@ -197,8 +197,8 @@ export function isolatedJourneyWebServers(
   }
   return [
     {
-      command: `${boot} ${buildSiteChat ? "api-with-site-chat" : "api"}`, cwd: REPO_ROOT, env, url: site.apiURL,
-      timeout: 120_000, reuseExistingServer: false,
+      command: `${boot} ${buildSiteChat ? "api-with-site-chat" : "api"}`, cwd: REPO_ROOT, env: { ...env, ...(timingReport ? { TOVU_AI_TIMING_REPORT: timingReport } : {}) }, url: timingReport ? `${site.apiURL}/readyz` : site.apiURL,
+      timeout: timingReport ? 62_000 : 120_000, reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     },
     {

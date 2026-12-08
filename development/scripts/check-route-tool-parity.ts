@@ -36,6 +36,7 @@ import { createApp, createRouteDeps } from "../../apps/website/src/server/runtim
 import { ADMIN_SCREENS } from "../../apps/website/src/features/site-inspection/admin-screens.generated.js";
 import { FRONTEND_CONTROL_CAPABILITIES, READ_ONLY_FRONTEND_CAPABILITY_IDS } from "../../apps/website/src/assistant/frontend-control-capabilities.js";
 import { ALL_CHAT_DELETE_TOOLS } from "../../apps/website/src/assistant/permanent-delete-tool-gate.js";
+import { checkToolOutcomeCoverage } from "./lib/tool-outcome-coverage.js";
 import { buildEvalToolRegistry } from "../evals/tool-search-eval-registry.js";
 import { listRoutes, type RouterLayer } from "./lib/admin-route-walk.js";
 import { checkToolInvokeImports, scanAdminRequestSites, type ControlSourceKind } from "./lib/route-tool-control-sources.js";
@@ -53,6 +54,8 @@ const parityPath = "development/parity/route-tool-parity.json";
 const parityFile = path.join(repoRoot, parityPath);
 const { values: args } = parseArgs({ options: {
   strict: { type: "boolean" },
+  "tool-coverage": { type: "boolean" },
+  "seed-tool-exceptions": { type: "boolean" },
   seed: { type: "boolean" },
   json: { type: "boolean" },
   base: { type: "string" },
@@ -64,23 +67,70 @@ function readParityFile(): ParityFile {
   return JSON.parse(readFileSync(parityFile, "utf8")) as ParityFile;
 }
 
-type LiveTool = ParityTool & { inputSchema?: unknown; surfaces: readonly string[] };
+type LiveTool = ParityTool & { inputSchema?: unknown; surfaces: readonly string[]; unavailable?: string };
 
-async function liveTools(_required: Record<string, never> = {}, _optional = {}): Promise<LiveTool[]> {
+async function liveTools({ coverage = false } = {}): Promise<LiveTool[]> {
+  if (coverage) {
+    const { isolatedCatalogHome } = await import("../../apps/website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.js");
+    process.env.TOVU_SITE_DIR = path.join(isolatedCatalogHome, "site");
+    mkdirSync(process.env.TOVU_SITE_DIR, { recursive: true });
+  }
   const deps = createRouteDeps();
   await deps.identityReady;
   // Compare against the same eligible handlers as production boot. Owner grants still gate use per run.
   const registry = buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0], undefined, {
     permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS,
   });
+  const unavailable = coverage ? await addBundledToolRegistrations({ deps, registry }) : new Map<string, string>();
   const tools = registry.list({}).map((d) => ({
-    id: d.id, readOnly: d.readOnly === true, inputSchema: d.inputSchema, surfaces: ["server"],
+    id: d.id, readOnly: d.readOnly === true, inputSchema: d.inputSchema, surfaces: ["server"], unavailable: unavailable.get(d.id),
   }));
   const frontend = FRONTEND_CONTROL_CAPABILITIES.map((c) => ({
     id: c.id, readOnly: READ_ONLY_FRONTEND_CAPABILITY_IDS.has(c.id), inputSchema: c.inputSchema,
-    surfaces: frontendExecutorIsWired({ id: c.id }) ? ["frontend"] : [],
+    surfaces: coverage || frontendExecutorIsWired({ id: c.id }) ? ["frontend"] : [],
   }));
-  return [...tools, ...frontend];
+  if (!coverage) return [...tools, ...frontend];
+  // Tool IDs registered on both surfaces occupy one coverage slot. A callable route wins over a gated one.
+  const merged = new Map<string, LiveTool>([...tools, ...frontend].map(tool => [tool.id, tool]));
+  for (const [id, reason] of unavailable) if (!merged.has(id)) merged.set(id, { id, readOnly: true, surfaces: [], unavailable: reason });
+  return [...merged.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+async function addBundledToolRegistrations({ deps, registry }: {
+  deps: ReturnType<typeof createRouteDeps>; registry: ReturnType<typeof buildEvalToolRegistry>;
+}): Promise<Map<string, string>> {
+  const { bundledAgentPluginsDir } = await import("../../apps/website/src/server/runtime/composition/site-paths.js");
+  const { seedBundledAgentPlugins, listInstalledPlugins } = await import("../../apps/website/src/features/agent-plugins/lifecycle.js");
+  const { isAgentPluginEnabled } = await import("../../apps/website/src/features/agent-plugins/activation-effects.js");
+  const { toAgentPluginToolId } = await import("../../apps/website/src/features/agent-plugins/bundled-catalog.js");
+  const { createAutomaticPluginRuns } = await import("../../apps/website/src/features/agent-plugins/automatic-agent-plugins.js");
+  const { registerInstalledExtensionTools } = await import("../../apps/website/src/server/runtime/composition/installed-extension-tools.js");
+  const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
+  const { createTimeoutScheduler } = await import("@jini-ai/daemon/scheduler");
+  const { createRandomUuidGenerator, createSystemClock } = await import("@jini-ai/platform/system");
+  const { assertIsolatedCatalogPath } = await import("../../apps/website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.js");
+  assertIsolatedCatalogPath({ root: deps.siteBinding.dir });
+  const fixture = { layout: deps.agentPluginLayout, workspaceId: deps.workspaceId };
+  const seeded = await seedBundledAgentPlugins({ ...fixture, sourceRoot: bundledAgentPluginsDir() });
+  const failed = seeded.outcomes.filter(outcome => outcome.status === "failed");
+  if (failed.length) throw new Error(`Bundled tool fixture could not seed: ${failed.map(outcome => outcome.pluginId).join(", ")}`);
+  await deps.pluginRuntimeReady;
+  const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" as const }) };
+  const setupErrors: unknown[] = [];
+  await registerInstalledExtensionTools({ registry, deps: { ...deps, surfaces, executablePluginToolRegistry: registry },
+    log: "[tool coverage catalog]", reporter: { record: ({ error }) => { setupErrors.push(error); return { errorId: "tool-coverage-fixture" }; } } });
+  if (setupErrors.length) throw new AggregateError(setupErrors, "Could not register bundled tool fixture");
+  registry.register(createAutomaticPluginRuns({ deps, surfaces: { ...surfaces, assertAccessApprover: () => { throw new Error("Catalog cannot approve runs"); } },
+    askAgentPluginChoice: async () => { throw new Error("Catalog cannot run add-ons"); } }).loadRegistration);
+  const workspaceRoot = fixture.layout.forWorkspace({ workspaceId: fixture.workspaceId }).root;
+  const installed = await listInstalledPlugins({ workspaceRoot });
+  const unavailable = new Map<string, string>();
+  for (const { pluginId, skills } of installed) {
+    if (skills.length && !(await isAgentPluginEnabled({ workspaceRoot, pluginId }))) {
+      unavailable.set(toAgentPluginToolId({ pluginId }), "bundled add-on disabled by default");
+    }
+  }
+  return unavailable;
 }
 
 const ADMIN = "apps/admin/src";
@@ -208,7 +258,7 @@ if (base?.ok === false) {
 }
 
 const routes = adminRoutes();
-const tools = await liveTools();
+const tools = await liveTools({ coverage: args["tool-coverage"] });
 let file = readParityFile();
 if (args.seed) {
   file = seedParity({ routes, tools, file: { ...file, _about: file._about ?? ABOUT } });
@@ -220,6 +270,22 @@ const input = { routes, toolIds: new Set(tools.map((t) => t.id)), file, controls
 const { report, problems } = base
   ? checkStrictParity({ ...input, base: base.data })
   : { report: classifyParity(input), problems: [] };
+if (args["tool-coverage"]) {
+  const unavailable = new Set(tools.filter(tool => tool.unavailable).map(tool => tool.id));
+  const gaps = Object.entries(file.controls ?? {}).flatMap(([id, control]) => {
+    const routes = control.routes?.filter(route => report.gaps.includes(route) || report.untriaged.includes(route));
+    const issue = control.gap ?? (control.toolId && unavailable.has(control.toolId) ? `unavailable tool ${control.toolId}` : undefined)
+      ?? (routes?.length ? routes.join(", ") : undefined);
+    return issue ? [`${control.action ?? id} — ${issue}`] : [];
+  });
+  for (const item of [...gaps, ...report.gaps, ...report.untriaged, ...report.unknownRoutes, ...report.controlProblems]) {
+    console.warn(`Admin control parity (warning): ${item}`);
+  }
+  const failures = checkToolOutcomeCoverage({ root: repoRoot, tools, baseRef: args.base ?? "refs/remotes/origin/main", seed: !!args["seed-tool-exceptions"] });
+  for (const failure of failures) console.error(failure);
+  await Promise.all([process.stdout, process.stderr].map(stream => new Promise<void>(resolve => stream.write("", () => resolve()))));
+  process.exit(failures.length ? 1 : 0);
+}
 if (!args.json) printSummary({ report, toolCount: tools.length }, { strict: args.strict });
 const output = args.json
   ? JSON.stringify(base ? { ...report, strictProblems: problems } : report, null, 2)

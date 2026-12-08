@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { recordToolOutcome } from "../../test-support/record-tool-outcome.js";
 import { expect, expectStatus, test, uniqSlug, WS_API } from "./_fixtures.js";
 
 const CREATE = "redirects_create";
@@ -69,4 +70,6 @@ test("redirect create, Disable and Enable match direct HTTP tool calls with one 
     expect(await readRule({ request, id: direct.id })).toMatchObject({ ...expected, fromPattern: directPattern });
   }
   expect(legacy).toEqual([]);
+  recordToolOutcome(CREATE);
+  recordToolOutcome(UPDATE);
 });

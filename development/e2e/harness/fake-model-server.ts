@@ -70,6 +70,7 @@ export interface FakeModelServer {
 export interface StartFakeModelServerOptions {
   /** Turns queued before the server starts. */
   readonly turns?: readonly ScriptedTurn[];
+  readonly models?: string[];
 }
 
 const QUEUE_EMPTY_MESSAGE = "fake model server: no scripted turn left for this request";
@@ -150,7 +151,7 @@ export async function startFakeModelServer(protocol: FakeModelProtocol, options:
   const all: CapturedModelRequest[] = [];
   const generation: CapturedModelRequest[] = [];
 
-  const server = buildServer({ all, protocol, generation, queue });
+  const server = buildServer({ all, protocol, generation, queue, models: options.models ?? [] });
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as AddressInfo).port;
@@ -174,7 +175,7 @@ export async function startFakeModelServer(protocol: FakeModelProtocol, options:
   };
 }
 
-function buildServer({ all, protocol, generation, queue }: { all: CapturedModelRequest[]; protocol: FakeModelProtocol; generation: CapturedModelRequest[]; queue: ScriptedTurn[] }) {
+function buildServer({ all, protocol, generation, queue, models }: { all: CapturedModelRequest[]; protocol: FakeModelProtocol; generation: CapturedModelRequest[]; queue: ScriptedTurn[]; models: string[] }) {
   return http.createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -186,7 +187,7 @@ function buildServer({ all, protocol, generation, queue }: { all: CapturedModelR
 
       if (isDiscoveryRequest(protocol, method, url)) {
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify(protocol === "anthropic" ? { data: [], has_more: false } : { models: [] }));
+        res.end(JSON.stringify(protocol === "anthropic" ? { data: models.map(id => ({ id, type: "model", display_name: id, created_at: "2026-01-01T00:00:00Z" })), has_more: false } : { models: models.map(name => ({ name: `models/${name}`, displayName: name, supportedGenerationMethods: ["generateContent"] })) }));
         return;
       }
       if (!isGenerationRequest(protocol, method, url)) {

@@ -3,8 +3,12 @@ name: Test a branch
 # Owner 2026-11-29: Codex writes the code on codex/* and integ/* branches, and the cloud tests it.
 # The nightly "Full suites" job runs every suite in one 60-minute job, which Tovu outgrew. This splits
 # the same suites across parallel jobs. Dispatch it with `gh workflow run test-branch.yml --ref <branch>`.
-# It only reads and tests: no deploy, no publish, no artifacts beyond the failure logs.
+# It only reads and tests: no deploy or publish. TAP and tool evidence feed the final gates.
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, general-work]
   workflow_dispatch: {}
 
 permissions: { contents: read }
@@ -21,7 +25,7 @@ jobs:
   root-tests:
     name: Root tests (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
@@ -66,7 +70,9 @@ jobs:
           PGPORT: 5432
           PGUSER: postgres
           PGPASSWORD: postgres
+          TSX_TSCONFIG_PATH: apps/site-chat/tsconfig.json
           TEST_CONCURRENCY: 2
+          TEST_TAP_PATH: development/coverage/root-${{ matrix.shard }}.tap
           TEST_SHARD: ${{ matrix.shard }}/8
           COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
         shell: bash
@@ -77,12 +83,39 @@ jobs:
             command node --no-wasm-code-gc "$@"
           }
           export -f node
-          npm --script-shell=bash test
+          rc=0
+          npm --script-shell=bash run test:ci || rc=$?
+          # Only completed test failures go to the merged ratchet. An interrupted shard is a job failure.
+          grep -Eq '^# tests [1-9][0-9]*$' "$TEST_TAP_PATH"
+          grep -Eq '^# duration_ms ' "$TEST_TAP_PATH"
+          if (( rc != 0 )); then
+            test "$rc" -eq 1 && grep -Eq '^# fail [1-9][0-9]*$' "$TEST_TAP_PATH"
+          fi
+      - name: Upload shard TAP
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: root-tap-${{ matrix.shard }}
+          path: development/coverage/root-${{ matrix.shard }}.tap
+          if-no-files-found: error
+
+      - name: Collect tool outcomes
+        if: always()
+        run: |
+          mkdir -p development/coverage/tool-evidence
+          printf '[]\n' > development/coverage/tool-evidence/empty.json
+      - name: Upload tool outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tool-evidence-root-${{ matrix.shard }}
+          path: development/coverage/tool-evidence/
+          if-no-files-found: error
 
   admin-tests:
     name: Admin tests (shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix: { shard: [1, 2] }
@@ -102,10 +135,23 @@ jobs:
       - name: Test admin (one shard)
         run: npm --prefix apps/admin test -- --maxWorkers=2 --shard=${{ matrix.shard }}/2
 
+      - name: Collect tool outcomes
+        if: always()
+        run: |
+          mkdir -p development/coverage/tool-evidence
+          printf '[]\n' > development/coverage/tool-evidence/empty.json
+      - name: Upload tool outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tool-evidence-admin-${{ matrix.shard }}
+          path: development/coverage/tool-evidence/
+          if-no-files-found: error
+
   desktop-tests:
     name: Desktop tests
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -116,10 +162,23 @@ jobs:
       - name: Test desktop
         run: npm --workspace apps/desktop test
 
+      - name: Collect tool outcomes
+        if: always()
+        run: |
+          mkdir -p development/coverage/tool-evidence
+          printf '[]\n' > development/coverage/tool-evidence/empty.json
+      - name: Upload tool outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tool-evidence-desktop
+          path: development/coverage/tool-evidence/
+          if-no-files-found: error
+
   redirects-tool-invoke-journey:
     name: Redirect edit parity, assistant voice and media filename (browser)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -140,3 +199,121 @@ jobs:
       - run: >-
           npm run e2e:journeys -- media.journey.ts --project=chromium-media
           --grep 'medium media card keeps a 20-character filename readable'
+      - name: Collect tool outcomes
+        if: always()
+        run: |
+          mkdir -p development/coverage/tool-evidence
+          printf '[]\n' > development/coverage/tool-evidence/empty.json
+      - name: Upload tool outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tool-evidence-redirect-journeys
+          path: development/coverage/tool-evidence/
+          if-no-files-found: error
+
+  ai-journeys:
+    name: AI cold start and owner prompts (browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
+      - run: node development/scripts/install-without-desktop.mjs ci
+      - run: npm run build --workspace=packages/sdk
+      - run: npm ci --prefix apps/admin
+      - run: npm ci --prefix apps/site-chat
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Cold-start timings
+        env:
+          TOVU_AI_COLD_START: "1"
+        run: npm run e2e:journeys -- ai-cold-start.journey.ts --project=chromium
+      - name: Print timing if startup stopped before the browser
+        if: ${{ failure() }}
+        run: node --input-type=module -e 'import { printSlowest } from "./development/e2e/support/startup-timing.mts"; printSlowest("development/coverage/ai-startup-timing.json")'
+      - name: Owner prompts
+        if: ${{ !cancelled() }}
+        env:
+          TOVU_AI_JOURNEYS: "1"
+        run: npm run e2e:journeys -- ai-owner-prompts.journey.ts --project=chromium
+      - name: Upload timing report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-startup-timing
+          path: development/coverage/ai-startup-timing.json
+      - name: Collect tool outcomes
+        if: always()
+        run: |
+          mkdir -p development/coverage/tool-evidence
+          printf '[]\n' > development/coverage/tool-evidence/empty.json
+      - name: Upload tool outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tool-evidence-ai-journeys
+          path: development/coverage/tool-evidence/
+          if-no-files-found: error
+
+  tool-coverage:
+    name: Tool coverage and root test baseline
+    needs: [jini-published-typecheck, root-tests, admin-tests, desktop-tests, redirects-tool-invoke-journey, ai-journeys]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEBT_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'refs/remotes/origin/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: node development/scripts/install-without-desktop.mjs ci
+      - run: npm run build --workspace=packages/sdk
+      - name: Download root TAP
+        uses: actions/download-artifact@v4
+        with:
+          pattern: root-tap-*
+          path: development/coverage/root-tap
+          merge-multiple: true
+      - name: Check the merged root TAP against the shrink-only baseline
+        run: |
+          for shard in {1..8}; do test -s "development/coverage/root-tap/root-$shard.tap"; done
+          cat development/coverage/root-tap/root-{1..8}.tap > development/coverage/root-merged.tap
+          baseline=development/scripts/repo-test-failure-baseline.json
+          base="$DEBT_BASE"
+          if [[ "$base" =~ ^0{40}$ ]]; then base=refs/remotes/origin/main; fi
+          if git cat-file -e "$base:$baseline"; then
+            git show "$base:$baseline" > "$RUNNER_TEMP/root-base.json"
+            jq -ne --slurpfile base "$RUNNER_TEMP/root-base.json" --slurpfile head "$baseline" \
+              '($head[0].knownFailures - $base[0].knownFailures) as $added | if ($added | length) == 0 then true else error("New root baseline entries: \($added)") end'
+          elif [[ "$(git rev-parse "$base^{commit}")" != 7de0f3e4ff660f9f7e7dbaa386c5a0c31e3cf988 ]]; then
+            echo "Missing root baseline at $base" >&2
+            exit 1
+          fi
+          node --import tsx development/scripts/check-test-baseline.ts "$baseline" development/coverage/root-merged.tap
+      - name: Download tool outcomes
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tool-evidence-*
+          path: development/coverage/tool-evidence
+      - name: Compare live catalog with test outcomes
+        if: ${{ !cancelled() }}
+        run: |
+          for job in root-{1..8} admin-{1..2} desktop redirect-journeys ai-journeys; do
+            test -f "development/coverage/tool-evidence/tool-evidence-$job/empty.json"
+          done
+          npm run check:tool-coverage -- --base "$DEBT_BASE"
