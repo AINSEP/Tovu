@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type test from "node:test";
 
@@ -47,11 +47,19 @@ export async function startTestServer(
   // port on 127.0.0.1 (macOS), and requests then reach that process instead of this app.
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  // A still-open SSE or keep-alive socket would make close() wait forever and keep the file alive.
-  onTeardown({ t, step: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) });
+  ownTestListener({ t, server });
 
   const address = server.address() as AddressInfo;
   return `http://127.0.0.1:${address.port}`;
+}
+
+/** Own the listener as soon as it binds, even if its caller's later setup rejects. */
+export function ownTestListener({ t, server }: { t: Pick<test.TestContext, "after">; server: Server }): void {
+  onTeardown({ t, step: () => new Promise<void>((resolve) => {
+    // Closing first prevents a new connection from racing with an SSE socket being destroyed.
+    server.close(() => resolve());
+    server.closeAllConnections();
+  }) });
 }
 
 /** Logs in as the seeded dev owner (`admin`/`tovu-dev`) and returns the session cookie. */

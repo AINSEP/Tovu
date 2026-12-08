@@ -18,7 +18,7 @@ import { resetAssistantDaemonSingletonForTests, startAssistantDaemon } from "../
 import type { RouteDeps } from "../routes/types.js";
 import { createNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { assertSpanOmits, createInMemoryOtel } from "../../platform/observability/__tests__/fixtures/in-memory-otel.js";
-import { startTestServer, loginAsOwner } from "./helpers/http-test-server.js";
+import { startTestServer, loginAsOwner, ownTestListener } from "./helpers/http-test-server.js";
 
 /**
  * @file Route-level round trip for `assistant-ag-ui.ts` (ADR-059): a real Express app, a stand-in
@@ -308,6 +308,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  ownTestListener({ t: test, server });
   const { port } = server.address() as AddressInfo;
   return { origin: `http://127.0.0.1:${port}`, server };
 }
@@ -388,11 +389,6 @@ async function bootAgUi(t: import("node:test").TestContext, observability?: Obse
   clientCloseGate = null;
   return { baseUrl, cookie };
 }
-
-test.after(async () => {
-  const built = await harnessPromise;
-  if (built) await new Promise<void>((resolve) => built.daemon.close(() => resolve()));
-});
 
 test("the route is session-gated — no cookie means 401 and the daemon is never called", async (t) => {
   const { baseUrl } = await bootAgUi(t);

@@ -10,6 +10,7 @@ import express from "express";
 
 import { AGENT_DAEMON_TOKEN_ENV_VAR, setExecutionCredential } from "../../assistant/index.js";
 import { startTestServer, loginAsOwner, loginAsBarePrincipal } from "./helpers/http-test-server.js";
+import { ownTestListener } from "./helpers/http-test-server.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -75,6 +76,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  ownTestListener({ t: test, server });
   const { port } = server.address() as AddressInfo;
   return { origin: `http://127.0.0.1:${port}`, server };
 }
@@ -147,16 +149,11 @@ async function bootProxy(t: import("node:test").TestContext) {
   return { baseUrl, cookie, deps, principalId: me.user.id };
 }
 
-test.after(async () => {
-  try {
-    const built = await harnessPromise;
-    if (built) await new Promise<void>((resolve) => built.daemon.close(() => resolve()));
-  } finally {
-    if (daemonEnvBefore.url === undefined) delete process.env.JINI_AGENT_DAEMON_URL;
-    else process.env.JINI_AGENT_DAEMON_URL = daemonEnvBefore.url;
-    if (daemonEnvBefore.token === undefined) delete process.env[AGENT_DAEMON_TOKEN_ENV_VAR];
-    else process.env[AGENT_DAEMON_TOKEN_ENV_VAR] = daemonEnvBefore.token;
-  }
+test.after(() => {
+  if (daemonEnvBefore.url === undefined) delete process.env.JINI_AGENT_DAEMON_URL;
+  else process.env.JINI_AGENT_DAEMON_URL = daemonEnvBefore.url;
+  if (daemonEnvBefore.token === undefined) delete process.env[AGENT_DAEMON_TOKEN_ENV_VAR];
+  else process.env[AGENT_DAEMON_TOKEN_ENV_VAR] = daemonEnvBefore.token;
 });
 
 // Every boot builds fresh dependencies and an assistant module with its own discovery cache.

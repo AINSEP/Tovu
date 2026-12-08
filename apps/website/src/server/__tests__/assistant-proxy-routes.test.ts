@@ -14,7 +14,7 @@ import { clearAssistantDaemonFailure, recordAssistantDaemonFailure, isAssistantD
 import type { RouteDeps } from "../routes/types.js";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { assertSpanOmits, createInMemoryOtel } from "../../platform/observability/__tests__/fixtures/in-memory-otel.js";
-import { startTestServer, loginAsOwner } from "./helpers/http-test-server.js";
+import { startTestServer, loginAsOwner, ownTestListener } from "./helpers/http-test-server.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -179,6 +179,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  ownTestListener({ t: test, server });
   const { port } = server.address() as AddressInfo;
   return { origin: `http://127.0.0.1:${port}`, server };
 }
@@ -236,11 +237,6 @@ async function bootProxy(t: import("node:test").TestContext, observability?: Obs
   const cookie = await loginAsOwner(baseUrl);
   return { baseUrl, cookie };
 }
-
-test.after(async () => {
-  const built = await harnessPromise;
-  if (built) await new Promise<void>((resolve) => built.daemon.close(() => resolve()));
-});
 
 test("GET /api/runs is proxied to the daemon instead of 404ing at Tovu's own router", async (t) => {
   const { baseUrl, cookie } = await bootProxy(t);

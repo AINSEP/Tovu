@@ -10,7 +10,7 @@ import express from "express";
 
 import { A2UI_ACTIONS_PATH, AGENT_DAEMON_TOKEN_ENV_VAR, MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "../../assistant/index.js";
 import type { RouteDeps } from "../routes/types.js";
-import { startTestServer, loginAsOwner } from "./helpers/http-test-server.js";
+import { startTestServer, loginAsOwner, ownTestListener } from "./helpers/http-test-server.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -59,6 +59,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  ownTestListener({ t: test, server });
   const { port } = server.address() as AddressInfo;
   return { origin: `http://127.0.0.1:${port}`, server };
 }
@@ -99,11 +100,6 @@ async function boot(t: import("node:test").TestContext) {
   const cookie = await loginAsOwner(baseUrl);
   return { baseUrl, cookie };
 }
-
-test.after(async () => {
-  const built = await harnessPromise;
-  if (built) await new Promise<void>((resolve) => built.daemon.close(() => resolve()));
-});
 
 test("requires an admin session — no cookie means 401 and the daemon is never called", async (t) => {
   const { baseUrl } = await boot(t);
