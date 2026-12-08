@@ -271,9 +271,9 @@ describe("onStarted continuation — early stops and prompt assembly", () => {
     assert.deepEqual(Object.keys(starts[0]!).sort(), ["runId", "signal"]);
   });
 
-  test("a site folder with an AGENTS.md startup ceremony gets the dispatch marker as the prompt's first line", async () => {
+  test("a site AGENTS.md does not add a development dispatch marker to an in-app prompt", async () => {
     const input = await captureDaemonRun({ prompt: "go" }, { agentsMdPresent: true });
-    assert.equal(input.prompt, "<<SUBAGENT_DISPATCH>>\n\ngo");
+    assert.equal(input.prompt, "go");
   });
 
   test("a site folder with no AGENTS.md gets the owner's words with no developer marker", async () => {

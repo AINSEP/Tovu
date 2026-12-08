@@ -23,7 +23,6 @@ import { createEarlySessionCapture } from "../../early-run-session.js";
 import type { AgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import { parseRunStartContextRef } from "#src/assistant/run-start-context";
 import { buildPageContextPromptBlock } from "#src/assistant/run-page-context";
-import { subagentDispatchPrefix } from "../../subagent-dispatch-marker.js";
 import { createRunActiveContextStore, type RunActiveContextStore } from "@jini-ai/daemon/http";
 import { assemblePromptWithPluginPrefix } from "../../plugin-prompt-assembly.js";
 import { agentCarriesOwnMemory } from "../../../../../assistant/agent-session-preset.js";
@@ -228,7 +227,7 @@ function createCaptureBindings({ resolve, reject }: CaptureLaunch, options: Capt
     assistantInventory: { listAssistantAgents: async () => [{ id: options.request?.agentId ?? "claude", available: true, authStatus: "unknown" }] },
     siteId: "test-scope", tracing: { noteRunInput() {} },
     captureEarlySession: createEarlySessionCapture({ sessions: fixtureDeps?.agentSessions ?? { getSessionId: async () => null, setSessionId: async () => {}, clearSessionId: async () => {} }, readStart: async () => null }, {}),
-    parseRunStartContextRef, buildPageContextPromptBlock, assemblePromptWithPluginPrefix, subagentDispatchPrefix,
+    parseRunStartContextRef, buildPageContextPromptBlock, assemblePromptWithPluginPrefix,
     agentCarriesOwnMemory, resolveResumeSessionField, wouldForcedColdStartLoseConversationContext,
     agentAcceptsHostMintedSessionId, resolveHostMintedSessionId, resolveNewSessionField,
     ASSISTANT_DISALLOWED_TOOLS, ASSISTANT_SETTING_SOURCES, resolveAssistantDisallowedTools, resolveAssistantRunSettings,
