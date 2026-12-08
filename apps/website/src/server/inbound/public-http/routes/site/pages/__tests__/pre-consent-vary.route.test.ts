@@ -30,7 +30,7 @@ async function startServer(t: test.TestContext) {
   app.get("/tracked", (req, res, next) => { sendPublicPage({ req, res, deps, html: TRACKED, perVisitor: { cacheControl: CACHE_CONTROL_PUBLIC_PAGE, result: undefined } }).catch(next); });
   app.get("/plain", (req, res, next) => { sendPublicPage({ req, res, deps, html: PLAIN, perVisitor: { cacheControl: CACHE_CONTROL_PUBLIC_PAGE, result: undefined } }).catch(next); });
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -95,7 +95,7 @@ test("a later JSON listing type does not erase the cache decision or an existing
     } catch (error) { next(error); }
   });
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/batch`, { headers: { cookie: CHOICE } });

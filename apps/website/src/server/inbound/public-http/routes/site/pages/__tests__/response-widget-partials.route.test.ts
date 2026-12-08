@@ -41,7 +41,7 @@ async function servePage(t: test.TestContext, deps: RouteDeps, { html = PAGE } =
   const app = express();
   app.get("/", (req, res, next) => { sendPublicPage({ req, res, deps, html, perVisitor: { cacheControl: CACHE_CONTROL_PUBLIC_PAGE, result: undefined } }).catch(next); });
   const server = createServer(app);
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
