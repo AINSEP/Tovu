@@ -723,7 +723,7 @@ test("component discovery for a live run answers 503 with the recorded reference
 });
 
 // Mutation: answer discovery from a stale or unscoped catalog instead of the refreshed site snapshot.
-test("component discovery for a live run searches the site's refreshed chart catalog", async () => {
+test("component discovery for a live run searches and describes the site's refreshed chart catalog", async () => {
   const h = await harness();
   try {
     controls.execution = gate();
@@ -733,11 +733,22 @@ test("component discovery for a live run searches the site's refreshed chart cat
       { id: "fixture-charts", kinds: ["bar"], javascript: "export const render = () => null;" },
     ] } };
     controls.credential = token => token === "run-token" ? { runId, principalId: "owner" } : undefined;
-    const response = await fetch(`${h.url}/api/components/search?q=bar`, { headers: { authorization: "Bearer run-token" } });
+    const headers = { authorization: "Bearer run-token" };
+    const response = await fetch(`${h.url}/api/components/search?q=bar`, { headers });
     const body = await response.json() as { hits: { id: string; provider: string }[] };
     assert.equal(response.status, 200);
     assert.equal(body.hits[0]?.id, "fixture-charts.bar-chart");
     assert.deepEqual([...new Set(body.hits.map(hit => hit.provider))], ["fixture-charts"]);
+    const describe = await fetch(`${h.url}/api/components/fixture-charts.bar-chart`, { headers });
+    assert.equal(describe.status, 200);
+    const component = await describe.json();
+    assert.equal(component.id, "fixture-charts.bar-chart");
+    assert.equal(component.provider, "fixture-charts");
+    assert.ok(Array.isArray(component.capabilities));
+    assert.ok(component.propsSchema?.properties);
+    const missing = await fetch(`${h.url}/api/components/no.such.component`, { headers });
+    assert.equal(missing.status, 404);
+    assert.equal((await missing.json()).error?.code, "NOT_FOUND");
   } finally { await h.close(); }
 });
 

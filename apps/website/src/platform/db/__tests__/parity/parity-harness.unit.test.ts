@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertPostgresVaultPlanIndexed, expectedTranscript, outcome, project, unordered,
+import { assertPostgresVaultPlanIndexed, CURRENT_SRC, expectedTranscript, loadParityMedia, outcome, project, unordered,
   type Outcome, type ParityDelta, type Transcript } from "./parity-harness.js";
 
 /** Driver plans have two supported wire shapes: QUERY PLAN can be parsed JSON or a JSON string. */
@@ -8,6 +8,17 @@ function postgresPlan({ node }: { node: Record<string, unknown> }, { encoded = f
   const queryPlan = [{ Plan: node }];
   return JSON.stringify([{ "QUERY PLAN": encoded ? JSON.stringify(queryPlan) : queryPlan }]);
 }
+
+test("current media parity uses the packaged store with the current workspace argument", async () => {
+  const media = await loadParityMedia({ root: CURRENT_SRC });
+  const workspaces: string[] = [];
+  const repo = { listByWorkspaceId: async ({ workspaceId }: { workspaceId: string }) => {
+    workspaces.push(workspaceId);
+    return [];
+  } };
+  assert.deepEqual(await media.getMediaProviderCredentials({ repo }, { workspaceId: "ws-parity" }), {});
+  assert.deepEqual(workspaces, ["ws-parity"]);
+});
 
 test("projection keeps consumer values and recursively removes sealed bytes, bookkeeping and callbacks", () => {
   const value = {

@@ -1,4 +1,4 @@
-import { parseTovuStoreMeta } from "#src/platform/secrets/vault-kinds";
+import { MEDIA_CREDENTIAL_BINDINGS, MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
 import { exampleRegistry } from "#src/features/source-control/__tests__/fixtures/example-provider";
 import { createCoreTableCatalog } from "#src/server/runtime/composition/database-transfer-adapters";
 import { openSqliteSnapshot } from "#src/platform/db/kernel/drivers/sqlite";
@@ -26,9 +26,7 @@ import { InMemoryVendorCredentialSetRepo } from "#src/features/vendor-credential
 import { InMemorySourceControlCredentialSetRepo } from "#src/features/source-control/repo.memory";
 import { VaultPublishContentPeerRepo } from "#src/features/publish-content/peers";
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
-
-const MEDIA_CREDENTIAL_POLICY = { ownerKey: "tovu", legacyIds: { grok: ["xai-grok-imagine"] },
-  parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: "media-provider", meta }) as { baseUrl: string | null; model: string | null } };
+import { getMediaProviderCredentials, resolveMediaProviderCredential, saveMediaProviderCredentials } from "@jini-ai/cms/media/site/provider-credential-store";
 
 
 /**
@@ -51,6 +49,22 @@ export type ParityModules = Record<string, Loose>;
 export const CURRENT_SRC = join(import.meta.dirname, "../../../..");
 export const GOLDEN_PATH = join(import.meta.dirname, "__fixtures__/vault-parity.golden.json");
 
+// The archived host store uses positional arguments. Keep that transcript callable unchanged,
+// while exercising today's shared store with the same credential policy as the live media routes.
+const currentMediaStore = {
+  getMediaProviderCredentials: (deps: Omit<Parameters<typeof getMediaProviderCredentials>[0]["deps"], "vaultPolicy">, { workspaceId }: { workspaceId: string }) =>
+    getMediaProviderCredentials({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...deps }, workspaceId }),
+  resolveMediaProviderCredential: (deps: Omit<Parameters<typeof resolveMediaProviderCredential>[0]["deps"], keyof typeof MEDIA_CREDENTIAL_BINDINGS>, input: Omit<Parameters<typeof resolveMediaProviderCredential>[0], "deps">) =>
+    resolveMediaProviderCredential({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...deps }, ...input }),
+  saveMediaProviderCredentials: (deps: Omit<Parameters<typeof saveMediaProviderCredentials>[0]["deps"], keyof typeof MEDIA_CREDENTIAL_BINDINGS>, input: Parameters<typeof saveMediaProviderCredentials>[0]["input"]) =>
+    saveMediaProviderCredentials({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...deps }, input }),
+};
+
+export async function loadParityMedia({ root }: { root: string }, _optional = {}): Promise<typeof currentMediaStore> {
+  if (root === CURRENT_SRC) return currentMediaStore;
+  return import(pathToFileURL(join(root, "features/media/provider-credential-store.ts")).href);
+}
+
 /** Every module the transcripts touch, imported from `root` (an `apps/website/src` tree). */
 export async function loadParityModules(root: string): Promise<ParityModules> {
   const load = (path: string) => import(pathToFileURL(join(root, path)).href);
@@ -71,7 +85,7 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
       resolveExecutionCredential: ({ deps, input }: { deps: unknown; input: unknown }, { onDecryptFailure }: { onDecryptFailure?: (required: { error: unknown }, optional?: Record<string, never>) => void } = {}) =>
         exec.resolveExecutionCredential(deps, input, onDecryptFailure && ((error: unknown) => onDecryptFailure({ error }))),
     },
-    media: await load("features/media/provider-credential-store.ts"),
+    media: await loadParityMedia({ root }),
     custom: await load("features/custom-credentials/store.ts"),
     peers: root === CURRENT_SRC ? peers : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.

@@ -7,7 +7,7 @@ import { defineConfig } from "vitest/config";
 import { parseCLI } from "vitest/node";
 
 /** Full-suite floors cannot judge a deliberately filtered test or coverage report. O(args). */
-function fullSuiteCoverageThresholds({ args }: { args: string[] }, _options = {}) {
+export function fullSuiteCoverageThresholds({ args }: { args: string[] }, _options = {}) {
   const { filter, options } = parseCLI(["vitest", ...args], { allowUnknownOptions: true });
   const coverage = typeof options.coverage === "object" ? options.coverage : undefined;
   const scopes = [filter.length, options.testNamePattern, options.changed, options.related,

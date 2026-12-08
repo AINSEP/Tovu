@@ -14,19 +14,10 @@ import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/c
 const require = createRequire(import.meta.url);
 
 /**
- * @file `GET /api/components/search` and `GET /api/components/:id`, exercised over a real HTTP
- * socket against the real agent daemon entry point (`agent-daemon-server.ts`), not a fake
- * stand-in.
- *
- * Why this exists: `componentCatalogRoutes({ deps: { catalog: buildComponentCatalogQuery() },
- * host })` reads as correctly wired, but so did the sibling `toolCatalogRoutes` call right
- * above it — which turned out to be silently unmounted for weeks (see the doc comment above both
- * calls in `agent-daemon-server.ts`). `daemon-boots.integration.test.ts` proves the real process
- * starts and listens, but asserts nothing about any individual route actually answering a request.
- * This file closes that gap for the component catalog specifically: real process, real port, real
- * bearer token, real `Host` header satisfying `requireSameOrigin`, real response bodies.
+ * Real HTTP checks for the standalone daemon's discovery gates. A daemon bearer can reach
+ * the daemon but cannot see an unscoped catalog. Live-run search and describe are covered by
+ * agent-daemon-scope.behavior.integration.test.ts, which supplies a scoped site snapshot.
  */
-
 const DAEMON_ENTRY = path.resolve(import.meta.dirname, "../../agent-daemon-server.ts");
 const TSX_LOADER = require.resolve("tsx");
 
@@ -51,7 +42,7 @@ async function reserveFreePort(): Promise<number> {
   return port;
 }
 
-test("the real daemon answers component-catalog search, describe, and a 404 over real HTTP", async (t) => {
+test("the real daemon refuses discovery without a live run", async (t) => {
   const port = await reserveFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const site = await bootSite(t, "sqlite");
@@ -101,80 +92,14 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
 
   assert.equal(outcome, "listening", `expected the daemon to start listening, but it exited:\n${output}`);
 
-  const authHeaders = { authorization: `Bearer ${DAEMON_TOKEN}` };
-
-  // 1. Search for a term known (via `component-catalog-query.test.ts`) to match real manifests.
-  const searchRes = await fetch(`${baseUrl}/api/components/search?q=${encodeURIComponent("data table")}&limit=5`, {
-    headers: authHeaders,
-  });
-  const searchText = await searchRes.text();
-  assert.equal(searchRes.status, 200, `search request failed:\n${searchText}\n\ndaemon output:\n${output}`);
-  const searchBody = JSON.parse(searchText) as { hits: Array<Record<string, unknown>> };
-  assert.ok(Array.isArray(searchBody.hits), "response must have a `hits` array");
-  assert.ok(searchBody.hits.length > 0, "expected at least one hit for \"data table\"");
-
-  const firstHit = searchBody.hits[0]!;
-  assert.equal(typeof firstHit.id, "string");
-  assert.equal(typeof firstHit.provider, "string");
-  assert.ok(Array.isArray(firstHit.capabilities));
-  assert.equal(typeof firstHit.score, "number");
-  assert.ok(
-    searchBody.hits.some((hit) => hit.id === "native.data-table" || hit.id === "shadcn.data-table"),
-    `expected a known data-table manifest among the hits: ${JSON.stringify(searchBody.hits)}`,
-  );
-
-  // 2. Describe the real id the search just returned.
-  const describeRes = await fetch(`${baseUrl}/api/components/${encodeURIComponent(String(firstHit.id))}`, {
-    headers: authHeaders,
-  });
-  const describeText = await describeRes.text();
-  assert.equal(describeRes.status, 200, `describe request failed:\n${describeText}`);
-  const describeBody = JSON.parse(describeText) as Record<string, unknown>;
-  assert.equal(describeBody.id, firstHit.id);
-  assert.equal(typeof describeBody.provider, "string");
-  assert.ok(Array.isArray(describeBody.capabilities));
-  assert.equal(typeof describeBody.propsSchema, "object");
-  assert.ok(describeBody.propsSchema !== null, "propsSchema must be a real JSON-Schema object, not null");
-  // Both data-table providers have this prop contract; an empty schema must not pass.
-  assert.ok(firstHit.id === "native.data-table" || firstHit.id === "shadcn.data-table");
-  const schema = describeBody.propsSchema as {
-    type: string;
-    required: string[];
-    properties: Record<string, Record<string, unknown>>;
-  };
-  assert.equal(schema.type, "object");
-  assert.deepEqual(schema.required, ["columns", "rows"]);
-  assert.deepEqual(schema.properties.columns, {
-    type: "array",
-    items: {
-      type: "object",
-      properties: { key: { type: "string" }, label: { type: "string" } },
-      required: ["key", "label"],
-      additionalProperties: false,
-    },
-    minItems: 1,
-  });
-  assert.equal(schema.properties.rows.type, "array");
-
-  // The tool catalog must be mounted on this real daemon too, not just on a test app.
-  const toolSearchRes = await fetch(`${baseUrl}/api/tools/search?q=form&limit=5`, { headers: authHeaders });
-  assert.equal(toolSearchRes.status, 200);
-  const toolSearch = await toolSearchRes.json() as { hits: Array<{ id: string }> };
-  assert.ok(toolSearch.hits.length > 0);
-  const toolId = toolSearch.hits[0]!.id;
-  const toolDescribeRes = await fetch(`${baseUrl}/api/tools/${encodeURIComponent(toolId)}`, { headers: authHeaders });
-  assert.equal(toolDescribeRes.status, 200);
-  assert.equal((await toolDescribeRes.json() as { id: string }).id, toolId);
-  for (const route of ["/api/components/search?q=table", `/api/components/${firstHit.id}`, "/api/tools/search?q=form", `/api/tools/${toolId}`]) {
+  for (const route of ["/api/components/search?q=table", "/api/components/native.data-table", "/api/tools/search?q=form", "/api/tools/form"]) {
     const unauthenticated = await fetch(`${baseUrl}${route}`);
-    assert.equal(unauthenticated.status, 401, `${route} must require the daemon token`);
+    assert.equal(unauthenticated.status, 401, `${route} must require a bearer credential`);
     await unauthenticated.text();
-  }
 
-  // 3. A made-up id must 404, not 200 or 500.
-  const missingRes = await fetch(`${baseUrl}/api/components/no.such.component.xyz`, { headers: authHeaders });
-  const missingText = await missingRes.text();
-  assert.equal(missingRes.status, 404, `expected 404 for an unknown id, got ${missingRes.status}:\n${missingText}`);
-  const missingBody = JSON.parse(missingText) as { error: { code: string } };
-  assert.equal(missingBody.error.code, "NOT_FOUND");
+    // A daemon token is intentionally not a live run credential. Do not serve the site's catalog.
+    const runless = await fetch(`${baseUrl}${route}`, { headers: { authorization: `Bearer ${DAEMON_TOKEN}` } });
+    assert.equal(runless.status, 404, `${route} must require a live run`);
+    assert.deepEqual(await runless.json(), { error: "a live run is required" });
+  }
 });

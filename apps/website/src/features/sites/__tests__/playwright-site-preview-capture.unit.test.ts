@@ -175,7 +175,10 @@ test("default preview capture returns a placeholder when neither browser can lau
   assert.equal(await port.capture({ url: "https://localhost:3101/" }), null);
   assert.deepEqual(launches.map(options => options?.channel), [undefined, "chrome"]);
   assert.equal(logs.length, 1);
-  assert.match(logs[0]!, /no browser installed/);
+  // Report both failed launch choices and a next step, not the raw exception from the browser.
+  assert.match(logs[0]!, /Neither bundled Chromium nor system Chrome could be launched/);
+  assert.match(logs[0]!, /playwright install --with-deps chromium/);
+  assert.doesNotMatch(logs[0]!, /no browser installed/);
 });
 
 test("a host with no desktop render bridge configured captures through headless Chromium", async () => {

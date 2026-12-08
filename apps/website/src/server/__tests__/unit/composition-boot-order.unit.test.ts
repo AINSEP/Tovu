@@ -12,7 +12,7 @@ import { claimServingSite } from "#src/platform/site-dir/site-running";
  * would let a step run early or late without any behavioural test noticing.
  *
  * Pinned order:
- *  - `src/index.ts` `main()`: schema guard → site key → `await createSiteRouteDeps({}, { dbPath: defaultContentDbPath(), … })`, so a
+ *  - `src/index.ts` `main()`: schema guard → site key → `openSiteDeps()` → disk composition, so a
  *    newer-schema `content.db` is refused before anything opens it.
  *  - `deps.ts` `openCompositionStore` (R1d): storage choice → hydrate → `openSiteStore` (content.db via
  *    the recovering `openSiteContentDb`, then chat.db) → the guest-chat expiry sweep on the chat kernel.
@@ -60,7 +60,10 @@ test("index.ts main(): the content.db schema guard and site key run before the c
   const siteKey = indexOfAnchor(prepare, "await ensureSiteKeyForBoot(");
   const main = functionBody(index, "async function main(");
   const prepared = indexOfAnchor(main, "await prepareSiteBoot({ useMemory }, {})");
-  const compose = indexOfAnchor(main, "await createSiteRouteDeps({}, { dbPath: defaultContentDbPath(),");
+  // The early listener reservation moved composition behind openSiteDeps, after prepareSiteBoot.
+  const compose = indexOfAnchor(main, "await openSiteDeps()");
+  const open = functionBody(index, "async function openSiteDeps(");
+  indexOfAnchor(open, "await createSiteRouteDeps({}, { dbPath: defaultContentDbPath(),");
   assert.ok(guard < siteKey, "the schema guard must run before the site-key step");
   assert.ok(prepared < compose, "the site key must be resolved before createSiteRouteDeps reads it");
 });

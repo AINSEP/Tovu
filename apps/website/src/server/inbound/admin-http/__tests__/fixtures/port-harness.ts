@@ -28,7 +28,7 @@ export function fakeAdminApp({ principal = true }: { principal?: boolean } = {})
 /** Listen on an ephemeral port; `call` answers `{ status, body }` with a JSON (or empty) body.
  * @complexity O(1) setup. */
 export async function listen({ app }: { app: Express }) {
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const call = async (path: string, init: RequestInit & { headers?: Record<string, string> } = {}) => {
