@@ -315,6 +315,11 @@
 .media-card-meta .status-active { display: none; }
 .media-card-meta .media-card-restore { margin-inline-start: 0; }
 
+/* Trash adds a badge and a Restore button, which can leave only an ellipsis for the name.
+   Give the name the full row and let the controls wrap on the smallest cards. */
+.media-card-meta:has(> .status-trashed) { flex-wrap: wrap; }
+.media-card-meta:has(> .status-trashed) > .media-card-title { flex: 0 0 100%; }
+
 /* Sits beside the More menu, not centred between it and the status pill. */
 .media-card-restore {
   margin-inline-start: auto;

@@ -185,6 +185,12 @@ describe("media toolbar: tab-aware upload icon button and the Size select", () =
     expect(css).toMatch(/(^|})\s*\.media-card-meta \.status-active\s*{\s*display:\s*none;?\s*}/);
   });
 
+  it("gives trashed filenames their own row before the badge and restore controls", () => {
+    const css = readFileSync(path.resolve(__dirname, "../../../styles/media.css"), "utf8");
+    expect(css).toMatch(/\.media-card-meta:has\(> \.status-trashed\)\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(css).toMatch(/\.media-card-meta:has\(> \.status-trashed\)\s*> \.media-card-title\s*\{[^}]*flex:\s*0 0 100%/);
+  });
+
   it("Extra large always shows fewer columns than Large once Large has more than one", () => {
     const css = readFileSync(path.resolve(__dirname, "../../../styles/media.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const xl = Number(/\.media-grid\[data-size="xl"\]\s*{\s*--media-card-min:\s*(\d+)px/.exec(css)?.[1]);
