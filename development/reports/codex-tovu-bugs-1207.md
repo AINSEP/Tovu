@@ -67,3 +67,35 @@ The CI comparison used [baseline 47883386047](https://github.com/AINSEP/Tovu/act
 - `development/open-bugs.md`
 - `development/scripts/__tests__/admin-coverage-scope.test.ts` (deleted)
 - `development/reports/codex-tovu-bugs-1207.md`
+
+## December 8 follow-ups K–M
+
+Continued from `b74bc4bca3` on the same branch. Logged all three bugs first in `f59ef97478`, reproduced each failure before changing its fix, and pushed each fix separately. No Jini files changed. No full suite or tests-tsconfig TypeScript check ran.
+
+| Bug | Status and SHA | Targeted verification |
+| --- | --- | --- |
+| K · Vault write parity imports | Fixed the import blockers in `3e0b6507d5`. Tovu's `58a79a391a` moved the MCP implementation to Jini behind the host's `SqliteExternalMcpServerRepo` adapter. The next import failure came from `user-purge.ts`, which `83e9c22180` replaced with Jini's `KernelUserPurge`. The harness uses the current adapters and leaves the archived bindings in place. | The import regression was red before the fix and all 14 `parity-harness.unit.test.ts` tests passed afterward. `vault-write-parity.test.ts` finished with no import errors or cancellations, 9 passed, 14 failed and 1 existing skip. |
+| L · Nine bare test listeners | Fixed in `ae4816fbe2`. All nine listeners now bind to `127.0.0.1`. | The eight changed test files and `bare-test-listeners.test.ts` passed all 54 tests. The scanner went from nine new calls to zero with the legacy baseline unchanged. |
+| M · Provider refusal response | Fixed in `ed3a077803`. The route test asserts the returned refusal details and the empty `refusals` array. No production code changed. | Both stale assertions failed before the update. All 14 tests in `source-control-credentials.unit.test.ts` then passed. |
+
+### K parity failures left open
+
+- On **SQLite, PGlite and memory**, the vendor, source-control, publish-peer and media write transcripts fail their golden comparisons (12 failures). Examples include a different vendor default and a delete-default `TypeError`, source-control and peer steps returning `TypeError`, and a media save returning `MediaProviderCredentialValidationError` instead of success.
+- On **SQLite and PGlite**, the external MCP transcript differs too (2 failures). For example, the list after the initial save includes an existing OAuth server that the golden did not include. Memory retains the existing MCP skip.
+- These are observed transcript differences. They have not been classified as production regressions or stale expectations. No golden values, expected deltas or skips were changed.
+
+### Follow-up files touched
+
+- `apps/website/src/platform/db/__tests__/parity/parity-harness.ts`
+- `apps/website/src/platform/db/__tests__/parity/parity-harness.unit.test.ts`
+- `apps/website/src/server/__tests__/media-original-wire-pins.test.ts`
+- `apps/website/src/server/__tests__/routes/publish-trust-gate-predicates.characterization.test.ts`
+- `apps/website/src/server/inbound/admin-http/routes/system/__tests__/source-control-credentials.unit.test.ts`
+- `apps/website/src/server/inbound/public-http/routes/site/__tests__/products.finalize.route.test.ts`
+- `apps/website/src/server/inbound/public-http/routes/site/pages/__tests__/pre-consent-vary.route.test.ts`
+- `apps/website/src/server/inbound/public-http/routes/site/pages/__tests__/response-widget-partials.route.test.ts`
+- `apps/website/src/server/runtime/composition/modules/__tests__/assistant-chats.cleanup.unit.test.ts`
+- `apps/website/src/server/runtime/composition/modules/__tests__/screenshot-storage.unit.test.ts`
+- `apps/website/src/server/runtime/composition/modules/__tests__/storage-routes.unit.test.ts`
+- `development/open-bugs.md`
+- `development/reports/codex-tovu-bugs-1207.md`

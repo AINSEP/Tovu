@@ -2599,6 +2599,7 @@ Evidence: Open-Marketing ADS-memory/.local-artifacts/codex-runs/2026-12-03-day/f
 
 ### 2026-12-08 — Tovu overnight follow-ups
 
-- K · OPEN — Vault write parity cannot load the deleted `features/external-mcp/external-mcp-repo.ts` module. Use its current replacement and report any parity failures that remain after imports load.
-- L · OPEN — The bare test listener ratchet still finds nine new calls outside the original admin batch. Bind the named test listeners to `127.0.0.1` without adding to the legacy baseline.
-- M · OPEN — The Source Control route unit test still expects provider responses without `refusals`, although the route now returns that field for both empty and nonempty lists.
+- K · FIXED 3e0b6507d5 — the parity harness now loads the current external MCP and user-purge adapters; the archived fixture still uses the original paths.
+- OPEN — With imports restored, 14 vault-write transcript assertions differ from the golden. Vendor, source-control, publish peers and media differ on all three backends, and external MCP differs on SQLite and PGlite.
+- L · FIXED ae4816fbe2 — nine new test listeners now bind to `127.0.0.1`. The ratchet reports zero new calls against the unchanged baseline.
+- M · FIXED ed3a077803 — the route tests now assert both returned refusal details and the empty `refusals` array.
