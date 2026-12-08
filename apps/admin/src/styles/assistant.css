@@ -73,7 +73,7 @@ operator may never open would leave the dropdown unstyled exactly when it is use
      and its backdrop (50/45), toasts (60), sticky bars, and portaled tooltips/row menus (70). Only
      blocking modals with a backdrop sit above it, at 80 and up (`.settings-dialog-backdrop`, the
      package/template source modals, the Jini dialogs), plus the popovers those modals open
-     (`.select-panel`, `.info-tip-bubble`). `chat-fab-z-order-css.unit.test.ts` enforces this, so a
+     (`.select-panel`, `.jini-ui-info-tip-bubble`). `chat-fab-z-order-css.unit.test.ts` enforces this, so a
      new layer above 75 has to be filed there as a modal or the test fails. The FAB's parent
      `.jini-admin-layout` must not create a stacking context (transform/filter/opacity/z-index), or
      this value only ranks the FAB inside it. */
@@ -489,8 +489,8 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup) .chat-fab { z-index: 69; }
 }
 /* The shared InfoTip trigger, showing the subagents icon instead of ⓘ: normal pointer (no `help`
    question-mark cursor) and the icon's own size, not the 1.1rem circle the ⓘ glyph uses. */
-.admin-chat-dock .jini-chat-pane__subagents .info-tip { margin-left: 0; }
-.admin-chat-dock .jini-chat-pane__subagents .info-tip-icon--custom {
+.admin-chat-dock .jini-chat-pane__subagents .jini-ui-info-tip { margin-left: 0; }
+.admin-chat-dock .jini-chat-pane__subagents .jini-ui-info-tip-icon--custom {
   width: auto; height: auto; padding: 0.2rem; border-radius: var(--r-sm); color: var(--muted); cursor: default;
 }
 
@@ -528,11 +528,11 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup) .chat-fab { z-index: 69; }
 .jini-dock-settings-menu > * { flex-shrink: 0; }
 .jini-dock-settings-menu-row { display: flex; align-items: center; }
 .jini-dock-settings-menu-row > .jini-row-menu-item { flex: 1; min-width: 0; }
-.jini-dock-settings-menu-row > .info-tip { flex: none; margin-inline: 0 0.35rem; }
+.jini-dock-settings-menu-row > .jini-ui-info-tip { flex: none; margin-inline: 0 0.35rem; }
 /* A radio group's one ⓘ (`groupOptionTooltips`) follows its heading's text. */
 .jini-dock-settings-menu-heading-row { display: flex; align-items: center; }
 .jini-dock-settings-menu-heading-row > .jini-dock-settings-menu-heading { padding-right: 0; }
-.jini-dock-settings-menu-heading-row > .info-tip { flex: none; margin: 0.075rem 0 0 0.3rem; }
+.jini-dock-settings-menu-heading-row > .jini-ui-info-tip { flex: none; margin: 0.075rem 0 0 0.3rem; }
 .jini-dock-settings-menu-heading {
   padding: 0.35rem 0.65rem 0.2rem;
   font-size: var(--text-xs);
@@ -1895,10 +1895,10 @@ button.jini-composer-leading,
 }
 /* Quick settings help targets stay host-owned; dialog targets live in the shared stylesheet. */
 @media (pointer: coarse), (max-width: 640px) {
-  .jini-dock-settings-menu-row .info-tip-icon,
-  .jini-dock-settings-menu-heading-row .info-tip-icon { position: relative; }
-  .jini-dock-settings-menu-row .info-tip-icon::before,
-  .jini-dock-settings-menu-heading-row .info-tip-icon::before { content: ""; position: absolute; inset: -13px; }
+  .jini-dock-settings-menu-row .jini-ui-info-tip-icon,
+  .jini-dock-settings-menu-heading-row .jini-ui-info-tip-icon { position: relative; }
+  .jini-dock-settings-menu-row .jini-ui-info-tip-icon::before,
+  .jini-dock-settings-menu-heading-row .jini-ui-info-tip-icon::before { content: ""; position: absolute; inset: -13px; }
 }
 
 /* ---- Chat UI batch (2026-10-23, `ADS-memory/reports/2026-10-23-orvellea-chat-errors.md`) ----

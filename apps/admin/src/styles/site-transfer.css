@@ -13,12 +13,12 @@
 /* On a phone the tips stay on the sentence's last line, instead of wrapping to an orphan row; their
    44px hit area is handed back with a negative margin so that line keeps its height. */
 @media (max-width: 640px) {
-  .site-transfer-lead:not(:has(.info-tip--inline)) { display: block; }
-  .site-transfer-lead:not(:has(.info-tip--inline)) .info-tip-icon { margin-block: -13px; }
+  .site-transfer-lead:not(:has(.jini-ui-info-tip--inline)) { display: block; }
+  .site-transfer-lead:not(:has(.jini-ui-info-tip--inline)) .jini-ui-info-tip-icon { margin-block: -13px; }
 }
-/* The tapped-open InfoTip copy is a full row under the lead (Jini's `.info-tip-inline-copy` is
+/* The tapped-open InfoTip copy is a full row under the lead (Jini's `.jini-ui-info-tip-inline-copy` is
    `flex-basis: 100%`, which needs the wrap above); its "• " lines stay one per line. */
-.site-transfer-lead .info-tip-inline-copy { white-space: pre-line; }
+.site-transfer-lead .jini-ui-info-tip-inline-copy { white-space: pre-line; }
 .site-transfer-head > .btn-primary { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Export tab (owner, 2026-10-18): "Export this site" then Publish on one left-aligned line under the
    lead. Both match `.site-publish-button`'s 37px so the pair reads as one row; they wrap at 390. */
@@ -50,19 +50,19 @@
 
 /* Notices (owner, 2026-11-05): a small yellow warning sign beside the status, the words in InfoTip. */
 .site-transfer-status { display: inline-flex; align-items: center; gap: var(--space-1); }
-.site-transfer-notice-tip .info-tip { margin-inline-start: 0; }
+.site-transfer-notice-tip .jini-ui-info-tip { margin-inline-start: 0; }
 .site-transfer-notice-word { margin-inline: 0.5rem 0.15rem; font-size: 0.8125rem; font-weight: 600; color: oklch(from var(--warning) 40% c h); }
 /* A yellow road sign, drawn from the theme's warning hue: `--warning` alone is a dark amber made for
    text on white, and its dark-theme value is too pale for the "!" on yellow. */
-.site-transfer-notice-tip .info-tip-icon--custom,
-.site-transfer-notice-tip .info-tip:hover .info-tip-icon--custom,
-.site-transfer-notice-tip .info-tip:focus-within .info-tip-icon--custom { color: oklch(from var(--warning) 40% c h); }
-.site-transfer-notice-tip .info-tip-icon--custom svg > path:first-child { fill: oklch(from var(--warning) 87% 0.17 h); }
-.site-transfer-notice-tip .info-tip-icon--custom:focus-visible { border-radius: var(--r-sm); }
+.site-transfer-notice-tip .jini-ui-info-tip-icon--custom,
+.site-transfer-notice-tip .jini-ui-info-tip:hover .jini-ui-info-tip-icon--custom,
+.site-transfer-notice-tip .jini-ui-info-tip:focus-within .jini-ui-info-tip-icon--custom { color: oklch(from var(--warning) 40% c h); }
+.site-transfer-notice-tip .jini-ui-info-tip-icon--custom svg > path:first-child { fill: oklch(from var(--warning) 87% 0.17 h); }
+.site-transfer-notice-tip .jini-ui-info-tip-icon--custom:focus-visible { border-radius: var(--r-sm); }
 /* The tap target grows, the sign does not: the negative margin hands the extra back, so the row stays
    compact and the sign stays beside its status. */
 @media (pointer: coarse), (max-width: 640px) {
-  .site-transfer-notice-tip .info-tip-icon--custom { width: 44px; height: 44px; margin: -13px -15px; }
+  .site-transfer-notice-tip .jini-ui-info-tip-icon--custom { width: 44px; height: 44px; margin: -13px -15px; }
 }
 
 /* Credential warnings (owner, 2026-11-03): on their own full-width row under the export or import,

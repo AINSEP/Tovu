@@ -73,13 +73,13 @@ describe("Agent plugins section", () => {
     const group = within(panel).getByRole("group", { name: "Agent plugins" });
     const radios = within(group).getAllByRole(surface === "gear" ? "menuitemradio" : "radio");
     expect(radios.map((radio) => radio.textContent || (radio as HTMLInputElement).labels?.[0]?.textContent)).toEqual(["Auto", "Ask first", "Off"]);
-    const icons = group.querySelectorAll<HTMLElement>(".info-tip-icon");
+    const icons = group.querySelectorAll<HTMLElement>(".jini-ui-info-tip-icon");
     expect(icons).toHaveLength(1);
     expect(icons[0]).toHaveAttribute("aria-label", TIP);
-    expect(icons[0].closest(".info-tip")?.previousElementSibling).toHaveTextContent(/^Agent plugins$/);
+    expect(icons[0].closest(".jini-ui-info-tip")?.previousElementSibling).toHaveTextContent(/^Agent plugins$/);
 
     await user.pointer([{ keys: "[TouchA>]", target: icons[0] }, { keys: "[/TouchA]" }]);
-    const bullets = [...document.querySelectorAll(".info-tip-bubble .info-tip-bullet")].map((line) => line.lastElementChild?.textContent);
+    const bullets = [...document.querySelectorAll(".jini-ui-info-tip-bubble .jini-ui-info-tip-bullet")].map((line) => line.lastElementChild?.textContent);
     expect(bullets).toEqual(OPTIONS.map(({ label, tooltip }) => `${label}: ${tooltip}`));
     expect(update).not.toHaveBeenCalled();
     expect(panel).toBeVisible();

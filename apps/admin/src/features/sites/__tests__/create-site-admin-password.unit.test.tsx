@@ -111,7 +111,7 @@ describe("new-site admin credentials", () => {
     const { user } = setup();
     await waitFor(() => expect(screen.getByLabelText("Folder name")).toBeEnabled());
     const icon = screen.getByRole("button", { name: "About the default admin login" });
-    const bubble = () => document.querySelector(".info-tip-bubble");
+    const bubble = () => document.querySelector(".jini-ui-info-tip-bubble");
     const note = "This is a starter password for this site only.";
     expect(bubble()).toBeNull();
     await user.hover(icon);

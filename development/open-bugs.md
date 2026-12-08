@@ -23,7 +23,7 @@ Fixing one is its own piece of work: write the failing test first, then change t
   tag. Jini follow-up for 0.7.9: render the tag only when the item isn't active.
 
 ## Media filenames still clip after the Active tag is hidden (2026-12-08, owner report)
-- **OPEN.** Admin overrides still target the old InfoTip classes, so Jini's default 1.1rem icon clips medium and large media card filenames to a few letters.
+- **FIXED (this commit).** Migrated admin overrides to Jini's rendered InfoTip classes so filenames no longer sit inside the default 1.1rem icon.
 - Regression checks: reject stale selectors across admin CSS and measure how many characters fit in a real medium card in Chromium.
 
 ## 0.1.35 release (2026-12-02, tovu-22)

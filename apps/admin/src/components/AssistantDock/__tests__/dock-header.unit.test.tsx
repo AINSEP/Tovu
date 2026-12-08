@@ -24,7 +24,7 @@ afterEach(() => cleanup());
 const identity = (key: string) => key;
 
 function bubble() {
-  return document.body.querySelector(".info-tip-bubble");
+  return document.body.querySelector(".jini-ui-info-tip-bubble");
 }
 
 describe("dock header rules", () => {
@@ -184,7 +184,7 @@ describe("DockHeaderTip", () => {
 
     expect(useTip).toHaveBeenCalledWith({}, { placement: "bottom" });
     expect(bubble()).toHaveTextContent("Chats");
-    expect(bubble()).toHaveClass("info-tip-bubble-below");
+    expect(bubble()).toHaveClass("jini-ui-info-tip-bubble-below");
   });
 
   it("opens on focus, keeps the tip for other keys, and dismisses on Escape or blur", async () => {
@@ -217,7 +217,7 @@ describe("DockHeaderTip", () => {
 
     await user.hover(button);
     expect(bubble()).toHaveTextContent("Close AI chat");
-    expect(bubble()).toHaveClass("info-tip-bubble-below");
+    expect(bubble()).toHaveClass("jini-ui-info-tip-bubble-below");
     expect(bubble()).toHaveAttribute("aria-hidden", "true");
 
     await user.unhover(button);

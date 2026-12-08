@@ -32,7 +32,7 @@ describe("AI Assistant toggle rows keep the ⓘ beside the label on phones", () 
   });
 
   it("takes the ⓘ's 44px hit area back to its icon size in the layout", () => {
-    expect(phoneDeclarations(".jini-assistant-toggle-copy > .info-tip > .info-tip-icon")).toEqual({ margin: "calc((1.1rem - 44px) / 2)" });
+    expect(phoneDeclarations(".jini-assistant-toggle-copy > .jini-ui-info-tip > .jini-ui-info-tip-icon")).toEqual({ margin: "calc((1.1rem - 44px) / 2)" });
   });
 
   it("uses a 20px line so a wrapped label is not spaced 40px apart", () => {
@@ -40,6 +40,6 @@ describe("AI Assistant toggle rows keep the ⓘ beside the label on phones", () 
   });
 
   it("takes the 44px floor's slack out of each visitor step head", () => {
-    expect(phoneDeclarations(".jini-visitor-step-head > :is(.info-tip, select)")).toEqual({ "margin-block": "calc((1.5rem - 44px) / 2)" });
+    expect(phoneDeclarations(".jini-visitor-step-head > :is(.jini-ui-info-tip, select)")).toEqual({ "margin-block": "calc((1.5rem - 44px) / 2)" });
   });
 });

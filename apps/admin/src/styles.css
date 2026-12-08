@@ -181,7 +181,7 @@ input[type="checkbox"], input[type="radio"] {
 .field-hint, .sites-page .jini-field-hint, .jini-content-analysis-field-hint, .jini-field-hint { font-size: var(--text-xs); color: var(--muted); margin: 0; }
 .field-error { font-size: var(--text-xs); color: var(--danger); margin: 0; }
 .site-admin-login-hint strong { color: var(--fg); font-weight: 600; }
-.site-admin-login-hint .info-tip { margin-left: 0.25rem; }
+.site-admin-login-hint .jini-ui-info-tip { margin-left: 0.25rem; }
 /* One click selects the whole starter password for copying. */
 .site-admin-starter-password { font-family: var(--font-mono); user-select: all; }
 /* Every masked secret field — `components/SecretInput` and the Jini ui-kit's password `TextField`
@@ -265,18 +265,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    positioned in JS via `getBoundingClientRect()` — `top`/`left` below are only the fixed-position
    base; the component sets the actual coordinates inline per-render. That sidesteps the clipping
    ancestor entirely rather than trading positions for the same bug. `pointer-events: none` keeps
-   the bubble from ever intercepting the hover that reveals it in the first place. Colors are a
-   literal white/black pairing (owner's explicit ask), not theme tokens — deliberately fixed
-   regardless of light/dark mode, unlike the rest of this app's chrome. */
-.info-tip { position: relative; display: inline-flex; margin-left: 0.35rem; vertical-align: middle; }
-.info-tip-icon {
+   the bubble from ever intercepting the hover that reveals it in the first place. The Jini
+   defaults are imported at the top of this file so these Tovu tokens win at equal specificity. */
+.jini-ui-info-tip { position: relative; display: inline-flex; margin-left: 0.35rem; vertical-align: middle; }
+.jini-ui-info-tip-icon {
   display: inline-flex; align-items: center; justify-content: center;
   width: 1.1rem; height: 1.1rem; border-radius: 50%; color: var(--faint);
   font-size: 0.95rem; line-height: 1; cursor: pointer;
 }
-.info-tip:hover .info-tip-icon, .info-tip:focus-within .info-tip-icon { color: var(--accent-text); }
-.info-tip-icon:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 50%; }
-.info-tip-bubble {
+.jini-ui-info-tip:hover .jini-ui-info-tip-icon, .jini-ui-info-tip:focus-within .jini-ui-info-tip-icon { color: var(--accent-text); }
+.jini-ui-info-tip-icon:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 50%; }
+.jini-ui-info-tip-bubble {
   position: fixed; transform: translate(-50%, calc(-100% - 8px));
   width: max-content; max-width: min(18rem, calc(100vw - 16px)); padding: 0.55rem 0.75rem; border-radius: var(--r-sm);
   background: var(--jini-overlay-tooltip-bg); color: var(--jini-overlay-tooltip-text); font-size: 0.78rem; font-weight: 400;
@@ -284,7 +283,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
   box-shadow: var(--jini-overlay-tooltip-shadow); border: 1px solid var(--jini-overlay-tooltip-border);
   pointer-events: none; z-index: 1000;
 }
-.info-tip-bubble::after {
+.jini-ui-info-tip-bubble::after {
   content: ""; position: absolute; top: 100%; left: var(--info-tip-arrow-left, 50%); transform: translateX(-50%);
   border: 5px solid transparent; border-top-color: var(--jini-overlay-tooltip-bg);
 }
@@ -294,12 +293,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    same 8px gap the default has, and the arrow moves from the bubble's bottom edge to its top edge,
    pointing back up at the icon it flipped away from. */
 /* "• " lines (`infoTipLines`, e.g. the dock's one Tool calls tip): wrapped text hangs past its dot. */
-.info-tip-line { display: block; }
-.info-tip-bullet { display: flex; gap: 0.4em; }
-.info-tip-bullet + .info-tip-bullet { margin-top: 0.3em; }
-.info-tip-bullet > span:first-child { flex: none; }
-.info-tip-bubble-below { transform: translate(-50%, 8px); }
-.info-tip-bubble-below::after {
+.jini-ui-info-tip-line { display: block; }
+.jini-ui-info-tip-bullet { display: flex; gap: 0.4em; }
+.jini-ui-info-tip-bullet + .jini-ui-info-tip-bullet { margin-top: 0.3em; }
+.jini-ui-info-tip-bullet > span:first-child { flex: none; }
+.jini-ui-info-tip-bubble-below { transform: translate(-50%, 8px); }
+.jini-ui-info-tip-bubble-below::after {
   top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--jini-overlay-tooltip-bg);
 }
 
@@ -556,7 +555,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    Negative margins equal to that slack keep the 40px hit area but take it out of the layout, so the
    line sits right under the buttons with the ⓘ just after the text and flush with their right edge. */
 @media (max-width: 640px) {
-  .theme-explore-copy-tip .info-tip-icon { margin: calc((1.1rem - 40px) / 2); }
+  .theme-explore-copy-tip .jini-ui-info-tip-icon { margin: calc((1.1rem - 40px) / 2); }
 }
 /* Explore's no-stored-original banner (2026-10-08): message left, "Save as original" right, wrapping
    under the message on a narrow screen instead of squeezing it. */
@@ -1636,8 +1635,8 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 
 .cms-foot { margin-top: auto; padding-top: 10px; }
 /* Keep the existing pill shape inside the shared tap/keyboard tooltip trigger. */
-.jini-agent-plugin-maturity .info-tip { margin-left: 0; }
-.jini-agent-plugin-maturity .info-tip-icon { width: auto; height: auto; min-height: 24px; border-radius: 5px; }
+.jini-agent-plugin-maturity .jini-ui-info-tip { margin-left: 0; }
+.jini-agent-plugin-maturity .jini-ui-info-tip-icon { width: auto; height: auto; min-height: 24px; border-radius: 5px; }
 /* Hidden outside the desktop rail — see the rail block below. There is no mobile-drawer use for
    a rail toggle, since the drawer is always full-width and has its own close control. */
 .cms-rail-toggle-row { display: none; }
@@ -4095,7 +4094,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .jini-agent-plugin-row-maturity { flex: 0 0 auto; align-self: center; display: inline-flex; }
 .jini-agent-plugin-row-version, .jini-agent-plugin-row-maturity .soon { line-height: 14px; }
 .jini-agent-plugin-row-maturity .soon { margin-left: 0; }
-.jini-agent-plugin-row-maturity .info-tip-icon { min-height: 0; padding-block: 3px; margin-block: -3px; }
+.jini-agent-plugin-row-maturity .jini-ui-info-tip-icon { min-height: 0; padding-block: 3px; margin-block: -3px; }
 /* One line, clamped. The full text is never lost — it is the first thing the assistant reads and
    it stays in the package's own manifest; on this screen its job is to identify the row, and a
    four-line paragraph per row is what made the old cards unscannable. */
@@ -4190,11 +4189,11 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    the switch's column — it is switched on the Plugins page, which the padlock opens — and the row
    reads as disabled. The padlock itself stays at full strength: it is the one live control. */
 .jini-agent-plugin-linked-lock { flex: 0 0 auto; display: inline-flex; justify-content: center; width: 38px; }
-.jini-agent-plugin-linked-lock .info-tip { margin-left: 0; }
-.jini-agent-plugin-linked-lock .info-tip-icon--custom { width: 28px; height: 28px; border-radius: var(--r-sm); color: var(--danger); }
-.jini-agent-plugin-linked-lock .info-tip:hover .info-tip-icon--custom,
-.jini-agent-plugin-linked-lock .info-tip:focus-within .info-tip-icon--custom { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
-.jini-agent-plugin-linked-lock .info-tip-icon--custom:focus-visible { border-radius: var(--r-sm); }
+.jini-agent-plugin-linked-lock .jini-ui-info-tip { margin-left: 0; }
+.jini-agent-plugin-linked-lock .jini-ui-info-tip-icon--custom { width: 28px; height: 28px; border-radius: var(--r-sm); color: var(--danger); }
+.jini-agent-plugin-linked-lock .jini-ui-info-tip:hover .jini-ui-info-tip-icon--custom,
+.jini-agent-plugin-linked-lock .jini-ui-info-tip:focus-within .jini-ui-info-tip-icon--custom { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.jini-agent-plugin-linked-lock .jini-ui-info-tip-icon--custom:focus-visible { border-radius: var(--r-sm); }
 .jini-agent-plugin-row[data-linked="true"] :is(.jini-agent-plugin-row-glyph, .jini-agent-plugin-row-text, .jini-agent-plugin-state) { opacity: 0.55; }
 
 .jini-agent-plugin-icon-btn {

@@ -288,16 +288,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The name is the InfoTip trigger (full name on hover/focus), so it drops the ⓘ icon's look:
-   full width, plain text, a focus ring around the name. */
-.media-card-title .info-tip { display: flex; margin-left: 0; max-width: 100%; }
-.media-card-title .info-tip-icon--custom {
+/* The name is the InfoTip trigger (full name on hover/focus). Scope the custom icon override to
+   the title so its text can use the available width instead of Jini's fixed 1.1rem icon circle. */
+.media-card-title .jini-ui-info-tip { display: flex; margin-left: 0; max-width: 100%; }
+.media-card-title .jini-ui-info-tip-icon--custom {
   display: block; width: auto; height: auto; max-width: 100%; border-radius: var(--r-sm);
   color: inherit; font-size: inherit; line-height: inherit; cursor: default;
 }
-.media-card-title .info-tip:hover .info-tip-icon--custom,
-.media-card-title .info-tip:focus-within .info-tip-icon--custom { color: inherit; }
-.media-card-title .info-tip-icon--custom:focus-visible { border-radius: var(--r-sm); }
+.media-card-title .jini-ui-info-tip:hover .jini-ui-info-tip-icon--custom,
+.media-card-title .jini-ui-info-tip:focus-within .jini-ui-info-tip-icon--custom { color: inherit; }
+.media-card-title .jini-ui-info-tip-icon--custom:focus-visible { border-radius: var(--r-sm); }
 .media-card-title .jini-middle-truncate { display: flex; }
 
 /* Row 1: file name, the status tag right after it, the menu pushed to the far end. The name is the

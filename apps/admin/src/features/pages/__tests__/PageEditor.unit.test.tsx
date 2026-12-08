@@ -564,7 +564,7 @@ describe("status, publish, save", () => {
   it("shows no tip beside Save while nothing changed", () => {
     renderEditor({ dirty: false });
     expect(screen.getByRole("button", { name: /^save$/i })).toBeEnabled();
-    expect(document.querySelector(".content-action-group .info-tip")).toBeNull();
+    expect(document.querySelector(".content-action-group .jini-ui-info-tip")).toBeNull();
   });
 
   it("the 'Nothing changed' warning's Save anyway and Cancel call their controller handlers", async () => {
