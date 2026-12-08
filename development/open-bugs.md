@@ -3,6 +3,16 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+
+## Media grid "Active" tag squeezes the file name (2026-12-07, owner screenshot, tovu-04)
+- OPEN. tovu.dev/admin/media, medium/large card sizes: every card shows a green "Active" tag right after the
+  file name in `.media-card-meta`. The tag is `flex: none`, so the name shrinks to 2–3 letters ("ag", "art").
+  Only the small size hid it (`.media-grid[data-size="small"] .status-active`). Markup comes from Jini
+  `packages/admin/src/screens/media/MediaCards.tsx:69`, which renders the status for every card.
+- Not caught because no test or visual check looked at the medium/large card row with a real file name.
+- Fix: hide `.status-active` in the card row at every size (Tovu `apps/admin/src/styles/media.css`); trashed keeps its
+  tag. Jini follow-up for 0.7.9: render the tag only when the item isn't active.
+
 ## 0.1.35 release (2026-12-02, tovu-22)
 - **[OPEN, RELEASE BLOCKER] Fly deploy 47048016412 failed:** `jini-published-typecheck` found 46 admin type errors against published Jini 0.7.5 (23 files: `jini-kits.ts` `findEditorBlockOpening` lacks `openingTag`, `useRecurringSchedulePicker` lacks `close`, `CreateA2uiActionPosterOptions` has no `path`, `assistant-transport.ts`, `ExternalMcpSettingsPanel.tsx`, 38 in `use-media.hooks.unit.test.tsx`, …). Prod stays on f407d84227. Fix: Codex `codex/fix-admin-075`.
 - **Gap:** the release script's "Test a branch" run has no typecheck, so this reached main. Add root + admin typecheck against published Jini to the release gate (before pushing main).
