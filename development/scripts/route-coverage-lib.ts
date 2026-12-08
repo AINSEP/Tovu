@@ -31,7 +31,6 @@ import path from "node:path";
 import {
   isIntegrationTestFile as isSharedIntegrationTestFile,
   loadLcov as loadSharedLcov,
-  mergeCoverage,
   type FileCoverage,
   type SourceReaderPort,
 } from "@jini-ai/devops/checks/coverage";
@@ -124,16 +123,4 @@ export function loadLcov(lcovPath: string = LCOV_PATH): FileCoverage[] {
 
 export function loadRouteCoverage(lcovPath: string = LCOV_PATH): FileCoverage[] {
   return loadLcov(lcovPath).filter((record) => isMeasurableRouteFile(record.file));
-}
-
-/** A CI artifact lists every shard explicitly. Interactive callers keep the original LCOV paths. */
-export function loadRouteCoverageTier(tier: "unit" | "integration"): FileCoverage[] {
-  const shards = process.env.TOVU_ROUTE_COVERAGE_SHARDS;
-  if (!shards) return loadRouteCoverage(tier === "unit" ? LCOV_UNIT_PATH : LCOV_INTEGRATION_PATH);
-  const reports = shards.split(",").map(shard => loadRouteCoverage(path.join(REPO_ROOT, `development/coverage/lcov.${tier}.${shard}.info`)));
-  return mergeRouteCoverage(reports);
-}
-
-export function mergeRouteCoverage(reports: readonly (readonly FileCoverage[])[]): FileCoverage[] {
-  return [...mergeCoverage({ reports, isMeasurable: ({ file }) => isMeasurableRouteFile(file) }).values()];
 }

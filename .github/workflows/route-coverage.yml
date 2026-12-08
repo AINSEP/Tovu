@@ -94,20 +94,24 @@ jobs:
           node() { command node --no-wasm-code-gc "$@"; }
           export -f node
           rc=0
-          npm --script-shell=bash run "test:cov:server:$ROUTE_TIER" || rc=$?
+          raw="$RUNNER_TEMP/route-v8-raw"
+          compact="$RUNNER_TEMP/route-v8-compact"
+          NODE_V8_COVERAGE="$raw" npm --script-shell=bash run "test:cov:server:$ROUTE_TIER" || rc=$?
           test -s "$TEST_LCOV_PATH"
           grep -Eq '^# tests [1-9][0-9]*$' "$TEST_TAP_PATH"
           grep -Eq '^# duration_ms ' "$TEST_TAP_PATH"
           if (( rc != 0 )); then
             test "$rc" -eq 1 && grep -Eq '^# fail [1-9][0-9]*$' "$TEST_TAP_PATH"
           fi
+          node --import tsx development/scripts/route-coverage-v8.mts compact "$raw" "$compact"
+          tar -czf "development/coverage/route-v8.$ROUTE_TIER.${{ matrix.shard }}.tgz" -C "$compact" .
       - name: Upload shard coverage and test outcomes
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: route-coverage-${{ matrix.tier }}-${{ matrix.shard }}
           path: |
-            development/coverage/lcov.${{ matrix.tier }}.${{ matrix.shard }}.info
+            development/coverage/route-v8.${{ matrix.tier }}.${{ matrix.shard }}.tgz
             development/coverage/route.${{ matrix.tier }}.${{ matrix.shard }}.tap
           if-no-files-found: error
 
@@ -117,8 +121,6 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      TOVU_ROUTE_COVERAGE_SHARDS: "1,2,3,4"
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -134,15 +136,25 @@ jobs:
           pattern: route-coverage-*
           path: development/coverage
           merge-multiple: true
-      - name: Merge completed TAP files
+      - name: Rebuild combined and tiered reports from completed shards
         shell: bash
         run: |
+          combined=()
           for tier in unit integration; do
+            inputs=()
             for shard in {1..4}; do
-              test -s "development/coverage/lcov.$tier.$shard.info"
               grep -Eq '^# duration_ms ' "development/coverage/route.$tier.$shard.tap"
+              dir="$RUNNER_TEMP/route-v8.$tier.$shard"
+              mkdir -p "$dir"
+              tar -xzf "development/coverage/route-v8.$tier.$shard.tgz" -C "$dir"
+              inputs+=("$dir")
             done
+            combined+=("${inputs[@]}")
+            TOVU_ROUTE_V8_INPUTS="$(IFS=:; echo "${inputs[*]}")" node --import tsx --test --experimental-test-coverage \
+              --test-reporter=lcov --test-reporter-destination="development/coverage/lcov.$tier.info" development/scripts/route-coverage-v8.mts
           done
+          TOVU_ROUTE_V8_INPUTS="$(IFS=:; echo "${combined[*]}")" node --import tsx --test --experimental-test-coverage \
+            --test-reporter=lcov --test-reporter-destination=development/coverage/lcov.info development/scripts/route-coverage-v8.mts
           # The description-based checker must not treat TAP's explicitly non-failing TODOs as failures.
           cat development/coverage/route.{unit,integration}.{1..4}.tap | sed -E '/^[[:space:]]*not ok [0-9]+ - .* # TODO([[:space:]]|$)/d' > development/coverage/test-results.tap
 

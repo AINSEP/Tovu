@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { pct } from "@jini-ai/devops/checks/coverage";
-import { isIntegrationTestFile, isMeasurableRouteFile, loadLcov, loadRouteCoverage, mergeRouteCoverage } from "../route-coverage-lib.js";
+import { isIntegrationTestFile, isMeasurableRouteFile, loadLcov, loadRouteCoverage } from "../route-coverage-lib.js";
 
 /**
  * @file Direct coverage for `isIntegrationTestFile` and `isMeasurableRouteFile` — the canonical
@@ -124,17 +125,40 @@ test("isIntegrationTestFile: a repo-relative path that starts at __tests__/integ
   assert.equal(isIntegrationTestFile("__tests__/integration/boot.test.ts"), true);
 });
 
-
-test("the route floor unions complementary hits without double-counting overlapping shards", () => {
-  const file = "apps/website/src/server/routes/pages.ts";
-  const member = (x: number, y: number) => ({
-    file, lf: 2, lh: 1, brf: 2, brh: 1, fnf: 2, fnh: 1,
-    entries: {
-      line: new Map([["1", x], ["2", y]]),
-      branch: new Map([["1,0,0", x], ["1,0,1", y]]),
-      funcs: new Map([["1:list", x], ["2:get", y]]),
-    },
-  });
-  const [merged] = mergeRouteCoverage([[member(1, 0)], [member(0, 1)], [member(1, 0)]]);
-  assert.deepEqual([merged.lf, merged.lh, merged.brf, merged.brh, merged.fnf, merged.fnh], [2, 2, 2, 2, 2, 2]);
+test("native coverage of staged shards matches running the test files together", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "tovu-86-native-coverage-"));
+  const reducer = fileURLToPath(new URL("../route-coverage-v8.mts", import.meta.url));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_V8_COVERAGE;
+  const record = (files: string[], name: string, extra: NodeJS.ProcessEnv = {}) => {
+    const out = path.join(dir, `${name}.info`);
+    execFileSync(process.execPath, ["--test", "--experimental-test-coverage", "--test-coverage-include=subject.mjs",
+      "--test-reporter=lcov", `--test-reporter-destination=${out}`, ...files], { cwd: dir, env: { ...env, ...extra }, timeout: 10_000 });
+    const lcov = readFileSync(out, "utf8");
+    assert.match(lcov, /SF:subject\.mjs/);
+    return lcov.match(/^(?:LF|LH|BRF|BRH|FNF|FNH):\d+$/gm);
+  };
+  try {
+    writeFileSync(path.join(dir, "subject.mjs"), `export function one(flag) {
+      if (flag) return 1;
+      return 2;
+    }
+    export function two(flag) {
+      if (flag) return 3;
+      return 4;
+    }
+    `);
+    writeFileSync(path.join(dir, "a.mjs"), `import { one } from './subject.mjs'; one(true); one(false);`);
+    writeFileSync(path.join(dir, "b.mjs"), `import { two } from './subject.mjs'; two(true); two(false);`);
+    const a = path.join(dir, "a");
+    const b = path.join(dir, "b");
+    const left = record(["a.mjs"], "a", { NODE_V8_COVERAGE: a });
+    record(["b.mjs"], "b", { NODE_V8_COVERAGE: b });
+    const combined = record(["a.mjs", "b.mjs"], "together");
+    assert.notDeepEqual(combined, left, "neither shard alone covers everything");
+    assert.deepEqual(record([reducer], "staged", { TOVU_ROUTE_V8_INPUTS: [a, b].join(path.delimiter) }), combined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

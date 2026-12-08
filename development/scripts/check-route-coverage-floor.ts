@@ -5,7 +5,7 @@
  * were chosen). Job 2 is `check-route-coverage-diff.ts` — read that file's header for why the floor
  * alone is not enough.
  *
- * In CI, unions the tiered shards. Otherwise reads `development/coverage/lcov.info` (produced by `npm run test:cov`; this script does not run
+ * Reads `development/coverage/lcov.info` (produced by `npm run test:cov`; this script does not run
  * tests itself — see `route-coverage-lib.ts`'s header, including the Node test-file-name-collision
  * bug that `test:cov` now works around) and fails if the aggregate line/branch/func % across every
  * measurable `src/server/routes/**` file drops below the floor.
@@ -22,14 +22,12 @@
  * is missing/unreadable.
  */
 import { evaluateFloor } from "@jini-ai/devops/checks/coverage";
-import { loadRouteCoverage, loadRouteCoverageTier, mergeRouteCoverage } from "./route-coverage-lib.js";
+import { loadRouteCoverage } from "./route-coverage-lib.js";
 
 const FLOOR = { line: 99, branch: 68, funcs: 93 };
 
 function main(): void {
-  const files = process.env.TOVU_ROUTE_COVERAGE_SHARDS
-    ? mergeRouteCoverage([loadRouteCoverageTier("unit"), loadRouteCoverageTier("integration")])
-    : loadRouteCoverage();
+  const files = loadRouteCoverage();
   // Zero measurable files is never a legitimate pass: this repo has 200+ real route files, so an
   // empty result means development/coverage/lcov.info exists but is empty or truncated (e.g. read
   // mid-write, or `npm run test:cov` was killed before it finished) -- without this check `pct()`'s
