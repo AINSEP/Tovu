@@ -1,6 +1,7 @@
 import { MEDIA_CREDENTIAL_BINDINGS, MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
 import { exampleRegistry } from "#src/features/source-control/__tests__/fixtures/example-provider";
 import { createCoreTableCatalog } from "#src/server/runtime/composition/database-transfer-adapters";
+import { schemaErasedKernel, type ContentKernel } from "#src/platform/db/content-kernel";
 import { openSqliteSnapshot } from "#src/platform/db/kernel/drivers/sqlite";
 import { outboxEventValues } from "@jini-ai/db/events";
 import assert from "node:assert/strict";
@@ -102,8 +103,12 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     vendorRepo: await loadRepo("features/vendor-credentials/vendor-credential-repo.ts"),
     sourceRepo: await loadRepo("features/source-control/source-control-credential-repo.ts"),
     peerRepo: await loadRepo("features/publish-content/publish-content-peer-repo.ts"),
-    mcpRepo: await loadRepo("features/external-mcp/external-mcp-repo.ts"),
-    userPurge: await load("features/identity/user-purge.ts"),
+    mcpRepo: await loadRepo(root === CURRENT_SRC
+      ? "features/external-mcp/external-mcp-repo.sqlite.ts"
+      : "features/external-mcp/external-mcp-repo.ts"),
+    userPurge: root === CURRENT_SRC
+      ? await import("@jini-ai/user-management/identity/sql/kernel-user-purge")
+      : await load("features/identity/user-purge.ts"),
     tableCatalog: await load("features/database-transfer/table-catalog.ts"),
     snapshotSource: root === CURRENT_SRC ? await import("@jini-ai/db/transfer") : await load("features/database-transfer/sqlite-source.ts"),
     exclusions: await load("features/database-transfer/exclusions.ts"),
@@ -187,7 +192,11 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
     vendor: { ...base, repo: new mods.vendorRepo.SqlVendorCredentialSetRepo(kernel) },
     source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
     peer: { ...base, repo: new mods.peerRepo.SqlPublishContentPeerRepo(kernel) },
-    mcp: { ...base, repo: new mods.mcpRepo.SqlExternalMcpServerRepo(kernel) },
+    // The host adapter binds the current vault ports to this kernel. Golden capture still uses
+    // the archived constructor and its historical schema.
+    mcp: { ...base, repo: mods.current
+      ? new mods.mcpRepo.SqliteExternalMcpServerRepo({ store: kernel })
+      : new mods.mcpRepo.SqlExternalMcpServerRepo(kernel) },
     destination: new mods.destination.SealedDatabaseDestinationStore({ ...base, repo: mods.current ? new mods.destinationRepo.SqlSecretsVaultRepo({ kernel }) : new mods.destinationRepo.DatabaseDestinationRepo(kernel) }),
   };
 }
@@ -511,7 +520,9 @@ async function rawOutcome(call: () => Promise<unknown>): Promise<Outcome> {
 export async function cascadeTranscript(mods: ParityModules, ctx: ParityContext): Promise<Transcript> {
   const d = parityDeps(mods, ctx);
   const t: Transcript = {};
-  const purge = new mods.userPurge.SqlUserPurge(mods.current ? { kernel: ctx.kernel, eventValues: outboxEventValues } : ctx.kernel);
+  const purge = mods.current
+    ? new mods.userPurge.KernelUserPurge({ kernel: schemaErasedKernel({ store: ctx.kernel as ContentKernel }), eventValues: outboxEventValues })
+    : new mods.userPurge.SqlUserPurge(ctx.kernel);
   t["purge.1.user-p2"] = await outcome(() => purge.purgeUser({ workspaceId: "ws", principalId: "p2",
     buildEvent: (input: unknown) => ({ id: "purge-event", name: "identity.user.deleted", occurredAt: stamp, aggregateId: "p2",
       workspaceId: "ws", actorId: "parity", payload: { principalId: "p2", removed: mods.current ? (input as { removed: unknown }).removed : input } }) }));
