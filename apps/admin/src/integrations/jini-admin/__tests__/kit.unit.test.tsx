@@ -66,6 +66,13 @@ describe('Tovu kit classes', () => {
     expect(entry).toMatch(/^import "\.\/integrations\/jini-admin\/jini-media\.css";$/m);
   });
 
+  it('styles the Draft pill inside the Jini page and dialog palette', () => {
+    const css = readFileSync(path.resolve('src/integrations/jini-admin/jini-media.css'), 'utf8');
+    const draft = css.match(/:is\(\.jini-page, \.jini-dialog\) \.jini-status-draft\s*\{([^}]+)\}/)?.[1] ?? '';
+    expect(draft).toMatch(/background:\s*var\(--surface-3\)/);
+    expect(draft).toMatch(/color:\s*var\(--muted\)/);
+  });
+
   it('keeps closed dialogs hidden through the host CSS and open dialogs visible', () => {
     const style = document.createElement('style');
     // Real host styles reproduce the cascade that made the closed lightbox visible.

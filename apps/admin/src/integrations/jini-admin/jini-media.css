@@ -453,6 +453,8 @@
 :is(.jini-page, .jini-dialog) .jini-notice.jini-notice-warning > .jini-btn-secondary + .jini-btn-secondary,
 :is(.jini-page, .jini-dialog) .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary { margin-left: var(--space-2); }
 :is(.jini-page, .jini-dialog) .jini-status { padding: 0.15rem 0.55rem; border-radius: var(--r-pill); font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+/* A draft is unfinished, not an error. Match the host's neutral draft tone. */
+:is(.jini-page, .jini-dialog) .jini-status-draft { background: var(--surface-3); color: var(--muted); }
 
 /* Media (ADR-027 walking skeleton) */
 :is(.jini-page, .jini-dialog) .jini-status-active { background: var(--ok-bg); color: var(--ok); }
