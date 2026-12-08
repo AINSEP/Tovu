@@ -61,7 +61,6 @@
    fits, so the Active tag and the specs are hidden (owner OK'd hiding row 2's specs; the tag goes
    too). A non-active status still shows. The date ellipsizes rather than wrapping. */
 .media-grid[data-size="small"] .media-card-body { padding: var(--space-2); }
-.media-grid[data-size="small"] .status-active,
 .media-grid[data-size="small"] .media-card-specs { display: none; }
 .media-grid[data-size="small"] .media-card-size { justify-content: flex-end; }
 /* No room for the middle-cut name ("…ter.jpg" alone says nothing): show its start, ellipsis at the end. */
@@ -311,6 +310,9 @@
 .media-card-meta .media-card-title { flex: 0 1 auto; min-width: 0; }
 .media-card-meta > :last-child { margin-inline-start: auto; flex: none; }
 .media-card-meta .status { flex: none; }
+/* Every card in the grid is active, so the tag said nothing and took the file name's room (owner
+   2026-12-07: the name shrank to two letters). Trashed cards keep their tag. */
+.media-card-meta .status-active { display: none; }
 .media-card-meta .media-card-restore { margin-inline-start: 0; }
 
 /* Sits beside the More menu, not centred between it and the status pill. */

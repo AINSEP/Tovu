@@ -180,6 +180,11 @@ describe("media toolbar: tab-aware upload icon button and the Size select", () =
     expect(css).toMatch(/--media-card-min:\s*280px/);
   });
 
+  it("no card size shows the Active tag, so it never squeezes the file name (owner 2026-12-07)", () => {
+    const css = readFileSync(path.resolve(__dirname, "../../../styles/media.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/(^|})\s*\.media-card-meta \.status-active\s*{\s*display:\s*none;?\s*}/);
+  });
+
   it("Extra large always shows fewer columns than Large once Large has more than one", () => {
     const css = readFileSync(path.resolve(__dirname, "../../../styles/media.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const xl = Number(/\.media-grid\[data-size="xl"\]\s*{\s*--media-card-min:\s*(\d+)px/.exec(css)?.[1]);

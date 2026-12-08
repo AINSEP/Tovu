@@ -5,7 +5,7 @@ Fixing one is its own piece of work: write the failing test first, then change t
 
 
 ## Media grid "Active" tag squeezes the file name (2026-12-07, owner screenshot, tovu-04)
-- OPEN. tovu.dev/admin/media, medium/large card sizes: every card shows a green "Active" tag right after the
+- FIXED (this commit). tovu.dev/admin/media, medium/large card sizes: every card shows a green "Active" tag right after the
   file name in `.media-card-meta`. The tag is `flex: none`, so the name shrinks to 2–3 letters ("ag", "art").
   Only the small size hid it (`.media-grid[data-size="small"] .status-active`). Markup comes from Jini
   `packages/admin/src/screens/media/MediaCards.tsx:69`, which renders the status for every card.
