@@ -88,14 +88,14 @@ export function recordStartup({ page, file, origin }: { page: Page; file: string
 export function assertTimingBudget(report: TimingReport) {
   return [
     ...report.milestones.filter(item => item.elapsedMs === null || item.elapsedMs > item.budgetMs).map(item => `${item.name}: ${item.elapsedMs ?? "missing"} (budget ${item.budgetMs} ms)`),
-    ...report.requests.filter(item => item.state === "unfinished" || item.elapsedMs > item.budgetMs).map(item => `${item.label}: ${item.state}, ${item.elapsedMs} ms (budget ${item.budgetMs} ms)`),
+    ...report.requests.filter(item => item.state === "unfinished" || item.elapsedMs === null || item.elapsedMs > item.budgetMs).map(item => `${item.label}: ${item.state}, ${item.elapsedMs} ms (budget ${item.budgetMs} ms)`),
   ];
 }
 
 export function printSlowest(file: string) {
   const report = JSON.parse(readFileSync(file, "utf8")) as TimingReport;
   console.log("Slowest ten startup observations (ms):");
-  const rows = [...report.requests, ...report.milestones].filter(row => row.elapsedMs !== null).sort((a, b) => b.elapsedMs - a.elapsedMs);
+  const rows = [...report.requests, ...report.milestones].filter(row => row.elapsedMs !== null).sort((a, b) => (b.elapsedMs ?? 0) - (a.elapsedMs ?? 0));
   for (const row of rows.slice(0, 10)) console.log(`${row.elapsedMs}\t${"label" in row ? row.label : row.name}${"state" in row && row.state === "unfinished" ? " (unfinished)" : ""}`);
   for (const failure of assertTimingBudget(report)) console.error(failure);
 }

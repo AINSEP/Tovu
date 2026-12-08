@@ -24,74 +24,77 @@ const COLD = process.env.TOVU_AI_COLD_START === "1";
 const AI = COLD || process.env.TOVU_AI_JOURNEYS === "1";
 const timingReport = path.join(REPO_ROOT, "development/coverage/ai-startup-timing.json");
 const REAL_SERVICES = process.env.TOVU_E2E_REAL_SERVICES === "1";
+if (AI && (REAL_SERVICES || CODEX_JOURNEY || process.env.TOVU_E2E_PACKAGED_APP)) {
+  throw new Error("AI journeys require the isolated fixture and synthetic provider");
+}
 // Parallel test-queue lanes each set their own port base and output folder so runs never collide.
 const PORT_BASE = Number(process.env.TOVU_JOURNEY_PORT_BASE ?? 9100);
 const LANE = process.env.TOVU_JOURNEY_LANE ? `-${process.env.TOVU_JOURNEY_LANE}` : "";
 export default Promise.all([
   createIsolatedJourneySite(
     { suite: "journeys" }, { ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
-      ...(CODEX_JOURNEY ? { database: "sqlite", runtime: "local-cli" } as const : {}) },
+      ...(CODEX_JOURNEY ? { database: "sqlite", runtime: "local-cli" } as const : AI && !COLD ? { database: "sqlite" } as const : {}) },
   ),
-  COLD ? undefined : createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite" }),
+  AI ? undefined : createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite" }),
 ]).then(async ([site, mediaSite]) => {
   if (COLD && site.ownerPid === process.pid) {
     initializeTimingReport(timingReport);
     await journeyAdminBundle({ runtimeDir: site.runtimeDir, repoRoot: REPO_ROOT });
   }
   return defineConfig({
-  testDir: "./e2e/journeys",
-  testMatch: /\.journey\.ts$/,
-  // Live paths are never discovered by a default web run, even in mixed offline files.
-  grepInvert: REAL_SERVICES ? undefined : /@live|@real-service/,
-  globalSetup: "./e2e/journeys/journeys.globalSetup.ts",
-  metadata: { isolatedJourneySite: site },
-  timeout: 90_000,
-  expect: {
-    timeout: 15_000,
-    toHaveScreenshot: { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.001 },
-  },
-  // One worker: serial journeys and the LOGIN_STRICT limiter (10 logins / 60s / IP).
-  workers: 1,
-  fullyParallel: false,
-  forbidOnly: !!process.env.CI,
-  retries: 0,
-  snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-{projectName}-{platform}{ext}",
-  outputDir: path.join(REPO_ROOT, `development/test-results/journeys${LANE}`),
-  reporter: [
-    ["list"],
-    ...(AI ? [] : [["html", { outputFolder: path.join(REPO_ROOT, "development/playwright-report/journeys"), open: "never" }]] as const),
-    ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: mediaSite ? [site, mediaSite] : [site] }],
-  ],
-  use: journeyBrowserOptions(site),
-  projects: [
-    {
-      name: "chromium", testIgnore: /(?:^|\/)(?:media\.journey|admin-visual\.pins\.journey)\.ts$/,
-      grepInvert: REAL_SERVICES ? /@real-service/ : /@live|@real-service/,
+    testDir: "./e2e/journeys",
+    testMatch: /\.journey\.ts$/,
+    // Live paths are never discovered by a default web run, even in mixed offline files.
+    grepInvert: REAL_SERVICES ? undefined : /@live|@real-service/,
+    globalSetup: "./e2e/journeys/journeys.globalSetup.ts",
+    metadata: { isolatedJourneySite: site },
+    timeout: 90_000,
+    expect: {
+      timeout: 15_000,
+      toHaveScreenshot: { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.001 },
     },
-    // Real-service pins type real API keys/tokens into the page. trace/screenshot/video are
-    // worker-scoped, so a describe-level `test.use` cannot turn them off; this project does.
-    ...(REAL_SERVICES ? [{
-      name: "real-service", testIgnore: /(?:^|\/)(?:media\.journey|admin-visual\.pins\.journey)\.ts$/,
-      grep: /@real-service/, use: { trace: "off" as const, screenshot: "off" as const, video: "off" as const },
-    }] : []),
-    ...(mediaSite ? [{
-      name: "chromium-media", testMatch: /(?:^|\/)media\.journey\.ts$/,
-      metadata: { isolatedJourneySite: mediaSite },
-      use: { baseURL: mediaSite.adminURL, storageState: mediaSite.storageState },
-      // Keep the established media screenshot paths when selecting a separate project.
-      snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-chromium-{platform}{ext}",
-    }] : []),
-    // Preserve the old visual regression matrix without running every web journey three times.
-    ...[
-      { name: "desktop", viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
-      { name: "tablet", viewport: { width: 834, height: 1112 }, isMobile: false, hasTouch: false },
-      { name: "mobile", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-    ].map(({ name, ...use }) => ({ name, testMatch: /(?:^|\/)admin-visual\.pins\.journey\.ts$/, use })),
-  ],
-  webServer: [
-    ...isolatedJourneyWebServers({ site }, { buildSiteChat: !COLD && !site.packaged, ...(COLD ? { timingReport } : {}) }),
-    ...(mediaSite ? isolatedJourneyWebServers({ site: mediaSite }) : []),
-  ],
+    // One worker: serial journeys and the LOGIN_STRICT limiter (10 logins / 60s / IP).
+    workers: 1,
+    fullyParallel: false,
+    forbidOnly: !!process.env.CI,
+    retries: 0,
+    snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-{projectName}-{platform}{ext}",
+    outputDir: path.join(REPO_ROOT, `development/test-results/journeys${LANE}`),
+    reporter: [
+      ["list"],
+      ...(AI ? [] : [["html", { outputFolder: path.join(REPO_ROOT, "development/playwright-report/journeys"), open: "never" }]] as const),
+      ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: mediaSite ? [site, mediaSite] : [site] }],
+    ],
+    use: journeyBrowserOptions(site),
+    projects: [
+      {
+        name: "chromium", testIgnore: /(?:^|\/)(?:media\.journey|admin-visual\.pins\.journey)\.ts$/,
+        grepInvert: REAL_SERVICES ? /@real-service/ : /@live|@real-service/,
+      },
+      // Real-service pins type real API keys/tokens into the page. trace/screenshot/video are
+      // worker-scoped, so a describe-level `test.use` cannot turn them off; this project does.
+      ...(REAL_SERVICES ? [{
+        name: "real-service", testIgnore: /(?:^|\/)(?:media\.journey|admin-visual\.pins\.journey)\.ts$/,
+        grep: /@real-service/, use: { trace: "off" as const, screenshot: "off" as const, video: "off" as const },
+      }] : []),
+      ...(mediaSite ? [{
+        name: "chromium-media", testMatch: /(?:^|\/)media\.journey\.ts$/,
+        metadata: { isolatedJourneySite: mediaSite },
+        use: { baseURL: mediaSite.adminURL, storageState: mediaSite.storageState },
+        // Keep the established media screenshot paths when selecting a separate project.
+        snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-chromium-{platform}{ext}",
+      }] : []),
+      // Preserve the old visual regression matrix without running every web journey three times.
+      ...[
+        { name: "desktop", viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
+        { name: "tablet", viewport: { width: 834, height: 1112 }, isMobile: false, hasTouch: false },
+        { name: "mobile", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+      ].map(({ name, ...use }) => ({ name, testMatch: /(?:^|\/)admin-visual\.pins\.journey\.ts$/, use })),
+    ],
+    webServer: [
+      ...isolatedJourneyWebServers({ site }, { buildSiteChat: !AI && !site.packaged, ...(COLD ? { timingReport } : {}) }),
+      ...(mediaSite ? isolatedJourneyWebServers({ site: mediaSite }) : []),
+    ],
   });
 });
 

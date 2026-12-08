@@ -1,4 +1,8 @@
 {
+  "_comment": [
+    "Initial known failures captured from the eight cloud root shards in Test a branch run 48053413615 (76a5bc0317).",
+    "This list may only shrink. The final test-branch job checks the merged TAP against it."
+  ],
   "knownFailures": [
     "--out writes the rendered fly.toml and reports where",
     "--storage-env: the site names the variable, keeps no secret, and its database is at head with the template",

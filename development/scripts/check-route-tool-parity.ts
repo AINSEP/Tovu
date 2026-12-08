@@ -81,7 +81,17 @@ async function liveTools({ coverage = false } = {}): Promise<LiveTool[]> {
   const registry = buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0], undefined, {
     permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS,
   });
-  const unavailable = coverage ? await addBundledToolRegistrations({ deps, registry }) : new Map<string, string>();
+  const unavailable = new Map<string, string>();
+  if (coverage) {
+    const { forceRemove } = await import("../../apps/website/src/features/agent-plugins/__tests__/fixtures/force-remove.js");
+    try {
+      for (const [id, reason] of await addBundledToolRegistrations({ deps, registry })) unavailable.set(id, reason);
+    } finally {
+      // Seeded packages deliberately freeze their files. Thaw only this fixture before the
+      // process-wide isolated home disposer runs, including on a failed registration.
+      await forceRemove(deps.siteBinding.dir);
+    }
+  }
   const tools = registry.list({}).map((d) => ({
     id: d.id, readOnly: d.readOnly === true, inputSchema: d.inputSchema, surfaces: ["server"], unavailable: unavailable.get(d.id),
   }));
@@ -272,13 +282,14 @@ const { report, problems } = base
   : { report: classifyParity(input), problems: [] };
 if (args["tool-coverage"]) {
   const unavailable = new Set(tools.filter(tool => tool.unavailable).map(tool => tool.id));
+  const routeGaps = new Set([...report.gaps, ...report.untriaged, ...report.unknownRoutes]);
   const gaps = Object.entries(file.controls ?? {}).flatMap(([id, control]) => {
-    const routes = control.routes?.filter(route => report.gaps.includes(route) || report.untriaged.includes(route));
+    const routes = control.routes?.filter(route => routeGaps.has(route));
     const issue = control.gap ?? (control.toolId && unavailable.has(control.toolId) ? `unavailable tool ${control.toolId}` : undefined)
       ?? (routes?.length ? routes.join(", ") : undefined);
     return issue ? [`${control.action ?? id} — ${issue}`] : [];
   });
-  for (const item of [...gaps, ...report.gaps, ...report.untriaged, ...report.unknownRoutes, ...report.controlProblems]) {
+  for (const item of [...gaps, ...routeGaps, ...report.controlProblems, ...report.unknownToolIds.map(entry => `${entry.route}: missing ${entry.toolId}`)]) {
     console.warn(`Admin control parity (warning): ${item}`);
   }
   const failures = checkToolOutcomeCoverage({ root: repoRoot, tools, baseRef: args.base ?? "refs/remotes/origin/main", seed: !!args["seed-tool-exceptions"] });

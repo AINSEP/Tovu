@@ -50,6 +50,7 @@ export function checkToolOutcomeCoverage({ root, tools, baseRef, seed }: {
   const base = baseSha === BOOTSTRAP ? new Set(uncovered) : readIds(git(["show", `${baseSha}:${FILE}`]), `${baseSha}:${FILE}`);
   const problems = coverageProblems({ tools, covered, exceptions, base });
   for (const tool of tools) console.log(`${tool.id}\t${tool.unavailable ? `unavailable: ${tool.unavailable}` : covered.has(tool.id) ? "tested" : exceptions.has(tool.id) ? "todo" : "untested"}`);
-  console.log(`Tool coverage: ${tools.length} registered, ${tools.filter(t => t.unavailable).length} unavailable, ${exceptions.size} exceptions (target 0).`);
+  const unavailable = tools.filter(t => t.unavailable).length;
+  console.log(`Tool coverage: ${tools.length - unavailable} executable, ${unavailable} unavailable, ${exceptions.size} exceptions (target 0).`);
   return problems;
 }

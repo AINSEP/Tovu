@@ -59,11 +59,8 @@ test("cold admin startup stays within its API, browser request and UI budgets", 
       await page.keyboard.press("Escape");
       const plugins = page.locator('a[href="/admin/addons/plugins"]');
       if (!(await plugins.isVisible())) await page.getByRole("button", { name: "Add-Ons", exact: true }).click({ timeout: budget });
-      await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/plugins") && response.ok(), { timeout: budget }),
-        plugins.click({ timeout: budget }),
-      ]);
-      await expect(page.getByRole("heading", { name: "Plugins", exact: true })).toBeVisible({ timeout: budget });
+      await plugins.click({ timeout: budget });
+      await expect(page.getByRole("tab", { name: "Installed", exact: true })).toBeEnabled({ timeout: budget });
     });
     await expect.poll(() => recorder?.pendingWithinBudget(), { timeout: budget + 1_000 }).toBe(0);
   } catch (error) { errors.push(error); }

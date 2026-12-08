@@ -19,12 +19,12 @@ function readToolOutput(content: string): Output {
 }
 
 /** Only the provider is scripted. The tool gateway, optional confirmation, and writes are real. */
-async function ask({ page, request, prompt, steps }: { page: Page; request: APIRequestContext; prompt: string; steps: Step[] }): Promise<void> {
-  const fake = await startFakeModelServer("anthropic");
+async function ask({ page, request, prompt, steps }: { page: Page; request: APIRequestContext; prompt: string; steps: Step[] }): Promise<Output[]> {
+  const fake = await startFakeModelServer("anthropic", { models: ["claude-journey-fake"] });
   let restore: (() => Promise<void>) | undefined;
   try {
     restore = await configureScriptedByok({ api: requestApi({ request }), fake });
-    let completed = 0;
+    const outputs: Output[] = [];
     let problem: string | undefined;
     const turn = (index: number, previous: Output): FakeTurn => {
       const step = steps[index];
@@ -37,7 +37,7 @@ async function ask({ page, request, prompt, steps }: { page: Page; request: APIR
         const found = toolResultsIn("anthropic", request).find(result => result.toolUseId === `toolu_owner_${index}`);
         if (!found || found.isError) throw new Error(found?.content ?? "No correlated tool result came back from Tovu");
         const output = readToolOutput(found.content);
-        completed += 1;
+        outputs.push(output);
         return turn(index + 1, output);
       } catch (error) {
         problem = `${step.id} — ${String(error)}`;
@@ -51,10 +51,9 @@ async function ask({ page, request, prompt, steps }: { page: Page; request: APIR
     for (const [index, step] of steps.entries()) {
       if (!step.confirm) continue;
       await expect.poll(async () => {
-        if (problem || completed > index) return true;
-        for (const frame of page.frames()) {
-          if (frame === page.mainFrame()) continue;
-          const button = frame.getByRole("button", { name: step.confirm });
+        if (problem || outputs.length > index) return true;
+        for (const iframe of await chat.ui.root.locator('[data-mcpui-host] iframe').all()) {
+          const button = iframe.contentFrame().getByRole("button", { name: step.confirm });
           if (await button.count() === 1 && await button.isVisible() && await button.isEnabled()) {
             await button.click({ timeout: 2_000 });
             return true;
@@ -65,8 +64,9 @@ async function ask({ page, request, prompt, steps }: { page: Page; request: APIR
     }
     await chat.waitForAnswer({ outcome: "succeeded" });
     expect(problem, "first failed tool, distinct from fixture/browser setup").toBeUndefined();
-    expect(completed, "all scripted tools returned a correlated result").toBe(steps.length);
+    expect(outputs, "all scripted tools returned a correlated result").toHaveLength(steps.length);
     expect(fake.remainingTurns()).toBe(0);
+    return outputs;
   } finally {
     try { await restore?.(); } finally { await fake.close(); }
   }
@@ -89,12 +89,14 @@ function previousPost(previous: Output): { id: string; version: number } {
   return previous.post;
 }
 
+test.skip(process.env.TOVU_AI_JOURNEYS !== "1", "requires the isolated offline AI workflow profile");
+
 const confirmWrite = /^(?:Confirm|Publish|Save|Apply|Proceed|Yes|Allow)(?:\b.*)?$/i;
 
 test("owner publishes a new page with the selected hero image", async ({ page, request }) => {
   const slug = uniqSlug("summer-open-house");
   const mediaId = await image(request, `${slug}-hero`);
-  await ask({ page, request, prompt: `Create a page called ${slug} for our summer open house, use ${slug}-hero as the lead image and publish it on this site.`, steps: [
+  const [created] = await ask({ page, request, prompt: `Create a page called ${slug} for our summer open house, use ${slug}-hero as the lead image and publish it on this site.`, steps: [
     { id: "content_post_create", input: { kind: "page", slug, title: slug, status: "draft" } },
     { id: "content_post_update", input: previous => ({ id: previousPost(previous).id, expectedVersion: previousPost(previous).version, kind: "page", status: "published", featuredImage: mediaId }), confirm: confirmWrite },
   ] });
@@ -102,9 +104,7 @@ test("owner publishes a new page with the selected hero image", async ({ page, r
   expect(publicPage.status()).toBe(200);
   const html = await publicPage.text();
   expect(html).toContain(slug);
-  const pages = await json(await request.get(`${WS_API}/pages`));
-  const saved = (pages.posts ?? pages.pages ?? pages.data).find((entry: { slug: string }) => entry.slug === slug);
-  const { post } = await json(await request.get(`${WS_API}/pages/${saved.id}`));
+  const { post } = await json(await request.get(`${WS_API}/pages/${previousPost(created).id}`));
   expect(post).toMatchObject({ status: "published", featuredMediaId: mediaId });
   recordToolOutcome("content_post_create");
   recordToolOutcome("content_post_update");
@@ -116,15 +116,13 @@ test("owner renames a media file and uses it in a saved post", async ({ page, re
   const after = `${slug}-team`;
   const mediaId = await image(request, before);
   const title = `Meet the team ${slug}`;
-  await ask({ page, request, prompt: `Rename ${before}.png to ${after}.png and use it as the lead image in a draft post called “${title}”.`, steps: [
+  const [, created] = await ask({ page, request, prompt: `Rename ${before}.png to ${after}.png and use it as the lead image in a draft post called “${title}”.`, steps: [
     { id: "media_update_metadata", input: { mediaId, title: after } },
     { id: "content_post_create", input: { kind: "post", slug, title, status: "draft", featuredImage: mediaId } },
   ] });
-  const media = await json(await request.get(`${WS_API}/media/${mediaId}`));
-  expect((media.data ?? media.asset ?? media.media).title).toBe(after);
-  const posts = await json(await request.get(`${WS_API}/posts`));
-  const saved = (posts.posts ?? posts.data).find((entry: { slug: string }) => entry.slug === slug);
-  const { post } = await json(await request.get(`${WS_API}/posts/${saved.id}`));
+  await page.goto("/admin/media");
+  await expect(page.locator(".media-card-title").getByRole("button", { name: `${after}.png`, exact: true })).toBeVisible();
+  const { post } = await json(await request.get(`${WS_API}/posts/${previousPost(created).id}`));
   expect(post).toMatchObject({ title, status: "draft", featuredMediaId: mediaId });
   recordToolOutcome("media_update_metadata");
   recordToolOutcome("content_post_create");
@@ -141,7 +139,7 @@ test("owner changes the published social preview without changing the page title
     { id: "seo_set_entry_overrides", input: previous => ({ entryId: post.id, expectedVersion: previous.version ?? meta.data.version, ogTitle, ogDescription }) },
   ] });
   const updated = await json(await request.get(`${WS_API}/seo/entries/${post.id}`));
-  expect(updated.data).toMatchObject({ ogTitle, ogDescription });
+  expect(updated.data).toMatchObject({ title: slug, openGraph: { title: ogTitle, description: ogDescription } });
   await page.goto(`${PUBLIC_URL}/${slug}`);
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", ogTitle);
   await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", ogDescription);
@@ -158,14 +156,17 @@ test("owner installs, configures, and switches off a local FAQ plugin", async ({
   const { post } = await json(await request.post(`${WS_API}/pages`, { data: { title: slug, slug } }));
   await ask({ page, request, prompt: `Install the local Testimonials + FAQ plugin from ${folder}, turn it on so you can configure the FAQ list on ${slug} to show answers in order, then leave the plugin switched off.`, steps: [
     { id: "plugins_install", input: { source: { kind: "folder", path: folder } }, confirm: /^(?:Install|Confirm)(?:\b.*)?$/i },
-    { id: "plugins_set_enabled", input: { family: "site", pluginId, enabled: true }, confirm: /^(?:Enable|Confirm|Turn on)(?:\b.*)?$/i },
+    { id: "plugins_set_enabled", input: { family: "site-runtime", pluginId, enabled: true }, confirm: /^(?:Enable|Confirm|Turn on)(?:\b.*)?$/i },
     { id: "pages_write_html", input: { id: post.id, html, expectedVersion: post.version } },
-    { id: "plugins_set_enabled", input: { family: "site", pluginId, enabled: false }, confirm: /^(?:Disable|Confirm|Turn off)(?:\b.*)?$/i },
+    { id: "plugins_set_enabled", input: { family: "site-runtime", pluginId, enabled: false }, confirm: /^(?:Disable|Confirm|Turn off)(?:\b.*)?$/i },
   ] });
   const installed = await json(await request.get(`${WS_API}/plugins`));
   expect(installed.plugins.find((plugin: { id: string }) => plugin.id === pluginId)).toMatchObject({ enabled: false });
   const saved = await json(await request.get(`${WS_API}/pages/${post.id}`));
-  expect(saved.post.bodyHtml ?? saved.post.html ?? JSON.stringify(saved.post.bodyJson)).toContain("faq-section");
+  const configuredHtml = saved.post.bodyHtml;
+  expect(configuredHtml).toContain("faq-section");
+  expect(configuredHtml).toContain('"fields":["answer"]');
+  expect(configuredHtml).toContain('"sort":"order"');
   recordToolOutcome("plugins_install");
   recordToolOutcome("plugins_set_enabled");
   recordToolOutcome("pages_write_html");

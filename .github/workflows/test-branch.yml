@@ -159,6 +159,8 @@ jobs:
       # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
       - run: npm ci
       - run: npm run build --workspace=packages/sdk
+      - name: Headless Chromium for desktop renderer layout tests
+        run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Test desktop
         run: npm --workspace apps/desktop test
 
@@ -238,7 +240,14 @@ jobs:
         run: npm run e2e:journeys -- ai-cold-start.journey.ts --project=chromium
       - name: Print timing if startup stopped before the browser
         if: ${{ failure() }}
-        run: node --input-type=module -e 'import { printSlowest } from "./development/e2e/support/startup-timing.mts"; printSlowest("development/coverage/ai-startup-timing.json")'
+        run: |
+          node --input-type=module <<'JS'
+          import { existsSync } from "node:fs";
+          import { initializeTimingReport, printSlowest } from "./development/e2e/support/startup-timing.mts";
+          const report = "development/coverage/ai-startup-timing.json";
+          if (!existsSync(report)) initializeTimingReport(report);
+          printSlowest(report);
+          JS
       - name: Owner prompts
         if: ${{ !cancelled() }}
         env:
