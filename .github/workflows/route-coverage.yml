@@ -137,7 +137,8 @@ jobs:
               grep -Eq '^# duration_ms ' "development/coverage/route.$tier.$shard.tap"
             done
           done
-          cat development/coverage/route.{unit,integration}.{1..4}.tap > development/coverage/test-results.tap
+          # The description-based checker must not treat TAP's explicitly non-failing TODOs as failures.
+          cat development/coverage/route.{unit,integration}.{1..4}.tap | sed -E '/^[[:space:]]*not ok [0-9]+ - .* # TODO([[:space:]]|$)/d' > development/coverage/test-results.tap
 
       - name: Check route coverage floor
         # src/server/routes/** aggregate must not backslide below the 2026-08-16 baseline (minus

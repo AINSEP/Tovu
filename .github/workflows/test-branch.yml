@@ -304,7 +304,7 @@ jobs:
           baseline=development/scripts/repo-test-failure-baseline.json
           base="$DEBT_BASE"
           if [[ "$base" =~ ^0{40}$ ]]; then base=refs/remotes/origin/main; fi
-          if git cat-file -e "$base:$baseline"; then
+          if git cat-file -e "$base:$baseline" 2>/dev/null; then
             git show "$base:$baseline" > "$RUNNER_TEMP/root-base.json"
             jq -ne --slurpfile base "$RUNNER_TEMP/root-base.json" --slurpfile head "$baseline" \
               '($head[0].knownFailures - $base[0].knownFailures) as $added | if ($added | length) == 0 then true else error("New root baseline entries: \($added)") end'
@@ -312,7 +312,10 @@ jobs:
             echo "Missing root baseline at $base" >&2
             exit 1
           fi
-          node --import tsx development/scripts/check-test-baseline.ts "$baseline" development/coverage/root-merged.tap
+          # Node emits `not ok ... # TODO` for an explicitly non-failing test. Preserve the raw
+          # merged TAP, but pass only actual failures to the existing description-based checker.
+          sed -E '/^[[:space:]]*not ok [0-9]+ - .* # TODO([[:space:]]|$)/d' development/coverage/root-merged.tap > "$RUNNER_TEMP/root-failures.tap"
+          node --import tsx development/scripts/check-test-baseline.ts "$baseline" "$RUNNER_TEMP/root-failures.tap"
       - name: Download tool outcomes
         if: ${{ !cancelled() }}
         uses: actions/download-artifact@v4

@@ -167,7 +167,6 @@
     "G-plug fixture: the frozen file is the recorded one (never regenerated)",
     "GATE A: every SQLiteInteger column in schema.sqlite.ts maps to a bigint column in the generated schema.postgres.ts, with zero exceptions",
     "generate mode writes exactly the checked-in schema to an isolated path, and --check then accepts it",
-    "generated coverage artifacts are not reported as dead paths",
     "GET content post by slug: an unexpected repo error surfaces as a generic 500",
     "get returns the record with its feedback timeline, or null; a send without a message id has none",
     "github-pages: a valid hosting plugin of its own, with its skill, descriptor and module packed",
