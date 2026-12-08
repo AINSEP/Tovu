@@ -7,7 +7,7 @@ import { configureScriptedByok, requestApi } from "../support/release-0113-fixtu
 import { recordToolOutcome } from "../../test-support/record-tool-outcome.js";
 
 type Args = Record<string, unknown>;
-type Output = { post?: { id: string; version: number }; version?: number; data?: Output; output?: Output; result?: Output };
+type Output = { post?: { id: string; version: number }; meta?: { title: string; version: number }; data?: Output; output?: Output; result?: Output };
 type Step = { id: string; input: Args | ((previous: Output) => Args); confirm?: RegExp };
 
 function readToolOutput(content: string): Output {
@@ -134,10 +134,11 @@ test("owner changes the published social preview without changing the page title
   const ogTitle = "A first look at our spring menu";
   const ogDescription = "See what’s coming to the table next week.";
   const meta = await json(await request.get(`${WS_API}/seo/entries/${post.id}`));
-  await ask({ page, request, prompt: `For ${slug}, make the social preview title “${ogTitle}” and description “${ogDescription}”. Keep the page title and public URL as they are.`, steps: [
+  const [read] = await ask({ page, request, prompt: `For ${slug}, make the social preview title “${ogTitle}” and description “${ogDescription}”. Keep the page title and public URL as they are.`, steps: [
     { id: "content_read.seo_entry_meta", input: { entryId: post.id } },
-    { id: "seo_set_entry_overrides", input: previous => ({ entryId: post.id, expectedVersion: previous.version ?? meta.data.version, ogTitle, ogDescription }) },
+    { id: "seo_set_entry_overrides", input: previous => ({ entryId: post.id, expectedVersion: previous.meta?.version, ogTitle, ogDescription }) },
   ] });
+  expect(read.meta).toMatchObject({ title: slug, version: meta.data.version });
   const updated = await json(await request.get(`${WS_API}/seo/entries/${post.id}`));
   expect(updated.data).toMatchObject({ title: slug, openGraph: { title: ogTitle, description: ogDescription } });
   await page.goto(`${PUBLIC_URL}/${slug}`);

@@ -142,6 +142,17 @@ async function addBundledToolRegistrations({ deps, registry }: {
       unavailable.set(toAgentPluginToolId({ pluginId }), "bundled add-on disabled by default");
     }
   }
+  // The site-runtime registrar omits inactive capabilities entirely. Ask its real catalog loader
+  // which IDs could appear, with activation rows that exist only in this throwaway in-memory view.
+  const { pluginCapabilityTools } = await import("../../apps/website/src/features/plugin-runtime/capability-tool-registrations.js");
+  const { InMemoryPluginActivationRepo } = await import("@jini-ai/plugins/host");
+  const discovery = await deps.discoverPlugins();
+  const pluginActivationRepo = new InMemoryPluginActivationRepo({ initialRows: discovery.map(({ id: pluginId, version }) => ({
+    pluginId, version, workspaceId: deps.workspaceId, enabled: true, updatedAt: new Date(0).toISOString(),
+  })) });
+  for (const { id } of await pluginCapabilityTools.loadSources({ workspaceId: deps.workspaceId, discoverPlugins: async () => discovery, pluginActivationRepo })) {
+    if (!registry.has({ toolId: id })) unavailable.set(id, "site-runtime capability disabled by default");
+  }
   return unavailable;
 }
 
