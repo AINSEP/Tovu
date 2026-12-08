@@ -18,6 +18,8 @@ import { loginAsOwner } from "#src/server/__tests__/helpers/http-test-server";
 import { initSite } from "#src/server/runtime/composition/site-dir";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 
+import { FETCH_POLL_TIMEOUT_MS, loadFactor, waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
+
 const require = createRequire(import.meta.url);
 
 /**
@@ -122,38 +124,6 @@ function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, cwd?: string): 
 }
 
 /**
- * Scales a boot deadline by how oversubscribed this machine actually is.
- *
- * The 20s base below is generous on an idle box -- `tovu serve` answers in ~2s. But these are the
- * only tests that spawn the REAL CLI as a real process, and on 2026-08-19 a 7-agent run drove this
- * 8-core machine to load average 60-99; both spawn-based tests then blew the flat 20s deadline and
- * reported as failures on a codebase that was not broken. The wrong fix is mocking the boot: the
- * `CR-R04/CR-R01` test below exists precisely BECAUSE every other test spawned from the repo root,
- * which "accidentally made the process.cwd()-relative bug invisible" -- mocking would re-hide that
- * whole class of bug.
- *
- * So: stay fast on a quiet machine (multiplier 1 -> unchanged 20s, a genuinely dead server still
- * fails in 20s, not minutes) and grow proportionally with real contention, capped so a wedged
- * server can never turn a fast failure into a multi-minute hang. `loadavg()[0]` is the 1-minute
- * average -- the responsive one; `availableParallelism()` is the core count the runner itself uses
- * to size its worker pool. Ratio <= 1 means "not oversubscribed", so no extra grace.
- */
-function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
-  const ratio = os.loadavg()[0] / Math.max(cores, 1);
-  return Math.min(Math.max(ratio, 1), 6); // never shorter than base, never more than 6x
-}
-
-/**
- * Per-attempt cap for the polling loops below (`waitForHttpReady`, and the daemon-readiness loop
- * later in this file): a server that accepts the TCP connection but never answers otherwise wedges
- * a single bare `fetch()` forever, which starves the loop's own `Date.now() < deadline` re-check.
- * Flat rather than `loadFactor()`-scaled — the outer deadline already accounts for machine load, so
- * this only needs to be short enough that the loop actually gets to retry on schedule.
- */
-const FETCH_POLL_TIMEOUT_MS = 2000;
-
-/**
  * Bounds a single, non-retried fetch (an assertion made after `waitForHttpReady` already proved
  * the server is up) the same way `FETCH_POLL_TIMEOUT_MS` bounds a polling attempt — scaled by
  * {@link loadFactor} like every other post-boot timing assumption in this file, so a busier machine
@@ -162,43 +132,6 @@ const FETCH_POLL_TIMEOUT_MS = 2000;
 function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
   // `AbortSignal.timeout` throws ERR_OUT_OF_RANGE on the fractional value `loadFactor()` gives under load.
   return AbortSignal.timeout(Math.ceil(baseMs * loadFactor()));
-}
-
-// 45 s, not 20 s: a cold `tovu serve` boot measures ~12 s alone on a GitHub runner (main and the 12-02
-// merge alike, runs 47023635303 / 47017951570), and inside a full 4-core test shard the 20 s budget
-// (load-scaled only ~1.05x at load avg ~3.9) was missed by every spawned-serve test — a timing false
-// failure, not a slower boot. The deadline is still a bound: a hung boot fails here, just later.
-async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 45000): Promise<void> {
-  const factor = loadFactor();
-  const deadline = Date.now() + timeoutMs * factor;
-  let exited = false;
-  let exitCode: number | null = null;
-  let stdout = "";
-  child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString(); });
-  let stderr = "";
-  child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
-  child.on("exit", (code) => {
-    exited = true;
-    exitCode = code;
-  });
-  while (Date.now() < deadline) {
-    if (exited) throw new Error(`server process exited early (code ${exitCode}) before becoming ready; stderr:\n${stderr}`);
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(FETCH_POLL_TIMEOUT_MS) });
-      void res.text();
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  // Report the load the wait actually ran under: without it, a starved-machine timeout and a
-  // genuinely-broken server produce byte-identical CI output, which cost real debugging time on
-  // 2026-08-19 before anyone thought to check `uptime`.
-  throw new Error(
-    `timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s ` +
-      `(1-min load average ${os.loadavg()[0].toFixed(2)} across ${os.availableParallelism?.() ?? os.cpus().length} cores, ` +
-      `deadline scaled ${factor.toFixed(2)}x); stdout:\n${stdout}\nstderr:\n${stderr}`
-  );
 }
 
 /**
@@ -365,7 +298,7 @@ test("BR-02/AC-11: --port flag takes precedence over config.json.port", async ()
   const flagPort = await getFreePort();
   const child = spawnServe([dir, "--port", String(flagPort)]);
   try {
-    await waitForHttpReady(flagPort, child);
+    await waitForHttpReady({ port: flagPort, child });
     const res = await fetch(`http://127.0.0.1:${flagPort}/`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 200, "the --port flag's value must be the one actually bound, not config.json.port");
   } finally {
@@ -386,7 +319,7 @@ test("BR-02/AC-11: config.json.port is used when no --port flag is given", async
 
   const child = spawnServe([dir]);
   try {
-    await waitForHttpReady(configPort, child);
+    await waitForHttpReady({ port: configPort, child });
     const res = await fetch(`http://127.0.0.1:${configPort}/`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 200, "config.json.port must be honored when --port is absent");
   } finally {
@@ -408,7 +341,7 @@ test("BR-07: SIGTERM triggers a graceful stop (exit 0), and BR-04/EC-08: an expl
     stderrBuf += chunk.toString();
   });
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
     const res = await fetch(`http://127.0.0.1:${port}/welcome`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 200, "EC-08: the DIR's real seeded site must be served — if TOVU_CONTENT_DB had been mistakenly used, its nonexistent/unseeded db would not have this seeded post");
 
@@ -436,7 +369,7 @@ test("B1: serve against a site whose content.db has 2 workspace rows succeeds (b
   const port = await getFreePort();
   const child = spawnServe([dir, "--port", String(port)]);
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
     const res = await fetch(`http://127.0.0.1:${port}/welcome`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 200, "B1: serving must succeed and reach the original (oldest) workspace's seeded content, not crash");
     assert.match(await res.text(), /Welcome to Tovu/);
@@ -453,7 +386,7 @@ test("B1: serve against a site whose content.db has 2 workspace rows succeeds (b
     db.close();
     const reordered = spawnServe([dir, "--port", String(port)]);
     try {
-      await waitForHttpReady(port, reordered);
+      await waitForHttpReady({ port, child: reordered });
       const selected = await fetch(`http://127.0.0.1:${port}/later-oldest`, { signal: fetchTimeoutSignal() });
       assert.equal(selected.status, 200, "the later-inserted but older workspace must be served");
       assert.match(await selected.text(), /later-oldest-body-marker/);
@@ -490,7 +423,7 @@ test("B1: --workspace <id> selects a non-default workspace explicitly", async ()
   const port = await getFreePort();
   const child = spawnServe([dir, "--port", String(port), "--workspace", "ws-second"]);
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
     const res = await fetch(`http://127.0.0.1:${port}/welcome`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 404, "the original workspace's welcome post must be unavailable");
     const selected = await fetch(`http://127.0.0.1:${port}/second-article`, { signal: fetchTimeoutSignal() });
@@ -521,7 +454,7 @@ test("CR-R04/CR-R01 (systemic gap): tovu serve spawned from a DIFFERENT cwd than
   const port = await getFreePort();
   const child = spawnServe([dir, "--port", String(port)], {}, foreignCwd);
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
     const res = await fetch(`http://127.0.0.1:${port}/welcome`, { signal: fetchTimeoutSignal() });
     const body = await res.text();
     assert.equal(res.status, 200);
@@ -549,7 +482,7 @@ test("AC-08 (CLI-specific slice): a real HTTP request against a spawned tovu ser
   const port = await getFreePort();
   const child = spawnServe([dir, "--port", String(port)]);
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
     const res = await fetch(`http://127.0.0.1:${port}/welcome`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 200);
     const body = await res.text();
@@ -605,7 +538,7 @@ async function seedAndConflictOwnerRole({ dir, dbPath, identityEnv }: { dir: str
   const firstBootPort = await getFreePort();
   const firstBoot = spawnServe([dir, "--port", String(firstBootPort)], identityEnv);
   try {
-    await waitForHttpReady(firstBootPort, firstBoot);
+    await waitForHttpReady({ port: firstBootPort, child: firstBoot });
     const login = await fetch(`http://127.0.0.1:${firstBootPort}/api/admin/v1/auth/login`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ username: identityEnv.TOVU_ADMIN_USER, password: identityEnv.TOVU_ADMIN_PASSWORD }),
@@ -660,7 +593,7 @@ test("an identity re-seed failure from a non-built-in owner role conflict must b
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.match(stderrBuf, /seedIdentity: a non-built-in role named 'owner'/, "the injected seed failure must actually occur");
-    await waitForHttpReady(secondBootPort, secondBoot);
+    await waitForHttpReady({ port: secondBootPort, child: secondBoot });
     const res = await fetch(`http://127.0.0.1:${secondBootPort}/welcome`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 200, "the second boot must continue serving after the seed rejection");
     assert.match(await res.text(), /Welcome to Tovu/);
@@ -745,11 +678,11 @@ test("Constitution Article VIII proof: a request against a REALLY SPAWNED `tovu 
   };
   let child = spawnServe([dir, "--port", String(port)], childEnv);
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
     await installOtlpProvider({ port, collector });
     await stopGracefully(child);
     child = spawnServe([dir, "--port", String(port)], childEnv);
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
     const res = await fetch(`http://127.0.0.1:${port}${requestPath}`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 200);
     const requestId = res.headers.get("x-request-id");
@@ -772,7 +705,7 @@ test("2026-09-05 dispatch: tovu serve mints TOVU_AGENT_DAEMON_TOKEN before spawn
   // Explicitly omit any inherited token, so serve.ts must mint one itself.
   const child = spawnServe([dir, "--port", String(port)], { JINI_AGENT_DAEMON_PORT: String(daemonPort), TOVU_AGENT_DAEMON_TOKEN: undefined });
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
 
     // Identity/settings readiness still precedes daemon spawn, but registration is now cold.
     // Demand readiness as the signed-in owner before probing the daemon's own auth gate.

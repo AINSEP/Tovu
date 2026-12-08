@@ -15,6 +15,8 @@ import Database from "better-sqlite3";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 
+import { loadFactor, waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
+
 const require = createRequire(import.meta.url);
 
 /**
@@ -66,14 +68,6 @@ async function getFreePort(): Promise<number> {
   });
 }
 
-/** See `serve-command.integration.test.ts`'s identical helper for the full "why" — a shared, load-
- *  scaled deadline so a busy CI/dev machine does not turn a healthy boot into a false failure. */
-function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
-  const ratio = os.loadavg()[0] / Math.max(cores, 1);
-  return Math.min(Math.max(ratio, 1), 6);
-}
-
 function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = Math.round(30_000 * loadFactor())): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], { encoding: "utf8", env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env }, timeout: timeoutMs });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -83,35 +77,23 @@ function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}): ChildProcessWi
   return spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", ...args], { env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env } }) as ChildProcessWithoutNullStreams;
 }
 
-const FETCH_POLL_TIMEOUT_MS = 2000;
-
-async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 20000): Promise<void> {
-  const factor = loadFactor();
-  const deadline = Date.now() + timeoutMs * factor;
-  let exited = false;
-  let exitCode: number | null = null;
-  let stderrBuf = "";
-  child.stderr.on("data", (chunk: Buffer) => {
-    stderrBuf += chunk.toString();
-  });
-  child.on("exit", (code) => {
-    exited = true;
-    exitCode = code;
-  });
-  while (Date.now() < deadline) {
-    if (exited) throw new Error(`server process exited early (code ${exitCode}) before becoming ready; stderr:\n${stderrBuf}`);
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(FETCH_POLL_TIMEOUT_MS) });
-      void res.text();
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 150));
+test("site-key boot accepts a healthy response after 20 seconds on a busy CI runner", async t => {
+  t.mock.method(os, "availableParallelism", () => 4);
+  t.mock.method(os, "loadavg", () => [4, 4, 4]);
+  let elapsed = 0;
+  t.mock.method(Date, "now", () => elapsed);
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => {
+    if (elapsed === 0) {
+      elapsed = 30_000;
+      throw new Error("The site is still starting.");
     }
-  }
-  throw new Error(
-    `timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s; stderr so far:\n${stderrBuf}`
-  );
-}
+    return new Response("ready");
+  });
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
+  t.after(() => { child.kill(); });
+  await waitForHttpReady({ port: 31234, child });
+  assert.equal(fetchMock.mock.callCount(), 2);
+});
 
 async function stopGracefully(child: ChildProcessWithoutNullStreams, timeoutMs = 10000): Promise<number | null> {
   const scaled = timeoutMs * loadFactor();
@@ -192,7 +174,7 @@ test("site-key plan §A3a: a fresh tovu serve boot, with no key anywhere, mints 
   const port = await getFreePort();
   const child = spawnServe([dir, "--port", String(port)], isolatedEnv(tempHome));
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
 
     assert.ok(fs.existsSync(perSiteFilePath), `expected ${perSiteFilePath} to exist after boot — ensureSiteKeyForBoot must mint it when nothing else resolves`);
     const written = fs.readFileSync(perSiteFilePath, "utf8").trim();
@@ -217,7 +199,7 @@ test("site-key plan §A3a: a site with sealed key-dependent data and no key anyw
   const port = await getFreePort();
   const child = spawnServe([dir, "--port", String(port)], isolatedEnv(tempHome));
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
 
     assert.ok(!fs.existsSync(perSiteFilePath), `expected ${perSiteFilePath} to NOT exist — ensureSiteKeyForBoot must refuse to mint over pre-existing sealed data, never orphan it`);
   } finally {
@@ -244,7 +226,7 @@ test("2026-10-05: a dev site whose .site-meta.json holds only the site-key field
   const port = await getFreePort();
   const child = spawnServe([dir, "--port", String(port)], isolatedEnv(tempHome));
   try {
-    await waitForHttpReady(port, child);
+    await waitForHttpReady({ port, child });
 
     const meta = JSON.parse(fs.readFileSync(path.join(dir, ".site-meta.json"), "utf8")) as Record<string, unknown>;
     assert.equal(meta.siteKeyId, siteKeyId);
