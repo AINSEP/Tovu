@@ -47,19 +47,18 @@ export async function startTestServer(
   // port on 127.0.0.1 (macOS), and requests then reach that process instead of this app.
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  ownTestListener({ t, server });
+  onTeardown({ t, step: () => closeTestListener({ server }) });
 
   const address = server.address() as AddressInfo;
   return `http://127.0.0.1:${address.port}`;
 }
 
-/** Own the listener as soon as it binds, even if its caller's later setup rejects. */
-export function ownTestListener({ t, server }: { t: Pick<test.TestContext, "after">; server: Server }): void {
-  onTeardown({ t, step: () => new Promise<void>((resolve) => {
-    // Closing first prevents a new connection from racing with an SSE socket being destroyed.
+/** Closing first prevents new connections from racing with a held SSE socket being destroyed. */
+export function closeTestListener({ server }: { server: Server }): Promise<void> {
+  return new Promise(resolve => {
     server.close(() => resolve());
     server.closeAllConnections();
-  }) });
+  });
 }
 
 /** Logs in as the seeded dev owner (`admin`/`tovu-dev`) and returns the session cookie. */

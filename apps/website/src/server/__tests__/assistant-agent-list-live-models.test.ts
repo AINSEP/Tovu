@@ -10,7 +10,7 @@ import express from "express";
 
 import { AGENT_DAEMON_TOKEN_ENV_VAR, setExecutionCredential } from "../../assistant/index.js";
 import { startTestServer, loginAsOwner, loginAsBarePrincipal } from "./helpers/http-test-server.js";
-import { ownTestListener } from "./helpers/http-test-server.js";
+import { closeTestListener } from "./helpers/http-test-server.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -61,6 +61,10 @@ const daemonEnvBefore = {
   token: process.env[AGENT_DAEMON_TOKEN_ENV_VAR],
 };
 
+// Own the socket separately from setup, which may reject before it can return a harness.
+let standInServer: Server | undefined;
+test.after(() => standInServer && closeTestListener({ server: standInServer }));
+
 async function startStandInDaemon(): Promise<{ origin: string; server: Server }> {
   const server = createServer((req, res) => {
     daemonRequestCount += 1;
@@ -76,7 +80,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  ownTestListener({ t: test, server });
+  standInServer = server;
   const { port } = server.address() as AddressInfo;
   return { origin: `http://127.0.0.1:${port}`, server };
 }

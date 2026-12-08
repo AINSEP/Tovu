@@ -14,7 +14,7 @@ import { clearAssistantDaemonFailure, recordAssistantDaemonFailure, isAssistantD
 import type { RouteDeps } from "../routes/types.js";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { assertSpanOmits, createInMemoryOtel } from "../../platform/observability/__tests__/fixtures/in-memory-otel.js";
-import { startTestServer, loginAsOwner, ownTestListener } from "./helpers/http-test-server.js";
+import { startTestServer, loginAsOwner, closeTestListener } from "./helpers/http-test-server.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -70,6 +70,10 @@ let activeRefusal: number | undefined;
 let abandonedStreamClosed: Promise<void> = Promise.resolve();
 
 /** The stand-in agent daemon: records every inbound request, then answers in the shape the real route would. */
+// Own the socket separately from setup, which may reject before it can return a harness.
+let standInServer: Server | undefined;
+test.after(() => standInServer && closeTestListener({ server: standInServer }));
+
 async function startStandInDaemon(): Promise<{ origin: string; server: Server }> {
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -179,7 +183,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  ownTestListener({ t: test, server });
+  standInServer = server;
   const { port } = server.address() as AddressInfo;
   return { origin: `http://127.0.0.1:${port}`, server };
 }

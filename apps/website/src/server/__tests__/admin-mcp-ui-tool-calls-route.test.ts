@@ -10,7 +10,7 @@ import express from "express";
 
 import { A2UI_ACTIONS_PATH, AGENT_DAEMON_TOKEN_ENV_VAR, MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "../../assistant/index.js";
 import type { RouteDeps } from "../routes/types.js";
-import { startTestServer, loginAsOwner, ownTestListener } from "./helpers/http-test-server.js";
+import { startTestServer, loginAsOwner, closeTestListener } from "./helpers/http-test-server.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -42,6 +42,10 @@ interface RecordedRequest {
 let recorded: RecordedRequest[] = [];
 
 /** Stand-in agent daemon: records every inbound request, then answers as the real redemption route would. */
+// Own the socket separately from setup, which may reject before it can return a harness.
+let standInServer: Server | undefined;
+test.after(() => standInServer && closeTestListener({ server: standInServer }));
+
 async function startStandInDaemon(): Promise<{ origin: string; server: Server }> {
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -59,7 +63,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  ownTestListener({ t: test, server });
+  standInServer = server;
   const { port } = server.address() as AddressInfo;
   return { origin: `http://127.0.0.1:${port}`, server };
 }

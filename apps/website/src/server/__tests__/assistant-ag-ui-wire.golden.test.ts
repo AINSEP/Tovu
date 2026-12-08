@@ -14,7 +14,7 @@ import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 import { AGENT_DAEMON_TOKEN_ENV_VAR } from "../../assistant/index.js";
 import { resetAssistantDaemonSingletonForTests, startAssistantDaemon } from "../runtime/lifecycle/daemon-supervisor.js";
 import type { RouteDeps } from "../routes/types.js";
-import { loginAsOwner, startTestServer, ownTestListener } from "./helpers/http-test-server.js";
+import { loginAsOwner, startTestServer, closeTestListener } from "./helpers/http-test-server.js";
 
 /**
  * @file T0-1 of the AG-UI design (S0): the exact bytes the admin AG-UI route answers for a scripted
@@ -107,6 +107,10 @@ function writeScript(res: ServerResponse): void {
   res.end();
 }
 
+// Own the socket separately from setup, which may reject before it can return a harness.
+let standInServer: Server | undefined;
+test.after(() => standInServer && closeTestListener({ server: standInServer }));
+
 async function startStandInDaemon(): Promise<{ origin: string; server: Server }> {
   const server = createServer((req, res) => {
     req.resume();
@@ -123,7 +127,7 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  ownTestListener({ t: test, server });
+  standInServer = server;
   return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
 }
 
