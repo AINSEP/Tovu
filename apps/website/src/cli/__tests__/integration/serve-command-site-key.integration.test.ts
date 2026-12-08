@@ -89,7 +89,9 @@ test("site-key boot accepts a healthy response after 20 seconds on a busy CI run
     }
     return new Response("ready");
   });
-  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+  });
   t.after(() => { child.kill(); });
   await waitForHttpReady({ port: 31234, child });
   assert.equal(fetchMock.mock.callCount(), 2);

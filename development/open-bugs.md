@@ -2603,3 +2603,11 @@ Evidence: Open-Marketing ADS-memory/.local-artifacts/codex-runs/2026-12-03-day/f
 - OPEN — With imports restored, 14 vault-write transcript assertions differ from the golden. Vendor, source-control, publish peers and media differ on all three backends, and external MCP differs on SQLite and PGlite.
 - L · FIXED ae4816fbe2 — nine new test listeners now bind to `127.0.0.1`. The ratchet reports zero new calls against the unchanged baseline.
 - M · FIXED ed3a077803 — the route tests now assert both returned refusal details and the empty `refusals` array.
+
+### 2026-12-08 — Tovu overnight review follow-ups
+
+- N1 · OPEN — The site-key readiness regression test spawns a Node child without the coverage-isolation environment. The coverage wiring guard catches it.
+- N2 · OPEN — The adopted-site test still uses its own 20-second HTTP wait. In run 48034010175 it timed out with a one-minute load of 3.21.
+- N3 · OPEN — The plugin SDK serve integration test still uses a private 20-second HTTP wait and timed out in run 48034010175.
+- O1 · KNOWN (accepted) — Since a2c52bd492, in-app runs do not add the development dispatch marker. A site AGENTS.md with a startup ceremony can therefore run it on each chat turn.
+- O2 · OPEN — The real daemon catalog integration test retained the runless refusal cases but no longer checks live-run data-table search, describe, and props schema.
