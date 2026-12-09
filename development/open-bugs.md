@@ -5,6 +5,10 @@ Fixing one is its own piece of work: write the failing test first, then change t
 
 
 
+## Cookie consent plan review (2026-12-09, found by Opus plan reviewer for tovu-8f)
+- [ ] **Jini consent `deploymentCheck` refuses deploy with CONSENT_UNAVAILABLE** (`Jini/packages/cookie-consent/src/site/service.ts:144-162`). Breaks the owner rule "consent never blocks publish or export". Fix is in the consent plan, step 4b: turn the refusal into a warning.
+- [ ] **Raw tracker snippets in theme HTML are never held** (inline GTM, Meta Pixel, Hotjar, Clarity, TikTok, and raw `<script src>`). Only theme-manifest scripts reach the hold seams (`Jini/.../static-tier.ts:93`, Tovu `template-render.ts:97`); `readiness.ts:26-33` marks the rest unmanaged. Leaves a gap against "known trackers held by default". The fix waits on an owner choice (consent plan job J8).
+
 ## 0.1.35 release (2026-12-02, tovu-22)
 - **Risk:** Desktop Release 47048027845 builds the same admin (no typecheck gate in `desktop-release.yml`). Don't publish the 0.1.35 draft until the fix lands and a hand-check passes.
 - `@jini-ai/commerce` isn't published at 0.7.5 (npm latest 0.7.2, next 0.7.3-next.3); Tovu pins `^0.7.3-next.3`, a prerelease in prod. Publish commerce with the next Jini release.
