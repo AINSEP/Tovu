@@ -1028,3 +1028,9 @@ When the Codex child process exits before reporting a result, the adapter emits 
 ## 2026-12-09 — Jini reporter-backed hooks still require no-op callbacks (N6)
 - Found by: Opus reviewer (tovu-8f)
 - Status: OPEN. Ask Jini to make `log` / `report` optional in `useStoredConversations` / `useCheckRow` when a reporter is supplied, so Tovu can remove `ignoreIncidentCopy`.
+
+## 2026-12-09 (tovu-8f) Desktop unit gate compiles the real Swift helper; times out under machine load
+- Found by: tovu-8f, on the third pre-push attempt. Layer: Tovu desktop tests (`src/speech/mac-on-device-transcriber.test.ts`, "the real Swift helper (darwin toolchain)").
+- Symptom: `swiftc` hit its 110 s timeout at load ~30, so "check command emits the availability JSON contract" failed. Run on its own, it passes (21/21).
+- Root: the unit gate does real toolchain work, a full Swift compile, with a fixed timeout, and the gate shares the machine with several Electron apps and agents. This is the same class as the CLI boundary timeouts fixed in e6413765f6.
+- Fix (proposed): move the real-toolchain contract test into a separate darwin smoke lane (the packaged-speech smoke). Keep only the hermetic contract tests in the unit gate.

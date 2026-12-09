@@ -121,10 +121,12 @@ async function assertDesktopDisconnect({ entry, readyMessage, t }: { entry: stri
   const child = spawn(process.execPath, ['--input-type=module', '--eval', entry], {
     env: desktopEnv(), detached: true, stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
   });
+  const { stdout: out, stderr: err } = child;
+  assert.ok(out && err, 'stdout and stderr are piped');
   let stdout = '';
   let stderr = '';
-  child.stdout.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
-  child.stderr.setEncoding('utf8').on('data', (text: string) => { stderr += text; });
+  out.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
+  err.setEncoding('utf8').on('data', (text: string) => { stderr += text; });
   t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); });
   const [ready] = await Promise.race([
     once(child, 'message', { signal: AbortSignal.timeout(45_000) }),
@@ -137,8 +139,8 @@ async function assertDesktopDisconnect({ entry, readyMessage, t }: { entry: stri
   const signal = AbortSignal.timeout(2_000);
   const stopped = Promise.all([
     once(child, 'exit', { signal }),
-    once(child.stdout, 'end', { signal }),
-    once(child.stderr, 'end', { signal }),
+    once(out, 'end', { signal }),
+    once(err, 'end', { signal }),
   ]);
   child.disconnect();
   const [exit] = await stopped;
