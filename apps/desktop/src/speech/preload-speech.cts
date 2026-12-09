@@ -2,16 +2,16 @@
  * @file The renderer-facing half of the speech feature: exposes `window.tovuVoice` via
  * `contextBridge` so the admin web app (loaded by `createWindow` in `main.ts`, running with
  * `contextIsolation: true, sandbox: true, nodeIntegration: false`) can reach the two IPC handlers
- * `@jini-ai/desktop-host/shell/speech/speech-ipc` registers, without gaining any other Node/Electron access.
+ * `@jini-ai/voice/desktop` registers, without gaining any other Node/Electron access.
  *
  * `window.tovuVoice` existing at all is also the renderer's own capability signal: the composer
  * slot on the Tovu-admin side (`apps/admin/src/features/voice-input/`) checks for its presence to
  * decide whether it is even running inside this desktop shell. Its absence does not hide the mic
  * affordance — the button still renders in a plain browser tab, disabled, saying that voice input
  * needs the desktop app because transcription runs on-device (see
- * `apps/admin/src/features/voice-input/voice-unavailability.ts`).
+ * `@jini-ai/voice/react`).
  *
- * Wired into `main.ts` as every site window's `webPreferences.preload` — see `@jini-ai/desktop-host/shell/speech/speech-ipc`'s own
+ * Wired into `main.ts` as every site window's `webPreferences.preload` — see `@jini-ai/voice/desktop`'s own
  * header and `main.ts`'s `SPEECH_PRELOAD_PATH` doc.
  *
  * **`window.tovuFiles` (SPEC-053) is this file's second, unrelated bridge — same file for the same
@@ -44,11 +44,11 @@
  * contextBridge isolation and microphone permission prompts still need the owner smoke check.
  */
 import electron = require("electron");
-// Speech bridge implementation and rationale: Jini/packages/desktop-host/src/speech/speech-bridge.ts.
+// Speech bridge implementation and rationale: Jini/packages/voice/src/desktop/preload/speech-bridge.ts.
 // A static require lets the preload bundler inline the ESM package into its CommonJS output.
-const { createSpeechBridge }: typeof import("@jini-ai/desktop-host/speech", { with: { "resolution-mode": "import" } }) = require("@jini-ai/desktop-host/speech");
+const { createSpeechBridge }: typeof import("@jini-ai/voice/desktop/preload", { with: { "resolution-mode": "import" } }) = require("@jini-ai/voice/desktop/preload");
 // Type-only (erased from the bundle): the renderer-visible shape is Jini's shared speech contract, also used by the admin's voice input.
-type SpeechTranscribeRequest = import("@jini-ai/core/contracts/speech-transcription", { with: { "resolution-mode": "import" } }).SpeechTranscribeRequest;
+type SpeechTranscribeRequest = import("@jini-ai/voice", { with: { "resolution-mode": "import" } }).SpeechTranscribeRequest;
 const { contextBridge, ipcRenderer, webUtils } = electron;
 declare const window: { readonly location: { readonly pathname: string } };
 // Declare only this DOM global: the shared preload tsconfig omits DOM so the ESM preload needs

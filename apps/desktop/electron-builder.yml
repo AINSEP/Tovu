@@ -46,6 +46,8 @@ files:
   # (app-builder-lib/out/fileMatcher.js:177-220) builds the node_modules matcher from the `!`
   # patterns in `files:` ONLY, then prepends `**/*`. Positive patterns above are ignored there —
   # which is why `node_modules` ships at all despite never being named in this list.
+  # Keep @jini-ai/voice/dist/macos/speech-helper.swift in app.asar. Jini copies it to the writable
+  # speech cache before calling swiftc, so no extraResources copy or asarUnpack rule is needed.
   - "!node_modules/@oven/**/*"
   - "!node_modules/@rollup/**/*"
 
@@ -193,7 +195,7 @@ mac:
     - en
   extendInfo:
     # Under hardened runtime, mic capture is refused without the matching entitlement, and without
-    # this usage string TCC kills the process on first mic access. Read by admin's `mic-capture.ts`
+    # this usage string TCC kills the process on first mic access. Read by Jini Voice's browser PCM
     # `getUserMedia` call for voice input in the editor.
     NSMicrophoneUsageDescription: "Tovu uses the microphone for voice input in the editor."
 

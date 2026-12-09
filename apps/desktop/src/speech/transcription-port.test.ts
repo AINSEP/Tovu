@@ -1,11 +1,12 @@
 /**
- * @file Direct tests for `@jini-ai/desktop-host/speech`'s platform selection bound with Tovu wording. No Electron, no real
+ * @file Direct tests for `@jini-ai/voice/macos`'s platform selection bound with Tovu wording. No Electron, no real
  * macOS port — `createMacPort` is a plain injected factory here.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { resolveTranscriptionPort as resolvePort, unavailablePort as unavailable, type TranscriptionPort } from "@jini-ai/desktop-host/speech";
+import type { TranscriptionPort } from "@jini-ai/voice/desktop";
+import { resolveTranscriptionPort as resolvePort, unavailablePort as unavailable } from "@jini-ai/voice/macos";
 import { SPEECH_HOST } from "./speech-host-config.ts";
 // Tovu's wording bound onto the Jini selector, exactly as `SPEECH_HOST` feeds it in production.
 const unavailablePort = ({ reason }: { reason: string }) => unavailable({ reason, message: SPEECH_HOST.transcriptionMessages.unavailable });

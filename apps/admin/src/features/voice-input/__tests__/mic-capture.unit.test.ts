@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createMicPushToTalkCapture } from "../mic-capture";
+import { createMicPushToTalkCapture, VoiceCaptureError } from "@jini-ai/voice/browser";
 
 function fakeMicrophone() {
   type Frame = { inputBuffer: { getChannelData: () => Float32Array } };
@@ -24,7 +24,7 @@ function fakeMicrophone() {
     close = close;
   });
   const transcribe = vi.fn(async () => ({ text: "hello", elapsedMs: 0 }));
-  const capture = createMicPushToTalkCapture({ voicePort: { isAvailable: async () => ({ available: true }), transcribe } });
+  const capture = createMicPushToTalkCapture({ isAvailable: async () => ({ available: true }), transcribe });
   return { capture, grant: () => grant(stream), stopTrack, processor, openGraph, close, transcribe };
 }
 
@@ -36,7 +36,7 @@ describe("microphone capture", () => {
     const start = mic.capture.start();
     await mic.capture.cancel();
     mic.grant();
-    await start;
+    await expect(start).rejects.toMatchObject({ code: "capture-cancelled" });
 
     expect(mic.stopTrack).toHaveBeenCalledTimes(1);
     expect(mic.openGraph).not.toHaveBeenCalled();
@@ -46,11 +46,9 @@ describe("microphone capture", () => {
   it("stops a late grant without opening an audio graph after stop", async () => {
     const mic = fakeMicrophone();
     const start = mic.capture.start();
-    const text = await mic.capture.stopAndTranscribe();
+    await expect(mic.capture.stopAndTranscribe()).rejects.toBeInstanceOf(VoiceCaptureError);
     mic.grant();
-    await start;
-
-    expect(text).toBe("");
+    await expect(start).rejects.toMatchObject({ code: "capture-cancelled" });
     expect(mic.stopTrack).toHaveBeenCalledTimes(1);
     expect(mic.openGraph).not.toHaveBeenCalled();
     expect(mic.transcribe).not.toHaveBeenCalled();
@@ -70,7 +68,7 @@ describe("microphone capture", () => {
     expect(mic.processor.onaudioprocess).toBeNull();
     onFrame({ inputBuffer: { getChannelData: () => new Float32Array([0.75]) } });
 
-    await expect(result).resolves.toBe("hello");
+    await expect(result).resolves.toEqual({ text: "hello", elapsedMs: 0 });
     expect(mic.close).toHaveBeenCalledTimes(1);
     expect(mic.transcribe).toHaveBeenCalledExactlyOnceWith({ samples: new Float32Array([0.25]), sampleRate: 16_000 });
   });

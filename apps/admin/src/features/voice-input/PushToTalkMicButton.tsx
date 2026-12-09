@@ -1,11 +1,11 @@
 import { useRef } from "react";
 import { useT } from "@jini-ai/chat/react";
 
-import { useMicButtonView } from "@jini-ai/admin/screens/voice-input/hooks/mic-button-view.hooks";
+import { useMicButtonView } from "@jini-ai/voice/react";
 import { usePushToTalk, type UsePushToTalkOverrides } from "./hooks/use-push-to-talk.hooks";
 import type { VoiceInputPort } from "./voice-input-port";
 import { useSpaceHoldToTalk } from "./hooks/use-space-hold-to-talk.hooks";
-import "@jini-ai/admin/screens/voice-input/push-to-talk-mic-button.css";
+import "@jini-ai/voice/react/styles.css";
 
 /**
  * @file The composer's push-to-talk mic button — a `leadingAccessory` slot consumer for
@@ -24,7 +24,7 @@ import "@jini-ai/admin/screens/voice-input/push-to-talk-mic-button.css";
  */
 interface PushToTalkMicButtonProps {
   /** Receives the transcript once a recording finishes with non-empty content. Wire this to
-   *  `ChatPane`'s `composerHandle.insertText` — see `use-composer-voice-input.hooks.ts`. */
+   *  `ChatPane`'s `composerHandle.insertText` via Jini Voice's `useComposerVoiceInput`. */
   onTranscript: (text: string) => void;
   voicePort: VoiceInputPort | null;
   /** Injectable seam for testing (a fake voice port and/or capture backend), same "useX" DI

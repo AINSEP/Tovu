@@ -143,8 +143,9 @@ import { createShutdownTracker, routeQuitSignals, decideBeforeQuit, createLastWi
 // Repeated-quit/drain rationale: Jini/packages/desktop-host/src/shutdown/quit-drain-gate.ts.
 import { isShellPageUrl, isSameOrigin, isExternalBrowserUrl, installGuestWindowOpenPolicy } from "@jini-ai/desktop-host/electron/navigation-policy";
 import { isHostedSignInLinkPath, isHostedMcpSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
-import { registerNativeSpeechIpc } from "@jini-ai/desktop-host/shell/speech/speech-ipc";
-import { SPEECH_HOST } from "../speech/speech-host-config.ts";
+import { registerNativeSpeechIpc } from "@jini-ai/voice/desktop";
+import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
+import { packagedSpeechHelperBinaryPath, SPEECH_HOST } from "../speech/speech-host-config.ts";
 import { registerFindInPageIpc, relayFindResults } from "../find-in-page-ipc.ts";
 import { registerHandoffForwarding } from "@jini-ai/desktop-host/electron/handoff";
 import { IMPORT_HANDOFF_CHANNELS, IMPORT_HANDOFF_SENDER_REFUSED, importHandoffRequest } from "../contracts/import-handoff.ts";
@@ -282,7 +283,7 @@ interface SiteOpenOptions {
 
 /** Preload for every window this shell creates, regardless of boot mode — see `createWindow`. It
  *  is what makes `window.tovuVoice` exist inside Electron at all; see `preload-speech.cts`'s and
- *  `@jini-ai/desktop-host/shell/speech/speech-ipc`'s own headers for the wiring gap this closes (both were built and tested with
+ *  `@jini-ai/voice/desktop`'s own headers for the wiring gap this closes (both were built and tested with
  *  neither this path nor {@link registerSpeechIpc} ever called from here).
  *
  *  The COMPILED file, not `src/speech/preload-speech.cts` itself: Electron's sandboxed preload loader
@@ -1064,7 +1065,10 @@ function registerAppWideIpc(): void {
   // call (fired from the preload the instant the page mounts) never races an unregistered
   // channel — see `SPEECH_PRELOAD_PATH`'s own doc for why this and the preload path are both
   // needed for `window.tovuVoice` to exist at all.
-  registerNativeSpeechIpc({ ipcMain, isTrustedSender: ({ senderUrl }) => isShellPage({ raw: senderUrl }), host: SPEECH_HOST });
+  const speechPort = buildDefaultTranscriptionPort({ platform: process.platform, host: SPEECH_HOST }, app.isPackaged
+    ? { binaryPath: packagedSpeechHelperBinaryPath({ userDataDir: app.getPath("userData") }) }
+    : {});
+  registerNativeSpeechIpc({ ipcMain, isTrustedSender: ({ senderUrl }) => isShellPage({ raw: senderUrl }), host: SPEECH_HOST, port: speechPort });
   // General, not sites-home-only: registered here for the same reason `registerSpeechIpc` is —
   // resolves its target from `event.sender` at call time, so it needs no per-window setup and is
   // harmless to register even for a boot mode whose window never calls it (no preload exposes

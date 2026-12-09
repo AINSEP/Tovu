@@ -47,6 +47,7 @@
     "@jini-ai/sidecar": "^0.7.11",
     "@jini-ai/ui": "^0.7.11",
     "@jini-ai/user-management": "^0.7.11",
+    "@jini-ai/voice": "^0.7.11",
     "@mcp-ui/client": "7.1.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@radix-ui/react-checkbox": "^1.3.11",

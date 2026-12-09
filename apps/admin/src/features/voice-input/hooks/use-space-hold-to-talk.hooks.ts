@@ -17,24 +17,11 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-import { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "@jini-ai/admin/screens/voice-input/hooks/space-hold-config";
+import { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "@jini-ai/voice";
+import { findComposerTextarea } from "@jini-ai/voice/react";
 
 /** The class `@jini-ai/chat`'s `Composer` puts on its root element. */
 const COMPOSER_ROOT_SELECTOR = ".jini-composer";
-/** The class `@jini-ai/chat`'s `Composer` puts on its textarea. */
-const COMPOSER_INPUT_SELECTOR = ".jini-composer-input";
-
-/**
- * Finds the composer textarea that owns `anchor`.
- *
- * @param required.anchor - Any element rendered inside the composer — in practice the mic button itself.
- * @returns The textarea, or `null` when the anchor is detached or the composer chrome changed.
- * @complexity Time/space: O(d) in DOM depth for the ancestor walk.
- */
-export function findComposerTextarea({ anchor }: { anchor: HTMLElement | null }, _options = {}): HTMLTextAreaElement | null {
-  const root = anchor?.closest(COMPOSER_ROOT_SELECTOR) ?? null;
-  return root?.querySelector<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR) ?? null;
-}
 
 interface UseSpaceHoldToTalkOptions {
   /** Any element inside the composer; the textarea is found from it. */

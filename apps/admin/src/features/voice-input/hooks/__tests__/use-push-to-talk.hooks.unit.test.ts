@@ -2,8 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { describeCaptureError, usePushToTalk } from "../use-push-to-talk.hooks";
-import type { PushToTalkCapture } from "../../mic-capture";
-import type { TranscriptionAvailability } from "@jini-ai/core/contracts/speech-transcription";
+import type { PushToTalkCapture, TranscriptionAvailability, TranscriptionResult } from "@jini-ai/voice";
 import type { VoiceInputPort } from "../../voice-input-port";
 
 /**
@@ -26,7 +25,7 @@ function fakeCapture(overrides: Partial<PushToTalkCapture> = {}): PushToTalkCapt
   return {
     start: vi.fn().mockResolvedValue(undefined),
     cancel: vi.fn().mockResolvedValue(undefined),
-    stopAndTranscribe: vi.fn().mockResolvedValue(""),
+    stopAndTranscribe: vi.fn().mockResolvedValue({ text: "", elapsedMs: 0 }),
     ...overrides,
   };
 }
@@ -93,8 +92,26 @@ describe("usePushToTalk — availability", () => {
 });
 
 describe("usePushToTalk — recording lifecycle", () => {
+  it("finishes once when the browser capture reaches its duration limit before release", async () => {
+    let onLimit: (() => void) | undefined;
+    const capture = fakeCapture({
+      start: async (options) => { onLimit = options?.onDurationLimit; },
+      stopAndTranscribe: vi.fn().mockResolvedValue({ text: "bounded recording", elapsedMs: 0 }),
+    });
+    const voicePort = fakePort();
+    const onTranscript = vi.fn();
+    const { result } = renderHook(() => usePushToTalk({ options: { onTranscript, voicePort }, overrides: { createCapture: () => capture } }));
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => { result.current.startHold(); });
+    expect(result.current.indicator.isRecording).toBe(true);
+    await act(async () => { onLimit?.(); });
+    act(() => result.current.endHold());
+    expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+    expect(onTranscript).toHaveBeenCalledExactlyOnceWith("bounded recording");
+  });
+
   it("ignores another hold start while a recording is already active", async () => {
-    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("one recording") });
+    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue({ text: "one recording", elapsedMs: 0 }) });
     const port = fakePort();
     const onTranscript = vi.fn();
     const createCapture = vi.fn(() => capture);
@@ -116,7 +133,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     const discarded = fakeCapture({
       start: () => start,
     });
-    const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("next hold") });
+    const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue({ text: "next hold", elapsedMs: 0 }) });
     const port = fakePort();
     const onTranscript = vi.fn();
     let attempts = 0;
@@ -142,7 +159,7 @@ describe("usePushToTalk — recording lifecycle", () => {
   });
 
   it("pointerdown -> mic granted -> recording indicator; pointerup -> transcript delivered to onTranscript", async () => {
-    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("publish the homepage") });
+    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue({ text: "publish the homepage", elapsedMs: 0 }) });
     const port = fakePort();
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
@@ -162,7 +179,7 @@ describe("usePushToTalk — recording lifecycle", () => {
   });
 
   it("does not call onTranscript when the recognizer returns only whitespace/empty text", async () => {
-    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("   ") });
+    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue({ text: "   ", elapsedMs: 0 }) });
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
       usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
@@ -276,9 +293,9 @@ describe("usePushToTalk — recording lifecycle", () => {
   });
 
   it("times out a hung recognizer and ignores its late result during the next hold", async () => {
-    let deliverLate!: (text: string) => void;
+    let deliverLate!: (result: TranscriptionResult) => void;
     const hung = fakeCapture({ stopAndTranscribe: () => new Promise((resolve) => { deliverLate = resolve; }) });
-    const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("second hold") });
+    const next = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue({ text: "second hold", elapsedMs: 0 }) });
     const createCapture = vi.fn().mockReturnValueOnce(hung).mockReturnValueOnce(next);
     const onTranscript = vi.fn();
     const port = fakePort();
@@ -300,7 +317,7 @@ describe("usePushToTalk — recording lifecycle", () => {
       await act(async () => { result.current.startHold(); });
       expect(result.current.indicator.isRecording).toBe(true);
 
-      await act(async () => { deliverLate("too late"); });
+      await act(async () => { deliverLate({ text: "too late", elapsedMs: 0 }); });
       expect(onTranscript).not.toHaveBeenCalled();
       expect(result.current.indicator.isRecording).toBe(true);
       await act(async () => { result.current.endHold(); });
@@ -312,7 +329,7 @@ describe("usePushToTalk — recording lifecycle", () => {
 
   it("a retry after an error works: pointerdown from the error state starts a fresh capture", async () => {
     const deniedCapture = fakeCapture({ start: vi.fn().mockRejectedValue(new Error("Permission denied")) });
-    const grantedCapture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("retry worked") });
+    const grantedCapture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue({ text: "retry worked", elapsedMs: 0 }) });
     let callCount = 0;
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>

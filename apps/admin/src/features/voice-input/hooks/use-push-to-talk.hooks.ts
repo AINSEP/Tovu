@@ -1,18 +1,19 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { TranscriptionAvailability } from "@jini-ai/core/contracts/speech-transcription";
 import type { VoiceInputPort } from "../voice-input-port";
-import { NO_DESKTOP_SHELL_REASON, describeVoiceUnavailability } from "@jini-ai/admin/screens/voice-input/voice-unavailability";
-import { createMicPushToTalkCapture, type PushToTalkCapture } from "../mic-capture";
+import { NO_DESKTOP_SHELL_REASON, describeAvailability } from "@jini-ai/voice/react";
+import { createMicPushToTalkCapture } from "@jini-ai/voice/browser";
 import {
   INITIAL_PUSH_TO_TALK_STATE,
   describePushToTalkIndicator,
   nextPushToTalkState,
+  type PushToTalkCapture,
+  type TranscriptionAvailability,
   type PushToTalkEvent,
   type PushToTalkIndicator,
   type PushToTalkState,
-} from "@jini-ai/admin/screens/voice-input/hooks/push-to-talk-state.hooks";
+} from "@jini-ai/voice";
 
 /**
  * @file Orchestrates the push-to-talk gesture: probes the supplied voice port,
@@ -64,25 +65,7 @@ interface PushToTalkController {
   endHold: () => void;
 }
 
-/**
- * Splits the probe's raw availability record into the two values the UI actually consumes.
- *
- * Extracted rather than inlined so `usePushToTalk` itself stays inside this repo's complexity
- * ceiling, and so the "no reason while probing, no reason once available" invariant is assertable
- * on its own.
- *
- * @param required.availability - `null` while the probe is still in flight.
- * @complexity Time/space: O(1).
- */
-export function describeAvailability({ availability }: { availability: TranscriptionAvailability | null }, _options = {}): {
-  available: boolean | null;
-  unavailableReason: string | undefined;
-} {
-  if (availability === null) return { available: null, unavailableReason: undefined };
-  if (availability.available) return { available: true, unavailableReason: undefined };
-  return { available: false, unavailableReason: describeVoiceUnavailability({ reason: availability.reason, appName: "Tovu" }) };
-}
-
+// Jini Voice 0.7.11 bounds capture duration but does not time out a hung transcription.
 const TRANSCRIPTION_TIMEOUT_MS = 30_000;
 
 /** Release the recorder and discard any pending result. */
@@ -115,26 +98,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
     if (capture) discardCapture(capture);
   }, []);
 
-  const { available, unavailableReason } = describeAvailability({ availability });
-  const startHold = useCallback(() => {
-    if (!voicePort || available !== true || captureRef.current) return false;
-    const capture = createCapture({ voicePort });
-    captureRef.current = capture;
-    transition({ type: "start" });
-    void capture.start().then(
-      () => {
-        if (captureRef.current !== capture) return;
-        transition({ type: "mic-granted" });
-      },
-      (error: unknown) => {
-        if (captureRef.current !== capture) return;
-        captureRef.current = null;
-        transition({ type: "mic-denied", reason: describeCaptureError({ error }) });
-      },
-    );
-    return true;
-  }, [available, voicePort, createCapture, transition]);
-
+  const { available, unavailableReason } = describeAvailability({ availability }, { appName: "Tovu" });
   const endHold = useCallback(() => {
     const capture = captureRef.current;
     if (!capture) return;
@@ -161,7 +125,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
       if (finish({ type: "transcribe-failed", reason: "Transcription timed out. Try again." })) discardCapture(capture);
     }, TRANSCRIPTION_TIMEOUT_MS);
     void capture.stopAndTranscribe().then(
-      (text) => {
+      ({ text }) => {
         if (finish({ type: "transcript-ready" }) && text.trim().length > 0) onTranscript(text);
       },
       (error: unknown) => {
@@ -169,6 +133,29 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
       },
     );
   }, [onTranscript, transition]);
+
+  const startHold = useCallback(() => {
+    if (!voicePort || available !== true || captureRef.current) return false;
+    const capture = createCapture(voicePort);
+    captureRef.current = capture;
+    transition({ type: "start" });
+    void capture.start({
+      onDurationLimit: () => {
+        if (captureRef.current === capture) endHold();
+      },
+    }).then(
+      () => {
+        if (captureRef.current !== capture) return;
+        transition({ type: "mic-granted" });
+      },
+      (error: unknown) => {
+        if (captureRef.current !== capture) return;
+        captureRef.current = null;
+        transition({ type: "mic-denied", reason: describeCaptureError({ error }) });
+      },
+    );
+    return true;
+  }, [available, voicePort, createCapture, endHold, transition]);
 
   return { available, unavailableReason, indicator: describePushToTalkIndicator(state), startHold, endHold };
 }

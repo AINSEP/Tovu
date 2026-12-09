@@ -1,5 +1,5 @@
 /**
- * @file Direct tests for `@jini-ai/desktop-host/shell/speech/mac-on-device-transcriber` (bound by `speech-host-config.ts`) with injected dependencies, plus a
+ * @file Direct tests for `@jini-ai/voice/macos` (bound by `speech-host-config.ts`) with injected dependencies, plus a
  * darwin-only contract check against the compiled Swift helper.
  */
 import test, { after, before, describe } from "node:test";
@@ -9,8 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
-import { ensureHelperCompiled, checkAvailability, transcribeWav, parseHelperJson } from "@jini-ai/desktop-host/speech/macos";
-import { createNativeMacTranscriptionPort, speechHelperSourcePath } from "@jini-ai/desktop-host/shell/speech/mac-on-device-transcriber";
+import { ensureHelperCompiled, checkAvailability, transcribeWav, parseHelperJson, createNativeMacTranscriptionPort, speechHelperSourcePath } from "@jini-ai/voice/macos";
 import { SPEECH_HOST, macTranscriberMessages, DEFAULT_BINARY_PATH } from "./speech-host-config.ts";
 // Bound with Tovu's product values exactly as `main/index.ts` binds them (via SPEECH_HOST.mac).
 const createMacOnDeviceTranscriptionPort = (_required: Record<string, never>, overrides: Parameters<typeof createNativeMacTranscriptionPort>[1] = {}) => createNativeMacTranscriptionPort(SPEECH_HOST.mac, overrides);
@@ -215,7 +214,7 @@ describe("the real Swift helper (darwin toolchain)", { skip: process.platform !=
   let compiled: SpawnSyncReturns<string> | undefined;
   before(() => {
     buildDir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-speech-contract-"));
-    compiled = spawnSync("swiftc", ["-module-cache-path", path.join(buildDir, "cache"), speechHelperSourcePath({}), "-o", path.join(buildDir, "helper")], { encoding: "utf8", timeout: 110000 });
+    compiled = spawnSync("swiftc", ["-module-cache-path", path.join(buildDir, "cache"), speechHelperSourcePath(), "-o", path.join(buildDir, "helper")], { encoding: "utf8", timeout: 110000 });
   }, { timeout: 120000 });
   after(() => fs.rmSync(buildDir, { recursive: true, force: true }));
 
@@ -295,7 +294,7 @@ test("a failed scratch write still attempts to remove the recording", async () =
 
 // REGRESSION: fails if the native capability check requests Speech authorization.
 test("the published helper probes without prompting and cancels timed-out recognition", () => {
-  const source = fs.readFileSync(speechHelperSourcePath({}), "utf8");
+  const source = fs.readFileSync(speechHelperSourcePath(), "utf8");
   const checkBody = source.slice(source.indexOf("func runCheck("), source.indexOf("func runTranscribe("));
   assert.match(checkBody, /SFSpeechRecognizer\.authorizationStatus\(\)/);
   assert.doesNotMatch(checkBody, /resolveSpeechAuthorization|requestAuthorization/);

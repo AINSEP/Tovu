@@ -145,8 +145,9 @@ test("the packaged shell does NOT ship the Bun runtimes or the Rollup natives", 
 
 test("those exclusions are narrow — the packages the shell actually loads still ship", () => {
   const patterns = configuredFilePatterns();
-  // @jini-ai/chat is apps/desktop's ONLY production dependency; excluding it would empty the app.
   assert.equal(shipsNodeModulePath(patterns, "node_modules/@jini-ai/chat/dist/index.js"), true);
+  // Jini reads the Swift source beside its native adapter before staging it for swiftc.
+  assert.equal(shipsNodeModulePath(patterns, "node_modules/@jini-ai/voice/dist/macos/speech-helper.swift"), true);
   // A sibling scope whose name shares the `@` prefix but nothing else.
   assert.equal(shipsNodeModulePath(patterns, "node_modules/@mcp-ui/server/dist/index.js"), true);
   // Not `@oven`: a package whose name merely starts with the same letters.

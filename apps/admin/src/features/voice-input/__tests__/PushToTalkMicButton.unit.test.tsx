@@ -1,10 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { SPACE_HOLD_TO_TALK_MS } from "@jini-ai/admin/screens/voice-input/hooks/space-hold-config";
+import { SPACE_HOLD_TO_TALK_MS, type PushToTalkCapture } from "@jini-ai/voice";
 
 import { PushToTalkMicButton } from "../PushToTalkMicButton";
-import type { PushToTalkCapture } from "../mic-capture";
 import type { VoiceInputPort } from "../voice-input-port";
 
 /**
@@ -20,7 +19,7 @@ function fakePort(overrides: Partial<VoiceInputPort> = {}): VoiceInputPort {
 }
 
 function fakeCapture(overrides: Partial<PushToTalkCapture> = {}): PushToTalkCapture {
-  return { start: vi.fn().mockResolvedValue(undefined), cancel: vi.fn().mockResolvedValue(undefined), stopAndTranscribe: vi.fn().mockResolvedValue(""), ...overrides };
+  return { start: vi.fn().mockResolvedValue(undefined), cancel: vi.fn().mockResolvedValue(undefined), stopAndTranscribe: vi.fn().mockResolvedValue({ text: "", elapsedMs: 0 }), ...overrides };
 }
 
 describe("PushToTalkMicButton", () => {
@@ -78,7 +77,7 @@ describe("PushToTalkMicButton", () => {
   });
 
   it("shows the unmistakable recording state after pointerdown, and clears it after pointerup with the transcript delivered", async () => {
-    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue("publish the homepage") });
+    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue({ text: "publish the homepage", elapsedMs: 0 }) });
     const onTranscript = vi.fn();
     render(<PushToTalkMicButton onTranscript={onTranscript} voicePort={fakePort()} overrides={{ createCapture: () => capture }} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });

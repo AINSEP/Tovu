@@ -1,8 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SPACE_HOLD_TO_TALK_MS } from "@jini-ai/admin/screens/voice-input/hooks/space-hold-config";
-import { findComposerTextarea, useSpaceHoldToTalk } from "../use-space-hold-to-talk.hooks";
+import { SPACE_HOLD_TO_TALK_MS } from "@jini-ai/voice";
+import { findComposerTextarea } from "@jini-ai/voice/react";
+import { useSpaceHoldToTalk } from "../use-space-hold-to-talk.hooks";
 
 /**
  * @file The DOM-wiring half of the hold-space gesture, on a hand-built stand-in for

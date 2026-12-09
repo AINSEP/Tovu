@@ -1,12 +1,13 @@
 /**
- * @file Direct tests for `@jini-ai/desktop-host/shell/speech/speech-ipc`. No real Electron `ipcMain` — a tiny fake that records
+ * @file Direct tests for `@jini-ai/voice/desktop`. No real Electron `ipcMain` — a tiny fake that records
  * `handle(channel, fn)` registrations and lets the test invoke them directly, plus an injected
  * fake port so no real recognizer or filesystem is touched.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { registerNativeSpeechIpc, MAX_TRANSCRIBE_SAMPLES } from "@jini-ai/desktop-host/shell/speech/speech-ipc";
+import { registerNativeSpeechIpc, MAX_TRANSCRIBE_SAMPLES, type TranscriptionPort } from "@jini-ai/voice/desktop";
+import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
 import { SPEECH_HOST, IPC_CHANNEL_IS_AVAILABLE, IPC_CHANNEL_TRANSCRIBE } from "./speech-host-config.ts";
 // Bound with Tovu's product values exactly as `main/index.ts` binds them.
 type RegisterArgs = Omit<Parameters<typeof registerNativeSpeechIpc>[0], "host">;
@@ -30,7 +31,7 @@ function fakeIpcMain() {
 
 test("registerSpeechIpc registers both channels", () => {
   const ipcMain = fakeIpcMain();
-  registerSpeechIpc({ ipcMain, isTrustedSender }, { port: { isAvailable: async () => ({ available: true }), transcribe: async () => ({ text: "", elapsedMs: 0 }) } });
+  registerSpeechIpc({ ipcMain, isTrustedSender, port: { isAvailable: async () => ({ available: true }), transcribe: async () => ({ text: "", elapsedMs: 0 }) } });
   assert.equal(typeof ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE), "function");
   assert.equal(typeof ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE), "function");
 });
@@ -38,7 +39,7 @@ test("registerSpeechIpc registers both channels", () => {
 test("the isAvailable handler relays the injected port's result verbatim", async () => {
   const ipcMain = fakeIpcMain();
   const port = { isAvailable: async () => ({ available: false, reason: "on-device-recognition-unavailable" }), transcribe: async () => assert.fail() };
-  registerSpeechIpc({ ipcMain, isTrustedSender }, { port });
+  registerSpeechIpc({ ipcMain, isTrustedSender, port });
 
   const result = await ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE)!(TRUSTED_EVENT);
   assert.deepEqual(result, { available: false, reason: "on-device-recognition-unavailable" });
@@ -47,14 +48,14 @@ test("the isAvailable handler relays the injected port's result verbatim", async
 test("the transcribe handler encodes the incoming samples to WAV before handing them to the port", async () => {
   const ipcMain = fakeIpcMain();
   let receivedWav: Buffer | undefined;
-  const port = {
+  const port: TranscriptionPort = {
     isAvailable: async () => assert.fail(),
-    transcribe: async ({ wavBuffer }: { wavBuffer: Buffer }) => {
-      receivedWav = wavBuffer;
+    transcribe: async ({ wavBuffer }) => {
+      receivedWav = Buffer.from(wavBuffer);
       return { text: "ok", elapsedMs: 10 };
     },
   };
-  registerSpeechIpc({ ipcMain, isTrustedSender }, { port });
+  registerSpeechIpc({ ipcMain, isTrustedSender, port });
 
   const result = await ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(TRUSTED_EVENT, [0, 0.5, -0.5], 16000);
 
@@ -70,29 +71,31 @@ test("the transcribe handler encodes the incoming samples to WAV before handing 
   }
 });
 
-test("a rejected transcribe from the port propagates to the IPC caller rather than being swallowed", async () => {
+test("a rejected transcribe gives the IPC caller a safe error rather than a raw recognizer failure", async () => {
   const ipcMain = fakeIpcMain();
   const port = { isAvailable: async () => assert.fail(), transcribe: async () => { throw new Error("recognition failed"); } };
-  registerSpeechIpc({ ipcMain, isTrustedSender }, { port });
+  registerSpeechIpc({ ipcMain, isTrustedSender, port });
 
-  await assert.rejects(() => ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(TRUSTED_EVENT, [0], 16000), /recognition failed/);
+  await assert.rejects(() => ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(TRUSTED_EVENT, [0], 16000), {
+    message: /^The recording could not be transcribed\. Try recording again\.( \(error ERR-[\da-f-]+\))?$/i,
+  });
 });
 
 /** Registers against a port that records every call, so a test can prove a refusal reached nothing. */
 function registerRecording(options: { maxSamples?: number } = {}) {
   const ipcMain = fakeIpcMain();
   const calls: string[] = [];
-  const port = {
+  const port: TranscriptionPort = {
     isAvailable: async () => {
       calls.push("isAvailable");
       return { available: true };
     },
-    transcribe: async ({ wavBuffer }: { wavBuffer: Buffer }) => {
+    transcribe: async ({ wavBuffer }) => {
       calls.push(`transcribe:${wavBuffer.length}`);
       return { text: "ok", elapsedMs: 1 };
     },
   };
-  registerSpeechIpc({ ipcMain, isTrustedSender }, { port, ...options });
+  registerSpeechIpc({ ipcMain, isTrustedSender, port }, options);
   const transcribe = (event: unknown, samples: unknown, sampleRate: unknown) => ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(event, samples, sampleRate);
   const isAvailable = (event: unknown) => ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE)!(event);
   return { calls, transcribe, isAvailable };
@@ -115,7 +118,7 @@ async function rejectsWith(call: () => unknown, pattern: RegExp) {
 test("registerSpeechIpc refuses to register without a sender check, rather than trusting every page", () => {
   const port = { isAvailable: async () => assert.fail(), transcribe: async () => assert.fail() };
   // @ts-expect-error -- no isTrustedSender: the type rejects it, and this asserts the runtime does too.
-  assert.throws(() => registerSpeechIpc({ ipcMain: fakeIpcMain() }, { port }), /isTrustedSender is required/);
+  assert.throws(() => registerSpeechIpc({ ipcMain: fakeIpcMain(), port }), /isTrustedSender is required/);
 });
 
 test("both channels refuse a sender whose page this app does not serve, before reaching the port", async () => {
@@ -134,7 +137,7 @@ test("the sender check sees the sending frame's url, exactly", async () => {
   const ipcMain = fakeIpcMain();
   const seen: string[] = [];
   const port = { isAvailable: async () => ({ available: true }), transcribe: async () => assert.fail() };
-  registerSpeechIpc({ ipcMain, isTrustedSender: ({ senderUrl }: { senderUrl: string }) => (seen.push(senderUrl), true) }, { port });
+  registerSpeechIpc({ ipcMain, port, isTrustedSender: ({ senderUrl }: { senderUrl: string }) => (seen.push(senderUrl), true) });
   await ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE)!({ senderFrame: { url: "http://127.0.0.1:9/admin/x?y=1" } });
   assert.deepEqual(seen, ["http://127.0.0.1:9/admin/x?y=1"]);
 });
@@ -211,14 +214,15 @@ test("an invalid recording cap rejects before registering either handler", () =>
   for (const maxSamples of [-1, 0.5, Infinity, Number.NaN]) {
     const ipcMain = fakeIpcMain();
     const port = { isAvailable: async () => assert.fail(), transcribe: async () => assert.fail() };
-    assert.throws(() => registerSpeechIpc({ ipcMain, isTrustedSender }, { port, maxSamples }), RangeError);
+    assert.throws(() => registerSpeechIpc({ ipcMain, isTrustedSender, port }, { maxSamples }), RangeError);
     assert.equal(ipcMain.handlers.size, 0);
   }
 });
 
-test("without an injected port, a non-macOS host registers the default port, which reports unavailable", async () => {
+test("a non-macOS host can register its default port, which reports unavailable", async () => {
   const ipcMain = fakeIpcMain();
-  registerSpeechIpc({ ipcMain, isTrustedSender }, { platform: "linux" });
+  const port = buildDefaultTranscriptionPort({ platform: "linux", host: SPEECH_HOST });
+  registerSpeechIpc({ ipcMain, isTrustedSender, port });
   const result = await ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE)!(TRUSTED_EVENT) as { available: boolean; reason?: string };
   assert.equal(result.available, false);
   assert.ok(result.reason, "the unavailable port names why");

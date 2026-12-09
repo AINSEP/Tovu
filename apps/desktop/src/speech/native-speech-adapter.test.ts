@@ -5,12 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { createNativeMacTranscriptionPort } from '@jini-ai/desktop-host/shell/speech/mac-on-device-transcriber';
-import { buildDefaultTranscriptionPort, registerNativeSpeechIpc } from '@jini-ai/desktop-host/shell/speech/speech-ipc';
+import { registerNativeSpeechIpc } from '@jini-ai/voice/desktop';
+import { buildDefaultTranscriptionPort, createNativeMacTranscriptionPort } from '@jini-ai/voice/macos';
 import { SPEECH_HOST, IPC_CHANNEL_IS_AVAILABLE, IPC_CHANNEL_TRANSCRIBE } from './speech-host-config.ts';
-// Bound with Tovu's product values exactly as `main/index.ts` binds them.
-type RegisterArgs = Omit<Parameters<typeof registerNativeSpeechIpc>[0], 'host'>;
-const registerSpeechIpc = (args: RegisterArgs, options: Parameters<typeof registerNativeSpeechIpc>[1] = {}) => registerNativeSpeechIpc({ ...args, host: SPEECH_HOST }, options);
 type MacOverrides = Parameters<typeof createNativeMacTranscriptionPort>[1];
 const createMacOnDeviceTranscriptionPort = (_required: Record<string, never>, overrides: MacOverrides = {}) => createNativeMacTranscriptionPort(SPEECH_HOST.mac, overrides);
 const buildDefaultPort = ({ platform }: { platform: NodeJS.Platform }, overrides: MacOverrides = {}) => buildDefaultTranscriptionPort({ platform, host: SPEECH_HOST }, overrides);
@@ -76,10 +73,12 @@ test('unsupported default speech remains unavailable and IPC disposal removes bo
   assert.deepEqual(await port.isAvailable(), { available: false, reason: 'unsupported-platform:linux' });
   const registered: string[] = [];
   const removed: string[] = [];
-  const dispose = registerSpeechIpc({
+  const dispose = registerNativeSpeechIpc({
     ipcMain: { handle: (channel) => { registered.push(channel); }, removeHandler: (channel) => { removed.push(channel); } },
     isTrustedSender: () => true,
-  }, { port });
+    host: SPEECH_HOST,
+    port,
+  });
   dispose();
   assert.deepEqual(registered, [IPC_CHANNEL_IS_AVAILABLE, IPC_CHANNEL_TRANSCRIBE]);
   assert.deepEqual(removed, registered);

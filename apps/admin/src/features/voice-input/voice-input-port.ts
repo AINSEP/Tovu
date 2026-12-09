@@ -4,13 +4,13 @@
  * when this admin app is running inside the Electron desktop shell, never in a plain browser tab.
  * That presence check IS the capability gate: `getVoiceInputPort({ targetWindow: undefined })` returns `null` outside
  * Electron. A `null` port is reported as `available: false` carrying the
- * `NO_DESKTOP_SHELL_REASON` code, which `voice-unavailability.ts` turns into the line the disabled
+ * `NO_DESKTOP_SHELL_REASON` code, which Jini Voice turns into the line the disabled
  * mic button shows — the affordance renders and explains itself rather than vanishing, since a
  * control that is simply absent reads as a missing feature rather than an unavailable one.
  *
  * This module knows nothing about recording, keybindings, or UI.
  */
-import type { SpeechBridge } from "@jini-ai/core/contracts/speech-transcription";
+import type { SpeechBridge } from "@jini-ai/voice";
 
 /** The bridge `preload-speech.cts` exposes via `contextBridge.exposeInMainWorld("tovuVoice", ...)`; its wire shape is Jini's shared `SpeechBridge` contract, the same one the desktop shell implements. */
 export type VoiceInputPort = SpeechBridge;

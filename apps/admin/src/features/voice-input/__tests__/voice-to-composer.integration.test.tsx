@@ -2,13 +2,12 @@ import userEvent from "@testing-library/user-event";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "@/__tests__/chat-surfaces-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatPane } from "@jini-ai/chat/react";
+import { ChatPane, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
 import type { ChatTransport, StartRunInput } from "@jini-ai/chat/core";
 
 import { PushToTalkMicButton } from "../PushToTalkMicButton";
-import { useComposerVoiceInput } from "../hooks/use-composer-voice-input.hooks";
-import { SPACE_HOLD_TO_TALK_MS } from "@jini-ai/admin/screens/voice-input/hooks/space-hold-config";
-import type { PushToTalkCapture } from "../mic-capture";
+import { useComposerVoiceInput } from "@jini-ai/voice/react";
+import { SPACE_HOLD_TO_TALK_MS, type PushToTalkCapture } from "@jini-ai/voice";
 import type { VoiceInputPort } from "../voice-input-port";
 
 /**
@@ -50,7 +49,7 @@ function createFakeCapture(transcript: string): PushToTalkCapture {
   return {
     start: async () => {},
     cancel: async () => {},
-    stopAndTranscribe: async () => transcript,
+    stopAndTranscribe: async () => ({ text: transcript, elapsedMs: 0 }),
   };
 }
 
@@ -60,7 +59,7 @@ const fakeVoicePort: VoiceInputPort = {
 };
 
 function VoiceComposerHarness({ transport, transcript }: { transport: ChatTransport; transcript: string }) {
-  const voiceInput = useComposerVoiceInput();
+  const voiceInput = useComposerVoiceInput<ChatPaneComposerHandle>();
   return (
     <ChatPane
       transport={transport}

@@ -24,10 +24,10 @@ import { STORAGE_SHEET_ENABLED, createStorageSheetBridge } from '../contracts/st
  * preload is unsandboxed, so a relative import resolves, and the contracts are pure constant/type
  * modules with no Node surface of their own.
  */
-// Narrow speech bridge: Jini/packages/desktop-host/src/speech/speech-bridge.ts.
+// Narrow speech bridge: Jini/packages/voice/src/desktop/preload/speech-bridge.ts.
 import { createSiteThemePreviewBridge } from '../contracts/site-theme-preview-bridge.js';
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
-import { createSpeechBridge } from '@jini-ai/desktop-host/speech';
+import { createSpeechBridge } from '@jini-ai/voice/desktop/preload';
 import { createPreloadSubscriber } from '@jini-ai/desktop-host/electron/preload';
 import { RUNNER_AGENT_INVENTORY_CHANNELS } from '../contracts/runtime-inventory.js';
 import { RUNNER_APP_CHECK_FOR_UPDATES_CHANNEL, RUNNER_APP_VERSION_CHANNEL } from '../contracts/app-version.js';
