@@ -15,14 +15,15 @@
  * A raw directory walk would have to reimplement `.gitignore` (`dist/`, `node_modules/`, packaged
  * release output) or hardcode those exclusions a second time, and the two lists would drift. `git
  * ls-files -co --exclude-standard` already applies the repo's own ignore rules and reports both
- * tracked files and untracked-but-not-ignored ones — the same "would this land in a commit" shape
- * `check-tree-quiet.ts`'s `gitDirtyPaths` uses for the same reason.
+ * tracked files and untracked-but-not-ignored ones. It also lists tracked paths deleted in the
+ * working tree, so check that each path still exists before applying the guard.
  *
  * Usage: node scripts/check-js-backslide.ts
  * Exit codes: 0 = no JavaScript-family file exists outside the allowlist.
  *             1 = at least one does (each is named, with a fix hint).
  */
 import { execFileSync } from "node:child_process";
+import { lstatSync } from "node:fs";
 import path from "node:path";
 import { redactLocalText } from "@jini-ai/diagnostics/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
@@ -43,17 +44,15 @@ const ALLOWLIST = [
   "apps/desktop/src/speech/preload-speech.cjs",
 ];
 
-/** Every path under `apps/desktop` git would include in a commit right now — tracked plus
- *  untracked-but-not-ignored, so build output and `node_modules` never appear.
- *  @complexity O(1) plus git's own cost. */
+/** Existing tracked and non-ignored untracked paths under `apps/desktop`.
+ *  @complexity O(n) for n listed paths, plus git's own cost. */
 function candidatePaths(): string[] {
-  const output = execFileSync("git", ["-C", REPO_ROOT, "ls-files", "-co", "--exclude-standard", "--", "apps/desktop"], {
+  const output = execFileSync("git", ["-C", REPO_ROOT, "ls-files", "-coz", "--exclude-standard", "--", "apps/desktop"], {
     encoding: "utf8",
   });
   return output
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .split("\0")
+    .filter((entry) => entry.length > 0 && lstatSync(path.join(REPO_ROOT, entry), { throwIfNoEntry: false }) !== undefined);
 }
 
 /** A one-line fix hint for a single offending path — rename it, or add it to `ALLOWLIST` above with

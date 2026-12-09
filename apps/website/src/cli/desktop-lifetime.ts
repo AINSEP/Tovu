@@ -17,6 +17,7 @@ function bindDesktopLifetime(): void {
   // Detached serve children already have a private IPC pipe. EOF also arrives after a SIGKILL,
   // unlike the parent's before-quit handler. A listening site keeps its own event loop alive.
   if (process.connected) {
+    // After the startup check, the disconnect event covers the rest of this process's lifetime.
     process.once("disconnect", exitAfterDesktopClosed);
     process.channel?.unref();
   }

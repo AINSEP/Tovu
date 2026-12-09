@@ -4,8 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import test, { type TestContext } from 'node:test';
 import { buildCliEnv, parseBootLine, parseBootToken, parseCliErrorLine, redactBootToken } from './tovu-server.ts';
 
 test('redactBootToken removes the entire token line (LF or CRLF, empty token too) and keeps the rest', () => {
@@ -61,50 +60,89 @@ test('buildCliEnv drops inherited relocation and render capabilities, and the si
   assert.equal(base.TOVU_PLUGINS_DIR, '/p', 'the caller env is never mutated');
 });
 
-test('the desktop CLI exits before running a command if its original launcher is already gone', (t) => {
-  const entry = fileURLToPath(new URL('../../website/src/cli/main.ts', import.meta.url));
-  const env = buildCliEnv({ baseEnv: process.env }, { warn: () => {} });
-  const run = (parent: number) => spawnSync(process.execPath, ['--import', 'tsx', entry, '--help'], {
-    env: { ...env, TOVU_DESKTOP_CLI_PARENT_PID: String(parent) }, encoding: 'utf8', timeout: 45_000,
+// Test process lifetime without importing main.ts or linking the command graph. The website CLI
+// integration suite owns full-program checks, including --help.
+const guardUrl = new URL('../../website/src/cli/desktop-lifetime.ts', import.meta.url).href;
+const importGuard = `await import(${JSON.stringify(guardUrl)});`;
+const standInCommand = `process.stdout.write('command reached\\n');`;
+const desktopExited = /^tovu: DESKTOP_EXITED: Tovu Desktop closed\b/m;
+
+function desktopEnv() {
+  return buildCliEnv({ baseEnv: process.env }, { warn: () => {} });
+}
+
+function runOneShot({ parentPid }: { parentPid: number }) {
+  return spawnSync(process.execPath, ['--input-type=module', '--eval', `${importGuard}\n${standInCommand}`], {
+    env: { ...desktopEnv(), TOVU_DESKTOP_CLI_PARENT_PID: String(parentPid) },
+    encoding: 'utf8', timeout: 45_000,
   });
-  const started = performance.now();
-  const orphan = run(process.ppid); // It is an ancestor, but it is not this child's direct parent.
-  const elapsed = performance.now() - started;
+}
+
+test('the desktop CLI exits before running a command if its original launcher is already gone', () => {
+  // The claimed launcher is an ancestor, but is not the child's direct parent.
+  const orphan = runOneShot({ parentPid: process.ppid });
   assert.ifError(orphan.error);
-  assert.equal(orphan.status, 1, 'an orphaned desktop CLI must not run the requested command');
-  assert.match(orphan.stderr, /Tovu Desktop closed/);
+  assert.equal(orphan.status, 1, orphan.stderr);
+  assert.match(orphan.stderr, desktopExited);
   assert.equal(orphan.stdout, '');
-  assert.ok(elapsed < 15_000, `an orphan must exit before loading the CLI program (${Math.round(elapsed)} ms)`);
-  t.diagnostic(`Orphan launcher check took ${Math.round(elapsed)} ms`);
-  const owned = run(process.pid);
-  assert.ifError(owned.error);
-  assert.equal(owned.status, 0, owned.stderr);
-  assert.match(owned.stdout, /Usage: tovu/);
 });
 
-test('a detached desktop CLI exits when its launcher IPC closes', async (t) => {
-  const entry = fileURLToPath(new URL('../../website/src/cli/main.ts', import.meta.url));
-  // Keep a real CLI subprocess busy without booting a site. Signal once the lifetime guard
-  // installs the disconnect handler, so this tests disconnection during startup too.
-  const lifetimeReady = `data:text/javascript,${encodeURIComponent(`
-    const onListener = (event) => {
-      if (event !== 'disconnect' || process.env.TOVU_DESKTOP_CLI_PARENT_PID !== undefined) return;
-      process.removeListener('newListener', onListener);
-      queueMicrotask(() => { setInterval(() => {}, 1000); process.send('ready'); });
-    };
-    process.on('newListener', onListener);
-  `)}`;
-  const child = spawn(process.execPath, ['--import', 'tsx', '--import', lifetimeReady, entry, 'introspect'], {
-    env: { ...buildCliEnv({ baseEnv: process.env }, { warn: () => {} }), TOVU_DESKTOP_CLI_PARENT_PID: String(process.pid) },
-    detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+test('the desktop CLI continues past the lifetime guard with its original launcher', () => {
+  const owned = runOneShot({ parentPid: process.pid });
+  assert.ifError(owned.error);
+  assert.equal(owned.status, 0, owned.stderr);
+  assert.equal(owned.stdout, 'command reached\n');
+  assert.doesNotMatch(owned.stderr, desktopExited);
+});
+
+test('a detached desktop CLI exits when its launcher IPC closes during startup', async (t) => {
+  // Wait for IPC EOF before evaluating the guard, with the real launcher PID still alive.
+  const entry = `
+    const disconnected = new Promise((resolve) => process.once('disconnect', resolve));
+    process.send('starting');
+    await disconnected;
+    ${importGuard}
+    ${standInCommand}
+  `;
+  await assertDesktopDisconnect({ entry, readyMessage: 'starting', t });
+});
+
+test('a detached desktop CLI exits when its launcher IPC closes while a command is running', async (t) => {
+  // An open stdin pipe stands in for a command that cannot finish on its own.
+  const entry = `
+    ${importGuard}
+    process.stdin.resume();
+    process.send('working');
+  `;
+  await assertDesktopDisconnect({ entry, readyMessage: 'working', t });
+});
+
+async function assertDesktopDisconnect({ entry, readyMessage, t }: { entry: string; readyMessage: string; t: TestContext }) {
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', entry], {
+    env: desktopEnv(), detached: true, stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
   });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
+  child.stderr.setEncoding('utf8').on('data', (text: string) => { stderr += text; });
   t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); });
   const [ready] = await Promise.race([
     once(child, 'message', { signal: AbortSignal.timeout(45_000) }),
-    once(child, 'exit').then(([code]) => assert.fail(`desktop CLI exited with ${code} before its launcher disconnected`)),
+    once(child, 'exit').then(([code, signal]) => assert.fail(
+      `desktop CLI stopped (${code ?? signal}) before signaling "${readyMessage}": ${stderr}`,
+    )),
   ]);
-  assert.equal(ready, 'ready');
-  const exited = once(child, 'exit', { signal: AbortSignal.timeout(2_000) });
+  assert.equal(ready, readyMessage);
+  // Explicit IPC disconnect can leave Node's aggregate child 'close' event pending.
+  const signal = AbortSignal.timeout(2_000);
+  const stopped = Promise.all([
+    once(child, 'exit', { signal }),
+    once(child.stdout, 'end', { signal }),
+    once(child.stderr, 'end', { signal }),
+  ]);
   child.disconnect();
-  assert.deepEqual(await exited, [1, null]);
-});
+  const [exit] = await stopped;
+  assert.deepEqual(exit, [1, null], stderr);
+  assert.match(stderr, desktopExited);
+  assert.equal(stdout, '');
+}

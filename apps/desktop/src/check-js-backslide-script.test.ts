@@ -5,12 +5,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { lstatSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ALLOWLIST, candidatePaths, runJsBackslideCheck } from "../scripts/check-js-backslide.ts";
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "check-js-backslide.ts");
+const REPO_ROOT = path.resolve(path.dirname(SCRIPT), "../../..");
 
 function capture() {
   const out: string[] = [];
@@ -51,6 +53,9 @@ test("the real lister reads git's view of apps/desktop, and the real entry exits
   const paths = candidatePaths();
   assert.ok(paths.includes("apps/desktop/package.json"));
   assert.ok(paths.every((entry) => entry.startsWith("apps/desktop/") && !entry.includes("node_modules/")));
+  for (const entry of paths) {
+    assert.ok(lstatSync(path.join(REPO_ROOT, entry), { throwIfNoEntry: false }), `must not list a deleted path: ${entry}`);
+  }
   const child = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8", timeout: 60_000 });
   const expected = runJsBackslideCheck({ listPaths: () => paths, out: () => undefined, err: () => undefined });
   assert.equal(child.status, expected, child.stderr);

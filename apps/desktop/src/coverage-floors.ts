@@ -1,6 +1,6 @@
 /**
  * @file Per-area coverage floors for `apps/desktop`, as pure functions, plus the test passes that
- * produce the lcov. `scripts/check-coverage.ts` runs those passes and calls these functions.
+ * produce the lcov. Both `scripts/test.ts` and `scripts/check-coverage.ts` run those passes.
  *
  * ## The trap this is shaped around: a coverage percentage cannot see its own scope shrinking
  *
@@ -251,13 +251,12 @@ export function formatPerFileBranch({ result, policy }: { result: PerFileBranchR
   ].join("\n");
 }
 /**
- * The test passes `scripts/check-coverage.ts` runs, split by DIRECTORY. Probe P4 (2026-09-12,
+ * The test passes used by `npm test` and the coverage gate, split by DIRECTORY. Probe P4 (2026-09-12,
  * `ADS-memory/.local-artifacts/desktop-ts/phase0-probes.md`): after a `.js`-to-`.ts` rename, bare
  * node reproduces the file's lcov image exactly, but tsx does not. esbuild's `__name` helper adds a
  * fake function and branch per file and lands hits on the wrong lines. So every main-process test,
  * `.js` or `.ts`, runs on bare node. Only the renderer and contracts `.test.ts` files, whose `.js`
- * specifiers need bundler resolution, run under tsx. `package.json`'s `test` script carries the
- * same split, and `coverage-runner-split.test.ts` fails when the two disagree.
+ * specifiers need bundler resolution, run under tsx. Both runners consume this split directly.
  * The node pass enables module mocks for both preload exposure/parity tests, just as `npm test`
  * does; enabling them only in the suite would leave the coverage gate unable to run those tests.
  * It also loads `scripts/resolve-ts-ext.ts`, so a main test can import a contract or website module

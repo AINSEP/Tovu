@@ -58,6 +58,9 @@ test('the default error reporter sends the shell payload through the actual prel
     assert.equal(window.dispatchEvent(error), false, 'the browser must not log the private exception again');
     const id = assertIncidentLog({ args: log.mock.calls[0]?.arguments,
       message: '[tovu-desktop] [incident] Handle window error failed', cause: 'pinned stack' }).id;
+    const meta = log.mock.calls[0]?.arguments[1] as Record<string, unknown>;
+    assert.equal(Object.hasOwn(meta, 'appVersion'), false, 'the renderer does not know the app version');
+    assert.equal(Object.hasOwn(meta, 'jiniVersion'), false, 'the renderer does not know the Jini version');
     assert.deepEqual(received, [{ payload: { kind: 'error',
       message: `The app encountered an unexpected error. (error ${id})`, stack: '' } }]);
   } finally {

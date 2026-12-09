@@ -1013,10 +1013,18 @@ When the Codex child process exits before reporting a result, the adapter emits 
 - Symptom: in `tovu-server.boundaries.test.ts`, both "exits before running a command if its original launcher is already gone" and "a detached desktop CLI exits when its launcher IPC closes" hit spawnSync ETIMEDOUT (45 s) under load. At load ~9 they pass, in 39 s and 20 s.
 - Root: `apps/website/src/cli/main.ts` statically imports `./program.js`. ESM links the whole graph before `desktop-lifetime.js` evaluates, so the parent check pays for the full CLI load under tsx.
 - Fix: check the lifetime first, then dynamically import the program, with a test that the orphan exits quickly.
-- Status: FIXED on codex/tovu-voice-0711 (orphan exit 483 ms; detached test 2.5 s, was 22 s).
+- Status: FIXED on `codex/tovu-voice-0711`. The launcher check runs before the CLI program loads. Boundary tests load only the guard and cover a wrong or live launcher, IPC closing before the guard runs, and IPC closing while stand-in work waits on stdin. Full-program `--help` remains in the website CLI integration suite.
 
 ## 2026-12-09 (tovu-8f) Desktop renderer tests fail on the Jini 0.7.11 voice branch (masked because `npm test` stops after the node half fails)
 - Found by: tovu-8f, from the pre-push coverage gate. Layer: Tovu desktop renderer, after the Jini 0.7.11 upgrade.
 - Symptom: 7 renderer tests fail, including useUpdateCheck, useAppVersion, TopNav, the default error reporter, window errors and fleet history. Example: the log now shows "Could not start the update check. Try again. (error ERR-0000-0000-0000-0000)" instead of the cause "channel closed".
 - Root: Jini 0.7.11 `recordFailureCopy` needs a reporter port; Tovu's renderer never wired one, so every failure got ERR-0000 and lost its cause. Separately, `npm test` ran `node-half && renderer-half`, so a node-half failure hid every renderer failure.
-- Status: FIXED on codex/tovu-voice-0711 (renderer `shell-incident-reporter.ts`; `scripts/test.mjs` always runs both halves).
+- Status: FIXED on `codex/tovu-voice-0711`. The renderer logs real incident IDs without placeholder version fields. `scripts/test.ts` runs both halves from the same test-pass definitions as the coverage gate and forwards CLI arguments only to the renderer half.
+
+## 2026-12-09 — Desktop and admin duplicate browser incident reporter ports (N2)
+- Found by: Opus reviewer (tovu-8f)
+- Status: OPEN. Desktop and admin repeat incident IDs, clock, console logging and catalog wiring. Consider a shared factory with host-supplied prefix, version metadata and observability after checking with other Jini consumers.
+
+## 2026-12-09 — Jini reporter-backed hooks still require no-op callbacks (N6)
+- Found by: Opus reviewer (tovu-8f)
+- Status: OPEN. Ask Jini to make `log` / `report` optional in `useStoredConversations` / `useCheckRow` when a reporter is supplied, so Tovu can remove `ignoreIncidentCopy`.

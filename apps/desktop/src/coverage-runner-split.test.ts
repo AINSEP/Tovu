@@ -1,11 +1,6 @@
 /**
- * @file Drift guard for the runner split: which test globs run on bare node and which under tsx.
- *
- * The split is written down twice. `npm test` runs `package.json`'s `test` script, and
- * `scripts/check-coverage.ts` runs `TEST_PASSES` from `coverage-floors.ts`. If the two disagree, a
- * test file runs under a different runner in the gate than in the suite, or in only one of them.
- * The runner is not cosmetic: probe P4 showed tsx corrupts lcov counters. This fails naming every
- * glob the two disagree on.
+ * @file Guard the test split shared by `npm test` and the coverage gate through `TEST_PASSES`.
+ * The split is not cosmetic: probe P4 showed tsx corrupts lcov counters on main-process tests.
  *
  * It also holds the checks on the REAL `coverage-floors.json` that need no coverage run: the source
  * inventory (every desktop source file in exactly one area or excluded with a why) runs here in
@@ -13,11 +8,11 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseNodeTestScript, runnerSplitDrift } from "@jini-ai/devops/checks/coverage";
 import { TEST_PASSES, inventoryFailures } from "./coverage-floors.ts";
 import { sourceInventory } from "../scripts/check-coverage.ts";
 
@@ -38,31 +33,57 @@ test("desktop declares the DOM dependency its real renderer hook tests need", ()
   assert.equal(manifest.devDependencies.jsdom, "^29.1.1");
 });
 
-test("package.json's test script runs the same globs under the same runners as TEST_PASSES", () => {
+test("npm test and the coverage gate take their test passes from coverage-floors.ts", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_JSON, "utf8"));
-  assert.deepEqual(runnerSplitDrift({ passes: TEST_PASSES, scriptPasses: parseNodeTestScript({ script: manifest.scripts.test }) }), []);
+  assert.equal(manifest.scripts.test, "node scripts/test.ts");
+  for (const runner of ["test.ts", "check-coverage.ts"]) {
+    const source = readFileSync(path.join(DESKTOP_ROOT, "scripts", runner), "utf8");
+    assert.match(source, /import\s*\{[^}]*\bTEST_PASSES\b[^}]*\}\s*from\s*['"]\.\.\/src\/coverage-floors\.ts['"]/);
+  }
+});
+
+test("the npm runner attempts both passes, forwards arguments only to tsx, and fails if either pass fails", () => {
+  // Run the real entrypoint without launching either full suite. Capture its child calls in order.
+  const fakeSpawn = `data:text/javascript,${encodeURIComponent(`
+    import childProcess from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    const statuses = JSON.parse(process.env.TOVU_TEST_PASS_STATUSES);
+    childProcess.spawnSync = (command, args) => {
+      console.log(JSON.stringify({ command, args }));
+      return { status: statuses.shift() };
+    };
+    syncBuiltinESMExports();
+  `)}`;
+  const extra = "--test-name-pattern=renderer-only";
+  const expected = TEST_PASSES.map((pass) => ({
+    command: process.execPath,
+    args: [...pass.nodeArgs, "--test", ...pass.globs, ...(pass.id === "tsx" ? [extra] : [])],
+  }));
+  for (const [statuses, expectedExit] of [[[0, 0], 0], [[1, 0], 1], [[0, 1], 1]] as const) {
+    const child = spawnSync(process.execPath, ["--import", fakeSpawn, "scripts/test.ts", extra], {
+      cwd: DESKTOP_ROOT,
+      env: { ...process.env, TOVU_TEST_PASS_STATUSES: JSON.stringify(statuses) },
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    assert.ifError(child.error);
+    assert.equal(child.status, expectedExit, child.stderr);
+    assert.deepEqual(child.stdout.trim().split("\n").map((line) => JSON.parse(line)), expected);
+  }
 });
 
 test("every suite and coverage pass using module mocks enables Node's module-mock flag", () => {
-  const manifest = JSON.parse(readFileSync(PACKAGE_JSON, "utf8"));
-  // Agreement alone would accept both runners dropping the flag. Inspect their actual inputs,
-  // including the compiled-preload parity check that skips on a never-built CI checkout.
-  for (const [runner, passes] of [
-    ["npm test", parseNodeTestScript({ script: manifest.scripts.test })],
-    ["coverage", TEST_PASSES],
-  ] as const) {
-    const checked: string[] = [];
-    for (const pass of passes) {
-      const mockTests = globSync([...pass.globs], { cwd: DESKTOP_ROOT }).filter((file) =>
-        /\bmock\.module\s*\(/.test(readFileSync(path.join(DESKTOP_ROOT, file), "utf8")),
-      );
-      for (const file of mockTests) {
-        assert.ok(pass.nodeArgs.includes("--experimental-test-module-mocks"), `${runner} must enable module mocks for ${file}`);
-        checked.push(file);
-      }
+  const checked: string[] = [];
+  for (const pass of TEST_PASSES) {
+    const mockTests = globSync([...pass.globs], { cwd: DESKTOP_ROOT }).filter((file) =>
+      /\bmock\.module\s*\(/.test(readFileSync(path.join(DESKTOP_ROOT, file), "utf8")),
+    );
+    for (const file of mockTests) {
+      assert.ok(pass.nodeArgs.includes("--experimental-test-module-mocks"), `${pass.id} must enable module mocks for ${file}`);
+      checked.push(file);
     }
-    assert.ok(checked.length > 0, `${runner} must include the module-mocking preload tests`);
   }
+  assert.ok(checked.length > 0, "the shared passes must include the module-mocking preload tests");
 });
 
 test("no bare-node test loads source through tsx in-process, which would write a second coverage image", () => {
