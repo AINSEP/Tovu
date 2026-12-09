@@ -114,7 +114,7 @@ test("R: each phase holds its root statements in root order", () => {
     ],
     "assembleRouteDepsPhase": [
       "const { adminSurfaceHandlersReady, siteAppBootWork, seoDeps, sitemapService, resolveRouteDeps, siteC",
-      "const routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps = {",
+      "const routeDeps: NewsletterRouteDeps & AdminCommandSurfaceDeps = {",
       "registerPageHtmlReverter({ editPermission: PAGES_EDIT_HTML_PERMISSION, registry: routeDeps.revertRe",
       "resolveRouteDeps(routeDeps);",
       "const { widgetAdoptionReady } = wireFormsAndSearch({ siteTitleReady, menuBindingsReady, mediaTransfo",

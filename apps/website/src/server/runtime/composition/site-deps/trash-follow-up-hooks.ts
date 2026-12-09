@@ -21,7 +21,7 @@ import type { SqliteTrashRepo } from "#src/features/trash/index";
 import type { toTaxonomyOutbox } from "@jini-ai/cms/taxonomy";
 import type { createMediaBlobStore } from "#src/features/object-storage/media-store";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 
 interface ComposeTrashFollowUpHooksRequired {
   kernel: SiteStore["content"];
@@ -35,7 +35,7 @@ interface ComposeTrashFollowUpHooksRequired {
   entryRefsRepo: () => SqliteEntryRefsRepo;
   outbox: SqliteOutboxAdapter;
   formDeliveryRepo: SqlFormDeliveryRepo;
-  routeDeps: () => NewsletterRouteDeps & ByokToolSurfaceDeps;
+  routeDeps: () => NewsletterRouteDeps & AdminCommandSurfaceDeps;
   menuRepo: SqlMenuRepo;
   idGen: { newId: () => string };
   termRepo: SqlTermRepo;

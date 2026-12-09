@@ -2,7 +2,7 @@
  * @file Attaches the assistant's optional extension tools — installed-extension tools (Agent
  * Plugins, Agent Skills, enabled plugin-capability tools), then MCP federation — onto one
  * `ToolRegistry`, in that fixed order, for both real processes (`agent-daemon-server.ts` and
- * `byok-tool-surface.ts`).
+ * `admin-command-surface.ts`).
  *
  * The installed-extension registrar itself is INJECTED ({@link InstalledExtensionRegistrar}), not
  * imported: its three families are feature code, and `assistant/` importing them by value closed
@@ -15,7 +15,7 @@
  * they snapshot that registry into a `search_tools` index (`buildToolCatalogQuery` — a one-shot FTS
  * build; a tool registered after it is executable but invisible to search): `agent-daemon-server.ts`
  * awaits `installed` directly inside `start()`, before its own `buildToolCatalogQuery`;
- * `byok-tool-surface.ts` exposes the same promise as its returned surface's `ready` field, which
+ * `admin-command-surface.ts` exposes the same promise as its returned surface's `ready` field, which
  * `modules/assistant-byok.ts`'s turn route awaits once before dispatching a turn.
  */
 import { createToolRegistrationScope, toolRegistryRevision, type ToolRegistration, type ToolRegistry } from "@jini-ai/core";

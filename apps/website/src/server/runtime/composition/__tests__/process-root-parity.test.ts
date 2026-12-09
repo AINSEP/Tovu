@@ -83,7 +83,7 @@ const SERVER_HOSTED_ATTACHMENT_TOOL_IDS: readonly string[] = ["chat_list_pending
  * zero skills installed the two builds would coincidentally agree either way, which would hide
  * exactly the drift this file exists to catch — and, for `search_tools` specifically, the dedicated
  * "BYOK's search_tools catalog finds an installed skill" test further down), and, once a turn awaits
- * `ByokToolSurface.awaitFederation`, the owner's connected external MCP servers and the Supabase
+ * `AdminCommandSurface.awaitFederation`, the owner's connected external MCP servers and the Supabase
  * preset too. `federation.started === false` immediately after construction (proven in the
  * dedicated federation test below) is what makes this free at boot: BYOK starts federation lazily
  * on the first API-mode turn instead of the daemon's eager `start()`-time admission, per
@@ -213,7 +213,7 @@ function buildBaseRole(routeDeps: ReturnType<typeof createRouteDeps>): RoleSnaps
  *  `app.ts:1724` and hands to both the admin BYOK route and the daemon-proxy's redemption store.
  *  Awaits `toolSurface.ready` before reading the registry, so the installed-extension-tools pass
  *  (S1's fix) has already been applied — the same wait `modules/assistant-byok.ts`'s real turn route
- *  performs once per boot; see `ByokToolSurface.ready`'s own doc. */
+ *  performs once per boot; see `AdminCommandSurface.ready`'s own doc. */
 async function buildByokRole(routeDeps: ReturnType<typeof createRouteDeps>): Promise<RoleSnapshot> {
   contributions.contributors.clear({});
   resetPublishContentContributorsForTests();
@@ -305,7 +305,7 @@ test("BYOK's search_tools catalog finds an installed skill's tool once ready res
       const byok = createAssistantByokModule({ reporter: testToolReporter(), routeDeps }); // calls installFirstPartyToolContributors() itself
       await byok.toolSurface.ready;
 
-      const result = await byok.toolSurface.executeMetaTool(
+      const result = await byok.toolSurface.executeTool(
         { principal: { id: "principal-process-root-parity" },
         run: { id: "run-process-root-parity" },
         call: { name: "search_tools", input: { query: "incident response runbook severity escalation" } } },
@@ -314,7 +314,7 @@ test("BYOK's search_tools catalog finds an installed skill's tool once ready res
       assert.notEqual(result.isError, true, `search_tools itself failed: ${result.content}`);
       const { content } = result;
       assert.ok(typeof content === "string", "search_tools answers with text content, not result blocks");
-      const { hits } = JSON.parse(content) as { hits: ReadonlyArray<{ id: string }> };
+      const hits = JSON.parse(content) as ReadonlyArray<{ id: string }>;
       assert.ok(
         hits.some((hit) => hit.id === "skill_incident_response"),
         `expected "skill_incident_response" among search_tools hits, got: ${hits.map((hit) => hit.id).join(", ") || "(none)"}`,
@@ -333,7 +333,7 @@ test("BYOK's federation is a real, non-stubbed FederationRuntime that boots lazi
     resetDuplicateResourceHandlersForTests();
     const { toolSurface } = createAssistantByokModule({ reporter: testToolReporter(), routeDeps });
 
-    // Proves federation is attached at all (S1-S6 above wired it into `createByokToolSurface` itself
+    // Proves federation is attached at all (S1-S6 above wired it into `createAdminCommandSurface` itself
     // — see that file's own header — not merely typed as optional and left `undefined` for every real
     // caller) without waiting on `toolSurface.ready` or `awaitFederation` first: this assertion is
     // ABOUT the state before either of those would start it.

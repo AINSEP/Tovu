@@ -70,6 +70,7 @@ const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: "content_draft_resolve",
+    inputExample: { id: "post-spring-newsletter", action: "restore", expectedDraftRevision: "draft-7", expectedSavedVersion: 3 },
     description: "Restore the exact recovered post draft into the working copy with the editor's Restore action. Read content_draft_state first. A dirty editor requires human review.",
     inputSchema: { type: "object", properties: {
       id: { type: "string" }, action: { type: "string", enum: ["restore"] }, expectedDraftRevision: { type: "string" },

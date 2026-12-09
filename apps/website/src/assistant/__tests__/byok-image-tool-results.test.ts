@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { ToolDescriptor } from "@jini-ai/core";
 
-import { createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "../admin-command-surface.js";
 import { providerTurnAdapters, runProviderToolTurn, type ProviderProtocol, type ProviderToolResult } from "@jini-ai/agent-runtime/providers/tool-turn";
 
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
@@ -22,7 +22,7 @@ const contributions = {
  * @file BYOK half of "a tool can show the model an image" (`media_view_image`).
  *
  * The local-CLI path already kept `{type:'image'}` blocks end to end (`@jini-ai/daemon`'s bridge and
- * `@jini-ai/mcp`'s gateway). The BYOK path did not: `byok-tool-surface.ts`'s `ok()` JSON.stringified
+ * `@jini-ai/mcp`'s gateway). The BYOK path did not: `admin-command-surface.ts`'s `ok()` JSON.stringified
  * every tool output into one string, so a BYOK model received the image as a base64 blob inside
  * text — unreadable as a picture, and tens of thousands of wasted tokens. Each provider adapter in
  * `@jini-ai/agent-runtime` already accepts image parts in a tool result; this file checks each hop
@@ -41,7 +41,7 @@ const IMAGE_RESULT: ProviderToolResult = {
   ],
 };
 
-function fakeRouteDeps(): ByokToolSurfaceDeps {
+function fakeRouteDeps(): AdminCommandSurfaceDeps {
   return {
     workspaceId: "ws-byok-image",
     settingsRepo: new InMemorySettingsRepo(),
@@ -53,12 +53,12 @@ function fakeRouteDeps(): ByokToolSurfaceDeps {
     outbox: { enqueue: async () => {} },
     // Catalog construction binds the SEO host port; these cases never execute SEO.
     seoDeps: { dispatch: async () => { throw new Error("SEO is outside this fixture"); } },
-  } as unknown as ByokToolSurfaceDeps;
+  } as unknown as AdminCommandSurfaceDeps;
 }
 
 test("SURFACE: execute_delegated_tool returns an image-bearing tool output as content blocks, not a JSON string", async () => {
-  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { ...( { installExtensions: false }), contributions });
-  const result = await surface.executeMetaTool({ principal: { id: "principal-byok-image" }, run: { id: "run-byok-image" }, call: {
+  const surface = createAdminCommandSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { ...( { installExtensions: false }), contributions });
+  const result = await surface.executeTool({ principal: { id: "principal-byok-image" }, run: { id: "run-byok-image" }, call: {
     name: "execute_delegated_tool",
     input: { toolId: "assistant_demo_image" },
   } });
@@ -73,8 +73,8 @@ test("SURFACE: execute_delegated_tool returns an image-bearing tool output as co
 });
 
 test("SURFACE: a tool whose output is plain JSON is still a JSON string, byte-identical to before", async () => {
-  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { ...( { installExtensions: false }), contributions });
-  const result = await surface.executeMetaTool({ principal: { id: "principal-byok-image" }, run: { id: "run-byok-image" }, call: {
+  const surface = createAdminCommandSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { ...( { installExtensions: false }), contributions });
+  const result = await surface.executeTool({ principal: { id: "principal-byok-image" }, run: { id: "run-byok-image" }, call: {
     name: "search_tools",
     input: { query: "view image" },
   } });

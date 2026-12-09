@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor, DerivedToolContributor } from "../index.js";
-import { createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "../admin-command-surface.js";
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
 import { realToolCatalog } from "./real-tool-catalog.fixture.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
@@ -37,8 +37,8 @@ test("theme_duplicate is registered in the real catalog and ranks top-3 for oper
 });
 
 /** Wide enough to BUILD every domain's registrations; nothing is executed. Mirrors
- *  `byok-tool-surface.test.ts`'s `fakeRouteDeps`. */
-function fakeRouteDeps(): ByokToolSurfaceDeps {
+ *  `admin-command-surface.test.ts`'s `fakeRouteDeps`. */
+function fakeRouteDeps(): AdminCommandSurfaceDeps {
   return {
     workspaceId: "ws-theme-duplicate-byok",
     clock: { nowMs: () => Date.parse("2026-10-08T00:00:00.000Z"), nowIso: () => "2026-10-08T00:00:00.000Z" },
@@ -59,7 +59,7 @@ function fakeRouteDeps(): ByokToolSurfaceDeps {
     outbox: { enqueue: async () => {} },
     getEffective: async () => null,
     seoDeps: { dispatch: async () => { throw new Error("SEO is outside this fixture"); } },
-  } as unknown as ByokToolSurfaceDeps;
+  } as unknown as AdminCommandSurfaceDeps;
 }
 
 function textOf(result: { readonly content: unknown }): string {
@@ -73,16 +73,16 @@ test("BYOK: search_tools finds theme_duplicate and describe_tool returns its reg
     derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor }) => contribution.domain }),
   };
   installFirstPartyToolContributors({ contributions });
-  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { installExtensions: false, contributions });
+  const surface = createAdminCommandSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { installExtensions: false, contributions });
   const principal = { id: "principal-theme-duplicate" };
   const run = { id: "run-theme-duplicate" };
 
   for (const query of ["duplicate theme", "copy theme", "new theme from existing"]) {
-    const found = await surface.executeMetaTool({ principal: principal, run: run, call: { name: "search_tools", input: { query, limit: 3 } } });
-    const { hits } = JSON.parse(textOf(found)) as { hits: ReadonlyArray<{ id: string }> };
+    const found = await surface.executeTool({ principal: principal, run: run, call: { name: "search_tools", input: { query, limit: 3 } } });
+    const hits = JSON.parse(textOf(found)) as ReadonlyArray<{ id: string }>;
     assert.ok(hits.some((hit) => hit.id === "theme_duplicate"), `'${query}': expected theme_duplicate; got ${hits.map((hit) => hit.id).join(", ")}`);
   }
-  const described = await surface.executeMetaTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "theme_duplicate" } } });
+  const described = await surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "theme_duplicate" } } });
   assert.notEqual(described.isError, true);
   assert.deepEqual(
     JSON.parse(textOf(described)).inputSchema,

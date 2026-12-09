@@ -15,7 +15,7 @@ import { KNOWN_GAPS } from "./fixtures/tool-search-known-gaps.js";
  * unchanged.
  *
  * The cutoff is the report's HIT line: an expected tool in the top 3, which is the shortlist
- * `byok-tool-surface.ts` tells the model to inspect. Before that batch's keyword additions this was
+ * `admin-command-surface.ts` tells the model to inspect. Before that batch's keyword additions this was
  * 81 of 105 scoreable requests; after, 100. Requests with an empty `expect` are the report's
  * NO-TOOL cases (no tool does it) and are not scored.
  *

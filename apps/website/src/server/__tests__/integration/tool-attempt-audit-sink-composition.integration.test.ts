@@ -142,7 +142,7 @@ test("app.ts's hermetic root composes the in-memory audit sink — it owns no co
   assert.deepEqual(sink.events, [APPENDED_EVENT]);
   const module = createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps });
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-04T00:00:00.000Z") });
-  const result = await module.toolSurface.executeMetaTool(
+  const result = await module.toolSurface.executeTool(
     { principal: { id: "principal-memory-audit" },
     run: { id: "run-memory-audit" },
     call: { name: "describe_tool", input: { id: "nonexistent-memory-audit-tool" } } },
@@ -189,7 +189,7 @@ test("createAssistantByokModule logs meta-tool attempts through the INJECTED sin
     };
 
     const module = createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps });
-    const result = await module.toolSurface.executeMetaTool(
+    const result = await module.toolSurface.executeTool(
       { principal: { id: "principal-byok-audit-1" },
       run: { id: "run-byok-audit-1" },
       call: { name: "search_tools", input: { query: "workspace" } } },

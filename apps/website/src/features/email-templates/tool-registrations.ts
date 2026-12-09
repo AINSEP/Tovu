@@ -17,6 +17,7 @@ const renameTool: AgentToolDefinition = {
   description: "Rename an email template while preserving its HTML. Use email_template_get for its ID and current version.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: PAGES_EDIT_HTML_PERMISSION },
+  inputExample: { id: "welcome-email", name: "New member welcome", expectedVersion: 3 },
   inputSchema: { type: "object", additionalProperties: false, required: ["id", "name"], properties: {
     id: { type: "string", minLength: 1, maxLength: 200 }, name: { type: "string", minLength: 1, maxLength: 200 },
     expectedVersion: { type: "integer", minimum: 1 },

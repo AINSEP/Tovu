@@ -15,7 +15,7 @@ import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { composeProviderConfigSource } from "./provider-config.js";
 import type { composeSiteKeysMembers } from "./site-keys-members.js";
 import type { composeAssistantCredentials } from "./assistant-credentials.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { RouteDeps } from "../../../routes/types.js";
 import { SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID } from "../../configuration/seed.js";
 import { bundledAgentPluginsDir } from "../site-paths.js";
@@ -44,7 +44,7 @@ interface ComposePreAssemblyRequired {
   siteSettingsReady: ReturnType<typeof composeIdentitySettings>["siteSettingsReady"];
   identity: ReturnType<typeof composeIdentitySettings>["identity"];
   workspaceId: string;
-  routeDeps: () => (NewsletterRouteDeps & ByokToolSurfaceDeps);
+  routeDeps: () => (NewsletterRouteDeps & AdminCommandSurfaceDeps);
   agentPluginLifecycle: ReturnType<typeof composeAgentPluginBootstrap>["agentPluginLifecycle"];
   customCredentialSetRepo: ReturnType<typeof composeProviderConfigSource>["customCredentialSetRepo"];
   siteAssistantSecretSealer: ReturnType<typeof composeSiteKeysMembers>["siteAssistantSecretSealer"];

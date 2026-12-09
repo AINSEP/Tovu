@@ -70,6 +70,7 @@ const SET_ACTIVE_THEME_CATALOG: AgentToolDefinition = {
     "Legacy id and activeThemeId spellings are aliases, not additional settings; differing values are refused.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: "theme.set" },
+  inputExample: { themeId: "studio" },
   inputSchema: {
     type: "object",
     additionalProperties: false,

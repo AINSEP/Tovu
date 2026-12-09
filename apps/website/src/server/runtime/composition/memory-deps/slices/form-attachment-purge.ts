@@ -10,7 +10,7 @@ import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import type { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
 import { DEFAULT_GC_GRACE_MS } from "@jini-ai/cms/media";
 import type { InMemoryPostRepo } from "#src/features/post/index";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { NewsletterRouteDeps } from "../../../../inbound/admin-http/routes/newsletter/deps.js";
 
 // Purging a form or a form submission must also discard the media files its answers reference, the way
@@ -29,7 +29,7 @@ export interface FormAttachmentPurgeInput {
   idGen: FormStorageMedia["idGen"];
   outbox: FormMediaCleanupInput["outbox"];
   entryRefsRepo: () => InMemoryEntryRefsRepo;
-  routeDeps: () => NewsletterRouteDeps & ByokToolSurfaceDeps;
+  routeDeps: () => NewsletterRouteDeps & AdminCommandSurfaceDeps;
 }
 
 type PurgeHookInput = Parameters<typeof createFormAttachmentPurgeHooks>[0];

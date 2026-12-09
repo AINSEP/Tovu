@@ -8,9 +8,9 @@ import { resolveSkillLayout } from "@jini-ai/agentic/skills/site/layout";
 import { SKILL_SITE_HOST } from "#src/features/skills/site-host";
 import { InMemoryCustomCredentialSetRepo } from "#src/features/custom-credentials/index";
 import type { NewsletterRouteDeps } from "../../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 
-export function composeMemoryAgentPlugins(required: { routeDeps: () => NewsletterRouteDeps & ByokToolSurfaceDeps }, _optional = {}) {
+export function composeMemoryAgentPlugins(required: { routeDeps: () => NewsletterRouteDeps & AdminCommandSurfaceDeps }, _optional = {}) {
   const { routeDeps } = required;
   const siteBinding = describeSiteBinding();
   const agentPluginLayout = resolveAgentPluginLayout({ siteDir: siteBinding.dir });

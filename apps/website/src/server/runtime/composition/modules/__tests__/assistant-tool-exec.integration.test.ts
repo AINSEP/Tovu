@@ -16,7 +16,7 @@ import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import type { DerivedToolContributor, ToolContributor } from "@jini-ai/core";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { MCP_UI_TOOL_CALLS_PATH, createByokToolSurface } from "../../../../../assistant/index.js";
+import { MCP_UI_TOOL_CALLS_PATH, createAdminCommandSurface } from "../../../../../assistant/index.js";
 import { installFirstPartyToolContributors } from "../../tool-catalog-manifest.js";
 import { constrainPrincipalToReadOnlyTools } from "../../../../../assistant/read-only-tool-constraint.js";
 import { ensureAgentDaemonToken, ensureToolExecToken, TOOL_EXEC_TOKEN_ENV_VAR } from "../../../../../assistant/daemon-access.js";
@@ -103,7 +103,7 @@ test("the tool RPC route is mounted on the real app and answers like the in-proc
   const { deps, baseUrl, owner } = await boot(t);
   const remoteResult = await remote(baseUrl).execute(call(owner, "content_read.site", {}));
   assert.equal(remoteResult.status, "completed");
-  const local = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
+  const local = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
   const localResult = await local.executor.execute(call(owner, "content_read.site", {}));
   assert.deepEqual(stripExecutionId(remoteResult), stripExecutionId(localResult));
 });
@@ -177,7 +177,7 @@ test("site_describe_capabilities lists the tools the daemon runs itself", async 
   const result = await remote(baseUrl, { localToolIds: ["page_rpc_probe_local"] }).execute(call(owner, "site_describe_capabilities", {}));
   assert.equal(result.status, "completed");
   assert.match(JSON.stringify(result), /page_rpc_probe_local/);
-  // Listed under the caller's own delete grant (owners hold all), as `executeMetaTool` lists it.
+  // Listed under the caller's own delete grant (owners hold all), as `executeTool` lists it.
   assert.match(JSON.stringify(result), /trash_purge_item/);
   const without = await remote(baseUrl).execute(call(owner, "site_describe_capabilities", {}));
   assert.doesNotMatch(JSON.stringify(without), /page_rpc_probe_local/);

@@ -47,6 +47,7 @@ const IMPORT_THEME_FILE_CATALOG: AgentToolDefinition = {
     "SVG and other text files: use web_fetch_page + theme_write_file. To put an image in the media library instead, use media_import_from_url." + THEME_FILE_REPLACEMENT_GUIDANCE,
   sideEffects: "mutates-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
+  inputExample: { themeId: "studio", path: "assets/hero.jpg", url: "https://example.com/images/hero.jpg" },
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -83,6 +84,7 @@ export const importThemeFileAgentToolCatalog: AgentToolDefinition[] = [IMPORT_TH
     "SVG/text: fs_read_file then theme_write_file. For an https source use theme_import_file_from_url." + THEME_FILE_REPLACEMENT_GUIDANCE,
   sideEffects: "mutates-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
+  inputExample: { themeId: "studio", path: "assets/hero.jpg", root: "site", sourcePath: "images/hero.jpg" },
   inputSchema: {
     type: "object", additionalProperties: false, required: ["themeId", "path", "root", "sourcePath"],
     properties: {

@@ -1,4 +1,4 @@
-import { buildDomainRegistrations, indexCatalogById, ToolInputError, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions, type ToolRegistration } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { RoutineActor, RoutineAvailability } from "@tovu/contracts/routines";
 
@@ -49,16 +49,19 @@ const SCHEDULE_SCHEMA = {
 } as const;
 const DETAIL = { sideEffects: "mutates-durable-state" as const, authorization: { permission: PERMISSION } };
 
-const catalog = indexCatalogById({ catalog: [
+const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
   { name: ROUTINE_LIST_TOOL_ID, description: `Lists the owner's routines with their current revision. ${ROUTINE_BLURB}`,
     sideEffects: "none" as const, authorization: { permission: PERMISSION }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
   { name: ROUTINE_CREATE_TOOL_ID, ...DETAIL, description: `Creates a routine after the owner confirms a card. ${ROUTINE_BLURB} Hourly schedules pick a minute past the hour; daily, weekdays and weekly schedules require a timezone.`,
+    inputExample: { name: "Daily draft roundup", prompt: "Summarize the current draft posts.", schedule: { kind: "daily", time: "09:00", timezone: "America/Los_Angeles" } },
     inputSchema: { type: "object", additionalProperties: false, required: ["name", "prompt", "schedule"],
       properties: { name: { type: "string" }, prompt: { type: "string" }, schedule: SCHEDULE_SCHEMA, agentId: { type: "string" }, model: { type: "string" } } } },
   { name: ROUTINE_SET_ENABLED_TOOL_ID, ...DETAIL, description: "Pauses or resumes a routine after the owner confirms a card. Pass the `revision` from routine_list.",
+    inputExample: { id: "weekly-traffic-report", enabled: false, revision: 3 },
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "enabled", "revision"],
       properties: { id: { type: "string" }, enabled: { type: "boolean" }, revision: { type: "integer" } } } },
   { name: ROUTINE_DELETE_TOOL_ID, ...DETAIL, description: "Deletes a routine after the owner confirms a card. Pass the `revision` from routine_list. An already running run is not stopped.",
+    inputExample: { id: "weekly-traffic-report", revision: 4 },
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "revision"], properties: { id: { type: "string" }, revision: { type: "integer" } } } },
 ] });
 const routineDerivedRisk: DerivedRiskByToolId = new Map([

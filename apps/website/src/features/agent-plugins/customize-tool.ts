@@ -11,6 +11,7 @@ export const customizeAgentPluginCatalog: AgentToolDefinition = {
     'Read the source file first; oldString must match exactly once. Original bytes and activation stay untouched. The edited copy goes through upload validation and installs OFF with operator trust; enable with plugins_set_enabled (family agent-plugin) if requested. ' +
     'Site themes (theme_list) are a different family: edit those in place with theme_edit_file.',
   sideEffects: 'mutates-durable-state', authorization: { permission: 'admin.plugins.enable' },
+  inputExample: { pluginId: "tovu-theme", newId: "studio-theme", path: "skills/tovu-theme/SKILL.md", oldString: "Use the default palette", newString: "Use the studio palette" },
   inputSchema: { type: 'object', additionalProperties: false, required: ['pluginId', 'newId', 'path', 'oldString', 'newString'], properties: {
     pluginId: { type: 'string', minLength: 1, description: 'Installed Agent Plugin source id from plugins_list.' },
     newId: { type: 'string', minLength: 1, description: 'Fresh local Agent Plugin name, e.g. my-theme. Must differ from source; existing ids are never overwritten.' },

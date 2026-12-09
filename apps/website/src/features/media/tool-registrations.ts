@@ -223,7 +223,7 @@ const usageTool: AgentToolDefinition = {
   description: "Find posts, pages and widgets using a media asset by ID, including references to its current and retired slugs.",
   sideEffects: "none",
   authorization: { permission: "media.read" },
-  inputSchema: { type: "object", additionalProperties: false, required: ["mediaId"], properties: { mediaId: { type: "string", minLength: 1 } } },
+  inputExample: { mediaId: "asset-homepage-hero" }, inputSchema: { type: "object", additionalProperties: false, required: ["mediaId"], properties: { mediaId: { type: "string", minLength: 1 } } },
 };
 
 export const mediaUsageCatalog = [usageTool] as const;

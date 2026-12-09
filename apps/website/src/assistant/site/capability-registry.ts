@@ -90,10 +90,15 @@ type SiteCapability = VisitorCapabilityContract;
  * `createSiteAssistantTools`'s own existing per-request lifetime, so no capability here is shared
  * across workspaces or requests.
  */
+function publishedInputSchema(name: (typeof SITE_ASSISTANT_TOOL_SCHEMAS)[number]["name"]) {
+  return SITE_ASSISTANT_TOOL_SCHEMAS.find(schema => schema.name === name)!.parameters;
+}
+
 function buildCapabilities({ tools }: { tools: ReturnType<typeof createSiteAssistantTools> }, _options = {}): SiteCapability[] {
   return [
     {
       name: "search_published_entries",
+      inputSchema: publishedInputSchema("search_published_entries"),
       visitorOfferable: true,
       // Content owners return model-facing values; the registry envelope keeps those separate
       // from human-only confirmation directives and delegated machine page calls.
@@ -101,11 +106,14 @@ function buildCapabilities({ tools }: { tools: ReturnType<typeof createSiteAssis
     },
     {
       name: "get_published_entry",
+      inputSchema: publishedInputSchema("get_published_entry"),
+      inputExample: { slug: "about-us" },
       visitorOfferable: true,
       execute: async ({ input }, _options = {}) => ({ result: await tools.get_published_entry(input as { slug?: unknown }) }),
     },
     {
       name: "list_categories",
+      inputSchema: publishedInputSchema("list_categories"),
       visitorOfferable: true,
       execute: async (_required, _options = {}) => ({ result: await tools.list_categories({}) }),
     },
@@ -142,7 +150,7 @@ export function createSiteCapabilityRegistry(deps: SiteAssistantToolDeps, option
   }
   if (options.siteGuide) {
     const guide = options.siteGuide;
-    capabilities.push({ name: "site_guide", visitorOfferable: true,
+    capabilities.push({ name: "site_guide", visitorOfferable: true, inputSchema: guide.inputSchema,
       execute: async ({ input }, _options = {}) => ({ result: await guide.run({ input, availableTools: await executor.availableToolNames({}) }) }) });
     schemas = [...schemas, { name: "site_guide", description: "Read-only overview or explain(topic) of the capabilities granted to this visitor. Administrator topics and private site facts are unavailable.", parameters: guide.inputSchema }];
   }

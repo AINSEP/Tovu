@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
-import { createByokToolSurface } from "../byok-tool-surface.js";
+import { createAdminCommandSurface } from "../admin-command-surface.js";
 import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { googleParametersOf } from "@jini-ai/agent-runtime/providers/tool-turn";
 
@@ -54,7 +54,7 @@ function walk(node: unknown, path: string, report: (msg: string) => void): void 
 test("TEMP: full wired-tool catalog sanitizes cleanly for Gemini across all 5 classes", async () => {
   const deps = createRouteDeps();
   await deps.identityReady;
-  const surface = createByokToolSurface(Object.assign(deps as never, { reporter: testToolReporter() }), { contributions });
+  const surface = createAdminCommandSurface(Object.assign(deps as never, { reporter: testToolReporter() }), { contributions });
   const tools = buildAssistantToolRegistrations(deps as never, { surfaces: undefined, options: { contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } }).map(registration => registration.descriptor);
   assert.ok(tools.length > 100, `expected ~130 tools, got ${tools.length}`);
 

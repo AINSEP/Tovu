@@ -112,8 +112,8 @@ function bootAssistantByok(
   // below) so its returned `.toolSurface` can be handed to `createAssistantModule` immediately after
   // — never folded into `routeDeps` (that bag already carries 53 back-edges into this file, a
   // tracked architectural metric; see `npm run check:architecture`). Deliberately NOT
-  // `createByokToolSurface(routeDeps)` called directly here: that would add a new edge from this
-  // file straight to `byok-tool-surface.ts`, and measuring with `check:architecture` showed that one
+  // `createAdminCommandSurface(routeDeps)` called directly here: that would add a new edge from this
+  // file straight to `admin-command-surface.ts`, and measuring with `check:architecture` showed that one
   // edge alone regresses the "core size" metric (it flips ~17 files into the core classification,
   // both fan-in and fan-out above the graph median) — this file already transitively reaches that
   // module THROUGH `createAssistantByokModule`, so reading the value off its return object is free.

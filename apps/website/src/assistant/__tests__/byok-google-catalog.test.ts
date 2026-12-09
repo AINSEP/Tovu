@@ -29,7 +29,7 @@ import test from "node:test";
 
 import type { ToolDescriptor } from "@jini-ai/core";
 
-import { META_TOOL_DESCRIPTORS } from "../byok-tool-surface.js";
+import { createCommandSurface } from "@jini-ai/mcp";
 import { googleParametersOf } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
@@ -183,9 +183,10 @@ test("EVERY wired tool's outbound Gemini schema is structurally valid — the wh
   assert.ok(nodeCount > descriptors.length, `expected multi-node schemas; got ${nodeCount} nodes across ${descriptors.length} tools`);
 });
 
-test("the 3 meta-tool descriptors are structurally valid for Gemini too — they are what a BYOK turn actually sends", () => {
-  assert.equal(META_TOOL_DESCRIPTORS.length, 3);
-  for (const descriptor of META_TOOL_DESCRIPTORS) assertGeminiValid(descriptor);
+test("the four meta-tool descriptors are structurally valid for Gemini too — they are what a BYOK turn actually sends", () => {
+  const tools = createCommandSurface({ commands: [], dispatch: () => undefined }).providerTools;
+  assert.equal(tools.length, 4);
+  for (const descriptor of tools) assertGeminiValid(descriptor);
 });
 
 test("the meta-tool set is the payload reduction it claims to be, measured against the real catalog", () => {
@@ -196,7 +197,7 @@ test("the meta-tool set is the payload reduction it claims to be, measured again
     );
 
   const full = wire(buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: fakeRouteDeps() }), { surfaces: undefined, options: { contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } }).map((r) => r.descriptor));
-  const meta = wire(META_TOOL_DESCRIPTORS);
+  const meta = wire(createCommandSurface({ commands: [], dispatch: () => undefined }).providerTools);
 
   // The claim this change was approved on was a ~134x reduction. Asserted as a floor with real
   // headroom rather than a fixed number, so ordinary catalog growth does not fail the build — but a

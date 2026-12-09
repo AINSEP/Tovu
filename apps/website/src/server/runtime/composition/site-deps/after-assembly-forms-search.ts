@@ -11,7 +11,7 @@ import type { providerPluginBoot } from "./provider-identity.js";
 import type { composeTrashStores } from "./trash-stores.js";
 import type { composeOutboundConnections } from "./outbound-connections.js";
 import type { createConsoleLogger } from "@jini-ai/core/primitives";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import { DefaultMemberAccessResolver } from "@jini-ai/user-management/members/access-resolver";
 import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
 import { SqlFormPullLeaseRepo, SqlFormSubmissionReceiptRepo } from "@jini-ai/cms/forms/sql";
@@ -32,7 +32,7 @@ interface WireFormsAndSearchRequired {
   siteTitleReady: ReturnType<typeof composeIdentitySettings>["siteTitleReady"];
   menuBindingsReady: ReturnType<typeof startBootData>["menuBindingsReady"];
   mediaTransformReady: ReturnType<typeof startBootData>["mediaTransformReady"];
-  routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps;
+  routeDeps: NewsletterRouteDeps & AdminCommandSurfaceDeps;
   workspaceId: string;
   kernel: SiteStore["content"];
   outbox: ReturnType<typeof composeEventsOrigin>["outbox"];

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { createRouteDeps } from "../../app.js";
-import { createByokToolSurface, MCP_UI_TOOL_CALLS_PATH } from "#src/assistant/index";
+import { createAdminCommandSurface, MCP_UI_TOOL_CALLS_PATH } from "#src/assistant/index";
 import { SURFACE_TYPED_ANSWER_PARAM, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
@@ -15,7 +15,7 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 /** TW2 L136: correlation precedence and local-first delivery, including security refusals. */
 test("MCP proxy pins validation, explicit/param/typed correlations and authoritative daemon fallback", async t => {
   const deps = createRouteDeps();
-  const store = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false }).surfaceExchanges;
+  const store = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false }).surfaceExchanges;
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });

@@ -8,8 +8,7 @@ import type { Request, Response } from "express";
 import type { Principal, SurfaceEmission, SurfaceEmitter } from "@jini-ai/core";
 import type { ExecutionCredentialPort, ResolvedProviderCredential as ResolvedByokCredential } from "@jini-ai/agent-runtime/providers/credentials";
 import { providerTurnAdapters, runProviderToolTurn, type ProviderChatMessage, type ProviderToolExecutor, type ProviderToolTurnInput, type ProviderToolTurnOptions, type ProviderTurnEvent } from "@jini-ai/agent-runtime/providers/tool-turn";
-import type { ByokToolSurface, ByokToolSurfaceDeps } from "#src/assistant/index";
-import type { ByokToolRun } from "#src/assistant/byok-tool-surface";
+import type { AdminCommandSurface, AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { AgentRunStatus } from "@jini-ai/core/contracts/observability";
 import type { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
@@ -169,8 +168,8 @@ function createByokFailureWriter({ res, reporter, runId, credential, abort }: {
 
 export type ByokTurnContext = {
   reporter: ErrorReporter;
-  routeDeps: RouteDeps & ByokToolSurfaceDeps;
-  resolvedToolSurface: ByokToolSurface;
+  routeDeps: RouteDeps & AdminCommandSurfaceDeps;
+  resolvedToolSurface: AdminCommandSurface;
   automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   credentialPort: ExecutionCredentialPort;
   liveToolRuns: Map<string, LiveByokToolRun>;
@@ -302,9 +301,8 @@ async function runLiveByokTurn({ req, res, context, abort, setup, run, failure }
     const system = await preparePluginGuidance({ req, res, run, principal, messages, abort, system: setup.system }, context);
     // Plugin guidance is the last await before the paid call; a Stop during it ends here.
     if (abort.signal.aborted) return endByokResponse({ res, lowered: liveToolRun.lowered, reason: "stop" });
-    const toolRun = byokToolRunFor({ surface: resolvedToolSurface, principal, run });
-    const executeTool = createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, toolRun });
-    await traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolRun, executeTool, runProvider, failure });
+    const executeTool = createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, principal, run });
+    await traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolSurface: resolvedToolSurface, executeTool, runProvider, failure });
   } catch (error) {
     if (!liveToolRun.lowered) throw error;
     endByokResponse({ res, lowered: true, reason: "stop" });
@@ -314,25 +312,9 @@ async function runLiveByokTurn({ req, res, context, abort, setup, run, failure }
   }
 }
 
-/**
- * RESTORED (w2-218/w2-220 deep-pass cut; cut-log B15 says the older injected ABI must stay): a surface
- * injected without `createRun` still drives the turn through its meta-tool port — `metaTools` is the
- * snapshot (read lazily, so a catalog failure ends the turn before any provider call) and
- * `executeMetaTool` runs each call. Needed by assistant-byok.inputs-pin.test.ts's legacy-surface pins.
- */
-function byokToolRunFor({ surface, principal, run }: { surface: ByokToolSurface; principal: Principal; run: { id: string } }, _optional = {}): ByokToolRun {
-  const legacy = surface as Partial<Pick<ByokToolSurface, "createRun">> & ByokToolSurface;
-  if (typeof legacy.createRun === "function") return legacy.createRun({ principal, run });
-  return {
-    getToolSnapshot: () => surface.metaTools,
-    executeTool: (call, options) => surface.executeMetaTool({ principal, run, call }, options),
-  };
-}
-
-/** Use the run's isolated exposure, with a fresh surface emitter for each tool call's correlation. */
-function createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, toolRun }: {
-  abort: AbortController; liveToolRun: LiveByokToolRun; resolvedToolSurface: ByokToolSurface; res: Response;
-  toolRun: ReturnType<ByokToolSurface["createRun"]>;
+function createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, principal, run }: {
+  abort: AbortController; liveToolRun: LiveByokToolRun; resolvedToolSurface: AdminCommandSurface; res: Response;
+  principal: Principal; run: { id: string };
 }, _optional = {}): ProviderToolExecutor {
   return (call: { id: string; name: string; input: unknown }) => {
         abort.signal.throwIfAborted();
@@ -340,15 +322,15 @@ function createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, 
         const emitSurface: SurfaceEmitter = async (emission) => {
           writeStreamEvent({ res, event: "agent", data: toWireSurfacePayload({ emission, toolUseId: call.id }) });
         };
-        return toolRun.executeTool(call, { signal: abort.signal, emitSurface });
+        return resolvedToolSurface.executeTool({ principal, run, call }, { signal: abort.signal, emitSurface });
       };
 }
 
 // The provider runs under the agent span. A caught failure sets its outcome before the tracker settles.
-function traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolRun, executeTool, runProvider, failure }: {
-  routeDeps: RouteDeps & ByokToolSurfaceDeps; run: { id: string };
+function traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolSurface, executeTool, runProvider, failure }: {
+  routeDeps: RouteDeps & AdminCommandSurfaceDeps; run: { id: string };
   credential: ResolvedByokCredential; messages: ProviderChatMessage[]; principal: Principal; abort: AbortController; res: Response; system: string;
-  liveToolRun: LiveByokToolRun; toolRun: ReturnType<ByokToolSurface["createRun"]>;
+  liveToolRun: LiveByokToolRun; toolSurface: Pick<AdminCommandSurface, "providerTools">;
   executeTool: ProviderToolExecutor; runProvider: typeof runProviderToolTurn; failure: ReturnType<typeof createByokFailureWriter>;
 }, _optional = {}): Promise<void> {
   return routeDeps.tracker.trace({ name: "assistant.run", run: async span => {
@@ -358,7 +340,7 @@ function traceByokTurn({ routeDeps, run, credential, messages, principal, abort,
     const runUsage = createByokRunUsage();
     let reason = "error";
     try {
-      const result = await runProvider(...byokProviderTurnOptions({ credential, system, messages, toolRun, executeTool, abort,
+      const result = await runProvider(...byokProviderTurnOptions({ credential, system, messages, toolSurface, executeTool, abort,
         onEvent: event => {
           if (liveToolRun.lowered) return;
           aiTrace?.observe(event as unknown as Record<string, unknown>);
@@ -383,8 +365,8 @@ function traceByokTurn({ routeDeps, run, credential, messages, principal, abort,
   } }, { agent: { runId: run.id, agentName: credential.protocol } });
 }
 
-function byokProviderTurnOptions({ credential, system, messages, toolRun, executeTool, abort, onEvent }: {
-  credential: ResolvedByokCredential; toolRun: ReturnType<ByokToolSurface["createRun"]>;
+function byokProviderTurnOptions({ credential, system, messages, toolSurface, executeTool, abort, onEvent }: {
+  credential: ResolvedByokCredential; toolSurface: Pick<AdminCommandSurface, "providerTools">;
   abort: AbortController;
 } & Pick<ProviderToolTurnInput, "system" | "messages" | "executeTool" | "onEvent">): [ProviderToolTurnInput, ProviderToolTurnOptions] {
   return [{
@@ -394,10 +376,7 @@ function byokProviderTurnOptions({ credential, system, messages, toolRun, execut
             model: credential.model,
             system,
             messages,
-            // 3 descriptors, not all 131. The full catalog is ~119 KB (~30 k tokens) of `inputSchema`
-            // re-sent on EVERY message; the meta-set is under 1 KB and initially reaches the same tools through
-            // `search_tools` → `describe_tool` → `execute_delegated_tool`. See `META_TOOL_DESCRIPTORS`.
-            tools: toolRun.getToolSnapshot(),
+            tools: toolSurface.providerTools,
             executeTool,
             // `error`-typed events get their OWN SSE event name, not folded into `agent` — mirrors the
             // daemon path's distinct `source.addEventListener("error", ...)` on the client
@@ -409,7 +388,6 @@ function byokProviderTurnOptions({ credential, system, messages, toolRun, execut
             ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
             ...(credential.maxTokens !== undefined ? { maxTokens: credential.maxTokens } : {}),
             maxToolTurns: BYOK_MAX_TOOL_TURNS,
-            getToolSnapshot: toolRun.getToolSnapshot,
             onSchemaFallback: ({ toolId, protocol, reason }) => {
               console.warn("[assistant-byok] tool schema fallback", { toolId, protocol, reason });
             },

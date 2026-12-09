@@ -87,7 +87,7 @@ export interface SiteInspectionToolDeps extends SiteProfileSourceDeps, LiveOrigi
    * Reads the composition root's live `ToolRegistry` as catalog entries: `assistant/
    * tool-catalog-query.ts`'s `listToolCatalogEntries(registry)`, bound to the SAME registry that
    * root's `search_tools`/`describe_tool` serve. Supplied by the two roots that own a registry
-   * (`server/inbound/assistant/agent-daemon-server.ts`, `assistant/byok-tool-surface.ts`), and
+   * (`server/inbound/assistant/agent-daemon-server.ts`, `assistant/admin-command-surface.ts`), and
    * injected rather than imported because `features/**` may not import `assistant/**` by value.
    *
    * Optional because every other builder of this bag (the admin HTTP routes, tests) has no registry.

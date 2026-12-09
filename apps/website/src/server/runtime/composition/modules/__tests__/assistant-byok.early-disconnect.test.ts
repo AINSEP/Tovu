@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import express from "express";
 import { createRouteDeps } from "../../app.js";
-import { createByokToolSurface, type ByokToolSurface } from "#src/assistant/index";
+import { createAdminCommandSurface, type AdminCommandSurface } from "#src/assistant/index";
 import { setExecutionCredential } from "#src/assistant/execution-credential-store";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
@@ -22,12 +22,12 @@ function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => voi
 
 /** Real surface whose federation wait the test controls. Every live-run allocation lists the
  * registry first, so the counter is the witness that no live-tool-run entry was ever created. */
-function heldFederationSurface({ deps, wait, t }: { deps: Parameters<typeof createByokToolSurface>[0]; wait?: () => Promise<void>; t: TestContext }) {
-  const real = createByokToolSurface(deps, { installExtensions: false });
+function heldFederationSurface({ deps, wait, t }: { deps: Parameters<typeof createAdminCommandSurface>[0]; wait?: () => Promise<void>; t: TestContext }) {
+  const real = createAdminCommandSurface(deps, { installExtensions: false });
   const counts = { list: 0 };
   const list = real.registry.list.bind(real.registry);
   t.mock.method(real.registry, "list", (input: Parameters<typeof list>[0]) => { counts.list++; return list(input); });
-  const surface: ByokToolSurface = {
+  const surface: AdminCommandSurface = {
     ...real,
     awaitFederation: wait ? async () => { await wait(); return { settled: true }; } : real.awaitFederation,
   };

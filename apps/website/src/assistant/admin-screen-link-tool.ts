@@ -116,6 +116,7 @@ export const adminScreenLinkAgentToolCatalog: AgentToolDefinition[] = [
       "Build a verified link to an admin page for the human to follow. Accepts a published destination and optional tab; returns 'path', a site-relative URL, plus 'url', an absolute address when a public origin is configured. Use only for an explicit link request or when no admin tab is attached. The human follows the link; the tool only formats and validates URLs against the generated route map. Unknown destinations and unsupported query keys are refused.",
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
+    inputExample: { path: "agent-plugins" },
     inputSchema: INPUT_SCHEMA,
   },
 ];

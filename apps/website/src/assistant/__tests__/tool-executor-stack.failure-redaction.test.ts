@@ -17,7 +17,7 @@ import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing
 import { RUN_PRINCIPAL_HEADER } from "../daemon-access.js";
 import { MCP_UI_TOOL_CALLS_PATH, registerMcpUiToolCallsRoute } from "../mcp-ui-tool-calls-route.js";
 import { constrainPrincipalToReadOnlyTools, readOnlyRemedyRefusalMessage, tovuReadOnlyToolMessages } from "../read-only-tool-constraint.js";
-import { createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "../admin-command-surface.js";
 import { createAssistantToolExecutor } from "../tool-recovery-preset.js";
 import { isRedactedToolFailure, readToolErrorId, TOOL_ERROR_ID_PATTERN } from "../tool-recovery-preset.js";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
@@ -339,7 +339,7 @@ test("READ-ONLY: the recovery remedy-refusal message on a completed result is by
 // 7. BYOK's own meta-tool dispatch, through the PRODUCTION default minter/sink (no test seam).
 // ---------------------------------------------------------------------------
 
-function fakeByokRouteDeps(): ByokToolSurfaceDeps {
+function fakeByokRouteDeps(): AdminCommandSurfaceDeps {
   const deps = {
     workspaceId: WORKSPACE_ID,
     settingsRepo: new InMemorySettingsRepo(),
@@ -362,15 +362,15 @@ function fakeByokRouteDeps(): ByokToolSurfaceDeps {
     },
     outbox: { enqueue: async () => {} },
   };
-  return deps as unknown as ByokToolSurfaceDeps;
+  return deps as unknown as AdminCommandSurfaceDeps;
 }
 
 test("BYOK: execute_delegated_tool's error carries the SAME ID as the reporter's host record, with no secret in either", async () => {
   const { reporter, entries } = recordingReporter();
-  const s = createByokToolSurface({ ...fakeByokRouteDeps(), reporter });
+  const s = createAdminCommandSurface({ ...fakeByokRouteDeps(), reporter });
   registerThrowingTool(s.registry as unknown as ToolRegistry, "throws_secret_byok");
 
-  const result = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "execute_delegated_tool", input: { toolId: "throws_secret_byok", input: {} } } });
+  const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "execute_delegated_tool", input: { toolId: "throws_secret_byok", input: {} } } });
 
   assert.equal(result.isError, true);
   assert.ok(typeof result.content === "string", "execute_delegated_tool's error reply is plain text");

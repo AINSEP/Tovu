@@ -42,7 +42,7 @@ import * as importYauzl from "yauzl";
 import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { wrapPositionalMailerWithPurposeGate } from "@jini-ai/platform/mail";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 
 interface RouteDepsMembersMailRequired {
   kernel: SiteStore["content"];
@@ -84,7 +84,7 @@ interface RouteDepsMailFormsNewsletterRequired {
   mediaContentTypeStore: ReturnType<typeof composePublishingStoresThemes>["mediaContentTypeStore"];
 }
 
-export function routeDepsMembersMail(required: RouteDepsMembersMailRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "principalRepo" | "removeUser" | "isInTrash" | "redirectRepo" | "redirectHitSink" | "originRegistry" | "redirectsWriteDeps" | "memberRepo" | "removeMember" | "memberTierRepo" | "memberSubscriptionRepo" | "memberSessionRepo" | "magicLinkRepo" | "membersMailTransport" | "mailer" | "settleMailer" | "mailStatus" | "setAgentPluginEnabled" | "mailProviderControl" | "mailDomainRequirements"> {
+export function routeDepsMembersMail(required: RouteDepsMembersMailRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "principalRepo" | "removeUser" | "isInTrash" | "redirectRepo" | "redirectHitSink" | "originRegistry" | "redirectsWriteDeps" | "memberRepo" | "removeMember" | "memberTierRepo" | "memberSubscriptionRepo" | "memberSessionRepo" | "magicLinkRepo" | "membersMailTransport" | "mailer" | "settleMailer" | "mailStatus" | "setAgentPluginEnabled" | "mailProviderControl" | "mailDomainRequirements"> {
   const { kernel, settingsPrincipals, originRegistry, redirectRepo, redirectHitSink, trash, removeUser, isInTrash, redirectsWriteDeps, runtimeMode, memberRepo, resolvedMailer, mailDurableOutboxReady } = required;
   const memberSql = memberSqlDeps({ store: kernel });
   return {
@@ -127,7 +127,7 @@ export function routeDepsMembersMail(required: RouteDepsMembersMailRequired, _op
   };
 }
 
-export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewsletterRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "mailActivity" | "mailSuppressionAdmin" | "listCustomCredentials" | "mailWebhookSecretLabels" | "evaluateNewsletterLaunchGate" | "menuRepo" | "navLocationBindingRepo" | "removeMenu" | "webhookSubscriptionRepo" | "webhookDeliveryRepo" | "webhookSigner" | "mediaRepo" | "assetBlobRepo" | "assetRenditionRepo" | "mediaContentTypeStore" | "blobStore" | "documentTextExtractors" | "blobHydrationReady" | "adminPasswordResetReady" | "transformDefinitionRepo" | "imageTransformer" | "imageCodec" | "newsletterReady" | "newsletterCampaignRepo" | "newsletterListRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterConfirmationTokenRepo" | "membersConsentCapability" | "newsletterSubscriberDirectory" | "newsletterKeyring" | "newsletterHooks" | "formDefinitionRepo" | "formCollectionProviders" | "formSubmissionRepo" | "formSubmissionAttempts" | "removeFormSubmission" | "executeCommand" | "formsRateLimiter"> {
+export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewsletterRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "mailActivity" | "mailSuppressionAdmin" | "listCustomCredentials" | "mailWebhookSecretLabels" | "evaluateNewsletterLaunchGate" | "menuRepo" | "navLocationBindingRepo" | "removeMenu" | "webhookSubscriptionRepo" | "webhookDeliveryRepo" | "webhookSigner" | "mediaRepo" | "assetBlobRepo" | "assetRenditionRepo" | "mediaContentTypeStore" | "blobStore" | "documentTextExtractors" | "blobHydrationReady" | "adminPasswordResetReady" | "transformDefinitionRepo" | "imageTransformer" | "imageCodec" | "newsletterReady" | "newsletterCampaignRepo" | "newsletterListRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterConfirmationTokenRepo" | "membersConsentCapability" | "newsletterSubscriberDirectory" | "newsletterKeyring" | "newsletterHooks" | "formDefinitionRepo" | "formCollectionProviders" | "formSubmissionRepo" | "formSubmissionAttempts" | "removeFormSubmission" | "executeCommand" | "formsRateLimiter"> {
   const { kernel, blobStore, clock, adminPasswordResetReady, menuRepo, navLocationBindingRepo, newsletterListRepo, newsletterReady, transformDefinitionRepo, blobHydrationReady, assetRenditionRepo, trash, formDefinitionRepo, formCollectionProviders, formSubmissionRepo, newsletterKeyring, newsletterSubscriberDirectory, newsletterHooks, mediaRepo, assetBlobRepo, mediaContentTypeStore } = required;
   // Each operation creates its own pipeline; both ports share only the lazy Sharp loader.
   const imageTransformer = new SharpImageTransformer();

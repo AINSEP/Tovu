@@ -2,7 +2,7 @@ import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import { createContributionRegistry, type DerivedToolContributor, type ToolContributor } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { McpSessionPort, ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
-import { createByokToolSurface } from "#src/assistant/byok-tool-surface";
+import { createAdminCommandSurface } from "#src/assistant/admin-command-surface";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
@@ -23,7 +23,7 @@ export function serverFederationFixture({ connect, oauthFor }: {
     derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor<AssistantToolRegistryDeps, AssistantSurfaceDeps> }) => contribution.domain }),
   };
   installFirstPartyToolContributors({ contributions }, { readAdmissions: () => surface.readFederationAdmissions({}, {}).then(snapshot => ({ ok: true as const, ...snapshot })) });
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions, federationConnect: connect });
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions, federationConnect: connect });
   async function save({ serverId = "hosted", oauth = false, toolName = "echo" }: { serverId?: string; oauth?: boolean; toolName?: string } = {}) {
     await saveExternalMcpServer({ repo: deps.externalMcpServerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock }, {
       workspaceId: deps.workspaceId, principalId: "owner", serverId, enabled: true,

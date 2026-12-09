@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { createContributionRegistry } from "@jini-ai/core";
 
-import { createByokToolSurface } from "#src/assistant/index";
+import { createAdminCommandSurface } from "#src/assistant/index";
 import type { DerivedToolContributor, ToolContributor } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
@@ -19,11 +19,11 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
  * and `features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts`
  * sets for the per-plugin `agent_plugin_<id>` tools.
  *
- * `byok-tool-surface.ts` publishes three meta-tools to the model — `search_tools`, `describe_tool`,
+ * `admin-command-surface.ts` publishes Jini’s standard meta-tools to the model — `search_tools`, `describe_tool`,
  * `execute_delegated_tool` — and nothing else. A tool the model cannot FIND through `search_tools` is
- * functionally a tool that does not exist. This composes the real `createByokToolSurface(Object.assign(..., { reporter: testToolReporter() }))` over
+ * functionally a tool that does not exist. This composes the real `createAdminCommandSurface(Object.assign(..., { reporter: testToolReporter() }))` over
  * the full installed catalog (`installFirstPartyToolContributors()`, the same composition root call
- * `server/modules/assistant-byok.ts` makes at boot) and calls `executeMetaTool` exactly as a BYOK turn
+ * `server/modules/assistant-byok.ts` makes at boot) and calls `executeTool` exactly as a BYOK turn
  * does — never a hand-seeded fixture catalog, which would prove nothing about beating real neighbours
  * (`plugins_list`/`plugins_set_enabled`, the OTHER "plugin" tool family, and the dynamic
  * `agent_plugin_<id>` tools this same domain already ships).
@@ -59,14 +59,14 @@ const contributions = {
 function surface() {
   contributions.contributors.clear({});
   installFirstPartyToolContributors({ contributions });
-  return createByokToolSurface(Object.assign(fakeEvalRouteDeps() as never, { reporter: testToolReporter() }), { contributions, registerInstalledExtensions: registerInstalledExtensionTools });
+  return createAdminCommandSurface(Object.assign(fakeEvalRouteDeps() as never, { reporter: testToolReporter() }), { contributions, registerInstalledExtensions: registerInstalledExtensionTools });
 }
 
 async function rankedIds(query: string, limit = 5): Promise<SearchHit[]> {
-  const result = await surface().executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "search_tools", input: { query, limit } } });
+  const result = await surface().executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "search_tools", input: { query, limit } } });
   const payload = result as { content: string; isError?: boolean };
   assert.ok(!payload.isError, `search_tools returned an error for "${query}": ${payload.content}`);
-  return (JSON.parse(payload.content) as { hits: SearchHit[] }).hits;
+  return (JSON.parse(payload.content) as SearchHit[]);
 }
 
 function logHits(query: string, hits: readonly SearchHit[]): void {
@@ -83,7 +83,7 @@ test("the surface under test is the real, fully-installed catalog — not a skel
 });
 
 test("search_agent_plugin_local IS registered in the real catalog and describable via describe_tool", async () => {
-  const result = await surface().executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id: "search_agent_plugin_local" } } });
+  const result = await surface().executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id: "search_agent_plugin_local" } } });
   const payload = result as { content: string; isError?: boolean };
   assert.ok(!payload.isError, `describe_tool errored for search_agent_plugin_local: ${payload.content}`);
 
@@ -107,7 +107,7 @@ test("search_agent_plugin_local lists installed plugins when query is omitted, f
   const tool = s.registry.list({}).find((entry) => entry.id === "search_agent_plugin_local");
   assert.ok(tool);
   for (const input of [{}, { items: [{}] }]) {
-    const result = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "execute_delegated_tool", input: { toolId: tool.id, input } } });
+    const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "execute_delegated_tool", input: { toolId: tool.id, input } } });
     const payload = result as { content: string; isError?: boolean };
     assert.notEqual(payload.isError, true, payload.content);
     if ("items" in input) {
@@ -143,7 +143,7 @@ for (const phrasing of DISCOVERY_PHRASINGS) {
 /**
  * The one load-bearing "found at all" assertion, mirroring the per-plugin ranking test's own CRUX
  * test: at least one realistic phrasing must surface this tool in the top 10 (the same window
- * `byok-tool-surface.ts` returns to a model by default). Reported per-query above; asserted once here
+ * `admin-command-surface.ts` returns to a model by default). Reported per-query above; asserted once here
  * so a single flaky phrasing cannot fail the whole file.
  */
 test("CRUX: at least one realistic operator phrasing surfaces search_agent_plugin_local in the top 10 of the real catalog", async () => {

@@ -715,7 +715,7 @@ function mountAttachmentAndActionRoutes(required: AssistantMountContext, _option
 
 /**
  * @param byokSurfaceExchanges - The SAME `SurfaceExchangeStore` `modules/assistant-byok.ts`'s tool
- * surface was composed with (`ByokToolSurface.surfaceExchanges`), built once by `app.ts` and passed
+ * surface was composed with (`AdminCommandSurface.surfaceExchanges`), built once by `app.ts` and passed
  * to both modules. Required, not defaulted: a locally-constructed fallback here would silently
  * diverge from the BYOK module's own store the first time someone forgot to thread it through, and
  * every confirmation would 404/409 against an exchange this store never opened.

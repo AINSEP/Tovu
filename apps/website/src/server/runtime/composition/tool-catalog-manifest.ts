@@ -303,7 +303,7 @@ import { contributeWidgetsTools } from "#src/features/widgets/tool-registrations
  * screens, and the content types. Its tools section reads the live `ToolRegistry` through the
  * `listCatalogTools` dep, which this function cannot supply: it installs contributors process-wide,
  * while each registry belongs to one composition root. So each registry owner
- * (`server/inbound/assistant/agent-daemon-server.ts`, `assistant/byok-tool-surface.ts`) binds
+ * (`server/inbound/assistant/agent-daemon-server.ts`, `assistant/admin-command-surface.ts`) binds
  * `listToolCatalogEntries(registry)` to its OWN registry in the deps it hands
  * `buildAssistantToolRegistrations`; a caller that binds none gets the tools section reported
  * `unavailable`/`not-wired`, never an empty list. The screens come from

@@ -19,7 +19,7 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { resolveSiteDirForDatabase } from "#src/platform/site-dir/site-databases";
 
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 
 import { setServerLogTraceReader } from '../../../platform/server-logs/index.js';
 import { createVaultProviderConfigSource } from "./provider-config-source.js";
@@ -68,7 +68,7 @@ const consoleLogger = createConsoleLogger({ prefix: "" });
 export async function createSiteRouteDeps(
   _required: Record<string, never> = {},
   { dbPath = defaultContentDbPath(), overrides }: { dbPath?: string; overrides?: Partial<CreateSiteRouteDepsOverrides> } = {}
-): Promise<NewsletterRouteDeps & ByokToolSurfaceDeps> {
+): Promise<NewsletterRouteDeps & AdminCommandSurfaceDeps> {
   assertOverridesPairedOrAbsent(overrides);
   assertContentDbFileName({ dbPath });
   const opened = await openCompositionStore({ dbPath }, { overrides });
@@ -89,7 +89,7 @@ export async function createSiteRouteDeps(
 async function composeSiteRouteDeps(
   { dbPath, opened }: { dbPath: string; opened: { store: SiteStore; onStoreClose: (required: { registration: StoreCloseRegistration }, optional?: Record<string, never>) => void; beforeStoreClose: (required: { drain: () => Promise<void> }, optional?: Record<string, never>) => void; admitSweepTracker: Awaited<ReturnType<typeof openCompositionStore>>["admitSweepTracker"]; backgroundReporter?: Awaited<ReturnType<typeof openCompositionStore>>["backgroundReporter"] } },
   { overrides = {} }: { overrides?: Partial<CreateSiteRouteDepsOverrides> } = {}
-): Promise<NewsletterRouteDeps & ByokToolSurfaceDeps> {
+): Promise<NewsletterRouteDeps & AdminCommandSurfaceDeps> {
   const { store, onStoreClose } = opened;
   /** The one media access-evidence store for this server process. The public media-rendition route reads it
    *  and every content-write owner (post repos, entry repos, trash service) invalidates it, so they must all
@@ -248,7 +248,7 @@ export async function createSiteRouteDepsForWorkspace(
   { dbPath = defaultContentDbPath(), storeRole = "owner", onStoreOpened }: {
     dbPath?: string; storeRole?: SiteStoreRole; onStoreOpened?: (required: { store: SiteStore }, optional?: Record<string, never>) => void;
   } = {}
-): Promise<NewsletterRouteDeps & ByokToolSurfaceDeps> {
+): Promise<NewsletterRouteDeps & AdminCommandSurfaceDeps> {
   // Before the workspace check below opens, migrates and seeds the file.
   assertContentDbFileName({ dbPath });
   if (workspaceIdOverride === undefined) return await createSiteRouteDeps({}, { dbPath, overrides: { onStoreOpened, storeRole } });

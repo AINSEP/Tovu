@@ -17,6 +17,8 @@ export interface VisitorCapabilityContract {
   /** A site grant never adds eligibility: the reviewed contract must explicitly opt in. */
   readonly visitorOfferable: true;
   readonly readOnly?: boolean;
+  readonly inputSchema?: ToolRegistration["descriptor"]["inputSchema"];
+  readonly inputExample?: ToolRegistration["descriptor"]["inputExample"];
   readonly acceptsInput?: (required: { input: unknown }) => boolean;
   readonly requiresConfirmation?: (required: { input: unknown }) => boolean;
   readonly execute: (required: { input: unknown; context?: Parameters<ToolRegistration['handler']>[0] }, optional?: Record<string, never>) => Promise<{ readonly result: unknown; readonly directive?: ClientDirective }>;
@@ -136,7 +138,7 @@ function registerCapabilities({ capabilities, registry, ports, confirmation, fai
     if (capability.visitorOfferable !== true) continue;
     const ask = ports?.initialPolicy != null && resolveVisitorToolChoice({ policy: ports.initialPolicy, toolId: capability.name }).mode === "ask";
     registry.register({
-      descriptor: { id: capability.name, readOnly: capability.readOnly ?? true, timeoutMs: 10_000, maxOutputBytes: 24_000, requiresConfirmation: ask },
+      descriptor: { id: capability.name, inputSchema: capability.inputSchema, inputExample: capability.inputExample, readOnly: capability.readOnly ?? true, timeoutMs: 10_000, maxOutputBytes: 24_000, requiresConfirmation: ask },
       policy: { authorize: async () => {
         if (!ports) return capability.name.startsWith("page.") ? "deny" : "allow";
         try {

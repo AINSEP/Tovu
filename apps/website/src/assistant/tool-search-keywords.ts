@@ -1,7 +1,8 @@
+import { createSearchEnricher } from "@jini-ai/core/tool-catalog-memory";
 import { readAgentPluginMetadata } from "@jini-ai/agent-plugins/manifest";
 import { nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
 import type { ToolMetadata } from '@jini-ai/core';
-import { collectDeclaredToolKeywords, createSearchEnricher, mergeKeywordMaps } from '@jini-ai/registry/tool-catalog-builder';
+import { collectDeclaredToolKeywords, mergeKeywordMaps } from '@jini-ai/registry/tool-catalog-builder';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { bundledAgentPluginsDir } from '../platform/site-dir/product-root.js';

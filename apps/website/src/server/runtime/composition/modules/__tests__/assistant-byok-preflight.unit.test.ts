@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Request, Response } from "express";
 import type { ExecutionCredentialPort, ResolvedProviderCredential } from "@jini-ai/agent-runtime/providers/credentials";
-import type { ByokToolSurface } from "#src/assistant/index";
+import type { AdminCommandSurface } from "#src/assistant/index";
 import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import express from "express";
-import { createByokToolSurface } from "#src/assistant/index";
+import { createAdminCommandSurface } from "#src/assistant/index";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
@@ -37,11 +37,11 @@ function surface({ ready, onFederation, refusalPrefix }: { ready?: Promise<void>
     ...(ready ? { ready } : {}),
     awaitFederation: async (input: unknown) => { federationWaits.push(input); onFederation?.(); return { settled: true }; },
     ...(refusalPrefix ? { federation: { refusalPrefix } } : {}),
-  } as unknown as ByokToolSurface;
+  } as unknown as AdminCommandSurface;
   return { toolSurface, federationWaits };
 }
 
-async function setup({ body, toolSurface, abort = new AbortController() }: { body: unknown; toolSurface: ByokToolSurface; abort?: AbortController }) {
+async function setup({ body, toolSurface, abort = new AbortController() }: { body: unknown; toolSurface: AdminCommandSurface; abort?: AbortController }) {
   const routeDeps = createRouteDeps();
   await routeDeps.identityReady;
   const resolved: Array<{ workspaceId: string; principalId: string }> = [];
@@ -130,7 +130,7 @@ test("picked folders that are not a list are a 400 before any credential is reso
 test("a timed-out federation boot explains missing tools after its refusal prefix", async () => {
   const { toolSurface: base } = surface({ refusalPrefix: () => "Mail tools withheld until sign-in." });
   const waits: unknown[] = [];
-  const toolSurface: ByokToolSurface = { ...base, awaitFederation: async required => { waits.push(required); return { settled: false }; } };
+  const toolSurface: AdminCommandSurface = { ...base, awaitFederation: async required => { waits.push(required); return { settled: false }; } };
   const { result, answers } = await setup({ body: userTurn, toolSurface });
   assert.deepEqual(answers, []);
   assert.deepEqual(waits, [{ timeoutMs: 5000 }]);
@@ -166,7 +166,7 @@ test("automatic BYOK preflight degradation leaves the provider available and has
   registerAuthRoutes({ app, deps, errors: incidents.errors });
   let providerSystem: string | undefined;
   createAssistantByokModule({ routeDeps: deps, reporter: incidents.reporter }, {
-    toolSurface: createByokToolSurface(Object.assign(deps, { reporter: incidents.reporter }), { installExtensions: false }),
+    toolSurface: createAdminCommandSurface(Object.assign(deps, { reporter: incidents.reporter }), { installExtensions: false }),
     createAutomaticRuns: (required, optional) => ({
       ...createAutomaticPluginRuns(required, optional),
       start: async () => { throw new Error("private preflight failure"); },

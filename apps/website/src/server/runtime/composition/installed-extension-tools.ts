@@ -3,7 +3,7 @@
  * Plugins, installed Agent Skills, and enabled plugin-runtime capability tools (Word Count today) —
  * onto one `ToolRegistry`. Extracted from `agent-daemon-server.ts`'s `start()` (where the three blocks
  * used to live inline, each with its own placement/ordering/fail-open rationale repeated three times)
- * so `byok-tool-surface.ts` can call the IDENTICAL sequence, in the IDENTICAL order, with the
+ * so `admin-command-surface.ts` can call the IDENTICAL sequence, in the IDENTICAL order, with the
  * IDENTICAL fail-open behavior, rather than growing a second hand-written copy that could drift the
  * way `process-root-parity.test.ts` exists to catch (F4a,
  * `ADS-memory/.local-artifacts/tool-design-audit-2026-09-24.md`) — before this file, BYOK mode could

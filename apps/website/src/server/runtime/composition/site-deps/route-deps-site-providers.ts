@@ -32,7 +32,7 @@ import { pluginsInstallDir } from "../site-paths.js";
 import { resolveCustomCredentialByLabel } from "#src/features/custom-credentials/index";
 import { resolveSiteStoragePaths } from "../site-paths.js";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { RouteDeps } from "../../../routes/types.js";
 import type { SiteBackupSources } from "#src/features/site-backup/sources";
 import { join } from "node:path";
@@ -89,7 +89,7 @@ interface RouteDepsProviderAnalyticsRequired {
   observability: Awaited<ReturnType<ReturnType<typeof providerPluginBoot>>>["observability"];
 }
 
-export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTelemetryRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "mailFeedbackRoute" | "siteTitlePreservationStore" | "siteDisplayName" | "siteTimeZone" | "changeSets" | "revertRegistry" | "revertTransaction" | "themes" | "themesDir" | "packageThemesDir" | "siteBinding" | "createSite" | "federatedMcpPresetRegistry" | "agentPluginLayout" | "agentPluginLifecycle" | "skillLayout" | "siteBackupSources" | "siteStoragePaths" | "outbox" | "bus" | "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
+export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTelemetryRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "mailFeedbackRoute" | "siteTitlePreservationStore" | "siteDisplayName" | "siteTimeZone" | "changeSets" | "revertRegistry" | "revertTransaction" | "themes" | "themesDir" | "packageThemesDir" | "siteBinding" | "createSite" | "federatedMcpPresetRegistry" | "agentPluginLayout" | "agentPluginLifecycle" | "skillLayout" | "siteBackupSources" | "siteStoragePaths" | "outbox" | "bus" | "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
   const { dbPath, resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, federatedMcpPresetRegistry, skillLayout, resolvedThemesDir, kernel, resolvedUploadsDir, isMediaRemote, mediaIsRemoteByEnv, workspaceId, clock, idGen, pluginRuntime, siteTitlePreservationStore, siteDisplayName, siteTimeZone, menuRepo, outbox, bus, trashRepo, siteAssistantSecretSealer, providerConfigSource, customCredentialSetRepo, providerPlugins, aiTraceSink, observability, tracker, postRepo, changeSets, siteThemes } = required;
   return {
     mailFeedbackRoute: createSiteMailFeedbackRoute({ db: kernel, workspaceId, credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer },
@@ -127,7 +127,7 @@ export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTeleme
 
 function siteTelemetryProviderDeps({ observability, tracker, providerPlugins, aiTraceSink, providerConfigSource }: Pick<RouteDepsSiteThemesTelemetryRequired,
   "observability" | "tracker" | "providerPlugins" | "aiTraceSink" | "providerConfigSource"
->): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
+>): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
   return {
     // From provider plugins (see `providerPlugins` above for the rule-of-two it follows).
     observability,
@@ -145,7 +145,7 @@ function siteTelemetryProviderDeps({ observability, tracker, providerPlugins, ai
   };
 }
 
-export function routeDepsProviderAnalytics(required: RouteDepsProviderAnalyticsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "providerAppliesAt" | "projectKeys" | "legacyProviderCredential" | "publishTrustRevocations" | "clock" | "idGen" | "analyticsSink" | "analyticsConfig" | "analyticsProviders"> {
+export function routeDepsProviderAnalytics(required: RouteDepsProviderAnalyticsRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "providerAppliesAt" | "projectKeys" | "legacyProviderCredential" | "publishTrustRevocations" | "clock" | "idGen" | "analyticsSink" | "analyticsConfig" | "analyticsProviders"> {
   const { agentPluginLifecycle, kernel, workspaceId, publishTrustRevocations, clock, idGen, settingsRepo, siteAssistantSecretSealer, customCredentialSetRepo, providerPlugins, projectKeys, observability } = required;
   return {
     providerAppliesAt: input => providerPlugins.appliesAt(input),

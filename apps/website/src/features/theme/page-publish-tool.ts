@@ -16,7 +16,7 @@ export const catalog: AgentToolDefinition[] = [{
   description: "Publishes or unpublishes one standalone page in a static theme, such as about or pricing. Call to show or hide that theme page on the live site. Returns {page, published, publishedPages}. Reversible: set published to the opposite value to undo. Does not publish CMS posts, push content to a remote site, switch the active theme, or publish index/404/template shells. Missing themes, non-static tiers and ineligible pages are refused.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: "theme.set" },
-  inputSchema: { type: "object", additionalProperties: false, required: ["themeId", "page", "published"], properties: {
+  inputExample: { themeId: "studio", page: "about", published: true }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId", "page", "published"], properties: {
     themeId: { type: "string", minLength: 1 }, page: { type: "string", minLength: 1, description: "Standalone page id, without .html, for example about. Cannot be admin or api (case-insensitive)." }, published: { type: "boolean" },
   } },
 }];

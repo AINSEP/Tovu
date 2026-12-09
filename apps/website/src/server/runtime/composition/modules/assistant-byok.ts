@@ -40,7 +40,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
  * shows the conversation as it stood, not a resumed stream. Local CLI mode is unaffected — its own
  * genuinely reattachable daemon-run model is untouched by anything in this file.
  *
- * Tool calling: real, not stubbed. `byok-tool-surface.ts` composes the identical
+ * Tool calling: real, not stubbed. `admin-command-surface.ts` composes the identical
  * `buildAssistantToolRegistrations` catalog the daemon uses (131 tools, 21 domains, the same
  * per-tool `ToolPolicy`), so a BYOK-mode tool call is authorized and executed exactly like a
  * Local-CLI-mode one. MCP-UI confirmation parity: a tool that raises a surface via `ctx.emitSurface`
@@ -51,9 +51,9 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
  * switch renders it with no new frontend branching. Redemption is `apps/website/src/server/runtime/composition/modules/assistant.ts`'s
  * job: it holds the SAME `toolSurface.surfaceExchanges` reference this module composed and exposes
  * on its own returned handle (see {@link createAssistantByokModule}'s doc for why `app.ts` captures
- * it that way rather than importing `byok-tool-surface.ts` directly) and tries local delivery before
+ * it that way rather than importing `admin-command-surface.ts` directly) and tries local delivery before
  * falling back to the daemon's own store. Scope: verified for the `mcp-ui` channel only — see
- * `byok-tool-surface.ts`'s header for what remains out of scope (A2UI).
+ * `admin-command-surface.ts`'s header for what remains out of scope (A2UI).
  *
  * Credential source: see `byok-credential.ts`'s header. As of the server-side keystore (design:
  * `ADS-memory/reports/analysis/2026-08-05-admin-byok-keystore-design.md`, owner-approved), this
@@ -66,9 +66,9 @@ import type { Express, NextFunction, Request, Response } from "express";
 
 import {
   createStoredExecutionCredentialPort,
-  createByokToolSurface,
-  type ByokToolSurface,
-  type ByokToolSurfaceDeps,
+  createAdminCommandSurface,
+  type AdminCommandSurface,
+  type AdminCommandSurfaceDeps,
 } from "#src/assistant/index";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -94,11 +94,11 @@ export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
 /**
  * Return type widened past the generic {@link ServerModuleHandle} to also expose the composed
  * `toolSurface` — specifically so `app.ts` can capture `.toolSurface.surfaceExchanges` and hand it to
- * `createAssistantModule`'s redemption proxy WITHOUT importing `byok-tool-surface.ts` directly
- * itself. That's not a style preference: `app.ts` already transitively reaches `byok-tool-surface.ts`
+ * `createAssistantModule`'s redemption proxy WITHOUT importing `admin-command-surface.ts` directly
+ * itself. That's not a style preference: `app.ts` already transitively reaches `admin-command-surface.ts`
  * through this module (which has always imported it), so reading the value off this return object
  * costs the composition root zero new edges in the dependency graph; a direct
- * `import { createByokToolSurface } from "../assistant/byok-tool-surface"` in `app.ts` would add one,
+ * `import { createAdminCommandSurface } from "../assistant/admin-command-surface"` in `app.ts` would add one,
  * and — traced empirically via `npm run check:architecture` before landing this — that one new edge
  * from the highest-fan-out file in the whole codebase was enough to flip ~17 other files into the
  * "core" classification (both fan-in and fan-out above the graph median), regressing that ratcheted
@@ -106,7 +106,7 @@ export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
  * modules) for zero graph cost.
  */
 interface AssistantByokModuleHandle extends ServerModuleHandle {
-  readonly toolSurface: ByokToolSurface;
+  readonly toolSurface: AdminCommandSurface;
   readonly shutdownDesktopSiteTools: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   /** Mounts the agent daemon's tool RPC over `toolSurface` (`assistant-tool-exec.ts`). */
   readonly registerToolExecRoutes: (required: { readonly router: InternalRouteTarget }) => void;
@@ -127,7 +127,7 @@ async function awaitByokCleanup({ done }: { done: Promise<void> }, _optional = {
   } finally { if (timer) clearTimeout(timer); }
 }
 
-  // Must run before `createByokToolSurface` (below, or the caller's own instance's earlier
+  // Must run before `createAdminCommandSurface` (below, or the caller's own instance's earlier
   // construction) calls `buildAssistantToolRegistrations`: that function reads whatever
   // this composition's explicit core registries hold, and those registries start empty every
   // process boot. ADR-070 leaves this server as the site-tool registrar; the daemon discovers its
@@ -141,29 +141,29 @@ function createByokContributions(_required: Record<string, never>, _optional = {
 }
 
 /**
- * @param toolSurface - Defaults to a fresh `createByokToolSurface(routeDeps)`, built once right here
+ * @param toolSurface - Defaults to a fresh `createAdminCommandSurface(routeDeps)`, built once right here
  * when the caller doesn't supply one — the production path (`app.ts`) always takes this default, so
- * it never needs its own `byok-tool-surface.ts` import (see {@link AssistantByokModuleHandle}'s doc
+ * it never needs its own `admin-command-surface.ts` import (see {@link AssistantByokModuleHandle}'s doc
  * for why that specifically matters). The explicit parameter exists for tests that need to observe or
  * override the composed surface — e.g. injecting a short-TTL `surfaceExchangeStore` via
- * `createByokToolSurface`'s own override to prove the no-hang bound in milliseconds rather than the
+ * `createAdminCommandSurface`'s own override to prove the no-hang bound in milliseconds rather than the
  * production 5.5-minute ceiling — without which this module would have no seam to reach it through.
  * Optional (rather than a plain default parameter) specifically so
  * `installFirstPartyToolContributors()` below is guaranteed to run BEFORE the default
- * `createByokToolSurface(routeDeps)` construction, not as part of evaluating this function's own
+ * `createAdminCommandSurface(routeDeps)` construction, not as part of evaluating this function's own
  * argument list — a default-parameter expression evaluates before the function body starts, which
  * would be too early for the install call to have any effect on the surface it composes.
  */
 /** @param optional.attachmentLookup Test seam for the daemon's attachment store (`assistant-tool-exec.ts`).
  * @param optional.federationConnect Existing transport port, forwarded for hermetic federation tests. */
 export function createAssistantByokModule(
-  { routeDeps, reporter }: { routeDeps: RouteDeps & ByokToolSurfaceDeps; reporter: ErrorReporter },
-  { toolSurface, attachmentLookup, federationConnect, routines, routineApprovalReceiptsFor, siteStorage, runProvider, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: ByokToolSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
-    federationConnect?: NonNullable<Parameters<typeof createByokToolSurface>[1]>["federationConnect"];
+  { routeDeps, reporter }: { routeDeps: RouteDeps & AdminCommandSurfaceDeps; reporter: ErrorReporter },
+  { toolSurface, attachmentLookup, federationConnect, routines, routineApprovalReceiptsFor, siteStorage, runProvider, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
+    federationConnect?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
     /** The serving site's bound routine commands; supplied only when the routines release flag is on. Absent, no routine tool exists. */
     routines?: RoutineToolHost;
     /** Human-confirm's receipt port for tracked routine runs (P3-T3.T): observes receipts, never answers a card. */
-    routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createByokToolSurface>[1]>["approvalReceiptsFor"] } = {},
+    routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["approvalReceiptsFor"] } = {},
 ): AssistantByokModuleHandle {
   const contributions = createByokContributions({});
   let serverFederation: ReturnType<typeof createAssistantServerFederation>;
@@ -185,7 +185,7 @@ export function createAssistantByokModule(
   let automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   const resolvedToolSurface =
     toolSurface ??
-    createByokToolSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
+    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
   automaticPluginRuns = createAutomaticRuns({ deps: routeDeps, askAgentPluginChoice,
     surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } });
   // Reuse the server's admission-aware adapters. No daemon federation or second registrar:
@@ -254,14 +254,14 @@ function registerByokTurnRoute({ app, context }: { app: Express; context: ByokTu
   });
 }
 
-function byokSurfaceOptions(routeDeps: RouteDeps & ByokToolSurfaceDeps, contributions: NonNullable<Parameters<typeof createByokToolSurface>[1]>["contributions"], { reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
+function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
   reporter: ErrorReporter;
   routines?: RoutineToolHost;
-  routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createByokToolSurface>[1]>["approvalReceiptsFor"];
-  federationConnect: NonNullable<Parameters<typeof createByokToolSurface>[1]>["federationConnect"];
+  routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["approvalReceiptsFor"];
+  federationConnect: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
   attachmentLookup: AttachmentLookup | undefined;
   automaticPluginRuns: () => ReturnType<typeof createAutomaticPluginRuns>;
-}): NonNullable<Parameters<typeof createByokToolSurface>[1]> {
+}): NonNullable<Parameters<typeof createAdminCommandSurface>[1]> {
   return {
       contributions,
       ...(routines ? { routineDiscovery: createRoutineToolDiscovery(routines) } : {}),

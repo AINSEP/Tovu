@@ -32,7 +32,7 @@ import { registerAuthRoutes } from "../inbound/admin-http/dev-auth.js";
 import type { DerivedToolContributor, ToolContributor } from "@jini-ai/core";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { MCP_UI_TOOL_CALLS_PATH, createByokToolSurface, type ByokToolSurface } from "../../assistant/index.js";
+import { MCP_UI_TOOL_CALLS_PATH, createAdminCommandSurface, type AdminCommandSurface } from "../../assistant/index.js";
 import { installFirstPartyToolContributors } from "../runtime/composition/tool-catalog-manifest.js";
 import { formatCustomInstructionsOverlay } from "@jini-ai/agent-runtime/custom-instructions";
 import { SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
@@ -404,7 +404,7 @@ test(`${BYOK_TURN_PATH} runs a REAL admin tool through a BYOK provider turn and 
     if (callCount === 2) continuation = requestBody;
     if (callCount === 1) {
       // First turn: the model reaches `content_read.workspace` (the collapsed `workspace_get`) the only way a BYOK turn now offers — through
-      // the meta-tool set (`byok-tool-surface.ts`'s `META_TOOL_DESCRIPTORS`), which is what the
+      // Jini's fixed provider tool list, which is what the
       // route publishes instead of all 131 real descriptors. The real tool id is an ARGUMENT now,
       // not the tool name.
       return sseBody(messageStart(), toolUseBlock(0, "toolu_1", "execute_delegated_tool", { toolId: "content_read.workspace", input: {} }), messageDelta("tool_use"), messageStop());
@@ -573,20 +573,19 @@ test(`${BYOK_TURN_PATH} sends the bare SYSTEM_PREAMBLE as 'system' when no custo
 });
 
 /**
- * Bare `ByokToolSurface` stand-in for the federation system-prompt tests below — deliberately NOT
- * built through `createByokToolSurface` (which would spin up a real registry/executor/federation
+ * Bare `AdminCommandSurface` stand-in for the federation system-prompt tests below — deliberately NOT
+ * built through `createAdminCommandSurface` (which would spin up a real registry/executor/federation
  * runtime these tests have no interest in controlling). The turn gets an empty per-run exposure
  * through the same required factory production uses. Everything else is a placeholder for a turn with no
  * tool_use block, and the whole object is cast past the full interface rather than hand-filling
  * the remaining executor ports with fakes nothing here exercises.
  */
-function stubByokToolSurface(options: { readonly settled: boolean; readonly refusalPrefix?: string }): ByokToolSurface {
+function stubAdminCommandSurface(options: { readonly settled: boolean; readonly refusalPrefix?: string }): AdminCommandSurface {
   return {
     registry: createToolRegistry({}),
-    metaTools: [],
+    providerTools: [],
     surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }),
-    executeMetaTool: async () => ({ content: "" }),
-    createRun: () => ({ getToolSnapshot: () => [], executeTool: async () => ({ content: "" }) }),
+    executeTool: async () => ({ content: "" }),
     ready: Promise.resolve(),
     awaitFederation: async () => ({ settled: options.settled }),
     // The module also composes its server-owned daemon-call adapters, even when this fixture
@@ -594,13 +593,13 @@ function stubByokToolSurface(options: { readonly settled: boolean; readonly refu
     daemonCalls: { executor: createToolExecutor({ registry: createToolRegistry({}) }), listToolsFor: async () => [] },
     readFederationAdmissions: async () => ({ connections: [], configFailures: [] }),
     ...(options.refusalPrefix !== undefined ? { federation: { refusalPrefix: () => options.refusalPrefix } } : {}),
-  } as unknown as ByokToolSurface;
+  } as unknown as AdminCommandSurface;
 }
 
 /** Builds only the BYOK route around a caller-supplied surface for focused prompt/abort tests.
  * Tests that answer cards use the full app so its authenticated delivery endpoint is mounted. */
 async function bootWithStubSurface(
-  deps: ReturnType<typeof createRouteDeps>, toolSurface: ByokToolSurface, t: import("node:test").TestContext,
+  deps: ReturnType<typeof createRouteDeps>, toolSurface: AdminCommandSurface, t: import("node:test").TestContext,
   { reporter = testToolReporter(), runProvider }: {
     reporter?: Parameters<typeof createAssistantByokModule>[0]["reporter"];
     runProvider?: NonNullable<Parameters<typeof createAssistantByokModule>[1]>["runProvider"];
@@ -622,7 +621,7 @@ async function bootWithStubSurface(
 test(`${BYOK_TURN_PATH} composes 'system' with the federation refusal prefix and the still-connecting note when awaitFederation does not settle`, async (t) => {
   const deps = createRouteDeps();
   await deps.identityReady;
-  const toolSurface = stubByokToolSurface({ settled: false, refusalPrefix: "PREFIX" });
+  const toolSurface = stubAdminCommandSurface({ settled: false, refusalPrefix: "PREFIX" });
   const { baseUrl } = await bootWithStubSurface(deps, toolSurface, t);
   const cookie = await loginWithPermissions(deps, baseUrl, ["workspace.manage"]);
 
@@ -642,7 +641,7 @@ test(`${BYOK_TURN_PATH} composes 'system' with the federation refusal prefix and
 test(`${BYOK_TURN_PATH} sends the bare SYSTEM_PREAMBLE when the surface has no federation drift and awaitFederation settles`, async (t) => {
   const deps = createRouteDeps();
   await deps.identityReady;
-  const toolSurface = stubByokToolSurface({ settled: true });
+  const toolSurface = stubAdminCommandSurface({ settled: true });
   const { baseUrl } = await bootWithStubSurface(deps, toolSurface, t);
   const cookie = await loginWithPermissions(deps, baseUrl, ["workspace.manage"]);
 
@@ -708,7 +707,7 @@ test(`${BYOK_TURN_PATH} (openai protocol): a FAILED tool call folds isError into
       // EMPTY update — so the failure under test is still `updateWorkspace`'s own thrown
       // `WorkspaceValidationError` surfacing as `ToolExecutor`'s `status: 'failed'`. Naming
       // `workspace_update` as the tool NAME here would also produce an `isError` result, but a
-      // different one (`executeMetaTool`'s "not a callable tool here"), and this test would then
+      // different one (`executeTool`'s "not a callable tool here"), and this test would then
       // pass without ever reaching a real handler.
       return sseBody(
         openAiToolCallStartChunk(0, "call_1", "execute_delegated_tool"),
@@ -816,7 +815,7 @@ test(`${BYOK_TURN_PATH} (azure protocol): rejects with a clear error when no bas
   const deps = createRouteDeps();
   const incidents = createRouteIncidentReporter();
   let dispatches = 0;
-  const { baseUrl } = await bootWithStubSurface(deps, stubByokToolSurface({ settled: true }), t, {
+  const { baseUrl } = await bootWithStubSurface(deps, stubAdminCommandSurface({ settled: true }), t, {
     reporter: incidents.reporter,
     runProvider: async () => { dispatches++; throw new Error("Azure provider dispatched without its base URL"); },
   });
@@ -942,7 +941,7 @@ async function seedTrashedPostAndStubPurgeTurn(t: import("node:test").TestContex
 }
 
 /** The first-party contributed domains (`trash_purge_item` among them) a hand-built surface needs —
- *  `createApp`'s own BYOK module installs these; a test composing `createByokToolSurface` directly
+ *  `createApp`'s own BYOK module installs these; a test composing `createAdminCommandSurface` directly
  *  must pass them itself. */
 function firstPartyContributions() {
   const contributions = {
@@ -1058,28 +1057,19 @@ test(`${BYOK_TURN_PATH}: disconnecting a parked purge aborts the tool, closes it
   await deps.identityReady;
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }, { idleTtlMs: 5_000, maxLifetimeMs: 5_000 });
   await grantChatDeletes(deps);
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { surfaceExchangeStore: store, contributions: firstPartyContributions() });
-  const createRun = surface.createRun.bind(surface);
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { surfaceExchangeStore: store, contributions: firstPartyContributions() });
   let toolSignal: AbortSignal | undefined;
   let resolveFinished!: () => void;
   const finished = new Promise<void>((resolve) => { resolveFinished = resolve; });
-  // why: 803ecee9 routes every production turn through createRun()'s per-run executeTool, which
-  // calls the surface's inner executor directly, so the observation wraps that run instead.
-  const observedSurface: ByokToolSurface = {
+  const observedSurface: AdminCommandSurface = {
     ...surface,
-    createRun: (...runArgs: Parameters<ByokToolSurface["createRun"]>) => {
-      const toolRun = createRun(...runArgs);
-      return {
-        ...toolRun,
-        executeTool: async (...args: Parameters<typeof toolRun.executeTool>) => {
-          toolSignal = args[1]?.signal;
-          try {
-            return await toolRun.executeTool(...args);
-          } finally {
-            resolveFinished();
-          }
-        },
-      };
+    async executeTool(required, options) {
+      toolSignal = options?.signal;
+      try {
+        return await surface.executeTool(required, options);
+      } finally {
+        resolveFinished();
+      }
     },
   };
   const { baseUrl } = await bootWithStubSurface(deps, observedSurface, t);
@@ -1159,7 +1149,7 @@ test(`${BYOK_TURN_PATH}: a run-bound confirmation survives short store TTLs and 
   const schedule = t.mock.method(scheduler, "schedule");
   const shortTtlStore = createSurfaceExchangeStore({ scheduler, clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }, { idleTtlMs: 30, maxLifetimeMs: 60 });
   await grantChatDeletes(deps);
-  const toolSurface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { surfaceExchangeStore: shortTtlStore, contributions: firstPartyContributions() });
+  const toolSurface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { surfaceExchangeStore: shortTtlStore, contributions: firstPartyContributions() });
   const { baseUrl } = await bootAuthenticated(createApp(deps, { assistantToolSurface: toolSurface }), t);
   const cookie = await loginWithPermissions(deps, baseUrl, ["content.read", "content.write"]);
 
@@ -1348,30 +1338,30 @@ async function grantChatDeletes(deps: ReturnType<typeof createRouteDeps>) {
 }
 test("BYOK discovery is OFF by default and updates checked tools without rebuilding the surface", async () => {
   const deps = createRouteDeps(); await deps.identityReady; await deps.settingsUiTabsReady;
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
   // d1c1fbd9a grants owners all deletes; the site switch still governs authorized non-owners.
   const principal = await principalWithPermissions({ deps, permissions: ["content.read"] }), run = { id: "pdel-discovery" };
-  const describe = () => surface.executeMetaTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_empty" } } });
+  const describe = () => surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_empty" } } });
   const off = await describe(); assert.equal(off.isError, true);
   await grantChatDeletes(deps);
   assert.equal((await describe()).isError, undefined);
   await setSiteSetting({ deps: toWriteServiceDeps(deps), input: { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE,
     key: ASSISTANT_PERMANENT_DELETES_KEY, scope: "workspace", value: { enabled: true, allowedToolIds: ["trash_empty"] },
     workspaceId: deps.workspaceId, authWorkspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId } });
-  assert.equal((await surface.executeMetaTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_purge_item" } } })).isError, true);
+  assert.equal((await surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_purge_item" } } })).isError, true);
   assert.equal((await describe()).isError, undefined);
 });
 
 
 test("BYOK execute-time revocation refuses a previously discovered handler without opening a card", async () => {
   const deps = createRouteDeps(); await grantChatDeletes(deps);
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
   const principal = await principalWithPermissions({ deps, permissions: ["content.read"] }), run = { id: "pdel-revoke" };
-  assert.equal((await surface.executeMetaTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_empty" } } })).isError, undefined);
+  assert.equal((await surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "trash_empty" } } })).isError, undefined);
   await setSiteSetting({ deps: toWriteServiceDeps(deps), input: { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE,
     key: ASSISTANT_PERMANENT_DELETES_KEY, scope: "workspace", value: { enabled: false, allowedToolIds: ["trash_empty"] },
     workspaceId: deps.workspaceId, authWorkspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId } });
-  const result = await surface.executeMetaTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: "trash_empty", input: {} } } }, { signal: undefined,
+  const result = await surface.executeTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: "trash_empty", input: {} } } }, { signal: undefined,
     emitSurface: async () => assert.fail("revoked access must not open a card") });
   assert.equal(result.isError, true);
   assert.ok(JSON.stringify(result.content).includes("permanent deletes from chat are disabled"));
@@ -1384,10 +1374,10 @@ test("BYOK a saved-setting revoke while the human reads the card prevents perman
   await seedTrashedPostAndStubPurgeTurn(t, deps, postId);
   const trashItemId = await trashRowFor(deps, postId);
   assert.ok(trashItemId);
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions: firstPartyContributions(), installExtensions: false });
   const principal = await principalWithPermissions({ deps, permissions: ["content.read", "content.write"] }), run = { id: "pdel-revoke-at-card" };
   let cards = 0;
-  const result = await surface.executeMetaTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: PURGE_TOOL_ID, input: { trashItemId } } } }, { signal: undefined, emitSurface: async () => {
+  const result = await surface.executeTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: PURGE_TOOL_ID, input: { trashItemId } } } }, { signal: undefined, emitSurface: async () => {
     cards++;
     await setSiteSetting({ deps: toWriteServiceDeps(deps), input: { namespace: ASSISTANT_PERMANENT_DELETES_NAMESPACE,
       key: ASSISTANT_PERMANENT_DELETES_KEY, scope: "workspace", value: { enabled: false, allowedToolIds: [PURGE_TOOL_ID] },

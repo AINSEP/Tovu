@@ -4,7 +4,7 @@ import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "../admin-command-surface.js";
 
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
@@ -22,16 +22,16 @@ const contributions = {
  * `server/inbound/assistant/__tests__/agent-daemon-server.site-capabilities-registry-wiring.unit.test.ts`.
  */
 
-// `createByokToolSurface` is called directly (not through `createAssistantByokModule`, which installs
-// first-party contributors itself), so this file must install them — see `byok-tool-surface.test.ts`.
+// `createAdminCommandSurface` is called directly (not through `createAssistantByokModule`, which installs
+// first-party contributors itself), so this file must install them — see `admin-command-surface.test.ts`.
 contributions.contributors.clear({});
 installFirstPartyToolContributors({ contributions });
 
 const PRINCIPAL = { id: "principal-site-capabilities" };
 const RUN = { id: "run-site-capabilities" };
 
-/** Same wide-enough-to-build fake `byok-tool-surface.test.ts` uses; `authorize` allows everything. */
-function fakeRouteDeps(): ByokToolSurfaceDeps {
+/** Same wide-enough-to-build fake `admin-command-surface.test.ts` uses; `authorize` allows everything. */
+function fakeRouteDeps(): AdminCommandSurfaceDeps {
   const deps = {
     workspaceId: "ws-site-capabilities",
     settingsRepo: new InMemorySettingsRepo(),
@@ -56,7 +56,7 @@ function fakeRouteDeps(): ByokToolSurfaceDeps {
     // Catalog construction binds the SEO host port; these cases never execute SEO.
     seoDeps: { dispatch: async () => { throw new Error("SEO is outside this fixture"); } },
   };
-  return deps as unknown as ByokToolSurfaceDeps;
+  return deps as unknown as AdminCommandSurfaceDeps;
 }
 
 interface ToolsSection {
@@ -65,8 +65,8 @@ interface ToolsSection {
   data?: { total: number; domains: { domain: string; tools: { id: string }[] }[] };
 }
 
-async function describeCapabilitiesTools(surface: ReturnType<typeof createByokToolSurface>): Promise<ToolsSection> {
-  const result = await surface.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: {
+async function describeCapabilitiesTools(surface: ReturnType<typeof createAdminCommandSurface>): Promise<ToolsSection> {
+  const result = await surface.executeTool({ principal: PRINCIPAL, run: RUN, call: {
     name: "execute_delegated_tool",
     input: { toolId: "site_describe_capabilities", input: { sections: ["tools"] } },
   } });
@@ -77,7 +77,7 @@ async function describeCapabilitiesTools(surface: ReturnType<typeof createByokTo
 }
 
 test("BYOK: site_describe_capabilities lists every tool this surface's describe_tool resolves, and only those", async () => {
-  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions });
+  const surface = createAdminCommandSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions });
   const tools = await describeCapabilitiesTools(surface);
 
   assert.equal(tools.status, "ok", `tools section was ${tools.status}/${tools.reason ?? ""} — the surface did not wire its registry reader`);
@@ -89,14 +89,14 @@ test("BYOK: site_describe_capabilities lists every tool this surface's describe_
   assert.deepEqual([...ids].sort(), surface.registry.list({}).map((descriptor) => descriptor.id).sort());
 
   for (const id of ids) {
-    const described = await surface.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id } } });
+    const described = await surface.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id } } });
     assert.notEqual(described.isError, true, `site_describe_capabilities listed '${id}' but describe_tool cannot resolve it`);
   }
 });
 
 test("BYOK: a caller-supplied listCatalogTools cannot replace the surface's own registry reader", async () => {
-  const deps = { ...fakeRouteDeps(), listCatalogTools: () => [] } as unknown as ByokToolSurfaceDeps;
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions });
+  const deps = { ...fakeRouteDeps(), listCatalogTools: () => [] } as unknown as AdminCommandSurfaceDeps;
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { contributions });
   const tools = await describeCapabilitiesTools(surface);
 
   assert.equal(tools.status, "ok");

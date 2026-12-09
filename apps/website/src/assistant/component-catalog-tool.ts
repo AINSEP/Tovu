@@ -19,8 +19,7 @@ import { buildComponentCatalogQuery, chartCatalogManifests } from "./component-c
  * `component-catalog-query.ts`'s `buildComponentCatalogQuery()` already backs `@jini-ai/mcp`'s own
  * top-level `search_components`/`describe_component` tools (via `componentCatalogRoutes` in
  * `agent-daemon-server.ts`) — real, callable MCP tools, but ONLY for the spawned-CLI path, which
- * gets the full native MCP tool list. The BYOK path (`byok-tool-surface.ts`) publishes exactly 3
- * meta-tools (`search_tools`/`describe_tool`/`execute_delegated_tool`) and reaches every other tool
+ * gets the full native MCP tool list. The BYOK path (`admin-command-surface.ts`) publishes Jini’s four meta-tools and reaches every other tool
  * ONLY by resolving an id through `execute_delegated_tool` against this same `ToolRegistry`. Before
  * this file, `search_components`/`describe_component` were registered nowhere in that registry, so a
  * BYOK turn had no path to them at all — not as a published meta-tool, and not as an id
@@ -66,6 +65,7 @@ export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
     description: searchComponentsTool.description,
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
+    inputExample: { query: "bar chart" },
     inputSchema: {
       ...searchComponentsTool.inputSchema,
       properties: {
@@ -79,6 +79,7 @@ export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
     description: describeComponentTool.description,
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
+    inputExample: { id: "shadcn.button" },
     inputSchema: {
       ...describeComponentTool.inputSchema,
       properties: { id: mcpInputProperty({ tool: describeComponentTool, key: "id" }) },
@@ -120,9 +121,7 @@ export function buildComponentCatalogRegistrations({ readChartSnapshot }: {
       const input = requireInputRecord({ input: ctx.input });
       const query = requireString({ input, key: "query" });
       const rawLimit = optionalNumber({ input, key: "limit" });
-      // Clamped, not rejected — an out-of-range limit is an optimization hint, not part of what the
-      // caller is actually asking for, mirroring `byok-tool-surface.ts`'s identical `runSearchTools`
-      // treatment of `search_tools`' own `limit` argument.
+      // A limit tunes retrieval rather than changing what the caller asked for.
       const limit = rawLimit === undefined ? SEARCH_LIMIT_DEFAULT : Math.min(Math.max(Math.trunc(rawLimit), 1), SEARCH_LIMIT_MAX);
       return (await readCatalog()).search({ query }, { limit });
     },
