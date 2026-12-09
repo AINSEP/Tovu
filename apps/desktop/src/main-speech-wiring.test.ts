@@ -4,26 +4,31 @@
  */
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
 
-import { speechHostFor, speechPreloadPathFor } from "./main/speech-wiring.ts";
+import { speechHostFor } from "./main/speech-wiring.ts";
 import { SPEECH_HOST } from "./speech/speech-host-config.ts";
+
+const require = createRequire(import.meta.url);
+const { version: installedVoiceVersion } = require(path.resolve(path.dirname(require.resolve("@jini-ai/voice")), "../package.json")) as { version: string };
+const mainEntry = new URL("./main/index.ts", import.meta.url);
 
 test("unpackaged speech keeps the checkout host and helper cache", () => {
   assert.equal(speechHostFor({ isPackaged: false, userDataDir: "/unused" }), SPEECH_HOST);
 });
 
-test("packaged speech changes only the mac helper path to the versioned userData cache", () => {
+test("packaged speech changes only the mac helper path to the installed voice version's userData cache", () => {
   const userDataDir = path.join(tmpdir(), "Tovu User Data");
   const originalBinaryPath = SPEECH_HOST.mac.binaryPath;
   assert.deepEqual(speechHostFor({ isPackaged: true, userDataDir }), {
     ...SPEECH_HOST,
     mac: {
       ...SPEECH_HOST.mac,
-      binaryPath: path.join(userDataDir, "speech", "jini-v1", "tovu-speech-helper"),
+      binaryPath: path.join(userDataDir, "speech", `jini-${installedVoiceVersion}`, "tovu-speech-helper"),
     },
   });
   assert.equal(SPEECH_HOST.mac.binaryPath, originalBinaryPath, "packaged setup must not mutate the dev host");
@@ -40,7 +45,7 @@ test("Jini stages the archived Swift helper next to the packaged binary under us
   await mkdir(path.dirname(sourcePath), { recursive: true });
   await writeFile(sourcePath, swift);
   const host = speechHostFor({ isPackaged: true, userDataDir });
-  const expectedBinaryPath = path.join(userDataDir, "speech", "jini-v1", "tovu-speech-helper");
+  const expectedBinaryPath = path.join(userDataDir, "speech", `jini-${installedVoiceVersion}`, "tovu-speech-helper");
   assert.equal(host.mac.binaryPath, expectedBinaryPath, "keep any cache writes within this fixture");
   const port = buildDefaultTranscriptionPort(
     { platform: "darwin", host },
@@ -51,10 +56,15 @@ test("Jini stages the archived Swift helper next to the packaged binary under us
   assert.equal(await readFile(`${expectedBinaryPath}.swift`, "utf8"), swift);
 });
 
-test("the speech preload resolves to the compiled sandboxed CommonJS file", () => {
-  const desktopRoot = path.resolve("desktop");
-  assert.equal(
-    speechPreloadPathFor({ desktopRoot }),
-    path.join(desktopRoot, "dist", "speech", "preload-speech.cjs"),
-  );
+test("the main entry uses Electron's packaged host for the default transcription port", async () => {
+  const source = await readFile(mainEntry, "utf8");
+  assert.match(source, /const host = speechHostFor\(\{ isPackaged: app\.isPackaged, userDataDir: app\.getPath\("userData"\) \}\)/);
+  assert.match(source, /buildDefaultTranscriptionPort\(\{ platform: process\.platform, host \}\)/);
+});
+
+test("createWindow installs the compiled sandboxed speech preload", async () => {
+  const source = await readFile(mainEntry, "utf8");
+  const createWindow = source.slice(source.indexOf("function createWindow("), source.indexOf("function openSitesHomeWindow("));
+  assert.match(createWindow, /preloadPath: SPEECH_PRELOAD_PATH\b/);
+  assert.match(source, /const SPEECH_PRELOAD_PATH = path\.join\(DESKTOP_ROOT, "dist", "speech", "preload-speech\.cjs"\)/);
 });

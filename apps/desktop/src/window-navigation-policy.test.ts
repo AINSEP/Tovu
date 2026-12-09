@@ -296,9 +296,9 @@ test("isShellPageUrl refuses foreign pages and garbage without throwing", () => 
 // Source text on purpose: `isShellPage` is a one-line binding in the Electron entry
 // (`src/main/index.ts`), which imports "electron" at module scope and cannot load under node --test.
 // `isShellPageUrl` itself is covered above; this pins only that the entry feeds it the live inputs.
-test("main.ts registers the speech channels with the shell-page sender check", () => {
+test("main.ts registers the speech channels with the shell-page sender check and incident reporter", () => {
   const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8");
-  assert.match(source, /registerNativeSpeechIpc\(\{ ipcMain, isTrustedSender: \(\{ senderUrl \}\) => isShellPage\(\{ raw: senderUrl \}\), host, port: speechPort \}\)/);
+  assert.match(source, /registerNativeSpeechIpc\(\s*\{ ipcMain, isTrustedSender: \(\{ senderUrl \}\) => isShellPage\(\{ raw: senderUrl \}\), host, port: speechPort \},\s*\{ reporter: desktopReporter \},?\s*\)/);
   const shellPage = source.slice(source.indexOf("function isShellPage("), source.indexOf("function registerGuestNavigationPolicy("));
   assert.match(
     shellPage,

@@ -6,6 +6,7 @@
  * `"tovu:speech"` is the IPC namespace `preload-speech.cts`'s renderer bridge calls; the two must
  * match (`preload-speech.test.ts`, `preload/preload.test.ts`).
  */
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NativeSpeechHost } from "@jini-ai/voice/desktop";
@@ -13,15 +14,20 @@ import type { MacSpeechHost, MacTranscriberMessages } from "@jini-ai/voice/macos
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const SPEECH_CHANNEL_NAMESPACE = "tovu:speech";
+const HELPER_BINARY_NAME = "tovu-speech-helper";
 // The Jini helper takes an explicit locale and has a non-prompting availability probe.
 // Keep its cache separate so an existing legacy executable cannot bypass that protocol.
 // Resolved from THIS module's own directory (`src/speech/`), where the cache has always lived.
-const VERSIONED_HELPER_PATH = path.join("jini-v1", "tovu-speech-helper");
-export const DEFAULT_BINARY_PATH = path.join(dirname, ".build", VERSIONED_HELPER_PATH);
+export const DEFAULT_BINARY_PATH = path.join(dirname, ".build", "jini-v1", HELPER_BINARY_NAME);
 
 /** The installed app archive is read-only; Jini stages its Swift source next to this binary. */
 export function packagedSpeechHelperBinaryPath({ userDataDir }: { userDataDir: string }, _optional = {}): string {
-  return path.join(userDataDir, "speech", VERSIONED_HELPER_PATH);
+  // Voice doesn't export its package.json. Resolve its installed entry first to find the matching manifest.
+  const require = createRequire(import.meta.url);
+  const voiceDistDir = path.dirname(require.resolve("@jini-ai/voice"));
+  const { version } = require(path.join(voiceDistDir, "..", "package.json")) as { version: string };
+  // userData survives updates, and Jini reuses any existing binary at the configured path.
+  return path.join(userDataDir, "speech", `jini-${version}`, HELPER_BINARY_NAME);
 }
 export const macTranscriberMessages: MacTranscriberMessages = {
   compilerMissing: "swiftc-not-found: no Swift toolchain on this machine",

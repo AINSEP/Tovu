@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { usePushToTalk } from "../use-push-to-talk.hooks";
 import type { PushToTalkCapture, TranscriptionAvailability, TranscriptionResult } from "@jini-ai/voice";
@@ -29,6 +29,8 @@ function fakeCapture(overrides: Partial<PushToTalkCapture> = {}): PushToTalkCapt
     ...overrides,
   };
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("usePushToTalk — availability", () => {
   it.each(["resolve", "reject"] as const)("ignores a replaced port's late probe %s", async outcome => {
@@ -82,12 +84,19 @@ describe("usePushToTalk — availability", () => {
     );
   });
 
-  it("settles to false rather than throwing when isAvailable() itself rejects", async () => {
-    const port = fakePort({ isAvailable: vi.fn().mockRejectedValue(new Error("IPC channel closed")) });
+  it("shows the failed-check copy when the availability IPC rejects", async () => {
+    const port = fakePort({ isAvailable: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'tovu:speech:isAvailable': IPC channel closed")) });
     const { result } = renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: port }, overrides: undefined }));
     await waitFor(() => expect(result.current.available).toBe(false));
-    // An unrecognized code falls back rather than leaking an internal message into the tooltip.
-    expect(result.current.unavailableReason).toBe("Voice input is not available on this machine.");
+    // A failed check is not a confirmed lack of support, and transport details stay out of the tooltip.
+    expect(result.current.unavailableReason).toBe("Could not check voice input availability. Reopen the voice controls to try again.");
+  });
+
+  it("logs only the redacted failure class when the availability check rejects", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const voicePort = fakePort({ isAvailable: vi.fn().mockRejectedValue(new TypeError("private IPC detail")) });
+    renderHook(() => usePushToTalk({ options: { onTranscript: vi.fn(), voicePort }, overrides: undefined }));
+    await waitFor(() => expect(logError).toHaveBeenCalledExactlyOnceWith("[voice] Could not check voice input availability", "TypeError"));
   });
 });
 
@@ -209,6 +218,42 @@ describe("usePushToTalk — recording lifecycle", () => {
     expect(result.current.indicator.isRecording).toBe(false);
   });
 
+  it("logs only the redacted failure class when microphone capture rejects", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const voicePort = fakePort();
+    const capture = fakeCapture({ start: vi.fn().mockRejectedValue(new TypeError("private microphone detail")) });
+    const { result } = renderHook(() =>
+      usePushToTalk({ options: { onTranscript: vi.fn(), voicePort }, overrides: { createCapture: () => capture } }),
+    );
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => { result.current.startHold(); });
+    expect(logError).toHaveBeenCalledExactlyOnceWith("[voice] Could not open the microphone", "TypeError");
+  });
+
+  it("shows unsupported-browser copy when microphone capture is unavailable", async () => {
+    const voicePort = fakePort();
+    const capture = fakeCapture({ start: vi.fn().mockRejectedValue(new VoiceCaptureError("capture-unavailable")) });
+    const { result } = renderHook(() =>
+      usePushToTalk({ options: { onTranscript: vi.fn(), voicePort }, overrides: { createCapture: () => capture } }),
+    );
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => { result.current.startHold(); });
+    expect(result.current.indicator.label).toBe("This browser does not support microphone recording.");
+  });
+
+  it("logs only the redacted failure class when transcription rejects", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const voicePort = fakePort();
+    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockRejectedValue(new TypeError("private recognizer detail")) });
+    const { result } = renderHook(() =>
+      usePushToTalk({ options: { onTranscript: vi.fn(), voicePort }, overrides: { createCapture: () => capture } }),
+    );
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => { result.current.startHold(); });
+    await act(async () => { result.current.endHold(); });
+    expect(logError).toHaveBeenCalledExactlyOnceWith("[voice] Could not transcribe voice recording", "TypeError");
+  });
+
   it.each([
     {
       kind: "provider errors",
@@ -219,6 +264,21 @@ describe("usePushToTalk — recording lifecycle", () => {
       kind: "known capture failures",
       error: new VoiceCaptureError("empty-recording"),
       copy: "No audio was captured. Hold the microphone button while speaking.",
+    },
+    {
+      kind: "a rejection with a real incident ID",
+      error: new Error("Error invoking remote method 'tovu:speech:transcribe': private recognizer detail (error ERR-1A2B-3C4D-5E6F-7A8B)"),
+      copy: "The recording could not be transcribed. Try recording again. (error ERR-1A2B-3C4D-5E6F-7A8B)",
+    },
+    {
+      kind: "a rejection with the unavailable incident ID",
+      error: new Error("private recognizer detail (error ERR-0000-0000-0000-0000)"),
+      copy: "The recording could not be transcribed. Try recording again.",
+    },
+    {
+      kind: "a rejection with a malformed incident ID",
+      error: new Error("private recognizer detail (error ERR-1A2B-3C4D-5E6F-XYZW)"),
+      copy: "The recording could not be transcribed. Try recording again.",
     },
   ])("shows plain transcription copy for $kind and never calls onTranscript", async ({ error, copy }) => {
     const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockRejectedValue(error) });

@@ -1,3 +1,4 @@
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -27,6 +28,7 @@ import {
  */
 
 function microphoneFailure({ error }: { error: unknown }): string {
+  if (error instanceof VoiceCaptureError && error.code === "capture-unavailable") return error.message;
   // Jini 0.7.11 keeps this mapper private. Match names so cross-realm DOM exceptions still work.
   const name = error !== null && typeof error === "object" && "name" in error ? error.name : undefined;
   if (name === "NotAllowedError") {
@@ -42,7 +44,14 @@ function transcriptionFailure({ error }: { error: unknown }): string {
   // The public VoiceCaptureError supplies Jini's fixed capture copy. Other errors can contain
   // browser/provider details, and Jini's voiceCaptureFailureCopy is not a public export.
   if (error instanceof VoiceCaptureError) return error.message;
-  return "The recording could not be transcribed. Try recording again.";
+  // Electron wraps the IPC error in text. Keep only the incident reference, never the wrapped copy.
+  const reference = error instanceof Error
+    ? error.message.match(/(?<![\w-])ERR-[A-F0-9]{4}(?:-[A-F0-9]{4}){3}(?![\w-])/i)?.[0]?.toUpperCase()
+    : undefined;
+  return formatIncidentCopy({
+    message: "The recording could not be transcribed. Try recording again.",
+    reference: reference === UNAVAILABLE_ERROR_ID ? undefined : reference,
+  });
 }
 
 interface UsePushToTalkOptions {
@@ -141,6 +150,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
         if (finish({ type: "transcript-ready" }) && text.trim().length > 0) onTranscript(text);
       },
       (error: unknown) => {
+        console.error("[voice] Could not transcribe voice recording", describeErrorForLog({ err: error }));
         finish({ type: "transcribe-failed", reason: transcriptionFailure({ error }) });
       },
     );
@@ -161,6 +171,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
         transition({ type: "mic-granted" });
       },
       (error: unknown) => {
+        console.error("[voice] Could not open the microphone", describeErrorForLog({ err: error }));
         if (captureRef.current !== capture) return;
         captureRef.current = null;
         transition({ type: "mic-denied", reason: microphoneFailure({ error }) });
@@ -187,8 +198,9 @@ function useVoiceAvailability(
         if (!cancelled) setAvailability(result);
       })
       .catch((error: unknown) => {
+        console.error("[voice] Could not check voice input availability", describeErrorForLog({ err: error }));
         // describeAvailability maps these reason codes and never displays an unknown message.
-        if (!cancelled) setAvailability({ available: false, reason: error instanceof Error ? error.message : undefined });
+        if (!cancelled) setAvailability({ available: false, reason: "availability-check-failed" });
       });
     return () => {
       cancelled = true;

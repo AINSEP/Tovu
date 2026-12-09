@@ -145,7 +145,7 @@ import { isShellPageUrl, isSameOrigin, isExternalBrowserUrl, installGuestWindowO
 import { isHostedSignInLinkPath, isHostedMcpSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 import { registerNativeSpeechIpc } from "@jini-ai/voice/desktop";
 import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
-import { speechHostFor, speechPreloadPathFor } from "./speech-wiring.ts";
+import { speechHostFor } from "./speech-wiring.ts";
 import { registerFindInPageIpc, relayFindResults } from "../find-in-page-ipc.ts";
 import { registerHandoffForwarding } from "@jini-ai/desktop-host/electron/handoff";
 import { IMPORT_HANDOFF_CHANNELS, IMPORT_HANDOFF_SENDER_REFUSED, importHandoffRequest } from "../contracts/import-handoff.ts";
@@ -289,7 +289,7 @@ interface SiteOpenOptions {
  *  runs neither TypeScript nor ESM, so `npm run build:preload` (`tsconfig.preload.json`) emits it
  *  here, the same way {@link SITES_PRELOAD_PATH} is built. `npm run desktop` and `npm run package`
  *  both run that build first. */
-const SPEECH_PRELOAD_PATH = speechPreloadPathFor({ desktopRoot: DESKTOP_ROOT });
+const SPEECH_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "speech", "preload-speech.cjs");
 
 /** The built sites home renderer. `npm run build:renderer` produces it; `openSitesHomeWindow` reports its
  *  absence rather than opening a blank window on a source-only checkout. */
@@ -1066,7 +1066,10 @@ function registerAppWideIpc(): void {
   // needed for `window.tovuVoice` to exist at all.
   const host = speechHostFor({ isPackaged: app.isPackaged, userDataDir: app.getPath("userData") });
   const speechPort = buildDefaultTranscriptionPort({ platform: process.platform, host });
-  registerNativeSpeechIpc({ ipcMain, isTrustedSender: ({ senderUrl }) => isShellPage({ raw: senderUrl }), host, port: speechPort });
+  registerNativeSpeechIpc(
+    { ipcMain, isTrustedSender: ({ senderUrl }) => isShellPage({ raw: senderUrl }), host, port: speechPort },
+    { reporter: desktopReporter },
+  );
   // General, not sites-home-only: registered here for the same reason the speech channels are —
   // resolves its target from `event.sender` at call time, so it needs no per-window setup and is
   // harmless to register even for a boot mode whose window never calls it (no preload exposes
