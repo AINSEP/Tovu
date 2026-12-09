@@ -1,4 +1,3 @@
-import type { RunDaemonClient as JiniRunDaemonClient } from "@jini-ai/chat/server/run-finalizer";
 import type { DurableRun } from "@jini-ai/chat/server/durable-runs";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -18,7 +17,10 @@ import { createRunDaemonOrigins, type RunDaemonAddress, type RunDaemonOrigins } 
  */
 
 /** The persisted run's owner, supplied by storage rather than an HTTP client. */
-export type RunDaemonRequest = Readonly<Parameters<JiniRunDaemonClient["openEvents"]>[0]>;
+export interface RunDaemonRequest {
+  readonly runId: string;
+  readonly principalId: string;
+}
 
 /** What the finalizer needs from the daemon. Injected so tests can stand in a fake daemon. */
 export interface RunDaemonClient {

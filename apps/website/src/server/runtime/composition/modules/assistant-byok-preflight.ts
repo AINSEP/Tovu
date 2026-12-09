@@ -30,7 +30,9 @@ export const SYSTEM_PREAMBLE =
   "request. Use headers, lists, or tables only when they carry real structure. Give full detail " +
   "when asked, and never trade correctness for brevity — error text, failing output, and " +
   "confirmations for destructive actions keep their full content. " +
-  COMMAND_SURFACE_GUIDANCE + " " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
+  COMMAND_SURFACE_GUIDANCE + " " +
+  "Only call tools that exist in your tool list. Never invent a tool. " +
+  "A miss at the default limit is weak evidence. Search again with a higher limit or different words before saying no tool fits. " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
 
 /** How long one BYOK turn waits on `AdminCommandSurface.awaitFederation` before giving up and running
  *  with whatever tools are searchable so far — see that method's own doc for why the wait is bounded

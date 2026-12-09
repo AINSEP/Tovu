@@ -173,7 +173,7 @@ export const sitesAdminCatalog: readonly AgentToolDefinition[] = [
   { name: "sites_trash_site", description: "Move a stopped local site to recoverable Trash. Use sites_list to find its name.",
     sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { name: "studio-preview" }, inputSchema: NAMED_SITE_INPUT },
   { name: "sites_restore_site", description: "Restore a site from Trash by its ID from sites_list. Refuses an occupied destination.",
-    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { id: "studio-preview" }, inputSchema: TRASHED_SITE_INPUT },
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { id: "studio-preview--8e3515e8-591d-4dfa-8afd-77dfa5aca451" }, inputSchema: TRASHED_SITE_INPUT },
   { name: "sites_delete_trashed_site", description: "Permanently delete one site by its Trash ID from sites_list. Requires the owner's grant and approval of that exact site.",
-    sideEffects: "deletes-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { id: "studio-preview" }, inputSchema: TRASHED_SITE_INPUT },
+    sideEffects: "deletes-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { id: "studio-preview--8e3515e8-591d-4dfa-8afd-77dfa5aca451" }, inputSchema: TRASHED_SITE_INPUT },
 ];

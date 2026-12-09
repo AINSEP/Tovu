@@ -315,9 +315,8 @@ function canonicalCardDispatch(
 const PEER_READ_KEYS: readonly string[] = ["site"];
 
 function cardInputExample({ card, byId }: { card: ContentReadCard; byId: ReadonlyMap<string, ToolRegistration> }): AgentToolDefinition["inputExample"] {
-  const member = card.list ?? card.get;
-  const example = member && byId.get(member.toolId)?.descriptor.inputExample;
-  if (!example || card.list) return example;
+  const example = card.get && byId.get(card.get.toolId)?.descriptor.inputExample;
+  if (!example) return card.list && byId.get(card.list.toolId)?.descriptor.inputExample;
   const selector = card.get?.idProperty;
   if (!selector || selector === "id") return example;
   const { [selector]: id, ...other } = example;

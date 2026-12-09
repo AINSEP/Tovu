@@ -32,6 +32,7 @@ import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import type { ExternalMcpOAuthService } from "@jini-ai/integrations/api-connections/hosted-mcp";
 import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
+import { withExtensionApprovalPolicy } from "../assistant-tool-approval-policy.js";
 
 const contributions = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
@@ -341,17 +342,23 @@ test("INCIDENT FIX: an execute_delegated_tool call through executeTool is durabl
   const sink = createInMemoryToolAttemptAuditSink();
   const s = createAdminCommandSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { ...( { toolAttemptAudit: { sink, workspaceId: "ws-meta-tool" }, installExtensions: false }), contributions });
 
-  const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "definitely_not_a_real_tool", input: {} }) });
-  assert.equal(result.isError, true, "sanity: still the same recoverable-error behavior, unchanged by adding audit");
+  const refused = await forCaller(s).executeTool(scriptedCall("definitely_not_a_real_tool", {}));
+  assert.equal(refused.isError, true);
+  assert.equal(sink.events.length, 0, "unknown commands stop at admission, before executor audit");
 
-  assert.equal(sink.events.length, 2, "expected a 'requested' row before delegating and a final-phase row after");
+  const toolId = "fixture_audited_handler";
+  registerOutputTool(s, toolId, "audited result");
+  const result = await forCaller(s).executeTool(scriptedCall(toolId, {}));
+  assert.equal(result.content, "audited result");
+
+  assert.equal(sink.events.length, 2, "expected a requested row and a final row for the admitted call");
   const [requested, final] = sink.events;
-  assert.equal(requested.toolId, "definitely_not_a_real_tool");
+  assert.equal(requested.toolId, toolId);
   assert.equal(requested.phase, "requested");
   assert.equal(requested.workspaceId, "ws-meta-tool");
   assert.equal(requested.runId, RUN.id);
   assert.equal(requested.principalId, PRINCIPAL.id);
-  assert.equal(final.phase, "unknown-tool", "ToolExecutor.execute throws 'unknown tool' for an id it does not know");
+  assert.equal(final.phase, "completed");
 });
 
 test("a registered BYOK call settles one tool.call and the live gate suppresses the next observation", async () => {
@@ -417,8 +424,8 @@ test("ordinary successful and throwing delegated handlers record their complete 
 // through the real `createAdminCommandSurface`-built registry/executor rather than a fake stand-in.
 //
 // NOT covered here, deliberately: `search_tools`/`describe_tool`. Both bypass `executor` entirely —
-// `runSearchTools`/`runDescribeTool` (this file's own dispatch) call `appendToolCatalogAttempt`
-// directly and never reach `ToolExecutor.execute` — so `withToolFailureRecovery` structurally cannot
+// The command surface observes catalog attempts separately. Discovery never reaches
+// `ToolExecutor.execute` — so `withToolFailureRecovery` structurally cannot
 // apply to either. That is expected, not a gap: neither tool's output is a handler result a real
 // domain tool could carry a `{hint, remedyToolId}` diagnostic on. Only `execute_delegated_tool`,
 // which resolves to a real registered tool's real handler output, can ever trigger this loop.
@@ -654,7 +661,7 @@ test("WIRING: the failed retry still returns a coherent, exact error to the mode
   // 2026-09-16: an internal failure now carries a redacted-message ID prefix (`tool-failure-redaction.ts`,
   // owner decision "hide secrets only") — the retry's own message still reaches the model verbatim
   // AFTER that prefix, it is just no longer the exact first characters of `content`.
-  assert.ok(textOf(result).startsWith("Error ERR-"), `expected an ID prefix, got: ${textOf(result)}`);
+  assert.ok(textOf(result).startsWith("failed: Error ERR-"), `expected a status and ID prefix, got: ${textOf(result)}`);
   assert.ok(
     textOf(result).endsWith(": still broken after the fix"),
     "the retry's own failure message must reach the model verbatim (after the ID prefix), not be swallowed",
@@ -977,6 +984,58 @@ function registerOutputTool(s: ReturnType<typeof surface>, id: string, output: u
   });
 }
 
+function registerArgumentProbe(s: ReturnType<typeof surface>) {
+  const id = "fixture_gateway_arguments";
+  s.registry.register({
+    descriptor: { id, description: "Echo the normalized input", readOnly: true,
+      inputSchema: { type: "object", properties: { label: { type: "string" } }, additionalProperties: false } },
+    policy: { authorize: () => "allow" },
+    handler: async ({ input }) => input,
+  });
+  return id;
+}
+
+test("the delegated gateway accepts a JSON-encoded argument object", async () => {
+  const s = surface();
+  const toolId = registerArgumentProbe(s);
+  const result = await forCaller(s).executeTool(call(META_TOOLS.execute, { toolId, input: '{"label":"Studio"}' }));
+  assert.notEqual(result.isError, true);
+  assert.deepEqual(JSON.parse(textOf(result)), { label: "Studio" });
+});
+
+test("the delegated gateway normalizes omitted, null and blank input to an empty object", async () => {
+  const s = surface();
+  const toolId = registerArgumentProbe(s);
+  for (const input of [{ toolId }, { toolId, input: null }, { toolId, input: "  " }]) {
+    const result = await forCaller(s).executeTool(call(META_TOOLS.executeReadonly, input));
+    assert.notEqual(result.isError, true);
+    assert.deepEqual(JSON.parse(textOf(result)), {});
+  }
+});
+
+test("the delegated gateway preserves plain text and image blocks", async () => {
+  const s = surface();
+  const image = { type: "image", mimeType: "image/png", data: "AAAA" };
+  registerOutputTool(s, "fixture_plain_result", "Plain text, verbatim.\n");
+  registerOutputTool(s, "fixture_image_result", { content: [image] });
+  const caller = forCaller(s);
+  const plain = await caller.executeTool(scriptedCall("fixture_plain_result", {}));
+  const pictured = await caller.executeTool(scriptedCall("fixture_image_result", {}));
+  assert.equal(plain.isError, undefined);
+  assert.equal(plain.content, "Plain text, verbatim.\n");
+  assert.equal(pictured.isError, undefined);
+  assert.deepEqual(pictured.content, [image]);
+});
+
+test("the delegated gateway explains a missing or blank toolId", async () => {
+  const caller = forCaller(surface());
+  for (const input of [{}, { toolId: "" }, { toolId: "  " }]) {
+    const result = await caller.executeTool(call(META_TOOLS.execute, input));
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), /toolId.*required/i);
+  }
+});
+
 test("failed batches preserve both per-item evidence and image blocks", async () => {
   const s = surface();
   const image = { type: "image", mimeType: "image/png", data: "AAAA" } as const;
@@ -1027,7 +1086,9 @@ test("a descriptor-confirmation tool parks until the turn's signal aborts, then 
   const timer = setTimeout(() => controller.abort(), 50);
   const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "branch_pin_confirm_probe" }) }, { signal: controller.signal });
   clearTimeout(timer);
-  assert.deepEqual(result, { content: 'tool "branch_pin_confirm_probe" was cancelled', isError: true });
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent?.code, "cancelled");
+  assert.match(textOf(result), /^cancelled:.*branch_pin_confirm_probe/);
 });
 
 test("prepareGuidance is handed to the executor and consulted for a guidance-capable tool", async () => {
@@ -1064,8 +1125,11 @@ test("refreshing a live skill slot updates discovery without a new registration"
   const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
     contributions,
     registerInstalledExtensions: async ({ registry }) => {
-      registry.register({ descriptor: { id, description: "Quartz skill" },
-        policy: { authorize: () => "allow" }, handler: async () => "loaded" });
+      registry.register(withExtensionApprovalPolicy({
+        registration: { descriptor: { id, description: "Quartz skill", readOnly: true },
+          policy: { authorize: () => "allow" }, handler: async () => "loaded" },
+        family: "installed-guidance",
+      }));
       const list = registry.list!.bind(registry);
       Object.assign(registry, {
         list: (input: Record<string, never>) => list(input).map(descriptor =>

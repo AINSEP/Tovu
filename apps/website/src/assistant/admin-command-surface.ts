@@ -6,6 +6,7 @@ import { registerDesktopMcpPreset } from "./mcp-federation/presets.js";
 import { createDefaultConnect } from "./mcp-federation/bootstrap.js";
 import {
   createToolRegistry,
+  isReadOnlyTool,
   toolRegistryRevision,
   type Principal,
   type RunRef,
@@ -33,7 +34,7 @@ import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
 import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations } from "./tool-registrations.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { mapToolExecutionResult } from "@jini-ai/daemon/byok-meta-tool-result";
+import { mapToolExecutionResult, resolveDelegatedInput } from "@jini-ai/daemon/byok-meta-tool-result";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
@@ -301,17 +302,42 @@ function discoveryObserver(audit: AdminCommandSurfaceOptions["toolAttemptAudit"]
 }
 
 function catalogAuditDetail({ name, input, text, ok }: { name: string; input: unknown; text?: string; ok: boolean }) {
-  const args = { value: input };
-  if (!isNonArrayRecord(args)) return undefined;
-  if (name === META_TOOLS.describe && typeof args.value.id === "string") {
-    const id = args.value.id;
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return undefined;
+  if (name === META_TOOLS.describe && "id" in input && typeof input.id === "string") {
+    const { id } = input;
     return describeToolAuditDetail({ id, entry: ok ? { id } : null }, {});
   }
-  if (name !== META_TOOLS.search || typeof args.value.query !== "string") return undefined;
-  const hits = ok && text ? JSON.parse(text) as Parameters<typeof searchToolsAuditDetail>[0]["hits"] : [];
+  if (name !== META_TOOLS.search || !("query" in input) || typeof input.query !== "string") return undefined;
   return searchToolsAuditDetail({
-    query: args.value.query, limit: typeof args.value.limit === "number" ? args.value.limit : 10, hits,
+    query: input.query,
+    limit: "limit" in input && typeof input.limit === "number" ? input.limit : 10,
+    hits: ok ? readSearchAuditHits({ text }) : [],
   }, {});
+}
+
+function readSearchAuditHits({ text }: { text?: string }): { id: string }[] {
+  if (!text) return [];
+  try {
+    const hits: unknown = JSON.parse(text);
+    if (!Array.isArray(hits)) return [];
+    return hits.flatMap((hit: unknown) => {
+      const row = { value: hit };
+      return isNonArrayRecord(row) && typeof row.value.id === "string" ? [{ id: row.value.id }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function normalizeProviderCall({ name, input }: { name: string; input: unknown }) {
+  const args = { value: input };
+  if ((name !== META_TOOLS.execute && name !== META_TOOLS.executeReadonly) || !isNonArrayRecord(args)) return { name, input };
+  // Older providers sometimes encode the nested input as text. Jini still validates the envelope and command.
+  const normalized = resolveDelegatedInput({ raw: args.value.input });
+  const envelope = { ...args.value };
+  if (typeof envelope.toolId === "string") envelope.toolId = envelope.toolId.trim();
+  if (normalized.ok) envelope.input = normalized.input ?? {};
+  return { name, input: envelope };
 }
 
 function dispatchAdminCommand(executor: ToolExecutor): CommandSurfaceHost<CallContext>["dispatch"] {
@@ -321,8 +347,9 @@ function dispatchAdminCommand(executor: ToolExecutor): CommandSurfaceHost<CallCo
     const result = await executor.execute({ principal: caller, run, toolId, input }, { signal, emitSurface });
     if (result.status === "completed") return result.output ?? null;
     const mapped = mapToolExecutionResult({ result, toolId });
-    const message = typeof mapped === "object" && typeof mapped.content === "string" ? mapped.content : `Command "${toolId}" did not complete.`;
-    throw new CommandRefusal({ code: result.status, message });
+    const friendlyReason = typeof mapped === "object" && typeof mapped.content === "string" ? mapped.content : undefined;
+    const reason = result.inputRecovery ? friendlyReason : result.error ?? friendlyReason;
+    throw new CommandRefusal({ code: result.status, message: reason ? `${result.status}: ${reason}` : result.status });
   };
 }
 
@@ -363,7 +390,7 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
     },
     catalog: discovery.catalog,
     admit: ({ toolId, command, context }) => visibleRegistry.has({ toolId }) && !context.hidden.has(toolId)
-      && (!principalIsReadOnlyConstrained({ principal: context.principal }) || command.readOnly === true),
+      && (!principalIsReadOnlyConstrained({ principal: context.principal }) || isReadOnlyTool({ descriptor: command })),
     dispatch: dispatchAdminCommand(executor),
     observe: discoveryObserver(options.toolAttemptAudit),
   });
@@ -373,7 +400,7 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       await syncInstalled();
       const hidden = await routineIdsHiddenFrom({ discovery: options.routineDiscovery, principalId: principal.id });
       return deleteScope.fresh({ principalId: principal.id, run: () =>
-        surface.executeTool({ ...call, signal }, { context: { principal, run, hidden, emitSurface } }) });
+        surface.executeTool({ ...normalizeProviderCall(call), signal }, { context: { principal, run, hidden, emitSurface } }) });
     },
   };
 }

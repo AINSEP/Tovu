@@ -15,6 +15,7 @@ import { webFetchPageToolDefinition } from "@jini-ai/platform/web";
  *  Reused rather than invented — what `site_describe_capabilities` and `assistant_admin_screen_link` use. */
 export const WEB_READ_PERMISSION = "admin.assistant.use";
 
+// Jini 0.7.12 will supply this example on its own descriptor. Remove the local example then.
 export const webAgentToolCatalog: readonly AgentToolDefinition[] = [
   { ...webFetchPageToolDefinition({
     permission: WEB_READ_PERMISSION,

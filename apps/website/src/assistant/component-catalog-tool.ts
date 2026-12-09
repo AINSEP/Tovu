@@ -65,6 +65,7 @@ export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
     description: searchComponentsTool.description,
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
+    inputExample: { query: "bar chart" },
     inputSchema: {
       ...searchComponentsTool.inputSchema,
       properties: {
@@ -120,9 +121,7 @@ export function buildComponentCatalogRegistrations({ readChartSnapshot }: {
       const input = requireInputRecord({ input: ctx.input });
       const query = requireString({ input, key: "query" });
       const rawLimit = optionalNumber({ input, key: "limit" });
-      // Clamped, not rejected — an out-of-range limit is an optimization hint, not part of what the
-      // caller is actually asking for, mirroring `admin-command-surface.ts`'s identical `runSearchTools`
-      // treatment of `search_tools`' own `limit` argument.
+      // A limit tunes retrieval rather than changing what the caller asked for.
       const limit = rawLimit === undefined ? SEARCH_LIMIT_DEFAULT : Math.min(Math.max(Math.trunc(rawLimit), 1), SEARCH_LIMIT_MAX);
       return (await readCatalog()).search({ query }, { limit });
     },

@@ -156,7 +156,7 @@ export const heldBackCatalog: readonly AgentToolDefinition[] = [
   { name: HELD_BACK_RESTORE_ID, description: "Restore one quarantined theme after the human approves the exact digest returned by theme_check_held_back.",
     sideEffects: "mutates-durable-state", authorization: { permission: HELD_BACK_RESTORE_PERMISSION },
     actorClassRule: "confirmer-must-equal-own-delegatedBy",
-    inputExample: { themeId: "studio-old", digest: "c77b7587c463424382262e190748458201eb5383b9acafb87c753b8f44951e239" }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId", "digest"],
+    inputExample: { themeId: "studio-old", digest: "38cab28a0b92b963bed8838290e07716fe2f016021c706c7541db6ba2480e80d" }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId", "digest"],
       properties: { themeId: THEME_ID, digest: { type: "string", pattern: "^[a-f0-9]{64}$" } } } },
 ];
 export const heldBackDerivedRisk: DerivedRiskByToolId = new Map([

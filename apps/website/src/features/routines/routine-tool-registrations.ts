@@ -53,6 +53,7 @@ const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
   { name: ROUTINE_LIST_TOOL_ID, description: `Lists the owner's routines with their current revision. ${ROUTINE_BLURB}`,
     sideEffects: "none" as const, authorization: { permission: PERMISSION }, inputSchema: { type: "object", additionalProperties: false, properties: {} } },
   { name: ROUTINE_CREATE_TOOL_ID, ...DETAIL, description: `Creates a routine after the owner confirms a card. ${ROUTINE_BLURB} Hourly schedules pick a minute past the hour; daily, weekdays and weekly schedules require a timezone.`,
+    inputExample: { name: "Daily draft roundup", prompt: "Summarize the current draft posts.", schedule: { kind: "daily", time: "09:00", timezone: "America/Los_Angeles" } },
     inputSchema: { type: "object", additionalProperties: false, required: ["name", "prompt", "schedule"],
       properties: { name: { type: "string" }, prompt: { type: "string" }, schedule: SCHEDULE_SCHEMA, agentId: { type: "string" }, model: { type: "string" } } } },
   { name: ROUTINE_SET_ENABLED_TOOL_ID, ...DETAIL, description: "Pauses or resumes a routine after the owner confirms a card. Pass the `revision` from routine_list.",

@@ -329,7 +329,17 @@ export function buildDaemonAttachmentTools(
     buildListPendingChatAttachmentsTool({ getStore, getMessageAttachmentRefs: messageAttachmentRefs }),
   ];
   const mediaUpload = registrations.find((registration) => registration.descriptor.id === "media_upload_asset");
-  if (mediaUpload) tools.push(buildPromoteChatAttachmentTool({ getStore, mediaUploadHandler: mediaUpload.handler, readFile: readAttachmentFile, isAttachmentRejected: ({ error }) => error instanceof AttachmentRejectedError, encodeBase64: ({ bytes }) => Buffer.from(bytes).toString("base64") }));
+  if (mediaUpload) {
+    const promote = buildPromoteChatAttachmentTool({
+      getStore, mediaUploadHandler: mediaUpload.handler, readFile: readAttachmentFile,
+      isAttachmentRejected: ({ error }) => error instanceof AttachmentRejectedError,
+      encodeBase64: ({ bytes }) => Buffer.from(bytes).toString("base64"),
+    });
+    // Jini 0.7.12 will carry the attachment example on the descriptor.
+    tools.push({ ...promote, descriptor: { ...promote.descriptor,
+      inputExample: { attachmentRef: "attachment:8e3515e8-591d-4dfa-8afd-77dfa5aca451", alt: "The studio at sunrise" },
+    } });
+  }
   return tools;
 }
 

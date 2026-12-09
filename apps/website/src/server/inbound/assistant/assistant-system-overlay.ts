@@ -182,6 +182,8 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
     "custom_credential_verify and custom_credential_make_request exist precisely so such a call " +
     "is made with the site's own audited credential rather than a shell. Search the catalog before resorting to native Bash or file access. " +
     COMMAND_SURFACE_GUIDANCE + " " +
+    "Only call tools that exist in your tool list. Never invent a tool. " +
+    "A miss at the default limit is weak evidence. Search again with a higher limit or different words before saying no tool fits. " +
     "Do this before reaching for Bash, curl, direct file read/edit/write, or " +
     "direct SQLite/database access — those bypass this site's authorization, risk-classification, " +
     "and audit-log guarantees entirely. Never authenticate as an administrator yourself (e.g. via " +

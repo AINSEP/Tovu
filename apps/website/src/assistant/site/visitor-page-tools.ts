@@ -72,7 +72,7 @@ function assertVisitorPath({ path }: { path: string }): void {
 export function createVisitorPageCapabilities({ deps, page }: { deps: AnonymousPublishedPostDeps; page: VisitorPageTools }, _options = {}): readonly VisitorCapabilityContract[] {
   return VISITOR_PAGE_CAPABILITIES.map(capability => {
     const registration = page.registrations.find(tool => tool.descriptor.id === capability.id)!;
-    return { name: capability.id, visitorOfferable: true as const, inputSchema: capability.inputSchema, readOnly: capability.risk === 'read',
+    return { name: capability.id, visitorOfferable: true as const, inputSchema: capability.inputSchema, inputExample: capability.inputExample, readOnly: capability.risk === 'read',
       // Jini owns the manifest gates: action-class eligibility, input contract and forced confirmation.
       acceptsInput: ({ input }) => acceptsPublishedPageInput({ capability, input, publication: page.publication }),
       requiresConfirmation: ({ input }: { input: unknown }) => publishedPageActionNeedsConfirmation({ capabilityId: capability.id, input, publication: page.publication }),

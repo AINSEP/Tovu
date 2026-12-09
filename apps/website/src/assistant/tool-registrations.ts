@@ -466,8 +466,35 @@ function batchAssistantRegistrations(scopedRegistrations: ToolRegistration[], op
 }
 
 
-// Examples for host-bound commands whose schemas are supplied by Jini domain packages.
+// These examples move into the owning descriptors in Jini 0.7.12, then this temporary map is deleted.
 const hostInputExamples: Readonly<Record<string, NonNullable<ToolRegistration["descriptor"]["inputExample"]>>> = {
+  backup_execute_restore: { restorePointId: "pre-launch-backup" },
+  backup_plan_restore: { restorePointId: "pre-launch-backup" },
+  custom_credential_make_request: { label: "Studio API", method: "GET", url: "https://api.example.com/v1/status" },
+  custom_credential_set_username: { label: "Studio archive", username: "studio-operator" },
+  custom_credential_verify: { label: "Studio API" },
+  files_copy: { sources: [{ root: "site", path: "drafts/brand.md" }], destination: { kind: "library" } },
+  identity_policy_create: { name: "Editorial review", description: "Review and prepare draft posts" },
+  identity_role_create: { name: "Editorial reviewer" },
+  image_transform: {
+    source: { root: "media", path: "studio-hero" },
+    outputs: [{ path: "studio-hero-small.webp", format: "webp", resize: { width: 600 } }],
+    destination: { kind: "media" },
+  },
+  plugin_source_create: { id: "editorial-checklist", name: "Editorial checklist", description: "Guidance for reviewing drafts" },
+  plugin_source_open: { id: "editorial-checklist" },
+  plugin_source_list: { id: "editorial-checklist" },
+  plugin_source_read: { id: "editorial-checklist", path: "README.md" },
+  plugin_source_write: { id: "editorial-checklist", path: "README.md", content: "# Editorial checklist\nReview headings before publishing." },
+  plugin_source_edit: { id: "editorial-checklist", path: "README.md", oldString: "Review headings", newString: "Review links and headings" },
+  plugin_source_seal: { id: "editorial-checklist" },
+  plugin_source_rollback: { id: "editorial-checklist" },
+  plugin_source_delete: { id: "editorial-checklist", path: "old-notes.md" },
+  recovery_resolve_deep_link: { envelope: {
+    v: 1, correlationId: "incident-42", siteId: "studio-site", ledgerEventId: null,
+    restorePointId: "pre-launch-backup", drift: "none", intent: "view", issuedAt: "2026-12-09T12:00:00Z",
+  } },
+  site_guide: { operation: "overview" },
   assistant_chat_read: { chatId: "chat-january-content-planning" },
   consent_publish_settings: { draftId: "consent-draft-3", expectedPublishedId: "consent-policy-2" },
   consent_update_settings: {
