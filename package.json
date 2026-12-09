@@ -164,7 +164,7 @@
     "@jini-ai/plugin-catalog": "^0.7.11",
     "@jini-ai/plugins": "^0.7.11",
     "@jini-ai/protocol": "^0.7.11",
-    "@jini-ai/provider-plugins": "0.7.5",
+    "@jini-ai/provider-plugins": "0.7.11",
     "@jini-ai/registry": "^0.7.11",
     "@jini-ai/sandbox": "^0.7.11",
     "@jini-ai/search": "^0.7.11",
