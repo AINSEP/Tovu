@@ -1067,13 +1067,15 @@ test("refreshing a live skill slot updates discovery without a new registration"
       registry.register({ descriptor: { id, description: "Quartz skill" },
         policy: { authorize: () => "allow" }, handler: async () => "loaded" });
       const list = registry.list!.bind(registry);
-      registry.list = (input) => list(input).map(descriptor =>
-        descriptor.id === id && updated ? { ...descriptor, description: "Sapphire skill" } : descriptor);
-      registry.refreshInstalledSkills = async () => {
-        if (!refreshRequested || updated) return false;
-        updated = true;
-        return true;
-      };
+      Object.assign(registry, {
+        list: (input: Record<string, never>) => list(input).map(descriptor =>
+          descriptor.id === id && updated ? { ...descriptor, description: "Sapphire skill" } : descriptor),
+        refreshInstalledSkills: async () => {
+          if (!refreshRequested || updated) return false;
+          updated = true;
+          return true;
+        },
+      });
     },
   });
   const turn = forCaller(s);
