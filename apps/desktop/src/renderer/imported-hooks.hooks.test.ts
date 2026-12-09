@@ -13,6 +13,7 @@ import type { SiteFolders } from '../contracts/project.js';
 import { useAppVersion } from './use-app-version.hooks.js';
 import { useSiteFolders, type SiteFoldersSettings } from './use-site-folders.hooks.js';
 import { useSiteStorageSettings } from './use-site-storage-settings.hooks.js';
+import { assertIncidentCopy } from './shell-incident.test-support.js';
 
 type TestContext = { after: (fn: () => void) => void };
 
@@ -47,6 +48,7 @@ function useFakeAction() {
 }
 
 test('useAppVersion: loads the version, keeps a failure message, and waits without a bridge', async (t) => {
+  t.mock.method(console, 'error', () => {});
   const ok = renderHook(t, () => useAppVersion({}, { bridge: okBridge }));
   assert.deepEqual(ok.current(), { version: null, error: null });
   await settle();
@@ -54,11 +56,14 @@ test('useAppVersion: loads the version, keeps a failure message, and waits witho
 
   const failing = renderHook(t, () => useAppVersion({}, { bridge: failBridge }));
   await settle();
-  assert.deepEqual(failing.current(), { version: null, error: 'IPC down' });
+  assert.equal(failing.current().version, null);
+  const failureId = assertIncidentCopy({ copy: failing.current().error, message: 'The app version could not be read.' });
 
   const thrown = renderHook(t, () => useAppVersion({}, { bridge: stringBridge }));
   await settle();
-  assert.deepEqual(thrown.current(), { version: null, error: 'plain' });
+  assert.equal(thrown.current().version, null);
+  const thrownId = assertIncidentCopy({ copy: thrown.current().error, message: 'The app version could not be read.' });
+  assert.notEqual(thrownId, failureId, 'distinct failures receive distinct incidents');
 
   const emptyBridge = {};
   const missing = renderHook(t, () => useAppVersion({}, { bridge: emptyBridge }));

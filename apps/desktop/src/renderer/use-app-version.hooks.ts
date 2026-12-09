@@ -2,6 +2,11 @@
 import { createAppVersionLoader, type AppVersionBridge, type AppVersionState } from '@jini-ai/desktop-host/app-version';
 import { useAppVersion as useVersionLabel } from '@jini-ai/ui/app-version';
 import { runnerInventoryBridge } from './runner-api.js';
+import { shellIncidentReporter } from './shell-incident-reporter.js';
+
+function createShellVersionLoader(required: Parameters<typeof createAppVersionLoader>[0], _optional = {}) {
+  return createAppVersionLoader(required, { reporter: shellIncidentReporter });
+}
 
 /**
  * Binds `@jini-ai/ui/app-version`'s hook to this app's preload bridge and the desktop host's loader.
@@ -14,5 +19,5 @@ export function useAppVersion(
   _requiredArgs: Record<string, never>,
   { bridge = runnerInventoryBridge() }: { bridge?: AppVersionBridge } = {},
 ): AppVersionState {
-  return useVersionLabel({ bridge, createLoader: createAppVersionLoader });
+  return useVersionLabel({ bridge, createLoader: createShellVersionLoader });
 }

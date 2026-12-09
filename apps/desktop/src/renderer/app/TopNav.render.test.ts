@@ -7,6 +7,7 @@ import test, { after } from 'node:test';
 import { createElement } from 'react';
 import { fakeSiteSettings, installBridge, mount, settle, type TestContext } from './component-harness.js';
 import { closeHost } from '../app-render-harness.js';
+import { assertIncidentCopy, assertIncidentLog } from '../shell-incident.test-support.js';
 import { TopNav } from './TopNav.js';
 import { visibleSections, type RunnerSectionId } from '../../contracts/sections.js';
 import type { RunnerInventoryBridge } from '../runner-api.js';
@@ -35,9 +36,14 @@ test('TopNav: the loaded version sits beside the Tovu wordmark', async (t) => {
 });
 
 test('TopNav: a failed version load shows no version and puts the error on the brand', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
   const view = await renderNav(t, {}, { getAppVersion: () => Promise.reject(new Error('version IPC down')) });
   assert.equal(view.container.querySelector('.topnav__version'), null);
-  assert.match(view.container.querySelector('.topnav__brand')?.getAttribute('title') ?? '', /version IPC down/);
+  const id = assertIncidentCopy({ copy: view.container.querySelector('.topnav__brand')?.getAttribute('title'),
+    message: 'The app version could not be read.' });
+  assert.equal(log.mock.callCount(), 1);
+  assert.equal(assertIncidentLog({ args: log.mock.calls[0]?.arguments,
+    message: '[tovu-desktop] [incident] Read app version failed', cause: 'version IPC down' }).id, id);
 });
 
 test('TopNav: Websites reads as current only while the sites home is on screen', async (t) => {

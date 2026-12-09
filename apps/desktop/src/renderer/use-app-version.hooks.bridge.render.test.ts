@@ -11,6 +11,7 @@ import test from 'node:test';
 import type { AppVersionBridge } from '@jini-ai/desktop-host/app-version';
 import { deferred, settle } from './app-hooks.test-support.js';
 import { useAppVersion } from './use-app-version.hooks.js';
+import { assertIncidentCopy, assertIncidentLog } from './shell-incident.test-support.js';
 import { installDom } from './dom-hook-harness.js';
 import { ownerStoreBridge } from './runner-api.js';
 
@@ -44,11 +45,16 @@ test('useAppVersion: a replacement bridge drops the old request\'s reply, and on
   assert.deepEqual(hook.current(), { version: null, error: null }, 'a stale preload without getAppVersion shows no stale version');
 });
 
-test('useAppVersion: a bridge that throws before returning a promise keeps its exact text as the error', async (t) => {
+test('useAppVersion: a synchronous bridge throw shows safe copy and keeps its cause in the incident log', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
   const bridge = { getAppVersion: (): Promise<string> => { throw 'Version bridge disconnected'; } };
   const hook = renderHook({ t, useHook: () => useAppVersion({}, { bridge }) });
   await settle();
-  assert.deepEqual(hook.current(), { version: null, error: 'Version bridge disconnected' });
+  assert.equal(hook.current().version, null);
+  const id = assertIncidentCopy({ copy: hook.current().error, message: 'The app version could not be read.' });
+  assert.equal(log.mock.callCount(), 1);
+  assert.equal(assertIncidentLog({ args: log.mock.calls[0]?.arguments,
+    message: '[tovu-desktop] [incident] Read app version failed', cause: 'Version bridge disconnected' }).id, id);
 });
 
 test('useAppVersion: with no preload bridge at all the brand stays usable — no version and no error', async (t) => {

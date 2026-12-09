@@ -3,6 +3,7 @@ import test from 'node:test';
 import { act } from 'react';
 import { installDom, renderHook, settle } from './dom-hook-harness.js';
 import { useRunnerConversations } from './use-runner-conversations.hooks.js';
+import { assertIncidentLog } from './shell-incident.test-support.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 
 test('fleet history uses the desktop store and labels a transcript failure without wedging selection', async (t) => {
@@ -35,9 +36,10 @@ test('fleet history uses the desktop store and labels a transcript failure witho
   await settle();
   assert.equal(h.current().activeId, thread.id);
   assert.deepEqual(h.current().initialMessages, []);
-  assert.deepEqual(logs.mock.calls.map(({ arguments: args }) => args), [
-    ['tovu-runner: fleet chat —', 'could not load conversation saved-thread —', unavailable],
-  ]);
+  assert.equal(logs.mock.callCount(), 1);
+  const { diagnostic } = assertIncidentLog({ args: logs.mock.calls[0]?.arguments,
+    message: 'tovu-runner: fleet chat — [incident] Open conversation failed', cause: 'transcript unavailable' });
+  assert.equal(diagnostic.includes(thread.id), false, 'the binding does not append the conversation ID');
   act(() => h.current().select(other.id));
   await settle();
   assert.deepEqual(inputs, [{ conversationId: 'saved-thread' }, { conversationId: 'empty-thread' }]);

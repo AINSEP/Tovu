@@ -1007,3 +1007,16 @@ When the Codex child process exits before reporting a result, the adapter emits 
 
 - OPEN — `apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts` keeps a local orchestration fork because Jini Voice 0.7.11 bounds capture duration but does not time out transcription. The two hooks can drift, as their error copy did.
 - Add a transcription timeout option to Jini's `usePushToTalk`. Once it ships, migrate Tovu to that hook and `createPcmVoiceSource`, preserve the 30-second timeout, and remove the fork.
+
+## 2026-12-09 (tovu-8f) Desktop CLI orphan check runs only after the whole CLI graph loads; boundary tests time out under load
+- Found by: tovu-8f, when the pre-push tests gate failed twice. Layer: Tovu website CLI.
+- Symptom: in `tovu-server.boundaries.test.ts`, both "exits before running a command if its original launcher is already gone" and "a detached desktop CLI exits when its launcher IPC closes" hit spawnSync ETIMEDOUT (45 s) under load. At load ~9 they pass, in 39 s and 20 s.
+- Root: `apps/website/src/cli/main.ts` statically imports `./program.js`. ESM links the whole graph before `desktop-lifetime.js` evaluates, so the parent check pays for the full CLI load under tsx.
+- Fix: check the lifetime first, then dynamically import the program, with a test that the orphan exits quickly.
+- Status: FIXED on codex/tovu-voice-0711 (orphan exit 483 ms; detached test 2.5 s, was 22 s).
+
+## 2026-12-09 (tovu-8f) Desktop renderer tests fail on the Jini 0.7.11 voice branch (masked because `npm test` stops after the node half fails)
+- Found by: tovu-8f, from the pre-push coverage gate. Layer: Tovu desktop renderer, after the Jini 0.7.11 upgrade.
+- Symptom: 7 renderer tests fail, including useUpdateCheck, useAppVersion, TopNav, the default error reporter, window errors and fleet history. Example: the log now shows "Could not start the update check. Try again. (error ERR-0000-0000-0000-0000)" instead of the cause "channel closed".
+- Root: Jini 0.7.11 `recordFailureCopy` needs a reporter port; Tovu's renderer never wired one, so every failure got ERR-0000 and lost its cause. Separately, `npm test` ran `node-half && renderer-half`, so a node-half failure hid every renderer failure.
+- Status: FIXED on codex/tovu-voice-0711 (renderer `shell-incident-reporter.ts`; `scripts/test.mjs` always runs both halves).

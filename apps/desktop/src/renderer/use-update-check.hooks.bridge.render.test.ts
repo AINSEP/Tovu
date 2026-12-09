@@ -13,6 +13,7 @@ import { deferred, settle } from './app-hooks.test-support.js';
 import { installDom } from './dom-hook-harness.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import { useUpdateCheck } from './use-update-check.hooks.js';
+import { assertIncidentLog } from './shell-incident.test-support.js';
 
 test('useUpdateCheck: a preload without the method leaves the row unavailable and a click does nothing', async (t) => {
   let done = 0;
@@ -48,11 +49,15 @@ test('useUpdateCheck: a broken IPC channel is logged with the desktop prefix and
   const logged: unknown[][] = [];
   t.mock.method(console, 'error', (...args: unknown[]) => { logged.push(args); });
   let done = 0;
-  const bridge = { checkForUpdates: async () => { throw new Error('channel closed'); } };
+  const secret = ['update', 'bridge', 'test'].join('-');
+  const bridge = { checkForUpdates: async () => { throw new Error(`channel closed password=${secret}`); } };
   const hook = renderHook({ t, useHook: () => useUpdateCheck({ onDone: () => { done++; } }, { bridge }) });
   await act(() => hook.current().checkForUpdates());
   await settle();
-  assert.deepEqual(logged, [['[tovu-desktop] check for updates: channel closed']]);
+  assert.equal(logged.length, 1);
+  const { diagnostic } = assertIncidentLog({ args: logged[0],
+    message: '[tovu-desktop] [incident] Start update check failed', cause: 'channel closed' });
+  assert.equal(diagnostic.includes(secret), false, 'credentials must not reach the local log');
   assert.equal(done, 1);
   assert.equal(hook.current().checking, false);
 });

@@ -61,17 +61,21 @@ test('buildCliEnv drops inherited relocation and render capabilities, and the si
   assert.equal(base.TOVU_PLUGINS_DIR, '/p', 'the caller env is never mutated');
 });
 
-test('the desktop CLI exits before running a command if its original launcher is already gone', () => {
+test('the desktop CLI exits before running a command if its original launcher is already gone', (t) => {
   const entry = fileURLToPath(new URL('../../website/src/cli/main.ts', import.meta.url));
   const env = buildCliEnv({ baseEnv: process.env }, { warn: () => {} });
   const run = (parent: number) => spawnSync(process.execPath, ['--import', 'tsx', entry, '--help'], {
     env: { ...env, TOVU_DESKTOP_CLI_PARENT_PID: String(parent) }, encoding: 'utf8', timeout: 45_000,
   });
+  const started = performance.now();
   const orphan = run(process.ppid); // It is an ancestor, but it is not this child's direct parent.
+  const elapsed = performance.now() - started;
   assert.ifError(orphan.error);
   assert.equal(orphan.status, 1, 'an orphaned desktop CLI must not run the requested command');
   assert.match(orphan.stderr, /Tovu Desktop closed/);
   assert.equal(orphan.stdout, '');
+  assert.ok(elapsed < 15_000, `an orphan must exit before loading the CLI program (${Math.round(elapsed)} ms)`);
+  t.diagnostic(`Orphan launcher check took ${Math.round(elapsed)} ms`);
   const owned = run(process.pid);
   assert.ifError(owned.error);
   assert.equal(owned.status, 0, owned.stderr);
@@ -80,19 +84,26 @@ test('the desktop CLI exits before running a command if its original launcher is
 
 test('a detached desktop CLI exits when its launcher IPC closes', async (t) => {
   const entry = fileURLToPath(new URL('../../website/src/cli/main.ts', import.meta.url));
-  // Keep a real CLI subprocess busy after it has imported its entrypoint, without booting a site.
-  const keepAlive = `data:text/javascript,${encodeURIComponent(`process.once('beforeExit', () => {
-    setInterval(() => {}, 1000); process.send('ready');
-  });`)}`;
-  const child = spawn(process.execPath, ['--import', 'tsx', '--import', keepAlive, entry, 'introspect'], {
+  // Keep a real CLI subprocess busy without booting a site. Signal once the lifetime guard
+  // installs the disconnect handler, so this tests disconnection during startup too.
+  const lifetimeReady = `data:text/javascript,${encodeURIComponent(`
+    const onListener = (event) => {
+      if (event !== 'disconnect' || process.env.TOVU_DESKTOP_CLI_PARENT_PID !== undefined) return;
+      process.removeListener('newListener', onListener);
+      queueMicrotask(() => { setInterval(() => {}, 1000); process.send('ready'); });
+    };
+    process.on('newListener', onListener);
+  `)}`;
+  const child = spawn(process.execPath, ['--import', 'tsx', '--import', lifetimeReady, entry, 'introspect'], {
     env: { ...buildCliEnv({ baseEnv: process.env }, { warn: () => {} }), TOVU_DESKTOP_CLI_PARENT_PID: String(process.pid) },
     detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
   });
   t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); });
-  await Promise.race([
+  const [ready] = await Promise.race([
     once(child, 'message', { signal: AbortSignal.timeout(45_000) }),
     once(child, 'exit').then(([code]) => assert.fail(`desktop CLI exited with ${code} before its launcher disconnected`)),
   ]);
+  assert.equal(ready, 'ready');
   const exited = once(child, 'exit', { signal: AbortSignal.timeout(2_000) });
   child.disconnect();
   assert.deepEqual(await exited, [1, null]);

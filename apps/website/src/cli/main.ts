@@ -1,8 +1,6 @@
 #!/usr/bin/env node
+// The launcher check must run before ESM starts linking the command graph.
 import "./desktop-lifetime.js";
-import { mapErrorToCliOutcome } from "./errors.js";
-import { printBareUsageAndExit, printUsageToStderr } from "./help.js";
-import { createProgram } from "./program.js";
 
 /**
  * @file SPEC-003 — the `tovu` bin's process entrypoint (C-001/C-002/C-003).
@@ -22,6 +20,9 @@ import { createProgram } from "./program.js";
  * role for the legacy env-var boot.
  */
 async function main(): Promise<void> {
+  const [{ createProgram }, { mapErrorToCliOutcome }, { printBareUsageAndExit, printUsageToStderr }] = await Promise.all([
+    import("./program.js"), import("./errors.js"), import("./help.js"),
+  ]);
   const program = createProgram();
   const argv = process.argv.slice(2);
 

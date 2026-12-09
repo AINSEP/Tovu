@@ -2,10 +2,11 @@
 import { createUpdateCheck, type UpdateCheckBridge, type UpdateCheckState } from '@jini-ai/desktop-host/app-version';
 import { useUpdateCheck as useCheckRow } from '@jini-ai/ui/app-version';
 import { runnerInventoryBridge } from './runner-api.js';
+import { ignoreIncidentCopy, shellIncidentReporter } from './shell-incident-reporter.js';
 
-/** Main reports check failures itself; this is only a broken IPC channel. Module-level, so stable. */
-function reportBrokenChannel({ message }: { readonly message: string }, _optional = {}): void {
-  console.error(`[tovu-desktop] check for updates: ${message}`);
+/** Main reports check failures itself; this only records a broken IPC channel. Module-level, so stable. */
+function createShellUpdateCheck(required: Parameters<typeof createUpdateCheck>[0], _optional = {}) {
+  return createUpdateCheck(required, { reporter: shellIncidentReporter });
 }
 
 /**
@@ -18,5 +19,5 @@ export function useUpdateCheck(
   { onDone }: { onDone: () => void },
   { bridge = runnerInventoryBridge() }: { bridge?: UpdateCheckBridge } = {},
 ): UpdateCheckState & { checkForUpdates: () => Promise<void> } {
-  return useCheckRow({ bridge, onDone, report: reportBrokenChannel, createCheck: createUpdateCheck });
+  return useCheckRow({ bridge, onDone, report: ignoreIncidentCopy, createCheck: createShellUpdateCheck });
 }
