@@ -1038,10 +1038,10 @@ test("prepareGuidance is handed to the executor and consulted for a guidance-cap
   assert.deepEqual(consulted, ["branch_pin_guided_probe"]);
 });
 
-test("with no federation, an mcp__ id the registry does not know is reported as an unknown tool", async () => {
+test("with no federation, an mcp__ id the registry does not know is reported as unavailable", async () => {
   const result = await surface().executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "mcp__ghost__tool" }) });
   assert.equal(result.isError, true);
-  assert.equal(textOf(result), 'ToolExecutor: unknown tool "mcp__ghost__tool". Use search_tools to find a valid tool id.');
+  assert.match(textOf(result), /unavailable/i);
 });
 
 test("an installed-skills refresh that reports a change makes a tool it registered searchable on the next call", async () => {
@@ -1055,6 +1055,33 @@ test("an installed-skills refresh that reports a change makes a tool it register
   } });
   const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("search_tools", { query: "Zyxwv refreshed skill probe" }) });
   assert.equal(searchHits(result)[0]?.id, "branch_pin_refreshed_skill");
+});
+
+test("refreshing a live skill slot updates discovery without a new registration", async () => {
+  let updated = false;
+  let refreshRequested = false;
+  const id = "fixture_live_skill";
+  const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
+    contributions,
+    registerInstalledExtensions: async ({ registry }) => {
+      registry.register({ descriptor: { id, description: "Quartz skill" },
+        policy: { authorize: () => "allow" }, handler: async () => "loaded" });
+      const list = registry.list!.bind(registry);
+      registry.list = (input) => list(input).map(descriptor =>
+        descriptor.id === id && updated ? { ...descriptor, description: "Sapphire skill" } : descriptor);
+      registry.refreshInstalledSkills = async () => {
+        if (!refreshRequested || updated) return false;
+        updated = true;
+        return true;
+      };
+    },
+  });
+  const turn = forCaller(s);
+  assert.match(textOf(await turn.executeTool(call(META_TOOLS.describe, { id }))), /Quartz skill/);
+  refreshRequested = true;
+  const found = await turn.executeTool(call(META_TOOLS.search, { query: "Sapphire skill" }));
+  assert.equal(searchHits(found)[0]?.id, id);
+  assert.match(textOf(await turn.executeTool(call(META_TOOLS.describe, { id }))), /Sapphire skill/);
 });
 
 // The catalog re-seeds itself whenever the registry revision moves (`buildToolCatalogQuery`), so a

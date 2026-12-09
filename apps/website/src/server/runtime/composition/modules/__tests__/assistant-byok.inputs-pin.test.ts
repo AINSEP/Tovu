@@ -305,7 +305,7 @@ test("a throwing BYOK provider tool list ends the open stream with one reference
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
   const surface = createAdminCommandSurface({ ...deps, reporter }, { installExtensions: false });
   const failure = new Error("private tool registry failure");
-  const toolSurface: AdminCommandSurface = { ...surface, get providerTools() { throw failure; } };
+  const toolSurface: AdminCommandSurface = { ...surface, get providerTools(): AdminCommandSurface["providerTools"] { throw failure; } };
   createAssistantByokModule({ reporter, routeDeps: deps }, { toolSurface }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   let calls = 0;

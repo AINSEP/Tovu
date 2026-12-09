@@ -326,21 +326,42 @@ function dispatchAdminCommand(executor: ToolExecutor): CommandSurfaceHost<CallCo
   };
 }
 
-function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled }: {
+function createSurfaceDiscovery({ registry, skillRevision }: { registry: ToolRegistry; skillRevision: () => number }) {
+  let indexedSkills = skillRevision();
+  let index = buildToolCatalogQuery(registry);
+  const current = () => {
+    const revision = skillRevision();
+    if (indexedSkills !== revision) {
+      const next = buildToolCatalogQuery(registry);
+      index.dispose();
+      index = next;
+      indexedSkills = revision;
+    }
+    return index;
+  };
+  const catalog: ReturnType<typeof buildToolCatalogQuery> = {
+    search: (query, options) => current().search(query, options),
+    describe: (query, options) => current().describe(query, options),
+    dispose: () => index.dispose(),
+  };
+  return { catalog, revision: () => `${toolRegistryRevision({ registry })}:${skillRevision()}` };
+}
+
+function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled, skillRevision }: {
   registry: ToolRegistry; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>;
-  executor: ToolExecutor; syncInstalled: () => Promise<void>;
+  executor: ToolExecutor; syncInstalled: () => Promise<void>; skillRevision: () => number;
 }, options: Pick<AdminCommandSurfaceOptions, "routineDiscovery" | "toolAttemptAudit">): Pick<AdminCommandSurface, "providerTools" | "executeTool"> {
+  const discovery = createSurfaceDiscovery({ registry, skillRevision });
   const surface = createCommandSurface<CallContext>({
     // The executor prepares these descriptors (schema, example and quarantine reason).
-    // Use its revision so late registrations invalidate both Jini and SQLite discovery.
     commands: {
-      revision: () => toolRegistryRevision({ registry })!,
+      revision: discovery.revision,
       list: () => registry.list({}).map(descriptor => ({
         ...descriptor,
         description: stripSearchKeywords({ indexed: descriptor.description ?? descriptor.id }),
       })),
     },
-    catalog: buildToolCatalogQuery(registry),
+    catalog: discovery.catalog,
     admit: ({ toolId, command, context }) => visibleRegistry.has({ toolId }) && !context.hidden.has(toolId)
       && (!principalIsReadOnlyConstrained({ principal: context.principal }) || command.readOnly === true),
     dispatch: dispatchAdminCommand(executor),
@@ -408,13 +429,15 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
     observability: routeDeps.observability, observabilityEnabled: routeDeps.observabilityEnabled }, options);
 
   const ready = extensions?.installed ?? Promise.resolve();
+  let skillRevision = 0;
   const syncInstalled = async () => {
     await ready;
     const skillsRegistry = registry as ToolRegistry & { refreshInstalledSkills?: () => Promise<boolean> };
-    await skillsRegistry.refreshInstalledSkills?.();
+    // An installed skill can replace a live slot without registering a new ID.
+    if (await skillsRegistry.refreshInstalledSkills?.()) skillRevision++;
   };
   return {
-    ...bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled }, options),
+    ...bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled, skillRevision: () => skillRevision }, options),
     registry: visibleRegistry,
     executor,
     surfaceExchanges,
