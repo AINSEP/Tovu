@@ -1,0 +1,11 @@
+packages:
+  - apps/admin
+  - apps/desktop
+  - apps/site-chat
+  - packages/*
+
+minimumReleaseAge: 20160
+minimumReleaseAgeExclude:
+  - "@jini-ai/*"
+
+linkWorkspacePackages: true
