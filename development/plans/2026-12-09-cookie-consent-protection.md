@@ -56,3 +56,13 @@ The design comes from the 12-09 consent debate (Opus, Codex gpt-6.2-sol, Gemini 
    - Existing-site rollout.
 
 Every fix starts with a failing test. Opus reviews each Codex plan and diff before merge.
+
+## Owner decisions, 2026-12-09 ~12:10 PM PT
+- **Tracking tags pasted into theme HTML** (inline GTM, Meta Pixel, Hotjar, Clarity, TikTok, raw `<script src>`): hold the whole matching `<script>` element until consent. Its JS bytes are never changed; it runs after the consent click instead of at page load. The owner accepts this delay; it does not count as "reordering theme JS". This is job J8 in the review at `C-REVIEW.md`.
+- **Owner switched the banner OFF, but the site has a known tracker:** the tracker stays paused. The owner sees a card in plain words: "Tracking is paused until you choose Keep or turn the banner on."
+- **Review changes adopted** (Opus plan review):
+  - Write a consent revision only when the owner makes a real Keep/Ask/Remove choice. Keep each publish's findings in the publish outcome.
+  - Reject is made as prominent as Accept inside the existing CSS lock, with no shadow DOM; drop the `data-consent-only="opt-in"` marker from Reject.
+  - Times show in the viewer's time zone.
+  - Use 2–3 synthetic fixture themes.
+  - Add `bat.bing.com` to the tracker list; `s.pinimg.com` and `c.bing.com` are shared hosts.
