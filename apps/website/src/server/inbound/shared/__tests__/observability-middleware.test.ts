@@ -50,7 +50,7 @@ function createSpyObservabilityPort(): {
 
 function buildTestApp(observability: ObservabilityPort, logger?: Pick<Logger, "info">): express.Express {
   const app = express();
-  applyRequestTracking({ app, deps: { tracker: createTracker({ observability }), logger, env: logger ? { TOVU_LOG_REQUESTS: "1" } : loggingDisabled } });
+  applyRequestTracking({ app, deps: { tracker: createTracker({ observability }), logger, env: logger ? { ...loggingDisabled, TOVU_LOG_REQUESTS: "1" } : loggingDisabled } });
   app.get("/welcome", (_req, res) => res.status(200).send("ok"));
   app.post("/error", (_req, res) => res.status(500).json({ ok: false }));
   const adminRouter = express.Router();

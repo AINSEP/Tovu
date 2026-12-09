@@ -12,7 +12,8 @@ import { DockLeadingAccessory } from "@jini-ai/admin/shell/components/AssistantD
 import { FolderPathButton } from "@jini-ai/admin/shell/components/AssistantDock/FolderPathButton";
 import { dockSettingsMenuSections } from "@jini-ai/admin/shell/components/AssistantDock/dock-header-rules";
 import { CHAT_TOOL_CALL_OPTIONS, DEFAULT_CHAT_DISPLAY, chatPaneDisplayProps } from "@jini-ai/admin/shell/components/AssistantDock/chat-display-preferences";
-import { REPLY_LENGTH_OPTIONS, visibleAssistantRuntimePreferences } from "@jini-ai/admin/shell/components/AssistantDock/assistant-runtime-preferences";
+import { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
+import { visibleAssistantRuntimePreferences } from "@jini-ai/admin/shell/components/AssistantDock/assistant-runtime-preferences";
 import { resolveSkillsAvailable } from "@jini-ai/admin/shell/components/AssistantDock/hooks/composer-files.hooks";
 import { useAssistantTransportSeam } from "@jini-ai/admin/shell/components/AssistantDock/hooks/assistant-transport.hooks";
 import { createChatI18nAdapter } from "@jini-ai/admin/shell/components/AssistantDock/assistant-dock-i18n";

@@ -6,6 +6,7 @@ import { AggregationTemporality, InMemoryMetricExporter, PeriodicExportingMetric
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { createAiTraceRecorder } from "@jini-ai/core/contracts/ai-trace";
 import type { PluginProviderContribution, PluginProviderDeclaration, PluginSdk } from "@jini-ai/core/contracts/plugin-sdk";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
 import { createPluginContributionRegistry } from "@jini-ai/plugins/host";
 import type { ProviderPluginConfig } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import { bootProviderPlugins, type ProviderPluginRuntime, type SiteIdentity } from "../../provider-plugins.js";
@@ -41,9 +42,9 @@ function providerRuntime({ installed }: { installed: InstalledProvider[] }, _opt
     async loadProviderPlugins({ pluginIds }) {
       for (const { pluginId, setup, adapterOptions, factoryInput } of installed.filter(plugin => pluginIds.includes(plugin.pluginId))) {
         const providers: PluginProviderContribution[] = [];
-        const sdk = { providers: { register: ({ factory, ...declaration }: PluginProviderContribution) => providers.push({
-          ...declaration, factory: (input, options) => factory({ ...input, ...factoryInput }, { ...options, ...adapterOptions }),
-        }) } } as PluginSdk;
+        const sdk = portFake<PluginSdk>({ providers: { register: ({ factory, ...declaration }: PluginProviderContribution) => {
+          providers.push({ ...declaration, factory: (input, options) => factory({ ...input, ...factoryInput }, { ...options, ...adapterOptions }) });
+        } } });
         setup(sdk);
         providerContributions.replace({ contributions: { pluginId, sdk, routes: [], tools: [], widgets: [], providers } });
       }
@@ -157,7 +158,7 @@ test("installed provider receipts match independent SDK deliveries and site cons
   ]);
   await otel.reader.forceFlush();
   assertOtel({ otel });
-  assert.deepEqual(langfuse.traces, [], "the diagnostics receipt did not send a Langfuse trace");
+  assert.equal(langfuse.traces.length, 0, "the diagnostics receipt did not send a Langfuse trace");
   assert.ok(providers.aiTraceSink, "configured Langfuse sink is mounted");
   const recorder = createAiTraceRecorder({ sink: providers.aiTraceSink, runId: "receipt-ai-run", agentId: "test" }, { capture: "metadata", now: () => 0 });
   recorder.start({ input: canary });

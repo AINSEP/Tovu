@@ -453,7 +453,7 @@ test("a doc-format Page with no templateChoice DOES get the static page-shell au
   // `blog-post`.
   const theme = staticThemeWithPostTemplate({ extraPages: { "page-shell": pageShellHtml() } });
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "doc" } }),
+    resolveStaticTierPageShellFallback({ theme, post: { kind: "page" } }),
     "page-shell.html",
     "a Page is born doc-format; it must reach its theme's own document without a save first"
   );

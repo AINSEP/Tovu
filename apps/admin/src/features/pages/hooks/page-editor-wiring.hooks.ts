@@ -1,4 +1,5 @@
-import { findEditorBlockOpening, isEditorSourceError } from "@jini-ai/ui/html-editor";
+import { findEditorBlockOpening } from "@jini-ai/canvas/adapters/grapesjs";
+import { isEditorSourceError } from "@jini-ai/canvas/html-editor";
 import { normalizeEmbedMarkerQuoting } from "@jini-ai/cms/widgets/markers";
 import { useEditorHtmlJump } from "@jini-ai/admin/pages/hooks/use-editor-html-jump.hooks";
 import { useInteractiveEditorFlush } from "@jini-ai/admin/pages/hooks/use-interactive-flush.hooks";

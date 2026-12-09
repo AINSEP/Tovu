@@ -215,7 +215,7 @@ test("a source-control key needs no vendor metadata to be offered and adopted", 
     await createSourceControlCredential({ deps: {
       repo: new InMemorySourceControlCredentialSetRepo({ vault: vaultRepo(f.a.kernel) }),
       keyring, sealer: new AesGcmSecretSealer({ keyring }),
-      clock: { nowMs: () => Date.parse(stamp), nowIso: () => stamp }, idGen: { newId: () => "git-key" },
+      clock: { nowMs: () => Date.parse(stamp) }, idGen: { newId: () => "git-key" },
       httpClient: { send: async () => assert.fail("the probe-free provider must not make a request") },
       loadSourceControlProviders: exampleProvidersWithoutProbe,
     }, input: { workspaceId: f.a.id, label: "Git access", connection: { providerId: "example-git", token } } });

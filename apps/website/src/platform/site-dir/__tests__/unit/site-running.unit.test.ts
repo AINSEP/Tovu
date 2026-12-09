@@ -209,7 +209,7 @@ for (const scenario of [
     assert.deepEqual(messages, [scenario.message]);
     assert.deepEqual(attachment.attached, before);
     assert.equal(attachment.isHeld(), false);
-    attachment.ready({ port: 4999 });
+    attachment.ready();
     attachment.release();
     assert.deepEqual(readSiteRunning({ dir }, { workspace }), before);
     assert.equal(owner.isHeld(), true);

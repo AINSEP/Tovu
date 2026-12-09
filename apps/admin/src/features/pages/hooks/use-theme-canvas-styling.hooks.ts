@@ -1,7 +1,7 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { useEffect, useState } from "react";
 
-import type { CanvasStyling } from "@jini-ai/ui/html-editor";
+import type { CanvasStyling } from "@jini-ai/canvas/html-editor";
 import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 
 import type { ThemeCanvasPort, ThemeTokens } from "@jini-ai/admin/pages/hooks/theme-canvas-port.hooks";
@@ -208,7 +208,7 @@ async function fetchTemplateMarkupWithPageShellFallback(
 
 /**
  * Fetches the active theme's tokens and pairs them with its stylesheet URL, as the `canvasStyling`
- * `@jini-ai/ui`'s `InteractiveHtmlEditor` accepts.
+ * `@jini-ai/canvas`'s `InteractiveHtmlEditor` accepts.
  *
  * @param required.themeId - The active theme's id, or `null` before presentation settings have loaded (stays
  *   `pending` until it arrives — the editor must not mount unstyled and then learn the theme). `""`

@@ -645,7 +645,7 @@ describe("injected port — usePageEditor with no fetch stub", () => {
    * Interactive flush (2026-09-23 plan) — the last edit made while an RTE session is still open on
    * the Interactive tab must never be lost to a save, publish, tab switch or template change. GrapesJS
    * only syncs that session's text into its component model on `disableEditing`
-   * (`@jini-ai/ui/html-editor`'s `flush()`), so `usePageEditor` must call `flushInteractiveEdits()`
+   * (`@jini-ai/canvas/adapters/grapesjs`'s `flush()`), so `usePageEditor` must call `flushInteractiveEdits()`
    * (via `interactiveEditorRef`) at every one of those points BEFORE reading or changing `html`. A
    * fake `interactiveEditorRef.current.flush` stands in for the real editor's imperative handle —
    * `PageEditor.interactive-flush.unit.test.tsx` separately proves `PageEditorPane` actually wires the
@@ -2899,7 +2899,7 @@ describe("page editor recovery and failure outcomes", () => {
 
   it.each(["save", "onSave", "saveOverwritingConflict", "back", "template", "preview", "html"] as const)(
     "a source integrity failure during %s keeps the intact HTML and prevents unsafe actions", async action => {
-      const { EditorSourceError } = await import("@jini-ai/ui/html-editor");
+      const { EditorSourceError } = await import("@jini-ai/canvas/html-editor");
       const deps = editorDeps();
       const { result } = renderHook(() => usePageEditor({ routeSlug: "landing", deps }));
       await waitFor(() => expect(result.current.page).not.toBeNull());

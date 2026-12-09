@@ -82,7 +82,7 @@ async function boot({ t, ask }: { t: TestContext; ask: boolean }, { clockFails =
   { workspaceId: deps.workspaceId, apiKey: "test-fake-key-not-real", model: "gemini-flash-latest", baseUrl: providerUrl });
   const app = express();
   const incidents = createComposedIncidentReporter({ clock: deps.clock });
-  applyRequestTracking({ app, deps: { tracker: deps.tracker, reporter: incidents.reporter, env: {} } });
+  applyRequestTracking({ app, deps: { tracker: deps.tracker, reporter: incidents.reporter, env: { TOVU_LOG_REQUESTS: undefined, TOVU_LOG_SLOW_REQUESTS: undefined } } });
   app.use(express.json());
   const handle = createSiteAssistantModule({ deps: { ...deps, clock, siteAssistantErrorLog: (entry: { code: string; diagnostic: unknown }) => { logged.push(entry); onLog?.(entry); } } as typeof deps, reporter: incidents.reporter },
     { env: { ...process.env, GEMINI_API_KEY: "test-fake-key-not-real", TOVU_SITE_ASSISTANT_BASE_URL: providerUrl, TOVU_VISITOR_TOOLS_POLICY: "on" } });
@@ -130,7 +130,7 @@ test("accept resumes the parked call exactly once (end to end)", { timeout: 10_0
   const tab = await guestTab(baseUrl);
   const interruptId = await interruptOf(await start(baseUrl, tab));
   assert.equal(requests.length, 1, "the model gets no continuation while its tool is held");
-  assert.deepEqual(runs, []);
+  assert.equal(runs.length, 0);
   const resumed = await resume(baseUrl, tab, interruptId, "allow");
   assert.equal(resumed.status, 200);
   const segment = events(await resumed.text());

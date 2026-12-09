@@ -170,7 +170,7 @@ test("a turn snapshots the tracked site and projects fresh owner grants into Cla
   const signals = await policy.readSignals({ agentId: input.agentId, scope: snapshot });
   for (const [grant, userMcp] of [[false, undefined], [true, undefined], [true, false], [true, true], [false, undefined]] as const) {
     settings = assistantCliPermissions({ enabled: grant, ...(userMcp === undefined ? {} : { capabilities: { userMcp } }) });
-    const turn = await policy.plan({ input, scope: snapshot, signals, workDir: "/work" });
+    const turn = await policy.plan({ runId: "r", input, scope: snapshot, signals, workDir: "/work" });
     const opts = turn.runOptions;
     assert.equal(turn.cwd, grant ? "/sites/alpha" : "/work");
     assert.equal(turn.auditLocation, "/sites/alpha");
@@ -200,7 +200,7 @@ test("hosted policy stays restricted and the no-site prompt only advertises desk
     readLoginShellEnvironment: async () => assert.fail("host lock must skip login environment"),
   });
   const input = { agentId: "codex", prompt: "hi" };
-  const plan = await policy.plan({ input, scope: null, signals: local, workDir: "/work" });
+  const plan = await policy.plan({ runId: "r", input, scope: null, signals: local, workDir: "/work" });
   assert.equal(plan.cwd, "/work");
   assert.equal(plan.auditLocation, "desktop");
   assert.match(plan.prompt, /No website is on screen\. Only desktop\.\* tools apply this turn\.\n\nhi$/);
@@ -223,7 +223,7 @@ test("passes native session refs for Codex and Claude without replaying history"
   for (const agentId of ["codex", "claude"]) {
     const scope = policy.snapshotScope({ scope: { addressee: null, resumeSessionId: "native-thread" } });
     const input = { agentId, prompt: "Newest question only" };
-    const turn = await policy.plan({ input, scope, signals: local, workDir: "/work" });
+    const turn = await policy.plan({ runId: "r", input, scope, signals: local, workDir: "/work" });
     assert.equal(turn.runOptions.resumeSessionId, "native-thread");
     assert.equal(turn.prompt, input.prompt);
   }
@@ -239,7 +239,7 @@ test("the session lookup keys the same resolved cwd the host will actually launc
   assert.equal(bound.cwd, "/site");
   enabled = false;
   const scope = policy.snapshotScope({ scope: bound.scope });
-  const plan = await policy.plan({ input: { agentId: "codex", prompt: "Hi" }, scope, workDir: "/work", signals: local });
+  const plan = await policy.plan({ runId: "r", input: { agentId: "codex", prompt: "Hi" }, scope, workDir: "/work", signals: local });
   assert.equal(plan.cwd, bound.cwd);
   assert.equal(plan.runOptions.nativeToolAccess, true);
 });

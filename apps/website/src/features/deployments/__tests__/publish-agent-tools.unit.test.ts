@@ -258,6 +258,7 @@ async function fakeCredentialRepo(records: readonly VendorCredentialSetRecord[])
     async listByWorkspace(input) { return records.filter((r) => r.workspaceId === input.workspaceId); },
     async delete() { throw new Error("not used by this test"); },
     async updateAccountLabel() { throw new Error("not used by this test"); },
+    async updateAccountLabelIfRevision() { throw new Error("not used by this test"); },
   };
 }
 

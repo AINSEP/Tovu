@@ -335,7 +335,7 @@ test("two slotless shells diagnose the preferred filename and leave the Page unr
     "page-shell": "<article>Legacy shell without a slot</article>",
   } });
   const warnings = capturingWarnings(() => {
-    assert.equal(resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } }), undefined);
+    assert.equal(resolveStaticTierPageShellFallback({ theme, post: { kind: "page" } }), undefined);
   });
   assert.deepEqual(warnings, [[
     `[theme] static theme 'gap-both-slotless' ships a 'pages-default.html' with no {"type":"content"} slot; untemplated html Pages render in Tovu's generic chrome instead of this theme's own document`,

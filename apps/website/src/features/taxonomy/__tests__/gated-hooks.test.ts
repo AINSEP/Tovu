@@ -36,9 +36,7 @@ test("a repoint failure propagates before term updates or audit writes", async (
   const hooks = buildMergeTermHooks({ workspaceId: "ws", fromTermId: "from", intoTermId: "into", actorId: "actor", clock: { nowMs: () => Date.parse(AT) },
     entryTermRepo: { countOverlap: async () => 0, repointTerm: async (p) => { assert.deepEqual(p, { fromTermId: "from", intoTermId: "into" }); seen.push("repoint"); throw new Error("storage failed"); } },
     termRepo: {
-      findById: async () => { seen.push("term-read"); return null; },
       findByIdFull: async () => { seen.push("term-read"); return null; },
-      insert: async () => { seen.push("term-write"); },
       update: async () => { seen.push("term-write"); },
     },
     taxonomyRevisionRepo: { insert: async (row) => { seen.push("revision"); return row; } },

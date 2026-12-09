@@ -38,7 +38,7 @@ test("wcmp: page selection reads the site choice, retains off, and leaves static
 
 /** Boot keeps writing settings after assistantSettingsReady (later registration links and the other
  *  boot chains); the in-memory repo is not reentrant, so a test write waits for every boot chain. */
-async function bootSettled(deps: RouteDeps, _optional = {}): Promise<void> {
+async function bootSettled(deps: ReturnType<typeof createRouteDeps>, _optional = {}): Promise<void> {
   await Promise.all([deps.analyticsSettingsReady, deps.siteConsentReady, deps.newsletterReady, deps.commentsReady, deps.pluginRuntimeReady]);
 }
 

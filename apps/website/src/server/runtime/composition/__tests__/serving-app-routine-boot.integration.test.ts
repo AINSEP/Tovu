@@ -213,7 +213,7 @@ test("a theme written after serving boot reaches the app's live theme roster", {
   deps.themes = [];
   const serving = createServingApp(deps);
   try {
-    assert.deepEqual(deps.themes, []);
+    assert.equal(deps.themes.length, 0);
     const added = path.join(themesDir, "static", "watch-added");
     mkdirSync(path.join(added, "templates"), { recursive: true });
     writeFileSync(path.join(added, "theme.json"), JSON.stringify({ id: "watch-added", name: "Watch added", version: "1.0.0", tier: "declarative", engine: 1 }));

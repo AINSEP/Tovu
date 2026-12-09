@@ -16,7 +16,7 @@ for (const { name, apply } of [
   { name: 'builder', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => kernel.run(async db => {
     for (const statement of ownerMfaSchema({ schema: db.schema, dialect: 'sqlite' }, {})) await statement.execute();
   }) },
-  { name: 'migration', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => ownerMfa({ checksum: 'a'.repeat(64) }, {}).up(kernel) },
+  { name: 'migration', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => ownerMfa({ checksum: 'a'.repeat(64) }, {}).up(kernel, { note: assert.fail }) },
 ]) {
   test(`0040 ${name} stores bounded challenges with scoped token uniqueness and nullable enrollment secrets`, async t => {
     const kernel = openMemorySqliteKernel<unknown>();

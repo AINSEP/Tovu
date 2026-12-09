@@ -31,11 +31,11 @@ test("0042 propagates a mid-list failure, rolls back earlier versions and can re
   const step = optimisticConcurrencyVersions({ checksum: "d".repeat(64) }, {});
   assert.equal(step.id, "0042_optimistic_concurrency_versions");
   assert.equal(step.checksum, "d".repeat(64));
-  await assert.rejects(kernel.transaction(() => step.up(kernel)), { code: "SQLITE_ERROR", message: "duplicate column name: version" });
+  await assert.rejects(kernel.transaction(() => step.up(kernel, { note: assert.fail })), { code: "SQLITE_ERROR", message: "duplicate column name: version" });
   assert.deepEqual(await kernel.query(sql`SELECT name FROM pragma_table_info('webhook_subscriptions') ORDER BY cid`), [{ name: "id" }]);
   assert.deepEqual(await kernel.query(sql`SELECT name FROM pragma_table_info('workspaces') ORDER BY cid`), [{ name: "id" }]);
   await kernel.execute(sql`ALTER TABLE roles DROP COLUMN version`);
-  await kernel.transaction(() => step.up(kernel));
+  await kernel.transaction(() => step.up(kernel, { note: assert.fail }));
   await kernel.execute(sql`INSERT INTO workspaces (id) VALUES ('retry')`);
   assert.deepEqual(await kernel.query(sql`SELECT * FROM workspaces`), [{ id: "retry", version: 1 }]);
 });

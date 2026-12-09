@@ -1,3 +1,4 @@
+import type { previewAgentPluginEnableAccess } from "@jini-ai/agent-plugins/connect";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import { agentPluginHostToolPorts } from "../../host-tool-ports.js";
 import { withAgentPluginMcpPorts, withOverrides } from "../../mcp-host-bindings.js";
@@ -11,8 +12,13 @@ export function hostToolContext<T extends { readonly agentPluginLayout: AgentPlu
   } });
 }
 
+type EnableAccessInput = Parameters<typeof previewAgentPluginEnableAccess>[0];
+
 /** Preserve projection identity and lazy getters in access-review fixtures. */
-export function enableAccessContext<T extends Parameters<typeof withAgentPluginMcpPorts>[0]>(required: T, _optional = {}) {
+export function enableAccessContext(
+  required: Pick<EnableAccessInput, "workspaceId" | "pluginId" | "servers" | "repo"> & Parameters<typeof withAgentPluginMcpPorts>[0],
+  _optional = {},
+): EnableAccessInput {
   return withOverrides({ target: withAgentPluginMcpPorts(required), overrides: {
     classifyTrust: mcpServerTrustClassifier, messages: tovuEnableAccessMessages,
   } });

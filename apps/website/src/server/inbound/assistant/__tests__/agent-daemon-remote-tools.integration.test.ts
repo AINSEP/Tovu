@@ -193,7 +193,9 @@ test("a dropped remote write remains unknown to the durable gateway and a blind 
   const app = express();
   app.use(express.json());
   app.use((_req, _res, next) => fixture.siteTools.withRun({ runId: "remote-run", fn: () => next() }));
-  registerDurableToolGuard({ app, ledger: fixture.deps.chatRunLedger,
+  const { durable } = fixture.deps.chatRunLedger;
+  assert.ok(durable, "the fixture must use a durable run store");
+  registerDurableToolGuard({ app, ledger: { durable },
     isRegistered: ({ toolId }) => fixture.siteTools.registry.has({ toolId }), isReadOnly: () => false,
     messageIdForAttempt: async () => "answer-remote-run",
   }, {});

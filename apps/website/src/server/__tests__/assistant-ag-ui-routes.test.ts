@@ -348,7 +348,7 @@ function harness() {
         const reporter = createTovuErrorReporter({ logger: { warn() {}, error() {} }, tracker: deps.tracker, clock: deps.clock,
           versions: { app: "1", jini: "1" } });
         const requestTracker = createTracker({ observability: createNoopObservabilityPort({}) });
-        applyRequestTracking({ app, deps: { tracker: requestTracker, reporter, env: {} } });
+        applyRequestTracking({ app, deps: { tracker: requestTracker, reporter, env: { TOVU_LOG_REQUESTS: undefined, TOVU_LOG_SLOW_REQUESTS: undefined } } });
         app.use(express.json());
         registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
         app.use("/api/admin/v1/assistant/ag-ui-run", (_req, res, next) => {

@@ -108,7 +108,10 @@ test("a wake whose reconcile fails records a routine incident without throwing i
     for (const db of opened) db.close();
     assert.doesNotThrow(() => channel.emit("message", { type: "routines.reconcile", reason: "wake" }));
     await new Promise<void>(resolve => setImmediate(resolve));
-    assert.deepEqual(incidents.reports.map(({ context, error }) => [context.operation, error.message]), [
+    assert.deepEqual(incidents.reports.map(({ context, error }) => {
+      assert.ok(error instanceof Error);
+      return [context.operation, error.message];
+    }), [
       ["routine.wake", "The database connection is not open"],
     ]);
   } finally { await serving.stop(); }

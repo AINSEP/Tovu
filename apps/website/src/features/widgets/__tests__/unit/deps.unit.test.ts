@@ -214,7 +214,7 @@ test("region operations can use the bound host reader without exposing the host 
 
 for (const bound of [true, false]) {
   test(`buildWidgetHostPorts: update forwards all write arguments and failures with a ${bound ? "bound" : "caller"} repo`, async () => {
-    const callerRepo = new InMemoryPostRepo({});
+    const callerRepo = createPublicPostReader({ repo: new InMemoryPostRepo({}) });
     const boundRepo = new InMemoryPostRepo({});
     const calls: Array<{ required: Parameters<WidgetPostWrites["updatePost"]>[0]; optional: Record<string, never> | undefined }> = [];
     const failure = new PostVersionConflictError({ message: "embed version changed", expectedVersion: 3, currentVersion: 4 });
@@ -250,7 +250,7 @@ for (const bound of [true, false]) {
   });
 
   test(`buildWidgetHostPorts: restore forwards all rollback arguments and failures with a ${bound ? "bound" : "caller"} repo`, async () => {
-    const callerRepo = new InMemoryPostRepo({});
+    const callerRepo = createPublicPostReader({ repo: new InMemoryPostRepo({}) });
     const boundRepo = new InMemoryPostRepo({});
     const calls: Array<{ required: Parameters<WidgetPostWrites["restorePostForward"]>[0]; optional: Record<string, never> | undefined }> = [];
     const failure = new PostNotFoundError("rollback target disappeared");

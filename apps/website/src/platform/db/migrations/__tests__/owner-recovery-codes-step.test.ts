@@ -12,7 +12,7 @@ import { ownerRecoveryCodes, ownerRecoveryCodesSchema, OWNER_RECOVERY_CODES_SQL 
 for (const { name, apply } of [
   { name: 'bootstrap', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => kernel.execute(sql.raw(OWNER_RECOVERY_CODES_SQL)) },
   { name: 'builder', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => kernel.run(db => ownerRecoveryCodesSchema({ schema: db.schema }, {}).execute()) },
-  { name: 'migration', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => ownerRecoveryCodes({ checksum: 'a'.repeat(64) }, {}).up(kernel) },
+  { name: 'migration', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => ownerRecoveryCodes({ checksum: 'a'.repeat(64) }, {}).up(kernel, { note: assert.fail }) },
 ]) {
   test(`0039 ${name} requires complete recovery scope and isolates equal hashes by owner`, async t => {
     const kernel = openMemorySqliteKernel<unknown>();

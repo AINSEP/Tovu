@@ -14,6 +14,8 @@ import type { ToolExecutionContext } from "@jini-ai/core";
 import { executeRegisteredTool } from "../../../../assistant/__tests__/fixtures/execute-registered-tool.js";
 import { pluginMemory } from "../../memory.js";
 
+type PluginMemoryGate = Parameters<typeof buildPluginMemoryRegistrations>[0]["gate"];
+
 test("L025b memory pairs pin scoped read/write schemas, validation and revocation", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "memory-tools-pin-"));
   t.after(() => forceRemove(root));
@@ -23,7 +25,7 @@ test("L025b memory pairs pin scoped read/write schemas, validation and revocatio
   const layout = resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: root } });
   const registrations = buildPluginMemoryRegistrations(hostToolContext({ withExtensionApprovalPolicy: classify, workspaceId: "workspace-local", agentPluginLayout: layout,
     sources: [{ id: "agent_plugin_pinned", pluginId: "pinned", archiveDigest: "a".repeat(64) }],
-    gate: { isCallable: async owner => { owners.push(owner.pluginId); return callable; } },
+    gate: { isCallable: async owner => { owners.push(owner.pluginId); return callable; } } satisfies PluginMemoryGate,
   }));
   assert.equal(registrations.length, 2);
   assert.deepEqual(classify.mock.calls.map(call => call.arguments[0].family), ["plugin-memory-read", "plugin-memory-write"]);

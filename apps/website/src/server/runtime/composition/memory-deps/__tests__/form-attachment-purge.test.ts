@@ -155,7 +155,7 @@ test("purging a form also purges attachments from its already-trashed submission
   const blob = await deps.assetBlobRepo.findByHash({ workspaceId, sha256: media.source.sha256 });
   assert.ok(blob);
   await deps.formSubmissionRepo.create({ id: "trashed-answer", workspaceId, formDefinitionId,
-    data: { photo: { mediaId: media.id } }, sourceIp: null, submittedAt: at });
+    data: { photo: { mediaId: media.id, filename: "trashed-answer.png", contentType: "image/png", byteSize: 8 } }, sourceIp: null, submittedAt: at });
   assert.equal((await deps.trash.trash({ workspaceId, entityType: "form_submission", entityId: "trashed-answer",
     actor, display: { title: "Answer" }, at, expectedVersion: null })).ok, true);
   assert.equal(await deps.formSubmissionRepo.findById({ workspaceId, id: "trashed-answer" }), null);

@@ -106,6 +106,7 @@ test("the agent runtime gets its work dir under userData, the conversation store
   assert.equal(rows[0]?.id, created.id, "host and IPC share the conversation store");
   assert.ok(fs.existsSync(path.join(s.dir, "desktop-chat-conversations.json")));
   const plan = await required.turn.plan({
+    runId: "r",
     input: { agentId: "codex", prompt: "hi" }, scope: null,
     signals: { hosted: false, nativeToolsRestricted: false, labels: [] }, workDir: required.run.workDir,
   });
@@ -120,6 +121,7 @@ test("without an owner setting the local host uses the environment default", asy
   await s.runtime;
   const { required } = s.captured();
   const plan = await required.turn.plan({
+    runId: "r",
     input: { agentId: "codex", prompt: "hi" }, scope: null,
     signals: { hosted: false, nativeToolsRestricted: false, labels: [] }, workDir: required.run.workDir,
   });

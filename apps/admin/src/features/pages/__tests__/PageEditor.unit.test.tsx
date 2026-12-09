@@ -27,8 +27,8 @@ vi.mock("@jini-ai/admin/screens/taxonomy/TermPicker", () => ({
 }));
 
 // The external GrapesJS runtime needs a browser; keep its mount boundary observable here.
-vi.mock("@jini-ai/ui/html-editor", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@jini-ai/ui/html-editor")>(),
+vi.mock("@jini-ai/canvas/adapters/grapesjs", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@jini-ai/canvas/adapters/grapesjs")>(),
   InteractiveHtmlEditor: () => <div data-testid="interactive-editor" />,
 }));
 

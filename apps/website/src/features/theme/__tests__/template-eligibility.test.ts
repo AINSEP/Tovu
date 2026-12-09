@@ -202,7 +202,7 @@ test("template branch resolution is ineligible without templates or a canonical 
   const theme = makeTheme({ templates: [] });
   for (const kind of ["post", "page"] as const) {
     assert.deepEqual(resolveTemplateBranchChoice({
-      theme, post: { kind, bodyFormat: "doc", templateChoice: null },
+      theme, post: { kind, templateChoice: null },
     }), { kind: "ineligible" });
   }
 });

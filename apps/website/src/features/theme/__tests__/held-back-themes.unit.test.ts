@@ -376,7 +376,7 @@ test("restore rejects changed bytes and accepts a fresh approval on retry", t =>
     name: "HeldBackThemeError", code: "CHANGED_SINCE_CHECK", message: "This theme's files changed after you approved them. Check it again.",
   });
   assert.equal(fs.existsSync(themesDir), false);
-  assert.deepEqual(themes, []);
+  assert.equal(themes.length, 0);
   const after = checkHeldBackTheme(request);
   assert.equal(after.passes, true);
   assert.ok(after.digest);

@@ -7,7 +7,7 @@ import { TermPicker } from "@jini-ai/admin/screens/taxonomy/TermPicker";
 import { useTermListReveal } from "@jini-ai/admin/screens/taxonomy/hooks/use-term-list-reveal.hooks";
 import { standingDraftRecoveryMessage } from "@jini-ai/ui/panel-kit";
 import { Icon } from "@jini-ai/ui";
-import { InteractiveHtmlEditor } from "@jini-ai/ui/html-editor";
+import { InteractiveHtmlEditor } from "@jini-ai/canvas/adapters/grapesjs";
 import { resolveTabBarTabIndex, useTabBarKeyboard } from "@jini-ai/ui/tab-strip";
 import { SuggestInput } from "@jini-ai/ui/admin-widgets";
 import { PageExternalChangeBanner } from "@jini-ai/cms/react/pages/PageExternalChangeBanner";

@@ -53,7 +53,7 @@ test('Agent Plugins HTTP response exposes saved sign-in independently of the ena
     await installReal(WORKSPACE_A, 'example-media', {
       'plugin.json': manifestJson('example-media', { version: '1.0.0' }),
     }, 'example-media-status');
-    const { app, agentPluginsDeps: deps } = buildTestApp();
+    const { app, baseDeps: deps } = buildTestApp();
     await saveExternalMcpServer({ repo: deps.externalMcpServerRepo, sealer: deps.siteAssistantSecretSealer,
       keyring: deps.siteAssistantSecretKeyring, clock: deps.clock }, {
       workspaceId: WORKSPACE_A, serverId: 'example', transport: 'streamable_http', url: 'https://example.test/mcp',
@@ -122,7 +122,7 @@ async function installReal(workspaceId: string, pluginId: string, files: Readonl
   return installAgentPlugin({ archive, expectedSha256: digest, archiveReader: reader(entries), layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }), workspaceId });
 }
 
-function buildTestApp(): { app: express.Express; agentPluginsDeps: AgentPluginsRouteDeps } {
+function buildTestApp() {
   // ONE `createRouteDeps()` call, reused for both the auth stack and the route's own deps — a
   // second independent call stands up a SEPARATE in-memory identity/policy store, which is what
   // made an earlier version of this test 403 (the owner login from `baseDeps` was never granted
@@ -147,7 +147,7 @@ function buildTestApp(): { app: express.Express; agentPluginsDeps: AgentPluginsR
   registerAuthRoutes({ app, deps: baseDeps, errors: createRouteIncidentReporter().errors });
   app.use("/api/admin", requireAdminSession(baseDeps));
   registerAgentPluginsListRoute({ errors: createRouteIncidentReporter().errors, app, deps: agentPluginsDeps });
-  return { app, agentPluginsDeps };
+  return { app, baseDeps, agentPluginsDeps };
 }
 
 test("AGENT_PLUGINS_LIST: returns real installed Agent Plugins with skills, keywords, and per-workspace enabled state", async (t) => {

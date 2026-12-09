@@ -31,12 +31,12 @@ test("0034 propagates a later DDL failure so the caller can roll back and retry"
   const step = memberAuth({ checksum: "c".repeat(64) }, {});
   assert.equal(step.id, "0034_member_auth");
   assert.equal(step.checksum, "c".repeat(64));
-  await assert.rejects(kernel.transaction(() => step.up(kernel)), {
+  await assert.rejects(kernel.transaction(() => step.up(kernel, { note: assert.fail })), {
     code: "SQLITE_ERROR", message: "duplicate column name: code_hash",
   });
   assert.deepEqual(await kernel.query(sql`SELECT * FROM members`), [{ id: "legacy" }]);
   await kernel.execute(sql`ALTER TABLE member_magic_tokens DROP COLUMN code_hash`);
-  await kernel.transaction(() => step.up(kernel));
+  await kernel.transaction(() => step.up(kernel, { note: assert.fail }));
   assert.deepEqual(await kernel.query(sql`SELECT * FROM members`), [{ id: "legacy", password_hash: null }]);
   await kernel.execute(sql`INSERT INTO member_magic_tokens (id) VALUES ('new')`);
   assert.deepEqual(await kernel.query(sql`SELECT * FROM member_magic_tokens`), [{ id: "new", code_hash: null, failed_attempts: 0 }]);

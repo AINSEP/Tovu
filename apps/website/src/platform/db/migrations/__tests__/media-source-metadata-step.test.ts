@@ -17,7 +17,7 @@ for (const { name, open } of [
     const step = mediaSourceMetadata({ checksum: "f".repeat(64) }, {});
     assert.equal(step.id, "0037_media_source_metadata");
     assert.equal(step.checksum, "f".repeat(64));
-    await step.up(kernel);
+    await step.up(kernel, { note: assert.fail });
     assert.deepEqual(await kernel.query(sql`SELECT * FROM media`), [{ id: "legacy", label: "Original asset", source_metadata_json: null }]);
     const metadata = JSON.stringify({ provider: "archive", tags: ["é", "video"], source: { width: 1920 } });
     await kernel.execute(sql`INSERT INTO media VALUES ('imported', 'Imported asset', ${metadata})`);

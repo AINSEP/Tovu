@@ -363,7 +363,8 @@ test("preflight resolves pins only in the bound workspace", async t => {
   const text = "# UI/UX Design\n\nUse an 8px grid and visible focus rings.\n";
   await installPreflightPin({ deps: site.deps, pluginId: "ui-ux-design", text });
   const { prefix } = await site.preflight();
-  assert.ok(prefix?.includes(text), "the exact installed skill bytes reach the daemon's preflight");
+  assert.ok(prefix, "preflight supplies the installed guidance");
+  assert.ok(prefix.includes(text), "the exact installed skill bytes reach the daemon's preflight");
   assert.equal(prefix.includes("OTHER_WORKSPACE_GUIDANCE"), false);
 });
 
@@ -372,6 +373,7 @@ test("live preflight translates retired deploy pins to fly exactly once", async 
   const text = "# Fly.io\n\nDeploy the server with fly deploy.\n";
   await installPreflightPin({ deps: site.deps, pluginId: "fly", text });
   const { prefix } = await site.preflight();
-  assert.ok(prefix?.includes(text));
+  assert.ok(prefix);
+  assert.ok(prefix.includes(text));
   assert.equal(prefix.split(text).length, 2, "the retired and current ids resolve one copy");
 });

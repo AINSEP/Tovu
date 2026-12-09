@@ -36,12 +36,12 @@ test("0035 index failure rolls back the association table and permits a correcte
   const step = memberExternalIdentities({ checksum: "d".repeat(64) }, {});
   assert.equal(step.id, "0035_member_external_identities");
   assert.equal(step.checksum, "d".repeat(64));
-  await assert.rejects(kernel.transaction(() => step.up(kernel)), {
+  await assert.rejects(kernel.transaction(() => step.up(kernel, { note: assert.fail })), {
     code: "SQLITE_ERROR", message: "index member_external_identities_workspace_subject_unique already exists",
   });
   assert.deepEqual(await kernel.query(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'member_external_identities'`), []);
   await kernel.execute(sql`DROP INDEX member_external_identities_workspace_subject_unique`);
-  await kernel.transaction(() => step.up(kernel));
+  await kernel.transaction(() => step.up(kernel, { note: assert.fail }));
   assert.deepEqual(await kernel.query(sql`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'member_external_identities' AND sql IS NOT NULL ORDER BY name`), [
     { name: "member_external_identities_workspace_member_provider_unique" },
     { name: "member_external_identities_workspace_subject_unique" },

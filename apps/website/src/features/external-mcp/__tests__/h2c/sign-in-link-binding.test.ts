@@ -55,7 +55,7 @@ test("the service passes the exact callback, workspace and server id to the inje
 });
 
 test("createTovuSignInPorts binds the supplied link and nothing else changes per call", () => {
-  const link = () => "/x";
+  const link: Parameters<typeof createTovuSignInPorts>[0]["signInLink"] = () => "/x";
   const a = createTovuSignInPorts({ signInLink: link });
   const b = createTovuSignInPorts({ signInLink: hostedMcpSignInLink });
   assert.equal(a.signInLink, link);

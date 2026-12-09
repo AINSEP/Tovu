@@ -8,7 +8,7 @@ import { newsletterSendingIndex, newsletterSendingIndexSchema, NEWSLETTER_SENDIN
 for (const { name, apply } of [
   { name: "bootstrap", apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => kernel.execute(sql.raw(NEWSLETTER_SENDING_INDEX_SQL)) },
   { name: "builder", apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => kernel.run(db => newsletterSendingIndexSchema({ schema: db.schema }, {}).execute()) },
-  { name: "migration", apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => newsletterSendingIndex({ checksum: "a".repeat(64) }, {}).up(kernel) },
+  { name: "migration", apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => newsletterSendingIndex({ checksum: "a".repeat(64) }, {}).up(kernel, { note: assert.fail }) },
 ]) {
   test(`0038 ${name} indexes the workspace/status probe without changing campaigns and is repeatable`, async t => {
     const kernel = openMemorySqliteKernel<unknown>();

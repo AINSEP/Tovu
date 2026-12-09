@@ -166,9 +166,9 @@ test("the remaining pass budget caps the SQLite busy timeout on the serving hand
     mono: () => reads++ === 0 ? 0 : 750,
     incrementalVacuumStep: async (input, options) => {
       received.push({ sameHandle: input.db === db.handle, filePath: input.filePath, options });
-      return { status: "skipped", reason: "not-converted" };
+      return { status: "skipped", reason: "not-converted", message: "The fixture has not been converted." };
     },
   }), { budgetMs: 1_000, maxPages: 17, busyTimeoutMs: 900 });
-  assert.deepEqual(await policy.run(), [{ database: "content", outcome: { status: "skipped", reason: "not-converted" } }]);
+  assert.deepEqual(await policy.run(), [{ database: "content", outcome: { status: "skipped", reason: "not-converted", message: "The fixture has not been converted." } }]);
   assert.deepEqual(received, [{ sameHandle: true, filePath: db.filePath, options: { maxPages: 17, busyTimeoutMs: 250 } }]);
 });

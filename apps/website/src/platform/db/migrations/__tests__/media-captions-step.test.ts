@@ -35,12 +35,12 @@ test('0045 propagates a middle-column failure so caption DDL rolls back and can 
   const step = mediaCaptions({ checksum: 'b'.repeat(64) }, {});
   assert.equal(step.id, '0045_media_captions');
   assert.equal(step.checksum, 'b'.repeat(64));
-  await assert.rejects(kernel.transaction(() => step.up(kernel)), {
+  await assert.rejects(kernel.transaction(() => step.up(kernel, { note: assert.fail })), {
     code: 'SQLITE_ERROR', message: 'duplicate column name: captions_srclang',
   });
   assert.deepEqual(await kernel.query(sql`SELECT * FROM media`), [{ id: 'legacy', captions_srclang: 'fr' }]);
   await kernel.execute(sql`ALTER TABLE media DROP COLUMN captions_srclang`);
-  await kernel.transaction(() => step.up(kernel));
+  await kernel.transaction(() => step.up(kernel, { note: assert.fail }));
   assert.deepEqual(await kernel.query(sql`SELECT * FROM media`), [
     { id: 'legacy', captions_media_id: null, captions_srclang: null, captions_label: null },
   ]);

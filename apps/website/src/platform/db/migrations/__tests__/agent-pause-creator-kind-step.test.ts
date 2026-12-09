@@ -38,13 +38,13 @@ test("0044 propagates a second-table failure so partial creator attribution roll
   const step = agentPauseCreatorKind({ checksum: "f".repeat(64) }, {});
   assert.equal(step.id, "0044_agent_pause_creator_kind");
   assert.equal(step.checksum, "f".repeat(64));
-  await assert.rejects(kernel.transaction(() => step.up(kernel)), {
+  await assert.rejects(kernel.transaction(() => step.up(kernel, { note: assert.fail })), {
     code: "SQLITE_ERROR", message: "duplicate column name: created_by_kind",
   });
   assert.deepEqual(await kernel.query(sql`SELECT * FROM newsletter_campaigns`), [{ id: "legacy" }]);
   assert.deepEqual(await kernel.query(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'agent_pause_holds'`), []);
   await kernel.execute(sql`ALTER TABLE posts DROP COLUMN created_by_kind`);
-  await kernel.transaction(() => step.up(kernel));
+  await kernel.transaction(() => step.up(kernel, { note: assert.fail }));
   await kernel.execute(sql`INSERT INTO posts (id) VALUES ('new')`);
   assert.deepEqual(await kernel.query(sql`SELECT * FROM newsletter_campaigns`), [{ id: "legacy", created_by_kind: "person" }]);
   assert.deepEqual(await kernel.query(sql`SELECT * FROM posts`), [{ id: "new", created_by_kind: "person" }]);

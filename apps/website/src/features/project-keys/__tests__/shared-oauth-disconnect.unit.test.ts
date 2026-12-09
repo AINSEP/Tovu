@@ -7,9 +7,9 @@ import type { SharedOAuthIssuingContext } from '@jini-ai/integrations/api-connec
 import { disconnectSharedOAuth, inspectSharedOAuthDisconnect } from '../shared-oauth-disconnect.js';
 import { fakeAttachments } from './helpers.js';
 
-function fixture(_required = {}, _optional = {}) {
+function fixture({ workspaceId = 'project' }: { workspaceId?: string } = {}, _optional = {}) {
   const credentialId = 'owner-oauth';
-  const record: ApiConnectionRecord = { key: credentialId, workspaceId: 'project', pluginId: 'mail', connectionId: 'account', status: 'connected', revision: 1,
+  const record: ApiConnectionRecord = { key: credentialId, workspaceId, pluginId: 'mail', connectionId: 'account', status: 'connected', revision: 1,
     generation: 1, account: null, grantedScopes: [], staged: null, revocationFailure: null, updatedAt: '2026-01-01' };
   const storage = { readContext: async () => ({ identity: { pluginId: 'mail', connectionId: 'account' }, descriptor: { label: 'Mail' } }),
     records: { read: async () => record }, tokensFor: () => { throw new Error('Review must not read tokens'); } } as unknown as SharedOAuthDisconnectStorage;
@@ -26,8 +26,7 @@ test('Tovu binds the project owner and keeps existing confirmation digests', asy
 });
 
 test('Tovu rejects another owner with its fixed confirmation copy', async () => {
-  const f = fixture();
-  f.record.workspaceId = 'other-owner';
+  const f = fixture({ workspaceId: 'other-owner' });
   await assert.rejects(inspectSharedOAuthDisconnect(f.required), {
     code: 'storage-conflict', message: 'This saved connection or its site grants changed. Review the disconnect confirmation again.',
   });

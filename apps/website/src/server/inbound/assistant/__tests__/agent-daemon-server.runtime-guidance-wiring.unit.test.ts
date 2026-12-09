@@ -27,7 +27,7 @@ test("custom instructions append to the scope's live runtime guidance and cleari
   const assistantCliCapabilitiesContext = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>["capabilities"]>();
   let custom: string | null = null;
   const augmenter = createScopePromptAugmenter({
-    getAgentDef, bashProhibitionEnabled: false, assistantRuntimeGuidanceContext, assistantNativeToolsContext,
+    getAgentDef: ({ id }) => getAgentDef({ id }), bashProhibitionEnabled: false, assistantRuntimeGuidanceContext, assistantNativeToolsContext,
     assistantCliCapabilitiesContext, customInstructionsCache: { readOverlay: () => custom },
   });
   const input = { agentId: "codex", turnIndex: 0 };
@@ -46,7 +46,7 @@ test("custom instructions append to the scope's live runtime guidance and cleari
 
 test('an unknown agent retains the site protocol without advertising an unavailable message relay', () => {
   const augmenter = createScopePromptAugmenter({
-    getAgentDef: () => undefined, bashProhibitionEnabled: false,
+    getAgentDef: () => null, bashProhibitionEnabled: false,
     assistantRuntimeGuidanceContext: new AsyncLocalStorage<AssistantRuntimeGuidanceInput>(),
     assistantNativeToolsContext: new AsyncLocalStorage<boolean>(),
     assistantCliCapabilitiesContext: new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>['capabilities']>(),

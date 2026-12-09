@@ -235,7 +235,7 @@ test("Tovu's uploader links the converted copy using the original title and the 
   const linkedAt = "2026-11-25T12:34:56.000Z";
   // Keep the link clock distinct from the upload clock so using the wrong clock is observable.
   const store = createConvertingUploader({ uploadDeps: h.deps, mediaRepo: h.deps.mediaRepo,
-    clock: { nowMs: () => Date.parse(linkedAt), nowIso: () => linkedAt }, caps: { maxUploadBytes: 64 } }, {
+    clock: { nowMs: () => Date.parse(linkedAt) }, caps: { maxUploadBytes: 64 } }, {
     video: { ports: { transcoder }, thresholdBytes: 23, reportNote: entry => { notes.push(entry); } },
   });
   assert.deepEqual(await h.deps.mediaRepo.list({ workspaceId: WORKSPACE_ID }), []);

@@ -122,7 +122,7 @@ for (const [path, register, subject] of [
     const incidents = createRouteIncidentReporter();
     const reads: string[] = [];
     const failure = new Error("document readiness unavailable");
-    const deps = portFake<SeoRouteDeps>({ get seoReady() { reads.push("seoReady"); throw failure; } });
+    const deps = portFake<SeoRouteDeps>({ get seoReady(): Promise<void> { reads.push("seoReady"); throw failure; } });
     const app = express();
     app.use((_req, res, next) => { res.locals.failureReporter = incidents.reporter; next(); });
     register({ errors: incidents.errors, app, deps });

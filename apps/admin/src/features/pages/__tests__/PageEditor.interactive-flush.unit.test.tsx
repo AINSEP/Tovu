@@ -9,7 +9,7 @@ import { usePageEditor } from "../hooks/use-page-editor.hooks";
 import type { PageEditorController } from "@jini-ai/admin/pages/hooks/use-page-editor.hooks";
 import { createFakePageEditorPort } from "@/features/pages/__tests__/support/page-editor-fake-port";
 import { createFakeThemeCanvasPort } from "@/features/pages/__tests__/support/theme-canvas-fake-port";
-import type { InteractiveHtmlEditorHandle } from "@jini-ai/ui/html-editor";
+import type { InteractiveHtmlEditorHandle } from "@jini-ai/canvas/html-editor";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import { postsApi } from "@/features/posts/posts-host-ports";
 
@@ -30,17 +30,17 @@ vi.mock("@jini-ai/admin/screens/taxonomy/TermPicker", () => ({
 
 /**
  * @file Interactive flush (2026-09-23 plan) — proves `PageEditorPane` attaches `usePageEditor`'s
- * `interactiveEditorRef` onto the REAL `<InteractiveHtmlEditor>` (`@jini-ai/ui/html-editor`), not a
+ * `interactiveEditorRef` onto the REAL `<InteractiveHtmlEditor>` (`@jini-ai/canvas/adapters/grapesjs`), not a
  * ref this component owns itself. `PageEditor.unit.test.tsx`'s existing characterization suite proves
  * the rest of this component's wiring; this file is narrowly about the one new prop, so
- * `@jini-ai/ui/html-editor` is mocked down to a `forwardRef` stub that records whatever `ref` it was
+ * `@jini-ai/canvas/adapters/grapesjs` is mocked down to a `forwardRef` stub that records whatever `ref` it was
  * given rather than mounting a real GrapesJS instance.
  */
 
 let captured: Ref<InteractiveHtmlEditorHandle> | null = null;
 
-vi.mock("@jini-ai/ui/html-editor", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@jini-ai/ui/html-editor")>();
+vi.mock("@jini-ai/canvas/adapters/grapesjs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@jini-ai/canvas/adapters/grapesjs")>();
   return {
     ...actual,
     InteractiveHtmlEditor: forwardRef<InteractiveHtmlEditorHandle, Record<string, unknown>>((props, ref) => {

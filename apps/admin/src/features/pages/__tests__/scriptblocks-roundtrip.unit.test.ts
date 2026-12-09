@@ -1,6 +1,6 @@
 import grapesjs, { type Component, type Editor } from "grapesjs";
 import { afterEach, describe, expect, it } from "vitest";
-import { detectEditorBlocks, prepareEditorSource, registerProtectedElementType, serializeEditorSource, type PreparedEditorSource } from "@jini-ai/ui/html-editor";
+import { detectEditorBlocks, prepareEditorSource, registerProtectedElementType, serializeEditorSource, type PreparedEditorSource } from "@jini-ai/canvas/adapters/grapesjs";
 import { embedMarkerTarget, parseEmbedMarkerConfig } from "@jini-ai/cms/widgets/markers";
 import { createEmbedPlaceholderDescriber, isProtectedEmbedElement } from "@jini-ai/admin/pages/lib/embed-placeholder";
 import landing from "./fixtures/landing-scriptblocks.html?raw";

@@ -17,7 +17,7 @@ test("0043 bootstrap keeps unattributed webhooks nullable and a repeated upgrade
   const step = webhookSubscriptionCreatorKind({ checksum: "e".repeat(64) }, {});
   assert.equal(step.id, "0043_webhook_subscription_creator_kind");
   assert.equal(step.checksum, "e".repeat(64));
-  await assert.rejects(step.up(kernel), { code: "SQLITE_ERROR", message: "duplicate column name: created_by_kind" });
+  await assert.rejects(step.up(kernel, { note: assert.fail }), { code: "SQLITE_ERROR", message: "duplicate column name: created_by_kind" });
   assert.deepEqual(await kernel.query(sql`SELECT * FROM webhook_subscriptions ORDER BY id`), [
     { id: "agent", endpoint: "https://agent.test/webhook", created_by_kind: "agent" },
     { id: "legacy", endpoint: "https://owner.test/webhook", created_by_kind: null },

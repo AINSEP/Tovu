@@ -292,6 +292,7 @@ test('a non-default token name stays on the human form and saves as canonical co
   assert.match(html, /name="accessToken"[^>]*type="password"|type="password"[^>]*name="accessToken"/);
   submit(f, { label: 'Team', accessToken: SECRET, username: 'operator', token: 'undeclared-token' });
   const saved = await pending;
+  assert.ok(typeof saved === "object" && saved !== null && "saved" in saved);
   assert.equal(saved.saved, true);
   assertNoSecret(saved);
   assert.deepEqual((await resolveDefaultForSourceControl({ repo: f.repo, sealer: f.sealer, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: 'ws-t10', providerId: 'example-access' }))?.connection,

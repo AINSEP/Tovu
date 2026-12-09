@@ -296,7 +296,7 @@ test("identity locking creates a fresh app-data parent before entering the suppl
       assert.equal(lockPath, path.join(appData, ".site-identity.lock"));
       assert.equal(fs.statSync(appData).isDirectory(), true);
       events.push("locked");
-      return run();
+      return run({ lockPath, assertHeld: () => {} });
     },
   });
   assert.equal(result, "reserved-site-a");

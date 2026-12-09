@@ -288,7 +288,7 @@ test("settlement without polling rereads the owned head after a running message 
   const acceptance = createOwnerChatAcceptance({
     store: { head: async (...args: unknown[]) => { reads.push(args); return heads.shift() ?? null; } } as never,
     now: () => 1, mintRunId: () => 'unused', launch: async () => assert.fail('watch must not launch'),
-    attach: () => assert.fail('watch must not attach'), recover: async () => assert.fail('watch must not recover'),
+    attach: () => assert.fail('watch must not attach'),
     sleep: async (...args) => { sleeps.push(args); },
   });
   const scope = { principalId: 'owner', workspaceId: 'ws', messageId: 'm1' };

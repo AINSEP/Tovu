@@ -15,7 +15,7 @@ import {
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import type { CreateSiteRouteDepsOverrides } from "#src/server/runtime/composition/site-deps/overrides";
 import { getServerLogBuffer, setServerLogTraceReader } from "#src/platform/server-logs/index";
-import { createFormCollectionRegistry } from "@jini-ai/cms/forms";
+import { createFormCollectionRegistry, type HtmlFormDefinitionRecord } from "@jini-ai/cms/forms";
 import { CORE_RESOLVERS } from "@jini-ai/cms/widgets/resolvers";
 
 /**
@@ -155,9 +155,10 @@ test("the composed form widget reads the current provider registry after boot an
   const deps = await siteDeps(t, { bootProviderPlugins: async () => ({ observability: port, tracker: createTracker({ observability: port }),
     formCollectionProviders: () => registry, paymentProviders: () => [], telemetryStatus: () => [], sendTelemetryTest: async () => ({ providers: [] }),
     aiTraceSink: undefined, reapply: async () => "now", appliesAt: () => "now", dispose: async () => {} }) });
-  await deps.formDefinitionRepo.create({ id: "provider-form", workspaceId: deps.workspaceId, name: "Launch", slug: "launch",
+  const definition: HtmlFormDefinitionRecord = { id: "provider-form", workspaceId: deps.workspaceId, name: "Launch", slug: "launch",
     status: "active", version: 1, createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z",
-    fields: [], notify: { enabled: false, recipients: [] }, provider: { id: "remote", config: { url: "https://forms.example/launch" } } });
+    fields: [], notify: { enabled: false, recipients: [] }, provider: { id: "remote", config: { url: "https://forms.example/launch" } } };
+  await deps.formDefinitionRepo.create(definition);
   const resolver = CORE_RESOLVERS["contact-form"]!;
   const widgets = [{ id: "provider-widget", widgetType: "contact-form" as const, config: { formDefinitionId: "provider-form" } }];
   const context = { workspaceId: deps.workspaceId, preview: false };
@@ -181,9 +182,10 @@ test("a composed form widget without a provider registry preserves an unavailabl
   const deps = await siteDeps(t, { bootProviderPlugins: async () => ({ observability: port, tracker: createTracker({ observability: port }),
     paymentProviders: () => [], telemetryStatus: () => [], sendTelemetryTest: async () => ({ providers: [] }),
     aiTraceSink: undefined, reapply: async () => "now", appliesAt: () => "now", dispose: async () => {} }) });
-  await deps.formDefinitionRepo.create({ id: "missing-provider-form", workspaceId: deps.workspaceId, name: "Contact", slug: "contact",
+  const definition: HtmlFormDefinitionRecord = { id: "missing-provider-form", workspaceId: deps.workspaceId, name: "Contact", slug: "contact",
     status: "active", version: 1, createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z",
-    fields: [], notify: { enabled: false, recipients: [] }, provider: { id: "remote", config: {} } });
+    fields: [], notify: { enabled: false, recipients: [] }, provider: { id: "remote", config: {} } };
+  await deps.formDefinitionRepo.create(definition);
 
   const result = (await CORE_RESOLVERS["contact-form"]!.resolveMany(
     [{ id: "missing-provider-widget", widgetType: "contact-form", config: { formDefinitionId: "missing-provider-form" } }],
@@ -193,8 +195,9 @@ test("a composed form widget without a provider registry preserves an unavailabl
   assert.ok(result?.ok);
   assert.deepEqual(result.ir.props.collectionPlan, { kind: "unavailable", code: "provider_unavailable",
     message: "This form cannot send answers because its remote form provider is unavailable." });
-  assert.deepEqual((await deps.formDefinitionRepo.findById({ workspaceId: deps.workspaceId, id: "missing-provider-form" }))?.provider,
-    { id: "remote", config: {} });
+  const saved = await deps.formDefinitionRepo.findById({ workspaceId: deps.workspaceId, id: "missing-provider-form" });
+  assert.ok(saved && "provider" in saved);
+  assert.deepEqual(saved.provider, { id: "remote", config: {} });
 });
 
 test("an admitted admin route tracks completion and records its failing operation once", async t => {

@@ -199,7 +199,7 @@ test("pack honours packOrder, requiredBlobs and legacyHashState; extend's method
     { id: "a", workspaceId: WORKSPACE_ID, slug: "a", title: "A", note: "n", status: "active", version: 1 },
     { id: "b", workspaceId: WORKSPACE_ID, slug: "b", title: "B", note: "n", status: "active", version: 1 },
   ]);
-  const seedHash = async () => "seed";
+  const seedHash = async ({ id }: { id: string }) => { assert.equal(id, "a"); return "seed"; };
   const handler = buildHandler(
     baseConfig({
       packOrder: ({ rows }) => [...rows].reverse(),

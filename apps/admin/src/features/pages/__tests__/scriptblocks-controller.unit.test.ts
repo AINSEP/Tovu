@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { describe, expect, it, vi } from "vitest";
-import { EditorSourceError } from "@jini-ai/ui/html-editor";
+import { EditorSourceError } from "@jini-ai/canvas/html-editor";
 import { usePageEditor } from "../hooks/use-page-editor.hooks";
 import { createFakePageEditorPort } from "@/features/pages/__tests__/support/page-editor-fake-port";
 import { createFakeThemeCanvasPort } from "@/features/pages/__tests__/support/theme-canvas-fake-port";

@@ -12,7 +12,7 @@ for (const { name, apply } of [
   { name: 'builder', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => kernel.run(async db => {
     for (const statement of ownerPasskeysSchema({ schema: db.schema, dialect: 'sqlite' }, {})) await statement.execute();
   }) },
-  { name: 'migration', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => ownerPasskeys({ checksum: 'b'.repeat(64) }, {}).up(kernel) },
+  { name: 'migration', apply: ({ kernel }: { kernel: KyselyKernel<unknown> }, _options: Record<string, never> = {}) => ownerPasskeys({ checksum: 'b'.repeat(64) }, {}).up(kernel, { note: assert.fail }) },
 ]) {
   test(`0041 ${name} reserves credentials per workspace and indexes the owning principal`, async t => {
     const kernel = openMemorySqliteKernel<unknown>();

@@ -7,7 +7,8 @@ import type { useTaxonomyRowMenu } from "@jini-ai/admin/screens/taxonomy/Taxonom
 import { DockSettingsMenu } from "@jini-ai/admin/shell/components/AssistantDock/DockSettingsMenu";
 import { dockSettingsMenuSections, type DockSettingsMenuSection } from "@jini-ai/admin/shell/components/AssistantDock/dock-header-rules";
 import { CHAT_TOOL_CALL_OPTIONS, DEFAULT_CHAT_DISPLAY } from "@jini-ai/admin/shell/components/AssistantDock/chat-display-preferences";
-import { REPLY_LENGTH_OPTIONS, visibleAssistantRuntimePreferences } from "@jini-ai/admin/shell/components/AssistantDock/assistant-runtime-preferences";
+import { REPLY_LENGTH_OPTIONS } from "@jini-ai/core/contracts/agents/reply-length";
+import { visibleAssistantRuntimePreferences } from "@jini-ai/admin/shell/components/AssistantDock/assistant-runtime-preferences";
 
 /**
  * @file `DockSettingsMenu` section and row markup with the host's real info tip and segmented

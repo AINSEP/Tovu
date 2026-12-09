@@ -357,7 +357,7 @@ test("fetchAgentDaemonEventStream: the span closes on body cancellation and HTTP
 });
 
 test("a daemon stream cut after its first frame ends one failed outbound observation", async t => {
-  let cut = () => assert.fail("stream did not open");
+  let cut: () => void = () => assert.fail("stream did not open");
   const daemon = await startDaemon(t, (_seen, res) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.write("data: first\n\n");

@@ -1,5 +1,6 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import test from "node:test";
 import express from "express";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -338,7 +339,6 @@ test("a registered scope that fails to open replies once through the process inc
 
 test("an unowned rejection and a fatal fault are written by the real shared daemon process", { timeout: 15_000 }, async t => {
   const { spawn } = await import("node:child_process");
-  const { once } = await import("node:events");
   const home = await mkdtemp(join(tmpdir(), "daemon-incidents-"));
   const entry = new URL("../agent-daemon-server.ts", import.meta.url).href;
   const script = `

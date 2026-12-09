@@ -217,6 +217,7 @@ test("a peer with no uploads directory reports missing blobs without creating a 
   const uploads = path.join(f.b.dir, 'uploads');
   fs.rmSync(uploads, { recursive: true, force: true });
   assert.equal(await deps.blobStore.exists({ storageKey: 'missing.bin' }), false);
+  assert.ok(deps.blobStore.sizeOf, "the peer blob adapter must expose sizeOf");
   assert.equal(await deps.blobStore.sizeOf({ storageKey: 'missing.bin' }), null);
   assert.equal(fs.existsSync(uploads), false);
 });

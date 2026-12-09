@@ -132,7 +132,7 @@ test("a staged attachment read failure closes the file and fails the run without
     claim: async () => ({ batchDirectory: directory, attachments: [{ path, name: "document.bin", kind: "file" }] }),
     prepare: async ({ refs, read }, options) => {
       preparations.push({ refs, options });
-      await read({ ref: refs[0]! });
+      await read({ ref: refs[0]! }, {});
       return { imagePaths: [], images: [], notice: "" };
     },
     openFile: async (filePath, flags) => {

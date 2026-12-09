@@ -2,6 +2,7 @@ import type { PublishTrustContext } from "#src/server/inbound/admin-http/publish
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { buildGatewayDeps } from "#src/contracts/core/gated-mutations/composition";
 import type { GatewayDeps } from "#src/contracts/core/gated-mutations/gateway";
 import { withGrantAuthorize, withGrantContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
 
@@ -26,7 +27,7 @@ test("ceremony authorization preserves the human deps bag and replaces it only f
     assert.equal(permission, "content.write");
     return { allowed: true, reason: "ordinary RBAC grant" };
   };
-  const deps = { authorize: ordinaryAuthorize } as GatewayDeps;
+  const deps = buildGatewayDeps({ authorize: ordinaryAuthorize, clock: { nowMs: () => 0 }, idGen: { newId: () => "unused" } });
 
   const human = withGrantAuthorize({ grant: null, deps });
 
@@ -129,7 +130,7 @@ const RAW_TYPES = new Map([["raw-row", ["content.write"]], ["raw-file", ["media.
 const humanAuthorize: Authorize = async () => assert.fail("a publishing request must never reach the human authorize");
 
 test("explicit ceremony grants allow their capabilities and deny human permissions without changing the host bag", async () => {
-  const deps = { authorize: humanAuthorize } as GatewayDeps;
+  const deps = buildGatewayDeps({ authorize: humanAuthorize, clock: { nowMs: () => 0 }, idGen: { newId: () => "unused" } });
   const grant: PublishTrustContext = { sourceInstallationId: 'source-install', capabilities: ['publish_content.read'], entityTypes: ['post'], generation: 2 };
   assert.strictEqual(withGrantAuthorize({ grant: null, deps }, {}), deps);
   const bounded = withGrantAuthorize({ grant, deps }, {});

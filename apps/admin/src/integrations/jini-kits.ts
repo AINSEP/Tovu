@@ -13,14 +13,14 @@ import { ErrorNotice, useAsyncAction, useDirtyGuard, useFocusTrap, useSettlement
   LOCAL_BACKUP_PRINCIPAL_ID, useSerialWrites, hasPermission, standingDraftRecoveryMessage, createStandingDraftLocalBackup,
   createFailureChannel, canAcceptRefresh, mergeSaveStates, SAVE_DEBOUNCE_MS, useSettingsSlice, useStandingDraftAutosave, retryWhileUnreachable } from '@jini-ai/ui/panel-kit';
 import { useCursorPages } from '@jini-ai/ui/fetch-query';
-import { findEditorBlockOpening as findUiEditorBlockOpening, isEditorSourceError } from '@jini-ai/ui/html-editor';
+import { findEditorBlockOpening, InteractiveHtmlEditor } from '@jini-ai/canvas/adapters/grapesjs';
+import { isEditorSourceError } from '@jini-ai/canvas/html-editor';
 import { renderMarkdownToSafeHtml } from '@jini-ai/ui/renderers';
 import { InfoTip, Lightbox, Select as WidgetSelect, useInfoTip, usePanelPosition, useSelectDropdown, openLightboxDialog,
   closeLightboxDialog, SeeMore, useDebouncedHtmlPreview, resolveSelectTriggerLabel, infoTipBubbleStyle } from '@jini-ai/ui/admin-widgets';
 import { TabBar, useTabBarKeyboard, resolveTabBarTabIndex } from '@jini-ai/ui/tab-strip';
 import { buildSandboxProxyDataUrl } from '@jini-ai/ui/mcp-ui/surfaces';
 import { PreviewModalShell } from '@jini-ai/ui/preview-modal-shell';
-import { InteractiveHtmlEditor } from '@jini-ai/ui/html-editor';
 import { applyAdminTheme, defaultAdminTheme, resolveColorScheme } from '@jini-ai/ui/theme';
 import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { ConfirmDialog as AdminConfirmDialog, RowMenu, DataTable } from '@jini-ai/admin/react';
@@ -51,12 +51,6 @@ function ConversationList({ hooks, ...props }: KitConversationListProps) {
 
 function isConversationListHooks(value: unknown): value is ConversationListHooks {
   return typeof value === 'object' && value !== null && 'useConversationListView' in value && 'useT' in value;
-}
-
-/** Admin 0.7.5 needs the authored tag as well as ui 0.7.5's exact source offsets. */
-function findEditorBlockOpening(required: Parameters<typeof findUiEditorBlockOpening>[0], optional: object = {}) {
-  const opening = findUiEditorBlockOpening(required, optional);
-  return opening && { ...opening, openingTag: required.html.slice(opening.start, opening.end) };
 }
 
 /** Bridge admin's smaller hook contract to ui's picker without discarding a supplied close. */

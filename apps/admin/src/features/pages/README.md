@@ -21,10 +21,10 @@ The Pages list — the screen behind the sidebar's **Content → Pages** entry.
 - `hooks/page-editor-wiring.hooks.ts` binds the editor's two `@jini-ai/admin` leaf hooks for
   `usePageEditor`: `useWiredInteractiveEditorFlush` gives
   `@jini-ai/admin/pages/hooks/use-interactive-flush.hooks` this app's `isEditorSourceError`
-  (`@jini-ai/ui/html-editor`), `normalizeEmbedMarkerQuoting` (`@jini-ai/cms/widgets/markers`) and
+  (`@jini-ai/canvas/html-editor`), `normalizeEmbedMarkerQuoting` (`@jini-ai/cms/widgets/markers`) and
   `adminLogger` (`lib/shell-collaborators.ts`); `useWiredEditorHtmlJump` gives
   `@jini-ai/admin/pages/hooks/use-editor-html-jump.hooks` `findEditorBlockOpening`
-  (`@jini-ai/ui/html-editor`). Their tests moved with them to `@jini-ai/admin`.
+  (`@jini-ai/canvas/adapters/grapesjs`). Their tests moved with them to `@jini-ai/admin`.
 - `page-editor-i18n.ts` binds `@jini-ai/admin/pages/page-editor-i18n`'s `createPageEditorTranslator`
   to this app's `COMMON_I18N` and routes the shared editor vocabulary to `features/posts/posts-i18n.ts`'s
   `t`; its exported `t` is unchanged for every call site.

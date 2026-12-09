@@ -57,6 +57,7 @@ test("memory provider faces resolve the seeded workspace through this root's lay
     settingsRepo: new InMemorySettingsRepo(), settingsPrincipals: {},
   } as unknown as MemoryRootContext);
   assert.deepEqual(requests, []);
+  assert.ok(fragment.providerFaces.affectedPluginIds);
   assert.deepEqual(await fragment.providerFaces.affectedPluginIds({ pluginId: "unlinked-fixture" }), ["unlinked-fixture"]);
   assert.deepEqual(requests, [{ workspaceId: seededWorkspace.id }]);
 });

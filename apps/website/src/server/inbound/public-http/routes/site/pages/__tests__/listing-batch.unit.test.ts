@@ -105,8 +105,8 @@ test("withListingBatch: an unwired plugin runtime leaves request script collecto
   const second = withListingBatch({ deps, req: portFake<Request>({}) });
   assert.equal(first.pluginExportRender, undefined);
   assert.equal(second.pluginExportRender, undefined);
-  assert.deepEqual(first.declaredScripts, []);
   assert.ok(first.declaredScripts);
+  assert.equal(first.declaredScripts.length, 0);
   first.declaredScripts.push({ src: "/first-request.js" });
 
   assert.deepEqual(first.declaredScripts, [{ src: "/first-request.js" }]);

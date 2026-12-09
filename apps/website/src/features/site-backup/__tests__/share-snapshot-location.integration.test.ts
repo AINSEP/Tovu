@@ -96,7 +96,6 @@ test("an injected owned snapshot scope takes precedence over snapshotRoot and cl
   const unused = path.join(h.root, "unused-parent");
   const result = await captureDatabaseSnapshot({ dbOps: h.dbOps, scopeId: "owned-copy" }, { tempRoot, snapshotRoot: unused });
 
-  assert.equal(result.ok, true);
   if (!result.ok) assert.fail(result.message);
   assert.equal(result.bytes.subarray(0, 16).toString("utf8"), "SQLite format 3\u0000");
   assert.equal(roots.length, 1);
