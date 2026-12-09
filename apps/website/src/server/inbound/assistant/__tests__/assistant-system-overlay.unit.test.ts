@@ -80,7 +80,7 @@ test("the rest of the base overlay is identical whether the flag is on or off", 
 test("search-first applies when no visible tool fits or before a native fallback", () => {
   for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
     const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
-    assert.match(overlay, /Search the catalog before resorting to native Bash or file access/);
+    assert.match(overlay, /Search the catalog before reaching for Bash/);
     assert.equal(overlay.split(COMMAND_SURFACE_GUIDANCE).length, 2);
     assert.equal(overlay.includes("What to do instead when you believe no tool fits"), !nativeToolAccess);
     assert.equal(overlay.includes("assistant_ask_choice"), true);

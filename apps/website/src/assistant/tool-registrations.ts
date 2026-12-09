@@ -481,6 +481,7 @@ const hostInputExamples: Readonly<Record<string, NonNullable<ToolRegistration["d
     outputs: [{ path: "studio-hero-small.webp", format: "webp", resize: { width: 600 } }],
     destination: { kind: "media" },
   },
+  media_promote_chat_attachment: { attachmentRef: "attachment:8e3515e8-591d-4dfa-8afd-77dfa5aca451", alt: "The studio at sunrise" },
   plugin_source_create: { id: "editorial-checklist", name: "Editorial checklist", description: "Guidance for reviewing drafts" },
   plugin_source_open: { id: "editorial-checklist" },
   plugin_source_list: { id: "editorial-checklist" },
@@ -513,7 +514,7 @@ const hostInputExamples: Readonly<Record<string, NonNullable<ToolRegistration["d
   webhooks_delete_subscription: { subscriptionId: "post-notifications" },
 };
 
-function withHostInputExample(registration: ToolRegistration): ToolRegistration {
+export function withHostInputExample({ registration }: { registration: ToolRegistration }, _options = {}): ToolRegistration {
   const { descriptor } = registration;
   const inputExample = Object.hasOwn(hostInputExamples, descriptor.id) ? hostInputExamples[descriptor.id] : undefined;
   if (descriptor.inputExample !== undefined || inputExample === undefined) return registration;
@@ -592,7 +593,7 @@ export function buildAssistantToolRegistrations(
   const approvedRegistrations = approveAssistantRegistrations(guardedRegistrations, routeDeps, guardedSurfaces);
   // Collapse before target adapters/scoping/batching: every card item selects get/list after its
   // own normalization, and a slug is resolved only after the selected site's permission gate.
-  const inputRegistrations = prepareReadRegistrations({ registrations: approvedRegistrations.map(withHostInputExample), ownerByToolId, routeDeps: enrichedRouteDeps, options, beforeLookup: assertChatDeleteAllowed });
+  const inputRegistrations = prepareReadRegistrations({ registrations: approvedRegistrations.map(registration => withHostInputExample({ registration })), ownerByToolId, routeDeps: enrichedRouteDeps, options, beforeLookup: assertChatDeleteAllowed });
   const peer = routeDeps.peerSiteReads;
   const peerReadable = ({ registration }: { registration: ToolRegistration }) => !!peer && isReadOnlyTool({ descriptor: registration.descriptor })
     && peer.readDomains.has(ownerByToolId.get(registration.descriptor.id) ?? '') && !peer.excludedReadTools?.has(registration.descriptor.id);

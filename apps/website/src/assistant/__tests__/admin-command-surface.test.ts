@@ -327,8 +327,7 @@ test("without a toolAttemptAudit option, search_tools/describe_tool behave exact
 
 /**
  * INCIDENT FIX (2026-09-02): the fix above (2026-09-01) covers `search_tools`/`describe_tool` only —
- * `executor` itself (the thing `execute_delegated_tool` actually calls, one line below the
- * `catalogAudit` dispatch) was built bare (`createToolExecutor({ registry })`, no
+ * The executor that `execute_delegated_tool` calls was built bare (`createToolExecutor({ registry })`, no
  * `withToolAttemptAudit`), so every REAL tool a BYOK-mode model ran — `custom_credential_list`,
  * `custom_credential_verify`, `custom_credential_set_token`, all of them — left no durable trail at
  * all, while the search that found them logged fine. Live-reproduced against the admin chat
@@ -342,23 +341,49 @@ test("INCIDENT FIX: an execute_delegated_tool call through executeTool is durabl
   const sink = createInMemoryToolAttemptAuditSink();
   const s = createAdminCommandSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { ...( { toolAttemptAudit: { sink, workspaceId: "ws-meta-tool" }, installExtensions: false }), contributions });
 
-  const refused = await forCaller(s).executeTool(scriptedCall("definitely_not_a_real_tool", {}));
+  const unknownId = "definitely_not_a_real_tool";
+  const refused = await forCaller(s).executeTool(call(META_TOOLS.execute, { toolId: `  ${unknownId}  `, input: {} }));
   assert.equal(refused.isError, true);
-  assert.equal(sink.events.length, 0, "unknown commands stop at admission, before executor audit");
+  assert.equal(sink.events.length, 1, "unknown commands are audited even though the executor is not called");
+  const [unknown] = sink.events;
+  assert.equal(unknown.toolId, unknownId);
+  assert.equal(unknown.phase, "unknown-tool");
+  assert.equal(unknown.workspaceId, "ws-meta-tool");
+  assert.equal(unknown.runId, RUN.id);
+  assert.equal(unknown.principalId, PRINCIPAL.id);
+  assert.equal(unknown.executionId, null);
 
   const toolId = "fixture_audited_handler";
   registerOutputTool(s, toolId, "audited result");
   const result = await forCaller(s).executeTool(scriptedCall(toolId, {}));
   assert.equal(result.content, "audited result");
 
-  assert.equal(sink.events.length, 2, "expected a requested row and a final row for the admitted call");
-  const [requested, final] = sink.events;
+  assert.equal(sink.events.length, 3, "expected two more rows for the admitted call");
+  const [, requested, final] = sink.events;
   assert.equal(requested.toolId, toolId);
   assert.equal(requested.phase, "requested");
   assert.equal(requested.workspaceId, "ws-meta-tool");
   assert.equal(requested.runId, RUN.id);
   assert.equal(requested.principalId, PRINCIPAL.id);
   assert.equal(final.phase, "completed");
+});
+
+test("a read-only principal's refused write is audited by both gateways", async () => {
+  const sink = createInMemoryToolAttemptAuditSink();
+  const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
+    contributions, installExtensions: false, toolAttemptAudit: { sink, workspaceId: "ws-meta-tool" },
+  });
+  const toolId = "fixture_audit_refused_write";
+  s.registry.register(fakeAllowedRegistration(toolId, async () => assert.fail("a refused write must not run")));
+  const caller = forCaller(s, constrainPrincipalToReadOnlyTools(PRINCIPAL));
+  for (const [index, name] of [META_TOOLS.execute, META_TOOLS.executeReadonly].entries()) {
+    const result = await caller.executeTool(call(name, { toolId, input: {} }));
+    assert.equal(result.isError, true);
+    assert.equal(sink.events.length, index + 1, "each refused write appends one row");
+    const { phase, workspaceId, principalId, runId, executionId, toolId: auditedId } = sink.events[index];
+    assert.deepEqual({ phase, workspaceId, principalId, runId, executionId, toolId: auditedId },
+      { phase: "denied", workspaceId: "ws-meta-tool", principalId: PRINCIPAL.id, runId: RUN.id, executionId: null, toolId });
+  }
 });
 
 test("a registered BYOK call settles one tool.call and the live gate suppresses the next observation", async () => {
@@ -1003,6 +1028,15 @@ test("the delegated gateway accepts a JSON-encoded argument object", async () =>
   assert.deepEqual(JSON.parse(textOf(result)), { label: "Studio" });
 });
 
+test("the delegated gateway returns the specific error for malformed nested input", async () => {
+  const s = surface();
+  const toolId = registerArgumentProbe(s);
+  for (const [input, expected] of [["{", "a plain string"], [42, "number"], [[], "an array"]] as const) {
+    const result = await forCaller(s).executeTool(call(META_TOOLS.executeReadonly, { toolId, input }));
+    assert.deepEqual(result, { content: `'input' must be a JSON object of the tool's input fields, not ${expected}.`, isError: true });
+  }
+});
+
 test("the delegated gateway normalizes omitted, null and blank input to an empty object", async () => {
   const s = surface();
   const toolId = registerArgumentProbe(s);
@@ -1054,8 +1088,10 @@ test("failed batches preserve both per-item evidence and image blocks", async ()
 
 test("routine admission applies to search, describe and dispatch", async () => {
   let readyOwner = false;
+  const sink = createInMemoryToolAttemptAuditSink();
   const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
     contributions, installExtensions: false,
+    toolAttemptAudit: { sink, workspaceId: "ws-meta-tool" },
     routineDiscovery: { isVisible: async ({ principalId }) => readyOwner && principalId === PRINCIPAL.id },
   });
   let runs = 0;
@@ -1069,6 +1105,7 @@ test("routine admission applies to search, describe and dispatch", async () => {
   assert.ok(searchHits(await owner.executeTool(list)).every(hit => !hit.id.startsWith("routine_")));
   assert.equal((await owner.executeTool(describe)).isError, true);
   assert.equal((await owner.executeTool(scriptedCall("routine_list", {}))).isError, true);
+  assert.deepEqual(sink.events.filter(event => event.toolId === "routine_list").map(event => event.phase), ["denied"]);
   assert.equal(runs, 0);
 
   readyOwner = true;

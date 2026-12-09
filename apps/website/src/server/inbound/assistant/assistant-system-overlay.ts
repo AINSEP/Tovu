@@ -2,6 +2,7 @@ import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
+import { TOOL_DISCIPLINE_GUIDANCE } from "#src/server/runtime/composition/modules/assistant-byok-preflight";
 import { TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
 import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-content-guidance";
 import { ASSISTANT_CLI_CAPABILITIES, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
@@ -180,11 +181,9 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
     "deployment providers, and every other third-party API reachable with a stored token. Those " +
     "are NOT infrastructure work outside this catalog's scope; content_read.custom_credential, " +
     "custom_credential_verify and custom_credential_make_request exist precisely so such a call " +
-    "is made with the site's own audited credential rather than a shell. Search the catalog before resorting to native Bash or file access. " +
-    COMMAND_SURFACE_GUIDANCE + " " +
-    "Only call tools that exist in your tool list. Never invent a tool. " +
-    "A miss at the default limit is weak evidence. Search again with a higher limit or different words before saying no tool fits. " +
-    "Do this before reaching for Bash, curl, direct file read/edit/write, or " +
+    "is made with the site's own audited credential rather than a shell. " +
+    COMMAND_SURFACE_GUIDANCE + " " + TOOL_DISCIPLINE_GUIDANCE + " " +
+    "Search the catalog before reaching for Bash, curl, direct file read/edit/write, or " +
     "direct SQLite/database access — those bypass this site's authorization, risk-classification, " +
     "and audit-log guarantees entirely. Never authenticate as an administrator yourself (e.g. via " +
     "the admin login route) to perform an action a registered tool already exists for. " +

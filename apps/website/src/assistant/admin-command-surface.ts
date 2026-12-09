@@ -23,6 +23,7 @@ import { ROUTINE_TOOL_IDS } from "@jini-ai/core/tool-metadata/routines";
 import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { FederatedApprovalDeps } from "./external-mcp-call-confirmation.js";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
+import { TOOL_ATTEMPT_PHASES } from "@jini-ai/daemon/tool-audit";
 import { appendToolCatalogAttempt, DESCRIBE_TOOL_TOOL_ID, describeToolAuditDetail, SEARCH_TOOLS_TOOL_ID, searchToolsAuditDetail } from "./tool-audit-preset.js";
 import { withFederatedRefusalDiagnosis } from "./server-federation-diagnosis.js";
 import { buildExternalMcpFederationDeps, createStoredExternalMcpConnectionSource, type StoredExternalMcpConnectionSource } from "./external-mcp-connection-source.js";
@@ -31,7 +32,7 @@ import { buildToolCatalogQuery, listToolCatalogEntries } from "./tool-catalog-qu
 import { createChatDeleteScope, ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
 import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
 import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
-import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations } from "./tool-registrations.js";
+import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, withHostInputExample } from "./tool-registrations.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { mapToolExecutionResult, resolveDelegatedInput } from "@jini-ai/daemon/byok-meta-tool-result";
@@ -45,6 +46,7 @@ type CallContext = {
   readonly run: RunRef;
   readonly hidden: ReadonlySet<string>;
   readonly emitSurface?: SurfaceEmitter;
+  dispatched?: boolean;
 };
 
 type JiniSurface = ReturnType<typeof createCommandSurface<CallContext>>;
@@ -241,8 +243,9 @@ function registerSurfaceTools(
   options: Pick<AdminCommandSurfaceOptions, "contributions" | "hostRegistrations" | "approvalReceiptsFor"> = {},
 ): void {
   const registrations = buildAssistantToolRegistrations(deps, { surfaces: surfacesWithReceipts({ surfaceExchanges }, options), options: { contributions: options.contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } });
-  for (const registration of [...registrations, ...(options.hostRegistrations?.({ registrations }) ?? [])]) {
-    registry.register(registration);
+  for (const registration of registrations) registry.register(registration);
+  for (const registration of options.hostRegistrations?.({ registrations }) ?? []) {
+    registry.register(withHostInputExample({ registration }));
   }
 }
 function createSurfaceFederationLifecycle({ federation, connectionSource }: { federation: FederationRuntime | undefined; connectionSource: StoredExternalMcpConnectionSource }) {
@@ -288,14 +291,53 @@ function createSurfaceFederationLifecycle({ federation, connectionSource }: { fe
   return { readFederationAdmissions, awaitFederation };
 }
 
-function discoveryObserver(audit: AdminCommandSurfaceOptions["toolAttemptAudit"]): CommandSurfaceHost<CallContext>["observe"] {
+function isDelegatedGateway(name: string): boolean {
+  return name === META_TOOLS.execute || name === META_TOOLS.executeReadonly;
+}
+
+function admitsAdminCommand({ toolId, command, context, visibleRegistry }: Parameters<NonNullable<CommandSurfaceHost<CallContext>["admit"]>>[0] & {
+  visibleRegistry: ToolRegistry;
+}): boolean {
+  return visibleRegistry.has({ toolId }) && !context.hidden.has(toolId)
+    && (!principalIsReadOnlyConstrained({ principal: context.principal }) || isReadOnlyTool({ descriptor: command }));
+}
+
+function gatewayRefusalPhase({ code, toolId, name, context, registry, visibleRegistry }: {
+  code: unknown; toolId: string; name: string; context: CallContext; registry: ToolRegistry; visibleRegistry: ToolRegistry;
+}) {
+  const phase = TOOL_ATTEMPT_PHASES.find(candidate => candidate === code);
+  if (phase) return phase;
+  // Jini 0.7.11 gives unknown and denied commands the same uncoded model-facing refusal.
+  const command = registry.list({}).find(descriptor => descriptor.id === toolId);
+  if (!command) return "unknown-tool";
+  if (!admitsAdminCommand({ toolId, command, context, visibleRegistry })
+    || (name === META_TOOLS.executeReadonly && !isReadOnlyTool({ descriptor: command }))) return "denied";
+  return "failed";
+}
+
+function discoveryObserver({ audit, registry, visibleRegistry }: {
+  audit: AdminCommandSurfaceOptions["toolAttemptAudit"]; registry: ToolRegistry; visibleRegistry: ToolRegistry;
+}): CommandSurfaceHost<CallContext>["observe"] {
   if (!audit) return undefined;
-  return ({ call: { name, input, context }, result, ok }) => {
+  const clock = createSystemClock();
+  const ids = createRandomUuidGenerator();
+  return async ({ call: { name, input, context }, result, ok }) => {
+    const identity = { workspaceId: audit.workspaceId, principalId: context.principal.id, runId: context.run.id };
+    if (isDelegatedGateway(name)) {
+      // The executor has already audited any call that made it past the gateway.
+      if (ok || context.dispatched) return;
+      const args = { value: input };
+      const toolId = isNonArrayRecord(args) && typeof args.value.toolId === "string" ? args.value.toolId.trim() : "";
+      if (!toolId) return;
+      const phase = gatewayRefusalPhase({ code: result.structuredContent?.code, toolId, name, context, registry, visibleRegistry });
+      await audit.sink.append({ ...identity, toolId, phase, attemptId: ids.newId(), executionId: null, at: new Date(clock.nowMs()).toISOString() });
+      return;
+    }
     if (name !== META_TOOLS.search && name !== META_TOOLS.describe) return;
     const detail = catalogAuditDetail({ name, input, text: result.content[0]?.type === "text" ? result.content[0].text : undefined, ok });
     if (detail === undefined) return;
     appendToolCatalogAttempt({ sink: audit.sink, event: {
-      workspaceId: audit.workspaceId, principalId: context.principal.id, runId: context.run.id,
+      ...identity,
       toolId: name === META_TOOLS.search ? SEARCH_TOOLS_TOOL_ID : DESCRIBE_TOOL_TOOL_ID, detail,
     } });
   };
@@ -331,19 +373,23 @@ function readSearchAuditHits({ text }: { text?: string }): { id: string }[] {
 
 function normalizeProviderCall({ name, input }: { name: string; input: unknown }) {
   const args = { value: input };
-  if ((name !== META_TOOLS.execute && name !== META_TOOLS.executeReadonly) || !isNonArrayRecord(args)) return { name, input };
+  if (!isDelegatedGateway(name) || !isNonArrayRecord(args)) return { ok: true as const, call: { name, input } };
   // Older providers sometimes encode the nested input as text. Jini still validates the envelope and command.
+  // This normalization moves into Jini 0.7.12, then this helper is deleted.
   const normalized = resolveDelegatedInput({ raw: args.value.input });
+  if (!normalized.ok) return normalized;
   const envelope = { ...args.value };
   if (typeof envelope.toolId === "string") envelope.toolId = envelope.toolId.trim();
-  if (normalized.ok) envelope.input = normalized.input ?? {};
-  return { name, input: envelope };
+  envelope.input = normalized.input ?? {};
+  return { ok: true as const, call: { name, input: envelope } };
 }
 
 function dispatchAdminCommand(executor: ToolExecutor): CommandSurfaceHost<CallContext>["dispatch"] {
-  return async ({ toolId, input, signal, requireReadOnly }, { principal, run, emitSurface }) => {
+  return async ({ toolId, input, signal, requireReadOnly }, context) => {
+    const { principal, run, emitSurface } = context;
     // Attenuate nested calls too, including any recovery dispatch made by a read.
     const caller = requireReadOnly ? constrainPrincipalToReadOnlyTools({ principal }) : principal;
+    context.dispatched = true;
     const result = await executor.execute({ principal: caller, run, toolId, input }, { signal, emitSurface });
     if (result.status === "completed") return result.output ?? null;
     const mapped = mapToolExecutionResult({ result, toolId });
@@ -389,18 +435,19 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       })),
     },
     catalog: discovery.catalog,
-    admit: ({ toolId, command, context }) => visibleRegistry.has({ toolId }) && !context.hidden.has(toolId)
-      && (!principalIsReadOnlyConstrained({ principal: context.principal }) || isReadOnlyTool({ descriptor: command })),
+    admit: admission => admitsAdminCommand({ ...admission, visibleRegistry }),
     dispatch: dispatchAdminCommand(executor),
-    observe: discoveryObserver(options.toolAttemptAudit),
+    observe: discoveryObserver({ audit: options.toolAttemptAudit, registry, visibleRegistry }),
   });
   return {
     providerTools: surface.providerTools,
     async executeTool({ principal, run, call }, { signal, emitSurface } = {}) {
+      const normalized = normalizeProviderCall(call);
+      if (!normalized.ok) return { content: normalized.message, isError: true };
       await syncInstalled();
       const hidden = await routineIdsHiddenFrom({ discovery: options.routineDiscovery, principalId: principal.id });
       return deleteScope.fresh({ principalId: principal.id, run: () =>
-        surface.executeTool({ ...normalizeProviderCall(call), signal }, { context: { principal, run, hidden, emitSurface } }) });
+        surface.executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
     },
   };
 }

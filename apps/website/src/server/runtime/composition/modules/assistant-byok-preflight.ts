@@ -18,6 +18,10 @@ import { resolveMessages } from "./assistant-byok-history.js";
 import type { ByokTurnContext } from "./assistant-byok-turn.js";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
 
+export const TOOL_DISCIPLINE_GUIDANCE =
+  "Only call tools that exist in your tool list. Never invent a tool. " +
+  "A miss at the default limit is weak evidence. Search again with a higher limit or different words before saying no tool fits.";
+
 /** Exported so `assistant-byok-routes.test.ts` can assert the exact composed `system` string against
  *  this same literal rather than duplicating it — see {@link resolveByokSystemPrompt}'s doc for the
  *  composition this constant is the fixed half of. */
@@ -30,9 +34,7 @@ export const SYSTEM_PREAMBLE =
   "request. Use headers, lists, or tables only when they carry real structure. Give full detail " +
   "when asked, and never trade correctness for brevity — error text, failing output, and " +
   "confirmations for destructive actions keep their full content. " +
-  COMMAND_SURFACE_GUIDANCE + " " +
-  "Only call tools that exist in your tool list. Never invent a tool. " +
-  "A miss at the default limit is weak evidence. Search again with a higher limit or different words before saying no tool fits. " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
+  COMMAND_SURFACE_GUIDANCE + " " + TOOL_DISCIPLINE_GUIDANCE + " " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
 
 /** How long one BYOK turn waits on `AdminCommandSurface.awaitFederation` before giving up and running
  *  with whatever tools are searchable so far — see that method's own doc for why the wait is bounded
