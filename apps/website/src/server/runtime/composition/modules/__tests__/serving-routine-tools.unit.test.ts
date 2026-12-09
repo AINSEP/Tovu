@@ -5,7 +5,7 @@ import { approvalText } from "#src/contracts/core/approval-i18n";
 import {
   contributeRoutineTools, ROUTINE_CREATE_TOOL_ID, ROUTINE_DELETE_TOOL_ID, ROUTINE_LIST_TOOL_ID, ROUTINE_SET_ENABLED_TOOL_ID,
 } from "#src/features/routines/routine-tool-registrations";
-import { surfacesWithReceipts } from "#src/assistant/byok-tool-surface";
+import { surfacesWithReceipts } from "#src/assistant/admin-command-surface";
 import type { AssistantRoutinesHandle } from "../assistant-routines.js";
 import { servingRoutineToolOptions, settingsLocaleFor } from "../serving-routine-tools.js";
 import { ROUTINE_AVAILABILITY_REFUSALS } from "#src/features/routines/routine-commands";

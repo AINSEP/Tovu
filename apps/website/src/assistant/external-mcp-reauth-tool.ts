@@ -119,6 +119,7 @@ export const externalMcpReauthAgentToolCatalog: AgentToolDefinition[] = [
     ].join(" "),
     sideEffects: "none",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+    inputExample: { id: "calendar-connection" },
     inputSchema: INPUT_SCHEMA,
   },
 ];

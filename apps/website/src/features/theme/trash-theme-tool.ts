@@ -51,6 +51,7 @@ const TRASH_THEME_CATALOG: AgentToolDefinition = {
     "(use trash_purge_item / trash_empty if available to you; otherwise link /admin/trash) or automatically after the retention period.",
   sideEffects: "deletes-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
+  inputExample: { themeId: "studio-old" },
   inputSchema: {
     type: "object",
     additionalProperties: false,

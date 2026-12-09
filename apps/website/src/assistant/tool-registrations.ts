@@ -1,3 +1,4 @@
+import { SITE_CONSENT_DEFAULTS } from "@jini-ai/cookie-consent/site/config";
 import type { BatchableTool } from "@jini-ai/core";
 import { withBatchInput } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -465,6 +466,33 @@ function batchAssistantRegistrations(scopedRegistrations: ToolRegistration[], op
 }
 
 
+// Examples for host-bound commands whose schemas are supplied by Jini domain packages.
+const hostInputExamples: Readonly<Record<string, NonNullable<ToolRegistration["descriptor"]["inputExample"]>>> = {
+  assistant_chat_read: { chatId: "chat-january-content-planning" },
+  consent_publish_settings: { draftId: "consent-draft-3", expectedPublishedId: "consent-policy-2" },
+  consent_update_settings: {
+    config: { ...SITE_CONSENT_DEFAULTS, enabled: true, privacyPolicyUrl: "/privacy", customCss: "" },
+    expectedDraftId: "consent-draft-3",
+  },
+  database_transfer_run: { planId: "backup-transfer-plan-4" },
+  email_template_create: { name: "New member welcome", subject: "Welcome to the studio" },
+  email_template_edit: { id: "welcome-email", html: "<!doctype html><html><body><p>Welcome to the studio.</p></body></html>", expectedVersion: 3 },
+  email_template_get: { id: "welcome-email" },
+  search_set_provider: { providerId: "builtin" },
+  webhooks_create_subscription: { label: "Post notifications", targetUrl: "https://example.com/webhooks/tovu", topics: ["post.published"] },
+  webhooks_update_subscription: { subscriptionId: "post-notifications", label: "Post notifications", targetUrl: "https://example.com/webhooks/site", topics: ["post.published"], expectedVersion: 3 },
+  webhooks_get_deliveries: { subscriptionId: "post-notifications", limit: 10 },
+  webhooks_pause_subscription: { subscriptionId: "post-notifications", paused: true },
+  webhooks_delete_subscription: { subscriptionId: "post-notifications" },
+};
+
+function withHostInputExample(registration: ToolRegistration): ToolRegistration {
+  const { descriptor } = registration;
+  const inputExample = Object.hasOwn(hostInputExamples, descriptor.id) ? hostInputExamples[descriptor.id] : undefined;
+  if (descriptor.inputExample !== undefined || inputExample === undefined) return registration;
+  return { ...registration, descriptor: { ...descriptor, inputExample } };
+}
+
 /**
  * Builds the complete agent-tool surface for one workspace's route-deps bag.
  *
@@ -537,7 +565,7 @@ export function buildAssistantToolRegistrations(
   const approvedRegistrations = approveAssistantRegistrations(guardedRegistrations, routeDeps, guardedSurfaces);
   // Collapse before target adapters/scoping/batching: every card item selects get/list after its
   // own normalization, and a slug is resolved only after the selected site's permission gate.
-  const inputRegistrations = prepareReadRegistrations({ registrations: approvedRegistrations, ownerByToolId, routeDeps: enrichedRouteDeps, options, beforeLookup: assertChatDeleteAllowed });
+  const inputRegistrations = prepareReadRegistrations({ registrations: approvedRegistrations.map(withHostInputExample), ownerByToolId, routeDeps: enrichedRouteDeps, options, beforeLookup: assertChatDeleteAllowed });
   const peer = routeDeps.peerSiteReads;
   const peerReadable = ({ registration }: { registration: ToolRegistration }) => !!peer && isReadOnlyTool({ descriptor: registration.descriptor })
     && peer.readDomains.has(ownerByToolId.get(registration.descriptor.id) ?? '') && !peer.excludedReadTools?.has(registration.descriptor.id);

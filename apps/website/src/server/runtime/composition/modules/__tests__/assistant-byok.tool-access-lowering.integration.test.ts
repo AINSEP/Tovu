@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import express from 'express';
 import { createRouteDeps } from '../../app.js';
-import { createByokToolSurface } from '#src/assistant/byok-tool-surface';
+import { createAdminCommandSurface } from '#src/assistant/admin-command-surface';
 import { notifyExternalMcpRosterChanged, resetExternalMcpRosterChangeListenersForTests } from '#src/assistant/external-mcp-roster-change';
 import { resetAssistantDaemonSingletonForTests } from '#src/server/runtime/lifecycle/daemon-supervisor';
 import { registerAuthRoutes } from '#src/server/inbound/admin-http/dev-auth';
@@ -35,7 +35,7 @@ test('plugin OFF aborts an affected provider stream, awaits cleanup, and preserv
   provider.listen(0, '127.0.0.1'); await once(provider, 'listening');
   t.after(() => { provider.closeAllConnections(); provider.close(); });
   const deps = createRouteDeps();
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false });
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false });
   surface.registry.register({ descriptor: { id: 'mcp__mail__read', description: 'Read mail', inputSchema: { type: 'object' }, metadata: { mcpSource: { id: 'mail', host: 'mail.example', pluginId: 'mail-plugin' } } }, policy: { authorize: async () => "allow" as const }, handler: async () => ({ ok: true }) });
   const module = createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: surface });
   const app = express(); app.use(express.json()); registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });

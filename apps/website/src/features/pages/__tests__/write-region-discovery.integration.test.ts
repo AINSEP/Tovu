@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createContributionRegistry } from "@jini-ai/core";
-import { createByokToolSurface, type DerivedToolContributor, type ToolContributor } from "#src/assistant/index";
+import { createAdminCommandSurface, type DerivedToolContributor, type ToolContributor } from "#src/assistant/index";
 import { registerInstalledExtensionTools } from "#src/server/runtime/composition/installed-extension-tools";
 import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
 
@@ -12,7 +12,7 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 /**
  * @file Proves `pages_write_region` is REACHABLE, not merely registered.
  *
- * `byok-tool-surface.ts` publishes three meta-tools to the model — `search_tools`, `describe_tool`,
+ * `admin-command-surface.ts` publishes three meta-tools to the model — `search_tools`, `describe_tool`,
  * `execute_delegated_tool` — and nothing else. All 171 real tools are behind that search. A tool the
  * model cannot FIND is functionally a tool that does not exist (`tool-search-keywords.ts`'s own
  * header states this as the reason that file exists at all), so "the registration is wired" is not
@@ -26,8 +26,8 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
  * to beat is not a sibling: it is `pages_write_html`, which for a year has been the ONLY answer to
  * every page question and therefore the tool the model has every reason to reach for. Beating it in
  * a seven-tool fixture would prove nothing. So this composes the real
- * `createByokToolSurface(Object.assign(..., { reporter: testToolReporter() }))` — the same function `server/modules/assistant-byok.ts` composes at
- * boot — over the full installed catalog, and calls `executeMetaTool` exactly as a BYOK turn does.
+ * `createAdminCommandSurface(Object.assign(..., { reporter: testToolReporter() }))` — the same function `server/modules/assistant-byok.ts` composes at
+ * boot — over the full installed catalog, and calls `executeTool` exactly as a BYOK turn does.
  * `MIN_EXPECTED_TOOL_COUNT` is asserted first because a catalog that silently built without its
  * contributed domains would score every query against nine tools and pass this file trivially (see
  * `tool-search-eval-registry.ts`'s header for the audit where nine suites had exactly that bug).
@@ -60,14 +60,14 @@ function surface() {
     derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor }) => contribution.domain }),
   };
   installFirstPartyToolContributors({ contributions });
-  return createByokToolSurface(Object.assign(fakeEvalRouteDeps() as never, { reporter: testToolReporter() }), { contributions, registerInstalledExtensions: registerInstalledExtensionTools });
+  return createAdminCommandSurface(Object.assign(fakeEvalRouteDeps() as never, { reporter: testToolReporter() }), { contributions, registerInstalledExtensions: registerInstalledExtensionTools });
 }
 
 async function rankedIds(query: string): Promise<SearchHit[]> {
-  const result = await surface().executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "search_tools", input: { query, limit: 5 } } });
+  const result = await surface().executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "search_tools", input: { query, limit: 5 } } });
   const payload = result as { content: string; isError?: boolean };
   assert.ok(!payload.isError, `search_tools returned an error for "${query}": ${payload.content}`);
-  return (JSON.parse(payload.content) as { hits: SearchHit[] }).hits;
+  return (JSON.parse(payload.content) as SearchHit[]);
 }
 
 test("the surface under test is the real, fully-installed catalog — not a nine-tool skeleton that would pass every ranking assertion for free", () => {
@@ -122,7 +122,7 @@ test("search_tools still ranks pages_read_html first for a read", async () => {
 });
 
 test("describe_tool returns pages_write_region's real schema — the handle, the fragment, and the version basis", async () => {
-  const result = await surface().executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id: "pages_write_region" } } });
+  const result = await surface().executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id: "pages_write_region" } } });
   const payload = result as { content: string; isError?: boolean };
   assert.ok(!payload.isError, `describe_tool errored: ${payload.content}`);
 
@@ -159,7 +159,7 @@ test("describe_tool returns pages_write_region's real schema — the handle, the
 test("pages_write_region still requires regionId for both single calls and batch items", async () => {
   const s = surface();
   for (const input of [{ id: "page-1", html: "<h1>x</h1>" }, { items: [{ id: "page-1", html: "<h1>x</h1>" }] }]) {
-    const result = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "execute_delegated_tool", input: { toolId: "pages_write_region", input } } });
+    const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "execute_delegated_tool", input: { toolId: "pages_write_region", input } } });
     const payload = result as { content: string; isError?: boolean };
     if ("items" in input) {
       const batch = JSON.parse(payload.content) as { succeeded: number; failed: number; results: { ok: boolean; error: string }[] };

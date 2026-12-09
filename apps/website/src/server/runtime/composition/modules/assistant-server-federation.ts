@@ -2,7 +2,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { runDetached } from "./assistant-detached-task.js";
 import type { ToolAccessChange } from "@jini-ai/core/contracts/site/daemon";
 import { lowerAssistantToolAccess } from "./assistant-tool-access-lowering.js";
-import type { ByokToolSurface } from "#src/assistant/byok-tool-surface";
+import type { AdminCommandSurface } from "#src/assistant/admin-command-surface";
 import { onExternalMcpRosterChanged } from "#src/assistant/external-mcp-roster-change";
 import { readServerAdmissions } from "#src/features/external-mcp/external-mcp-host-copy";
 
@@ -13,7 +13,7 @@ import { readServerAdmissions } from "#src/features/external-mcp/external-mcp-ho
  */
 export interface AssistantServerFederation {
   readonly admissions: () => ReturnType<typeof readServerAdmissions>;
-  readonly daemonCalls: ByokToolSurface["daemonCalls"];
+  readonly daemonCalls: AdminCommandSurface["daemonCalls"];
   readonly reload: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   readonly registerRosterListener: (required: Record<string, never>, optional?: Record<string, never>) => void;
 }
@@ -25,7 +25,7 @@ export interface AssistantServerFederation {
  * @complexity O(1) composition. Startup/reload and remote bounds stay with the existing federation.
  */
 export function createAssistantServerFederation(
-  { toolSurface }: { toolSurface: Pick<ByokToolSurface, "readFederationAdmissions" | "awaitFederation" | "federation" | "daemonCalls"> },
+  { toolSurface }: { toolSurface: Pick<AdminCommandSurface, "readFederationAdmissions" | "awaitFederation" | "federation" | "daemonCalls"> },
   optional: { lowerLocal?: (change: ToolAccessChange) => Promise<void>; reporter?: Pick<ErrorReporter, "record"> } = {},
 ): AssistantServerFederation {
   const readAdmissions = () => toolSurface.readFederationAdmissions({}, {});

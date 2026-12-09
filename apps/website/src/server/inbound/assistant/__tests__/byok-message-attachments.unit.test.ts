@@ -8,7 +8,7 @@ import path from "node:path";
 import express from "express";
 import ts from "typescript";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "../byok-message-attachments.js";
-import { createByokToolSurface } from "#src/assistant/index";
+import { createAdminCommandSurface } from "#src/assistant/index";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { createDiskAttachmentStore } from "@jini-ai/daemon/http";
@@ -96,7 +96,7 @@ test("the BYOK route places prepared pixels only on the newest user message, rea
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors });
-  const toolSurface = createByokToolSurface({ ...deps, reporter: errors.reporter }, { installExtensions: false });
+  const toolSurface = createAdminCommandSurface({ ...deps, reporter: errors.reporter }, { installExtensions: false });
   createAssistantByokModule({ routeDeps: deps, reporter: errors.reporter }, { toolSurface }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const ownerId = await deps.ownerPrincipalId;

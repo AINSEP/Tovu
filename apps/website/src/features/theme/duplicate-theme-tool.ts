@@ -43,6 +43,7 @@ const DUPLICATE_THEME_CATALOG: AgentToolDefinition = {
     "Refused if the source id is unknown, newId is malformed or already taken, or the source contains a symbolic link or exceeds the theme size limits.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
+  inputExample: { sourceThemeId: "studio", newName: "Studio Preview" },
   inputSchema: {
     type: "object",
     additionalProperties: false,

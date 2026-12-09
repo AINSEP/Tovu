@@ -16,7 +16,7 @@ import { buildToolCatalogQuery } from "../tool-catalog-query.js";
  * 2026-09-06, live: the site assistant generated a real 2048x1152 PNG through an external MCP server,
  * was handed a CloudFront URL for it, and reported — in its own words — "`media_upload_asset` needs
  * base64 bytes I'm holding, `media_promote_chat_attachment` needs a chat attachment, and there is no
- * import-by-URL tool." A human bridged it by hand. Because `byok-tool-surface.ts` reduces the
+ * import-by-URL tool." A human bridged it by hand. Because `admin-command-surface.ts` reduces the
  * published surface to 3 meta-tools, a tool the model cannot FIND is functionally a tool that does
  * not exist (see `tool-search-keywords.ts`'s own header) — so "the registration is wired" is not the
  * property that matters here; "an operator's phrasing ranks it" is.

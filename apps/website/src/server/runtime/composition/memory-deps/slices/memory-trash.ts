@@ -24,7 +24,7 @@ import type { InMemoryEntryRefsRepo } from "@jini-ai/cms/widgets";
 import type { TrashAwareInMemoryMenuRepo } from "@jini-ai/cms/navigation/site/trash-aware-memory-menu-repo";
 import type { InMemoryNavLocationBindingRepo } from "@jini-ai/cms/navigation";
 import type { NewsletterRouteDeps } from "../../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 
 type TaxonomyTrashRepos = ReturnType<typeof composeTaxonomyTrashRepos>;
 
@@ -50,7 +50,7 @@ export interface MemoryTrashInput {
   entryRefsRepo: () => InMemoryEntryRefsRepo;
   menuRepo: () => TrashAwareInMemoryMenuRepo;
   navLocationBindingRepo: () => InMemoryNavLocationBindingRepo;
-  routeDeps: () => NewsletterRouteDeps & ByokToolSurfaceDeps;
+  routeDeps: () => NewsletterRouteDeps & AdminCommandSurfaceDeps;
 }
 
 export function composeMemoryTrash(required: MemoryTrashInput, _optional = {}) {

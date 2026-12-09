@@ -29,7 +29,7 @@ import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./t
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { daemonRouteHost, mountJiniRoutes, NO_OPERATION_TRACKING } from "../../../../platform/express/jini-routes.js";
 import type { AdminChartProviderSnapshot } from "@jini-ai/core/contracts/headless/chart-providers";
-import type { ByokToolSurface } from "#src/assistant/index";
+import type { AdminCommandSurface } from "#src/assistant/index";
 import type { DurableRunHead, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 import { TOOL_EXEC_TOKEN_ENV_VAR, currentToolExecToken } from "#src/assistant/daemon-access";
@@ -95,7 +95,7 @@ type ComponentCatalogDeps = {
  * @complexity O(1) setup.
  */
 export function registerAssistantToolExecRoutes({ router, reporter, toolSurface, runStore, workspaceId, components, plugins, core }: {
-  router: InternalRouteTarget; reporter: ErrorReporter; toolSurface: Pick<ByokToolSurface, "daemonCalls">;
+  router: InternalRouteTarget; reporter: ErrorReporter; toolSurface: Pick<AdminCommandSurface, "daemonCalls">;
 } & ComponentCatalogDeps, _optional = {}): void {
   const tokenEnv: NodeJS.ProcessEnv = { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } };
   if (core) registerAgentDaemonCoreRoutes({ router, deps: core, env: tokenEnv });

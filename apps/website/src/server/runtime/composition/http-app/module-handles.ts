@@ -4,7 +4,7 @@
 
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
 import type { registerThemePreviewRefresh } from "../../../inbound/public-http/middleware/theme-preview-refresh.js";
 import type { RouteRegistration, ServerModuleHandle } from "../modules/types.js";
@@ -13,7 +13,7 @@ import type { RouteRegistration, ServerModuleHandle } from "../modules/types.js"
 export type PreviewRevisionCheck = ReturnType<typeof registerThemePreviewRefresh>;
 
 /** What every mount takes: the Express app it registers on and the composed deps. */
-export type MountInput = { app: Express; routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps };
+export type MountInput = { app: Express; routeDeps: NewsletterRouteDeps & AdminCommandSurfaceDeps };
 
 export type ErrorBoundMountInput = MountInput & { errors: RouteErrorPorts };
 

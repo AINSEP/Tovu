@@ -12,7 +12,7 @@ import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from "
 import { delegatedToolExecuteRoute } from "@jini-ai/daemon/http";
 
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
-import { createByokToolSurface, type ByokToolSurfaceDeps } from "#src/assistant/byok-tool-surface";
+import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "#src/assistant/admin-command-surface";
 import { createScreenshotTileEncoder } from "@jini-ai/integrations/web-screenshot/screenshot-image";
 import { buildWebScreenshotRegistrations, contributeWebScreenshotTools, webScreenshotDerivedRisk, type WebScreenshotToolDeps } from "@jini-ai/diagnostics/web-evidence/web-screenshot/tool-registrations";
 import type { PageCapturePort } from "@jini-ai/core/contracts/site/web-screenshot";
@@ -121,9 +121,9 @@ test("BYOK path: execute_delegated_tool hands the provider image content blocks,
     authorize: async () => ({ allowed: true, reason: "matched" }),
     outbox: { enqueue: async () => {} },
     seoDeps: { dispatch: async () => { throw new Error("SEO is outside this fixture"); } },
-  } as unknown as ByokToolSurfaceDeps;
-  const surface = createByokToolSurface(Object.assign(routeDeps, { reporter: testToolReporter() }), { installExtensions: false, contributions });
-  const result = await surface.executeMetaTool({ principal: { id: PRINCIPAL_ID }, run: { id: "run-byok-shot" }, call: {
+  } as unknown as AdminCommandSurfaceDeps;
+  const surface = createAdminCommandSurface(Object.assign(routeDeps, { reporter: testToolReporter() }), { installExtensions: false, contributions });
+  const result = await surface.executeTool({ principal: { id: PRINCIPAL_ID }, run: { id: "run-byok-shot" }, call: {
     name: "execute_delegated_tool",
     input: { toolId: WEB_SCREENSHOT_TOOL_ID, input: { url: "https://example.com/", viewport: "desktop" } },
   } });

@@ -34,7 +34,7 @@ import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-witho
 import { renderDocBodyAsPageHtml } from "#src/server/inbound/public-http/http/site/render/content-html";
 import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { updatePost } from "@jini-ai/cms/posts/post-update";
 import { restorePostForward } from "@jini-ai/cms/posts/post-trash";
@@ -68,7 +68,7 @@ interface RouteDepsChatAgentsRequired {
   pluginExports: ReturnType<typeof composePreAssembly>["pluginExports"];
 }
 
-export function routeDepsContentTrash(required: RouteDepsContentTrashRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "siteBackupSanitize" | "mediaAccessEvidence" | "pluginExports" | "assistantAgentInventory" | "workspaceId" | "peerSiteReads" | "workspaceRepo" | "trash" | "removePost" | "removeMedia" | "removeWidget" | "forgetRemovedMedia" | "forgetRemovedPost" | "widgetPostWrites" | "sweepTrash" | "isTrashableEntityType" | "registry" | "db" | "postRepo" | "postGoLiveCandidates" | "postSearch"> {
+export function routeDepsContentTrash(required: RouteDepsContentTrashRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "siteBackupSanitize" | "mediaAccessEvidence" | "pluginExports" | "assistantAgentInventory" | "workspaceId" | "peerSiteReads" | "workspaceRepo" | "trash" | "removePost" | "removeMedia" | "removeWidget" | "forgetRemovedMedia" | "forgetRemovedPost" | "widgetPostWrites" | "sweepTrash" | "isTrashableEntityType" | "registry" | "db" | "postRepo" | "postGoLiveCandidates" | "postSearch"> {
   const { assistantAgentInventory, resolvedSiteBinding, kernel, workspaceId, postSearchBackfillReady, trashRegistry, trashRepo, trashAdapters, trashTransaction, trash, postRepo, mediaAccessEvidence, pluginExports } = required;
   return {
     siteBackupSanitize: sanitizeShareDatabase,
@@ -126,7 +126,7 @@ function contentTrashRemovalPorts({ trash, trashRepo }: Pick<RouteDepsContentTra
   };
 }
 
-export function routeDepsChatAgents(required: RouteDepsChatAgentsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "slugChangeCapture" | "docBodyAsPageHtml" | "pagesHtmlStore" | "recordedHtmlWrites" | "chatHistory" | "chatBulkDeletionFor" | "chatRunLedger" | "agentSessions" | "conversationToolApprovals"> {
+export function routeDepsChatAgents(required: RouteDepsChatAgentsRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "slugChangeCapture" | "docBodyAsPageHtml" | "pagesHtmlStore" | "recordedHtmlWrites" | "chatHistory" | "chatBulkDeletionFor" | "chatRunLedger" | "agentSessions" | "conversationToolApprovals"> {
   const { kernel, chat, clock, outbox, entryRefsRepo, entryRepo, tracker, postRepo, pluginExports } = required;
   return {
     // SPEC-009 REQ-15 — `updatePost` looks the capture up per write, so whatever is bound in routing's

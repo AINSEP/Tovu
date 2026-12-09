@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { createDesktopMcpRuntime } from "../desktop-mcp-runtime.js";
-import { createByokToolSurface } from "../byok-tool-surface.js";
+import { createAdminCommandSurface } from "../admin-command-surface.js";
 import { createDefaultConnect, tovuStdioLaunchResolverFromEnv } from "../mcp-federation/bootstrap.js";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { registerDesktopMcpHandoff } from "#src/server/runtime/composition/modules/desktop-mcp-handoff";
@@ -31,7 +31,7 @@ async function fixture(t: test.TestContext, { deferEndpoint = false, hostParity 
     ? { allowed: true, reason: "matched" } : { allowed: false, reason: "insufficient_permission" };
   const connectHttp = createDefaultConnect({ resolver: tovuStdioLaunchResolverFromEnv({}) }, { bearerToken: runtime.bearerToken });
   const stdioAttempts: string[] = [];
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { desktopMcpRuntime: runtime, federationConnect: async connection => {
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { desktopMcpRuntime: runtime, federationConnect: async connection => {
     if ("command" in connection.launch) { stdioAttempts.push(connection.config.connectionId); throw new Error("stored stdio fixture"); }
     return connectHttp(connection);
   } });
@@ -80,7 +80,7 @@ test("a web server never launches the retired desktop bridge without a spawning 
   });
   const runtime = createDesktopMcpRuntime({ env: {} }, {});
   let attempts = 0;
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { desktopMcpRuntime: runtime, federationConnect: async () => {
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { desktopMcpRuntime: runtime, federationConnect: async () => {
     attempts++; throw new Error("a web process cannot launch desktop tools");
   } });
   assert.deepEqual((await surface.readFederationAdmissions({}, {})).connections, []);
@@ -144,7 +144,7 @@ test("owner restart recovers without manual action", async t => {
   const connect = createDefaultConnect({ resolver: tovuStdioLaunchResolverFromEnv({}) }, { bearerToken: restarted.runtime.bearerToken });
   // A restarted owner spawns a new server over the same persistent workspace. No stored row or
   // keyring update can be required to replace the old process-local endpoint.
-  const surface = createByokToolSurface(Object.assign(first.deps, { reporter: testToolReporter() }), { desktopMcpRuntime: restarted.runtime, federationConnect: connect });
+  const surface = createAdminCommandSurface(Object.assign(first.deps, { reporter: testToolReporter() }), { desktopMcpRuntime: restarted.runtime, federationConnect: connect });
   const server = createAssistantServerFederation({ toolSurface: surface }, {});
   assert.ok((await server.daemonCalls.listToolsFor({ principalId: "owner" })).some(tool => tool.id === "mcp__tovu-desktop__list_sites"));
   assert.equal(await restarted.runtime.bearerToken({ url: restarted.host.url }), restarted.host.token);

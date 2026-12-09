@@ -30,7 +30,7 @@ import { createTovuPluginHost } from "./plugin-host.js";
 import { widgetCollectionListPort } from "@jini-ai/cms/entries/site/public-list";
 import { resolveMenuDoc } from "@jini-ai/cms/navigation";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import express from "express";
 import { NO_PUBLISH_CONTENT_SEED_HASH } from "@jini-ai/cms/publish/content/seed-hash";
 import { createRandomUuidGenerator } from "@jini-ai/platform/system";
@@ -143,7 +143,7 @@ function inMemoryPluginRuntimeOptions({ options }: { options: CreateRouteDepsOpt
 }
 
 /** In-memory route deps seeded from `./seed`. Default for tests/dev. */
-export function createRouteDeps(options: CreateRouteDepsOptions = {}): NewsletterRouteDeps & ByokToolSurfaceDeps {
+export function createRouteDeps(options: CreateRouteDepsOptions = {}): NewsletterRouteDeps & AdminCommandSurfaceDeps {
   const runtime = createMemoryRuntime(options, {
     routeDeps: () => routeDeps, agentPluginLayout: () => agentPluginLayout,
     declaredContentTypes: () => createDeclaredContentTypePorts({ repo: contentTypeRepo, clock, ids: idGen, outbox }),
@@ -432,7 +432,7 @@ export function siteFailureReporter(
   return reporter;
 }
 
-export function createApp(routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps, options: CreateAppOptions = {}) {
+export function createApp(routeDeps: NewsletterRouteDeps & AdminCommandSurfaceDeps, options: CreateAppOptions = {}) {
   const app = express();
   // Read the lifecycle owners now: a completed job must not pin a warm child forever.
   const hasBackgroundWork = async (): Promise<boolean> => {

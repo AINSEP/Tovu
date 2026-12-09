@@ -314,6 +314,16 @@ function canonicalCardDispatch(
  *  its `kind` is optional on both branches. */
 const PEER_READ_KEYS: readonly string[] = ["site"];
 
+function cardInputExample({ card, byId }: { card: ContentReadCard; byId: ReadonlyMap<string, ToolRegistration> }): AgentToolDefinition["inputExample"] {
+  const member = card.list ?? card.get;
+  const example = member && byId.get(member.toolId)?.descriptor.inputExample;
+  if (!example || card.list) return example;
+  const selector = card.get?.idProperty;
+  if (!selector || selector === "id") return example;
+  const { [selector]: id, ...other } = example;
+  return id === undefined ? other : { ...other, id };
+}
+
 /**
  * The composition-root read pass: takes the already-built flat registration list every domain
  * contributed (`buildAssistantToolRegistrations`'s own loop), replaces the 36 Tier-1 read tools it
@@ -362,6 +372,7 @@ export function deriveContentReadRegistrations({ sourceRegistrations }: { source
       sideEffects: "none",
       authorization,
       inputSchema: described.inputSchema,
+      inputExample: cardInputExample({ card, byId }),
     });
     handlers[id] = handler;
     if (normalizeInput) inputNormalizers[id] = normalizeInput;

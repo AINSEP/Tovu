@@ -9,7 +9,7 @@ import { toolSearchKeywords } from "../tool-search-keywords.js";
  * Regression coverage for the page-tool-gap dispatch's confirmed-by-grep finding
  * (`ADS-memory/reports/2026-09-07-page-tool-gap.md` §5): every `content_post_*` entry had ZERO
  * "copy"/"duplicate" search vocabulary, so a correctly-wired copy capability could still never
- * reach the model on a "copy this page" request if `search_tools`/`byok-tool-surface.ts` gates
+ * reach the model on a "copy this page" request if `search_tools`/`admin-command-surface.ts` gates
  * reachability on this file (this file's own header). Pins that the vocabulary now exists on the
  * entries an operator's "copy this page" request would plausibly search first, plus the
  * cross-resource `content_duplicate` tool's own entry.

@@ -13,7 +13,7 @@ import type { composeMailHttp } from "./mail-http.js";
 import type { composePublishingStoresThemes } from "./publishing-stores-themes.js";
 import type { composePublishContentApplyPort } from "./publish-apply.js";
 import type { composePreAssembly } from "./pre-assembly.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
 import { AlwaysUnavailableWatermarkSource } from "@jini-ai/db/recovery/lookup-adapters";
 import { DOMAIN_DNS_EGRESS_POLICY } from "../domain-dns-adapters.js";
@@ -103,10 +103,10 @@ interface RouteDepsPluginsSiteAppRequired {
   removeTheme: ReturnType<typeof composePublishingStoresThemes>["removeTheme"];
   publishContentApplyPort: ReturnType<typeof composePublishContentApplyPort>["publishContentApplyPort"];
   siteAppBootWork: ReturnType<typeof composePreAssembly>["siteAppBootWork"];
-  routeDeps: () => (NewsletterRouteDeps & ByokToolSurfaceDeps);
+  routeDeps: () => (NewsletterRouteDeps & AdminCommandSurfaceDeps);
 }
 
-export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "siteAssistantRateLimiter" | "databaseLedgerRepo" | "contentTypeRepo" | "contentTypeIndexProvisioner" | "entryRepo" | "taxonomyRepo" | "termRepo" | "removeTerm" | "removeTaxonomy" | "entryTermRepo" | "entryTermReadRepo" | "taxonomyRevisionRepo" | "stampWatermark" | "restorePointsRepo" | "dbOps" | "databaseIntrospection" | "toolAttemptAuditSink" | "toolGaps" | "siteStatusRepo" | "migrationRunsRepo" | "contentKernel" | "verifyDueDomainBindings" | "disclosureWatermarkSource" | "deepLinkRestorePointLookup" | "gatedMutations" | "commentRepo" | "commentIngressPolicy" | "commentWriteService"> {
+export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "siteAssistantRateLimiter" | "databaseLedgerRepo" | "contentTypeRepo" | "contentTypeIndexProvisioner" | "entryRepo" | "taxonomyRepo" | "termRepo" | "removeTerm" | "removeTaxonomy" | "entryTermRepo" | "entryTermReadRepo" | "taxonomyRevisionRepo" | "stampWatermark" | "restorePointsRepo" | "dbOps" | "databaseIntrospection" | "toolAttemptAuditSink" | "toolGaps" | "siteStatusRepo" | "migrationRunsRepo" | "contentKernel" | "verifyDueDomainBindings" | "disclosureWatermarkSource" | "deepLinkRestorePointLookup" | "gatedMutations" | "commentRepo" | "commentIngressPolicy" | "commentWriteService"> {
   const { kernel, workspaceId, clock, idGen, reportToolAuditError, identity, trash, databaseLedgerRepo, migrationRunsRepo, restorePointsRepo, dbOps, databaseIntrospection, entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark, contentTypeRepo, contentTypeIndexProvisioner, commentsModule, commentsCapability, observability, tracker } = required;
   return {
     // SPEC-046 REQ-7 — same one-process-lifetime-counter-store shape as `formsRateLimiter` above,
@@ -184,7 +184,7 @@ export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsReq
   };
 }
 
-export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "commentsProviders" | "commentsReady" | "commentsSettingsReady" | "widgetBindingRepo" | "entryRefsRepo" | "pluginActivationRepo" | "discoverPlugins" | "onPluginEnabled" | "onPluginDisabled" | "listPluginConflicts" | "removePlugin" | "removeTheme" | "readPluginPackageFiles" | "previewPluginBeforeSave" | "pluginInstaller" | "pluginSource" | "pluginSourcePolicy" | "pluginLoadedVersion" | "browserProviders" | "chartProviderSnapshot" | "pluginContributions" | "pluginBeforeSaveHook" | "pluginRuntimeReady" | "publishContentBundleRepo" | "fileBlobIndex" | "publishContentBaselineRepo" | "publishContentApplyPort" | "publishContentSeedHash" | "publishContentRunRepo" | "publishContentPeerRepo" | "publishContentPeerHttpClient" | "runExportSite" | "exportOutputRootDir" | "createSiteApp" | "siteAppBootWork" | "resolveStorefrontProducts" | "resolveActiveThemeId"> {
+export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "commentsProviders" | "commentsReady" | "commentsSettingsReady" | "widgetBindingRepo" | "entryRefsRepo" | "pluginActivationRepo" | "discoverPlugins" | "onPluginEnabled" | "onPluginDisabled" | "listPluginConflicts" | "removePlugin" | "removeTheme" | "readPluginPackageFiles" | "previewPluginBeforeSave" | "pluginInstaller" | "pluginSource" | "pluginSourcePolicy" | "pluginLoadedVersion" | "browserProviders" | "chartProviderSnapshot" | "pluginContributions" | "pluginBeforeSaveHook" | "pluginRuntimeReady" | "publishContentBundleRepo" | "fileBlobIndex" | "publishContentBaselineRepo" | "publishContentApplyPort" | "publishContentSeedHash" | "publishContentRunRepo" | "publishContentPeerRepo" | "publishContentPeerHttpClient" | "runExportSite" | "exportOutputRootDir" | "createSiteApp" | "siteAppBootWork" | "resolveStorefrontProducts" | "resolveActiveThemeId"> {
   const { resolvedSiteBinding, workspaceId, pluginActivationRepo, pluginRuntime, settingsRepo, commentsSettingsReady, commentsReady, removePlugin, publishContentRunRepo, widgetBindingRepo, entryRefsRepo, commentsCapability, providerPlugins, publishContentPeerHttpClient, publishContentBundleRepo, publishContentBaselineRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, publishContentApplyPort, siteAppBootWork, routeDeps } = required;
   return {
     commentsProviders: commentsCapability.providers,

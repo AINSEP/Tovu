@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
 import { createRouteDeps } from "../../app.js";
-import { createByokToolSurface } from "#src/assistant/byok-tool-surface";
+import { createAdminCommandSurface } from "#src/assistant/admin-command-surface";
 import { resetExternalMcpRosterChangeListenersForTests } from "#src/assistant/external-mcp-roster-change";
 import { resetAssistantDaemonSingletonForTests } from "#src/server/runtime/lifecycle/daemon-supervisor";
 import { createAssistantByokModule } from "../assistant-byok.js";
@@ -29,7 +29,7 @@ test("a delivered desktop capability whose endpoint never answers reloads federa
   const probe = createServer().listen(0, "127.0.0.1"); await once(probe, "listening");
   const deadPort = (probe.address() as AddressInfo).port; probe.close(); await once(probe, "close");
   const deps = createRouteDeps();
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false });
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false });
   const module = createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: surface });
   const app = express();
   module.activateServerFederation?.({ router: app });

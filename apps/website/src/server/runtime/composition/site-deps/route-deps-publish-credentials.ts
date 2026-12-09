@@ -6,7 +6,7 @@ import type { composeProviderConfig } from "./provider-identity.js";
 import type { composeProviderConfigSource } from "./provider-config.js";
 import type { providerPluginBoot } from "./provider-identity.js";
 import type { composeMailHttp } from "./mail-http.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
 import { InMemoryPublishCredentialVerificationCache } from "@jini-ai/devops/deploy/site/static-publish/verify";
 import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
@@ -47,10 +47,10 @@ interface RouteDepsPublishCredentialsRequired {
   customCredentialsHttpClient: ReturnType<typeof composeMailHttp>["customCredentialsHttpClient"];
   siteBackupHttpClient: ReturnType<typeof composeMailHttp>["siteBackupHttpClient"];
   mediaImportHttpClient: ReturnType<typeof composeMailHttp>["mediaImportHttpClient"];
-  routeDeps: () => (NewsletterRouteDeps & ByokToolSurfaceDeps);
+  routeDeps: () => (NewsletterRouteDeps & AdminCommandSurfaceDeps);
 }
 
-export function routeDepsPublishCredentials(required: RouteDepsPublishCredentialsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "listPublishedPosts" | "publishHistoryStore" | "publishExecutionMode" | "publishOutputRootDir" | "loadDeployTargets" | "loadInstalledDeployTargets" | "loadDeployWorkflowFiles" | "loadDeployOps" | "loadSourceControlProviders" | "loadPluginCredentialCards" | "loadAuthSchemes" | "publishCredentialVerificationCache" | "sourceControlCredentialSetRepo" | "sourceControlExportRootDir" | "vendorCredentialSetRepo" | "customCredentialSetRepo" | "customCredentialsHttpClient" | "siteBackupHttpClient" | "deployOpsHttpClient" | "mediaImportHttpClient"> {
+export function routeDepsPublishCredentials(required: RouteDepsPublishCredentialsRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "listPublishedPosts" | "publishHistoryStore" | "publishExecutionMode" | "publishOutputRootDir" | "loadDeployTargets" | "loadInstalledDeployTargets" | "loadDeployWorkflowFiles" | "loadDeployOps" | "loadSourceControlProviders" | "loadPluginCredentialCards" | "loadAuthSchemes" | "publishCredentialVerificationCache" | "sourceControlCredentialSetRepo" | "sourceControlExportRootDir" | "vendorCredentialSetRepo" | "customCredentialSetRepo" | "customCredentialsHttpClient" | "siteBackupHttpClient" | "deployOpsHttpClient" | "mediaImportHttpClient"> {
   const { resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, kernel, clock, idGen, siteAssistantSecretKeyring, siteAssistantSecretSealer, projectVault, customCredentialSetRepo, observability, customCredentialsHttpClient, siteBackupHttpClient, mediaImportHttpClient, routeDeps } = required;
   const loadSourceControlProviders = ({ workspaceId }: { workspaceId: string }, _optional = {}) => loadSourceControlProviderRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions });
   return {

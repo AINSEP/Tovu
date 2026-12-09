@@ -12,7 +12,7 @@ import { createToolExecutor } from "@jini-ai/daemon";
 import { installSkill, uninstallSkill, setSkillEnabled } from "@jini-ai/agentic/skills/site/install-service";
 import { registerInstalledSkillTools } from "@jini-ai/agentic/skills/site/tool-registrations";
 import { createSkillRefreshMiddleware } from "@jini-ai/agentic/skills/site/live-registration";
-import { createByokToolSurface, type ByokToolSurfaceDeps } from "#src/assistant/byok-tool-surface";
+import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "#src/assistant/admin-command-surface";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 const ctx = testSiteLayoutContext({ workspaceId: "ws-hot-test" });
@@ -48,20 +48,20 @@ test("daemon skill middleware refreshes discovery and refuses removed tools on t
 }));
 
 test("BYOK meta-tools discover and execute a post-boot installation, then drop a disabled skill", () => fixture(async () => {
-  const deps = { ...ctx, getEffective: async () => null, clock: { nowMs: () => Date.parse("2026-10-01T00:00:00Z") }, idGen: { newId: () => "id-hot" }, authorize: async () => ({ allowed: true, reason: "owner" }) } as unknown as ByokToolSurfaceDeps;
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), {
+  const deps = { ...ctx, getEffective: async () => null, clock: { nowMs: () => Date.parse("2026-10-01T00:00:00Z") }, idGen: { newId: () => "id-hot" }, authorize: async () => ({ allowed: true, reason: "owner" }) } as unknown as AdminCommandSurfaceDeps;
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), {
     registerInstalledExtensions: ({ registry, deps: extensionDeps }) => registerInstalledSkillTools({ registry, ctx: { ...extensionDeps, withExtensionApprovalPolicy } }),
   });
   await surface.ready;
   await upload();
-  const describe = await surface.executeMetaTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "skill_incident_response" } } });
+  const describe = await surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "skill_incident_response" } } });
   assert.equal(describe.isError, undefined);
   assert.equal(JSON.parse(String(describe.content)).id, "skill_incident_response");
-  const execute = await surface.executeMetaTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: "skill_incident_response", input: {} } } });
+  const execute = await surface.executeTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: "skill_incident_response", input: {} } } });
   assert.deepEqual(JSON.parse(String(execute.content)), { skillName: "incident-response", guidance: MD, files: [SKILL_STATE_FILE_NAME], bundledFiles: [] });
   await setSkillEnabled(testSiteLayoutContext({ ...ctx, toolId: "skill_incident_response", enabled: false }));
-  const disabled = await surface.executeMetaTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "skill_incident_response" } } });
+  const disabled = await surface.executeTool({ principal: principal, run: run, call: { name: "describe_tool", input: { id: "skill_incident_response" } } });
   assert.equal(disabled.isError, true);
   assert.equal(surface.registry.has({ toolId: "skill_incident_response" }), false);
-  assert.equal((await surface.executeMetaTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: "skill_incident_response", input: {} } } })).isError, true);
+  assert.equal((await surface.executeTool({ principal: principal, run: run, call: { name: "execute_delegated_tool", input: { toolId: "skill_incident_response", input: {} } } })).isError, true);
 }));

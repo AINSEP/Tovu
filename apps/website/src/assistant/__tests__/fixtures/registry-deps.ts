@@ -9,7 +9,7 @@ import { createHostMediaProviderRegistry } from "#src/features/media-generation/
  *
  * `magicLinkPerEmailLimiter` is the one field the registry needs beyond `RouteDeps`
  * (`MembersToolDeps`' requirement). Neither `createRouteDeps()` nor `createSiteRouteDeps()` builds
- * it: both production roots (`byok-tool-surface.ts`, `agent-daemon-server.ts`) construct their own
+ * it: both production roots (`admin-command-surface.ts`, `agent-daemon-server.ts`) construct their own
  * limiter at that call site. Tests did the same with an unchecked cast, or not at all; this helper
  * mirrors the production construction instead, so the deps a test hands the registry are the
  * checked type, not an assertion that they are.
@@ -24,7 +24,7 @@ export type RegistryDepsWithoutLimiter = Omit<AssistantToolRegistryDeps, "magicL
 
 /**
  * Adds a fresh per-email magic-link limiter over `routeDeps.clock`, exactly as
- * `createByokToolSurface` does, unless the test already supplied one.
+ * `createAdminCommandSurface` does, unless the test already supplied one.
  *
  * @param required.routeDeps the test's route-deps bag (real or a typed fake). A
  *   `magicLinkPerEmailLimiter` already on it (a test's spy) is kept, not replaced.

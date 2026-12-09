@@ -5,7 +5,7 @@ import test from "node:test";
 import express from "express";
 import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import { createRouteDeps } from "../../app.js";
-import { createByokToolSurface } from "#src/assistant/index";
+import { createAdminCommandSurface } from "#src/assistant/index";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { startStubProviderServer } from "#src/server/__tests__/helpers/stub-provider-server";
@@ -55,7 +55,7 @@ test("the run span sums provider usage deltas and does not invent cost", async (
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ errors: routeErrors, app, deps });
-  createAssistantByokModule({ routeDeps: deps, reporter: routeErrors.reporter }, { toolSurface: createByokToolSurface({ ...deps, reporter: routeErrors.reporter }, { installExtensions: false }) }).registerRoutes?.({ app });
+  createAssistantByokModule({ routeDeps: deps, reporter: routeErrors.reporter }, { toolSurface: createAdminCommandSurface({ ...deps, reporter: routeErrors.reporter }, { installExtensions: false }) }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const providerUrl = await startStubProviderServer(t, (callCount) => ({ status: 200, body: callCount === 1 ? TOOL_REQUEST : TEXT_REQUEST }));
   const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({

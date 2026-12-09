@@ -13,7 +13,7 @@ import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 import { installAgentPlugin, recordBundledAgentPluginDigests } from "#src/features/agent-plugins/lifecycle";
 import { forceRemove } from "#src/features/agent-plugins/__tests__/fixtures/force-remove";
 import { createRouteDeps } from "../../app.js";
-import { createByokToolSurface, setExecutionCredential, type ByokToolSurface } from "#src/assistant/index";
+import { createAdminCommandSurface, setExecutionCredential, type AdminCommandSurface } from "#src/assistant/index";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { startStubProviderServer } from "#src/server/__tests__/helpers/stub-provider-server";
@@ -26,7 +26,7 @@ test("BYOK pins history, credential and attachment validation before opening SSE
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false }) }).registerRoutes?.({ app });
+  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false }) }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const messages = [{ role: "user", content: "Hello" }];
   const byok = { protocol: "anthropic", apiKey: "fixture-key", model: "fixture-model" };
@@ -52,7 +52,7 @@ test("BYOK pins absent and empty attachments, malformed plugin picks, and missin
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false }) }).registerRoutes?.({ app });
+  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false }) }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   let calls = 0;
   const providerUrl = await startStubProviderServer(t, () => {
@@ -98,7 +98,7 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   const { reporter, reports } = createRouteIncidentReporter();
   let rejectAutomatic = false;
   createAssistantByokModule({ reporter, routeDeps: deps }, {
-    toolSurface: createByokToolSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
+    toolSurface: createAdminCommandSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
     createAutomaticRuns: (required, optional) => {
       const runs = createAutomaticPluginRuns(required, optional);
       return { ...runs, start: async (input, options) => {
@@ -159,7 +159,7 @@ const FIXTURE_REPLY = 'event: message_start\ndata: {"type":"message_start","mess
 
 /** Boots the BYOK route behind a probe that sees the server-side close, counts stream starts and
  *  hands back each turn's own settlement, so a test can wait for the turn instead of a clock. */
-async function bootClosableTurn(deps: ReturnType<typeof createRouteDeps>, toolSurface: ByokToolSurface, t: import("node:test").TestContext, { holdUntilClosed = false } = {}) {
+async function bootClosableTurn(deps: ReturnType<typeof createRouteDeps>, toolSurface: AdminCommandSurface, t: import("node:test").TestContext, { holdUntilClosed = false } = {}) {
   const routeErrors = createRouteIncidentReporter().errors;
   const app = express();
   app.use(express.json());
@@ -190,11 +190,11 @@ async function bootClosableTurn(deps: ReturnType<typeof createRouteDeps>, toolSu
 
 test("closing during federation startup never starts a paid BYOK call", async t => {
   const deps = createRouteDeps();
-  const surface = createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
+  const surface = createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
   const federationEntered = deferred();
   const federationGate = deferred();
   let federationCalls = 0;
-  const toolSurface: ByokToolSurface = { ...surface, awaitFederation: async (required, optional) => {
+  const toolSurface: AdminCommandSurface = { ...surface, awaitFederation: async (required, optional) => {
     federationCalls++;
     federationEntered.resolve();
     await federationGate.promise;
@@ -231,7 +231,7 @@ test("closing during credential resolution never starts a BYOK stream", async t 
     return storedVault.findOne(input, options);
   } } });
   deps.adminExecutionCredentialRepo = Object.create(storedRepo, { vault: { value: heldVault } });
-  const probe = await bootClosableTurn(deps, createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }), t);
+  const probe = await bootClosableTurn(deps, createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }), t);
   const client = new AbortController();
   const response = fetch(`${probe.baseUrl}${BYOK_TURN_PATH}`, { method: "POST", signal: client.signal, headers: { cookie: probe.cookie, "content-type": "application/json" },
     body: JSON.stringify({ messages: [{ role: "user", content: "Hello" }] }) });
@@ -252,7 +252,7 @@ test("closing during credential resolution never starts a BYOK stream", async t 
 
 test("a response closed before the turn begins never starts a paid BYOK call", async t => {
   const deps = createRouteDeps();
-  const probe = await bootClosableTurn(deps, createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }), t, { holdUntilClosed: true });
+  const probe = await bootClosableTurn(deps, createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }), t, { holdUntilClosed: true });
   const client = new AbortController();
   const response = fetch(`${probe.baseUrl}${BYOK_TURN_PATH}`, { method: "POST", signal: client.signal, headers: { cookie: probe.cookie, "content-type": "application/json" }, body: JSON.stringify({
     messages: [{ role: "user", content: "Hello" }], byok: { protocol: "anthropic", apiKey: "fixture-key", model: "fixture", baseUrl: probe.providerUrl },
@@ -274,7 +274,7 @@ test("BYOK rejects malformed picked folders before any provider request or SSE r
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  const toolSurface = createByokToolSurface({ ...deps, reporter }, { installExtensions: false });
+  const toolSurface = createAdminCommandSurface({ ...deps, reporter }, { installExtensions: false });
   createAssistantByokModule({ reporter, routeDeps: deps }, { toolSurface }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   let providerCalls = 0;
@@ -296,16 +296,16 @@ test("BYOK rejects malformed picked folders before any provider request or SSE r
   assert.equal(providerCalls, 0);
 });
 
-test("a throwing BYOK per-run tool binding ends the open stream with one referenced failure", async t => {
+test("a throwing BYOK provider tool list ends the open stream with one referenced failure", async t => {
   const consoleErrors = t.mock.method(console, "error", () => {});
   const deps = createRouteDeps();
   const { reporter, reports } = createRouteIncidentReporter();
   const app = express();
   app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  const surface = createByokToolSurface({ ...deps, reporter }, { installExtensions: false });
+  const surface = createAdminCommandSurface({ ...deps, reporter }, { installExtensions: false });
   const failure = new Error("private tool registry failure");
-  const toolSurface: ByokToolSurface = { ...surface, createRun: () => { throw failure; } };
+  const toolSurface: AdminCommandSurface = { ...surface, get providerTools() { throw failure; } };
   createAssistantByokModule({ reporter, routeDeps: deps }, { toolSurface }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   let calls = 0;
@@ -342,7 +342,7 @@ test("a saved credential's maxTokens reaches the provider request", async t => {
   await deps.identityReady;
   const app = express(); app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
-  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }) }).registerRoutes?.({ app });
+  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, { toolSurface: createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }) }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const me = await (await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } })).json() as { user: { id: string } };
   const ports = { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock };
@@ -360,7 +360,7 @@ test("a saved credential's maxTokens reaches the provider request", async t => {
 for (const failure of [new Error("tool catalog unavailable"), "tool catalog unavailable"]) {
   test(`a legacy surface catalog failure ends the turn with a reference and no provider call (${typeof failure})`, async t => {
     const deps = createRouteDeps();
-    const surface = createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
+    const surface = createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
     const legacy = { ...surface };
     // Older injected surfaces predate createRun; the route explicitly supports their meta-tool port.
     Reflect.deleteProperty(legacy, "createRun");
@@ -368,7 +368,7 @@ for (const failure of [new Error("tool catalog unavailable"), "tool catalog unav
     app.use(express.json());
     registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
     createAssistantByokModule({ routeDeps: deps, reporter: testToolReporter() }, { toolSurface: legacy }).registerRoutes!({ app });
-    Object.defineProperty(legacy, "metaTools", { get: () => { throw failure; } });
+    Object.defineProperty(legacy, "providerTools", { get: () => { throw failure; } });
     const { baseUrl, cookie } = await bootAuthenticated(app, t);
     let providerCalls = 0;
     const providerUrl = await startStubProviderServer(t, () => { providerCalls++; return { status: 200, body: FIXTURE_REPLY }; });
@@ -386,10 +386,10 @@ for (const failure of [new Error("tool catalog unavailable"), "tool catalog unav
 
 test("a legacy surface executes the provider's exact meta-tool call with the turn's surface emitter", async t => {
   const deps = createRouteDeps();
-  const surface = createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
+  const surface = createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
   const calls: unknown[] = [];
   const signals: AbortSignal[] = [];
-  const legacy: ByokToolSurface = { ...surface, executeMetaTool: async (required, optional) => {
+  const legacy: AdminCommandSurface = { ...surface, executeTool: async (required, optional) => {
     calls.push(required);
     signals.push(optional!.signal!);
     await optional!.emitSurface!({ channel: "user_message", payload: { text: "Inspecting the note" } });

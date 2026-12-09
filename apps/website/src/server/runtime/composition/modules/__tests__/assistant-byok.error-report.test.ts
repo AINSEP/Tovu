@@ -15,7 +15,7 @@ import { createAiGenerationSink, withProductAnalyticsGuards } from "@jini-ai/ana
 import { type ProductAiGeneration, createNoopObservabilityPort, type ErrorReport, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 import { createRouteDeps } from "../../app.js";
-import { createByokToolSurface } from "#src/assistant/index";
+import { createAdminCommandSurface } from "#src/assistant/index";
 import { registerAuthRoutes } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { BYOK_TURN_PATH, createAssistantByokModule } from "../assistant-byok.js";
@@ -46,7 +46,7 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
     tracker: deps.tracker, clock: deps.clock, versions: { app: "1", jini: "1" } });
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
   createAssistantByokModule({ reporter, routeDeps: deps }, {
-    toolSurface: createByokToolSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
+    toolSurface: createAdminCommandSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
     runProvider: async (required, options) => {
       const result = await runProviderToolTurn({ ...required, onEvent: event => {
         required.onEvent?.(event.type === "error" ? { ...event, message: `provider failure with ${secret}` } : event);
@@ -95,7 +95,7 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
 
 test("a turn that fails before its stream opens hands the error to the host's error middleware", async (t) => {
   const deps = createRouteDeps();
-  const surface = createByokToolSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false });
+  const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false });
   const boom = new Error("tool surface failed to become ready");
   // `ready` is awaited after the inputs resolve and before beginStream: the only failure point here.
   const failingSurface = { ...surface, get ready() { return Promise.reject(boom); } };

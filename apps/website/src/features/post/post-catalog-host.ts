@@ -7,6 +7,7 @@ export const postAgentToolCatalog = createPostAgentToolCatalog({
   editGuidance: ASSISTANT_CONTENT_EDIT_GUIDANCE,
   featuredImageSchema: FEATURED_IMAGE_SCHEMA,
   postIdSchema: POST_ID_SCHEMA,
+  postIdExample: "post-spring-newsletter",
   tiptapDocSchema: TIPTAP_DOC_SCHEMA,
   copy: { contentPostRead: "content_read.content_post", navigate: "page.navigate", menuRead: "content_read.menu", updateMenuTree: "menus_update_menu_tree", fetchPublishedPage: "fetch_published_page", postPreview: "content_post_preview", trashRestoreItem: "trash_restore_item" },
 });

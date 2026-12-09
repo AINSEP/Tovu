@@ -1,3 +1,4 @@
+import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response } from "express";
 import type { Principal } from "@jini-ai/core";
@@ -29,9 +30,9 @@ export const SYSTEM_PREAMBLE =
   "request. Use headers, lists, or tables only when they carry real structure. Give full detail " +
   "when asked, and never trade correctness for brevity — error text, failing output, and " +
   "confirmations for destructive actions keep their full content. " +
-  "Only call tools that exist in your tool list; never invent one. " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
+  COMMAND_SURFACE_GUIDANCE + " " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
 
-/** How long one BYOK turn waits on `ByokToolSurface.awaitFederation` before giving up and running
+/** How long one BYOK turn waits on `AdminCommandSurface.awaitFederation` before giving up and running
  *  with whatever tools are searchable so far — see that method's own doc for why the wait is bounded
  *  rather than open-ended. Only a turn that lands before the lazy boot pass has settled (normally just the
  *  first API-mode turn after boot) can actually wait this long; a roster-change reload is never
@@ -60,7 +61,7 @@ export const FEDERATION_STILL_CONNECTING_NOTE =
  * (the same rule `agent-daemon-server.ts:643-647` already enforces for its own turns).
  *
  * `federation.refusalPrefix`/`federation.stillConnecting` are `handleTurn`'s own read of THIS turn's
- * `awaitFederation(FEDERATION_TURN_WAIT_MS)` outcome and `ByokToolSurface.federation?.refusalPrefix()`
+ * `awaitFederation(FEDERATION_TURN_WAIT_MS)` outcome and `AdminCommandSurface.federation?.refusalPrefix()`
  * — passed in rather than resolved here, since this function has no surface of its own to ask.
  *
  * Re-reads `core.instructions.custom` fresh on every call rather than caching it at module load or
@@ -203,7 +204,7 @@ export async function prepareByokTurnSetup({ req, res, context, abort }: {
 
     // `ready` resolves once the installed-extension-tools pass (Agent Plugins, Agent Skills, enabled
     // plugin-capability tools) has been applied to `resolvedToolSurface`'s registry AND its
-    // `search_tools`/`describe_tool` catalog rebuilt to include them — see `ByokToolSurface.ready`'s
+    // `search_tools`/`describe_tool` catalog rebuilt to include them — see `AdminCommandSurface.ready`'s
     // own doc. Awaited here, once per turn, so `search_tools` can find a just-registered extension
     // tool before the model's first tool call this turn, not only after it. Resolves instantly for
     // every turn after the first (the promise is already settled).
@@ -211,7 +212,7 @@ export async function prepareByokTurnSetup({ req, res, context, abort }: {
     if (abort.signal.aborted) return null;
 
     // Starts (or awaits) this surface's lazy federation boot pass, bounded to
-    // `FEDERATION_TURN_WAIT_MS` — see `ByokToolSurface.awaitFederation`'s own doc. Only a turn that
+    // `FEDERATION_TURN_WAIT_MS` — see `AdminCommandSurface.awaitFederation`'s own doc. Only a turn that
     // lands before the boot pass has settled can actually wait (a roster-change reload is never
     // awaited here); every later turn finds the boot pass already settled and this resolves at
     // once. `federation?.refusalPrefix()` reads whatever drift THIS surface has accumulated so far,

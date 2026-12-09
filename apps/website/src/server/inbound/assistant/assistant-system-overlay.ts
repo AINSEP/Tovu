@@ -1,3 +1,4 @@
+import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
@@ -180,14 +181,8 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
     "are NOT infrastructure work outside this catalog's scope; content_read.custom_credential, " +
     "custom_credential_verify and custom_credential_make_request exist precisely so such a call " +
     "is made with the site's own audited credential rather than a shell. Before any native Bash/file fallback, or when no visible tool fits: call " +
-    "search_tools FIRST — phrasing the query as a description of what the tool DOES, the way its " +
-    "own documentation would read (name the thing acted on plus the action, with likely synonyms), " +
-    "rather than as terse keywords — then describe_tool on the top 1-3 candidates, then " +
-    "execute_delegated_tool to perform the action. If none of the returned candidates fit, search " +
-    "again with a higher limit (up to 25) or different phrasing before concluding no tool exists: a " +
-    "differently-worded or wider search often surfaces a tool the default cutoff missed, so a miss " +
-    "at the default limit is weak evidence, not proof that no matching tool exists. Do this before " +
-    "reaching for Bash, curl, direct file read/edit/write, or " +
+    COMMAND_SURFACE_GUIDANCE + " " +
+    "Do this before reaching for Bash, curl, direct file read/edit/write, or " +
     "direct SQLite/database access — those bypass this site's authorization, risk-classification, " +
     "and audit-log guarantees entirely. Never authenticate as an administrator yourself (e.g. via " +
     "the admin login route) to perform an action a registered tool already exists for. " +

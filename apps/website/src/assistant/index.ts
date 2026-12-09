@@ -80,8 +80,8 @@ export {
   type SiteAssistantErrorLogEntry,
 } from "./site/public-errors.js";
 
-export { createByokToolSurface } from "./byok-tool-surface.js";
-export type { ByokToolSurface, ByokToolSurfaceDeps } from "./byok-tool-surface.js";
+export { createAdminCommandSurface } from "./admin-command-surface.js";
+export type { AdminCommandSurface, AdminCommandSurfaceDeps } from "./admin-command-surface.js";
 
 // ---------------------------------------------------------------------------------------------
 // D — Admin Daemon Proxy / Process Composition

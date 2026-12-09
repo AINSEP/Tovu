@@ -7,12 +7,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { daemonSource, daemonManifest } from "./helpers/daemon-source.js";
 
-const serverSurface = readFileSync(new URL("../../../../assistant/byok-tool-surface.ts", import.meta.url), "utf8");
+const serverSurface = readFileSync(new URL("../../../../assistant/admin-command-surface.ts", import.meta.url), "utf8");
 const serverModule = readFileSync(new URL("../../../runtime/composition/modules/assistant-byok.ts", import.meta.url), "utf8");
 
 test("server executable plugin tools share the server's confirmation store", () => {
   assert.match(serverSurface, /surfaces:\s*\{\s*surfaceExchanges\s*\}/);
-  assert.match(serverSurface, /surfaceExchanges,\s*\n\s*executeMetaTool/);
+  assert.match(serverSurface, /surfaceExchanges,\s*\n\s*executeTool/);
   assert.match(serverModule, /surfaces:\s*\{\s*surfaceExchanges:\s*resolvedToolSurface\.surfaceExchanges,\s*assertAccessApprover:\s*createAccessApprover\(routeDeps\)\s*\}/);
   // The run controller is created after the surface, so the options read it through a late-bound getter.
   assert.match(serverModule, /registry\.register\(automaticPluginRuns\(\)\.loadRegistration\)/);

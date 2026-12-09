@@ -10,7 +10,6 @@ import { nativeToolMetadata } from "../../../contracts/core/tool-metadata/index.
 import { ROUTINE_TOOL_IDS } from "@jini-ai/core/tool-metadata/routines";
 import type { HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { installFirstPartyToolContributors } from "../../../server/runtime/composition/tool-catalog-manifest.js";
-import { routineIdsHiddenFrom, withoutHiddenTools } from "../../../assistant/byok-tool-surface.js";
 import { contributeRoutineTools, createRoutineToolDiscovery, ROUTINE_TOOL_COPY } from "../routine-tool-registrations.js";
 
 /**
@@ -207,19 +206,6 @@ test("routine_list returns rows only for a ready owner and never opens a card", 
   const result = await call("routine_list", {});
   assert.equal((result.routines as unknown[]).length, 1);
   assert.equal(events.includes("card"), false);
-});
-
-test("the BYOK surface hides all four ids from an unbound, visitor or not-ready view and shows them to the ready owner", async () => {
-  const hit = (id: string) => ({ id, description: "", score: 1 });
-  const base = { search: () => [hit("routine_create"), hit("media_list"), hit("routine_list")], describe: ({ id }: { id: string }) => ({ id }) } as never;
-  const hidden = async (isVisible?: boolean) => routineIdsHiddenFrom({ discovery: isVisible === undefined ? undefined : { isVisible: async () => isVisible }, principalId: "p" });
-  for (const view of [await hidden(undefined), await hidden(false)]) {
-    const catalog = withoutHiddenTools({ catalog: base, hidden: view }) as { search: (i: unknown) => { id: string }[]; describe: (i: { id: string }) => unknown };
-    assert.deepEqual(catalog.search({}).map(h => h.id), ["media_list"]);
-    assert.equal(catalog.describe({ id: "routine_delete" }), null);
-  }
-  const owner = withoutHiddenTools({ catalog: base, hidden: await hidden(true) }) as { search: (i: unknown) => { id: string }[] };
-  assert.equal(owner.search({}).length, 3);
 });
 
 test("unsigned routine list requests fail before disclosing state", async () => {

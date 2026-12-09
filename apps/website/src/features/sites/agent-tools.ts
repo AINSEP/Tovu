@@ -101,6 +101,7 @@ export const sitesAgentToolCatalog: readonly AgentToolDefinition[] = [
     ].join(" "),
     sideEffects: "mutates-durable-state",
     authorization: { permission: SITES_WRITE_PERMISSION },
+    inputExample: { sourceName: "studio", targetName: "studio-preview" },
     inputSchema: DUPLICATE_SITE_INPUT_SCHEMA,
   },
   {
@@ -113,6 +114,7 @@ export const sitesAgentToolCatalog: readonly AgentToolDefinition[] = [
     ].join("\n\n"),
     sideEffects: "mutates-durable-state",
     authorization: { permission: SITES_WRITE_PERMISSION },
+    inputExample: { name: "studio-preview" },
     inputSchema: CREATE_SITE_INPUT_SCHEMA,
   },
   {
@@ -125,6 +127,7 @@ export const sitesAgentToolCatalog: readonly AgentToolDefinition[] = [
     ].join(" "),
     sideEffects: "mutates-durable-state",
     authorization: { permission: SITES_WRITE_PERMISSION },
+    inputExample: { name: "studio-preview" },
     inputSchema: SWITCH_SITE_INPUT_SCHEMA,
   },
 ];
@@ -140,6 +143,7 @@ export const sitesReadAgentToolCatalog: AgentToolDefinition[] = [{
   name: "sites_get_site",
   description: "Reads a local site's registry card by its folder name. Returns {sites:[site],currentSite,persistedSiteName,switchingEnabled} through the existing listing owner, preserving serving and queued-switch context. Use content_read.site without name to list valid sites. Missing names and denied system.read permission are refused; available when switching is disabled.",
   sideEffects: "none", authorization: { permission: "system.read" },
+  inputExample: { name: "studio-preview" },
   inputSchema: { type: "object", additionalProperties: false, required: ["name"], properties: { name: { type: "string", minLength: 1 } } },
 }];
 
@@ -153,21 +157,23 @@ export const sitesAdminCatalog: readonly AgentToolDefinition[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: {} } },
   { name: "sites_update_config", description: "Change the local Sites settings after the human approves the exact changes.",
     sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION },
+    inputExample: { siteRoots: ["/srv/preview-sites"] },
     inputSchema: { type: "object", additionalProperties: false, minProperties: 1, properties: {
       sitesHome: { type: "string", minLength: 1 }, siteRoots: { type: "array", items: { type: "string", minLength: 1 } },
       databases: { type: "string", enum: ["inSite", "appData"] },
     } } },
   { name: "sites_set_home", description: "Choose the absolute folder where new local sites are created, after the human approves the exact path.",
     sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION },
+    inputExample: { path: "/srv/tovu-sites" },
     inputSchema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: { type: "string", minLength: 1 } } } },
   { name: "sites_start_site", description: "Start hosting the named local site from sites_list.",
-    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: NAMED_SITE_INPUT },
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { name: "studio-preview" }, inputSchema: NAMED_SITE_INPUT },
   { name: "sites_stop_site", description: "Stop a named local site from sites_list.",
-    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: NAMED_SITE_INPUT },
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { name: "studio-preview" }, inputSchema: NAMED_SITE_INPUT },
   { name: "sites_trash_site", description: "Move a stopped local site to recoverable Trash. Use sites_list to find its name.",
-    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: NAMED_SITE_INPUT },
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { name: "studio-preview" }, inputSchema: NAMED_SITE_INPUT },
   { name: "sites_restore_site", description: "Restore a site from Trash by its ID from sites_list. Refuses an occupied destination.",
-    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: TRASHED_SITE_INPUT },
+    sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { id: "studio-preview" }, inputSchema: TRASHED_SITE_INPUT },
   { name: "sites_delete_trashed_site", description: "Permanently delete one site by its Trash ID from sites_list. Requires the owner's grant and approval of that exact site.",
-    sideEffects: "deletes-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputSchema: TRASHED_SITE_INPUT },
+    sideEffects: "deletes-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { id: "studio-preview" }, inputSchema: TRASHED_SITE_INPUT },
 ];

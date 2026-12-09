@@ -29,12 +29,12 @@ import type { createSiteConsentReadiness } from "@jini-ai/cookie-consent/site/se
 import type { createPluginExportRuntime } from "#src/features/agent-plugins/exports/runtime";
 import type { composeAgentPluginMcp } from "../../agent-plugin-service-ports.js";
 import type { NewsletterRouteDeps } from "../../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { CreateRouteDepsOptions } from "../create-route-deps-options.js";
 import type { Clock, IdGenerator, IsoClock } from "@jini-ai/core/primitives";
 
 /** The in-memory root's route deps: the same type `createRouteDeps` returns. */
-export type MemoryRouteDeps = NewsletterRouteDeps & ByokToolSurfaceDeps;
+export type MemoryRouteDeps = NewsletterRouteDeps & AdminCommandSurfaceDeps;
 
 /**
  * Everything the `routeDeps` literal reads from the statements that precede it in `createRouteDeps`: the slices' outputs

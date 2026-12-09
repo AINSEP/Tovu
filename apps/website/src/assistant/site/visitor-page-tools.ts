@@ -55,6 +55,7 @@ function visitorNavigationMatch({ input }: { input: Record<string, unknown> }): 
 const VISITOR_NAVIGATE = {
   description: "Open one of this site's published public pages or posts in the visitor's browser tab. Address it by slug, " +
     "as returned by search_published_entries (for example 'contact'); '/' is the home page. Search first when unsure of the slug.",
+  inputExample: { slug: 'contact' },
   inputSchema: { type: 'object', properties: { slug: { type: 'string', description: "The page or post's URL slug, from search_published_entries." } },
     required: ['slug'], additionalProperties: false },
 } as const;
@@ -71,7 +72,7 @@ function assertVisitorPath({ path }: { path: string }): void {
 export function createVisitorPageCapabilities({ deps, page }: { deps: AnonymousPublishedPostDeps; page: VisitorPageTools }, _options = {}): readonly VisitorCapabilityContract[] {
   return VISITOR_PAGE_CAPABILITIES.map(capability => {
     const registration = page.registrations.find(tool => tool.descriptor.id === capability.id)!;
-    return { name: capability.id, visitorOfferable: true as const, readOnly: capability.risk === 'read',
+    return { name: capability.id, visitorOfferable: true as const, inputSchema: capability.inputSchema, readOnly: capability.risk === 'read',
       // Jini owns the manifest gates: action-class eligibility, input contract and forced confirmation.
       acceptsInput: ({ input }) => acceptsPublishedPageInput({ capability, input, publication: page.publication }),
       requiresConfirmation: ({ input }: { input: unknown }) => publishedPageActionNeedsConfirmation({ capabilityId: capability.id, input, publication: page.publication }),

@@ -11,7 +11,7 @@ import { SKILL_SITE_HOST } from "#src/features/skills/site-host";
 import { seedSiteThemes } from "#src/platform/site-dir/seed-site-themes";
 import type { RouteDeps } from "../../../routes/types.js";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import { type CreateSiteRouteDepsOverrides, resolveSiteBindingOverride, resolveThemesDirOverride } from "./overrides.js";
 import type { StoreCloseRegistration } from "./open-store.js";
 
@@ -20,7 +20,7 @@ interface ComposeAgentPluginBootstrapRequired {
   onStoreClose: (required: { registration: StoreCloseRegistration }, optional?: Record<string, never>) => void;
   overrides: Partial<CreateSiteRouteDepsOverrides>;
   lifecycleTracker: () => Pick<RouteDeps['tracker'], 'capture'>;
-  routeDeps: () => NewsletterRouteDeps & ByokToolSurfaceDeps;
+  routeDeps: () => NewsletterRouteDeps & AdminCommandSurfaceDeps;
 }
 
 export function composeAgentPluginBootstrap(required: ComposeAgentPluginBootstrapRequired, _optional = {}) {

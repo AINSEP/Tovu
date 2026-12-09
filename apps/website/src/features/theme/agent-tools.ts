@@ -302,6 +302,7 @@ function themeDiscoveryCatalog(): AgentToolDefinition[] {
       name: "theme_list_page_publications",
       description: "Lists standalone page publication states in one static theme. Call to see whether about or pricing is public before toggling it. Returns {pages:[{themeId,page,published}]} sorted by page id; excludes index, 404 and declared template shells. Reads fresh theme files, defaults undeclared publication to false, and refuses missing themes or non-static tiers. Requires theme.set; use theme_set_page_published to change visibility.",
       sideEffects: "none", authorization: { permission: THEME_READ_PERMISSION },
+      inputExample: { themeId: "studio" },
       inputSchema: { type: "object", additionalProperties: false, required: ["themeId"], properties: { themeId: THEME_ID_PROPERTY } },
     },
     {
@@ -333,6 +334,7 @@ function themeDiscoveryCatalog(): AgentToolDefinition[] {
         "Lists every file inside one theme's folder, as paths relative to that folder (e.g. 'theme.json', 'templates/home.liquid'). Read-only. Use this to discover what a theme actually ships before reading or editing it, rather than guessing filenames. To search text inside theme files, use theme_read_file with find. Trashed files (soft-deleted via theme_trash_file) are hidden unless includeTrash: true.",
       sideEffects: "none",
       authorization: { permission: THEME_READ_PERMISSION },
+      inputExample: { themeId: "studio" },
       inputSchema: LIST_FILES_SCHEMA,
     }
   ];
@@ -352,6 +354,7 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
         "The 1 MB read limit still applies to the whole file, even for a selected read.",
       sideEffects: "none",
       authorization: { permission: THEME_READ_PERMISSION },
+      inputExample: { themeId: "studio", path: "styles.css" },
       inputSchema: READ_FILE_SCHEMA,
     },
     {
@@ -360,6 +363,7 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
         "Writes (creates or overwrites) one file inside a theme's folder, then immediately re-validates the whole theme and returns its resulting status and errors. This is a full-file overwrite, not a patch. Replacing different bytes runs directly and returns previousRevision, readable with theme_read_file, so the old bytes remain recoverable. New and identical writes also run directly. To rebuild without touching the original, copy it first with theme_duplicate. For changing one line or a short section of an EXISTING file, use theme_edit_file instead, which is cheaper and cannot accidentally drop the rest of the file. The path must stay inside that theme's own folder — absolute paths and '../' escapes are refused. ALWAYS read the returned status: 'invalid' means what you wrote did not pass validation (bad JSON, a disallowed Liquid/Handlebars construct, a syntax error, a missing required template) and the errors array says exactly what to fix. The re-validated theme also becomes what the live site serves, so an invalid write degrades that theme's pages to the built-in fallback body until it is corrected. Replacing an EXISTING file over the 1 MB read limit is refused unless you pass overwriteOversized: true: theme_read_file cannot read a file that size, so set it only when you mean to discard its whole current contents. If you created a NEW theme folder, call theme_rescan so the site picks it up." + THEME_FILE_REPLACEMENT_GUIDANCE,
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
+      inputExample: { themeId: "studio", path: "assets/custom.css", content: "body { color: #212529; }" },
       inputSchema: WRITE_FILE_SCHEMA,
     },
     {
@@ -368,6 +372,7 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
         "Makes a targeted change to one EXISTING file inside a theme's folder by replacing one exact occurrence of oldString with newString — a patch, not an overwrite, so you never have to re-send content you are not changing. Read the file with theme_read_file first so oldString matches byte-for-byte; a find window with enough context is sufficient. Refused (no write happens) if oldString does not appear in the file, or appears more than once and replaceAll was left false — pass more surrounding context in oldString to make it unique, or pass replaceAll: true to change every occurrence deliberately. To DELETE text, pass newString: '' (empty string). An edit that would leave the whole file empty is refused unless intent: 'delete' is passed. Immediately re-validates the whole theme afterward and returns its resulting status and errors, exactly like theme_write_file — ALWAYS read the returned status the same way." + THEME_FILE_REPLACEMENT_GUIDANCE,
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
+      inputExample: { themeId: "studio", path: "styles.css", oldString: "color: #000", newString: "color: #242424" },
       inputSchema: EDIT_FILE_SCHEMA,
     },
     {
@@ -376,6 +381,7 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
         "Resets one file inside a theme's folder back to its pristine original — the exact bytes captured when this theme was installed or downloaded — discarding whatever is there now, whether it was changed by theme_write_file, theme_edit_file, or a human editing it directly. This returns to the installed original; to recover a recent replacement instead, read its retained revision in .trash/revisions. Refused if this theme has no stored original at all (a hand-authored theme with nothing to reset to), or if this particular file has no original of its own — for example a file created after the theme was installed, or landed here via theme_copy_file. If the live file already matches its original byte-for-byte, nothing is written: the call succeeds with wasModified: false and bytesWritten: 0. Otherwise the original's exact bytes are copied back, binary files and files over the 1 MB read limit included, and wasModified is true. The result's content is the restored file as text, or null for a file over that limit. The comparison is exact bytes, so a line-ending-only difference (CRLF vs LF) counts as modified and is reset." + THEME_FILE_REPLACEMENT_GUIDANCE,
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
+      inputExample: { themeId: "studio", path: "styles.css" },
       inputSchema: THEME_PATH_SCHEMA,
     }
   ];
@@ -389,6 +395,7 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
         "Renames one file inside a theme's folder, keeping it in the same folder and the same extension. Refused (409-equivalent) for a theme's own required files (its index page, theme.json, tokens.json — renaming those breaks the theme the same way deleting them would), for a script (.js/.mjs/.cjs) or any other not-a-page/partial/style/config/asset file, and for anything inside a built theme's generated tree — the same rule this domain's HTTP Explore screen enforces for the identical reason: nothing tracks what still references a file by its old name.",
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
+      inputExample: { themeId: "studio", path: "assets/hero-old.jpg", name: "hero.jpg" },
       inputSchema: RENAME_FILE_SCHEMA,
     },
     {
@@ -397,6 +404,7 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
         "Duplicates one file inside a theme's folder, byte-for-byte, landing the copy in the SAME folder under the next available name (e.g. copying 'templates/home.liquid' produces 'templates/home-1.liquid', then '-2', … if earlier suffixes are already taken). The destination name is always computed for you, not chosen — pass only the source path. Use this to branch off a variant before experimenting (copy a template, then edit the copy with theme_write_file/theme_edit_file, leaving the original untouched as a fallback) or simply to duplicate any file, including a script or another read-only-to-edit file: copying changes nothing about the original and nothing that already references it by name. Refused if the source path does not exist in this theme, or falls inside a built theme's generated tree (that tree is restored as one release, never edited or copied file-by-file).",
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
+      inputExample: { themeId: "studio", path: "templates/home.liquid" },
       inputSchema: THEME_PATH_SCHEMA,
     },
     {
@@ -405,6 +413,7 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
         "Soft-deletes one file inside a theme's folder: moves it into that theme's own trash (a '.trash/...' path), out of the way of pages/partials/file listings, WITHOUT deleting its bytes. Fully reversible with theme_restore_trashed_file, which is why this exists instead of a hard delete — there is no agent-callable hard delete in this domain at all; permanent removal is a human-only action in the Explore screen. Refused for the same reasons a rename would be refused: a theme's own required files (its index page, theme.json, tokens.json), a script (.js/.mjs/.cjs) or any other not-a-page/partial/style/config/asset file, and anything inside a built theme's generated tree.",
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
+      inputExample: { themeId: "studio", path: "assets/hero-old.jpg" },
       inputSchema: THEME_PATH_SCHEMA,
     },
     {
@@ -413,6 +422,7 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
         "Restores one file previously soft-deleted with theme_trash_file, moving it out of '.trash/...' and back to a normal path — by default the exact path it was trashed from, or pass restoreTo for a different one. Refused if trashedPath does not look like something theme_trash_file produced, if the destination is already occupied by another file, or if the destination falls inside a built theme's generated tree.",
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
+      inputExample: { themeId: "studio", trashedPath: ".trash/assets/hero-old.jpg" },
       inputSchema: RESTORE_TRASHED_FILE_SCHEMA,
     }
   ];

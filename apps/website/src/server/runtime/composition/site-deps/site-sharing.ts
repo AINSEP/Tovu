@@ -4,7 +4,7 @@ import type { composeIdentitySettings } from "./identity-settings.js";
 import type { composeSiteKeysMembers } from "./site-keys-members.js";
 import type { composeMailHttp } from "./mail-http.js";
 import type { composeOutboundConnections } from "./outbound-connections.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
 import type { composeSiteSavedKeys } from "#src/server/runtime/composition/site-portability";
 import { isShareArtifactKey, SiteShareRegistry } from "#src/features/site-backup/share-registry";
@@ -51,7 +51,7 @@ interface ConfigureSiteSharingRequired {
   siteAssistantSecretSealer: ReturnType<typeof composeSiteKeysMembers>["siteAssistantSecretSealer"];
   publishContentPeerHttpClient: ReturnType<typeof composeMailHttp>["publishContentPeerHttpClient"];
   guardedOutboundHttpClient: ReturnType<typeof composeOutboundConnections>["guardedOutboundHttpClient"];
-  routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps;
+  routeDeps: NewsletterRouteDeps & AdminCommandSurfaceDeps;
   savedKeys: ReturnType<typeof composeSiteSavedKeys>;
 }
 

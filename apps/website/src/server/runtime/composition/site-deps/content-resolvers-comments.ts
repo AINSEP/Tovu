@@ -30,7 +30,7 @@ import type { SqliteMediaRepo, SqliteTransformDefinitionRepo, SqliteMediaContent
 import type { SqlitePostRepo } from "#src/features/post/index";
 import type { createFormCollectionRegistry } from "@jini-ai/cms/forms";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { SqliteOutboxAdapter } from "#src/platform/db/sqlite/outbox-repo.sqlite";
 import type { SqliteSettingsRepo } from "#src/features/settings/repo.sqlite";
 import type { createTrashService } from "@jini-ai/cms/trash";
@@ -50,7 +50,7 @@ interface ComposeContentResolversCommentsRequired {
   navLocationBindingRepo: SqlNavLocationBindingRepo;
   formDefinitionRepo: SqlFormDefinitionRepo;
   formCollectionProviders: () => () => ReturnType<typeof createFormCollectionRegistry>;
-  routeDeps: () => NewsletterRouteDeps & ByokToolSurfaceDeps;
+  routeDeps: () => NewsletterRouteDeps & AdminCommandSurfaceDeps;
   outbox: SqliteOutboxAdapter;
   clock: { nowMs: () => number; nowIso: () => string };
   idGen: { newId: () => string };

@@ -8,7 +8,7 @@ import type { composeSiteKeysMembers } from "./site-keys-members.js";
 import type { composeAssistantCredentials } from "./assistant-credentials.js";
 import type { composePublishingStoresThemes } from "./publishing-stores-themes.js";
 import type { composePreAssembly } from "./pre-assembly.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
 import type { composeProviderConfig } from "./provider-identity.js";
 import type { composeOutboundConnections } from "./outbound-connections.js";
@@ -61,7 +61,7 @@ interface RouteDepsAssistantSettingsRequired {
   seoDeps: ReturnType<typeof composePreAssembly>["seoDeps"];
   sitemapService: ReturnType<typeof composePreAssembly>["sitemapService"];
   agentPluginMcp: ReturnType<typeof composePreAssembly>["agentPluginMcp"];
-  routeDeps: () => (NewsletterRouteDeps & ByokToolSurfaceDeps);
+  routeDeps: () => (NewsletterRouteDeps & AdminCommandSurfaceDeps);
 }
 
 interface RouteDepsExternalMcpOAuthRequired {
@@ -80,7 +80,7 @@ interface RouteDepsExternalMcpOAuthRequired {
   externalMcpOAuthHttpPorts: ReturnType<typeof composeOutboundConnections>["externalMcpOAuthHttpPorts"];
   derivedPublicOrigin: ReturnType<typeof composeOutboundConnections>["derivedPublicOrigin"];
   agentPluginMcp: ReturnType<typeof composePreAssembly>["agentPluginMcp"];
-  routeDeps: () => (NewsletterRouteDeps & ByokToolSurfaceDeps);
+  routeDeps: () => (NewsletterRouteDeps & AdminCommandSurfaceDeps);
 }
 
 interface RouteDepsExecutionPluginsRequired {
@@ -95,7 +95,7 @@ interface RouteDepsExecutionPluginsRequired {
   pluginExports: ReturnType<typeof composePreAssembly>["pluginExports"];
 }
 
-export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "presentationRepo" | "settingsRepo" | "getEffective" | "set" | "instructionsNamespace" | "seoReady" | "seoDeps" | "sitemapService" | "settingsReady" | "assistantSettingsReady" | "visitorToolsManagement" | "adminAssistantEnabled" | "agentPauseGate" | "siteAssistantCredentialRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "databaseTransferChatSnapshot" | "databaseTransferDestinationStore" | "adminExecutionCredentialRepo" | "mediaProviderCredentialRepo" | "externalMcpServerRepo" | "bundledSourceRoot" | "mcp" | "preferences" | "providerFaces" | "notifyRosterChanged" | "builtInExternalMcpServerIds" | "externalMcpToolApprovalRepo"> {
+export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "presentationRepo" | "settingsRepo" | "getEffective" | "set" | "instructionsNamespace" | "seoReady" | "seoDeps" | "sitemapService" | "settingsReady" | "assistantSettingsReady" | "visitorToolsManagement" | "adminAssistantEnabled" | "agentPauseGate" | "siteAssistantCredentialRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "databaseTransferChatSnapshot" | "databaseTransferDestinationStore" | "adminExecutionCredentialRepo" | "mediaProviderCredentialRepo" | "externalMcpServerRepo" | "bundledSourceRoot" | "mcp" | "preferences" | "providerFaces" | "notifyRosterChanged" | "builtInExternalMcpServerIds" | "externalMcpToolApprovalRepo"> {
   const { agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteReferenceRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps } = required;
   // See `routes/types.ts`'s `adminAssistantEnabled` field doc — read once here, mirroring
   // `apps/website/src/server/runtime/composition/app.ts`'s `createRouteDeps()`.
@@ -151,7 +151,7 @@ export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsR
   };
 }
 
-export function routeDepsExternalMcpOAuth(required: RouteDepsExternalMcpOAuthRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "externalMcpOAuth" | "externalMcpOAuthDevices" | "derivedPublicOrigin" | "passkeyOrigin"> {
+export function routeDepsExternalMcpOAuth(required: RouteDepsExternalMcpOAuthRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "externalMcpOAuth" | "externalMcpOAuthDevices" | "derivedPublicOrigin" | "passkeyOrigin"> {
   const { resolvedSiteBinding, agentPluginLayout, workspaceId, clock, identity, siteAssistantSecretKeyring, siteAssistantSecretSealer, externalMcpServerRepo, externalMcpOAuthDevices, siteReferenceRepo, projectSiteId, projectStore, externalMcpOAuthHttpPorts, derivedPublicOrigin, agentPluginMcp, routeDeps } = required;
   return {
     /**
@@ -179,7 +179,7 @@ export function routeDepsExternalMcpOAuth(required: RouteDepsExternalMcpOAuthReq
   };
 }
 
-export function routeDepsExecutionPlugins(required: RouteDepsExecutionPluginsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "executionSettingsReady" | "settingsUiTabsReady" | "analyticsSettingsReady" | "siteTitleReady" | "siteConsentReady" | "consentStore" | "publicPageSecurityHeaders" | "pluginExportHosts"> {
+export function routeDepsExecutionPlugins(required: RouteDepsExecutionPluginsRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "executionSettingsReady" | "settingsUiTabsReady" | "analyticsSettingsReady" | "siteTitleReady" | "siteConsentReady" | "consentStore" | "publicPageSecurityHeaders" | "pluginExportHosts"> {
   const { kernel, workspaceId, analyticsSettingsReady, executionSettingsReady, settingsUiTabsReady, siteTitleReady, formCollectionProviders, siteConsentReady, pluginExports } = required;
   return {
     // Same shared sealer/keyring once more — see the note above the BYOK repo.

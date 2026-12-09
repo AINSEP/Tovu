@@ -1,7 +1,7 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { providerPluginBoot } from "./provider-identity.js";
-import type { ByokToolSurfaceDeps } from "#src/assistant/index";
+import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/newsletter/deps.js";
 import type { composeSiteSavedKeys } from "#src/server/runtime/composition/site-portability";
 import { composeSiteImportBackend } from "../site-import-backend.js";
@@ -15,7 +15,7 @@ interface ConfigureSiteImportsRequired {
   workspaceId: string;
   observability: Awaited<ReturnType<ReturnType<typeof providerPluginBoot>>>["observability"];
   tracker: Awaited<ReturnType<ReturnType<typeof providerPluginBoot>>>["tracker"];
-  routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps;
+  routeDeps: NewsletterRouteDeps & AdminCommandSurfaceDeps;
   savedKeys: ReturnType<typeof composeSiteSavedKeys>;
 }
 

@@ -39,6 +39,7 @@ export const renderUiAgentToolCatalog: AgentToolDefinition[] = [
       "renders once, does not wait for any human interaction.",
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
+    inputExample: { components: [{ id: "root", component: "Text", text: "Weekly summary" }] },
     inputSchema: {
       type: "object",
       additionalProperties: false,

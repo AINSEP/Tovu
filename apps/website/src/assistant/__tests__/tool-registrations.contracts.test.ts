@@ -162,7 +162,7 @@ import { installFirstPartyToolContributors } from "../../server/runtime/composit
 import { createRetiredReadToolIdRewriter, RETIRED_READ_TOOL_TO_CARD } from "../content-read-tool.js";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
-import { META_TOOL_DESCRIPTORS } from '../byok-tool-surface.js';
+import { createCommandSurface } from '@jini-ai/mcp';
 import { buildBaseSystemOverlay } from '../../server/inbound/assistant/assistant-system-overlay.js';
 
 const contributions = {
@@ -230,7 +230,7 @@ function registrationsById(existing?: ContentTypeRecord): Map<string, ToolRegist
 }
 
 test('every tool description and explicit prompt call names only declared input arguments', () => {
-  const descriptors = [...registrationsById().values()].map(tool => tool.descriptor).concat(META_TOOL_DESCRIPTORS);
+  const descriptors = [...registrationsById().values()].map(tool => tool.descriptor).concat(createCommandSurface({ commands: [], dispatch: () => undefined }).providerTools);
   const byId = new Map(descriptors.map(tool => [tool.id, tool]));
   const prompts = [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true })];
   for (const tool of descriptors) {
@@ -737,7 +737,7 @@ test("an actorClassRule that does NOT require confirmation is wirable — the gu
  * and `publish-agent-tools.ts`'s header) — so "present in the catalog array" was true even when the
  * tool could not actually be called by anything. These tests instead build the REAL production
  * objects: a `ToolRegistry` via `createToolRegistry()` + `.register()` (the exact two calls
- * `agent-daemon-server.ts:282-288` and `byok-tool-surface.ts:279-282` make — both real composition
+ * `agent-daemon-server.ts:282-288` and `admin-command-surface.ts:279-282` make — both real composition
  * roots, not test doubles), a real `ToolExecutor` via `createToolExecutor({registry})` (no
  * `delegate`, matching production), and the real `buildToolCatalogQuery(registry)` that backs
  * `search_tools`/`describe_tool` for both the spawned-CLI and BYOK paths. Presence is asserted
@@ -810,7 +810,7 @@ test("deployment_get_static_publish_capabilities actually executes through the R
 /**
  * The bug this pins: `search_components`/`describe_component` were real `@jini-ai/mcp` top-level
  * tools for the spawned-CLI path (`componentCatalogRoutes` in `agent-daemon-server.ts`), but
- * `byok-tool-surface.ts` publishes only 3 meta-tools and resolves every other tool by an id through
+ * `admin-command-surface.ts` publishes only 3 meta-tools and resolves every other tool by an id through
  * `execute_delegated_tool` against the SAME `ToolRegistry` `buildRealAssembledSurface()` builds
  * below. Before `component-catalog-tool.ts` existed, neither id was registered there, so a BYOK turn
  * had no path to the interactive-component catalog at all — confirmed in production
@@ -818,7 +818,7 @@ test("deployment_get_static_publish_capabilities actually executes through the R
  * (`assistant_search_components`/`assistant_describe_component`) from a model that had correctly
  * learned "look this up like any other tool" but found no registry entry under either name.
  */
-test("search_components and describe_component are present in the REAL ToolRegistry, built the same way agent-daemon-server.ts and byok-tool-surface.ts both build it", async () => {
+test("search_components and describe_component are present in the REAL ToolRegistry, built the same way agent-daemon-server.ts and admin-command-surface.ts both build it", async () => {
   const { registry } = await buildRealAssembledSurface();
 
   assert.equal(registry.has({ toolId: "search_components" }), true);

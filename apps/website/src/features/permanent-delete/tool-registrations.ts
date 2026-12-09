@@ -36,6 +36,7 @@ const mediaProviderDeleteTool: AgentToolDefinition = {
   name: DELETE_MEDIA_PROVIDER, sideEffects: "deletes-durable-state",
   authorization: { permission: MEDIA_PROVIDER_WRITE_PERMISSION },
   description: "Permanently remove the saved media provider credential identified by media_list_providers. The provider itself does not revoke the key. Requires the owner's grant and a human confirmation.",
+  inputExample: { providerId: "openai" },
   inputSchema: { type: "object", additionalProperties: false, required: ["providerId"],
     properties: { providerId: { type: "string", minLength: 1, maxLength: 200 } } },
 };

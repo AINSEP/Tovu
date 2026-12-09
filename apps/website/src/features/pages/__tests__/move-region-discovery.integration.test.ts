@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createContributionRegistry } from "@jini-ai/core";
 
-import { createByokToolSurface, type DerivedToolContributor, type ToolContributor } from "#src/assistant/index";
+import { createAdminCommandSurface, type DerivedToolContributor, type ToolContributor } from "#src/assistant/index";
 import { registerInstalledExtensionTools } from "#src/server/runtime/composition/installed-extension-tools";
 import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
 
@@ -27,14 +27,14 @@ function surface() {
     derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor }) => contribution.domain }),
   };
   installFirstPartyToolContributors({ contributions });
-  return createByokToolSurface(Object.assign(fakeEvalRouteDeps() as never, { reporter: testToolReporter() }), { contributions, registerInstalledExtensions: registerInstalledExtensionTools });
+  return createAdminCommandSurface(Object.assign(fakeEvalRouteDeps() as never, { reporter: testToolReporter() }), { contributions, registerInstalledExtensions: registerInstalledExtensionTools });
 }
 
 async function rankedIds(query: string): Promise<string[]> {
-  const result = await surface().executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "search_tools", input: { query, limit: 5 } } });
+  const result = await surface().executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "search_tools", input: { query, limit: 5 } } });
   const payload = result as { content: string; isError?: boolean };
   assert.ok(!payload.isError, `search_tools returned an error for "${query}": ${payload.content}`);
-  return (JSON.parse(payload.content) as { hits: { id: string }[] }).hits.map((hit) => hit.id);
+  return (JSON.parse(payload.content) as { id: string }[]).map((hit) => hit.id);
 }
 
 test("the surface under test is the real, fully-installed catalog", () => {
