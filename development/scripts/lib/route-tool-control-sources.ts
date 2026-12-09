@@ -127,7 +127,7 @@ export function scanAdminRequestSites({ file, source }: { file: string; source: 
 
 const ISOLATED = /(?:routes\/tools\/call|lib\/admin-http\/tool-invoke)\.ts$/;
 const CAPABILITY = /(?:App\.hooks|admin-live-content|[^/]*(?:frontend-capabilit|capability-executor|frontend-session|agent-page|agent-screenshot)[^/]*)\.[jt]sx?$/i;
-const FOREIGN = /plugin|mcp|frontend[-./]|agentic|\/chat\b|byok-tool-surface/i;
+const FOREIGN = /plugin|mcp|frontend[-./]|agentic|\/chat\b|admin-command-surface/i;
 const IMPORT = /\b(?:from\s*|import\s*(?:\(\s*)?|require\(\s*)["']([^"']+)["']/g;
 
 /** The browser bridge must not gain a direct tool-dispatch dependency, including side-effect imports. */

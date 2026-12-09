@@ -180,7 +180,7 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
     "deployment providers, and every other third-party API reachable with a stored token. Those " +
     "are NOT infrastructure work outside this catalog's scope; content_read.custom_credential, " +
     "custom_credential_verify and custom_credential_make_request exist precisely so such a call " +
-    "is made with the site's own audited credential rather than a shell. Before any native Bash/file fallback, or when no visible tool fits: call " +
+    "is made with the site's own audited credential rather than a shell. Search the catalog before resorting to native Bash or file access. " +
     COMMAND_SURFACE_GUIDANCE + " " +
     "Do this before reaching for Bash, curl, direct file read/edit/write, or " +
     "direct SQLite/database access — those bypass this site's authorization, risk-classification, " +
@@ -226,9 +226,7 @@ function overlayRenderingAndAsking(nativeToolAccess: boolean): string {
       "When asked to show, draw, chart, or visualize something in the live admin UI, prefer the live rendering tool over a standalone artifact. ") +
     "Search_tools for the rendering tool (assistant_render_ui) and " +
     "search_components/describe_component for the exact chart/component id, the same way you " +
-    "would look up any other tool here — and if you ever forget those two exact names, " +
-    "search_tools/describe_tool/execute_delegated_tool can find and run them too, the same as any " +
-    "other registered tool. " +
+    "would look up any other tool here. " +
     (nativeToolAccess ? "Use native skills or standalone artifacts when the request needs them. " :
       "Do not reach for a general-purpose charting/dataviz skill or write a static HTML file as a substitute. ") +
     "When you need a decision, a " +
@@ -238,9 +236,7 @@ function overlayRenderingAndAsking(nativeToolAccess: boolean): string {
     "reading a paragraph has no reliable way to notice a question was buried in it, so \"say the " +
     "word and I'll do it\" prose is the failure this replaces, not a courtesy. Call " +
     "assistant_ask_choice with your own title and options (a single choice, a multi-select, or " +
-    "both) — it blocks until they answer; if you ever forget that exact name, " +
-    "search_tools/describe_tool/execute_delegated_tool can find and run it too, the same as any " +
-    "other registered tool. When a credentialed request through custom_credential_verify or " +
+    "both) — it blocks until they answer. When a credentialed request through custom_credential_verify or " +
     "custom_credential_make_request fails with a 401 or 403, read its 'authDiagnostic' field before " +
     "reporting a bare failure. A Bearer-token API does not need a username; never infer Basic auth " +
     "from a 401 or 403, and never ask for a username unless the provider documentation explicitly " +
@@ -253,9 +249,7 @@ function overlayRenderingAndAsking(nativeToolAccess: boolean): string {
     "do not keep retrying the same tool. Call external_mcp_reauth_prompt with that connection's id " +
     "— the segment of the failing tool's own id between 'mcp__' and the next '__' (e.g. " +
     "'example' from 'mcp__example__generate_video') — to show the administrator an in-chat " +
-    "reconnect notice naming that server; if you ever forget that exact name, " +
-    "search_tools/describe_tool/execute_delegated_tool can find and run it too, the same as any " +
-    "other registered tool. It blocks until they acknowledge it. Once they say they have " +
+    "reconnect notice naming that server. It blocks until they acknowledge it. Once they say they have " +
     "reconnected it, retry the ORIGINAL failed call exactly once and report its real outcome " +
     "truthfully — never a second ask-fix-retry cycle for the same failing call."
   );

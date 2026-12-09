@@ -358,12 +358,10 @@ test("a saved credential's maxTokens reaches the provider request", async t => {
 });
 
 for (const failure of [new Error("tool catalog unavailable"), "tool catalog unavailable"]) {
-  test(`a legacy surface catalog failure ends the turn with a reference and no provider call (${typeof failure})`, async t => {
+  test(`a provider tool list failure ends the turn with a reference and no provider call (${typeof failure})`, async t => {
     const deps = createRouteDeps();
     const surface = createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
     const legacy = { ...surface };
-    // Older injected surfaces predate createRun; the route explicitly supports their meta-tool port.
-    Reflect.deleteProperty(legacy, "createRun");
     const app = express();
     app.use(express.json());
     registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
@@ -384,7 +382,7 @@ for (const failure of [new Error("tool catalog unavailable"), "tool catalog unav
   });
 }
 
-test("a legacy surface executes the provider's exact meta-tool call with the turn's surface emitter", async t => {
+test("the route dispatches the provider's exact command call with the turn's surface emitter", async t => {
   const deps = createRouteDeps();
   const surface = createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false });
   const calls: unknown[] = [];
@@ -395,7 +393,6 @@ test("a legacy surface executes the provider's exact meta-tool call with the tur
     await optional!.emitSurface!({ channel: "user_message", payload: { text: "Inspecting the note" } });
     return { content: "legacy-result" };
   } };
-  Reflect.deleteProperty(legacy, "createRun");
   const app = express(); app.use(express.json());
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
   createAssistantByokModule({ routeDeps: deps, reporter: testToolReporter() }, { toolSurface: legacy }).registerRoutes!({ app });

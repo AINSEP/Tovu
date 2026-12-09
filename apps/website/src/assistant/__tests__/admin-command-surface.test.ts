@@ -95,8 +95,8 @@ function searchHits(result: Parameters<typeof textOf>[0]): { id: string }[] {
 }
 
 function forCaller(s: ReturnType<typeof surface>, principal = PRINCIPAL) {
-  return { executeTool: (call: ReturnType<typeof call>, options?: Parameters<typeof s.executeTool>[1]) =>
-    s.executeTool({ principal, run: RUN, call }, options) };
+  return { executeTool: (request: ReturnType<typeof call>, options?: Parameters<typeof s.executeTool>[1]) =>
+    s.executeTool({ principal, run: RUN, call: request }, options) };
 }
 
 function call(name: string, input: unknown) {
@@ -141,7 +141,7 @@ function wireSchema(schema: unknown): unknown {
 }
 
 // 2026-10-08: only the Claude Code CLI had its own WebFetch; BYOK reaches `web_fetch_page` through these
-// three meta-tools. The execute leg uses a loopback IP literal, so the PRODUCTION guarded client the
+// four meta-tools. The execute leg uses a loopback IP literal, so the PRODUCTION guarded client the
 // manifest wires refuses it with no DNS lookup and no socket.
 test("BYOK can find, describe and run web_fetch_page, and the wired client refuses a private address", async () => {
   const s = surface();
@@ -976,6 +976,22 @@ function registerOutputTool(s: ReturnType<typeof surface>, id: string, output: u
     handler: async () => output,
   });
 }
+
+test("failed batches preserve both per-item evidence and image blocks", async () => {
+  const s = surface();
+  const image = { type: "image", mimeType: "image/png", data: "AAAA" } as const;
+  registerOutputTool(s, "fixture_batch_images", {
+    batch: true,
+    results: [{ index: 0, ok: true, result: "found cover" }, { index: 1, ok: false, error: "missing cover" }],
+    content: [image],
+  });
+  const result = await forCaller(s).executeTool(scriptedCall("fixture_batch_images", {}));
+  assert.equal(result.isError, true);
+  assert.ok(Array.isArray(result.content));
+  assert.deepEqual(result.content[0], image);
+  assert.match(JSON.stringify(result.content.slice(1)), /found cover/);
+  assert.match(JSON.stringify(result.content.slice(1)), /missing cover/);
+});
 
 test("routine admission applies to search, describe and dispatch", async () => {
   let readyOwner = false;

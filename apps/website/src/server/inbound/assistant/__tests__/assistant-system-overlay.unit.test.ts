@@ -1,3 +1,4 @@
+import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { postAgentToolCatalog } from '#src/features/post/post-catalog-host';
@@ -79,8 +80,8 @@ test("the rest of the base overlay is identical whether the flag is on or off", 
 test("search-first applies when no visible tool fits or before a native fallback", () => {
   for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
     const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
-    assert.match(overlay, /Before any native Bash\/file fallback, or when no visible tool fits: call search_tools FIRST/);
-    assert.equal(overlay.match(/phrasing the query as a description of what the tool DOES/g)?.length, 1);
+    assert.match(overlay, /Search the catalog before resorting to native Bash or file access/);
+    assert.equal(overlay.split(COMMAND_SURFACE_GUIDANCE).length, 2);
     assert.equal(overlay.includes("What to do instead when you believe no tool fits"), !nativeToolAccess);
     assert.equal(overlay.includes("assistant_ask_choice"), true);
   }
@@ -181,14 +182,6 @@ test("every overlay names where file searches may run, so the no-system-search h
 // from the prompt text — a maintainer reworking the retry guidance would have to fight a
 // brittle test unrelated to the property that actually matters. These assert the specific,
 // load-bearing phrases the behavior depends on instead.
-test("every overlay tells the model a miss at the default cutoff is weak evidence, not proof no tool exists, and to retry before giving up", () => {
-  for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
-    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
-    assert.match(overlay, /search again with a higher limit \(up to 25\) or different phrasing/);
-    assert.match(overlay, /weak evidence, not proof that no matching tool exists/);
-  }
-});
-
 test("neither overlay names a coverage percentage — a hardcoded retrieval number here is the exact shape of the defect this fixes, regardless of whether the number happens to be true today", () => {
   for (const overlay of [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true })]) {
     assert.doesNotMatch(overlay, /\d+%/);

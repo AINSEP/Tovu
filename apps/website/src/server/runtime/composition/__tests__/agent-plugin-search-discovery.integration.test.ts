@@ -19,7 +19,7 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
  * and `features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts`
  * sets for the per-plugin `agent_plugin_<id>` tools.
  *
- * `admin-command-surface.ts` publishes three meta-tools to the model — `search_tools`, `describe_tool`,
+ * `admin-command-surface.ts` publishes Jini’s standard meta-tools to the model — `search_tools`, `describe_tool`,
  * `execute_delegated_tool` — and nothing else. A tool the model cannot FIND through `search_tools` is
  * functionally a tool that does not exist. This composes the real `createAdminCommandSurface(Object.assign(..., { reporter: testToolReporter() }))` over
  * the full installed catalog (`installFirstPartyToolContributors()`, the same composition root call
