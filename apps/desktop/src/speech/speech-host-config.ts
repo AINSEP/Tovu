@@ -32,7 +32,8 @@ export function packagedSpeechHelperBinaryPath({ userDataDir }: { userDataDir: s
 export const macTranscriberMessages: MacTranscriberMessages = {
   compilerMissing: "swiftc-not-found: no Swift toolchain on this machine",
   compilerFailed: ({ stderr }) => `swiftc-failed: ${stderr || "unknown compiler error"}`,
-  invalidOutput: ({ stdout }) => `tovu speech: helper printed non-JSON output: ${stdout}`,
+  // Never echo stdout: on the transcribe path it can hold the spoken text, and failures are now reported.
+  invalidOutput: ({ stdout }) => `tovu speech: helper printed non-JSON output (${stdout.length} chars)`,
   cannotTranscribe: ({ reason }) => `tovu speech: cannot transcribe (${reason})`,
   recognitionFailed: ({ reason }) => `tovu speech: recognition failed (${reason})`,
 };

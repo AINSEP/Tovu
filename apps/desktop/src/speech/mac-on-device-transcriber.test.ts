@@ -102,7 +102,8 @@ test("ensureHelperCompiled compiles once and creates the parent directory first"
 });
 
 test("parseHelperJson throws a message that includes the raw stdout on malformed output", () => {
-  assert.throws(() => parseHelperJson({ stdout: "not json", invalidOutput: macTranscriberMessages.invalidOutput }), /not json/);
+  assert.throws(() => parseHelperJson({ stdout: "not json", invalidOutput: macTranscriberMessages.invalidOutput }), (error: Error) =>
+    /non-JSON output \(8 chars\)/.test(error.message) && !error.message.includes("not json"));
 });
 
 test("checkAvailability reports unavailable without spawning the helper when compilation fails", async () => {
@@ -253,10 +254,10 @@ test("the default native helper uses a separate protocol cache and preserves en-
 });
 
 // REGRESSION: fails if helper JSON primitives are accepted as protocol payloads.
-test("helper JSON must be an object, with the original host error wording", () => {
+test("helper JSON must be an object, with the host error wording and no raw output", () => {
   for (const stdout of ["null", "[]", "1", '"hello"']) {
     assert.throws(() => parseHelperJson({ stdout, invalidOutput: macTranscriberMessages.invalidOutput }), {
-      name: "Error", message: `tovu speech: helper printed non-JSON output: ${stdout}`,
+      name: "Error", message: `tovu speech: helper printed non-JSON output (${stdout.length} chars)`,
     });
   }
 });
