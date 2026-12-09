@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import { registerNativeSpeechIpc } from '@jini-ai/voice/desktop';
 import { buildDefaultTranscriptionPort, createNativeMacTranscriptionPort } from '@jini-ai/voice/macos';
-import { SPEECH_HOST, IPC_CHANNEL_IS_AVAILABLE, IPC_CHANNEL_TRANSCRIBE } from './speech-host-config.ts';
+import { SPEECH_HOST } from './speech-host-config.ts';
 type MacOverrides = Parameters<typeof createNativeMacTranscriptionPort>[1];
 const createMacOnDeviceTranscriptionPort = (_required: Record<string, never>, overrides: MacOverrides = {}) => createNativeMacTranscriptionPort(SPEECH_HOST.mac, overrides);
 const buildDefaultPort = ({ platform }: { platform: NodeJS.Platform }, overrides: MacOverrides = {}) => buildDefaultTranscriptionPort({ platform, host: SPEECH_HOST }, overrides);
@@ -80,6 +80,6 @@ test('unsupported default speech remains unavailable and IPC disposal removes bo
     port,
   });
   dispose();
-  assert.deepEqual(registered, [IPC_CHANNEL_IS_AVAILABLE, IPC_CHANNEL_TRANSCRIBE]);
+  assert.deepEqual(registered, ['tovu:speech:isAvailable', 'tovu:speech:transcribe']);
   assert.deepEqual(removed, registered);
 });

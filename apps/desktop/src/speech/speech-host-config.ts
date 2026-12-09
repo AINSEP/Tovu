@@ -8,15 +8,11 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { speechChannels } from "@jini-ai/voice/desktop/preload";
 import type { NativeSpeechHost } from "@jini-ai/voice/desktop";
 import type { MacSpeechHost, MacTranscriberMessages } from "@jini-ai/voice/macos";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const SPEECH_CHANNEL_NAMESPACE = "tovu:speech";
-const channels = speechChannels({ channelNamespace: SPEECH_CHANNEL_NAMESPACE });
-export const IPC_CHANNEL_IS_AVAILABLE = channels.isAvailable;
-export const IPC_CHANNEL_TRANSCRIBE = channels.transcribe;
 // The Jini helper takes an explicit locale and has a non-prompting availability probe.
 // Keep its cache separate so an existing legacy executable cannot bypass that protocol.
 // Resolved from THIS module's own directory (`src/speech/`), where the cache has always lived.

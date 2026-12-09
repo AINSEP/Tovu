@@ -6,7 +6,6 @@ import {
   nextPushToTalkState,
   type PushToTalkState,
 } from "@jini-ai/voice";
-import { describeCaptureError } from "../use-push-to-talk.hooks";
 
 describe("nextPushToTalkState", () => {
   it("starts idle", () => {
@@ -118,16 +117,5 @@ describe("describePushToTalkIndicator", () => {
   it("shows the real error reason when present, and a fallback when it is not", () => {
     expect(describePushToTalkIndicator({ status: "error", errorReason: "Permission denied" }).label).toBe("Permission denied");
     expect(describePushToTalkIndicator({ status: "error" }).label).toBe("Voice input failed");
-  });
-});
-
-describe("describeCaptureError", () => {
-  it("uses the real Error message when given one", () => {
-    expect(describeCaptureError({ error: new Error("NotAllowedError") })).toBe("NotAllowedError");
-  });
-
-  it("falls back to a fixed string for a non-Error rejection", () => {
-    expect(describeCaptureError({ error: "some string" })).toBe("Unknown error");
-    expect(describeCaptureError({ error: undefined })).toBe("Unknown error");
   });
 });

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { VoiceInputPort } from "../voice-input-port";
 import { NO_DESKTOP_SHELL_REASON, describeAvailability } from "@jini-ai/voice/react";
-import { createMicPushToTalkCapture } from "@jini-ai/voice/browser";
+import { createMicPushToTalkCapture, VoiceCaptureError } from "@jini-ai/voice/browser";
 import {
   INITIAL_PUSH_TO_TALK_STATE,
   describePushToTalkIndicator,
@@ -26,11 +26,23 @@ import {
  * real microphone.
  */
 
-/** A capture failure's `Error#message`, or a fixed fallback for a non-`Error` rejection (the DOM's
- *  own `getUserMedia` rejections are always real `Error`s, but a fake in a test might not be).
- *  @complexity Time/space: O(1). */
-export function describeCaptureError({ error }: { error: unknown }, _options = {}): string {
-  return error instanceof Error ? error.message : "Unknown error";
+function microphoneFailure({ error }: { error: unknown }): string {
+  // Jini 0.7.11 keeps this mapper private. Match names so cross-realm DOM exceptions still work.
+  const name = error !== null && typeof error === "object" && "name" in error ? error.name : undefined;
+  if (name === "NotAllowedError") {
+    return "Microphone access was denied. Allow microphone access and try again.";
+  }
+  if (name === "NotFoundError") {
+    return "No microphone was found. Connect a microphone and try again.";
+  }
+  return "Could not open the microphone. Check your microphone settings and try again.";
+}
+
+function transcriptionFailure({ error }: { error: unknown }): string {
+  // The public VoiceCaptureError supplies Jini's fixed capture copy. Other errors can contain
+  // browser/provider details, and Jini's voiceCaptureFailureCopy is not a public export.
+  if (error instanceof VoiceCaptureError) return error.message;
+  return "The recording could not be transcribed. Try recording again.";
 }
 
 interface UsePushToTalkOptions {
@@ -129,7 +141,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
         if (finish({ type: "transcript-ready" }) && text.trim().length > 0) onTranscript(text);
       },
       (error: unknown) => {
-        finish({ type: "transcribe-failed", reason: describeCaptureError({ error }) });
+        finish({ type: "transcribe-failed", reason: transcriptionFailure({ error }) });
       },
     );
   }, [onTranscript, transition]);
@@ -151,7 +163,7 @@ export function usePushToTalk({ options, overrides }: { options: UsePushToTalkOp
       (error: unknown) => {
         if (captureRef.current !== capture) return;
         captureRef.current = null;
-        transition({ type: "mic-denied", reason: describeCaptureError({ error }) });
+        transition({ type: "mic-denied", reason: microphoneFailure({ error }) });
       },
     );
     return true;
@@ -175,7 +187,8 @@ function useVoiceAvailability(
         if (!cancelled) setAvailability(result);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setAvailability({ available: false, reason: describeCaptureError({ error }) });
+        // describeAvailability maps these reason codes and never displays an unknown message.
+        if (!cancelled) setAvailability({ available: false, reason: error instanceof Error ? error.message : undefined });
       });
     return () => {
       cancelled = true;

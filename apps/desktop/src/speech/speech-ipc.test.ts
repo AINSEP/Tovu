@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { registerNativeSpeechIpc, MAX_TRANSCRIBE_SAMPLES, type TranscriptionPort } from "@jini-ai/voice/desktop";
 import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
-import { SPEECH_HOST, IPC_CHANNEL_IS_AVAILABLE, IPC_CHANNEL_TRANSCRIBE } from "./speech-host-config.ts";
+import { SPEECH_HOST } from "./speech-host-config.ts";
 // Bound with Tovu's product values exactly as `main/index.ts` binds them.
 type RegisterArgs = Omit<Parameters<typeof registerNativeSpeechIpc>[0], "host">;
 const registerSpeechIpc = (args: RegisterArgs, options: Parameters<typeof registerNativeSpeechIpc>[1] = {}) => registerNativeSpeechIpc({ ...args, host: SPEECH_HOST }, options);
@@ -32,8 +32,8 @@ function fakeIpcMain() {
 test("registerSpeechIpc registers both channels", () => {
   const ipcMain = fakeIpcMain();
   registerSpeechIpc({ ipcMain, isTrustedSender, port: { isAvailable: async () => ({ available: true }), transcribe: async () => ({ text: "", elapsedMs: 0 }) } });
-  assert.equal(typeof ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE), "function");
-  assert.equal(typeof ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE), "function");
+  assert.equal(typeof ipcMain.handlers.get("tovu:speech:isAvailable"), "function");
+  assert.equal(typeof ipcMain.handlers.get("tovu:speech:transcribe"), "function");
 });
 
 test("the isAvailable handler relays the injected port's result verbatim", async () => {
@@ -41,7 +41,7 @@ test("the isAvailable handler relays the injected port's result verbatim", async
   const port = { isAvailable: async () => ({ available: false, reason: "on-device-recognition-unavailable" }), transcribe: async () => assert.fail() };
   registerSpeechIpc({ ipcMain, isTrustedSender, port });
 
-  const result = await ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE)!(TRUSTED_EVENT);
+  const result = await ipcMain.handlers.get("tovu:speech:isAvailable")!(TRUSTED_EVENT);
   assert.deepEqual(result, { available: false, reason: "on-device-recognition-unavailable" });
 });
 
@@ -57,14 +57,14 @@ test("the transcribe handler encodes the incoming samples to WAV before handing 
   };
   registerSpeechIpc({ ipcMain, isTrustedSender, port });
 
-  const result = await ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(TRUSTED_EVENT, [0, 0.5, -0.5], 16000);
+  const result = await ipcMain.handlers.get("tovu:speech:transcribe")!(TRUSTED_EVENT, [0, 0.5, -0.5], 16000);
 
   assert.deepEqual(result, { text: "ok", elapsedMs: 10 });
   // 44-byte WAV header + 3 samples * 2 bytes each.
   assert.equal(receivedWav!.length, 44 + 6);
   assert.equal(receivedWav!.toString("ascii", 0, 4), "RIFF");
   for (const sampleRate of [16000, 48000]) {
-    await ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(TRUSTED_EVENT, [0, 0.5, -0.5], sampleRate);
+    await ipcMain.handlers.get("tovu:speech:transcribe")!(TRUSTED_EVENT, [0, 0.5, -0.5], sampleRate);
     assert.equal(receivedWav!.readUInt32LE(24), sampleRate);
     assert.equal(receivedWav!.readUInt32LE(28), sampleRate * 2);
     assert.deepEqual([0, 1, 2].map((index) => receivedWav!.readInt16LE(44 + index * 2)), [0, 16383, -16384]);
@@ -76,7 +76,7 @@ test("a rejected transcribe gives the IPC caller a safe error rather than a raw 
   const port = { isAvailable: async () => assert.fail(), transcribe: async () => { throw new Error("recognition failed"); } };
   registerSpeechIpc({ ipcMain, isTrustedSender, port });
 
-  await assert.rejects(() => ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(TRUSTED_EVENT, [0], 16000), {
+  await assert.rejects(() => ipcMain.handlers.get("tovu:speech:transcribe")!(TRUSTED_EVENT, [0], 16000), {
     message: /^The recording could not be transcribed\. Try recording again\.( \(error ERR-[\da-f-]+\))?$/i,
   });
 });
@@ -96,8 +96,8 @@ function registerRecording(options: { maxSamples?: number } = {}) {
     },
   };
   registerSpeechIpc({ ipcMain, isTrustedSender, port }, options);
-  const transcribe = (event: unknown, samples: unknown, sampleRate: unknown) => ipcMain.handlers.get(IPC_CHANNEL_TRANSCRIBE)!(event, samples, sampleRate);
-  const isAvailable = (event: unknown) => ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE)!(event);
+  const transcribe = (event: unknown, samples: unknown, sampleRate: unknown) => ipcMain.handlers.get("tovu:speech:transcribe")!(event, samples, sampleRate);
+  const isAvailable = (event: unknown) => ipcMain.handlers.get("tovu:speech:isAvailable")!(event);
   return { calls, transcribe, isAvailable };
 }
 
@@ -138,7 +138,7 @@ test("the sender check sees the sending frame's url, exactly", async () => {
   const seen: string[] = [];
   const port = { isAvailable: async () => ({ available: true }), transcribe: async () => assert.fail() };
   registerSpeechIpc({ ipcMain, port, isTrustedSender: ({ senderUrl }: { senderUrl: string }) => (seen.push(senderUrl), true) });
-  await ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE)!({ senderFrame: { url: "http://127.0.0.1:9/admin/x?y=1" } });
+  await ipcMain.handlers.get("tovu:speech:isAvailable")!({ senderFrame: { url: "http://127.0.0.1:9/admin/x?y=1" } });
   assert.deepEqual(seen, ["http://127.0.0.1:9/admin/x?y=1"]);
 });
 
@@ -223,7 +223,7 @@ test("a non-macOS host can register its default port, which reports unavailable"
   const ipcMain = fakeIpcMain();
   const port = buildDefaultTranscriptionPort({ platform: "linux", host: SPEECH_HOST });
   registerSpeechIpc({ ipcMain, isTrustedSender, port });
-  const result = await ipcMain.handlers.get(IPC_CHANNEL_IS_AVAILABLE)!(TRUSTED_EVENT) as { available: boolean; reason?: string };
+  const result = await ipcMain.handlers.get("tovu:speech:isAvailable")!(TRUSTED_EVENT) as { available: boolean; reason?: string };
   assert.equal(result.available, false);
   assert.ok(result.reason, "the unavailable port names why");
 });

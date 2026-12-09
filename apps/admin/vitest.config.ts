@@ -117,15 +117,13 @@ export default defineConfig({
     server: {
       deps: {
         /**
-         * `@jini-ai/ui`'s built `InteractiveHtmlEditor.js` does `import
-         * 'grapesjs/dist/css/grapes.min.css'`. Vitest externalizes node_modules packages by
+         * `@jini-ai/canvas`'s GrapesJS adapter for `InteractiveHtmlEditor` imports
+         * `grapesjs/dist/css/grapes.min.css`. Vitest externalizes node_modules packages by
          * default (skips Vite's transform, uses Node's native ESM loader for them), and Node's
          * loader has no `.css` handling, so any suite that transitively imports the html editor
          * (`PageEditor.tsx`, `PostEditor.tsx`, and anything that renders `Pages`/`Posts`) fails
-         * to even load with `TypeError: Unknown file extension ".css"`. Targeting just
-         * `["@jini-ai/ui", "grapesjs"]` (string or regex) was tried first and did NOT clear the
-         * error even though both packages match Vitest's own `matchPattern` substring check —
-         * inlining everything is the only setting that reliably routed the import through Vite's
+         * to even load with `TypeError: Unknown file extension ".css"`. Selective inlining was
+         * tried first and did not clear the error. Inlining everything reliably routes the import through Vite's
          * transform pipeline, where `css: false` above turns the stylesheet import into a no-op
          * instead of a raw Node import.
          */

@@ -1002,3 +1002,8 @@ When the Codex child process exits before reporting a result, the adapter emits 
 - N5 · OPEN (pre-existing) — The purchase session-rejection fixture fails its member update in both main baselines.
 - N6 · OPEN (pre-existing) — Stale owner session cleanup cannot capture an apply-mode restore point because `db-ops.ts` reads `runExclusive` from undefined in both main baselines.
 - N7 · OPEN (pre-existing) — The editor schema drift guard cannot resolve `@tiptap/core` from the admin package in both main baselines.
+
+## 2026-12-09 — Tovu's push-to-talk hook duplicates Jini's (found by: Opus reviewer (tovu-8f))
+
+- OPEN — `apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts` keeps a local orchestration fork because Jini Voice 0.7.11 bounds capture duration but does not time out transcription. The two hooks can drift, as their error copy did.
+- Add a transcription timeout option to Jini's `usePushToTalk`. Once it ships, migrate Tovu to that hook and `createPcmVoiceSource`, preserve the 30-second timeout, and remove the fork.

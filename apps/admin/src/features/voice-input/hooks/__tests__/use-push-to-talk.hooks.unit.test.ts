@@ -1,16 +1,16 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { describeCaptureError, usePushToTalk } from "../use-push-to-talk.hooks";
+import { usePushToTalk } from "../use-push-to-talk.hooks";
 import type { PushToTalkCapture, TranscriptionAvailability, TranscriptionResult } from "@jini-ai/voice";
+import { VoiceCaptureError } from "@jini-ai/voice/browser";
 import type { VoiceInputPort } from "../../voice-input-port";
 
 /**
  * @file Tests `usePushToTalk`'s orchestration — availability probing, pointer-down/up wiring, and
  * every capture outcome (mic granted, mic denied, transcript delivered, transcribe failed) — all
  * against a FAKE `VoiceInputPort` and a FAKE `PushToTalkCapture`. No real microphone, `AudioContext`,
- * or Electron IPC is touched anywhere in this file; recorder cleanup is covered separately in
- * `../../__tests__/mic-capture.unit.test.ts`.
+ * or Electron IPC is touched anywhere in this file. Jini tests the recorder and its cleanup.
  */
 
 function fakePort(overrides: Partial<VoiceInputPort> = {}): VoiceInputPort {
@@ -194,20 +194,34 @@ describe("usePushToTalk — recording lifecycle", () => {
     expect(onTranscript).not.toHaveBeenCalled();
   });
 
-  it("mic permission denial surfaces as the error indicator, not a silent no-op", async () => {
-    const capture = fakeCapture({ start: vi.fn().mockRejectedValue(new Error("Permission denied")) });
+  it("shows plain words when the browser rejects microphone access with NotAllowedError", async () => {
+    const denial = new DOMException("NotAllowedError: Permission denied", "NotAllowedError");
+    const capture = fakeCapture({ start: vi.fn().mockRejectedValue(denial) });
     const { result } = renderHook(() =>
       usePushToTalk({ options: { onTranscript: vi.fn(), voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
     );
     await waitFor(() => expect(result.current.available).toBe(true));
 
     act(() => { result.current.startHold(); });
-    await waitFor(() => expect(result.current.indicator.label).toBe("Permission denied"));
+    await waitFor(() => expect(result.current.indicator.label).toBe(
+      "Microphone access was denied. Allow microphone access and try again.",
+    ));
     expect(result.current.indicator.isRecording).toBe(false);
   });
 
-  it("a transcribe failure surfaces as the error indicator and never calls onTranscript", async () => {
-    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockRejectedValue(new Error("on-device-recognition-unavailable")) });
+  it.each([
+    {
+      kind: "provider errors",
+      error: new Error("on-device-recognition-unavailable"),
+      copy: "The recording could not be transcribed. Try recording again.",
+    },
+    {
+      kind: "known capture failures",
+      error: new VoiceCaptureError("empty-recording"),
+      copy: "No audio was captured. Hold the microphone button while speaking.",
+    },
+  ])("shows plain transcription copy for $kind and never calls onTranscript", async ({ error, copy }) => {
+    const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockRejectedValue(error) });
     const onTranscript = vi.fn();
     const { result } = renderHook(() =>
       usePushToTalk({ options: { onTranscript, voicePort: fakePort() }, overrides: { createCapture: () => capture } }),
@@ -217,7 +231,7 @@ describe("usePushToTalk — recording lifecycle", () => {
     act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
     act(() => result.current.endHold());
-    await waitFor(() => expect(result.current.indicator.label).toBe("on-device-recognition-unavailable"));
+    await waitFor(() => expect(result.current.indicator.label).toBe(copy));
 
     expect(onTranscript).not.toHaveBeenCalled();
   });
@@ -339,7 +353,9 @@ describe("usePushToTalk — recording lifecycle", () => {
     await waitFor(() => expect(result.current.available).toBe(true));
 
     act(() => { result.current.startHold(); });
-    await waitFor(() => expect(result.current.indicator.label).toBe("Permission denied"));
+    await waitFor(() => expect(result.current.indicator.label).toBe(
+      "Could not open the microphone. Check your microphone settings and try again.",
+    ));
 
     act(() => { result.current.startHold(); });
     await waitFor(() => expect(result.current.indicator.isRecording).toBe(true));
@@ -425,9 +441,4 @@ describe("usePushToTalk — unmount releases the microphone", () => {
     expect(capture.cancel).toHaveBeenCalledTimes(1);
     expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
   });
-});
-
-it("shows an Error's own message but keeps a non-Error capture rejection generic", () => {
-  expect(describeCaptureError({ error: new Error("Microphone disconnected") })).toBe("Microphone disconnected");
-  expect(describeCaptureError({ error: { message: "Opaque bridge payload" } })).toBe("Unknown error");
 });

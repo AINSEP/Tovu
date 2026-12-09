@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 
-import { IPC_CHANNEL_IS_AVAILABLE, IPC_CHANNEL_TRANSCRIBE } from "../speech/speech-host-config.ts";
+import { SPEECH_HOST } from "../speech/speech-host-config.ts";
 import { RUNNER_APP_CHECK_FOR_UPDATES_CHANNEL, RUNNER_APP_VERSION_CHANNEL } from "../contracts/app-version.ts";
 import { RUNNER_RESOURCES_GET_CHANNEL } from "../contracts/resources.ts";
 import { SITE_VIEW_PREFERENCE_CHANNELS as VIEWS } from "../contracts/site-view-preference.ts";
@@ -34,8 +34,7 @@ const source = fs.readFileSync(path.join(__dirname, "preload.mts"), "utf8");
 test("preload.mts uses the shared speech bridge with the Tovu channel namespace", () => {
   assert.match(source, /createSpeechBridge/);
   assert.match(source, /channelNamespace: 'tovu:speech'/);
-  assert.equal(IPC_CHANNEL_IS_AVAILABLE, "tovu:speech:isAvailable");
-  assert.equal(IPC_CHANNEL_TRANSCRIBE, "tovu:speech:transcribe");
+  assert.equal(SPEECH_HOST.channelNamespace, "tovu:speech");
 });
 
 test("preload.mts exposes both bridges — dropping either is what the port had to avoid", () => {
@@ -69,9 +68,9 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
         removeListener(channel: string, handler: (...args: unknown[]) => void) { listeners.get(channel)?.delete(handler); },
         invoke: async (channel: string, ...args: unknown[]) => {
         invokes.push([channel, ...args]);
-        if (channel === IPC_CHANNEL_IS_AVAILABLE) return availability;
+        if (channel === "tovu:speech:isAvailable") return availability;
         if (channel === CHAT.stop && stopReply) return stopReply;
-        return channel === IPC_CHANNEL_TRANSCRIBE ? transcription : `reply:${channel}`;
+        return channel === "tovu:speech:transcribe" ? transcription : `reply:${channel}`;
       } },
       webFrame: {
         getZoomLevel: () => { frameCalls.push(["getZoomLevel"]); return 2; },
@@ -114,7 +113,7 @@ test("the ESM preload exposes shared keys, runner and voice and maps methods to 
   assert.equal(await voice.isAvailable!(), availability);
   const samples = new Float32Array([0.1, -0.2]);
   assert.equal(await voice.transcribe!({ samples, sampleRate: 48000 }), transcription);
-  assert.deepEqual(invokes, [[IPC_CHANNEL_IS_AVAILABLE], [IPC_CHANNEL_TRANSCRIBE, samples, 48000]]);
+  assert.deepEqual(invokes, [["tovu:speech:isAvailable"], ["tovu:speech:transcribe", samples, 48000]]);
   assert.equal(invokes[1]![1], samples);
   const ownerStore = exposed.get("tovuOwnerStore")!;
   assert.ok(Object.isFrozen(ownerStore));

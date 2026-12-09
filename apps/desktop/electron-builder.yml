@@ -46,8 +46,9 @@ files:
   # (app-builder-lib/out/fileMatcher.js:177-220) builds the node_modules matcher from the `!`
   # patterns in `files:` ONLY, then prepends `**/*`. Positive patterns above are ignored there —
   # which is why `node_modules` ships at all despite never being named in this list.
-  # Keep @jini-ai/voice/dist/macos/speech-helper.swift in app.asar. Jini copies it to the writable
-  # speech cache before calling swiftc, so no extraResources copy or asarUnpack rule is needed.
+  # Keep @jini-ai/voice/dist/macos/speech-helper.swift in app.asar. The packaged main process sets
+  # host.mac.binaryPath under userData, so Jini stages the source there before invoking swiftc.
+  # A binaryPath override alone does not relocate staging. No extraResources or asarUnpack is needed.
   - "!node_modules/@oven/**/*"
   - "!node_modules/@rollup/**/*"
 

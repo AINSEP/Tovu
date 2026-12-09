@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-import { IPC_CHANNEL_IS_AVAILABLE, IPC_CHANNEL_TRANSCRIBE } from "./speech-host-config.ts";
 import { IMPORT_HANDOFF_CHANNELS } from "../contracts/import-handoff.ts";
 
 // Electron's sandbox neither strips TypeScript nor accepts ESM, so the deployed CommonJS text
@@ -46,7 +45,7 @@ function parsePreloadTsconfig(): ts.ParsedCommandLine {
 const preloadTsconfig = parsePreloadTsconfig();
 const compiledText = fs.readFileSync(COMPILED_PATH, "utf8");
 
-/** Every top-level `require(...)` call's argument, in source order — block comments are stripped
+/** Every static `require(...)` call's argument, in source order — block comments are stripped
  *  first so a doc comment merely MENTIONING a `require(...)` call (as the preload's own header does,
  *  to explain why one is forbidden) is never mistaken for an actual one. */
 function requiredSpecifiers(text: string): string[] {
@@ -64,7 +63,8 @@ test("the preload config includes speech source and the deployed bundle is fresh
 });
 
 test("the compiled preload requires nothing but \"electron\" — a sandboxed preload's require resolves no relative specifier", () => {
-  assert.deepEqual(requiredSpecifiers(compiledText), ["electron"]);
+  // Jini's bundled preload entry and Tovu's preload can each require Electron.
+  assert.deepEqual(new Set(requiredSpecifiers(compiledText)), new Set(["electron"]));
 });
 
 /** Runs the compiled preload in a `vm` context whose `require("electron")` is a recording stub and
@@ -91,7 +91,7 @@ function preloadAt(pathname: string) {
       sendToHost: (...args: unknown[]) => { sent.push(args); }, invoke: async (channel: string, ...args: unknown[]) => {
       invokes.push([channel, ...args]);
       if (channel === IMPORT_HANDOFF_CHANNELS.request) return { opened: true };
-      return channel === IPC_CHANNEL_IS_AVAILABLE ? availability : transcription;
+      return channel === "tovu:speech:isAvailable" ? availability : transcription;
     } },
     webUtils: { getPathForFile: (file: unknown) => { files.push(file); return "/tmp/dropped/file.txt"; } },
   };
@@ -130,7 +130,7 @@ test("compiled voice bridge forwards the channels, sample object and sample rate
   assert.equal(await f.exposed.tovuVoice.isAvailable(), f.availability);
   const samples = new Float32Array([0.1, -0.2]);
   assert.equal(await f.exposed.tovuVoice.transcribe({ samples, sampleRate: 16000 }), f.transcription);
-  assert.deepEqual(f.invokes, [[IPC_CHANNEL_IS_AVAILABLE], [IPC_CHANNEL_TRANSCRIBE, samples, 16000]]);
+  assert.deepEqual(f.invokes, [["tovu:speech:isAvailable"], ["tovu:speech:transcribe", samples, 16000]]);
   const transcriptionInvoke = f.invokes[1];
   assert.ok(transcriptionInvoke);
   assert.equal(transcriptionInvoke[1], samples);

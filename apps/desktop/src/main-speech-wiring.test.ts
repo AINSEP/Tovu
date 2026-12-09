@@ -1,54 +1,60 @@
 /**
- * @file Static-analysis tests for the Electron entry's (`src/main/index.ts`, formerly `main.ts`) speech
- * feature wiring. `main.ts` requires
- * `"electron"` at module scope, which resolves to a path string (not the real API) outside a real
- * Electron process — `require`-ing it under plain `node --test` would crash immediately without
- * proving anything (same constraint `preload-speech.test.ts` documents for its own file). What IS
- * testable without Electron is its SOURCE TEXT: whether `createWindow` hands the window module the
- * compiled speech preload, and whether `registerSpeechIpc` is handed the real `ipcMain` and the
- * shell-page sender check. That the preload reaches the
- * window's `webPreferences` is tested through the real module in `src/main/windows/app-window.test.ts`.
- *
- * Both `@jini-ai/voice/desktop` and `preload-speech.cts` document this exact gap in their own file headers
- * ("Not wired into main.ts yet") — this is the mic's actual failure mode inside the desktop shell:
- * every primitive (preload bridge, IPC handlers, on-device transcriber) is built and independently
- * tested, but nothing in `main.ts` ever connects them, so `window.tovuVoice` never exists even
- * inside Electron and the mic reports "needs the desktop app" while already running in it.
+ * Test the main entry's speech configuration without importing Electron. Window tests cover
+ * installing the selected preload and navigation-policy tests cover the IPC sender check.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import { speechHostFor, speechPreloadPathFor } from "./main/speech-wiring.ts";
+import { SPEECH_HOST } from "./speech/speech-host-config.ts";
 
-const MAIN_PATH = path.join(__dirname, "main", "index.ts");
-const source = fs.readFileSync(MAIN_PATH, "utf8");
-
-// WHEN it runs (before any boot mode can open a window, so an early isAvailable() call never races an
-// unregistered channel) is tested through `src/main/boot/boot-sequence.ts`'s `runDesktopBoot`, whose
-// `registerAppWideIpc` step this call belongs to. What stays text is the call's own arguments.
-test("main.ts calls registerSpeechIpc with the real ipcMain and the shell-page sender check", () => {
-  // Jini registers the explicitly selected real recognizer. The navigation policy test pins the sender check.
-  assert.match(source, /const speechPort = buildDefaultTranscriptionPort\(\{ platform: process\.platform, host: SPEECH_HOST \}/);
-  assert.match(source, /registerNativeSpeechIpc\(\s*\{\s*ipcMain,\s*isTrustedSender: \(\{ senderUrl \}\) => isShellPage\(\{ raw: senderUrl \}\),\s*host: SPEECH_HOST,\s*port: speechPort\s*\}\s*\)/);
-  assert.match(source, /app\.isPackaged\s*\? \{ binaryPath: packagedSpeechHelperBinaryPath\(\{ userDataDir: app\.getPath\("userData"\) \}\) \}/);
+test("unpackaged speech keeps the checkout host and helper cache", () => {
+  assert.equal(speechHostFor({ isPackaged: false, userDataDir: "/unused" }), SPEECH_HOST);
 });
 
-// `createWindow` hands `SPEECH_PRELOAD_PATH` to `src/main/windows/app-window.ts`, whose test pins that
-// it lands in `webPreferences.preload`. The constant itself lives in the entry, so this stays text.
-test("createWindow's preload is the compiled speech preload, dist/speech/preload-speech.cjs", () => {
-  const createWindowSource = source.slice(source.indexOf("function createWindow("), source.indexOf("function openSitesHomeWindow("));
-  assert.match(createWindowSource, /preloadPath: SPEECH_PRELOAD_PATH/, "createWindow must hand the speech preload to the window module");
-  const constant = source.match(/const\s+SPEECH_PRELOAD_PATH\s*=([^;]+);/);
-  assert.ok(constant, "expected the SPEECH_PRELOAD_PATH constant in the entry");
-  // `dist/speech/preload-speech.cjs` is what `tsconfig.preload.json` emits for
-  // `src/speech/preload-speech.cts` (`preload-speech.test.ts` asserts that half); pointing at the
-  // `.cts` source, or at the old hand-written `src/speech/preload-speech.cjs`, fails here.
-  assert.match(
-    constant[1] ?? "",
-    /["']dist["']\s*,\s*["']speech["']\s*,\s*["']preload-speech\.cjs["']/,
-    "preload path must be the compiled dist/speech/preload-speech.cjs",
+test("packaged speech changes only the mac helper path to the versioned userData cache", () => {
+  const userDataDir = path.join(tmpdir(), "Tovu User Data");
+  const originalBinaryPath = SPEECH_HOST.mac.binaryPath;
+  assert.deepEqual(speechHostFor({ isPackaged: true, userDataDir }), {
+    ...SPEECH_HOST,
+    mac: {
+      ...SPEECH_HOST.mac,
+      binaryPath: path.join(userDataDir, "speech", "jini-v1", "tovu-speech-helper"),
+    },
+  });
+  assert.equal(SPEECH_HOST.mac.binaryPath, originalBinaryPath, "packaged setup must not mutate the dev host");
+});
+
+test("Jini stages the archived Swift helper next to the packaged binary under userData", async (t) => {
+  const fixture = await mkdtemp(path.join(tmpdir(), "tovu-packaged-speech-"));
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const userDataDir = path.join(fixture, "User Data");
+  const sourcePath = path.join(fixture, "app.asar", "node_modules", "@jini-ai", "voice", "speech-helper.swift");
+  const swift = "// Swift source fixture\n";
+  // A directory stands in for Electron's readable archive path. Use a missing compiler so
+  // Jini performs the real copy but never needs Swift or a recognizer on the test machine.
+  await mkdir(path.dirname(sourcePath), { recursive: true });
+  await writeFile(sourcePath, swift);
+  const host = speechHostFor({ isPackaged: true, userDataDir });
+  const expectedBinaryPath = path.join(userDataDir, "speech", "jini-v1", "tovu-speech-helper");
+  assert.equal(host.mac.binaryPath, expectedBinaryPath, "keep any cache writes within this fixture");
+  const port = buildDefaultTranscriptionPort(
+    { platform: "darwin", host },
+    { sourcePath, compilerPath: path.join(fixture, "no-swiftc") },
+  );
+
+  assert.deepEqual(await port.isAvailable(), { available: false, reason: host.mac.messages.compilerMissing });
+  assert.equal(await readFile(`${expectedBinaryPath}.swift`, "utf8"), swift);
+});
+
+test("the speech preload resolves to the compiled sandboxed CommonJS file", () => {
+  const desktopRoot = path.resolve("desktop");
+  assert.equal(
+    speechPreloadPathFor({ desktopRoot }),
+    path.join(desktopRoot, "dist", "speech", "preload-speech.cjs"),
   );
 });

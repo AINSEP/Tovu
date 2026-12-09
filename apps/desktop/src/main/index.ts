@@ -145,7 +145,7 @@ import { isShellPageUrl, isSameOrigin, isExternalBrowserUrl, installGuestWindowO
 import { isHostedSignInLinkPath, isHostedMcpSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 import { registerNativeSpeechIpc } from "@jini-ai/voice/desktop";
 import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
-import { packagedSpeechHelperBinaryPath, SPEECH_HOST } from "../speech/speech-host-config.ts";
+import { speechHostFor, speechPreloadPathFor } from "./speech-wiring.ts";
 import { registerFindInPageIpc, relayFindResults } from "../find-in-page-ipc.ts";
 import { registerHandoffForwarding } from "@jini-ai/desktop-host/electron/handoff";
 import { IMPORT_HANDOFF_CHANNELS, IMPORT_HANDOFF_SENDER_REFUSED, importHandoffRequest } from "../contracts/import-handoff.ts";
@@ -282,15 +282,14 @@ interface SiteOpenOptions {
 }
 
 /** Preload for every window this shell creates, regardless of boot mode — see `createWindow`. It
- *  is what makes `window.tovuVoice` exist inside Electron at all; see `preload-speech.cts`'s and
- *  `@jini-ai/voice/desktop`'s own headers for the wiring gap this closes (both were built and tested with
- *  neither this path nor {@link registerSpeechIpc} ever called from here).
+ *  exposes `window.tovuVoice` inside Electron, while {@link registerNativeSpeechIpc} handles the
+ *  bridge's calls in the main process.
  *
  *  The COMPILED file, not `src/speech/preload-speech.cts` itself: Electron's sandboxed preload loader
  *  runs neither TypeScript nor ESM, so `npm run build:preload` (`tsconfig.preload.json`) emits it
  *  here, the same way {@link SITES_PRELOAD_PATH} is built. `npm run desktop` and `npm run package`
  *  both run that build first. */
-const SPEECH_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "speech", "preload-speech.cjs");
+const SPEECH_PRELOAD_PATH = speechPreloadPathFor({ desktopRoot: DESKTOP_ROOT });
 
 /** The built sites home renderer. `npm run build:renderer` produces it; `openSitesHomeWindow` reports its
  *  absence rather than opening a blank window on a source-only checkout. */
@@ -1065,11 +1064,10 @@ function registerAppWideIpc(): void {
   // call (fired from the preload the instant the page mounts) never races an unregistered
   // channel — see `SPEECH_PRELOAD_PATH`'s own doc for why this and the preload path are both
   // needed for `window.tovuVoice` to exist at all.
-  const speechPort = buildDefaultTranscriptionPort({ platform: process.platform, host: SPEECH_HOST }, app.isPackaged
-    ? { binaryPath: packagedSpeechHelperBinaryPath({ userDataDir: app.getPath("userData") }) }
-    : {});
-  registerNativeSpeechIpc({ ipcMain, isTrustedSender: ({ senderUrl }) => isShellPage({ raw: senderUrl }), host: SPEECH_HOST, port: speechPort });
-  // General, not sites-home-only: registered here for the same reason `registerSpeechIpc` is —
+  const host = speechHostFor({ isPackaged: app.isPackaged, userDataDir: app.getPath("userData") });
+  const speechPort = buildDefaultTranscriptionPort({ platform: process.platform, host });
+  registerNativeSpeechIpc({ ipcMain, isTrustedSender: ({ senderUrl }) => isShellPage({ raw: senderUrl }), host, port: speechPort });
+  // General, not sites-home-only: registered here for the same reason the speech channels are —
   // resolves its target from `event.sender` at call time, so it needs no per-window setup and is
   // harmless to register even for a boot mode whose window never calls it (no preload exposes
   // these channels outside the sites home window today). See `find-in-page-ipc.ts`.
