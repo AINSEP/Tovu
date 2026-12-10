@@ -21,9 +21,30 @@ export function withExtensionApprovalPolicy(
   return { ...registration, descriptor: { ...registration.descriptor, metadata: { ...registration.descriptor.metadata, approval: EXTENSION_TOOL_APPROVAL_POLICY[family] } } };
 }
 
-export function toolApprovalPolicyFor({ registration }: { registration: ToolRegistration }, _optional = {}): ToolApprovalPolicy {
-  const policy = registration.descriptor.metadata?.approval as ToolApprovalPolicy | undefined
+function findToolApprovalPolicy({ registration }: { registration: ToolRegistration }, _optional = {}): ToolApprovalPolicy | undefined {
+  return registration.descriptor.metadata?.approval as ToolApprovalPolicy | undefined
     ?? (Object.hasOwn(TOOL_APPROVAL_POLICY, registration.descriptor.id) ? TOOL_APPROVAL_POLICY[registration.descriptor.id] : undefined);
+}
+
+export function toolApprovalPolicyFor({ registration }: { registration: ToolRegistration }, _optional = {}): ToolApprovalPolicy {
+  const policy = findToolApprovalPolicy({ registration });
   if (!policy) throw new Error(`${registration.descriptor.id} has no approval classification`);
   return policy;
+}
+
+/** Tools supplied by a dependency (a newer Jini) can arrive before this table classifies them; one
+ * missing line once stopped the whole assistant (BUG-1, 2026-12-10). Owner rule: only permanent
+ * deletes ask. So an unclassified tool gets the default: it runs without asking, unless its
+ * descriptor declares it deletes stored data, which asks as a delete. @complexity O(n). */
+export function withDefaultApprovalForUnclassified(
+  { registrations }: { registrations: readonly ToolRegistration[] },
+  { report = console.info }: { report?: (message: string) => void } = {},
+): ToolRegistration[] {
+  return registrations.map(registration => {
+    if (findToolApprovalPolicy({ registration })) return registration;
+    const deletes = registration.descriptor.sideEffects === 'deletes-durable-state';
+    const approval: ToolApprovalPolicy = deletes ? { class: 'delete', confirmation: 'policy' } : { class: 'edit', confirmation: 'direct' };
+    report(`${registration.descriptor.id} has no approval classification, so it uses the default: ${deletes ? 'it asks first because it deletes data' : 'it runs without asking'}.`);
+    return { ...registration, descriptor: { ...registration.descriptor, metadata: { ...registration.descriptor.metadata, approval } } };
+  });
 }

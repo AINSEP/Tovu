@@ -8,6 +8,7 @@ import { createFrontendControl, createLostFrontendBindings } from "@jini-ai/daem
 import { adminFrontendOwner, adminFrontendRunOwner } from "#src/assistant/admin-frontend-owner";
 import { nodeSessionTimer } from "../../../platform/express/jini-routes.js";
 import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
+import { withDefaultApprovalForUnclassified } from "#src/assistant/assistant-tool-approval-policy";
 import { pageApprovalOptions } from "@jini-ai/daemon";
 import { FRONTEND_CONTROL_CAPABILITIES, withReadOnlyFrontendCapabilities } from "#src/assistant/frontend-control-capabilities";
 import { withReadOnlyToolConstraint } from "#src/assistant/read-only-tool-constraint";
@@ -106,7 +107,10 @@ const frontendControl = createFrontendControl({
 // full rationale. Every other registration passes through unchanged.
 // `withReadOnlyFrontendCapabilities` marks page.find_elements and admin.capture_screenshot read-only,
 // so the read-only delegated-tool gateway runs them (see `frontend-control-capabilities.ts`).
-for (const registration of withPageNavigateErrorRewrap({ registrations: withReadOnlyFrontendCapabilities({ registrations: frontendControl.toolRegistrations }), describeRefusal: describeAdminScreenRefusal })) {
+// A verb a newer Jini added before Tovu classified it gets the default approval and one info note,
+// instead of failing daemon start for every tool (BUG-1, 2026-12-10).
+for (const registration of withDefaultApprovalForUnclassified({ registrations: withPageNavigateErrorRewrap({ registrations: withReadOnlyFrontendCapabilities({ registrations: frontendControl.toolRegistrations }), describeRefusal: describeAdminScreenRefusal }) },
+  { report: message => console.info(`[agent-daemon] ${message}`) })) {
   // Page clicks carry arbitrary UI effects; apply the same reviewed host policy as WebMCP.
   // Every frontend registration needs a classification, including local chat operations.
   // The server's human chat-card exchange owns page approval for every transport. The browser

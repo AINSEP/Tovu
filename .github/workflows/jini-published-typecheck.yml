@@ -115,6 +115,16 @@ jobs:
       - name: Typecheck lane S/U table and kind pins
         run: npm exec --no -- tsrs -p tsconfig.lane-su-pins.json --noEmit
 
+      # Every tool the published @jini-ai/* hands the assistant needs a reviewed approval class. Jini
+      # 0.7.11 added six page tools without one and the agent daemon could not start (BUG-1,
+      # 2026-12-10); these tests ran only in the twice-weekly nightly, after the bump had landed.
+      - name: Assistant tool approval classifications (published @jini-ai/*)
+        run: >-
+          node --import tsx --test --experimental-test-module-mocks --test-concurrency=1
+          apps/website/src/assistant/__tests__/page-verb-approval.test.ts
+          apps/website/src/assistant/__tests__/tool-approval-catalog.test.ts
+          apps/website/src/server/inbound/assistant/__tests__/agent-daemon-scope-tools.unclassified-tool.integration.test.ts
+
       # On pull_request, checkout's merge result includes the target changes. Compare that result
       # with the target SHA so a stale PR branch cannot revive debt already removed from the target.
       # Control inventory and the admin write-transport ratchet use the same trusted base as routes.

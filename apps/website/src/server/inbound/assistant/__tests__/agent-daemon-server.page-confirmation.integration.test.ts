@@ -15,6 +15,7 @@ import { describeAdminScreenRefusal } from "#src/assistant/rewrap-page-navigate-
 import { createLostFrontendBindings } from "@jini-ai/daemon/http";
 import { ADMIN_TAB_LOST_FRONTEND_MESSAGES } from "#src/assistant/lost-frontend-binding";
 import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
+import { withDefaultApprovalForUnclassified } from "#src/assistant/assistant-tool-approval-policy";
 import { pageApprovalOptions } from "@jini-ai/daemon";
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
 import { startTestServer } from "../../../__tests__/helpers/http-test-server.js";
@@ -49,7 +50,7 @@ async function fixture({ missingRevision = false } = {}) {
   assert.ok(loop);
   await evaluateDaemonStatements([loop], {
     registry, surfaceExchanges, withReadOnlyFrontendCapabilities, withPageNavigateErrorRewrap, describeAdminScreenRefusal,
-    applyToolApprovalPolicy, pageApprovalOptions,
+    applyToolApprovalPolicy, pageApprovalOptions, withDefaultApprovalForUnclassified,
     execute: (...args: Parameters<typeof toolExecutor.execute>) => toolExecutor.execute(...args),
     lostFrontendBindings: createLostFrontendBindings({ messages: ADMIN_TAB_LOST_FRONTEND_MESSAGES }),
     frontendControl: { toolRegistrations: [registration, readRegistration] },

@@ -43,7 +43,7 @@ describe("the toolRegistrations registration loop", () => {
    * on the generic prefix alone would silently scope onto the wrong one.
    */
   const registrationLoopSource = (() => {
-    const startIndex = DAEMON_ENTRY_SOURCE.indexOf("for (const registration of withPageNavigateErrorRewrap(");
+    const startIndex = DAEMON_ENTRY_SOURCE.indexOf("for (const registration of withDefaultApprovalForUnclassified({ registrations: withPageNavigateErrorRewrap(");
     assert.ok(
       startIndex > -1,
       "this test's own anchor (the frontendControl.toolRegistrations loop's `for` statement, wrapped in " +
@@ -57,7 +57,7 @@ describe("the toolRegistrations registration loop", () => {
   test("the loop iterates withPageNavigateErrorRewrap(frontendControl.toolRegistrations), not the bare array", () => {
     assert.match(
       registrationLoopSource,
-      /for \(const registration of withPageNavigateErrorRewrap\(\{ registrations: withReadOnlyFrontendCapabilities\(\{ registrations: frontendControl\.toolRegistrations \}\), describeRefusal: describeAdminScreenRefusal \}\)\)/,
+      /for \(const registration of withDefaultApprovalForUnclassified\(\{ registrations: withPageNavigateErrorRewrap\(\{ registrations: withReadOnlyFrontendCapabilities\(\{ registrations: frontendControl\.toolRegistrations \}\), describeRefusal: describeAdminScreenRefusal \}\) \}/,
       "the registration loop must wrap frontendControl.toolRegistrations in withPageNavigateErrorRewrap(...) " +
         "before iterating — registering the bare array again would silently drop the page.navigate error rewrap",
     );
@@ -94,6 +94,7 @@ test("the daemon loop registers every frontend tool and preserves navigation suc
   const { createLostFrontendBindings } = await import("@jini-ai/daemon/http");
   const { ADMIN_TAB_LOST_FRONTEND_MESSAGES } = await import("#src/assistant/lost-frontend-binding");
   const { applyToolApprovalPolicy } = await import("#src/assistant/tool-approval-policy");
+  const { withDefaultApprovalForUnclassified } = await import("#src/assistant/assistant-tool-approval-policy");
   const { pageApprovalOptions } = await import("@jini-ai/daemon");
   const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
   const { createTimeoutScheduler } = await import("@jini-ai/daemon/scheduler");
@@ -113,7 +114,7 @@ test("the daemon loop registers every frontend tool and preserves navigation suc
     { descriptor: { id: "chat.send_message" }, policy: { authorize: () => "allow" }, handler: async () => ({ sent: true }) },
     { descriptor: { id: "admin.capture_screenshot" }, policy: { authorize: () => "allow" }, handler: async (ctx) => { throw new Error(`no frontend is bound to run "${ctx.run.id}"`); } },
   ];
-  await evaluateDaemonStatements([loop], { execute: () => { throw new Error("unexpected approval execution"); }, registry, lostFrontendBindings, withPageNavigateErrorRewrap, describeAdminScreenRefusal, withReadOnlyFrontendCapabilities, applyToolApprovalPolicy, pageApprovalOptions, surfaceExchanges, frontendControl: { toolRegistrations: registrations } });
+  await evaluateDaemonStatements([loop], { execute: () => { throw new Error("unexpected approval execution"); }, registry, lostFrontendBindings, withPageNavigateErrorRewrap, describeAdminScreenRefusal, withReadOnlyFrontendCapabilities, applyToolApprovalPolicy, pageApprovalOptions, withDefaultApprovalForUnclassified, surfaceExchanges, frontendControl: { toolRegistrations: registrations } });
   assert.deepEqual(registry.list({}).map(({ id }) => id).sort(), ["admin.capture_screenshot", "chat.send_message", "page.navigate"]);
   const executor = createToolExecutor({ registry });
   const request = { principal: { id: "principal" }, run: { id: "bound-run" }, toolId: "page.navigate", input: { page: "posts" } };
