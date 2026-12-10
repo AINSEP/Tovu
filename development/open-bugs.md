@@ -3,6 +3,48 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-10 — Claude Code can't start a run when personal MCP servers are OFF
+- Discovery: tovu-d6 stress run 2 (Opus agent), ADS-memory/reports/2026-12-10-tovu-stress/run-2-AC/BUGS.md R2-BUG-1.
+- Symptom: with personal MCP OFF, the first chat message gets a card "Claude Code can't hide its own tools" asking to turn personal MCP back ON; Cancel ends the run.
+- Class / Root: Jini agent-runtime 0.7.11. The run planner trusts `mcpIsolation` in the CLI definition (Claude Code's doesn't set it), while the arg builder already passes `--strict-mcp-config` — two sources of truth, no test ties them. Logged in Jini shared-lessons inbox.
+- Status: OPEN (Jini). Blocks the stress test.
+
+## 2026-12-10 — MCP consent card shown as a "Settings Set Value" tool row
+- Discovery: stress run 2, R2-BUG-2.
+- Symptom: the consent card reuses tool id `settings_set_value`, so it looks like the AI is changing settings; jargon text, no alternative; "Canceled." gives no next step.
+- Status: OPEN.
+
+## 2026-12-10 — Chat composer ignores the saved model; duplicate model labels
+- Discovery: stress runs 1 and 2 (BUG-3, R2-BUG-3).
+- Symptom: composer opens on Opus 5.5 though Sonnet 5.5 is saved (saved effort does stick); settings list shows Fable 5.2, Sonnet 5.5, Haiku 5.5 twice each.
+- Status: OPEN.
+
+## 2026-12-10 — Fresh site: Full CLI ON + all personal MCP ON; toggling one box cleared all 28
+- Discovery: stress runs 1 and 2 (BUG-4, R2-BUG-4).
+- Symptom: defaults are the owner's 2026-11-30 decision, but the safe setting can't be used with Claude Code (see first entry). After turning Full CLI off and clicking Claude Code's MCP box, all 28 boxes read OFF (cause not isolated).
+- Status: OPEN (the all-28 toggle).
+
+## 2026-12-10 — Starter template's developer comments ship in every public page
+- Discovery: stress run 2, R2-BUG-5. Every theme copied from the starter carries them.
+- Status: OPEN.
+
+## 2026-12-10 — Admin API gaps found while seeding the stress site
+- Discovery: stress run 2, R2-BUG-6.
+- Symptom: (1) members can't be created or re-enabled (disable is one-way); (2) page/post create with `bodyHtml` returns 201 but stores an empty body; (3) menu update takes `expectedVersion` while other routes take `version`, defaults to 0, error wrongly says "modified concurrently"; (4) unknown settings key returns 404 telling an API caller to "Refresh the settings page"; (5) posts can't be backdated.
+- Status: OPEN.
+
+## 2026-12-10 — Parked daemon's expected 503s logged as incidents
+- Discovery: stress run 2, R2-BUG-7 (16 incident ids in one session). Also seen: all-zero `ERR-0000-0000-0000-0000` id for the charts-recharts re-attach.
+- Status: OPEN.
+
+## 2026-12-10 — Stale 0-byte composio plugin lock adds ~2 min to boot
+- Discovery: stress run 1 BUG-5, still in run 2. Jini agent-plugins `persistent-state.ts` uses `staleMs: Infinity`; Jini release queue #9.
+- Status: OPEN (Jini).
+
+## 2026-12-10 — No test-stack start command; `.env` mixes the owner site into test stacks
+- Discovery: stress run 1 BUG-7. `node development/scripts/dev.mjs` fails ("Run agent asset staging through npm…"); `.env` pins TOVU_PUBLIC_URL :3000 and TOVU_SITE evolve-mkd. Seed script now exists: development/scripts/seed-stress-ashgrove.mjs.
+- Status: OPEN.
+
 ## 2026-12-10 — Assistant overlay tells the AI to ask before writes; ask-choice tool says not to
 - Discovery: found by the Opus scenario drafter for tovu-d6 while writing the stress-test list (ADS-memory/reports/2026-12-10-tovu-stress/SCENARIOS.md).
 - Symptom: `apps/website/src/assistant/assistant-system-overlay.ts` tells the AI to ask "especially before any action that writes… or changes what the live site serves". The `assistant_ask_choice` tool description (`apps/website/src/assistant/ask-choice-tool.ts`) says not to reconfirm ordinary writes or publishing. The two instructions conflict, so the AI may over-ask on clear prompts (owner rule: no over-gating). Owner 12-10: ask only when two readings lead to different lasting effects.
