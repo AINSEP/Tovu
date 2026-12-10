@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { postAgentToolCatalog } from '#src/features/post/post-catalog-host';
 import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
+import { askChoiceAgentToolCatalog } from "#src/assistant/ask-choice-tool";
 import { SYSTEM_PREAMBLE } from '#src/server/runtime/composition/modules/assistant-byok-preflight';
 import { assistantCliPermissions, TOOLS_FIRST_RULE, ASSISTANT_DISALLOWED_TOOLS, resolveAssistantDisallowedTools } from "@tovu/contracts/assistant-native-fallbacks";
 
@@ -85,6 +86,21 @@ test("search-first applies when no visible tool fits or before a native fallback
     assert.equal(overlay.includes("What to do instead when you believe no tool fits"), !nativeToolAccess);
     assert.equal(overlay.includes("assistant_ask_choice"), true);
   }
+});
+
+// Bug (open-bugs 2026-12-10, "Assistant overlay tells the AI to ask before writes"): the overlay
+// told the model to ask "especially before any action that writes…", contradicting
+// assistant_ask_choice's own "Do not use it to reconfirm ordinary writes" and the owner rule that
+// only permanent deletes confirm.
+test("no overlay variant tells the model to confirm ordinary writes before acting", () => {
+  for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
+    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess, messageRelayEnabled: true });
+    assert.doesNotMatch(overlay, /especially before any action that writes/);
+    assert.doesNotMatch(overlay, /confirm(ation)? before (any )?(write|writing|overwrit|chang)/i);
+  }
+  assert.doesNotMatch(SYSTEM_PREAMBLE, /especially before any action that writes/);
+  const askChoice = askChoiceAgentToolCatalog.find(tool => tool.name === "assistant_ask_choice")!;
+  assert.match(askChoice.description, /Do not use it to reconfirm ordinary writes/);
 });
 
 test("publish this page resolves the current entry and sends only its exact page key", () => {

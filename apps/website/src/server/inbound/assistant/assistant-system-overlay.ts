@@ -231,8 +231,7 @@ function overlayRenderingAndAsking(nativeToolAccess: boolean): string {
     (nativeToolAccess ? "Use native skills or standalone artifacts when the request needs them. " :
       "Do not reach for a general-purpose charting/dataviz skill or write a static HTML file as a substitute. ") +
     "When you need a decision, a " +
-    "confirmation, or a choice between options from the administrator — especially before any " +
-    "action that writes, overwrites, or changes what the live site serves — ask through an " +
+    "confirmation, or a choice between options from the administrator, ask through an " +
     "interactive surface, not by describing the options in prose and waiting: an administrator " +
     "reading a paragraph has no reliable way to notice a question was buried in it, so \"say the " +
     "word and I'll do it\" prose is the failure this replaces, not a courtesy. Call " +
