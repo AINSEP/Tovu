@@ -1,5 +1,8 @@
 # AGENTS.md
 
+## Second opinion before architecture decisions (owner, 2026-12-10)
+Before committing to architecture or module boundaries, API/protocol/schema design, a data-model change, a big refactor or migration, a "this code is dead, delete it" claim, or a disputed root cause / choice between two fixes, ask Gemini 4 Neon from the repo root (plan mode is read-only; `-p` goes last): `agy --model "Gemini 4 Neon (High)" --mode plan --print-timeout 600s -p "$(cat /path/prompt.md)"`. Give it the evidence, not your conclusion, and ask where it disagrees. Record "Second opinion: Gemini 4 Neon agreed/disagreed because …" in the decision doc or commit; ask the owner when you disagree on something that matters. Skip for small mechanical edits.
+
 ## Shared gotchas (TEMPORARY cross-product link, owner 2026-12-05; remove later)
 Before debugging a CI, Codex, Jini-package, packaging or database problem, search the shared gotchas file for the symptom (don't read it whole): `rg -n "<error text>" /Users/la/Programming/Jini/ADS-memory/shared-lessons/gotchas.md`. When you hit something other apps' agents will likely hit, add an entry there in its format. This local path links products together on purpose for now; it is scheduled to be replaced, so don't build on it.
 
