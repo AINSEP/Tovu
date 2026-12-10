@@ -9,6 +9,7 @@ import { formatPluginToolPointer } from './bundled-catalog.js';
 import type { AgentPluginPreferencesPort } from '@jini-ai/agent-plugins/site/service-ports';
 import { resolveAgentPluginGuidance, rankInstalledAgentPlugins } from './lifecycle.js';
 import { agentPluginsToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
+import { omitPlaybook } from '#src/assistant/playbook';
 
 /** Only the ports read by automatic plugin guidance and its settings write. */
 export interface AutomaticPluginDeps extends AgentPluginSearchToolDeps {
@@ -28,7 +29,8 @@ export function createAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice
     preferences: deps.preferences,
     siteTitleReady: deps.siteTitleReady,
     list: () => loadAgentPluginSearchCandidates(deps),
-    rank: rankInstalledAgentPlugins,
+    // The host puts the playbook in every system prompt; ranking it again would double its tokens.
+    rank: (input, optional) => omitPlaybook({ items: rankInstalledAgentPlugins(input, optional) }),
     resolveForEntry: ({ workspaceId }) => bindAutomaticGuidanceResolver({ workspaceLayout: deps.agentPluginLayout.forWorkspace({ workspaceId }), resolveGuidance: resolveAgentPluginGuidance }),
     formatPluginToolPointer, createAutomaticAgentPluginUse, readChatAgentPluginState,
     catalog: agentPluginGuidanceCatalog,

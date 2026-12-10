@@ -15,6 +15,7 @@ import type { createAutomaticPluginRuns } from "#src/features/agent-plugins/auto
 import { createAiTraceRecorder } from "@jini-ai/core/contracts/ai-trace";
 import { readChatAgentPluginState } from "@jini-ai/agent-plugins/lifecycle";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
+import { omitPlaybook } from "#src/assistant/playbook";
 import { randomUUID } from "node:crypto";
 import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
@@ -182,7 +183,8 @@ export type ByokTurnContext = {
 async function loadPinnedPluginGuidance({ pinned }: { pinned: string[] }, routeDeps: RouteDeps): Promise<{ prefix: string; skippedPinned: boolean }> {
     let skippedPinned = false;
     let prefix = "";
-    for (const pluginId of pinned) {
+    // The playbook is already in the system prompt (resolveByokSystemPrompt).
+    for (const pluginId of omitPlaybook({ items: pinned })) {
       // Explicit attachments bypass relevance matching, but a failed attachment must not end a run
       // or discard guidance from the other picks. The lifecycle still enforces activation and trust.
       try {

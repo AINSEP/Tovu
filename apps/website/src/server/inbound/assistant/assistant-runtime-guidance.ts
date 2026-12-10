@@ -5,6 +5,7 @@ import type { ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { agentSupportsChromeIntegration, agentSupportsSubagents } from "@jini-ai/agent-runtime";
 import { type RuntimeAgentDef, type RuntimeCapabilityMap } from "@jini-ai/core/contracts/agents";
+import { PLAYBOOK_POINTER, warnPlaybookFallback } from "../../../assistant/playbook.js";
 import { readAssistantRuntimePreferences, type AssistantRuntimePreferenceDeps, type AssistantRuntimePreferences } from "../../../assistant/runtime-preferences.js";
 
 /** Reply guidance; Normal deliberately contributes no text to the existing overlay. */
@@ -92,6 +93,8 @@ export interface AssistantRuntimeGuidanceInput {
   pickedFolder?: string;
   /** The same detached, redacted launch snapshot returned by chat_settings_get. */
   chatSettings?: ChatSettingsSnapshot;
+  /** The how-tovu-works playbook, or its pointer when the plugin is off or unreadable. */
+  playbook?: string;
 }
 
 /** Owner 2026-10-27: the picked folder is readable (read-only) so the agent can build from its assets;
@@ -106,11 +109,13 @@ interface AssistantRuntimeRunOptions {
   allowedTools?: readonly string[];
 }
 
-/** The run's runtime guidance block. Each sentence is followed by a space, matching the overlay
- * blocks it is appended after; empty when nothing applies, leaving the overlay byte-identical.
- * Pure, O(1). */
+/** The run's runtime guidance block. The playbook comes first as its own paragraph block, ahead
+ * of the per-run sentences, so the stable text stays in the cacheable prefix. Each sentence is
+ * followed by a space, matching the overlay blocks it is appended after; empty when nothing
+ * applies, leaving the overlay byte-identical. Pure, O(1). */
 export function buildAssistantRuntimeGuidance({ input }: { input: AssistantRuntimeGuidanceInput | undefined }, _options = {}): string {
-  return [
+  const playbook = input?.playbook ? `\n\n${input.playbook}\n\n` : "";
+  return playbook + [
     buildPreferSubagentsGuidance({ effective: input?.preferSubagents === true }),
     input?.claudeInChrome === true ? CLAUDE_IN_CHROME_GUIDANCE : "",
     buildBrowserBusyGuidance({ input }),
@@ -181,10 +186,11 @@ function claimBrowserWhenWanted(
  * Chrome support also needs `probeChrome` to confirm the CLI accepts `--chrome`; without a probe
  * it is treated as unsupported, which emits no flag (byte-identical to Jini's own drop).
  * `claimBrowser` is asked only for a run that would use Chrome (owner, supported, switched on).
+ * `readPlaybook` reads the site's how-tovu-works playbook once per run; without it no playbook is added.
  * @complexity O(k) for k fixed preference keys plus one registry lookup and at most one probe. */
 export async function resolveAssistantRuntimeLaunch(
   { deps, principalId, agentId, subagentsEnabled, isOwner }: { deps: AssistantRuntimePreferenceDeps; principalId: string; agentId: string; subagentsEnabled: boolean; isOwner: boolean },
-  { getDef, probeChrome, claimBrowser }: { getDef?: RuntimeDefLookup; probeChrome?: AssistantChromeProbe; claimBrowser?: () => boolean } = {},
+  { getDef, probeChrome, claimBrowser, readPlaybook }: { getDef?: RuntimeDefLookup; probeChrome?: AssistantChromeProbe; claimBrowser?: () => boolean; readPlaybook?: () => Promise<string> } = {},
 ): Promise<AssistantRuntimeLaunch> {
   const preferences = await readAssistantRuntimePreferences({ deps, principalId }, {});
   const lookup = getDef ? { getDef } : {};
@@ -192,8 +198,10 @@ export async function resolveAssistantRuntimeLaunch(
   const runtimeSupportsChrome = agentSupportsChromeIntegration({ agentId }, lookup) && await probeChrome?.({ agentId }) === true;
   const wanted = resolveClaudeInChromeEffective({ useClaudeInChrome: preferences.useClaudeInChrome, runtimeSupportsChrome, isOwner });
   const { effective: claudeInChrome, busy: browserBusy } = claimBrowserWhenWanted({ wanted, claimBrowser });
+  // A failed site read must not block the run; the pointer still names the skill to load.
+  const playbook = readPlaybook ? await orFallback({ work: readPlaybook, fallback: PLAYBOOK_POINTER, step: 'Read the how-tovu-works playbook' }, { observe: warnPlaybookFallback }) : undefined;
   return {
-    guidance: { preferSubagents: resolvePreferSubagentsEffective({ preferSubagents: preferences.preferSubagents, runtimeSupportsSubagents, subagentsEnabled }), claudeInChrome, ...(browserBusy ? { browserBusy } : {}), replyLength: preferences.replyLength },
+    guidance: { preferSubagents: resolvePreferSubagentsEffective({ preferSubagents: preferences.preferSubagents, runtimeSupportsSubagents, subagentsEnabled }), claudeInChrome, ...(browserBusy ? { browserBusy } : {}), replyLength: preferences.replyLength, ...(playbook ? { playbook } : {}) },
     runOptions: buildClaudeInChromeRunOptions({ runtimeSupportsChrome, effective: claudeInChrome }),
   };
 }

@@ -16,6 +16,8 @@ import { createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
 import { openChatDb } from "#src/platform/db/sqlite/chat-db";
 import { chatKernel } from "#src/platform/db/chat-kernel";
 import { createChatRunLedger, createChatStoreFactory, createSqliteAgentSessionStore } from "#src/assistant/index";
+import { readPlaybook } from "#src/assistant/playbook";
+import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 
 async function fixture(t: import("node:test").TestContext, overrides: Partial<Pick<ReturnType<typeof createRouteDeps>, "tracker" | "aiTraceSink">> = {}) {
   const base = createRouteDeps();
@@ -215,4 +217,16 @@ test("daemon diagnostic metadata is admitted on the sender and the authenticated
   assert.deepEqual(received, Array.from({ length: 2 }, () => ({
     operation: "application.error", attributes: { process: "daemon", workspaceId: f.server.workspaceId, incidentId, runId }, level: undefined,
   })));
+});
+
+test("the daemon reads the site's how-tovu-works playbook through the trusted resolver, never a caller-chosen workspace", async t => {
+  const f = await fixture(t);
+  const expected = await readPlaybook({ workspaceLayout: f.server.agentPluginLayout.forWorkspace({ workspaceId: f.server.workspaceId }), resolve: resolveAgentPluginRefs });
+  assert.equal(await f.core.readPlaybook(), expected);
+  assert.ok(expected.length > 0);
+  const url = `${f.baseUrl}/internal/agent-daemon-core`;
+  for (const body of [{ operation: "playbook", input: { workspaceId: "foreign" } }, { operation: "playbook" }]) {
+    const response = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${f.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    assert.equal(response.status, 400, JSON.stringify(body));
+  }
 });

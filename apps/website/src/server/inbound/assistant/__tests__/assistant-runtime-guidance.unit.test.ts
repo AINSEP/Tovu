@@ -18,6 +18,7 @@ import {
   resolveAssistantRuntimeLaunch,
   resolvePreferSubagentsEffective,
 } from "../assistant-runtime-guidance.js";
+import { PLAYBOOK_POINTER } from "../../../../assistant/playbook.js";
 
 test("the delegation guidance is the owner's exact text", () => {
   assert.equal(PREFER_SUBAGENTS_GUIDANCE,
@@ -239,4 +240,25 @@ test("run guidance includes the exact bounded chat settings snapshot", () => {
   const chatSettings = { agent: "claude", capabilities: { userMcp: false }, verdict: "RUN" };
   const text = buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, replyLength: "normal", chatSettings } as never });
   assert.equal(text, `Tools provided here — this run's settings: ${JSON.stringify(chatSettings)} `);
+});
+
+test("launch: the site's playbook joins this run's guidance; a failed read gives the pointer; no port adds nothing", async () => {
+  const body = "# How Tovu works\nUse Tovu tools first.";
+  const withBody = await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}) }, { ...probed, readPlaybook: async () => body });
+  assert.equal(withBody.guidance.playbook, body);
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const failed = await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}) }, { ...probed, readPlaybook: async () => { throw new Error("site down"); } });
+    assert.equal(failed.guidance.playbook, PLAYBOOK_POINTER);
+  } finally { console.warn = warn; }
+  const none = await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}) }, probed);
+  assert.equal("playbook" in none.guidance, false);
+});
+
+test("the playbook is the first block of the runtime guidance, ahead of the per-run sentences", () => {
+  const body = "# How Tovu works\nUse Tovu tools first.";
+  const guidance = buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, replyLength: "short", playbook: body } });
+  assert.equal(guidance, `\n\n${body}\n\n${SHORT_REPLY_GUIDANCE} `);
+  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, replyLength: "normal", playbook: body } }), `\n\n${body}\n\n`);
 });
