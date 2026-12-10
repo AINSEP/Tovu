@@ -522,7 +522,6 @@ test("daemon remote discovery and the real BYOK root expose the identical tool-i
 });
 
 test("W7–9 guidance resolves named readers through CLI and BYOK catalogs", async () => {
-  const { SITE_GUIDE_POINTER } = await import("../site-guide-pointer.js");
   const { createAssistantByokModule } = await import("../../server/runtime/composition/modules/assistant-byok.js");
   const { buildDaemonToolSurface } = await import("../../server/inbound/assistant/__tests__/helpers/daemon-tool-surface.js");
   const daemonDeps = createRouteDeps();
@@ -538,6 +537,4 @@ test("W7–9 guidance resolves named readers through CLI and BYOK catalogs", asy
       assert.ok(ids.includes(id), `both assembled catalogs expose ${id}`);
     }
   }
-  assert.match(SITE_GUIDE_POINTER, /delegated executor in your tool list/, "guidance follows the advertised transport");
-  assert.doesNotMatch(SITE_GUIDE_POINTER, /execute_readonly_delegated_tool/, "guidance never assumes a particular proxy");
 });

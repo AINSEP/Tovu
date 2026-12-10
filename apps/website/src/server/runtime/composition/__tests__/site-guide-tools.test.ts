@@ -6,9 +6,9 @@ import { InMemorySettingsRepo, getEffective } from "@jini-ai/core/settings";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 import type { SiteGuideEngine } from "#src/features/site-guide/index";
-import { buildBaseSystemOverlay } from "#src/server/inbound/assistant/assistant-system-overlay";
-import { SYSTEM_PREAMBLE } from "../modules/assistant-byok-preflight.js";
-import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { PLAYBOOK_POINTER } from "#src/assistant/playbook";
 import { buildSiteGuideRegistrations, contributeSiteGuideTools, readSiteGuideInput, siteGuideDerivedRisk } from "../site-guide-tools.js";
 import { nativeToolMetadata, siteGuideToolMetadata as toolMetadata } from "#src/contracts/core/tool-metadata/index";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
@@ -94,8 +94,12 @@ test("any other guide failure propagates unchanged and is never reclassified as 
     await assert.rejects(buildSiteGuideRegistrations({ deps: deps() }, { engine })[0]!.handler(context({ operation: "overview" })), error => error === failure);
   }
 });
-test("every admin execution path receives the same vendor-neutral learning pointer", () => {
-  for (const overlay of [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), SYSTEM_PREAMBLE]) assert.ok(overlay.startsWith(SITE_GUIDE_POINTER));
+// Both execution paths now carry the how-tovu-works playbook (or its load pointer when the read fails);
+// the injection itself is pinned by assistant-runtime-guidance and assistant-byok-routes tests.
+test("every admin execution path learns site_guide from the vendor-neutral playbook", () => {
+  const playbook = readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
+  assert.ok(playbook.includes('site_guide({"operation":"overview"})'));
+  assert.ok(PLAYBOOK_POINTER.includes('load_agent_plugin({"pluginId":"how-tovu-works"})'));
   assert.deepEqual(TOVU_CAPABILITY_CARDS.map(card => card.id), ["content", "forms", "widgets", "themes", "members", "seo", "deploy", "backup", "plugins", "jini-packages"]);
 });
 

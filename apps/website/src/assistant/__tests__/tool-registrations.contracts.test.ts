@@ -164,6 +164,9 @@ import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
 import { createCommandSurface } from '@jini-ai/mcp';
 import { buildBaseSystemOverlay } from '../../server/inbound/assistant/assistant-system-overlay.js';
+import { readFileSync } from 'node:fs';
+import { join as joinPath } from 'node:path';
+import { bundledAgentPluginsDir } from '#src/platform/site-dir/product-root';
 
 const contributions = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
@@ -232,7 +235,8 @@ function registrationsById(existing?: ContentTypeRecord): Map<string, ToolRegist
 test('every tool description and explicit prompt call names only declared input arguments', () => {
   const descriptors = [...registrationsById().values()].map(tool => tool.descriptor).concat(createCommandSurface({ commands: [], dispatch: () => undefined }).providerTools);
   const byId = new Map(descriptors.map(tool => [tool.id, tool]));
-  const prompts = [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true })];
+  const playbook = readFileSync(joinPath(bundledAgentPluginsDir({}, { env: {} }), 'how-tovu-works', 'skills', 'how-tovu-works', 'SKILL.md'), 'utf8');
+  const prompts = [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true }), playbook];
   for (const tool of descriptors) {
     const schema = tool.inputSchema as { properties?: Record<string, { description?: string }> } | undefined;
     const fields = schema?.properties ?? {};

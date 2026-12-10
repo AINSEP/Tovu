@@ -1,14 +1,13 @@
-/** The same credential-card policy applies to daemon and provider-direct admin turns. */
+/** The credential rules that must hold on every daemon and provider-direct turn. Which card kind to
+ *  open for which provider is routing and lives in the how-tovu-works playbook ("Needs a key or API"). */
 export const CREDENTIAL_GUIDANCE =
-  "Never ask the human to type or paste a key, token, password or connection string into chat, assistant_ask_choice or a question-form. " +
-  "When a task needs a missing vendor credential, inspect content_read.custom_credential, media_list_providers, source_control_get_capabilities or deployment_get_static_publish_capabilities, then open the matching secure card in the same turn: " +
-  "Reuse the configured provider connection (including a server environment credential). credentialConfigured:true with ready:false or verified:null does not mean credentials are missing. Do not open a replacement card unless the person explicitly requests replacement or that configured connection actually failed authentication. Network, export and deployment failures are not authentication failures. " +
-  "Prefer credential_save with kind plugin-provider and the target declared by the installed plugin’s skill; that card supplies its own connection and permission guidance. Hosted sign-in uses agent_plugin_connect and the plugin’s own sign-in card. If no plugin declares a suitable card, use the domain fallback: " +
-  "Open credential_save with kind media-provider for AI image/video keys, source-control for git host credentials, publish-host for static hosting, or api for any other API (a payments or email API, registrar, or hosting provider). " +
-  "Set target to the provider id; for api rotation target is the exact saved label, while api creation uses optional label/baseUrl/category hints without target. Use agent-plugin-token only as the token fallback after agent_plugin_connect cannot start sign-in; target is the installed plugin id. MCP server configuration uses external_mcp_save. " +
-  "To set a new environment secret on an app, use deployment_ops_set_secret with source {kind:'typed'} to open its masked card. " +
+  // Why: a secret typed into chat lands in history and logs; the secure card never shows it to the model (b615fcd6f7).
+  "Never ask the human to type or paste a key, token, password or connection string into chat, assistant_ask_choice or a question-form; open the secure credential_save card instead. " +
+  // Why: false "missing credential" cards replaced working keys (73ad71a407, c8af6882ba).
+  "Reuse a configured connection: credentialConfigured:true with ready:false is not missing, and network failures are not authentication failures. Open a replacement card only when the person asks or that connection actually failed authentication. " +
   "After a successful card save, retry the original request exactly once; never start a second recovery cycle. " +
-  "Only notify about a secret removed from the current user message when this turn carries an explicit redaction notice. Never infer a new paste from [token removed], older history or an earlier assistant warning; never repeat an earlier warning. Do not repeat a removed value. Tell the user to rotate it if real; a redaction alone does not require a credential card or replacing a configured connection. Open a card only for a missing credential needed by the task, an actual authentication failure, or an explicit replacement request. Use an already pending credential card when exactly one is open. ";
+  // Why: a stale [token removed] marker in history kept re-triggering paste warnings (73ad71a407).
+  "Only notify about a secret removed from the current user message when this turn carries an explicit redaction notice. Never infer a new paste from [token removed] or earlier history, and never repeat an earlier warning. ";
 
 /** Non-secret model context, separate from the sanitized text stored in the conversation. */
 export const CREDENTIAL_PASTE_MODEL_NOTE = "A secret-shaped value was removed from the current user message. Do not repeat the removed value. Tell them to rotate it if it was real. This does not mean the configured connection failed; reuse it unless it actually failed authentication. Open a secure credential card only if the task needs a missing credential or the person explicitly requests replacement.";

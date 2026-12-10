@@ -10,7 +10,7 @@ import { type SiteInspectionToolDeps } from '#src/features/site-inspection/deps'
 import { buildSiteInspectionRegistrations } from '../../features/site-inspection/tool-registrations.js';
 import { buildSiteGuideRegistrations } from '../../server/runtime/composition/site-guide-tools.js';
 import type { TovuSiteGuideDeps } from '../../server/runtime/composition/site-guide.js';
-import { SITE_GUIDE_POINTER } from '../site-guide-pointer.js';
+import { TOOLS_FIRST_RULE } from '@tovu/contracts/assistant-native-fallbacks';
 import { deriveContentReadRegistrations } from '../content-read-tool.js';
 import { executeRegisteredTool } from './fixtures/execute-registered-tool.js';
 
@@ -65,8 +65,7 @@ test('a one-element guide topic array keeps the existing scalar service contract
     { operation: 'explain', topic: 'theme' });
 });
 
-test('the shared system pointer names tool alternatives to shell for routine site work', () => {
-  for (const name of ['fs_list_files', 'theme_list_files', 'theme_read_file', 'media_import_local_file', 'media_import_from_url']) assert.ok(SITE_GUIDE_POINTER.includes(name), name);
-  assert.match(SITE_GUIDE_POINTER, /Full CLI/);
-  assert.match(SITE_GUIDE_POINTER, /shell|Bash/);
+test('the tools-first rule names tool alternatives to shell for routine site work', () => {
+  for (const name of ['fs_list_files', 'theme_list_files', 'theme_read_file', 'media_import_local_file', 'media_import_from_url']) assert.ok(TOOLS_FIRST_RULE.includes(name), name);
+  assert.match(TOOLS_FIRST_RULE, /shell/);
 });

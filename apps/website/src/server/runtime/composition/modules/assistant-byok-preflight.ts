@@ -8,10 +8,8 @@ import { formatCustomInstructionsOverlay, resolveCustomInstructions } from "@jin
 import { readPickedFolders, readRunPageContext, withPageContextBlock } from "#src/assistant/run-page-context";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-content-guidance";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
-import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
 import { PLAYBOOK_POINTER, readPlaybook, warnPlaybookFallback } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { orFallback } from "@jini-ai/core/errors/idioms";
@@ -28,9 +26,9 @@ export const TOOL_DISCIPLINE_GUIDANCE =
 /** Exported so `assistant-byok-routes.test.ts` can assert the exact composed `system` string against
  *  this same literal rather than duplicating it — see {@link resolveByokSystemPrompt}'s doc for the
  *  composition this constant is the fixed half of. */
+// Why: the site-guide pointer and content-edit routing now arrive in the how-tovu-works playbook,
+// which resolveByokSystemPrompt appends right after this preamble on every turn.
 export const SYSTEM_PREAMBLE =
-  SITE_GUIDE_POINTER +
-  ASSISTANT_CONTENT_EDIT_GUIDANCE +
   "You are the Tovu admin assistant, running with the operator's own AI provider key (BYOK mode). " +
   "Use the tools you are given to inspect and manage this Tovu site on the operator's behalf. " +
   "Keep replies short and direct: lead with the answer, skip preamble and skip restating the " +

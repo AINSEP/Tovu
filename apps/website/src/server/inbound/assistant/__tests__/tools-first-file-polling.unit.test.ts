@@ -1,25 +1,26 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { bundledAgentPluginsDir } from '#src/platform/site-dir/product-root';
 import { buildBaseSystemOverlay, BASH_GUIDANCE_BLOCK } from '../assistant-system-overlay.js';
+
+// The read order and polling routes moved to the how-tovu-works playbook; the shell bans stay in every overlay.
+const playbook = readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), 'how-tovu-works', 'skills', 'how-tovu-works', 'SKILL.md'), 'utf8');
 
 test('an attached picture and saved tool result have a safe first read in every chat permission mode', () => {
   for (const nativeToolAccess of [false, true]) for (const prohibited of [false, true]) {
     const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
-    assert.match(overlay, /Attachments and saved tool results/);
-    assert.match(overlay, /read_tool_result/);
-    assert.match(overlay, /native Read\/image tool/);
     assert.match(overlay, /Never use Bash, shell commands or scripts to inspect attachments or saved tool results/);
-    assert.match(overlay, /chat_list_pending_attachments/);
   }
+  assert.match(playbook, /Delivered image first, then `chat_list_pending_attachments`, `media_view_image`, native Read/);
+  assert.match(playbook, /`read_tool_result` until nextOffset is null/);
   assert.doesNotMatch(BASH_GUIDANCE_BLOCK, /Read remains available only for reading Tovu's own source/);
 });
 
 test('a pending image job advertises a real wait before polling without a red Bash sleep row', () => {
   for (const nativeToolAccess of [false, true]) {
-    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess });
-    assert.match(overlay, /wait_for\(\{seconds:/);
-    assert.match(overlay, /poll_after_seconds/);
-    assert.match(overlay, /Never use Bash or shell sleep between polls/);
-    assert.match(overlay, /describe_tool.*jobs_wait/);
+    assert.match(buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess }), /never use shell sleep between polls/);
   }
+  assert.match(playbook, /Pending job: `wait_for` with its poll_after_seconds/);
 });
