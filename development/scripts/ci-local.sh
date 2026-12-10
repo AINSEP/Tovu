@@ -42,7 +42,7 @@
 #
 #   typecheck (root) -> check:boundaries -> check:architecture -> check:inventory ->
 #   check:src-complexity-drift -> check:seed-content-drift -> check:admin-screens-drift ->
-#   check:test-safety -> complexity (eslint) -> typecheck (admin) -> admin:build
+#   check:test-safety -> lint (Oxlint) -> complexity (eslint) -> typecheck (admin) -> admin:build
 #
 # The first 8 mirror the `build-and-test` job in ci.yml, same order. `check:seed-content-
 # drift` (added 2026-08-21, see that script's own header for why -- src/server/seed.ts
@@ -68,10 +68,9 @@
 # no GITHUB_BASE_REF / GITHUB_EVENT_BEFORE outside Actions). See that script's own
 # header for the full fallback chain.
 #
-# Non-blocking steps from ci.yml (the `test` step in build-and-test, `npm run lint`
-# [Biome]) are deliberately NOT included here -- they're `continue-on-error: true` in
-# the workflow and don't gate the job, so a local runner that's meant to answer "would
-# this branch pass CI" doesn't need them either. `--with-tests` covers the same ground
+# The informational full-suite test step and Nightly Biome lint are deliberately
+# NOT included here: they do not gate CI. A local runner that answers "would this
+# branch pass CI" does not need those reports. `--with-tests` covers the same ground
 # as that non-blocking `test` step, just opt-in and reported as a real gate here.
 #
 # ## Deliberately differs from ci.yml -- do not try to make this identical
@@ -184,6 +183,7 @@ run_gate "check:src-complexity-drift"  npm run check:src-complexity-drift
 run_gate "check:seed-content-drift"    npm run check:seed-content-drift
 run_gate "check:admin-screens-drift"   npm run check:admin-screens-drift
 run_gate "check:test-safety"           npm run check:test-safety
+run_gate "lint (Oxlint)"               npm run lint -- --quiet
 run_gate "complexity (eslint)"         npm run complexity
 run_gate "typecheck (admin)"           npm --prefix apps/admin run typecheck
 run_gate "admin:build"                 npm run admin:build

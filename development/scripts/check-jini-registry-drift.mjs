@@ -46,7 +46,7 @@
  * itself). Admin's cross-package headless include
  * (`apps/website/src/contracts/headless/**`) does not import
  * `@jini-ai/*` at all, so there is no ambiguity about which project's shadow they would see.
- * The shadow is created fresh, used for one `tsc` run, and removed in a `finally` — it never
+ * The shadow is created fresh, used for one `tsrs` run, and removed in a `finally` — it never
  * coexists with, or touches, the real `node_modules/@jini-ai/*` symlinks.
  *
  * SCOPE — one drift direction only. There are two directions a Tovu pin can drift from Jini:
@@ -61,18 +61,21 @@
  *      checkout this script deliberately avoids requiring. Left as a known gap; see dispatch
  *      report for why it wasn't folded in here.
  *
- * SCOPE — root + apps/admin only. These are the only two projects CI actually runs `tsc` against
+ * SCOPE — root + apps/admin only. These are the only two projects CI actually runs `tsrs` against
  * (`typecheck (root)` / `typecheck (admin)` gates in `.github/workflows/ci.yml`). `apps/site-chat`
  * also imports `@jini-ai/*` but has no CI typecheck gate at all today (confirmed: it does not
  * appear anywhere in `ci.yml`) — adding drift-checking for a project nothing type-checks in CI
  * would not be enforced by anything and is out of this task's scope.
  */
 import * as path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { check, parseDiagnosticBlocks } from "@jini-ai/devops/checks/published-types";
 import { createNodeFilesystem, createNodeProcessRunner, createNpmInstaller } from "@jini-ai/devops/checks/node";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+// Invoke the root package launcher through Node: separate app installs and Windows need no .bin shim.
+const TSRS_LAUNCHER = path.join(path.dirname(createRequire(path.join(REPO_ROOT, "package.json")).resolve("tsrs/package.json")), "bin", "tsrs");
 
 /** CI type-checks exactly these two projects; `shadowAnchor` is the closer ancestor described in the header. */
 const PROJECTS = [
@@ -87,7 +90,7 @@ function compileProject({ key, directory, shadowAnchor }) {
     key, directory, shadowAnchor, mode: "drift", prerequisites: [],
     manifestPath: path.join(directory, "package.json"),
     scratchParent: path.join(directory, "node_modules"),
-    compiler: { command: path.join(directory, "node_modules", ".bin", "tsc"), args: ["--noEmit", "-p", path.join(directory, "tsconfig.json")], cwd: directory },
+    compiler: { command: process.execPath, args: [TSRS_LAUNCHER, "-p", path.join(directory, "tsconfig.json"), "--noEmit", "--pretty", "false"], cwd: directory },
   };
 }
 
@@ -137,7 +140,7 @@ function reportRegistryResult({ result, label }, _options = {}) {
     console.log(`  PASS  ${Object.keys(result.versions).length} package(s) type-check clean against the registry:`);
     console.log(reportVersions(result));
     const preexisting = parseDiagnosticBlocks({ output: result.output }).length;
-    if (preexisting > 0) console.log(`  (note: ${preexisting} pre-existing local tsc error(s) unrelated to @jini-ai/* (identical against the real, local Jini checkout))`);
+    if (preexisting > 0) console.log(`  (note: ${preexisting} pre-existing local tsrs error(s) unrelated to @jini-ai/* (identical against the real, local Jini checkout))`);
     return false;
   }
   if (result.status === "drift") {

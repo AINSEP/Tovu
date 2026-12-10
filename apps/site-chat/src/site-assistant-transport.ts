@@ -36,7 +36,7 @@ import type { AgUiToAgentTranslationState } from "@jini-ai/chat/core/ag-ui/reduc
 import {
   createAgUiAnswerOnce, createAgUiResumeInput, readAgUiConfirmationInterrupt, type AgUiConfirmationInterrupt,
 } from "@jini-ai/chat/core/assistant-client/ag-ui-approval-relay";
-import type { ChatPaneAgentToolAction, ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
+import type { ChatPaneAgentToolAction, ChatTransport, DuplicateRunSettlement, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
 import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, visitorFacingError } from "./site-assistant-errors";
@@ -91,7 +91,7 @@ function boundHistoryForRequest({ prior }: { prior: ChatMessage[] }, _options = 
 
 /** V1 identity fields are optional so cached hosts can still use the visitor transport. */
 export type VisitorStartRunInput = StartRunInput & { userMessageId?: string; attemptId?: string };
-export type VisitorDuplicateOutcome = { code: "DUPLICATE_TURN"; turnId: string; attemptId: string };
+export type VisitorDuplicateOutcome = DuplicateRunSettlement & { code: "DUPLICATE_TURN"; turnId: string; attemptId: string };
 type VisitorRunHandlers = RunHandlers & { onDuplicate?: (outcome: VisitorDuplicateOutcome) => void };
 
 /**
@@ -562,7 +562,7 @@ function createVisitorRunStarter({ options, fetchChat, mintId, newTurnId, idleTi
     activeRuns.set(runId, controller);
     const latest = input.history[latestUserTurnIndex({ history: input.history })]!;
     const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: latest.id || newTurnId() });
-    const identity = { code: "DUPLICATE_TURN" as const, ...runInput.forwardedProps as { turnId: string; attemptId: string } };
+    const identity = { outcome: "duplicate" as const, code: "DUPLICATE_TURN" as const, ...runInput.forwardedProps as { turnId: string; attemptId: string } };
     const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, identity, pageRun: { runId: undefined } };
     void performRun({ args, life: createRunLifecycle(args), runInput });
     return { runId };

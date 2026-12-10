@@ -405,7 +405,7 @@ function parseFile(abs, info) {
   return f;
 }
 
-function createDossierTraversalState({ info, full, sf, lineOf, f, addImport, text, addUnit }: { info: unknown; full: unknown; sf: unknown; lineOf: unknown; f: unknown; addImport: unknown; text: unknown; addUnit: unknown }) {
+function createDossierTraversalState({ info, full, sf, lineOf, f, addImport, text, addUnit }) {
   const jiniLits = info.repo === "jini" && !info.helper ? { all: new Set(), formats: [], phrases: new Set() } : null;
   const bug = {
     crud: [], signalParams: [], abortChecks: [], forwards: [], writes: [], awaitGaps: [], listenerGaps: [], swallows: [], wholePut: [],
@@ -453,7 +453,7 @@ function createDossierTraversalState({ info, full, sf, lineOf, f, addImport, tex
 }
 
 
-function finalizeDossierFileFacts({ full, text, f, lineOf, sf, jiniLits, info, localStr, bug, counter }: { full: unknown; text: unknown; f: unknown; lineOf: unknown; sf: unknown; jiniLits: unknown; info: unknown; localStr: unknown; bug: unknown; counter: unknown }) {
+function finalizeDossierFileFacts({ full, text, f, lineOf, sf, jiniLits, info, localStr, bug, counter }) {
   if (full) {
     const seen = new Set();
     const scanComments = (ranges) => {
@@ -513,7 +513,7 @@ function finalizeDossierFileFacts({ full, text, f, lineOf, sf, jiniLits, info, l
 }
 
 
-function scanDossierModuleStatements({ sf, f, addImport, lineOf, exportsState, collectTopLevel }: { sf: unknown; f: unknown; addImport: unknown; lineOf: unknown; exportsState: unknown; collectTopLevel: unknown }) {
+function scanDossierModuleStatements({ sf, f, addImport, lineOf, exportsState, collectTopLevel }) {
   for (const st of sf.statements) {
     if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
       const spec = st.moduleSpecifier.text; const c = st.importClause; const names = [];
@@ -639,7 +639,7 @@ function createDossierCollectTopLevel({ full, info, returnedObject, f, lineOf, o
   };
 }
 
-function recordDossierExportedObjects({ full, exported, info, st, returnedObject, f, lineOf, objMemberNames }: { full: unknown; exported: unknown; info: unknown; st: unknown; returnedObject: unknown; f: unknown; lineOf: unknown; objMemberNames: unknown }) {
+function recordDossierExportedObjects({ full, exported, info, st, returnedObject, f, lineOf, objMemberNames }) {
   if (full && exported && info.repo === "tovu") {
     if (ts.isFunctionDeclaration(st) && st.name) { const o = returnedObject(st.body); if (o) f.objMembers.push({ sym: st.name.text, line: lineOf(st.getStart()), members: objMemberNames(o), kind: "returns" }); }
     else if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) {
@@ -696,7 +696,7 @@ function createDossierDeclare(f, lineOf) {
   };
 }
 
-function recordTopLevelDeclaration({ st, declare, exported, singleCall, addUnit, f, constKindOf, full, info, constSetOf, lineOf }: { st: unknown; declare: unknown; exported: unknown; singleCall: unknown; addUnit: unknown; f: unknown; constKindOf: unknown; full: unknown; info: unknown; constSetOf: unknown; lineOf: unknown }) {
+function recordTopLevelDeclaration({ st, declare, exported, singleCall, addUnit, f, constKindOf, full, info, constSetOf, lineOf }) {
   if (ts.isFunctionDeclaration(st)) {
     const name = st.name?.text ?? "default"; declare(name, "function", st, exported);
     const sc = singleCall(st.body, st.parameters);
@@ -757,7 +757,7 @@ function recordTopLevelDeclaration({ st, declare, exported, singleCall, addUnit,
 }
 
 
-function recordDossierImportReferences({ n, addImport, lineOf, dynamicNames, f, awaitedCall }: { n: unknown; addImport: unknown; lineOf: unknown; dynamicNames: unknown; f: unknown; awaitedCall: unknown }) {
+function recordDossierImportReferences({ n, addImport, lineOf, dynamicNames, f, awaitedCall }) {
   if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)) {
     let q = n.qualifier; while (q && ts.isQualifiedName(q)) q = q.left;
     addImport(n.argument.literal.text, lineOf(n.getStart()), "importType", [q ? q.text : "*"], true);
@@ -794,7 +794,7 @@ function recordDossierBehaviorTokens(full, n, f) {
 }
 
 
-function recordDossierStringLiterals({ full, jiniLits, n, lineOf, topSymbol, topExported, info, tovuFull, f, coupling }: { full: unknown; jiniLits: unknown; n: unknown; lineOf: unknown; topSymbol: unknown; topExported: unknown; info: unknown; tovuFull: unknown; f: unknown; coupling: unknown }) {
+function recordDossierStringLiterals({ full, jiniLits, n, lineOf, topSymbol, topExported, info, tovuFull, f, coupling }) {
   if (full || jiniLits) {
     if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n)) && !isModuleSpecifier(n)) {
       const pattern = templatePattern(n);
@@ -828,7 +828,7 @@ function recordDossierStringLiterals({ full, jiniLits, n, lineOf, topSymbol, top
 }
 
 
-function recordTovuDossierFacts({ tovuFull, n, f, coupling, EVENT_CALLEES, localStr, PHRASE_CALLEES, fnName, lineOf, portWrite, bug, topSymbol, text }: { tovuFull: unknown; n: unknown; f: unknown; coupling: unknown; EVENT_CALLEES: unknown; localStr: unknown; PHRASE_CALLEES: unknown; fnName: unknown; lineOf: unknown; portWrite: unknown; bug: unknown; topSymbol: unknown; text: unknown }) {
+function recordTovuDossierFacts({ tovuFull, n, f, coupling, EVENT_CALLEES, localStr, PHRASE_CALLEES, fnName, lineOf, portWrite, bug, topSymbol, text }) {
   if (tovuFull) {
     // Format couplings beyond `x:y` ids (pilot DE #4): path.join literals, event names and
     // operands Tovu compares/parses against (matched to Jini strings after the parse).
@@ -844,7 +844,7 @@ function recordTovuDossierFacts({ tovuFull, n, f, coupling, EVENT_CALLEES, local
 }
 
 
-function recordDossierPathLiterals({ info, n, f, sf }: { info: unknown; n: unknown; f: unknown; sf: unknown }) {
+function recordDossierPathLiterals({ info, n, f, sf }) {
   if (info.repo === "tovu" && info.role !== "test") {
     if (ts.isStringLiteralLike(n) && !isModuleSpecifier(n) && /\.[mc]?[jt]sx?$/.test(n.text) && n.text.includes("/") && n.text.length <= 200) f.pathLits.push(n.text);
     const pc = ts.isCallExpression(n) || ts.isNewExpression(n) ? (n.expression.getText(sf)) : "";
@@ -861,7 +861,7 @@ function recordDossierPathLiterals({ info, n, f, sf }: { info: unknown; n: unkno
 }
 
 
-function recordDossierSymbolsAndRoutes({ full, n, f, sf, info, lineOf, topSymbol, localStr }: { full: unknown; n: unknown; f: unknown; sf: unknown; info: unknown; lineOf: unknown; topSymbol: unknown; localStr: unknown }) {
+function recordDossierSymbolsAndRoutes({ full, n, f, sf, info, lineOf, topSymbol, localStr }) {
   if (full) {
     // Property names read or destructured here: member-level dead code (judge 3 #4: `replace`, `setDraftToken`).
     if (ts.isPropertyAccessExpression(n)) f.propNames.add(n.name.text);
@@ -905,7 +905,7 @@ function recordDossierSymbolsAndRoutes({ full, n, f, sf, info, lineOf, topSymbol
 }
 
 
-function recordDossierFunctionsAndPorts({ full, n, collectPorts, counter, fnName, info, unitBodies, addUnit, topSymbol, tovuFull, bug, lineOf, timing, f, localStr, portWrite, text }: { full: unknown; n: unknown; collectPorts: unknown; counter: unknown; fnName: unknown; info: unknown; unitBodies: unknown; addUnit: unknown; topSymbol: unknown; tovuFull: unknown; bug: unknown; lineOf: unknown; timing: unknown; f: unknown; localStr: unknown; portWrite: unknown; text: unknown }) {
+function recordDossierFunctionsAndPorts({ full, n, collectPorts, counter, fnName, info, unitBodies, addUnit, topSymbol, tovuFull, bug, lineOf, timing, f, localStr, portWrite, text }) {
   if (full) {
     if (ts.isObjectLiteralExpression(n)) collectPorts(n);
     if (ts.isFunctionLike(n) && "body" in n && n.body) {
@@ -964,7 +964,7 @@ function recordDossierFunctionsAndPorts({ full, n, collectPorts, counter, fnName
 }
 
 
-function recordDossierFormatCouplings({ n, f, coupling, EVENT_CALLEES, localStr, PHRASE_CALLEES }: { n: unknown; f: unknown; coupling: unknown; EVENT_CALLEES: unknown; localStr: unknown; PHRASE_CALLEES: unknown }) {
+function recordDossierFormatCouplings({ n, f, coupling, EVENT_CALLEES, localStr, PHRASE_CALLEES }) {
   if (ts.isCallExpression(n)) {
     const callee = lastName(n.expression); const ctext = n.expression.getText();
     const pathCall = /^(path\.(posix\.)?)?(join|resolve)$/.test(ctext) && (ctext.startsWith("path.") || /^(node:)?path$/.test(f.bindings.get(ctext)?.spec ?? ""));
@@ -989,7 +989,7 @@ function recordDossierFormatCouplings({ n, f, coupling, EVENT_CALLEES, localStr,
 }
 
 
-function recordDossierSwallowedErrors({ n, fnName, lineOf, localStr, portWrite, bug }: { n: unknown; fnName: unknown; lineOf: unknown; localStr: unknown; portWrite: unknown; bug: unknown }) {
+function recordDossierSwallowedErrors({ n, fnName, lineOf, localStr, portWrite, bug }) {
   if (ts.isCatchClause(n)) {
     // Swallow arms (pilot ABC #4, bugs #3/#5/#6): a catch that answers [] / null / {} / undefined,
     // or rethrows a fresh generic Error that drops the cause.
@@ -1044,7 +1044,7 @@ function recordDossierSwallowedErrors({ n, fnName, lineOf, localStr, portWrite, 
 }
 
 
-function recordDossierWireProtocolUsage({ n, f, lineOf, topSymbol, localStr, bug }: { n: unknown; f: unknown; lineOf: unknown; topSymbol: unknown; localStr: unknown; bug: unknown }) {
+function recordDossierWireProtocolUsage({ n, f, lineOf, topSymbol, localStr, bug }) {
   if (ts.isPropertyAccessExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "locals" && /^(res|response|reply)$/i.test(recvName(n.expression.expression) ?? "")) {
     const w = ts.isBinaryExpression(n.parent) && n.parent.left === n && n.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
     f.wireKeys.push({ kind: "res.locals", key: n.name.text, line: lineOf(n.getStart()), write: w, symbol: topSymbol(n) });
@@ -1080,7 +1080,7 @@ function recordDossierWireProtocolUsage({ n, f, lineOf, topSymbol, localStr, bug
 }
 
 
-function recordDossierPersistenceHazards({ n, text, bug, lineOf }: { n: unknown; text: unknown; bug: unknown; lineOf: unknown }) {
+function recordDossierPersistenceHazards({ n, text, bug, lineOf }) {
   if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken || n.operatorToken.kind === ts.SyntaxKind.BarBarEqualsToken)) {
     const rhs = unwrap(n.right); const lhs = n.left.getText();
     // Only promises: the RHS chains/imports/builds one, or the variable is awaited / typed Promise

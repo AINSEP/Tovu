@@ -36,7 +36,7 @@ describe("visitor duplicate settlement", () => {
     await f.settled;
     await flush();
     assert.deepEqual(f.calls, ["duplicate"]);
-    assert.deepEqual(f.duplicates, [{ code: "DUPLICATE_TURN", turnId: "user-message-0001", attemptId: "attempt-0001" }]);
+    assert.deepEqual(f.duplicates, [{ outcome: "duplicate", code: "DUPLICATE_TURN", turnId: "user-message-0001", attemptId: "attempt-0001" }]);
     assert.equal(getEventListeners(f.controller.signal, "abort").length, 0);
     await f.transport.stopRun(runId);
     assert.equal(f.signal().aborted, false, "settled run removed from active registry");

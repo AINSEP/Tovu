@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "warn"
+  },
+  "rules": {
+    "no-debugger": "error",
+    "no-dupe-keys": "error",
+    "no-duplicate-case": "error"
+  },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/coverage/**",
+    "apps/desktop/staging/**",
+    "apps/desktop/release/**",
+    "AI-Dev-Shop/**",
+    "ADS-memory/**",
+    ".claude/worktrees/**",
+    "apps/desktop/release-verify/**",
+    "apps/desktop/src/speech/.build/**",
+    "apps/desktop/src/renderer/public/vendor/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "apps/website/src/**/*.ts",
+        "apps/admin/src/**/*.ts",
+        "apps/admin/src/**/*.tsx",
+        "scripts/**/*.ts"
+      ],
+      "plugins": [
+        "typescript",
+        "react"
+      ],
+      "rules": {
+        "no-unused-vars": [
+          "warn",
+          {
+            "vars": "all",
+            "varsIgnorePattern": "^_",
+            "args": "all",
+            "argsIgnorePattern": "^_",
+            "caughtErrors": "all",
+            "caughtErrorsIgnorePattern": "^_",
+            "destructuredArrayIgnorePattern": "^_"
+          }
+        ],
+        "typescript/no-non-null-assertion": "warn",
+        "react/button-has-type": "warn"
+      }
+    }
+  ]
+}

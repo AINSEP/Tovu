@@ -212,7 +212,7 @@ export default [
       'sonarjs/cyclomatic-complexity': 'off', // duplicates the `complexity` core rule already tiered per-scope in this file at a third default threshold (10)
       'sonarjs/max-lines-per-function': 'off', // raw function size; never a standalone finding per this agent's own function-quality-assessment skill; the owner-mandated core rule is applied below
       'sonarjs/max-lines': 'off', // same size-metric objection, and fires mostly on `*-i18n.{ts,tsx}` flat translation dictionaries that are large by design; the scoped core rule is applied below
-      // Duplicates biome, which already runs repo-wide via `npm run lint` (recommended preset).
+      // Duplicates biome, which already runs repo-wide via `npm run lint:biome` (recommended preset).
       'sonarjs/no-unused-vars': 'off', // duplicates biome's `noUnusedVariables`
       'sonarjs/unused-import': 'off', // duplicates biome's `noUnusedImports`
       // Security/hardcoded-literal rules with a structural false-positive source in this codebase —

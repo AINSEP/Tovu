@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import {
   diffAgainstBaseline, functionLocations, REPO_ROOT, runEslint,
   type EslintFileResult, type EslintMessage, type FunctionLocation, type Violation,
-} from "./check-src-complexity-drift.ts";
+} from "./check-src-complexity-drift.js";
 import { complexityScopes } from "./complexity-eslint.config.mjs";
 import { sizeExceptions, type SizeException } from "./size-eslint.config.mjs";
 

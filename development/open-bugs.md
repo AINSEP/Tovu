@@ -3,6 +3,13 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-09 — Development script crashes hidden by missing CI typecheck
+- Discovery: found by tsrs switch (Codex), reviewed by Opus.
+- Symptom: `development/scripts/backfill-media-slugs.ts`, `backfill-slug-collision-defaults.ts`, `backfill-trashed-items.ts`, `cleanup-stale-owner-sessions.ts` and `convert-legacy-doc-pages-to-html.ts` crashed in `captureRestorePoint` because `copies` was undefined; `agent-plugin-activation.ts` always exited 1 because `siteDir` was read from an undefined argument; `extraction-dossier.mjs` could not load because it contained TypeScript annotations.
+- Class / Root: unchecked development scripts; no CI typecheck covered development scripts.
+- Status: FIXED on `chore/tsrs-oxlint`. Restore-point scripts now inject `processCopyCoordinator`, plugin activation passes the resolved site directory, and the `.mjs` file uses JavaScript syntax. CI now blocks on `typecheck:scripts` and `typecheck:site-chat`.
+- Needs test: no regression tests for these crashes yet.
+
 
 
 ## Cookie consent plan review (2026-12-09, found by Opus plan reviewer for tovu-8f)

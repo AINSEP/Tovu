@@ -58,6 +58,7 @@ import { computePurgeAfter } from "@jini-ai/cms/trash";
 import { TRASH_RETENTION_DAYS } from "../../apps/website/src/server/runtime/composition/trash-retention.js";
 import { openContentDb, openContentDbReadOnly } from "../../apps/website/src/platform/db/sqlite/content-db.js";
 import { SqliteDbOpsAdapter } from "../../apps/website/src/platform/db/sqlite/db-ops.js";
+import { processCopyCoordinator } from "../../apps/website/src/platform/db/sqlite/copy-coordinator.js";
 import { resolveExistingDbPath } from "./backfill-db-path.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
@@ -272,7 +273,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const dbOps = new SqliteDbOpsAdapter({ db, filePath: dbPath });
+  const dbOps = new SqliteDbOpsAdapter({ db, filePath: dbPath, copies: processCopyCoordinator });
   const restorePoint = await dbOps.captureRestorePoint({ scopeId: "backfill-trashed-items" });
   console.log(`RESTORE POINT CAPTURED: artifactRef='${restorePoint.artifactRef}' watermarkAtCapture=${restorePoint.watermarkAtCapture}`);
 

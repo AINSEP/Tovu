@@ -72,6 +72,7 @@ export async function loginBarePrincipal(routeDeps: TovuRouteDeps, baseUrl: stri
     workspaceId: routeDeps.workspaceId,
     username,
     passwordHash: await routeDeps.passwordHasher.hash({ password }),
+    version: 1,
   });
 
   const res = await fetch(`${baseUrl}/api/admin/v1/auth/login`, {

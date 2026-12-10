@@ -20,6 +20,7 @@
  */
 import { agentPluginActivations } from "../../apps/website/src/features/agent-plugins/activation-effects.js";
 const { isAgentPluginActive, readAgentPluginActivations, setAgentPluginActivation } = agentPluginActivations;
+import { resolveSiteRoot } from "../../apps/website/src/platform/site-dir/index.js";
 import { resolveAgentPluginLayout } from "../../apps/website/src/features/agent-plugins/layout.js";
 import { listInstalledPlugins } from "../../apps/website/src/features/agent-plugins/lifecycle.js";
 
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
   // rather than a stack trace, since a mistyped uuid is the single most likely operator error here.
   let workspaceLayout;
   try {
-    workspaceLayout = resolveAgentPluginLayout().forWorkspace({ workspaceId: parsed.workspaceId });
+    workspaceLayout = resolveAgentPluginLayout({ siteDir: resolveSiteRoot() }).forWorkspace({ workspaceId: parsed.workspaceId });
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

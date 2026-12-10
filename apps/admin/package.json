@@ -12,7 +12,7 @@
     "build": "node ../../development/scripts/check-no-linked-jini.mjs && vite build",
     "build:local": "vite build",
     "preview": "vite preview --port 5173",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "npm --prefix ../.. run typecheck:admin",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage"

@@ -12,7 +12,7 @@ function toolConfirmationStrip({ element }: { element: HTMLElement }, _options =
 
 function bindVanillaToolConfirmation(required: {
   element: HTMLElement; document: Document; strip: HTMLElement; label: HTMLSpanElement; allow: HTMLButtonElement; cancel: HTMLButtonElement; labelText: () => string;
-  original: { text: string | null; go: string | null; hidden: boolean }; previous: HTMLElement | null; render: () => void; decide: (required: { allow: boolean }) => void; clear: () => void;
+  original: { text: string | null; go: string | null; hidden: HTMLElement['hidden'] }; previous: HTMLElement | null; render: () => void; decide: (required: { allow: boolean }) => void; clear: () => void;
 }, _options = {}) {
   const { element, document, strip, label, allow, cancel, labelText, original, previous, render, decide, clear } = required;
   const click = (event: Event) => {

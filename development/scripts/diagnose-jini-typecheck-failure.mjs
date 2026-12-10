@@ -1,5 +1,5 @@
 /**
- * Turns a `tsc` failure in the "typecheck against published @jini-ai/*" CI gate
+ * Turns a `tsrs` failure in the "typecheck against published @jini-ai/*" CI gate
  * (.github/workflows/jini-published-typecheck.yml) into an actionable diagnosis instead of a wall
  * of raw TypeScript errors.
  *
@@ -55,7 +55,7 @@ function main() {
     console.error("DIAGNOSIS: local Jini workspace has UNPUBLISHED changes Tovu's source depends on.");
     console.error("================================================================================");
     console.error("");
-    console.error("This ran `tsc` against the @jini-ai/* versions actually on the npm registry -- the");
+    console.error("This ran `tsrs` against the @jini-ai/* versions actually on the npm registry -- the");
     console.error("same install `Dockerfile:45`'s `npm install` (and any clean `npm ci`) gets. It failed");
     console.error("because Tovu's source references a symbol that exists in someone's local Jini");
     console.error("checkout but was never published. Locally that checkout is usually symlinked into");

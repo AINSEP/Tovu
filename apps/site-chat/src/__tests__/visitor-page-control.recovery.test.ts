@@ -279,7 +279,7 @@ test('closing before the first page request never attaches', async t => {
 test('closing an attached page drops its live headers and does not reattach on a later read', async t => {
   const page = visitorPage();
   t.after(page.restore);
-  assert.deepEqual(page.requests, [], "no attachment before the first turn");
+  assert.equal(page.requests.length, 0, "no attachment before the first turn");
   assert.deepEqual(await page.control.headers(), {
     'x-frontend-tab': 'tab', 'x-visitor-publication': 'reviewed', 'x-frontend-bind-token': 'live-token',
   });

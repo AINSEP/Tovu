@@ -113,7 +113,7 @@ jobs:
             "${{ steps.typecheck-admin.outputs.exit_code }}" /tmp/typecheck-admin.log
 
       - name: Typecheck lane S/U table and kind pins
-        run: npx tsc -p tsconfig.lane-su-pins.json --noEmit
+        run: npm exec --no -- tsrs -p tsconfig.lane-su-pins.json --noEmit
 
       # On pull_request, checkout's merge result includes the target changes. Compare that result
       # with the target SHA so a stale PR branch cannot revive debt already removed from the target.

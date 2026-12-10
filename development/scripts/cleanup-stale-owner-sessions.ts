@@ -39,6 +39,7 @@ import { inArray } from "drizzle-orm";
 
 import { openContentDb, openContentDbReadOnly, type ContentDb } from "../../apps/website/src/platform/db/sqlite/content-db.js";
 import { SqliteDbOpsAdapter } from "../../apps/website/src/platform/db/sqlite/db-ops.js";
+import { processCopyCoordinator } from "../../apps/website/src/platform/db/sqlite/copy-coordinator.js";
 import { sessions } from "../../apps/website/src/platform/db/schema.sqlite.js";
 
 import { resolveExistingDbPath } from "./backfill-db-path.js";
@@ -129,7 +130,7 @@ export async function runCleanup(db: ContentDb, opts: { apply: boolean; dbPath: 
     return;
   }
 
-  const dbOps = new SqliteDbOpsAdapter({ db, filePath: opts.dbPath });
+  const dbOps = new SqliteDbOpsAdapter({ db, filePath: opts.dbPath, copies: processCopyCoordinator });
   const restorePoint = await dbOps.captureRestorePoint({ scopeId: "cleanup-stale-owner-sessions" });
   log(`RESTORE POINT CAPTURED: artifactRef='${restorePoint.artifactRef}' watermarkAtCapture=${restorePoint.watermarkAtCapture}`);
 

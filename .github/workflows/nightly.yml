@@ -181,7 +181,7 @@ jobs:
         continue-on-error: true
         run: npm --prefix apps/admin test -- --maxWorkers=2
 
-      - name: Lint
+      - name: Biome lint (informational)
         # No lint tool existed in this repo before this workflow. Added Biome (single
         # dependency-light binary, off-the-shelf "recommended" preset — not a bespoke ruleset)
         # covering src/**/*.ts and apps/admin/src/**/*.{ts,tsx}. A first-time lint pass over this
@@ -190,7 +190,7 @@ jobs:
         # mass-fix here, especially with other work concurrently in flight across the tree.
         # Non-blocking for now, same posture as check:boundaries/check:inventory above, until a
         # follow-up task triages the existing findings and this can flip to blocking.
-        run: npm run lint
+        run: npm run lint:biome
         continue-on-error: true
 
       - name: Build admin

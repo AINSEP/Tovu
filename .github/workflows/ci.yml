@@ -101,6 +101,16 @@ jobs:
         continue-on-error: true
         run: npm run typecheck
 
+      - name: Typecheck (scripts)
+        id: gate-scripts-typecheck
+        continue-on-error: true
+        run: npm run typecheck:scripts
+
+      - name: Typecheck (site-chat)
+        id: gate-site-chat-typecheck
+        continue-on-error: true
+        run: npm run typecheck:site-chat
+
       - name: Typecheck (tests)
         id: gate-tests-typecheck
         continue-on-error: true
@@ -275,17 +285,14 @@ jobs:
         continue-on-error: true
         run: npm run check:test-safety
 
+      - name: Lint (Oxlint)
+        id: gate-oxlint
+        continue-on-error: true
+        run: npm run lint -- --quiet
+
       - name: Architecture boundaries (ESLint)
-        # BLOCKING, unlike the Biome step above, and deliberately a separate step
-        # rather than folded into it.
-        #
-        # `npm run lint` is Biome only and is non-blocking while ~130 pre-existing
-        # findings are triaged. ESLint was therefore running nowhere in CI, which
-        # made ADR-051's claim that a stray `@tanstack/*` import "fails lint"
-        # true only for whoever happened to run `npm run complexity` by hand — an
-        # enforcement guarantee that did not, in fact, enforce anything. Caught by
-        # external review, not by us.
-        #
+        # BLOCKING: ESLint enforces ADR-051's import boundaries, which Oxlint does not.
+        # Keep this separate step so stray imports fail the gate summary.
         # Complexity and size are checked by the ratchets above; disable their rules here
         # so known debt cannot hide the other ESLint boundary findings.
         id: gate-eslint-boundaries
@@ -357,6 +364,8 @@ jobs:
           }
           echo "--- build-and-test gates ---"
           check "${{ steps.gate-typecheck.outcome }}"          "typecheck (root)"
+          check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
+          check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"
           check "${{ steps.gate-boundaries.outcome }}"         "check:boundaries (dependency-cruiser)"
           check "${{ steps.gate-architecture.outcome }}"       "check:architecture"
@@ -374,6 +383,7 @@ jobs:
           check "${{ steps.gate-seal-aad.outcome }}"           "check:seal-aad"
           check "${{ steps.gate-default-credential.outcome }}" "check:default-credential"
           check "${{ steps.gate-test-safety.outcome }}"       "check:test-safety (assertion messages)"
+          check "${{ steps.gate-oxlint.outcome }}"             "lint (Oxlint)"
           check "${{ steps.gate-eslint-boundaries.outcome }}"  "complexity (ESLint import boundaries)"
           check "${{ steps.gate-boundary-source.outcome }}"    "failure boundary source"
           check "${{ steps.gate-boundary-website.outcome }}"   "HTTP, process, provider and visitor scenarios"

@@ -23,9 +23,9 @@ test('vanilla adapters: ids, aborts, session persistence without a directive exe
   assert.notEqual(args.ids(), args.ids());
   assert.ok(args.createAbortController() instanceof AbortController);
   args.session.save({ state: { open: true, messages: [] } });
-  assert.equal(args.session.load().open, true);
-  args.session.clear();
-  assert.equal(args.session.load().open, false);
+  assert.equal(args.session.load({}).open, true);
+  args.session.clear({});
+  assert.equal(args.session.load({}).open, false);
 });
 
 test('vanilla frames run on the next animation frame and can be cancelled', async t => {
@@ -100,7 +100,7 @@ test('vanilla mount restores the conversation open state without a page open hin
   const seen: unknown[] = [];
   const mount: Mount = (args, options) => {
     const widget = mountVanillaChat(args, options);
-    seen.push({ element: args.element, open: widget.controller.getState({}).open, state: args.session.load() });
+    seen.push({ element: args.element, open: widget.controller.getState({}).open, state: args.session.load({}) });
     unmounts.push(() => widget.unmount({}));
     return widget;
   };

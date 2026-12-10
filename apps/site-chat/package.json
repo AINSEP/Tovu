@@ -10,7 +10,7 @@
     "build:local": "vite build && vite build --config vite.lazy.config.ts && vite build --config vite.vanilla.config.ts && node scripts/check-bundle-mounts.mjs",
     "postbuild": "node scripts/check-bundle-mounts.mjs",
     "preview": "vite preview --port 5174",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "npm --prefix ../.. run typecheck:site-chat",
     "test": "node --import tsx --test ${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY} \"src/**/*.test.ts\"",
     "measure:bundles": "node scripts/measure-bundles.mjs"
   },
