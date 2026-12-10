@@ -74,3 +74,17 @@ export const mediaProviderDeleteMetadata = {
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById;
+
+/** Page verbs Jini 0.7.11 added to `PAGE_CAPABILITIES` without core metadata (BUG-1, 2026-12-10).
+ * scroll and wait_for only move or watch the view, like page.scroll_to; go_back and press_key act
+ * like page.navigate; upload_file only sets a file input, like page.fill — the form's own submit
+ * is the write. page.batch (from @jini-ai/daemon) only runs those page steps in order, and each step
+ * keeps its own approval. NEEDS-JINI: move these into `@jini-ai/core/tool-metadata/frontend-control`. */
+export const pageVerbMetadata = {
+  "page.scroll": { approval: { class: "read", confirmation: "direct" } },
+  "page.wait_for": { approval: { class: "read", confirmation: "direct" } },
+  "page.go_back": { approval: { class: "edit", confirmation: "direct" } },
+  "page.press_key": { approval: { class: "edit", confirmation: "direct" } },
+  "page.upload_file": { approval: { class: "edit", confirmation: "direct" } },
+  "page.batch": { approval: { class: "edit", confirmation: "direct" } },
+} as const satisfies ToolMetadataById;

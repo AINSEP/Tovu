@@ -1,4 +1,4 @@
-import { emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, sitesAdminMetadata, staticOptionsMetadata } from "./admin-parity.js";
+import { emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -129,7 +129,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'external-mcp', tools: external_mcp },
   { domain: 'entries', tools: entries },
   { domain: 'forms', tools: forms },
-  { domain: 'frontend-control', tools: { ...frontend_control, ...adminLiveContentMetadata } },
+  { domain: 'frontend-control', tools: { ...frontend_control, ...pageVerbMetadata, ...adminLiveContentMetadata } },
   { domain: 'fs-files', tools: fs_files },
   { domain: 'identity', tools: identity },
   { domain: 'files-copy', tools: files_copy },
