@@ -14,6 +14,8 @@ import { BYOK_TURN_PATH, createAssistantByokModule } from "../assistant-byok.js"
 import { createRouteDeps } from "../../app.js";
 import { FEDERATION_STILL_CONNECTING_NOTE, FEDERATION_TURN_WAIT_MS, SYSTEM_PREAMBLE, prepareByokTurnSetup } from "../assistant-byok-preflight.js";
 import type { ByokTurnContext } from "../assistant-byok-turn.js";
+import { readPlaybook } from "#src/assistant/playbook";
+import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 
 // Direct calls into the turn setup: the abort controller is the turn's own, so each cancellation
 // window is entered deterministically instead of racing a real socket close.
@@ -53,18 +55,19 @@ async function setup({ body, toolSurface, abort = new AbortController() }: { bod
   const context = { routeDeps, reporter: createRouteIncidentReporter().reporter, resolvedToolSurface: toolSurface, credentialPort,
     liveToolRuns: new Map() } as unknown as ByokTurnContext;
   const result = await prepareByokTurnSetup({ req: { body } as Request, res, context, abort });
-  return { result, answers, resolved, workspaceId: routeDeps.workspaceId };
+  const playbook = await readPlaybook({ workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }), resolve: resolveAgentPluginRefs });
+  return { result, answers, resolved, workspaceId: routeDeps.workspaceId, playbook };
 }
 
 const userTurn = { messages: [{ role: "user", content: "Hello there" }] };
 
-test("a surface with no ready promise goes straight to the bounded federation wait and the bare prompt", async () => {
+test("a surface with no ready promise goes straight to the bounded federation wait and the preamble plus playbook", async () => {
   const { toolSurface, federationWaits } = surface({});
-  const { result, answers, resolved, workspaceId } = await setup({ body: userTurn, toolSurface });
+  const { result, answers, resolved, workspaceId, playbook } = await setup({ body: userTurn, toolSurface });
   assert.deepEqual(answers, []);
   assert.deepEqual(resolved, [{ workspaceId, principalId: "owner-1" }]);
   assert.deepEqual(federationWaits, [{ timeoutMs: FEDERATION_TURN_WAIT_MS }]);
-  assert.equal(result?.system, SYSTEM_PREAMBLE);
+  assert.equal(result?.system, `${SYSTEM_PREAMBLE}\n\n${playbook}`);
   assert.equal(result?.credential, credential);
   assert.deepEqual(result?.principal, { id: "owner-1" });
 });
@@ -131,10 +134,10 @@ test("a timed-out federation boot explains missing tools after its refusal prefi
   const { toolSurface: base } = surface({ refusalPrefix: () => "Mail tools withheld until sign-in." });
   const waits: unknown[] = [];
   const toolSurface: AdminCommandSurface = { ...base, awaitFederation: async required => { waits.push(required); return { settled: false }; } };
-  const { result, answers } = await setup({ body: userTurn, toolSurface });
+  const { result, answers, playbook } = await setup({ body: userTurn, toolSurface });
   assert.deepEqual(answers, []);
   assert.deepEqual(waits, [{ timeoutMs: 5000 }]);
-  assert.equal(result?.system, `${SYSTEM_PREAMBLE}\n\nMail tools withheld until sign-in.\n\n${FEDERATION_STILL_CONNECTING_NOTE}`);
+  assert.equal(result?.system, `${SYSTEM_PREAMBLE}\n\n${playbook}\n\nMail tools withheld until sign-in.\n\n${FEDERATION_STILL_CONNECTING_NOTE}`);
   assert.deepEqual(result?.messages, [{ role: "user", content: "Hello there" }]);
 });
 

@@ -12,6 +12,9 @@ import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-conte
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
+import { PLAYBOOK_POINTER, readPlaybook, warnPlaybookFallback } from "#src/assistant/playbook";
+import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/server/inbound/assistant/byok-message-attachments";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { resolveMessages } from "./assistant-byok-history.js";
@@ -54,7 +57,8 @@ export const FEDERATION_STILL_CONNECTING_NOTE =
 
 /**
  * Composes this route's `system` prompt in the fixed order §2.1 item 6 of
- * `design-byok-external-mcp-2026-09-24.md` specifies: {@link SYSTEM_PREAMBLE}, then the federation
+ * `design-byok-external-mcp-2026-09-24.md` specifies: {@link SYSTEM_PREAMBLE}, then the how-tovu-works
+ * playbook (or its load pointer when the plugin is off; see `assistant/playbook.ts`), then the federation
  * runtime's own `refusalPrefix()` (when this turn's surface actually has drift to report), then
  * {@link FEDERATION_STILL_CONNECTING_NOTE} (when this turn's `awaitFederation` call timed out rather
  * than settling), then the admin Instructions tab's custom overlay (`core.instructions.custom`), when
@@ -76,9 +80,9 @@ export const FEDERATION_STILL_CONNECTING_NOTE =
  * called synchronously inside the daemon's `run()`. `resolveCustomInstructions` never throws (fails
  * open to `""` on any read error) and `formatCustomInstructionsOverlay` returns `null` for unset,
  * empty, or whitespace-only text, so a turn with no federation drift/timeout and an operator who has
- * never opened the Instructions tab gets exactly {@link SYSTEM_PREAMBLE} back, unchanged.
+ * never opened the Instructions tab gets {@link SYSTEM_PREAMBLE} plus the playbook.
  *
- * @complexity O(1) — one `resolveCustomInstructions` read (itself O(1)) plus a trim/length check.
+ * @complexity One `resolveCustomInstructions` read plus one playbook resolution (O(playbook bytes)).
  * @overallScore 100
  */
 async function resolveByokSystemPrompt(
@@ -96,7 +100,12 @@ async function resolveByokSystemPrompt(
     },
   );
   const customOverlay = formatCustomInstructionsOverlay({ customInstructions: customInstructions });
-  const parts = [SYSTEM_PREAMBLE];
+  // The layout lookup sits inside the fallback too: a broken plugin store must not end the turn.
+  const playbook = await orFallback({ work: async () => {
+    await Promise.all([routeDeps.pluginRuntimeReady, routeDeps.siteTitleReady]);
+    return readPlaybook({ workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }), resolve: resolveAgentPluginRefs });
+  }, fallback: PLAYBOOK_POINTER, step: "Read the how-tovu-works playbook" }, { observe: warnPlaybookFallback });
+  const parts = [SYSTEM_PREAMBLE, playbook];
   if (federation.refusalPrefix.length > 0) parts.push(federation.refusalPrefix);
   if (federation.stillConnecting) parts.push(FEDERATION_STILL_CONNECTING_NOTE);
   if (customOverlay !== null) parts.push(customOverlay);
