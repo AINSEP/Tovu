@@ -2752,10 +2752,28 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:page.clear": {
+      "toolId": "page.clear",
+      "input": {
+        "handle": "redirects-create-from-pattern"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:page.click": {
       "toolId": "page.click",
       "input": {
         "handle": "redirects-create-submit"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.drag": {
+      "toolId": "page.drag",
+      "input": {
+        "handle": "record-row",
+        "listHandle": "record-list",
+        "index": 0
       },
       "surface": "frontend",
       "watch": "ineligible"
@@ -2777,6 +2795,12 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:page.go_back": {
+      "toolId": "page.go_back",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:page.highlight": {
       "toolId": "page.highlight",
       "input": {
@@ -2785,10 +2809,50 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:page.hover": {
+      "toolId": "page.hover",
+      "input": {
+        "handle": "details-button"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:page.navigate": {
       "toolId": "page.navigate",
       "input": {
         "page": "redirects"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.press_key": {
+      "toolId": "page.press_key",
+      "input": {
+        "key": "Escape"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.read_text": {
+      "toolId": "page.read_text",
+      "input": {
+        "handle": "details-panel",
+        "maxChars": 800
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.screenshot": {
+      "toolId": "page.screenshot",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.scroll": {
+      "toolId": "page.scroll",
+      "input": {
+        "direction": "down",
+        "amount": "half"
       },
       "surface": "frontend",
       "watch": "ineligible"
@@ -2806,6 +2870,34 @@
       "input": {
         "handle": "redirects-create-match-type",
         "option": "exact"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.set_checked": {
+      "toolId": "page.set_checked",
+      "input": {
+        "handle": "show-details",
+        "checked": true
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.upload_file": {
+      "toolId": "page.upload_file",
+      "input": {
+        "handle": "agent-plugin-add-file-input",
+        "fileRef": "example-file-ref"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:page.wait_for": {
+      "toolId": "page.wait_for",
+      "input": {
+        "text": "Saved",
+        "state": "visible",
+        "timeoutMs": 1500
       },
       "surface": "frontend",
       "watch": "ineligible"
