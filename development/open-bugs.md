@@ -3,6 +3,16 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-10 — Assistant overlay tells the AI to ask before writes; ask-choice tool says not to
+- Discovery: found by the Opus scenario drafter for tovu-d6 while writing the stress-test list (ADS-memory/reports/2026-12-10-tovu-stress/SCENARIOS.md).
+- Symptom: `apps/website/src/assistant/assistant-system-overlay.ts` tells the AI to ask "especially before any action that writes… or changes what the live site serves". The `assistant_ask_choice` tool description (`apps/website/src/assistant/ask-choice-tool.ts`) says not to reconfirm ordinary writes or publishing. The two instructions conflict, so the AI may over-ask on clear prompts (owner rule: no over-gating). Owner 12-10: ask only when two readings lead to different lasting effects.
+- Status: OPEN. Left as is for the 12-10 stress run, so the clear-prompt controls (section C) show the effect. Fix it in the post-run batch.
+
+## 2026-12-10 — 193-prompt capability inventory marks shipped tools as gaps
+- Discovery: found by the Opus scenario drafter for tovu-d6.
+- Symptom: `development/assistant-prompts/capability-prompts.md` still lists scheduled posts, featured images, `members_create` and `forms_delete` as gaps, but they exist now.
+- Status: OPEN (doc refresh).
+
 ## 2026-12-09 — site-chat transport tests fail on main (5 of 253)
 - Discovery: found by tovu-d6 while verifying the tsrs switch; same 5 fail on 4b10e9be07 (before the switch), so pre-existing.
 - Symptom: `cd apps/site-chat && npm test` fails "React transport: malformed envelopes and body I/O settle once with private evidence", "vanilla host: malformed envelopes ...", "visitor AG-UI transport > words a fetch network failure as an unreachable site", "createSiteAssistantTransport > startRun failure reporting (DI fetch)".
