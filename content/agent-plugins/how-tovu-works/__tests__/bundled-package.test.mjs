@@ -1,7 +1,7 @@
 import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import { hostToolContext } from "../../../../apps/website/src/features/agent-plugins/__tests__/fixtures/host-tool-context.ts";
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -61,4 +61,62 @@ test('the site guide says designed pages live in page HTML and complex layouts a
   assert.doesNotMatch(widgets.summary, /compose pages/);
   assert.match(widgets.explanation, /never make widgets the page's main content/);
   assert.match(topic('how-tovu-works-themes').explanation, /put its layout in the page's HTML/);
+});
+
+// The default skill is the always-injected "How Tovu works" playbook (overlay-to-playbook plan,
+// 2026-12-10): routing and pitfalls moved out of the system prompt, so its shape and size are pinned.
+const PLAYBOOK_TARGET_BYTES = 6144;
+async function readPlaybookBody() {
+  const markdown = await readFile(path.join(packageRoot, 'skills', 'how-tovu-works', 'SKILL.md'), 'utf8');
+  return markdown.replace(/^---\n[\s\S]*?\n---\n/, '');
+}
+function section(body, heading) {
+  const start = body.indexOf(`## ${heading}\n`);
+  assert.notEqual(start, -1, `section ${heading}`);
+  const next = body.indexOf('\n## ', start + 1);
+  return body.slice(start, next === -1 ? undefined : next);
+}
+
+test('the playbook has its three sections and stays within the injection budget', async () => {
+  const body = await readPlaybookBody();
+  for (const heading of ['How Tovu works', 'Routing', 'Pitfalls']) section(body, heading);
+  assert.ok(Buffer.byteLength(body, 'utf8') <= PLAYBOOK_TARGET_BYTES, `body is ${Buffer.byteLength(body, 'utf8')} bytes`);
+});
+
+test('every playbook pitfall carries its one-line Why', async () => {
+  const lines = section(await readPlaybookBody(), 'Pitfalls').split('\n').filter(line => line.startsWith('- '));
+  assert.ok(lines.length >= 10);
+  for (const line of lines) assert.match(line, /Why: \S/, line);
+});
+
+test('the playbook routes each moved request to its tool', async () => {
+  const routing = section(await readPlaybookBody(), 'Routing');
+  for (const tool of ['publish_content_status', 'page.navigate', 'web_screenshot_page', 'assistant_render_ui',
+    'chat_list_pending_attachments', 'credential_save', 'external_mcp_reauth_prompt', 'assistant_ask_choice']) {
+    assert.ok(routing.split('\n').some(row => row.startsWith('|') && row.includes(`\`${tool}\``)), `routing row for ${tool}`);
+  }
+});
+
+test('version 0.2.0 seeds over an installed 0.1.1 and becomes the served guidance', async (t) => {
+  const siteDir = await mkdtemp(path.join(tmpdir(), 'playbook-upgrade-'));
+  t.after(() => forceRemove(siteDir));
+  const manifest = JSON.parse(await readFile(path.join(packageRoot, 'plugin.json'), 'utf8'));
+  assert.equal(manifest.version, '0.2.0');
+  const layout = resolveAgentPluginLayout({ siteDir, env: {} });
+  const lifecycle = createTovuAgentPluginLifecycle({ layout });
+  const oldRoot = path.join(siteDir, 'old');
+  await cp(packageRoot, path.join(oldRoot, 'how-tovu-works'), { recursive: true });
+  await writeFile(path.join(oldRoot, 'how-tovu-works', 'plugin.json'), JSON.stringify({ ...manifest, version: '0.1.1' }));
+  await writeFile(path.join(oldRoot, 'how-tovu-works', 'skills', 'how-tovu-works', 'SKILL.md'), '---\nname: how-tovu-works\ndescription: old\n---\n\nOld guide.\n');
+  const first = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: 'workspace-local', sourceRoot: oldRoot });
+  assert.equal(first.outcomes.find(item => item.pluginId === 'how-tovu-works')?.status, 'seeded');
+  const newRoot = path.join(siteDir, 'new');
+  await cp(packageRoot, path.join(newRoot, 'how-tovu-works'), { recursive: true });
+  const second = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: 'workspace-local', sourceRoot: newRoot });
+  const outcome = second.outcomes.find(item => item.pluginId === 'how-tovu-works');
+  assert.equal(outcome?.status, 'seeded');
+  const sources = await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: 'workspace-local', agentPluginLayout: layout }));
+  const source = sources.find(item => item.pluginId === 'how-tovu-works');
+  assert.equal(source?.archiveDigest, outcome.archiveDigest);
+  assert.match(source.skills.find(skill => skill.name === 'how-tovu-works').markdown, /## Routing/);
 });
