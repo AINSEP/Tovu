@@ -3,6 +3,12 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-09 — site-chat transport tests fail on main (5 of 253)
+- Discovery: found by tovu-d6 while verifying the tsrs switch; same 5 fail on 4b10e9be07 (before the switch), so pre-existing.
+- Symptom: `cd apps/site-chat && npm test` fails "React transport: malformed envelopes and body I/O settle once with private evidence", "vanilla host: malformed envelopes ...", "visitor AG-UI transport > words a fetch network failure as an unreachable site", "createSiteAssistantTransport > startRun failure reporting (DI fetch)".
+- Class / Root: not yet traced. Root `node_modules/@jini-ai` held registry copies (not linked) at the time; check whether the tests expect the linked Jini source first.
+- Status: OPEN.
+
 ## 2026-12-09 — Development script crashes hidden by missing CI typecheck
 - Discovery: found by tsrs switch (Codex), reviewed by Opus.
 - Symptom: `development/scripts/backfill-media-slugs.ts`, `backfill-slug-collision-defaults.ts`, `backfill-trashed-items.ts`, `cleanup-stale-owner-sessions.ts` and `convert-legacy-doc-pages-to-html.ts` crashed in `captureRestorePoint` because `copies` was undefined; `agent-plugin-activation.ts` always exited 1 because `siteDir` was read from an undefined argument; `extraction-dossier.mjs` could not load because it contained TypeScript annotations.
