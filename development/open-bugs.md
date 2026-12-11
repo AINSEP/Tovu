@@ -83,6 +83,16 @@ fix/old-reds-tovu (f445f13ea8), but run 46457087819 still crashed twice with `ji
 mitigation does not work and should be reverted. OPEN: try a different Node 24 patch, or isolate
 the PGlite files into their own shard.
 
+### `automatic-plugins-50-ids-spin` (2026-12-10, found by the overlay-playbook subagent)
+
+In `apps/website/src/assistant/__tests__/automatic-agent-plugins.integration.test.ts`, the test
+"50 relevant ids are discoverable by paging the existing search tool and all load through the executor"
+never finishes. It runs at 100% CPU, and `--test-timeout=90000` never fires, so something blocks the
+event loop (a synchronous loop). That makes the whole file hang, after 21 passing tests. It also hangs
+with the pre-branch `automatic-agent-plugins.ts` (231d5ba26c), so the playbook rank filter does not cause it.
+Class: an unbounded synchronous loop under 50 plugins (likely the note budget or search ranking in
+`@jini-ai/agent-plugins`). OPEN: write a bounded reproduction, then find the loop.
+
 # Open bugs
 Every bug any agent finds goes here the moment it's found, fixed or not, and the owner hears about it in the same reply.
 
