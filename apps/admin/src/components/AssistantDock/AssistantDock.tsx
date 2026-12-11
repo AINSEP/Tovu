@@ -11,6 +11,7 @@ import { useDockAgentPermissions, useWiredAssistantSubagentsSettings } from "../
 import { lookupOwnedConversation } from "../../features/routines/use-conversation-deep-link";
 import { defaultAssistantChatsPort, useDockChatCleanup } from "../../hooks/assistant-chats-dependencies.hooks";
 import { useDockRendererRegistry } from "./hooks/use-dock-renderer-registry.hooks";
+import { useForkFromMessage } from "./hooks/fork-from-message.hooks";
 import { agUiApprovalPoster } from "../../lib/assistant-transport-ag-ui";
 import { useTovuDockExecution } from "../../hooks/use-tovu-execution-adapters.hooks";
 import { selectedAgentWarning, isDesktopAdmin } from "../../features/settings/ai-agent-presentation";
@@ -36,7 +37,7 @@ import { SKILL_INSTALL_CONFIRMATION_HOST } from "../../features/skills/skill-ins
 import "../../styles/assistant.css";
 import "@jini-ai/ui/settings-dialog.css";
 
-export const AssistantDock = bindAssistantDockShell({
+const DockShell = bindAssistantDockShell({
   state: {
     kit: { ChatPane }, hooks: {
       useDockRendererRegistry, useAdminBrowserAgentSettings, useChrome: useAssistantDockChrome, useChatDisplayPreferences,
@@ -59,3 +60,19 @@ export const AssistantDock = bindAssistantDockShell({
       assistantTitleKey: "Tovu assistant", folderWindowNoteKey: "Folder window opened on the computer running Tovu", localCliDataAttribute: "data-tovu-local-cli" },
   },
 });
+
+// Share one controller with the picker, deep links and transport. The shell forwards the fork prop in 0.7.16.
+export function AssistantDock(props: Parameters<typeof DockShell>[0]) {
+  const chats = useChatsSeam({ override: props.useChats }, { principalId: props.principalId });
+  const { error, continueAtCap, ...fork } = useForkFromMessage({
+    chats, principalId: props.principalId, port: defaultAssistantChatsPort,
+    lookup: props.deepLinkPorts?.lookupConversation ?? lookupOwnedConversation,
+  });
+  return <>
+    {error && <p className="chat-fork-notice" role="alert">{error}</p>}
+    {continueAtCap && <div className="chat-fork-notice" role="status">
+      This reply reached its step limit. <button type="button" className="btn-secondary" onClick={continueAtCap}>Continue in new chat</button>
+    </div>}
+    <DockShell {...props} {...fork} />
+  </>;
+}

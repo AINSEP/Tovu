@@ -145,6 +145,12 @@ operator may never open would leave the dropdown unstyled exactly when it is use
   min-height: 0;
 }
 
+.admin-chat-dock > .chat-fork-notice {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0.5rem 1rem;
+}
+
 .admin-chat-dock > .chat-sheet-bar,
 .admin-chat-dock .jini-chat-pane__header,
 .admin-chat-dock .jini-chat-pane__controls {
