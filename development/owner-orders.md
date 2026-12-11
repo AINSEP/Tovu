@@ -1,0 +1,48 @@
+# Owner orders not done (tracker)
+
+Started 2026-12-10 from the missed-fixes audit (ADS-memory/reports/2026-12-10-missed-fixes-audit.md).
+Rule (owner, 12-10): every owner-ordered fix lives here or in open-bugs.md until a commit closes it. Close an item only with the commit id. Handoffs list what's still open here.
+
+Status: OPEN · IN PROGRESS · FIXED-PENDING-CI (commit) · DONE (commit)
+Size: EASY = overnight batch 1 · HARD = later
+
+## Easy (overnight batch 1)
+| # | Order | Repo | Status |
+|---|---|---|---|
+| 1 | Desktop sign-ins open in the default browser, not Tovu's own window (12-07) | Tovu | IN PROGRESS (7e140342ed, unpushed) |
+| 2 | Guards stop matching bare "token" / "routing" (guards.ts:33-34) (12-09) | Jini | OPEN |
+| 3 | Approval wait ~30 min, not 2 (core approval.ts:15) (12-09) | Jini | OPEN |
+| 4 | Tool-turn cap 100 + Continue button (Jini 8, Tovu BYOK 24) (12-09) | Jini+Tovu | OPEN |
+| 8 | "Continue in new chat" notice every 50k after 200k, with tooltip (12-10) | Jini | OPEN |
+| 9 | Frontend-control metadata: scroll/press_key/go_back/wait_for/upload_file (0.7.12 queue 8) | Jini | OPEN |
+| 10 | Plugin lock expires (persistent-state.ts:18 staleMs Infinity) (queue 9) | Jini | OPEN |
+| 11 | redactValue stops masking numbers / parts of words (queue 5) | Jini | OPEN |
+| 17 | Consent preview-switcher bug (site-consent-http.ts:44) | Tovu | OPEN |
+| 25 | B199 Test-connection live probe (probe-card-binding.unit.test.ts:69 todo) | Tovu | OPEN |
+| 28 | Remove Tovu's hostInputExamples map (tool-registrations.ts:470), Jini 0.7.12 replaced it | Tovu | OPEN |
+| 29 | Remove Tovu's own "Never invent a tool" line (assistant-byok-preflight.ts:22) | Tovu | OPEN |
+| 30 | Local owner chats get full Mac access (Jini 0.7.14 `filesystemAccess:'local-full'`) | Tovu | IN PROGRESS |
+| 31 | Shard Tovu ci.yml build-and-test (steps >10 min) | Tovu | OPEN |
+| 32 | Fix stale trackers (Tovu open-bugs personal-MCP-off; Jini todo.md 0.7.9 tools) | both | OPEN |
+| 33 | Site transfer copies agent_pause_holds, skips blob_gc_journal (11-30, unverified) | Tovu/Jini | OPEN |
+
+## Hard (later)
+| # | Order | Repo | Status |
+|---|---|---|---|
+| 5 | Navigate to any admin route + gates 4-7 (12-09) | Jini | OPEN |
+| 6 | FTS5 default command search, host-wired engine port (J4) (12-09) | Jini | OPEN |
+| 7 | Kysely node:sqlite dialect (J5) (12-09) | Jini | OPEN |
+| 12 | Dependency upgrades for the 99 vulns | Jini | OPEN |
+| 13 | Merge Jenzi software-engineering/design-taste plugins (branch 4 ahead) | Jenzi | OPEN |
+| 14 | Expo onboarding skill | Jini | OPEN |
+| 15 | Calendar agentic plugin + regular plugin (12-09) | Tovu | OPEN |
+| 16 | Cookie consent auto-arm + tracker hold; publish no longer refused (12-09) | Jini+Tovu | OPEN |
+| 18 | Desktop on Electron 45.7.0 (12-09) | Tovu | OPEN |
+| 19 | Tovu on node:sqlite, better-sqlite3 fallback only (12-09) | Tovu | OPEN |
+| 20 | docs/architecture/ in Jini and Tovu (12-02) | both | OPEN |
+| 21 | Every UI control has an AI command: audit + gate (12-02) | both | OPEN |
+| 22 | kUInetic in Tovu admin (12-06) | Tovu | OPEN |
+| 23 | 99% coverage (11-28) | both | OPEN |
+| 24 | Test speed 2-4: affected-only, slowest tests, cache (12-10) | Tovu+Jini | OPEN |
+| 26 | Publisher signing | Jini | OPEN |
+| 27 | Tool-routing hints + `alwaysLoaded` (12-10) | Jini | OPEN |
