@@ -103,6 +103,10 @@ Two tests in `apps/website/src/server/__tests__/assistant-byok-routes.test.ts` f
   result text no longer contains "permanent deletes from chat are disabled" or "/admin/trash" (line 1412).
 Class: tests pinned to old Jini wording or argument order. OPEN.
 
+### `set-token-rotation-order-spins` (2026-12-10, found by the overlay-playbook subagent)
+
+In `apps/website/src/features/custom-credentials/__tests__/set-token-agent-tool.unit.test.ts`, "a submitted rotation reads metadata before owner lookup, seals afterward, then invalidates" fails every time. Run alone it takes 284 s at about 98% CPU, then fails an `events.indexOf(...)` order assertion (`false == true`). The branch does not change the set-token tool; it only edits comment text in agent-tools.ts and the credential_save description. So the failure is most likely already on main. Not yet checked on a clean main. The other 110 tests in the custom-credentials and project-keys files pass. OPEN.
+
 # Open bugs
 Every bug any agent finds goes here the moment it's found, fixed or not, and the owner hears about it in the same reply.
 
