@@ -250,6 +250,29 @@ test("known runtime capabilities retain their memory and tool semantics", async 
   }
 });
 
+test("settings and chat distinguish identical model labels without losing a selectable ID or effort", async () => {
+  const models = [
+    { id: "sonnet", label: "Sonnet", reasoningOptions: [{ id: "high", label: "High" }] },
+    { id: "sonnet-long", label: "Sonnet" },
+    { id: "opus", label: "Opus" },
+  ];
+  setAgentModelProberForTesting({ prober: async ({ def }) => def.id === "claude"
+    ? { models, source: "live" } : { models: def.fallbackModels, source: "fallback" } });
+  try {
+    const chat = await rescanAssistantAgents({}, { waitForProbe: true });
+    const settings = await listDetectedAssistantAgents();
+    for (const inventory of [chat, settings]) {
+      const choices = inventory.find(agent => agent.id === "claude")?.models;
+      assert.deepEqual(choices, [
+        { ...models[0], label: "Sonnet (sonnet)" }, { ...models[1], label: "Sonnet (sonnet-long)" }, models[2],
+      ]);
+    }
+    assert.equal(models[0]?.label, "Sonnet");
+  } finally {
+    setAgentModelProberForTesting({ prober: async ({ def }) => ({ models: def.fallbackModels, source: "fallback" }) });
+  }
+});
+
 test("assistant inventory preserves dynamic catalog and resolved default for the chat picker", async () => {
   const models = [{ id: "claude-opus-5-5[1m]", label: "claude-opus-5-5[1m]", identityKind: "concrete" as const }];
   const catalog = {

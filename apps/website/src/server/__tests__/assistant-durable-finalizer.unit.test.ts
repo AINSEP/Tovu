@@ -94,12 +94,14 @@ for (const status of ["failed", "succeeded", "canceled"] as const) {
       const notices = message.events?.filter(event => event.kind === "status") ?? [];
       if (status === "failed") {
         assert.equal(notices.filter(event => event.label.includes("Run failed")).length, 1);
-        assert.match(JSON.stringify(message.events), /exit code 1, signal none/);
+        assert.match(JSON.stringify(notices), /Check what finished before trying again/);
+        assert.doesNotMatch(JSON.stringify(notices), /exit code|signal|resumable|server log/);
         assert.match(JSON.stringify(message.events), /Invalid request: HTTP 400/);
         assert.equal(notices.filter(event => event.label === EXHAUSTED_NOTICE).length, 1);
       } else if (status === "canceled") {
         assert.equal(notices.filter(event => event.label === "Run canceled").length, 1);
-        assert.match(JSON.stringify(message.events), /SIGTERM/);
+        assert.match(JSON.stringify(notices), /changes already made/);
+        assert.doesNotMatch(JSON.stringify(notices), /SIGTERM|server log/);
       } else {
         assert.deepEqual(notices, []);
       }

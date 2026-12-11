@@ -650,8 +650,8 @@ test("a known-failed daemon short-circuits every proxied route to an immediate 5
   const { errorId, ...body } = await res.json();
   assert.match(errorId, /^ERR-/);
   assert.deepEqual(body, {
-    error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
-    action: "Retry your message. If it keeps failing, restart the site.",
+    error: "The assistant could not start because another program is using its connection.",
+    action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
   });
@@ -700,8 +700,8 @@ test("a known-failed daemon short-circuits run start and chat activation to the 
   recordAssistantDaemonFailure({ reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use" });
   t.after(() => clearAssistantDaemonFailure());
   const expected = {
-    error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
-    action: "Retry your message. If it keeps failing, restart the site.",
+    error: "The assistant could not start because another program is using its connection.",
+    action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
   };
@@ -736,8 +736,8 @@ test("a known-failed daemon short-circuits the dedicated attachment-upload proxy
   const { errorId, ...body } = await res.json();
   assert.match(errorId, /^ERR-/);
   assert.deepEqual(body, {
-    error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
-    action: "Retry your message. If it keeps failing, restart the site.",
+    error: "The assistant could not start because another program is using its connection.",
+    action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
   });
@@ -845,8 +845,8 @@ test("a known-failed daemon also short-circuits the tool catalog routes to 503, 
   const { errorId, ...body } = await res.json();
   assert.match(errorId, /^ERR-/);
   assert.deepEqual(body, {
-    error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
-    action: "Retry your message. If it keeps failing, restart the site.",
+    error: "The assistant could not start because another program is using its connection.",
+    action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
   });

@@ -8,6 +8,7 @@ import test from "node:test";
 import { createNoopObservabilityPort, type ErrorReport } from "@jini-ai/core/contracts/observability";
 import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter, type RecordFailureOptions } from "@jini-ai/core/errors/reporter";
+import { routeErrorOutcome } from "@jini-ai/core/contracts/server";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { createTracker, runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
@@ -78,7 +79,10 @@ test("disk-space refusal reports nothing and carries no id", t => {
   const consoleLines = t.mock.method(console, "error", () => {});
   const { calls, reporter } = fakeReporter({ errorId: "ERR-1111-1111-1111-1111" });
   const error = new DatabaseDiskSpaceError({ freeBytes: 0, requiredBytes: 50 * 1024 * 1024 });
-  const { status, body } = adminFailureResponse({ error, reporter }, { operation: "pages:save" });
+  const { res } = fakeResponse({ locals: {} });
+  const { status, body } = adminFailureResponse({ res, error, reporter }, { operation: "pages:save" });
+  assert.equal(routeErrorOutcome({ answer: res }), "refused");
+  assert.deepEqual(res.locals?.terminalResponse, { errorId: undefined });
   assert.equal(status, error.status);
   assert.deepEqual(body, { code: error.code, error: error.message });
   assert.equal(calls.length, 0);
@@ -97,6 +101,7 @@ test("a failure already admitted in this request is recorded with tracker skip a
   assert.equal(calls[0]!.optional?.tracker, "skip");
   assert.equal(sent.status, 500);
   assert.equal(sent.body.errorId, "ERR-2222-2222-2222-2222");
+  assert.equal(routeErrorOutcome({ answer: res }), undefined, "a bare ID cannot stand in for a receipt");
   assert.equal(sent.body.details.failure.errorId, "ERR-2222-2222-2222-2222");
 });
 

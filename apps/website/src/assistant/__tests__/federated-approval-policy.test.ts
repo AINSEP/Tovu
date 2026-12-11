@@ -119,6 +119,22 @@ test('publication declarations veto reviewed read-only metadata',()=>{
  assert.notEqual(built.registrations[0].descriptor.readOnly,true);
 });
 
+test('host actions disclose protected inputs without claiming that publication deletes data', () => {
+  for (const approvalClass of ['publish', 'trash', 'restore-over-existing'] as const) {
+    const spec = buildFederatedCallConfirmSpec({
+      toolId: 'mcp__test__action', remoteName: 'action', connectionId: 'test', connectionLabel: 'Test',
+      arguments: { query: 'example' }, destructive: true, approvalClass, declaredAnnotations: undefined,
+      origin: undefined, description: '', inputSchema: { type: 'object' }, writeShapedInputs: ['query', 'sql'],
+    }, { offerChat: true, offerAlways: true });
+    assert.ok(spec.warning);
+    assert.match(spec.warning, /in Test\. Approval applies to this call only/);
+    assert.match(spec.warning, /input fields: query, sql/);
+    assert.doesNotMatch(spec.warning, /marks this tool as destructive/);
+    assert.deepEqual(spec.alternatives ?? [], []);
+    assert.equal(spec.danger, approvalClass !== 'publish');
+  }
+});
+
 test('mandatory publication and trash cards retain their actual action wording and offer no remembered scopes',()=>{
   const base={toolId:'mcp__test__action',remoteName:'action',connectionId:'test',connectionLabel:'Test',arguments:{},destructive:true,
     declaredAnnotations:undefined,origin:undefined,description:'',inputSchema:{type:'object'},writeShapedInputs:[],

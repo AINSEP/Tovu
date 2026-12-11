@@ -402,7 +402,13 @@ function buildPeerRegistrations({ peerDeps, surfaces, options, peer, peerReadabl
   const rawIds = new Set(raw.map(tool => tool.descriptor.id));
   const combined = [...raw, ...deriveContentReadRegistrations({ sourceRegistrations: raw }).filter(tool => !rawIds.has(tool.descriptor.id))];
   const adapted = options.contributions?.contentTargetInputs?.({ registrations: combined, routeDeps: peerDeps }) ?? combined;
-  return adapted.filter(registration => peerReadable({ registration }));
+  return checkedRegistrations(adapted.filter(registration => peerReadable({ registration })));
+}
+
+// Adapters can add tools after the original domain handlers have been checked.
+function checkedRegistrations(registrations: ToolRegistration[]): ToolRegistration[] {
+  for (const registration of registrations) toolApprovalPolicyFor({ registration });
+  return registrations;
 }
 
   
@@ -465,9 +471,8 @@ function batchAssistantRegistrations(scopedRegistrations: ToolRegistration[], op
 }
 
 
-// Why: Jini quarantines a command whose required id/URL field has no authored example, so these tools
-// would vanish from search. Jini 0.7.14 authors examples for consent, transfer, email-template, webhook,
-// chat-read and search-provider tools; the entries left here wait on their Jini descriptors (owner order #28).
+// Jini can omit generated examples for IDs and URLs. Keep reviewed native examples for discovery
+// until the owning descriptors supply them. A missing example no longer disables a valid command.
 const hostInputExamples: Readonly<Record<string, NonNullable<ToolRegistration["descriptor"]["inputExample"]>>> = {
   backup_execute_restore: { restorePointId: "pre-launch-backup" },
   backup_plan_restore: { restorePointId: "pre-launch-backup" },
@@ -583,12 +588,7 @@ export function buildAssistantToolRegistrations(
   const peerReadable = ({ registration }: { registration: ToolRegistration }) => !!peer && isReadOnlyTool({ descriptor: registration.descriptor })
     && peer.readDomains.has(ownerByToolId.get(registration.descriptor.id) ?? '') && !peer.excludedReadTools?.has(registration.descriptor.id);
   const scopedRegistrations = scopeAssistantRegistrations(inputRegistrations, { options, peer, routeDeps, surfaces, peerReadable });
-  const batchedRegistrations = batchAssistantRegistrations(scopedRegistrations, options);
-  if (options.includeContentReadCollapse === false) return batchedRegistrations;
-  const finalRegistrations = batchedRegistrations;
-  // A new collapsed card is a new registered tool too: never exempt it from the guard.
-  for (const registration of finalRegistrations) toolApprovalPolicyFor({ registration });
-  return finalRegistrations;
+  return checkedRegistrations(batchAssistantRegistrations(scopedRegistrations, options));
 }
 
 /** Bind the same active-person check to tools and automatic plugin preflight.

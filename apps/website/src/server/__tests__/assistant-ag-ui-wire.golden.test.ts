@@ -277,6 +277,10 @@ for (const [name, script] of Object.entries(SCRIPTS)) {
     const { baseUrl, cookie } = await boot(t);
     activeScript = script;
     const captured = await postRun(baseUrl, cookie);
+    if (name === "end with a failed status" || name === "end with a cancelled status") {
+      assert.doesNotMatch(captured.body, /exit code|SIGTERM|resumable|stderr|server log/);
+      assert.equal(captured.body.match(/"type":"RUN_ERROR"/g)?.length ?? 0, name === "end with a failed status" ? 1 : 0);
+    }
     actual[name] = { ...captured, headers: pinHeaders(captured.headers) };
     if (process.env.UPDATE_GOLDEN === "1") return;
     const golden = (JSON.parse(readFileSync(GOLDEN, "utf8")) as Record<string, Captured>)[name];

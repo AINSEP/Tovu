@@ -69,13 +69,9 @@ export function buildFederatedCallConfirmSpec(request: FederatedPolicyConfirmati
 /** Per-call consent and irreversible-deletion wording are separate decisions. Jini still refuses
  * remembered grants; these CMS cards describe the real action instead of relabeling it a delete. */
 function actionConfirmSpec(spec: HumanConfirmSpec, request: FederatedPolicyConfirmationRequest): HumanConfirmSpec {
-  let action: string | undefined;
-  if (request.approvalClass === 'publish') action = 'publishes, unpublishes or deploys content';
-  if (request.approvalClass === 'trash') action = 'moves data to Trash';
-  if (request.approvalClass === 'restore-over-existing') action = 'restores over existing data';
-  return action ? { ...spec, danger: request.approvalClass !== 'publish',
-    warning: `This action ${action} in ${request.connectionLabel}. Approval applies to this call only.`,
-  } : spec;
+  const action = request.approvalClass;
+  if (action !== 'publish' && action !== 'trash' && action !== 'restore-over-existing') return spec;
+  return { ...spec, danger: action !== 'publish' };
 }
 
 /** Bind the parked MCP-UI exchange and CMS permission evaluator to Jini's approval lifecycle.

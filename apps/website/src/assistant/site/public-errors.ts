@@ -11,17 +11,26 @@ export interface SiteAssistantErrorLogEntry {
   readonly errorId: string;
   readonly code: string;
   readonly diagnostic: string;
+  readonly credentialFailure?: true;
 }
 
 export type SiteAssistantErrorReporter = (
-  required: { code: string; diagnostic: unknown },
+  required: { code: string; diagnostic: unknown; credentialFailure?: true },
   options?: { exactSecrets?: readonly string[] },
 ) => SiteAssistantPublicError;
 
 /** A repeated delivery of a visitor attempt the server already admitted (`visitor-turn-dedupe.ts`). */
 export const VISITOR_TURN_DUPLICATE_CODE = "DUPLICATE_TURN";
 
+// Visitors can contact the owner, but must never see the stored configuration.
+const SETUP_MESSAGES: Readonly<Record<string, string>> = {
+  NOT_CONFIGURED: "The assistant couldn't answer right now. Ask the site owner to finish setting up the assistant.",
+  PROVIDER_UNSUPPORTED: "The assistant couldn't answer right now. Ask the site owner to choose a supported service.",
+  MODEL_NOT_CONFIGURED: "The assistant couldn't answer right now. Ask the site owner to choose which AI to use.",
+};
+
 const PUBLIC_MESSAGES: Readonly<Record<string, string>> = {
+  ...SETUP_MESSAGES,
   RATE_LIMIT_EXCEEDED: "Too many messages. Please wait before trying again.",
   TOO_LARGE: "Your message is too long. Please shorten it and try again.",
   PAYLOAD_TOO_LARGE: "Your message and chat history are too long. Please shorten them and try again.",
@@ -42,6 +51,8 @@ const VISITOR_CAUSED_CODES: ReadonlySet<string> = new Set(["ASSISTANT_DISABLED",
  */
 export function siteAssistantIncident({ entry }: { entry: SiteAssistantErrorLogEntry }): Error | undefined {
   if (VISITOR_CAUSED_CODES.has(entry.code)) return undefined;
+  // A failed decrypt shares the missing-key wire code, but needs operator attention.
+  if (!entry.credentialFailure && Object.hasOwn(SETUP_MESSAGES, entry.code)) return undefined;
   const incident = new Error(entry.diagnostic.split("\n", 1)[0] || entry.code);
   incident.name = "SiteAssistantError";
   incident.stack = entry.diagnostic;
@@ -71,10 +82,10 @@ export function createSiteAssistantErrorReporter(
   },
   _options = {},
 ): SiteAssistantErrorReporter {
-  return ({ code, diagnostic }, options = {}) => {
+  return ({ code, diagnostic, credentialFailure }, options = {}) => {
     const errorId = deps.ids.newId();
-    deps.log({ errorId, code, diagnostic: deps.redact({ input: diagnosticText({ diagnostic }) }, options) });
-    const text = Object.hasOwn(PUBLIC_MESSAGES, code) ? PUBLIC_MESSAGES[code]! : DEFAULT_PUBLIC_MESSAGE;
+    deps.log({ errorId, code, ...(credentialFailure ? { credentialFailure } : {}), diagnostic: deps.redact({ input: diagnosticText({ diagnostic }) }, options) });
+    const text = !credentialFailure && Object.hasOwn(PUBLIC_MESSAGES, code) ? PUBLIC_MESSAGES[code]! : DEFAULT_PUBLIC_MESSAGE;
     return { code, errorId, message: text + " (error " + errorId + ")" };
   };
 }

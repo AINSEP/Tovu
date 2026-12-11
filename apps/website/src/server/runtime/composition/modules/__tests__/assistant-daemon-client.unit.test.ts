@@ -549,6 +549,26 @@ test("daemon headers distinguish the browser cursor, a saved checkpoint, and exp
   assert.deepEqual(outboundHeaders(request, res, { cursorOverride: null }), common);
 });
 
+test("known startup failures give advice for the actual reason without disclosing the diagnostic", t => {
+  const { reporter } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
+  t.after(() => clearAssistantDaemonFailure());
+  for (const [reasonCode, expectedCode, message] of [
+    ["gave up after 3 attempts in 5s: PRIVATE", "daemon-crash-loop", /keeps stopping/],
+    ["daemon readiness timed out: PRIVATE", "daemon-readiness-timeout", /did not start in time/],
+    ["failed to start daemon: PRIVATE", "daemon-start-failed", /could not start/],
+    ["previous-daemon-crash", "previous-daemon-crash", /stopped unexpectedly/],
+  ] as const) {
+    recordAssistantDaemonFailure({ reasonCode });
+    const { res, sent } = fakeRes();
+    assert.equal(respondIfDaemonKnownFailed(res, { reporter }), true);
+    const body = sent.body as { error: string; action: string; reasonCode: string };
+    assert.equal(body.reasonCode, expectedCode);
+    assert.match(body.error, message);
+    assert.match(body.action, /error ID/);
+    assert.doesNotMatch(JSON.stringify(body), /PRIVATE|restart the site|Retry your message/);
+  }
+});
+
 test("readiness faults keep their reference through passive polling and hide private detail", async t => {
   const { reporter, reports, forwarded } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
   const canary = "private daemon readiness detail";

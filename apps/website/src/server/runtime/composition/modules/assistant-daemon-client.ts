@@ -134,7 +134,15 @@ const KNOWN_IPC_REFUSALS = new Set([
   "The assistant service lost its connection. Restart the site or the app.",
 ]);
 
-function publicReadinessCode({ reason }: { reason: string }, _optional = {}): string {
+const READINESS_MESSAGES = {
+  "daemon-port-conflict": "The assistant could not start because another program is using its connection.",
+  "daemon-crash-loop": "The assistant keeps stopping while it starts.",
+  "daemon-readiness-timeout": "The assistant did not start in time.",
+  "previous-daemon-crash": "The assistant stopped unexpectedly.",
+  "daemon-start-failed": "The assistant could not start.",
+};
+
+function publicReadinessCode({ reason }: { reason: string }, _optional = {}): keyof typeof READINESS_MESSAGES {
   if (/port conflict|trying to bind|address already in use/i.test(reason)) return "daemon-port-conflict";
   if (/^gave up after \d+ attempts in /.test(reason)) return "daemon-crash-loop";
   if (/daemon readiness timed out/i.test(reason)) return "daemon-readiness-timeout";
@@ -163,9 +171,13 @@ export function respondIfDaemonKnownFailed(res: Response, { reporter = failureRe
     incidents.set(reporter, errorId);
   }
   markTerminalResponse({ res }, { errorId });
+  const reasonCode = publicReadinessCode({ reason });
+  const action = reasonCode === "daemon-port-conflict"
+    ? "Close any other copy of Tovu. If the problem continues, report the error ID."
+    : "Copy the error ID and report the problem.";
   res.status(503).json({
-    error: refusal ?? DAEMON_UNAVAILABLE, action: DAEMON_RECOVERY, code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode: publicReadinessCode({ reason }), errorId,
+    error: refusal ?? READINESS_MESSAGES[reasonCode], action: refusal ? DAEMON_RECOVERY : action,
+    code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode, errorId,
   });
   return true;
 }

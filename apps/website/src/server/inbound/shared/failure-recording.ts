@@ -52,7 +52,7 @@ export function reportServerFailure(
   { reporter, errorId, trackerAlreadyReported = false, res, attributes, exactSecrets }: BoundFailurePorts & {
     errorId?: string; res?: FailureResponse; attributes?: OperationAttributes; exactSecrets?: readonly string[];
   },
-): { errorId: string } {
+): ReturnType<ErrorReporter["record"]> {
   try {
     return reporter.record({ error, step: operation, operation }, {
       ...(errorId === undefined ? {} : { errorId }),

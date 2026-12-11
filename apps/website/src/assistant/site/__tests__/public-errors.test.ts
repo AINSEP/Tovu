@@ -21,11 +21,31 @@ test("visitorsafe: every diagnostic maps to fixed visitor text and a matching re
     code: error.code, errorId: error.errorId,
     diagnostic: "Gemini model-private project-quota exhausted; key [REDACTED:exact_secret]\nfull operator stack",
   }]);
-  for (const code of ["NOT_CONFIGURED", "PROVIDER_UNSUPPORTED", "MODEL_NOT_CONFIGURED", "NOT_IMPLEMENTED", "unavailable", "unknown", "constructor"]) {
+  for (const code of ["NOT_IMPLEMENTED", "unavailable", "unknown", "constructor"]) {
     const result = report({ code, diagnostic: "private provider configuration" });
     assert.match(result.message, /^The assistant couldn't answer right now/);
     assert.ok(result.message.includes(result.errorId));
     assert.equal(logs.at(-1)?.errorId, result.errorId);
+  }
+});
+
+test("setup replies give safe next steps without reporting an incident", () => {
+  const logs: SiteAssistantErrorLogEntry[] = [];
+  const report = createSiteAssistantErrorReporter({
+    ids: { newId: () => "lookup-id" }, log: entry => logs.push(entry), redact: redactSecrets,
+  });
+  for (const [code, action] of [
+    ["NOT_CONFIGURED", "finish setting up the assistant"],
+    ["PROVIDER_UNSUPPORTED", "choose a supported service"],
+    ["MODEL_NOT_CONFIGURED", "choose which AI to use"],
+  ] as const) {
+    const result = report({ code, diagnostic: "private provider configuration" });
+    assert.ok(result.message.includes("Ask the site owner to " + action));
+    assert.doesNotMatch(result.message, /private|provider|model|key/i);
+    const entry = logs.at(-1);
+    assert.ok(entry);
+    assert.equal(entry.errorId, result.errorId);
+    assert.equal(siteAssistantIncident({ entry }), undefined);
   }
 });
 

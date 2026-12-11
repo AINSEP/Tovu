@@ -49,6 +49,18 @@ test('registering a new tool without classification fails construction',()=>{
   assert.throws(()=>buildAssistantToolRegistrations(f.deps,{ surfaces: undefined,options: {contributions:f.contributions} }),/unclassified_new_tool has no approval classification/);
 });
 
+test('a target adapter cannot add an unclassified tool to either catalog', () => {
+  for (const includeContentReadCollapse of [false, true]) {
+    const f = fixture();
+    assert.throws(() => buildAssistantToolRegistrations(f.deps, { surfaces: undefined, options: {
+      includeContentReadCollapse,
+      contributions: { ...f.contributions, contentTargetInputs: ({ registrations }) => [
+        ...registrations, { descriptor: { id: 'new_target_tool' }, policy: { authorize: () => 'allow' }, handler: async () => ({}) },
+      ] },
+    } }), /new_target_tool has no approval classification/);
+  }
+});
+
 test('the final registered read cards and every frontend capability have classifications',async()=>{
   const f=fixture();
   const registrations=buildAssistantToolRegistrations(f.deps,{ surfaces: undefined,options: {contributions:f.contributions} });
