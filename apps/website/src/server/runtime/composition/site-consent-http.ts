@@ -10,7 +10,7 @@ import { createNodeAtomicFilesystem, writeJsonFileAtomic } from '@jini-ai/platfo
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { formatErrorForLog } from '@jini-ai/core';
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
-import { hasRequestRenderTheme } from '@jini-ai/cms/public-http/middleware/render-theme-override';
+import { isLoopbackRenderRequest } from '#src/server/inbound/public-http/middleware/render-theme-override';
 import { failureReporterOf, reportServerFailure } from '#src/server/inbound/shared/admin-failure';
 import { createRateLimiter, resolveClientIp } from '#src/contracts/core/rate-limit/rate-limit';
 import { NO_THEME_ID } from '#src/contracts/core/theme-ids';
@@ -41,7 +41,7 @@ const requestFacts = ({ request }: { request: Request }, _optional = {}): Consen
   get origin() { return resolveSiteConsentOrigin({ request }); }, get originalUrl() { return request.originalUrl; },
   get method() { return request.method; }, get path() { return request.path; },
   get body() { return Buffer.isBuffer(request.body) ? request.body : new Uint8Array(); },
-  get preview() { return hasRequestRenderTheme({ response: request.res }); }, get exporting() { return isStaticExportRequest(request); },
+  get preview() { return isLoopbackRenderRequest({ response: request.res }); }, get exporting() { return isStaticExportRequest(request); },
 });
 
 const replyPorts = ({ response }: { response: Response }, _optional = {}): ConsentReply => ({
