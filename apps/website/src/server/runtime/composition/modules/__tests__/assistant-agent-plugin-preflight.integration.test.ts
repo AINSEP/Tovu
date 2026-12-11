@@ -377,3 +377,11 @@ test("live preflight translates retired deploy pins to fly exactly once", async 
   assert.ok(prefix.includes(text));
   assert.equal(prefix.split(text).length, 2, "the retired and current ids resolve one copy");
 });
+
+test("a how-tovu-works pin adds no second copy: the playbook already rides in the system prompt", async t => {
+  const site = await pinnedPreflightSite({ t, runId: "playbook-pin", pluginRefIds: ["how-tovu-works"] });
+  const text = "# How Tovu works\n\nPLAYBOOK_PIN_BODY\n";
+  await installPreflightPin({ deps: site.deps, pluginId: "how-tovu-works", text });
+  const { prefix } = await site.preflight();
+  assert.equal(prefix, "");
+});

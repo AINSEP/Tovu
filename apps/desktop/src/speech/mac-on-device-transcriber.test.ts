@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { createHash } from "node:crypto";
 
 import { ensureHelperCompiled, checkAvailability, transcribeWav, parseHelperJson, createNativeMacTranscriptionPort, speechHelperSourcePath } from "@jini-ai/voice/macos";
 import { SPEECH_HOST, macTranscriberMessages, DEFAULT_BINARY_PATH } from "./speech-host-config.ts";
@@ -28,6 +29,15 @@ function compilerPorts({ spawnSync }: { spawnSync: () => { status: number | null
       return { stdout: "" };
     },
   };
+}
+
+/** Voice 0.7.12+ reads the port's Swift source with Node's own fs and runs the helper from a folder
+ * named by that source's SHA-256 under the configured binary path, so port tests use the published
+ * source and expect the hashed path. */
+const HELPER_SOURCE = speechHelperSourcePath();
+function sourceHashedBinary(binaryPath: string): string {
+  const hash = createHash("sha256").update(fs.readFileSync(HELPER_SOURCE)).digest("hex");
+  return path.join(path.dirname(binaryPath), hash, path.basename(binaryPath));
 }
 
 /** A minimal fake `fs` recording every call it receives, backed by an in-memory existence set. */
@@ -194,12 +204,12 @@ test("transcribeWav rejects without writing a temp file when compilation itself 
 });
 
 test("createMacOnDeviceTranscriptionPort composes overrides into a working port end to end", async () => {
-  const fs = fakeFs({ existing: ["/b"] });
+  const fs = fakeFs({ existing: [sourceHashedBinary("/b")] });
   const execFileAsync = async ({ args }: { file: string; args: string[] }) =>
     args[0] === "check"
       ? { stdout: '{"available":true,"reason":null}' }
       : { stdout: '{"ok":true,"text":"hello","elapsedMs":50}' };
-  const port = createMacOnDeviceTranscriptionPort({}, { fs, spawnSync: () => assert.fail("already compiled"), execFileAsync, sourcePath: "/s.swift", binaryPath: "/b", tempFilePath: () => "/t.wav" }); // The binary exists, so the compile stub must remain unreached.
+  const port = createMacOnDeviceTranscriptionPort({}, { fs, spawnSync: () => assert.fail("already compiled"), execFileAsync, sourcePath: HELPER_SOURCE, binaryPath: "/b", tempFilePath: () => "/t.wav" }); // The binary exists, so the compile stub must remain unreached.
 
   assert.deepEqual(await port.isAvailable(), { available: true, reason: undefined });
   assert.deepEqual(await port.transcribe({ wavBuffer: Buffer.from("x") }), { text: "hello", elapsedMs: 50 });
@@ -240,17 +250,18 @@ test("the default native helper uses a separate protocol cache and preserves en-
   assert.equal(path.basename(DEFAULT_BINARY_PATH), "tovu-speech-helper");
   assert.equal(path.basename(path.dirname(DEFAULT_BINARY_PATH)), "jini-v1");
   const calls: unknown[] = [];
+  const helper = sourceHashedBinary(DEFAULT_BINARY_PATH);
   const port = createMacOnDeviceTranscriptionPort({}, {
-    fs: fakeFs({ existing: [DEFAULT_BINARY_PATH] }),
+    fs: fakeFs({ existing: [helper] }),
     spawnSync: () => assert.fail("already compiled"),
     execFileAsync: async ({ file, args }) => {
       calls.push([file, args]);
       return { stdout: '{"available":true,"reason":null}' };
     },
-    sourcePath: "/source.swift", tempFilePath: () => "/unused.wav",
+    tempFilePath: () => "/unused.wav",
   });
   assert.deepEqual(await port.isAvailable(), { available: true, reason: undefined });
-  assert.deepEqual(calls, [[DEFAULT_BINARY_PATH, ["check", "en-US"]]]);
+  assert.deepEqual(calls, [[helper, ["check", "en-US"]]]);
 });
 
 // REGRESSION: fails if helper JSON primitives are accepted as protocol payloads.

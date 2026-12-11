@@ -1,25 +1,36 @@
 /** Contract checks for Tovu's native ports, which injected Jini-only fakes cannot exercise. */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import { registerNativeSpeechIpc } from '@jini-ai/voice/desktop';
-import { buildDefaultTranscriptionPort, createNativeMacTranscriptionPort } from '@jini-ai/voice/macos';
+import { buildDefaultTranscriptionPort, createNativeMacTranscriptionPort, speechHelperSourcePath } from '@jini-ai/voice/macos';
 import { SPEECH_HOST } from './speech-host-config.ts';
 type MacOverrides = Parameters<typeof createNativeMacTranscriptionPort>[1];
 const createMacOnDeviceTranscriptionPort = (_required: Record<string, never>, overrides: MacOverrides = {}) => createNativeMacTranscriptionPort(SPEECH_HOST.mac, overrides);
 const buildDefaultPort = ({ platform }: { platform: NodeJS.Platform }, overrides: MacOverrides = {}) => buildDefaultTranscriptionPort({ platform, host: SPEECH_HOST }, overrides);
+
+/** Voice 0.7.12+ runs the helper from a folder named by the Swift source's SHA-256 under the
+ * configured binary path. A fixture placed at the bare path is never found, so the port compiles and
+ * runs the real recognizer instead. */
+function sourceHashedBinary({ binaryPath, sourcePath }: { binaryPath: string; sourcePath: string }): string {
+  const hash = createHash('sha256').update(fs.readFileSync(sourcePath)).digest('hex');
+  return path.join(path.dirname(binaryPath), hash, path.basename(binaryPath));
+}
 
 test('the native speech adapter passes WAV bytes and locale to its helper and removes scratch audio',
   { skip: process.platform === 'win32' }, async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tovu-native-speech-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const binaryPath = path.join(dir, 'helper');
+    const helperPath = sourceHashedBinary({ binaryPath, sourcePath: speechHelperSourcePath() });
     const tracePath = path.join(dir, 'trace.json');
     // A controlled executable speaks the helper protocol; no Swift build or OS recognition runs.
-    fs.writeFileSync(binaryPath, `#!/usr/bin/env node
+    fs.mkdirSync(path.dirname(helperPath), { recursive: true });
+    fs.writeFileSync(helperPath, `#!/usr/bin/env node
 const fs = require('node:fs');
 const [command, ...args] = process.argv.slice(2);
 if (command === 'check') {
@@ -48,6 +59,8 @@ test('a cold native adapter creates its cache and reports compiler failure witho
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const binaryPath = path.join(dir, 'nested', 'helper');
   const sourcePath = path.join(dir, 'source.swift');
+  fs.writeFileSync(sourcePath, '// Swift source fixture\n');
+  const compiledPath = sourceHashedBinary({ binaryPath, sourcePath });
   const calls: unknown[] = [];
   const compilerFailure = Object.assign(new Error('compiler fixture'), { code: 'ENOENT' });
   // Support both published compiler-port shapes without ever invoking swiftc.
@@ -63,9 +76,9 @@ test('a cold native adapter creates its cache and reports compiler failure witho
     },
   });
   assert.deepEqual(await port.isAvailable(), { available: false, reason: 'swiftc-not-found: no Swift toolchain on this machine' });
-  assert.deepEqual(calls, [['swiftc', ['-O', sourcePath, '-o', binaryPath]]]);
-  assert.equal(fs.statSync(path.dirname(binaryPath)).isDirectory(), true);
-  assert.equal(fs.existsSync(binaryPath), false);
+  assert.deepEqual(calls, [['swiftc', ['-O', sourcePath, '-o', compiledPath]]]);
+  assert.equal(fs.statSync(path.dirname(compiledPath)).isDirectory(), true);
+  assert.equal(fs.existsSync(compiledPath), false);
 });
 
 test('unsupported default speech remains unavailable and IPC disposal removes both native channels', async () => {

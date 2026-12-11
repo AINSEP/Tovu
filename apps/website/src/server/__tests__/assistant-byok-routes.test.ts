@@ -14,7 +14,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveAgentPluginLayout } from "../../features/agent-plugins/layout.js";
-import { installAgentPlugin, recordBundledAgentPluginDigests } from "../../features/agent-plugins/lifecycle.js";
+import { createTovuAgentPluginLifecycle, installAgentPlugin, recordBundledAgentPluginDigests, resolveAgentPluginRefs } from "../../features/agent-plugins/lifecycle.js";
+import { selectedPluginSourceRoot } from "../../features/agent-plugins/__tests__/fixtures/bundled-source-root.js";
+import { PLAYBOOK_POINTER, readPlaybook } from "../../assistant/playbook.js";
 import { forceRemove } from "../../features/agent-plugins/__tests__/fixtures/force-remove.js";
 
 import { createServer } from "node:http";
@@ -319,6 +321,31 @@ function extractExchangeId(mcpUiPayload: Record<string, unknown>): string {
   return found!;
 }
 
+/** Route deps whose site has the shipped how-tovu-works seeded in a temp folder. Plain
+ * `createRouteDeps()` reads the developer's own site folder, so the playbook there was whatever that
+ * site last installed (an old version locally, none in CI). */
+async function playbookRouteDeps(t: import("node:test").TestContext): Promise<ReturnType<typeof createRouteDeps>> {
+  const siteDir = await mkdtemp(path.join(tmpdir(), "byok-site-playbook-"));
+  t.after(() => forceRemove(siteDir));
+  const source = await selectedPluginSourceRoot({ pluginIds: ["how-tovu-works"] });
+  t.after(() => source.dispose());
+  const deps = createRouteDeps();
+  deps.agentPluginLayout = resolveAgentPluginLayout({ siteDir }, { env: {} });
+  const seeded = await createTovuAgentPluginLifecycle({ layout: deps.agentPluginLayout })
+    .seedBundledAgentPlugins({ layout: deps.agentPluginLayout, workspaceId: deps.workspaceId, sourceRoot: source.root });
+  assert.equal(seeded.outcomes.find(item => item.pluginId === "how-tovu-works")?.status, "seeded");
+  return deps;
+}
+
+/** The playbook the site resolves for these deps. It must be the real body: comparing the pointer
+ * with itself would pass even when the playbook never resolves. */
+async function sitePlaybook(deps: ReturnType<typeof createRouteDeps>): Promise<string> {
+  const playbook = await readPlaybook({ workspaceLayout: deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }), resolve: resolveAgentPluginRefs });
+  assert.notEqual(playbook, PLAYBOOK_POINTER);
+  assert.match(playbook, /## Routing/);
+  return playbook;
+}
+
 const BYOK_BODY = {
   messages: [{ role: "user", content: "What is this workspace called? Use your tool." }],
   byok: { protocol: "anthropic", apiKey: "sk-ant-test-fake-not-real", model: "claude-opus-4-8" },
@@ -367,6 +394,46 @@ for (const missing of [false, true]) {
     assert.ok(frames.some(frame => frame.event === 'end'));
   });
 }
+
+test(`${BYOK_TURN_PATH} puts the how-tovu-works playbook in 'system' once, even when the person also pins it`, async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'byok-playbook-'));
+  t.after(() => forceRemove(cwd));
+  const layout = resolveAgentPluginLayout({ siteDir: resolveSiteRoot({ env: {}, cwd: cwd }) }, { env: {} });
+  const deps = createRouteDeps();
+  deps.agentPluginLayout = layout;
+  const skill = '# How Tovu works\n\nUNIQUE_PLAYBOOK_FIXTURE_BODY';
+  const archive = new Uint8Array(Buffer.from('byok-playbook-fixture'));
+  await installAgentPlugin({
+    archive, expectedSha256: createHash('sha256').update(archive).digest('hex'),
+    layout, workspaceId: deps.workspaceId,
+    archiveReader: { async *entries() {
+      for (const [entryPath, content] of [
+        ['plugin.json', JSON.stringify({ $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'how-tovu-works', version: '1.0.0' })],
+        ['skills/how-tovu-works/SKILL.md', skill],
+      ]) {
+        const bytes = Buffer.from(content!, 'utf8');
+        yield { kind: 'file' as const, entryPath: entryPath!, declaredSize: bytes.length, executable: false,
+          async *openReadStream() { yield bytes; } };
+      }
+    } },
+  });
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const systems: string[] = [];
+  const providerUrl = await stubProvider(t, (_count, body) => {
+    systems.push(String(body.system));
+    return sseBody(messageStart(), textBlock(0, 'Done.'), messageDelta('end_turn'), messageStop());
+  });
+  for (const pluginRefIds of [[], ['how-tovu-works']]) {
+    const res = await postByokTurn(baseUrl, cookie, { ...BYOK_BODY, byok: { ...BYOK_BODY.byok, baseUrl: providerUrl }, pluginRefIds });
+    assert.equal(res.status, 200);
+    await res.text();
+  }
+  assert.equal(systems.length, 2);
+  for (const system of systems) {
+    assert.ok(system.startsWith(`${SYSTEM_PREAMBLE}\n\n`), 'the playbook follows the fixed preamble');
+    assert.equal(system.split('UNIQUE_PLAYBOOK_FIXTURE_BODY').length - 1, 1, system.slice(-400));
+  }
+});
 
 test(`${BYOK_TURN_PATH} requires a session — an unauthenticated caller never reaches it`, async (t) => {
   const deps = createRouteDeps();
@@ -503,8 +570,8 @@ test(`${BYOK_TURN_PATH} reports a provider error on its own SSE event name, not 
  * `formatCustomInstructionsOverlay` production code uses to format the overlay, so this test does not
  * duplicate that header text as a second hardcoded literal that could drift from the real one.
  */
-test(`${BYOK_TURN_PATH} composes 'system' from SYSTEM_PREAMBLE plus the admin Instructions tab's custom overlay, when one is set`, async (t) => {
-  const deps = createRouteDeps();
+test(`${BYOK_TURN_PATH} composes 'system' from SYSTEM_PREAMBLE, the playbook and the admin Instructions tab's custom overlay, when one is set`, async (t) => {
+  const deps = await playbookRouteDeps(t);
   const app = createApp(deps);
   const { baseUrl } = await bootAuthenticated(app, t);
   const cookie = await loginWithPermissions(deps, baseUrl, ["workspace.manage"]);
@@ -522,7 +589,7 @@ test(`${BYOK_TURN_PATH} composes 'system' from SYSTEM_PREAMBLE plus the admin In
   await res.text(); // drain the stream so the request completes
 
   const expectedOverlay = formatCustomInstructionsOverlay({ customInstructions: "Always respond in pirate slang." });
-  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${expectedOverlay}`);
+  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}\n\n${expectedOverlay}`);
 });
 
 // Demo V3 2026-10-05 / owner 2026-10-05: the per-message screen block (which page is open, where
@@ -553,8 +620,8 @@ test(`${BYOK_TURN_PATH} puts the admin screen block in front of the newest user 
   assert.match(firstUser, /What is this workspace called\? Use your tool\./);
 });
 
-test(`${BYOK_TURN_PATH} sends the bare SYSTEM_PREAMBLE as 'system' when no custom instructions are set`, async (t) => {
-  const deps = createRouteDeps();
+test(`${BYOK_TURN_PATH} sends SYSTEM_PREAMBLE plus the playbook as 'system' when no custom instructions are set`, async (t) => {
+  const deps = await playbookRouteDeps(t);
   const app = createApp(deps);
   const { baseUrl } = await bootAuthenticated(app, t);
   const cookie = await loginWithPermissions(deps, baseUrl, ["workspace.manage"]);
@@ -569,7 +636,7 @@ test(`${BYOK_TURN_PATH} sends the bare SYSTEM_PREAMBLE as 'system' when no custo
   assert.equal(res.status, 200);
   await res.text();
 
-  assert.equal(capturedSystem, SYSTEM_PREAMBLE);
+  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}`);
 });
 
 /**
@@ -619,7 +686,7 @@ async function bootWithStubSurface(
  * overlay, in the fixed order `resolveByokSystemPrompt`'s own doc specifies.
  */
 test(`${BYOK_TURN_PATH} composes 'system' with the federation refusal prefix and the still-connecting note when awaitFederation does not settle`, async (t) => {
-  const deps = createRouteDeps();
+  const deps = await playbookRouteDeps(t);
   await deps.identityReady;
   const toolSurface = stubAdminCommandSurface({ settled: false, refusalPrefix: "PREFIX" });
   const { baseUrl } = await bootWithStubSurface(deps, toolSurface, t);
@@ -635,11 +702,11 @@ test(`${BYOK_TURN_PATH} composes 'system' with the federation refusal prefix and
   assert.equal(res.status, 200);
   await res.text();
 
-  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\nPREFIX\n\n${FEDERATION_STILL_CONNECTING_NOTE}`);
+  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}\n\nPREFIX\n\n${FEDERATION_STILL_CONNECTING_NOTE}`);
 });
 
-test(`${BYOK_TURN_PATH} sends the bare SYSTEM_PREAMBLE when the surface has no federation drift and awaitFederation settles`, async (t) => {
-  const deps = createRouteDeps();
+test(`${BYOK_TURN_PATH} sends SYSTEM_PREAMBLE plus the playbook when the surface has no federation drift and awaitFederation settles`, async (t) => {
+  const deps = await playbookRouteDeps(t);
   await deps.identityReady;
   const toolSurface = stubAdminCommandSurface({ settled: true });
   const { baseUrl } = await bootWithStubSurface(deps, toolSurface, t);
@@ -655,7 +722,7 @@ test(`${BYOK_TURN_PATH} sends the bare SYSTEM_PREAMBLE when the surface has no f
   assert.equal(res.status, 200);
   await res.text();
 
-  assert.equal(capturedSystem, SYSTEM_PREAMBLE);
+  assert.equal(capturedSystem, `${SYSTEM_PREAMBLE}\n\n${await sitePlaybook(deps)}`);
 });
 
 /**

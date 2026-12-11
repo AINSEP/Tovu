@@ -4,7 +4,9 @@ import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 /** Retained daemon state at its site owner. Auth precedes the bounded parser, as with tool RPC. */
 import { json, type RequestHandler } from "express";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
-import { DaemonCoreError, daemonCoreRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
+import { DaemonCoreError, daemonCoreRequest, daemonPlaybookRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
+import { readPlaybook } from "#src/assistant/playbook";
+import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import type { DaemonCoreRequest } from "@jini-ai/core/contracts/site/daemon-core-rpc";
 import { TOOL_EXEC_TOKEN_ENV_VAR } from "#src/assistant/daemon-access";
 import { getAgentDef } from "@jini-ai/agent-runtime";
@@ -15,7 +17,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 // authorizes the settings write itself (AssistantOwnerGrantDeps); a narrower Pick let it read undefined.
 type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" |
   "agentSessions" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
-  "authorize" | "settingsReady">;
+  "authorize" | "settingsReady" | "agentPluginLayout" | "pluginRuntimeReady">;
 
 /** Reuse the server's real attempt/settings/provider owners, with no second ledger or boot.
  * Private daemon credentials alone can call it; run/CLI credentials cannot. Calls never retry.
@@ -27,8 +29,10 @@ type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBindin
 export function registerAgentDaemonCoreRoutes({ router, deps, env }: { router: InternalRouteTarget; deps: CoreDeps; env: NodeJS.ProcessEnv }, _options = {}): void {
   const handler: RequestHandler = (req, res, next) => {
     const parsed = daemonCoreRequest.safeParse(req.body);
-    if (!parsed.success) { res.status(400).json({ error: "invalid retained-state request" }); return; }
-    void dispatch({ deps, request: parsed.data }).then(value => {
+    const playbook = parsed.success ? false : daemonPlaybookRequest.safeParse(req.body).success;
+    if (!parsed.success && !playbook) { res.status(400).json({ error: "invalid retained-state request" }); return; }
+    const work: Promise<unknown> = parsed.success ? dispatch({ deps, request: parsed.data }) : sitePlaybook({ deps });
+    void work.then(value => {
       res.status(200).set("cache-control", "no-store").json({ value: value ?? null, traceCapture: deps.aiTraceSink?.capture ?? "metadata" });
     }).catch(next);
   };
@@ -152,6 +156,13 @@ async function bootstrapSnapshot({ deps }: { deps: CoreDeps }): Promise<unknown>
   return { workspaceId: deps.workspaceId, ownerPrincipalId: await deps.ownerPrincipalId,
     siteBinding: deps.siteBinding, siteStoragePaths: deps.siteStoragePaths,
     traceEnabled: deps.aiTraceSink !== undefined, traceCapture: deps.aiTraceSink?.capture ?? "metadata" };
+}
+
+/** The how-tovu-works playbook for this site, or its pointer when off, unreadable or over the cap.
+ * @complexity One resolver call after plugin and settings readiness. */
+async function sitePlaybook({ deps }: { deps: CoreDeps }): Promise<string> {
+  await Promise.all([deps.pluginRuntimeReady, deps.siteTitleReady]);
+  return readPlaybook({ workspaceLayout: deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }), resolve: resolveAgentPluginRefs });
 }
 
 /** Read a retained setting in the server's own workspace, preserving fresh ledger semantics.

@@ -70,7 +70,7 @@ test("bridge startup gives admitted theme files priority without adding unadmitt
   assert.deepEqual(bridge.diagnosticToolIds(), ["theme_write_file"]);
 });
 
-async function launchOverlay({ enabled, agentId, preferSubagents, useClaudeInChrome = false, replyLength = "normal", owner = "daemon-test-principal", chromeProbed = true }: { enabled: boolean; agentId: string; preferSubagents: unknown; useClaudeInChrome?: boolean; replyLength?: unknown; owner?: string; chromeProbed?: boolean }) {
+async function launchOverlay({ enabled, agentId, preferSubagents, useClaudeInChrome = false, replyLength = "normal", owner = "daemon-test-principal", chromeProbed = true, readPlaybook }: { enabled: boolean; agentId: string; preferSubagents: unknown; useClaudeInChrome?: boolean; replyLength?: unknown; owner?: string; chromeProbed?: boolean; readPlaybook?: () => Promise<string> }) {
   const stored: Record<string, unknown> = { preferSubagents, useClaudeInChrome, replyLength };
   const assistantRuntimeGuidanceContext = new AsyncLocalStorage();
   const assistantCliCapabilitiesContext = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>["capabilities"]>();
@@ -90,7 +90,7 @@ async function launchOverlay({ enabled, agentId, preferSubagents, useClaudeInChr
     bindings: {
       routeDeps: {
         ownerPrincipalId: Promise.resolve(owner), siteBinding: { dir: tmpdir() }, workspaceId: "ws",
-        toolAttemptAuditSink: { append: async () => {} }, settingsRepo: {}, siteTitleReady: Promise.resolve(),
+        toolAttemptAuditSink: { append: async () => {} }, settingsRepo: {}, siteTitleReady: Promise.resolve(), ...(readPlaybook ? { readPlaybook } : {}),
         getEffective: async ({ deps: _deps, ...input }: { deps: unknown; key: string }) => { reads.push(input); return { value: stored[input.key], sourceLayer: "user", defVersion: 1 }; },
       },
       assistantRuntimeGuidanceContext, assistantCliCapabilitiesContext, probeAssistantChrome: async () => chromeProbed,
@@ -206,4 +206,20 @@ test("reply length reaches each run's actual overlay without leaking into the ne
     assert.equal((await launchOverlay({ ...input, replyLength: "normal" })).overlay, normal);
     assert.equal((await launchOverlay({ ...input, replyLength: "invalid" })).overlay, normal);
   }
+});
+
+test("the site's playbook reaches each runtime's real system overlay exactly once and stays within the argv budget", async () => {
+  // About the size of the real how-tovu-works body (≈6 KB).
+  const body = "PLAYBOOK_BEGIN\n" + "Use Tovu tools first. ".repeat(270) + "\nPLAYBOOK_END";
+  let reads = 0;
+  // Antigravity cannot launch in this fixture (its tool access needs an owner consent card), and its
+  // overlay is built by the same augmenter; the 30,000-byte argv check below is its Windows budget.
+  for (const agentId of ["claude", "codex"]) {
+    const { overlay, launched } = await launchOverlay({ enabled: false, agentId, preferSubagents: false, readPlaybook: async () => { reads += 1; return body; } });
+    assert.equal(overlay.split(body).length - 1, 1, agentId);
+    assert.equal(launched.prompt.includes(body), false, agentId);
+    // Argv-bound runtimes carry the overlay in the prompt argument; Windows allows 30,000 bytes.
+    assert.ok(Buffer.byteLength(overlay + launched.prompt) <= 30_000, `${agentId}: ${Buffer.byteLength(overlay + launched.prompt)} bytes`);
+  }
+  assert.equal(reads, 2);
 });

@@ -1,15 +1,18 @@
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { bundledAgentPluginsDir } from "#src/platform/site-dir/product-root";
 import { postAgentToolCatalog } from '#src/features/post/post-catalog-host';
 import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
+import { askChoiceAgentToolCatalog } from "#src/assistant/ask-choice-tool";
 import { SYSTEM_PREAMBLE } from '#src/server/runtime/composition/modules/assistant-byok-preflight';
 import { assistantCliPermissions, TOOLS_FIRST_RULE, ASSISTANT_DISALLOWED_TOOLS, resolveAssistantDisallowedTools } from "@tovu/contracts/assistant-native-fallbacks";
 
 import {
   ASSISTANT_SETTING_SOURCES,
   BASH_GUIDANCE_BLOCK,
-  BATCH_GUIDANCE,
   BASH_PROHIBITION_BLOCK,
   buildBaseSystemOverlay,
   buildBashProhibitionBlock,
@@ -17,6 +20,9 @@ import {
   resolveBashProhibitionEnabled,
   buildAssistantSubagentsOverlay,
 } from "../assistant-system-overlay.js";
+
+/** Routing rules moved out of the overlay into the how-tovu-works playbook (overlay-playbook plan). */
+const playbook = readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
 
 test("relay guidance is included verbatim only when enabled for the run", () => {
   const sentence = "When `check_messages` is available, call it between steps, after long operations, and before your final answer; process user messages bearing the exact nonce supplied in the MCP server instructions in sequence, deduplicate by message ID, and continue tools and background work unless the user explicitly requests cancellation.";
@@ -82,29 +88,42 @@ test("search-first applies when no visible tool fits or before a native fallback
     const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
     assert.match(overlay, /Search the catalog before reaching for Bash/);
     assert.equal(overlay.split(COMMAND_SURFACE_GUIDANCE).length, 2);
-    assert.equal(overlay.includes("What to do instead when you believe no tool fits"), !nativeToolAccess);
+    assert.equal(overlay.includes("describe the missing tool and the inputs it would take"), !nativeToolAccess);
     assert.equal(overlay.includes("assistant_ask_choice"), true);
   }
 });
 
+// Bug (open-bugs 2026-12-10, "Assistant overlay tells the AI to ask before writes"): the overlay
+// told the model to ask "especially before any action that writes…", contradicting
+// assistant_ask_choice's own "Do not use it to reconfirm ordinary writes" and the owner rule that
+// only permanent deletes confirm.
+test("no overlay variant tells the model to confirm ordinary writes before acting", () => {
+  for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
+    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess, messageRelayEnabled: true });
+    assert.doesNotMatch(overlay, /especially before any action that writes/);
+    assert.doesNotMatch(overlay, /confirm(ation)? before (any )?(write|writing|overwrit|chang)/i);
+  }
+  assert.doesNotMatch(SYSTEM_PREAMBLE, /especially before any action that writes/);
+  const askChoice = askChoiceAgentToolCatalog.find(tool => tool.name === "assistant_ask_choice")!;
+  assert.match(askChoice.description, /Do not use it to reconfirm ordinary writes/);
+});
+
 test("publish this page resolves the current entry and sends only its exact page key", () => {
+  const row = playbook.split("\n").find(line => line.startsWith("| Publish this page |"));
+  assert.ok(row, "the playbook routes publish-this-page");
+  // Readiness is checked first, then the key is selected, then it is the only thing sent.
+  const order = ["publish_content_status", "content_post_search", "content_read.content_post", "publish_content_publish", 'items:["page:<id>"]'].map(part => row.indexOf(part));
+  assert.ok(order.every(index => index >= 0), `every step is named (${order.join(",")})`);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "readiness precedes key selection precedes the publish call");
+  assert.match(row, /the page's actual entry ID/);
+  assert.match(row, /then `publish_content_publish` with only `items:\["page:<id>"\]`/);
+  assert.match(row, /the chosen saved `peerId`/);
+  assert.match(row, /Report only verified live URLs/);
+  // The whole-site and overwrite guards cannot be taken back, so they stay in every overlay.
   for (const nativeToolAccess of [false, true]) {
     const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess });
-    const start = overlay.indexOf("When asked to publish a named page or \u201cthis page\u201d");
-    assert.notEqual(start, -1, "the publish-this-page guidance is present");
-    const paragraph = overlay.slice(start, overlay.indexOf("Report only the live URLs the result verified.", start) + "Report only the live URLs the result verified.".length);
-    // Readiness is checked first, then the key is selected, then it is the only thing sent.
-    const order = ["publish_content_status", "content_post_search", "content_read.content_post", "page:<id>", "items"].map(part => paragraph.indexOf(part));
-    assert.ok(order.every(index => index >= 0), `every step is named (${order.join(",")})`);
-    assert.deepEqual(order, [...order].sort((a, b) => a - b), "readiness precedes key selection precedes items");
-    assert.match(paragraph, /Use the current page\u2019s actual entry ID/);
-    assert.match(paragraph, /Send only its exact `page:<id>` key in `items`/);
-    assert.match(paragraph, /pass the chosen saved `peerId`/);
-    assert.match(paragraph, /If you cannot identify the page or destination, ask before publishing/);
-    assert.match(paragraph, /Publish everything pending only when the owner asks for everything/);
-    assert.match(paragraph, /Report only the live URLs the result verified/);
-    // The existing local-versus-live and explicit-overwrite language is kept.
-    assert.match(overlay, /Set overwrite:true only when the user explicitly asked to replace live conflicts/);
+    assert.match(overlay, /Publish only what the owner named; publish everything pending only when they ask for everything/);
+    assert.match(overlay, /Overwrite live conflicts only on an explicit request/);
   }
 });
 
@@ -125,6 +144,7 @@ test("native fallback guidance maps shell intents to existing tools and states t
   assert.match(overlay, /page HTML\/localhost routes → fetch_published_page \(site path, never curl\)/);
   assert.match(overlay, /picked-folder copies → files_copy/);
   assert.match(overlay, /images → media_view_image/);
+  assert.match(overlay, /media_import_local_file \/ media_import_from_url/);
   assert.match(overlay, /documents → library_list \/ library_read \(text only; PDFs are download-only, so PDF inspection is a Tool gap\)/);
 });
 
@@ -139,27 +159,17 @@ test("native fallback guidance stops after one denial and confines genuine shell
   assert.match(overlay, /Applies to every agent CLI/);
 });
 
-test("every overlay prefers Tovu visual tools and requires fresh Chrome DevTools page ids", () => {
-  for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
-    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
-    assert.match(overlay, /For visual site checks, prefer Tovu's web_screenshot_page; use web_fetch_page/);
-    assert.match(overlay, /this site's own pages, use web_screenshot_page with sitePath/);
-    assert.match(overlay, /mcp__chrome-devtools__list_pages or mcp__chrome-devtools__new_page first/);
-    assert.match(overlay, /only a pageId returned in the current run/);
-    assert.match(overlay, /Never reuse a pageId from an earlier run or before a server\/daemon restart/);
-    assert.match(overlay, /On 'No page found', list pages again or open a new page before navigating/);
-  }
+test("the playbook prefers Tovu visual tools and requires fresh Chrome DevTools page ids", () => {
+  assert.match(playbook, /`web_screenshot_page` \(own pages: `sitePath`\)/);
+  assert.match(playbook, /chrome-devtools: call list_pages or new_page first; use only a pageId from this run; on "No page found", list again/);
 });
 
-test("every overlay names where file searches may run, so the no-system-search hook and 20 s search timeouts are avoided", () => {
+test("every overlay forbids system-wide searches; the playbook names where file searches may run", () => {
   for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
-    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
-    assert.match(overlay, /File searches \(Grep, Glob, rg, find\) must stay inside your working directory/);
-    for (const folder of ["themes/", "plugins/", "agent-plugins/", "skills/"]) assert.ok(overlay.includes(folder), `names ${folder}`);
-    assert.match(overlay, /Never search \/, ~ or \$HOME/);
-    assert.match(overlay, /uploads\/, out\/ and node_modules/);
-    assert.match(overlay, /theme_read_file/);
+    assert.match(buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess }), /Never search \/, ~ or \$HOME/);
   }
+  for (const folder of ["themes/", "plugins/", "agent-plugins/", "skills/"]) assert.ok(playbook.includes(folder), `names ${folder}`);
+  assert.match(playbook, /skip uploads\/, out\/, node_modules/);
 });
 
 // FABRICATED-STAT FIX (2026-09-08): the overlay used to assert "the right tool is in the default
@@ -323,19 +333,13 @@ test("resolveAssistantRunSettings: absent hook still disables auto-memory withou
 });
 
 test("published content guidance prioritizes the live URL and requires explicit overwrite", () => {
-  const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: false });
-  assert.match(overlay, /publicUrl first/);
-  assert.match(overlay, /adminUrl is only a secondary edit link/);
-  assert.match(overlay, /overwrite:true only when the user explicitly asked/);
+  assert.match(playbook, /Link `publicUrl` first, `adminUrl` second/);
+  assert.match(buildBaseSystemOverlay({ bashProhibitionEnabled: false }), /Overwrite live conflicts only on an explicit request/);
 });
 
-test("W3–4 CLI and BYOK explain overlap handling and open-editor choices", () => {
-  const overlays = [SYSTEM_PREAMBLE, ...[false, true].flatMap(prohibited =>
-    [false, true].map(nativeToolAccess => buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess })))];
-  for (const overlay of overlays) {
-    for (const rule of ["Send the version you read.", "retry only if the affected content is unchanged.", "If it changed, show the overlap and ask which edit to keep.", "An open editor with unsaved changes may ask what to keep.", "Load latest discards unsaved edits.", "A draft of edits to a live page is a preview, not a saved draft."]) {
-      assert.ok(overlay.includes(rule), `both assistant transports must state: ${rule}`);
-    }
+// The overlap and open-editor rules live on the page and post writers (next test), not in the prompts.
+test("W3–4 neither prompt promises an unconditional editor refresh", () => {
+  for (const overlay of [SYSTEM_PREAMBLE, buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true })]) {
     assert.doesNotMatch(overlay, /automatically picks up successful assistant edits/, "refresh is never promised unconditionally");
   }
 });
@@ -362,11 +366,8 @@ test("default prompt describes the enforced host tool grant", () => {
   assert.equal(overlay.includes("Read remains available for reading Tovu's own source"), true);
 });
 
-test("every overlay tells the model to batch the same operation on several items into one items call", () => {
-  assert.match(BATCH_GUIDANCE, /same operation to several items, pass them as items: \[\{\.\.\.\}, \.\.\.\] in ONE call/);
-  for (const overlay of [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true })]) {
-    assert.ok(overlay.includes(BATCH_GUIDANCE));
-  }
+test("the playbook tells the model to batch the same operation on several items into one items call", () => {
+  assert.match(playbook, /Same operation on several items: one call with `items: \[\.\.\.\]`/);
 });
 
 test("BASH_GUIDANCE_BLOCK: the live grant disallows Bash, so the default block is the 'unavailable' text", () => {

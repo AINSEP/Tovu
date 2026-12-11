@@ -24,7 +24,11 @@
  * Buffer exhaustion, a signal or a spawn error is always a failure. The exit-code tests exercise
  * this runner against deliberately failing gates.
  *
- * Usage: node scripts/check-gates.ts
+ * Usage: node scripts/check-gates.ts [--pre-push]
+ *   --pre-push  The pre-push hook's form. Gates whose manifest entry says `"localPrePush": false`
+ *               (tests, coverage) are NOT run — CI runs them — and each is printed as SKIPPED so
+ *               it stays visible. Without the flag, which is how CI calls this, every enabled gate
+ *               runs. The rule lives in `src/gate-pre-push.ts`; the manifest stays the one list.
  * Exit codes: 0 = every enabled gate passed and the manifest is sound.
  *             1 = a gate failed, or the manifest is unsound (undocumented/stale disablement, or a
  *                 gate script on disk that nothing runs).
@@ -34,6 +38,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { redactLocalText } from "@jini-ai/diagnostics/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
 import { gateOutputExcerpt } from "../src/gate-output.ts";
+import { isSkippedInPrePush, localPrePushProblems } from "../src/gate-pre-push.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -132,9 +137,24 @@ function reportManifestProblems({ manifest, gates, scriptsDir }: { manifest: Gat
   );
   const unsound = reportProblems({
     heading: "quality-gates.json is not a sound description of this harness:",
-    problems: validateManifest({ manifest, today: todayIso() }),
+    problems: [...validateManifest({ manifest, today: todayIso() }), ...localPrePushProblems({ gates })],
   });
   return reportProblems({ heading: "gate scripts on disk that nothing runs:", problems: driftProblems }) || unsound;
+}
+
+/** The gates a `--pre-push` run leaves to CI; empty on every other run.
+ *  @complexity O(n) in gates. */
+function gatesSkippedLocally({ gates, prePush }: { gates: readonly GateEntry[]; prePush: boolean }, _options = {}): Set<GateEntry> {
+  return new Set(prePush ? gates.filter((gate) => isSkippedInPrePush({ gate })) : []);
+}
+
+/** The summary block. Skipped gates are listed under it, not folded into `formatSummary`'s counts,
+ *  because that function reads "enabled but no outcome" as a FAILURE.
+ *  @complexity O(n) in gates. */
+function renderSummary({ gates, skipped, outcomes }: { gates: readonly GateEntry[]; skipped: ReadonlySet<GateEntry>; outcomes: ReadonlyMap<string | undefined, GateExitCode> }, _options = {}): string {
+  const summary = formatSummary({ gates: gates.filter((gate) => !skipped.has(gate)), outcomes });
+  const lines = [...skipped].map((gate) => `  SKIPPED  ${gate.id}  — skipped locally — runs in CI`);
+  return [summary, ...lines].join("\n");
 }
 
 function main(): void {
@@ -148,19 +168,20 @@ function main(): void {
   const gates = asGateEntryArray({ value: manifest.gates });
 
   const unsound = reportManifestProblems({ manifest, gates, scriptsDir });
+  const skipped = gatesSkippedLocally({ gates, prePush: argv.includes("--pre-push") });
 
   // Every enabled gate runs even after an earlier one fails: a run that halts at the first failure
   // reports exactly one problem when several exist, which is the behaviour `ci-local.sh` was
   // written to avoid for the same reason.
   const outcomes = new Map<string | undefined, GateExitCode>();
   for (const gate of gates) {
-    if (isRunnable(gate)) outcomes.set(gate.id, runGate(gate));
+    if (isRunnable(gate) && !skipped.has(gate)) outcomes.set(gate.id, runGate(gate));
   }
 
-  process.stdout.write(`${formatSummary({ gates, outcomes })}\n`);
+  process.stdout.write(`${renderSummary({ gates, skipped, outcomes })}\n`);
 
   const anyGateFailed = [...outcomes.values()].some((exitCode) => isFailure({ exitCode }));
-  const missingOutcome = gates.some((gate) => isRunnable(gate) && !outcomes.has(gate.id));
+  const missingOutcome = gates.some((gate) => isRunnable(gate) && !skipped.has(gate) && !outcomes.has(gate.id));
   if (anyGateFailed || missingOutcome || unsound) {
     process.stderr.write("\ncheck-gates: FAILED\n");
     process.exit(1);

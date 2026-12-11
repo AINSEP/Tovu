@@ -10,6 +10,7 @@ import type { ToolAccessChange } from '@jini-ai/core/contracts/site/daemon';
 import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
 import { askAgentPluginChoice } from "#src/assistant/ask-choice-tool";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
+import { omitPlaybook } from "#src/assistant/playbook";
 import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor, DerivedToolContributor } from "@jini-ai/core";
@@ -233,7 +234,7 @@ function byokModuleHandle({ context, serverFederation }: {
       plugins: { controller: automaticPluginRuns, emit: publishDaemonPluginEvent,
         pinnedPrefix: async ({ pluginRefIds }) => {
           await Promise.all([routeDeps.pluginRuntimeReady, routeDeps.siteTitleReady]);
-          const result = await resolveAgentPluginRefs({ pluginRefIds: translateRetiredPluginRefs({ pluginRefIds }), workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
+          const result = await resolveAgentPluginRefs({ pluginRefIds: omitPlaybook({ items: translateRetiredPluginRefs({ pluginRefIds }) }), workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
           return result.ok ? result.promptPrefix : null;
         },
         refusalPrefix: () => resolvedToolSurface.federation?.refusalPrefix() ?? "",

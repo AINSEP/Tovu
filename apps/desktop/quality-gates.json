@@ -18,7 +18,9 @@
     {
       "id": "tests",
       "run": "npm test",
-      "enabled": true
+      "enabled": true,
+      "localPrePush": false,
+      "_comment": "2026-12-10: `localPrePush: false` = the pre-push hook (`check-gates.ts --pre-push`) skips this gate and prints it as SKIPPED; CI runs `npm run gates` with no flag and still runs it. Owner rule: tests and coverage run in CI, never on the local Mac before a push (this gate and `coverage` took the machine's load to about 236)."
     },
     {
       "id": "typecheck",
@@ -34,7 +36,8 @@
     {
       "id": "coverage",
       "run": "node scripts/check-coverage.ts",
-      "enabled": true
+      "enabled": true,
+      "localPrePush": false
     },
     {
       "id": "complexity",

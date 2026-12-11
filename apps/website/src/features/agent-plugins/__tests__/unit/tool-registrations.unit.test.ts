@@ -26,7 +26,8 @@ import test, { after, mock } from "node:test";
 import { createToolRegistry, ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { PAGE_CAPABILITIES } from "@jini-ai/agentic";
 import { buildToolCatalogQuery } from "../../../../assistant/tool-catalog-query.js";
-import { SITE_GUIDE_POINTER } from "../../../../assistant/site-guide-pointer.js";
+import { readFileSync } from "node:fs";
+import { bundledAgentPluginsDir } from "../../../../platform/site-dir/product-root.js";
 import { agentPluginGuidanceCatalog } from "../../automatic-agent-plugins.js";
 
 import { InMemoryExternalMcpServerRepo } from "../../../external-mcp/external-mcp-store.memory.js";
@@ -216,7 +217,7 @@ test("opening an installed plugin discovers navigation ahead of guidance loaders
       assert.match(loader.description, /use or apply/i);
       assert.match(loader.description, /page\.navigate/);
     }
-    assert.match(SITE_GUIDE_POINTER, /bring up.*page\.navigate/);
+    assert.match(readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8"), /bring up.*`page\.navigate`/);
     assert.ok(catalog.search({ query: "apply ui ux design guidance" }).some(hit => hit.id === "agent_plugin_ui_ux_design"));
   });
 });

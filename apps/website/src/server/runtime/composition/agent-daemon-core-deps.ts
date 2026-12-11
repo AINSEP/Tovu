@@ -47,6 +47,8 @@ export interface AgentDaemonCoreDeps extends AgentDaemonResource, RetainedReposi
   readonly readToolConsentSnapshot: DaemonCoreClient["readToolConsentSnapshot"];
   readonly allowRunTools: DaemonCoreClient["allowRunTools"];
   getSessionForAttempt(input: { runId: string }, options?: Record<string, never>): Promise<string | null>;
+  /** The site-resolved how-tovu-works playbook, or its pointer; read once per run launch. */
+  readPlaybook(): Promise<string>;
 }
 export interface AgentDaemonCoreOptions {
   dbPath?: string;
@@ -85,7 +87,7 @@ export async function createAgentDaemonCoreDeps(required: { env: NodeJS.ProcessE
       instructionsNamespace: INSTRUCTIONS_NAMESPACE, settingsUiTabsReady: Promise.resolve(), siteTitleReady: Promise.resolve(),
       getEffective: client ? getEffective : site.getEffective,
       readToolConsentSnapshot: site.readToolConsentSnapshot, allowRunTools: site.allowRunTools,
-      getSessionForAttempt: site.getSessionForAttempt, chatRunLedger: { durable: site.durable }, tracker: site.tracker,
+      getSessionForAttempt: site.getSessionForAttempt, readPlaybook: site.readPlaybook, chatRunLedger: { durable: site.durable }, tracker: site.tracker,
       aiTraceSink: snapshot.traceEnabled ? site.trace({ capture: snapshot.traceCapture }) : undefined,
       close,
     };

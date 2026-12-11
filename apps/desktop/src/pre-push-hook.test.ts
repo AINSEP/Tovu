@@ -92,6 +92,8 @@ test("a NEW branch that changes apps/desktop runs the gates", () => {
     const { status, stdout } = runHook(work, `refs/heads/lot-2 ${sha} refs/heads/lot-2 ${ZERO}\n`);
     assert.equal(status, 0);
     assert.match(stdout, new RegExp(GATES_RAN));
+    // The hook runs the gates in their pre-push form: the manifest's CI-only gates (tests, coverage) are skipped.
+    assert.match(stdout, new RegExp(`${GATES_RAN} --pre-push`));
   } finally {
     cleanup();
   }

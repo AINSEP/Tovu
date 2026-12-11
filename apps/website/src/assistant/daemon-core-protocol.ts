@@ -19,6 +19,10 @@ const cliConsentKeys = ["enabled", ...ASSISTANT_CLI_CAPABILITIES.map(capability 
 export const DAEMON_SETTINGS_NAMESPACES = ["core.instructions", "core.interface", "core.assistant-full-cli"] as const;
 export type DaemonSettingsNamespace = (typeof DAEMON_SETTINGS_NAMESPACES)[number];
 export const daemonCoreRequest = createDaemonCoreRequestSchema({ cliConsentKeys, settingsNamespaces: DAEMON_SETTINGS_NAMESPACES });
+/** Tovu-only read of the how-tovu-works playbook. The daemon has no plugin lifecycle, so the site
+ * resolves it with activation and trust. Jini's request schema has no slot for host operations. */
+export const daemonPlaybookRequest = z.object({ operation: z.literal("playbook"), input: z.object({}).strict() }).strict();
+export type DaemonPlaybookRequest = z.infer<typeof daemonPlaybookRequest>;
 
 export const daemonCoreSnapshot = z.object({
   workspaceId: id, ownerPrincipalId: id,

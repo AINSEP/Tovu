@@ -18,7 +18,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -252,4 +252,124 @@ test("a trailing --scripts-dir with no value falls back to the real scripts/ dir
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+// --- `--pre-push`: the manifest's `localPrePush: false` gates run in CI only --------------------
+
+/** Like {@link runWith}, but passes extra flags to the runner and gives gates a marker dir to write
+ *  into, so "did this gate actually run" is a file on disk rather than something inferred from text. */
+function runWithFlags(manifest: unknown, flags: readonly string[]): RunResult {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tovu-gates-prepush-"));
+  const manifestPath = path.join(dir, "quality-gates.json");
+  const scriptsDir = path.join(dir, "scripts");
+  mkdirSync(scriptsDir);
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+  try {
+    const result = spawnSync(process.execPath, [RUNNER, "--manifest", manifestPath, "--scripts-dir", scriptsDir, ...flags], { encoding: "utf8" });
+    return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const PASS = "node -e \"process.exit(0)\"";
+const FAIL = "node -e \"process.exit(1)\"";
+
+test("--pre-push skips a localPrePush:false gate, never runs it, and still prints it", () => {
+  // The skipped gate FAILS if it runs, so exit 0 proves it was not spawned.
+  const { status, stdout, stderr } = runWithFlags(
+    { gates: [{ id: "quick", run: PASS }, { id: "heavy", run: FAIL, localPrePush: false }] },
+    ["--pre-push"]
+  );
+  assert.equal(status, 0, stderr);
+  assert.doesNotMatch(stdout, />>> GATE: heavy/, "a skipped gate must not be spawned");
+  assert.match(stdout, /SKIPPED {2}heavy {2}— skipped locally — runs in CI/, "and it stays visible in the summary");
+  assert.match(stdout, /PASS {4}\s+quick/);
+  assert.match(stdout, /check-gates: OK/);
+});
+
+test("without --pre-push the SAME manifest runs every gate, so CI is unchanged", () => {
+  const { status, stdout } = runWithFlags(
+    { gates: [{ id: "quick", run: PASS }, { id: "heavy", run: FAIL, localPrePush: false }] },
+    []
+  );
+  assert.equal(status, 1, "the localPrePush:false gate must still run and fail when no flag is given");
+  assert.match(stdout, />>> GATE: heavy/);
+  assert.doesNotMatch(stdout, /skipped locally/);
+});
+
+test("--pre-push still fails when a gate it DOES run fails", () => {
+  const { status, stdout } = runWithFlags(
+    { gates: [{ id: "broken", run: FAIL }, { id: "heavy", run: PASS, localPrePush: false }] },
+    ["--pre-push"]
+  );
+  assert.equal(status, 1);
+  assert.match(stdout, /FAIL {4}\s+broken/);
+  assert.match(stdout, /SKIPPED {2}heavy/);
+});
+
+test("a gate with localPrePush:true or no field runs under --pre-push", () => {
+  const { status, stdout } = runWithFlags(
+    { gates: [{ id: "explicit", run: FAIL, localPrePush: true }, { id: "implicit", run: PASS }] },
+    ["--pre-push"]
+  );
+  assert.equal(status, 1, "the explicit-true gate failed, so it must have run");
+  assert.match(stdout, />>> GATE: explicit/);
+  assert.match(stdout, />>> GATE: implicit/);
+});
+
+test("a non-boolean localPrePush fails the run, with or without --pre-push", () => {
+  for (const flags of [[], ["--pre-push"]]) {
+    const { status, stderr } = runWithFlags({ gates: [{ id: "tests", run: PASS, localPrePush: "false" }] }, flags);
+    assert.equal(status, 1, `flags ${JSON.stringify(flags)}: a string where a boolean belongs must not pass quietly`);
+    assert.match(stderr, /gate "tests".*localPrePush.*true or false/);
+  }
+});
+
+test("a disabled gate marked localPrePush:false is printed as DISABLED, not SKIPPED, under --pre-push", () => {
+  const { status, stdout } = runWithFlags(
+    { gates: [{ id: "ok", run: PASS }, { id: "parked", run: FAIL, enabled: false, disabledReason: "baseline pending", disabledOn: today(), localPrePush: false }] },
+    ["--pre-push"]
+  );
+  assert.equal(status, 0);
+  assert.match(stdout, /DISABLED {2}parked/);
+  assert.doesNotMatch(stdout, /SKIPPED {2}parked/);
+});
+
+test("--pre-push still reports a gate script on disk that no gate runs, even when the gate that runs it is skipped", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tovu-gates-prepush-drift-"));
+  const manifestPath = path.join(dir, "quality-gates.json");
+  const scriptsDir = path.join(dir, "scripts");
+  mkdirSync(scriptsDir);
+  writeFileSync(path.join(scriptsDir, "check-covered.ts"), "// planted\n");
+  writeFileSync(path.join(scriptsDir, "check-orphaned.ts"), "// planted\n");
+  writeFileSync(manifestPath, JSON.stringify({ gates: [{ id: "covered", run: "node scripts/check-covered.ts", localPrePush: false }, { id: "ok", run: PASS }] }));
+  try {
+    const result = spawnSync(process.execPath, [RUNNER, "--manifest", manifestPath, "--scripts-dir", scriptsDir, "--pre-push"], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /check-orphaned\.ts/);
+    assert.doesNotMatch(result.stderr, /check-covered\.ts/, "a skipped gate still counts as registered");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- the real files: one list, two invocation points ----------------------------------------------
+
+const DESKTOP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("the real manifest marks exactly tests and coverage as CI-only", () => {
+  const manifest = JSON.parse(readFileSync(path.join(DESKTOP_DIR, "quality-gates.json"), "utf8")) as { gates: { id: string; localPrePush?: unknown }[] };
+  const ciOnly = manifest.gates.filter((gate) => gate.localPrePush === false).map((gate) => gate.id).sort();
+  assert.deepEqual(ciOnly, ["coverage", "tests"]);
+  assert.ok(manifest.gates.every((gate) => gate.localPrePush === undefined || typeof gate.localPrePush === "boolean"));
+});
+
+test("the pre-push hook passes --pre-push and CI's workflow does not", () => {
+  const hook = readFileSync(path.join(DESKTOP_DIR, "scripts", "hooks", "pre-push"), "utf8");
+  assert.match(hook, /npm run --silent gates -- --pre-push/);
+  const workflow = readFileSync(path.join(DESKTOP_DIR, "..", "..", ".github", "workflows", "desktop.yml"), "utf8");
+  assert.match(workflow, /run: npm run gates\s*$/m);
+  assert.doesNotMatch(workflow, /--pre-push/);
 });

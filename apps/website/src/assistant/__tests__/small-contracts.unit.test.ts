@@ -4,7 +4,9 @@ import type { VaultRecord } from "@jini-ai/core/contracts/vault";
 
 import { credentialViewFields, credentialWriteFields } from "../credential-store-fields.js";
 import { listDuplicateResourceHandlers, registerDuplicateResourceHandler, resetDuplicateResourceHandlersForTests } from "../duplicate-resource-registry.js";
-import { SITE_GUIDE_POINTER } from "../site-guide-pointer.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { bundledAgentPluginsDir } from "../../platform/site-dir/product-root.js";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 
 /**
@@ -58,16 +60,17 @@ test("duplicate handlers register in order and a second contributor for one reso
   assert.deepEqual(listDuplicateResourceHandlers(), []);
 });
 
-test("the site-guide pointer routes agents to site_guide through the advertised direct or delegated transport", () => {
-  for (const fragment of ['site_guide({"operation":"overview"})', 'site_guide({"operation":"explain","topic":"<topic id from overview>"})',
-    'Call site_guide directly if exposed, otherwise use the delegated executor in your tool list.', "Load Tovu plugin guidance with load_agent_plugin and pluginId, plus skill or file as needed.", "never call cards boxes"]) {
-    assert.ok(SITE_GUIDE_POINTER.includes(fragment), fragment);
+// The old SITE_GUIDE_POINTER prompt constant became the how-tovu-works playbook (overlay-playbook plan).
+const playbook = readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
+
+test("the playbook routes agents to site_guide and names plugin loading", () => {
+  for (const fragment of ['site_guide({"operation":"overview"})', 'site_guide({"operation":"explain","topic":"<id>"})', "load_agent_plugin", 'never call cards "boxes"']) {
+    assert.ok(playbook.includes(fragment), fragment);
   }
-  assert.ok(SITE_GUIDE_POINTER.endsWith(" "), "the pointer is concatenated into a larger prompt and keeps its trailing separator");
 });
 
-test("W10–12 site work is saved, attachments are promoted and handback reports verified state", () => {
-  for (const rule of ["Save requested site work using the site’s tools.", "Use available browser widths for actual visual checks and report those widths.", "A public-route screenshot checks only the page served at that address.", "promote the chat attachment to Media", "Use its saved public reference.", "use empty alt text for decoration", "Preview the draft by entry ID.", "draft, scheduled, published here or verified live", "how to undo it when a matching recorded change exists", "Name unfinished checks and failed items plainly."]) {
-    assert.ok(SITE_GUIDE_POINTER.includes(rule), `site handback must state: ${rule}`);
+test("W10–12 attachments are promoted and handback reports verified state", () => {
+  for (const rule of ["report the widths used", "A public-route screenshot checks only that address.", "Promote the chat attachment to Media", "use its saved public reference", "empty for decoration", "Preview a draft by entry ID", "draft, scheduled, published here or verified live", "how to undo it", "Name unfinished checks and failed items plainly."]) {
+    assert.ok(playbook.includes(rule), `site handback must state: ${rule}`);
   }
 });

@@ -445,6 +445,7 @@ function assertMcpLaunch({ launched, overlay, resumed, shell, userMcp }: {
   assert.doesNotMatch(overlay, /Full CLI access is ON/);
   assert.match(overlay, /Native agents\/subagents\/Task are available/);
   assert.equal(overlay.includes("Your MCP servers"), !personal);
-  assert.match(overlay, /use these Tovu tools instead of Bash\/shell for site work/);
+  // The site-guide pointer moved into the how-tovu-works playbook; the tools-first rule carries this duty now.
+  assert.match(overlay, /Use Tovu tools first\./);
   assert.equal(/Disabled native capabilities for this chat: [^.]*Bash\/shell/.test(overlay), !shell);
 }

@@ -164,6 +164,9 @@ import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
 import { createCommandSurface } from '@jini-ai/mcp';
 import { buildBaseSystemOverlay } from '../../server/inbound/assistant/assistant-system-overlay.js';
+import { readFileSync } from 'node:fs';
+import { join as joinPath } from 'node:path';
+import { bundledAgentPluginsDir } from '#src/platform/site-dir/product-root';
 
 const contributions = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
@@ -232,7 +235,8 @@ function registrationsById(existing?: ContentTypeRecord): Map<string, ToolRegist
 test('every tool description and explicit prompt call names only declared input arguments', () => {
   const descriptors = [...registrationsById().values()].map(tool => tool.descriptor).concat(createCommandSurface({ commands: [], dispatch: () => undefined }).providerTools);
   const byId = new Map(descriptors.map(tool => [tool.id, tool]));
-  const prompts = [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true })];
+  const playbook = readFileSync(joinPath(bundledAgentPluginsDir({}, { env: {} }), 'how-tovu-works', 'skills', 'how-tovu-works', 'SKILL.md'), 'utf8');
+  const prompts = [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true }), playbook];
   for (const tool of descriptors) {
     const schema = tool.inputSchema as { properties?: Record<string, { description?: string }> } | undefined;
     const fields = schema?.properties ?? {};
@@ -1043,5 +1047,41 @@ test("every theme file tool says content_read.theme is where theme ids come from
     assert.ok(registration, `${id} is registered`);
     const declared = obtainFromDeclarations({ schema: registration.descriptor.inputSchema }).filter(({ path }) => path === "themeId");
     assert.deepEqual(declared, [{ path: "themeId", toolId: "content_read.theme" }], id);
+  }
+});
+
+/** Routing rules that moved out of the system overlay live on the tool a model already reads
+ *  when it reaches for that tool (overlay-playbook plan, step 4). */
+test("the Tovu-owned tools carry the routing rules the overlay used to hold", () => {
+  const description = (id: string) => {
+    const entry = WIRED_CATALOGS.find(({ name }) => name === id);
+    assert.ok(entry, `${id} is wired`);
+    return entry.description;
+  };
+  for (const id of ["custom_credential_verify", "custom_credential_make_request"]) {
+    const text = description(id);
+    assert.match(text, /authDiagnostic/, id);
+    assert.match(text, /Bearer-token APIs do not need a username/, id);
+    assert.match(text, /never infer Basic/, id);
+    assert.match(text, /then retry once/, id);
+  }
+  assert.match(description("custom_credential_make_request"), /instead of a raw shell command/);
+  assert.match(description("custom_credential_make_request"), /Every call is audited/);
+  const reauth = externalMcpReauthAgentToolCatalog[0]!;
+  assert.match(reauth.description, /authorization expired or was revoked/);
+  assert.match(reauth.description, /retry the ORIGINAL failed call exactly once/);
+  assert.match(JSON.stringify(reauth.inputSchema), /between 'mcp__' and the following '__'/);
+  const ask = description("assistant_ask_choice");
+  assert.match(ask, /Do not describe the options in prose/);
+  assert.match(ask, /Ask only when two reasonable readings/);
+  assert.match(ask, /Do not use it to reconfirm ordinary writes/);
+  const listFiles = WIRED_CATALOGS.find(({ name }) => name === "fs_list_files");
+  assert.ok(listFiles, "fs_list_files is wired");
+  assert.match(JSON.stringify(listFiles.inputSchema), /chat composer's folder button/);
+  for (const id of ["theme_write_file", "theme_edit_file"]) {
+    const text = description(id);
+    assert.match(text, /\{src, consent:\[category\]\}/, id);
+    assert.match(text, /window\.jiniConsent\.allows/, id);
+    assert.match(text, /does not disable the old tag/, id);
   }
 });

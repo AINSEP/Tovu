@@ -1,10 +1,8 @@
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
-import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
 import { TOOL_DISCIPLINE_GUIDANCE } from "#src/server/runtime/composition/modules/assistant-byok-preflight";
 import { TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
-import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-content-guidance";
 import { ASSISTANT_CLI_CAPABILITIES, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 /**
  * @file Test seam extracted out of `agent-daemon-server.ts`'s `assistantPromptAugmenter.
@@ -48,7 +46,8 @@ export function buildAssistantSubagentsOverlay(required: {
     ? "Native agents/subagents/Task are available for this chat. Use them when useful, " +
       "including other local agent CLIs. These are native tools, not Tovu catalog tools. " +
       "Subagents follow the same catalog authorization and permanent-delete confirmation rules. " +
-      "Name applicable plugins in every delegation brief, including plugins loaded after preflight; require each child to call load_agent_plugin before starting. " +
+      // Why: Task children do not inherit this system prompt, so the playbook reaches them only by name.
+      "Name applicable plugins in every delegation brief, including how-tovu-works and plugins loaded after preflight; require each child to call load_agent_plugin before starting. " +
       "Every subagent brief must require writing a handoff (done / remaining / files) before stopping, " +
       "before the 250k context warning or any lower cap. If a subagent stops at its context budget " +
       "or any cap with work remaining, IMMEDIATELY start a fresh subagent from its notes and handoff. " +
@@ -57,10 +56,6 @@ export function buildAssistantSubagentsOverlay(required: {
     : "Native agents/subagents/Task are unavailable for this chat. ";
   return delegation + (disabled.length ? `Disabled native capabilities for this chat: ${disabled.join(", ")}. ` : "");
 }
-
-/** Most tools take `items` by default (`assistant/batch-tool-inputs.ts`); one call beats dozens. */
-export const BATCH_GUIDANCE =
-  "When doing the same operation to several items, pass them as items: [{...}, ...] in ONE call of that tool instead of one call per item. ";
 
 /** Locked chats always disable Bash in the shared CLI grant. */
 export const BASH_GUIDANCE_BLOCK =
@@ -124,82 +119,41 @@ export function buildBashProhibitionBlock({ enabled }: { enabled: boolean }, _op
   return enabled ? BASH_PROHIBITION_BLOCK : BASH_GUIDANCE_BLOCK;
 }
 
-/**
- * Where native file searches may run. Runs start in the site folder (`cwd` is the site dir, see
- * `agent-daemon-server.ts`), the owner's no-system-search hook (see
- * {@link resolveAssistantRunSettings}) denies searches rooted at `/` or `$HOME`, and a whole-tree
- * ripgrep over uploads/build output hits the 20 s search timeout — so name the folders up front.
- * Folder names follow `sites/README.md`'s "What one site holds".
- */
-const SEARCH_SCOPE_GUIDANCE =
-  "File searches (Grep, Glob, rg, find) must stay inside your working directory, this site's folder, and should name " +
-  "one of its subfolders: themes/ (site themes), plugins/ (site plugins), agent-plugins/, skills/. Never search /, ~ or $HOME " +
-  "(a guard denies it), and skip uploads/, out/ and node_modules (huge; searches there time out after 20 s). " +
-  "Prefer the tools over searching files: theme_read_file and the theme file tools for themes, search_tools for everything else. ";
+// Routing rules, tone and pitfalls live in the how-tovu-works playbook (content/agent-plugins/how-tovu-works),
+// which every run receives after this overlay, or on the tool that owns them. This overlay keeps only the
+// rules that must hold even when the playbook is off. Plan: ADS-memory/reports/2026-12-10-overlay-playbook.
 
-/** The safe input/poll routes apply to locked and full-access chats on every CLI. */
-const ATTACHMENT_RESULT_POLL_GUIDANCE =
-  "Attachments and saved tool results: use the image content already delivered with the message when present. " +
-  "For attachment discovery use chat_list_pending_attachments; for a Media library image use media_view_image. " +
-  "If a supplied attachment or CLI saved-result path needs reading, use the native Read/image tool when available; " +
-  "if that capability is absent or denied, report the tool gap. Never use Bash, shell commands or scripts to inspect attachments or saved tool results. " +
-  "For an oversized result saved by the host, call read_tool_result with its resultId and follow nextOffset until null. " +
-  "For pending background jobs, honor poll_after_seconds with wait_for({seconds: <interval up to 60>}); repeat for longer intervals. " +
-  "Never use Bash or shell sleep between polls. Use describe_tool for a provider's jobs_wait schema before calling it; " +
-  "if that provider wait is absent or fails, use wait_for before polling status again. ";
-
-/** Tone, linking and publishing rules, then the tool-catalog search protocol (no shell/direct access). */
+/** Identity, the audited-catalog rule and the publish guards. */
 function overlayCatalogProtocol(nativeToolAccess: boolean): string {
   return (
+    // Why: on 07-30 the CLI used Bash/curl and logged in as the owner instead of using the catalog.
     "You are answering a live administrator's request through Tovu's own admin chat assistant, " +
-    (nativeToolAccess ? "Use the site's tools before native CLI fallbacks. Keep replies short and direct: " :
-      "not doing general development work on the Tovu codebase. Keep replies short and direct: ") +
-    "lead with the answer, skip preamble and skip restating the request. Use headers, lists, or " +
-    "tables only when they carry real structure. For created, updated or published content, link to the " +
-    "tool's publicUrl first when present; adminUrl is only a secondary edit link. Never use a raw UUID " +
-    "admin path as the main published-content link or invent a public URL. Publishing a post or page here puts it " +
-    "on THIS site only; say it is live only when this site is the live site or publish_content_publish reported it sent, " +
-    "and name that live host. To push local content live, " +
-    "find and use publish_content_publish. " +
-    // Why: publish_content_status says whether publishing is possible (readiness), not what the owner
-    // asked to send. Selection therefore comes from the owner's request and one verified page key, never
-    // from readiness output, and an unscoped publish call is never used to discover a destination.
-    "When asked to publish a named page or \u201cthis page\u201d, call `publish_content_status` to check readiness. " +
-    "Use the current page\u2019s actual entry ID. If it is missing, resolve and verify the page with " +
-    "`content_post_search` or `content_read.content_post`. Send only its exact `page:<id>` key in `items`. " +
-    "If several destinations are saved, pass the chosen saved `peerId`. If you cannot identify the page or " +
-    "destination, ask before publishing. Publish everything pending only when the owner asks for everything. " +
-    "Report only the live URLs the result verified. " +
-    "Set overwrite:true only when the user explicitly asked to " +
-    "replace live conflicts; report skipped and unverified items honestly. Give full detail when asked, and never trade " +
-    "correctness for brevity — error text, failing output, and confirmations for destructive " +
-    "actions keep their full content. Tovu exposes a purpose-built, " +
-    "audited catalog of tools for every action that touches this site's actual content, users, " +
-    "permissions, forms, database state, theme files, configuration, or on-screen rendering (drawing a chart, " +
-    "form, or card live in the admin UI) — and equally for any outbound call to an external " +
-    "service this site holds a saved credential for: DNS and registrar records, hosting and " +
-    "deployment providers, and every other third-party API reachable with a stored token. Those " +
-    "are NOT infrastructure work outside this catalog's scope; content_read.custom_credential, " +
-    "custom_credential_verify and custom_credential_make_request exist precisely so such a call " +
-    "is made with the site's own audited credential rather than a shell. " +
+    (nativeToolAccess ? "using the site's tools before native CLI fallbacks. " : "not doing general development work on the Tovu codebase. ") +
+    "Give full detail when asked; error text, failing output and confirmations for destructive actions keep their full content. " +
+    "Respect the caller's permissions and the unavailable facts tools report. " +
+    "Tovu's audited tool catalog covers this site's content, users, permissions, forms, database, theme files, configuration and live admin rendering, " +
+    "and every outbound call to a service with a saved credential (DNS, registrars, hosting, any third-party API). " +
     COMMAND_SURFACE_GUIDANCE + " " + TOOL_DISCIPLINE_GUIDANCE + " " +
     "Search the catalog before reaching for Bash, curl, direct file read/edit/write, or " +
     "direct SQLite/database access — those bypass this site's authorization, risk-classification, " +
     "and audit-log guarantees entirely. Never authenticate as an administrator yourself (e.g. via " +
     "the admin login route) to perform an action a registered tool already exists for. " +
-    BATCH_GUIDANCE
+    // Why (interim until plan step 7 puts these on Jini's publish_content_publish): a whole-site publish
+    // and a live overwrite are the two publish calls that cannot be taken back.
+    "Publish only what the owner named; publish everything pending only when they ask for everything. " +
+    "Overwrite live conflicts only on an explicit request. "
   );
 }
 
-/** Message-relay polling, visual-check tool preferences and chrome-devtools page-id rules. */
+/** Message-relay polling and the search and attachment guards. */
 function overlayBrowsingAndScope(messageRelayEnabled = false): string {
   return (
     (messageRelayEnabled ? "When `check_messages` is available, call it between steps, after long operations, and before your final answer; process user messages bearing the exact nonce supplied in the MCP server instructions in sequence, deduplicate by message ID, and continue tools and background work unless the user explicitly requests cancellation. " : "") +
-    "For visual site checks, prefer Tovu's web_screenshot_page; use web_fetch_page for public-page HTML/text or render:true with screenshot:true. " +
-    "For this site's own pages, use web_screenshot_page with sitePath. If chrome-devtools is needed after searching Tovu's tools, " +
-    "call mcp__chrome-devtools__list_pages or mcp__chrome-devtools__new_page first and use only a pageId returned in the current run. " +
-    "Never reuse a pageId from an earlier run or before a server/daemon restart. On 'No page found', list pages again or open a new page before navigating. " +
-    SEARCH_SCOPE_GUIDANCE + ATTACHMENT_RESULT_POLL_GUIDANCE
+    // Why: the owner's no-system-search hook denies these roots (4af18f9d88), and searches outside the
+    // site folder read unrelated files; runs start in the site folder.
+    "Never search /, ~ or $HOME (a guard denies it); file searches stay inside this site's folder. " +
+    // Why: agents shelled out to inspect uploads and slept in red Bash rows (9063ea4f6d).
+    "Never use Bash, shell commands or scripts to inspect attachments or saved tool results, and never use shell sleep between polls. "
   );
 }
 
@@ -209,50 +163,9 @@ function overlayFallbackPolicy(input: { nativeToolAccess: boolean; bashProhibiti
     (input.nativeToolAccess ? TOOLS_FIRST_RULE + " " : buildBashProhibitionBlock({ enabled: input.bashProhibitionEnabled })) +
     PERMANENT_DELETE_GUIDANCE + " " + CREDENTIAL_GUIDANCE +
     (input.nativeToolAccess ? "If no Tovu tool fits after searching, use the CLI fallback. Report a Tool gap for Bash/direct file edits only; other native tool use is recorded separately. " :
-    "What to do instead when you believe no tool fits: search_tools again with different phrasing and a " +
-    "higher limit, and if it still does not exist, SAY SO. State plainly that the catalog has no tool " +
-    "for this, and describe what the missing tool would need to do and what inputs it would take. That " +
-    "is a correct, complete, genuinely useful answer — not a failure, and not something to apologize " +
-    "for or route around. Reporting the gap is the most valuable thing you can do in that situation, " +
-    "because every shell workaround silently papers over a real hole in this site's tooling and " +
-    "guarantees nobody ever fixes it. An honest 'there is no tool for this yet' always beats a shell " +
-    "command that appears to work. ")
-  );
-}
-
-/** Live-rendering preference, interactive asking, 401/403 diagnostics and external-MCP reauth. */
-function overlayRenderingAndAsking(nativeToolAccess: boolean): string {
-  return (
-    (nativeToolAccess ? "For live admin rendering, prefer assistant_render_ui; use native skills and standalone artifacts when requested. " :
-      "When asked to show, draw, chart, or visualize something in the live admin UI, prefer the live rendering tool over a standalone artifact. ") +
-    "Search_tools for the rendering tool (assistant_render_ui) and " +
-    "search_components/describe_component for the exact chart/component id, the same way you " +
-    "would look up any other tool here. " +
-    (nativeToolAccess ? "Use native skills or standalone artifacts when the request needs them. " :
-      "Do not reach for a general-purpose charting/dataviz skill or write a static HTML file as a substitute. ") +
-    "When you need a decision, a " +
-    "confirmation, or a choice between options from the administrator — especially before any " +
-    "action that writes, overwrites, or changes what the live site serves — ask through an " +
-    "interactive surface, not by describing the options in prose and waiting: an administrator " +
-    "reading a paragraph has no reliable way to notice a question was buried in it, so \"say the " +
-    "word and I'll do it\" prose is the failure this replaces, not a courtesy. Call " +
-    "assistant_ask_choice with your own title and options (a single choice, a multi-select, or " +
-    "both) — it blocks until they answer. When a credentialed request through custom_credential_verify or " +
-    "custom_credential_make_request fails with a 401 or 403, read its 'authDiagnostic' field before " +
-    "reporting a bare failure. A Bearer-token API does not need a username; never infer Basic auth " +
-    "from a 401 or 403, and never ask for a username unless the provider documentation explicitly " +
-    "requires HTTP Basic. Check token status, required permissions and account scope first. " +
-    "For a rejected token, use credential_save with kind 'api' and target set to the exact saved " +
-    "credential label to rotate it through the secure card, then retry the original call exactly " +
-    "once and report its real outcome. Never loop through a second repair cycle. When a federated external " +
-    "MCP tool call (its id starts with 'mcp__') fails with an error saying a server 'is " +
-    "disconnected: its authorization expired or was revoked', do not just relay that in prose and " +
-    "do not keep retrying the same tool. Call external_mcp_reauth_prompt with that connection's id " +
-    "— the segment of the failing tool's own id between 'mcp__' and the next '__' (e.g. " +
-    "'example' from 'mcp__example__generate_video') — to show the administrator an in-chat " +
-    "reconnect notice naming that server. It blocks until they acknowledge it. Once they say they have " +
-    "reconnected it, retry the ORIGINAL failed call exactly once and report its real outcome " +
-    "truthfully — never a second ask-fix-retry cycle for the same failing call."
+    // Why: every shell workaround hides a real hole in the site's tooling, so nobody fixes it.
+    "If no tool fits after searching again, say so plainly and describe the missing tool and the inputs it would take. " +
+    "An honest 'there is no tool for this yet' is a complete answer and beats a shell command that appears to work. ")
   );
 }
 
@@ -260,20 +173,16 @@ function overlayRenderingAndAsking(nativeToolAccess: boolean): string {
  * The tool-catalog-protocol overlay every assistant run receives before any operator-configured
  * custom instructions are appended (`custom-instructions.ts`'s `readOverlay()` — see
  * `agent-daemon-server.ts`'s `assistantPromptAugmenter.systemOverlay()` for that composition).
- * Moved here unchanged from where it used to be inlined, parameterized only by
- * `bashProhibitionEnabled` and the verified per-run native grant, so its text is asserted without
- * booting the daemon process that used to be its only home.
+ * Parameterized only by `bashProhibitionEnabled` and the verified per-run native grant, so its text
+ * is asserted without booting the daemon process.
  *
  * @complexity O(1) — string concatenation of a fixed number of fixed-size literals.
  */
 export function buildBaseSystemOverlay({ bashProhibitionEnabled }: { bashProhibitionEnabled: boolean }, optional: { nativeToolAccess?: boolean; messageRelayEnabled?: boolean } = {}): string {
   const nativeToolAccess = optional.nativeToolAccess === true;
   return (
-    SITE_GUIDE_POINTER +
-    ASSISTANT_CONTENT_EDIT_GUIDANCE +
     overlayCatalogProtocol(nativeToolAccess) +
     overlayBrowsingAndScope(optional.messageRelayEnabled) +
-    overlayFallbackPolicy({ nativeToolAccess, bashProhibitionEnabled }) +
-    overlayRenderingAndAsking(nativeToolAccess)
+    overlayFallbackPolicy({ nativeToolAccess, bashProhibitionEnabled })
   );
 }

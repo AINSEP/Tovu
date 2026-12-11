@@ -917,3 +917,12 @@ test('access approval denies a missing person or an active agent but accepts the
   await records.save({ ...person, workspaceId, kind: 'user' });
   assert.equal(await assertApprover(request), undefined);
 });
+
+test('automatic delivery never ranks how-tovu-works: the host already put it in the system prompt', async t => {
+  const { runs, context, published } = await fixture(t, { pluginId: 'how-tovu-works' });
+  const note = await runs.start({ runId: 'playbook', context });
+  assert.doesNotMatch(note, /AGENT_PLUGIN pluginId="how-tovu-works"/);
+  assert.doesNotMatch(note, /Use holographic layout discipline/);
+  assert.equal(published.some(value => value.plugins?.some(plugin => plugin.id === 'how-tovu-works')), false);
+  runs.forget({ runId: 'playbook' });
+});

@@ -45,11 +45,6 @@ Fixing one is its own piece of work: write the failing test first, then change t
 - Discovery: stress run 1 BUG-7. `node development/scripts/dev.mjs` fails ("Run agent asset staging through npm…"); `.env` pins TOVU_PUBLIC_URL :3000 and TOVU_SITE evolve-mkd. Seed script now exists: development/scripts/seed-stress-ashgrove.mjs.
 - Status: OPEN.
 
-## 2026-12-10 — Assistant overlay tells the AI to ask before writes; ask-choice tool says not to
-- Discovery: found by the Opus scenario drafter for tovu-d6 while writing the stress-test list (ADS-memory/reports/2026-12-10-tovu-stress/SCENARIOS.md).
-- Symptom: `apps/website/src/assistant/assistant-system-overlay.ts` tells the AI to ask "especially before any action that writes… or changes what the live site serves". The `assistant_ask_choice` tool description (`apps/website/src/assistant/ask-choice-tool.ts`) says not to reconfirm ordinary writes or publishing. The two instructions conflict, so the AI may over-ask on clear prompts (owner rule: no over-gating). Owner 12-10: ask only when two readings lead to different lasting effects.
-- Status: OPEN. Left as is for the 12-10 stress run, so the clear-prompt controls (section C) show the effect. Fix it in the post-run batch.
-
 ## 2026-12-10 — 193-prompt capability inventory marks shipped tools as gaps
 - Discovery: found by the Opus scenario drafter for tovu-d6.
 - Symptom: `development/assistant-prompts/capability-prompts.md` still lists scheduled posts, featured images, `members_create` and `forms_delete` as gaps, but they exist now.
@@ -127,6 +122,22 @@ Pre-existing (red on `integ/merge-23-2026-11-25` too; not fixed here):
   Root: the approval table lives in Tovu but the tool list comes from Jini, and the only test comparing them (`tool-approval-catalog.test.ts`) ran in the twice-weekly nightly, not on the Jini bump; so a Jini minor could add a tool, pass every push gate, and the daemon's fail-closed startup turned one missing line into a full outage. Guard: `jini-published-typecheck.yml` now runs the approval tests against the published @jini-ai/* on every push and PR to main.
 - [ ] **BUG-2: the 503 card owners see is jargon, gives the wrong advice and renders twice.** Text: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site. Details: HTTP 503; AGENT_DAEMON_KNOWN_FAILED", plus "Review the saved work above before sending another message". The server copy is `DAEMON_UNAVAILABLE`/`DAEMON_RECOVERY` in `apps/website/src/server/runtime/composition/modules/assistant-daemon-client.ts:124-125`; it already returns `reasonCode` (`daemon-crash-loop`, `daemon-start-failed`, `daemon-port-conflict`, ...) but the copy ignores it, so a deterministic start failure still says "restart the site". The "Details: HTTP 503; CODE" suffix, the "saved work" line and the second copy (top banner plus red card) come from the chat failure rendering (the "saved work" line is in Jini `packages/admin/src/shell/components/AssistantDock/AgentFailureCard.tsx`), so part of the fix is in Jini. Fix: word the card by `reasonCode` (start failure: "The assistant could not start. Nothing was sent. Copy the details and report this problem."), keep the code only in Copy details, and render the error once.
 
+## Jini 0.7.13 move (2026-12-10, found by the jini-0713 bump subagent on `chore/jini-0713`)
+- [x] **`jini-0713-mcp-core-skew`: moving only the six 0.7.13 packages crashed the assistant at import.** `@jini-ai/mcp` 0.7.11 (still locked) imports `withNormalizationNotes` from `@jini-ai/core`, which core 0.7.12+ no longer exports (`SyntaxError ... does not provide an export named 'withNormalizationNotes'`); overlay-rule-mapping and tool-approval-catalog died on load. Fixed on `chore/jini-0713`: every other `@jini-ai/*` floor raised to `^0.7.12`.
+  Root: Jini 0.x sibling packages declare `^0.7.x` ranges on core but core drops exports in patch releases, and npm keeps an already-locked sibling at its old patch; so a partial Jini bump passes `npm install` and typecheck (skipLibCheck) and only fails at runtime. Guard: bump all `@jini-ai/*` floors together (or Jini pins exact sibling versions).
+- [ ] **`platform-email-template-catalog-type`: `@jini-ai/platform` 0.7.12 `createEmailTemplatesAgentToolCatalog` has an inferred return type**, so its new `inputExample` union gains `id?: undefined` and no longer fits `AgentToolDefinition` (TS2322 in `apps/website/src/features/email-templates/tool-registrations.ts`). Tovu casts it for now (Why comment there). Fix in Jini: annotate the return type `AgentToolDefinition[]`, then drop the cast.
+- [ ] **`recharts-approval-pin-stale`: `RECHARTS_BROWSER_APPROVAL` (`server/runtime/composition/charts-recharts-source.ts`) still pins charts-recharts 0.7.5**, but `@jini-ai/provider-plugins` now ships only `plugins/charts-recharts/0.7.13` (0.7.11 on main). `recharts-package-pin.unit.test.ts` is 4/8 red on main and on this branch; admission likely refuses the provider, so charts fall back to the table. Fix: review the 0.7.13 payload and re-pin version + integrity map.
+- [ ] **`incident-reference-double-report`: `provider-plugins.unit.test.ts` "local HTTP incidents keep their reference when the provider accepts/declines/throws" is 3 red on main too** (`reports.length` is 2, expected 1, after one failing request). Not caused by the bump.
+- [x] **`voice-0712-hashed-helper-cache`: desktop speech tests went 5 red after `@jini-ai/voice` 0.7.11 -> 0.7.12** (ENOENT on the staged `<userData>/speech/jini-0.7.12/tovu-speech-helper.swift`; "Could not read the bundled Swift speech helper"; a 35 s real recognition run). Not a Tovu staging bug and not the machine: voice 0.7.12 (Jini 4030f40a5) puts the compiled helper, and the staged ASAR source next to it, in a `<sha256 of the Swift source>/` folder under the configured `binaryPath`, and reads `sourcePath` with Node's own fs when the port is built, ignoring an injected `fs`. The tests still assumed the 0.7.11 contract (bare `binaryPath`, fake source paths). The adapter test's fixture helper sat at the bare path, so the port compiled the real Swift helper and ran real recognition on 6 fake bytes. Product code was already right: the packaged main process resolves the Swift file inside app.asar, and voice copies it to `<userData>/speech/jini-<v>/<sha>/` before `swiftc`. Fixed on `chore/jini-0713`: the tests now expect the hashed path and use real source files. New guard: `verify-staged-closure.ts` fails the package if `@jini-ai/voice/macos/speech-helper.swift` is missing from app.asar (`src/speech/packaged-speech-asset.ts`).
+  Root: voice 0.7.12 changed what an injected `binaryPath`/`sourcePath`/`fs` override means. The README says so; the CHANGELOG and changeset only say "recompile when the Swift source changes". Tovu's tests pinned the old override meaning, and the bump checklist does not include the desktop speech tests. Layer: Jini (undocumented override contract change) and Tovu tests. Logged in Jini `ADS-memory/shared-lessons/inbox.md`.
+- [ ] **`site-chat-test-typecheck-red`: `apps/site-chat` `tsc --noEmit` has 38 errors on main too**, all in `src/__tests__/site-assistant-transport.ag-ui*.test.ts`: `RunHandlers` (`@jini-ai/chat/react`) is not assignable to `VisitorRunHandlers` (`onDuplicate` takes `DuplicateRunSettlement` vs `VisitorDuplicateOutcome`).
+
+## 2026-12-10 — Assistant overlay tells the AI to ask before writes; ask-choice tool says not to
+- Discovery: found by the Opus scenario drafter for tovu-d6 (ADS-memory/reports/2026-12-10-tovu-stress/SCENARIOS.md). The OPEN copy of this entry lives on `chore/tsrs-oxlint`; this closed copy replaces it on merge.
+- Symptom: `buildBaseSystemOverlay` (`apps/website/src/server/inbound/assistant/assistant-system-overlay.ts`) told the AI to ask "especially before any action that writes, overwrites, or changes what the live site serves", while `assistant_ask_choice` says "Do not use it to reconfirm ordinary writes". The AI could over-ask on clear prompts.
+- [x] FIXED on `feat/how-tovu-works-playbook`: clause deleted; `assistant-system-overlay.unit.test.ts` "no overlay variant tells the model to confirm ordinary writes before acting" pins it.
+- Root: the overlay sentence from c8e54ddd51 (08-31) was never updated when 6eac862290 (10-01) narrowed confirmations to destructive and protected actions; the rule lived in two places (overlay prose and the tool description) and no test compared them.
+
 ## Pre-existing test failures seen while checking other work
 
 ### `ci-node24-native-crash-pglite`
@@ -141,6 +152,34 @@ the closes in duplicate-pglite-site. It also added a CI-only `--no-wasm-tier-up`
 fix/old-reds-tovu (f445f13ea8), but run 46457087819 still crashed twice with `jit_page`, so that
 mitigation does not work and should be reverted. OPEN: try a different Node 24 patch, or isolate
 the PGlite files into their own shard.
+
+### `automatic-plugins-50-ids-spin` (2026-12-10, found by the overlay-playbook subagent)
+
+In `apps/website/src/assistant/__tests__/automatic-agent-plugins.integration.test.ts`, the test
+"50 relevant ids are discoverable by paging the existing search tool and all load through the executor"
+never finishes. It runs at 100% CPU, and `--test-timeout=90000` never fires, so something blocks the
+event loop (a synchronous loop). That makes the whole file hang, after 21 passing tests. It also hangs
+with the pre-branch `automatic-agent-plugins.ts` (231d5ba26c), so the playbook rank filter does not cause it.
+Class: an unbounded synchronous loop under 50 plugins (likely the note budget or search ranking in
+`@jini-ai/agent-plugins`). OPEN: write a bounded reproduction, then find the loop.
+
+### `byok-routes-two-reds-on-main` (2026-12-10, found by the overlay-playbook subagent)
+
+Two tests in `apps/website/src/server/__tests__/assistant-byok-routes.test.ts` fail on main (231d5ba26c) and on the branch:
+- "byok-turn refuses a workspace mutation by a content.read-only session": the call now stops at Jini
+  input validation (`workspace_update` requires `expectedVersion`) before the permission check, so the
+  test never sees the refusal. The test input needs `expectedVersion`.
+- "BYOK execute-time revocation refuses a previously discovered handler without opening a card": the
+  result text no longer contains "permanent deletes from chat are disabled" or "/admin/trash" (line 1412).
+Class: tests pinned to old Jini wording or argument order. OPEN.
+
+### `set-token-rotation-order-spins` (2026-12-10, found by the overlay-playbook subagent)
+
+In `apps/website/src/features/custom-credentials/__tests__/set-token-agent-tool.unit.test.ts`, "a submitted rotation reads metadata before owner lookup, seals afterward, then invalidates" fails every time. Run alone it takes 284 s at about 98% CPU, then fails an `events.indexOf(...)` order assertion (`false == true`). The branch does not change the set-token tool; it only edits comment text in agent-tools.ts and the credential_save description. So the failure is most likely already on main. Not yet checked on a clean main. The other 110 tests in the custom-credentials and project-keys files pass. OPEN.
+
+### `route-deps-tests-read-dev-site` (2026-12-10, found by the overlay-playbook subagent)
+
+In tests, `createRouteDeps()` binds to `describeSiteBinding()`, which is the developer's own site folder (here `/Users/la/Documents/Tovu/tovu-dev`) unless `TOVU_SITE_DIR` is set. The test scripts never set it. So the agent-plugin state these tests see comes from that live site. The core-rpc and BYOK playbook tests compared the dev site's OLD installed how-tovu-works with itself and passed. In CI they would have compared the pointer with itself. Fixed for those two tests by seeding a temp site (this branch). Root cause still OPEN: the memory route deps should default to a throwaway site folder under test.
 
 # Open bugs
 Every bug any agent finds goes here the moment it's found, fixed or not, and the owner hears about it in the same reply.
