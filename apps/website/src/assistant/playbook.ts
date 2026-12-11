@@ -4,15 +4,18 @@
  * Later swap: Jini's `alwaysLoaded` flag replaces this host injection (overlay-playbook PLAN step 9). */
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import type { AgentPluginWorkspaceLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 
 export const PLAYBOOK_PLUGIN_ID = "how-tovu-works";
-/** Same cap as Jini's automatic guidance; a larger body would crowd small models and argv budgets. */
+/** Same cap as Jini's automatic guidance (MAX_AUTOMATIC_GUIDANCE_BYTES, not exported by Jini); a larger
+ * body would crowd small models and argv budgets. */
 export const PLAYBOOK_MAX_BYTES = 8192;
 /** Used when the plugin is off for the workspace, unreadable, or over the cap. A trusted off plugin
  * can still be read through load_agent_plugin. */
 export const PLAYBOOK_POINTER = 'Read the how-tovu-works skill before acting: load_agent_plugin({"pluginId":"how-tovu-works"})';
 
-type ResolvePlaybook<Layout> = (required: { pluginRefIds: readonly string[]; workspaceLayout: Layout }, optional: { deliveryMode: "inject" })
+type PlaybookLayout = Pick<AgentPluginWorkspaceLayout, "packages" | "root">;
+type ResolvePlaybook = (required: { pluginRefIds: readonly string[]; workspaceLayout: PlaybookLayout }, optional: { deliveryMode: "inject" })
   => Promise<{ ok: true; promptPrefix: string } | { ok: false }>;
 
 /** Read the playbook through the trusted resolver. Per-chat plugin mode is deliberately not an
@@ -21,10 +24,21 @@ type ResolvePlaybook<Layout> = (required: { pluginRefIds: readonly string[]; wor
  * @complexity One resolver call; O(body bytes).
  * @example const playbook = await readPlaybook({ workspaceLayout, resolve: resolveAgentPluginRefs });
  */
-export async function readPlaybook<Layout>({ workspaceLayout, resolve }: { workspaceLayout: Layout; resolve: ResolvePlaybook<Layout> }, _optional = {}): Promise<string> {
-  const result = await orFallback({ work: () => resolve({ pluginRefIds: [PLAYBOOK_PLUGIN_ID], workspaceLayout }, { deliveryMode: "inject" }),
-    fallback: { ok: false } as const, step: "Read the how-tovu-works playbook" }, { observe: warnPlaybookFallback });
-  return result.ok && result.promptPrefix && Buffer.byteLength(result.promptPrefix) <= PLAYBOOK_MAX_BYTES ? result.promptPrefix : PLAYBOOK_POINTER;
+export async function readPlaybook({ workspaceLayout, resolve }: { workspaceLayout: PlaybookLayout; resolve: ResolvePlaybook }, _optional = {}): Promise<string> {
+  return playbookOrPointer(async () => {
+    const result = await resolve({ pluginRefIds: [PLAYBOOK_PLUGIN_ID], workspaceLayout }, { deliveryMode: "inject" });
+    if (!result.ok || !result.promptPrefix) throw new Error("The how-tovu-works plugin is off for this workspace or has no guidance.");
+    // Why: Jini appends the owner's "User notes", so an owner edit alone can push the playbook over the cap.
+    const bytes = Buffer.byteLength(result.promptPrefix);
+    if (bytes > PLAYBOOK_MAX_BYTES) throw new Error(`The how-tovu-works guidance is ${bytes} bytes, over the ${PLAYBOOK_MAX_BYTES}-byte cap.`);
+    return result.promptPrefix;
+  });
+}
+
+/** The one fallback for every playbook read (site resolver, daemon RPC, BYOK): any failure gives
+ * {@link PLAYBOOK_POINTER} and a redacted warning, so a run never fails on the playbook. */
+export function playbookOrPointer(work: () => Promise<string>, _optional = {}): Promise<string> {
+  return orFallback({ work, fallback: PLAYBOOK_POINTER, step: "Read the how-tovu-works playbook" }, { observe: warnPlaybookFallback });
 }
 
 /** Logs why a run got the pointer instead of the playbook (redacted error details). */

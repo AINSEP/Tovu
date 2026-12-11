@@ -10,9 +10,8 @@ import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request
 import type { RouteDeps } from "#src/server/routes/types";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
-import { PLAYBOOK_POINTER, readPlaybook, warnPlaybookFallback } from "#src/assistant/playbook";
+import { playbookOrPointer, readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
-import { orFallback } from "@jini-ai/core/errors/idioms";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/server/inbound/assistant/byok-message-attachments";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { resolveMessages } from "./assistant-byok-history.js";
@@ -99,10 +98,10 @@ async function resolveByokSystemPrompt(
   );
   const customOverlay = formatCustomInstructionsOverlay({ customInstructions: customInstructions });
   // The layout lookup sits inside the fallback too: a broken plugin store must not end the turn.
-  const playbook = await orFallback({ work: async () => {
+  const playbook = await playbookOrPointer(async () => {
     await Promise.all([routeDeps.pluginRuntimeReady, routeDeps.siteTitleReady]);
     return readPlaybook({ workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }), resolve: resolveAgentPluginRefs });
-  }, fallback: PLAYBOOK_POINTER, step: "Read the how-tovu-works playbook" }, { observe: warnPlaybookFallback });
+  });
   const parts = [SYSTEM_PREAMBLE, playbook];
   if (federation.refusalPrefix.length > 0) parts.push(federation.refusalPrefix);
   if (federation.stillConnecting) parts.push(FEDERATION_STILL_CONNECTING_NOTE);

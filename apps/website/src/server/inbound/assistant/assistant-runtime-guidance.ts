@@ -5,7 +5,7 @@ import type { ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { agentSupportsChromeIntegration, agentSupportsSubagents } from "@jini-ai/agent-runtime";
 import { type RuntimeAgentDef, type RuntimeCapabilityMap } from "@jini-ai/core/contracts/agents";
-import { PLAYBOOK_POINTER, warnPlaybookFallback } from "../../../assistant/playbook.js";
+import { playbookOrPointer } from "../../../assistant/playbook.js";
 import { readAssistantRuntimePreferences, type AssistantRuntimePreferenceDeps, type AssistantRuntimePreferences } from "../../../assistant/runtime-preferences.js";
 
 /** Reply guidance; Normal deliberately contributes no text to the existing overlay. */
@@ -109,8 +109,9 @@ interface AssistantRuntimeRunOptions {
   allowedTools?: readonly string[];
 }
 
-/** The run's runtime guidance block. The playbook comes first as its own paragraph block, ahead
- * of the per-run sentences, so the stable text stays in the cacheable prefix. Each sentence is
+/** The run's runtime guidance block. The playbook leads this block as its own paragraph, ahead of
+ * the per-run sentences; the whole block is appended after the overlay (including its subagents
+ * part), so the playbook sits after the subagents overlay, not first in the prompt. Each sentence is
  * followed by a space, matching the overlay blocks it is appended after; empty when nothing
  * applies, leaving the overlay byte-identical. Pure, O(1). */
 export function buildAssistantRuntimeGuidance({ input }: { input: AssistantRuntimeGuidanceInput | undefined }, _options = {}): string {
@@ -199,7 +200,7 @@ export async function resolveAssistantRuntimeLaunch(
   const wanted = resolveClaudeInChromeEffective({ useClaudeInChrome: preferences.useClaudeInChrome, runtimeSupportsChrome, isOwner });
   const { effective: claudeInChrome, busy: browserBusy } = claimBrowserWhenWanted({ wanted, claimBrowser });
   // A failed site read must not block the run; the pointer still names the skill to load.
-  const playbook = readPlaybook ? await orFallback({ work: readPlaybook, fallback: PLAYBOOK_POINTER, step: 'Read the how-tovu-works playbook' }, { observe: warnPlaybookFallback }) : undefined;
+  const playbook = readPlaybook ? await playbookOrPointer(readPlaybook) : undefined;
   return {
     guidance: { preferSubagents: resolvePreferSubagentsEffective({ preferSubagents: preferences.preferSubagents, runtimeSupportsSubagents, subagentsEnabled }), claudeInChrome, ...(browserBusy ? { browserBusy } : {}), replyLength: preferences.replyLength, ...(playbook ? { playbook } : {}) },
     runOptions: buildClaudeInChromeRunOptions({ runtimeSupportsChrome, effective: claudeInChrome }),

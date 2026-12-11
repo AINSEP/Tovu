@@ -15,13 +15,20 @@ test("readPlaybook asks the trusted resolver for how-tovu-works in inject mode a
   assert.deepEqual(calls, [{ required: { pluginRefIds: [PLAYBOOK_PLUGIN_ID], workspaceLayout: layout }, optional: { deliveryMode: "inject" } }]);
 });
 
-test("readPlaybook falls back to the load pointer when the plugin is off, missing, empty or over the cap", async () => {
+test("readPlaybook falls back to the load pointer, and says why, when the plugin is off, missing, empty or over the cap", async () => {
   const cases = [
     async () => ({ ok: false as const }),
     async () => ({ ok: true as const, promptPrefix: "" }),
+    // Jini appends the owner's "User notes", so an owner edit alone can push the playbook over the cap.
     async () => ({ ok: true as const, promptPrefix: "x".repeat(PLAYBOOK_MAX_BYTES + 1) }),
   ];
-  for (const resolve of cases) assert.equal(await readPlaybook({ workspaceLayout: layout, resolve }), PLAYBOOK_POINTER);
+  const warn = console.warn;
+  const warnings: unknown[][] = [];
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    for (const resolve of cases) assert.equal(await readPlaybook({ workspaceLayout: layout, resolve }), PLAYBOOK_POINTER);
+  } finally { console.warn = warn; }
+  assert.equal(warnings.length, cases.length, "every fallback is logged, not only a throw");
   assert.equal(await readPlaybook({ workspaceLayout: layout, resolve: async () => ({ ok: true as const, promptPrefix: "x".repeat(PLAYBOOK_MAX_BYTES) }) }), "x".repeat(PLAYBOOK_MAX_BYTES));
 });
 
