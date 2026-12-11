@@ -37,6 +37,14 @@ afterEach(() => {
 });
 
 describe("WidgetConfigFields — dispatch", () => {
+  it("uses the injected locale unless the caller supplies a translator", () => {
+    const props = { widgetType: "text" as const, config: {}, onChange: vi.fn(), useAdminLocaleHook: () => "es" };
+    const view = render(<WidgetConfigFields {...props} />);
+    expect(screen.getByLabelText("Texto")).toBeInTheDocument();
+    view.rerender(<WidgetConfigFields {...props} t={key => key} />);
+    expect(screen.getByLabelText("Text")).toBeInTheDocument();
+  });
+
   it("text renders TextConfigFields (the textarea)", () => {
     render(<WidgetConfigFields widgetType="text" config={{}} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Text")).toBeInTheDocument();

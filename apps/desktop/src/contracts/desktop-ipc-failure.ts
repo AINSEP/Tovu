@@ -1,3 +1,5 @@
+import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
+
 /** Incident replies contain only a closed code, the recorded reference and any retained run ID. */
 const COPY = {
   CHAT_START_FAILED: "The desktop assistant could not start the reply. Try sending again.",
@@ -48,7 +50,8 @@ export function readDesktopIpcFailure({ value }: { value: unknown }, _optional =
 }
 
 export function desktopIpcFailureError({ failure }: { failure: DesktopIpcFailure }, _optional = {}): Error {
-  return new Error(`${COPY[failure.code]} Reference ${failure.errorId}.`);
+  const reference = failure.errorId === UNAVAILABLE_ERROR_ID ? "" : ` Reference ${failure.errorId}.`;
+  return new Error(`${COPY[failure.code]}${reference}`);
 }
 
 export function unwrapDesktopIpcReply<T>({ value }: { value: T }, _optional = {}): Exclude<T, DesktopIpcFailure> {

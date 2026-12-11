@@ -439,6 +439,42 @@ describe("useSiteImport", () => {
     expect(result.current.current).toBeNull();
   });
 
+  it("keeps the archive failure reference with the server message", async () => {
+    const errorId = "ERR-1234-5678-9ABC-DEF0";
+    const port = createFakeSiteTransferPort({
+      startImport: async () => { throw new ApiError({ message: "Couldn't read the archive.", status: 500 }, { body: { errorId } }); },
+    });
+    const { result } = renderHook(() => useSiteImport({ port, t }), { wrapper });
+    act(() => result.current.setLink({ next: "https://example.com/s/abc" }));
+    await act(() => result.current.startImport());
+    expect(result.current.importError).toBe(`Couldn't read the archive. Reference ${errorId}.`);
+  });
+
+  it.each([
+    ["ERR-0000-0000-0000-0000", "Import failed."],
+    ["ERR-1234-5678-9ABC-DEF0", "Import failed. Reference ERR-1234-5678-9ABC-DEF0."],
+  ])("does not append an unavailable or already displayed reference (%s)", async (errorId, message) => {
+    const port = createFakeSiteTransferPort({
+      startImport: async () => { throw new ApiError({ message, status: 500 }, { body: { errorId } }); },
+    });
+    const { result } = renderHook(() => useSiteImport({ port, t }), { wrapper });
+    act(() => result.current.setLink({ next: "https://example.com/s/abc" }));
+    await act(() => result.current.startImport());
+    expect(result.current.importError).toBe(message);
+  });
+
+  it("keeps the owner failure reference even when using fallback copy", async () => {
+    const errorId = "ERR-1234-5678-9ABC-DEF0";
+    const port = createFakeSiteTransferPort({
+      completeImportOwner: async () => { throw new ApiError({ message: "", status: 500 }, { body: { errorId } }); },
+    });
+    const { result } = renderHook(() => useSiteImport({ port, t }), { wrapper });
+    act(() => result.current.resume({ item: siteImport() }));
+    act(() => { result.current.setPassword("pw"); result.current.setConfirm("pw"); });
+    await act(() => result.current.completeOwner());
+    expect(result.current.ownerError).toBe(`Couldn't create the site. Reference ${errorId}.`);
+  });
+
   it("says no site changed when the import fails, keeping the source to retry", async () => {
     const port = createFakeSiteTransferPort({ startImport: async () => { throw new ApiError({ message: "", status: 500 }); } });
     const { result } = renderHook(() => useSiteImport({ port, t }), { wrapper });

@@ -95,6 +95,12 @@ describe('Jini widgets host switch', () => {
     expect(screen.queryByLabelText('Text')).not.toBeInTheDocument();
   });
 
+  it('accepts the module locale without a widgets provider', () => {
+    render(<WidgetsConfigFieldsSlot widgetType="text" config={{}} onChange={vi.fn()} t={key => key}
+      useWidgetsOptionsHook={() => ({ locale: 'es' })} />);
+    expect(screen.getByLabelText('Texto')).toBeInTheDocument();
+  });
+
   it('uses shared config copy even when the page translator is an English passthrough', () => {
     // Keep the old mixed suite's discriminating seam: page copy intentionally stays English.
     // Only the actual host slot's separate dictionary can produce Texto in this harness.

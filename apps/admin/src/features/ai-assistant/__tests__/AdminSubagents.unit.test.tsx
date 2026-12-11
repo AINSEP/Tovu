@@ -1,4 +1,5 @@
-import { ASSISTANT_SUBAGENTS_NAMESPACE as SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
+import { patchNativePermissionLayer, validateNativePermissionSnapshot } from "@jini-ai/agent-runtime/native-permissions";
+import { CLI_CAPABILITY_KEYS, ASSISTANT_SUBAGENTS_NAMESPACE as SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { act, render, renderHook, screen, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
@@ -212,6 +213,34 @@ it("disables the switch and shows Saving… while a write is in flight", async (
   expect(screen.queryByText("Saving…")).toBeNull();
 });
 
+
+it("turning off one inherited MCP checkbox preserves sibling agents and other capabilities", async () => {
+  const defaults = assistantCliPermissions({ enabled: true, capabilities: { web: false } });
+  const byAgent = { claude: { capabilities: { shell: false } }, codex: { capabilities: { web: true } } };
+  const raw = { enabled: defaults.enabled, capabilities: defaults.capabilities, byAgent };
+  const initial = { ...raw, canEdit: true, agents: [{ id: "claude", name: "Claude" }, { id: "codex", name: "Codex" }] };
+  let saved: AssistantSubagentsSettings = initial;
+  mount({
+    read: async () => saved,
+    write: async ({ agentId, capabilities }) => {
+      // Use the same sparse merge as the server, including the selected agent's overrides.
+      const value = patchNativePermissionLayer({ raw, defaults, agentId, capabilities });
+      saved = { ...initial, ...validateNativePermissionSnapshot({ value, capabilityKeys: CLI_CAPABILITY_KEYS }) };
+      return saved;
+    },
+  });
+  await ready();
+  const claude = screen.getByRole("checkbox", { name: "Also use Claude's personal MCP servers." });
+  const codex = screen.getByRole("checkbox", { name: "Also use Codex's personal MCP servers." });
+  expect(claude).toBeChecked();
+  expect(codex).toBeChecked();
+  await userEvent.setup().click(claude);
+  await waitFor(() => expect(claude).not.toBeChecked());
+  expect(codex).toBeChecked();
+  expect(toggle()).toBeChecked();
+  expect(saved.capabilities).toEqual(defaults.capabilities);
+  expect(saved.byAgent).toEqual({ ...byAgent, claude: { capabilities: { shell: false, userMcp: false } } });
+});
 
 it("shows tools provided here and saves personal MCP for only the selected agent", async () => {
   const f = fakePort({ enabled: true, canEdit: true, agents: [{ id: "claude", name: "Claude" }, { id: "antigravity", name: "Antigravity", writesPersonalConfig: true, inheritedRunKey: true }], byAgent: { claude: { capabilities: { userMcp: true } } } });

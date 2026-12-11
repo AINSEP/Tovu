@@ -8,6 +8,16 @@ import { RecipientLabel, ServerLabel } from "../status-labels";
 vi.mock("@/hooks/use-admin-locale.hooks", () => ({ useAdminLocale: () => "es" }));
 
 describe("status label wrappers", () => {
+  it("uses the supplied locale for both labels", () => {
+    const useAdminLocaleHook = () => "en";
+    render(createElement("div", null,
+      createElement("span", null, createElement(ServerLabel, { value: "published", useAdminLocaleHook })),
+      createElement("span", null, createElement(RecipientLabel, { count: 2, useAdminLocaleHook })),
+    ));
+    expect(screen.getByText("published")).toBeInTheDocument();
+    expect(screen.getByText("recipients")).toBeInTheDocument();
+  });
+
   it("renders all wrappers using the operator locale", () => {
     render(createElement("div", null,
       createElement(ServerLabel, { value: "published" }),

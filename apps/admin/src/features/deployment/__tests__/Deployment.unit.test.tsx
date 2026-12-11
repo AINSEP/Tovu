@@ -123,6 +123,11 @@ describe("?tab= deep linking", () => {
     expect(await screen.findByText("No Dockerfile yet")).toBeInTheDocument();
   });
 
+  it("uses the shell's injected locale inside History", () => {
+    renderScreen(<Deployment tabId="history" useAdminLocaleHook={() => "es"} />);
+    expect(screen.getByText("Aún no hay despliegues")).toBeInTheDocument();
+  });
+
   it("opens directly on History when given that tabId", () => {
     renderScreen(<Deployment tabId="history" />);
     expect(screen.getByText("No deploys yet")).toBeInTheDocument();

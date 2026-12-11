@@ -86,6 +86,28 @@ function renderPage(overrides: ControllerFixtureOverrides = {}, props: { tabId?:
 }
 
 describe("SourceControl — page shell: tabbed like Deployment, not a bare settings-style card", () => {
+  it("subscribes both the shell and Providers tab to the injected locale", () => {
+    const useAdminLocaleHook = vi.fn(() => "es");
+    render(<SourceControl useAdminLocaleHook={useAdminLocaleHook} useSourceControlCredentialsHook={() => controllerFixture()} />);
+    expect(screen.getByRole("heading", { name: "Control de código fuente" })).toBeInTheDocument();
+    expect(useAdminLocaleHook).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the injected locale for the live credentials controller's copy", async () => {
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL) => {
+      if (String(url).endsWith("/system/source-control/providers")) return Response.json({ providers: [GITHUB_PROVIDER], switchedOff: [], refusals: [] });
+      if (String(url).endsWith("/system/source-control/credentials")) return Response.json({ credentials: [] });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    try {
+      render(<SourceControl useAdminLocaleHook={() => "es"} />);
+      expect(screen.getByText("Cargando conexiones…")).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Conectar GitHub" })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("renders a page header (Operations kicker, Source Control title) above a TabBar", () => {
     renderPage();
     expect(screen.getByText("Operations")).toBeInTheDocument();

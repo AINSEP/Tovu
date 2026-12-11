@@ -64,8 +64,8 @@ export function useSourceControlCredentials({ port, t, locale }: { port: SourceC
  * resolved locale — the zero-argument half of the `useX(dependencies)` / `useWiredX()` pair, same
  * shape the deployment tab's `STATIC_SITE_TAB_PROPS.hooks.usePublishCredentialsHook` uses.
  */
-export function useWiredSourceControlCredentials() {
-  const locale = useAdminLocale();
+export function useWiredSourceControlCredentials({ useAdminLocaleHook = useAdminLocale }: { useAdminLocaleHook?: () => string } = {}, _optional = {}) {
+  const locale = useAdminLocaleHook();
   const t = (key: string): string => defaultT({ locale: locale, key: key });
   return useSourceControlCredentials({ port: defaultSourceControlCredentialsPort, t: t, locale: locale });
 }

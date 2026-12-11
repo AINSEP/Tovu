@@ -25,11 +25,7 @@ interface SourceControlProps {
   /** The `?tab=` query value from `panels.tsx`'s `source-control` route (`URLSearchParams.get`
    *  returns `null` when the param is absent). */
   tabId?: string | null;
-  /** DI seam for tests, threaded through to {@link ProvidersTab} — same convention
-   *  `DeploymentProps` would carry if this shell owned any fetch/state of its own. It does not (each
-   *  tab owns its own, same carve-out `Deployment.tsx`'s header documents), so this is the only prop
-   *  besides {@link tabId}. */
-  useSourceControlCredentialsHook?: typeof useWiredSourceControlCredentials;
+  useSourceControlCredentialsHook?: () => ReturnType<typeof useWiredSourceControlCredentials>;
   useAdminLocaleHook?: (required: Record<string, never>, optional?: Record<string, never>) => string;
 }
 
@@ -43,7 +39,11 @@ function useShellAdminLocale(_required: Record<string, never>, _optional: Record
 const SOURCE_CONTROL_CLASSES = { page: "page", pageHeader: "page-header", pageHeaderText: "page-header-text", pageKicker: "page-kicker", pageTitle: "page-title", pageDescription: "page-description" } as const;
 
 export function SourceControl({
-  useAdminLocaleHook = useShellAdminLocale, useSourceControlCredentialsHook = useWiredSourceControlCredentials, ...props }: SourceControlProps) {
+  useAdminLocaleHook = useShellAdminLocale, useSourceControlCredentialsHook, ...props
+}: SourceControlProps) {
+  // Providers subscribes with no arguments. Its controller owns the translated copy.
+  const useProviderLocale = () => useAdminLocaleHook({}, {});
+  const useCredentials = useSourceControlCredentialsHook ?? (() => useWiredSourceControlCredentials({ useAdminLocaleHook: useProviderLocale }));
   return (
     <SourceControlShell
       tabId={props.tabId}
@@ -54,7 +54,7 @@ export function SourceControl({
       TabBar={TabBar}
       onTabChange={({ nextTabId }) => navigateSourceControlTab({ nextTabId, navigate })}
       providerIcon={<SourceControlIcon size={16} lineIcon={LINE_ICON} />}
-      providers={<ProvidersTab useSourceControlCredentialsHook={useSourceControlCredentialsHook} useAdminLocaleHook={useAdminLocale} navigate={navigate} viewerTimeZone={VIEWER_TIME_ZONE} CredentialHint={CredentialHint} kit={{ SecretInput, Icon }} lineIcon={LINE_ICON} fieldHelpText={fieldHelpText} fieldNameHandleSegment={({ fieldName }) => fieldNameHandleSegment({ fieldName, asciiSlug })} copy={{ providersRegionLabel: "Connect a source-control account so Tovu can read and later push to your repositories", storedTokenHint: "Stored encrypted on the server. Once saved, Tovu never displays it again." }} />}
+      providers={<ProvidersTab useSourceControlCredentialsHook={useCredentials} useAdminLocaleHook={useProviderLocale} navigate={navigate} viewerTimeZone={VIEWER_TIME_ZONE} CredentialHint={CredentialHint} kit={{ SecretInput, Icon }} lineIcon={LINE_ICON} fieldHelpText={fieldHelpText} fieldNameHandleSegment={({ fieldName }) => fieldNameHandleSegment({ fieldName, asciiSlug })} copy={{ providersRegionLabel: "Connect a source-control account so Tovu can read and later push to your repositories", storedTokenHint: "Stored encrypted on the server. Once saved, Tovu never displays it again." }} />}
       headerAttrs={agentHandle({ handle: "source-control-header" }, {
         role: "region",
         label: "Source Control panel header — connect a git account so Tovu can read and later push to your repositories",

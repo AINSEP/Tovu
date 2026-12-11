@@ -8,10 +8,10 @@ import { recipientLabel, serverLabel } from "@jini-ai/admin/shell/lib/status-lab
 
 /** Render-only wrappers let table cell callbacks localize values without altering their protocol
  * value or threading a second locale dependency through each feature's data model. */
-export function ServerLabel({ value }: { value: string }) {
-  return serverLabel({ value, locale: useAdminLocale() });
+export function ServerLabel({ value, useAdminLocaleHook = useAdminLocale }: { value: string; useAdminLocaleHook?: typeof useAdminLocale }) {
+  return serverLabel({ value, locale: useAdminLocaleHook() });
 }
 
-export function RecipientLabel({ count }: { count: number }) {
-  return recipientLabel({ count, locale: useAdminLocale() });
+export function RecipientLabel({ count, useAdminLocaleHook = useAdminLocale }: { count: number; useAdminLocaleHook?: typeof useAdminLocale }) {
+  return recipientLabel({ count, locale: useAdminLocaleHook() });
 }

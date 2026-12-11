@@ -22,17 +22,29 @@ interface TaxonomyProps {
    *  for `useCustomSelect`. Defaulted to the real hook, so production callers (`panels.tsx`) pass
    *  nothing and behave exactly as before. */
   useTaxonomyHook?: () => TaxonomyController;
+  useNewTermFormHook?: typeof useWiredNewTermForm;
+  useNewTaxonomyFormHook?: typeof useWiredNewTaxonomyForm;
+  useMergeTermSectionHook?: typeof useWiredMergeTermSection;
+  useTermDetailPanelHook?: typeof useWiredTermDetailPanel;
+  useTaxonomyRowMenuHook?: typeof useTaxonomyRowMenu;
 }
 
-export function Taxonomy({ useTaxonomyHook = useWiredTaxonomy }: TaxonomyProps = {}) {
+export function Taxonomy({
+  useTaxonomyHook = useWiredTaxonomy,
+  useNewTermFormHook = useWiredNewTermForm,
+  useNewTaxonomyFormHook = useWiredNewTaxonomyForm,
+  useMergeTermSectionHook = useWiredMergeTermSection,
+  useTermDetailPanelHook = useWiredTermDetailPanel,
+  useTaxonomyRowMenuHook = useTaxonomyRowMenu,
+}: TaxonomyProps = {}) {
   return (
     <TaxonomyView
       useTaxonomyHook={useTaxonomyHook}
-      useNewTermFormHook={useWiredNewTermForm}
-      useNewTaxonomyFormHook={useWiredNewTaxonomyForm}
-      useMergeTermSectionHook={useWiredMergeTermSection}
-      useTermDetailPanelHook={useWiredTermDetailPanel}
-      useTaxonomyRowMenuHook={useTaxonomyRowMenu}
+      useNewTermFormHook={useNewTermFormHook}
+      useNewTaxonomyFormHook={useNewTaxonomyFormHook}
+      useMergeTermSectionHook={useMergeTermSectionHook}
+      useTermDetailPanelHook={useTermDetailPanelHook}
+      useTaxonomyRowMenuHook={useTaxonomyRowMenuHook}
       StatusLabel={ServerLabel}
       publishButton={<PublishSectionButton section="categories" />}
     />
