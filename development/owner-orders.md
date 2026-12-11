@@ -50,4 +50,6 @@ Size: EASY = overnight batch 1 · HARD = later
 ## Next (waiting on Jini 0.7.15)
 | # | Order | Repo | Status |
 |---|---|---|---|
-| 34 | Move Tovu to Jini 0.7.15; Continue button on `max_tool_turns`; pass `isExternalSignInUrl` to the app-window policy; Jini examples for the 22 tools still in hostInputExamples (#28 rest) | Tovu+Jini | OPEN (Codex) |
+| 34 | Move Tovu to Jini 0.7.15; Continue button on `max_tool_turns`; pass `isExternalSignInUrl` to the app-window policy | Tovu | FIXED-PENDING-CI (bbf55aba0d + next 2); CLI daemon runs have no turn cap/end reason; "Continue in new chat" needs a Tovu fork-from-message action (none exists) |
+| 35 | Jini examples for the 22 tools still in Tovu hostInputExamples (#28 rest) | Jini | OPEN |
+| 36 | "Continue in new chat" notice: Tovu has no fork-from-message action and admin-shell does not forward onForkFromMessage | Tovu+Jini | OPEN (HARD) |
