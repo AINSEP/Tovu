@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import Database from "better-sqlite3";
+import { sqlitePrototype } from "#src/platform/db/kernel/__tests__/sqlite-prototype";
 
 import { ensureProjectKey, openProjectStore, projectDbPath, projectIdFor, projectKeyFilePath } from "../project-store.js";
 import { ProviderConfigUnreadableError } from "../provider-config-source.js";
@@ -318,14 +319,14 @@ test("0002 is recorded once; a pre-existing provider row is never auto-attached 
 
 test("a transient SQLITE_BUSY while enabling project WAL is retried before migration", async t => {
   const input = dirs(t);
-  const pragma = Database.prototype.pragma;
+  const pragma = sqlitePrototype.pragma;
   let walAttempts = 0;
   const sleeps: number[] = [];
   t.mock.method(Atomics, "wait", (_view: Int32Array, _index: number, _value: number, timeout: number) => {
     sleeps.push(timeout);
     return "timed-out" as const;
   });
-  t.mock.method(Database.prototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
+  t.mock.method(sqlitePrototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
     if (args[0] === "journal_mode = WAL" && ++walAttempts < 3) {
       throw Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
     }
@@ -343,13 +344,13 @@ test("a transient SQLITE_BUSY while enabling project WAL is retried before migra
 
 test("project WAL retry is bounded and closes the failed handle", async t => {
   const input = dirs(t);
-  const pragma = Database.prototype.pragma;
+  const pragma = sqlitePrototype.pragma;
   const busy = Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
   let handle: Database.Database | undefined;
   let walAttempts = 0;
   let sleeps = 0;
   t.mock.method(Atomics, "wait", () => { sleeps++; return "timed-out" as const; });
-  t.mock.method(Database.prototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
+  t.mock.method(sqlitePrototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
     if (args[0] === "journal_mode = WAL") { handle = this; walAttempts++; throw busy; }
     return pragma.apply(this, args);
   });
@@ -361,11 +362,11 @@ test("project WAL retry is bounded and closes the failed handle", async t => {
 
 test("a non-busy project WAL error is propagated immediately and closes the handle", async t => {
   const input = dirs(t);
-  const pragma = Database.prototype.pragma;
+  const pragma = sqlitePrototype.pragma;
   const failure = Object.assign(new Error("disk I/O failed"), { code: "SQLITE_IOERR" });
   let handle: Database.Database | undefined;
   t.mock.method(Atomics, "wait", () => assert.fail("only SQLITE_BUSY is retryable"));
-  t.mock.method(Database.prototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
+  t.mock.method(sqlitePrototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
     if (args[0] === "journal_mode = WAL") { handle = this; throw failure; }
     return pragma.apply(this, args);
   });

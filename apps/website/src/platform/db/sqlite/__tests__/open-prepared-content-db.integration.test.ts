@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import Database from "better-sqlite3";
+import { sqlitePrototype } from "#src/platform/db/kernel/__tests__/sqlite-prototype";
 import { openContentDb } from "../content-db.js";
 import { openPreparedContentDb } from "./helpers/open-prepared-content-db.js";
 
@@ -42,10 +43,10 @@ test("a watermark preparation failure closes the failed connection and propagate
   } finally {
     seed.$client.close();
   }
-  const close = Database.prototype.close;
+  const close = sqlitePrototype.close;
   const closed: Database.Database[] = [];
   // Observe the native lifecycle while retaining the driver's real close and error behavior.
-  const observer = t.mock.method(Database.prototype, "close", function (this: Database.Database) {
+  const observer = t.mock.method(sqlitePrototype, "close", function (this: Database.Database) {
     closed.push(this);
     return close.call(this);
   });
