@@ -343,6 +343,10 @@
       "chatless": "auth-session",
       "note": "Continues an existing browser sign-in handoff."
     },
+    "POST /api/admin/v1/sign-in-handoffs": {
+      "chatless": "auth-session",
+      "note": "Desktop mints a one-use link that opens a site sign-in in the default browser."
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/analytics/recent-hits": {
       "tools": [
         "analytics_list_recent_hits"
