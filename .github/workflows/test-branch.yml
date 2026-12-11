@@ -5,26 +5,82 @@ name: Test a branch
 # the same suites across parallel jobs. Dispatch it with `gh workflow run test-branch.yml --ref <branch>`.
 # It only reads and tests: no deploy, no publish, no artifacts beyond the failure logs.
 on:
-  workflow_dispatch: {}
+  # A small change can use one test runner instead of eight root and two admin shards.
+  # To preview without running tests use npm run test:affected:plan -- --base origin/main.
+  pull_request:
+    branches: [main, general-work, 'release/**']
+  push:
+    branches: [main, general-work, 'release/**']
+    tags: ['v*', 'desktop-v*']
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Compare with this ref for affected tests (leave blank for all suites)
+        type: string
+        default: ''
 
 permissions: { contents: read }
 
 concurrency:
-  group: test-branch-${{ github.ref }}
+  group: test-branch-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      plan: ${{ steps.tests.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, check-latest: true, cache: npm }
+      - run: node development/scripts/install-without-desktop.mjs ci
+      - name: Plan affected tests
+        id: tests
+        env:
+          FORCED: ${{ github.event.forced }}
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
+        run: |
+          # An empty base means a full run, including every release and first push.
+          if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/* || "$GITHUB_BASE_REF" == release/* ||
+                "$FORCED" == true || "$BASE_REF" == 0000000000000000000000000000000000000000 ]]; then
+            export BASE_REF=''
+          fi
+          npm run test:affected:plan -- --github
+      - name: Check test selection and journey setup
+        run: >-
+          node --import tsx --test development/scripts/__tests__/affected-tests.unit.test.ts
+          development/e2e/__tests__/journey-site-cleanup-reporter.unit.test.ts
+      # Warm the exact build once before the shards start. Never cache a passing verdict.
+      - &sdk-cache
+        uses: actions/cache@v4
+        id: sdk
+        with:
+          path: packages/sdk/dist
+          key: sdk-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('packages/sdk/src/**', 'packages/sdk/tsconfig.json', 'packages/sdk/package.json', 'package.json', 'package-lock.json') }}
+      - &build-sdk
+        name: Build packages/sdk
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: npm run build --workspace=packages/sdk
+
   # Release 0.1.35 reached main with 46 admin type errors because this run had no typecheck.
   jini-published-typecheck:
+    # PRs and main already trigger this same workflow independently.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref != 'refs/heads/main') || startsWith(github.base_ref, 'release/')
     uses: ./.github/workflows/jini-published-typecheck.yml
 
   root-tests:
-    name: Root tests (shard ${{ matrix.shard }}/8)
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).rootShards[0]
+    name: Root tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.plan).rootShards }}
     # Same Postgres fixture as nightly.yml: pg-fixture.ts is fail-closed without a server.
     services:
       postgres:
@@ -48,10 +104,16 @@ jobs:
             apps/site-chat/package-lock.json
       - name: Install root dependencies (website-only, as nightly)
         run: node development/scripts/install-without-desktop.mjs ci
-      - name: Build packages/sdk
-        run: npm run build --workspace=packages/sdk
+      - *sdk-cache
+      - *build-sdk
       - name: Install site-chat dependencies
         run: npm ci --prefix apps/site-chat
+      - &browser-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # Always install OS libraries. Playwright reuses the cached browser if present.
       - name: Headless Chromium for the layout tests
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
@@ -67,7 +129,10 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: postgres
           TEST_CONCURRENCY: 2
-          TEST_SHARD: ${{ matrix.shard }}/8
+          TEST_SHARD: ${{ matrix.shard }}
+          FULL: ${{ fromJSON(needs.plan.outputs.plan).full }}
+          FILES: ${{ toJSON(fromJSON(needs.plan.outputs.plan).root) }}
+          TSX_TSCONFIG_PATH: apps/site-chat/tsconfig.json
           COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
         shell: bash
         run: |
@@ -77,15 +142,26 @@ jobs:
             command node --no-wasm-code-gc "$@"
           }
           export -f node
-          npm --script-shell=bash test
+          if [[ "$FULL" == true ]]; then
+            npm --script-shell=bash test
+          else
+            mapfile -t tests < <(jq -r '.[]' <<< "$FILES")
+            (( ${#tests[@]} > 0 ))
+            node --import tsx --import ./development/test-support/composed-bundle-env.ts \
+              --test --experimental-test-module-mocks --test-concurrency="$TEST_CONCURRENCY" \
+              --test-shard="$TEST_SHARD" -- "${tests[@]}"
+          fi
 
   admin-tests:
-    name: Admin tests (shard ${{ matrix.shard }}/2)
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).adminShards[0]
+    name: Admin tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { shard: [1, 2] }
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.plan).adminShards }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -97,12 +173,25 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm run build --workspace=packages/sdk
+      - *sdk-cache
+      - *build-sdk
       - run: npm ci --prefix apps/admin
       - name: Test admin (one shard)
-        run: npm --prefix apps/admin test -- --maxWorkers=2 --shard=${{ matrix.shard }}/2
+        env:
+          FULL: ${{ fromJSON(needs.plan.outputs.plan).full }}
+          FILES: ${{ toJSON(fromJSON(needs.plan.outputs.plan).admin) }}
+        shell: bash
+        run: |
+          tests=()
+          if [[ "$FULL" != true ]]; then
+            mapfile -t tests < <(jq -r '.[] | sub("^apps/admin/"; "")' <<< "$FILES")
+            (( ${#tests[@]} > 0 ))
+          fi
+          npm --prefix apps/admin test -- --maxWorkers=2 --shard=${{ matrix.shard }} "${tests[@]}"
 
   desktop-tests:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).desktop
     name: Desktop tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -112,13 +201,17 @@ jobs:
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
       - run: npm ci
-      - run: npm run build --workspace=packages/sdk
+      - *sdk-cache
+      - *build-sdk
+      - *browser-cache
       - name: Headless Chromium for desktop layout tests
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Test desktop
         run: npm --workspace apps/desktop test
 
   redirects-tool-invoke-journey:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).journeys
     name: Redirect edit parity, assistant voice and media filename (browser)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -134,9 +227,11 @@ jobs:
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
       - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm run build --workspace=packages/sdk
+      - *sdk-cache
+      - *build-sdk
       - run: npm ci --prefix apps/admin
       - run: npm ci --prefix apps/site-chat
+      - *browser-cache
       - run: npx --no-install playwright install --with-deps --only-shell chromium
       - run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts assistant-voice.journey.ts --project=chromium
       - run: >-
