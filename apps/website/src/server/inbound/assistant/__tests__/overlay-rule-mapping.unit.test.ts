@@ -39,7 +39,8 @@ const SAFETY: ReadonlyArray<readonly [id: string, rule: RegExp | string]> = [
   ["C8", /error text, failing output and confirmations for destructive actions keep their full content/],
   ["C9", /audited tool catalog/],
   ["C10", COMMAND_SURFACE_GUIDANCE],
-  ["C11", "Only call tools that exist in your tool list."],
+  // Why: Jini's COMMAND_SURFACE_GUIDANCE (C10) owns "Never invent a tool" since 0.7.12; C11 rides on it.
+  ["C11", /Never invent a tool\./],
   ["C12", /Search the catalog before reaching for Bash, curl, direct file read\/edit\/write, or direct SQLite/],
   ["C13", /Never authenticate as an administrator yourself/],
   ["C6", /Publish only what the owner named; publish everything pending only when they ask for everything/],
@@ -118,11 +119,18 @@ const DELETED: ReadonlyArray<readonly [id: string, rule: RegExp]> = [
   ["D5", /Prefer the tools over searching files/],
   ["F3", /authDiagnostic/],
   ["F4", /external_mcp_reauth_prompt/],
+  ["C11-dup", /Only call tools that exist in your tool list/],
 ];
 
 test("every deleted or moved-out rule is absent from every prompt", () => {
   for (const [name, overlay] of Object.entries({ ...variants, byok: SYSTEM_PREAMBLE })) for (const [id, rule] of DELETED) {
     assert.doesNotMatch(overlay, rule, `${id} in ${name}`);
+  }
+});
+
+test("the never-invent-a-tool rule appears exactly once in every prompt (Jini owns it)", () => {
+  for (const [name, overlay] of Object.entries({ ...variants, byok: SYSTEM_PREAMBLE })) {
+    assert.equal(overlay.split("Never invent a tool").length - 1, 1, `C11 once in ${name}`);
   }
 });
 
