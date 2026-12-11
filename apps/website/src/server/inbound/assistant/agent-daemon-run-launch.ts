@@ -3,7 +3,7 @@ import type { RunSessionBinding } from './agent-daemon-run-session.js';
 import { resolveRunNativePolicy, runToolAccessIsLive } from './agent-daemon-run-tool-access.js';
 import { type AttachmentRunFields } from "./agent-daemon-scope-attachments.js";
 import { assistantRunToolFacts } from './assistant-run-tool-facts.js';
-import { readAssistantRunToolPolicy, assistantRunPlan } from './assistant-run-tool-policy.js';
+import { readAssistantRunToolPolicy, assistantRunPlan, runFilesystemAccess } from './assistant-run-tool-policy.js';
 import { admittedToolSources } from '@jini-ai/daemon';
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
@@ -16,7 +16,7 @@ type LaunchPorts = RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
   policy: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>['policy'];
   nativeToolAccess: boolean; nativeCapabilities: AssistantCliPermissions['capabilities']; subagentsEnabled: boolean;
-  parityEnv: NodeJS.ProcessEnv | undefined; pickedFolder: ReturnType<typeof getCustomFsRoot>;
+  parityEnv: NodeJS.ProcessEnv | undefined; pickedFolder: ReturnType<typeof getCustomFsRoot>; filesystemAccess: ReturnType<typeof runFilesystemAccess>;
   runtimeLaunch: Awaited<ReturnType<typeof resolveAssistantRuntimeLaunch>>; runGuidance: AssistantRuntimeGuidanceInput;
 };
 /** Resolves this run's native-tool grant from one launch snapshot and dispatches the agent CLI.
@@ -54,10 +54,10 @@ export async function launchAgentRun(ports: RunPorts & {
   ports.runState.startupStage = 'CLI bridge preparation';
   if (!(await prepareCliLaunch(ports, { def, allowed: nativeCapabilities.userMcp }, {}))) return;
   if (!(await runToolAccessIsLive(ports))) return;
-  await dispatchRun({ ...ports, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance });
+  await dispatchRun({ ...ports, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance, filesystemAccess: runFilesystemAccess({ snapshot }) });
 }
 function executeRun(ports: LaunchPorts, _optional = {}) {
-  const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning, attachmentRunFields, pickedFolder, runtimeLaunch } = ports;
+  const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
   const { prompt, pluginVariants } = ports.runState;
   // Prepared guidance is not delivered guidance: the executor commits only what the spawned variant carries.
   const argvPromptVariants = pluginVariants && pluginPromptSelection({ ...pluginVariants, commit: (required, optional) => ports.siteTools.commitPluginGuidance(required, optional) });
@@ -71,6 +71,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     cwd: routeDeps.siteBinding.dir,
   }, {
     filesystemRoot: routeDeps.siteBinding.dir,
+    filesystemAccess,
     permissionMode: policy.permissionMode ?? resolvePermissionMode(),
     nativeToolAccess,
     nativeCapabilities,

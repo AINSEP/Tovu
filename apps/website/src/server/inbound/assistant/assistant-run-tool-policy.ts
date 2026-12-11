@@ -33,6 +33,13 @@ function runHostLock({ isOwner, env }: { isOwner: boolean; env: NodeJS.ProcessEn
   return fullCliEnvLock({ env });
 }
 
+/** Owner 2026-12-10: a local owner's chat may read, write and act anywhere on the machine (Jini still
+ * blocks credential stores and the agent's own settings). Hosted and non-owner runs keep the site-only
+ * box. Reads the launch snapshot's own lock, so it uses the same hosted rule as the tool switches. */
+export function runFilesystemAccess(required: { snapshot: Pick<Awaited<ReturnType<typeof readAssistantRunToolPolicy>>, 'isOwner' | 'lock'> }, _optional = {}): 'local-full' | 'restricted' {
+  return required.snapshot.isOwner && required.snapshot.lock !== 'hosted' ? 'local-full' : 'restricted';
+}
+
 /** One source of truth for the selected CLI's prelaunch decision. */
 export function assistantRunPlan(required: {
   snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>; installed: boolean; auth?: 'ok' | 'missing' | 'unknown';

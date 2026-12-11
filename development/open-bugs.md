@@ -3,6 +3,12 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-10 — Desktop site chat can't read, write or act outside the site folder
+- Seen: open-marketing chat (Claude, bypassPermissions) refused `/Users/la/Programming/Open-Marketing/ADS-memory/reports/2026-12-10-om-website-brief.md`: "permissions.blockReadsOutsideWorkingDirectories blocks reads outside the working directories".
+- Root: Jini agent-runtime `claude-filesystem-policy.ts` puts every site run in a site-only box (read block + Seatbelt denyRead home, writes site-only, picked folder read-only, no `open`/`osascript`, filtered network). Built for the 10-23/10-27 "site agents read only inside the site" rule, which the owner reversed on 12-10 for local runs.
+- Fix: Jini 0.7.14 adds `filesystemAccess: 'local-full' | 'restricted'`. Tovu now passes `'local-full'` for the owner's runs when the site is not hosted (`runFilesystemAccess` in `assistant-run-tool-policy.ts`, same hosted rule as the tool switches); hosted and non-owner runs pass `'restricted'`. Tovu's `Read(...)` deny list still applies. Regression test: `agent-daemon-server.run-launch-dispatch.unit.test.ts` ("filesystem access level"). The desktop app's own chat sets no filesystem root, so the level doesn't apply there.
+- Status: FIXED-PENDING-CI (branch `fix/desktop-signin-default-browser`).
+
 ## 2026-12-10 — Desktop opens external sign-in in its own blank window (repeat of 2026-12-07)
 - Discovery: owner, signing in to the Higgsfield MCP from a site in the desktop app. The Google login page opened in a Tovu Electron window with none of the owner's logins.
 - Symptom: same-site hosted sign-in links (`.../mcp-servers/:id/oauth/sign-in`, `.../agent-plugins/connections/sign-in/:handoffId`) opened a `BrowserWindow` on the site tab's session (`registerGuestNavigationPolicy`, `windows/sign-in-popup.ts`). Owner rule since 12-07: sign-ins and third-party pages always open in the default browser.

@@ -128,6 +128,25 @@ describe("executeRun — per-run model, effort and picked folder", () => {
   });
 });
 
+// Owner 2026-12-10: a local owner's site chat may read, write and act anywhere on the Mac; hosted
+// and non-owner runs keep Jini's site-only box. Before this, every run got the box.
+describe("executeRun — filesystem access level", () => {
+  const owner = { ownerPrincipalId: Promise.resolve("daemon-test-principal") };
+  for (const [label, env, routeDeps, expected] of [
+    ["a local owner's run gets the whole machine", { HOME: "/home/daemon-test" }, owner, "local-full"],
+    ["a hosted owner's run keeps the site-only box", { HOME: "/home/daemon-test", TOVU_HOSTED: "1" }, owner, "restricted"],
+    ["a production owner's run keeps the site-only box", { HOME: "/home/daemon-test", TOVU_RUNTIME_MODE: "production" }, owner, "restricted"],
+    ["a local non-owner's run keeps the site-only box", { HOME: "/home/daemon-test" }, {}, "restricted"],
+  ] as const) {
+    test(label, async () => {
+      const input = await captureDaemonRun({ prompt: "go" }, { bindings: { env, routeDeps } });
+      assert.equal(input.filesystemAccess, expected);
+      assert.ok(input.filesystemRoot, "the level only takes effect with a filesystem root");
+      assert.ok(input.disallowedTools?.some(tool => tool.startsWith("Read(")), "Tovu's Read deny list still applies");
+    });
+  }
+});
+
 describe("observeRunToolGaps — the owner's audit", () => {
   test("a failed audit write is reported on the error log and the run still launches", async () => {
     const errors: string[] = [];
