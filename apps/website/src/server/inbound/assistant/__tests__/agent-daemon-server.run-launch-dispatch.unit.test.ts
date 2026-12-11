@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
 import type { AgentExecutorRunInput } from "@jini-ai/daemon";
+import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
 import { captureDaemonRun } from "./helpers/daemon-source.js";
 
@@ -132,14 +133,21 @@ describe("executeRun — per-run model, effort and picked folder", () => {
 // and non-owner runs keep Jini's site-only box. Before this, every run got the box.
 describe("executeRun — filesystem access level", () => {
   const owner = { ownerPrincipalId: Promise.resolve("daemon-test-principal") };
-  for (const [label, env, routeDeps, expected] of [
-    ["a local owner's run gets the whole machine", { HOME: "/home/daemon-test" }, owner, "local-full"],
-    ["a hosted owner's run keeps the site-only box", { HOME: "/home/daemon-test", TOVU_HOSTED: "1" }, owner, "restricted"],
-    ["a production owner's run keeps the site-only box", { HOME: "/home/daemon-test", TOVU_RUNTIME_MODE: "production" }, owner, "restricted"],
-    ["a local non-owner's run keeps the site-only box", { HOME: "/home/daemon-test" }, {}, "restricted"],
+  for (const [label, env, routeDeps, expected, fullCliAccess] of [
+    ["a local owner's run gets the whole machine", { HOME: "/home/daemon-test" }, owner, "local-full", true],
+    ["a hosted owner's run keeps the site-only box", { HOME: "/home/daemon-test", TOVU_HOSTED: "1" }, owner, "restricted", true],
+    ["a production owner's run keeps the site-only box", { HOME: "/home/daemon-test", TOVU_RUNTIME_MODE: "production" }, owner, "restricted", true],
+    ["permission mode restricted keeps the site-only box", { HOME: "/home/daemon-test", TOVU_AGENT_PERMISSION_MODE: "restricted" }, owner, "restricted", true],
+    ["forbid bash keeps the site-only box", { HOME: "/home/daemon-test", TOVU_AGENT_FORBID_BASH: "1" }, owner, "restricted", true],
+    ["the Full CLI environment switch keeps the site-only box", { HOME: "/home/daemon-test", TOVU_AGENT_FULL_CLI_ACCESS: "0" }, owner, "restricted", true],
+    ["the native fallbacks alias keeps the site-only box", { HOME: "/home/daemon-test", TOVU_AGENT_NATIVE_FALLBACKS: "0" }, owner, "restricted", true],
+    ["a local owner with Full CLI off keeps the site-only box", { HOME: "/home/daemon-test" }, owner, "restricted", false],
+    ["a local non-owner's run keeps the site-only box", { HOME: "/home/daemon-test" }, {}, "restricted", true],
   ] as const) {
     test(label, async () => {
-      const input = await captureDaemonRun({ prompt: "go" }, { bindings: { env, routeDeps } });
+      const input = await captureDaemonRun({ prompt: "go" }, { bindings: {
+        env, routeDeps, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: fullCliAccess }),
+      } });
       assert.equal(input.filesystemAccess, expected);
       assert.ok(input.filesystemRoot, "the level only takes effect with a filesystem root");
       assert.ok(input.disallowedTools?.some(tool => tool.startsWith("Read(")), "Tovu's Read deny list still applies");
