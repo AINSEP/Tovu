@@ -48,18 +48,18 @@ const requiredMediaHooks = {
 afterEach(() => vi.restoreAllMocks());
 
 const MEDIA_SOURCE_FILES = [
-  "Media.tsx",
-  "MediaPageShell.tsx",
-  "MediaPreview.tsx",
-  "MediaCards.tsx",
-  "MediaEditPanel.tsx",
-  "MediaEditFields.tsx",
-  "MediaEditChildren.tsx",
-  "MediaToolbar.tsx",
-  "MediaLightbox.tsx",
-  "MediaPurgeDialog.tsx",
-  "MediaGridOrEmpty.tsx",
-  "MediaLibraryPanel.tsx",
+  "Media.js",
+  "MediaPageShell.js",
+  "MediaPreview.js",
+  "MediaCards.js",
+  "MediaEditPanel.js",
+  "MediaEditFields.js",
+  "MediaEditChildren.js",
+  "MediaToolbar.js",
+  "MediaLightbox.js",
+  "MediaPurgeDialog.js",
+  "MediaGridOrEmpty.js",
+  "MediaLibraryPanel.js",
 ];
 
 const COPY_KEYS = ['Edit "{title}"', 'View "{title}" larger', "native", "failed to read file"];
@@ -79,7 +79,7 @@ describe("Media copy reaches the active locale", () => {
   it("has no untranslated literal copy in Media's accessible labels or placeholders", () => {
     const bypasses: string[] = [];
     for (const filename of MEDIA_SOURCE_FILES) {
-      const source = ts.createSourceFile(filename, readFileSync(resolve(process.cwd(), "src", "../node_modules/@jini-ai/admin/src/screens/media", filename), "utf8"), ts.ScriptTarget.Latest, true);
+      const source = ts.createSourceFile(filename, readFileSync(resolve(process.cwd(), "src", "../node_modules/@jini-ai/admin/dist/screens/media", filename), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
       function visit(node: ts.Node) {
         if (ts.isJsxAttribute(node) && ["aria-label", "title", "placeholder", "alt"].includes(node.name.getText(source))) {
           const value = node.initializer;
@@ -88,6 +88,17 @@ describe("Media copy reaches the active locale", () => {
           if (expression && ts.isTemplateExpression(expression)) {
             const fragments = [expression.head.text, ...expression.templateSpans.map(span => span.literal.text)];
             if (fragments.some(fragment => /[a-zA-Z]/.test(fragment))) bypasses.push(node.getText(source));
+          }
+        }
+        if (ts.isPropertyAssignment(node)) {
+          const name = ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name) ? node.name.text : "";
+          if (["aria-label", "title", "placeholder", "alt"].includes(name)) {
+            const value = node.initializer;
+            if (ts.isStringLiteralLike(value) && value.text.trim()) bypasses.push(node.getText(source));
+            if (ts.isTemplateExpression(value)) {
+              const fragments = [value.head.text, ...value.templateSpans.map(span => span.literal.text)];
+              if (fragments.some(fragment => /[a-zA-Z]/.test(fragment))) bypasses.push(node.getText(source));
+            }
           }
         }
         ts.forEachChild(node, visit);
@@ -195,8 +206,8 @@ describe("MEDIA_DICT: cross-locale key parity", () => {
 
   it("translates every literal t() key in Media.tsx and rules.ts, plus the order-option labels, in every locale", () => {
     const keys = new Set(MEDIA_ORDER_OPTIONS.map((option) => option.label));
-    for (const filename of [...MEDIA_SOURCE_FILES, "rules.ts"]) {
-      const source = ts.createSourceFile(filename, readFileSync(resolve(process.cwd(), "src", "../node_modules/@jini-ai/admin/src/screens/media", filename), "utf8"), ts.ScriptTarget.Latest, true);
+    for (const filename of [...MEDIA_SOURCE_FILES, "rules.js"]) {
+      const source = ts.createSourceFile(filename, readFileSync(resolve(process.cwd(), "src", "../node_modules/@jini-ai/admin/dist/screens/media", filename), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
       function visit(node: ts.Node) {
         if (ts.isCallExpression(node)) {
           const callee = node.expression;

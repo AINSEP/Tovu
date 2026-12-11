@@ -11,8 +11,8 @@ import { describe, expect, it } from "vitest";
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(resolve(here, "../../styles.css"), "utf8");
-const markup = readFileSync(resolve(here, "../../../node_modules/@jini-ai/admin/src/roles/PoliciesSection.tsx"), "utf8");
-const tableClass = /<table className="([^"]+)"/.exec(markup)?.[1] ?? "";
+const markup = readFileSync(resolve(here, "../../../node_modules/@jini-ai/admin/dist/roles/PoliciesSection.js"), "utf8");
+const tableClass = /className:\s*"([^"]+)"/.exec(markup)?.[1] ?? "";
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether some rule's selector list (the text before `{`) names this selector. */
 const hasSelector = (selector: string) => new RegExp(`(^|[,}/]\\s*|\\n\\s*)${escape(selector)}\\s*[,{]`).test(css);

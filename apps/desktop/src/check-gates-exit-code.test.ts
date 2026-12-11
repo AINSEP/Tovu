@@ -359,10 +359,10 @@ test("--pre-push still reports a gate script on disk that no gate runs, even whe
 
 const DESKTOP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("the real manifest marks exactly tests and coverage as CI-only", () => {
+test("the real manifest marks exactly tests, coverage and complexity as CI-only", () => {
   const manifest = JSON.parse(readFileSync(path.join(DESKTOP_DIR, "quality-gates.json"), "utf8")) as { gates: { id: string; localPrePush?: unknown }[] };
   const ciOnly = manifest.gates.filter((gate) => gate.localPrePush === false).map((gate) => gate.id).sort();
-  assert.deepEqual(ciOnly, ["coverage", "tests"]);
+  assert.deepEqual(ciOnly, ["complexity", "coverage", "tests"]);
   assert.ok(manifest.gates.every((gate) => gate.localPrePush === undefined || typeof gate.localPrePush === "boolean"));
 });
 

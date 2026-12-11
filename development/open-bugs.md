@@ -3,6 +3,20 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Jini 0.7.12 safe-failure sweep masks actionable domain errors
+- Discovery: Codex, CI run 48840362513 on ac4223a669.
+- Symptom: hundreds of route and admin assertions now receive broad fallback text plus `(error ERR-0000-0000-0000-0000)` instead of the specific, actionable validation or refusal message. Examples include newsletter validation (`bad subject` became `Check the newsletter settings and try again`) and settings validation (`value for 'core.site.title' must be 1..200 characters after trimming` became `Check that the value matches the setting type and allowed values`).
+- Class / Root: Jini commit `906848f06` changed typed-error mappers across `@jini-ai/cms`, `@jini-ai/user-management`, and other packages to call `recordFailureCopy`. `@jini-ai/core/errors/reporter` treats those already-classified, caller-safe domain errors as incidents; with no usable reporter it still substitutes `ERR-0000-0000-0000-0000`. The same error can then reach the host boundary without a receipt, producing a second incident record. The change removes safe field/reason text that contains no credential or private data and violates Tovu's plain, actionable-error rule.
+- Fix: Jini steward should keep typed caller-safe domain refusals specific and incident-free, and reserve fixed fallback copy/error IDs for genuinely unknown or unsafe failures. Carry the incident receipt across boundaries so one failure produces one host record. Do not patch Tovu's installed package.
+- Status: OPEN (Jini).
+
+## 2026-12-11 — Test-a-branch desktop job omitted Chromium for layout tests
+- Discovery: Codex, CI run 48840362513 on ac4223a669.
+- Symptom: both tests in `apps/desktop/src/renderer/websites-width.test.ts` failed before their first assertion because Playwright could not find Chromium headless shell 1228.
+- Class / Root: `apps/desktop/scripts/test.ts` now runs the renderer pass containing browser-backed layout tests, but `.github/workflows/test-branch.yml`'s `desktop-tests` job still installed only npm dependencies; unlike the root-test and dedicated desktop workflows, it never installed the matching Playwright browser.
+- Fix: install Playwright's Chromium headless shell in the desktop job before `npm --workspace apps/desktop test`. The two existing failing layout tests are the regression tests.
+- Status: FIXED-PENDING-CI.
+
 ## 2026-12-10 — Desktop site chat can't read, write or act outside the site folder
 - Seen: open-marketing chat (Claude, bypassPermissions) refused `/Users/la/Programming/Open-Marketing/ADS-memory/reports/2026-12-10-om-website-brief.md`: "permissions.blockReadsOutsideWorkingDirectories blocks reads outside the working directories".
 - Root: Jini agent-runtime `claude-filesystem-policy.ts` puts every site run in a site-only box (read block + Seatbelt denyRead home, writes site-only, picked folder read-only, no `open`/`osascript`, filtered network). Built for the 10-23/10-27 "site agents read only inside the site" rule, which the owner reversed on 12-10 for local runs.

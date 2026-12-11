@@ -22,20 +22,6 @@
       "reason": "Exact brand, protocol, unit or editor notation."
     },
     {
-      "file": "features/auth/Login.tsx",
-      "line": 31,
-      "kind": "text",
-      "text": "Tovu",
-      "reason": "Exact brand, protocol, unit or editor notation."
-    },
-    {
-      "file": "../node_modules/@jini-ai/cms/src/react/collections/CollectionEntryEditor.tsx",
-      "line": 328,
-      "kind": "placeholder",
-      "text": "entry-slug",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
       "file": "features/email/EmailSenderTab.tsx",
       "line": 59,
       "kind": "placeholder",

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 
 const hostCss = readFileSync("src/styles/assistant.css", "utf8");
-const packageSource = readFileSync("node_modules/@jini-ai/chat/src/react/features/chat-pane/styles.ts", "utf8");
+const packageSource = readFileSync("node_modules/@jini-ai/chat/dist/react/features/chat-pane/styles.js", "utf8");
 // Injected after the host CSS in production: equal specificity would lose here too.
 const packageCss = packageSource.slice(packageSource.indexOf(".jini-chat-pane .jini-composer-leading {"), packageSource.indexOf("@media (prefers-reduced-motion: reduce)", packageSource.indexOf(".jini-chat-pane .jini-composer-leading {")));
 

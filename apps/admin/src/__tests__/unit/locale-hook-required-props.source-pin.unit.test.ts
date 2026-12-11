@@ -13,7 +13,7 @@ const REQUIRED_PROP_MOUNTS = [
   "components/Placeholder.tsx",
   "panels.tsx",
   "App.tsx",
-  "features/auth/Login.tsx",
+  "../node_modules/@jini-ai/admin/dist/screens/auth/Login.js",
   "integrations/jini-admin/modules.hooks.ts",
   "integrations/jini-admin/comments-module.hooks.ts",
   "integrations/jini-admin/forms-module.hooks.ts",

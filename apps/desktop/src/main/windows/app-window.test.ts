@@ -140,6 +140,9 @@ test("same-origin hosted sign-ins leave the app window through the dedicated bro
       handedOff.push(url);
     },
   });
+  // `fakeWindowFactory.loadURL` probes the already-installed policy with one foreign URL to pin
+  // setup order. That probe exercises `openExternal`; it is not part of this sign-in scenario.
+  opened.length = 0;
 
   assert.deepEqual(fake.popup(pluginSignIn), { action: "deny" });
   assert.equal(fake.navigate(mcpSignIn), true);

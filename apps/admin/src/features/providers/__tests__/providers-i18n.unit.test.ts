@@ -56,18 +56,18 @@ describe("PROVIDERS_DICT: cross-locale key parity", () => {
   // Parse actual calls, excluding comments and strings that only look like calls.
   const CALL_SITE_KEYS = new Set<string>();
   // The Always allow panel lives in `@jini-ai/admin` now; its built output is what the host ships.
-  const jiniPanel = ["node_modules", "../../node_modules"].map((root) => `${root}/@jini-ai/admin/dist/screens/providers/AlwaysAllowPanel.js`).find((path) => existsSync(path));
-  expect(jiniPanel, "built @jini-ai/admin AlwaysAllowPanel").toBeTruthy();
-  for (const file of ["Providers.tsx", "ProvidersTabs.tsx", "AlwaysAllowPanel.tsx"]) {
-    const source = readFileSync(file === "AlwaysAllowPanel.tsx" ? (jiniPanel as string) : `node_modules/@jini-ai/admin/src/screens/providers/${file}`, "utf8");
-    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file === "AlwaysAllowPanel.tsx" ? ts.ScriptKind.JS : ts.ScriptKind.TSX);
+  const jiniRoot = ["node_modules", "../../node_modules"].map((root) => `${root}/@jini-ai/admin/dist/screens/providers`).find((root) => existsSync(`${root}/Providers.js`));
+  expect(jiniRoot, "built @jini-ai/admin providers screens").toBeTruthy();
+  for (const file of ["Providers.js", "ProvidersTabs.js", "AlwaysAllowPanel.js"]) {
+    const source = readFileSync(`${jiniRoot}/${file}`, "utf8");
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "t") {
         const input = node.arguments[0];
         const property = input && ts.isObjectLiteralExpression(input)
           ? input.properties.find((property) => ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) && property.name.text === "key")
           : undefined;
-        const key = property && ts.isPropertyAssignment(property) ? property.initializer : file === "AlwaysAllowPanel.tsx" ? input : undefined;
+        const key = property && ts.isPropertyAssignment(property) ? property.initializer : file === "AlwaysAllowPanel.js" ? input : undefined;
         expect(key && ts.isStringLiteralLike(key), `${file}: translation key must be auditable`).toBe(true);
         if (key && ts.isStringLiteralLike(key)) CALL_SITE_KEYS.add(key.text);
       }
