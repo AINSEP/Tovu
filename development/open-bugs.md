@@ -93,6 +93,16 @@ with the pre-branch `automatic-agent-plugins.ts` (231d5ba26c), so the playbook r
 Class: an unbounded synchronous loop under 50 plugins (likely the note budget or search ranking in
 `@jini-ai/agent-plugins`). OPEN: write a bounded reproduction, then find the loop.
 
+### `byok-routes-two-reds-on-main` (2026-12-10, found by the overlay-playbook subagent)
+
+Two tests in `apps/website/src/server/__tests__/assistant-byok-routes.test.ts` fail on main (231d5ba26c) and on the branch:
+- "byok-turn refuses a workspace mutation by a content.read-only session": the call now stops at Jini
+  input validation (`workspace_update` requires `expectedVersion`) before the permission check, so the
+  test never sees the refusal. The test input needs `expectedVersion`.
+- "BYOK execute-time revocation refuses a previously discovered handler without opening a card": the
+  result text no longer contains "permanent deletes from chat are disabled" or "/admin/trash" (line 1412).
+Class: tests pinned to old Jini wording or argument order. OPEN.
+
 # Open bugs
 Every bug any agent finds goes here the moment it's found, fixed or not, and the owner hears about it in the same reply.
 
