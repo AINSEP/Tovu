@@ -6,6 +6,7 @@ import path from "node:path";
 import test, { mock } from "node:test";
 
 import Database from "better-sqlite3";
+import { sqlitePrototype } from "#src/platform/db/kernel/__tests__/sqlite-prototype";
 
 import { beginJournalEntry, ensureMigrationJournal } from "@jini-ai/db/data-modules";
 import { snapshotDb } from "@jini-ai/db/data-modules";
@@ -14,6 +15,7 @@ import { openLegacyContentDb } from "#src/platform/db/migrations/__tests__/legac
 import { CONTENT_MIGRATIONS } from "#src/platform/db/migrations/index";
 import { MigrationChecksumError } from "@jini-ai/db/migrate";
 import { MIGRATION_BACKUP_PREFIX } from "#src/platform/db/sqlite/content-db";
+import { openDatabaseJournalDb } from "#src/platform/db/sqlite/database-journal-db";
 import { openSiteContentDb } from "../open-site-content-db.js";
 
 /**
@@ -85,12 +87,17 @@ test("openSiteContentDb copies an existing unadopted file to ops/ first and keep
   fs.mkdirSync(ops);
   const older = [1, 2, 3, 4, 5].map((day) => `${MIGRATION_BACKUP_PREFIX}2000-01-0${day}T00-00-00-000Z.db`);
   const oldest = older[0]!;
-  for (const name of [...older, `${oldest}-wal`, `${oldest}-shm`, "database-journal.db"]) fs.writeFileSync(path.join(ops, name), "");
+  for (const name of [...older, `${oldest}-wal`, `${oldest}-shm`]) fs.writeFileSync(path.join(ops, name), "");
+  // Pruning must refuse an unreadable journal because its protected copies are unknown.
+  const journal = openDatabaseJournalDb({ filePath: path.join(ops, "database-journal.db") });
+  try { await journal.ready; } finally { await journal.close(); }
 
   closeSqliteConnection({ source: await openSiteContentDb({ dbPath }) });
-  const copies = fs.readdirSync(ops).filter((name) => name.startsWith(MIGRATION_BACKUP_PREFIX));
+  // A read-only WAL check may leave sidecars beside the newest copy.
+  const files = fs.readdirSync(ops);
+  const copies = files.filter((name) => name.startsWith(MIGRATION_BACKUP_PREFIX) && name.endsWith(".db"));
   assert.equal(copies.length, 5, `five copies left, got ${copies.join(", ")}`);
-  assert.ok(!copies.some((name) => name.startsWith(oldest)), "the oldest copy and its -wal/-shm are removed");
+  assert.ok(!files.some((name) => name.startsWith(oldest)), "the oldest copy and its -wal/-shm are removed");
   assert.ok(fs.existsSync(path.join(ops, "database-journal.db")), "nothing else in ops/ is touched");
   const newest = copies.find((name) => !older.includes(name))!;
   const copy = new Database(path.join(ops, newest), { readonly: true });
@@ -119,8 +126,8 @@ test("openSiteContentDb closes its connection when a boot step rejects (a checks
 
   // Every connection opened on the file, caught at its first pragma.
   const opened = new Set<Database.Database>();
-  const pragma = Database.prototype.pragma;
-  mock.method(Database.prototype, "pragma", function (this: Database.Database, ...args: Parameters<typeof pragma>) {
+  const pragma = sqlitePrototype.pragma;
+  mock.method(sqlitePrototype, "pragma", function (this: Database.Database, ...args: Parameters<typeof pragma>) {
     if (this.name === dbPath) opened.add(this);
     return pragma.apply(this, args);
   });

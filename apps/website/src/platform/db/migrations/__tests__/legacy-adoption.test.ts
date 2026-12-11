@@ -58,7 +58,8 @@ test("legacy fixture closes a failed migration connection and preserves the SQLi
     }), (error: unknown) => {
       assert.ok(error instanceof DrizzleError);
       assert.match(error.message, /^Failed to run the query 'CREATE TABLE `posts`/);
-      assert.ok(error.cause instanceof Database.SqliteError);
+      assert.ok(error.cause instanceof Error && "code" in error.cause);
+      assert.equal(error.cause.name, "SqliteError");
       assert.equal(error.cause.code, "SQLITE_ERROR");
       assert.match(error.cause.message, /posts.*already exists/);
       return true;

@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 
 import Database from "better-sqlite3";
+import { sqlitePrototype } from "#src/platform/db/kernel/__tests__/sqlite-prototype";
 
 import { migrateSqliteContentFile, openSqliteContentConnection } from "../../../db/sqlite/content-db.js";
 import { InternalError } from "../../errors.js";
@@ -434,11 +435,11 @@ test("a busy final checkpoint rejects the copy as InternalError and leaves the s
     source.prepare("INSERT INTO client_records VALUES (?, ?)").run("client-42", "keep this content");
   } finally { source.close(); }
   const sourceBytes = fs.readFileSync(sourceDbPath);
-  const pragma = Database.prototype.pragma;
+  const pragma = sqlitePrototype.pragma;
   let checkpoints = 0;
   // Simulate SQLite's busy result only on the copy's final checkpoint. Keep the copy,
   // purge, compaction and StorageOpError construction real; the subject has no ops injection.
-  const fault = t.mock.method(Database.prototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
+  const fault = t.mock.method(sqlitePrototype, "pragma", function (this: Database.Database, ...args: Parameters<Database.Database["pragma"]>) {
     if (this.name === targetDbPath && args[0] === "wal_checkpoint(TRUNCATE)") {
       checkpoints += 1;
       return [{ busy: 1, log: 1, checkpointed: 0 }];
