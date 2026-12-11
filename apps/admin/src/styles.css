@@ -7,6 +7,8 @@
 @import './styles/admin-theme-bridge.css';
 @import './admin-themes/classic/admin.css';
 @import './admin-themes/glass/admin.css';
+@import './styles/kuinetic-tokens.css';
+@import './styles/kuinetic-base.css';
 
 :root {
   /* Tells the browser which palette to draw NATIVE controls in — checkbox/radio boxes, the select
@@ -837,11 +839,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
   background: var(--jini-admin-site-preview-bg);
 }
 
-/* `@jini-ai/ui`'s Toast ships behavior (TTL, exit timing, ARIA) but no styling — it renders class
-   names and leaves the look to the host, which is why these live here rather than in the package.
-   `.leaving` is the one non-optional rule: the component sets it at `ttlMs - TOAST_EXIT_MS` and
-   unmounts at `ttlMs`, so without a matching animation the toast vanishes abruptly instead of
-   fading. Fixed position so it never displaces page content the way the old inline banner did. */
+/* Jini owns dismissal and ARIA. The host supplies the keyframes here and schedules
+   the entrance and exit in kuinetic-base.css. */
 .jini-toast {
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 60;
   max-width: min(560px, calc(100vw - var(--space-6)));
@@ -850,13 +849,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
   background: var(--surface-2); color: var(--fg-1);
   border: 1px solid var(--border-strong);
   box-shadow: var(--jini-overlay-toast-shadow);
-  animation: jini-toast-in 140ms ease-out;
 }
 .jini-toast.placement-bottom { bottom: var(--space-5); }
 .jini-toast.placement-top { top: var(--space-5); }
 .jini-toast.tone-success { border-color: var(--ok, var(--border-strong)); }
 .jini-toast.tone-error { border-color: var(--danger, var(--border-strong)); }
-.jini-toast.leaving { animation: jini-toast-out 160ms ease-in forwards; }
 .jini-toast-body { display: flex; align-items: center; gap: var(--space-2); padding-right: var(--space-4); }
 .jini-toast-message { font-size: 0.9rem; line-height: 1.4; }
 .jini-toast-details { margin-top: 4px; font-size: 0.8rem; color: var(--fg-2); }
@@ -888,11 +885,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
 .jini-toast-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 @keyframes jini-toast-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes jini-toast-out { to { opacity: 0; transform: translate(-50%, 6px); } }
-/* Honors the OS "reduce motion" setting: the toast still appears and still leaves on the same
-   schedule, it just does not slide. */
-@media (prefers-reduced-motion: reduce) {
-  .jini-toast, .jini-toast.leaving { animation: none; }
-}
 /* Scoped under `.page-header` (not bare `.page-kicker`/`.page-title`/`.page-description`) so
    these reliably beat the legacy `.jini-admin-content h1` / `h1 + p` rules above on specificity
    (0,2,0 vs 0,1,1) — that legacy pair still owns every section this canary does not touch, and
@@ -2780,10 +2772,10 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    `auto-fill` keeps the phantom tracks reserved, so a lone card sizes the same as
    it would in a fully populated row. */
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1.2rem; }
-.theme-card { position: relative; border-radius: var(--r-lg); padding: 1.4rem; box-shadow: var(--jini-panel-shadow); background: var(--jini-panel-bg); border: 1.5px solid var(--jini-panel-border); transition: transform 0.14s, box-shadow 0.14s;
+.theme-card { position: relative; border-radius: var(--r-lg); padding: 1.4rem; box-shadow: var(--jini-panel-shadow); background: var(--jini-panel-bg); border: 1.5px solid var(--jini-panel-border);
   background-image: var(--jini-panel-texture, none); backdrop-filter: var(--jini-panel-backdrop, none);
 }
-.theme-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.theme-card:hover { box-shadow: var(--shadow-md); }
 /* Active theme card "border beam" (2026-08-09) — replaces the old plain 1px accent outline+ring
    with a broader, animated, multicolored arc that continuously travels around the card edge,
    trailing off into transparency on both ends (owner's own description: "multicolored beam that
@@ -2816,18 +2808,9 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
     transparent 360deg);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
-  /* 3.2s -> 4.26s: ~33% slower, owner feedback same pass. */
-  /* Three sweeps, then still (idle-CPU audit, 2026-09-29): animating a registered custom property in
-     a conic gradient repaints the card on the main thread every frame, so an infinite beam kept the
-     renderer and GPU busy for as long as the Themes screen stayed open. Hover resumes it. */
-  animation: theme-card-border-beam 4.26s linear 3;
   pointer-events: none;
 }
-.theme-card.active:hover::before { animation-iteration-count: infinite; }
 @keyframes theme-card-border-beam { to { --border-beam-angle: 360deg; } }
-@media (prefers-reduced-motion: reduce) {
-  .theme-card.active::before { animation: none; --border-beam-angle: 45deg; }
-}
 .theme-card h3 { margin-top: 0; font-family: var(--font-display); font-size: 1.15rem; }
 .theme-card p { font-size: 0.9rem; line-height: 1.45; opacity: 0.85; }
 /* Dark cards sit on a --surface fill, but inherit the shell's light-theme Jini text colour. */
