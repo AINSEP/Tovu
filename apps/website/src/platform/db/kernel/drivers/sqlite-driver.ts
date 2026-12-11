@@ -87,14 +87,21 @@ function checked<T>(work: () => T): T {
 
 type SqlFunction = (...args: SQLOutputValue[]) => SQLInputValue;
 
+// Plain fields: the desktop typecheck enables erasableSyntaxOnly, which forbids parameter properties.
 class NodeConnection implements SqliteClient {
-  constructor(
-    private readonly db: Handle,
-    readonly name: string,
-    readonly memory: boolean,
-    readonly readonly: boolean,
-    private readonly directory?: string,
-  ) {}
+  private readonly db: Handle;
+  readonly name: string;
+  readonly memory: boolean;
+  readonly readonly: boolean;
+  private readonly directory?: string;
+
+  constructor(db: Handle, name: string, memory: boolean, readonly: boolean, directory?: string) {
+    this.db = db;
+    this.name = name;
+    this.memory = memory;
+    this.readonly = readonly;
+    if (directory !== undefined) this.directory = directory;
+  }
 
   get open() { return this.db.isOpen; }
   get inTransaction() { return this.open && this.db.isTransaction; }
@@ -187,8 +194,13 @@ function bindings(params: unknown[]): SQLInputValue[] {
 
 class NodeStatement {
   private plucked = false;
+  readonly database: NodeConnection;
+  private readonly statement: StatementSync;
 
-  constructor(readonly database: NodeConnection, private readonly statement: StatementSync) {}
+  constructor(database: NodeConnection, statement: StatementSync) {
+    this.database = database;
+    this.statement = statement;
+  }
 
   get reader() { return this.columns().length > 0; }
   columns() { return this.statement.columns(); }
@@ -215,7 +227,7 @@ class NodeStatement {
     if (row === undefined) return undefined;
     if (Array.isArray(row)) return this.plucked ? cell(row[0]) : row.map(cell);
     const result = { ...row };
-    for (const key of Object.keys(result)) result[key] = cell(result[key]);
+    for (const [key, value] of Object.entries(row)) result[key] = cell(value);
     return result;
   }
 
