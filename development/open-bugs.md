@@ -1178,3 +1178,7 @@ When the Codex child process exits before reporting a result, the adapter emits 
 ## Route coverage CI hangs in "Route tests + coverage (src/server-scoped)" (found 2026-12-09 by tovu-8f)
 - Runs on main hang in `npm run test:cov:server` until GitHub's 6 h limit; 3 of the last 6 runs were cancelled after hours (48007428987, 48122745635, 48436587158) and the other 2 that finished failed. The job has no `timeout-minutes`, so a hang burns a runner for 6 h.
 - Next: add `timeout-minutes` to the job, then find the test that never exits (likely an open handle/server left listening); failing test first, 5 Whys Root line.
+
+## 2026-12-11 — Two test-typecheck errors on fix/jini-0715-wiring base (found by cloud Codex audit1, logged by tovu-88)
+- `apps/website/src/features/agent-plugins/__tests__/unit/bundled-ui-ux-design-package.unit.test.ts:45` and `apps/website/src/server/runtime/composition/modules/__tests__/assistant-byok.error-report.test.ts:105` fail the test typecheck on an untouched 1914ef9ff6 checkout. App and E2E typechecks pass.
+- Status: OPEN. Likely stale types after Jini 0.7.15; recheck after the 0.7.16 bump, then fix with a Root line.
