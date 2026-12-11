@@ -18,7 +18,7 @@ Size: EASY = overnight batch 1 · HARD = later
 | 10 | Plugin lock expires (persistent-state.ts:18 staleMs Infinity) (queue 9) | Jini | OPEN |
 | 11 | redactValue stops masking numbers / parts of words (queue 5) | Jini | OPEN |
 | 17 | Consent preview-switcher bug (site-consent-http.ts:44) | Tovu | FIXED-PENDING-CI (66a5981747) |
-| 25 | B199 Test-connection live probe (probe-card-binding.unit.test.ts:69 todo) | Tovu | OPEN |
+| 25 | B199 Test-connection live probe (probe-card-binding.unit.test.ts:69 todo) | Tovu | FIXED-PENDING-CI (708489b44c) |
 | 28 | Remove Tovu's hostInputExamples map (tool-registrations.ts:470), Jini 0.7.12 replaced it | Tovu | PARTIAL: FIXED-PENDING-CI (0b8abf2b2b) for the 13 Jini-covered entries; 22 still need Jini-authored examples |
 | 29 | Remove Tovu's own "Never invent a tool" line (assistant-byok-preflight.ts:22) | Tovu | FIXED-PENDING-CI (f9b49d75c1) |
 | 30 | Local owner chats get full Mac access (Jini 0.7.14 `filesystemAccess:'local-full'`) | Tovu | IN PROGRESS |
