@@ -47,6 +47,7 @@ async function harness(t: TestContext) {
   await evaluateDaemonStatements(chain, {
     app, express, bearerTokenFromHeader, runCredentials, DELEGATED_TOOL_CALLS_PATH, resolveDiscoveryCaller,
     toolAccessRuns: new Map(), revokedToolRuns: new Set(), lifecycle: {}, cleanupFailures: new Set(),
+    reporter: { record: () => ({ errorId: "ERR-0001-0002-0003-0004" }) },
     requireAgentDaemonToken: (input: Parameters<typeof requireAgentDaemonToken>[0], options: {}) => requireAgentDaemonToken({ ...input, env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: PROXY_TOKEN } }, options),
     siteTools: { withRun: ({ runId, fn }: { runId: string; fn: () => void }) => { runsEntered.push(runId); fn(); } },
     // Stands for every site-owned route mounted below the parser: it answers with the body it was given.

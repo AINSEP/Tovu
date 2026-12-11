@@ -35,7 +35,7 @@ describeEachDialect("mail activity repo", {
   tables: ["mail_activity_attempts", "mail_send_ledger", "mail_feedback_inbox", "workspaces"],
   make: (kernel) => {
     const db = kernel as KyselyKernel<unknown>;
-    return { db, repo: createMailActivityRepo({ db }) };
+    return { db, repo: createMailActivityRepo({ db }, { now: () => Date.parse(T(10)) }) };
   },
 }, (make) => {
   test("derives use from the key prefix and outcome from the ledger plus the most severe feedback", async () => {

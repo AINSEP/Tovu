@@ -242,8 +242,9 @@ test("media (real handler): canonical id and mediaId select one scoped asset, in
     const result = await executeRegisteredTool({ registration, input });
     assert.equal(result.status, "completed");
     const media = [{ id: "asset-1", createdBy: null, slug: "photo-1", title: "Photo 1", alt: "alt", caption: "caption", credit: "credit", sha256: "sha-1", status: "trashed", version: 1, description: "", cssClass: null, htmlAttributes: null, publicUrl: null }];
-    // The legacy selector is aliased in the gate, which reports the rename it applied.
-    assert.deepEqual(result.output, "mediaId" in input ? { media, normalizationNotes: ["mediaId→id"] } : { media });
+    // The legacy selector is aliased in the gate, which reports the rename on the execution envelope.
+    assert.deepEqual(result.output, { media });
+    assert.deepEqual(result.normalizationNotes, "mediaId" in input ? ["mediaId→id"] : undefined);
   }
   assert.deepEqual(reads, ["ws-media", "ws-media", "ws-media", "ws-media"]);
   assert.equal(permissions.length, 4, "the source authorization runs exactly once per lookup");

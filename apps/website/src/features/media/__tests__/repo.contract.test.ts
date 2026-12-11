@@ -62,6 +62,7 @@ function makeMedia(overrides: Partial<MediaRecord> = {}): MediaRecord {
     height: null,
     cssClass: null,
     htmlAttributes: null,
+    captions: null,
     ...overrides,
   };
 }

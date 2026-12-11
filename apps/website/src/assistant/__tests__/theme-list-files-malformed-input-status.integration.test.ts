@@ -80,7 +80,7 @@ test("theme_list_files normalizes theme_id to themeId end to end and reports the
     assert.deepEqual(result.value.result, {
       executionId: result.value.result.executionId,
       status: "completed",
-      output: { themeId: "plain", files: ["theme.json", "tokens.json"], normalizationNotes: ["theme_id→themeId"] },
+      output: { themeId: "plain", files: ["theme.json", "tokens.json"] },
       truncated: false,
       normalizationNotes: ["theme_id→themeId"],
     });
@@ -175,7 +175,7 @@ test("the mounted HTTP adapter returns 200 for a repaired alias and 400 for malf
         assert.match(wire, /^HTTP\/1\.1 200 OK\r\n/);
         assert.ok(parsed.result);
         assert.equal(parsed.result.status, "completed");
-        assert.deepEqual(parsed.result.output, { themeId: "plain", files: ["theme.json", "tokens.json"], normalizationNotes: ["theme_id→themeId"] });
+        assert.deepEqual(parsed.result.output, { themeId: "plain", files: ["theme.json", "tokens.json"] });
         assert.deepEqual(parsed.result.normalizationNotes, ["theme_id→themeId"]);
       } else {
         assert.match(wire, /^HTTP\/1\.1 400 Bad Request\r\n/);

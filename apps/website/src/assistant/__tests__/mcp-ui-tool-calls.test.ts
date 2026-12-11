@@ -168,6 +168,7 @@ const EXPECTED_ALLOWLIST = [
   "deployment_ops_unset_secret",
   "media_trash_asset",
   "page.click",
+  "page.drag",
   "publish_content_publish",
   "redirects_tombstone",
   "source_control_execute_commit",

@@ -32,6 +32,7 @@ function bootHarness(required: {
     return server;
   };
   const context = {
+    bootEnv: {},
     useMemory: required.memory,
     devTls: { active: required.tls === true, credentials: required.tls ? { cert: "certificate" } : undefined },
     port: 4321, bindHost: "localhost", autoStartPort: true,
@@ -68,6 +69,8 @@ function bootHarness(required: {
       calls.push("claim");
       return { attached: required.attached ? { port: 4320 } : null, ready: (input: { port: number }) => { assert.equal(input.port, 4322); calls.push("ready"); } };
     },
+    claimServingSite: async ({ dir, app, scheme, claim }: { dir: string; app: string; scheme: string; claim: (input: { dir: string; app: string; scheme: string }) => unknown }) =>
+      claim({ dir, app, scheme }),
     reportSitesSyncWarning: () => { calls.push("sync-warning"); },
     defaultContentDbPath: () => "/site/content.db",
     // why: the (required, optional) argument rule made the real call `checkContentDbSchema({ dbPath })`.

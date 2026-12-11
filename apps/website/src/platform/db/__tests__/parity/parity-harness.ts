@@ -73,6 +73,11 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
   const site = await load("assistant/site-credential-store.ts");
   const exec = await load("assistant/execution-credential-store.ts");
   const peers = await load("features/publish-content/peers.ts");
+  const source = await load("features/source-control/store.ts");
+  const publish = await load("features/deployments/publish-credentials/store.ts");
+  const currentPeerStore = root === CURRENT_SRC ? await import("@jini-ai/cms/publish/content/peer-registry") : {};
+  const currentSourceStore = root === CURRENT_SRC ? await import("@jini-ai/devops/source-control/site/store") : {};
+  const currentPublishStore = root === CURRENT_SRC ? await import("@jini-ai/devops/deploy/site/publish-credentials/store") : {};
   return {
     current: root === CURRENT_SRC,
     site: root === CURRENT_SRC ? site : {
@@ -88,13 +93,13 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     },
     media: await loadParityMedia({ root }),
     custom: await load("features/custom-credentials/store.ts"),
-    peers: root === CURRENT_SRC ? peers : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
+    peers: root === CURRENT_SRC ? { ...currentPeerStore, ...peers } : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.
       [name, typeof fn === "function" ? ({ deps, input }: Loose) => fn(deps, input) : fn])),
     destination: await load(root === CURRENT_SRC ? "features/database-transfer/destination-store-host.ts" : "features/database-transfer/destination-store.ts"),
     destinationRepo: root === CURRENT_SRC ? await import("@jini-ai/db/secrets-vault") : await load("features/database-transfer/destination-repo.ts"),
-    source: await load("features/source-control/store.ts"),
-    publish: await load("features/deployments/publish-credentials/store.ts"),
+    source: root === CURRENT_SRC ? { ...currentSourceStore, ...source } : source,
+    publish: root === CURRENT_SRC ? { ...currentPublishStore, ...publish } : publish,
     mcp: await load("features/external-mcp/external-mcp-store.ts"),
     siteRepo: await loadRepo("assistant/site-credential-repo.ts"),
     execRepo: await loadRepo("assistant/execution-credential-repo.ts"),
@@ -187,10 +192,13 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
   return {
     site: { ...base, repo: new mods.siteRepo.SqlSiteAssistantCredentialRepo(kernel) },
     exec: { ...base, repo: new mods.execRepo.SqlAdminExecutionCredentialRepo(kernel) },
-    media: { ...base, repo: new mods.mediaRepo.SqlMediaProviderCredentialRepo(kernel) },
+    media: { ...base, repo: mods.current
+      ? new mods.mediaRepo.SqlMediaProviderCredentialRepo({ kernel, idGen: base.idGen })
+      : new mods.mediaRepo.SqlMediaProviderCredentialRepo(kernel) },
     custom: { ...base, repo: new mods.customRepo.SqlCustomCredentialSetRepo(kernel) },
     vendor: { ...base, repo: new mods.vendorRepo.SqlVendorCredentialSetRepo(kernel) },
-    source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
+    source: { ...base, ...(mods.current ? { deps: mods.source.SOURCE_CONTROL_CREDENTIAL_DEPS } : {}),
+      loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
     peer: { ...base, repo: new mods.peerRepo.SqlPublishContentPeerRepo(kernel) },
     // The host adapter binds the current vault ports to this kernel. Golden capture still uses
     // the archived constructor and its historical schema.
@@ -593,6 +601,16 @@ const publishCompatibility = mapOk((value: Row | Row[]) => {
 });
 
 export const PARITY_DELTAS: readonly ParityDelta[] = [
+  { transcript: "read", keys: /^vendor\.hasDefault\.legacy-host@ws$/, before: "boolean availability", after: "selected credential identity",
+    reason: "Jini 0.7.15 returns the selected row basis so callers can pin a later write", apply: () => ({ ok: { id: "collision" } }) },
+  { transcript: "read", keys: /^vendor\.hasDefault\.tie-host@ws$/, before: "boolean availability", after: "selected credential identity",
+    reason: "same selected-row contract", apply: () => ({ ok: { id: "tie-b" } }) },
+  { transcript: "read", keys: /^vendor\.hasDefault\.legacy-host@ws2$/, before: "boolean availability", after: "selected credential identity",
+    reason: "same selected-row contract", apply: () => ({ ok: { id: "ws2-vendor" } }) },
+  { transcript: "read", keys: /^vendor\.hasDefault\.(tie-host@ws2|(legacy-host|tie-host)@ws-empty)$/, before: "false", after: "null",
+    reason: "the selected-row contract represents no match as null", apply: () => ({ ok: null }) },
+  { transcript: "write", keys: /^vendor\.8\.has-default$/, before: "boolean availability", after: "selected credential identity",
+    reason: "the promoted row basis is returned after deleting the former default", apply: () => ({ ok: { id: "tie-b" } }) },
   { transcript: "read", keys: /^custom\.list@ws$/, before: "legacy row with NULL column hides the sealed login", after: "username 'login'",
     reason: "P0 audit H1 fix: a NULL column never meant a clear; boot moves the sealed login to metadata (vault-boot.integration.test.ts)",
     apply: mapOk((rows: Row[]) => rows.map(row => row.id === "custom" ? { ...row, username: "login" } : row)) },

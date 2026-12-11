@@ -188,7 +188,7 @@ test("a prepared delete's specific warning is shown before its effect", async ()
     card = JSON.stringify(emission.payload);
     h.store.deliver({ exchangeId: h.store.findTypedAnswerTarget({ principalId: "owner", toolId: "trash_empty" })!, principalId: "owner", params: { decision: "confirm" } }, { toolId: "trash_empty" });
   };
-  assert.deepEqual(await h.registration.handler(h.ctx, h.options), { removed: true });
+  assert.deepEqual(await h.registration.handler(h.ctx, h.options), { removed: true, id: "id-1" });
   assert.match(card, /Both saved items will be lost\./);
   assert.deepEqual(h.writes, ["trash_empty"]);
 });

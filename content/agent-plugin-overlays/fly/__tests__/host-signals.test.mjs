@@ -7,7 +7,7 @@ import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { evaluateHostSignals, selectCoreHostSignalDeclaration } from "@tovu/contracts/host-signals";
+import { evaluateHostSignals, LEGACY_DEPLOYMENT_ADVICE, selectCoreHostSignalDeclaration } from "@tovu/contracts/host-signals";
 import { readBundledHostSignalDeclaration, resolveBundledHostSignals } from "@jini-ai/agent-plugins/site/host-signals";
 import { bundledContributionSources } from "../../../../apps/website/src/features/agent-plugins/bundled-contribution-sources.ts";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "../../../../apps/website/src/features/agent-plugins/identity-read-policy.ts";
@@ -36,7 +36,6 @@ test("Fly's host declaration is plain manifest data, synchronously readable befo
   ]);
   const declaration = readBundledHostSignalDeclaration({ sourceRoot, sources: bundledContributionSources }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
   assert.deepEqual(declaration.signals, extension.hostSignals);
-  assert.equal(declaration.deploymentAdvice, "Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).");
 });
 
 for (const app of [undefined, "", " ", "0", "app"]) for (const machine of [undefined, "", " ", "0", "machine"]) for (const alloc of [undefined, "", " ", "0", "alloc"]) {
@@ -80,7 +79,7 @@ test("packaged desktop and plugin-install opt-in preserve their separate excepti
   }
 });
 
-test("boot labels, ordering and full warning bytes stay identical, including incidental advice", () => {
+test("boot labels, ordering and product fallback warning bytes stay identical", () => {
   const env = { NODE_ENV: "production", KUBERNETES_SERVICE_HOST: "private-k8s", FLY_APP_NAME: "private-app" };
   const hostSignals = resolveBundledHostSignals({ env, bundledSourceRoot: sourceRoot, ...host }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
   const deploymentSignals = detectDeploymentSignals({ env }, { hostSignals, pathExists: () => true });
@@ -91,9 +90,9 @@ test("boot labels, ordering and full warning bytes stay identical, including inc
   const lines = [];
   warnOnBootReadinessGaps({ env: { FLY_APP_NAME: "private-app", TOVU_AGENT_PERMISSION_MODE: "bypass" }, pathExists: () => false, log: line => lines.push(line) });
   assert.deepEqual(lines, ['[boot-readiness] WARNING: this server looks deployed (Fly.io (FLY_APP_NAME)) but TOVU_RUNTIME_MODE is not "production": production boot checks are off. Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).']);
-  // Advice was unconditional legacy copy, even when another deployment signal was the trigger.
+  // Host-neutral plugins leave product-specific deployment advice to the product fallback.
   const noMatch = evaluateHostSignals({ env: {}, declaration: { signals: extension.hostSignals, deploymentAdvice: extension.deploymentAdvice } });
-  assert.ok(collectBootReadinessWarnings({ env: {}, mode: "local", deploymentSignals: ["container (/.dockerenv)"], agentPermissionMode: "bypass" }, { hostSignals: noMatch })[0].endsWith(extension.deploymentAdvice));
+  assert.ok(collectBootReadinessWarnings({ env: {}, mode: "local", deploymentSignals: ["container (/.dockerenv)"], agentPermissionMode: "bypass" }, { hostSignals: noMatch })[0].endsWith(LEGACY_DEPLOYMENT_ADVICE));
 });
 
 /** Compare thrown proxy errors as data; no assertion runs inside this catch boundary. */
@@ -116,8 +115,9 @@ function assertHeadConsumers({ env, hostSignals, pathExists }, _optional = {}) {
   assert.deepEqual(permissions.capabilities, Object.fromEntries([
     "shell", "fileWrite", "subagents", "userSettings", "web", "workflows", "loginEnvironment",
   ].map(key => [key, expected.fullCliAccess]).concat([
-    // 4d39ba523: personal MCP requires its own explicit grant, even with full local CLI access.
-    ["userMcp", false],
+    // Personal MCP follows the local owner's full-access default; explicit per-capability choices
+    // are covered by assistant-cli-permissions.unit.test.ts.
+    ["userMcp", expected.fullCliAccess],
   ])));
   const deploymentSignals = detectDeploymentSignals({ env }, { ...options, pathExists });
   assert.deepEqual(deploymentSignals, expected.labels);

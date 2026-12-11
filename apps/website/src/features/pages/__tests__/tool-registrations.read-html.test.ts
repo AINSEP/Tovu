@@ -34,7 +34,6 @@ interface PageRead {
   version: number;
   theme: unknown;
   hasDocContent?: boolean;
-  normalizationNotes?: string[];
 }
 
 /** Real domain/store plus the production batch selection and executor normalization gates. */
@@ -75,7 +74,6 @@ for (const selector of ["regionId", "region", "handle"]) {
     assert.deepEqual(result.regions, ["hero", "nested", "cta"]);
     assert.equal(result.version, row.version);
     assert.deepEqual(result.theme, { id: "ink", tokens: theme.tokens, tokensLight: {} });
-    if (selector !== "regionId") assert.ok(result.normalizationNotes?.includes(`${selector}→regionId`));
     assert.deepEqual(await repo.findById({ workspaceId, id: "page" }), before);
   });
 }
