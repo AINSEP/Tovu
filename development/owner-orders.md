@@ -35,7 +35,7 @@ Size: EASY = overnight batch 1 · HARD = later
 | 12 | Dependency upgrades for the 99 vulns | Jini | OPEN |
 | 13 | Merge Jenzi software-engineering/design-taste plugins (branch 4 ahead) | Jenzi | OPEN |
 | 14 | Expo onboarding skill | Jini | OPEN |
-| 15 | Calendar agentic plugin + regular plugin (12-09) | Tovu | OPEN |
+| 15 | Calendar agentic plugin + regular plugin (12-09). Owner 12-11: NOT a @jini-ai/calendar package — an agentic plugin | Tovu | OPEN |
 | 16 | Cookie consent auto-arm + tracker hold; publish no longer refused (12-09) | Jini+Tovu | OPEN |
 | 18 | Desktop on Electron 45.7.0 (12-09) | Tovu | OPEN |
 | 19 | Tovu on node:sqlite, better-sqlite3 fallback only (12-09) | Tovu | OPEN |
