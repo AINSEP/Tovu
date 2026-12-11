@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { createTovuAgentPluginLifecycle } from '../../../../apps/website/src/features/agent-plugins/lifecycle.ts';
+import { createTovuAgentPluginLifecycle, resolveAgentPluginRefs } from '../../../../apps/website/src/features/agent-plugins/lifecycle.ts';
+import { PLAYBOOK_MAX_BYTES, PLAYBOOK_POINTER, readPlaybook } from '../../../../apps/website/src/assistant/playbook.ts';
 import { resolveAgentPluginLayout } from '../../../../apps/website/src/features/agent-plugins/layout.ts';
 
 import { forceRemove } from '../../../../apps/website/src/features/agent-plugins/__tests__/fixtures/force-remove.ts';
@@ -81,6 +82,22 @@ test('the playbook has its three sections and stays within the injection budget'
   const body = await readPlaybookBody();
   for (const heading of ['How Tovu works', 'Routing', 'Pitfalls']) section(body, heading);
   assert.ok(Buffer.byteLength(body, 'utf8') <= PLAYBOOK_TARGET_BYTES, `body is ${Buffer.byteLength(body, 'utf8')} bytes`);
+});
+
+// The source-file check above misses what the resolver adds (Jini appends "User notes"), so the
+// served prefix is measured too: over the cap, every run silently falls back to the pointer.
+test('the seeded playbook resolves through the real resolver under the injection cap', async (t) => {
+  const siteDir = await mkdtemp(path.join(tmpdir(), 'playbook-resolve-'));
+  t.after(() => forceRemove(siteDir));
+  const sourceRoot = path.join(siteDir, 'bundled');
+  await cp(packageRoot, path.join(sourceRoot, 'how-tovu-works'), { recursive: true });
+  const layout = resolveAgentPluginLayout({ siteDir, env: {} });
+  const seeded = await createTovuAgentPluginLifecycle({ layout }).seedBundledAgentPlugins({ layout, workspaceId: 'workspace-local', sourceRoot });
+  assert.equal(seeded.outcomes.find(item => item.pluginId === 'how-tovu-works')?.status, 'seeded');
+  const playbook = await readPlaybook({ workspaceLayout: layout.forWorkspace({ workspaceId: 'workspace-local' }), resolve: resolveAgentPluginRefs });
+  assert.notEqual(playbook, PLAYBOOK_POINTER);
+  assert.match(playbook, /## Routing/);
+  assert.ok(Buffer.byteLength(playbook, 'utf8') <= PLAYBOOK_MAX_BYTES, `resolved playbook is ${Buffer.byteLength(playbook, 'utf8')} bytes`);
 });
 
 test('every playbook pitfall carries its one-line Why', async () => {
