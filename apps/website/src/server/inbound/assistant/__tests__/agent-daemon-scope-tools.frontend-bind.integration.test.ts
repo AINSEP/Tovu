@@ -54,7 +54,8 @@ test("a bind token the daemon does not know is reported for that run and its pag
   const { lifecycle, run } = await startedRun();
   frontendControl.bindOnStarted({ request: { contextRef: JSON.stringify({ principalId: "owner", frontendBindToken: "tok-stale" }) }, run, lifecycle });
   assert.equal(errors.length, 1);
-  assert.match(errors[0] ?? "", new RegExp(`^\\[agent-daemon\\] run ${run.id}: could not bind to a frontend surface Error: .*unknown or expired bind token`));
+  // Why: Jini 0.7.13 throws a named FrontendBindingRefusal instead of a plain Error, so the log prefix is the error name.
+  assert.match(errors[0] ?? "", new RegExp(`^\\[agent-daemon\\] run ${run.id}: could not bind to a frontend surface FrontendBindingRefusal: .*unknown or expired bind token`));
   const result = await executor.execute({ principal: { id: "owner" }, run: { id: run.id }, toolId: "page.scroll_to", input: { handle: "top" } });
   assert.equal(result.status, "failed");
   assert.equal(result.status === "failed" ? result.error : undefined, LOST_FRONTEND_BINDING_MESSAGE);
