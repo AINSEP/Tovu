@@ -711,6 +711,17 @@ function appWindowCount(): number { return SELFTEST ? BrowserWindow.getAllWindow
 function createWindow({ url }: { url: string }, { title, partition }: { title?: string; partition?: string } = {}): BrowserWindow {
   return createAppWindow(
     { url, createBrowserWindow: (options) => new BrowserWindow(options), preloadPath: SPEECH_PRELOAD_PATH, openExternal: ({ url: target }) => void shell.openExternal(target),
+      openExternalSignIn: ({ url: target, contents }) => void openSignInInBrowser({ url: target,
+        fetch: (input, init) => contents.session.fetch(input, init), openExternal: ({ url: handoff }) => shell.openExternal(handoff),
+        reporter: desktopReporter, offerRecovery: async ({ errorId }) => {
+          if (SELFTEST || contents.isDestroyed()) return;
+          const parent = BrowserWindow.fromWebContents(contents);
+          if (!parent || parent.isDestroyed()) return;
+          await dialog.showMessageBox(parent, {
+            type: "error", message: "Could not open the sign-in page in your browser.",
+            detail: `Open the sign-in link again from the site. Reference ${errorId}.`, buttons: ["Back to site"],
+          });
+        } }),
       assertPartitionHeld: ({ partition: held }) => desktopPartitions.assertPartitionHeld({ partition: held }) },
     { title, partition, selftest: SELFTEST, trackWindow: (window) => trackAppWindow({ window }) },
   );

@@ -126,6 +126,33 @@ test("the boundary is the loaded URL's parsed origin, not a string prefix", () =
   assert.ok(opened.includes(`${APP}@evil.example/admin`), "a foreign navigation goes to the OS browser");
 });
 
+test("same-origin hosted sign-ins leave the app window through the dedicated browser handoff", () => {
+  const fake = fakeWindowFactory();
+  const opened: string[] = [];
+  const handedOff: string[] = [];
+  const pluginSignIn = `${APP}/api/admin/v1/workspaces/ws-1/agent-plugins/connections/sign-in/${"a".repeat(43)}`;
+  const mcpSignIn = `${APP}/api/admin/v1/workspaces/ws-1/mcp-servers/widget/oauth/sign-in`;
+  createAppWindow({
+    url: `${APP}/admin`, createBrowserWindow: fake.create, preloadPath: "/p", assertPartitionHeld: () => {},
+    openExternal: ({ url }) => opened.push(url),
+    openExternalSignIn: ({ url, contents }) => {
+      assert.equal(contents, fake.window.webContents);
+      handedOff.push(url);
+    },
+  });
+
+  assert.deepEqual(fake.popup(pluginSignIn), { action: "deny" });
+  assert.equal(fake.navigate(mcpSignIn), true);
+  assert.deepEqual(handedOff, [pluginSignIn, mcpSignIn]);
+  assert.deepEqual(opened, []);
+
+  assert.deepEqual(fake.popup(`${APP}/admin/pages`), { action: "allow" }, "ordinary same-origin pages stay in-app");
+  const foreignSignIn = `https://provider.example${new URL(pluginSignIn).pathname}`;
+  assert.deepEqual(fake.popup(foreignSignIn), { action: "deny" });
+  assert.deepEqual(opened, [foreignSignIn], "a lookalike path on another origin uses the ordinary external-link path");
+  assert.deepEqual(handedOff, [pluginSignIn, mcpSignIn]);
+});
+
 test("an unparseable URL throws before anything loads", () => {
   const fake = fakeWindowFactory();
   assert.throws(

@@ -4,12 +4,13 @@
  * which owns the window options and the setup ORDER. `main.ts` passes a `BrowserWindow` factory and
  * `shell.openExternal` in.
  */
-import { installAppWindowNavigationPolicy, type ElectronNavigableContents } from "@jini-ai/desktop-host/electron/navigation-policy";
+import { installAppWindowNavigationPolicy, isSameOrigin, type ElectronNavigableContents } from "@jini-ai/desktop-host/electron/navigation-policy";
 import {
   createAppWindow as createGuardedAppWindow,
   type AppWindow,
   type AppWindowOptions,
 } from "@jini-ai/desktop-host/electron/windows";
+import { isHostedMcpSignInLinkPath, isHostedSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 
 /** Attach mode's title, and any window opened without a site name. Every site's admin page sets the
  *  same `document.title`, which the Jini window pins away, so this is what the Window menu shows. */
@@ -28,8 +29,9 @@ const DEFAULT_TITLE = "Tovu";
  * @complexity O(1).
  */
 function createAppWindow<W extends AppWindow<ElectronNavigableContents>>(
-  { url, createBrowserWindow, preloadPath, openExternal, assertPartitionHeld }: {
+  { url, createBrowserWindow, preloadPath, openExternal, openExternalSignIn, assertPartitionHeld }: {
     url: string; createBrowserWindow: (options: AppWindowOptions) => W; preloadPath: string; openExternal: (required: { url: string }) => void;
+    openExternalSignIn?: (required: { url: string; contents: W["webContents"] }) => void;
     assertPartitionHeld: (required: { partition: string | undefined }) => void;
   },
   { title, partition, selftest = false, trackWindow }: {
@@ -41,7 +43,18 @@ function createAppWindow<W extends AppWindow<ElectronNavigableContents>>(
   assertPartitionHeld({ partition });
   return createGuardedAppWindow({ url, title: title ?? DEFAULT_TITLE, preloadPath, ports: {
     createBrowserWindow,
-    installNavigationPolicy: ({ contents, appOrigin }) => installAppWindowNavigationPolicy({ contents, appOrigin, openExternal }),
+    installNavigationPolicy: ({ contents, appOrigin }) => {
+      const isExternalSignInUrl = ({ url: target }: { url: string }): boolean => {
+        if (!openExternalSignIn) return false;
+        if (!isSameOrigin({ candidate: target, reference: appOrigin })) return false;
+        const { pathname } = new URL(target);
+        return isHostedMcpSignInLinkPath({ pathname }) || isHostedSignInLinkPath({ pathname });
+      };
+      installAppWindowNavigationPolicy({ contents, appOrigin, isExternalSignInUrl, openExternal: ({ url: target }) => {
+        if (isExternalSignInUrl({ url: target })) openExternalSignIn?.({ url: target, contents });
+        else openExternal({ url: target });
+      } });
+    },
   } }, { partition, selftest, trackWindow });
 }
 

@@ -18,6 +18,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { runInNewContext } from "node:vm";
 import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-navigation";
 import * as signInLinks from "@tovu/contracts/hosted-sign-in-links";
+import { createAppWindow } from "./main/windows/app-window.ts";
 import { openSignInInBrowser } from "./main/windows/sign-in-browser-handoff.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -387,6 +388,53 @@ const SIGN_IN_PATHS = [
   "/api/admin/v1/workspaces/ws-1/mcp-servers/widget/oauth/sign-in",
   `/api/admin/v1/workspaces/ws-1/agent-plugins/connections/sign-in/${"a".repeat(43)}`,
 ];
+
+/** Execute the real standalone-window composition without booting Electron. */
+function registeredSignInAppWindow() {
+  const mints: { url: string; init: { method: string; credentials: string; body: string } }[] = [];
+  const opened: string[] = [];
+  class Contents {
+    open!: (details: { url: string }) => WindowOpenResponse;
+    session = { fetch: async (url: string, init: { method: string; credentials: string; body: string }) => {
+      mints.push({ url, init });
+      return { ok: true, status: 200, json: async () => ({ url: "/api/sign-in-handoff/ONE-USE-TOKEN" }) };
+    } };
+    isDestroyed() { return false; }
+    setWindowOpenHandler(handler: Contents["open"]) { this.open = handler; }
+    on() { return this; }
+  }
+  class Window {
+    static instances: Window[] = [];
+    static fromWebContents(contents: Contents) { return Window.instances.find((window) => window.webContents === contents); }
+    webContents = new Contents();
+    constructor() { Window.instances.push(this); }
+    isDestroyed() { return false; }
+    on() { return this; }
+    async loadURL() {}
+  }
+  const source = fs.readFileSync(path.join(__dirname, "main/index.ts"), "utf8");
+  const start = source.indexOf("function createWindow(");
+  const composition = source.slice(start, source.indexOf("\n}\n", start) + 2);
+  const create = runInNewContext(`${stripTypeScriptTypes(composition)}; createWindow;`, {
+    createAppWindow, BrowserWindow: Window, SPEECH_PRELOAD_PATH: "/speech.cjs", SELFTEST: false,
+    shell: { openExternal: async (url: string) => { opened.push(url); } },
+    desktopPartitions: { assertPartitionHeld() {} }, trackAppWindow() {}, openSignInInBrowser,
+    desktopReporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0001" }) },
+    dialog: { showMessageBox: async () => undefined },
+  }) as (required: { url: string }) => Window;
+  return { window: create({ url: `${APP_ORIGIN}/admin` }), mints, opened };
+}
+
+test("own-server app windows send hosted sign-ins through the session's one-use browser handoff", async () => {
+  const { window, mints, opened } = registeredSignInAppWindow();
+  const url = APP_ORIGIN + SIGN_IN_PATHS[1];
+  assert.deepEqual(window.webContents.open({ url }), { action: "deny" });
+  await settle();
+  assert.deepEqual(mints.map(({ url: mintUrl, init }) => ({ url: mintUrl, method: init.method, credentials: init.credentials, body: JSON.parse(init.body) })), [
+    { url: `${APP_ORIGIN}${signInLinks.SIGN_IN_HANDOFF_MINT_PATH}`, method: "POST", credentials: "include", body: { path: SIGN_IN_PATHS[1] } },
+  ]);
+  assert.deepEqual(opened, [`${APP_ORIGIN}/api/sign-in-handoff/ONE-USE-TOKEN`]);
+});
 
 // Regression (owner 2026-12-07, again 2026-12-10): Higgsfield sign-in opened in a blank app window on
 // the site's session instead of the user's logged-in default browser.
