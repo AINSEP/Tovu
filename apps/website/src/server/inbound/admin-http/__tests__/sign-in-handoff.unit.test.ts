@@ -3,6 +3,8 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
 import { SIGN_IN_HANDOFF_MINT_PATH } from "@tovu/contracts/hosted-sign-in-links";
+import { createRouteDeps } from "../../../runtime/composition/app.js";
+import { setPathScopedSession } from "../dev-auth.js";
 import { registerSignInHandoffRoutes, SIGN_IN_HANDOFF_SESSION_TTL_MS, SIGN_IN_HANDOFF_TTL_MS } from "../sign-in-handoff.js";
 
 /**
@@ -48,6 +50,33 @@ test("a minted link opens once in a cookie-less browser: scoped session, then th
   const replay = await open(url);
   assert.equal(replay.status, 400);
   assert.equal(sessions.length, 1);
+});
+
+test("the real path-scoped session uses the selected secure cookie name and a 120-second lifetime", async (t) => {
+  for (const enabled of [false, true]) {
+    const deps = createRouteDeps();
+    await deps.identityReady;
+    const principalId = await deps.ownerPrincipalId;
+    const app = express();
+    app.get("/set-scoped-session", (_req, res, next) => {
+      void setPathScopedSession({
+        deps, res, principalId, path: MCP_SIGN_IN, ttlMs: SIGN_IN_HANDOFF_SESSION_TTL_MS,
+      }, { localOwnerSignIn: { enabled, routineDesktopEligible: false } })
+        .then(() => res.status(204).end(), next);
+    });
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => server.close());
+    await new Promise((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const response = await fetch(`http://127.0.0.1:${port}/set-scoped-session`);
+    assert.equal(response.status, 204);
+    const cookie = response.headers.get("set-cookie") ?? "";
+    const expectedName = enabled ? `tovu_session_local_${port}` : "tovu_session";
+    assert.match(cookie, new RegExp(`^${expectedName}=[^;]+;`));
+    for (const attribute of [`Path=${MCP_SIGN_IN}`, "HttpOnly", "Secure", "SameSite=Strict", "Max-Age=120"]) {
+      assert.ok(cookie.split("; ").includes(attribute), `${expectedName}: ${attribute}`);
+    }
+  }
 });
 
 test("an expired link sets no session", async (t) => {

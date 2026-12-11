@@ -29,6 +29,13 @@ test("a plugin sign-in path with a trailing segment or a nested workspace id is 
   assert.equal(isHostedSignInLinkPath({ pathname: `/x${base}${TOKEN}` }), false);
 });
 
+test("cookie-unsafe workspace ids are refused on every hosted sign-in path", () => {
+  for (const workspaceId of ["team;Path=", "team space", "team%3Badmin", "team,admin"]) {
+    assert.equal(isHostedSignInLinkPath({ pathname: `/api/admin/v1/workspaces/${workspaceId}/agent-plugins/connections/sign-in/${TOKEN}` }), false, workspaceId);
+    assert.equal(isHostedMcpSignInLinkPath({ pathname: `/api/admin/v1/workspaces/${workspaceId}/mcp-servers/s1/oauth/sign-in` }), false, workspaceId);
+  }
+});
+
 test("an MCP sign-in path is recognized only with exactly one server segment and the oauth/sign-in tail", () => {
   assert.equal(isHostedMcpSignInLinkPath({ pathname: "/api/admin/v1/workspaces/w1/mcp-servers/s1/oauth/sign-in" }), true);
   assert.equal(isHostedMcpSignInLinkPath({ pathname: "/api/admin/v1/workspaces/w1/mcp-servers/s1/oauth/sign-in/" }), false);
