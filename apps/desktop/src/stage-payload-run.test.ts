@@ -25,6 +25,7 @@ import type { StagePorts, StageSteps } from "./stage-payload-run.ts";
 const { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } = realFs;
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MB = 1048576;
+const electronVersion: string = JSON.parse(readFileSync(path.join(DESKTOP_ROOT, "package.json"), "utf8")).devDependencies.electron;
 
 function write(file: string, content = ""): void {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -35,7 +36,7 @@ function write(file: string, content = ""): void {
 function installDesktopPackages({ modules }: { modules: string }, { npmVersion = "11.20.0", electronDist = true } = {}): void {
   write(path.join(modules, "npm", "package.json"), JSON.stringify({ name: "npm", version: npmVersion }));
   write(path.join(modules, "node-pty", "package.json"), JSON.stringify({ name: "node-pty" }));
-  write(path.join(modules, "electron", "package.json"), JSON.stringify({ name: "electron", version: "43.8.6" }));
+  write(path.join(modules, "electron", "package.json"), JSON.stringify({ name: "electron", version: electronVersion }));
   if (!electronDist) return;
   write(path.join(modules, "electron", "dist", "LICENSE"), "electron license");
   write(path.join(modules, "electron", "dist", "LICENSES.chromium.html"), "chromium notices");
@@ -78,7 +79,7 @@ function fixture() {
   symlinkSync(path.join(tmp, "jini", "packages", "platform"), path.join(tmp, "jini", "node_modules", "@jini-ai", "platform"));
   // An outward link and a dangling link, as a transitive copy can leave them.
   write(path.join(tmp, "elsewhere", "linked-pkg", "index.js"), "linked");
-  write(path.join(desktop, "package.json"), JSON.stringify({ devDependencies: { npm: "11.20.0", electron: "43.8.6" } }));
+  write(path.join(desktop, "package.json"), JSON.stringify({ devDependencies: { npm: "11.20.0", electron: electronVersion } }));
   installDesktopPackages({ modules: path.join(desktop, "node_modules") });
   const outDir = path.join(desktop, "staging", "tovu-payload");
   return { tmp, repo, desktop, outDir, cleanup: () => rmSync(tmp, { recursive: true, force: true }) };
@@ -181,7 +182,7 @@ test("stages the payload, the dependency closure and the Jini packages, and repo
   assert.deepEqual(out, [
     `stage-payload: staged bundled npm -> ${path.join(fx.desktop, "staging/npm")} (1962 files, 5.0 MB)\n`,
     `stage-payload: set the execute bits on 1 node-pty spawn-helper(s): ${path.join(fx.desktop, "node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper")}\n`,
-    `stage-payload: staged Electron 43.8.6's license notices -> ${path.join(fx.desktop, "staging/licenses")}\n`,
+    `stage-payload: staged Electron ${electronVersion}'s license notices -> ${path.join(fx.desktop, "staging/licenses")}\n`,
     // sdk + dep-a + better-sqlite3 + playwright + core + required platform + 2 fake transitive.
     // (dep-a's nested package ships inside dep-a; it used to be counted again as a top-level copy.)
     `stage-payload: staged 8 packages, materialized 1 symlinks -> ${fx.outDir} (10.0 MB)\n`,

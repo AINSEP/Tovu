@@ -7,7 +7,7 @@
  * cache, which `clearCache()` alone is not documented to cover) — never `clearStorageData`/`clearData`,
  * and never a recursive removal of the live Chromium cache directory.
  *
- * No size bound: Electron 43's `Session` exposes `getCacheSize()` but no per-partition setter, and
+ * No size bound: Electron's `Session` exposes `getCacheSize()` but no per-partition setter, and
  * `--disk-cache-size` is a process-wide Chromium switch, so this module retires caches rather than
  * capping them.
  */

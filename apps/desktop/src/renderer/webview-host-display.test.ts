@@ -23,8 +23,8 @@ test("the app stylesheet gives <webview> the display:flex its blocked shadow-roo
 
 /*
  * That blocked `<style>` also logs a CSP violation in the console on every window with a site
- * open. The CSP admits exactly Electron's text by hash (verified in Electron 43's bundled
- * `web-view-impl`: `style.textContent = ":host { display: flex; }"`), so the error goes away and
+ * open. The CSP admits exactly Electron's text by hash (verified in Electron 45.7.0's
+ * `lib/renderer/web-view/web-view-impl.ts`: `style.textContent = ":host { display: flex; }"`), so the error goes away and
  * every other inline style stays blocked. If Electron changes the text, this hash just stops matching.
  */
 test("the CSP admits Electron's exact <webview> shadow-root style by hash, and no other inline style", () => {

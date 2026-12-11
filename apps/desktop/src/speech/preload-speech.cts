@@ -36,9 +36,8 @@
  * A plain tsc emit now leaves the shared package require unresolved by the restricted sandbox.
  * Build before desktop launch and before packaging; a source edit cannot update a running preload.
  *
- * Electron's restricted require resolves only electron, events, timers and url; package or
- * relative requires fail immediately. Bundle Jini's bridge rather than loading the package at
- * runtime, and never import the main-process speech-ipc.ts/native-transcriber dependency tree.
+ * Electron 45's sandbox provides only Electron modules through require. It has no Buffer,
+ * setImmediate or clearImmediate. Inline Jini's bridge and keep native speech code in main.
  * preload-speech.test.ts checks the deployed bundle's sole electron require, admin-only file
  * capability, channel names and sample payloads in a recording VM. Real Electron
  * contextBridge isolation and microphone permission prompts still need the owner smoke check.

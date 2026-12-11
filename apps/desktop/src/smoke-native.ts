@@ -1,12 +1,6 @@
 /**
- * @file Path resolution and result parsing for the native-module smoke check (release plan, S3):
- * proves `better-sqlite3`, `sharp`, and `argon2` actually load and run inside the SHIPPED, signed
- * binary on the CPU that just built it — not in the dev `node_modules` this repo's own tests run
- * against. `apps/desktop/build/entitlements.mac.plist`'s 2026-09-11 header comment records the
- * manual version of exactly this check (a real SQLite roundtrip, `sharp` + libvips load, `argon2`
- * load, all via `ELECTRON_RUN_AS_NODE=1` against the packaged binary from a cwd outside the repo);
- * this module is that method turned into a script `scripts/smoke-native.ts` runs on every release
- * build instead of by hand once.
+ * @file Path resolution and result parsing for the release smoke check. The signed binary
+ * runs both SQLite drivers, sharp and argon2 on the CPU that built it.
  *
  * Kept free of filesystem and process-spawning effects so both the "where do the
  * binary and its staged native modules live" question and the "did the child process's JSON report
@@ -34,6 +28,7 @@ interface SmokeCheckOutcome {
 /** {@link parseSmokeOutput}'s result: the per-module outcomes plus one overall verdict. */
 interface SmokeCheckResult {
   ok: boolean;
+  nodeSqlite: SmokeCheckOutcome;
   betterSqlite3: SmokeCheckOutcome;
   sharp: SmokeCheckOutcome;
   argon2: SmokeCheckOutcome;
@@ -80,8 +75,8 @@ export function resolveSmokeTargets({ platformDir, entryNames }: { platformDir: 
 
 /**
  * Builds the inline script the CLI spawns inside the packaged, signed binary
- * (`ELECTRON_RUN_AS_NODE=1 <executablePath> -e <this script>`): opens an in-memory
- * `better-sqlite3` database and does a real CREATE/INSERT/SELECT roundtrip, calls
+ * (`ELECTRON_RUN_AS_NODE=1 <executablePath> -e <this script>`): checks an in-memory
+ * CREATE/INSERT/SELECT roundtrip with both built-in SQLite and the staged fallback, calls
  * `sharp().metadata()` on a 1x1 PNG buffer, and does an `argon2.hash`/`argon2.verify` roundtrip.
  * Always prints exactly one JSON line and sets its own exit code — never throws uncaught, since an
  * uncaught throw would give the CLI wrapper an empty stdout and no per-module detail to report.
@@ -108,17 +103,25 @@ export function buildSmokeScript({ nodeModulesDir }: { nodeModulesDir: string },
 (async () => {
   const result = {};
 
-  try {
-    const Database = require(${requirePath({ packageName: "better-sqlite3" })});
-    const db = new Database(":memory:");
-    db.exec("CREATE TABLE smoke (id INTEGER, v TEXT)");
-    db.prepare("INSERT INTO smoke (id, v) VALUES (?, ?)").run(1, "smoke-native");
-    const row = db.prepare("SELECT v FROM smoke WHERE id = ?").get(1);
-    db.close();
-    result.betterSqlite3 = { ok: Boolean(row && row.v === "smoke-native") };
-  } catch (error) {
-    result.betterSqlite3 = { ok: false, error: String((error && error.message) || error) };
+  function checkSqlite(load) {
+    try {
+      const Database = load();
+      const db = new Database(":memory:");
+      try {
+        db.exec("CREATE TABLE smoke (id INTEGER, v TEXT)");
+        db.prepare("INSERT INTO smoke (id, v) VALUES (?, ?)").run(1, "smoke-native");
+        const row = db.prepare("SELECT v FROM smoke WHERE id = ?").get(1);
+        return { ok: row?.v === "smoke-native" };
+      } finally {
+        db.close();
+      }
+    } catch (error) {
+      return { ok: false, error: String(error?.message || error) };
+    }
   }
+
+  result.nodeSqlite = checkSqlite(() => require("node:sqlite").DatabaseSync);
+  result.betterSqlite3 = checkSqlite(() => require(${requirePath({ packageName: "better-sqlite3" })}));
 
   try {
     const sharp = require(${requirePath({ packageName: "sharp" })});
@@ -149,7 +152,7 @@ export function buildSmokeScript({ nodeModulesDir }: { nodeModulesDir: string },
 
 /**
  * Parses the one JSON line {@link buildSmokeScript}'s spawned process prints, and decides the
- * overall verdict: every one of `betterSqlite3`, `sharp`, `argon2` must report `ok: true`. Malformed
+ * overall verdict: every one of `nodeSqlite`, `betterSqlite3`, `sharp`, `argon2` must report `ok: true`. Malformed
  * stdout (empty, non-JSON, or JSON that is not an object — e.g. the process crashed before or
  * between checks, or printed unrelated noise) is a parse failure for the whole result, not a silent
  * pass; and a key genuinely absent from an otherwise-valid object is treated as that check having
@@ -157,7 +160,7 @@ export function buildSmokeScript({ nodeModulesDir }: { nodeModulesDir: string },
  *
  * @param required.stdout the spawned process's captured stdout.
  * @throws if `stdout` cannot be parsed as a JSON value at all.
- * @complexity O(n) in captured JSON and diagnostic text; fixed three result keys.
+ * @complexity O(n) in captured JSON and diagnostic text; fixed four result keys.
  */
 export function parseSmokeOutput({ stdout }: { stdout: string }, _optional = {}): SmokeCheckResult {
   let parsed: unknown;
@@ -182,11 +185,13 @@ export function parseSmokeOutput({ stdout }: { stdout: string }, _optional = {})
     return { ok: false, error: `missing "${key}" result in smoke output` };
   };
 
+  const nodeSqlite = readOutcome({ key: "nodeSqlite" });
   const betterSqlite3 = readOutcome({ key: "betterSqlite3" });
   const sharp = readOutcome({ key: "sharp" });
   const argon2 = readOutcome({ key: "argon2" });
 
-  return { ok: betterSqlite3.ok && sharp.ok && argon2.ok, betterSqlite3, sharp, argon2 };
+  const checks = { nodeSqlite, betterSqlite3, sharp, argon2 };
+  return { ok: Object.values(checks).every(check => check.ok), ...checks };
 }
 
 /**

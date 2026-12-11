@@ -157,6 +157,8 @@ publish:
   releaseType: release
 
 mac:
+  # Electron 44+ requires Ventura. The update feed uses its Darwin version (merge-latest-mac.ts).
+  minimumSystemVersion: "13.0"
   category: public.app-category.developer-tools
   # icons@1.1.0 writes PNGs into icp4/icp5/icp6, which macOS decodes as striped garbage,
   # and mislabels the Retina slots (ic13=512 instead of 256; ic14=1024 instead of 512).

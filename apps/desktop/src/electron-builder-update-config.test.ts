@@ -16,7 +16,7 @@ const yaml = createRequire(import.meta.url)("js-yaml") as { load(text: string): 
 
 interface BuilderConfig {
   publish?: { provider?: string; owner?: string; repo?: string; releaseType?: string };
-  mac?: { target?: unknown[]; artifactName?: string };
+  mac?: { minimumSystemVersion?: string; target?: unknown[]; artifactName?: string };
   nsis?: { differentialPackage?: boolean };
   appx?: { customManifestPath?: string; capabilities?: string[]; artifactName?: string; minVersion?: string };
   directories?: { buildResources?: string };
@@ -29,6 +29,7 @@ test("the updater reads the public GitHub repo's published releases", () => {
 });
 
 test("macOS builds a zip (Squirrel.Mac installs only from a zip), named per arch like the dmg", () => {
+  assert.equal(config.mac?.minimumSystemVersion, "13.0");
   assert.ok(config.mac?.target?.includes("zip"), "mac.target must include zip");
   assert.equal(config.mac?.artifactName, "Tovu-mac-${arch}.${ext}");
 });

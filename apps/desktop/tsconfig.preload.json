@@ -6,9 +6,8 @@
   // `tsconfig.main.json`'s strict ratchet; Tovu-Runner's equivalent `tsconfig.json` additionally
   // compiled `src/main/**`, which has no counterpart here until phase 2 of the port.
   //
-  // `preload.mts` -> `dist/preload/preload.mjs`: Electron 43 supports a native-ESM preload only in
-  // an unsandboxed, context-isolated renderer, which is exactly how `main.ts` creates the sites home
-  // window (and only that window — site-admin windows keep `sandbox: true` and the speech preload).
+  // Electron requires .mjs for ESM preloads. Only the unsandboxed Projects window loads
+  // `dist/preload/preload.mjs`, with context isolation enabled.
   //
   // `speech/preload-speech.cts` -> `dist/speech/preload-speech.cjs`: the site-admin windows'
   // sandboxed preload. Electron's sandboxed loader runs neither TypeScript nor ESM, so it must be

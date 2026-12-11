@@ -1738,8 +1738,7 @@ webview { display: flex; }
  * `container-type: inline-size` is scoped HERE rather than on `.main` deliberately. Containment
  * makes an element a containing block for `position: fixed` descendants and opens a new stacking
  * context, and `.main` contains the site `<webview>` and its overlays; this section contains a
- * form and nothing else. Chromium 150 ships with Electron 43, well past container queries'
- * Chromium 105 baseline.
+ * form and nothing else. Container queries are supported since Chromium 105.
  */
 .onboarding {
   container-type: inline-size;

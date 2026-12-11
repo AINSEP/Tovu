@@ -71,12 +71,8 @@ test("the compiled preload requires nothing but \"electron\" — a sandboxed pre
  *  whose `window.location.pathname` is `pathname`, returning every global it exposes to the page, in
  *  order. This checks capability exposure and the bridged calls without a real Electron process.
  *
- *  `exports` and `module` are supplied because the compiled CommonJS writes
- *  `Object.defineProperty(exports, "__esModule", …)`, and Electron's sandboxed loader supplies them
- *  too: its `runPreloadScript` (`lib/sandboxed_renderer/preload.ts`, read out of the installed
- *  Electron 43.6.0 framework's `sandbox_bundle`) compiles every preload as a function of
- *  `require, process, exports, module, …` and calls it with a fresh `{}` and `{ exports }`. Any
- *  OTHER free identifier the compiled output grows still throws here, as it would there. */
+ *  Keep the CommonJS exports, but leave Buffer and the immediate timers out of the VM.
+ *  Electron 45 removed those globals from sandboxed preloads. */
 function preloadAt(pathname: string) {
   const exposed: Record<string, any> = {};
   const invokes: unknown[][] = [];

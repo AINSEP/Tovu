@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 /**
  * @file CLI for the native-module smoke check (release plan, S3): runs the SHIPPED, signed binary
- * on THIS CPU, as `ELECTRON_RUN_AS_NODE=1`, and proves `better-sqlite3`, `sharp`, and `argon2` all
- * load and round-trip out of the staged `tovu/node_modules` — the same manual check
- * `build/entitlements.mac.plist`'s 2026-09-11 header comment records once by hand, now run on every
- * release build. `verify-package.ts` (S2) already proves the shipped BYTES are correct; this proves
- * the shipped NATIVE ADDONS actually load and run, which byte comparison alone cannot show.
+ * on THIS CPU, as `ELECTRON_RUN_AS_NODE=1`, and checks built-in SQLite plus the staged
+ * `better-sqlite3`, `sharp`, and `argon2` modules on every release build.
  * It then proves every static import of the shell and server entries resolves inside the shipped
- * tree (`buildEntryLoadScript`), which the byte check cannot show either. Finally it runs the
+ * tree (`buildEntryLoadScript`). Finally it runs the
  * existing owner-store CLI transport against the packaged binary and a disposable empty profile.
  *
  * All path-resolution and result-parsing logic lives in `../src/smoke-native.ts`, so it is
@@ -16,7 +13,7 @@
  * result into an exit code.
  *
  * Usage: node scripts/smoke-native.ts --platform-dir <dir-containing-mac-or-win-unpacked-output>
- * Exit codes: 0 = better-sqlite3, sharp, and argon2 all round-tripped inside the packaged binary,
+ * Exit codes: 0 = node:sqlite, better-sqlite3, sharp, and argon2 all round-tripped inside the packaged binary,
  *                 every static entry import resolved, and owner-store status found no legacy owner store.
  *             1 = any check failed, the executable/node_modules could not be located or spawned,
  *                 or the child's output could not be parsed.
@@ -132,7 +129,7 @@ async function runGate({ targets, directory, ports }: { targets: SmokeTargets; d
   if (!result.ok) {
     fail({ message: "smoke-native: one or more native modules failed inside the packaged binary" });
   }
-  ports.out("smoke-native: OK — better-sqlite3, sharp, and argon2 all round-tripped\n");
+  ports.out("smoke-native: OK — node:sqlite, better-sqlite3, sharp, and argon2 all round-tripped\n");
   checkEntryImports({ targets, ports });
   const reply = await ports.ownerStatus({ targets, directory });
   assertPackagedOwnerStoreStatus({ reply });

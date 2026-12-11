@@ -185,11 +185,8 @@ function loadSitesHome<W extends SitesHomeWindow>(
 /**
  * Open the sites home UI, ported from Tovu-Runner (the Projects screen). Boot mode 0 — see `main.ts`'s header.
  *
- * Two webPreferences differ from the admin window (`app-window.ts`). `sandbox: false` is forced by
- * the renderer rather than chosen: the sites preload is a native-ESM preload and Electron 43 loads
- * one only in an unsandboxed renderer. `webviewTag: true` is what lets a project tab embed that
- * site's own `tovu serve` output in a `<webview>` inside THIS window (`App.tsx`'s `SiteWorkspace`) —
- * matching Tovu-Runner's own `main.ts`, which needs the same tag for the same reason.
+ * Only this window loads a native ESM preload, which requires `sandbox: false`
+ * (Electron docs/tutorial/esm.md). Its project tabs need `webviewTag: true` to embed sites.
  *
  * `webviewTag` on its own lets the PAGE choose the guest's `webPreferences` via attributes. Runner
  * writes those attributes today (partition aside — see `SiteWorkspace`'s own doc on why this

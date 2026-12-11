@@ -161,7 +161,7 @@ import { createTovuErrorReporter } from "../../../website/src/server/runtime/com
 import { resolveJiniVersion } from "../../../website/src/server/runtime/composition/build-constants.ts";
 import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
-import { bindDesktopSiteFetch } from "./boot/site-session-fetch.ts";
+import { bindDesktopSiteFetch, declineBackgroundClientCertificate } from "./boot/site-session-fetch.ts";
 import { createDesktopResources } from "../desktop-resources.ts";
 import type { ProjectIpcDeps } from "../project-ipc.types.ts";
 import { bindDesktopSiteExit, createSiteMaintenanceTick } from "../project-ipc.site-lifecycle.ts";
@@ -295,11 +295,8 @@ const SPEECH_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "speech", "preload-s
  *  absence rather than opening a blank window on a source-only checkout. */
 const SITES_RENDERER_PATH = path.join(DESKTOP_ROOT, "dist", "renderer", "index.html");
 
-/** Preload for the SITES HOME window only. A native-ESM preload, which Electron 43 supports solely in an
- *  unsandboxed renderer — hence `sandbox: false` in {@link openSitesHomeWindow}, and hence site-admin
- *  windows keeping {@link SPEECH_PRELOAD_PATH} and `sandbox: true` untouched. It exposes BOTH
- *  `window.tovuRunner` and `window.tovuVoice`; see its own header on why the mic bridge had to be
- *  duplicated rather than shared. */
+/** Electron's ESM loader requires an unsandboxed renderer and a .mjs preload.
+ *  Only Projects needs it. Admin windows and guests keep the sandboxed speech bundle. */
 const SITES_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "preload", "preload.mjs");
 
 /** The Tovu mark for the macOS dock tile — see {@link applyDockIcon}. Copied into this directory
@@ -549,6 +546,9 @@ const recoverDesktopWindow = createWindowRecovery<BrowserWindow>({
     });
     return response === 0;
   },
+});
+app.on("select-client-certificate", (event, contents, _url, _certificates, callback) => {
+  declineBackgroundClientCertificate({ event, contents, callback });
 });
 app.on("browser-window-created", (_event, window) => {
   window.webContents.on("did-finish-load", () => recoverDesktopWindow.reset({ window }));

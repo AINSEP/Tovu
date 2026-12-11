@@ -16,7 +16,7 @@ import type { OwnerStoreCliOptions } from "./owner-store-cli.ts";
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "smoke-native.ts");
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const NATIVE_OK = JSON.stringify({ betterSqlite3: { ok: true }, sharp: { ok: true }, argon2: { ok: true } });
+const NATIVE_OK = JSON.stringify({ nodeSqlite: { ok: true }, betterSqlite3: { ok: true }, sharp: { ok: true }, argon2: { ok: true } });
 const ENTRIES_OK = JSON.stringify({ ok: true, unresolved: [] });
 const OWNER_OK: OwnerStoreReply<'status'> = { version: 1, ok: true, action: 'status', data: { legacy: 'none', entries: 0, grants: 0 } };
 
@@ -60,7 +60,7 @@ test("a healthy package passes both checks, run as Node with no inherited NODE_P
     assert.equal(run.env.NODE_PATH, "", "a host NODE_PATH would let a missing shipped module resolve anyway");
     assert.equal(run.cwd, path.dirname(exe));
   }
-  assert.ok(fixture.out.some((line) => line.includes("better-sqlite3, sharp, and argon2 all round-tripped")));
+  assert.ok(fixture.out.some((line) => line.includes("node:sqlite, better-sqlite3, sharp, and argon2 all round-tripped")));
   assert.ok(fixture.out.some(line => line.includes("every static import of the shell and server entries resolves")));
   assert.equal(fixture.out.at(-1), "smoke-native: OK — packaged owner-store status: no legacy owner store in an empty temporary profile\n");
   assert.deepEqual(fixture.err, []);
@@ -95,7 +95,7 @@ test("native-module child failures: spawn error, non-zero exit, unparseable outp
     [{ status: 1, stdout: "partial" }, /^smoke-native: child failed \(code 1, signal none\)\npartial$/],
     [{ status: null, signal: "SIGKILL", stdout: undefined }, /^smoke-native: child failed \(code none, signal SIGKILL\)\n$/],
     [{ stdout: "not json" }, /could not parse smoke output as JSON/],
-    [{ stdout: JSON.stringify({ betterSqlite3: { ok: true }, sharp: { ok: false, error: "dlopen" }, argon2: { ok: true } }) },
+    [{ stdout: JSON.stringify({ nodeSqlite: { ok: true }, betterSqlite3: { ok: true }, sharp: { ok: false, error: "dlopen" }, argon2: { ok: true } }) },
       /^smoke-native: one or more native modules failed inside the packaged binary$/],
   ];
   for (const [run, expected] of cases) {

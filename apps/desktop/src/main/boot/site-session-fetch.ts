@@ -3,6 +3,16 @@ import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 type Target = 'desktop.site-preview.fetch' | 'desktop.site-tools.fetch';
 type SiteFetch = (required: { partition: string; url: string; init?: RequestInit }) => Promise<Response>;
 
+/** Electron 44+ otherwise sends the first matching OS certificate on background requests. */
+export function declineBackgroundClientCertificate(
+  { event, contents, callback }: { event: { preventDefault(): void }; contents: object | null; callback: () => void },
+  _optional = {},
+): void {
+  if (contents !== null) return;
+  event.preventDefault();
+  callback();
+}
+
 /** Track only a fixed target. The selected native session owns cookies and the response stream. */
 export function bindDesktopSiteFetch(
   { session, operation, operations }: {

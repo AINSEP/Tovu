@@ -26,7 +26,8 @@ if (!out || inputs.length < 2) {
 }
 try {
   const merged = mergeMacManifests({ inputs: inputs.map((file) => ({ label: file, manifest: yaml.load(readFileSync(file, "utf8")) })) });
-  writeFileSync(out, yaml.dump(merged, { lineWidth: -1 }));
+  // electron-updater compares os.release() (Darwin 22 for macOS 13). Keep Monterey on its last working build.
+  writeFileSync(out, yaml.dump({ ...merged, minimumSystemVersion: "22.0.0" }, { lineWidth: -1 }));
   console.log(`merge-latest-mac: wrote ${out} (${merged.version}: ${merged.files.map((entry) => entry.url).join(", ")})`);
 } catch (error) {
   console.error(`merge-latest-mac: ${(error as Error).message}`);

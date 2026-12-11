@@ -50,6 +50,7 @@ test("the CLI writes a YAML manifest electron-updater's parser reads back, and f
     { url: 'Tovu-mac-x64.zip', sha512: 'zip-x64', size: 100 },
   ]);
   assert.equal(parsed.version, '0.2.0');
+  assert.equal(parsed.minimumSystemVersion, '22.0.0', 'macOS 13 is Darwin 22');
   assert.equal(parsed.path, 'Tovu-mac-x64.zip');
   assert.equal(parsed.sha512, 'zip-x64');
   assert.equal(parsed.releaseDate, '2026-09-23T11:00:00.000Z');
