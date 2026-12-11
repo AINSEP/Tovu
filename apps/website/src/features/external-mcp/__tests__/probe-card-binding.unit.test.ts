@@ -11,17 +11,15 @@ import { InMemoryExternalMcpServerRepo } from '../external-mcp-store.memory.js';
 import type { ExternalMcpToolDeps } from '@jini-ai/core/contracts/site/external-mcp-tool-ports';
 
 /**
- * @file B199, verification only: how the `external_mcp_save` card and the injected live probe are
- * bound to ONE server, witnessed at the `tool-registrations.ts` boundary with an injected probe, an
- * in-memory repo and the real card exchange. No product policy is decided here.
+ * @file B199: how the `external_mcp_save` card and the injected live probe are bound to ONE server,
+ * witnessed at the `tool-registrations.ts` boundary with an injected probe, an in-memory repo and the
+ * real card exchange.
  *
- * Witness 1 (probe count): `external_mcp_test_connection` is documented as a readiness check that
- * "does NOT ... make a network call to the remote server" (Jini `agent-tools.ts` description;
- * `assistant/__tests__/tool-registrations.external-mcp.test.ts` section 7 is titled "readiness
- * only, never connects"). It is therefore a PRODUCT EXPECTATION, not an incidental design choice. But the
- * handler runs the injected live probe whenever one is wired, and production wires one
- * (`tool-catalog-manifest.ts` passes `probe: probeExternalMcpServer`). That witness is a todo until the
- * owner decides which side moves; the handler's own header ("never opens a socket") is stale too.
+ * Witness 1 (probe count): owner decision 11-29 (TB15) — `external_mcp_test_connection` must actually
+ * contact the remote server. Jini 0.7.14's description says so ("Tests a saved, enabled hosted external
+ * MCP server live"), and production wires the probe (`tool-catalog-manifest.ts` passes
+ * `probe: probeExternalMcpServer`). So the check runs exactly one live probe of the SAVED server, even
+ * while an unsubmitted proposal card for it is open, and returns the probe's own result.
  *
  * Witness 2 (identity): a submitted id other than the one the card was opened for must not save or
  * probe a different server. The shipped exchange strips `id` before the handler, so the handler's id
@@ -63,10 +61,9 @@ async function harness() {
   return { repo, approved, other, probed, surfaces, handlerFor, ctxFor, controller };
 }
 
-// RED today: an open, unapproved proposal exists and the readiness check still opens a live probe.
-// Repro: wire `externalMcpProbe`, open `external_mcp_save` for a saved id (do not submit), call
-// `external_mcp_test_connection` with that id -> the probe is called once; the documented contract says zero.
-test('test connection does not run a live probe for an unchanged unapproved proposal', { todo: 'B199: the readiness check runs the injected live probe although its documented contract is no network call; owner decides which side moves' }, async t => {
+// B199 (owner TB15): Test connection is a live probe. An open, unsubmitted proposal does not change
+// which server is probed: the saved one, once, and the probe's result is what the caller sees.
+test('test connection runs one live probe of the saved server, even with a proposal card open', async t => {
   const h = await harness(); t.after(() => h.controller.abort());
   const emissions: SurfaceEmission[] = [];
   void h.handlerFor('external_mcp_save')(
@@ -75,8 +72,9 @@ test('test connection does not run a live probe for an unchanged unapproved prop
   );
   await turn();
   assert.equal(emissions.length, 1, 'an unapproved proposal is open');
-  await h.handlerFor('external_mcp_test_connection')(h.ctxFor({ id: 'approved' }));
-  assert.deepEqual(h.probed, [], 'the readiness check ran no live probe');
+  const result = await h.handlerFor('external_mcp_test_connection')(h.ctxFor({ id: 'approved' }));
+  assert.deepEqual(h.probed, ['approved'], 'exactly one live probe, of the saved server');
+  assert.deepEqual(result, { ok: true, body: {} }, 'the live probe result is returned as-is');
 });
 
 test('changing a proposed id does not execute or save a different server', async t => {

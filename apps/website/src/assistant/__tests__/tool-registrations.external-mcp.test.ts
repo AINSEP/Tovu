@@ -504,7 +504,8 @@ test("an invalid submission (a stdio server with no command) is reported as { sa
 });
 
 // ---------------------------------------------------------------------------
-// 7. external_mcp_test_connection — readiness only, never connects
+// 7. external_mcp_test_connection with no live-probe port wired (the configuration fallback).
+//    Production wires the live probe (owner TB15); see probe-card-binding.unit.test.ts.
 // ---------------------------------------------------------------------------
 
 test("external_mcp_test_connection: unknown id reports ok:false with a named reason, does not throw", async () => {
