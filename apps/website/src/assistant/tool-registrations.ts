@@ -1,4 +1,3 @@
-import { SITE_CONSENT_DEFAULTS } from "@jini-ai/cookie-consent/site/config";
 import type { BatchableTool } from "@jini-ai/core";
 import { withBatchInput } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -466,7 +465,9 @@ function batchAssistantRegistrations(scopedRegistrations: ToolRegistration[], op
 }
 
 
-// These examples move into the owning descriptors in Jini 0.7.12, then this temporary map is deleted.
+// Why: Jini quarantines a command whose required id/URL field has no authored example, so these tools
+// would vanish from search. Jini 0.7.14 authors examples for consent, transfer, email-template, webhook,
+// chat-read and search-provider tools; the entries left here wait on their Jini descriptors (owner order #28).
 const hostInputExamples: Readonly<Record<string, NonNullable<ToolRegistration["descriptor"]["inputExample"]>>> = {
   backup_execute_restore: { restorePointId: "pre-launch-backup" },
   backup_plan_restore: { restorePointId: "pre-launch-backup" },
@@ -496,22 +497,6 @@ const hostInputExamples: Readonly<Record<string, NonNullable<ToolRegistration["d
     restorePointId: "pre-launch-backup", drift: "none", intent: "view", issuedAt: "2026-12-09T12:00:00Z",
   } },
   site_guide: { operation: "overview" },
-  assistant_chat_read: { chatId: "chat-january-content-planning" },
-  consent_publish_settings: { draftId: "consent-draft-3", expectedPublishedId: "consent-policy-2" },
-  consent_update_settings: {
-    config: { ...SITE_CONSENT_DEFAULTS, enabled: true, privacyPolicyUrl: "/privacy", customCss: "" },
-    expectedDraftId: "consent-draft-3",
-  },
-  database_transfer_run: { planId: "backup-transfer-plan-4" },
-  email_template_create: { name: "New member welcome", subject: "Welcome to the studio" },
-  email_template_edit: { id: "welcome-email", html: "<!doctype html><html><body><p>Welcome to the studio.</p></body></html>", expectedVersion: 3 },
-  email_template_get: { id: "welcome-email" },
-  search_set_provider: { providerId: "builtin" },
-  webhooks_create_subscription: { label: "Post notifications", targetUrl: "https://example.com/webhooks/tovu", topics: ["post.published"] },
-  webhooks_update_subscription: { subscriptionId: "post-notifications", label: "Post notifications", targetUrl: "https://example.com/webhooks/site", topics: ["post.published"], expectedVersion: 3 },
-  webhooks_get_deliveries: { subscriptionId: "post-notifications", limit: 10 },
-  webhooks_pause_subscription: { subscriptionId: "post-notifications", paused: true },
-  webhooks_delete_subscription: { subscriptionId: "post-notifications" },
 };
 
 export function withHostInputExample({ registration }: { registration: ToolRegistration }, _options = {}): ToolRegistration {
