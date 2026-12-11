@@ -10,13 +10,13 @@ Size: EASY = overnight batch 1 · HARD = later
 | # | Order | Repo | Status |
 |---|---|---|---|
 | 1 | Desktop sign-ins open in the default browser, not Tovu's own window (12-07) | Tovu | FIXED-PENDING-CI (442a370b46, c44c516399); own-server windows need Jini 0.7.15 isExternalSignInUrl; manual check: session.fetch sends the login cookie |
-| 2 | Guards stop matching bare "token" / "routing" (guards.ts:33-34) (12-09) | Jini | OPEN |
-| 3 | Approval wait ~30 min, not 2 (core approval.ts:15) (12-09) | Jini | OPEN |
+| 2 | Guards stop matching bare "token" / "routing" (guards.ts:33-34) (12-09) | Jini | DONE in Jini 0.7.15; Tovu on it (bbf55aba0d) |
+| 3 | Approval wait ~30 min, not 2 (core approval.ts:15) (12-09) | Jini | DONE in Jini 0.7.15; Tovu on it (bbf55aba0d) |
 | 4 | Tool-turn cap 100 + Continue button (Jini 8, Tovu BYOK 24) (12-09) | Jini+Tovu | Tovu cap 100 FIXED-PENDING-CI (b7273d23ed); Jini turn counting + Continue button OPEN |
-| 8 | "Continue in new chat" notice every 50k after 200k, with tooltip (12-10) | Jini | OPEN |
-| 9 | Frontend-control metadata: scroll/press_key/go_back/wait_for/upload_file (0.7.12 queue 8) | Jini | OPEN |
-| 10 | Plugin lock expires (persistent-state.ts:18 staleMs Infinity) (queue 9) | Jini | OPEN |
-| 11 | redactValue stops masking numbers / parts of words (queue 5) | Jini | OPEN |
+| 8 | "Continue in new chat" notice every 50k after 200k, with tooltip (12-10) | Jini | DONE in Jini 0.7.15; Tovu on it (bbf55aba0d) |
+| 9 | Frontend-control metadata: scroll/press_key/go_back/wait_for/upload_file (0.7.12 queue 8) | Jini | DONE in Jini 0.7.15; Tovu on it (bbf55aba0d) |
+| 10 | Plugin lock expires (persistent-state.ts:18 staleMs Infinity) (queue 9) | Jini | DONE in Jini 0.7.15; Tovu on it (bbf55aba0d) |
+| 11 | redactValue stops masking numbers / parts of words (queue 5) | Jini | DONE in Jini 0.7.15; Tovu on it (bbf55aba0d) |
 | 17 | Consent preview-switcher bug (site-consent-http.ts:44) | Tovu | FIXED-PENDING-CI (4c110049ab) |
 | 25 | B199 Test-connection live probe (probe-card-binding.unit.test.ts:69 todo) | Tovu | FIXED-PENDING-CI (3d2692ccfb) |
 | 28 | Remove Tovu's hostInputExamples map (tool-registrations.ts:470), Jini 0.7.12 replaced it | Tovu | PARTIAL: FIXED-PENDING-CI (ff0d4ea525) for the 13 Jini-covered entries; 22 still need Jini-authored examples |
