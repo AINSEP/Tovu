@@ -454,7 +454,9 @@ test("exportSite: writes the expected file tree for the seeded demo workspace, w
   const home = readFileSync(path.join(outputDir, "index.html"), "utf8");
   assert.match(home, /<!doctype html>/i, "home is a full HTML document, not a fragment");
   for (const file of ["index.html", "welcome/index.html", "404.html"]) {
-    assert.match(readFileSync(path.join(outputDir, file), "utf8"), /<meta name="referrer" content="strict-origin-when-cross-origin">/, file);
+    const html = readFileSync(path.join(outputDir, file), "utf8");
+    assert.match(html, /<meta name="referrer" content="strict-origin-when-cross-origin">/, file);
+    assert.doesNotMatch(html, /Marker: shared header|`variant: "tree"` is REQUIRED/, file);
   }
 });
 

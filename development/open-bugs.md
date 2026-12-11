@@ -54,7 +54,8 @@ Fixing one is its own piece of work: write the failing test first, then change t
 
 ## 2026-12-10 — Starter template's developer comments ship in every public page
 - Discovery: stress run 2, R2-BUG-5. Every theme copied from the starter carries them.
-- Status: OPEN.
+- 5 Whys / Root: The starter stores authoring notes in HTML comments. Theme duplication copies those bytes. Static partial expansion and Liquid/Handlebars rendering preserve the comments. The public HTML response had no comment filter. Static publish/export used that same response as input.
+- Status: FIXED-PENDING-CI.
 
 ## 2026-12-10 — Admin API gaps found while seeding the stress site
 - Discovery: stress run 2, R2-BUG-6.

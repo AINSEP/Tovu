@@ -3,10 +3,11 @@ import { failureReporterOf, reportServerFailure } from "../../shared/failure-rec
 import { publishVisitorPage } from '#src/features/theme/visitor-publication';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { injectPublishedWebMcp } from '#src/features/webmcp/published-html';
+import { stripDeveloperComments } from '#src/platform/html/published-developer-comments';
 
 /** A single response seam covers static-theme, templated and HTML-format pages,
- * product pages and the local app used by static export. No route renderer needs
- * a WebMCP dependency. Requests for assets/admin/APIs never read this policy. */
+ * product pages and the local app used by static export. Strip authoring comments here after
+ * all tiers have rendered, including themed errors. WebMCP applies only to successful pages. */
 export function applyPublishedWebMcp(
   { app, readEnabled, allowsVisitorPublication, workspaceId }: { app: Express; workspaceId?: string; readEnabled: () => Promise<boolean>; allowsVisitorPublication?: (args: { path: string }) => Promise<boolean> },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {},
@@ -26,11 +27,13 @@ export function applyPublishedWebMcp(
     }
     const send = res.send;
     res.send = function (body: unknown): Response {
-      if (typeof body !== 'string' || res.statusCode >= 400) return send.call(this, body);
+      if (typeof body !== 'string') return send.call(this, body);
       const type = String(res.getHeader('content-type') ?? '');
       const htmlType = type.includes('text/html') || (!type && /^\s*(?:<!doctype html|<html\b)/i.test(body));
       if (!htmlType) return send.call(this, body);
-      const html = injectPublishedWebMcp({ html: body, enabled });
+      const stripped = stripDeveloperComments({ html: body });
+      if (res.statusCode >= 400) return send.call(this, stripped);
+      const html = injectPublishedWebMcp({ html: stripped, enabled });
       // Read authoritative content only when the rendered page actually contains the widget.
       if (allowsVisitorPublication && !isStaticExport && html.includes('tovu-site-assistant-root')) {
         void Promise.resolve().then(() => allowsVisitorPublication({ path: req.path })).catch(error => {
