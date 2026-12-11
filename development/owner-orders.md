@@ -9,22 +9,22 @@ Size: EASY = overnight batch 1 · HARD = later
 ## Easy (overnight batch 1)
 | # | Order | Repo | Status |
 |---|---|---|---|
-| 1 | Desktop sign-ins open in the default browser, not Tovu's own window (12-07) | Tovu | FIXED-PENDING-CI (7e140342ed, 525af3f4c9); own-server windows need Jini 0.7.15 isExternalSignInUrl; manual check: session.fetch sends the login cookie |
+| 1 | Desktop sign-ins open in the default browser, not Tovu's own window (12-07) | Tovu | FIXED-PENDING-CI (442a370b46, c44c516399); own-server windows need Jini 0.7.15 isExternalSignInUrl; manual check: session.fetch sends the login cookie |
 | 2 | Guards stop matching bare "token" / "routing" (guards.ts:33-34) (12-09) | Jini | OPEN |
 | 3 | Approval wait ~30 min, not 2 (core approval.ts:15) (12-09) | Jini | OPEN |
-| 4 | Tool-turn cap 100 + Continue button (Jini 8, Tovu BYOK 24) (12-09) | Jini+Tovu | Tovu cap 100 FIXED-PENDING-CI (febfca51e1); Jini turn counting + Continue button OPEN |
+| 4 | Tool-turn cap 100 + Continue button (Jini 8, Tovu BYOK 24) (12-09) | Jini+Tovu | Tovu cap 100 FIXED-PENDING-CI (b7273d23ed); Jini turn counting + Continue button OPEN |
 | 8 | "Continue in new chat" notice every 50k after 200k, with tooltip (12-10) | Jini | OPEN |
 | 9 | Frontend-control metadata: scroll/press_key/go_back/wait_for/upload_file (0.7.12 queue 8) | Jini | OPEN |
 | 10 | Plugin lock expires (persistent-state.ts:18 staleMs Infinity) (queue 9) | Jini | OPEN |
 | 11 | redactValue stops masking numbers / parts of words (queue 5) | Jini | OPEN |
-| 17 | Consent preview-switcher bug (site-consent-http.ts:44) | Tovu | FIXED-PENDING-CI (66a5981747) |
-| 25 | B199 Test-connection live probe (probe-card-binding.unit.test.ts:69 todo) | Tovu | FIXED-PENDING-CI (708489b44c) |
-| 28 | Remove Tovu's hostInputExamples map (tool-registrations.ts:470), Jini 0.7.12 replaced it | Tovu | PARTIAL: FIXED-PENDING-CI (0b8abf2b2b) for the 13 Jini-covered entries; 22 still need Jini-authored examples |
-| 29 | Remove Tovu's own "Never invent a tool" line (assistant-byok-preflight.ts:22) | Tovu | FIXED-PENDING-CI (f9b49d75c1) |
-| 30 | Local owner chats get full Mac access (Jini 0.7.14 `filesystemAccess:'local-full'`) | Tovu | FIXED-PENDING-CI (abec64426a, 148f20b74d) |
+| 17 | Consent preview-switcher bug (site-consent-http.ts:44) | Tovu | FIXED-PENDING-CI (4c110049ab) |
+| 25 | B199 Test-connection live probe (probe-card-binding.unit.test.ts:69 todo) | Tovu | FIXED-PENDING-CI (3d2692ccfb) |
+| 28 | Remove Tovu's hostInputExamples map (tool-registrations.ts:470), Jini 0.7.12 replaced it | Tovu | PARTIAL: FIXED-PENDING-CI (ff0d4ea525) for the 13 Jini-covered entries; 22 still need Jini-authored examples |
+| 29 | Remove Tovu's own "Never invent a tool" line (assistant-byok-preflight.ts:22) | Tovu | FIXED-PENDING-CI (aa0efa4ea1) |
+| 30 | Local owner chats get full Mac access (Jini 0.7.14 `filesystemAccess:'local-full'`) | Tovu | FIXED-PENDING-CI (5aa465874e, 93a7736e0c) |
 | 31 | Shard Tovu ci.yml build-and-test (steps >10 min) | Tovu | ci.yml has no slow test step left (moved to nightly.yml in 5cd9b7be07); nightly timings unchecked |
-| 32 | Fix stale trackers (Tovu open-bugs personal-MCP-off; Jini todo.md 0.7.9 tools) | both | Tovu FIXED-PENDING-CI (f20370660d); Jini todo.md done (Jini d22c993de) |
-| 33 | Site transfer copies agent_pause_holds, skips blob_gc_journal (11-30, unverified) | Tovu/Jini | FIXED-PENDING-CI (632a84e6f1) |
+| 32 | Fix stale trackers (Tovu open-bugs personal-MCP-off; Jini todo.md 0.7.9 tools) | both | Tovu FIXED-PENDING-CI (08bf7676b4); Jini todo.md done (Jini d22c993de) |
+| 33 | Site transfer copies agent_pause_holds, skips blob_gc_journal (11-30, unverified) | Tovu/Jini | FIXED-PENDING-CI (76848b73c5) |
 
 ## Hard (later)
 | # | Order | Repo | Status |
