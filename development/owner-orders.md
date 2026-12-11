@@ -53,4 +53,4 @@ Size: EASY = overnight batch 1 · HARD = later
 | 34 | Move Tovu to Jini 0.7.15; Continue button on `max_tool_turns`; pass `isExternalSignInUrl` to the app-window policy | Tovu | FIXED-PENDING-CI (bbf55aba0d + next 2); CLI daemon runs have no turn cap/end reason; "Continue in new chat" needs a Tovu fork-from-message action (none exists) |
 | 35 | Jini examples for the 22 tools still in Tovu hostInputExamples (#28 rest) | Jini | OPEN |
 | 36 | "Continue in new chat" notice: Tovu has no fork-from-message action and admin-shell does not forward onForkFromMessage | Tovu+Jini | OPEN (HARD) |
-| 37 | Tovu cloud tests red: ~565 tests need migrating to Jini 0.7.5→0.7.15 contract changes (schemas, UI, persistence, CSS, i18n); ~420 more wait on the Jini safe-failure fix (open-bugs 2026-12-11). 17 fixed in fc7414a580 | Tovu+Jini | OPEN (HARD) |
+| 37 | Tovu cloud tests red: ~565 tests need migrating to Jini 0.7.5→0.7.15 contract changes (schemas, UI, persistence, CSS, i18n); ~420 more wait on the Jini safe-failure fix, shipping in Jini 0.7.16 (steward confirmed 12-11; bump Tovu then rerun). 17 fixed in fc7414a580 | Tovu+Jini | OPEN (HARD) |
