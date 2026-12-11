@@ -5,6 +5,7 @@ import { assertThemeFileWritable, findThemeOrThrow, isShapeRejection, type Theme
 import { readThemeFileVersion } from "@jini-ai/cms/themes/files/atomic-write";
 import { themeFileWritePorts } from "./theme-file-write-ports.js";
 import { validateThemeFileWrite } from "./theme-file-writing.js";
+import { assertNoRawExternalEmbeds } from './raw-embed-policy.js';
 import { ThemeFileChangedError } from './theme-file-errors.js';
 import { runReviewedThemeFileWrite } from '@jini-ai/cms/themes/files/reviewed-write';
 import { THEME_WRITE_PERMISSION } from './agent-tools.js';
@@ -52,7 +53,12 @@ export function protectThemeFileTools(
             const theme = findThemeOrThrow({ routeDeps: deps, themeId });
             assertThemeFileWritable({ theme, relativePath });
             const file = { themeDir: theme.dir, themesRoot: deps.themesDir, relativePath };
-            if (toolId === 'theme_write_file') validateThemeFileWrite({ ...file, content: requireString({ input, key: 'content' }) }, { overwriteOversized: input.overwriteOversized === true });
+            if (toolId === 'theme_write_file') {
+              const content = requireString({ input, key: 'content' });
+              validateThemeFileWrite({ ...file, content }, { overwriteOversized: input.overwriteOversized === true });
+              // Check every complete replacement before the batch writes its first file.
+              assertNoRawExternalEmbeds({ relativePath, content });
+            }
             return { file, ...readThemeFileVersion({ ...file, ports: themeFileWritePorts }) };
           } });
         },

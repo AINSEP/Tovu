@@ -1,6 +1,7 @@
 import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeRejection, type ThemeToolDeps } from "./asset-operations.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 import { describeHardcodedLinkList } from "./hardcoded-link-lists.js";
+import { assertNoRawExternalEmbeds } from "./raw-embed-policy.js";
 import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
@@ -29,6 +30,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
         assertThemeFileWritable({ theme, relativePath });
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content });
+        assertNoRawExternalEmbeds({ relativePath, content });
         let previousRevision: { trashedPath: string; note: string } | undefined;
         ctx.signal.throwIfAborted();
         writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content }, { overwriteOversized,
@@ -79,6 +81,8 @@ import { toThemeToolView } from "./theme-tool-view.js";
         const { nextContent, occurrencesReplaced } = applyThemeFileEdit({ currentContent, edit: { oldString, newString, replaceAll, ...(input.intent === "delete" ? { intent: "delete" as const } : {}) }, relativePath });
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content: nextContent });
+        // A replacement can complete a URL already partly present in the file.
+        assertNoRawExternalEmbeds({ relativePath, content: nextContent });
         ctx.signal.throwIfAborted();
         writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content: nextContent });
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
