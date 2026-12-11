@@ -23,7 +23,7 @@ const OPERATIONS = new Set([
   "desktop.preview.frame", "desktop.preview.listener", "desktop.preview.open", "desktop.preview.watch", "desktop.preview.unwatch",
   "desktop.site-preview.fetch", "desktop.site-tools.fetch", "desktop.site-copy.snapshot", "desktop.project.catalog", "desktop.project.lifecycle", "desktop.project.settings", "desktop.project.import",
   "desktop.project.write", "desktop.project.view", "desktop.project.signin", "desktop.owner-store", "desktop.storage.list", "desktop.storage.preview", "desktop.storage.act",
-  "desktop.site-maintenance", "desktop.server_exit", "desktop.sign-in.load",
+  "desktop.site-maintenance", "desktop.server_exit", "desktop.sign-in.handoff",
   "desktop.boot", "desktop.shell.load", "desktop.shell.mount", "desktop.shell.render", "desktop.window-recovery", "desktop.agent-scope.withdraw", "desktop.process_gone",
   "desktop.chat.start", "desktop.chat.attach", "desktop.chat.stop", "desktop.chat.status",
   "desktop.chat.inventory", "desktop.chat.conversation", "desktop.chat.directory", "desktop.chat.answer",

@@ -141,7 +141,7 @@ import { createKeyedSerializer, createChildEntries, createChildTransitions } fro
 // Signal rationale: Jini packages/desktop-host/src/shutdown/quit-signals.ts.
 import { createShutdownTracker, routeQuitSignals, decideBeforeQuit, createLastWindowQuitPrompt, type QuitPhase } from "@jini-ai/desktop-host/shutdown";
 // Repeated-quit/drain rationale: Jini/packages/desktop-host/src/shutdown/quit-drain-gate.ts.
-import { isShellPageUrl, isSameOrigin, isExternalBrowserUrl, installGuestWindowOpenPolicy } from "@jini-ai/desktop-host/electron/navigation-policy";
+import { isShellPageUrl, isSameOrigin } from "@jini-ai/desktop-host/electron/navigation-policy";
 import { isHostedSignInLinkPath, isHostedMcpSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 import { registerNativeSpeechIpc } from "@jini-ai/voice/desktop";
 import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
@@ -218,7 +218,7 @@ import { promptForSiteDir as promptForSiteFolder } from "./windows/site-folder-p
 import { createAppWindow } from "./windows/app-window.ts";
 import { desktopCopy } from "../desktop-i18n.ts";
 import { registerShellRecoveryIpc } from "../product-telemetry-ipc.ts";
-import { loadSignInPopup } from "./windows/sign-in-popup.ts";
+import { openSignInInBrowser } from "./windows/sign-in-browser-handoff.ts";
 import { createWindowRecovery } from "./windows/window-recovery.ts";
 import { openSitesHomeWindow as openSitesHomeWindowWith } from "./windows/sites-home-window.ts";
 import { openSiteWindow as openSiteWindowWith } from "./windows/site-window.ts";
@@ -874,32 +874,26 @@ function isShellPage({ raw }: { raw: string }, _optional = {}): boolean {
   } }, { attachUrl: process.env.TOVU_DESKTOP_URL?.trim() });
 }
 
-const signInWindows = new WeakSet<WebContents>();
-
 /** Every project tab's `<webview>` guest: same-origin navigation stays, the rest is denied or handed to
- *  the OS browser — see `guest-navigation.ts`. Registered once, globally, from the sites-home branch. */
+ *  the OS browser — see `guest-navigation.ts`. A same-site sign-in link goes to the default browser
+ *  too, through a one-use handoff (`sign-in-browser-handoff.ts`): never an app window on the site's
+ *  session (owner rule 2026-12-07). Registered once, globally, from the sites-home branch. */
 function registerGuestNavigationPolicy(): void {
   app.on("web-contents-created", (_event, contents) =>
     installWebviewGuestPolicy({ contents, isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl({ raw: url }), openExternal: ({ url }) => {
       const target = new URL(url);
       if (!isSupervisedGuestUrl({ raw: url }) || !isSameOrigin({ candidate: url, reference: contents.getURL() }) ||
           !(isHostedMcpSignInLinkPath({ pathname: target.pathname }) || isHostedSignInLinkPath({ pathname: target.pathname }))) return void shell.openExternal(url);
-      const popup = new BrowserWindow({ webPreferences: { session: contents.session, sandbox: true, contextIsolation: true, nodeIntegration: false } });
-      signInWindows.add(popup.webContents);
-      contents.session.setPermissionRequestHandler((wc, _permission, callback) => callback(!signInWindows.has(wc)));
-      contents.session.setPermissionCheckHandler((wc) => !wc || !signInWindows.has(wc));
-      installGuestWindowOpenPolicy({ contents: popup.webContents, isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl({ raw: url }), openExternal: ({ url: next }) => void shell.openExternal(next) });
-      popup.webContents.on("will-navigate", (event, next) => { if (!isExternalBrowserUrl({ raw: next })) event.preventDefault(); });
-      popup.webContents.on("will-redirect", (event) => { if (event.isMainFrame && !isExternalBrowserUrl({ raw: event.url })) event.preventDefault(); });
-      void loadSignInPopup({ popup, url, reporter: desktopReporter, offerRecovery: async ({ errorId }) => {
-        if (SELFTEST || contents.isDestroyed()) return;
-        const parent = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
-        if (!parent || parent.isDestroyed()) return;
-        await dialog.showMessageBox(parent, {
-          type: "error", message: "Could not open the sign-in page.",
-          detail: `Open the sign-in link again from the site. Reference ${errorId}.`, buttons: ["Back to site"],
-        });
-      } });
+      void openSignInInBrowser({ url, fetch: (input, init) => contents.session.fetch(input, init), openExternal: ({ url: handoff }) => shell.openExternal(handoff),
+        reporter: desktopReporter, offerRecovery: async ({ errorId }) => {
+          if (SELFTEST || contents.isDestroyed()) return;
+          const parent = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
+          if (!parent || parent.isDestroyed()) return;
+          await dialog.showMessageBox(parent, {
+            type: "error", message: "Could not open the sign-in page in your browser.",
+            detail: `Open the sign-in link again from the site. Reference ${errorId}.`, buttons: ["Back to site"],
+          });
+        } });
     } }));
 }
 

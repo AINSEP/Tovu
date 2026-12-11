@@ -3,6 +3,14 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-10 — Desktop opens external sign-in in its own blank window (repeat of 2026-12-07)
+- Discovery: owner, signing in to the Higgsfield MCP from a site in the desktop app. The Google login page opened in a Tovu Electron window with none of the owner's logins.
+- Symptom: same-site hosted sign-in links (`.../mcp-servers/:id/oauth/sign-in`, `.../agent-plugins/connections/sign-in/:handoffId`) opened a `BrowserWindow` on the site tab's session (`registerGuestNavigationPolicy`, `windows/sign-in-popup.ts`). Owner rule since 12-07: sign-ins and third-party pages always open in the default browser.
+- Class / Root: the sign-in routes need an admin session cookie, which only the app's session had, so the popup was built to reuse it. The 12-07 rule lived only in memory, not in a test: the popup test pinned the in-app window as correct, and no code path existed to give the default browser a one-hop credential.
+- Fix: one-use, 60-second handoff link (RFC 8252 style). The desktop mints it on the site tab's session (`POST /api/admin/v1/sign-in-handoffs`) and opens only that link with `shell.openExternal`; `GET /api/sign-in-handoff/:token` gives the browser a 2-minute session cookie scoped to that one sign-in path, then the normal web flow runs (binding cookie, provider, callback). Popup code and its permission handlers removed. Regression tests: `apps/desktop/src/window-navigation-policy.test.ts`, `apps/website/src/server/inbound/admin-http/__tests__/sign-in-handoff.unit.test.ts`.
+- Not covered: own-server site windows (`app-window.ts`, Jini `installAppWindowNavigationPolicy`) still `allow` a same-origin `window.open`, so a sign-in link there opens an Electron child window. Sites-home tabs (the normal mode) are fixed.
+- Status: FIXED-PENDING-CI (branch `fix/desktop-signin-default-browser`).
+
 ## 2026-12-10 — Claude Code can't start a run when personal MCP servers are OFF
 - Discovery: tovu-d6 stress run 2 (Opus agent), ADS-memory/reports/2026-12-10-tovu-stress/run-2-AC/BUGS.md R2-BUG-1.
 - Symptom: with personal MCP OFF, the first chat message gets a card "Claude Code can't hide its own tools" asking to turn personal MCP back ON; Cancel ends the run.

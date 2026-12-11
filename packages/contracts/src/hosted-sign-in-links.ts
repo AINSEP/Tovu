@@ -15,3 +15,12 @@ export function isHostedSignInLinkPath(required: { readonly pathname: string }, 
 export function isHostedMcpSignInLinkPath(required: { readonly pathname: string }, _optional: Record<string, never> = {}): boolean {
   return MCP_SIGN_IN_PATTERN.test(required.pathname);
 }
+
+/**
+ * Desktop sign-in handoff (RFC 8252 style). A site tab in the desktop app hands every sign-in link to
+ * the default browser, which has none of the app session's cookies. The app first asks the site, on its
+ * own session, to mint a one-use, short-lived link (`POST` the mint path with `{ path }`); only that
+ * link leaves the app. Opening it gives the browser a session cookie scoped to that one sign-in path.
+ */
+export const SIGN_IN_HANDOFF_MINT_PATH = "/api/admin/v1/sign-in-handoffs";
+export const SIGN_IN_HANDOFF_PATH = "/api/sign-in-handoff/:token";

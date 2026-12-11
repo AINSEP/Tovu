@@ -18,7 +18,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { runInNewContext } from "node:vm";
 import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-navigation";
 import * as signInLinks from "@tovu/contracts/hosted-sign-in-links";
-import { renderOAuthCallbackPage } from "../../website/src/server/inbound/public-http/routes/oauth/callback-page.ts";
+import { openSignInInBrowser } from "./main/windows/sign-in-browser-handoff.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -345,85 +345,74 @@ test("sites home: a remote popup is denied and handed to the OS browser; a main-
 });
 
 /** Execute the real registrar without booting the Electron application. */
-function registeredSignInGuest(current = `${APP_ORIGIN}/admin`) {
-  let requestPermission = (_contents: object, _permission: string, callback: (allowed: boolean) => void) => callback(true);
-  let checkPermission = (_contents: object | null) => true;
+function registeredSignInGuest(current = `${APP_ORIGIN}/admin`, { mintStatus = 200 }: { mintStatus?: number } = {}) {
+  const mints: { url: string; init: { method: string; credentials: string; body: string } }[] = [];
   class Contents extends EventEmitter {
     session = {
-      setPermissionRequestHandler(handler: typeof requestPermission) { requestPermission = handler; },
-      setPermissionCheckHandler(handler: typeof checkPermission) { checkPermission = handler; },
+      fetch: async (url: string, init: { method: string; credentials: string; body: string }) => {
+        mints.push({ url, init });
+        return { ok: mintStatus === 200, status: mintStatus, json: async () => ({ url: "/api/sign-in-handoff/ONE-USE-TOKEN" }) };
+      },
     };
     open!: (details: { url: string }) => WindowOpenResponse;
     getType() { return "webview"; }
     getURL() { return current; }
+    isDestroyed() { return false; }
     setWindowOpenHandler(handler: Contents["open"]) { this.open = handler; }
   }
-  const windows: Popup[] = [];
-  class Popup {
-    webContents = new Contents();
-    loaded = "";
-    closed = false;
-    readonly options: { webPreferences: Record<string, unknown> };
-    constructor(options: Popup["options"]) { this.options = options; windows.push(this); }
-    async loadURL(url: string) { this.loaded = url; }
-    close() { this.closed = true; }
-  }
+  const windows: unknown[] = [];
+  const dialogs: string[] = [];
   const app = new EventEmitter();
   const guest = new Contents();
   const opened: string[] = [];
   const source = fs.readFileSync(path.join(__dirname, "main/index.ts"), "utf8");
   const start = source.indexOf("function registerGuestNavigationPolicy(");
   const registrar = source.slice(start, source.indexOf("\n}\n", start) + 2);
-  const permissionWindows = source.match(/^const signInWindows = .+;$/m)?.[0] ?? "";
-  runInNewContext(`${stripTypeScriptTypes(permissionWindows + "\n" + registrar)}; registerGuestNavigationPolicy();`, {
-    app, BrowserWindow: Popup, URL, desktopReporter: {},
-    loadSignInPopup: ({ popup, url }: { popup: Popup; url: string }) => popup.loadURL(url), shell: { openExternal: (url: string) => opened.push(url) },
-    installWebviewGuestPolicy, installGuestWindowOpenPolicy, isSameOrigin, isExternalBrowserUrl, ...signInLinks,
+  runInNewContext(`${stripTypeScriptTypes(registrar)}; registerGuestNavigationPolicy();`, {
+    app, URL, SELFTEST: false, openSignInInBrowser,
+    BrowserWindow: class { constructor() { windows.push(this); } static fromWebContents() { return { isDestroyed: () => false }; } },
+    dialog: { showMessageBox: async (_parent: unknown, options: { detail: string }) => { dialogs.push(options.detail); } },
+    desktopReporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0001" }) },
+    shell: { openExternal: async (url: string) => { opened.push(url); } },
+    installWebviewGuestPolicy, isSameOrigin, ...signInLinks,
     isSupervisedGuestUrl: ({ raw }: { raw: string }) => { try { return [APP_ORIGIN, "http://127.0.0.1:4568"].includes(new URL(raw).origin); } catch { return false; } },
   });
   app.emit("web-contents-created", {}, guest);
-  return { guest, windows, opened, requestPermission: (contents: object, permission: string, callback: (allowed: boolean) => void) => requestPermission(contents, permission, callback), checkPermission: (contents: object | null) => checkPermission(contents) };
+  return { guest, windows, opened, mints, dialogs };
 }
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 const SIGN_IN_PATHS = [
   "/api/admin/v1/workspaces/ws-1/mcp-servers/widget/oauth/sign-in",
   `/api/admin/v1/workspaces/ws-1/agent-plugins/connections/sign-in/${"a".repeat(43)}`,
 ];
 
+// Regression (owner 2026-12-07, again 2026-12-10): Higgsfield sign-in opened in a blank app window on
+// the site's session instead of the user's logged-in default browser.
 for (const pathname of SIGN_IN_PATHS) {
-  test(`registered guest opens a same-session isolated sign-in window: ${pathname}`, () => {
-    const { guest, windows, opened } = registeredSignInGuest();
+  test(`registered guest sends a same-site sign-in link to the default browser through a one-use handoff: ${pathname}`, async () => {
+    const { guest, windows, opened, mints } = registeredSignInGuest();
     assert.deepEqual(guest.open({ url: APP_ORIGIN + pathname }), { action: "deny" });
-    assert.equal(windows.length, 1);
-    const popup = windows[0]!;
-    assert.equal(popup.loaded, APP_ORIGIN + pathname);
-    assert.deepEqual({ ...popup.options.webPreferences }, { session: guest.session, sandbox: true, contextIsolation: true, nodeIntegration: false });
-    assert.deepEqual(opened, []);
-    for (const url of ["https://provider.example/consent", "http://provider.example/consent", "file:///etc/passwd", "javascript:alert(1)"]) {
-      let prevented = false;
-      const event = { preventDefault: () => { prevented = true; } };
-      popup.webContents.emit("will-navigate", event, url);
-      assert.equal(prevented, !isExternalBrowserUrl({ raw: url }), url);
-      prevented = false;
-      popup.webContents.emit("will-redirect", { ...event, url, isMainFrame: true });
-      assert.equal(prevented, !isExternalBrowserUrl({ raw: url }), url);
-    }
-    assert.deepEqual(popup.webContents.open({ url: "https://provider.example/help" }), { action: "deny" });
-    assert.deepEqual(opened, ["https://provider.example/help"]);
-    assert.equal(popup.webContents.listenerCount("did-navigate"), 0);
-    const html = renderOAuthCallbackPage({ ok: true, messageType: "connected" });
-    const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
-    let finish: (() => void) | undefined;
-    runInNewContext(script, { window: { close: () => popup.close() }, setTimeout: (callback: () => void, delay: number) => { assert.equal(delay, 400); finish = callback; } });
-    assert.equal(popup.closed, false);
-    assert.ok(finish);
-    finish();
-    assert.equal(popup.closed, true, "the callback script requests close; native Electron admission is a separate smoke check");
+    await settle();
+    assert.equal(windows.length, 0, "no app window, on any session");
+    assert.deepEqual(mints.map(({ url, init }) => ({ url, method: init.method, credentials: init.credentials, body: JSON.parse(init.body) })),
+      [{ url: `${APP_ORIGIN}${signInLinks.SIGN_IN_HANDOFF_MINT_PATH}`, method: "POST", credentials: "include", body: { path: pathname } }]);
+    assert.deepEqual(opened, [`${APP_ORIGIN}/api/sign-in-handoff/ONE-USE-TOKEN`]);
   });
 }
 
-test("registered guest keeps other paths, origins, ports and schemes out of the sign-in window", () => {
-  const { guest, windows, opened } = registeredSignInGuest();
+test("a refused handoff opens nothing and tells the user with a reference", async () => {
+  const { guest, windows, opened, dialogs } = registeredSignInGuest(undefined, { mintStatus: 401 });
+  guest.open({ url: APP_ORIGIN + SIGN_IN_PATHS[0] });
+  await settle();
+  assert.equal(windows.length, 0);
+  assert.deepEqual(opened, []);
+  assert.deepEqual(dialogs, ["Open the sign-in link again from the site. Reference ERR-0000-0000-0000-0001."]);
+});
+
+test("registered guest sends other paths, origins, ports and schemes straight to the OS browser", async () => {
+  const { guest, windows, opened, mints } = registeredSignInGuest();
   const urls = [
     `${APP_ORIGIN}/admin`, `https://provider.example${SIGN_IN_PATHS[0]}`,
     `http://127.0.0.1:4568${SIGN_IN_PATHS[0]}`, `https://127.0.0.1:4567${SIGN_IN_PATHS[0]}`,
@@ -432,31 +421,19 @@ test("registered guest keeps other paths, origins, ports and schemes out of the 
     `${APP_ORIGIN}${SIGN_IN_PATHS[1]!.slice(0, -1)}`, "file:///etc/passwd", "javascript:alert(1)", "not a url",
   ];
   for (const url of urls) assert.deepEqual(guest.open({ url }), { action: "deny" }, url);
+  await settle();
   assert.equal(windows.length, 0);
+  assert.deepEqual(mints, []);
   assert.deepEqual(opened, urls.filter((raw) => isExternalBrowserUrl({ raw })));
   assert.equal(signInLinks.isHostedSignInLinkPath({ pathname: SIGN_IN_PATHS[0]! }), false);
 });
 
-test("registered guest requires a supervised site even when the sign-in origin matches", () => {
-  const { guest, windows, opened } = registeredSignInGuest("https://unmanaged.example/admin");
+test("registered guest requires a supervised site before minting a handoff", async () => {
+  const { guest, windows, opened, mints } = registeredSignInGuest("https://unmanaged.example/admin");
   const url = `https://unmanaged.example${SIGN_IN_PATHS[0]}`;
   assert.deepEqual(guest.open({ url }), { action: "deny" });
+  await settle();
   assert.equal(windows.length, 0);
+  assert.deepEqual(mints, []);
   assert.deepEqual(opened, [url]);
-});
-
-test("registered sign-in windows deny permissions while the site guest remains granted", () => {
-  const { guest, windows, requestPermission, checkPermission } = registeredSignInGuest();
-  for (const pathname of SIGN_IN_PATHS) guest.open({ url: APP_ORIGIN + pathname });
-  assert.equal(windows.length, 2);
-  for (const contents of [...windows.map(popup => popup.webContents), guest]) {
-    const expected = contents === guest;
-    for (const permission of ["media", "geolocation", "clipboard-read", "notifications"]) {
-      let allowed: boolean | undefined;
-      requestPermission(contents, permission, result => { allowed = result; });
-      assert.equal(allowed, expected, permission);
-    }
-    assert.equal(checkPermission(contents), expected);
-  }
-  assert.equal(checkPermission(null), true);
 });

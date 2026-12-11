@@ -453,6 +453,22 @@ export async function ownerBootRedemption(
   return { kind: "session", principal, setCookies: setCookieValues(res) };
 }
 
+/** The desktop sign-in handoff's credential (`sign-in-handoff.ts`): a short session row whose cookie
+ * the browser sends only to `path`. The handoff was minted on this principal's own session, so no
+ * second sign-in or MFA step applies. Same cookie name `readSessionToken` reads first.
+ * @complexity O(1): one session write. */
+export async function setPathScopedSession(
+  { deps, res, principalId, path, ttlMs }: { deps: SessionAuthDeps; res: Response; principalId: string; path: string; ttlMs: number },
+  { localOwnerSignIn = bootLocalOwnerSignIn }: { localOwnerSignIn?: LocalOwnerSignInPolicy } = {},
+): Promise<void> {
+  await deps.identityReady;
+  const { rawToken } = await createSessionForPrincipal({
+    deps: authServiceDepsFrom(deps), input: { workspaceId: deps.workspaceId, principalId },
+  }, { sessionTtlMs: ttlMs });
+  const name = localOwnerSignIn.enabled ? localSessionCookieName(res.req) : SESSION_COOKIE;
+  res.cookie(name, rawToken, { httpOnly: true, path, maxAge: ttlMs, sameSite: "strict", secure: true });
+}
+
 /** The `Set-Cookie` values written so far, in order. */
 function setCookieValues(res: Response): readonly string[] {
   const header = res.getHeader?.("set-cookie");

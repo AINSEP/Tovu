@@ -1,4 +1,5 @@
-import { registerAuthRoutes, requireAdminSession, type AdminSignInPort } from "#src/server/inbound/admin-http/dev-auth";
+import { registerAuthRoutes, requireAdminSession, setPathScopedSession, type AdminSignInPort } from "#src/server/inbound/admin-http/dev-auth";
+import { registerSignInHandoffRoutes } from "#src/server/inbound/admin-http/sign-in-handoff";
 import { requirePublishTrust } from "#src/server/inbound/admin-http/publish-trust-auth";
 import { healthRoute, healthzRoute } from "@jini-ai/cms/public-http/routes/ops/health";
 import { mountPublicJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
@@ -98,6 +99,8 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
         revocations: createPublishTrustRevocationReader(revocationStore),
       }));
       app.use("/api/admin", requireAdminSession(deps));
+      // After the gate: the mint route reads the session principal; the redeem route is public.
+      registerSignInHandoffRoutes({ app, ports: { setPathScopedSession: (input) => setPathScopedSession({ deps, ...input }) } });
     },
   };
 }
