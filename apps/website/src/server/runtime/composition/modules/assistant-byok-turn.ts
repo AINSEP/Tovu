@@ -21,15 +21,13 @@ import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
 
 /** Raises the bound each `run*ToolTurn` adapter would otherwise take from its own
- *  `DEFAULT_MAX_TOOL_TURNS` (8 — verified directly in all four of `@jini-ai/agent-runtime`'s
- *  `providers/{anthropic-messages,openai-chat,azure-chat,google-messages}.ts`, each of which reads
- *  `options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS`). 8 is sized for a caller that names a real tool
- *  per action; this route's meta-tool surface costs up to 3 calls per real action
- *  (`search_tools` → `describe_tool` → `execute_delegated_tool`), so 8 truncates an ordinary
- *  multi-step task at roughly its second or third real operation — silently, because a truncated
- *  turn is reported to the client as an ordinary stop. 24 keeps ~6-8 real actions in reach at that
- *  3-calls-each cost. */
-const BYOK_MAX_TOOL_TURNS = 24;
+ *  `DEFAULT_MAX_TOOL_TURNS` (8 in `@jini-ai/agent-runtime`'s provider adapters, each of which reads
+ *  `options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS`). This route's meta-tool surface costs up to 3 calls
+ *  per real action (`search_tools` → `describe_tool` → `execute_delegated_tool`), so a low cap ends an
+ *  ordinary multi-step task early, and a truncated turn reaches the client as an ordinary stop.
+ *  Why 100: owner 12-09 (Jini 0.7.13 gate relaxations). Not counting search/describe calls and a
+ *  Continue button at the cap still need Jini agent-runtime and chat support (owner order #4). */
+const BYOK_MAX_TOOL_TURNS = 100;
 
 /** SSE framing. Local to this module, same convention (and same reason: kept in one place so event
  *  names cannot drift between branches) as `site-assistant.ts`'s identical helper — not shared
@@ -367,7 +365,7 @@ function traceByokTurn({ routeDeps, run, credential, messages, principal, abort,
   } }, { agent: { runId: run.id, agentName: credential.protocol } });
 }
 
-function byokProviderTurnOptions({ credential, system, messages, toolSurface, executeTool, abort, onEvent }: {
+export function byokProviderTurnOptions({ credential, system, messages, toolSurface, executeTool, abort, onEvent }: {
   credential: ResolvedByokCredential; toolSurface: Pick<AdminCommandSurface, "providerTools">;
   abort: AbortController;
 } & Pick<ProviderToolTurnInput, "system" | "messages" | "executeTool" | "onEvent">): [ProviderToolTurnInput, ProviderToolTurnOptions] {
