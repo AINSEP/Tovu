@@ -8,6 +8,7 @@ import ts from 'typescript';
 import { auditStagedClosure, createNodePackagingFilesystem, createNodeRuntimeResolver } from '@jini-ai/devops/packaging/electron';
 import { createTypeScriptImportReader } from '@jini-ai/devops/packaging/electron/typescript';
 import { payloadClosureScan } from '../src/staged-closure-scan.ts';
+import { packagedSpeechHelperFailures } from '../src/speech/packaged-speech-asset.ts';
 const fs = createNodePackagingFilesystem({});
 const imports = createTypeScriptImportReader({ compiler: ts });
 const resolver = createNodeRuntimeResolver({});
@@ -29,6 +30,12 @@ function check({ payload, resources, app }: { payload: string; resources: string
   }
   if (results.some(result => result.problems.length)) process.exitCode = 1;
 }
+/** The import walk cannot see non-JavaScript assets; macOS dictation compiles this one at runtime. */
+function checkSpeechHelperAsset({ app }: { app: string }): void {
+  const problems = packagedSpeechHelperFailures({ appRoot: app });
+  for (const problem of problems) console.error(`staged-closure: ${problem}`);
+  if (problems.length) process.exitCode = 1;
+}
 const archiveIndex = process.argv.indexOf('--asar');
 const archive = archiveIndex < 0 ? undefined : process.argv[archiveIndex + 1];
 if (!archive) throw new Error('--asar requires an archive path');
@@ -39,4 +46,5 @@ try {
   // Preserve the archive's sibling website imports at the same relative resource location.
   cpSync(path.join(path.dirname(path.resolve(archive)), 'website'), path.join(resources, 'website'), { recursive: true });
   check({ payload: path.join(path.dirname(path.resolve(archive)), 'tovu'), resources, app });
+  checkSpeechHelperAsset({ app });
 } finally { rmSync(resources, { recursive: true, force: true }); }

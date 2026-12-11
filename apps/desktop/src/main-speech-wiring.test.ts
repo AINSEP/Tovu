@@ -3,6 +3,7 @@
  * installing the selected preload and navigation-policy tests cover the IPC sender check.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -52,8 +53,13 @@ test("Jini stages the archived Swift helper next to the packaged binary under us
     { sourcePath, compilerPath: path.join(fixture, "no-swiftc") },
   );
 
+  // Voice 0.7.12+ keys the compiled helper by the Swift source's SHA-256: the effective binary, and so
+  // the staged source beside it, sit one folder below the configured path.
+  const sourceHash = createHash("sha256").update(swift).digest("hex");
+  const stagedSource = path.join(path.dirname(expectedBinaryPath), sourceHash, "tovu-speech-helper.swift");
+
   assert.deepEqual(await port.isAvailable(), { available: false, reason: host.mac.messages.compilerMissing });
-  assert.equal(await readFile(`${expectedBinaryPath}.swift`, "utf8"), swift);
+  assert.equal(await readFile(stagedSource, "utf8"), swift);
 });
 
 test("the main entry uses Electron's packaged host for the default transcription port", async () => {

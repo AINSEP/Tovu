@@ -223,7 +223,7 @@ function closureArchiveFixture(scratch: string) {
     mkdirSync(path.dirname(target), { recursive: true });
     writeFileSync(target, typeof value === 'string' ? value : JSON.stringify(value));
   }
-  for (const file of ['scripts/verify-package.ts', 'scripts/verify-staged-closure.ts', 'src/asar-verify.ts', 'src/staged-closure-scan.ts', 'src/verify-package-cli.ts', 'src/closure-check-result.ts']) {
+  for (const file of ['scripts/verify-package.ts', 'scripts/verify-staged-closure.ts', 'src/asar-verify.ts', 'src/staged-closure-scan.ts', 'src/verify-package-cli.ts', 'src/closure-check-result.ts', 'src/speech/packaged-speech-asset.ts']) {
     mkdirSync(path.dirname(path.join(desktop, file)), { recursive: true });
     copyFileSync(path.join(DESKTOP_ROOT, file), path.join(desktop, file));
   }
@@ -282,6 +282,10 @@ test('verify-package audits the real archive: missing smol-toml fails, a complet
     assert.equal(missing.status, 1, missing.stderr);
     assert.match(missing.stdout, /OK — every file byte-identical to source/, missing.stderr);
     assert.match(missing.stderr, /staged-closure: .*smol-toml/);
+    // REGRESSION: fails if the archive audit stops checking the Swift asset macOS dictation compiles.
+    assert.match(missing.stderr, /staged-closure: speech-helper: @jini-ai\/voice\/macos\/speech-helper\.swift is missing from app\.asar/);
+    fixture.write('tree/node_modules/@jini-ai/voice/package.json', { name: '@jini-ai/voice', exports: { './macos/speech-helper.swift': './dist/macos/speech-helper.swift' } });
+    fixture.write('tree/node_modules/@jini-ai/voice/dist/macos/speech-helper.swift', '// helper');
     fixture.write('tree/node_modules/smol-toml/package.json', { name: 'smol-toml', main: 'index.cjs' });
     fixture.write('tree/node_modules/smol-toml/index.cjs', 'exports.parse = () => ({});');
     const completeArchive = path.join(fixture.resources, 'complete.asar');

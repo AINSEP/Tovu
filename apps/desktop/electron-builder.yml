@@ -47,8 +47,10 @@ files:
   # patterns in `files:` ONLY, then prepends `**/*`. Positive patterns above are ignored there —
   # which is why `node_modules` ships at all despite never being named in this list.
   # Keep @jini-ai/voice/dist/macos/speech-helper.swift in app.asar. The packaged main process sets
-  # host.mac.binaryPath under userData, so Jini stages the source there before invoking swiftc.
-  # A binaryPath override alone does not relocate staging. No extraResources or asarUnpack is needed.
+  # host.mac.binaryPath under userData; voice 0.7.12+ copies the source to
+  # <binaryPath dir>/<source sha256>/tovu-speech-helper.swift and compiles it there with swiftc.
+  # No extraResources or asarUnpack is needed. verify-staged-closure.ts fails the package if the
+  # asset is missing (src/speech/packaged-speech-asset.ts).
   - "!node_modules/@oven/**/*"
   - "!node_modules/@rollup/**/*"
 
