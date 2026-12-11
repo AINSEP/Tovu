@@ -92,6 +92,14 @@ describe("new entry — title and slug fields", () => {
     expect(slugInput).toHaveAttribute("placeholder", "entry-slug");
   });
 
+  it("passes the supplied locale to the rich-text toolbar", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [ARTICLE_TYPE] }));
+    render(<FetchQueryProvider>
+      <CollectionEntryEditor contentTypeKey="articles" entryId={null} useAdminLocaleHook={() => "es"} />
+    </FetchQueryProvider>);
+    expect(await screen.findByRole("toolbar", { name: "Formato" })).toBeInTheDocument();
+  });
+
   it("names the rich-text body, and leaves no form control without an accessible name", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ items: [ARTICLE_TYPE] }));
 

@@ -7,19 +7,20 @@ import type { UseAdminLocaleHook } from '@jini-ai/admin/react/kit';
 import { WidgetConfigFields } from '../../components/WidgetConfigFields/WidgetConfigFields';
 import { WIDGET_TYPE_OPTIONS, defaultWidgetConfig } from '../../components/WidgetConfigFields/widget-config-host-policy';
 import { WidgetAddControl } from '../../components/WidgetPickerDialog/WidgetPickerDialog';
-import { t as sharedComponentsT } from '@jini-ai/admin/shell/components/shared-components-i18n';
 import { serverLabel } from '@jini-ai/admin/shell/lib/status-labels';
 import { PublishSectionButton } from '../../features/publish-content/publish-section-button-binding';
 import { slugRedirectPath } from '@jini-ai/admin/shell/lib/slug-redirect-path';
 import { createWidgetsTranslator } from './widgets-ports';
 
-/** ConfigFields owns a DIFFERENT dictionary from screen copy. Resolve the current module locale
- * and replace the supplied screen translator with the shared-components translator.
- */
-export function WidgetsConfigFieldsSlot(props: ComponentProps<WidgetsSlots['ConfigFields']>, _optional: Record<string, never> = {}): ReactElement {
-  const { locale } = useWidgetsOptions();
+/** Config fields use the shared-components dictionary in the module's locale. */
+export function WidgetsConfigFieldsSlot(
+  { useWidgetsOptionsHook = useWidgetsOptions, t: _screenTranslator, ...props }: ComponentProps<WidgetsSlots['ConfigFields']> & {
+    useWidgetsOptionsHook?: () => Pick<ReturnType<typeof useWidgetsOptions>, 'locale'>;
+  }, _optional: Record<string, never> = {},
+): ReactElement {
+  const { locale } = useWidgetsOptionsHook();
   return createElement(WidgetConfigFields, { ...props, widgetType: props.widgetType as HostWidgetType,
-    t: key => sharedComponentsT({ locale, key }) });
+    useAdminLocaleHook: () => locale });
 }
 
 const widgetsHostDefaults: Pick<WidgetsReactOptions, 'slots' | 'widgetTypes' | 'defaultConfig'> = {

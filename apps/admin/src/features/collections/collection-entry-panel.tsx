@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { isRecord } from "@jini-ai/core/records";
@@ -25,8 +26,8 @@ function readExtSiteField({ fieldsJson, name }: { fieldsJson: unknown; name: str
   return site.value[name];
 }
 
-function BodyEditor({ editor }: { editor: Editor | null }) {
-  const locale = useAdminLocale();
+function BodyEditor({ editor, useAdminLocaleHook = useAdminLocale }: { editor: Editor | null; useAdminLocaleHook?: typeof useAdminLocale }) {
+  const locale = useAdminLocaleHook();
   const t = ({ key }: { key: string }) => translate({ locale, key });
   return <>
         <div className="editor-toolbar" role="toolbar" aria-label={t({ key: "Formatting" })}>
@@ -51,17 +52,24 @@ function EntryTerms({ contentType, contentId }: { contentType: string; contentId
 }
 
 export function CollectionEntryEditor({
+  useAdminLocaleHook = useAdminLocale,
   useCollectionEntryEditorHook = useWiredCollectionEntryEditor,
   useJsonFieldControlHook = useJsonFieldControl,
   ...props
 }: {
   contentTypeKey: string;
   entryId: string | null;
+  useAdminLocaleHook?: typeof useAdminLocale;
   useCollectionEntryEditorHook?: typeof useWiredCollectionEntryEditor;
   useJsonFieldControlHook?: typeof useJsonFieldControl;
 }) {
+  // The CMS takes component types. Keep the editor mounted across ordinary rerenders.
+  const EntryBody = useCallback(({ editor }: { editor: Editor | null }) =>
+    <BodyEditor editor={editor} useAdminLocaleHook={useAdminLocaleHook} />, [useAdminLocaleHook]);
+  const EntryStatus = useCallback(({ value }: { value: string }) =>
+    <ServerLabel value={value} useAdminLocaleHook={useAdminLocaleHook} />, [useAdminLocaleHook]);
   return <CmsCollectionEntryEditor {...props}
     useCollectionEntryEditorHook={useCollectionEntryEditorHook} useJsonFieldControlHook={useJsonFieldControlHook}
-    BodyEditor={BodyEditor} EntryTerms={EntryTerms} ServerLabel={ServerLabel}
+    BodyEditor={EntryBody} EntryTerms={EntryTerms} ServerLabel={EntryStatus}
     entryListHref={({ contentTypeKey }) => `/admin/collections/${contentTypeKey}`} readStoredField={readExtSiteField} />;
 }

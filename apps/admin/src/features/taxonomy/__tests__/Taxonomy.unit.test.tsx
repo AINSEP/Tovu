@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminTaxonomyWithTerms, AdminTerm } from "@jini-ai/admin/screens/taxonomy/api/taxonomy-api.types";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
+import { useTaxonomyRowMenu } from "@jini-ai/admin/screens/taxonomy/TaxonomyRowMenu.hooks";
+import { useWiredMergeTermSection, useWiredNewTaxonomyForm, useWiredNewTermForm, useWiredTermDetailPanel } from "../taxonomy-wired.hooks";
 import { Taxonomy } from "../TaxonomyScreen";
 import type { TaxonomyController } from "@jini-ai/admin/screens/taxonomy/hooks/use-taxonomy.hooks";
 
@@ -121,6 +123,22 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("passes the injected hooks to forms, selected term, merge and row menus", async () => {
+  const selected = term();
+  const group = { taxonomy: taxonomyMeta(), terms: [selected, term({ id: "t2", name: "Other" })] };
+  const controller = baseController({ taxonomies: [group], formOpen: true, selected: { taxonomy: group, term: selected } });
+  const hooks = {
+    useNewTermFormHook: vi.fn(useWiredNewTermForm),
+    useNewTaxonomyFormHook: vi.fn(useWiredNewTaxonomyForm),
+    useMergeTermSectionHook: vi.fn(useWiredMergeTermSection),
+    useTermDetailPanelHook: vi.fn(useWiredTermDetailPanel),
+    useTaxonomyRowMenuHook: vi.fn(useTaxonomyRowMenu),
+  };
+  render(<FetchQueryProvider><Taxonomy useTaxonomyHook={() => controller} {...hooks} /></FetchQueryProvider>);
+  await userEvent.setup().click(screen.getByRole("button", { name: /\+ add term/i }));
+  for (const hook of Object.values(hooks)) expect(hook).toHaveBeenCalled();
 });
 
 describe("loading and error states", () => {

@@ -1,7 +1,16 @@
-import { describeApiError } from "@/lib/admin-http/request";
+import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
+import { apiErrorIdOf, describeApiError } from "@/lib/admin-http/request";
 import { MAX_IMPORT_ZIP_BYTES, uploadOrExplain, validShareLink } from "./site-transfer-rules";
 import type { useSiteImportState } from "./use-site-import-state.hooks";
 import type { useSiteImport } from "./use-site-transfer.hooks";
+
+/** Both import notices carry plain text, so include a server reference only once. */
+function importFailureMessage({ error, fallback }: { error: unknown; fallback: string }) {
+  const message = describeApiError({ e: error, fallback });
+  const reference = apiErrorIdOf({ error })?.trim();
+  if (!reference || reference === UNAVAILABLE_ERROR_ID || message.includes(reference)) return message;
+  return `${message} Reference ${reference}.`;
+}
 
 export async function completeSiteOwner(
   {
@@ -23,7 +32,7 @@ export async function completeSiteOwner(
     setPassword("");
     setConfirm("");
   } catch (failure) {
-    setOwnerError(describeApiError({ e: failure, fallback: t("Couldn't create the site.") }));
+    setOwnerError(importFailureMessage({ error: failure, fallback: t("Couldn't create the site.") }));
   } finally {
     // The archive password must not linger after an attempted submission, including failures.
     setSavedKeysPassword("");
@@ -58,7 +67,7 @@ export async function startSiteImport(
     setLinkState("");
     setFile(null);
   } catch (failure) {
-    setImportError(describeApiError({ e: failure, fallback: t("Import failed. No site was changed.") }));
+    setImportError(importFailureMessage({ error: failure, fallback: t("Import failed. No site was changed.") }));
   } finally {
     setImporting(false);
     refresh();
