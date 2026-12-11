@@ -20,7 +20,7 @@ Size: EASY = overnight batch 1 · HARD = later
 | 17 | Consent preview-switcher bug (site-consent-http.ts:44) | Tovu | OPEN |
 | 25 | B199 Test-connection live probe (probe-card-binding.unit.test.ts:69 todo) | Tovu | OPEN |
 | 28 | Remove Tovu's hostInputExamples map (tool-registrations.ts:470), Jini 0.7.12 replaced it | Tovu | OPEN |
-| 29 | Remove Tovu's own "Never invent a tool" line (assistant-byok-preflight.ts:22) | Tovu | OPEN |
+| 29 | Remove Tovu's own "Never invent a tool" line (assistant-byok-preflight.ts:22) | Tovu | FIXED-PENDING-CI (f9b49d75c1) |
 | 30 | Local owner chats get full Mac access (Jini 0.7.14 `filesystemAccess:'local-full'`) | Tovu | IN PROGRESS |
 | 31 | Shard Tovu ci.yml build-and-test (steps >10 min) | Tovu | OPEN |
 | 32 | Fix stale trackers (Tovu open-bugs personal-MCP-off; Jini todo.md 0.7.9 tools) | both | OPEN |
