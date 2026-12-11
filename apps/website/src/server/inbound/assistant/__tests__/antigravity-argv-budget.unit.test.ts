@@ -25,7 +25,7 @@ async function resolvedPlaybook(t: test.TestContext): Promise<string> {
   t.after(() => forceRemove(siteDir));
   const sourceRoot = path.join(siteDir, "bundled");
   await cp(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works"), path.join(sourceRoot, "how-tovu-works"), { recursive: true });
-  const layout = resolveAgentPluginLayout({ siteDir, env: {} });
+  const layout = resolveAgentPluginLayout({ siteDir }, { env: {} });
   await createTovuAgentPluginLifecycle({ layout }).seedBundledAgentPlugins({ layout, workspaceId: "workspace-local", sourceRoot });
   return readPlaybook({ workspaceLayout: layout.forWorkspace({ workspaceId: "workspace-local" }), resolve: resolveAgentPluginRefs });
 }

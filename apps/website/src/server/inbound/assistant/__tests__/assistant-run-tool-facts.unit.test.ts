@@ -8,7 +8,7 @@ import { assistantRunToolFacts } from '../assistant-run-tool-facts.js';
 test('run facts preserve selected launch settings, per-agent disabling and unique server ownership', () => {
   const registered = getAgentDef({ id: 'claude' });
   assert.ok(registered, 'Claude must be in the runtime registry');
-  const def = { ...registered, mcpIsolation: { perRun: 'fixture' } };
+  const def = { ...registered, mcpIsolation: { perRun: 'fixture', isolatedArgs: () => true } };
   const effective = assistantCliPermissions({ enabled: true, capabilities: { shell: false, web: true } });
   const settings = { ...effective, byAgent: { claude: { enabled: true, capabilities: { shell: false } } } };
   const result = assistantRunToolFacts({
