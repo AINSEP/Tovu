@@ -139,3 +139,30 @@ test("the reporter deletes read-only installed package directories inside the si
   assert.equal(await new JourneySiteCleanupReporter({ site }).onEnd(), undefined);
   await assert.rejects(access(runtimeDir), { code: "ENOENT" });
 });
+
+test("targeted non-media journeys boot and clean one site, including on worker reload", async (t) => {
+  const argv = process.argv;
+  const env = process.env;
+  process.env = { ...env };
+  delete process.env.TOVU_E2E_ISOLATED_JOURNEYS;
+  delete process.env.TOVU_E2E_ISOLATED_JOURNEYS_MEDIA;
+  delete process.env.TOVU_E2E_PACKAGED_APP;
+  t.after(() => { process.argv = argv; process.env = env; });
+
+  // A unique URL reloads the config as a Playwright worker would, without booting servers.
+  const load = async (id: string) => (await import(`../../playwright.journeys.config.ts?${id}`)).default;
+  process.argv = [argv[0], "playwright", "test", "--config=development/playwright.journeys.config.ts",
+    "redirects-tool-invoke.journey.ts", "assistant-voice.journey.ts", "--project=chromium"];
+  const config = await load("runner");
+  const site = config.metadata.isolatedJourneySite as IsolatedJourneySite;
+  t.after(() => rm(site.runtimeDir, { recursive: true, force: true }));
+  process.argv = [argv[0], "worker"];
+  const worker = await load("worker");
+  for (const current of [config, worker]) {
+    assert.equal(current.projects.some(({ name }: { name: string }) => name === "chromium-media"), false);
+    assert.equal(current.webServer.length, 2);
+    const cleanup = current.reporter.find(([name]: [string]) => name.endsWith("journey-site-cleanup-reporter.ts"));
+    assert.deepEqual(cleanup[1].sites, [site]);
+  }
+  assert.equal(process.env.TOVU_E2E_ISOLATED_JOURNEYS_MEDIA, undefined);
+});

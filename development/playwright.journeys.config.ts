@@ -1,5 +1,6 @@
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import path from "node:path";
+import { parseArgs } from "node:util";
 import { defineConfig } from "@playwright/test";
 import { createIsolatedJourneySite, isolatedJourneyWebServers } from "./e2e/support/isolated-journey-site.js";
 import { CODEX_JOURNEY } from "./e2e/support/assistant-journey-state.js";
@@ -22,12 +23,33 @@ const REAL_SERVICES = process.env.TOVU_E2E_REAL_SERVICES === "1";
 // Parallel test-queue lanes each set their own port base and output folder so runs never collide.
 const PORT_BASE = Number(process.env.TOVU_JOURNEY_PORT_BASE ?? 9100);
 const LANE = process.env.TOVU_JOURNEY_LANE ? `-${process.env.TOVU_JOURNEY_LANE}` : "";
+// Workers reload the config without the runner's file filters. Reuse its site selection.
+function needsMediaSite(): boolean {
+  if (process.env.TOVU_E2E_ISOLATED_JOURNEYS) return !!process.env.TOVU_E2E_ISOLATED_JOURNEYS_MEDIA;
+  if (process.argv[2] !== "test") return true;
+  try {
+    const { positionals, values } = parseArgs({
+      args: process.argv.slice(3), allowPositionals: true,
+      options: { config: { type: "string" }, project: { type: "string", multiple: true },
+        grep: { type: "string" }, headed: { type: "boolean" } },
+    });
+    if (values.project?.some((name) => name !== "chromium")) return true;
+    // Playwright filters are regular expressions. Only narrow for simple filenames.
+    const media = path.join(import.meta.dirname, "e2e/journeys/media.journey.ts");
+    return !positionals.length || positionals.some((arg) =>
+      !/^[\w.-]+\.journey\.ts$/.test(arg) || new RegExp(arg, "i").test(media));
+  } catch {
+    return true; // Let Playwright handle unfamiliar options with both projects available.
+  }
+}
+
+const includeMedia = needsMediaSite();
 export default Promise.all([
   createIsolatedJourneySite(
     { suite: "journeys" }, { ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
       ...(CODEX_JOURNEY ? { database: "sqlite", runtime: "local-cli" } as const : {}) },
   ),
-  createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite" }),
+  includeMedia ? createIsolatedJourneySite({ suite: "journeys-media" }, { database: "sqlite" }) : undefined,
 ]).then(([site, mediaSite]) => defineConfig({
   testDir: "./e2e/journeys",
   testMatch: /\.journey\.ts$/,
@@ -50,7 +72,7 @@ export default Promise.all([
   reporter: [
     ["list"],
     ["html", { outputFolder: path.join(REPO_ROOT, "development/playwright-report/journeys"), open: "never" }],
-    ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: [site, mediaSite] }],
+    ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: mediaSite ? [site, mediaSite] : [site] }],
   ],
   use: journeyBrowserOptions(site),
   projects: [
@@ -64,13 +86,13 @@ export default Promise.all([
       name: "real-service", testIgnore: /(?:^|\/)(?:media\.journey|admin-visual\.pins\.journey)\.ts$/,
       grep: /@real-service/, use: { trace: "off" as const, screenshot: "off" as const, video: "off" as const },
     }] : []),
-    {
+    ...(mediaSite ? [{
       name: "chromium-media", testMatch: /(?:^|\/)media\.journey\.ts$/,
       metadata: { isolatedJourneySite: mediaSite },
       use: { baseURL: mediaSite.adminURL, storageState: mediaSite.storageState },
       // Keep the established media screenshot paths when selecting a separate project.
       snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-chromium-{platform}{ext}",
-    },
+    }] : []),
     // Preserve the old visual regression matrix without running every web journey three times.
     ...[
       { name: "desktop", viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
@@ -80,7 +102,7 @@ export default Promise.all([
   ],
   webServer: [
     ...isolatedJourneyWebServers({ site }, { buildSiteChat: !site.packaged }),
-    ...isolatedJourneyWebServers({ site: mediaSite }),
+    ...(mediaSite ? isolatedJourneyWebServers({ site: mediaSite }) : []),
   ],
 }));
 
