@@ -54,3 +54,4 @@ Size: EASY = overnight batch 1 · HARD = later
 | 35 | Jini examples for the 22 tools still in Tovu hostInputExamples (#28 rest) | Jini | OPEN |
 | 36 | "Continue in new chat" notice: Tovu has no fork-from-message action and admin-shell does not forward onForkFromMessage | Tovu+Jini | OPEN (HARD) |
 | 37 | Tovu cloud tests red: ~565 tests need migrating to Jini 0.7.5→0.7.15 contract changes (schemas, UI, persistence, CSS, i18n); ~420 more wait on the Jini safe-failure fix, shipping in Jini 0.7.16 (steward confirmed 12-11; bump Tovu then rerun). 17 fixed in fc7414a580 | Tovu+Jini | OPEN (HARD) |
+| 38 | Owner 12-11 ~2:25 PM PT: finish the whole backlog tonight. Savant plans and architects each hard item and supplies the files; Codex judges and applies them; tovu-88 reviews before commit. Order: #16, #36, #18, #19, #24, #22 (+ #37 by Codex directly); #15 waits for a one-line owner definition of the Tovu calendar | Tovu | IN PROGRESS |
