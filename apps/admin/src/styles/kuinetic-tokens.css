@@ -1,0 +1,9 @@
+/* Host fallbacks for kUInetic 0.2.4. Read preset properties on the affected element
+   so local overrides work without loading the auto-starting vendor script. */
+:root {
+  --tovu-kui-duration-fast: 140ms;
+  --tovu-kui-duration-toggle: 150ms;
+  /* Jini unmounts the toast TOAST_EXIT_MS after adding .leaving. */
+  --tovu-kui-toast-exit: 160ms;
+  --tovu-kui-beam-duration: 4.26s;
+}

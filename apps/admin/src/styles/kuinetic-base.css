@@ -1,0 +1,39 @@
+/* Opt in by host class. Editor content can carry its own data-kui attributes. */
+.jini-toast {
+  animation: jini-toast-in var(--kui-feedback-toast-duration, var(--tovu-kui-duration-fast)) var(--kui-feedback-toast-ease, ease-out);
+}
+.jini-toast.leaving {
+  animation: jini-toast-out var(--tovu-kui-toast-exit) ease-in forwards;
+}
+
+/* The lazy dashboard stylesheet sets transition shorthands on the inner classes. */
+.jini-dashboard-page .jini-dash-stat {
+  transition-duration: var(--tovu-kui-duration-fast);
+}
+.jini-dashboard-page .jini-dash-panel-caret {
+  transition-duration: var(--kui-icon-toggle-duration, var(--tovu-kui-duration-toggle));
+  transition-timing-function: var(--kui-icon-toggle-ease, ease);
+}
+
+.theme-card {
+  transition-property: transform, box-shadow;
+  transition-duration: var(--kui-lift-duration, var(--tovu-kui-duration-fast));
+  transition-timing-function: var(--kui-lift-ease, ease);
+}
+.theme-card:hover {
+  transform: translateY(calc(-1 * var(--kui-lift-distance, 2px)));
+}
+/* Stop repainting the themed gradient after three sweeps unless hovered. */
+.theme-card.active::before {
+  animation: theme-card-border-beam var(--kui-beam-border-auto-duration, var(--tovu-kui-beam-duration)) linear 3;
+}
+.theme-card.active:hover::before { animation-iteration-count: infinite; }
+
+@media (prefers-reduced-motion: reduce), print {
+  .jini-toast, .jini-toast.leaving { animation: none; }
+  .jini-dashboard-page .jini-dash-stat,
+  .jini-dashboard-page .jini-dash-panel-caret,
+  .theme-card { transition: none; }
+  .theme-card:hover { transform: none; }
+  .theme-card.active::before { animation: none; --border-beam-angle: 45deg; }
+}
