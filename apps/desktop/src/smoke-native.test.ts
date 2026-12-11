@@ -49,7 +49,7 @@ test("the generated script executes each staged package and reports its individu
       const child = spawnSync(process.execPath, ["-e", buildSmokeScript({ nodeModulesDir: modules })], { cwd: root, encoding: "utf8", timeout: 5000 });
       assert.equal(child.error, undefined);
       assert.equal(child.status, failing === null ? 0 : 1, child.stderr);
-      const expected: Record<string, unknown> = { betterSqlite3: { ok: true }, sharp: { ok: true }, argon2: { ok: true } };
+      const expected: Record<string, unknown> = { nodeSqlite: { ok: true }, betterSqlite3: { ok: true }, sharp: { ok: true }, argon2: { ok: true } };
       if (failing !== null) expected[failing === "better-sqlite3" ? "betterSqlite3" : failing] = { ok: false, error: `fixture ${failing} failure` };
       assert.deepEqual(JSON.parse(child.stdout), expected);
     }
@@ -68,11 +68,12 @@ test("the generated script preserves hostile require paths exactly without execu
     process: { exit: (code: number) => exits.push(code) },
   });
   await vm.runInContext(buildSmokeScript({ nodeModulesDir: directory }), context);
-  assert.deepEqual(required, [path.join(directory, "better-sqlite3"), path.join(directory, "sharp"), path.join(directory, "argon2")]);
+  assert.deepEqual(required, ["node:sqlite", path.join(directory, "better-sqlite3"), path.join(directory, "sharp"), path.join(directory, "argon2")]);
   assert.equal(context.injected, undefined);
   assert.deepEqual(exits, [1]);
   assert.equal(output.length, 1);
   assert.deepEqual(JSON.parse(output[0]!), {
+    nodeSqlite: { ok: false, error: "fixture missing" },
     betterSqlite3: { ok: false, error: "fixture missing" }, sharp: { ok: false, error: "fixture missing" }, argon2: { ok: false, error: "fixture missing" },
   });
 });
@@ -125,22 +126,33 @@ test("an entry merely starting with 'mac' as a substring elsewhere is not mistak
 
 // --- parseSmokeOutput: pure result parsing, no spawn ---------------------------------------------
 
-test("all three checks ok -> overall ok true", () => {
+test("both SQLite drivers, sharp and argon2 must all pass", () => {
   const stdout = JSON.stringify({
-    betterSqlite3: { ok: true },
+    nodeSqlite: { ok: true }, betterSqlite3: { ok: true },
     sharp: { ok: true },
     argon2: { ok: true },
   });
   const result = parseSmokeOutput({ stdout });
   assert.equal(result.ok, true);
+  assert.equal(result.nodeSqlite.ok, true);
   assert.equal(result.betterSqlite3.ok, true);
   assert.equal(result.sharp.ok, true);
   assert.equal(result.argon2.ok, true);
 });
 
+test("a working fallback cannot hide a missing or broken built-in SQLite", () => {
+  const native = { betterSqlite3: { ok: true }, sharp: { ok: true }, argon2: { ok: true } };
+  for (const nodeSqlite of [undefined, { ok: false, error: "unavailable" }]) {
+    const result = parseSmokeOutput({ stdout: JSON.stringify({ ...native, nodeSqlite }) });
+    assert.equal(result.ok, false);
+    assert.equal(result.nodeSqlite.ok, false);
+    assert.equal(result.betterSqlite3.ok, true);
+  }
+});
+
 test("any single check failing makes the overall result false, and the failing check's error is preserved", () => {
   const stdout = JSON.stringify({
-    betterSqlite3: { ok: true },
+    nodeSqlite: { ok: true }, betterSqlite3: { ok: true },
     sharp: { ok: false, error: "libvips not found" },
     argon2: { ok: true },
   });
@@ -166,7 +178,7 @@ test("empty stdout (process crashed before printing) is a parse failure", () => 
 });
 
 test("a missing check key (e.g. the child process died between checks) is treated as a failure, not skipped", () => {
-  const stdout = JSON.stringify({ betterSqlite3: { ok: true }, sharp: { ok: true } }); // argon2 absent
+  const stdout = JSON.stringify({ nodeSqlite: { ok: true }, betterSqlite3: { ok: true }, sharp: { ok: true } }); // argon2 absent
   const result = parseSmokeOutput({ stdout });
   assert.equal(result.ok, false);
   assert.equal(result.argon2.ok, false);

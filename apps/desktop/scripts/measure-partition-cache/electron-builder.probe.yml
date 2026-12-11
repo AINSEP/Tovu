@@ -15,7 +15,7 @@
 # and to `PROBE_ELECTRON_VERSION`, so an Electron upgrade turns that test red until all three move.
 appId: com.tovu.partition-cache-probe
 productName: TovuCacheProbe
-electronVersion: "43.8.6"
+electronVersion: "45.7.0"
 directories:
   # `release-probe*/` is already gitignored (apps/desktop/.gitignore), so the js-backslide and
   # tree-quiet gates never see this output.

@@ -112,8 +112,9 @@ test("T-1a.1 cache stays under the switch per partition", async () => {
   for (const calls of world.launches) assert.equal(calls[0], "readMarker", "identity before anything else");
   for (const calls of world.launches) assert.ok(calls.indexOf("setPath:sessionData") < calls.indexOf("ready") && calls.includes("setPath:userData"));
   assert.ok(world.launches.some((calls) => calls.includes("switch:disk-cache-size")) && world.launches.some((calls) => !calls.includes("switch:disk-cache-size")));
-  assert.deepEqual(world.written.map((entry) => entry.fileName), ["ST-1a-electron-43.8.6-darwin-arm64.json"]);
-  assert.equal(result.evidenceFile, "plans/evidence/ST-1a-electron-43.8.6-darwin-arm64.json");
+  const fileName = `ST-1a-electron-${PROBE_ELECTRON_VERSION}-darwin-arm64.json`;
+  assert.deepEqual(world.written.map((entry) => entry.fileName), [fileName]);
+  assert.equal(result.evidenceFile, `plans/evidence/${fileName}`);
   assert.ok(world.isServerClosed());
 });
 
@@ -134,7 +135,7 @@ test("shared pool is not evidence of a per-partition cap", async () => {
 });
 
 test("wrong profile or Electron version cannot yield GO", async () => {
-  const wrongVersion = await runCacheProbe(fakeWorld({ version: "43.8.7" }).deps);
+  const wrongVersion = await runCacheProbe(fakeWorld({ version: "43.8.6" }).deps);
   assert.deepEqual([wrongVersion.verdict.cap, wrongVersion.verdict.clearOps], ["no-go", { clearCache: "no-go", clearCodeCaches: "no-go" }]);
   const world = fakeWorld({ swapRootAfter: 3 });
   const swapped = await runCacheProbe(world.deps);
@@ -161,9 +162,13 @@ test("disk removals stay inside the disposable root, and only a packaged run wri
 
 test("the probe build uses the app's exact Electron and two real-shaped persistent partitions", () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const lock = JSON.parse(readFileSync(path.join(here, "..", "..", "package-lock.json"), "utf8")) as { packages: Record<string, { version: string }> };
+  const desktop = path.resolve(here, "../..");
+  const pkg = JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8"));
+  assert.equal(PROBE_ELECTRON_VERSION, pkg.devDependencies.electron);
+  const lock = JSON.parse(readFileSync(path.join(desktop, "../../package-lock.json"), "utf8")) as { packages: Record<string, { version: string }> };
   assert.equal(PROBE_ELECTRON_VERSION, lock.packages["node_modules/electron"]!.version);
-  assert.match(readFileSync(path.join(here, "electron-builder.probe.yml"), "utf8"), new RegExp(`^electronVersion: "${PROBE_ELECTRON_VERSION}"$`, "m"));
+  const config = readFileSync(path.join(here, "electron-builder.probe.yml"), "utf8");
+  assert.ok(config.split(/\r?\n/).includes(`electronVersion: "${PROBE_ELECTRON_VERSION}"`));
   assert.equal(new Set(PROBE_PARTITIONS).size, 2);
   for (const partition of PROBE_PARTITIONS) assert.match(partition, /^persist:tovu-site-[0-9a-f]{16}$/);
 });

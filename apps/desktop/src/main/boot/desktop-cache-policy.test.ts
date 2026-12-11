@@ -143,6 +143,8 @@ test("T-1.4 marker is per profile", async () => {
 test("production evidence is unknown, so no switch and no clear", async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(DESKTOP_ROOT, "package.json"), "utf8")) as { devDependencies: Record<string, string> };
   const bundled = pkg.devDependencies.electron!.replace(/^[^\d]*/, "");
+  const previous = { electronVersion: "43.8.6", platform: "darwin" as const, evidence: GO, source: "fixture" };
+  assert.deepEqual(evidenceForElectron({ records: [previous], electronVersion: bundled, platform: "darwin" }), UNKNOWN_EVIDENCE);
   for (const platform of ["darwin", "win32", "linux"] as const) {
     assert.deepEqual(evidenceForElectron({ records: PACKAGED_CACHE_EVIDENCE, electronVersion: bundled, platform }), UNKNOWN_EVIDENCE);
   }

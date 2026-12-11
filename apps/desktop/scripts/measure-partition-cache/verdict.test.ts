@@ -5,9 +5,9 @@ import { probeVerdict, type ProbeReadings } from "./verdict.ts";
 
 const MiB = 2 ** 20;
 const KEPT = { cookie: true, localStorage: true, indexedDb: true };
-const EXPECTED = { electronVersion: "43.8.6", platform: "darwin-arm64" };
+const EXPECTED = { electronVersion: "45.7.0", platform: "darwin-arm64" };
 const GOOD: ProbeReadings = {
-  electronVersion: "43.8.6", platform: "darwin-arm64", profileVerified: true, capBytes: 32 * MiB,
+  ...EXPECTED, profileVerified: true, capBytes: 32 * MiB,
   partitions: [{ name: "persist:site-a", cacheBytes: 33 * MiB, codeCacheBytes: 2 * MiB }, { name: "persist:site-b", cacheBytes: 31 * MiB, codeCacheBytes: 2 * MiB }],
   uncappedControlBytes: 120 * MiB,
   survival: { clearCache: KEPT, clearCodeCaches: KEPT, diskCache: KEPT, diskCodeCache: KEPT },
@@ -43,7 +43,7 @@ test("shared pool is not evidence of a per-partition cap", () => {
 });
 
 test("wrong profile or Electron version cannot yield GO", () => {
-  for (const readings of [{ ...GOOD, electronVersion: "43.8.7" }, { ...GOOD, platform: "win32-x64" }, { ...GOOD, profileVerified: false }]) {
+  for (const readings of [{ ...GOOD, electronVersion: "45.7.1" }, { ...GOOD, platform: "win32-x64" }, { ...GOOD, profileVerified: false }]) {
     assert.deepEqual(verdict(readings).cap, "no-go");
     assert.deepEqual(verdict(readings).clearOps, { clearCache: "no-go", clearCodeCaches: "no-go" });
   }

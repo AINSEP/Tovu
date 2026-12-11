@@ -105,10 +105,8 @@ export function declaredDependencies({ packageDir }: { packageDir: string }, _op
  * Run the installed electron package's own `install.js`, which downloads (or reuses the cached) Electron
  * zip for this host and extracts it into `<electronDir>/dist`.
  *
- * Why staging needs it: Electron 43 has no postinstall, so `dist/` appears only on a first launch. A
- * fresh CI install never launches it, so `dist/LICENSE` and `dist/LICENSES.chromium.html` were absent
- * and electron-builder skipped those extraResources with only "file source doesn't exist" (every
- * 0.1.33 row). The notices are identical for every arch, so the host's download is the right one.
+ * Electron's npm entry downloads the runtime on first use, with no postinstall.
+ * CI stages before launch, so fetch the distribution for its two license notices.
  */
 export function installElectronDist({ electronDir }: { electronDir: string }, { stdio = "inherit" as StdioOptions } = {}): void {
   const result = spawnSync(process.execPath, [path.join(electronDir, "install.js")], { stdio });

@@ -1,7 +1,7 @@
 /**
  * @file The effect-wiring half of `scripts/smoke-packaged-chat.ts` — the owner's local, model-backed
  * release gate, run after packaging/notarization and before a draft is created. It uses only the
- * shipped server and the shipped native SQLite module, requires a logged-in Claude CLI on the
+ * shipped server and Electron's built-in SQLite, requires a logged-in Claude CLI on the
  * owner's Mac, and never mirrors child output, response bodies, cookies, tokens, or transcript
  * evidence.
  *
@@ -257,10 +257,10 @@ async function waitForRunSuccess({ ctx, runId }: { ctx: GateContext; runId: stri
   }
 }
 
-/** Read with the shipped Electron ABI and shipped SQLite, never the checkout's native module. */
+/** Use the shipped Electron runtime's built-in SQLite without modifying the live chat database. */
 function readEvidence({ ctx, siteDir, runId }: { ctx: GateContext; siteDir: string; runId: string }, _optional = {}): PackagedChatEvidence | null {
-  const script = `const Database = require(${JSON.stringify(path.join(ctx.targets.nodeModulesDir, "better-sqlite3"))});
-      const db = new Database(${JSON.stringify(path.join(siteDir, "data.nosync/chat.db"))}, { readonly: true });
+  const script = `const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(${JSON.stringify(path.join(siteDir, "data.nosync/chat.db"))}, { readOnly: true });
       try { console.log(JSON.stringify(db.prepare(\`SELECT m.run_id, m.run_status, m.content,
         a.attempt_base_json, m.events_json FROM assistant_run_attempts a
         JOIN ai_chat_messages m ON m.id = a.message_id WHERE m.run_id = ?\`).get(${JSON.stringify(runId)}) ?? null)); }

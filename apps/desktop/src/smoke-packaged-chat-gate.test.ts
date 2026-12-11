@@ -10,6 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ChildProcess, spawnSync as realSpawnSync } from "node:child_process";
 import type { ChildProcessWithoutNullStreams, SpawnOptions, SpawnSyncReturns } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
 import { EventEmitter } from "node:events";
 import * as fsp from "node:fs/promises";
@@ -219,6 +220,33 @@ function base() {
   s.deps = deps;
   return s;
 }
+
+test("the packaged evidence script reads chat.db with built-in SQLite", async (t) => {
+  const s = scenario(t);
+  s.afterStart = () => {
+    const dir = path.join(s.siteDir, "data.nosync");
+    mkdirSync(dir, { recursive: true });
+    const db = new DatabaseSync(path.join(dir, "chat.db"));
+    try {
+      db.exec(`CREATE TABLE assistant_run_attempts (message_id, attempt_base_json);
+        CREATE TABLE ai_chat_messages (id, run_id, run_status, content, events_json);
+        INSERT INTO assistant_run_attempts VALUES (1, '[]');`);
+      db.prepare("INSERT INTO ai_chat_messages VALUES (1, 'run-1', 'succeeded', 'DONE', ?)")
+        .run(JSON.stringify([init, toolUse, toolResult]));
+    } finally {
+      db.close();
+    }
+  };
+  const fakeSpawn = s.deps.spawnSync;
+  s.deps.spawnSync = (command, args, options) => {
+    if (args[0] !== "-e") return fakeSpawn(command, args, options);
+    assert.equal(options.env?.ELECTRON_RUN_AS_NODE, "1");
+    assert.match(args[1]!, /readOnly: true/);
+    return realSpawnSync(process.execPath, args, options);
+  };
+  assert.equal(await smokePackagedChatCli(s.deps), 0, s.err.join(""));
+  assert.equal(s.evidenceRows.length, 2, "the fake evidence was never read");
+});
 
 test("a full gate run authenticates, chats on Haiku, verifies evidence, tears every group down and PASSes", async (t) => {
   const s = scenario(t);

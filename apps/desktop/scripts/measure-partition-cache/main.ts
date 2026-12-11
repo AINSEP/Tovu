@@ -25,7 +25,7 @@ import { probeVerdict, type PartitionObservation, type ProbeReadings, type Probe
 import { partitionCacheDirs, profilePaths, type ProbeStep, type StepAction, type StepReport } from "./probe-step.ts";
 
 /** The packaged Electron this probe may describe; pinned to `package-lock.json` and the probe builder config by the tests. */
-export const PROBE_ELECTRON_VERSION = "43.8.6";
+export const PROBE_ELECTRON_VERSION = "45.7.0";
 /** Two partitions shaped like the app's own (`persist:tovu-site-<digest>`); one partition cannot tell a per-partition cap from a shared pool. */
 export const PROBE_PARTITIONS = ["persist:tovu-site-3f9a1c2e7b4d5a60", "persist:tovu-site-8c1e4b7a2d9f0e35"] as const;
 const MiB = 2 ** 20;
