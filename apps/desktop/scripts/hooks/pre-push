@@ -6,6 +6,12 @@
 # lists drift — ci-local.sh:145 claims to mirror "the 8 blocking gates, same order as ci.yml" while
 # running 9 and omitting 3.
 #
+# The one difference: this hook passes `--pre-push`. Gates the manifest marks `"localPrePush": false`
+# (today `tests` and `coverage`) are then skipped here and printed as "skipped locally — runs in CI".
+# Owner rule: tests and coverage run in CI, never on the local Mac before a push — running them
+# here pushed the machine load to about 236. CI passes no flag, so it still runs ALL gates; the
+# manifest stays the only list, and this hook only chooses which of its gates to leave to CI.
+#
 # This hook is bypassable (`git push --no-verify`) and per-clone. That is fine: it is the fast path,
 # not the authority. The workflow is the authority.
 #
@@ -86,11 +92,11 @@ for sha in ${gated_shas[@]+"${gated_shas[@]}"}; do
   fi
 done
 
-echo "pre-push: running apps/desktop quality gates (bypass with --no-verify)"
+echo "pre-push: running apps/desktop quality gates, minus the CI-only ones (bypass with --no-verify)"
 
 # No pipe. A status read through a pipe is the PIPE's status, which is how `npm run admin:build` was
 # reported as "exits 0 while blocked" when it exits 1 correctly.
-if ( cd "$repo_root/apps/desktop" && npm run --silent gates ); then
+if ( cd "$repo_root/apps/desktop" && npm run --silent gates -- --pre-push ); then
   exit 0
 fi
 
