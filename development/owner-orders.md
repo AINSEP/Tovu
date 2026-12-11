@@ -12,7 +12,7 @@ Size: EASY = overnight batch 1 · HARD = later
 | 1 | Desktop sign-ins open in the default browser, not Tovu's own window (12-07) | Tovu | IN PROGRESS (7e140342ed, unpushed) |
 | 2 | Guards stop matching bare "token" / "routing" (guards.ts:33-34) (12-09) | Jini | OPEN |
 | 3 | Approval wait ~30 min, not 2 (core approval.ts:15) (12-09) | Jini | OPEN |
-| 4 | Tool-turn cap 100 + Continue button (Jini 8, Tovu BYOK 24) (12-09) | Jini+Tovu | OPEN |
+| 4 | Tool-turn cap 100 + Continue button (Jini 8, Tovu BYOK 24) (12-09) | Jini+Tovu | Tovu cap 100 FIXED-PENDING-CI (febfca51e1); Jini turn counting + Continue button OPEN |
 | 8 | "Continue in new chat" notice every 50k after 200k, with tooltip (12-10) | Jini | OPEN |
 | 9 | Frontend-control metadata: scroll/press_key/go_back/wait_for/upload_file (0.7.12 queue 8) | Jini | OPEN |
 | 10 | Plugin lock expires (persistent-state.ts:18 staleMs Infinity) (queue 9) | Jini | OPEN |
