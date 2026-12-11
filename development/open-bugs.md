@@ -21,7 +21,7 @@ Fixing one is its own piece of work: write the failing test first, then change t
 - Discovery: tovu-d6 stress run 2 (Opus agent), ADS-memory/reports/2026-12-10-tovu-stress/run-2-AC/BUGS.md R2-BUG-1.
 - Symptom: with personal MCP OFF, the first chat message gets a card "Claude Code can't hide its own tools" asking to turn personal MCP back ON; Cancel ends the run.
 - Class / Root: Jini agent-runtime 0.7.11. The run planner trusts `mcpIsolation` in the CLI definition (Claude Code's doesn't set it), while the arg builder already passes `--strict-mcp-config` — two sources of truth, no test ties them. Logged in Jini shared-lessons inbox.
-- Status: OPEN (Jini). Blocks the stress test.
+- Status: DONE (Jini `1a5965e6e`).
 
 ## 2026-12-10 — MCP consent card shown as a "Settings Set Value" tool row
 - Discovery: stress run 2, R2-BUG-2.
@@ -600,7 +600,7 @@ Format: found · who sees it · what breaks · class · status
 - low: backup list() takes the import lock and returns BUSY while another import runs.
 - Dead options: requireShareSecretFree ignores packageFiles + bundledImportPluginIds (threaded through 5 signatures); readBundledImportPluginIds has no prod callers.
 ## ROUND 2 (Opus, UNVERIFIED) — b111 public-http — round2/claude/b111.md
-- MEDIUM: theme preview switcher stamps the render-theme override on EVERY visitor request; site-cookie-consent.ts:251/:262 read that flag as "screenshot app" → cookie banner, Cookie settings link and consent-gated scripts vanish site-wide; static exports taken while it's on lose the consent loader + declared scripts. One res.locals flag (tovuRenderThemeIdOverride) means two things.
+- DONE (`66a5981747`): theme preview switcher stamped the render-theme override on EVERY visitor request; site-cookie-consent.ts:251/:262 read that flag as "screenshot app" → cookie banner, Cookie settings link and consent-gated scripts vanished site-wide; static exports taken while it was on lost the consent loader + declared scripts. One res.locals flag (tovuRenderThemeIdOverride) meant two things.
 - low: site-chat-static checks the bundle only at boot (markup re-checks per render) → a build done while running gives a dead chat bubble until restart.
 - theme-preview-static.ts is a dead spike → DELETE. createMemberAccessResolver in get-by-slug is an exact copy of features/members/access-resolver.ts:228.
 ## ROUND 2 (Opus, UNVERIFIED) — b056 settings (server) — round2/claude/b056.md
@@ -876,7 +876,7 @@ Three P9 extraction merges (ex-sh, ex-core, ex-export) on top of combine-12, aga
 
 New / confirmed open (verify-first witnesses landed as `todo`, not failing tests):
 - **B115** (Tovu desktop IPC): **FIXED** `90d10054d` — workspace-chat start/reattach/stop/status and theme-preview watch refuse a non-top-frame or missing `senderFrame`. Mutation `drop-sender-frame-admission`. **Still OPEN (same exposure):** the conversations, agents and working-directory chat channels do not check `senderFrame`.
-- **B199** (Tovu external MCP, OPEN, owner call): `external_mcp_test_connection` runs the injected live probe although the tool description and tests say "readiness only, never connects" (`tool-registrations.ts` ~771; production injects `probeExternalMcpServer` at `tool-catalog-manifest.ts:512`). Owner decides whether the handler or the description moves. Todo in `probe-card-binding.unit.test.ts`.
+- **B199** (Tovu external MCP, DONE `708489b44c`): `external_mcp_test_connection` ran the injected live probe although the tool description and tests said "readiness only, never connects" (`tool-registrations.ts` ~771; production injected `probeExternalMcpServer` at `tool-catalog-manifest.ts:512`).
 - **SC-permanent-delete-canonical** (Tovu, NEW, OPEN): `server/runtime/composition/permanent-delete-deps.ts:293` finds Source Control keys by legacy describe only, so a canonical key cannot be found/removed through permanent delete.
 - **MCP-store-messages-echo-values** (Jini, NEW, OPEN): `ExternalMcpValidationError` messages for `oauth.grant` and `authMode` repeat the submitted value; core `redactSecrets` misses opaque secrets in URL paths (`…/api/mcp/s/<secret>/mcp`).
 - **media-row-port-not-atomic** (Jini ui, NEW, OPEN): with the per-provider port, one tab save that removes then patches is not atomic if the second call fails.
