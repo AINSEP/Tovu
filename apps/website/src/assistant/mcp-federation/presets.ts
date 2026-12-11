@@ -1,3 +1,4 @@
+import type { FederatedPolicyConfirmationRequest } from "./registrations.js";
 import { defaultFederationMessages, type FederationMessages } from "@jini-ai/mcp/federation";
 import type { FederatedMcpPresetRegistry } from "@jini-ai/mcp/federation";
 import { DESKTOP_MCP_ID, type DesktopMcpRuntime } from "../desktop-mcp-runtime.js";
@@ -20,6 +21,14 @@ export const TOVU_MCP_CLIENT_INFO = { name: "tovu-assistant", version: "0.1.0" }
 
 /** Persisted approval hash domain: keep these bytes stable for existing stored grants. */
 export const TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN = "g3-approval-v2";
+
+// Mandatory per-call approval also sets destructive for actions that do not delete data.
+function actionWarning(request: FederatedPolicyConfirmationRequest): string | undefined {
+  const action = request.approvalClass === "publish" ? "publishes, unpublishes or deploys content"
+    : request.approvalClass === "trash" ? "moves data to Trash"
+    : request.approvalClass === "restore-over-existing" ? "restores over existing data" : undefined;
+  return action && `This action ${action} in ${request.connectionLabel}. Approval applies to this call only.`;
+}
 
 /** Tovu owns settings vocabulary and model-facing refusal copy; protocol behavior lives in Jini.
  * The two quoted field labels (Allowed tools, Allowed to make changes) are the literal labels
@@ -65,9 +74,9 @@ export const tovuFederationMessages: FederationMessages = {
   closedByHost: "closed by Tovu",
   nativeCollision: ({ toolId }) => `mcp-federation: federated tool id '${toolId}' collides with a natively-registered tool — an external server must never be able to shadow Tovu's own catalog`,
   confirmationWarning: ({ request }) => {
-    const base = request.destructive
+    const base = actionWarning(request) ?? (request.destructive
       ? `${request.connectionLabel} marks this tool as destructive: it can delete or overwrite data, and that may not be undoable.`
-      : `This can change things in ${request.connectionLabel}.`;
+      : `This can change things in ${request.connectionLabel}.`);
     return request.writeShapedInputs.length
       ? `${base} Its protected action requires approval each time; input fields: ${request.writeShapedInputs.join(", ")}.` : base;
   },

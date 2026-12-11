@@ -5,10 +5,11 @@
  */
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { ADMIN_FAILURE_VOCABULARY } from "@tovu/contracts/admin-failure-copy";
+import { markRouteErrorAnswer } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { describeRequestFailure, formatUserFacingError, type UserFacingError, type UserFacingErrorOptions } from "@jini-ai/core";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
-import { markTerminalResponse, wasAdmittedInRequest } from "./request-admissions.js";
+import { markTerminalResponse } from "./request-admissions.js";
 import { reportServerFailure, type BoundFailurePorts, type FailureResponse } from "./failure-recording.js";
 
 export { failureReporterOf, reportServerFailure, type BoundFailurePorts } from "./failure-recording.js";
@@ -37,7 +38,7 @@ const UNEXPECTED_CAUSE = "The error ID identifies the server report.";
  * @complexity Core redaction over the diagnostic/explanation plus fixed log/report/envelope work.
  */
 export function adminFailureResponse(
-  { error, reporter, trackerAlreadyReported }: { error: unknown } & BoundFailurePorts,
+  { error, reporter, trackerAlreadyReported, res }: { error: unknown; res?: FailureResponse } & BoundFailurePorts,
   options: FailureOptions = {},
 ): { status: number; body: { error: string; code: string; errorId?: string; details?: { failure: UserFacingError } } } {
   // C115: a full disk is the owner's to fix, not a server incident. Classify it before anything is
@@ -46,15 +47,33 @@ export function adminFailureResponse(
   // It stays ahead of the reporter too: asking the reporter first would write a host record and spend
   // an ERR ID for a refusal the owner fixes by freeing space.
   // The backup owner supplies this closed, human-safe refusal. Preserve it for every admin route.
-  if (options.status === undefined && error instanceof DatabaseDiskSpaceError) return { status: error.status, body: { code: error.code, error: error.message } };
+  if (options.status === undefined && error instanceof DatabaseDiskSpaceError) {
+    const body = { code: error.code, error: error.message };
+    if (res) markAdminAnswer({ res, status: error.status, body });
+    return { status: error.status, body };
+  }
   const { operation = "admin-route" } = options;
   // Classify, then record, then build the reply from the recorded ID. An approved disclosure cause may
   // already carry the ERR ID of an incident another path wrote (a tool failure); the formatter's own
   // rule finds it, and the record is offered that ID instead of minting a second one.
   // The shared formatter preserves a cause's existing ERR ID. Use it for both sinks and reply.
   const causeErrorId = formatApprovedFailure({ options }, {}).failure.errorId;
-  const { errorId } = reportServerFailure({ error, operation }, { reporter, errorId: causeErrorId, trackerAlreadyReported });
-  return { status: options.status ?? 500, body: unexpectedAdminBody({ errorId, options }) };
+  const incident = reportServerFailure({ error, operation }, { reporter, errorId: causeErrorId, trackerAlreadyReported, res });
+  const status = options.status ?? 500;
+  const body = unexpectedAdminBody({ errorId: incident.errorId, options });
+  if (res) markAdminAnswer({ res, status, body, incident });
+  return { status, body };
+}
+
+// Jini checks the receipt on the Express response. Request tracking checks response locals.
+function markAdminAnswer({ res, status, body, incident }: {
+  res: FailureResponse; status: number; body: { code: string; error: string }; incident?: ReturnType<ErrorReporter["record"]>;
+}): void {
+  markRouteErrorAnswer({ answer: res, failure: {
+    kind: incident ? "incident" : "refusal", status, receipt: incident?.receipt,
+    error: { code: body.code, message: body.error, requestId: incident?.errorId },
+  } });
+  markTerminalResponse({ res }, { errorId: incident?.errorId });
 }
 
 /** Only the export pilot opts into its authorized, redacted cause. Other routes retain the
@@ -139,15 +158,13 @@ export function sendAdminFailure(
   options: FailureOptions = {},
 ): void {
   const resolved = httpFailureOptions({ res, options });
-  const trackerAlreadyReported = wasAdmittedInRequest({ scope: res.locals?.adminFailureReportScope, error });
-  const reply = adminFailureReply({ error, reporter, trackerAlreadyReported }, resolved);
-  markTerminalResponse({ res }, { errorId: (reply.body as { errorId?: string }).errorId });
+  const reply = adminFailureReply({ res, error, reporter }, resolved);
   res.status(reply.status).json(reply.body);
 }
 
 /** Maps the shared failure envelope to the HTTP route's body keys and disclosure policy. */
 export function adminFailureReply(
-  required: { error: unknown } & BoundFailurePorts,
+  required: { error: unknown; res?: FailureResponse } & BoundFailurePorts,
   options: FailureOptions,
 ): { status: number; body: unknown } {
   const { status, body } = adminFailureResponse(required, options);

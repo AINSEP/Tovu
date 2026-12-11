@@ -1,6 +1,5 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { adminFailureResponse } from "#src/server/inbound/shared/admin-failure";
-import { markTerminalResponse, wasAdmittedInRequest } from "#src/server/inbound/shared/request-admissions";
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { Express, Response } from "express";
 
@@ -43,12 +42,10 @@ function writeAnalyticsRefusal({ res, error }: { res: Response; error: RouteRefu
  * @complexity O(1) plus the shared failure report. */
 function writeAnalyticsFailure({ res, error, errors }: { res: Response; error: unknown; errors: RouteErrorPorts }, _optional = {}): void {
   const { req } = res;
-  const trackerAlreadyReported = wasAdmittedInRequest({ scope: res.locals.adminFailureReportScope, error });
-  const failure = adminFailureResponse({ error, reporter: errors.reporter, trackerAlreadyReported }, {
+  const failure = adminFailureResponse({ res, error, reporter: errors.reporter }, {
     operation: "analytics/recent-hits", method: req.method, route: req.route.path,
     discloseDetails: !!res.locals.principal,
   });
-  markTerminalResponse({ res }, { errorId: failure.body.errorId });
   res.status(failure.status).json({ error: {
     code: failure.body.code, message: failure.body.error,
     ...(res.locals.principal ? { details: { errorId: failure.body.errorId, ...failure.body.details } } : {}),

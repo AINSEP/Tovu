@@ -23,6 +23,7 @@ import { processBuildRelease, telemetryEnvironment } from "../../runtime/composi
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import { TOOL_EXEC_TOKEN_ENV_VAR } from "#src/assistant/daemon-access";
 import { initializeStartupSecrets, startupSecretEnvironment } from '../../../platform/secrets/startup-secrets.js';
+import { reportServerFailure } from "../shared/failure-recording.js";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { readTovuBootEnv } from "../../runtime/configuration/env-schema.js";
 /** Platform's file functions under core's port names; node-adapters takes them injected (it imports no platform implementation). */
@@ -231,6 +232,9 @@ if (process.send) {
 }
 void startup.catch(error => {
   // Never forward a bootstrap/control payload (which contains per-site secrets) into diagnostics.
-  console.error("[agent-daemon] failed to start", redactSecretShapes({ text: error instanceof Error ? error.message : "startup failed" }).text);
-  void exitDaemon({ exitCode: (error as NodeJS.ErrnoException).code === "EADDRINUSE" ? AGENT_DAEMON_EXIT_CODE.PORT_IN_USE : 1 });
+  const message = redactSecretShapes({ text: error instanceof Error ? error.message : "startup failed" }).text;
+  const { errorId } = reportServerFailure({ error: new Error(message), operation: "assistant.daemon-start" },
+    { reporter: processIncidents.reporter, attributes: { process: "daemon" } });
+  console.error("[agent-daemon] failed to start", message, `Reference ${errorId}.`);
+  void exitDaemon({ exitCode: (error as NodeJS.ErrnoException | null)?.code === "EADDRINUSE" ? AGENT_DAEMON_EXIT_CODE.PORT_IN_USE : 1 });
 });

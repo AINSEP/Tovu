@@ -30,24 +30,30 @@ import { startStubProviderServer } from "./helpers/stub-provider-server.js";
 // Built at runtime so no secret-shaped literal sits in the repo.
 const secret = ["sk", "live", "S".repeat(12) + "v".repeat(12)].join("_");
 
-async function boot({ t }: { t: TestContext }) {
+async function boot({ t, brokenKey = false }: { t: TestContext; brokenKey?: boolean }) {
   const reports: ErrorReport[] = [];
   const logs: SiteAssistantErrorLogEntry[] = [];
   const observability: ObservabilityPort = { ...createNoopObservabilityPort({}), reportError: (report) => { reports.push(report); } };
   const tracker = createTracker({ observability });
   const deps = { ...createRouteDeps(), observability, tracker, siteAssistantErrorLog: (entry: SiteAssistantErrorLogEntry) => { logs.push(entry); } };
   await deps.siteTitleReady;
-  // Public assistant ON with no credential saved: every chat is a NOT_CONFIGURED 503.
+  if (brokenKey) {
+    await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
+      keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
+    { workspaceId: deps.workspaceId, apiKey: "test-fake-key", model: "gemini-flash-latest" });
+    t.mock.method(deps.siteAssistantSecretSealer, "open", async () => { throw new Error("private decryption failure"); });
+  }
   await setPublicAssistantSettings({
     settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: setLegacySetting,
     clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo,
     authorize: async () => ({ allowed: true, reason: "test" }),
   }, { workspaceId: deps.workspaceId, patch: { publicEnabled: true }, callerPrincipalId: "test-caller" });
   const app = express();
-  applyRequestTracking({ app, deps: { tracker, env: { TOVU_LOG_REQUESTS: undefined, TOVU_LOG_SLOW_REQUESTS: undefined } } });
+  const incidents = createRouteIncidentReporter();
+  applyRequestTracking({ app, deps: { tracker, reporter: incidents.reporter, env: { TOVU_LOG_REQUESTS: undefined, TOVU_LOG_SLOW_REQUESTS: undefined } } });
   app.use(parsePublicJsonBody);
   createSiteAssistantModule({ deps, reporter: createRouteIncidentReporter().reporter }, { env: {} }).registerRoutes?.({ app });
-  return { reports, logs, baseUrl: await startTestServer(app, t) };
+  return { reports, logs, incidents, baseUrl: await startTestServer(app, t) };
 }
 
 function post({ baseUrl, message }: { baseUrl: string; message: string }) {
@@ -58,13 +64,28 @@ function post({ baseUrl, message }: { baseUrl: string; message: string }) {
   });
 }
 
-test("a failed chat is reported once with its code and public error id, never the request", async (t) => {
+test("missing setup is logged without a chat or HTTP incident", async (t) => {
   const f = await boot({ t });
   const response = await post({ baseUrl: f.baseUrl, message: "Hello" });
   assert.equal(response.status, 503);
-  const body = await response.json() as { code: string; errorId: string };
+  const body = await response.json();
+  assert.match(body.error, /Ask the site owner to finish setting up/);
+  assert.equal(body.code, "NOT_CONFIGURED");
+  assert.equal(f.logs[0]?.errorId, body.errorId);
+  assert.equal(f.reports.length, 0);
+  assert.equal(f.incidents.entries.length, 0);
+});
+
+test("a decryption failure is reported once with its code and public error id, never the request", async (t) => {
+  const f = await boot({ t, brokenKey: true });
+  const response = await post({ baseUrl: f.baseUrl, message: "Hello" });
+  assert.equal(response.status, 503);
+  const body = await response.json() as { code: string; errorId: string; error: string };
   assert.equal(body.code, "NOT_CONFIGURED");
   await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.incidents.entries.length, 0);
+  assert.match(body.error, /^The assistant couldn't answer right now. Please try again/);
+  assert.match(f.logs[0]?.diagnostic ?? "", /private decryption failure/);
   assert.equal(f.reports.length, 1, "the request's own 5xx report does not repeat it");
   assert.deepEqual(f.reports[0]!.context, { operation: "site_assistant.chat", attributes: { code: "NOT_CONFIGURED", errorId: body.errorId } });
   assert.equal((f.reports[0]!.error as Error).name, "SiteAssistantError");

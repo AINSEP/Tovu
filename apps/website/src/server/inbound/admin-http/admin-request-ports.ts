@@ -3,7 +3,6 @@ import type { Request, RequestHandler, Response } from 'express';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 import type { RouteMountOptions } from '@jini-ai/http-kit';
 import { bindAdminRequestPorts, type AdminJsonRouteMountOptions as MountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from '@jini-ai/http-kit/admin/request-ports';
-import { markTerminalResponse, wasAdmittedInRequest } from '#src/server/inbound/shared/request-admissions';
 import { failureReporterOf, adminFailureResponse, sendAdminFailure, type FailureOptions } from '#src/server/inbound/shared/admin-failure';
 import { getAuthedPrincipal, MISSING_ADMIN_PRINCIPAL, permissionForbiddenBody } from './admin-request-auth.js';
 import type { OperatorPrincipalRecord } from './dev-auth.js';
@@ -66,8 +65,7 @@ export const { createAdminJsonRoutePorts, adminJsonRoutePorts, adminPortsFor } =
   writeRefusal,
   sendFailure: ({ res, error, reporter }, options) => sendAdminFailure({ res, error, reporter: reporter ?? failureReporterOf({ res }) }, options),
   operationFailure: ({ res, error, reporter }, options) => {
-    const { status, body } = adminFailureResponse({ error, reporter: reporter ?? failureReporterOf({ res }), trackerAlreadyReported: wasAdmittedInRequest({ scope: res.locals?.adminFailureReportScope, error }) }, options);
-    markTerminalResponse({ res }, { errorId: body.errorId });
+    const { status, body } = adminFailureResponse({ res, error, reporter: reporter ?? failureReporterOf({ res }) }, options);
     res.status(status).json(body);
   },
   writeReturnedFailure,

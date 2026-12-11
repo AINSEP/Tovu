@@ -170,6 +170,21 @@ function projectAssistantAgent({ def, launch, modelResult }: {
   };
 }
 
+/** Both pickers need distinct labels. Keep aliases of the same choice together and never
+ * discard a model ID, its effort options or the runtime's original catalog evidence. */
+function distinguishModelLabels(agent: DetectedAgent): DetectedAgent {
+  const ids = new Map<string, string>();
+  const collisions = new Set<string>();
+  for (const model of agent.models) {
+    const id = model.identityKind === "alias" && model.resolvedId ? model.resolvedId : model.id;
+    if (ids.has(model.label) && ids.get(model.label) !== id) collisions.add(model.label);
+    ids.set(model.label, id);
+  }
+  if (!collisions.size) return agent;
+  return { ...agent, models: agent.models.map(model => collisions.has(model.label)
+    ? { ...model, label: `${model.label} (${model.id})` } : model) };
+}
+
 /** The runtime owns discovery; this host owns the shared snapshot consumed by both HTTP routes.
  * An injected detector supplies an isolated inventory for embedding hosts and route tests; injected
  * `defs` (default: the runtime's own `AGENT_DEFS`) is the registry both the cheap PATH-only snapshot
@@ -181,12 +196,12 @@ export function createAssistantDetectionCache(
   const modelProber = agentModelProber;
   const detect: typeof detectAgents = detector ?? ((_input, options = {}) => probeAssistantAgents({ ...(options.force !== undefined ? { force: options.force } : {}) }, { modelProber, runtime, defs }));
   return createCliProbeCache({
-    initial: (): DetectedAgent[] => defs.map((def) => {
+    initial: (): DetectedAgent[] => defs.map<DetectedAgent>((def) => {
       const launch = runtime.resolveAgentLaunch({ def });
       return { ...def, available: Boolean(launch.launchPath), models: def.fallbackModels.filter(model => model.id !== "default"),
         modelsSource: "fallback", ...(launch.selectedPath ? { path: launch.selectedPath } : {}) };
-    }),
-    probe: ({ force }) => detect({}, { force }),
+    }).map(distinguishModelLabels),
+    probe: async ({ force }) => (await detect({}, { force })).map(distinguishModelLabels),
     probeQueue: CLI_PROBE_QUEUE,
   }, {
     retryAfterMs: MODEL_NEGATIVE_TTL_MS,

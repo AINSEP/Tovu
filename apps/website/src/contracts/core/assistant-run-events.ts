@@ -22,8 +22,12 @@ export function translateRunFrame({ kind, raw }: { kind: string; raw: string | u
 export const RUN_NOTICES: owner.RunNotices = {
   toolStepLimit: { kind: "status", label: "Stopped early — tool-step limit reached", detail: "This turn used all the tool steps allowed for one message, so it may be unfinished. Ask it to continue to pick up where it left off." },
   interrupted: { kind: "status", label: "Run interrupted" },
-  neverStarted: { kind: "status", label: "Run failed before the agent started", detail: "Nothing ran, so there is no exit code. The reason, when there is one, is shown above." },
+  neverStarted: { kind: "status", label: "Run failed before the agent started", detail: "No work started. Try sending your message again." },
   canceledLabel: "Run canceled",
   failedLabel: "Run failed — the agent process exited without answering",
-  terminalDetail: ({ outcome: { code, signal, resumable } }) => `exit code ${code}, signal ${signal}, resumable ${resumable}. The agent CLI's own stderr is shown above when it printed anything; otherwise check the server log for \`[agent-daemon] run <id> ended\`.`,
+  terminalDetail: ({ outcome }) => {
+    if (outcome.status === "canceled") return "Any changes already made are still in place.";
+    return outcome.resumable === "yes" ? "Check what finished before asking the assistant to continue."
+      : "Check what finished before trying again.";
+  },
 };

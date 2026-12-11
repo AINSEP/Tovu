@@ -228,7 +228,8 @@ function handleSiteAssistantRequest({ req, res, context }: {
 }, _optional = {}): void {
   const { env, reporter } = context;
         const secrets: string[] = env.GEMINI_API_KEY ? [env.GEMINI_API_KEY] : [];
-        const reportError: SiteAssistantErrorReporter = required => reporter(required, { exactSecrets: secrets });
+        const reportError: SiteAssistantErrorReporter = (required, options) =>
+          reporter(required, { ...options, exactSecrets: [...secrets, ...(options?.exactSecrets ?? [])] });
         // Only the explicit AG-UI media range switches wires; the response then varies by Accept,
         // refusals included. Legacy responses keep their pinned headers.
         const stream: VisitorTurnStream = { wire: selectVisitorChatWire({ accept: req.get("accept") }) };
@@ -248,6 +249,7 @@ function handleSiteAssistantRequest({ req, res, context }: {
             res.end();
           } else {
             const { message, ...metadata } = publicError;
+            markTerminalResponse({ res }, { errorId: metadata.errorId });
             res.status(500).json({ error: message, ...metadata });
           }
         });

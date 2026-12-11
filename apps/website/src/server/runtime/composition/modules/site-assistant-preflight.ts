@@ -1,3 +1,4 @@
+import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import type { Request, Response } from "express";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { ProviderProtocol } from "@jini-ai/agent-runtime/providers/tool-turn";
@@ -80,13 +81,14 @@ async function guardMessageAndRateLimit(
 
 /** Keep JSON errors in the widget's existing body.error contract, with a stable code and lookup id. */
 export function respondPublicError(
-  { res, status, reportError, code, diagnostic, details }: {
+  { res, status, reportError, code, diagnostic, details, credentialFailure }: {
     res: Response; status: number; reportError: SiteAssistantErrorReporter; code: string;
-    diagnostic: unknown; details?: { retryAfterSeconds: number };
+    diagnostic: unknown; credentialFailure?: true; details?: { retryAfterSeconds: number };
   },
   _options = {},
 ): void {
-  const { message, ...metadata } = reportError({ code, diagnostic });
+  const { message, ...metadata } = reportError({ code, diagnostic, ...(credentialFailure ? { credentialFailure } : {}) });
+  markTerminalResponse({ res }, { errorId: metadata.errorId });
   res.status(status).json({ error: message, ...metadata, ...(details ? { details } : {}) });
 }
 
@@ -97,12 +99,13 @@ async function resolveProviderConfigOrRespond(
   },
   _optional = {},
 ): Promise<SiteAssistantProviderConfig | null> {
-  let credentialFailure: unknown;
+  let credentialFailure: { error: unknown } | undefined;
   const availability = await resolvePublicAssistantAvailability({
     repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer, workspaceId: deps.workspaceId,
-  }, { onCredentialFailure: ({ error }) => { credentialFailure = error; } });
+  }, { onCredentialFailure: failure => { credentialFailure = failure; } });
   if (!availability.ready) {
-    respondPublicError({ res, status: 503, reportError, code: availability.code, diagnostic: credentialFailure ?? availability.error });
+    respondPublicError({ res, status: 503, reportError, code: availability.code,
+      ...(credentialFailure ? { credentialFailure: true, diagnostic: credentialFailure.error } : { diagnostic: availability.error }) });
     return null;
   }
   const { credential, protocol, model } = availability;

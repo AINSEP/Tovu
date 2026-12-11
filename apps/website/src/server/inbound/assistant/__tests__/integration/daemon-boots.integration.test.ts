@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
+import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { bootSite } from "#src/server/__tests__/helpers/unrun-site-boot";
 
@@ -93,6 +94,30 @@ test("the standalone daemon rejects an invalid listener port without echoing it"
   assert.match(output, /0.*1.*65535/, "the startup error must explain the allowed listener port range");
   assert.ok(!output.includes(suppliedPort), "the startup error must not disclose the supplied port value");
   assert.doesNotMatch(output, /listening on/i, "an invalid listener port must not announce a listener");
+});
+
+test("a failed daemon bind prints one incident reference and keeps the port-in-use exit code", async t => {
+  const busy = createServer();
+  t.after(() => { busy.close(); });
+  busy.listen(0, "127.0.0.1");
+  await once(busy, "listening");
+  const address = busy.address();
+  assert.ok(address && typeof address === "object");
+  const secret = "private-startup-token";
+  const child = spawn(process.execPath, ["--import", TSX_LOADER, DAEMON_ENTRY], {
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), JINI_AGENT_DAEMON_PORT: String(address.port),
+      TOVU_DB: "memory", TOVU_TOOL_EXEC_TOKEN: secret },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  t.after(() => { if (child.exitCode === null) child.kill("SIGKILL"); });
+  let output = "";
+  child.stdout.on("data", chunk => { output += chunk; });
+  child.stderr.on("data", chunk => { output += chunk; });
+  const [code] = await once(child, "close", { signal: AbortSignal.timeout(45_000) });
+  assert.equal(code, AGENT_DAEMON_EXIT_CODE.PORT_IN_USE);
+  assert.ok(!output.includes(secret));
+  assert.match(output, /failed to start.*Reference ERR-/);
+  assert.equal(new Set(output.match(/ERR-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}/g)).size, 1);
 });
 
 for (const stopOnEnd of [false, true]) {
