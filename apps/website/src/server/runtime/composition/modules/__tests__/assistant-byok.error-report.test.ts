@@ -93,6 +93,28 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
 
 }
 
+test("a BYOK provider that spends the tool-turn budget emits max_tool_turns on the terminal frame", async (t) => {
+  const deps = createRouteDeps();
+  const reporter = testToolReporter();
+  const app = express();
+  app.use(express.json());
+  registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
+  createAssistantByokModule({ reporter, routeDeps: deps }, {
+    toolSurface: createAdminCommandSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
+    runProvider: async (_required, options) => {
+      assert.equal(options.maxToolTurns, 100);
+      return { stopReason: "max_tool_turns", toolTurns: 100 };
+    },
+  }).registerRoutes?.({ app });
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "keep going" }], byok: { protocol: "anthropic", apiKey: "fake", model: "fixture" } }),
+  });
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /event: end\ndata: \{"reason":"max_tool_turns"\}\n\n/);
+});
+
 test("a turn that fails before its stream opens hands the error to the host's error middleware", async (t) => {
   const deps = createRouteDeps();
   const surface = createAdminCommandSurface(Object.assign(deps, { reporter: testToolReporter() }), { installExtensions: false });

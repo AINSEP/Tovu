@@ -25,8 +25,8 @@ import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
  *  `options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS`). This route's meta-tool surface costs up to 3 calls
  *  per real action (`search_tools` → `describe_tool` → `execute_delegated_tool`), so a low cap ends an
  *  ordinary multi-step task early, and a truncated turn reaches the client as an ordinary stop.
- *  Why 100: owner 12-09 (Jini 0.7.13 gate relaxations). Not counting search/describe calls and a
- *  Continue button at the cap still need Jini agent-runtime and chat support (owner order #4). */
+ *  Why 100: owner 12-09 (Jini 0.7.13 gate relaxations). Jini 0.7.15 classifies a spent budget as
+ *  `max_tool_turns`; this route forwards that result as its terminal reason so chat can offer Continue. */
 const BYOK_MAX_TOOL_TURNS = 100;
 
 /** SSE framing. Local to this module, same convention (and same reason: kept in one place so event
