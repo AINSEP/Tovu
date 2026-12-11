@@ -14,6 +14,7 @@
     "build:preload": "node scripts/clean-preload.ts && tsc -p tsconfig.preload.json && esbuild src/speech/preload-speech.cts --bundle --platform=node --format=cjs --external:electron --outfile=dist/speech/preload-speech.cjs",
     "build:renderer": "vite build",
     "watch:renderer": "vite build --watch",
+    "lint": "oxlint -c ../../.oxlintrc.json --quiet .",
     "typecheck": "tsrs -p tsconfig.preload.json --noEmit && tsrs -p tsconfig.renderer.json --noEmit && tsrs -p tsconfig.main.json --noEmit && tsrs -p tsconfig.live-verify.json --noEmit",
     "pretest": "npm run build:preload",
     "test": "node scripts/test.ts",

@@ -116,6 +116,13 @@ jobs:
         continue-on-error: true
         run: npm run typecheck:tests
 
+      # apps/desktop's own tsrs typecheck. desktop.yml runs it with the other desktop gates, but only
+      # on a schedule, and the pre-push hook can be skipped; this keeps it on every push and PR.
+      - name: Typecheck (desktop)
+        id: gate-desktop-typecheck
+        continue-on-error: true
+        run: npm --workspace apps/desktop run typecheck
+
       - name: Check shipped theme and reference-site drift
         # This is a dedicated gate: the broad Test step has a legacy failure baseline, so
         # stock/reference or stock/reset drift must also fail the summary directly.
@@ -367,6 +374,7 @@ jobs:
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
           check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"
+          check "${{ steps.gate-desktop-typecheck.outcome }}"  "typecheck (desktop)"
           check "${{ steps.gate-boundaries.outcome }}"         "check:boundaries (dependency-cruiser)"
           check "${{ steps.gate-architecture.outcome }}"       "check:architecture"
           check "${{ steps.gate-inventory.outcome }}"          "check:inventory"

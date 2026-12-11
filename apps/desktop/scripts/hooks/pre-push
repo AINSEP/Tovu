@@ -7,9 +7,11 @@
 # running 9 and omitting 3.
 #
 # The one difference: this hook passes `--pre-push`. Gates the manifest marks `"localPrePush": false`
-# (today `tests` and `coverage`) are then skipped here and printed as "skipped locally — runs in CI".
-# Owner rule: tests and coverage run in CI, never on the local Mac before a push — running them
-# here pushed the machine load to about 236. CI passes no flag, so it still runs ALL gates; the
+# (today `tests`, `coverage` and the ESLint `complexity` gate) are then skipped here and printed as
+# "skipped locally — runs in CI". Owner rule (2026-12-10): locally the hook runs only the fast Rust
+# checkers (Oxlint `lint`, tsrs `typecheck` and `typecheck-e2e`) plus the cheap file checks
+# (`tree-quiet`, `single-jini`, `js-backslide`); tests and coverage never run on the local Mac
+# before a push — running them here pushed the machine load to about 236. CI passes no flag, so it still runs ALL gates; the
 # manifest stays the only list, and this hook only chooses which of its gates to leave to CI.
 #
 # This hook is bypassable (`git push --no-verify`) and per-clone. That is fine: it is the fast path,
@@ -28,7 +30,7 @@ repo_root="$(git rev-parse --show-toplevel)" || exit 1
 
 # The paths this gate covers. Matches the workflow's own `paths:` filter so the two cannot disagree
 # about when desktop gates are relevant.
-gated_paths=("$repo_root/apps/desktop" "$repo_root/eslint.config.mjs")
+gated_paths=("$repo_root/apps/desktop" "$repo_root/eslint.config.mjs" "$repo_root/.oxlintrc.json")
 
 # Git writes an all-zeros sha for "nothing there": the local side of a branch delete, the remote
 # side of a new branch. 40 zeros for SHA-1 repos, 64 for SHA-256.

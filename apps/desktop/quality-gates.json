@@ -16,6 +16,12 @@
       "_comment": "2026-11-29: apps/desktop became a root npm workspace so desktop and website code load ONE copy of every @jini-ai/* package (two copies broke `instanceof ClientFacingError` across that boundary, 0d5e718915). This gate fails when any @jini-ai/* package exists at two real paths across the root install and its workspace members, e.g. a stale apps/desktop/node_modules from before the switch. apps/admin and apps/site-chat keep separate installs on purpose and are not scanned."
     },
     {
+      "id": "lint",
+      "run": "npm run lint",
+      "enabled": true,
+      "_comment": "2026-12-10: Oxlint (Rust) is the base lint for apps/desktop, through the repo-root `.oxlintrc.json` that ci.yml's `Lint (Oxlint)` step also uses. It takes under a second, so it runs in the pre-push hook. Slim ESLint stays only for the Sonar cognitive-complexity ceiling (the `complexity` gate) and custom rules."
+    },
+    {
       "id": "tests",
       "run": "npm test",
       "enabled": true,
@@ -25,7 +31,8 @@
     {
       "id": "typecheck",
       "run": "npm run typecheck",
-      "enabled": true
+      "enabled": true,
+      "_comment": "2026-12-10: `npm run typecheck` uses tsrs (the Rust TypeScript checker), not tsc, so it is fast enough for the pre-push hook. So does the root `typecheck:e2e` the next gate runs."
     },
     {
       "id": "typecheck-e2e",
@@ -42,7 +49,9 @@
     {
       "id": "complexity",
       "run": "node scripts/check-complexity.ts",
-      "enabled": true
+      "enabled": true,
+      "localPrePush": false,
+      "_comment": "2026-12-10: ESLint-based (sonarjs cognitive complexity), so it is slow; CI only. Owner rule: locally the hook runs only Oxlint, tsrs and the cheap file checks."
     },
     {
       "id": "js-backslide",
