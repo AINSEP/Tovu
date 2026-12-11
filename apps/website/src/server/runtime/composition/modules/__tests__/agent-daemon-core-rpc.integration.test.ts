@@ -1,4 +1,7 @@
 import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
@@ -16,8 +19,11 @@ import { createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
 import { openChatDb } from "#src/platform/db/sqlite/chat-db";
 import { chatKernel } from "#src/platform/db/chat-kernel";
 import { createChatRunLedger, createChatStoreFactory, createSqliteAgentSessionStore } from "#src/assistant/index";
-import { readPlaybook } from "#src/assistant/playbook";
-import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
+import { PLAYBOOK_POINTER, readPlaybook } from "#src/assistant/playbook";
+import { createTovuAgentPluginLifecycle, resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
+import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
+import { selectedPluginSourceRoot } from "#src/features/agent-plugins/__tests__/fixtures/bundled-source-root";
+import { forceRemove } from "#src/features/agent-plugins/__tests__/fixtures/force-remove";
 
 async function fixture(t: import("node:test").TestContext, overrides: Partial<Pick<ReturnType<typeof createRouteDeps>, "tracker" | "aiTraceSink">> = {}) {
   const base = createRouteDeps();
@@ -221,9 +227,20 @@ test("daemon diagnostic metadata is admitted on the sender and the authenticated
 
 test("the daemon reads the site's how-tovu-works playbook through the trusted resolver, never a caller-chosen workspace", async t => {
   const f = await fixture(t);
+  // The default deps read the developer's own site folder, whose playbook may be old or absent;
+  // seed the shipped package into a temp site so the real body is what gets compared.
+  const siteDir = await mkdtemp(path.join(tmpdir(), "core-rpc-playbook-"));
+  t.after(() => forceRemove(siteDir));
+  const source = await selectedPluginSourceRoot({ pluginIds: ["how-tovu-works"] });
+  t.after(() => source.dispose());
+  f.server.agentPluginLayout = resolveAgentPluginLayout({ siteDir }, { env: {} });
+  await createTovuAgentPluginLifecycle({ layout: f.server.agentPluginLayout })
+    .seedBundledAgentPlugins({ layout: f.server.agentPluginLayout, workspaceId: f.server.workspaceId, sourceRoot: source.root });
   const expected = await readPlaybook({ workspaceLayout: f.server.agentPluginLayout.forWorkspace({ workspaceId: f.server.workspaceId }), resolve: resolveAgentPluginRefs });
   assert.equal(await f.core.readPlaybook(), expected);
-  assert.ok(expected.length > 0);
+  // The pointer compared with itself would pass even when the playbook never resolves.
+  assert.notEqual(expected, PLAYBOOK_POINTER);
+  assert.match(expected, /## Routing/);
   const url = `${f.baseUrl}/internal/agent-daemon-core`;
   for (const body of [{ operation: "playbook", input: { workspaceId: "foreign" } }, { operation: "playbook" }]) {
     const response = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${f.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });

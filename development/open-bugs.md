@@ -107,6 +107,10 @@ Class: tests pinned to old Jini wording or argument order. OPEN.
 
 In `apps/website/src/features/custom-credentials/__tests__/set-token-agent-tool.unit.test.ts`, "a submitted rotation reads metadata before owner lookup, seals afterward, then invalidates" fails every time. Run alone it takes 284 s at about 98% CPU, then fails an `events.indexOf(...)` order assertion (`false == true`). The branch does not change the set-token tool; it only edits comment text in agent-tools.ts and the credential_save description. So the failure is most likely already on main. Not yet checked on a clean main. The other 110 tests in the custom-credentials and project-keys files pass. OPEN.
 
+### `route-deps-tests-read-dev-site` (2026-12-10, found by the overlay-playbook subagent)
+
+In tests, `createRouteDeps()` binds to `describeSiteBinding()`, which is the developer's own site folder (here `/Users/la/Documents/Tovu/tovu-dev`) unless `TOVU_SITE_DIR` is set. The test scripts never set it. So the agent-plugin state these tests see comes from that live site. The core-rpc and BYOK playbook tests compared the dev site's OLD installed how-tovu-works with itself and passed. In CI they would have compared the pointer with itself. Fixed for those two tests by seeding a temp site (this branch). Root cause still OPEN: the memory route deps should default to a throwaway site folder under test.
+
 # Open bugs
 Every bug any agent finds goes here the moment it's found, fixed or not, and the owner hears about it in the same reply.
 

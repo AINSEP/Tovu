@@ -14,8 +14,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveAgentPluginLayout } from "../../features/agent-plugins/layout.js";
-import { installAgentPlugin, recordBundledAgentPluginDigests, resolveAgentPluginRefs } from "../../features/agent-plugins/lifecycle.js";
-import { readPlaybook } from "../../assistant/playbook.js";
+import { createTovuAgentPluginLifecycle, installAgentPlugin, recordBundledAgentPluginDigests, resolveAgentPluginRefs } from "../../features/agent-plugins/lifecycle.js";
+import { selectedPluginSourceRoot } from "../../features/agent-plugins/__tests__/fixtures/bundled-source-root.js";
+import { PLAYBOOK_POINTER, readPlaybook } from "../../assistant/playbook.js";
 import { forceRemove } from "../../features/agent-plugins/__tests__/fixtures/force-remove.js";
 
 import { createServer } from "node:http";
@@ -320,9 +321,30 @@ function extractExchangeId(mcpUiPayload: Record<string, unknown>): string {
   return found!;
 }
 
-/** The playbook the site resolves for these deps: the real body when how-tovu-works is on, else the pointer. */
-const sitePlaybook = (deps: ReturnType<typeof createRouteDeps>) =>
-  readPlaybook({ workspaceLayout: deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }), resolve: resolveAgentPluginRefs });
+/** Route deps whose site has the shipped how-tovu-works seeded in a temp folder. Plain
+ * `createRouteDeps()` reads the developer's own site folder, so the playbook there was whatever that
+ * site last installed (an old version locally, none in CI). */
+async function playbookRouteDeps(t: import("node:test").TestContext): Promise<ReturnType<typeof createRouteDeps>> {
+  const siteDir = await mkdtemp(path.join(tmpdir(), "byok-site-playbook-"));
+  t.after(() => forceRemove(siteDir));
+  const source = await selectedPluginSourceRoot({ pluginIds: ["how-tovu-works"] });
+  t.after(() => source.dispose());
+  const deps = createRouteDeps();
+  deps.agentPluginLayout = resolveAgentPluginLayout({ siteDir }, { env: {} });
+  const seeded = await createTovuAgentPluginLifecycle({ layout: deps.agentPluginLayout })
+    .seedBundledAgentPlugins({ layout: deps.agentPluginLayout, workspaceId: deps.workspaceId, sourceRoot: source.root });
+  assert.equal(seeded.outcomes.find(item => item.pluginId === "how-tovu-works")?.status, "seeded");
+  return deps;
+}
+
+/** The playbook the site resolves for these deps. It must be the real body: comparing the pointer
+ * with itself would pass even when the playbook never resolves. */
+async function sitePlaybook(deps: ReturnType<typeof createRouteDeps>): Promise<string> {
+  const playbook = await readPlaybook({ workspaceLayout: deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }), resolve: resolveAgentPluginRefs });
+  assert.notEqual(playbook, PLAYBOOK_POINTER);
+  assert.match(playbook, /## Routing/);
+  return playbook;
+}
 
 const BYOK_BODY = {
   messages: [{ role: "user", content: "What is this workspace called? Use your tool." }],
@@ -549,7 +571,7 @@ test(`${BYOK_TURN_PATH} reports a provider error on its own SSE event name, not 
  * duplicate that header text as a second hardcoded literal that could drift from the real one.
  */
 test(`${BYOK_TURN_PATH} composes 'system' from SYSTEM_PREAMBLE, the playbook and the admin Instructions tab's custom overlay, when one is set`, async (t) => {
-  const deps = createRouteDeps();
+  const deps = await playbookRouteDeps(t);
   const app = createApp(deps);
   const { baseUrl } = await bootAuthenticated(app, t);
   const cookie = await loginWithPermissions(deps, baseUrl, ["workspace.manage"]);
@@ -599,7 +621,7 @@ test(`${BYOK_TURN_PATH} puts the admin screen block in front of the newest user 
 });
 
 test(`${BYOK_TURN_PATH} sends SYSTEM_PREAMBLE plus the playbook as 'system' when no custom instructions are set`, async (t) => {
-  const deps = createRouteDeps();
+  const deps = await playbookRouteDeps(t);
   const app = createApp(deps);
   const { baseUrl } = await bootAuthenticated(app, t);
   const cookie = await loginWithPermissions(deps, baseUrl, ["workspace.manage"]);
@@ -664,7 +686,7 @@ async function bootWithStubSurface(
  * overlay, in the fixed order `resolveByokSystemPrompt`'s own doc specifies.
  */
 test(`${BYOK_TURN_PATH} composes 'system' with the federation refusal prefix and the still-connecting note when awaitFederation does not settle`, async (t) => {
-  const deps = createRouteDeps();
+  const deps = await playbookRouteDeps(t);
   await deps.identityReady;
   const toolSurface = stubAdminCommandSurface({ settled: false, refusalPrefix: "PREFIX" });
   const { baseUrl } = await bootWithStubSurface(deps, toolSurface, t);
@@ -684,7 +706,7 @@ test(`${BYOK_TURN_PATH} composes 'system' with the federation refusal prefix and
 });
 
 test(`${BYOK_TURN_PATH} sends SYSTEM_PREAMBLE plus the playbook when the surface has no federation drift and awaitFederation settles`, async (t) => {
-  const deps = createRouteDeps();
+  const deps = await playbookRouteDeps(t);
   await deps.identityReady;
   const toolSurface = stubAdminCommandSurface({ settled: true });
   const { baseUrl } = await bootWithStubSurface(deps, toolSurface, t);
