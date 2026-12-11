@@ -10,6 +10,7 @@ import { askChoiceAgentToolCatalog } from "#src/assistant/ask-choice-tool";
 import { externalMcpReauthAgentToolCatalog } from "#src/assistant/external-mcp-reauth-tool";
 import { CREDENTIAL_PASTE_MODEL_NOTE } from "#src/assistant/credential-guidance";
 import { customCredentialsAgentToolCatalog } from "#src/features/custom-credentials/agent-tools";
+import { credentialSaveCatalog } from "#src/features/custom-credentials/credential-save-tool";
 import { FS_ROOT_DESCRIPTORS } from "#src/features/fs-files/layout";
 import { SYSTEM_PREAMBLE } from "#src/server/runtime/composition/modules/assistant-byok-preflight";
 import { TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
@@ -44,6 +45,7 @@ const SAFETY: ReadonlyArray<readonly [id: string, rule: RegExp | string]> = [
   ["C6", /Publish only what the owner named; publish everything pending only when they ask for everything/],
   ["C7", /Overwrite live conflicts only on an explicit request/],
   ["D4a", /Never search \/, ~ or \$HOME/],
+  ["D4b", /file searches stay inside this site's folder/],
   ["D7", /Never use Bash, shell commands or scripts to inspect attachments or saved tool results/],
   ["D9", /never use shell sleep between polls/],
   ["E3", PERMANENT_DELETE_GUIDANCE],
@@ -72,6 +74,7 @@ test("each Bash slot keeps its own block, and the prohibition block is byte-iden
 });
 
 const reauth = externalMcpReauthAgentToolCatalog[0]!;
+const credentialSave = toolText(credentialSaveCatalog, "credential_save");
 const ROUTES: ReadonlyArray<readonly [id: string, destination: string, rule: RegExp]> = [
   ["A1", playbook, /site_guide\(\{"operation":"overview"\}\)/],
   ["A5", playbook, /bring up.*`page\.navigate`/],
@@ -83,11 +86,17 @@ const ROUTES: ReadonlyArray<readonly [id: string, destination: string, rule: Reg
   ["A14", playbook, /how to undo it/],
   ["C3", playbook, /Link `publicUrl` first/],
   ["C6", playbook, /`publish_content_status` for readiness/],
+  ["C6b", playbook, /then `publish_content_publish` with only `items:\["page:<id>"\]`/],
   ["C14", playbook, /`items: \[\.\.\.\]`/],
   ["D3", playbook, /chrome-devtools: call list_pages or new_page first/],
   ["D6", playbook, /`chat_list_pending_attachments`/],
   ["E4d", playbook, /`credential_save` in the same turn/],
+  ["E4b-token", credentialSave, /agent-plugin-token for an installed plugin personal access token fallback after agent_plugin_connect could not start/],
+  ["E4b-token-target", credentialSave, /\{kind:"agent-plugin-token",target:"<plugin id>"\}/],
+  ["E4b-target", credentialSave, /Set target to the provider id/],
+  ["E4b-api", credentialSave, /API creation takes no target/],
   ["E4f", CREDENTIAL_PASTE_MODEL_NOTE, /rotate it/],
+  ["E4g", credentialSave, /exactly one credential card is already pending, use it/],
   ["F1", playbook, /`assistant_render_ui`/],
   ["F2b", toolText(askChoiceAgentToolCatalog, "assistant_ask_choice"), /Do not describe the options in prose/],
   ["F3", toolText(customCredentialsAgentToolCatalog, "custom_credential_make_request"), /never infer Basic/],
@@ -121,4 +130,11 @@ test("the overlay fits its budget: locked at most 5,000 characters, native at mo
   assert.ok(locked.length <= 5_000, `locked is ${locked.length}`);
   assert.ok(prohibited.length <= 5_000 + BASH_PROHIBITION_BLOCK.length - BASH_GUIDANCE_BLOCK.length, `prohibited is ${prohibited.length}`);
   assert.ok(native.length <= 6_200, `native is ${native.length}`);
+});
+
+test("the playbook keeps the two-readings ask rule without a delete-confirm clause, inside 6,144 bytes", () => {
+  assert.match(playbook, /Ask only when two readings lead to different lasting effects/);
+  // Permanent-delete confirmation is a SAFETY rule that already sits in every overlay (E3).
+  assert.doesNotMatch(playbook, /only permanent deletes confirm/);
+  assert.ok(Buffer.byteLength(playbook) <= 6_144, `the playbook is ${Buffer.byteLength(playbook)} bytes`);
 });

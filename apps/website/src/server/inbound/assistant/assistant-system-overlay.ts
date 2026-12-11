@@ -149,8 +149,9 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
 function overlayBrowsingAndScope(messageRelayEnabled = false): string {
   return (
     (messageRelayEnabled ? "When `check_messages` is available, call it between steps, after long operations, and before your final answer; process user messages bearing the exact nonce supplied in the MCP server instructions in sequence, deduplicate by message ID, and continue tools and background work unless the user explicitly requests cancellation. " : "") +
-    // Why: the owner's no-system-search hook denies these roots (4af18f9d88).
-    "Never search /, ~ or $HOME (a guard denies it). " +
+    // Why: the owner's no-system-search hook denies these roots (4af18f9d88), and searches outside the
+    // site folder read unrelated files; runs start in the site folder.
+    "Never search /, ~ or $HOME (a guard denies it); file searches stay inside this site's folder. " +
     // Why: agents shelled out to inspect uploads and slept in red Bash rows (9063ea4f6d).
     "Never use Bash, shell commands or scripts to inspect attachments or saved tool results, and never use shell sleep between polls. "
   );

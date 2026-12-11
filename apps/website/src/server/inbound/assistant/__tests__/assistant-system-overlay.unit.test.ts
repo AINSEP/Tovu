@@ -112,12 +112,12 @@ test("publish this page resolves the current entry and sends only its exact page
   const row = playbook.split("\n").find(line => line.startsWith("| Publish this page |"));
   assert.ok(row, "the playbook routes publish-this-page");
   // Readiness is checked first, then the key is selected, then it is the only thing sent.
-  const order = ["publish_content_status", "content_post_search", "content_read.content_post", "page:<id>", "items"].map(part => row.indexOf(part));
+  const order = ["publish_content_status", "content_post_search", "content_read.content_post", "publish_content_publish", 'items:["page:<id>"]'].map(part => row.indexOf(part));
   assert.ok(order.every(index => index >= 0), `every step is named (${order.join(",")})`);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "readiness precedes key selection precedes items");
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "readiness precedes key selection precedes the publish call");
   assert.match(row, /the page's actual entry ID/);
-  assert.match(row, /send only its `page:<id>` in `items`/);
-  assert.match(row, /pass the chosen saved `peerId`/);
+  assert.match(row, /then `publish_content_publish` with only `items:\["page:<id>"\]`/);
+  assert.match(row, /the chosen saved `peerId`/);
   assert.match(row, /Report only verified live URLs/);
   // The whole-site and overwrite guards cannot be taken back, so they stay in every overlay.
   for (const nativeToolAccess of [false, true]) {

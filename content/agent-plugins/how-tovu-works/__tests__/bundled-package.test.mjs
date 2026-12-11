@@ -92,9 +92,11 @@ test('every playbook pitfall carries its one-line Why', async () => {
 test('the playbook routes each moved request to its tool', async () => {
   const routing = section(await readPlaybookBody(), 'Routing');
   for (const tool of ['publish_content_status', 'page.navigate', 'web_screenshot_page', 'assistant_render_ui',
-    'chat_list_pending_attachments', 'credential_save', 'external_mcp_reauth_prompt', 'assistant_ask_choice']) {
+    'chat_list_pending_attachments', 'credential_save', 'external_mcp_reauth_prompt']) {
     assert.ok(routing.split('\n').some(row => row.startsWith('|') && row.includes(`\`${tool}\``)), `routing row for ${tool}`);
   }
+  // Decisions are routed by the "Ask through assistant_ask_choice" pitfall, not a table row.
+  assert.match(section(await readPlaybookBody(), 'Pitfalls'), /Ask through `assistant_ask_choice`/);
 });
 
 test('version 0.2.0 seeds over an installed 0.1.1 and becomes the served guidance', async (t) => {
