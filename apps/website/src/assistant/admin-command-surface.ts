@@ -32,7 +32,7 @@ import { buildToolCatalogQuery, listToolCatalogEntries } from "./tool-catalog-qu
 import { createChatDeleteScope, ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
 import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
 import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
-import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, withHostInputExample } from "./tool-registrations.js";
+import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, reportDuplicateCommand, withHostInputExample } from "./tool-registrations.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { mapToolExecutionResult, resolveDelegatedInput } from "@jini-ai/daemon/byok-meta-tool-result";
@@ -239,12 +239,20 @@ export function surfacesWithReceipts({ surfaceExchanges }: { surfaceExchanges: S
 
 /** Register the assistant's own tools, then any the host adds after seeing them. O(t) in tools. */
 function registerSurfaceTools(
-  { registry, deps, surfaceExchanges }: { registry: ReturnType<typeof createToolRegistry>; deps: AssistantToolRegistryDeps; surfaceExchanges: SurfaceExchangeStore },
+  { registry, deps, surfaceExchanges, reporter }: {
+    registry: ReturnType<typeof createToolRegistry>; deps: AssistantToolRegistryDeps;
+    surfaceExchanges: SurfaceExchangeStore; reporter: AdminCommandSurfaceRequired["reporter"];
+  },
   options: Pick<AdminCommandSurfaceOptions, "contributions" | "hostRegistrations" | "approvalReceiptsFor"> = {},
 ): void {
-  const registrations = buildAssistantToolRegistrations(deps, { surfaces: surfacesWithReceipts({ surfaceExchanges }, options), options: { contributions: options.contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } });
+  const registrations = buildAssistantToolRegistrations(deps, { surfaces: surfacesWithReceipts({ surfaceExchanges }, options), options: { reporter, contributions: options.contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } });
   for (const registration of registrations) registry.register(registration);
   for (const registration of options.hostRegistrations?.({ registrations }) ?? []) {
+    const toolId = registration.descriptor.id;
+    if (registry.has({ toolId })) {
+      reportDuplicateCommand({ reporter, toolId, owner: "registered command", source: "supplemental registration" });
+      continue;
+    }
     registry.register(withHostInputExample({ registration }));
   }
 }
@@ -488,7 +496,7 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
   const deps: AssistantToolRegistryDeps = createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, visibleRegistry });
   const surfaceExchanges = options.surfaceExchangeStore ?? createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
 
-  registerSurfaceTools({ registry, deps, surfaceExchanges }, options);
+  registerSurfaceTools({ registry, deps, surfaceExchanges, reporter: routeDeps.reporter }, options);
 
   const desktop = options.desktopMcpRuntime ?? desktopMcpRuntime;
   const presetRegistry = routeDeps.federatedMcpPresetRegistry ?? createFederatedMcpPresetRegistry({});
