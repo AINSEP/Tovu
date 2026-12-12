@@ -1,5 +1,5 @@
 import { reportAdminBrowserFailure, type AdminBrowserFailureReporter } from "./lib/browser-telemetry";
-import { AdminContentEditorContext, completeAdminContentResponse, createAdminContentExecutors } from "./lib/admin-live-content";
+import { AdminLivePanelContext, AdminContentEditorContext, completeAdminContentResponse, createAdminContentExecutors } from "./lib/admin-live-content";
 import { readAgentScreenContext } from "@jini-ai/admin/shell/lib/agent-screen-context";
 import { getAdminDraftIdentity } from "@jini-ai/admin/shell/lib/admin-draft-identity";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
@@ -823,6 +823,7 @@ export function registerAdminWebMcpTool(
 
 type AdminPageBridgePorts = {
   pageDriver: ReturnType<typeof createDomPageDriver>;
+  panelSlot: ContextType<typeof AdminLivePanelContext>;
   editorSlot: ContextType<typeof AdminContentEditorContext>;
   principalId: string | null;
   executors: ReturnType<typeof buildAdminCapabilityExecutors>;
@@ -832,7 +833,7 @@ type AdminPageBridgePorts = {
 };
 
 function attachAdminPageBridge(
-  { pageDriver, editorSlot, principalId, executors, createBridge, openStream, setAgentBridge }: AdminPageBridgePorts,
+  { pageDriver, editorSlot, panelSlot, principalId, executors, createBridge, openStream, setAgentBridge }: AdminPageBridgePorts,
   _optional = {},
 ): () => void {
   const pageNavigation = createFrontendNavigationGuard({});
@@ -841,6 +842,7 @@ function attachAdminPageBridge(
   });
   let readBinding = (): string | undefined => undefined;
   const contentExecutors = editorSlot && principalId ? createAdminContentExecutors({
+    readPanel: () => panelSlot?.current ?? null,
     readEditor: () => editorSlot.current,
     readScreen: () => readAgentScreenContext(),
     readPath: () => currentRoutePath({}),
@@ -917,6 +919,7 @@ export function useAgentPageBridge(
   const [agentBridge, setAgentBridge] = useState<FrontendSessionBridge | null>(null);
   const { enabled: webMcpEnabled } = useAdminBrowserAgentSettings({});
   const routeLocation = useRouteLocation();
+  const panelSlot = useContext(AdminLivePanelContext);
   const editorSlot = useContext(AdminContentEditorContext);
   const { principalId, checking } = useAdminBootScope({});
   // Rebuilding the page inventory would tear down the driver and its SSE connection.
@@ -927,9 +930,9 @@ export function useAgentPageBridge(
   useEffect(() => {
     if (!pageDriver) return undefined;
     return attachAdminPageBridge({
-      pageDriver, editorSlot, principalId: checking ? null : principalId, executors, createBridge, openStream, setAgentBridge,
+      pageDriver, editorSlot, panelSlot, principalId: checking ? null : principalId, executors, createBridge, openStream, setAgentBridge,
     });
-  }, [pageDriver, executors, createBridge, openStream, editorSlot, principalId, checking]);
+  }, [pageDriver, executors, createBridge, openStream, editorSlot, panelSlot, principalId, checking]);
 
   useEffect(() => {
     if (!pageDriver || !webMcpEnabled || !agentBridge) return undefined;

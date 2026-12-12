@@ -3913,6 +3913,18 @@
     "theme_restore_held_back": {
       "class": "escalation",
       "confirmation": "plan"
+    },
+    "agent_plugin_memory_read": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "site_transfer_context": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "site_transfer_update": {
+      "class": "edit",
+      "confirmation": "direct"
     }
   },
   "policyConfirmationIds": [

@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type RefObject } from "react";
 
 interface Locator {
   basis: "saved" | "live-draft";
@@ -83,7 +83,68 @@ export function prepareRecoveredPostRestore({ input, read, restore }: {
   };
 }
 
+interface PanelCommands {
+  kind: "transfer" | "memory";
+  read(input: Record<string, unknown>): ToolResult;
+  update?(input: Record<string, unknown>): ToolResult;
+}
+
+export interface AdminLivePanel extends PanelCommands {
+  mount: object;
+  isCurrent(): boolean;
+}
+
+export const AdminLivePanelContext = createContext<RefObject<AdminLivePanel | null> | null>(null);
+
+/** A panel belongs to one mounted admin shell. Never serve its data during navigation. */
+export function useAdminLivePanel(commands: PanelCommands, _optional = {}): void {
+  const slot = useContext(AdminLivePanelContext);
+  const mount = useRef({});
+  useLayoutEffect(() => {
+    if (!slot) return;
+    const route = window.location.href;
+    const panel = { ...commands, mount: mount.current, isCurrent: () => window.location.href === route };
+    slot.current = panel;
+    return () => { if (slot.current === panel) slot.current = null; };
+  }, [commands, slot]);
+}
+
+/** Only a snapshot issued to this attachment may change the mounted transfer controls.
+ * Compare again at the bridge response boundary, after cancellation and any intervening UI edits. */
+function createPanelExecutor({ ports }: { ports: ContentPorts }): Executor {
+  let offered: { mount: object; binding?: string; revision: string; snapshot: string } | undefined;
+  return async (capabilityId, input) => {
+    const memory = capabilityId === "agent_plugin_memory_read";
+    const panel = ports.readPanel?.();
+    if (!ports.isAttached() || !panel?.isCurrent() || panel.kind !== (memory ? "memory" : "transfer")) {
+      return { status: "unavailable", message: memory ? "Open the plugin’s Memory panel in the attached admin tab." : "Open Import or Export in the attached admin tab." };
+    }
+    if (memory) return panel.read(input);
+    const binding = ports.readBinding?.();
+    if (capabilityId === "site_transfer_context") {
+      const state = panel.read({});
+      if (state.status !== "ok") return state;
+      const revision = mintEditorRevision({});
+      offered = { revision, binding, mount: panel.mount, snapshot: JSON.stringify(state) };
+      return { ...state, revision };
+    }
+    return () => {
+      const current = ports.readPanel?.();
+      const state = current?.isCurrent() && current.kind === "transfer" ? current.read({}) : undefined;
+      if (!offered || !ports.isAttached() || !current?.update || !state || offered.mount !== current.mount ||
+        offered.binding !== binding || binding !== ports.readBinding?.() || offered.revision !== input.expectedRevision ||
+        input.id !== state.id || offered.snapshot !== JSON.stringify(state)) {
+        return { status: "stale", message: "The transfer view changed. Read site_transfer_context again before updating it." };
+      }
+      const result = current.update(input);
+      if (result.status === "updated") offered = undefined;
+      return result;
+    };
+  };
+}
+
 interface ContentPorts {
+  readPanel?(): AdminLivePanel | null;
   readScreen(): { path: string; section: string; view?: string } | undefined;
   readEditor(): AdminContentEditor | null;
   readPath(): string;
@@ -96,7 +157,7 @@ type Executor = (capabilityId: string, input: Record<string, unknown>) => Promis
 /** The session bridge checks cancellation immediately before its response hook. Commit the
  * working-copy change there so verification can finish safely after an invocation is cancelled. */
 export function completeAdminContentResponse({ capabilityId, output }: { capabilityId: string; output: unknown }, _optional = {}): unknown {
-  return capabilityId === "content_draft_resolve" && typeof output === "function" ? output() : output;
+  return (capabilityId === "content_draft_resolve" || capabilityId === "site_transfer_update") && typeof output === "function" ? output() : output;
 }
 
 function editorAtPath({ ports }: { ports: ContentPorts }, _optional = {}): AdminContentEditor | undefined {
@@ -171,6 +232,7 @@ function createRecoveryExecutor({ ports }: { ports: ContentPorts }, _optional = 
 }
 
 export function createAdminContentExecutors(ports: ContentPorts, _optional = {}): Record<string, Executor> {
+  const executePanel = createPanelExecutor({ ports });
   const executeRecovery = createRecoveryExecutor({ ports });
   const execute: Executor = async (capabilityId, input) => {
     if (!ports.isAttached()) return { status: "admin_session_unavailable" };
@@ -180,7 +242,8 @@ export function createAdminContentExecutors(ports: ContentPorts, _optional = {})
     if (capabilityId === "content_locate") return readLocator({ input, editor });
     return executeRecovery({ capabilityId, input, editor });
   };
-  return { get_page_context: execute, content_locate: execute, content_draft_state: execute, content_draft_resolve: execute };
+  return { site_transfer_context: executePanel, site_transfer_update: executePanel, agent_plugin_memory_read: executePanel,
+    get_page_context: execute, content_locate: execute, content_draft_state: execute, content_draft_resolve: execute };
 }
 
 /** getRandomValues also works on self-hosted HTTP admin surfaces. */

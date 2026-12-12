@@ -7,7 +7,11 @@ import { createFrontendControl } from "@jini-ai/daemon/http";
 import { FRONTEND_CONTROL_CAPABILITIES, withReadOnlyFrontendCapabilities } from "../frontend-control-capabilities.js";
 import { nativeToolMetadata } from "../../contracts/core/tool-metadata/index.js";
 
-const EXPECTED_PAGE_IDS = ["page.click", "page.fill", "page.find_elements", "page.highlight", "page.navigate", "page.scroll_to", "page.select_option"];
+const EXPECTED_PAGE_IDS = [
+  "page.clear", "page.click", "page.drag", "page.fill", "page.find_elements", "page.go_back", "page.highlight",
+  "page.hover", "page.navigate", "page.press_key", "page.read_text", "page.screenshot", "page.scroll",
+  "page.scroll_to", "page.select_option", "page.set_checked", "page.upload_file", "page.wait_for",
+];
 
 /**
  * @file Pins the one invariant `agent-daemon-server.ts`'s `createFrontendControl` call depends on:
@@ -151,7 +155,7 @@ test("createFrontendControl registers exactly the seven chat.* verbs as callable
     assert.ok(ids.includes(expected), `expected ${expected} to be a registered tool`);
   }
   assert.ok(ids.some((id) => id.startsWith("page.")));
-  assert.deepEqual(ids.filter((id) => id.startsWith("page.")).sort(), EXPECTED_PAGE_IDS);
+  assert.deepEqual(ids.filter((id) => id.startsWith("page.")).sort(), ["page.batch", ...EXPECTED_PAGE_IDS]);
 
   const confirmingRegistrations = frontendControl.toolRegistrations.filter(
     (registration) => registration.descriptor.requiresConfirmation === true,
@@ -176,7 +180,7 @@ test("only approved frontend reads are registered read-only", () => {
     .filter((registration) => isReadOnlyTool({ descriptor: registration.descriptor }))
     .map((registration) => registration.descriptor.id)
     .sort();
-  assert.deepEqual(readOnlyIds, ["admin.capture_screenshot", "chat.get_state", "content_draft_state", "content_locate", "get_page_context", "page.find_elements"]);
+  assert.deepEqual(readOnlyIds, ["admin.capture_screenshot", "agent_plugin_memory_read", "chat.get_state", "content_draft_state", "content_locate", "get_page_context", "page.find_elements", "site_transfer_context"]);
 });
 
 test("marking read-only projects domain metadata and keeps each registration's handler and policy", () => {

@@ -309,8 +309,9 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/memory": {
-      "gap": "No static tool reads the operator-selected plugin memory files. A plugin-specific memory tool is not an equivalent for every installed plugin.",
-      "issue": "TOVU-PARITY-GET-AGENT-PLUGINS-PLUGINID-MEMORY"
+      "tools": [
+        "agent_plugin_memory_read"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/memory": {
       "tools": [
@@ -3706,6 +3707,28 @@
       "input": {},
       "surface": "frontend",
       "watch": "ineligible"
+    },
+    "frontend:agent_plugin_memory_read": {
+      "toolId": "agent_plugin_memory_read",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:site_transfer_context": {
+      "toolId": "site_transfer_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:site_transfer_update": {
+      "toolId": "site_transfer_update",
+      "input": {
+        "id": "export",
+        "expectedRevision": "reviewed-revision",
+        "showExpired": true
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
     }
   },
   "uiControls": {
@@ -3768,17 +3791,22 @@
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#button:7312745b6dc6": "tool:page.click",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#form:1dbd3cb8a2ff": "tool:sites_create_site",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#input:2cad340d0d26": "tool:page.fill",
+    "apps/admin/src/features/sites/CredentialWarnings.tsx#InfoTip:55787189e96d": "tool:site_transfer_context",
+    "apps/admin/src/features/sites/CredentialWarnings.tsx#summary:ffbaafa6f104": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#InfoTip:b0d13f211672": "tool:page.hover",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:a46a3ae539aa": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#StaticExportPicker:214a43bfc234": "tool:site_export_static",
     "apps/admin/src/features/sites/SiteExportTab.tsx#a:060cdd3405a1": "tool:page.click",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:167262d11900": "chatless:password handling stays in the owner’s private browser.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:3e47f19b5616": "tool:page.click",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:7eee32c40c56": "tool:site_share_create",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:b2108f171ffd": "chatless:password handling stays in the owner’s private browser.",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#button:b9c4629848c1": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:bf39b3d51432": "chatless:password handling stays in the owner’s private browser.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:f8c58962eff6": "tool:site_share_revoke",
     "apps/admin/src/features/sites/SiteExportTab.tsx#input:0231c61999b1": "chatless:consent requires personal review of the credential warnings.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#input:579e742840ff": "chatless:password handling stays in the owner’s private browser.",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#select:3e1ce67c3d49": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteImportTab.tsx#InfoTip:c7e7bf8a6094": "tool:page.hover",
     "apps/admin/src/features/sites/SiteImportTab.tsx#SecretInput.onChange:9d4c55ff2e24": "chatless:password setup requires private input from the new owner.",
     "apps/admin/src/features/sites/SiteImportTab.tsx#SecretInput.onChange:cd1236bdcdbc": "chatless:password setup requires private input from the new owner.",
@@ -3871,6 +3899,7 @@
     "apps/admin/src/media-panel.ts#createElement:5898718f2ff7": "tool:media_list_providers",
     "apps/admin/src/media-panel.ts#createElement:ef384a7c08f0": "tool:media_list_providers",
     "apps/admin/src/panels.tsx#AdminUi:03d33d67fede": "tool:page.click",
+    "apps/admin/src/panels.tsx#AgentPlugins:58969de12d0d": "tool:agent_plugin_memory_read",
     "apps/admin/src/panels.tsx#Analytics:94c116ee118a": "tool:analytics_list_recent_hits",
     "apps/admin/src/panels.tsx#Comments:355f79f29d7d": "tool:comments_approve_comment",
     "apps/admin/src/panels.tsx#CookieConsent:d59f83a29b23": "tool:consent_update_settings",
@@ -4096,11 +4125,6 @@
     "apps/admin/src/features/settings/AdminAppearance.tsx#input:0560eb8a9c44": "A23",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#a:965c5327d91c": "A51",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#input:fff5e84f84ae": "A49",
-    "apps/admin/src/features/sites/CredentialWarnings.tsx#InfoTip:55787189e96d": "A56",
-    "apps/admin/src/features/sites/CredentialWarnings.tsx#summary:ffbaafa6f104": "A56",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:a46a3ae539aa": "A58",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#button:b9c4629848c1": "A58",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#select:3e1ce67c3d49": "A58",
     "apps/admin/src/features/sites/SiteImportTab.tsx#FileDropzone.onFiles:bf3f1be559e6": "A65",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:bf10613cf823": "A65",
     "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:7537d70c1a3f": "A49",
@@ -4176,7 +4200,6 @@
     "apps/admin/src/lib/widget-embed-extension.tsx#button:f8a4ed4d6099": "A44",
     "apps/admin/src/media-panel.ts#createElement:e0684f5759d7": "A147",
     "apps/admin/src/panels.tsx#AdminRecoveryBoundary:6b528a6c4347": "A95",
-    "apps/admin/src/panels.tsx#AgentPlugins:58969de12d0d": "A128",
     "apps/admin/src/panels.tsx#AiAssistant:f24b4858d1fa": "A108",
     "apps/admin/src/panels.tsx#Authentication:66880d2d8216": "A120",
     "apps/admin/src/panels.tsx#CollectionEntries:9dbc31fd3f14": "A114",

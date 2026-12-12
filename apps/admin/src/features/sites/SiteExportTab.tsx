@@ -1,3 +1,4 @@
+import { useLiveTransfer } from "./hooks/use-live-transfer.hooks";
 import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-warnings";
 import { StaticExportPicker } from "./StaticExportPicker";
 import { CredentialWarningList, TransferNoticeTip, credentialSummary } from "./CredentialWarnings";
@@ -29,9 +30,10 @@ interface SiteExportTabProps {
 
 export function SiteExportTab({ t, useExport = useWiredSiteExport }: SiteExportTabProps) {
   const controller = useExport({ t });
+  const transferRoot = useLiveTransfer({ id: "export", controller });
   const exporting = controller.exporting || controller.exportingStatic;
   return (
-    <section className="site-transfer" aria-label={t("Export Site")}>
+    <section ref={transferRoot} className="site-transfer" aria-label={t("Export Site")}>
       <p className="onboarding-section-lead site-transfer-lead">
         {t("Makes a .tovu.zip copy of this site that another Tovu can import.")}
         {/* A bubble, not inline copy: opening it must not push the export rows down. */}
@@ -179,7 +181,7 @@ function exportCredentialDetail({ share, index, controller, t }: { share: SiteSh
       {notices.map(notice => <p key={notice} className="site-transfer-detail-message">{notice}</p>)}
       {gate?.message ? <p className="site-transfer-detail-message">{gate.message}</p> : null}
       {gate ? <ExportAcknowledge share={share} gate={gate} index={index} controller={controller} t={t} /> : null}
-      <CredentialWarningList warnings={warnings} t={t} />
+      <CredentialWarningList transferId={share.shareId} warnings={warnings} t={t} />
     </div>
   );
 }

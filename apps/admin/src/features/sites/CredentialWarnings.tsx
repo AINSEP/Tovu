@@ -22,7 +22,7 @@ export function credentialSummary({ subject, warnings, t }: { subject: "export" 
 }
 
 /** Each file once, with every kind of credential it may hold: warnings arrive one per file and kind. */
-function warningsByFile({ warnings }: { warnings: readonly CredentialWarning[] }, _options = {}): [string, string[]][] {
+export function warningsByFile({ warnings }: { warnings: readonly CredentialWarning[] }, _options = {}): [string, string[]][] {
   const files = new Map<string, string[]>();
   for (const { path, kind } of warnings) {
     const kinds = files.get(path) ?? [];
@@ -33,10 +33,10 @@ function warningsByFile({ warnings }: { warnings: readonly CredentialWarning[] }
 }
 
 /** A collapsed list of each file and what it may contain; native details keeps keyboard and screen-reader behavior. */
-export function CredentialWarningList({ warnings, t }: { warnings: readonly CredentialWarning[]; t: Translate }) {
+export function CredentialWarningList({ transferId, warnings, t }: { transferId?: string; warnings: readonly CredentialWarning[]; t: Translate }) {
   if (!warnings.length) return null;
   return (
-    <details className="site-transfer-credential-files">
+    <details data-transfer-id={transferId} className="site-transfer-credential-files">
       <summary>{t("Show files")}</summary>
       <ul>
         {warningsByFile({ warnings }).map(([path, kinds]) => (
