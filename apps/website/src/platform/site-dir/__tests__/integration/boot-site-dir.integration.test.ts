@@ -1,5 +1,7 @@
 import "../helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -269,23 +271,20 @@ test("EC-05: content.db locked by another process -> SiteCorruptError-class fail
   const dir = buildFixtureDir();
   const dbPath = path.join(dir, "content.db");
 
-  // Hold a real OS-level exclusive lock from a second, independent connection — WAL mode
-  // deliberately lets readers and writers coexist, so a plain `BEGIN EXCLUSIVE` transaction is
-  // NOT sufficient to block another connection's reads under WAL; `locking_mode = EXCLUSIVE`
-  // is the reliable way to force a genuine SQLITE_BUSY/CANTOPEN for a second connection — a real
-  // lock condition, not a mock, matching this repo's stated mock-preference order (real > fake).
-  const locker = new Database(dbPath);
-  locker.pragma("journal_mode = WAL");
-  locker.pragma("locking_mode = EXCLUSIVE");
-  // `locking_mode = EXCLUSIVE` only takes the write lock on the connection's first real PAGE
-  // access, and never releases it until the connection closes. A statement that touches no table
-  // (`SELECT 1`) never reaches a page, so it leaves the db effectively unlocked and this whole
-  // scenario vacuous. This no-op UPDATE is a genuine page write — it acquires the lock for real —
-  // while leaving the fixture's exactly-one workspace row byte-identical, so a failure to lock
-  // surfaces as `bootSiteDir` succeeding (test fails loudly) rather than as an unrelated
-  // multiple-rows SiteCorruptError (test passing for the wrong reason).
-  locker.prepare("UPDATE workspaces SET name = name").run();
+  // WAL allows concurrent readers. Exclusive locking mode takes effect only after
+  // a real page access, so touch the workspace without changing its contents.
+  const locker = spawn(process.execPath, ["-e", `
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(process.argv[1]);
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA locking_mode = EXCLUSIVE; UPDATE workspaces SET name = name");
+    process.stdin.resume();
+    process.stdin.on("end", () => db.close());
+    console.log("locked");
+  `, dbPath], { stdio: ["pipe", "pipe", "inherit"] });
+  const closed = once(locker, "close");
   try {
+    const signal = await Promise.race([once(locker.stdout, "data").then(([data]) => data.toString().trim()), closed]);
+    assert.equal(signal, "locked");
     await assert.rejects(
       () => bootSiteDir({ dir }),
       (err: unknown) => {
@@ -300,7 +299,8 @@ test("EC-05: content.db locked by another process -> SiteCorruptError-class fail
       }
     );
   } finally {
-    locker.close();
+    locker.stdin.end();
+    await closed;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

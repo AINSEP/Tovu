@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 
-import Database from "better-sqlite3";
+import { openSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite-driver";
 import { sql } from "kysely";
 
 import type { WriteWatermarkMirror } from "@jini-ai/db/watermark/kernel";
@@ -121,7 +121,7 @@ describe("watermark: dialect-free cases", () => {
     const db = openContentDb({ filePath: file });
     const kernel = contentKernel({ store: db });
     await prepareContentStore({ kernel });
-    const other = new Database(file);
+    const other = openSqliteDatabase(file);
     other.pragma("busy_timeout = 0");
     let code: string | undefined;
     try {
