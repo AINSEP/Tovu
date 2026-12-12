@@ -217,7 +217,7 @@ const assistantNativeToolsContext = new AsyncLocalStorage<boolean>();
 // Same per-launch scoping for the person's runtime preferences (`assistant-runtime-guidance.ts`).
 const assistantRuntimeGuidanceContext = new AsyncLocalStorage<AssistantRuntimeGuidanceInput>();
 
-const assistantPromptAugmenter = createScopePromptAugmenter({ getAgentDef, bashProhibitionEnabled, assistantNativeToolsContext, assistantCliCapabilitiesContext, assistantRuntimeGuidanceContext, customInstructionsCache });
+const assistantPromptAugmenter = createScopePromptAugmenter({ bashProhibitionEnabled, assistantNativeToolsContext, assistantCliCapabilitiesContext, assistantRuntimeGuidanceContext, customInstructionsCache });
 
 const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential: (runId) => runCredentials.mint({ runId: runId }, {}) });
 const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor({ lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter });

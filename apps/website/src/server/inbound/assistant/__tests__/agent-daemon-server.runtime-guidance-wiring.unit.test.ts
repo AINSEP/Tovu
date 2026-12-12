@@ -27,17 +27,17 @@ test("custom instructions append to the scope's live runtime guidance and cleari
   const assistantCliCapabilitiesContext = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>["capabilities"]>();
   let custom: string | null = null;
   const augmenter = createScopePromptAugmenter({
-    getAgentDef: ({ id }) => getAgentDef({ id }), bashProhibitionEnabled: false, assistantRuntimeGuidanceContext, assistantNativeToolsContext,
+    bashProhibitionEnabled: false, assistantRuntimeGuidanceContext, assistantNativeToolsContext,
     assistantCliCapabilitiesContext, customInstructionsCache: { readOverlay: () => custom },
   });
   const input = { agentId: "codex", turnIndex: 0 };
   const base = augmenter.systemOverlay?.(input) ?? "";
-  assert.match(base, /When `check_messages` is available/);
+  assert.doesNotMatch(base, /check_messages/);
   assert.doesNotMatch(base, /Lead with the result in 1–3 lines/);
   custom = "Always use the site style guide.";
   const overlay = assistantRuntimeGuidanceContext.run({ preferSubagents: false, claudeInChrome: false, replyLength: "short" },
     () => augmenter.systemOverlay?.(input) ?? "");
-  assert.match(overlay, /When `check_messages` is available/);
+  assert.doesNotMatch(overlay, /check_messages/);
   assert.match(overlay, /Lead with the result in 1–3 lines/);
   assert.ok(overlay.endsWith("\n\nAlways use the site style guide."));
   custom = null;
@@ -46,7 +46,7 @@ test("custom instructions append to the scope's live runtime guidance and cleari
 
 test('an unknown agent retains the site protocol without advertising an unavailable message relay', () => {
   const augmenter = createScopePromptAugmenter({
-    getAgentDef: () => null, bashProhibitionEnabled: false,
+    bashProhibitionEnabled: false,
     assistantRuntimeGuidanceContext: new AsyncLocalStorage<AssistantRuntimeGuidanceInput>(),
     assistantNativeToolsContext: new AsyncLocalStorage<boolean>(),
     assistantCliCapabilitiesContext: new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>['capabilities']>(),
@@ -75,7 +75,7 @@ async function launchOverlay({ enabled, agentId, preferSubagents, useClaudeInChr
   const assistantRuntimeGuidanceContext = new AsyncLocalStorage();
   const assistantCliCapabilitiesContext = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>["capabilities"]>();
   const augmenter = evaluateDaemonExpression<Overlay>(daemonInitializer("assistantPromptAugmenter", statementsFor("agent-daemon-scope-runtime.ts", "createScopePromptAugmenter")), {
-    getAgentDef, buildAssistantFilesystemNotices, buildBaseSystemOverlay, buildAssistantSubagentsOverlay, assistantCliPermissions, buildAssistantRuntimeGuidance, assistantRuntimeGuidanceContext,
+    buildAssistantFilesystemNotices, buildBaseSystemOverlay, buildAssistantSubagentsOverlay, assistantCliPermissions, buildAssistantRuntimeGuidance, assistantRuntimeGuidanceContext,
     assistantCliCapabilitiesContext, assistantNativeToolsContext: new AsyncLocalStorage<boolean>(),
     bashProhibitionEnabled: false, customInstructionsCache: { readOverlay: () => null },
   });
@@ -112,21 +112,11 @@ test("the launch reads preferSubagents fresh for the launching person", async ()
   ]);
 });
 
-test("the real overlay enables message relay guidance for Codex and excludes native Claude input", async () => {
+test("the real overlay leaves relay guidance to the host for Codex and Claude", async () => {
   for (const agentId of ["codex", "claude"]) {
     const { overlay } = await launchOverlay({ enabled: true, agentId, preferSubagents: false });
-    assert.equal(overlay.includes("When `check_messages` is available"), agentId === "codex");
+    assert.doesNotMatch(overlay, /check_messages/);
   }
-});
-
-test("the real overlay excludes engines without an injected MCP bridge", () => {
-  const augmenter = evaluateDaemonExpression<Overlay>(daemonInitializer("assistantPromptAugmenter", statementsFor("agent-daemon-scope-runtime.ts", "createScopePromptAugmenter")), {
-    getAgentDef: () => ({ ...getAgentDef({ id: "codex" }), externalMcpInjection: undefined }),
-    buildAssistantFilesystemNotices, buildBaseSystemOverlay, buildAssistantSubagentsOverlay, assistantCliPermissions, buildAssistantRuntimeGuidance,
-    assistantRuntimeGuidanceContext: new AsyncLocalStorage(), assistantCliCapabilitiesContext: new AsyncLocalStorage(),
-    assistantNativeToolsContext: new AsyncLocalStorage(), bashProhibitionEnabled: false, customInstructionsCache: { readOverlay: () => null },
-  });
-  assert.equal(augmenter.systemOverlay({ agentId: "codex", turnIndex: 0 }).includes("When `check_messages` is available"), false);
 });
 
 test("ON + Claude Code + Task/Agent allowed: the run's overlay carries the delegation guidance", async () => {

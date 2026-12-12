@@ -6,6 +6,7 @@ import test from "node:test";
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { bundledAgentPluginsDir } from "#src/platform/site-dir/product-root";
+import { renderUiAgentToolCatalog } from "#src/assistant/render-ui-tool";
 import { askChoiceAgentToolCatalog } from "#src/assistant/ask-choice-tool";
 import { externalMcpReauthAgentToolCatalog } from "#src/assistant/external-mcp-reauth-tool";
 import { CREDENTIAL_PASTE_MODEL_NOTE } from "#src/assistant/credential-guidance";
@@ -25,7 +26,7 @@ import { BASH_GUIDANCE_BLOCK, BASH_PROHIBITION_BLOCK, buildBaseSystemOverlay } f
 const playbook = readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
 const locked = buildBaseSystemOverlay({ bashProhibitionEnabled: false });
 const prohibited = buildBaseSystemOverlay({ bashProhibitionEnabled: true });
-const native = buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true, messageRelayEnabled: true });
+const native = buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true });
 const variants = { locked, prohibited, native };
 const toolText = (catalog: readonly { name: string; description: string; inputSchema?: unknown }[], id: string) => {
   const tool = catalog.find(entry => entry.name === id);
@@ -71,7 +72,6 @@ test("each Bash slot keeps its own block, and the prohibition block is byte-iden
   for (const tool of ["media_import_local_file", "media_import_from_url"]) assert.ok(TOOLS_FIRST_RULE.includes(tool), `A8 ${tool}`);
   assert.match(locked, /describe the missing tool/, "E5");
   assert.match(native, /Report a Tool gap for Bash\/direct file edits only/, "E5n");
-  assert.match(native, /check_messages/, "D1 stays until Jini ships it on the tool");
 });
 
 const reauth = externalMcpReauthAgentToolCatalog[0]!;
@@ -88,7 +88,7 @@ const ROUTES: ReadonlyArray<readonly [id: string, destination: string, rule: Reg
   ["C3", playbook, /Link `publicUrl` first/],
   ["C6", playbook, /`publish_content_status` for readiness/],
   ["C6b", playbook, /then `publish_content_publish` with only `items:\["page:<id>"\]`/],
-  ["C14", playbook, /`items: \[\.\.\.\]`/],
+  // C14 is checked on describe_tool in admin-command-surface.test.ts.
   ["D3", playbook, /chrome-devtools: call list_pages or new_page first/],
   ["D6", playbook, /`chat_list_pending_attachments`/],
   ["E4d", playbook, /`credential_save` in the same turn/],
@@ -98,7 +98,11 @@ const ROUTES: ReadonlyArray<readonly [id: string, destination: string, rule: Reg
   ["E4b-api", credentialSave, /API creation takes no target/],
   ["E4f", CREDENTIAL_PASTE_MODEL_NOTE, /rotate it/],
   ["E4g", credentialSave, /exactly one credential card is already pending, use it/],
+  ["E4-plugin", playbook, /`agent_plugin_connect`/],
+  ["E4-secret", playbook, /`deployment_ops_set_secret`/],
+  ["E4-mcp", playbook, /`external_mcp_save`/],
   ["F1", playbook, /`assistant_render_ui`/],
+  ["F1-default", toolText(renderUiAgentToolCatalog, "assistant_render_ui"), /Prefer this over static HTML or a separate dataviz skill unless asked/],
   ["F2b", toolText(askChoiceAgentToolCatalog, "assistant_ask_choice"), /Do not describe the options in prose/],
   ["F3", toolText(customCredentialsAgentToolCatalog, "custom_credential_make_request"), /never infer Basic/],
   ["F4", `${reauth.description}\n${JSON.stringify(reauth.inputSchema)}`, /between 'mcp__' and the following '__'/],
@@ -109,6 +113,7 @@ test("every moved routing rule is present at its new destination", () => {
 });
 
 const DELETED: ReadonlyArray<readonly [id: string, rule: RegExp]> = [
+  ["D1", /check_messages/],
   ["F2a", /especially before any action that writes/],
   ["A2", /delegated executor in your tool list/],
   ["A3", /Load Tovu plugin guidance with load_agent_plugin/],

@@ -24,11 +24,10 @@ import {
 /** Routing rules moved out of the overlay into the how-tovu-works playbook (overlay-playbook plan). */
 const playbook = readFileSync(path.join(bundledAgentPluginsDir({}, { env: {} }), "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
 
-test("relay guidance is included verbatim only when enabled for the run", () => {
-  const sentence = "When `check_messages` is available, call it between steps, after long operations, and before your final answer; process user messages bearing the exact nonce supplied in the MCP server instructions in sequence, deduplicate by message ID, and continue tools and background work unless the user explicitly requests cancellation.";
-  assert.ok(buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { messageRelayEnabled: true }).includes(sentence));
-  assert.equal(buildBaseSystemOverlay({ bashProhibitionEnabled: false }).includes(sentence), false);
-  assert.equal(buildBaseSystemOverlay({ bashProhibitionEnabled: true }, { messageRelayEnabled: false }).includes(sentence), false);
+test("relay instructions stay on check_messages across overlay variants", () => {
+  for (const bashProhibitionEnabled of [false, true]) for (const nativeToolAccess of [false, true]) {
+    assert.doesNotMatch(buildBaseSystemOverlay({ bashProhibitionEnabled }, { nativeToolAccess }), /check_messages/);
+  }
 });
 
 test("resolveBashProhibitionEnabled defaults to false with no env var set", () => {
@@ -99,7 +98,7 @@ test("search-first applies when no visible tool fits or before a native fallback
 // only permanent deletes confirm.
 test("no overlay variant tells the model to confirm ordinary writes before acting", () => {
   for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
-    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess, messageRelayEnabled: true });
+    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
     assert.doesNotMatch(overlay, /especially before any action that writes/);
     assert.doesNotMatch(overlay, /confirm(ation)? before (any )?(write|writing|overwrit|chang)/i);
   }
@@ -366,8 +365,8 @@ test("default prompt describes the enforced host tool grant", () => {
   assert.equal(overlay.includes("Read remains available for reading Tovu's own source"), true);
 });
 
-test("the playbook tells the model to batch the same operation on several items into one items call", () => {
-  assert.match(playbook, /Same operation on several items: one call with `items: \[\.\.\.\]`/);
+test("the shared playbook leaves batch advice to commands that support it", () => {
+  assert.doesNotMatch(playbook, /Same operation on several items|items: \[\.\.\.\]/);
 });
 
 test("BASH_GUIDANCE_BLOCK: the live grant disallows Bash, so the default block is the 'unavailable' text", () => {

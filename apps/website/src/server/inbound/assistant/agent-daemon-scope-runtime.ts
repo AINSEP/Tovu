@@ -50,9 +50,9 @@ function resolvePermissionMode({ env }: { env: NodeJS.ProcessEnv }, _optional = 
 }
 
 
-export function createScopePromptAugmenter({ getAgentDef, bashProhibitionEnabled, assistantNativeToolsContext, assistantCliCapabilitiesContext,
+export function createScopePromptAugmenter({ bashProhibitionEnabled, assistantNativeToolsContext, assistantCliCapabilitiesContext,
   assistantRuntimeGuidanceContext, customInstructionsCache }: {
-  getAgentDef: ReturnType<typeof createNativeAgentRuntime>['getAgentDef']; bashProhibitionEnabled: boolean;
+  bashProhibitionEnabled: boolean;
   assistantNativeToolsContext: AsyncLocalStorage<boolean>; assistantCliCapabilitiesContext: AsyncLocalStorage<AssistantCliPermissions['capabilities']>;
   assistantRuntimeGuidanceContext: AsyncLocalStorage<AssistantRuntimeGuidanceInput>;
   customInstructionsCache: Pick<ReturnType<typeof createCustomInstructionsCache>, 'readOverlay'>;
@@ -71,17 +71,12 @@ const assistantPromptAugmenter: PromptAugmenter = {
   contextKinds: () => [],
   augmentUserRequest: ({ basePrompt }) => basePrompt,
   systemOverlay: ({ agentId }) => {
-    const def = getAgentDef({ id: agentId });
     const capabilities = assistantCliCapabilitiesContext.getStore() ?? assistantCliPermissions({ enabled: false }).capabilities;
     // Base overlay text lives in `assistant-system-overlay.ts` now — see that file's own doc for
     // why this had to move (direct unit-testability without booting this whole daemon process) and
     // `bashProhibitionEnabled`'s doc above for the one thing about it that is conditional.
     const baseOverlay = buildBaseSystemOverlay({ bashProhibitionEnabled }, {
       nativeToolAccess: assistantNativeToolsContext.getStore() === true,
-      // Mirrors Jini's `supportsMessageRelay` (agent-executor/message-relay.ts), which the package
-      // does not export: MCP-bridged defs relay, native stream-json input (Claude) always wins and
-      // never relays. Keep the two aligned or the sentence names a tool the run does not have.
-      messageRelayEnabled: def?.externalMcpInjection !== undefined && !(def.promptViaStdin === true && def.promptInputFormat === "stream-json"),
     }) +
       buildAssistantSubagentsOverlay({ capabilities }, {}) +
       buildAssistantRuntimeGuidance({ input: assistantRuntimeGuidanceContext.getStore() }, {}) +

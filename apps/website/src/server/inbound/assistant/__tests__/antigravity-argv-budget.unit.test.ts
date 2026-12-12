@@ -40,7 +40,7 @@ test("agy's argv fits in 30,000 bytes with the playbook, 8 KB of automatic guida
   const capabilities = assistantCliPermissions({ enabled: true, capabilities: { subagents: true } }).capabilities;
   // The largest base overlay any agy run can get, so a later flip of either flag stays covered.
   const variants = [true, false].flatMap(bashProhibitionEnabled => [true, false].map(nativeToolAccess =>
-    buildBaseSystemOverlay({ bashProhibitionEnabled }, { nativeToolAccess, messageRelayEnabled: true })));
+    buildBaseSystemOverlay({ bashProhibitionEnabled }, { nativeToolAccess })));
   const overlay = variants.sort((a, b) => Buffer.byteLength(b) - Buffer.byteLength(a))[0]! +
     buildAssistantSubagentsOverlay({ capabilities }, {}) +
     buildAssistantRuntimeGuidance({ input: { playbook, preferSubagents: true, claudeInChrome: false, browserBusy: true,

@@ -59,7 +59,7 @@ for (const agentId of ['claude', 'codex'] as const) test(`${agentId} launch carr
   const prefix = 'BEGIN_PRIMARY\n' + 'complete guidance '.repeat(600) + '\nEND_PRIMARY';
   const custom = 'CUSTOM_INSTRUCTIONS_SENTINEL';
   const augmenter = evaluateDaemonExpression<PromptAugmenter>(daemonInitializer("assistantPromptAugmenter", statementsFor("agent-daemon-scope-runtime.ts", "createScopePromptAugmenter")), {
-    getAgentDef, buildBaseSystemOverlay, buildAssistantSubagentsOverlay, buildAssistantRuntimeGuidance,
+    buildBaseSystemOverlay, buildAssistantSubagentsOverlay, buildAssistantRuntimeGuidance,
     buildAssistantFilesystemNotices, assistantCliPermissions, bashProhibitionEnabled: false,
     assistantCliCapabilitiesContext: capabilities,
     assistantNativeToolsContext: native, assistantRuntimeGuidanceContext: runtime,
@@ -79,7 +79,7 @@ for (const agentId of ['claude', 'codex'] as const) test(`${agentId} launch carr
   assert.equal((system + captured.prompt).split(prefix).length - 1, 1);
   assert.equal(system.split(custom).length - 1, 1);
   assert.match(buildAssistantSubagentsOverlay({ capabilities: assistantCliPermissions({ enabled: true }).capabilities }), /plugins loaded after preflight/);
-  assert.equal(system.split(buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: false, messageRelayEnabled: agentId === 'codex' })).length - 1, 1);
+  assert.equal(system.split(buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: false })).length - 1, 1);
   assert.equal(system.includes(prefix), false);
   assert.equal(captured.prompt.includes(prefix), true);
 });

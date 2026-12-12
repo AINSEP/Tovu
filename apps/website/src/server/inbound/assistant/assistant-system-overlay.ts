@@ -144,10 +144,9 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
   );
 }
 
-/** Message-relay polling and the search and attachment guards. */
-function overlayBrowsingAndScope(messageRelayEnabled = false): string {
+/** Search and attachment guards. */
+function overlayBrowsingAndScope(): string {
   return (
-    (messageRelayEnabled ? "When `check_messages` is available, call it between steps, after long operations, and before your final answer; process user messages bearing the exact nonce supplied in the MCP server instructions in sequence, deduplicate by message ID, and continue tools and background work unless the user explicitly requests cancellation. " : "") +
     // Why: the owner's no-system-search hook denies these roots (4af18f9d88), and searches outside the
     // site folder read unrelated files; runs start in the site folder.
     "Never search /, ~ or $HOME (a guard denies it); file searches stay inside this site's folder. " +
@@ -177,11 +176,11 @@ function overlayFallbackPolicy(input: { nativeToolAccess: boolean; bashProhibiti
  *
  * @complexity O(1) — string concatenation of a fixed number of fixed-size literals.
  */
-export function buildBaseSystemOverlay({ bashProhibitionEnabled }: { bashProhibitionEnabled: boolean }, optional: { nativeToolAccess?: boolean; messageRelayEnabled?: boolean } = {}): string {
+export function buildBaseSystemOverlay({ bashProhibitionEnabled }: { bashProhibitionEnabled: boolean }, optional: { nativeToolAccess?: boolean } = {}): string {
   const nativeToolAccess = optional.nativeToolAccess === true;
   return (
     overlayCatalogProtocol(nativeToolAccess) +
-    overlayBrowsingAndScope(optional.messageRelayEnabled) +
+    overlayBrowsingAndScope() +
     overlayFallbackPolicy({ nativeToolAccess, bashProhibitionEnabled })
   );
 }

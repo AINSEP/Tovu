@@ -1021,7 +1021,11 @@ test('owner discovery exposes permanent deletes with the site grant off, includi
     assert.notEqual(described.isError, true, id);
     assert.match(textOf(described), new RegExp(id));
     const definition = JSON.parse(textOf(described));
-    if (id !== 'trash_empty') assert.ok(definition.inputSchema.properties.items, `${id} must advertise a single-card batch`);
+    if (id !== 'trash_empty') {
+      // C14: One call per item flooded approvals and exhausted the turn cap.
+      assert.match(definition.inputSchema.properties.items.description, /inputs run in ONE call/);
+      assert.match(definition.description, /pass items: .* in ONE confirmation card/);
+    }
   }
   const search = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call('search_tools', { query: 'permanently delete media image', limit: 10 }) });
   assert.match(textOf(search), /media_purge_asset/);

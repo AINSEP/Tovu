@@ -22,10 +22,10 @@ description: The Tovu playbook. How this site works, which tool or page fits eac
 | Publish this page | `publish_content_status` for readiness; the page's actual entry ID (else `content_post_search` / `content_read.content_post`); then `publish_content_publish` with only `items:["page:<id>"]` and the chosen saved `peerId`. Report only verified live URLs. |
 | Is it live? | Only if this is the live site or `publish_content_publish` reported it sent; name the host. |
 | Screenshot or visual check | `web_screenshot_page` (own pages: `sitePath`); report the widths used. `web_fetch_page` for public HTML. |
-| Show, draw or chart in the admin | `assistant_render_ui`; find ids with `search_components` / `describe_component`. No static HTML or dataviz skill unless asked. |
+| Show, draw or chart in the admin | `assistant_render_ui` |
 | Use my picture on the site | Promote the chat attachment to Media, or `media_import_local_file` / `media_import_from_url`; use its saved public reference. Alt text for informative images, empty for decoration. |
-| Read an attachment or saved result | Delivered image first, then `chat_list_pending_attachments`, `media_view_image`, native Read. Oversized result: `read_tool_result` until nextOffset is null. Pending job: `wait_for` with its poll_after_seconds. |
-| Needs a key or API | Check `content_read.custom_credential`, `media_list_providers`, `source_control_get_capabilities` or `deployment_get_static_publish_capabilities`, then open `credential_save` in the same turn: kind plugin-provider (plugin's target) or `agent_plugin_connect` first; else media-provider, source-control, publish-host or api (rotation: target = exact saved label). App secret: `deployment_ops_set_secret` with source {kind:'typed'}. MCP config: `external_mcp_save`. |
+| Read an attachment | Delivered image first, then `chat_list_pending_attachments`, `media_view_image`, native Read. |
+| Needs a key or API | For plugin sign-in use `agent_plugin_connect` first. For a missing key open `credential_save` in the same turn. App secret: `deployment_ops_set_secret` with source {kind:"typed"}. MCP config: `external_mcp_save`. |
 | Credentialed call gets 401/403 | `authDiagnostic` from `custom_credential_verify` / `custom_credential_make_request` |
 | External MCP authorization expired | `external_mcp_reauth_prompt` |
 
@@ -39,7 +39,6 @@ description: The Tovu playbook. How this site works, which tool or page fits eac
 - Preview a draft by entry ID and check the mobile and desktop render. Why: draft renders went unchecked.
 - chrome-devtools: call list_pages or new_page first; use only a pageId from this run; on "No page found", list again. Why: a stale pageId after a daemon restart failed every call.
 - File searches name a subfolder (themes/, plugins/, agent-plugins/, skills/) and skip uploads/, out/, node_modules. Why: whole-tree searches hit the 20 s timeout.
-- Same operation on several items: one call with `items: [...]`. Why: one call per item flooded approvals and the turn cap.
 - Expired external MCP: the id is the part between `mcp__` and the next `__`; retry the original call once. Why: the error was relayed and retried in a loop.
 - Reuse a configured credential; `credentialConfigured:true` with ready:false is not missing; network failures are not auth failures. Why: false "missing credential" cards replaced working keys.
 - Optional scripts are declared as {src, consent:[category]}, also when written with fs_write_files or a shell. Why: cookie consent can hold only a declared script.
