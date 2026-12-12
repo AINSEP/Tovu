@@ -1,0 +1,153 @@
+/** Host-only bindings for Jini's development trace. Site settings never select a file or driver. */
+import { execFileSync } from "node:child_process";
+import { lstatSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { basename, dirname, resolve } from "node:path";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import type { PluginContributionRegistry, PluginProviderHost, PluginProviderLease } from "@jini-ai/plugins/host";
+import { createPluginModuleImporter, discoverPlugins, loadPlugin, siteEntryPath } from "@jini-ai/plugins/host/node";
+import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
+import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
+import { openSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite-driver";
+import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
+import { admittedDiagnosticAttributes } from "#src/server/inbound/shared/diagnostic-metadata";
+
+const PLUGIN = "observability-sqlite-trace";
+const ID = "sqlite_trace";
+export const TRACE_PROVIDER = { pluginId: PLUGIN, id: ID } as const;
+const SEPARATE_FILE = "Set TOVU_AI_TRACE_PATH to a separate trace file. Tovu cannot write traces to an application database.";
+type Statement = { sql: string; params?: readonly (string | number | bigint | null | Uint8Array)[] };
+type Warn = (message: string) => void;
+
+/** Check existing files read-only before the plugin can run its user_version migrations. */
+function checkFile(path: string) {
+  if (/^(content|content\.seed|chat|project|owner|routines|site-imports|database-journal|snapshot|share-snapshot|pre-migrations-.+|restore-point-.+|pre-compact-.+)\.db(?:-wal|-shm|-journal)?$/i.test(basename(path))) {
+    throw new Error(SEPARATE_FILE);
+  }
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (!stat) return;
+  if (!stat.isFile() || stat.nlink !== 1) throw new Error(SEPARATE_FILE);
+  if (stat.size === 0) return;
+  const db = openSqliteDatabase(path, { readonly: true, fileMustExist: true });
+  try {
+    const tables = db.prepare<[], { name: string }>("SELECT name FROM sqlite_schema WHERE type='table'").all();
+    const trace = new Set(["runs", "turns", "tool_calls", "spans", "errors"]);
+    if (tables.length !== trace.size || tables.some(row => !trace.has(row.name))) throw new Error(SEPARATE_FILE);
+  } finally { db.close(); }
+}
+
+/** A migration awaits its work. The synchronous driver's transaction wrapper rejects promises. */
+function open({ path }: { path: string }) {
+  checkFile(path);
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const db = openSqliteDatabase(path);
+  return {
+    exec({ sql }: Statement) { db.exec(sql); },
+    run: ({ sql, params = [] }: Statement) => db.prepare(sql).run(...params).changes,
+    query: ({ sql, params = [] }: Statement) => db.prepare<unknown[], Record<string, unknown>>(sql).all(...params),
+    async transaction<T>({ work }: { work: () => T | Promise<T> }) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const result = await work();
+        db.exec("COMMIT");
+        return result;
+      } catch (error) {
+        if (db.inTransaction) db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    close() { if (db.open) db.close(); },
+  };
+}
+
+function commit() {
+  try { return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  catch { return "unknown"; }
+}
+
+export function tracePath({ env, warn }: { env: NodeJS.ProcessEnv; warn: Warn }, _optional = {}) {
+  const path = env.TOVU_AI_TRACE_PATH?.trim();
+  if (!path || resolveRuntimeMode({ env }) === "production" || env.NODE_ENV === "production" || env.TOVU_PACKAGED_DESKTOP === "1") return;
+  const file = resolve(path);
+  try { checkFile(file); return file; }
+  catch { warn(SEPARATE_FILE); return; }
+}
+
+/** The tracker forwards sanitized incident coordinates as attributes. Restore them only for
+ * SQLite, without sending raw exceptions or a second report to the other destinations. */
+export function traceObservability({ port }: { port: ObservabilityPort }, _optional = {}): ObservabilityPort {
+  return {
+    ...port,
+    reportError({ error, context }) {
+      const { incidentId, traceId, spanId } = admittedDiagnosticAttributes(context, { wire: true });
+      const trace = context.trace ?? (typeof traceId === "string" && typeof spanId === "string"
+        ? { traceId, spanId } : port.activeTraceIds?.());
+      // Background incidents can arrive outside any request or operation.
+      const span = trace ? undefined : port.trackOperation({ name: context.operation });
+      try {
+        return port.reportError({ error, context: { ...context,
+          ...(!context.incidentId && typeof incidentId === "string" ? { incidentId } : {}), trace: trace ?? span?.traceIds?.() } });
+      } finally { span?.end({ outcome: "failed", failed: true }); }
+    },
+  };
+}
+
+/** Discover the package export, then let Jini check every manifest digest before import. */
+async function register(registry: PluginContributionRegistry) {
+  const manifestFile = createRequire(import.meta.url).resolve("@jini-ai/provider-plugins/observability-sqlite-trace");
+  const version = basename(dirname(manifestFile));
+  const installDir = resolve(dirname(manifestFile), "../..");
+  const records = await discoverPlugins({ ...pluginHostBinding, builtIns: [], installDir }, { versions: new Map([[PLUGIN, version]]) });
+  const record = records.find(item => item.id === PLUGIN && item.version === version);
+  if (record?.status !== "valid" || !record.manifest) return false;
+  const manifest = record.manifest;
+  const unavailable = (): never => { throw new Error("The local trace has no site access."); };
+  const loaded = await loadPlugin({ ...pluginHostBinding, record, manifest,
+    entryPath: siteEntryPath({ installDir, id: PLUGIN, version }),
+    importModule: createPluginModuleImporter({ manifest, source: "built-in" }),
+    coreDeps: { getCurrentEntry: unavailable, writeExtField: unavailable, attachFilter: unavailable },
+    providerContributions: { registry, isSelected: ({ pluginId }) => pluginId === PLUGIN },
+  });
+  return loaded.loaded;
+}
+
+export async function initializeTrace({ path, env, registry, host, warn, secrets }: {
+  path: string; env: NodeJS.ProcessEnv; registry: PluginContributionRegistry; host: PluginProviderHost;
+  warn: Warn; secrets: readonly string[];
+}, _optional = {}) {
+  const leases: PluginProviderLease[] = [];
+  const dispose = async () => { await Promise.all(leases.map(lease => lease.dispose({}))); };
+  let warned = false;
+  const onFailure = () => {
+    if (warned) return;
+    warned = true;
+    warn("Tovu could not write the AI trace. Check that TOVU_AI_TRACE_PATH points to a writable, separate trace file.");
+  };
+  try {
+    if (!(await register(registry))) {
+      warn("Tovu could not verify or load the SQLite trace plugin. Reinstall the locked Jini packages.");
+      return;
+    }
+    const snapshot = registry.list({}).find(item => item.pluginId === PLUGIN);
+    const input = { path, app: "tovu", scenario: env.TOVU_AI_TRACE_SCENARIO ?? "default", commit: commit() };
+    const exactSecrets = Object.entries(startupSecretEnvironment({ env })).flatMap(([key, value]) =>
+      value && /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|DSN|DATABASE_URL)$/i.test(key) ? [value] : []);
+    const factoryOptions = { open, exactSecrets: [...exactSecrets, ...secrets], onFailure };
+    const initialize = async (contract: "ai_trace" | "observability") => {
+      // Host selection is by contract/id. Never lend a site-supplied factory the driver or secrets.
+      const owner = registry.list({}).find(item => item.providers?.some(provider => provider.contract === contract && provider.id === ID));
+      if (!snapshot || owner !== snapshot) throw new Error("The packaged SQLite trace provider is unavailable.");
+      const lease = await host.initialize({ contract, id: ID, input }, { factoryOptions });
+      if (!lease) throw new Error("The SQLite trace provider was retired during startup.");
+      leases.push(lease);
+      return lease;
+    };
+    const ai = await initialize("ai_trace");
+    const observability = await initialize("observability");
+    return { ai, observability, dispose };
+  } catch {
+    await dispose();
+    onFailure();
+    return;
+  }
+}

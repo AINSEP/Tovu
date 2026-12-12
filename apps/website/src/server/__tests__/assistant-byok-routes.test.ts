@@ -10,7 +10,8 @@ import { toWriteServiceDeps } from "../inbound/admin-http/routes/settings/shared
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { readTestTrace } from "./helpers/sqlite-trace.js";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveAgentPluginLayout } from "../../features/agent-plugins/layout.js";
@@ -454,6 +455,34 @@ test(`${BYOK_TURN_PATH} rejects a request with no usable BYOK credential before 
   // `globalThis.fetch` mock would not have intercepted a real outbound call here anyway.
   const res = await postByokTurn(baseUrl, cookie, { messages: BYOK_BODY.messages, byok: { protocol: "anthropic" } });
   assert.equal(res.status, 400);
+});
+
+test("SQLite trace records a model turn and the real admin tool call in one BYOK run", async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), "tovu-byok-trace-"));
+  const file = path.join(dir, "nested", "assistant.sqlite");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const previous = process.env.TOVU_AI_TRACE_PATH;
+  process.env.TOVU_AI_TRACE_PATH = file;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_AI_TRACE_PATH;
+    else process.env.TOVU_AI_TRACE_PATH = previous;
+  });
+  const deps = createRouteDeps();
+  const { baseUrl } = await bootAuthenticated(createApp(deps), t);
+  const cookie = await loginWithPermissions(deps, baseUrl, ["workspace.manage"]);
+  const providerUrl = await stubProvider(t, call => call === 1
+    ? sseBody(messageStart(), toolUseBlock(0, "trace-tool", "execute_delegated_tool", { toolId: "content_read.workspace", input: {} }), messageDelta("tool_use"), messageStop())
+    : sseBody(messageStart("msg_2"), textBlock(0, "Done."), messageDelta("end_turn"), messageStop()));
+  const response = await postByokTurn(baseUrl, cookie, { ...BYOK_BODY, byok: { ...BYOK_BODY.byok, baseUrl: providerUrl } });
+  assert.equal(response.status, 200);
+  const frames = parseSseFrames(await response.text());
+  assert.equal(frames.find(frame => frame.payload.type === "tool_result")?.payload.isError, false);
+  await deps.flushTelemetry?.();
+  const { run, events } = await readTestTrace({ path: file });
+  assert.equal(run.length, 1);
+  assert.equal(run[0]?.outcome, "succeeded");
+  assert.ok(events.some(event => event.kind === "turn" && event.model === BYOK_BODY.byok.model));
+  assert.ok(events.some(event => event.kind === "tool_call" && event.name === "execute_delegated_tool" && event.is_error === 0));
 });
 
 test(`${BYOK_TURN_PATH} runs a REAL admin tool through a BYOK provider turn and streams a real result back`, async (t) => {

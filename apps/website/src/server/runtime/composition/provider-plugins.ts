@@ -24,6 +24,7 @@ import {
 import type { ProviderConfigSource, ProviderPluginConfig } from "@jini-ai/core/contracts/site/composition-provider-config-source";
 import { bootProductTelemetryFromEnv, type ProductTelemetry, type ProductTelemetryOptions } from './product-telemetry.js';
 import { resolveTovuObservabilityExport } from './observability-export.js';
+import { initializeTrace, traceObservability, tracePath, TRACE_PROVIDER } from './sqlite-trace.js';
 import { processBuildRelease } from './build-release.js';
 import { PROVIDER_CONTRACTS } from "./provider-contracts.js";
 export { PROVIDER_CONTRACTS } from "./provider-contracts.js";
@@ -173,6 +174,8 @@ export interface BootProviderPluginsOptional {
 type ProviderSlotContract = ProviderContract | "payments";
 type ProviderSlot = { pluginId: string; contract: ProviderSlotContract; id: string;
   declaration: PluginProviderDeclaration; label?: string; lease?: PluginProviderLease; retirement: AbortController; input?: string; initializationObserved?: boolean };
+type PortBinding = Pick<ProviderSlot, 'pluginId' | 'id' | 'lease'>;
+
 /** An absent input is already inert; a configured input must also retain a current generation. */
 function unchangedSlot({ slot, signature }: { slot: ProviderSlot; signature: string | undefined }, _optional = {}): boolean {
   if (signature !== slot.input) return false;
@@ -209,7 +212,7 @@ const NOOP_PORTS: Readonly<Record<ProviderContract, () => object>> = {
  * trace sink without `flush`) take the noop path too.
  * @complexity O(m) at boot for m contract methods; O(1) per gated call.
  */
-function gatedPort({ slot, contract, testProbe }: { slot: ProviderSlot; contract: ProviderContract; testProbe: ReturnType<typeof createTelemetryTestProbe> }): unknown {
+function gatedPort({ slot, contract, testProbe }: { slot: PortBinding; contract: ProviderContract; testProbe: ReturnType<typeof createTelemetryTestProbe> }): unknown {
   const noop = NOOP_PORTS[contract]() as Record<string, (...args: unknown[]) => unknown>;
   const names = Object.keys(noop).filter(name => typeof noop[name] === "function");
   // Keep the optional hook available before attachment; every call follows the current slot.
@@ -255,7 +258,7 @@ function cachedBrowserAnalytics({ lease, port, live, args, browserCache }: {
 
 /** The current plugin's cookie-consent contribution. Each plugin's assets live under its own id, so two
  * plugins never collide; a detached slot or a plugin without the hook contributes nothing. @complexity O(1). */
-function gatedConsentAdapter({ slot }: { slot: ProviderSlot }, _optional = {}): (required: { base: string }) => unknown {
+function gatedConsentAdapter({ slot }: { slot: PortBinding }, _optional = {}): (required: { base: string }) => unknown {
   return ({ base }) => {
     const port = slot.lease?.isCurrent({}) ? slot.lease.port as { consentAdapter?: (required: { path: string }) => unknown } : undefined;
     return typeof port?.consentAdapter === 'function' ? port.consentAdapter({ path: `${base}/${slot.pluginId}` }) : undefined;
@@ -338,12 +341,59 @@ function composePorts({ leases, consent, consentRevision, site, warn, product }:
   };
 }
 
+function providerHost({ runtime, warn, timeoutMs }: {
+  runtime: ProviderPluginRuntime; warn: (message: string) => void; timeoutMs?: number;
+}) {
+  return createPluginProviderHost({ contributions: runtime.providerContributions, contracts: PROVIDER_CONTRACTS }, {
+    initializeTimeoutMs: timeoutMs,
+    onError: ({ pluginId, phase }) => warn(`provider plugin '${pluginId}' ${phase} failed`),
+  });
+}
+
+/** The memory root hands out the same guarded ports before its plugin readiness barrier resolves. */
+function tracePorts(input: Parameters<typeof initializeTrace>[0], testProbe: ReturnType<typeof createTelemetryTestProbe>) {
+  const ai: PortBinding = { ...TRACE_PROVIDER };
+  const obs: PortBinding = { ...TRACE_PROVIDER };
+  const ready = initializeTrace(input).then(trace => {
+    if (trace) { ai.lease = trace.ai; obs.lease = trace.observability; }
+    return trace;
+  });
+  const port = gatedPort({ slot: obs, contract: "observability", testProbe }) as ObservabilityPort;
+  return {
+    ready,
+    aiTraceSink: gatedPort({ slot: ai, contract: "ai_trace", testProbe }) as AiTraceSink,
+    observability: traceObservability({ port }),
+  };
+}
+
+export function memoryTrace({ runtime, env }: { runtime: ProviderPluginRuntime; env: NodeJS.ProcessEnv }, _optional = {}) {
+  const warn = (message: string) => console.warn(message);
+  const path = tracePath({ env, warn });
+  if (!path) return;
+  const host = providerHost({ runtime, warn });
+  const { ready, observability: port, aiTraceSink } = tracePorts({
+    path, env, registry: runtime.providerContributions, host, warn, secrets: [],
+  }, createTelemetryTestProbe({}));
+  // An incident can precede the first turn while the in-memory root is still booting.
+  let starting = true;
+  void ready.then(() => { starting = false; });
+  const observability: ObservabilityPort = { ...port, reportError: report =>
+    starting ? ready.then(() => port.reportError(report)) : port.reportError(report) };
+  async function flushTelemetry() {
+    const trace = await ready;
+    await trace?.dispose();
+    await host.dispose({});
+  }
+  return { ready, ports: { aiTraceSink, observability, tracker: createTracker({ observability }), flushTelemetry } };
+}
+
 function isTelemetrySlot(slot: ProviderSlot): slot is ProviderSlot & { contract: ProviderContract } { return slot.contract !== 'payments'; }
 
 /** One slot per provider declaration whose contract this host knows; unknown contracts are skipped. */
 async function listKnownSlots({ runtime }: { runtime: BootProviderPluginsRequired["runtime"] }, _optional = {}): Promise<ProviderSlot[]> {
   return (await runtime.listProviderPlugins({})).flatMap(({ pluginId, providers }) =>
-    providers.filter(declaration => KNOWN_CONTRACTS.has(declaration.contract)).map(declaration => ({ pluginId,
+    // This package is selected exclusively by the host, even if a site installed a copy.
+    providers.filter(declaration => pluginId !== TRACE_PROVIDER.pluginId && KNOWN_CONTRACTS.has(declaration.contract)).map(declaration => ({ pluginId,
       contract: declaration.contract as ProviderSlotContract, id: declaration.id, declaration, retirement: new AbortController() })));
 }
 
@@ -366,6 +416,17 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
     leases.set(slot.contract, [...(leases.get(slot.contract) ?? []), gatedPort({ slot, contract: slot.contract, testProbe: state.testProbe })]);
   }
   await Promise.all([...new Set(state.slots.map(slot => slot.pluginId))].map(pluginId => reapply(state, { pluginId })));
+  const local = state.path ? tracePorts({
+    path: state.path, env: optional.env ?? process.env, registry: required.runtime.providerContributions,
+    host: state.host, warn: state.warn, secrets: [...state.secrets],
+  }, state.testProbe) : undefined;
+  state.secrets.clear();
+  const trace = await local?.ready;
+  if (local && trace) {
+    // Fan-out takes trace IDs from the first provider that has them.
+    leases.set("observability", [local.observability, ...(leases.get("observability") ?? [])]);
+    leases.set("ai_trace", [local.aiTraceSink, ...(leases.get("ai_trace") ?? [])]);
+  }
   // Declared collection choices remain visible even when their first initialization failed.
   state.formCollectionRegistry = formRegistryFor({ slots: state.slots, testProbe: state.testProbe });
   const product = await bootProductTelemetryFromEnv({ env: state.optional.env, processRole: state.required.processRole }, { warn: state.warn, ...state.optional.productTelemetry });
@@ -385,13 +446,14 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
     telemetryStatus: () => state.delivery.read({}).map(status => ({ ...status,
       ...(state.slots.some(slot => slot.contract === 'observability' && `${slot.pluginId}/${slot.id}` === status.providerId) ? { exportEnabled: state.exportEnabled } : {}),
     })),
-    observabilityEnabled: () => state.slots.some(slot => slot.contract === "observability" && slot.lease?.isCurrent({}) === true),
+    observabilityEnabled: () => trace?.observability.isCurrent({}) || state.slots.some(slot => slot.contract === "observability" && slot.lease?.isCurrent({}) === true),
     sendTelemetryTest: ({ error }) => state.testProbe.send({ tracker: siteTracker ?? ports.tracker, error, userId: `site:${state.required.site.siteId}` }),
     reapply: input => reapply(state, input), appliesAt: ({ pluginId }) => state.applied.get(pluginId) ?? "now",
     async dispose() {
       state.closed = true;
       // A concurrent fatal flush must await the same drain already started by store teardown.
       disposal ??= Promise.all(state.queues.values()).then(async () => {
+        await trace?.dispose();
         await Promise.all([shutdownGenerations(), state.host.dispose({}), product?.dispose()]);
       });
       await disposal;
@@ -410,24 +472,22 @@ function createProviderPluginPrelude(required: BootProviderPluginsRequired, opti
   const delivery = createTelemetryDeliveryMonitor({ warn });
   const testProbe = createTelemetryTestProbe({});
   const timeoutMs = optional.initializeTimeoutMs ?? 10_000;
-  return { release, exportEnabled, exportOptions, warn, delivery, testProbe, timeoutMs };
+  const path = required.site.environment === "production" ? undefined : tracePath({ env: optional.env ?? process.env, warn });
+  return { release, exportEnabled, exportOptions, warn, delivery, testProbe, timeoutMs, path };
 }
 
 function createProviderPluginState(required: BootProviderPluginsRequired, optional: BootProviderPluginsOptional, setup: ReturnType<typeof createProviderPluginPrelude> & { slots: ProviderSlot[] }) {
-  const { release, exportEnabled, exportOptions, warn, delivery, testProbe, timeoutMs, slots } = setup;
+  const { warn, timeoutMs } = setup;
 
   let formCollectionRegistry = createFormCollectionRegistry({});
   const loaded = new Set<string>();
-  const host = createPluginProviderHost({ contributions: required.runtime.providerContributions, contracts: PROVIDER_CONTRACTS }, {
-    initializeTimeoutMs: timeoutMs,
-    onError: ({ pluginId, phase }) => warn(`provider plugin '${pluginId}' ${phase} failed`),
-  });
+  const host = providerHost({ runtime: required.runtime, warn, timeoutMs });
   const queues = new Map<string, Promise<import("@jini-ai/plugins/host").PluginProviderApplyResult>>();
   const applied = new Map<string, "now" | "restart" | "failed">();
   const tracker = undefined as Tracker | undefined;
   const initializations: import('@jini-ai/core/contracts/observability').ProductEvent[] = [];
   let closed = false;
-  return { required, optional, release, exportEnabled, exportOptions, warn, delivery, testProbe, timeoutMs, slots, formCollectionRegistry, loaded, host, queues, applied, tracker, initializations, closed };
+  return { required, optional, ...setup, secrets: new Set<string>(), formCollectionRegistry, loaded, host, queues, applied, tracker, initializations, closed };
 }
 
 type ProviderPluginState = Awaited<ReturnType<typeof createProviderPluginState>>;
@@ -531,6 +591,9 @@ type ProviderPluginState = Awaited<ReturnType<typeof createProviderPluginState>>
       selected = await selectSlots(state, { pluginId });
       if (selected.length === 0) return "restart";
       const saved = await state.required.config.read({ pluginId });
+      if (state.path && !state.tracker && saved) {
+        for (const value of Object.values(saved.secrets)) if (value) state.secrets.add(value);
+      }
       const restartBrowser = selected.some(slot => browserNeedsRestart({ slot, saved }));
       await ensureLoaded(state, { pluginId, selected, saved });
       await applySlots(state, { selected, saved });

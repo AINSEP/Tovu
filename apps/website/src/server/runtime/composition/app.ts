@@ -34,7 +34,7 @@ import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import express from "express";
 import { NO_PUBLISH_CONTENT_SEED_HASH } from "@jini-ai/cms/publish/content/seed-hash";
 import { createRandomUuidGenerator } from "@jini-ai/platform/system";
-import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { memoryTrace } from "./provider-plugins.js";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
 import { redirectTrashPorts } from "./site-deps/redirects.js";
@@ -203,6 +203,11 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
   const routeDeps: MemoryRouteDeps = assembleMemoryRouteDeps(context);
   routeDeps.pluginHost = createTovuPluginHost({ deps: routeDeps });
   routeDeps.pluginRuntimeReady = runtime.pluginRuntime.attachEnabledPluginsAtBoot();
+  const trace = memoryTrace({ runtime: runtime.pluginRuntime, env: process.env });
+  if (trace) {
+    Object.assign(routeDeps, trace.ports);
+    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(() => {});
+  }
   routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
   return routeDeps;
 }
