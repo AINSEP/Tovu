@@ -603,8 +603,9 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth": {
-      "gap": "no tool disconnects an external MCP server's OAuth grant",
-      "issue": "TOVU-PARITY-DELETE-MCP-SERVERS-SERVERID-OAUTH"
+      "tools": [
+        "external_mcp_revoke"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/connect": {
       "tools": [
@@ -622,8 +623,9 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/tool-approvals/:toolName": {
-      "gap": "no tool revokes an external MCP tool's 'Always allow' approval",
-      "issue": "TOVU-PARITY-DELETE-MCP-SERVERS-SERVERID-TOOL-APPROVALS-TOOLNAME"
+      "tools": [
+        "external_mcp_revoke"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/admissions": {
       "tools": [
@@ -631,8 +633,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/tool-approvals": {
-      "gap": "no tool lists external MCP 'Always allow' approvals",
-      "issue": "TOVU-PARITY-GET-MCP-SERVERS-TOOL-APPROVALS"
+      "tools": [
+        "external_mcp_list_grants"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/sign-in": {
       "chatless": "auth-session",
@@ -1361,8 +1364,9 @@
       "note": "The admin display fetches a dynamic skill’s guidance. Its installed callable returns the same guidance without this transport."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/assistant-daemon/restart": {
-      "gap": "No tool requests a supervised daemon restart on demand. Automatic recovery does not cover this operation.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-ASSISTANT-DAEMON-RESTART"
+      "tools": [
+        "system_restart_assistant_daemon"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/custom/credentials": {
       "tools": [
@@ -1417,12 +1421,14 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/module-status": {
-      "gap": "no tool reads the boot module-status list (each module's lifecycle status)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-MODULE-STATUS"
+      "tools": [
+        "system_read_server_logs"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/observability-status": {
-      "gap": "no tool reports whether OpenTelemetry export is on",
-      "issue": "TOVU-PARITY-GET-SYSTEM-OBSERVABILITY-STATUS"
+      "tools": [
+        "system_read_server_logs"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish": {
       "chatless": "streaming-transport",
@@ -3021,9 +3027,13 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/assistant-daemon/restart|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Restart the local assistant daemon",
-      "gap": "No tool requests a supervised daemon restart on demand. Automatic recovery does not cover this operation.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-ASSISTANT-DAEMON-RESTART",
-      "watch": "protected-needs-binding"
+      "watch": "protected-needs-binding",
+      "toolId": "system_restart_assistant_daemon",
+      "input": {
+        "revision": "current-revision",
+        "pid": 123
+      },
+      "surface": "server"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b#pasted-key": {
       "transport": "legacy",
@@ -3980,7 +3990,10 @@
     "apps/site-chat/src/SiteAssistantWidget.tsx#button:3fe2796f7917": "chatless:consent must come from the visitor reviewing the exact challenge.",
     "apps/site-chat/src/SiteAssistantWidget.tsx#button:5ed94885f121": "chatless:consent must come from the visitor reviewing the exact challenge.",
     "apps/site-chat/src/vanilla-tool-confirmation.ts#document.createElement:20d8070192db": "chatless:consent must come from the visitor reviewing the exact challenge.",
-    "apps/site-chat/src/vanilla-tool-confirmation.ts#element.addEventListener:f155a486d12a": "chatless:consent must come from the visitor reviewing the exact challenge."
+    "apps/site-chat/src/vanilla-tool-confirmation.ts#element.addEventListener:f155a486d12a": "chatless:consent must come from the visitor reviewing the exact challenge.",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AssistantDaemonRestart:7e5b0e4336b0": "tool:system_restart_assistant_daemon",
+    "apps/admin/src/panels.tsx#Observability:a37c93100e7c": "tool:system_read_server_logs",
+    "apps/admin/src/panels.tsx#Providers:996c32b35f21": "tool:external_mcp_revoke"
   },
   "knownGaps": {
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onCancel:88f4c17f5851": "A25",
@@ -4015,7 +4028,6 @@
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#PreviewModalShell.onClose:0ad3303c906f": "A27",
     "apps/admin/src/components/WidgetPickerDialog/WidgetPickerDialog.tsx#JiniWidgetAddControl:675d10045aa0": "A42",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "A13",
-    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AssistantDaemonRestart:7e5b0e4336b0": "A14",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onConfigChange:3a0509132ed3": "A20",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onTestConnection:0212b8c645ca": "A20",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ExecutionTab.onConfigChange:a03deb72634a": "A12",
@@ -4182,9 +4194,7 @@
     "apps/admin/src/panels.tsx#AiAssistant:f24b4858d1fa": "A108",
     "apps/admin/src/panels.tsx#Authentication:66880d2d8216": "A120",
     "apps/admin/src/panels.tsx#Deployment:870a8ffd98f4": "A135",
-    "apps/admin/src/panels.tsx#Observability:a37c93100e7c": "A137",
     "apps/admin/src/panels.tsx#PostEditor:acacba80e14d.2": "A112",
-    "apps/admin/src/panels.tsx#Providers:996c32b35f21": "A130",
     "apps/admin/src/panels.tsx#Roles:c25337055464": "A121",
     "apps/admin/src/panels.tsx#Routines:61b7bb44e2b4": "A104",
     "apps/admin/src/panels.tsx#Security:8f6fb4eb7f42": "A136",

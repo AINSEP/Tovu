@@ -14,6 +14,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { emptyTrashPosts } from "./empty-trash-posts.js";
 
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import type { TrashEntityType, TrashItem, TrashPort } from "@jini-ai/cms/trash";
@@ -87,7 +88,7 @@ function makeFixture(options: { granted?: readonly string[]; items?: TrashItem[]
     workspaceId: WORKSPACE_ID,
     clock: createFakeClock({ startIso: options.clockIso ?? NOW }),
     trash,
-    db: { run: async () => [] } as TrashToolDeps["db"],
+    db: emptyTrashPosts,
     userRepo,
     registry: options.registry ?? buildTrashRegistry(),
     authorize: async (params) => (granted.has(params.permission) ? { allowed: true, reason: "matched" } : { allowed: false, reason: `missing ${params.permission}` }),
