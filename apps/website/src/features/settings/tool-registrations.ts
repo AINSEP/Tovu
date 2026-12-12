@@ -1,3 +1,4 @@
+import { withVisitorAssistantSettings } from "./visitor-assistant-settings-tools.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/settings";
 import { buildUiLocalesRegistrations, uiLocalesDerivedRisk, type UiLocalesToolDeps } from "@jini-ai/cms/settings/site/ui-locales-tool";
 import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
@@ -48,7 +49,7 @@ import type { AssistantAgentInventory } from "#src/assistant/agents";
 import type { SettingsToolDeps as SiteSettingsToolDeps } from "@jini-ai/cms/settings/site/tool-deps";
 
 /** The settings tools' deps bound to this host's full chat-picker inventory. */
-export type SettingsToolDeps = SiteSettingsToolDeps<AssistantAgentInventory>;
+export type SettingsToolDeps = SiteSettingsToolDeps<AssistantAgentInventory> & { assistantSettingsReady?: Promise<unknown> };
 
 /** Where visitors' form answers go: delivery bindings send every new submission to outside
  * destinations, and the receiver collects a static site's submissions. Both always ask, because a
@@ -105,7 +106,7 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
     setValue: routeDeps.set ?? set,
     confirmationSettings: TOVU_CONFIRMATION_SETTINGS,
     confirmWrite: settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY }),
-  }) });
+  }).map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });
 }
 
 /**
