@@ -1,3 +1,5 @@
+import { act } from "@testing-library/react";
+import { AdminContentEditorContext, completeAdminContentResponse, createAdminContentExecutors, type AdminContentTarget } from "@/lib/admin-live-content";
 import { credentialSummary, CredentialWarningList } from "../CredentialWarnings";
 import { fireEvent, render, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -45,7 +47,10 @@ async function exportRow() {
   return (await screen.findByText("example.com/_share/abc/mingjie.tovu.zip")).closest("tbody")!;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
 
 describe("export credential warning", () => {
   it("shows the warning in the export's detail line, not the Status column, with each file once and its kinds beside it", async () => {
@@ -268,4 +273,123 @@ it("explains a download refusal with no server message without attempting the do
   fireEvent.click(await screen.findByRole("link", { name: "Download zip" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Download failed.");
   expect(downloadShare).not.toHaveBeenCalled();
+});
+
+function transferBridge() {
+  window.history.replaceState(null, "", "/admin/sites");
+  const slot = { current: null as AdminContentTarget | null };
+  let binding = "first";
+  const commands = createAdminContentExecutors({
+    readEditor: () => slot.current, readScreen: () => ({ path: "/sites", section: "sites" }), readPath: () => "/sites",
+    isAttached: () => true, readBinding: () => binding,
+  });
+  const read = () => commands.site_transfer_context("site_transfer_context", {}) as Promise<Record<string, unknown>>;
+  const prepare = (input: Record<string, unknown>) => commands.site_transfer_update("site_transfer_update", input);
+  const apply = (output: unknown) => completeAdminContentResponse({ capabilityId: "site_transfer_update", output });
+  return { slot, read, prepare, apply, page: () => commands.get_page_context("get_page_context", {}), rebind: () => { binding = "second"; } };
+}
+
+it("reports visible files, opens the actual disclosure and leaves export acknowledgement to the owner", async () => {
+  const bridge = transferBridge();
+  const port = createFakeSiteTransferPort({ listShares: async () => ({
+    shares: [share({ credentialWarnings: warnings, needsAcknowledgement: true })], expiryChoices: [null, 7, 90],
+  }) });
+  const { unmount } = render(<AdminContentEditorContext.Provider value={bridge.slot}>
+    <SiteExportTab t={t} useExport={() => useSiteExport({ port, t })} />
+  </AdminContentEditorContext.Provider>);
+  await exportRow();
+  const state = await bridge.read();
+  expect(state).toMatchObject({ id: "export", revision: expect.any(String), choices: [0, 7, 90], showExpired: true,
+    rows: [{ id: "share-1", expanded: false, needsAcknowledgement: true, files: [
+      { path: "content.db:settings.value", kinds: ["API key"] }, { path: "media/notes.txt", kinds: ["Private key", "Password"] },
+    ] }] });
+  expect(JSON.stringify(state)).not.toContain("_share/abc");
+  const update = { id: state.id, expectedRevision: state.revision, transferId: "share-1", expanded: true };
+  const pending = await bridge.prepare(update);
+  expect(screen.getByText("Show files").closest("details")?.open).toBe(false);
+  expect(bridge.apply(pending)).toMatchObject({ status: "updated" });
+  expect(screen.getByText("Show files").closest("details")?.open).toBe(true);
+  expect(screen.getByRole("button", { name: "Copy link" })).toBeDisabled();
+  unmount();
+  expect(await bridge.read()).toMatchObject({ status: "unavailable", message: expect.any(String) });
+});
+
+it("shares one offer with page context and checks the live disclosure again at commit", async () => {
+  const bridge = transferBridge();
+  const port = createFakeSiteTransferPort({ listShares: async () => ({
+    shares: [share({ credentialWarnings: warnings })], expiryChoices: [null, 7],
+  }) });
+  render(<AdminContentEditorContext.Provider value={bridge.slot}>
+    <SiteExportTab t={t} useExport={() => useSiteExport({ port, t })} />
+  </AdminContentEditorContext.Provider>);
+  const summary = await screen.findByText("Show files");
+  const prepare = async () => {
+    const state = await bridge.read();
+    return bridge.prepare({ id: state.id, expectedRevision: state.revision, transferId: "share-1", expanded: true });
+  };
+  const superseded = await prepare();
+  expect(await bridge.page()).toEqual({ status: "ok", path: "/sites", section: "sites" });
+  expect(bridge.apply(superseded)).toMatchObject({ status: "stale" });
+  const pending = await prepare();
+  fireEvent.click(summary);
+  expect(bridge.apply(pending)).toMatchObject({ status: "stale" });
+  const navigating = await prepare();
+  window.history.replaceState(null, "", "/admin/sites?tab=import");
+  expect(bridge.apply(navigating)).toMatchObject({ status: "stale" });
+  expect(await bridge.read()).toMatchObject({ status: "unavailable" });
+});
+
+it("applies offered durations, filters and dismisses only the current expired backup, refusing stale or rebound updates", async () => {
+  const bridge = transferBridge();
+  const port = createFakeSiteTransferPort({ listShares: async () => ({
+    shares: [share({ status: "expired" })], expiryChoices: [null, 7, 90],
+  }) });
+  render(<AdminContentEditorContext.Provider value={bridge.slot}>
+    <SiteExportTab t={t} useExport={() => useSiteExport({ port, t })} />
+  </AdminContentEditorContext.Provider>);
+  await screen.findByText("This export's link has expired.");
+  const state = await bridge.read();
+  const target = { id: state.id, expectedRevision: state.revision };
+  expect(state).toMatchObject({ newestBackupId: "share-1", expiryNotice: "expired" });
+  expect(bridge.apply(await bridge.prepare({ ...target, expiresInDays: 30 }))).toMatchObject({ status: "invalid" });
+  expect(bridge.apply(await bridge.prepare({ ...target, dismissExpiredId: "other" }))).toMatchObject({ status: "invalid" });
+  const pending = await bridge.prepare({ ...target, expiresInDays: 7 });
+  fireEvent.click(screen.getByLabelText("Show expired exports"));
+  expect(bridge.apply(pending)).toMatchObject({ status: "stale", message: expect.stringMatching(/changed/i) });
+  const next = await bridge.read();
+  expect(next).toMatchObject({ showExpired: false, rows: [] });
+  await act(async () => {
+    expect(bridge.apply(await bridge.prepare({ id: next.id, expectedRevision: next.revision, expiresInDays: 90,
+      showExpired: true, dismissExpiredId: "share-1" }))).toMatchObject({ status: "updated" });
+  });
+  expect(screen.getByLabelText("Never expires")).toHaveValue("90");
+  expect(screen.getByLabelText("Show expired exports")).toBeChecked();
+  expect(screen.queryByText("This export's link has expired.")).toBeNull();
+  const last = await bridge.read();
+  const reset = await bridge.prepare({ id: last.id, expectedRevision: last.revision, expiresInDays: 0 });
+  bridge.rebind();
+  expect(bridge.apply(reset)).toMatchObject({ status: "stale" });
+  expect(screen.getByLabelText("Never expires")).toHaveValue("90");
+  const fresh = await bridge.read();
+  await act(async () => {
+    expect(bridge.apply(await bridge.prepare({ id: fresh.id, expectedRevision: fresh.revision, expiresInDays: 0 })))
+      .toMatchObject({ status: "updated" });
+  });
+  expect(screen.getByLabelText("Never expires")).toHaveValue("never");
+});
+
+it("offers import warning details without the import URL, password or other row fields", async () => {
+  const bridge = transferBridge();
+  const port = createFakeSiteTransferPort({ listImports: async () => ({ imports: [siteImport({
+    state: "ready", credentialWarnings: warnings, warnings: ["Skipped theme", "password=private-value", "Retry /_share/private-link/backup.zip"],
+  })] }) });
+  render(<AdminContentEditorContext.Provider value={bridge.slot}>
+    <SiteImportTab t={t} useImport={() => useSiteImport({ port, t })} />
+  </AdminContentEditorContext.Provider>);
+  await screen.findByText("Show files");
+  const state = await bridge.read();
+  expect(state).toMatchObject({ id: "import", rows: [{ id: "import-1", files: expect.any(Array), notices: expect.arrayContaining(["Skipped theme"]) }] });
+  expect(JSON.stringify(state)).not.toMatch(/private-value|private-link|example.com/);
+  expect(bridge.apply(await bridge.prepare({ id: "import", expectedRevision: state.revision, transferId: "import-1", expanded: true }))).toMatchObject({ status: "updated" });
+  expect(screen.getByText("Show files").closest("details")?.open).toBe(true);
 });

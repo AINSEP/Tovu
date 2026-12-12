@@ -1492,3 +1492,26 @@ test("static export options match the admin picker without starting an export", 
   assert.equal(reads, 2);
   assert.deepEqual(h.dbOps.captureCalls, []);
 });
+
+test("site_share_create accepts only offered expiry on start and retains the backup permission", async t => {
+  const h = harness(t);
+  const calls: unknown[] = [];
+  const signal = new AbortController().signal;
+  const tool = overriddenTool(h, "site_share_create", { siteShareBackend: {
+    expiryChoices: async () => { calls.push("choices"); return [7, 30]; },
+    create: async input => { calls.push(input); return { jobId: "started" }; },
+    list: async () => [], revoke: async () => assert.fail("no revoke"),
+  } });
+  for (const expiresInDays of [7, 30]) {
+    assert.deepEqual(await call(tool, { expiresInDays }, { signal }), { jobId: "started" });
+    assert.deepEqual(calls.splice(0), ["choices", { principalId: OWNER_PRINCIPAL, signal, expiresInDays }]);
+  }
+  for (const input of [{ expiresInDays: 90 }, { expiresInDays: 3 }, { expiresInDays: "7" }, { expiresInDays: 7, includeSavedKeys: true },
+    { jobId: "00000000-0000-4000-8000-000000000001", expiresInDays: 7 }]) {
+    assert.equal((await call(tool, input) as Result).code, "INVALID_INPUT");
+  }
+  assert.deepEqual(calls.splice(0), ["choices"]);
+  h.setAllow(() => false);
+  await assert.rejects(call(tool, { expiresInDays: 7 }));
+  assert.deepEqual(calls, []);
+});

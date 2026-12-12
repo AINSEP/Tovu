@@ -52,7 +52,17 @@ interface ActivePanel {
   selectedPlacement?(): string | undefined;
   move?(required: { itemId: string; direction: -1 | 1 }): boolean;
 }
-export type AdminContentTarget = AdminContentEditor | ActivePanel;
+export type PanelCommands =
+  | { kind: "memory"; read(input: Record<string, unknown>): ToolResult }
+  | { kind: "transfer"; read(): ToolResult; update(input: Record<string, unknown>): ToolResult };
+
+interface CommandPanel {
+  path: string;
+  commands: PanelCommands;
+  mount: object;
+  isCurrent(): boolean;
+}
+export type AdminContentTarget = AdminContentEditor | ActivePanel | CommandPanel;
 
 export const AdminContentEditorContext = createContext<RefObject<AdminContentTarget | null> | null>(null);
 
@@ -116,12 +126,12 @@ type Executor = (capabilityId: string, input: Record<string, unknown>) => Promis
 /** The session bridge checks cancellation immediately before its response hook. Commit the
  * working-copy change there so verification can finish safely after an invocation is cancelled. */
 export function completeAdminContentResponse({ capabilityId, output }: { capabilityId: string; output: unknown }, _optional = {}): unknown {
-  return capabilityId === "content_draft_resolve" && typeof output === "function" ? output() : output;
+  return (capabilityId === "content_draft_resolve" || capabilityId === "site_transfer_update") && typeof output === "function" ? output() : output;
 }
 
 function editorAtPath({ ports }: { ports: ContentPorts }, _optional = {}): AdminContentEditor | undefined {
   const editor = ports.readEditor();
-  return editor?.path === ports.readPath() && !("panel" in editor) ? editor : undefined;
+  return editor?.path === ports.readPath() && !("panel" in editor) && !("commands" in editor) ? editor : undefined;
 }
 
 function currentScreen(ports: ContentPorts) {
@@ -129,13 +139,13 @@ function currentScreen(ports: ContentPorts) {
   const path = ports.readPath();
   if (!screen || screen.path.split("?", 1)[0] !== path) return;
   const target = ports.readEditor();
-  return { ...screen, path, target: target?.path === path ? target : null };
+  return { ...screen, path, target: target?.path === path && (!("commands" in target) || target.isCurrent()) ? target : null };
 }
 
 function readPageContext(screen: ReturnType<typeof currentScreen>): ToolResult {
   if (!screen) return { status: "view_changing", guidance: "The screen is changing. Read get_page_context again." };
   const { section, view, path, target: editor } = screen;
-  if (!editor) return { status: "ok", path, section, view };
+  if (!editor || "commands" in editor) return { status: "ok", path, section, view };
   if ("panel" in editor) {
     const selectedPlacementId = editor.selectedPlacement?.();
     return { status: "ok", path, section, view, panel: { ...editor.panel,
@@ -204,23 +214,59 @@ function createRecoveryExecutor({ ports }: { ports: ContentPorts }, _optional = 
 /** A move edits only the mounted working copy. Revalidate at the bridge's commit point,
  * after cancellation and even if another edit landed since preparation. */
 function createPanelExecutor(ports: ContentPorts) {
-  let offered: { revision: string; binding: string | undefined } | undefined;
+  type Offer = { revision: string; binding: string | undefined } & (
+    | { kind: "move"; version: number }
+    | { kind: "transfer"; mount: object; snapshot: string }
+  );
+  let offered: Offer | undefined;
   return (capability: string, input: Record<string, unknown>): ToolResult | PreparedContentAction => {
+    const screen = currentScreen(ports);
+    const target = screen?.target;
+    const panel = target && "commands" in target ? target : undefined;
+    if (capability === "agent_plugin_memory_read") {
+      return panel?.commands.kind === "memory" ? panel.commands.read(input)
+        : { status: "unavailable", message: "Open the plugin’s Memory panel in the attached admin tab." };
+    }
+    if (capability === "site_transfer_context") {
+      offered = undefined;
+      if (panel?.commands.kind !== "transfer") {
+        return { status: "unavailable", message: "Open Import or Export in the attached admin tab." };
+      }
+      const state = panel.commands.read();
+      if (state.status !== "ok") return state;
+      const revision = mintEditorRevision({});
+      offered = { kind: "transfer", revision, binding: ports.readBinding?.(), mount: panel.mount, snapshot: JSON.stringify(state) };
+      return { ...state, revision };
+    }
     if (capability === "get_page_context") {
-      const screen = currentScreen(ports);
-      const revision = screen?.target && "panel" in screen.target ? screen.target.draftRevision : undefined;
-      offered = revision ? { revision, binding: ports.readBinding?.() } : undefined;
+      offered = target && "panel" in target && target.draftRevision
+        ? { kind: "move", revision: target.draftRevision, version: target.panel.version, binding: ports.readBinding?.() }
+        : undefined;
       return readPageContext(screen);
     }
-    const { itemId, direction, id, expectedSavedVersion, expectedDraftRevision } = input;
+    const transfer = capability === "site_transfer_update";
+    const expected = transfer ? input.expectedRevision : input.expectedDraftRevision;
+    const { itemId, direction, id, expectedSavedVersion } = input;
+    const binding = ports.readBinding?.();
     const basis = offered;
+    const stale = transfer
+      ? { status: "stale", message: "The transfer view changed. Read site_transfer_context again before updating it." }
+      : { status: "stale", guidance: "The panel or order changed. Read get_page_context again before moving an item." };
     return () => {
       const active = currentScreen(ports)?.target;
-      if (!basis || offered !== basis || !ports.isAttached() || basis.binding !== ports.readBinding?.() ||
-          basis.revision !== expectedDraftRevision || !active || !("panel" in active) || active.draftRevision !== basis.revision ||
-          active.panel.id !== id || active.panel.version !== expectedSavedVersion || !active.move) {
-        return { status: "stale", guidance: "The panel or order changed. Read get_page_context again before moving an item." };
+      if (!basis || offered !== basis || !ports.isAttached() || basis.binding !== binding || binding !== ports.readBinding?.() ||
+          basis.revision !== expected || !active) return stale;
+      if (transfer) {
+        if (basis.kind !== "transfer" || !("commands" in active) || active.commands.kind !== "transfer" ||
+            active.mount !== basis.mount) return stale;
+        const state = active.commands.read();
+        if (state.id !== id || JSON.stringify(state) !== basis.snapshot) return stale;
+        const result = active.commands.update(input);
+        if (result.status === "updated") offered = undefined;
+        return result;
       }
+      if (basis.kind !== "move" || !("panel" in active) || active.draftRevision !== basis.revision ||
+          active.panel.id !== id || basis.version !== expectedSavedVersion || active.panel.version !== basis.version || !active.move) return stale;
       if (typeof itemId !== "string" || (direction !== "up" && direction !== "down") ||
           !active.move({ itemId, direction: direction === "up" ? -1 : 1 })) {
         return { status: "unavailable", guidance: "That item cannot move in this direction. Check its ID and order with get_page_context." };
@@ -231,18 +277,21 @@ function createPanelExecutor(ports: ContentPorts) {
   };
 }
 
-export function createAdminContentExecutors(ports: ContentPorts, _optional = {}): Record<"get_page_context" | "content_locate" | "content_draft_state" | "content_draft_resolve", Executor> {
+export function createAdminContentExecutors(ports: ContentPorts, _optional = {}) {
   const executeRecovery = createRecoveryExecutor({ ports });
   const executePanel = createPanelExecutor(ports);
   const execute: Executor = async (capabilityId, input) => {
     if (!ports.isAttached()) return { status: "admin_session_unavailable", guidance: "Reconnect the admin tab and try again." };
-    if (capabilityId === "get_page_context" || (capabilityId === "content_draft_resolve" && input.action === "move")) return executePanel(capabilityId, input);
+    if (capabilityId === "get_page_context" || capabilityId === "agent_plugin_memory_read" ||
+        capabilityId === "site_transfer_context" || capabilityId === "site_transfer_update" ||
+        (capabilityId === "content_draft_resolve" && input.action === "move")) return executePanel(capabilityId, input);
     const editor = editorAtPath({ ports });
     if (!editor || (input.id !== undefined && input.id !== editor.id)) return { status: "open_the_requested_editor" };
     if (capabilityId === "content_locate") return readLocator({ input, editor });
     return executeRecovery({ capabilityId, input, editor });
   };
-  return { get_page_context: execute, content_locate: execute, content_draft_state: execute, content_draft_resolve: execute };
+  return { site_transfer_context: execute, site_transfer_update: execute, agent_plugin_memory_read: execute,
+    get_page_context: execute, content_locate: execute, content_draft_state: execute, content_draft_resolve: execute };
 }
 
 /** getRandomValues also works on self-hosted HTTP admin surfaces. */

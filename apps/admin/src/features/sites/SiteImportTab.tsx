@@ -1,3 +1,4 @@
+import { useLiveTransfer } from "./hooks/use-live-transfer.hooks";
 import { useAdminKit } from "@jini-ai/admin/react/kit";
 import { ShowMoreImports } from "@jini-ai/devops/backup/site/react/ShowMoreImports";
 import { useRef } from "react";
@@ -47,11 +48,12 @@ interface SiteImportTabProps {
 
 export function SiteImportTab({ t, useImport = useWiredSiteImport, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, canMakeSites = false }: SiteImportTabProps) {
   const controller = useImport({ t });
+  const transferRoot = useLiveTransfer({ id: "import", controller });
   const liveSite = useLiveSite({ t });
   const desktop = useDesktop({ t });
   const mode = liveImportMode({ arrivedForImport: controller.arrivedForImport, canMakeSites }, { desktopImport: desktop.available });
   return (
-    <section className="site-transfer" aria-label={t("Import Site")}>
+    <section ref={transferRoot} className="site-transfer" aria-label={t("Import Site")}>
       <div className="site-transfer-head">
         <p className="onboarding-section-lead site-transfer-lead">
           {t("Bring in a site from a Tovu export or a live website.")}
@@ -326,7 +328,7 @@ function ImportList({ controller, t, useAdminKitHook = useAdminKit }: { controll
       rowKey={(item) => item.importId}
       label={t("Past imports")}
       empty={<div className="sites-empty"><p className="sites-empty-lead">{t("No imports yet.")}</p></div>}
-      rowDetail={(item) => item.credentialWarnings?.length ? <div className="site-transfer-detail"><CredentialWarningList warnings={item.credentialWarnings} t={t} /></div> : null}
+      rowDetail={(item) => item.credentialWarnings?.length ? <div className="site-transfer-detail"><CredentialWarningList transferId={item.importId} warnings={item.credentialWarnings} t={t} /></div> : null}
       columns={[
         { key: "date", header: t("Date"), cellClassName: "site-transfer-num", cell: (item) => formatTimestamp({ iso: item.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
         { key: "source", header: t("Source"), cell: (item) => "url" in item.source ? <span className="site-transfer-link" title={item.source.url}>{importSourceLabel({ source: item.source, t })}</span> : importSourceLabel({ source: item.source, t }) },
@@ -363,7 +365,7 @@ function CurrentImportNotices({ item, t }: { item: SiteImport | null | undefined
   return (
     <div className="site-transfer-detail">
       <TransferNoticeTip notices={notices} t={t} />
-      <CredentialWarningList warnings={item.credentialWarnings ?? []} t={t} />
+      <CredentialWarningList transferId={item.importId} warnings={item.credentialWarnings ?? []} t={t} />
     </div>
   );
 }
