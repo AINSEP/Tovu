@@ -3,6 +3,21 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Real-AI run 1b: permanent-delete card says "post" and a raw UUID; Tovu's trash_item also promises an approval it doesn't ask for
+- Discovery: tovu-88 real-AI Codex run, scenario 1b. State checks passed (approve purged, cancel kept, "wait for go" made zero tool calls).
+- Symptom: both permanent-delete cards called a page `post` and showed its UUID. The same kind mismatch sent the model through an empty `trash_list_items {"entityTypes":["page"]}` and a CONTENT_POST_NOT_FOUND read before the purge, so the card appeared 40–77 s in.
+- Root: pages share the post Trash adapter, so the stored kind is `post`. `trash_list_items` and the confirmation builder (`permanent-delete-deps.ts:131`) expose that stored kind and id rather than the item's user-facing kind and title. Also, Tovu's own `trash_item` description (`trash-item-tool.ts:95`) says "Waits for human approval, then moves…", the same false promise as Jini's cms tool, while Trash runs without asking by owner rule.
+- Status: FIX IN PROGRESS (local Codex).
+
+## 2026-12-11 — Real-AI run 1b: dock Send disabled ~19 s on "Waiting for the active model catalog."
+- Discovery: tovu-88 real-AI Codex run, scenario 1b. Send stayed disabled until the dock was reopened. Nearby: ERR-8C5E-9D6D-0339-9EFD (the parked-daemon stream 503, already logged).
+- Root (to confirm): the composer gates Send on the model catalog and shows one generic wait string (Jini chat i18n key) with no progress or way forward. Jini side is in inbox.md.
+- Status: OPEN.
+
+## 2026-12-11 — Real-AI run 1b: page editor's "Move to trash" confirm button was invisible once
+- Discovery: tovu-88 real-AI run. Playwright found the button by name, but it failed the visibility check and no DELETE was sent. The Pages-list action worked, and it didn't recur on the next page.
+- Status: OPEN (provisional, not reproduced).
+
 ## 2026-12-11 — Charts provider refused at boot after the 0.7.16 bump (pin still says 0.7.15)
 - Discovery: tovu-88 real-AI run boot log; also CI run 48914943026 root shard 4 (`[plugin-runtime] Could not initialize bundled plugin 'charts-recharts'. (error ERR-0000-0000-0000-0000)`).
 - Symptom: charts fall back to tables. The log carries Jini's "no error id" placeholder and no cause.
