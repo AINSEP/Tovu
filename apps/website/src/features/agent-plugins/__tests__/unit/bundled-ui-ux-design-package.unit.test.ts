@@ -42,7 +42,7 @@ test("bundled ui-ux-design has a valid manifest and is on the seeded-enabled lis
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readFile(path.join(PACKAGE_ROOT, "plugin.json"), "utf8")) });
   assert.equal(parsed.ok, true);
   assert.equal(parsed.ok && parsed.manifest.name, PLUGIN_ID);
-  assert.match(parsed.ok ? parsed.manifest.version : "", /^\d+\.\d+\.\d+$/);
+  assert.match(parsed.ok ? parsed.manifest.version ?? "" : "", /^\d+\.\d+\.\d+$/);
   assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
   assert.equal(BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has(PLUGIN_ID), true);
 });

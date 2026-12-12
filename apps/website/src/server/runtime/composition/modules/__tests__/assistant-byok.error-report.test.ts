@@ -102,7 +102,7 @@ test("a BYOK provider that spends the tool-turn budget emits max_tool_turns on t
   createAssistantByokModule({ reporter, routeDeps: deps }, {
     toolSurface: createAdminCommandSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
     runProvider: async (_required, options) => {
-      assert.equal(options.maxToolTurns, 100);
+      assert.equal(options?.maxToolTurns, 100);
       return { stopReason: "max_tool_turns", toolTurns: 100 };
     },
   }).registerRoutes?.({ app });
