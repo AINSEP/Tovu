@@ -72,6 +72,12 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
 function catalogEntry(toolId: string): NavigationAgentToolDefinition {
   const entry = menusAgentToolCatalog.find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
+  if (toolId === "menus_assign_location") {
+    const schema = entry.inputSchema as { properties: Record<string, unknown> };
+    return { ...entry, inputSchema: { ...schema, properties: { ...schema.properties, expectedVersion: {
+      type: "integer", minimum: 0, description: "Pass panel.version from get_page_context for the open item.",
+    } } } };
+  }
   return entry;
 }
 

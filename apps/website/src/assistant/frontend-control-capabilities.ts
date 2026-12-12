@@ -1,3 +1,4 @@
+import { pageVerbMetadata } from "../contracts/core/tool-metadata/admin-parity.js";
 import { adminLiveContentMetadata } from "../contracts/core/tool-metadata/admin-live-content.js";
 /**
  * @file Frontend manifest for the daemon; executors are supplied by apps/admin/src/App.hooks.ts.
@@ -134,7 +135,7 @@ export const READ_ONLY_FRONTEND_CAPABILITY_IDS: ReadonlySet<string> = new Set(["
  * @complexity O(n) in the registration count.
  */
 export function withReadOnlyFrontendCapabilities({ registrations }: { registrations: readonly ToolRegistration[] }, _optional: Record<string, never> = {}): readonly ToolRegistration[] {
-  return withToolMetadata({ registrations, metadata: { ...toolMetadata, ...adminLiveContentMetadata } }).map((registration) =>
+  return withToolMetadata({ registrations, metadata: { ...toolMetadata, ...pageVerbMetadata, ...adminLiveContentMetadata } }).map((registration) =>
     READ_ONLY_FRONTEND_CAPABILITY_IDS.has(registration.descriptor.id)
       ? { ...registration, descriptor: { ...registration.descriptor, readOnly: true } }
       : registration,

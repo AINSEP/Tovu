@@ -58,12 +58,12 @@ export const AdminContentEditorContext = createContext<RefObject<AdminContentTar
 
 /** One editor owns the slot for this shell. Layout cleanup retires it before the next view can serve requests. */
 export function useAdminContentEditor({ editor }: { editor: AdminContentTarget | null }, _optional = {}): void {
-  const slot = useContext(AdminContentEditorContext);
+  const slotRef = useContext(AdminContentEditorContext);
   useLayoutEffect(() => {
-    if (!slot || !editor) return;
-    slot.current = editor;
-    return () => { if (slot.current === editor) slot.current = null; };
-  }, [editor, slot]);
+    if (!slotRef || !editor) return;
+    slotRef.current = editor;
+    return () => { if (slotRef.current === editor) slotRef.current = null; };
+  }, [editor, slotRef]);
 }
 
 export function locateContent({ text, region, regions }: Omit<Locator, "basis"> & {
@@ -110,8 +110,8 @@ interface ContentPorts {
   isAttached(): boolean;
   readBinding?(): string | undefined;
 }
-type PreparedRestore = () => ToolResult;
-type Executor = (capabilityId: string, input: Record<string, unknown>) => Promise<ToolResult | PreparedRestore>;
+type PreparedContentAction = () => ToolResult;
+type Executor = (capabilityId: string, input: Record<string, unknown>) => Promise<ToolResult | PreparedContentAction>;
 
 /** The session bridge checks cancellation immediately before its response hook. Commit the
  * working-copy change there so verification can finish safely after an invocation is cancelled. */
@@ -164,7 +164,7 @@ function readLocator({ input, editor }: { input: Record<string, unknown>; editor
 
 async function resolveRecoveredPost({ ports, input, recovery }: {
   ports: ContentPorts; input: Record<string, unknown>; recovery: RecoverablePost;
-}, _optional = {}): Promise<ToolResult | PreparedRestore> {
+}, _optional = {}): Promise<ToolResult | PreparedContentAction> {
   const { id, expectedDraftRevision: token, expectedSavedVersion: savedVersion, action } = input;
   if (action !== "restore" || typeof id !== "string" || typeof token !== "string" || typeof savedVersion !== "number") {
     return { status: "provide_restore_id_draft_revision_and_saved_version" };
@@ -186,7 +186,7 @@ async function resolveRecoveredPost({ ports, input, recovery }: {
 /** A recovery token must have been offered on the attachment that will commit it. */
 function createRecoveryExecutor({ ports }: { ports: ContentPorts }, _optional = {}): (
   required: { capabilityId: string; input: Record<string, unknown>; editor: AdminContentEditor },
-) => ToolResult | Promise<ToolResult | PreparedRestore> {
+) => ToolResult | Promise<ToolResult | PreparedContentAction> {
   let offered: { token: string; binding: string | undefined } | undefined;
   return ({ capabilityId, input, editor }) => {
     const recovery = editor.recovery;
@@ -208,7 +208,7 @@ function createRecoveryExecutor({ ports }: { ports: ContentPorts }, _optional = 
  * after cancellation and even if another edit landed since preparation. */
 function createPanelExecutor(ports: ContentPorts) {
   let offered: { revision: string; binding: string | undefined } | undefined;
-  return (capability: string, input: Record<string, unknown>): ToolResult | PreparedRestore => {
+  return (capability: string, input: Record<string, unknown>): ToolResult | PreparedContentAction => {
     if (capability === "get_page_context") {
       const result = readPageContext({ ports });
       const revision = panelAtPath(ports)?.draftRevision;

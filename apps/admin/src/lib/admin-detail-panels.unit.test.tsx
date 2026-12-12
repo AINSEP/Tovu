@@ -36,12 +36,14 @@ function mount(path: string, child: ReactNode, response?: (url: string) => unkno
   const slot = { current: null as AdminContentTarget | null };
   let binding = "first";
   const exec = createAdminContentExecutors({
-    readScreen: () => ({ path, section: path.split("/")[1]! }), readPath: () => window.location.pathname.slice(6),
+    readScreen: () => ({ path, section: path.split("/")[1] ?? "" }), readPath: () => window.location.pathname.slice(6),
     readEditor: () => slot.current, isAttached: () => true, readBinding: () => binding,
   });
   const view = render(<AdminContentEditorContext.Provider value={slot}><FetchQueryProvider>{child}</FetchQueryProvider></AdminContentEditorContext.Provider>);
   async function read() {
-    const result = await exec.get_page_context!("get_page_context", {});
+    const context = exec.get_page_context;
+    if (!context) throw new Error("Missing context capability.");
+    const result = await context("get_page_context", {});
     expect(JSON.stringify(result)).not.toContain(secret);
     return result;
   }
@@ -53,7 +55,9 @@ function mount(path: string, child: ReactNode, response?: (url: string) => unkno
   }
   async function prepare(input: Record<string, unknown>) {
     const capabilityId = "content_draft_resolve";
-    const output = await exec.content_draft_resolve!(capabilityId, input);
+    const resolve = exec.content_draft_resolve;
+    if (!resolve) throw new Error("Missing draft capability.");
+    const output = await resolve(capabilityId, input);
     return () => completeAdminContentResponse({ capabilityId, output });
   }
   return { view, read, panel, prepare, rebind: () => { binding = "second"; } };
@@ -139,7 +143,7 @@ test("region moves distinguish repeat placements and re-read the live order afte
   const first = await session.panel();
   expect(first).toMatchObject({ kind: "widget_region", id: "area", regionKey: "footer", version: 2,
     placements: [{ placementId: "p1", widgetEntryId: "w1" }, { placementId: "p2", widgetEntryId: "w1" }] });
-  screen.getAllByRole("button", { name: "Move up" })[1]!.focus();
+  screen.getAllByRole("button", { name: "Move up" })[1]?.focus();
   expect(await session.panel()).toHaveProperty("selectedPlacementId", "p2");
   const input = { id: "area", expectedSavedVersion: 2, expectedDraftRevision: first.draftRevision, action: "move", itemId: "p2", direction: "up" };
   const commit = await session.prepare(input);

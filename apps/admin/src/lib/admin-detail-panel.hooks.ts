@@ -10,8 +10,9 @@ export function useAdminDetailPanel(
   { panel, paths }: { panel: DetailPanel | null; paths: string[] },
   { order, ...actions }: PanelActions & { order?: readonly unknown[] } = {},
 ): void {
-  const path = useRouteLocation().split("?", 1)[0]!;
-  const draftRevision = useMemo(() => order ? mintEditorRevision({}) : undefined, [order, panel?.id, panel?.version, path]);
+  const [path = ""] = useRouteLocation().split("?", 1);
+  const draftRevision = useMemo(() => order && path && panel?.id && panel.version >= 0
+    ? mintEditorRevision({}) : undefined, [order, panel?.id, panel?.version, path]);
   useAdminContentEditor({ editor: panel?.id && Number.isSafeInteger(panel.version) && panel.version >= 0 && paths.includes(path)
     ? { path, panel, draftRevision, ...actions } : null });
 }

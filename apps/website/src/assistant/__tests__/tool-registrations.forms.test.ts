@@ -112,7 +112,12 @@ function catalogEntry(toolId: string): AgentToolDefinition {
   const entry = formsAgentToolCatalog.find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
   // Registrations publish the entry with its `{{read:<entity>}}` references resolved by the host's vocabulary.
-  return resolveHostReadRefs({ value: entry }, { hostReads: contentReadVocabulary });
+  const resolved = resolveHostReadRefs({ value: entry }, { hostReads: contentReadVocabulary });
+  if (toolId !== "forms_set_definition_status") return resolved;
+  const schema = resolved.inputSchema as { properties: Record<string, unknown> };
+  return { ...resolved, inputSchema: { ...schema, properties: { ...schema.properties, expectedVersion: {
+    type: "integer", minimum: 0, description: "Pass panel.version from get_page_context for the open item.",
+  } } } };
 }
 
 function formsRegistrations(deps: RegistryDepsWithoutLimiter): Map<string, ToolRegistration> {

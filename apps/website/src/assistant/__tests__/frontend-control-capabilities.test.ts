@@ -7,7 +7,11 @@ import { createFrontendControl } from "@jini-ai/daemon/http";
 import { FRONTEND_CONTROL_CAPABILITIES, withReadOnlyFrontendCapabilities } from "../frontend-control-capabilities.js";
 import { nativeToolMetadata } from "../../contracts/core/tool-metadata/index.js";
 
-const EXPECTED_PAGE_IDS = ["page.click", "page.fill", "page.find_elements", "page.highlight", "page.navigate", "page.scroll_to", "page.select_option"];
+const EXPECTED_PAGE_IDS = [
+  "page.clear", "page.click", "page.drag", "page.fill", "page.find_elements", "page.go_back", "page.highlight",
+  "page.hover", "page.navigate", "page.press_key", "page.read_text", "page.screenshot", "page.scroll",
+  "page.scroll_to", "page.select_option", "page.set_checked", "page.upload_file", "page.wait_for",
+];
 
 /**
  * @file Pins the one invariant `agent-daemon-server.ts`'s `createFrontendControl` call depends on:
@@ -151,7 +155,8 @@ test("createFrontendControl registers exactly the seven chat.* verbs as callable
     assert.ok(ids.includes(expected), `expected ${expected} to be a registered tool`);
   }
   assert.ok(ids.some((id) => id.startsWith("page.")));
-  assert.deepEqual(ids.filter((id) => id.startsWith("page.")).sort(), EXPECTED_PAGE_IDS);
+  // The daemon adds its composite page.batch to the session capabilities.
+  assert.deepEqual(ids.filter((id) => id.startsWith("page.")).sort(), ["page.batch", ...EXPECTED_PAGE_IDS]);
 
   const confirmingRegistrations = frontendControl.toolRegistrations.filter(
     (registration) => registration.descriptor.requiresConfirmation === true,
@@ -206,10 +211,10 @@ test("chat.get_state is read-only while chat.send_message is not", () => {
 
 test("the session advertises versioned moves alongside the existing recovered draft action", () => {
   const resolve = FRONTEND_CONTROL_CAPABILITIES.find(c => c.id === "content_draft_resolve");
-  const schema = resolve?.inputSchema as { properties: Record<string, { enum?: string[] }>; required: string[] };
+  const schema = resolve?.inputSchema as { properties: Record<string, { enum?: readonly string[] }>; required: readonly string[] };
   assert.deepEqual(schema.properties.action.enum, ["restore", "move"]);
   assert.deepEqual(schema.properties.direction.enum, ["up", "down"]);
   assert.deepEqual(schema.required, ["id", "action", "expectedDraftRevision", "expectedSavedVersion"]);
   assert.equal(resolve?.risk, "write");
-  assert.match(FRONTEND_CONTROL_CAPABILITIES.find(c => c.id === "get_page_context")!.description, /baseVersion/);
+  assert.match(FRONTEND_CONTROL_CAPABILITIES.find(c => c.id === "get_page_context")?.description ?? "", /baseVersion/);
 });

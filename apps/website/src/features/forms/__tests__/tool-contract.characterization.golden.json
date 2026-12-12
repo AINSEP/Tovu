@@ -22,7 +22,8 @@
       }
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "inputExample": {}
   },
   "forms_list_definitions": {
     "id": "forms_list_definitions",
@@ -50,7 +51,8 @@
       }
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "inputExample": {}
   },
   "forms_create_definition": {
     "id": "forms_create_definition",
@@ -331,7 +333,19 @@
       }
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "inputExample": {
+      "name": "Contact us",
+      "slug": "contact",
+      "fields": [
+        {
+          "id": "email",
+          "label": "Email",
+          "type": "email",
+          "required": true
+        }
+      ]
+    }
   },
   "forms_update_definition": {
     "id": "forms_update_definition",
@@ -616,7 +630,12 @@
       }
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "inputExample": {
+      "formId": "example-form",
+      "expectedVersion": 1,
+      "name": "Contact our team"
+    }
   },
   "forms_set_definition_status": {
     "id": "forms_set_definition_status",
@@ -640,6 +659,11 @@
             "disabled"
           ],
           "description": "'disabled' takes the form out of service (its stored submissions are retained); 'active' puts it back."
+        },
+        "expectedVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Pass panel.version from get_page_context for the open item."
         }
       }
     },
@@ -660,7 +684,11 @@
       }
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "inputExample": {
+      "formId": "example-form",
+      "status": "active"
+    }
   },
   "forms_list_submissions": {
     "id": "forms_list_submissions",
@@ -706,7 +734,10 @@
       }
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "inputExample": {
+      "formId": "example-form"
+    }
   },
   "forms_get_submission": {
     "id": "forms_get_submission",
@@ -746,7 +777,11 @@
       }
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "inputExample": {
+      "formId": "example-form",
+      "submissionId": "example-submission"
+    }
   },
   "forms_delivery_status": {
     "id": "forms_delivery_status",
@@ -785,7 +820,8 @@
       }
     },
     "readOnly": true,
-    "sideEffects": "none"
+    "sideEffects": "none",
+    "inputExample": {}
   },
   "forms_pull_submissions": {
     "id": "forms_pull_submissions",
@@ -819,6 +855,7 @@
       }
     },
     "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    "sideEffects": "mutates-durable-state",
+    "inputExample": {}
   }
 }
