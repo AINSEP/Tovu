@@ -75,6 +75,8 @@ export function outboundHeaders(
   const headers: Record<string, string> = { "Content-Type": "application/json", ...assistantDaemonIdentityHeaders({ principalId: getAuthedPrincipal(res).id }) };
   const frontendTabId = req.get("x-frontend-tab-id");
   if (frontendTabId) headers["x-frontend-tab-id"] = frontendTabId;
+  const frontendBindToken = req.get("x-frontend-bind-token");
+  if (frontendBindToken) headers["x-frontend-bind-token"] = frontendBindToken;
 
   // Reconnect cursor for an SSE stream. The browser's `EventSource` sets this itself on every
   // automatic reconnect; without it the daemon replays the run from event 0.
