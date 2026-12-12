@@ -134,18 +134,18 @@ function currentScreen(ports: ContentPorts) {
 
 function readPageContext(screen: ReturnType<typeof currentScreen>): ToolResult {
   if (!screen) return { status: "view_changing", guidance: "The screen is changing. Read get_page_context again." };
-  const { section, view, path, target: active } = screen;
-  if (!active) return { status: "ok", path, section, view };
-  if ("panel" in active) {
-    const selectedPlacementId = active.selectedPlacement?.();
-    return { status: "ok", path, section, view, panel: { ...active.panel,
-      ...(active.draftRevision && { draftRevision: active.draftRevision }),
+  const { section, view, path, target: editor } = screen;
+  if (!editor) return { status: "ok", path, section, view };
+  if ("panel" in editor) {
+    const selectedPlacementId = editor.selectedPlacement?.();
+    return { status: "ok", path, section, view, panel: { ...editor.panel,
+      ...(editor.draftRevision && { draftRevision: editor.draftRevision }),
       ...(selectedPlacementId && { selectedPlacementId }) } };
   }
-  const { id, kind, mode, savedVersion, revision } = active;
+  const { id, kind, mode, savedVersion, revision } = editor;
   return {
     status: "ok", path, section, view, entry: { id, kind },
-    editor: { mode, savedVersion, draftRevision: revision, selection: active.readSelection()?.slice(0, 500) },
+    editor: { mode, savedVersion, draftRevision: revision, selection: editor.readSelection()?.slice(0, 500) },
   };
 }
 
