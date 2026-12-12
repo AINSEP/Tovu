@@ -945,6 +945,9 @@ async function prepareApiLaunch({ selectedSite, scheme, lite, extraCaCerts }) {
 
 async function main() {
   const lite = process.argv.includes("--lite");
+  if (process.argv.includes("--traced") && !process.env.TOVU_AI_TRACE_PATH?.trim()) {
+    process.env.TOVU_AI_TRACE_PATH = ".tovu-trace/tovu-trace.sqlite";
+  }
   warnInheritedAdminPassword({ env: process.env });
   const selectedSite = await prepareDevSitesHome({ repoRoot: REPO_ROOT });
   if (selectedSite.warning) console.warn(`tovu dev: ${selectedSite.warning.message} Open admin Sites settings to choose appData or ${selectedSite.warning.localHome}.`);

@@ -371,11 +371,17 @@ export function memoryTrace({ runtime, env }: { runtime: ProviderPluginRuntime; 
   const path = tracePath({ env, warn });
   if (!path) return;
   const host = providerHost({ runtime, warn });
-  const { ready, observability, aiTraceSink } = tracePorts({
+  const { ready, observability: port, aiTraceSink } = tracePorts({
     path, env, registry: runtime.providerContributions, host, warn, secrets: [],
   }, createTelemetryTestProbe({}));
+  // An incident can precede the first turn while the in-memory root is still booting.
+  let starting = true;
+  void ready.then(() => { starting = false; });
+  const observability: ObservabilityPort = { ...port, reportError: report =>
+    starting ? ready.then(() => port.reportError(report)) : port.reportError(report) };
   async function flushTelemetry() {
-    await (await ready)?.dispose();
+    const trace = await ready;
+    await trace?.dispose();
     await host.dispose({});
   }
   return { ready, ports: { aiTraceSink, observability, tracker: createTracker({ observability }), flushTelemetry } };
@@ -386,7 +392,8 @@ function isTelemetrySlot(slot: ProviderSlot): slot is ProviderSlot & { contract:
 /** One slot per provider declaration whose contract this host knows; unknown contracts are skipped. */
 async function listKnownSlots({ runtime }: { runtime: BootProviderPluginsRequired["runtime"] }, _optional = {}): Promise<ProviderSlot[]> {
   return (await runtime.listProviderPlugins({})).flatMap(({ pluginId, providers }) =>
-    providers.filter(declaration => KNOWN_CONTRACTS.has(declaration.contract)).map(declaration => ({ pluginId,
+    // This package is selected exclusively by the host, even if a site installed a copy.
+    providers.filter(declaration => pluginId !== TRACE_PROVIDER.pluginId && KNOWN_CONTRACTS.has(declaration.contract)).map(declaration => ({ pluginId,
       contract: declaration.contract as ProviderSlotContract, id: declaration.id, declaration, retirement: new AbortController() })));
 }
 

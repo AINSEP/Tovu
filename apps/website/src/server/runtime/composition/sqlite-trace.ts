@@ -67,7 +67,7 @@ function commit() {
 
 export function tracePath({ env, warn }: { env: NodeJS.ProcessEnv; warn: Warn }, _optional = {}) {
   const path = env.TOVU_AI_TRACE_PATH?.trim();
-  if (!path || resolveRuntimeMode({ env }) === "production" || env.NODE_ENV === "production") return;
+  if (!path || resolveRuntimeMode({ env }) === "production" || env.NODE_ENV === "production" || env.TOVU_PACKAGED_DESKTOP === "1") return;
   const file = resolve(path);
   try { checkFile(file); return file; }
   catch { warn(SEPARATE_FILE); return; }
@@ -86,7 +86,7 @@ export function traceObservability({ port }: { port: ObservabilityPort }, _optio
       const span = trace ? undefined : port.trackOperation({ name: context.operation });
       try {
         return port.reportError({ error, context: { ...context,
-          ...(typeof incidentId === "string" ? { incidentId } : {}), trace: trace ?? span?.traceIds?.() } });
+          ...(!context.incidentId && typeof incidentId === "string" ? { incidentId } : {}), trace: trace ?? span?.traceIds?.() } });
       } finally { span?.end({ outcome: "failed", failed: true }); }
     },
   };
@@ -124,10 +124,11 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
     warn("Tovu could not write the AI trace. Check that TOVU_AI_TRACE_PATH points to a writable, separate trace file.");
   };
   try {
-    if (!await register(registry)) {
+    if (!(await register(registry))) {
       warn("Tovu could not verify or load the SQLite trace plugin. Reinstall the locked Jini packages.");
       return;
     }
+    const snapshot = registry.list({}).find(item => item.pluginId === PLUGIN);
     const input = { path, app: "tovu", scenario: env.TOVU_AI_TRACE_SCENARIO ?? "default", commit: commit() };
     const exactSecrets = Object.entries(startupSecretEnvironment({ env })).flatMap(([key, value]) =>
       value && /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|DSN|DATABASE_URL)$/i.test(key) ? [value] : []);
@@ -135,7 +136,7 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
     const initialize = async (contract: "ai_trace" | "observability") => {
       // Host selection is by contract/id. Never lend a site-supplied factory the driver or secrets.
       const owner = registry.list({}).find(item => item.providers?.some(provider => provider.contract === contract && provider.id === ID));
-      if (owner?.pluginId !== PLUGIN) throw new Error("The packaged SQLite trace provider is unavailable.");
+      if (!snapshot || owner !== snapshot) throw new Error("The packaged SQLite trace provider is unavailable.");
       const lease = await host.initialize({ contract, id: ID, input }, { factoryOptions });
       if (!lease) throw new Error("The SQLite trace provider was retired during startup.");
       leases.push(lease);

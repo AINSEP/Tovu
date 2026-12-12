@@ -60,7 +60,8 @@ test("SQLite trace reads reporter incidents by ERR id with the same operation sp
 
 test("SQLite trace stays off without a path and in production, and starts only for an opted-in local boot", async t => {
   const { dir, path, boot } = fixture(t);
-  for (const env of [{}, { TOVU_AI_TRACE_PATH: path, TOVU_RUNTIME_MODE: "production" }]) {
+  for (const env of [{}, { TOVU_AI_TRACE_PATH: path, TOVU_RUNTIME_MODE: "production" },
+    { TOVU_AI_TRACE_PATH: path, TOVU_PACKAGED_DESKTOP: "1" }]) {
     const { ports, reporter } = await boot(env);
     reporter.record({ error: new Error("probe"), operation: "http.request", step: "Read" });
     assert.equal(ports.aiTraceSink, undefined);
