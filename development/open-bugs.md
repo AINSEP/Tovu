@@ -3,6 +3,17 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Real-AI run 6 (long chat): recall solid, but "remember" writes a site note (77 s, timeout); title lookups 26–93 s with raw "HTTP 404"; dock closes on reload
+- Found by: tovu-88 real-AI Codex run (headed, shim, 31 runs, 04:32–04:51Z). Seed run 317b20bd-046a-4b27-8fb7-7e326d721491; turn 2 c643193f-403c-48bc-99f8-ef9bfc5eaf58; turn 11 70ecdd6a-55f4-42d7-a70f-3bd20db67c11. Incidents ERR-6D53-7D65-0461-50B6, ERR-F9E5-ECE3-D7B3-C97C.
+- PASS: 15/15 recalls correct, 62 messages in order across reload, history jump controls work.
+- **"Remember X" writes durable site memory:** Codex chose plugin memory tools; agent_plugin_memory_read depends on a mounted Memory panel and timed out at 30 s, then agent_plugin_write_note wrote a site note. 1m 17s, 10 tools, 1 failed, no ERR id in the UI. Root: chat recall and site-level memory are offered through the same model-picked path, and a UI-bound read is callable from ordinary chat.
+- **Narrow lookups are slow:** saved-title questions took 26–93 s each (336 tool rows, 26 failures over 15 runs). Codex re-discovered tools each turn and fell back to HTML, preview and public-page reads. Root: no direct "saved metadata for slug X" path, so the model orchestrates general site tools.
+- **Raw "HTTP 404" in replies** (turns 20, 22, 24, 30) from fetch_published_page output. Same class as run 5: transport diagnostics reach owner copy.
+- **Dock collapses on reload** (needs an extra click): dock visibility is component state that starts closed (`apps/admin/src/App.hooks.ts:499`).
+- Fixture gaps (test-side, not product): no saved `cedar-06` page was seeded, so title checks had nothing to find; BYOK isn't configured on the throwaway site, so the 100-round cap and Continue (#36) stayed unexercised. Rerun those legs with a seeded page and a BYOK key the owner sets.
+- Jini items (composer "Waiting for the active model catalog" while the picker lists models; Done time drifts 1m 17s → 1m 15s after reload; incident spans unparented and HTTP 200 on application errors; no CLI-startup/queue/provider-wait split for a 28.7 s first token on a zero-tool recall) are in the shared inbox.
+- **Status:** OPEN
+
 ## 2026-12-11 — Real-AI run 5 (errors): 48 s to say an unknown provider isn't available; raw "HTTP 400 … CONTENT_POST_NOT_FOUND: post" shown for a missing page; no ERR id on either failure
 - Found by: tovu-88 real-AI Codex run (headed, shim). Runs a592052e-a105-412d-8126-6799f64bca95, 33077c34-264b-4823-86ab-2e1d43b1e742. Trace in tovu-88 scratchpad ai-trace/tovu-trace.sqlite (04:28–04:29Z).
 - **Unknown provider ("Connect Zorblax payments"):** correct refusal, but 48 s and 18 tools (1 failed). commerce_get_status returned providers=[] and the agent-plugin search found 0, yet the model kept guessing (content_read.plugin "zorblax", then load_agent_plugin). The failed lookup's details exposed a tool name and tool-call instructions. Root (5 Whys): no tool gives a definitive "this payment provider is / isn't available" answer, so the model has to infer it across commerce and plugin tools.
