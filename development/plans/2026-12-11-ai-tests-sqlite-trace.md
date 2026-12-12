@@ -8,6 +8,11 @@ Owner orders:
 Source: Jini `packages/provider-plugins/src/observability-sqlite-trace/README.md` (commit 84ef52782).
 The plugin dir is `node_modules/@jini-ai/provider-plugins/plugins/observability-sqlite-trace/0.7.16`.
 
+## Status (12-11 18:40 PT, tovu-88)
+- Step 1 (0.7.16 bump) and Step 2 (trace wiring, 673b80b3f5) are on fix/jini-0715-wiring. Start a traced server with `npm run dev:traced`: the trace goes to `.tovu-trace/tovu-trace.sqlite`, or set `TOVU_AI_TRACE_PATH` yourself.
+- BLOCKED on Jini: with "Your skills and settings" off (Tovu's default), Codex CLI 0.175+ exits before its first turn with "unknown configuration field `features.skills`". The fix ships in the next Jini patch; until then, mark any test failing this way as blocked on Jini. Don't change the default to get around it.
+- Owner: every AI test runs on Codex (the codex CLI agent) as the engine under test. Local real-AI runs need a slot from the Jini steward (jini-5e) and load under 40.
+
 ## Step 1: upgrade (cloud Codex, push to the branch, CI)
 
 - Bump every `@jini-ai/*` to 0.7.16. `.npmrc` already has the release-age exclusion for `@jini-ai/*` only, so leave the 14-day rule for everything else.
@@ -58,6 +63,8 @@ Scenarios, each a separate `scenario` tag. Restart with a new `TOVU_AI_TRACE_SCE
 8. **settings:** switch the model and turn the cookie banner on and off through the assistant.
 9. **site-questions:** "what pages do I have / what's broken". Expect it to answer from tools without guessing.
 10. **publish-preview:** static export preview. Expect a link or a plain failure.
+11. **this-one:** open a menu, a widget region and a form in the admin, then say "move this item up", "turn this form off" and "trash this menu". Expect each to act on the open item (parity rows A114–A140). If another tab changes the item first, expect a plain "changed since it was opened" refusal and nothing written.
+12. **trace-integrity:** after the run, `trace-run.mjs --run <id> --json` for one BYOK turn and one Codex turn. Expect the tool spans to sit under the request trace, and no secret value anywhere in the file (grep the saved provider keys).
 
 For every failure: copy the ERR id, run `node <plugin_dir>/trace-run.mjs <trace> --incident ERR-…` (or `--run <id> --json`), then write a 5 Whys from the timeline.
 - Jini-layer gaps go to Jini `ADS-memory/shared-lessons/inbox.md` (finder label, layer, ERR id, trace excerpt, 5 Whys) or to the steward.
