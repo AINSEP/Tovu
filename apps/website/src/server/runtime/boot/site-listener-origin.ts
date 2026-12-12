@@ -31,3 +31,15 @@ export function siteListenerOriginValue(
 ): string {
   return env.TOVU_SITE_LISTENER_ORIGIN ?? `${fallbackScheme()}://localhost:${Number(env.PORT ?? 3000)}`;
 }
+
+/** Origin preserves the configured spelling. The socket bind independently determines reuse. */
+export interface SiteListener { origin: string; address: string }
+
+export function bindSiteListener(
+  { server, host, scheme }: { server: Pick<import("node:net").Server, "address">; host: string | undefined; scheme: "http" | "https" },
+  _options = {},
+): SiteListener {
+  const bound = server.address();
+  if (!bound || typeof bound === "string") throw new Error("Expected a bound TCP site listener");
+  return { address: bound.address, origin: pinSiteListenerOrigin({ host, scheme, port: bound.port }) };
+}

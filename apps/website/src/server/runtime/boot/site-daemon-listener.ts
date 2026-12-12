@@ -2,12 +2,8 @@ import { createServer, type RequestListener } from 'node:http';
 import { reserveBootListener } from '@jini-ai/devops/local-dev';
 import { stopServingWithinGrace } from '@jini-ai/server/shutdown';
 
-// This is a Tovu route adapter: parsing, bearer/peer checks and attempt authority stay with
-// the existing private route owners. The extra listener exposes no public/admin route.
-const CALLBACK_PATHS = new Set([
-  '/internal/agent-daemon-core', '/internal/tool-catalog', '/internal/tool-executions',
-  '/internal/component-catalog', '/internal/agent-plugin-preflight',
-]);
+import { isLoopbackAddress } from '@tovu/contracts/local-access';
+import { checkLocalSocket, isDaemonCallback } from '../../inbound/shared/local-admission.js';
 
 /** Give a LAN-bound site a reachable private callback without changing its public origin.
  * Loopback listeners are reused; otherwise bind an ephemeral IPv4 loopback HTTP listener to
@@ -19,16 +15,16 @@ const CALLBACK_PATHS = new Set([
  * @example const callback = await startSiteDaemonListener({ publicOrigin, handler: app });
  */
 export async function startSiteDaemonListener(
-  { publicOrigin, handler }: { publicOrigin: string; handler: RequestListener },
+  { publicOrigin, handler, address }: { publicOrigin: string; handler: RequestListener; address?: string },
   _options: Record<string, never> = {},
 ): Promise<{ origin: string; close(): Promise<void> }> {
-  const host = new URL(publicOrigin).hostname;
-  if (['127.0.0.1', 'localhost', '[::1]'].includes(host)) return { origin: publicOrigin, close: async () => {} };
+  if (isLoopbackAddress({ address })) return { origin: publicOrigin, close: async () => {} };
   const server = createServer((request, response) => {
     // This callback socket serves native daemon requests only, before any route body parser.
-    if (request.headers.origin !== undefined) { response.writeHead(403).end(); return; }
-    const pathname = request.url?.split('?', 1)[0];
-    if (!pathname || !CALLBACK_PATHS.has(pathname)) { response.writeHead(404).end(); return; }
+    const path = request.url?.split('?', 1)[0];
+    if (!path || !isDaemonCallback({ path })) { response.writeHead(404).end(); return; }
+    const refusal = checkLocalSocket({ req: request, path });
+    if (refusal) { response.writeHead(refusal.status).end(); return; }
     handler(request, response);
   });
   const port = await reserveBootListener({ server, port: 0, bindHost: '127.0.0.1' });

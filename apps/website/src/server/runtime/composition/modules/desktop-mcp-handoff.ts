@@ -1,4 +1,5 @@
 /** Late listener recovery uses only the authority minted by the main that spawned this server. */
+import { requireLocalAdmission } from "../../../inbound/shared/local-admission.js";
 import { json, type RequestHandler } from "express";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
 import { DESKTOP_MCP_HANDOFF_ENV, isDesktopMcpCapability, type DesktopMcpRuntime } from "#src/assistant/desktop-mcp-runtime";
@@ -11,10 +12,6 @@ import { DESKTOP_MCP_HANDOFF_ENV, isDesktopMcpCapability, type DesktopMcpRuntime
 export function registerDesktopMcpHandoff({ router, runtime, reload }: {
   router: Pick<InternalRouteTarget, "post">; runtime: DesktopMcpRuntime; reload: () => Promise<void | boolean>;
 }, _options = {}): void {
-  const rejectBrowser: RequestHandler = (req, res, next) => {
-    if (req.headers.origin !== undefined) { res.sendStatus(403); return; }
-    next();
-  };
   const receiveCapability: RequestHandler = (req, res, next) => {
     const body: unknown = req.body;
     const capability = { value: body };
@@ -22,7 +19,7 @@ export function registerDesktopMcpHandoff({ router, runtime, reload }: {
     if (!runtime.accept(capability.value)) { res.sendStatus(409); return; }
     void reload().then(admitted => { res.sendStatus(admitted === false ? 503 : 204); }, next);
   };
-  router.post("/internal/desktop-mcp-capability", rejectBrowser,
+  router.post("/internal/desktop-mcp-capability", requireLocalAdmission,
     requireToolExecutionCallerExpress({ env: { [DESKTOP_MCP_HANDOFF_ENV]: runtime.handoffToken } }, { tokenEnvVar: DESKTOP_MCP_HANDOFF_ENV }),
     json({ limit: "1kb" }), receiveCapability);
 }

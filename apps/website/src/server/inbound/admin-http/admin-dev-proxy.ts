@@ -1,4 +1,6 @@
 import type { IncomingMessage } from "node:http";
+import { checkLocalSocket } from "../shared/local-admission.js";
+import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
 import type { Socket } from "node:net";
 
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
@@ -22,9 +24,27 @@ import { createDevProxyUpgradeListener } from "@jini-ai/http-kit/dev-proxy";
  *
  * @complexity O(1) setup; one `upgrade` listener added to `server` for the process's lifetime.
  */
-export function registerAdminDevProxyUpgrade(server: { on(event: "upgrade", listener: (req: IncomingMessage, socket: Socket, head: Buffer) => void): unknown }): void {
+export function registerAdminDevProxyUpgrade(server: { on(event: "upgrade", listener: (req: IncomingMessage, socket: Socket, head: Buffer) => void): unknown },
+  options: { listener?: () => SiteListener } = {}): void {
   const devProxyUrl = process.env.TOVU_ADMIN_DEV_PROXY_URL;
   if (!devProxyUrl || isSeaRuntime({ orFallbackSync })) return;
 
-  server.on("upgrade", createDevProxyUpgradeListener({ devProxyUrl, basePath: "/admin" }));
+  const delegate = createDevProxyUpgradeListener({ devProxyUrl, basePath: "/admin" });
+  server.on("upgrade", (req, socket, head) => {
+    const path = req.url?.split("?", 1)[0];
+    if (!path || !/^\/admin(?:\/|$)/i.test(path)) return;
+    if (!path.startsWith("/admin") || checkLocalSocket({ req, path, upgrade: true, ...options })) {
+      socket.destroy();
+      return;
+    }
+    forwardWithoutCookie({ req, forward: () => delegate(req, socket, head) });
+  });
+}
+
+/** Both installed Vite delegates synchronously copy the forwarding headers. */
+export function forwardWithoutCookie({ req, forward }: { req: IncomingMessage; forward: () => void }, _options = {}): void {
+  const { cookie } = req.headers;
+  delete req.headers.cookie;
+  try { forward(); }
+  finally { if (cookie !== undefined) req.headers.cookie = cookie; }
 }

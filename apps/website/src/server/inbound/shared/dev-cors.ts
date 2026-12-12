@@ -1,3 +1,4 @@
+import { isLocallyAdmitted } from "./local-admission.js";
 import type { Express, Request, Response } from "express";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 
@@ -44,6 +45,7 @@ export function applyDevCors(app: Express, _optional: DevCorsOptions = {}): void
   const allowed = new Set(_optional.allowedOrigins ?? defaultDevCorsOrigins({ env }));
 
   app.use((req: Request, res: Response, next) => {
+    if (isLocallyAdmitted({ req })) return next();
     const origin = req.headers.origin;
     if (origin === undefined || !allowed.has(origin)) {
       next();

@@ -179,6 +179,7 @@ export default defineConfig({
     },
   },
   server: {
+    cors: false,
     https: httpsOptions,
     // Mirrors the `TOVU_API_URL` convention just below: `development/scripts/dev.mjs` computes this
     // port for its own preflight port-collision check and now passes it here too (previously it

@@ -96,6 +96,7 @@ function outboxQueueMetrics({ routeDeps }: { routeDeps: Pick<NonNullable<Paramet
 
 type ServingRouteDeps = NonNullable<Parameters<typeof createApp>[0]>;
 type ServingAppOptions = {
+  siteListener?: CreateAppOptions["siteListener"];
   runningLease?: ReturnType<typeof claimSiteRunning>;
   stopForIdle?: CreateAppOptions["stopForIdle"];
   outboxDrainIntervalMs?: number;
@@ -196,9 +197,9 @@ function mountServingApp(
     routinesReady: Promise<ServingRoutines["ready"]>;
     routinesCanRun: boolean;
   },
-  optional: Pick<ServingAppOptions, "routines" | "stopForIdle">,
+  optional: Pick<ServingAppOptions, "routines" | "stopForIdle" | "siteListener">,
 ): Express {
-  return createApp(routeDeps, { errorReporter: errors.reporter, assistantRoutineBoot, stopForIdle: optional.stopForIdle, activateAssistantFederation: true, recoverAssistantChatRuns: true, onBootWork: ({ work }) => bootWork.push(work), onAdminSignIn: formPull.signIn,
+  return createApp(routeDeps, { siteListener: optional.siteListener, errorReporter: errors.reporter, assistantRoutineBoot, stopForIdle: optional.stopForIdle, activateAssistantFederation: true, recoverAssistantChatRuns: true, onBootWork: ({ work }) => bootWork.push(work), onAdminSignIn: formPull.signIn,
     ...(siteStorage ? { siteStorage } : {}),
     onShutdown: ({ shutdown }) => { shutdownReleases.push(shutdown); },
     mountAssistantRoutines: ({ app: routed }) => { routed.use(routineRouter); },
