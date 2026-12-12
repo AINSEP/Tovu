@@ -35,3 +35,12 @@ paths = [
   '''^ADS-memory/reports/cloud-runs/2026-10-24-checks/context/lane-mail-embeds/embeds-t1-HANDOFF\.md$''',
   '''^ADS-memory/reports/2026-10-31-visitor-page-tools-build\.md$''',
 ]
+
+# AI-parity control inventory: keys are generated source IDs `<file>#<hint>:<12 hex fingerprint>[.n]`,
+# values are a tool name or a chatless reason. A hint such as `key` makes the generic rule fire.
+[[allowlists]]
+description = "AI-parity UI control IDs (source fingerprints), exact file and line shape only"
+condition = "AND"
+paths = ['''^development/parity/route-tool-parity\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"apps/(?:admin|site-chat|desktop)/src/[^"#]+#[\w.]+:[0-9a-f]{12}(?:\.\d+)?": "(?:tool:[\w.]+|chatless:[^"]+|[ASD]\d+)",?\s*$''']
