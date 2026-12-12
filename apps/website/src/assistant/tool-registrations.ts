@@ -1,3 +1,5 @@
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { BatchableTool } from "@jini-ai/core";
 import { withBatchInput } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -303,12 +305,12 @@ type ToolAssemblyInput = {
   routeDeps: AssistantToolRegistryDeps;
   surfaces: ChatDeleteSurfaceDeps;
   contributions?: AssistantToolContributions;
+  reporter?: Pick<ErrorReporter, "record">;
   policy: AssistantPermanentDeletesPolicy;
 };
 
 const ADMIN_ASSISTANT_PERMISSION_TOOL_IDS = new Set(["assistant_admin_screen_link", "search_components", "describe_component", "assistant_demo_image"]);
 
-/** Assemble domain handlers in catalog order, refusing duplicate admitted ids. */
 /** The four admin-assistant tools authorize against `admin.assistant.use`; every other registration passes through unchanged. */
 function withAdminAssistantPermission({ registration, routeDeps }: { registration: ToolRegistration; routeDeps: AssistantToolRegistryDeps }, _optional = {}): ToolRegistration {
   return ADMIN_ASSISTANT_PERMISSION_TOOL_IDS.has(registration.descriptor.id) ? {
@@ -320,32 +322,42 @@ function withAdminAssistantPermission({ registration, routeDeps }: { registratio
   } : registration;
 }
 
-/** Check the admitted host handlers before ToolRegistry can replace a binding silently.
- * Both phases retain their traversal order; only the domain phase wraps admin permission.
- */
+export function reportDuplicateCommand(
+  { reporter, toolId, owner, source }: {
+    reporter: Pick<ErrorReporter, "record">; toolId: string; owner: string; source: string;
+  }, _optional = {},
+): void {
+  const safe = (text: string) => redactSecretShapes({ text }).text;
+  reporter.record({
+    operation: "assistant.tools.register", step: "Duplicate command",
+    error: new Error(`Duplicate command '${safe(toolId)}': kept ${safe(owner)}, skipped ${safe(source)}`),
+  });
+}
+
+/** Apply admission before checking ownership so filtered rows never claim an id. */
 function recordAllowedRegistration(
   { registration, ownerByToolId, domain, policy }: {
     registration: ToolRegistration; ownerByToolId: Map<string, string>; domain: string; policy: AssistantPermanentDeletesPolicy;
   },
-  { stage = "domain" }: { stage?: "domain" | "derived" } = {},
+  { reporter, stage = "domain" }: { reporter?: ToolAssemblyInput["reporter"]; stage?: "domain" | "derived" } = {},
 ): boolean {
   const toolId = registration.descriptor.id;
   if (!isChatToolAllowed({ toolId, policy })) return false;
   const owner = ownerByToolId.get(toolId);
-  if (owner) {
-    const domains = stage === "domain" ? `${owner} and ${domain} domains` : `${owner} domain and ${domain}'s post-processing pass`;
-    throw new Error(`tool-registrations.ts: '${toolId}' is registered by both the ${domains} — one tool id must resolve to exactly one handler`);
+  if (owner !== undefined) {
+    if (reporter) reportDuplicateCommand({ reporter, toolId, owner, source: `${stage} ${domain}` });
+    return false;
   }
   ownerByToolId.set(toolId, domain);
   return true;
 }
 
-function collectDomainRegistrations({ routeDeps, surfaces, contributions, policy }: ToolAssemblyInput, _optional = {}) {
+function collectDomainRegistrations({ routeDeps, surfaces, contributions, policy, reporter }: ToolAssemblyInput, _optional = {}) {
   const registrations: ToolRegistration[] = [];
   const ownerByToolId = new Map<string, string>();
   for (const slice of allToolContributors(contributions)) {
     for (const registration of slice.build(routeDeps, surfaces)) {
-      if (!recordAllowedRegistration({ registration, ownerByToolId, domain: slice.domain, policy }, { stage: "domain" })) continue;
+      if (!recordAllowedRegistration({ registration, ownerByToolId, domain: slice.domain, policy }, { reporter, stage: "domain" })) continue;
       registrations.push(withAdminAssistantPermission({ registration, routeDeps }));
     }
   }
@@ -354,7 +366,7 @@ function collectDomainRegistrations({ routeDeps, surfaces, contributions, policy
 }
 
 /** Append derived handlers, retaining the original domain-only snapshot for every pass. */
-function appendDerivedRegistrations({ registrations, ownerByToolId, routeDeps, surfaces, contributions, policy }:
+function appendDerivedRegistrations({ registrations, ownerByToolId, routeDeps, surfaces, contributions, policy, reporter }:
   ToolAssemblyInput & { registrations: ToolRegistration[]; ownerByToolId: Map<string, string> }, _optional = {}): void {
   // Derived contributors reuse already-built domain handlers, so run after domain assembly.
   // Each derive sees only the domain contributions, not earlier derived passes.
@@ -362,7 +374,7 @@ function appendDerivedRegistrations({ registrations, ownerByToolId, routeDeps, s
   const contributed: readonly ToolRegistration[] = [...registrations];
   for (const derived of contributions?.derivedContributors.list({}) ?? []) {
     for (const registration of derived.derive({ registrations: contributed, routeDeps, surfaces })) {
-      if (!recordAllowedRegistration({ registration, ownerByToolId, domain: derived.domain, policy }, { stage: "derived" })) continue;
+      if (!recordAllowedRegistration({ registration, ownerByToolId, domain: derived.domain, policy }, { reporter, stage: "derived" })) continue;
       registrations.push(registration);
     }
   }
@@ -528,7 +540,7 @@ export function withHostInputExample({ registration }: { registration: ToolRegis
  * Production composition passes the same store to this builder and the callback route.
  * Tests that execute a surface-raising handler must do likewise or its exchange is unreachable.
  * @returns Every wired domain's registrations, concatenated in {@link DOMAIN_SLICES} order.
- * @throws {Error} If two domains register the same tool id, or if any domain's own build-time gates
+ * @throws {Error} If any domain's own build-time gates
  * refuse (unclassified risk, missing `inputSchema`, catalog drift, an entry neither wired nor
  * declared unwired).
  * @complexity O(t) in the total wired-tool count.
@@ -550,6 +562,7 @@ export function buildAssistantToolRegistrations(
      *  against the now-real thing. Every real caller (the two production composition roots) leaves
      *  this at its default. */
     options?: {
+      readonly reporter?: Pick<ErrorReporter, "record">;
       readonly contributions?: AssistantToolContributions; readonly includeContentReadCollapse?: boolean;
       /** Test seam: which tools take `items` (default: every tool not on `BATCH_OPT_OUT`); lets a test batch a tool whose approval class asks. */
       readonly batchableTools?: readonly BatchableTool[];
@@ -569,10 +582,10 @@ export function buildAssistantToolRegistrations(
   const guardedSurfaces: ChatDeleteSurfaceDeps = { ...surfaces, assertChatDeleteAllowed, assertAccessApprover };
   const policy = options.permanentDeletePolicy ?? DEFAULT_PERMANENT_DELETES_POLICY;
   const { registrations, ownerByToolId } = collectDomainRegistrations({ routeDeps: enrichedRouteDeps,
-    surfaces: guardedSurfaces, contributions: options.contributions, policy });
+    surfaces: guardedSurfaces, contributions: options.contributions, policy, reporter: options.reporter });
 
   appendDerivedRegistrations({ registrations, ownerByToolId, routeDeps: enrichedRouteDeps,
-    surfaces: guardedSurfaces, contributions: options.contributions, policy });
+    surfaces: guardedSurfaces, contributions: options.contributions, policy, reporter: options.reporter });
 
   // `content_read` runs after domain assembly because it reuses the built registrations;
   // see `content-read-tool.ts` for its ownership and per-resource permission contract.
