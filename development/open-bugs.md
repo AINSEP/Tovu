@@ -3,6 +3,15 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Real-AI run 3 (uploads): theme switch asks for a card; wrong tools for "/" and localhost; 3m 17s for one image swap
+- Discovery: tovu-88 real-AI Codex run, scenario 3, run 146b254d-8594-4aea-b31c-8e9734df0c7f (traces in tovu-88 scratchpad ai-trace/tovu-trace.sqlite, 03:54–03:57Z). The outcome was right: the upload is in Media and is the homepage hero, and the assistant reused the leftover theme copy and reported it honestly.
+- **Over-gating:** `theme_set_active` showed a confirmation card (the owner clicked it during the run). The switch can be undone, so under the owner rule it shouldn't ask. Root: Tovu classifies theme activation as `publish` because every visitor sees it. The policy treats visibility as a trigger even when the previous theme can be restored.
+- **Wrong homepage lookup:** `pages_read_html {"slug":"/"}` → PAGES_NOT_FOUND. The active theme renders "/", but nothing maps a public route to its editable source before dispatch.
+- **Wrong verification tool:** `fetch_live_url https://localhost:3000/` → "this site has no known live address yet", while `fetch_published_page /` already worked. The word "public" picked the deployed-site tool.
+- **Relay lookup:** `describe_tool check_messages` → 404. The relay sentence names a tool the run can't discover. Row 27 Gap B removes it.
+- **Slow:** 3m 17s total. The image reached Media after about 54 s; the rest was 12 searches, 20 saved-result reads, theme edit, two previews (10–13 s each) and repeat checks. The attachment → hero workflow is composed from general tools every time (overlaps row 27).
+- **Status:** OPEN
+
 ## 2026-12-11 — Real-AI run 2 (create/edit page): create turn never finishes; edits take 40–58 s; editor offers a public link for a draft
 - Discovery: tovu-88 real-AI Codex run, scenario 2. State was right (draft "AI Services" with hero + native form; headline edited and form moved, both verified in preview).
 - Symptom 1: the create turn was still working at the 4-minute limit (run bb701e90…). After saving and rendering the page, Codex went on to get_page_context (30 s timeout), layout checks and a second whole-page write.
