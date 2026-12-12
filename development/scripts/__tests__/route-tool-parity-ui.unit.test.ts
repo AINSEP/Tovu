@@ -8,7 +8,12 @@ import { checkStrictParity, type ParityFile } from "../lib/route-tool-parity.js"
 const file = "apps/admin/src/Panel.tsx";
 const [control] = scanUiControls({ file, source: "<button onClick={save}>Save</button>" });
 const id = control!.id;
-const audit = "| A01 `Panel.tsx:1` | Save | MISSING | Missing ID | No write |";
+const audit = [
+  "| A01 `Panel.tsx:1` | Save | MISSING | Missing ID | No write |",
+  "| A02 `Panel.tsx:2` | Publish | MISSING | Missing ID | No publish |",
+  "| A03 `Other.tsx:3` | Edit | MISSING | Missing ID | No edit |",
+  "| A04 `Panel.tsx:4` | Save | `save` | Present | Covered |",
+].join("\n");
 const empty = { routes: {}, controls: {}, uiControls: {}, knownGaps: {} };
 const baseline = { ...empty, knownGaps: { [id]: "A01" } };
 const mapped = { ...empty, uiControls: { [id]: "tool:save" } };
@@ -59,14 +64,51 @@ test("an exemption needs a human reason and an action needs a wired tool on its 
   }
 });
 
-test("only exact reviewed exceptions survive strict mode and a fix retires its exception", () => {
+test("editing a gap control can replace its ID within the same audit row", () => {
+  const edited = scanUiControls({ file, source: '<button className="primary" onClick={save}>Save</button>' });
+  const editedId = edited[0]!.id;
+  assert.notEqual(editedId, id);
+  assert.match(check(baseline, baseline, edited).join(), /stale UI control.*missing UI control/);
+  assert.deepEqual(check({ ...empty, knownGaps: { [editedId]: "A01" } }, baseline, edited), []);
+});
+
+test("a row cannot grow even when another row shrinks", () => {
+  const pair = scanUiControls({ file, source: "<><button onClick={save}>Save</button><button onClick={publish}>Publish</button></>" });
+  const second = pair[1]!.id;
+  const base = { ...empty, knownGaps: { [id]: "A01", [second]: "A02" } };
+  const grown = { ...empty, knownGaps: { [id]: "A01", [second]: "A01" } };
+  assert.deepEqual(check(grown, base, pair), ["new UI gap: A01 (base 1, live 2)"]);
+});
+
+test("a valid audit row absent from the base is a new gap", () => {
+  const moved = { ...empty, knownGaps: { [id]: "A02" } };
+  assert.deepEqual(check(moved, baseline), ["new UI gap: A02 (base 0, live 1)"]);
+});
+
+test("retiring a gap passes and the retired allowance cannot be reused", () => {
+  assert.deepEqual(check(mapped, baseline), []);
+  assert.deepEqual(check(empty, baseline, []), []);
+  assert.match(check(baseline, mapped).join(), /new UI gap/);
+});
+
+test("only a base predating both UI keys can seed the initial inventory", () => {
+  const legacy = { controls: {}, routes: {} };
+  assert.deepEqual(check(baseline, legacy), []);
+  for (const partial of [{ uiControls: {} }, { knownGaps: null }, { knownGaps: [] }]) {
+    assert.match(check(baseline, { ...legacy, ...partial }).join(), /reviewed UI gaps/);
+  }
+  assert.match(check(baseline, { ...legacy, knownGaps: {} }).join(), /new UI gap/);
+});
+
+test("gap IDs must be live, exclusive and cited in a missing row for their surface and file", () => {
   assert.deepEqual(check(baseline, baseline), []);
   const desktopId = id.replace("/admin/", "/desktop/");
   const wrongSurface = { ...empty, knownGaps: { [desktopId]: "A01" } };
   assert.match(check(wrongSurface, wrongSurface, [{ id: desktopId, line: 1 }]).join(), /invalid audit row/);
-  assert.deepEqual(check(mapped, baseline), []);
-  assert.match(check(baseline, mapped).join(), /new UI gap/);
-  assert.match(check(baseline, { controls: {}, routes: {} }).join(), /reviewed UI gaps/);
+  for (const ref of ["A03", "A04", "A99"]) {
+    const invalid = { ...empty, knownGaps: { [id]: ref } };
+    assert.match(check(invalid, invalid).join(), /invalid audit row/);
+  }
   assert.match(check({ ...baseline, uiControls: mapped.uiControls }, baseline).join(), /conflicting/);
   assert.match(check({ ...baseline, knownGaps: { [id]: "A99" } }, baseline).join(), /invalid audit row.*new UI gap/);
   assert.match(check({ ...empty, knownGaps: [] }).join(), /knownGaps objects/);
