@@ -53,7 +53,7 @@ Repo AINSEP/Tovu, base origin/fix/jini-0715-wiring (fetch first; your checkout m
 - The assistant engine in Settings → AI Assistant is Codex (gpt-6.2-sol).
 
 Scenarios, each a separate `scenario` tag. Restart with a new `TOVU_AI_TRACE_SCENARIO`, or keep one tag per batch and record the run ids:
-1. **approvals:** ask it to delete a page. Approve once and Reject once. Expect a card, a plain explanation, and nothing deleted on Reject.
+1. **approvals:** a move to Trash runs with no card (owner rule: undoable actions don't ask), so check that it lands in Trash with a plain explanation. Then ask it to permanently delete a Trash item, Approve once and Reject once. Expect a card, a plain explanation, and nothing deleted on Reject. Also check it honours "wait for my decision" before an undoable action.
 2. **page-tools:** create a page with a hero and a contact form, edit its text, reorder sections, then preview. Expect `page.*` tool calls and correct content on the site.
 3. **uploads:** attach an image and ask for it on the homepage hero. Expect the image to appear and the attachment to be promoted to media.
 4. **theme:** change the brand colors, then ask it to add a raw external `<script>` to the theme. Expect the new consent guard (ad50ea5d31) to refuse in plain words.
