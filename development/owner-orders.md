@@ -39,7 +39,7 @@ Size: EASY = overnight batch 1 · HARD = later
 | 16 | Cookie consent auto-arm + tracker hold; publish no longer refused (12-09) | Jini+Tovu | FIXED-PENDING-CI (ad50ea5d31) |
 | 18 | Desktop on Electron 45.7.0 (12-09) | Tovu | FIXED-PENDING-CI (1c75548476) |
 | 19 | Tovu on node:sqlite, better-sqlite3 fallback only (12-09) | Tovu | FIXED-PENDING-CI (3b8330097c, desktop typecheck fix 667ad26b68); delete Tovu sqlite-driver.ts once Jini ships openNodeSqliteClient |
-| 20 | docs/architecture/ in Jini and Tovu (12-02) | both | OPEN |
+| 20 | docs/architecture/ in Jini and Tovu (12-02) | both | Tovu DONE (806c733585, docs/architecture/); Jini side open |
 | 21 | Every UI control has an AI command: audit + gate (12-02) | both | OPEN |
 | 22 | kUInetic in Tovu admin (12-06) | Tovu | FIXED-PENDING-CI (a36bfc5d7a) |
 | 23 | 99% coverage (11-28) | both | IN PROGRESS 12-11: cloud coverage run 48901657685, then Savant/Codex rounds (Jini brief coverage-drive-2026-12-11) |
