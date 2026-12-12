@@ -55,7 +55,7 @@ const tierPolicy: PluginTierPolicy = {
   execution: "worker",
   siteErrors: ({ manifestValue }) => {
     if (typeof manifestValue !== "object" || manifestValue === null || (manifestValue as { tier?: unknown }).tier !== "tier-2") return [];
-    return [{ code: "TIER_NOT_ALLOWED", file: PLUGIN_MANIFEST_FILENAME, message: "A site-installed plugin cannot declare tier-2: tier-2 is for verified publishers and needs a sandbox that does not exist yet. Declare tier-3 (unverified publisher)." }];
+    return [{ code: "TIER_NOT_ALLOWED", file: PLUGIN_MANIFEST_FILENAME, message: "A site-installed plugin cannot declare tier-2. Tier-2 requires a sandbox. Executable site plugins must declare tier-3." }];
   },
   checkInstall: ({ manifest, files }) => {
     if (manifest.tier === "tier-1") {
@@ -64,7 +64,7 @@ const tierPolicy: PluginTierPolicy = {
       return;
     }
     if (!files.has("server/index.mjs")) throw new PluginInstallError("PLUGIN_MANIFEST_INVALID", "server/index.mjs is required.");
-    if (manifest.tier !== "tier-3") throw new PluginInstallError("PLUGIN_MANIFEST_INVALID", "Local plugins must declare tier-3 (unverified publisher).");
+    if (manifest.tier !== "tier-3") throw new PluginInstallError("PLUGIN_MANIFEST_INVALID", "Executable site plugins must declare tier-3.");
   },
   // Explicit host allow for local tier-3 packages and trusted compiled-in sources. Tier-2's
   // worker seam is chosen by composition, never this executable importer.

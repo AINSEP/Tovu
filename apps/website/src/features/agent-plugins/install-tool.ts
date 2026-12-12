@@ -19,7 +19,7 @@ export const catalog = createAgentPluginsInstallCatalog({
   sourceSchema: PLUGIN_INSTALL_SOURCE_SCHEMA,
   installDescription: "Installs an AGENT plugin (plugin.json). Choose one source: kind:'zip' with attachmentRef (from chat_list_pending_attachments) or an absolute path; " +
     "kind:'folder' with a local absolute path (packed like an admin folder upload); or kind:'bundled' with bundledId (a plugin shipped with Tovu, e.g. ui-ux-design): no file, never search the disk for it. " +
-    "ZIPs and folders preview the full package before installing and carry the unverified-publisher trust warning. Installed OFF. An already installed bundled id is a no-op. " +
+    "ZIPs and folders are checked before installing. Installed OFF. An already installed bundled id is a no-op. " +
     "replace:true replaces the same plugin ID's disabled operator-installed version, preserving memory; older versions are refused (no downgrades). " +
     "Bundled or enabled versions cannot be replaced. For owner-requested bundled edits use agent_plugins_customize to create an edited site copy automatically, never ask for manual copying. Enable afterwards with plugins_set_enabled (family 'agent-plugin'). Does not install site plugins, themes or standalone skills.",
   updateDescription: "Explicitly updates an operator-installed AGENT plugin to a newer package of the SAME plugin id. Source: kind:'zip' with attachmentRef (from chat_list_pending_attachments) or an absolute path, or kind:'folder' with a local absolute path. " +
