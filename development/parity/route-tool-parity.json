@@ -382,12 +382,14 @@
       "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
-      "gap": "no tool reads the public site assistant settings (site.assistant.*; not a registered settings definition, so settings_get_effective cannot)",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-SETTINGS"
+      "tools": [
+        "settings_get_effective"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
-      "gap": "no tool turns the public site assistant on/off (site.assistant.*; not a registered settings definition, so settings_set_value cannot)",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-SETTINGS"
+      "tools": [
+        "settings_set_value"
+      ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
       "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
@@ -3044,8 +3046,15 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/settings|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Save public site assistant settings",
-      "gap": "no tool turns the public site assistant on/off (site.assistant.*; not a registered settings definition, so settings_set_value cannot)",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-SETTINGS",
+      "toolId": "settings_set_value",
+      "input": {
+        "namespace": "site.assistant",
+        "key": "public_enabled",
+        "workspaceId": "workspace-local",
+        "expectedRevisionSeq": 0,
+        "value": true
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b#pasted-key": {
@@ -3709,6 +3718,7 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminSubagents:70927a25231d": "chatless:consent must come from the owner whose authority would be delegated.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:08c511c333b1": "tool:page.hover",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:4e48d2d48749": "tool:page.hover",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorAssistantPanel:d5aa1009e4b4": "tool:settings_set_value",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorToolsPanel:e8d528a777a6": "tool:visitor_tool_configure",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:79b83e867118": "tool:page.click",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:89f8e0452db2": "tool:page.click",
@@ -4006,7 +4016,6 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onTestConnection:0212b8c645ca": "A20",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ExecutionTab.onConfigChange:a03deb72634a": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#SettingsDialogShell.onActiveTabIdChange:5854cd2c6d6e": "A150",
-    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorAssistantPanel:d5aa1009e4b4": "A15",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#onChange:fee929f50a9d": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#summary:fb7527b4c4d4": "A13",
     "apps/admin/src/features/authentication/model/provider-schemas.ts#key:4d7c5352b674": "A120",

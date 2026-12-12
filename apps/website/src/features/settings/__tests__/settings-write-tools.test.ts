@@ -363,10 +363,10 @@ test("visitor-facing assistant requires saved credential readiness before its or
   // own permissions/runtime. Q5 requires cards only for the latter and privacy/instructions.
   const f = fixture("site.assistant", "public_enabled", { type: "boolean" });
   const input = { namespace: "site.assistant", key: "public_enabled" };
-  await assert.rejects(() => f.call("settings_set_value", { ...input, value: true }), /usable provider key and a model/);
+  await assert.rejects(() => f.call("settings_set_value", { ...input, workspaceId: "ws-1", expectedRevisionSeq: 0, value: true }), /usable provider key and a model/);
   assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), []);
   f.visitorReady();
-  assert.deepEqual(await f.call("settings_set_value", { ...input, value: true }), { key: "site.assistant.public_enabled", scope: "workspace", previous: null, value: true, revisionSeq: 1 });
+  assert.deepEqual(await f.call("settings_set_value", { ...input, workspaceId: "ws-1", expectedRevisionSeq: 0, value: true }), { key: "site.assistant.public_enabled", scope: "workspace", previous: null, value: true, revisionSeq: 1 });
   assert.deepEqual(await f.call("settings_clear_value", input), { key: "site.assistant.public_enabled", scope: "workspace", previous: true, effective: false });
   assert.equal(f.surfaceExchanges.size(), 0);
   assert.equal((await f.settingsRepo.listRevisions({ settingId: "setting-1" })).length, 2);
@@ -800,4 +800,26 @@ test("the confirmation card shows the change's title, setting, scope, previous o
   assert.deepEqual(change(cards[0]!), ["\u2014", "On"], "set card: no previous override, new value on");
   assert.deepEqual(change(cards[1]!), ["On", "Fall back to the next layer or default"], "clear card: previous override on, falls back");
   assert.equal(set.some(([label]) => label === "Resulting chat selection"), false, "only chat-execution writes show a resulting selection");
+});
+
+test("visitor settings use the managed site, return only switch and widget, and guard each ledger revision", async () => {
+  const f = fixture("site.assistant", "public_enabled", { type: "boolean" });
+  const namespace = "site.assistant";
+  const workspaceId = f.deps.workspaceId;
+  const definition = await f.settingsRepo.findActiveDefinition({ workspaceId, namespace, key: "public_enabled" });
+  assert.ok(definition);
+  await f.settingsRepo.saveDefinition({ ...definition, key: "widget", settingId: "widget", schema: { type: "enum", values: ["react", "vanilla"] }, defaultValue: "react" });
+  await f.settingsRepo.saveDefinition({ ...definition, key: "visitor_tools", settingId: "other", schema: { type: "string" }, defaultValue: "password=must-not-leak" });
+  const read = () => f.call("settings_get_effective", { namespace });
+  const write = { namespace, workspaceId, key: "widget", expectedRevisionSeq: 0, value: "vanilla" };
+  assert.deepEqual(await read(), { workspaceId, publicEnabled: false, widget: "react", revisions: { public_enabled: 0, widget: 0 } });
+  for (const bad of [{ workspaceId: "other" }, { expectedRevisionSeq: undefined }, { value: "unknown" }, { apiKey: "secret" }]) {
+    await assert.rejects(f.call("settings_set_value", { ...write, ...bad }));
+  }
+  await f.call("settings_set_value", write);
+  await assert.rejects(f.call("settings_set_value", { ...write, value: "react" }), /changed.*read/i);
+  assert.deepEqual(await read(), { workspaceId, publicEnabled: false, widget: "vanilla", revisions: { public_enabled: 0, widget: 1 } });
+  f.deny();
+  await assert.rejects(read());
+  await assert.rejects(f.call("settings_set_value", { ...write, expectedRevisionSeq: 1 }));
 });
