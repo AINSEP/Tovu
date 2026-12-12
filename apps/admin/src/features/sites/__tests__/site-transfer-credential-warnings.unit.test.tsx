@@ -381,7 +381,7 @@ it("applies offered durations, filters and dismisses only the current expired ba
 it("offers import warning details without the import URL, password or other row fields", async () => {
   const bridge = transferBridge();
   const port = createFakeSiteTransferPort({ listImports: async () => ({ imports: [siteImport({
-    state: "ready", credentialWarnings: warnings, warnings: ["Skipped theme", "password=private-value"],
+    state: "ready", credentialWarnings: warnings, warnings: ["Skipped theme", "password=private-value", "Retry /_share/private-link/backup.zip"],
   })] }) });
   render(<AdminContentEditorContext.Provider value={bridge.slot}>
     <SiteImportTab t={t} useImport={() => useSiteImport({ port, t })} />
@@ -389,7 +389,7 @@ it("offers import warning details without the import URL, password or other row 
   await screen.findByText("Show files");
   const state = await bridge.read();
   expect(state).toMatchObject({ id: "import", rows: [{ id: "import-1", files: expect.any(Array), notices: expect.arrayContaining(["Skipped theme"]) }] });
-  expect(JSON.stringify(state)).not.toMatch(/private-value|example.com/);
+  expect(JSON.stringify(state)).not.toMatch(/private-value|private-link|example.com/);
   expect(bridge.apply(await bridge.prepare({ id: "import", expectedRevision: state.revision, transferId: "import-1", expanded: true }))).toMatchObject({ status: "updated" });
   expect(screen.getByText("Show files").closest("details")?.open).toBe(true);
 });

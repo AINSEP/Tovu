@@ -140,7 +140,7 @@ test('clicking a saved note with unsaved edits keeps the draft under its own nam
 
 test("the live memory command follows the selected saved note and never reads another plugin or unsaved text", async () => {
   memoryPort.read.mockResolvedValue({ ...empty(), notes: [
-    { relativePath: "project.md", text: "Project text" }, { relativePath: "brand.md", text: "Brand notes\npassword: hunter2\ntoken=secret-value\nkey: exposed-value\nprivate key is another-value" },
+    { relativePath: "project.md", text: "Project text" }, { relativePath: "brand.md", text: "Brand notes\npassword: hunter2\ntoken=secret-value\nkey: exposed-value\nprivate key is another-value\nhttps://example.test/_share/private-link/site.zip" },
   ], learned: [{ relativePath: "facts.json", text: '{"account":"known"}' }] });
   window.history.replaceState(null, "", "/admin/agent-plugins");
   const slot = { current: null as AdminContentTarget | null };
@@ -160,7 +160,7 @@ test("the live memory command follows the selected saved note and never reads an
   expect(await read({ expectedRevision: "revision-from-another-note" })).toMatchObject({ status: "stale" });
   const note = await read();
   expect(note).toMatchObject({ selectedPath: "brand.md", text: expect.stringContaining("Brand notes"), dirty: true });
-  expect(JSON.stringify(note)).not.toMatch(/hunter2|secret-value|unsaved-value|exposed-value|another-value/);
+  expect(JSON.stringify(note)).not.toMatch(/hunter2|secret-value|unsaved-value|exposed-value|another-value|private-link/);
   expect(await read({ id: "other" })).toMatchObject({ status: "stale", message: expect.any(String) });
   expect(await read({ path: "../project.md" })).toMatchObject({ status: "missing" });
   expect(await read({ section: "learned", path: "facts.json" })).toMatchObject({ text: '{"account":"known"}' });

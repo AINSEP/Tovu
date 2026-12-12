@@ -11,7 +11,8 @@ export function redactAdminContext({ text }: { text: string }, _optional = {}): 
   const safe = redactUserText({ text: host.text }, { safeIds: [] }).text;
   let continuation = false;
   return safe.split(/\r?\n/).map(line => {
-    const sensitive = ASSIGNMENT.test(line) || /\bBearer\s+\S+/i.test(line);
+    // A Tovu share path grants access even when copied without its origin.
+    const sensitive = /\/_share\//i.test(line) || ASSIGNMENT.test(line) || /\bBearer\s+\S+/i.test(line);
     const mask = sensitive || continuation;
     continuation = mask && /(?:[:=]|\bis|^)\s*$/.test(line);
     return mask ? "[redacted]" : line;
