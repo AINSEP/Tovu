@@ -109,7 +109,7 @@ test("an owner sign-in capability arms the partition's session before the sessio
   const h = harness();
   h.spawned.ownerSignInCapability = "a".repeat(64);
   await h.backend.startSiteBackend({ siteDir: "/sites/a", ctx });
-  assert.deepEqual(h.arms, [{ partition: "persist:/sites/a", adminUrl: h.spawned.adminUrl, capability: "a".repeat(64) }]);
+  assert.deepEqual(h.arms, [{ partition: "persist:/sites/a", adminUrl: h.spawned.adminUrl, workspaceId: h.spawned.workspaceId, capability: "a".repeat(64) }]);
   assert.ok(h.calls.indexOf("arm") < h.calls.indexOf("ensure"));
 });
 
@@ -236,4 +236,24 @@ test("listener failure leaves site hosting available without falling back to a l
   assert.match(h.warns[0]!, /Error/);
   assert.match(h.warns[0]!, /EADDRINUSE/);
   assert.doesNotMatch(h.warns[0]!, /boom|SECRETSECRETSECRETSECRET/);
+});
+
+test("a Locked restart awaits owned partition admission before probing a valid identity and never redeems", async () => {
+  const order: string[] = [];
+  const h = harness({
+    adoptLocalAccess: async ({ partition }) => {
+      assert.equal(partition, "persist:/sites/a");
+      await Promise.resolve();
+      order.push("cookie");
+    },
+    ensureSession: async ({ redeem }) => {
+      order.push("probe");
+      if (!order.includes("cookie")) await redeem();
+    },
+  });
+  await h.backend.startSiteBackend({ siteDir: "/sites/a", ctx });
+  assert.deepEqual(order, ["cookie", "probe"]);
+  assert.equal(h.calls.includes("redeem"), false);
+  const foreign = harness({ attachRunning: () => fakeServer(), adoptLocalAccess: async () => assert.fail("foreign partition") });
+  await foreign.backend.startSiteBackend({ siteDir: "/sites/b", ctx });
 });

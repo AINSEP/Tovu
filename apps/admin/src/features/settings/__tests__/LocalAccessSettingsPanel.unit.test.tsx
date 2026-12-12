@@ -1,0 +1,57 @@
+import { DEFAULT_PRIVACY } from "@jini-ai/admin/core/settings-tabs";
+import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
+import { afterEach, expect, it, vi } from "vitest";
+import { kit } from "../SettingsUi";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function renderPrivacy() {
+  return render(<kit.PrivacyTab state={DEFAULT_PRIVACY} onChange={vi.fn()} agentHandle="settings-privacy"
+    labels={{ metricsLabel: "Product analytics", metricsHint: "Usage", consentFooter: "Privacy" }} />);
+}
+
+it("hides local access for an attached shell without ownership proof", async () => {
+  const fetch = vi.fn(async () => Response.json({ code: "FORBIDDEN" }, { status: 403 }));
+  vi.stubGlobal("fetch", fetch);
+  await act(async () => { renderPrivacy(); });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Local access")).toBeNull();
+  expect(screen.getByText("Product analytics")).toBeInTheDocument();
+});
+
+it("shows the effective mode and copies current MCP details only on demand", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const endpoint = { url: "http://127.0.0.1:3210/mcp", token: ["demo", "credential"].join("-") };
+  const calls: unknown[] = [];
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (String(url).endsWith("/local-access/mcp-connection")) {
+      expect(init.cache).toBe("no-store");
+      return Response.json(endpoint, { headers: { "Cache-Control": "no-store" } });
+    }
+    expect(String(url)).toBe("/api/admin/v1/workspaces/workspace-local/tools/call");
+    const body = JSON.parse(String(init.body));
+    calls.push(body);
+    return Response.json({ data: { localAccess: body.input.localAccess ?? "open" } });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { container } = renderPrivacy();
+  expect(await screen.findByRole("button", { name: "Open" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("button", { name: "Copy MCP connection" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Locked" }));
+  const copy = await screen.findByRole("button", { name: "Copy MCP connection" });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fireEvent.click(copy);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(JSON.stringify(endpoint)));
+  expect(container.textContent).not.toContain(endpoint.token);
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Copy MCP connection" })).toBeNull());
+  expect(calls).toEqual([
+    { toolId: "settings.local_access.get", input: {} },
+    { toolId: "settings.local_access.set", input: { localAccess: "locked" } },
+    { toolId: "settings.local_access.set", input: { localAccess: "open" } },
+  ]);
+});

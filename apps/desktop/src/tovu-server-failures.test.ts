@@ -53,6 +53,7 @@ test("owned site control inherits IPC without daemon credentials in its spawn en
       assert.deepEqual(options.stdio, ["ignore", "pipe", "pipe", "ipc"]);
       assert.equal(options.env?.TOVU_AGENT_DAEMON_TOKEN, undefined);
       assert.equal(options.env?.TOVU_TOOL_EXEC_TOKEN, undefined);
+      assert.equal(options.env?.TOVU_DESKTOP_LAUNCH_COOKIE, undefined);
       return f.child;
     },
     agentService: { bindServer: ({ child, siteDir }) => {
@@ -64,6 +65,7 @@ test("owned site control inherits IPC without daemon credentials in its spawn en
   f.child.stdout.write(`tovu serve: dir=${f.input.siteDir} port=4321 schemaVersion=1 workspaceId=site-a\n`);
   await started;
   assert.equal(identity, "site-a");
+  assert.ok((await started).localControl);
 });
 
 test('the site server receives launch credentials over IPC, with no private keys in its spawn environment', async t => {

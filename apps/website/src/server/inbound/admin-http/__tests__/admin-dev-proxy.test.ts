@@ -1,3 +1,7 @@
+import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { createApp, createRouteDeps } from "../../../runtime/composition/app.js";
+import { applyDevCors } from "../../shared/dev-cors.js";
+import { startTestServer } from "../../../__tests__/helpers/http-test-server.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import crypto from "node:crypto";
@@ -78,7 +82,7 @@ test("registerAdminStatic dev-proxy mode: forwards /admin/* to the configured Vi
   assert.equal(posted.headers.get("x-fake-vite"), "1");
   assert.equal(await posted.text(), "upstream missing asset");
   assert.deepEqual(receivedPaths, ["/admin/src/main.tsx?t=123", "/admin/missing?probe=body"]);
-  assert.deepEqual(received, [{ method: "POST", cookie: "vite-session=probe", host: `127.0.0.1:${fakeViteAddress.port}`, body: "distinct request payload" }]);
+  assert.deepEqual(received, [{ method: "POST", cookie: undefined, host: `127.0.0.1:${fakeViteAddress.port}`, body: "distinct request payload" }]);
 });
 
 test("registerAdminStatic dev-proxy mode: does not relay the upstream's own Connection header value to the client — that header describes the proxy's hop to Vite, not the client's hop to this server, and (on an HTTP/2 client) forwarding it verbatim would throw ERR_HTTP2_INVALID_CONNECTION_HEADER outright; the fake Vite below sets `Connection: close`, a value the admin server's own keep-alive hop to the client would never choose on its own, to make a leak observable over plain HTTP/1.1 too", async (t) => {
@@ -167,7 +171,9 @@ test(`registerAdminDevProxyUpgrade: forwards HMR data in both directions through
   const expectedFrames = Buffer.concat([greetingFrame, serverFrame]);
   let upstreamClosed!: () => void;
   const upstreamTermination = new Promise<void>((resolve) => { upstreamClosed = resolve; });
+  let upstreamCookie: string | undefined;
   fakeVite.on("upgrade", (req, socket, head) => {
+    upstreamCookie = req.headers.cookie;
     assert.equal(req.url, "/admin/?token=abc");
     tunnelSockets.add(socket);
     socket.on("close", upstreamClosed);
@@ -261,6 +267,8 @@ test(`registerAdminDevProxyUpgrade: forwards HMR data in both directions through
         Upgrade: "websocket",
         "Sec-WebSocket-Version": "13",
         "Sec-WebSocket-Key": clientKey,
+        Cookie: "session=probe",
+        Origin: `http://127.0.0.1:${proxyAddress.port}`,
       },
     });
     req.on("upgrade", (res, socket, head) => {
@@ -292,6 +300,7 @@ test(`registerAdminDevProxyUpgrade: forwards HMR data in both directions through
   assert.equal(upgrade.statusCode, 101);
   assert.equal(upgrade.headers["sec-websocket-accept"], expectedAccept);
   await upstreamTermination;
+  assert.equal(upstreamCookie, undefined);
 });
 }
 }
@@ -425,4 +434,53 @@ test("registerAdminStatic dev-proxy mode: an upstream that dies after its respon
   const next = await fetch(`${baseUrl}/admin/`);
   assert.equal(next.status, 200);
   await next.body?.cancel();
+});
+
+test("local admin, including assistant endpoints, refuses dev CORS before parsing", async t => {
+  const origin = "http://localhost:5173";
+  let base = "";
+  const app = createApp(createRouteDeps(), {
+    siteListener: () => ({ origin: base, address: "127.0.0.1" }),
+    applyDevCors: target => applyDevCors(target, { isDev: true, allowedOrigins: [origin] }),
+  });
+  base = await startTestServer(app, t);
+  const headers = { origin, "access-control-request-private-network": "true" };
+  for (const path of ["/ADMIN/", "/api/admin/v1/auth/me", "/api/assistant/CHATS"]) {
+    for (const method of ["GET", "OPTIONS"]) {
+      const response = await fetch(base + path, { method, headers });
+      assert.equal(response.status, 403, method + " " + path);
+      assert.equal(response.headers.get("access-control-allow-origin"), null);
+      assert.equal(response.headers.get("access-control-allow-private-network"), null);
+    }
+  }
+  const outside = await fetch(base + "/api/administrator", { method: "OPTIONS", headers });
+  assert.equal(outside.headers.get("access-control-allow-origin"), origin);
+});
+
+test("a foreign upgrade never reaches Vite", { timeout: 8000 }, async t => {
+  const { registerAdminDevProxyUpgrade } = await import("../admin-dev-proxy.js");
+  const { request } = await import("node:http");
+  let reached = false;
+  const vite = createHttpServer();
+  vite.on("upgrade", (_req, socket) => { reached = true; socket.destroy(); });
+  vite.listen(0, "127.0.0.1");
+  await once(vite, "listening");
+  const address = vite.address();
+  assert.ok(address && typeof address !== "string");
+  process.env.TOVU_ADMIN_DEV_PROXY_URL = `http://127.0.0.1:${address.port}`;
+  const server = createHttpServer();
+  t.after(() => { delete process.env.TOVU_ADMIN_DEV_PROXY_URL; vite.close(); server.close(); });
+  registerAdminDevProxyUpgrade(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const proxy = server.address();
+  assert.ok(proxy && typeof proxy !== "string");
+  const error = await new Promise<NodeJS.ErrnoException>((resolve, reject) => {
+    const req = request({ hostname: "127.0.0.1", port: proxy.port, path: "/admin/", headers: {
+      Connection: "Upgrade", Upgrade: "websocket", Origin: "http://localhost:5173",
+    } });
+    req.on("error", resolve).on("response", () => reject(new Error("expected refusal"))).end();
+  });
+  assert.equal(error.code, "ECONNRESET");
+  assert.equal(reached, false);
 });

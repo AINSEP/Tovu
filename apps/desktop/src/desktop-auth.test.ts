@@ -322,19 +322,34 @@ test("ensureSiteSession reports a failed redeem honestly rather than claiming a 
 });
 
 
-test("deskfx2 MUST-1: only this session's exact bootstrap and reset URLs receive the capability header", async () => {
+test("deskfx2 MUST-1: only this session's exact auth and local access URLs receive the capability header", async () => {
   const { armDesktopOwnerSignIn } = await import("./desktop-auth.ts");
   type SessionPort = Parameters<typeof armDesktopOwnerSignIn>[0]["session"];
   let filter: { urls: string[] } | undefined;
   let listener: Parameters<SessionPort["webRequest"]["onBeforeSendHeaders"]>[1] | undefined;
   const session: SessionPort = { webRequest: { onBeforeSendHeaders: (value, handler) => { filter = value; listener = handler; } } };
-  armDesktopOwnerSignIn({ session, adminUrl: "http://127.0.0.1:3001/admin/", capability: "a".repeat(64) });
-  assert.deepEqual(filter, { urls: ["http://127.0.0.1:3001/api/admin/v1/auth/local-boot-session", "http://127.0.0.1:3001/api/admin/v1/auth/reset-owner"] });
-  for (const url of [...filter!.urls, "http://127.0.0.1:3002/api/admin/v1/auth/reset-owner", "http://evil.example/api/admin/v1/auth/reset-owner", "http://127.0.0.1:3002/api/admin/v1/auth/local-boot-session", "http://evil.example/api/admin/v1/auth/local-boot-session", "http://127.0.0.1:3001/api/admin/v1/auth/me"]) {
+  armDesktopOwnerSignIn({ session, adminUrl: "http://127.0.0.1:3001/admin/", workspaceId: "own", capability: "a".repeat(64) });
+  assert.deepEqual(filter, { urls: ["http://127.0.0.1:3001/api/admin/v1/auth/local-boot-session", "http://127.0.0.1:3001/api/admin/v1/auth/reset-owner",
+    "http://127.0.0.1:3001/api/admin/v1/workspaces/own/tools/call", "http://127.0.0.1:3001/api/admin/v1/local-access/mcp-connection"] });
+  for (const url of [...filter!.urls, "http://127.0.0.1:3001/api/admin/v1/workspaces/other/tools/call", "http://127.0.0.1:3002/api/admin/v1/auth/reset-owner", "http://evil.example/api/admin/v1/auth/reset-owner", "http://127.0.0.1:3002/api/admin/v1/auth/local-boot-session", "http://evil.example/api/admin/v1/auth/local-boot-session", "http://127.0.0.1:3001/api/admin/v1/auth/me"]) {
     let headers: Record<string, string> | undefined;
     listener!({ url, requestHeaders: { Accept: "application/json" } }, (response) => { headers = response.requestHeaders; });
     assert.deepEqual(headers, filter!.urls.includes(url) ? { Accept: "application/json", "X-Tovu-Desktop-Owner-SignIn": "a".repeat(64) } : { Accept: "application/json" });
   }
   assert.throws(() => armDesktopOwnerSignIn({ session, adminUrl: "https://remote.example/admin/", capability: "a".repeat(64) }));
   assert.throws(() => armDesktopOwnerSignIn({ session, adminUrl: "http://127.0.0.1:3001/admin/", capability: "bad" }));
+});
+
+test("launch cookie is port-specific, host-only, session-only and inaccessible to renderer scripts", async () => {
+  const { provisionLaunchCookie } = await import("./desktop-auth.ts");
+  const saved: unknown[] = [];
+  const session = { cookies: { set: async (cookie: unknown) => { saved.push(cookie); } } };
+  const value = "d".repeat(64);
+  for (const scheme of ["http", "https"]) {
+    const url = scheme + "://127.0.0.1:4001";
+    await provisionLaunchCookie({ session, adminUrl: url + "/admin/", value });
+    assert.deepEqual(saved.pop(), { url, name: "tovu_launch_4001", path: "/", value, secure: scheme === "https", httpOnly: true, sameSite: "strict" });
+  }
+  await assert.rejects(provisionLaunchCookie({ session, adminUrl: "https://example.com/admin/", value }));
+  assert.deepEqual(saved, []);
 });
