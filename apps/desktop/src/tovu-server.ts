@@ -32,6 +32,7 @@ import { randomBytes } from "node:crypto";
 import type { DesktopAgentService } from "./desktop-agent-service.ts";
 import { omitEnvironmentKeys } from "@jini-ai/core/contracts/runtime";
 import { provideNodeStartupSecrets, splitNodeStartupSecrets, STARTUP_SECRETS_ENV } from '@jini-ai/sidecar/supervisor/node';
+import { provisionLaunchCookie } from "./desktop-auth.ts";
 import { STARTUP_SECRET_KEYS, DESKTOP_AGENT_SERVICE_ENV } from '@tovu/contracts/startup-secret-keys';
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
@@ -782,6 +783,10 @@ interface TovuServerHandle {
   bootToken: string | null;
   /** Main-process-only launch proof; never serialize into SiteRecord or renderer IPC. */
   ownerSignInCapability?: string;
+  /** Private owned-child control. The cookie stays inside the provision closure. */
+  localControl?: Pick<ReturnType<DesktopAgentService["bindServer"]>, "applyLocalAccess" | "connected"> & {
+    provision(session: Parameters<typeof provisionLaunchCookie>[0]["session"]): Promise<void>;
+  };
   /** Resolve only after confirmed exit; reject if escalation's bounded exit wait expires. */
   stop(): Promise<void>;
   onExit: ReturnType<typeof createChildExitSignal>["onExit"];
@@ -869,6 +874,10 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
       // passed, which is every caller but the desktop shell.
       bootToken: state.bootToken,
       ownerSignInCapability: serveEnv.TOVU_DESKTOP_OWNER_SIGNIN,
+      localControl: agentBinding ? {
+        applyLocalAccess: agentBinding.applyLocalAccess, connected: agentBinding.connected,
+        provision: session => provisionLaunchCookie({ session, adminUrl: origin, value: startup.secrets.TOVU_DESKTOP_LAUNCH_COOKIE! }),
+      } : undefined,
       stop,
       onExit: exitSignal.onExit,
       stopIfIdle: createStopIfIdle({ agentBinding, exitSignal, stopGraceMs }),
@@ -908,6 +917,7 @@ function spawnServeChild({ input, port }: { input: StartTovuServerInput; port: n
 
   const serveEnv = buildServeEnv({ repoRoot: input.repoRoot, siteDir: input.siteDir, baseEnv: input.baseEnv, desktopCredential: input.desktopCredential, adminDevProxyUrl: input.adminDevProxyUrl, nodeToolchainEnv: input.nodeToolchainEnv, desktopMcpEnv: input.desktopMcpEnv, productTelemetry: input.productTelemetry, isPackaged: input.isPackaged });
   if (input.agentService) {
+    serveEnv.TOVU_DESKTOP_LAUNCH_COOKIE = randomBytes(32).toString("hex");
     delete serveEnv.TOVU_AGENT_DAEMON_TOKEN;
     delete serveEnv.TOVU_TOOL_EXEC_TOKEN;
   }

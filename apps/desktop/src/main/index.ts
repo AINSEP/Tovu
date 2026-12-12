@@ -235,6 +235,8 @@ import { explainOthersOpen, promptUpdateReady, showDesktopNotice as showNativeNo
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
 import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
 import { createSiteBackend } from "./boot/site-backend.ts";
+import { createDesktopLocalAccess } from "../local-access.ts";
+import { DESKTOP_MCP_URL_ENV, DESKTOP_MCP_TOKEN_ENV } from "../sites-mcp-identity.ts";
 import { createDesktopAgentService } from "../desktop-agent-service.ts";
 import { createSitePreviewCapture, createPreviewTargetResolver, sweepSitePreviewsOnBoot as sweepSitePreviewsOnBootIn, PREVIEW_CAPTURE_DEBOUNCE_MS, type PreviewTarget } from "./boot/site-preview.ts";
 import { reportBootFailure as reportBootFailureIn, buildSelftestTracker as buildSelftestTrackerIn } from "./boot/boot-failure.ts";
@@ -759,6 +761,7 @@ const desktopSiteUi = createDesktopSiteUi({
 
 /** One main owns the desktop capability, regardless of its window/site count. It is never
  * republished when this instance attaches to another main's server. */
+const localAccess = createDesktopLocalAccess({ preferencePath: desktopPreferencesPath() });
 const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   reporter: desktopReporter, identityOperations: desktopOperations,
   projectsPath: desktopProjectsPath(),
@@ -773,14 +776,20 @@ const desktopMcpHttp = createDesktopMcpHttpRuntime({ context: {
   powerReceipt: input => siteLifecycle?.power.receipt(input),
   beforeAddedRows: desktopPartitions.beforeAddedRows,
   revealPath: async ({ target }) => { shell.showItemInFolder(target); },
-}, warn: ({ message }) => console.warn(message) });
+}, warn: ({ message }) => console.warn(message) }, { readLocalAccess: localAccess.read });
 
 /** Spawn-or-attach one site's `tovu serve`, seed its admin session, bind the desktop capability —
  *  see `site-backend.ts`. Shared by own-server windows and sites-home tabs. */
 const desktopAgentService = createDesktopAgentService({
   repoRoot: PAYLOAD_ROOT, cliMode: resolveCliMode(),
   registryPath: agentServiceRegistryPath({ registryDir: registryDirPath({ userDataDir: app.getPath("userData") }) }, {}),
-}, { reporter: desktopReporter });
+}, { reporter: desktopReporter, localAccess, getMcpConnection: async () => {
+  const env = await desktopMcpHttp.environment({});
+  const url = env[DESKTOP_MCP_URL_ENV];
+  const token = env[DESKTOP_MCP_TOKEN_ENV];
+  if (!url || !token) throw new Error("Desktop MCP is unavailable.");
+  return { url, token };
+} });
 const siteBackend = createSiteBackend<TovuServerHandle>({ ports: {
   agentService: desktopAgentService,
   partitionFor: ({ siteDir }) => sitePartition({ siteDir }),
@@ -796,7 +805,15 @@ const siteBackend = createSiteBackend<TovuServerHandle>({ ports: {
   baseToolchainEnv: NODE_TOOLCHAIN_ENV,
   recordSiteOpened: ({ registryPath, row }) => siteChildRegistry.recordOpened({ registryDir: registryPath, row }),
   now: Date.now,
-  armOwnerSignIn: ({ partition, adminUrl, capability }) => armDesktopOwnerSignIn({ session: desktopPartitions.siteSession({ partition }), adminUrl, capability }),
+  armOwnerSignIn: ({ partition, ...input }) => armDesktopOwnerSignIn({ session: desktopPartitions.siteSession({ partition }), ...input }),
+  adoptLocalAccess: async ({ partition, server }) => {
+    const control = server.localControl;
+    if (!control) throw new Error("Missing owned Desktop control.");
+    await localAccess.adopt({
+      server: { connected: control.connected, applyLocalAccess: control.applyLocalAccess, stop: server.stop, onExit: server.onExit },
+      provision: () => control.provision(desktopPartitions.siteSession({ partition })),
+    });
+  },
   ensureSession: ({ partition, adminUrl, redeem }) => ensureSiteSession({ net, session: desktopPartitions.siteSession({ partition }), adminUrl, redeem }),
   redeemBootSession: ({ partition, adminUrl, bootToken }) => redeemBootSession({ net, session: desktopPartitions.siteSession({ partition }), adminUrl, bootToken }),
   log: ({ message }) => console.log(message), warn: ({ message }) => console.warn(message), error: ({ message }) => console.error(message),

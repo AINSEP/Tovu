@@ -66,7 +66,9 @@ export interface SiteBackendPorts<TServer extends SiteBackendServer> {
   recordSiteOpened: (required: { registryPath: string; row: { siteDir: string; port: number; workspaceId: string; pid: number; updatedAt: number } }) => void;
   now: () => number;
   /** `desktop-auth.ts`'s `armDesktopOwnerSignIn` on this partition's session. */
-  armOwnerSignIn: (required: { partition: string; adminUrl: string; capability: string }) => void;
+  armOwnerSignIn: (required: { partition: string; adminUrl: string; workspaceId: string; capability: string }) => void;
+  /** Provision the launch cookie and wait for this child to acknowledge the current mode. */
+  adoptLocalAccess?: (required: { partition: string; server: TServer }) => Promise<void>;
   /** `desktop-auth.ts`'s `ensureSiteSession` on this partition's session. */
   ensureSession: (required: { partition: string; adminUrl: string; redeem: () => Promise<boolean> }) => Promise<unknown>;
   /** `desktop-auth.ts`'s `redeemBootSession` on this partition's session. May reject. */
@@ -182,8 +184,9 @@ async function adoptSpawnedServer<TServer extends SiteBackendServer>({ siteDir, 
     siteDir, port: server.port, workspaceId: server.workspaceId, pid: server.pid, updatedAt: ports.now(),
   } });
   if (server.ownerSignInCapability) {
-    ports.armOwnerSignIn({ partition, adminUrl: server.adminUrl, capability: server.ownerSignInCapability });
+    ports.armOwnerSignIn({ partition, adminUrl: server.adminUrl, workspaceId: server.workspaceId, capability: server.ownerSignInCapability });
   }
+  await ports.adoptLocalAccess?.({ server, partition });
   // Awaited before returning, so the cookie is already in the jar when the caller's window/guest
   // makes its first navigation — a session applied after the page had loaded would still show the
   // login form until a reload. The decision itself lives in `desktop-auth.ts` so it can be tested
