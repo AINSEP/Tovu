@@ -12,7 +12,7 @@ Push branch codex/parity-p3.
 
 ## Rules (same for every parity batch)
 - Repo AINSEP/Tovu. Base on origin/fix/jini-0715-wiring (fetch first; your checkout may be stale). Push only your branch. No PR.
-- Read first: `development/audits/2026-12-11-ai-parity.md` (the "How to read the evidence" section and your rows), `apps/website/src/assistant/admin-command-surface.ts`, `apps/admin/src/.../frontend-control-capabilities.ts`, `apps/admin/src/lib/admin-live-content.ts`, and `development/parity/route-tool-parity.json`.
+- Read first: `development/audits/2026-12-11-ai-parity.md` (the "How to read the evidence" section and your rows), `apps/website/src/assistant/admin-command-surface.ts`, `apps/website/src/assistant/frontend-control-capabilities.ts`, `apps/admin/src/lib/admin-live-content.ts` (and its contract `apps/website/src/contracts/core/tool-metadata/admin-live-content.ts`), and `development/parity/route-tool-parity.json`.
 - Owner rule: the AI can do anything the user can. Each user control needs (a) a command the assistant can call, (b) a context read so the assistant knows the current target and state, and (c) the existing approval gate where the action is destructive or outward-facing. Only permanent deletes need a confirm. Don't add new gates.
 - Reuse existing commands and services first. Grep for an existing mechanism before adding one. Add a parameter or variant to an existing command rather than creating a near-duplicate. No re-export shells. No vendor-specific code in core.
 - Context reads must never return secrets (keys, tokens, passwords); return redacted status only. Errors must be plain words plus a redacted detail, never a bare code.
