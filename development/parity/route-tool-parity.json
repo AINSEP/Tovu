@@ -4062,7 +4062,7 @@
     "apps/admin/src/panels.tsx#Providers:996c32b35f21": "tool:external_mcp_revoke",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:c87f0c22e8b9": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:92f94909198d": "tool:settings.local_access.set",
-    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:0d6d2dcab052": "chatless:secret-once"
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:0d6d2dcab052": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell."
   },
   "knownGaps": {
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onCancel:88f4c17f5851": "A25",

@@ -34,12 +34,13 @@ function fixture(t: TestContext) {
 test("SQLite trace reads reporter incidents by ERR id with the same operation span, including unscoped incidents", async t => {
   const { path, boot, warnings } = fixture(t);
   const secret = "opaque-test-credential";
-  const { ports, reporter } = await boot({ TOVU_AI_TRACE_PATH: path, TOVU_AI_TRACE_SCENARIO: "incident", TOVU_ADMIN_PASSWORD: secret });
+  const launch = ["desktop", "launch", "fixture"].join("-");
+  const { ports, reporter } = await boot({ TOVU_AI_TRACE_PATH: path, TOVU_AI_TRACE_SCENARIO: "incident", TOVU_ADMIN_PASSWORD: secret, TOVU_DESKTOP_LAUNCH_COOKIE: launch });
   const tracker = ports.observability.trackOperation({ name: "assistant.run" });
   const ids = tracker.traceIds?.();
   const first = reporter.record({ error: new Error(secret), step: "Answer", operation: "assistant.run", tracker });
   tracker.end({ outcome: "failed", failed: true });
-  const second = reporter.record({ error: new Error("offline"), step: "Respond", operation: "http.request" });
+  const second = reporter.record({ error: new Error(launch), step: "Respond", operation: "http.request" });
   await ports.dispose({});
   assert.deepEqual(warnings, []);
   assert.ok(ids);
@@ -54,6 +55,7 @@ test("SQLite trace reads reporter incidents by ERR id with the same operation sp
     assert.equal(row.scenario, "incident");
     assert.match(String(row.commit), /^(?:[a-f0-9]{7,40}|unknown)$/);
     assert.ok(!JSON.stringify(events).includes(secret));
+    assert.ok(!JSON.stringify(events).includes(launch));
     if (errorId === first.errorId) assert.deepEqual({ traceId: row.trace_id, spanId: row.span_id }, ids);
   }
 });
