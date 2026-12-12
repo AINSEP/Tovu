@@ -612,10 +612,15 @@ test("only the Locked owning shell can copy current MCP details with a live owne
 test("a Locked MFA challenge sets neither launch nor session cookie on either boot path", async (t) => {
   const { app, deps } = ownedSite("locked");
   await deps.identityReady;
+  let challenges = 0;
   deps.mfaStore = {
     factor: async scope => ({ ...scope, sealedSecret: "sealed", lastStep: 0 }),
-    savePending: async () => {},
-  } as import("@jini-ai/user-management/server").MfaStore;
+    savePending: async () => { challenges++; },
+    pending: async () => null,
+    saveFactor: async () => assert.fail("boot cannot enroll a new factor"),
+    clearPending: async () => {},
+    clear: async () => assert.fail("boot cannot clear MFA"),
+  };
   const base = await startTestServer(app, t);
   const browser = await bootstrap(base, undefined, desktopProof);
   const native = await fetch(`${base}/api/admin/v1/auth/boot-session`, {
@@ -626,4 +631,5 @@ test("a Locked MFA challenge sets neither launch nor session cookie on either bo
     assert.equal((await response.json()).mfaRequired, true);
     assert.equal(response.headers.has("set-cookie"), false);
   }
+  assert.equal(challenges, 2);
 });
