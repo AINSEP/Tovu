@@ -309,8 +309,9 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/memory": {
-      "gap": "No static tool reads the operator-selected plugin memory files. A plugin-specific memory tool is not an equivalent for every installed plugin.",
-      "issue": "TOVU-PARITY-GET-AGENT-PLUGINS-PLUGINID-MEMORY"
+      "tools": [
+        "agent_plugin_memory_read"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/memory": {
       "tools": [
@@ -382,12 +383,14 @@
       "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
-      "gap": "no tool reads the public site assistant settings (site.assistant.*; not a registered settings definition, so settings_get_effective cannot)",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-SETTINGS"
+      "tools": [
+        "settings_get_effective"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
-      "gap": "no tool turns the public site assistant on/off (site.assistant.*; not a registered settings definition, so settings_set_value cannot)",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-SETTINGS"
+      "tools": [
+        "settings_set_value"
+      ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
       "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
@@ -3045,8 +3048,15 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/settings|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Save public site assistant settings",
-      "gap": "no tool turns the public site assistant on/off (site.assistant.*; not a registered settings definition, so settings_set_value cannot)",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-SETTINGS",
+      "toolId": "settings_set_value",
+      "input": {
+        "namespace": "site.assistant",
+        "key": "public_enabled",
+        "workspaceId": "workspace-local",
+        "expectedRevisionSeq": 0,
+        "value": true
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b#pasted-key": {
@@ -3374,8 +3384,11 @@
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#custom-expiry": {
       "transport": "legacy",
       "action": "Create share with custom expiry",
-      "gap": "The portable share tool does not take the browser’s custom expiry duration.",
-      "issue": "TOVU-PARITY-SITE-SHARE-EXPIRY",
+      "toolId": "site_share_create",
+      "input": {
+        "expiresInDays": 30
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#include-saved-keys": {
@@ -3695,6 +3708,28 @@
       "input": {},
       "surface": "frontend",
       "watch": "ineligible"
+    },
+    "frontend:agent_plugin_memory_read": {
+      "toolId": "agent_plugin_memory_read",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:site_transfer_context": {
+      "toolId": "site_transfer_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:site_transfer_update": {
+      "toolId": "site_transfer_update",
+      "input": {
+        "id": "export",
+        "expectedRevision": "reviewed-revision",
+        "showExpired": true
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
     }
   },
   "uiControls": {
@@ -3710,6 +3745,7 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminSubagents:70927a25231d": "chatless:consent must come from the owner whose authority would be delegated.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:08c511c333b1": "tool:page.hover",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:4e48d2d48749": "tool:page.hover",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorAssistantPanel:d5aa1009e4b4": "tool:settings_set_value",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorToolsPanel:e8d528a777a6": "tool:visitor_tool_configure",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:79b83e867118": "tool:page.click",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:89f8e0452db2": "tool:page.click",
@@ -3756,17 +3792,22 @@
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#button:7312745b6dc6": "tool:page.click",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#form:1dbd3cb8a2ff": "tool:sites_create_site",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#input:2cad340d0d26": "tool:page.fill",
+    "apps/admin/src/features/sites/CredentialWarnings.tsx#InfoTip:55787189e96d": "tool:site_transfer_context",
+    "apps/admin/src/features/sites/CredentialWarnings.tsx#summary:ffbaafa6f104": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#InfoTip:b0d13f211672": "tool:page.hover",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:a46a3ae539aa": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#StaticExportPicker:214a43bfc234": "tool:site_export_static",
     "apps/admin/src/features/sites/SiteExportTab.tsx#a:060cdd3405a1": "tool:page.click",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:167262d11900": "chatless:password handling stays in the owner’s private browser.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:3e47f19b5616": "tool:page.click",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:7eee32c40c56": "tool:site_share_create",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:b2108f171ffd": "chatless:password handling stays in the owner’s private browser.",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#button:b9c4629848c1": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:bf39b3d51432": "chatless:password handling stays in the owner’s private browser.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:f8c58962eff6": "tool:site_share_revoke",
     "apps/admin/src/features/sites/SiteExportTab.tsx#input:0231c61999b1": "chatless:consent requires personal review of the credential warnings.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#input:579e742840ff": "chatless:password handling stays in the owner’s private browser.",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#select:3e1ce67c3d49": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteImportTab.tsx#InfoTip:c7e7bf8a6094": "tool:page.hover",
     "apps/admin/src/features/sites/SiteImportTab.tsx#SecretInput.onChange:9d4c55ff2e24": "chatless:password setup requires private input from the new owner.",
     "apps/admin/src/features/sites/SiteImportTab.tsx#SecretInput.onChange:cd1236bdcdbc": "chatless:password setup requires private input from the new owner.",
@@ -3859,6 +3900,7 @@
     "apps/admin/src/media-panel.ts#createElement:5898718f2ff7": "tool:media_list_providers",
     "apps/admin/src/media-panel.ts#createElement:ef384a7c08f0": "tool:media_list_providers",
     "apps/admin/src/panels.tsx#AdminUi:03d33d67fede": "tool:page.click",
+    "apps/admin/src/panels.tsx#AgentPlugins:58969de12d0d": "tool:agent_plugin_memory_read",
     "apps/admin/src/panels.tsx#Analytics:94c116ee118a": "tool:analytics_list_recent_hits",
     "apps/admin/src/panels.tsx#CollectionEntries:9dbc31fd3f14": "tool:collections_entry_create",
     "apps/admin/src/panels.tsx#CollectionEntryEditor:42c93bacecbc": "tool:collections_entry_update",
@@ -4020,7 +4062,6 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onTestConnection:0212b8c645ca": "A20",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ExecutionTab.onConfigChange:a03deb72634a": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#SettingsDialogShell.onActiveTabIdChange:5854cd2c6d6e": "A150",
-    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorAssistantPanel:d5aa1009e4b4": "A15",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#onChange:fee929f50a9d": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#summary:fb7527b4c4d4": "A13",
     "apps/admin/src/features/authentication/model/provider-schemas.ts#key:4d7c5352b674": "A120",
@@ -4098,11 +4139,6 @@
     "apps/admin/src/features/settings/AdminAppearance.tsx#input:0560eb8a9c44": "A23",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#a:965c5327d91c": "A51",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#input:fff5e84f84ae": "A49",
-    "apps/admin/src/features/sites/CredentialWarnings.tsx#InfoTip:55787189e96d": "A56",
-    "apps/admin/src/features/sites/CredentialWarnings.tsx#summary:ffbaafa6f104": "A56",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:a46a3ae539aa": "A58",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#button:b9c4629848c1": "A58",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#select:3e1ce67c3d49": "A58",
     "apps/admin/src/features/sites/SiteImportTab.tsx#FileDropzone.onFiles:bf3f1be559e6": "A65",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:bf10613cf823": "A65",
     "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:7537d70c1a3f": "A49",
@@ -4178,7 +4214,6 @@
     "apps/admin/src/lib/widget-embed-extension.tsx#button:f8a4ed4d6099": "A44",
     "apps/admin/src/media-panel.ts#createElement:e0684f5759d7": "A147",
     "apps/admin/src/panels.tsx#AdminRecoveryBoundary:6b528a6c4347": "A95",
-    "apps/admin/src/panels.tsx#AgentPlugins:58969de12d0d": "A128",
     "apps/admin/src/panels.tsx#AiAssistant:f24b4858d1fa": "A108",
     "apps/admin/src/panels.tsx#Authentication:66880d2d8216": "A120",
     "apps/admin/src/panels.tsx#Deployment:870a8ffd98f4": "A135",
