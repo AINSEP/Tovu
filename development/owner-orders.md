@@ -40,7 +40,7 @@ Size: EASY = overnight batch 1 · HARD = later
 | 18 | Desktop on Electron 45.7.0 (12-09) | Tovu | FIXED-PENDING-CI (1c75548476) |
 | 19 | Tovu on node:sqlite, better-sqlite3 fallback only (12-09) | Tovu | FIXED-PENDING-CI (3b8330097c, desktop typecheck fix 667ad26b68); delete Tovu sqlite-driver.ts once Jini ships openNodeSqliteClient |
 | 20 | docs/architecture/ in Jini and Tovu (12-02) | both | Tovu DONE (806c733585, docs/architecture/); Jini side open |
-| 21 | Every UI control has an AI command: audit + gate (12-02) | both | Tovu audit + gate DONE (ab4a709c28, 9b772e774d; development/audits/2026-12-11-ai-parity.md): 418 gaps logged in open-bugs, gate blocks new ones; closing gaps = follow-up; Jini side open |
+| 21 | Every UI control has an AI command: audit + gate (12-02) | both | Tovu audit + gate DONE (ab4a709c28, 9b772e774d; development/audits/2026-12-11-ai-parity.md): 418 gaps logged in open-bugs, gate blocks new ones; closing gaps in batches: parity-p1 merged (b01ff26493); parity-p2b (rebase onto p1's panel, rows A15 A56 A58 A128) and parity-p3 (A130 A14 A137) running in Codex Cloud since 12-11 19:20 PT; Jini side open |
 | 22 | kUInetic in Tovu admin (12-06) | Tovu | FIXED-PENDING-CI (a36bfc5d7a) |
 | 23 | 99% coverage (11-28) | both | IN PROGRESS 12-11: cloud coverage run 48901657685, then Savant/Codex rounds (Jini brief coverage-drive-2026-12-11) |
 | 24 | Test speed 2-4: affected-only, slowest tests, cache (12-10) | Tovu+Jini | FIXED-PENDING-CI (7d9c242551) |
