@@ -106,27 +106,15 @@ describe("fork action", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("deduplicates a turn-cap notice and a message click through selection", async () => {
-    const { result, create, select } = mountFork();
-    const capped: ChatMessage = { ...reply, runStatus: "succeeded", events: [{ kind: "status", label: "Limit", code: "max_tool_turns" }] };
-    act(() => result.current.useChats().onMessagesChange({ messages: [ask, capped] }));
+  it("deduplicates explicit forks through selection and links back to the source", async () => {
+    const { result, create, select, port } = mountFork();
     await act(async () => {
-      expect(result.current.continueAtCap).toBeDefined();
-      result.current.continueAtCap?.();
-      await result.current.onForkFromMessage(input);
+      await Promise.all([result.current.onForkFromMessage(input), result.current.onForkFromMessage(input)]);
     });
     await act(() => result.current.onForkFromMessage(input));
     expect(create).toHaveBeenCalledOnce();
-    expect(select).toHaveBeenCalledOnce();
-  });
-
-  it("leaves the large-context notice to Jini when both limits apply", () => {
-    const { result } = mountFork();
-    const capped: ChatMessage = { ...reply, runStatus: "succeeded", events: [
-      { kind: "status", label: "Limit", code: "max_tool_turns" }, { kind: "usage", inputTokens: 200_000 },
-    ] };
-    act(() => result.current.useChats().onMessagesChange({ messages: [ask, capped] }));
-    expect(result.current.continueAtCap).toBeUndefined();
+    expect(select).toHaveBeenCalledExactlyOnceWith({ id: "fake-1" });
+    expect(port.saved.get("fake-1")?.[0].content).toContain("[Open earlier chat](/admin/ai-assistant?conversation=source)");
   });
 
   it.each([{ activeId: "other", principalId: "owner" }, { activeId: "source", principalId: "other" }])(

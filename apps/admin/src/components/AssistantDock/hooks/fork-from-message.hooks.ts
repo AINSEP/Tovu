@@ -2,17 +2,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { adminHref } from "@jini-ai/admin/shell/lib/router";
 import type { AssistantChatsPort, AssistantConversation } from "@jini-ai/admin/shell/hooks/assistant-chats-port.hooks";
 import type { UseAssistantChats } from "@jini-ai/admin/shell/hooks/use-assistant-chats.hooks";
-import { contextContinueLevel, latestInputTokens, toolTurnCapMessageId, type ChatMessage } from "@jini-ai/chat/core";
+import type { ChatMessage } from "@jini-ai/chat/core";
 import { useConversationLinkBuilder } from "@/features/routines/use-conversation-deep-link";
-import { buildForkSeed, FORK_SUMMARY_LIMITS, FORK_UNAVAILABLE, summarizeUpToMessage } from "../fork-from-message";
-
-// Jini offers a fork for large contexts, but only a same-chat retry at the tool limit.
-function cappedTurn(messages: ChatMessage[]): string | null {
-  const id = toolTurnCapMessageId({ messages });
-  if (!id) return null;
-  const inputTokens = latestInputTokens({ messages: messages.slice(-FORK_SUMMARY_LIMITS.maxMessages) });
-  return contextContinueLevel({ inputTokens }) ? null : id;
-}
+import { buildForkSeed, FORK_UNAVAILABLE, summarizeUpToMessage } from "../fork-from-message";
 
 export function useForkFromMessage({ chats, principalId, port, lookup }: {
   chats: UseAssistantChats;
@@ -23,14 +15,12 @@ export function useForkFromMessage({ chats, principalId, port, lookup }: {
   const { activeId, paneKey, initialMessages, conversations } = chats;
   const { hrefFor } = useConversationLinkBuilder();
   const live = useRef<{ paneKey: string; messages: ChatMessage[] } | null>(null);
-  const [cap, setCap] = useState(() => cappedTurn(initialMessages));
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<symbol | "selecting" | null>(null);
   const [created, setCreated] = useState<AssistantConversation[]>([]);
   const [source, setSource] = useState({ paneKey, principalId });
   if (source.paneKey !== paneKey || source.principalId !== principalId) {
     setSource({ paneKey, principalId });
-    setCap(cappedTurn(initialMessages));
     setError(null);
     if (source.principalId !== principalId) setCreated([]);
   }
@@ -40,7 +30,6 @@ export function useForkFromMessage({ chats, principalId, port, lookup }: {
   // Lazy adoption changes activeId without remounting the pane. Keep its live turns.
   function onMessagesChange({ messages }: { messages: ChatMessage[] }) {
     live.current = { paneKey, messages };
-    setCap(cappedTurn(messages));
     chats.onMessagesChange({ messages });
   }
 
@@ -92,6 +81,5 @@ export function useForkFromMessage({ chats, principalId, port, lookup }: {
   return {
     useChats: () => ({ ...chats, conversations: missing.length ? [...missing, ...conversations] : conversations, onMessagesChange }),
     onForkFromMessage, error,
-    continueAtCap: cap && activeId ? () => void onForkFromMessage({ messageId: cap, sessionId: activeId }) : undefined,
   };
 }
