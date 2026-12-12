@@ -16,6 +16,9 @@ import { resolveSiteRoot } from "../../website/src/platform/site-dir/site-root.t
 const moverModule = new URL("../../website/src/platform/site-dir/moves.ts", import.meta.url).href;
 const { moveLegacySite } = await import(moverModule) as { moveLegacySite: (required: { dir: string }, options: { workspace: unknown; repoRoot: string; projectsPaths: string[] }) => Promise<string> };
 import { migrateNestedSitesHome } from "./nested-sites-migration.ts";
+// The in-process lock holder must use the app's own SQLite driver: two SQLite copies in one process
+// (better-sqlite3 + node:sqlite) do not see each other's POSIX locks, so the probe would call a locked DB free.
+import { openSqliteDatabase } from "../../website/src/platform/db/kernel/drivers/sqlite-driver.ts";
 import { trackSite, readTrackedSites, SITE_ORIGIN } from "./tracked-sites.ts";
 import { discoverSiteDirs } from "./tracked-sites.ts";
 const sqliteModule = createRequire(import.meta.url).resolve("better-sqlite3");
@@ -127,7 +130,7 @@ for (const platform of ["darwin", "win32"] as const) {
     await f.migrate(); assert.equal(fs.lstatSync(to).isSymbolicLink(), true); assert.equal(fs.existsSync(from), true);
   });
   test(`${platform}: SQLite lock or live WAL holder refuses relocation; an unclean stop's WAL is folded in and the site moves`, async (t) => {
-    const f = fixture(t, platform), from = f.site("locked"), file = path.join(from, "content.db"), db = new Database(file);
+    const f = fixture(t, platform), from = f.site("locked"), file = path.join(from, "content.db"), db = openSqliteDatabase(file);
     try {
       db.exec("BEGIN EXCLUSIVE;");
       await f.migrate(); assert.equal(fs.existsSync(from), true); assert.ok(f.listed().includes(from));
