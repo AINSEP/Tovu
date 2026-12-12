@@ -91,7 +91,7 @@ function surface() {
   return createAdminCommandSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { ...( { installExtensions: false }), contributions });
 }
 
-function searchHits(result: Parameters<typeof textOf>[0]): { id: string }[] {
+function searchHits(result: Parameters<typeof textOf>[0]): { id: string; description: string }[] {
   return JSON.parse(textOf(result).split("\n", 1)[0]!);
 }
 
@@ -154,6 +154,26 @@ test("search_tools finds a real tool in the real catalog, and every hit it retur
     assert.notEqual(described.isError, true, `describe_tool could not resolve the id search_tools returned: ${hit.id}`);
   }
 });
+
+for (const [query, id, opening] of [
+  ["deleted pages", "trash_list_items", 'List items already in Trash, using entityTypes: ["post"] or omitting entityTypes to find deleted pages.'],
+  ["draw", "assistant_render_ui", "Draw, show, or chart in the admin using an interactive surface."],
+  ["chart", "assistant_render_ui", "Draw, show, or chart in the admin using an interactive surface."],
+  ["save credential", "credential_save", "Open a secure card to save a missing credential or rotate a named credential on request."],
+  ["rotate credential", "credential_save", "Open a secure card to save a missing credential or rotate a named credential on request."],
+] as const) {
+  test(`search_tools previews the action for "${query}" and describe_tool resolves the hit`, async () => {
+    const caller = forCaller(surface());
+    const found = await caller.executeTool(call("search_tools", { query }));
+    assert.notEqual(found.isError, true);
+    const hit = searchHits(found).find(item => item.id === id);
+    assert.ok(hit, `missing ${id} for ${query}`);
+    assert.ok(hit.description.startsWith(opening), hit.description);
+    const described = await caller.executeTool(call("describe_tool", { id: hit.id }));
+    assert.notEqual(described.isError, true);
+    assert.ok(JSON.parse(textOf(described)).description.startsWith(opening));
+  });
+}
 
 // Retrieval percentages depend on the current catalog/keywords and belong in measured eval reports.
 // Prompt text should describe what to do on a miss. Pin the essential retry guidance instead of

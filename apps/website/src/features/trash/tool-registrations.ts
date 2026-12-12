@@ -44,10 +44,11 @@ export interface TrashToolDeps {
 }
 
 export function trashListDescription({ description }: { description: string }, _optional = {}): string {
-  return description.replace(
-    "Reading this never touches the deleted thing itself, so it works even on items whose content is corrupt.",
-    "When available, displayKind identifies a page or post for display. Use the stored entityType for restore and filters. The list works even when deleted content is corrupt.",
-  );
+  return [
+    'List items already in Trash, using entityTypes: ["post"] or omitting entityTypes to find deleted pages.',
+    description,
+    "When available, displayKind identifies a page or post for display. Match the title and displayKind, following nextCursor as needed. If the target is ambiguous, ask with assistant_ask_choice. Use the stored entityType and entityId for restore, or pass trashItemId to trash_purge_item for confirmed permanent deletion. Use trash_item for reversible removal.",
+  ].join(" ");
 }
 
 /** Add display kinds after the shared handler has filtered out unauthorized rows. */

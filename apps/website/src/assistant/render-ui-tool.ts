@@ -29,6 +29,8 @@ export const renderUiAgentToolCatalog: AgentToolDefinition[] = [
     description:
       // A screen with a canvas shows the surface there; the per-message screen block tells
       // the model which location to describe to the operator.
+      "Draw, show, or chart in the admin using an interactive surface. " +
+      "Prefer this over static HTML or a separate dataviz skill unless asked. " +
       "Renders an arbitrary A2UI surface in the admin UI: inline in the chat, or on the open screen's canvas " +
       "when it has one (the Current admin screen block's 'Where drawings appear' line says which). Built from real components (basic layout/text " +
       "primitives like Column/Row/Text/Card, plus every registry component search_components can find, e.g. " +

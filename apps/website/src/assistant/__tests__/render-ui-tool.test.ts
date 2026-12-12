@@ -87,7 +87,7 @@ const RENDERED_NOTE =
 
 test("the tool description says a drawing may land on the screen's canvas, not only in the chat", () => {
   const entry = renderUiAgentToolCatalog.find((tool) => tool.name === RENDER_UI_TOOL_ID)!;
-  assert.match(entry.description, /^Renders an arbitrary A2UI surface in the admin UI: inline in the chat, or on the open screen's canvas when it has one \(the Current admin screen block's 'Where drawings appear' line says which\)\./);
+  assert.match(entry.description, /Renders an arbitrary A2UI surface in the admin UI: inline in the chat, or on the open screen's canvas when it has one \(the Current admin screen block's 'Where drawings appear' line says which\)\./);
   assert.doesNotMatch(entry.description, /inline in the chat, built/);
 });
 
