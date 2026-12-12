@@ -70,7 +70,7 @@ function pageTurn() {
   assert.ok(publication);
   const target = publication.elements[0];
   assert.ok(target);
-  const deps = { workspaceId, postRepo: new InMemoryPostRepo(), listPublishedPosts, memberAccess: anonymousMemberAccess() };
+  const deps = { workspaceId, postRepo: new InMemoryPostRepo({}), listPublishedPosts, memberAccess: anonymousMemberAccess() };
   const calls: string[] = [];
   const page: VisitorPageTools = { publication, listPages: async () => [{ id: 'about', path: '/about', label: 'About' }],
     registrations: ['page.screenshot', 'page.highlight'].map(id => ({
