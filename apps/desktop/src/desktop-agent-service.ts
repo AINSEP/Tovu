@@ -21,7 +21,7 @@ import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 import { createNodeDaemonProcessAdapter, createNodeIpcChannel, createNodeSupervisorScheduler, createSupervisorRegistry,
   type NodeDaemonProcessOptions, type SupervisorRegistry } from "@jini-ai/sidecar/supervisor/node";
 import type { LocalAccess } from "@tovu/contracts/local-access";
-import { localAccessReply, daemonControlRequest, daemonEndpoint, siteIdleStopReply, type DaemonSiteRegistration } from "@tovu/contracts/daemon-connection";
+import { localAccessReply, desktopControlRequest, daemonEndpoint, siteIdleStopReply, type DaemonSiteRegistration } from "@tovu/contracts/daemon-connection";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import type { CliMode } from "./tovu-server.ts";
 import { createAtomicWriterPort } from "@jini-ai/node-adapters/fs";
@@ -282,7 +282,7 @@ async function withdrawSite({ ctx, scopeKey }: { ctx: ServiceContext; scopeKey: 
 type ControlArgs = { ctx: ServiceContext; binding: SiteBinding; scopeKey: SiteScopeKey; child: ChildProcess; siteDir: string; payload: unknown };
 
 /** The two requests a site makes about itself: register (demand its daemon scope) and withdraw. */
-type BoundSiteRequest = Extract<ReturnType<typeof daemonControlRequest.parse>, { siteId: string }>;
+type BoundSiteRequest = Extract<ReturnType<typeof desktopControlRequest.parse>, { siteId: string }>;
 
 /** Serves a register or withdraw, once the site proved it is the one this server was bound to.
  * @throws when the server has no authenticated workspace yet, names another site, or registers a
@@ -298,7 +298,7 @@ async function handleBoundSiteControl({ ctx, binding, scopeKey, child, siteDir, 
 
 async function handleSiteControl({ ctx, binding, scopeKey, child, siteDir, payload }: ControlArgs, _options = {}) {
   if (binding.closed) throw new Error("site server disconnected");
-  const request = daemonControlRequest.parse(payload);
+  const request = desktopControlRequest.parse(payload);
   if (request.operation === "localAccess.set" || request.operation === "localAccess.connection") {
     if (!binding.workspaceId || !ctx.localAccess || ctx.state.stopping) throw new Error("Unavailable desktop control");
     if (request.operation === "localAccess.set") return ctx.localAccess.set({ localAccess: request.localAccess });
