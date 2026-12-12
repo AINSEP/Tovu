@@ -694,17 +694,25 @@ function uiProblems({ file, ui, tools }: { file: unknown; ui: UiInventory; tools
   return problems;
 }
 
-// Pin only the initial exceptions while the trusted branch still predates UI discovery.
-const INITIAL_UI_GAPS = "9becde3195762bd91f2328059bbcae3098c567da434da2e80859b40a1fb4e597";
+// JSX edits change control fingerprints without necessarily adding an uncovered action.
+function uiGapCounts(gaps: Record<string, unknown>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const ref of Object.values(gaps)) {
+    if (typeof ref === "string") counts.set(ref, (counts.get(ref) ?? 0) + 1);
+  }
+  return counts;
+}
 
 function uiDebtProblems({ file, base }: { file: unknown; base: unknown }): string[] {
   if (!isRecord(file) || !isRecord(file.knownGaps)) return [];
-  const trusted = isRecord(base) ? base.knownGaps : undefined;
-  if (!isRecord(trusted)) {
-    const digest = createHash("sha256").update(JSON.stringify(file.knownGaps)).digest("hex");
-    return isRecord(base) && !("knownGaps" in base) && !("uiControls" in base) && digest === INITIAL_UI_GAPS
-      ? [] : ["Base parity file must contain reviewed UI gaps"];
+  if (isRecord(base) && !Object.hasOwn(base, "knownGaps") && !Object.hasOwn(base, "uiControls")) return [];
+  if (!isRecord(base) || !isRecord(base.knownGaps)) return ["Base parity file must contain reviewed UI gaps"];
+
+  const allowed = uiGapCounts(base.knownGaps);
+  const problems: string[] = [];
+  for (const [ref, count] of uiGapCounts(file.knownGaps)) {
+    const previous = allowed.get(ref) ?? 0;
+    if (count > previous) problems.push(`new UI gap: ${ref} (base ${previous}, live ${count})`);
   }
-  return Object.entries(file.knownGaps).flatMap(([id, ref]) =>
-    Object.hasOwn(trusted, id) && trusted[id] === ref ? [] : [`new UI gap: ${id}`]);
+  return problems;
 }

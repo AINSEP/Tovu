@@ -148,6 +148,6 @@ jobs:
             pull_request|push) : "${TOVU_DEBT_BASE_REF:?Missing base SHA for $GITHUB_EVENT_NAME}" ;;
             *) export TOVU_DEBT_BASE_REF="$TOVU_DEBT_DEFAULT_REF" ;;
           esac
-          node --import tsx --test development/scripts/__tests__/route-tool-parity.unit.test.ts development/scripts/__tests__/check-feature-ranks.test.ts
+          node --import tsx --test development/scripts/__tests__/route-tool-parity.unit.test.ts development/scripts/__tests__/route-tool-parity-ui.unit.test.ts development/scripts/__tests__/check-feature-ranks.test.ts
           npm run check:route-tool-parity -- --strict
           node development/scripts/check-feature-ranks.mjs . development/boundaries/feature-ranks.json --strict
