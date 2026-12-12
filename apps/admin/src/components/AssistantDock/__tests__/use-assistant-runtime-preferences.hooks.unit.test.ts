@@ -28,11 +28,11 @@ function fakePort() {
 }
 
 describe("reply length through the runtime preferences hook", () => {
-  it("defaults to Normal, loads stored Detailed, and applies and saves Short immediately", async () => {
+  it("defaults to Short, loads stored Detailed, and applies and saves Short immediately", async () => {
     const { port, refresh } = fakePort();
     refresh({ replyLength: "detailed", preferSubagents: false });
     const { result } = renderHook(() => useAssistantRuntimePreferences({ port, namespace: CHAT_DISPLAY_NAMESPACE, defaults: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES, useFetchQuery, useInvalidate }));
-    expect(result.current.preferences.replyLength).toBe("normal");
+    expect(result.current.preferences.replyLength).toBe("short");
     await waitFor(() => expect(result.current.preferences.replyLength).toBe("detailed"));
     const previous = result.current.preferences;
     act(() => result.current.update({ replyLength: "short" }));
@@ -68,16 +68,17 @@ describe("reply length through the runtime preferences hook", () => {
   });
 
   it("diffs a rapid Short-to-Normal reversal against the last requested value", async () => {
-    const { port } = fakePort();
+    const { port, refresh } = fakePort();
+    const normal: AssistantRuntimePreferences = { ...DEFAULT_ASSISTANT_RUNTIME_PREFERENCES, replyLength: "normal" };
+    refresh(normal);
     const pending: (() => void)[] = [];
     port.save = vi.fn(() => new Promise<void>(resolve => pending.push(resolve)));
     const { result } = renderHook(() => useAssistantRuntimePreferences({ port, namespace: CHAT_DISPLAY_NAMESPACE, defaults: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES, useFetchQuery, useInvalidate }));
-    await act(async () => {});
+    await waitFor(() => expect(result.current.preferences).toEqual(normal));
     act(() => {
       result.current.update({ replyLength: "short" });
       result.current.update({ replyLength: "normal" });
     });
-    const normal = DEFAULT_ASSISTANT_RUNTIME_PREFERENCES;
     const short = { ...normal, replyLength: "short" };
     expect(port.save).toHaveBeenNthCalledWith(1, { previous: normal, next: short }, {});
     expect(port.save).toHaveBeenNthCalledWith(2, { previous: short, next: normal }, {});

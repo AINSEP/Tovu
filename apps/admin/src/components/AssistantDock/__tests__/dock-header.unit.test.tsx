@@ -29,7 +29,7 @@ function bubble() {
 }
 
 describe("dock header rules", () => {
-  it("offers all reply lengths for every runtime, with Normal selected and only the selected preference patched", () => {
+  it("offers all reply lengths for every runtime, with Short selected and only the selected preference patched", () => {
     const update = vi.fn();
     const sections = dockSettingsMenuSections({ t: identity, toolCallOptions: CHAT_TOOL_CALL_OPTIONS, replyLengthOptions: REPLY_LENGTH_OPTIONS }, {
       display: { preferences: DEFAULT_CHAT_DISPLAY, update: vi.fn() },
@@ -39,8 +39,8 @@ describe("dock header rules", () => {
     expect(replyLength.label).toBe("Reply length");
     expect(replyLength.tooltip).toBe("How much the assistant writes back. Short: just the result and what needs you.");
     expect(replyLength.items.map(({ label, role, checked }) => ({ label, role, checked }))).toEqual([
-      { label: "Short", role: "menuitemradio", checked: false },
-      { label: "Normal", role: "menuitemradio", checked: true },
+      { label: "Short", role: "menuitemradio", checked: true },
+      { label: "Normal", role: "menuitemradio", checked: false },
       { label: "Detailed", role: "menuitemradio", checked: false },
     ]);
     for (const item of replyLength.items) item.onSelect?.();
