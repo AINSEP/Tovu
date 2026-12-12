@@ -420,7 +420,7 @@ test("frontend session streams, answers, and attachment deletion are session-gat
   const deleteBody = { batchId: "batch-1", paths: ["a.txt"] };
   const cases = [
     { path: streamPath, method: "GET", body: undefined },
-    { path: "/api/frontend-sessions/session-1/responses", method: "POST", body: responseBody },
+    { path: "/api/frontend-sessions/session-1/responses", method: "POST", body: responseBody, bindToken: "bind-1" },
     { path: "/api/attachments", method: "DELETE", body: deleteBody },
   ];
   for (const request of cases) {
@@ -434,7 +434,12 @@ test("frontend session streams, answers, and attachment deletion are session-gat
   assert.equal(recorded.length, 0);
   for (const [index, request] of cases.entries()) {
     const res = await fetch(`${baseUrl}${request.path}`, {
-      method: request.method, headers: { cookie, "content-type": "application/json", "last-event-id": "frontend-cursor" },
+      method: request.method,
+      headers: {
+        cookie, "content-type": "application/json", "last-event-id": "frontend-cursor",
+        authorization: "Bearer forged", [RUN_PRINCIPAL_HEADER]: "forged-principal",
+        ...(request.bindToken ? { "x-frontend-bind-token": request.bindToken } : {}),
+      },
       ...(request.body ? { body: JSON.stringify(request.body) } : {}),
     });
     assert.equal(res.status, 200);
@@ -451,6 +456,7 @@ test("frontend session streams, answers, and attachment deletion are session-gat
     assert.equal(upstream.headers.authorization, `Bearer ${TOKEN}`);
     assert.equal(upstream.headers[RUN_PRINCIPAL_HEADER], me.user.id);
     assert.equal(upstream.headers["last-event-id"], "frontend-cursor");
+    assert.equal(upstream.headers["x-frontend-bind-token"], request.bindToken);
     if (request.body) assert.deepEqual(JSON.parse(upstream.body), request.body);
   }
 });
