@@ -11,10 +11,12 @@ export function useAdminDetailPanel(
   { order, ...actions }: PanelActions & { order?: readonly unknown[] } = {},
 ): void {
   const [path = ""] = useRouteLocation().split("?", 1);
-  const draftRevision = useMemo(() => order && path && panel?.id && panel.version >= 0
-    ? mintEditorRevision({}) : undefined, [order, panel?.id, panel?.version, path]);
-  useAdminContentEditor({ editor: panel?.id && Number.isSafeInteger(panel.version) && panel.version >= 0 && paths.includes(path)
-    ? { path, panel, draftRevision, ...actions } : null });
+  const active = panel?.id && Number.isSafeInteger(panel.version) && panel.version >= 0 && paths.includes(path) ? panel : null;
+  const id = active?.id;
+  const version = active?.version;
+  const draftRevision = useMemo(() => order && id && version !== undefined
+    ? mintEditorRevision({}) : undefined, [order, id, version]);
+  useAdminContentEditor({ editor: active ? { path, panel: active, draftRevision, ...actions } : null });
 }
 
 export function recordPaths({ base, row }: { base: string; row: { id: string; slug: string } | null }, _optional = {}): string[] {

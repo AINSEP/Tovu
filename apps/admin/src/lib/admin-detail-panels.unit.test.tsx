@@ -41,9 +41,7 @@ function mount(path: string, child: ReactNode, response?: (url: string) => unkno
   });
   const view = render(<AdminContentEditorContext.Provider value={slot}><FetchQueryProvider>{child}</FetchQueryProvider></AdminContentEditorContext.Provider>);
   async function read() {
-    const context = exec.get_page_context;
-    if (!context) throw new Error("Missing context capability.");
-    const result = await context("get_page_context", {});
+    const result = await exec.get_page_context("get_page_context", {});
     expect(JSON.stringify(result)).not.toContain(secret);
     return result;
   }
@@ -55,9 +53,7 @@ function mount(path: string, child: ReactNode, response?: (url: string) => unkno
   }
   async function prepare(input: Record<string, unknown>) {
     const capabilityId = "content_draft_resolve";
-    const resolve = exec.content_draft_resolve;
-    if (!resolve) throw new Error("Missing draft capability.");
-    const output = await resolve(capabilityId, input);
+    const output = await exec.content_draft_resolve(capabilityId, input);
     return () => completeAdminContentResponse({ capabilityId, output });
   }
   return { view, read, panel, prepare, rebind: () => { binding = "second"; } };

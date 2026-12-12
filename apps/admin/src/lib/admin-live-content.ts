@@ -124,31 +124,28 @@ function editorAtPath({ ports }: { ports: ContentPorts }, _optional = {}): Admin
   return editor?.path === ports.readPath() && !("panel" in editor) ? editor : undefined;
 }
 
-function panelAtPath(ports: ContentPorts): ActivePanel | undefined {
-  const target = ports.readEditor();
-  const path = ports.readPath();
-  return target?.path === path && "panel" in target && ports.readScreen()?.path.split("?", 1)[0] === path
-    ? target : undefined;
-}
-
-function readPageContext({ ports }: { ports: ContentPorts }, _optional = {}): ToolResult {
+function currentScreen(ports: ContentPorts) {
   const screen = ports.readScreen();
   const path = ports.readPath();
-  if (!screen || screen.path.split("?", 1)[0] !== path) return { status: "view_changing", guidance: "The screen is changing. Read get_page_context again." };
-  const { section, view } = screen;
-  const active = panelAtPath(ports);
-  if (active) {
+  if (!screen || screen.path.split("?", 1)[0] !== path) return;
+  const target = ports.readEditor();
+  return { ...screen, path, target: target?.path === path ? target : null };
+}
+
+function readPageContext(screen: ReturnType<typeof currentScreen>): ToolResult {
+  if (!screen) return { status: "view_changing", guidance: "The screen is changing. Read get_page_context again." };
+  const { section, view, path, target: active } = screen;
+  if (!active) return { status: "ok", path, section, view };
+  if ("panel" in active) {
     const selectedPlacementId = active.selectedPlacement?.();
     return { status: "ok", path, section, view, panel: { ...active.panel,
       ...(active.draftRevision && { draftRevision: active.draftRevision }),
       ...(selectedPlacementId && { selectedPlacementId }) } };
   }
-  const editor = editorAtPath({ ports });
-  if (!editor) return { status: "ok", path, section, view };
-  const { id, kind, mode, savedVersion, revision } = editor;
+  const { id, kind, mode, savedVersion, revision } = active;
   return {
     status: "ok", path, section, view, entry: { id, kind },
-    editor: { mode, savedVersion, draftRevision: revision, selection: editor.readSelection()?.slice(0, 500) },
+    editor: { mode, savedVersion, draftRevision: revision, selection: active.readSelection()?.slice(0, 500) },
   };
 }
 
@@ -210,17 +207,17 @@ function createPanelExecutor(ports: ContentPorts) {
   let offered: { revision: string; binding: string | undefined } | undefined;
   return (capability: string, input: Record<string, unknown>): ToolResult | PreparedContentAction => {
     if (capability === "get_page_context") {
-      const result = readPageContext({ ports });
-      const revision = panelAtPath(ports)?.draftRevision;
+      const screen = currentScreen(ports);
+      const revision = screen?.target && "panel" in screen.target ? screen.target.draftRevision : undefined;
       offered = revision ? { revision, binding: ports.readBinding?.() } : undefined;
-      return result;
+      return readPageContext(screen);
     }
     const { itemId, direction, id, expectedSavedVersion, expectedDraftRevision } = input;
     const basis = offered;
     return () => {
-      const active = panelAtPath(ports);
+      const active = currentScreen(ports)?.target;
       if (!basis || offered !== basis || !ports.isAttached() || basis.binding !== ports.readBinding?.() ||
-          basis.revision !== expectedDraftRevision || active?.draftRevision !== basis.revision ||
+          basis.revision !== expectedDraftRevision || !active || !("panel" in active) || active.draftRevision !== basis.revision ||
           active.panel.id !== id || active.panel.version !== expectedSavedVersion || !active.move) {
         return { status: "stale", guidance: "The panel or order changed. Read get_page_context again before moving an item." };
       }
@@ -234,7 +231,7 @@ function createPanelExecutor(ports: ContentPorts) {
   };
 }
 
-export function createAdminContentExecutors(ports: ContentPorts, _optional = {}): Record<string, Executor> {
+export function createAdminContentExecutors(ports: ContentPorts, _optional = {}): Record<"get_page_context" | "content_locate" | "content_draft_state" | "content_draft_resolve", Executor> {
   const executeRecovery = createRecoveryExecutor({ ports });
   const executePanel = createPanelExecutor(ports);
   const execute: Executor = async (capabilityId, input) => {
