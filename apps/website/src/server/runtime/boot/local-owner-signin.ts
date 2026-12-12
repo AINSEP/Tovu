@@ -9,7 +9,7 @@ import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 export interface LocalOwnerSignInPolicy {
   enabled: boolean;
   warning?: string;
-  /** Desktop policies require proof from the site's Electron session on every bootstrap POST. */
+  /** Proof from the owning Electron partition, independent of the current mode. */
   acceptsCapability?: (required: { capability: string | undefined }) => boolean;
   /**
    * True only for an accepted desktop launch (capability, launcher parent, deployment, listener and
@@ -149,7 +149,7 @@ export function allowsLocalOwnerSignInRequest(
   } catch { return false; }
 }
 
-function hasProxyMarkerHeaders(
+export function hasProxyMarkerHeaders(
   { headers }: { headers: Readonly<Record<string, string | string[] | undefined>> },
   _options = {},
 ): boolean {
@@ -159,4 +159,14 @@ function hasProxyMarkerHeaders(
     if (key.startsWith("x-forwarded-") || key.startsWith("x-envoy-") || key.startsWith("x-ms-") || ["forwarded", "x-real-ip", "via", "cf-connecting-ip", "true-client-ip", "x-original-host", "x-client-ip", "x-cluster-client-ip", "fastly-client-ip", "tailscale-user-login", "x-original-forwarded-for"].includes(key)) return true;
   }
   return false;
+}
+
+/** Only the owning Electron partition receives this header on the scoped admin routes. */
+export function acceptsDesktopOwnerCapability(
+  { req }: { req: Pick<import("node:http").IncomingMessage, "headers"> },
+  { localOwnerSignIn = bootLocalOwnerSignIn }: { localOwnerSignIn?: LocalOwnerSignInPolicy } = {},
+): boolean {
+  const capability = req.headers["x-tovu-desktop-owner-signin"];
+  return localOwnerSignIn.enabled && typeof capability === "string" && !hasProxyMarkerHeaders({ headers: req.headers })
+    && localOwnerSignIn.acceptsCapability?.({ capability }) === true;
 }

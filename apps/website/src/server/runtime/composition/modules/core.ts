@@ -1,4 +1,4 @@
-import { registerAuthRoutes, requireAdminSession, setPathScopedSession, type AdminSignInPort } from "#src/server/inbound/admin-http/dev-auth";
+import { registerAuthRoutes, registerMcpConnectionRoute, requireAdminSession, setPathScopedSession, type AuthRouteOptions } from "#src/server/inbound/admin-http/dev-auth";
 import { registerSignInHandoffRoutes } from "#src/server/inbound/admin-http/sign-in-handoff";
 import { requirePublishTrust } from "#src/server/inbound/admin-http/publish-trust-auth";
 import { healthRoute, healthzRoute } from "@jini-ai/cms/public-http/routes/ops/health";
@@ -39,7 +39,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
  * @param required.deps - The full route deps (see above).
  * @param required.errors - The owning site's route error ports, bound to the routes mounted directly on http-kit.
  */
-export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: RouteErrorPorts }, optional: { onAdminSignIn?: AdminSignInPort } = {}): ServerModuleHandle {
+export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: RouteErrorPorts }, optional: AuthRouteOptions = {}): ServerModuleHandle {
   // This install's own publishing identity — the audience every publishing token must name.
   // Derived once per process rather than per request: it is a pure function of the site key and
   // the workspace, so it cannot change while the process runs. Awaited inside each consumer, so a
@@ -81,7 +81,7 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
       // Order is load-bearing: `registerAuthRoutes` registers the ungated
       // `POST /api/admin/v1/auth/login` (plus logout/me) route BEFORE the
       // gate below mounts, so login itself is never caught by its own gate.
-      registerAuthRoutes({ app, deps, errors }, { onAdminSignIn: optional.onAdminSignIn });
+      registerAuthRoutes({ app, deps, errors }, optional);
 
       // Order is load-bearing here too, and in the other direction: the publishing gate runs
       // BEFORE the admin session gate, because a publishing token is presented in the same
@@ -98,7 +98,8 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
         // against, and an unreadable list has to reach it as a refusal rather than as a throw.
         revocations: createPublishTrustRevocationReader(revocationStore),
       }));
-      app.use("/api/admin", requireAdminSession(deps));
+      app.use("/api/admin", requireAdminSession(deps, optional));
+      registerMcpConnectionRoute({ app, deps }, optional);
       // After the gate: the mint route reads the session principal; the redeem route is public.
       registerSignInHandoffRoutes({ app, ports: { setPathScopedSession: (input) => setPathScopedSession({ deps, ...input }) } });
     },

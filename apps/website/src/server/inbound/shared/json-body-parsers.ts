@@ -93,6 +93,13 @@ export function jsonBodyLimitForAuthenticatedRequest({ method, path }: { method:
 }
 
 const publicParser = express.json({ limit: PUBLIC_JSON_BODY_LIMIT });
+// Express treats a zero-byte JSON payload as {}. Only an explicit object can start
+// an Open native session, even with chunked transfer or compressed input.
+const emptyBootBodies = new WeakSet<object>();
+const bootParser = express.json({
+  limit: PUBLIC_JSON_BODY_LIMIT,
+  verify(req, _res, bytes) { if (bytes.length === 0) emptyBootBodies.add(req); },
+});
 const authenticatedParser = express.json({ limit: AUTHENTICATED_JSON_BODY_LIMIT });
 const telemetryParser = express.json({ limit: TELEMETRY_JSON_BODY_LIMIT });
 const largeUploadParser = express.json({ limit: LARGE_UPLOAD_JSON_BODY_LIMIT });
@@ -107,6 +114,13 @@ const parserByLimit = new Map<string, RequestHandler>([
 export const parsePublicJsonBody: RequestHandler = (req, res, next) => {
   if (isAuthenticatedBodyPath({ path: req.path })) {
     next();
+    return;
+  }
+  if (/^\/api\/admin\/v1\/auth\/boot-session\/?$/i.test(req.path)) {
+    bootParser(req, res, (error) => {
+      if (emptyBootBodies.delete(req)) req.body = undefined;
+      next(error);
+    });
     return;
   }
   publicParser(req, res, next);

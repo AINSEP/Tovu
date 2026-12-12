@@ -1,3 +1,7 @@
+import { request as httpRequest } from "node:http";
+import { parsePublicJsonBody } from "../inbound/shared/json-body-parsers.js";
+import { createSiteLocalAccess } from "../runtime/boot/local-access.js";
+import { applyLocalAdmission } from "../inbound/shared/local-admission.js";
 import { resolveLocalOwnerSignIn } from "../runtime/boot/local-owner-signin.js";
 import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
@@ -241,11 +245,12 @@ function desktopBoot(mode: "open" | "locked") {
   const localOwnerSignIn = resolveLocalOwnerSignIn({ env: {
     TOVU_DESKTOP_OWNER_SIGNIN: "a".repeat(64), TOVU_DESKTOP_OWNER_PID: String(process.ppid), TOVU_HOST: "127.0.0.1",
   } }, { pathExists: () => false });
-  const localAccess = { owned: () => true, mode: () => mode, appendCookie: ({ res }: { res: express.Response }) => {
-    res.cookie("launch", "test");
-  } };
+  const localAccess = createSiteLocalAccess({ secret: () => "c".repeat(64) });
+  localAccess.bind({ send: async () => undefined });
+  localAccess.apply({ localAccess: mode });
+  applyLocalAdmission({ app, localAccess });
   let signIns = 0;
-  app.use(express.json());
+  app.use(parsePublicJsonBody);
   registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors }, {
     localAccess, localOwnerSignIn, onAdminSignIn: { signedIn: () => { signIns++; } },
   });
@@ -303,4 +308,19 @@ test("Locked native bootstrap appends a launch cookie only on successful redempt
   const replay = await exchange(base, body);
   assert.equal(replay.status, 401);
   assert.equal(replay.headers.has("set-cookie"), false);
+});
+
+test("Open native bootstrap distinguishes an empty chunked request from an explicit JSON object", async (t) => {
+  const { app } = desktopBoot("open");
+  const base = await startTestServer(app, t);
+  for (const [body, status] of [["", 401], ["{}", 200]] as const) {
+    const result = await new Promise<number | undefined>((resolve, reject) => {
+      const req = httpRequest(`${base}/api/admin/v1/auth/boot-session`, {
+        method: "POST", headers: { "content-type": "application/json", "transfer-encoding": "chunked" },
+      }, (res) => { res.resume(); resolve(res.statusCode); });
+      req.on("error", reject);
+      req.end(body);
+    });
+    assert.equal(result, status);
+  }
 });

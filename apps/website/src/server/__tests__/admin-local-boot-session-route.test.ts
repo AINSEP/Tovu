@@ -1,3 +1,5 @@
+import { createSiteLocalAccess } from "../runtime/boot/local-access.js";
+import { applyLocalAdmission } from "../inbound/shared/local-admission.js";
 import { createCoreModule } from "../runtime/composition/modules/core.js";
 import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
@@ -519,18 +521,18 @@ function ownedSite(initial: "open" | "locked") {
   const localOwnerSignIn = resolveLocalOwnerSignIn({ env: {
     TOVU_DESKTOP_OWNER_SIGNIN: desktopProof, TOVU_DESKTOP_OWNER_PID: String(process.ppid), TOVU_HOST: "127.0.0.1",
   } }, { pathExists: () => false });
-  let mode = initial;
   let generation = 0;
-  const localAccess = {
-    owned: () => true,
-    mode: () => mode,
-    connection: async () => ({ url: "http://127.0.0.1:4444", token: ["sample", ++generation].join("-") }),
-  };
+  const localAccess = createSiteLocalAccess({ secret: () => "c".repeat(64) });
+  localAccess.bind({ send: async () => ({ url: "http://127.0.0.1:4444", token: ["sample", ++generation].join("-") }) });
+  localAccess.apply({ localAccess: initial });
+  applyLocalAdmission({ app, localAccess });
   app.use(express.json());
-  createCoreModule({ deps, errors: createRouteIncidentReporter().errors }, { localAccess, localOwnerSignIn }).registerRoutes!({ app });
+  const core = createCoreModule({ deps, errors: createRouteIncidentReporter().errors }, { localAccess, localOwnerSignIn });
+  assert.ok(core.registerRoutes);
+  core.registerRoutes({ app });
   app.use("/api/assistant/chats", requireAdminSession(deps, { localOwnerSignIn }));
   app.get("/api/assistant/chats", (_req, res) => res.json({ ok: true }));
-  return { app, deps, lock: () => { mode = "locked"; } };
+  return { app, deps, lock: () => localAccess.apply({ localAccess: "locked" }) };
 }
 
 test("Open allows a fresh ordinary browser on a Desktop-owned launch without giving it a launch cookie", async (t) => {
@@ -540,7 +542,7 @@ test("Open allows a fresh ordinary browser on a Desktop-owned launch without giv
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { user: { id: await deps.ownerPrincipalId } });
   assert.equal(response.headers.getSetCookie().length, 1);
-  assert.match(response.headers.getSetCookie()[0]!, /^tovu_session_local_/);
+  assert.match(response.headers.getSetCookie()[0] ?? "", /^tovu_session_local_/);
 });
 
 test("matching Host and Origin on the wrong listener port cannot bootstrap", async (t) => {
@@ -574,7 +576,8 @@ test("Locked protects admin and assistant sessions and allows trusted re-entry w
   assert.equal(trusted.status, 200);
   assert.equal(save.mock.callCount(), 0);
   assert.equal(trusted.headers.getSetCookie().length, 1);
-  const launch = trusted.headers.getSetCookie()[0]!;
+  const launch = trusted.headers.getSetCookie()[0];
+  assert.ok(launch);
   assert.match(launch, new RegExp(`^tovu_launch_${new URL(base).port}=`));
   assert.match(launch, /HttpOnly/);
   assert.match(launch, /SameSite=Strict/);
@@ -594,7 +597,8 @@ test("only the Locked owning shell can copy current MCP details with a live owne
   assert.equal((await copy(cookie)).status, 403);
   lock();
   assert.equal((await copy(cookie)).status, 403);
-  const launch = (await bootstrap(base, cookie, desktopProof)).headers.getSetCookie()[0]!.split(";")[0];
+  const launch = (await bootstrap(base, cookie, desktopProof)).headers.getSetCookie()[0]?.split(";")[0];
+  assert.ok(launch);
   assert.equal((await copy(`${editor}; ${launch}`)).status, 403);
   assert.equal((await copy(`${cookie}; ${launch}`, "")).status, 403);
   for (const generation of [1, 2]) {
@@ -602,5 +606,24 @@ test("only the Locked owning shell can copy current MCP details with a live owne
     assert.equal(fresh.status, 200);
     assert.equal(fresh.headers.get("cache-control"), "no-store");
     assert.deepEqual(await fresh.json(), { url: "http://127.0.0.1:4444", token: ["sample", generation].join("-") });
+  }
+});
+
+test("a Locked MFA challenge sets neither launch nor session cookie on either boot path", async (t) => {
+  const { app, deps } = ownedSite("locked");
+  await deps.identityReady;
+  deps.mfaStore = {
+    factor: async scope => ({ ...scope, sealedSecret: "sealed", lastStep: 0 }),
+    savePending: async () => {},
+  } as import("@jini-ai/user-management/server").MfaStore;
+  const base = await startTestServer(app, t);
+  const browser = await bootstrap(base, undefined, desktopProof);
+  const native = await fetch(`${base}/api/admin/v1/auth/boot-session`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: mintBootSessionToken() }),
+  });
+  for (const response of [browser, native]) {
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).mfaRequired, true);
+    assert.equal(response.headers.has("set-cookie"), false);
   }
 });

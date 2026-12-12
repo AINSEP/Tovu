@@ -6,7 +6,7 @@ import { registerOwnerMfaRoutes } from "./owner-mfa-routes.js";
 import { registerOwnerRecoveryRoutes } from "./owner-recovery-routes.js";
 import { readRequestCookie } from "#src/server/http/request-cookie";
 import type { Express, NextFunction, Request, Response } from "express";
-import { credentialKindForbiddenBody, getAuthedCredentialKind } from "./admin-request-auth.js";
+import { credentialKindForbiddenBody, getAuthedCredentialKind, getAuthedPrincipal } from "./admin-request-auth.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { mountJsonRoute } from "@jini-ai/http-kit";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -38,7 +38,9 @@ import { createBootSessionTokenStore } from "@jini-ai/user-management/identity/b
 import { redeemBootSessionToken } from "#src/features/identity/boot-session-token-binding";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { allowsLocalOwnerSignInRequest, bootLocalOwnerSignIn, type LocalOwnerSignInPolicy } from "../../runtime/boot/local-owner-signin.js";
+import { isLoopbackAddress } from "@tovu/contracts/local-access";
+import { siteLocalAccess } from "../../runtime/boot/local-access.js";
+import { acceptsDesktopOwnerCapability, allowsLocalOwnerSignInRequest, bootLocalOwnerSignIn, hasProxyMarkerHeaders, type LocalOwnerSignInPolicy } from "../../runtime/boot/local-owner-signin.js";
 import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { callerMayManageUserTrash, principalHoldsBuiltinAdminRole, principalHoldsOwnerWildcard } from "@jini-ai/user-management/identity/delete-user-service";
 import { canPublishToLive } from "@jini-ai/cms/publish/content/live-site-policy";
@@ -335,31 +337,6 @@ export function requireAdminSession(deps: SessionAuthDeps,
 }
 
 /**
- * Loopback peer addresses. IPv4-mapped IPv6 (`::ffff:127.0.0.1`) is what Node reports for an IPv4
- * client on a dual-stack listener, so it belongs here; `localhost` deliberately does not, because
- * this is compared against a resolved socket address, never a name.
- */
-const IPV4_LOOPBACK = "127.0.0.1";
-const LOOPBACK_PEERS = new Set([IPV4_LOOPBACK, "::1", `::ffff:${IPV4_LOOPBACK}`]);
-
-/**
- * Whether this request came from this machine.
- *
- * Proven from the SOCKET, not inferred from the bind address: `serve.ts` binds `127.0.0.1` by
- * default (LAN-bind plan, 2026-09-23), but `TOVU_HOST` can widen that, and `index.ts` still binds
- * every interface by default — so a remote client is possible on either boot path and this check
- * stays regardless of what either one is currently bound to.
- * `req.ip`/`X-Forwarded-For` are deliberately not consulted — a header is attacker-controlled, and
- * this is the check that stands between a boot token and the network.
- *
- * @complexity O(1).
- */
-function isLoopbackPeer(req: Request): boolean {
-  const peer = req.socket.remoteAddress;
-  return typeof peer === "string" && LOOPBACK_PEERS.has(peer);
-}
-
-/**
  * Mint a session row for an already-identified principal and return its raw token.
  *
  * Thin wrapper over `@jini-ai/user-management/server`'s `createSessionForPrincipal` (2026-09-06) — the
@@ -516,7 +493,10 @@ function sessionRequestOptions({ req }: { req: Request }) {
  * `onAdminSignIn` hears every owner/admin sign-in: password login and both boot-session exchanges.
  * @param required.errors - The owning site's route error ports (`createApp`'s one site reporter), bound to the
  *   seven owner-auth routes mounted directly on http-kit. */
-export function registerAuthRoutes({ app, deps, errors }: { app: Express; deps: RouteDeps; errors: RouteErrorPorts }, { localOwnerSignIn = bootLocalOwnerSignIn, onAdminSignIn }: { localOwnerSignIn?: LocalOwnerSignInPolicy; onAdminSignIn?: AdminSignInPort } = {}): void {
+export function registerAuthRoutes(
+  { app, deps, errors }: { app: Express; deps: RouteDeps; errors: RouteErrorPorts },
+  { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess, onAdminSignIn }: AuthRouteOptions = {},
+): void {
   // REQ-14/AC-18: LOGIN_STRICT (10 req/60s per client IP) brute-force guard on
   // AUTH_LOGIN. One limiter instance per `registerAuthRoutes` call, so each
   // `createApp()`/`createRouteDeps()` pair (and therefore each test's server)
@@ -540,17 +520,79 @@ export function registerAuthRoutes({ app, deps, errors }: { app: Express; deps: 
       res.json({ user: { id: result.principal.id, username: user?.username ?? result.principal.displayName } });
     },
   });
-  mountOwnerAuthRoutes({ app, deps, errors }, { loginRateLimiter, localOwnerSignIn, onAdminSignIn });
+  mountOwnerAuthRoutes({ app, deps, errors }, { loginRateLimiter, localOwnerSignIn, localAccess, onAdminSignIn });
 }
 
-interface OwnerAuthMountOptions { loginRateLimiter: ReturnType<typeof createRateLimiter>; localOwnerSignIn: LocalOwnerSignInPolicy; onAdminSignIn: AdminSignInPort | undefined }
+type DesktopControl = Pick<typeof siteLocalAccess, "owned" | "mode" | "appendCookie" | "hasCookie" | "connection">;
+export interface AuthRouteOptions {
+  localOwnerSignIn?: LocalOwnerSignInPolicy;
+  localAccess?: DesktopControl;
+  onAdminSignIn?: AdminSignInPort;
+}
+interface OwnerAuthMountOptions {
+  loginRateLimiter: ReturnType<typeof createRateLimiter>;
+  localOwnerSignIn: LocalOwnerSignInPolicy;
+  localAccess: DesktopControl;
+  onAdminSignIn: AdminSignInPort | undefined;
+}
+
+/** Mounted after the session gate. Fetch the current bearer only for a Copy request. */
+export function registerMcpConnectionRoute(
+  { app, deps }: { app: Express; deps: SessionAuthDeps },
+  { localOwnerSignIn = bootLocalOwnerSignIn, localAccess = siteLocalAccess }: AuthRouteOptions = {},
+): void {
+  app.get("/api/admin/v1/local-access/mcp-connection", async (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const locked = () => localAccess.owned() && localAccess.mode() === "locked";
+      if (req.method !== "GET" || !locked() || !localAccess.hasCookie({ req })
+        || !acceptsDesktopOwnerCapability({ req }, { localOwnerSignIn })
+        || getAuthedCredentialKind(res) !== "session"
+        || !await holdsSiteOwnerAuthority({ deps, workspaceId: deps.workspaceId, principalId: getAuthedPrincipal(res).id })) {
+        res.status(403).json({ code: "FORBIDDEN", error: "Open this site as the owner in Tovu Desktop." });
+        return;
+      }
+      const connection = await localAccess.connection().catch(() => undefined);
+      if (!connection || !locked()) {
+        res.status(503).json({ code: "SERVICE_UNAVAILABLE", error: "Check Local access and try copying again." });
+        return;
+      }
+      res.json({ url: connection.url, token: connection.token });
+    } catch (error) { next(error); }
+  });
+}
+
+/** A request-scoped store leaves the launcher's pending fallback token untouched. */
+function redeemLocalSession(
+  { deps, res, cookieName }: { deps: SessionAuthDeps; res: Response; cookieName: string },
+  _optional = {},
+): Promise<OwnerBootRedemption> {
+  const store = createBootSessionTokenStore();
+  return ownerBootRedemption({ deps, res, token: store.mint() }, { redeem: store.redeem, cookieName });
+}
+
+function explicitEmptyObject(req: Request): boolean {
+  return !!req.is("application/json") && req.headers["content-length"] !== "0"
+    && req.body !== null && typeof req.body === "object" && !Array.isArray(req.body)
+    && Object.keys(req.body).length === 0;
+}
 
 /** The K1 `AuthRequest` for one request: Tovu's cookie, cache-header, limiter, revocation and
  * sign-in policy, bound to the original Express request through `res.req`. Request facts are read
  * lazily, when a route asks for them, exactly where the pre-K1 handlers read them. */
-function authRequestFor({ deps, res, options }: { deps: RouteDeps; res: Response; options: OwnerAuthMountOptions }): AuthRequest {
+function authRequestFor(
+  { deps, res, options }: { deps: RouteDeps; res: Response; options: OwnerAuthMountOptions },
+  { browserBoot = false } = {},
+): AuthRequest {
   const req = res.req;
-  const { localOwnerSignIn } = options;
+  const { localOwnerSignIn, localAccess } = options;
+  const openDesktop = () => localOwnerSignIn.enabled && !!localOwnerSignIn.acceptsCapability
+    && localAccess.owned() && localAccess.mode() === "open";
+  const trustedBrowser = () => acceptsDesktopOwnerCapability({ req }, { localOwnerSignIn });
+  const installLaunchCookie = () => {
+    if (localAccess.owned() && localAccess.mode() === "locked") localAccess.appendCookie({ req, res });
+  };
+  let retainedSession = false;
   return {
     // Client-IP resolution (api.spec §3): no explicit trusted-proxy list is supplied here.
     // resolveClientIp falls back to Express's req.ip under the host's trust-proxy policy,
@@ -561,7 +603,11 @@ function authRequestFor({ deps, res, options }: { deps: RouteDeps; res: Response
       const rate = await options.loginRateLimiter.check({ key: resolveClientIp(req) });
       return rate.allowed ? { allowed: true, retryAfterSeconds: 0 } : rate;
     } },
-    currentPrincipal: async () => (await currentCredential({ deps, req }, { localOwnerSignIn }))?.principal ?? null,
+    currentPrincipal: async () => {
+      const current = await currentCredential({ deps, req }, { localOwnerSignIn });
+      if (browserBoot && current?.kind === "session" && trustedBrowser()) installLaunchCookie();
+      return current?.principal ?? null;
+    },
     revokeSessions: () => revokeRequestSessions({ deps, req }),
     cookies: {
       replaceSession: ({ rawToken, expiresAtIso }, { name } = {}) => { setSessionCookie({ res, rawToken, expiresAtIso }, name ? { name } : {}); return setCookieValues(res); },
@@ -569,21 +615,36 @@ function authRequestFor({ deps, res, options }: { deps: RouteDeps; res: Response
     },
     noStore: () => { res.setHeader("Cache-Control", "no-store"); },
     retryAfter: (seconds) => { res.setHeader("Retry-After", String(seconds)); },
-    signedIn: ({ principalId }) => signalAdminSignIn({ deps, principalId, port: options.onAdminSignIn }),
-    get loopback() { return isLoopbackPeer(req); },
+    signedIn: ({ principalId }) => {
+      if (!retainedSession) signalAdminSignIn({ deps, principalId, port: options.onAdminSignIn });
+    },
+    get loopback() { return isLoopbackAddress({ address: req.socket.remoteAddress }) && !hasProxyMarkerHeaders({ headers: req.headers }); },
     localOwnerSignIn: {
       enabled: localOwnerSignIn.enabled,
-      acceptsCapability: () => !localOwnerSignIn.acceptsCapability || localOwnerSignIn.acceptsCapability({ capability: req.get("x-tovu-desktop-owner-signin") }),
+      acceptsCapability: () => !localOwnerSignIn.acceptsCapability || openDesktop()
+        || localOwnerSignIn.acceptsCapability({ capability: req.get("x-tovu-desktop-owner-signin") }),
       allowsRequest: () => allowsLocalOwnerSignInRequest({
         host: req.headers.host, origin: req.get("origin"), fetchSite: req.get("sec-fetch-site"),
         fetchMode: req.get("sec-fetch-mode"), headers: req.headers,
       }),
     },
-    redeemBootSession: ({ token }, { mintLocal } = {}) => {
-      if (!mintLocal) return ownerBootRedemption({ deps, res, token });
-      // Separate stores prevent concurrent tabs, or the desktop's still-armed token, burning each other.
-      const store = createBootSessionTokenStore();
-      return ownerBootRedemption({ deps, res, token: store.mint() }, { redeem: store.redeem, cookieName: localSessionCookieName(req) });
+    redeemBootSession: async ({ token }, { mintLocal } = {}) => {
+      if (!mintLocal && token === undefined && openDesktop() && explicitEmptyObject(req)) {
+        res.setHeader("Cache-Control", "no-store");
+        if (readSessionToken({ req, localOwnerSignIn }) !== null) {
+          const current = await currentCredential({ deps, req }, { localOwnerSignIn });
+          if (current?.kind !== "session") return { kind: "refused" };
+          // The installed native route calls signedIn for every session answer, including this reuse.
+          retainedSession = true;
+          return { kind: "session", principal: current.principal, setCookies: [] };
+        }
+        return redeemLocalSession({ deps, res, cookieName: SESSION_COOKIE });
+      }
+      const result = mintLocal
+        ? await redeemLocalSession({ deps, res, cookieName: localSessionCookieName(req) })
+        : await ownerBootRedemption({ deps, res, token });
+      if (result.kind === "session" && (!mintLocal || trustedBrowser())) installLaunchCookie();
+      return result;
     },
   };
 }
@@ -625,7 +686,9 @@ function mountOwnerAuthRoutes({ app, deps, errors }: { app: Express; deps: Route
   }, adapter });
   mountJsonRoute({ app, spec: { ...logoutRoute, ports: ports("logout") }, deps: { get identityReady() { return deps.identityReady; } }, adapter });
   mountJsonRoute({ app, spec: { ...bootSessionRoute, ports: ports() }, deps: {}, adapter });
-  mountJsonRoute({ app, spec: { ...localBootSessionRoute, ports: ports() }, deps: {}, adapter });
+  mountJsonRoute({ app, spec: { ...localBootSessionRoute, ports: {
+    ...ports(), authenticate: ({ res }) => authRequestFor({ deps, res, options }, { browserBoot: true }),
+  } }, deps: {}, adapter });
   mountJsonRoute({ app, spec: { ...currentUserRoute, ports: ports() }, deps: {
     workspaceId: deps.workspaceId, findUserByPrincipalId,
     effectivePermissions: ({ workspaceId, principalId }) => getEffectivePermissions({ deps: identityReposFrom({ deps }), input: { workspaceId, principalId } }),
