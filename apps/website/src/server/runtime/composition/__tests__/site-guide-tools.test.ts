@@ -2,6 +2,8 @@ import { bundledAgentPluginsDir } from "#src/server/runtime/composition/site-pat
 /** guide tool adapter: actual registration, caller binding, input rejection and prompt wiring. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Validator, type Schema } from "@cfworker/json-schema";
+import { createCommandValidation } from "@jini-ai/core/tool-command-validation";
 import { InMemorySettingsRepo, getEffective } from "@jini-ai/core/settings";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
@@ -26,6 +28,24 @@ function deps(): TovuSiteGuideDeps {
   };
 }
 const context = (input: unknown): ToolExecutionContext => ({ executionId: "guide-test", input, principal: { id: "caller-from-context" } as ToolExecutionContext["principal"], run: { id: "test-run" } as ToolExecutionContext["run"], signal: new AbortController().signal });
+test("site_guide publishes a valid overview example on its own registration", () => {
+  const registration = buildSiteGuideRegistrations({ deps: deps() }).find(tool => tool.descriptor.id === "site_guide");
+  assert.ok(registration, "site_guide");
+  const { descriptor } = registration;
+  const { id, inputExample } = descriptor;
+  assert.deepEqual(inputExample, { operation: "overview" }, id);
+  const roundTripped = JSON.parse(JSON.stringify(inputExample));
+  assert.deepEqual(roundTripped, inputExample, id);
+
+  const { inspectCommand } = createCommandValidation(schema => new Validator(schema as Schema, "2020-12", false));
+  const checked = inspectCommand(descriptor, { generateExample: false });
+  if ("reason" in checked) assert.fail(`${id}: ${checked.reason}`);
+  assert.equal(checked.exampleDiagnostic, undefined, id);
+  assert.deepEqual(checked.descriptor.inputExample, roundTripped, id);
+  assert.deepEqual(checked.command.validate(roundTripped), [], id);
+  assert.deepEqual(readSiteGuideInput({ input: inputExample }), inputExample, id);
+});
+
 test("site_guide registers as a read-class tool and binds identity from execution context", async () => {
   const calls: unknown[] = [];
   const engine: SiteGuideEngine = {

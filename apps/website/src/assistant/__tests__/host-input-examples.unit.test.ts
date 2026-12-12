@@ -25,6 +25,10 @@ test("the host map carries no example for a tool Jini already authors", () => {
   for (const id of JINI_AUTHORED) assert.equal(withHostInputExample({ registration: bare(id) }).descriptor.inputExample, undefined, id);
 });
 
+test("the host map leaves site_guide to its own catalog", () => {
+  assert.equal(withHostInputExample({ registration: bare("site_guide") }).descriptor.inputExample, undefined, "site_guide");
+});
+
 test("the host map still fills a tool Jini has no example for, and never overrides an authored one", () => {
   assert.deepEqual(withHostInputExample({ registration: bare("backup_plan_restore") }).descriptor.inputExample, { restorePointId: "pre-launch-backup" });
   const authored = { ...bare("backup_plan_restore"), descriptor: { ...bare("backup_plan_restore").descriptor, inputExample: { restorePointId: "x" } } };
