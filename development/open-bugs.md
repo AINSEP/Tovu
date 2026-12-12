@@ -11,7 +11,7 @@ Fixing one is its own piece of work: write the failing test first, then change t
 - **Slow consent flow (Tovu workflow):** first draft call at +40 s / +71 s; the on turn detoured into deployment guidance.
 - Trace: `runs.model` blank in all 4 runs; model-switch run marked `succeeded` with 4 failed tools; incident lookups not linked to the chat run; no card-shown / approved timestamps.
 - PASS: both consent publishes worked for fresh visitors (banner on, then off); Sol restored.
-- **Status:** OPEN — proxy fix sent to Codex Cloud (codex/bind-token-proxy).
+- **Status:** OPEN — proxy fix sent to Codex Cloud (codex/bind-token-proxy). jini-5e will export the required proxy header list from http-kit; on that Jini bump, forward the exported list instead of hard-coded names. select_agent stays direct (Jini adds a visible "Switched to <model>" note).
 
 ## 2026-12-11 — Real-AI run 7 (cancel-retry): Stop and retry work, but a saved draft is reported as "Codex CLI ended with an error"; 3m 30s / 1m 59s for list-and-create; no read→write cue to time Stop
 - Found by: tovu-88 real-AI Codex run (headed, shim, 04:57–05:07Z). Runs: original 98184823-cbb4-4eee-aff1-2f9e1d83b953, cancelled d403ee39-6430-4d67-8fc3-b498cadd316a, retry 397791a3-5d87-4a67-bec2-69aeb988a314.
