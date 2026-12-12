@@ -113,17 +113,17 @@ export function insertFrozenWorkspace({ db }: { db: ContentDb }): void {
     .run(FROZEN_WORKSPACE, FROZEN_WORKSPACE, FROZEN_WORKSPACE, FROZEN_MINT_ISO);
 }
 
-function frozenRows({ db, table, column, rowid }: { db: ContentDb; table: string; column: string; rowid: boolean }): Record<string, unknown>[] {
+function frozenRows({ db, table, column, rowid }: { db: ContentDb; table: string; column: string; rowid: boolean }, { safeIntegers = false } = {}): Record<string, unknown>[] {
   const rowidColumn = rowid ? 'rowid AS "__rowid", ' : "";
   return db.$client.prepare(`SELECT ${rowidColumn}* FROM "${table}" WHERE "${column}" = ? ORDER BY rowid`)
-    .all(FROZEN_WORKSPACE) as Record<string, unknown>[];
+    .safeIntegers(safeIntegers).all(FROZEN_WORKSPACE) as Record<string, unknown>[];
 }
 
 /** Text SQL dump of the frozen workspace's rows, in {@link FROZEN_TABLES} order so pointers resolve on load. */
 export function dumpFrozenRows({ db }: { db: ContentDb }): string {
   const lines: string[] = [];
   for (const [table, column] of FROZEN_TABLES) {
-    const rows = frozenRows({ db, table, column, rowid: false });
+    const rows = frozenRows({ db, table, column, rowid: false }, { safeIntegers: true });
     for (const row of rows) {
       const columns = Object.keys(row).map((name) => `"${name}"`).join(", ");
       lines.push(`INSERT INTO "${table}" (${columns}) VALUES (${Object.values(row).map(sqlLiteral).join(", ")});`);
@@ -133,8 +133,8 @@ export function dumpFrozenRows({ db }: { db: ContentDb }): string {
 }
 
 /** Every frozen-table row keyed by table, with SQLite's rowid, for byte-identity comparisons. */
-export function snapshotFrozenRows({ db }: { db: ContentDb }): Record<string, Record<string, unknown>[]> {
-  return Object.fromEntries(FROZEN_TABLES.map(([table, column]) => [table, frozenRows({ db, table, column, rowid: true })]));
+export function snapshotFrozenRows({ db }: { db: ContentDb }, options: { safeIntegers?: boolean } = {}): Record<string, Record<string, unknown>[]> {
+  return Object.fromEntries(FROZEN_TABLES.map(([table, column]) => [table, frozenRows({ db, table, column, rowid: true }, options)]));
 }
 
 export const FROZEN_SQL_PATH = new URL("./mcp-credentials.frozen.sql", import.meta.url);

@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import Database from "better-sqlite3";
+import { openSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite-driver";
 import type { SqliteCompactionMarker } from "@jini-ai/core/contracts/storage";
 import { CONTENT_MIGRATIONS } from "#src/platform/db/migrations/index";
 import { discardCompactionLeftovers, resolveCompactionAttention, resumeCompactionRestore } from "../compaction-recovery.js";
@@ -14,7 +14,7 @@ const KNOWN = CONTENT_MIGRATIONS.slice(0, 2).map((step) => step.id);
 const MARKER_AT = 1000;
 
 function writeDb(file: string, { rows, steps }: { rows: number; steps: readonly string[] }): void {
-  const db = new Database(file);
+  const db = openSqliteDatabase(file);
   try {
     db.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT); CREATE TABLE tovu_migrations (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)");
     const note = db.prepare("INSERT INTO notes (body) VALUES (?)");
@@ -93,7 +93,7 @@ test("refused while the site serves", async (t) => {
 
 test("refused while another connection holds a transaction", async (t) => {
   const s = await site(t);
-  const other = new Database(s.mainPath);
+  const other = openSqliteDatabase(s.mainPath);
   t.after(() => other.close());
   other.exec("BEGIN IMMEDIATE");
   const outcome = await resolveCompactionAttention(s.required);

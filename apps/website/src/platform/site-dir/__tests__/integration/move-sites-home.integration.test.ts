@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import Database from "better-sqlite3";
+import { openSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite-driver";
 import { moveDirectoryVerified } from "@jini-ai/platform/fs";
 import type { DbIntegrityReport } from "@jini-ai/db/sqlite";
 import { createSitesWorkspace, type SitesWorkspace } from "../../sites-home.js";
@@ -17,7 +17,7 @@ function writeSite({ dir, siteId }: { dir: string; siteId: string }): void {
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ name: siteId, domain: null, port: null }));
   fs.writeFileSync(path.join(dir, ".site-meta.json"), JSON.stringify({ siteId, templateId: "blank", templateVersion: "1", schemaVersion: 0, schemaTag: "test", createdAt: "2026-10-09" }));
   for (const filename of ["content.db", "chat.db"]) {
-    const db = new Database(path.join(dir, filename));
+    const db = openSqliteDatabase(path.join(dir, filename));
     db.exec("CREATE TABLE notes (id INTEGER); INSERT INTO notes VALUES (1);"); db.close();
   }
 }
@@ -429,7 +429,7 @@ test("moveLegacySite refuses a symlinked source site", async () => {
 
 test("assertDatabaseStopped refuses a database another connection holds open", () => {
   const f = fixture();
-  const file = path.join(f.dir, "content.db"), writer = new Database(file);
+  const file = path.join(f.dir, "content.db"), writer = openSqliteDatabase(file);
   try {
     writer.exec("BEGIN EXCLUSIVE");
     assert.throws(() => assertDatabaseStopped({ path: file }), { message: `Database is open in another process: ${file}. Stop it before moving it.` });

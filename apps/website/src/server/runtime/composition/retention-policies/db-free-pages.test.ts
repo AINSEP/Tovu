@@ -4,7 +4,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import Database from "better-sqlite3";
+import { openSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite-driver";
 import type { SqliteCompactionFs, SqliteCompactionMarker, SqliteCompactionMarkerStore } from "@jini-ai/core/contracts/storage";
 import { withIdleTurn } from "@jini-ai/db/kernel";
 import { convertToIncrementalVacuum, incrementalVacuumStep } from "@jini-ai/db/sqlite";
@@ -31,7 +31,7 @@ function memoryMarker(): SqliteCompactionMarkerStore {
 async function servingDatabase(t: test.TestContext, { converted = true }: { converted?: boolean } = {}) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "tovu-free-pages-"));
   const filePath = path.join(dir, "content.db");
-  const seed = new Database(filePath);
+  const seed = openSqliteDatabase(filePath);
   seed.pragma("journal_mode = WAL");
   seed.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)");
   const insert = seed.prepare("INSERT INTO notes (body) VALUES (?)");
@@ -39,7 +39,7 @@ async function servingDatabase(t: test.TestContext, { converted = true }: { conv
   seed.close();
   const marker = memoryMarker();
   if (converted) {
-    await convertToIncrementalVacuum({ filePath, open: (f, o) => new Database(f, o), marker, holdsRunningLease: () => true, fs: nodeFs, now: () => 1000 });
+    await convertToIncrementalVacuum({ filePath, open: (f, o) => openSqliteDatabase(f, o), marker, holdsRunningLease: () => true, fs: nodeFs, now: () => 1000 });
   }
   const kernel = openSqliteFileKernel<unknown>({ filePath });
   const handle = sqliteConnectionOf({ kernel })!;
@@ -83,7 +83,7 @@ test("unconverted or replaced file is skipped", async (t) => {
 test("busy defers and restores timeout", async (t) => {
   const { db, handle } = await servingDatabase(t);
   handle.pragma("busy_timeout = 4321");
-  const writer = new Database(db.filePath);
+  const writer = openSqliteDatabase(db.filePath);
   t.after(() => writer.close());
   writer.exec("BEGIN IMMEDIATE");
   const [step] = await createDbFreePagesPolicy(required(db), { busyTimeoutMs: 1 }).run();

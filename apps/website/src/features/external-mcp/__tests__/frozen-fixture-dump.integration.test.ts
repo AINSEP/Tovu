@@ -36,7 +36,6 @@ test("dumpFrozenRows reloads only the frozen workspace with exact values and usa
     .run("Owner's 'quoted' workspace\nsecond line", Buffer.from([0, 39, 255]), 1.25, 9007199254740993n, FROZEN_WORKSPACE);
   source.db.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)")
     .run("other-workspace", "Must not be dumped", "other-workspace", "2026-08-25T12:00:00.000Z");
-  source.db.$client.defaultSafeIntegers(true);
 
   loadFrozenSql({ db: target.db, sqlText: dumpFrozenRows({ db: source.db }) });
 
@@ -46,9 +45,7 @@ test("dumpFrozenRows reloads only the frozen workspace with exact values and usa
       name: "Owner's 'quoted' workspace\nsecond line", fixture_blob: Buffer.from([0, 39, 255]), fixture_real: 1.25,
       fixture_integer: 9007199254740993n,
     });
-  target.db.$client.defaultSafeIntegers(true);
-  assert.deepEqual(snapshotFrozenRows({ db: target.db }), snapshotFrozenRows({ db: source.db }));
-  target.db.$client.defaultSafeIntegers(false);
+  assert.deepEqual(snapshotFrozenRows({ db: target.db }, { safeIntegers: true }), snapshotFrozenRows({ db: source.db }, { safeIntegers: true }));
   await assertOpensAllThree(wire({ kernel: target.kernel, clockIso: VALID_AT }), {
     envKey: FROZEN_PLAINTEXT.envBlock.FAKE_API_KEY,
     accessToken: FROZEN_PLAINTEXT.accessToken, refreshToken: FROZEN_PLAINTEXT.refreshToken,

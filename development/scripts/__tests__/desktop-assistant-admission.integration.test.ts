@@ -4,20 +4,29 @@ import test from 'node:test';
 import express from 'express';
 import type { ElectronApplication } from '@playwright/test';
 import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
-import { runRoutes } from '@jini-ai/daemon/http';
+import { createRunActiveContextStore, runRoutes } from '@jini-ai/daemon/http';
+import { createRouteIncidentReporter } from '../../../apps/website/src/server/__tests__/helpers/route-incident-reporter.js';
 import { daemonRouteHost, mountJiniRoutes } from '../../../apps/website/src/platform/express/jini-routes.js';
 import { createApp, createRouteDeps } from '../../../apps/website/src/server/runtime/composition/app.js';
 import { bootAuthenticated, startTestServer } from '../../../apps/website/src/server/__tests__/helpers/http-test-server.js';
 import { ensureAgentDaemonToken, ensureToolExecToken, requireAgentDaemonToken } from '../../../apps/website/src/assistant/daemon-access.js';
-import { createRunActiveContextStore, registerRunActiveContextRoute } from '../../../apps/website/src/assistant/run-active-context.js';
+import { registerRunActiveContextRoute } from '../../../apps/website/src/assistant/run-active-context.js';
 import { registerDurableRunStartRoute } from '../../../apps/website/src/server/inbound/assistant/durable-run-routes.js';
 import { createDaemonSiteTools } from '../../../apps/website/src/server/inbound/assistant/agent-daemon-site-tools.js';
 import { assistantRunFinalizerFor } from "../../../apps/website/src/server/runtime/composition/modules/run-finalizer/shared.js";
 import { onTeardown } from '../../../apps/website/src/__tests__/fixtures/teardown.js';
-import { acceptRuns } from '../../e2e/desktop/_assistant-release-gate.js';
 import { createLocalSameOriginPolicy } from '@jini-ai/core/contracts/server';
 
 test('the release journey creates an admitted site attempt before catalog discovery', async t => {
+  // The journey imports desktop launch helpers that resolve Electron at module load.
+  // Admission uses only the local evaluate port, even on a website-only install.
+  const unavailable = () => assert.fail('Admission must not launch or manage a desktop');
+  t.mock.module('../../e2e/desktop/_fixtures.js', { namedExports: {
+    closeDesktop: unavailable, launchDesktop: unavailable, makeSite: unavailable, openSiteTab: unavailable,
+    removeScratchTree: unavailable, scratchDir: unavailable, siteContentDb: unavailable, startSite: unavailable,
+    retryTransientEvaluate: unavailable,
+  } });
+  const { acceptRuns } = await import('../../e2e/desktop/_assistant-release-gate.js');
   const deps = createRouteDeps();
   await deps.identityReady;
   const daemon = express();
@@ -29,7 +38,7 @@ test('the release journey creates an admitted site attempt before catalog discov
   const context = { originPolicy: createLocalSameOriginPolicy({ port: () => resolvedPortRef.current, env: {},
     config: { allowedOriginsEnvVar: 'JINI_ALLOWED_ORIGINS', webPortEnvVar: 'JINI_WEB_PORT', bindHostEnvVar: 'JINI_BIND_HOST' } }) };
   // 100 KiB: the default limit of the `express.json()` parser above.
-  mountJiniRoutes({ app: daemon, routes: runRoutes({ deps: { lifecycle }, host: daemonRouteHost({ context, parserLimitBytes: 100 * 1024 }) }) });
+  mountJiniRoutes({ app: daemon, routes: runRoutes({ deps: { lifecycle }, host: daemonRouteHost({ context, parserLimitBytes: 100 * 1024, errors: createRouteIncidentReporter().errors }) }) });
   registerRunActiveContextRoute({ app: daemon, store: createRunActiveContextStore() });
   const daemonUrl = await startTestServer(daemon, t);
   resolvedPortRef.current = Number(new URL(daemonUrl).port);

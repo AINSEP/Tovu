@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import Database from "better-sqlite3";
+import { openSqliteDatabase } from "../../../apps/website/src/platform/db/kernel/drivers/sqlite-driver.js";
 import { createSitesWorkspace } from "../../../apps/website/src/platform/site-dir/sites-home.js";
 import { resolveSiteDatabasePaths } from "../../../apps/website/src/platform/site-dir/site-databases.js";
 import { parseSitesMoveArgs } from "../sites-move-home.js";
@@ -21,7 +21,7 @@ function fixture() {
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ name: "Alpha", domain: null, port: null }));
   fs.writeFileSync(path.join(dir, ".site-meta.json"), JSON.stringify({ siteId: "alpha-id", templateId: "blank", templateVersion: "1", schemaVersion: 0, schemaTag: "test", createdAt: "2026-10-09" }));
   for (const filename of ["content.db", "chat.db"]) {
-    const db = new Database(path.join(dir, filename));
+    const db = openSqliteDatabase(path.join(dir, filename));
     db.exec('CREATE TABLE "quoted""name" (id INTEGER); INSERT INTO "quoted""name" VALUES (1), (2);'); db.close();
   }
   return { root, repoRoot, dir, workspace, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
@@ -149,7 +149,7 @@ test("dry run refuses a colliding site destination without overwriting it", () =
 for (const suffix of ["-wal", "-shm"]) test(`apply refuses surviving ${suffix} without changing either database`, async () => {
   const f = fixture();
   const file = path.join(f.dir, "content.db");
-  const writer = new Database(file);
+  const writer = openSqliteDatabase(file);
   try {
     // b693fbcf0 recovers a stopped database's leftover journals. A live writer must
     // still be refused before its WAL/SHM or committed content can be changed.
@@ -165,7 +165,7 @@ for (const suffix of ["-wal", "-shm"]) test(`apply refuses surviving ${suffix} w
   } finally { writer.exec("ROLLBACK"); writer.close(); f.cleanup(); }
 });
 test("a released host with no lease but an exclusive SQLite transaction refuses the entire move", async () => {
-  const f = fixture(), file = path.join(f.dir, "content.db"), writer = new Database(file);
+  const f = fixture(), file = path.join(f.dir, "content.db"), writer = openSqliteDatabase(file);
   try {
     writer.exec("BEGIN EXCLUSIVE");
     await assert.rejects(moveSitesHome({ repoRoot: f.repoRoot }, { workspace: f.workspace, apply: true }), {
@@ -208,12 +208,12 @@ test("deskfx S6: readonly WAL inspection leaves no sidecars and preserves existi
   const f = fixture();
   try {
     const file = path.join(f.dir, "content.db");
-    const db = new Database(file); db.pragma("journal_mode = WAL"); db.close();
+    const db = openSqliteDatabase(file); db.pragma("journal_mode = WAL"); db.close();
     assert.equal(fs.existsSync(file + "-wal"), false); assert.equal(fs.existsSync(file + "-shm"), false);
     const before = fs.readFileSync(file); const counts = inspectStoppedDatabase({ path: file });
     assert.equal(JSON.parse(counts).find((table: { name: string; rowCount: number }) => table.name === 'quoted"name')?.rowCount, 2); assert.deepEqual(fs.readFileSync(file), before);
     assert.equal(fs.existsSync(file + "-wal"), false); assert.equal(fs.existsSync(file + "-shm"), false);
-    const live = new Database(file); live.pragma("journal_mode = WAL"); live.exec('INSERT INTO "quoted""name" VALUES (3)');
+    const live = openSqliteDatabase(file); live.pragma("journal_mode = WAL"); live.exec('INSERT INTO "quoted""name" VALUES (3)');
     try {
       assert.equal(fs.existsSync(file + "-wal"), true);
       inspectStoppedDatabase({ path: file });
@@ -225,7 +225,7 @@ test("deskfx S6: readonly WAL inspection leaves no sidecars and preserves existi
 test("deskfx S6: moving a stopped WAL-mode site needs no DB copies or backups", async () => {
   const f = fixture();
   try {
-    for (const name of ["content.db", "chat.db"]) { const db = new Database(path.join(f.dir, name)); db.pragma("journal_mode = WAL"); db.close(); }
+    for (const name of ["content.db", "chat.db"]) { const db = openSqliteDatabase(path.join(f.dir, name)); db.pragma("journal_mode = WAL"); db.close(); }
     await moveSitesHome({ repoRoot: f.repoRoot }, { workspace: f.workspace, apply: true });
     const dir = path.join(f.workspace.home({}), "alpha");
     const files = fs.readdirSync(dir, { recursive: true }).map(String);

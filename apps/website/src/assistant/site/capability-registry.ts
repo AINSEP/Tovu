@@ -135,7 +135,7 @@ export interface SiteCapabilityRegistry {
  * Build the visitor-only executor. Policy ports opt into T1; omitting them is the literal-registry
  * rollback and preserves standalone adapter compatibility. Ask requires the visitor-only return
  * channel; headless adapters continue to refuse it rather than waiting on an invisible prompt.
- * @complexity O(1) construction for the seven reviewed contracts; invocation adds policy/limiter I/O.
+ * @complexity O(1) construction for the fixed reviewed contracts; invocation adds policy/limiter I/O.
  * @example createSiteCapabilityRegistry(contentDeps, { siteGuide, visitorExecution });
  */
 export function createSiteCapabilityRegistry(deps: SiteAssistantToolDeps, options: {
@@ -145,8 +145,12 @@ export function createSiteCapabilityRegistry(deps: SiteAssistantToolDeps, option
   const capabilities = buildCapabilities({ tools });
   let schemas: SiteCapabilityRegistry['schemas'] = SITE_ASSISTANT_TOOL_SCHEMAS;
   if (options.page && options.visitorExecution) {
-    capabilities.push(...createVisitorPageCapabilities({ deps, page: options.page }));
-    schemas = [...schemas, ...VISITOR_PAGE_CAPABILITIES.map(capability => ({ name: capability.id, description: capability.description, parameters: { ...capability.inputSchema } }))];
+    const bound = createVisitorPageCapabilities({ deps, page: options.page });
+    capabilities.push(...bound);
+    const boundIds = new Set(bound.map(tool => tool.name));
+    schemas = [...schemas, ...VISITOR_PAGE_CAPABILITIES
+      .filter(capability => boundIds.has(capability.id))
+      .map(capability => ({ name: capability.id, description: capability.description, parameters: { ...capability.inputSchema } }))];
   }
   if (options.siteGuide) {
     const guide = options.siteGuide;

@@ -51,7 +51,7 @@ function visitorNavigationMatch({ input }: { input: Record<string, unknown> }): 
 }
 
 /** Visitors address pages by slug (owner 2026-11-13: restore slug navigation). Jini's admin
- * page.navigate text names data-agent-page ids from page.find_elements, a tool visitors lack. */
+ * page.navigate text names data-agent-page ids from page.find_elements instead of public slugs. */
 const VISITOR_NAVIGATE = {
   description: "Open one of this site's published public pages or posts in the visitor's browser tab. Address it by slug, " +
     "as returned by search_published_entries (for example 'contact'); '/' is the home page. Search first when unsure of the slug.",
@@ -59,9 +59,17 @@ const VISITOR_NAVIGATE = {
   inputSchema: { type: 'object', properties: { slug: { type: 'string', description: "The page or post's URL slug, from search_published_entries." } },
     required: ['slug'], additionalProperties: false },
 } as const;
+const VISITOR_PAGE_IDS = [
+  'page.find_elements', 'page.highlight', 'page.scroll_to', 'page.click',
+  'page.fill', 'page.select_option', 'page.navigate',
+];
+
 /** The page capabilities as visitors see them: model schemas and input checks both read this. */
-export const VISITOR_PAGE_CAPABILITIES: readonly CapabilityDef[] = PAGE_CAPABILITIES.map(capability =>
-  capability.id === 'page.navigate' ? { ...capability, ...VISITOR_NAVIGATE } : capability);
+export const VISITOR_PAGE_CAPABILITIES: readonly CapabilityDef[] = VISITOR_PAGE_IDS.flatMap<CapabilityDef>(id => {
+  const capability = PAGE_CAPABILITIES.find(entry => entry.id === id);
+  if (!capability) return [];
+  return capability.id === 'page.navigate' ? { ...capability, ...VISITOR_NAVIGATE } : capability;
+});
 function assertVisitorPath({ path }: { path: string }): void {
   if (checkSiteRelativeTarget({ raw: path }).kind !== 'ok' || /[?#]/.test(path)) throw new Error('Reserved page');
 }
@@ -70,8 +78,9 @@ function assertVisitorPath({ path }: { path: string }): void {
  * The registration handler receives only this detached server-bound plan, never a browser grant.
  * O(p) in <=256 reviewed handles plus the content owner's navigation read. */
 export function createVisitorPageCapabilities({ deps, page }: { deps: AnonymousPublishedPostDeps; page: VisitorPageTools }, _options = {}): readonly VisitorCapabilityContract[] {
-  return VISITOR_PAGE_CAPABILITIES.map(capability => {
-    const registration = page.registrations.find(tool => tool.descriptor.id === capability.id)!;
+  return VISITOR_PAGE_CAPABILITIES.flatMap<VisitorCapabilityContract>(capability => {
+    const registration = page.registrations.find(tool => tool.descriptor.id === capability.id);
+    if (!registration) return [];
     return { name: capability.id, visitorOfferable: true as const, inputSchema: capability.inputSchema, inputExample: capability.inputExample, readOnly: capability.risk === 'read',
       // Jini owns the manifest gates: action-class eligibility, input contract and forced confirmation.
       acceptsInput: ({ input }) => acceptsPublishedPageInput({ capability, input, publication: page.publication }),

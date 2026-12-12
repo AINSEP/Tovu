@@ -1,3 +1,8 @@
+import { createSiteCapabilityRegistry } from '../capability-registry.js';
+import { createVisitorPageCapabilities, type VisitorPageTools } from '../visitor-page-tools.js';
+import type { VisitorExecutionPorts } from '../visitor-execution-ports.js';
+import { anonymousMemberAccess } from './member-access.fixture.js';
+import { InMemoryPostRepo, listPublishedPosts } from '#src/features/post/index';
 import test from 'node:test';
 import { agentHandleSegment } from '@jini-ai/core/agent-handles';
 import assert from 'node:assert/strict';
@@ -54,4 +59,46 @@ test('derived mobile handles cannot collide with authored handles', () => {
   assert.equal(manifest.elements.some((entry: { handle: string }) => entry.handle === 'visitor-docs-mobile'), false);
   const handles = manifest.elements.map((entry: { handle: string }) => entry.handle);
   assert.equal(new Set(handles).size, handles.length);
+});
+
+function pageTurn() {
+  const workspaceId = 'visitor-turn';
+  const html = publishVisitorPage({ workspaceId, path: '/about', html: '<html><body><main data-visitor-scope data-toolname="content" data-tooldescription="Content" data-tool-action="read">Public</main><div id="tovu-site-assistant-root"></div></body></html>' });
+  const revision = /data-agent-publication="([^"]+)"/.exec(html)?.[1];
+  assert.ok(revision);
+  const publication = readVisitorPagePublication({ revision, workspaceId });
+  assert.ok(publication);
+  const target = publication.elements[0];
+  assert.ok(target);
+  const deps = { workspaceId, postRepo: new InMemoryPostRepo(), listPublishedPosts, memberAccess: anonymousMemberAccess() };
+  const calls: string[] = [];
+  const page: VisitorPageTools = { publication, listPages: async () => [{ id: 'about', path: '/about', label: 'About' }],
+    registrations: ['page.screenshot', 'page.highlight'].map(id => ({
+      descriptor: { id }, policy: { authorize: () => 'allow' },
+      handler: async () => { calls.push(id); return { ok: true }; },
+    })) };
+  const policy = parseVisitorToolPolicy({ value: { version: 1, tools: { 'page.highlight': { mode: 'auto' }, 'page.scroll_to': { mode: 'auto' } } } });
+  const visitorExecution: VisitorExecutionPorts = { workspaceId, initialPolicy: policy, readPolicy: async () => policy,
+    budgets: { charge: async () => true }, ip: 'ip', runId: 'turn', clock: { nowMs: () => 0, nowIso: () => '1970-01-01T00:00:00.000Z' },
+    ids: { newId: () => 'attempt' }, sink: { append: async () => {} }, reportError: ({ error }) => { throw error; } };
+  const registry = createSiteCapabilityRegistry(deps, { visitorExecution, page });
+  const invoke = (name: string) => registry.invoke({ name, caller: 'anonymous-visitor', input: { handle: target.handle } });
+  return { calls, invoke, schemas: registry.schemas, capabilities: createVisitorPageCapabilities({ deps, page }) };
+}
+
+for (const name of ['page.screenshot', 'page.scroll_to']) {
+  test(`visitor turn excludes and refuses ${name} without dispatch`, async () => {
+    const { calls, invoke, schemas, capabilities } = pageTurn();
+    assert.equal(capabilities.some(tool => tool.name === name), false);
+    assert.equal(schemas.some(schema => schema.name === name), false);
+    assert.equal((await invoke(name)).kind, 'refused');
+    assert.deepEqual(calls, []);
+  });
+}
+
+test('a bound reviewed action executes on a live public target in Auto mode', async () => {
+  const { calls, invoke, schemas } = pageTurn();
+  assert.ok(schemas.some(schema => schema.name === 'page.highlight'));
+  assert.equal((await invoke('page.highlight')).kind, 'ok');
+  assert.deepEqual(calls, ['page.highlight']);
 });
