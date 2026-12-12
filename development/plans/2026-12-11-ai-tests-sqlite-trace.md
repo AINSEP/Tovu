@@ -83,3 +83,9 @@ Final message: a scenario table, failures with ERR id + trace excerpt + 5 Whys +
 2. Cloud Codex implements it.
 3. A second cloud Codex task reviews: root cause, a test that fails without the fix, no shims, no weakened checks.
 4. Jini-layer fixes go to the steward. Tovu-layer fixes are landed by tovu-88 after reviewing the diff.
+
+## Jini 0.7.16 wiring notes (from the Jini steward, 12-11)
+- Build the provider host once, over the registry the plugin loader fills (`createPluginProviderHost` from `@jini-ai/plugins/host`), with contracts `ai_trace` and `observability`. Each `validate` receives the port itself, not `{ port }`.
+- `host.initialize({ contract, id: 'sqlite_trace', input }, { factoryOptions })` returns a lease `{ port, isCurrent, dispose }`, or undefined when the provider is unavailable. Use `lease.port`. Dispose the leases first, then the host.
+- `readTraceTimeline` returns `{ traces, run, events, notice? }`. `run` is an array, with one row per resume segment. An unknown ID gives an empty timeline plus a `notice`.
+- `trace-run.mjs` prints Node's SQLite experimental warning on stderr. Set `NODE_NO_WARNINGS=1`.
