@@ -3,6 +3,20 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Jini 0.7.16 bump left admin and site-chat lockfiles stale
+- Discovery: tovu-88, CI run 48912789345 on 800b25a381.
+- Symptom: every job's `npm ci` failed with EUSAGE ("lock file's @jini-ai/core@0.7.15 does not satisfy @jini-ai/core@0.7.16"), so no tests ran.
+- Class / Root: ac19dfc2db bumped ranges in `apps/admin` and `apps/site-chat` package.json but ran `npm install` only at the root. Those two apps keep their own lockfiles, and local checks (lint + tsrs) never run `npm ci`, so nothing caught the mismatch before CI.
+- Fix: lock-only refresh in both apps (8b79f168bd). Any dependency bump must refresh all three lockfiles: root, apps/admin and apps/site-chat.
+- Status: FIXED-PENDING-CI.
+
+## 2026-12-11 — Desktop relocation test held its SQLite lock with a second SQLite copy
+- Discovery: tovu-88, CI run 48912789345 (Desktop tests); also present in coverage run 48901657685.
+- Symptom: `nested-sites-migration.test.ts` "SQLite lock or live WAL holder refuses relocation" failed on darwin and win32: the site moved while the test held BEGIN EXCLUSIVE.
+- Class / Root: #19 (3b8330097c) moved the stopped-database probe to node:sqlite. The test still took the lock through better-sqlite3 in the same process. Two SQLite libraries in one process don't share POSIX lock state, so the probe saw the database as free. Production is unaffected, because Tovu uses one driver per process and the real holder is a separate process. The hazard is mixing drivers in one process.
+- Fix: the in-process holder now opens through the app's driver; the cross-process WAL holder stays on better-sqlite3 (6eed91121f).
+- Status: FIXED-PENDING-CI.
+
 ## 2026-12-11 — Jini 0.7.12 safe-failure sweep masks actionable domain errors
 - Discovery: Codex, CI run 48840362513 on ac4223a669.
 - Symptom: hundreds of route and admin assertions now receive broad fallback text plus `(error ERR-0000-0000-0000-0000)` instead of the specific, actionable validation or refusal message. Examples include newsletter validation (`bad subject` became `Check the newsletter settings and try again`) and settings validation (`value for 'core.site.title' must be 1..200 characters after trimming` became `Check that the value matches the setting type and allowed values`).
