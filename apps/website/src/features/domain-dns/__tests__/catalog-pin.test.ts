@@ -10,7 +10,7 @@ const { readPublicDomain, readPublicDnsName } = toolInputPublicNames({ validator
 import { dnsChangeAgentToolCatalog } from "@jini-ai/devops/dns/site/dns-tools";
 
 /** Pins the model-facing domain/DNS catalogs byte-for-byte, so moving them cannot drift the wording. */
-const PINNED_SHA256 = "5a5af5b23d790688636a1160090879ca72f64d0d99b96584c6400c290a6fd048";
+const PINNED_SHA256 = "8cf181432fb9f3fd4b61ff254f06251a5c03b3afac5d864c0d30acc6fc4c95f7";
 
 test("domain-dns catalogs: ids and permissions are pinned", () => {
   assert.deepEqual([...domainDnsAgentToolCatalog, ...dnsChangeAgentToolCatalog].map((t) => [t.name, t.authorization.permission]), [
