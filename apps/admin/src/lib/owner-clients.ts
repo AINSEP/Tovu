@@ -11,8 +11,8 @@ import { ApiError, describeApiError, requestOnce } from './admin-http/request';
  * @file The host binding of Jini's owner clients: the one place they meet this site's transport.
  *
  * Each client is built once over the admin's single-send `requestOnce` (a lost response never
- * replays an MFA/passkey proof or a recovery rotation), the site's `ApiError` class (only its 401
- * `UNAUTHENTICATED` starts a local-owner bootstrap) and the product redaction options (K3: they
+ * replays an MFA/passkey proof or a recovery rotation), the site's `ApiError` class (only its session and
+ * launch-cookie refusals start a local-owner bootstrap) and the product redaction options (K3: they
  * stay here). Screens import the bound ports from this module; types come from Jini.
  */
 export const ownerMfaPort = createOwnerMfaPort({ requestOnce });
@@ -20,4 +20,15 @@ export const { settings: ownerPasskeySettingsPort, signIn: ownerPasskeySignInPor
 export const { port: ownerRecoveryPort, failure: ownerRecoveryFailure } = createOwnerRecoveryClient({
   requestOnce, describeApiError, redactionOptions: TOVU_ERROR_REDACTION_OPTIONS,
 });
-export const { readInitialAdminSession } = createLocalOwnerSignIn({ apiErrorClass: ApiError, readInitialSession });
+export function isLocalAccessLocked({ error }: { error: unknown }, _optional = {}): boolean {
+  return error instanceof ApiError && error.status === 403 && error.code === 'LOCAL_ACCESS_LOCKED';
+}
+
+// Keep the installed host check, single attempt, settings refresh and original error on refusal.
+export const { readInitialAdminSession } = createLocalOwnerSignIn({
+  apiErrorClass: ApiError,
+  readInitialSession: (ports, options) => readInitialSession({
+    ...ports,
+    isUnauthenticated: (input) => ports.isUnauthenticated(input) || isLocalAccessLocked(input),
+  }, options),
+});

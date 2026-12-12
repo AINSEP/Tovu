@@ -712,6 +712,7 @@ function AdminShell({
   const collapsibleGroups = useCollapsibleNavGroupLabelsHook({ navGroups });
 
   if (checking) return <div className="boot-screen">{tApp({ locale: navLocale, key: "Loading Tovu…" })}</div>;
+  if (props.session.lockedMessage) return <div className="boot-screen" role="alert">{props.session.lockedMessage}</div>;
   if (!user) return <Login onLogin={handleLogin} useAdminLocaleHook={props.useAdminLocaleHook} />;
 
   // Below the authenticated shell so login and boot screens cause no release-feed traffic; unknown

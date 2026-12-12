@@ -4,7 +4,7 @@ import { readAgentScreenContext } from "@jini-ai/admin/shell/lib/agent-screen-co
 import { getAdminDraftIdentity } from "@jini-ai/admin/shell/lib/admin-draft-identity";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import { parsePublishContentToolInput, PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM, decodePublishCriteriaFromQuery } from "@tovu/publish-content-ui";
-import { ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
+import { lockedSessionMessage, ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ContextType, type DragEvent } from "react";
 import { createFrontendSessionBridge, createFrontendRequestCaller, createFrontendNavigationGuard, type FrontendSessionBridge } from "@jini-ai/chat/react";
 import { createAdminShellNavigation } from "@jini-ai/admin/browser/shell-navigation";
@@ -72,6 +72,7 @@ import { adminBrowserStreamPorts } from "./lib/shell-collaborators";
  */
 
 export interface UseAdminSession {
+  lockedMessage?: string | undefined;
   user: AdminUser | null;
   /** `true` until the initial `api.me()` round trip settles (resolved or rejected). */
   checking: boolean;
@@ -103,6 +104,7 @@ export function useAdminSession(_required: Record<string, never> = {}, {
 }: AdminSessionOptions = {}): UseAdminSession {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [checking, setChecking] = useState(true);
+  const [lockedMessage, setLockedMessage] = useState<string>();
   const [effectivePermissions, setEffectivePermissions] = useState<readonly string[] | undefined>(undefined);
   // Ignore a previous session read after logout/relogin; grants must never cross identities.
   const sessionEpoch = useRef(0);
@@ -126,7 +128,12 @@ export function useAdminSession(_required: Record<string, never> = {}, {
         if (sessionEpoch.current !== readEpoch) return;
         acceptSession({ r, setUser, setEffectivePermissions });
       })
-      .catch(() => { if (sessionEpoch.current === readEpoch) { setUser(null); setEffectivePermissions([]); } })
+      .catch((error: unknown) => {
+        if (sessionEpoch.current !== readEpoch) return;
+        setLockedMessage(lockedSessionMessage({ error }));
+        setUser(null);
+        setEffectivePermissions([]);
+      })
       .finally(() => {
         if (sessionEpoch.current !== readEpoch) return;
         initialReadPending.current = false;
@@ -190,7 +197,7 @@ export function useAdminSession(_required: Record<string, never> = {}, {
     await signOutSession({ sessionApi, refs, setters });
   }
 
-  return { user, checking, handleLogin, logout, effectivePermissions };
+  return { user, checking, handleLogin, logout, effectivePermissions, lockedMessage };
 }
 
 /**
