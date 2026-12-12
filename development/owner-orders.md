@@ -35,7 +35,7 @@ Size: EASY = overnight batch 1 · HARD = later
 | 12 | Dependency upgrades for the 99 vulns | Jini | OPEN |
 | 13 | Merge Jenzi software-engineering/design-taste plugins (branch 4 ahead) | Jenzi | OPEN |
 | 14 | Expo onboarding skill | Jini | OPEN |
-| 15 | Calendar agentic plugin + regular plugin (12-09). Owner 12-11: NOT a @jini-ai/calendar package — an agentic plugin | Tovu | OPEN |
+| 15 | Calendar agentic plugin + regular plugin (12-09). Owner 12-11: NOT a @jini-ai/calendar package — an agentic plugin | Jini+Tovu | IN PROGRESS: built on Jini branch codex/calendar-plugin (unmerged); Savant gap review 12-11 = adopt after fixes (no public/static export, no list view, app-specific manifest key, no workspace scoping, 3 real bugs) — Jini steward fixing on that branch; Tovu wires host binding, routes, persistence, consent, static publish after |
 | 16 | Cookie consent auto-arm + tracker hold; publish no longer refused (12-09) | Jini+Tovu | FIXED-PENDING-CI (ad50ea5d31) |
 | 18 | Desktop on Electron 45.7.0 (12-09) | Tovu | FIXED-PENDING-CI (1c75548476) |
 | 19 | Tovu on node:sqlite, better-sqlite3 fallback only (12-09) | Tovu | FIXED-PENDING-CI (3b8330097c, desktop typecheck fix 667ad26b68); delete Tovu sqlite-driver.ts once Jini ships openNodeSqliteClient |
