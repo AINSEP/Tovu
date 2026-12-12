@@ -29,8 +29,9 @@ function deps(): TovuSiteGuideDeps {
 }
 const context = (input: unknown): ToolExecutionContext => ({ executionId: "guide-test", input, principal: { id: "caller-from-context" } as ToolExecutionContext["principal"], run: { id: "test-run" } as ToolExecutionContext["run"], signal: new AbortController().signal });
 test("site_guide publishes a valid overview example on its own registration", () => {
-  const { descriptor } = buildSiteGuideRegistrations({ deps: deps() })[0]!;
-  assert.equal(descriptor.id, "site_guide");
+  const registration = buildSiteGuideRegistrations({ deps: deps() }).find(tool => tool.descriptor.id === "site_guide");
+  assert.ok(registration, "site_guide");
+  const { descriptor } = registration;
   const { id, inputExample } = descriptor;
   assert.deepEqual(inputExample, { operation: "overview" }, id);
   const roundTripped = JSON.parse(JSON.stringify(inputExample));
