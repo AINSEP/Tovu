@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useRouteLocation } from "@jini-ai/admin/shell/lib/router";
-import { mintEditorRevision, useAdminContentEditor, type AdminContentTarget, type DetailPanel } from "./admin-live-content";
+import { mintEditorRevision, useAdminContentEditor, type AdminContentTarget, type DetailPanel, type PanelCommands } from "./admin-live-content";
 
 type PanelActions = Pick<Extract<AdminContentTarget, { panel: DetailPanel }>, "move" | "selectedPlacement">;
 
@@ -21,4 +21,13 @@ export function useAdminDetailPanel(
 
 export function recordPaths({ base, row }: { base: string; row: { id: string; slug: string } | null }, _optional = {}): string[] {
   return row ? [row.id, row.slug].filter(key => key && key !== "new").map(key => base + "/" + encodeURIComponent(key)) : [];
+}
+
+/** Mounted controls have no saved record version. Bind them to the full location,
+ * including tab changes that leave the admin route path unchanged. */
+export function useAdminPanelCommands(commands: PanelCommands, _optional = {}): void {
+  const [path = ""] = useRouteLocation().split("?", 1);
+  const mount = useRef(null);
+  const href = typeof window === "undefined" ? undefined : window.location.href;
+  useAdminContentEditor({ editor: { path, commands, mount, isCurrent: () => window.location.href === href } });
 }
