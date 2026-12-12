@@ -46,6 +46,7 @@ import { consentToolHost } from "#src/features/consent/host-bindings";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { contributeSiteGuideTools } from "./site-guide-tools.js";
 import { contributeAgentPauseTools } from "./agent-pause-tools.js";
+import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
 import { requireHumanConfirm as requireRoutineHumanConfirm } from "#src/contracts/core/human-confirm";
 import { contributeSiteUpdateTools, type SiteUpdateCheckRuntime } from "#src/features/site-update/tools";
@@ -434,6 +435,7 @@ export function installFirstPartyToolContributors(
     mediaConversionPorts = createMediaConversionPorts({ env }),
     readInstallAttachment = createPluginInstallAttachmentReader({}, { uploadDirectory: chatAttachmentsDir }),
     routines,
+    localAccess,
     siteStorage,
   }: {
     deployOpsRegistry?: DeployOpsRegistry;
@@ -454,6 +456,7 @@ export function installFirstPartyToolContributors(
     readInstallAttachment?: InstallAttachmentReader;
     /** The serving site's bound routine commands. Absent (release flag off, web-only, export) the four routine tools are never registered. */
     routines?: RoutineToolHost;
+    localAccess?: LocalAccessToolHost;
     /** The serving process's storage port, the same one `/api/admin/storage/*` mounts. Absent in every
      *  other app (exporter, attached serve, hermetic tests): the storage tools then refuse in plain words. */
     siteStorage?: SiteStoragePort;
@@ -473,6 +476,7 @@ export function installFirstPartyToolContributors(
   installCredentialSaveTools(contributions);
   installWorkspaceToolContributors(contributions);
   installAdminParityTools({ contributions });
+  contributions.contributors.register({ contribution: contributeLocalAccessTools({ host: localAccess }) });
   if (routines) contributions.contributors.register({ contribution: contributeRoutineTools({ ...routines, requireHumanConfirm: requireRoutineHumanConfirm }) });
   installStorageTools(contributions, { siteStorage });
 }

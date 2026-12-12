@@ -19,6 +19,7 @@ import type { ToolExecutor } from "@jini-ai/daemon";
 import { constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
 
 import { MAGIC_LINK_PER_EMAIL, createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
+import { LOCAL_ACCESS_TOOL_IDS } from "#src/contracts/core/tool-metadata/local-access";
 import { ROUTINE_TOOL_IDS } from "@jini-ai/core/tool-metadata/routines";
 import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { FederatedApprovalDeps } from "./external-mcp-call-confirmation.js";
@@ -97,7 +98,8 @@ export interface AdminCommandSurfaceOptions {
    * Who may DISCOVER the four routine tools: the live owner of a ready site. Absent means nobody, so
    * an unbound/global or visitor view omits them. Invocation rechecks authority again in the handler.
    */
-  readonly routineDiscovery?: RoutineDiscovery;
+  readonly routineDiscovery?: OwnerDiscovery;
+  readonly localAccessDiscovery?: OwnerDiscovery;
   /**
    * Human-confirm's optional receipt port (P3-T3.T): trusted routine context for a tracked routine run,
    * else undefined. Rides on the surfaces every first-party tool gets; it observes and never answers.
@@ -134,11 +136,20 @@ export interface AdminCommandSurfaceOptions {
 }
 
 /** The per-principal gate for routine discovery (see {@link AdminCommandSurfaceOptions.routineDiscovery}). */
-type RoutineDiscovery = { readonly isVisible: (required: { readonly principalId: string }, optional?: Record<string, never>) => Promise<boolean> };
+type OwnerDiscovery = { readonly isVisible: (required: { readonly principalId: string }, optional?: Record<string, never>) => Promise<boolean> };
 
-/** Which routine ids to hide from this principal: all four unless the discovery gate says they are the ready site's owner. */
-async function routineIdsHiddenFrom({ discovery, principalId }: { discovery: RoutineDiscovery | undefined; principalId: string }, _optional = {}): Promise<ReadonlySet<string>> {
-  return discovery && (await discovery.isVisible({ principalId }, {})) ? new Set() : ROUTINE_TOOL_IDS;
+type DiscoveryOptions = Pick<AdminCommandSurfaceOptions, "routineDiscovery" | "localAccessDiscovery">;
+
+/** These two owner-only surfaces have independent availability checks. */
+async function hiddenOwnerTools({ options, principalId }: { options: DiscoveryOptions; principalId: string }) {
+  const hidden = new Set<string>();
+  if (!await options.routineDiscovery?.isVisible({ principalId })) {
+    for (const id of ROUTINE_TOOL_IDS) hidden.add(id);
+  }
+  if (!await options.localAccessDiscovery?.isVisible({ principalId })) {
+    for (const id of LOCAL_ACCESS_TOOL_IDS) hidden.add(id);
+  }
+  return hidden;
 }
 
 /** Stable discovery-filter port of `createChatDeleteScope`'s scope. */
@@ -431,7 +442,7 @@ function createSurfaceDiscovery({ registry, skillRevision }: { registry: ToolReg
 function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled, skillRevision }: {
   registry: ToolRegistry; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>;
   executor: ToolExecutor; syncInstalled: () => Promise<void>; skillRevision: () => number;
-}, options: Pick<AdminCommandSurfaceOptions, "routineDiscovery" | "toolAttemptAudit">): Pick<AdminCommandSurface, "providerTools" | "executeTool"> {
+}, options: DiscoveryOptions & Pick<AdminCommandSurfaceOptions, "toolAttemptAudit">): Pick<AdminCommandSurface, "providerTools" | "executeTool"> {
   const discovery = createSurfaceDiscovery({ registry, skillRevision });
   const surface = createCommandSurface<CallContext>({
     // The executor prepares these descriptors (schema, example and quarantine reason).
@@ -453,14 +464,14 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       const normalized = normalizeProviderCall(call);
       if (!normalized.ok) return { content: normalized.message, isError: true };
       await syncInstalled();
-      const hidden = await routineIdsHiddenFrom({ discovery: options.routineDiscovery, principalId: principal.id });
+      const hidden = await hiddenOwnerTools({ options, principalId: principal.id });
       return deleteScope.fresh({ principalId: principal.id, run: () =>
         surface.executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
     },
   };
 }
 
-function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, routineDiscovery }: { executor: ToolExecutor; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>; syncInstalled: () => Promise<void>; routineDiscovery?: RoutineDiscovery }): AdminCommandSurface['daemonCalls'] {
+function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, options }: { executor: ToolExecutor; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>; syncInstalled: () => Promise<void>; options: DiscoveryOptions }): AdminCommandSurface['daemonCalls'] {
   return {
       executor: {
         ...executor,
@@ -471,7 +482,7 @@ function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, sync
       },
       listToolsFor: async ({ principalId }) => {
         await syncInstalled();
-        const hidden = await routineIdsHiddenFrom({ discovery: routineDiscovery, principalId });
+        const hidden = await hiddenOwnerTools({ options, principalId });
         return deleteScope.fresh({ principalId, run: () => visibleRegistry.list({}).filter(tool => !hidden.has(tool.id)) });
       },
     };
@@ -481,7 +492,7 @@ function createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, visibl
   return {
     ...routeDeps,
     magicLinkPerEmailLimiter,
-    listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(visibleRegistry) }),
+    listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(visibleRegistry).filter(entry => !LOCAL_ACCESS_TOOL_IDS.has(entry.id)) }),
   };
 }
 
@@ -529,7 +540,7 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
     readExternalMcpToolNames: ({ serverId, admissionRevision }) => readFrozenFederationToolNames({
       registry, connectionId: serverId, origin: { kind: "roster", admissionRevision },
     }),
-    daemonCalls: createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, routineDiscovery: options.routineDiscovery }),
+    daemonCalls: createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, options }),
   };
 }
 

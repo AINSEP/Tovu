@@ -67,6 +67,9 @@ test("the owner discovers both direct controls and changes both ways without a c
 test("standalone, non-owners, visitors and demoted owners cannot discover or directly invoke local access", async () => {
   const { deps, errors, owner, list, exec, describe, writes } = await fixture();
   const standalone = createAssistantByokModule({ routeDeps: deps, reporter: errors.reporter }).toolSurface;
+  assert.ok(!(await standalone.daemonCalls.listToolsFor({ principalId: owner })).some(tool => tool.id === get || tool.id === set));
+  assert.notEqual((await standalone.executor.execute({ principal: { id: owner }, run: { id: "offline" }, toolId: get, input: {} })).status, "completed");
+  assert.equal((await list(owner)).length, 2);
   const { workspaceId } = deps;
   for (const { roleId } of await deps.principalRoleRepo.listByPrincipalId({ workspaceId, principalId: owner })) {
     for (const { policyId } of await deps.rolePolicyRepo.listByRoleId({ workspaceId, roleId })) {
@@ -82,8 +85,6 @@ test("standalone, non-owners, visitors and demoted owners cannot discover or dir
       assert.notEqual((await exec(id, toolId, toolId === get ? {} : { localAccess: "locked" })).status, "completed");
     }
   }
-  assert.ok(!(await standalone.daemonCalls.listToolsFor({ principalId: owner })).some(tool => tool.id === get || tool.id === set));
-  assert.notEqual((await standalone.executor.execute({ principal: { id: owner }, run: { id: "offline" }, toolId: get, input: {} })).status, "completed");
   assert.deepEqual(writes, []);
 });
 
@@ -108,7 +109,8 @@ test("the owning shell alone can switch via its workspace session and receives a
     });
   assert.equal((await post({}, "foreign")).status, 404);
   assert.equal((await post({ "x-tovu-desktop-owner-signin": "" }, deps.workspaceId, get)).status, 403);
-  for (const headers of [{ "test-caller": "editor" }, { authorization: "machine" }, { "x-tovu-desktop-owner-signin": "" }, { origin: "https://foreign.example" }]) {
+  const denied: Record<string, string>[] = [{ "test-caller": "editor" }, { authorization: "machine" }, { "x-tovu-desktop-owner-signin": "" }, { origin: "https://foreign.example" }];
+  for (const headers of denied) {
     const response = await post(headers);
     assert.equal(response.status, 403);
     assert.equal(response.headers.get("set-cookie"), null);

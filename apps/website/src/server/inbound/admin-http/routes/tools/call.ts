@@ -2,7 +2,9 @@ import type { ToolDescriptor } from "@jini-ai/core";
 import { defineJsonRoute, err, ok, validationError, type Result, type RouteInputContext, type RouteErrorPorts, type ServerApiError } from "@jini-ai/core/contracts/server";
 import type { ToolExecutionResult, ToolExecutor } from "@jini-ai/daemon";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
+import { LOCAL_ACCESS_SET, LOCAL_ACCESS_TOOL_IDS } from "#src/contracts/core/tool-metadata/local-access";
+import { canManageLocalAccess, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
 import type { OperatorPrincipalRecord } from "../../dev-auth.js";
 
@@ -15,7 +17,14 @@ type CallInput = { toolId: string; input: Record<string, unknown> };
 type CallOutput = { data: unknown; executionId: string };
 type OperatorRun = { id: string; initiator: "operator-session" };
 
+export interface LocalAccessShell {
+  acceptsCapability(required: { req: Request }): boolean;
+  appendCookie(required: { req: Request; res: Response }): void;
+}
+
 export interface AdminToolCallDeps extends AdminJsonRoutePortDeps {
+  localAccess?: LocalAccessToolHost & LocalAccessShell;
+  trustedShell?: { appendCookie(): void };
   execute: ToolExecutor["execute"];
   describe(required: { toolId: string }): ToolDescriptor | undefined;
   mintOperationId(): string;
@@ -28,15 +37,15 @@ function asRecord({ value }: { value: unknown }, _optional = {}): Record<string,
 
 function parseCall({ body, query }: Pick<RouteInputContext, "body" | "query">, _optional = {}): Result<CallInput> {
   if (Object.keys(query).length !== 0) {
-    return err({ error: validationError({ message: "Send the redirect edit in the request body, without query parameters." }) });
+    return err({ error: validationError({ message: "Send the tool call in the request body, without query parameters." }) });
   }
   const candidate = asRecord({ value: body });
   if (!candidate || Object.keys(candidate).some(key => key !== "toolId" && key !== "input")) {
-    return err({ error: validationError({ message: "Send only toolId and input when editing redirects." }) });
+    return err({ error: validationError({ message: "Send only toolId and input when calling a tool." }) });
   }
   const input = asRecord({ value: candidate.input });
   if (typeof candidate.toolId !== "string" || !input) {
-    return err({ error: validationError({ message: "Enter a tool ID and send its redirect fields as an object." }) });
+    return err({ error: validationError({ message: "Enter a tool ID and send its input as an object." }) });
   }
   return ok({ value: { toolId: candidate.toolId, input } });
 }
@@ -83,12 +92,30 @@ function failedCall({ result }: { result: ToolExecutionResult }, _optional = {})
     message: `${EDIT_RESULT_UNKNOWN} ${CHECK_REDIRECT_LIST}` } });
 }
 
+async function handleLocalAccess({ call, context, deps, signal }: {
+  call: CallInput; context: OperatorPrincipalRecord; deps: AdminToolCallDeps; signal: AbortSignal | undefined;
+}): Promise<Result<CallOutput>> {
+  if (!deps.trustedShell || !await canManageLocalAccess({ host: deps.localAccess, principalId: context.id })) {
+    return err({ error: { code: "FORBIDDEN", message: "Open this site as the owner in Tovu Desktop." } });
+  }
+  const result = await deps.execute({ ...call, principal: { id: context.id },
+    run: { id: `operator-session:${deps.mintOperationId()}` } }, signal ? { signal } : {});
+  if (result.errorKind === "validation") return err({ error: validationError({ message: "Check the local access mode and input fields." }) });
+  const localAccess = asRecord({ value: result.output })?.localAccess;
+  if (result.status !== "completed" || (localAccess !== "locked" && localAccess !== "open")) {
+    return err({ error: { code: "SERVICE_UNAVAILABLE", message: "Local access could not be confirmed. Check Tovu Desktop and retry." } });
+  }
+  if (call.toolId === LOCAL_ACCESS_SET && localAccess === "locked") deps.trustedShell.appendCookie();
+  return ok({ value: { data: { localAccess }, executionId: result.executionId } });
+}
+
 async function handleCall({ input: call, context, deps }: {
   input: CallInput; context?: OperatorPrincipalRecord | undefined; deps: AdminToolCallDeps;
 }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<Result<CallOutput>> {
   if (!context) return err({ error: { code: "UNAUTHORIZED", message: "Sign in to the admin to edit redirects." } });
+  if (LOCAL_ACCESS_TOOL_IDS.has(call.toolId)) return handleLocalAccess({ call, context, deps, signal });
   if (!isPilotTool(call) || !admitted({ descriptor: deps.describe({ toolId: call.toolId }) })) {
-    return err({ error: { code: "FORBIDDEN", message: "Only redirect creation and updates are available through this admin tool route." } });
+    return err({ error: { code: "FORBIDDEN", message: "Only redirect creation and updates and local access controls are available through this admin tool route." } });
   }
   const { toolId, input } = call;
   const fields: readonly string[] = TOOL_FIELDS[toolId];
@@ -111,12 +138,16 @@ const toolCallRoute = defineJsonRoute<CallInput, CallOutput, AdminToolCallDeps, 
   handle: handleCall,
 }, { requireSameOrigin: true });
 
-/** Bind the two edit-class redirect tools without granting the session additional permissions. */
+/** Local access additionally requires the scoped proof injected into the owned Electron session. */
 export function registerAdminToolCallRoute({ app, errors, deps }: {
   app: Express; errors: RouteErrorPorts; deps: AdminToolCallDeps;
 }, _optional = {}): void {
   mountAdminJsonRoute({ app, errors, spec: toolCallRoute, deps }, {
     authorization: "direct",
+    requestDeps: ({ req, res, deps }) => {
+      const host = deps.localAccess;
+      return host?.acceptsCapability({ req }) ? { ...deps, trustedShell: { appendCookie: () => host.appendCookie({ req, res }) } } : deps;
+    },
     sessionCredentialOnly: { permission: "admin.redirects.manage", message: "Sign in with an operator session to edit redirects. API keys are not accepted here." },
     workspaceRefusal: () => ({ status: 404, body: { error: { code: "NOT_FOUND", message: "This admin session cannot edit redirects in that workspace." } } }),
     failure: { operation: "admin.tools.call", code: "INTERNAL_ERROR",
