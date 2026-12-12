@@ -20,7 +20,8 @@ import { createDaemonSupervisor, type DaemonSupervisorRequired } from "@jini-ai/
 import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 import { createNodeDaemonProcessAdapter, createNodeIpcChannel, createNodeSupervisorScheduler, createSupervisorRegistry,
   type NodeDaemonProcessOptions, type SupervisorRegistry } from "@jini-ai/sidecar/supervisor/node";
-import { daemonControlRequest, daemonEndpoint, siteIdleStopReply, type DaemonSiteRegistration } from "@tovu/contracts/daemon-connection";
+import type { LocalAccess } from "@tovu/contracts/local-access";
+import { localAccessReply, daemonControlRequest, daemonEndpoint, siteIdleStopReply, type DaemonSiteRegistration } from "@tovu/contracts/daemon-connection";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import type { CliMode } from "./tovu-server.ts";
 import { createAtomicWriterPort } from "@jini-ai/node-adapters/fs";
@@ -31,7 +32,10 @@ const nodeAtomicWriter = createAtomicWriterPort({ writeFileAtomicAsync, writeJso
 /** Platform's process functions behind core's port (node-adapters takes them injected). */
 const nodeProcessControl = createProcessControlPort({ functions: { listProcessSnapshots, stopProcesses, waitForProcessExit } });
 
+type Mode = { localAccess: LocalAccess };
 export interface DesktopAgentServiceOptions {
+  readonly localAccess?: { read(): LocalAccess; set(input: Mode): Promise<Mode> };
+  readonly getMcpConnection?: () => Promise<{ url: string; token: string }>;
   readonly spawn?: NodeDaemonProcessOptions["spawn"];
   readonly registry?: SupervisorRegistry;
   readonly reporter?: Pick<ErrorReporter, "record">;
@@ -119,7 +123,7 @@ interface ServiceState {
   readonly notices: Set<(input: { pid: number }, options?: Record<string, never>) => void>;
   readonly withdrawals: Map<SiteScopeKey, Promise<void>>;
 }
-type ServiceContext = { state: ServiceState; supervisor: Supervisor; reporter?: Pick<ErrorReporter, "record"> };
+type ServiceContext = Pick<DesktopAgentServiceOptions, "localAccess" | "getMcpConnection"> & { state: ServiceState; supervisor: Supervisor; reporter?: Pick<ErrorReporter, "record"> };
 /** One owned child's control binding: the workspace it proved and whether it is gone. */
 type SiteBinding = { workspaceId: string | undefined; closed: boolean };
 
@@ -295,6 +299,15 @@ async function handleBoundSiteControl({ ctx, binding, scopeKey, child, siteDir, 
 async function handleSiteControl({ ctx, binding, scopeKey, child, siteDir, payload }: ControlArgs, _options = {}) {
   if (binding.closed) throw new Error("site server disconnected");
   const request = daemonControlRequest.parse(payload);
+  if (request.operation === "localAccess.set" || request.operation === "localAccess.connection") {
+    if (!binding.workspaceId || !ctx.localAccess || ctx.state.stopping) throw new Error("Unavailable desktop control");
+    if (request.operation === "localAccess.set") return ctx.localAccess.set({ localAccess: request.localAccess });
+    if (ctx.localAccess.read() !== "locked" || !ctx.getMcpConnection) throw new Error("Unavailable connection");
+    const connection = await ctx.getMcpConnection();
+    if (binding.closed || ctx.localAccess.read() !== "locked") throw new Error("Unavailable connection");
+    return { url: connection.url, token: connection.token };
+  }
+  if (request.operation === "localAccess.apply") throw new Error("Unexpected site control");
   if (request.operation === "parking") { ctx.supervisor.markParking({ pid: request.pid }, {}); return {}; }
   if (request.operation === "ready" || request.operation === "unavailable" || request.operation === "stopIfIdle") throw new Error("unexpected site control");
   return handleBoundSiteControl({ ctx, binding, scopeKey, child, siteDir, request });
@@ -355,6 +368,11 @@ function bindOwnedServer({ ctx, child, siteDir }: { ctx: ServiceContext; child: 
   state.bindings.add(dispose);
   child.once("disconnect", dispose);
   return { setIdentity({ siteId }: { siteId: string }, _options = {}) { binding.workspaceId = siteId; }, dispose,
+    connected: () => !binding.closed && child.connected,
+    async applyLocalAccess({ localAccess }: Mode, _optional = {}) {
+      if (!binding.workspaceId || binding.closed) throw new Error("Unavailable site control");
+      return localAccessReply.parse(await control.request({ payload: { operation: "localAccess.apply", localAccess } }));
+    },
     stopIfIdle(_required = {}, _options = {}): Promise<boolean> { return stopSiteIfIdle({ control, binding }); },
   };
 }
@@ -377,7 +395,7 @@ export function createDesktopAgentService({ repoRoot, registryPath, cliMode = "c
   };
   const redact = createSiteRedactor({ state });
   const processPorts = createDaemonPorts({ state, repoRoot, registry, spawnEnv, args: daemonLaunch({ repoRoot, cliMode }), redact }, optional);
-  const ctx: ServiceContext = { state, reporter: optional.reporter, supervisor: createDesktopSupervisor({ state, processPorts, registry }, optional) };
+  const ctx: ServiceContext = { localAccess: optional.localAccess, getMcpConnection: optional.getMcpConnection, state, reporter: optional.reporter, supervisor: createDesktopSupervisor({ state, processPorts, registry }, optional) };
 
   return {
     demand: (config: ScopedSite, { server }: { server?: ChildProcess } = {}) => demandSite({ ctx, config }, { server }),
