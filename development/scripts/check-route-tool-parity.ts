@@ -15,6 +15,7 @@
  *
  * Report mode exits 0 after reporting parity issues. `--strict` requires every live route to be
  * triaged and rejects invalid mappings and new gaps or intentional exemptions by exact route ID.
+ * Strict mode also rejects unclassified admin, site chat and desktop controls and new knownGaps.
  * The same check validates request variants, frontend capabilities and page context, and ratchets
  * legacy write expressions by their exact control IDs.
  * The exact-ID debt rule has since changed to counts by method and sorted literal body keys, independent of file or path.
@@ -38,7 +39,7 @@ import { FRONTEND_CONTROL_CAPABILITIES, READ_ONLY_FRONTEND_CAPABILITY_IDS } from
 import { ALL_CHAT_DELETE_TOOLS } from "../../apps/website/src/assistant/permanent-delete-tool-gate.js";
 import { buildEvalToolRegistry } from "../evals/tool-search-eval-registry.js";
 import { listRoutes, type RouterLayer } from "./lib/admin-route-walk.js";
-import { checkToolInvokeImports, scanAdminRequestSites, type ControlSourceKind } from "./lib/route-tool-control-sources.js";
+import { checkToolInvokeImports, discoverUiControls, scanAdminRequestSites, type ControlSourceKind } from "./lib/route-tool-control-sources.js";
 import { debtAtBase } from "./lib/debt-base.mjs";
 import { checkStrictParity, classifyParity, seedParity, type ParityFile, type ParityReport, type ParityTool } from "./lib/route-tool-parity.js";
 
@@ -146,7 +147,7 @@ function checkLiveContextProvider({ problems }: { problems: string[] }, _optiona
   }
 }
 
-function liveControls({ tools }: { tools: readonly LiveTool[] }, _optional = {}) {
+async function liveControls({ tools }: { tools: readonly LiveTool[] }, _optional = {}) {
   const sources = new Map<string, ControlSourceKind>();
   const invokeIds = new Map<string, string>();
   const discoveryProblems: string[] = [];
@@ -164,7 +165,20 @@ function liveControls({ tools }: { tools: readonly LiveTool[] }, _optional = {})
   for (const capability of FRONTEND_CONTROL_CAPABILITIES) sources.set(`frontend:${capability.id}`, "frontend");
   const contexts = pageContexts({ problems: discoveryProblems });
   for (const id of contexts.keys()) sources.set(id, "context");
-  return { sources, invokeIds, contexts, discoveryProblems, tools: new Map(tools.map(tool => [tool.id, tool])) };
+  const ui = await liveUiControls();
+  return { ui, sources, invokeIds, contexts, discoveryProblems, tools: new Map(tools.map(tool => [tool.id, tool])) };
+}
+
+async function liveUiControls() {
+  // The Electron workspace uses .ts imports and its own compiler settings. Read its real table
+  // through the same tsx loader without pulling Electron into the website compilation.
+  const desktop = await import(new URL("../../apps/desktop/src/sites-mcp-tools.ts", import.meta.url).href);
+  const descriptors: { name: string }[] = desktop.describeSitesMcpTools({});
+  return {
+    controls: discoverUiControls({ root: repoRoot }),
+    audit: readSource({ file: "development/audits/2026-12-11-ai-parity.md" }),
+    desktopTools: new Set(descriptors.map(tool => tool.name)),
+  };
 }
 
 function adminRoutes(): { method: string; path: string }[] {
@@ -216,7 +230,7 @@ if (args.seed) {
   writeFileSync(parityFile, `${JSON.stringify(file, null, 2)}\n`);
   console.log(`seeded ${path.relative(repoRoot, parityFile)}`);
 }
-const input = { routes, toolIds: new Set(tools.map((t) => t.id)), file, controls: liveControls({ tools }) };
+const input = { routes, toolIds: new Set(tools.map((t) => t.id)), file, controls: await liveControls({ tools }) };
 const { report, problems } = base
   ? checkStrictParity({ ...input, base: base.data })
   : { report: classifyParity(input), problems: [] };

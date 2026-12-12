@@ -1,5 +1,7 @@
 /** Text scan of repository-owned request expressions. Package-owned mutations stay in route parity. */
 import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import ts from "typescript";
 
 export type ControlSourceKind = "request" | "adapter" | "invoke" | "frontend" | "context";
@@ -136,4 +138,120 @@ export function checkToolInvokeImports({ file, source }: { file: string; source:
   return imports.filter(name => (ISOLATED.test(file) && FOREIGN.test(name))
     || (CAPABILITY.test(file) && name.includes("tool-invoke")))
     .map(name => `forbidden tool-invoke dependency: ${file} -> ${name}`);
+}
+
+const CONTROL_TAG = /^(?:button|input|textarea|select|summary|a|form)$|(?:Button|Input|Select|Toggle|Checkbox|Switch|Radio|Slider|Link|Dropzone|DragHandle|EditorContent|ChatPane|ChatFab|Stepper|Picker|FindBar|Controls?|InfoTip|Menu|MenuItem|TabBar)$/;
+const HOST_CONTROLS = new Set([
+  "ChatCleanupPanel", "ChatCleanupSelectionActions", "ExecutionTab", "AssistantDaemonRestart", "AdminSubagents",
+  "AdminPermanentDeletes", "VisitorAssistantPanel", "VisitorToolsPanel", "ContentAnalysisCard", "PostEditorActions",
+  "PostCoverImage", "PostSettingsDialog", "PostEditorViewBar", "LoginScreen", "OwnerRecoverySignInScreen",
+  "PasskeySignIn", "TotpSettings", "PasskeySettings", "RecoveryCodesCard", "JiniRecoveryCodesCard", "DockShell", "Media", "MediaProvidersTab", "ExternalProvidersPanel",
+  "SiteListToolbar", "AllSitesTabScreen", "SiteTrashTabScreen", "ScrollJumpButtons", "PostEditorNotices",
+]);
+const CONTROL_ROLE = /^(?:button|checkbox|combobox|link|menuitem|option|radio|slider|switch|tab|textbox|treeitem)$/;
+const ACTIONS = new Set([
+  "click", "onClick", "onDoubleClick", "onChange", "onInput", "onSubmit", "onSelect", "onToggle", "onDrop",
+  "onDragStart", "onKeyDown", "onPointerDown", "onMouseDown", "onPress", "onAction", "onConfirm", "onCancel",
+  "onReset", "onClose", "onSave", "onDelete", "onRemove", "onAdd", "onOpen", "onEdit", "onRetry", "onRefresh",
+  "onCreate", "onImport", "onExport", "onSend", "onStop", "onUpload", "onDownload", "onConfigChange",
+  "onTestConnection", "onDismiss", "onDropCapture", "onCreateWebsite", "onOpenAppearance", "onSelectTab",
+  "onCloseTab", "onSelectSection", "onOpenDetails", "onUseExisting", "onPublish", "onDeleteClick",
+  "onOpenSettings", "onFiles", "onPlanned",
+]);
+type Opening = ts.JsxOpeningElement | ts.JsxSelfClosingElement;
+export type UiControl = { id: string; line: number };
+
+function inert(tag: string, attrs: ts.JsxAttribute[]): boolean {
+  if (attrs.some(a => a.name.getText() === "disabled" && !a.initializer)) return true;
+  if (tag === "input" && attrs.some(a => a.name.getText() === "readOnly" && !a.initializer) && !attrs.some(a => a.name.getText() === "value")) return true;
+  if (tag === "input" && attrs.some(a => a.name.getText() === "type" && a.initializer?.getText().slice(1, -1) === "hidden")) return true;
+  return false;
+}
+
+function jsxActions(node: Opening): string[] {
+  const tag = node.tagName.getText();
+  const attrs = node.attributes.properties.filter(ts.isJsxAttribute);
+  if (inert(tag, attrs)) return [];
+  const hasControlRole = attrs.some(a => a.name.getText() === "role" && a.initializer
+    && ts.isStringLiteral(a.initializer) && CONTROL_ROLE.test(a.initializer.text));
+  const actions = attrs.filter(a => /^on[A-Z]/.test(a.name.getText())
+    && !/^on(?:Error|SiteUpdated|Started|SitesHome|MessagesChange|FolderDropCaptureReady|PageOpen|Refuse|Resolved|Transcript)$/.test(a.name.getText()));
+  const interactive = CONTROL_TAG.test(tag) || HOST_CONTROLS.has(tag) || hasControlRole || attrs.some(a => a.name.getText() === "contentEditable");
+  if (!interactive && !actions.length) {
+    // Tovu owns the mount, even when the controls themselves render in a shared package.
+    if (node.getSourceFile().fileName.endsWith("/panels.tsx") && /^[A-Z]/.test(tag)
+      && !/^(Placeholder|Suspense|SelectedAdminPanel|PanelRouteLoading|IntegrationsRedirect)$/.test(tag)) return [tag];
+    return [];
+  }
+  if (!interactive && actions.every(a => a.initializer?.getText().endsWith("=> event.stopPropagation()}"))) return [];
+  // A package component can expose several independent controls through its host callbacks.
+  if (/^[A-Z]/.test(tag) && actions.length) return actions.map(a => tag + "." + a.getText());
+  const label = ts.isJsxElement(node.parent) ? node.parent.children.filter(ts.isJsxText).map(c => c.text).join("") : "";
+  return [node.getText() + label];
+}
+
+function propertyActions(node: ts.PropertyAssignment, file: string): string[] {
+  const key = literalKey({ name: node.name });
+  if (file.endsWith("/authentication/model/provider-schemas.ts") && key === "key") return [node.getText()];
+  if (key && ACTIONS.has(key)) {
+    const owner = node.parent.parent;
+    if (ts.isCallExpression(owner) && /^(useContentRefreshSubscription|.*\.subscribe)$/.test(owner.expression.getText())) return [];
+    return [node.getText()];
+  }
+  if (key === "suggestions" && file.startsWith("apps/site-chat/")) return [node.getText()];
+  if (file.endsWith("/panels.tsx") && key === "id" && ts.isStringLiteral(node.initializer)) return [node.getText()];
+  if (file.startsWith("apps/desktop/") && key === "role" && /Menu|close/.test(node.initializer.getText())) return [node.getText()];
+  return [];
+}
+
+function actionSource(node: ts.Node, file: string): string[] {
+  if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) return jsxActions(node);
+  if (ts.isShorthandPropertyAssignment(node) && node.name.text === "ChatPane") return ["ChatPane"];
+  if (ts.isPropertyAssignment(node)) return propertyActions(node, file);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    && /\.on(?:click|change|submit|keydown)$/.test(node.left.getText())) return [node.getText()];
+  if (!ts.isCallExpression(node)) return [];
+  const name = node.expression.getText().split(".").at(-1);
+  const [first] = node.arguments;
+  if (name && /^(automaticUpdatesMenu|productTelemetryMenu|maximumLiveSiteViewsMenu)$/.test(name)) return [name];
+  if (name === "createElement" && first) {
+    const tag = ts.isStringLiteral(first) ? first.text : first.getText();
+    if (CONTROL_TAG.test(tag) || HOST_CONTROLS.has(tag)) return [node.getText()];
+  }
+  if (name === "addEventListener" && first && ts.isStringLiteral(first) && /^(click|keydown|drop|submit|hashchange)$/.test(first.text)) return [node.getText()];
+  return [];
+}
+
+/** Line numbers are diagnostics only. A second identical control must still earn its own mapping. */
+export function scanUiControls({ file, source }: { file: string; source: string }, _optional = {}): UiControl[] {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const seen = new Map<string, number>();
+  const controls: UiControl[] = [];
+  function visit(node: ts.Node): void {
+    for (const action of actionSource(node, file)) {
+      const hint = action.match(/^<?[\w.]+/)?.[0].replace("<", "") ?? "control";
+      const key = hint + ":" + createHash("sha256").update(action.replace(/\s+/g, " ")).digest("hex").slice(0, 12);
+      const index = (seen.get(key) ?? 0) + 1;
+      seen.set(key, index);
+      const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+      controls.push({ id: `${file}#${key}${index > 1 ? "." + index : ""}`, line });
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return controls;
+}
+
+export function discoverUiControls({ root }: { root: string }, _optional = {}): UiControl[] {
+  const controls: UiControl[] = [];
+  for (const app of ["admin", "site-chat", "desktop"]) {
+    const folder = `apps/${app}/src`;
+    for (const relative of readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" })) {
+      const file = `${folder}/${relative.split(path.sep).join("/")}`;
+      if (!/\.[cm]?[tj]sx?$/.test(file) || /\/__(tests|measurements|fixtures|mocks)__\/|\.(test|spec|stories|d)\./.test(file)) continue;
+      const source = readFileSync(path.join(root, file), "utf8");
+      controls.push(...scanUiControls({ file, source }));
+    }
+  }
+  return controls;
 }
