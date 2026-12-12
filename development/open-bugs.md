@@ -3,6 +3,15 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Real-AI run 7 (cancel-retry): Stop and retry work, but a saved draft is reported as "Codex CLI ended with an error"; 3m 30s / 1m 59s for list-and-create; no read→write cue to time Stop
+- Found by: tovu-88 real-AI Codex run (headed, shim, 04:57–05:07Z). Runs: original 98184823-cbb4-4eee-aff1-2f9e1d83b953, cancelled d403ee39-6430-4d67-8fc3-b498cadd316a, retry 397791a3-5d87-4a67-bec2-69aeb988a314.
+- PASS: Stop after the first read ended the run "cancelled" with zero writes, the composer stayed usable, and the same-chat retry gave the three titles in order and made exactly one draft.
+- **Saved work reported as failure (Jini run status):** the original run created `AI Retry 07`, then the dock showed "Codex CLI ended with an error" at 3m 30s and the run was traced `failed`. No outcome exists for "work saved, reply failed"; the CLI error trigger is unknown. It opened with "Reconnecting… 2/5 (workspace routing discovery timed out)".
+- **Overworked turn (Tovu tool guidance):** the retry loaded design guidance, previewed a blank draft, repeated titles, reported unverified mobile/desktop checks, and searched for `check_messages` after the task was done. 41 tools, 2 failed, 1m 59s.
+- **No phase cue in the dock (Tovu dock):** progress showed "Still working" / "Read Tool Result", with no visible switch from reading to writing, so a user can't tell when Stop still prevents writes.
+- Repeats: raw `HTTP 404: UNKNOWN_TOOL` in expanded details (run 5 class, Jini fix queued); check_messages sent through the delegated gateway (run 3); content_read asked for unsupported `createdAt`; dock vs trace counts differ (41/2 vs 56/4); no incident ids; no CLI launch/exit or Stop-request spans (Jini inbox).
+- **Status:** OPEN
+
 ## 2026-12-11 — Real-AI run 6 (long chat): recall solid, but "remember" writes a site note (77 s, timeout); title lookups 26–93 s with raw "HTTP 404"; dock closes on reload
 - Found by: tovu-88 real-AI Codex run (headed, shim, 31 runs, 04:32–04:51Z). Seed run 317b20bd-046a-4b27-8fb7-7e326d721491; turn 2 c643193f-403c-48bc-99f8-ef9bfc5eaf58; turn 11 70ecdd6a-55f4-42d7-a70f-3bd20db67c11. Incidents ERR-6D53-7D65-0461-50B6, ERR-F9E5-ECE3-D7B3-C97C.
 - PASS: 15/15 recalls correct, 62 messages in order across reload, history jump controls work.
