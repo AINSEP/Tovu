@@ -47,10 +47,13 @@ for (const order of [["disk", "crash"], ["crash", "disk"]] as const) {
   test(`disk refusal and a real failure through the same sender (${order.join(" then ")}): only the real failure is an incident`, async t => {
     const logged = t.mock.method(console, "error", () => {});
     const { reporter, records, reports: tracked } = recordingComposedReporter();
-    const { res, replies } = capturingResponse();
     const disk = new DatabaseDiskSpaceError({ freeBytes: 1024 * 1024, requiredBytes: 60 * 1024 * 1024 });
-    for (const kind of order) sendAdminFailure({ res, error: kind === "disk" ? disk : new Error("database is locked"), reporter });
-    const byKind = Object.fromEntries(order.map((kind, index) => [kind, replies[index]!]));
+    const byKind = Object.fromEntries(order.map(kind => {
+      const { res, replies } = capturingResponse();
+      sendAdminFailure({ res, error: kind === "disk" ? disk : new Error("database is locked"), reporter });
+      assert.equal(replies.length, 1);
+      return [kind, replies[0]!];
+    }));
     assert.deepEqual(byKind.disk, { status: 507, body: { code: "INSUFFICIENT_STORAGE", error: disk.message } });
     assert.equal(byKind.crash!.status, 500);
     assert.match(String(byKind.crash!.body.errorId), /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
@@ -139,12 +142,18 @@ test("a non-Error throw is a 500 with the generic message, logged the same way",
 test("an explicit 503 override preserves default 507 behavior for other admin callers", async t => {
   t.mock.method(console, "error", () => {});
   const error = new DatabaseDiskSpaceError({ freeBytes: 0, requiredBytes: 100 });
-  const { reporter } = recordingComposedReporter();
-  let reply: { status: number; body: unknown } | undefined;
-  const res = { status(status: number) { return { json(body: unknown) { reply = { status, body }; } }; } };
-  sendAdminFailure({ res, error, reporter }, { status: 503, code: "CONSENT_UNAVAILABLE", message: "Published enforcement remains in place." });
-  assert.equal(reply?.status, 503);
-  assert.equal((reply?.body as { code: string }).code, "CONSENT_UNAVAILABLE");
-  sendAdminFailure({ res, error, reporter });
-  assert.equal(reply?.status, 507);
+  const { reporter, records, reports } = recordingComposedReporter();
+  const override = capturingResponse();
+  sendAdminFailure({ res: override.res, error, reporter }, { status: 503, code: "CONSENT_UNAVAILABLE", message: "Published enforcement remains in place." });
+  assert.equal(override.replies.length, 1);
+  assert.equal(override.replies[0]!.status, 503);
+  assert.equal(override.replies[0]!.body.code, "CONSENT_UNAVAILABLE");
+  assert.equal(records.length, 1);
+  assert.equal(reports.length, 1);
+
+  const fallback = capturingResponse();
+  sendAdminFailure({ res: fallback.res, error, reporter });
+  assert.deepEqual(fallback.replies, [{ status: 507, body: { code: "INSUFFICIENT_STORAGE", error: error.message } }]);
+  assert.equal(records.length, 1);
+  assert.equal(reports.length, 1);
 });
