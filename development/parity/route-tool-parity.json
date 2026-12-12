@@ -3382,8 +3382,11 @@
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#custom-expiry": {
       "transport": "legacy",
       "action": "Create share with custom expiry",
-      "gap": "The portable share tool does not take the browser’s custom expiry duration.",
-      "issue": "TOVU-PARITY-SITE-SHARE-EXPIRY",
+      "toolId": "site_share_create",
+      "input": {
+        "expiresInDays": 30
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#include-saved-keys": {
