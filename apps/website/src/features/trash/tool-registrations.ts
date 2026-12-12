@@ -1,12 +1,14 @@
 import { withToolMetadata, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import { buildTrashToolRegistrations, trashDerivedRisk, type TrashPort, type TrashToolPolicy } from "@jini-ai/cms/trash";
+import { buildTrashToolRegistrations, trashDerivedRisk, type TrashItem, type TrashPort, type TrashToolPolicy } from "@jini-ai/cms/trash";
 import type { UserRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/trash";
 import { trashDaysRemaining } from "@jini-ai/cms/trash/visibility";
 import { filterVisibleTrashItems, trashPermissionFor, TRASH_PERMISSION_BY_ENTITY_TYPE, TRASH_READ_PERMISSION } from "./permissions.js";
 import type { TrashRegistry } from "@jini-ai/cms/trash";
 import { trashToolEntityTypes } from "./tool-kinds.js";
+import type { TrashDb } from "./db-port.js";
+import { loadTrashPostDisplayKinds } from "./post-display-kinds.js";
 
 /**
  * @file This site's binding of Trash's two agent tools, `trash_list_items` and `trash_restore_item`,
@@ -31,6 +33,7 @@ export interface TrashToolDeps {
   authorize: AuthorizeFn;
   workspaceId: string;
   trash: TrashPort;
+  db: TrashDb;
   clock: { nowIso(): string };
   /** `TRASHABLE`, so `trash_restore_item` can resolve a phase-2 kind's permission the same way the
    *  admin HTTP routes do — see `permissions.ts`'s `trashPermissionFor`. */
@@ -38,6 +41,33 @@ export interface TrashToolDeps {
   /** Resolves `deletedBy` to a username instead of the raw principal id — same source the admin
    *  Trash list route reads (`routes/trash/list.ts`'s `loadUsernamesByPrincipalId`). */
   userRepo: UserRepoPort;
+}
+
+export function trashListDescription({ description }: { description: string }, _optional = {}): string {
+  return description.replace(
+    "Reading this never touches the deleted thing itself, so it works even on items whose content is corrupt.",
+    "When available, displayKind identifies a page or post for display. Use the stored entityType for restore and filters. The list works even when deleted content is corrupt.",
+  );
+}
+
+/** Add display kinds after the shared handler has filtered out unauthorized rows. */
+function withTrashListDisplayKinds({ registration, deps }: { registration: ToolRegistration; deps: TrashToolDeps }, _optional = {}): ToolRegistration {
+  const { descriptor } = registration;
+  return {
+    ...registration,
+    descriptor: {
+      ...descriptor,
+      description: descriptor.description && trashListDescription({ description: descriptor.description }),
+    },
+    handler: async (ctx, options) => {
+      const result = await registration.handler(ctx, options) as { items: Pick<TrashItem, "entityType" | "entityId">[]; nextCursor: string | null };
+      const kinds = await loadTrashPostDisplayKinds({ db: deps.db, workspaceId: deps.workspaceId, items: result.items });
+      return { ...result, items: result.items.map(item => {
+        const displayKind = item.entityType === "post" ? kinds.get(item.entityId) : undefined;
+        return displayKind ? { ...item, displayKind } : item;
+      }) };
+    },
+  };
 }
 
 /** Binds the host's product policy: permissions, visibility, days-left and the two kind lists. */
@@ -62,10 +92,10 @@ function bindTrashPolicy(routeDeps: TrashToolDeps): TrashToolPolicy {
 export function buildTrashRegistrations(routeDeps: TrashToolDeps): ToolRegistration[] {
   // The package registrations plus this site's tool metadata. The name and positional parameter are
   // pinned by existing callers and tests; no handler reads a surface store.
-  return withToolMetadata({
-    registrations: buildTrashToolRegistrations({ deps: { ...routeDeps, trashPolicy: bindTrashPolicy(routeDeps) } }),
-    metadata: toolMetadata,
-  });
+  const registrations = buildTrashToolRegistrations({ deps: { ...routeDeps, trashPolicy: bindTrashPolicy(routeDeps) } });
+  return withToolMetadata({ metadata: toolMetadata, registrations: registrations.map(registration =>
+    registration.descriptor.id === "trash_list_items" ? withTrashListDisplayKinds({ registration, deps: routeDeps }) : registration,
+  ) });
 }
 
 /**

@@ -147,6 +147,7 @@ import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/
 import { newsletterDeliveryAgentToolCatalog } from "@jini-ai/user-management/newsletter/delivery/tool-registrations";
 import { getRedirectsAgentToolCatalog } from "@jini-ai/cms/redirects";
 import { buildTrashAgentToolCatalog } from "@jini-ai/cms/trash";
+import { trashListDescription } from "../../features/trash/tool-registrations.js";
 import { getSeoAgentToolCatalog } from "@jini-ai/cms/seo";
 import { catalog as searchAgentToolCatalog } from "@jini-ai/search/tools";
 import { catalog as commerceStatusCatalog, commerceCatalogToolCatalog } from "@jini-ai/commerce/tools";
@@ -471,14 +472,16 @@ const CATALOG_SCHEMA_OVERRIDE_IDS: ReadonlySet<string> = new Set(["identity_user
 
 test("every wired registration publishes the inputSchema from its catalog entry — the descriptor no longer carries only {id, description}", () => {
   const registrations = registrationsById();
-  // The one sanctioned difference: a retired read tool id in the catalog's prose is pointed at its
-  // content_read card (`createRetiredReadToolIdRewriter`), the same rewrite the collapse applies.
+  // Retired read tool ids in the catalog's prose point at their content_read cards, using the same
+  // rewrite the collapse applies. Trash also supplies its own display-kind guidance.
   const rewrite = createRetiredReadToolIdRewriter({ retiredIds: new Set([...RETIRED_READ_TOOL_TO_CARD.keys()].filter((retired) => !registrations.has(retired))) });
   for (const [id, registration] of registrations) {
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     if (DERIVED_CONTENT_READ_IDS.has(id)) continue; // union schema / concatenated description — see DERIVED_CONTENT_READ_IDS's own doc
     if (CATALOG_SCHEMA_OVERRIDE_IDS.has(id)) continue; // deliberate divergence, asserted honestly in the dedicated test below — see CATALOG_SCHEMA_OVERRIDE_IDS's own doc
-    const catalogDescriptor = { ...registration.descriptor, description: catalogEntry(id).description, inputSchema: catalogEntry(id).inputSchema };
+    const entry = catalogEntry(id);
+    const description = id === "trash_list_items" ? trashListDescription({ description: entry.description }) : entry.description;
+    const catalogDescriptor = { ...registration.descriptor, description, inputSchema: entry.inputSchema };
     // A batchable tool publishes its catalog contract plus `items` — asserted against the REAL
     // derivation (`applyBatchInputs`, including combined approval plans), in the order the assembly applies it (batch, then rewrite).
     // load_agent_plugin is run-scoped: both roots append it after the assembly's batch pass.

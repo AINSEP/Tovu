@@ -116,6 +116,7 @@ function harness(
     workspaceId: WS,
     clock: createFakeClock({ startIso: NOW }),
     trash,
+    db: { run: async () => [] } as TrashToolDeps["db"],
     userRepo,
     authorize: async (params) => {
       authorizeCalls.push({ permission: params.permission, entityType: params.entityType });
@@ -153,7 +154,7 @@ function ctx(input: unknown): ToolExecutionContext {
 const list = (h: Harness, input: unknown = {}) => h.byId.get("trash_list_items")!.handler(ctx(input));
 const restore = (h: Harness, input: unknown) => h.byId.get("trash_restore_item")!.handler(ctx(input));
 
-test("a listed row carries the snapshot, the resolved actor username and the days left — never a read of the entity", async () => {
+test("a listed row carries the snapshot, the resolved actor username and the days left", async () => {
   const h = harness();
   const result = (await list(h)) as { items: Record<string, unknown>[]; nextCursor: string | null };
 
@@ -190,7 +191,7 @@ test("a listed trashItemId resolves the purge target while entityId still restor
   const plan = await purge.prepare(spec.name, id, "principal-1");
   assert.deepEqual(plan.details, [
     { label: "Count", value: "1" },
-    { label: "post", value: "title of content-1 (trash-row-1)" },
+    { label: "post", value: "title of content-1", description: "Trash ID: trash-row-1" },
   ]);
 
   await assert.rejects(purge.prepare(spec.name, listed.entityId, "principal-1"), {

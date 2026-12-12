@@ -73,7 +73,7 @@ function harness() {
   const move = (id = "member-1", workspaceId = WS, expectedVersion = 1) => moveToTrash({
     workspaceId, entityType: "member", entityId: id, expectedVersion, actor: { principalId: "operator", pluginId: "assistant" },
   }, { registry, trash, clock: { nowIso: () => AT }, authorize, readLiveSnapshot: input => readLiveSnapshot(input, { kernel: kernel, registry: registry }) });
-  const tools = buildTrashRegistrations({ registry, trash, authorize, workspaceId: WS, clock: { nowIso: () => LATER },
+  const tools = buildTrashRegistrations({ registry, trash, authorize, workspaceId: WS, clock: { nowIso: () => LATER }, db: kernel,
     userRepo: { findByPrincipalId: async () => null, findByUsername: async () => null, list: async () => [], save: async () => {}, recordLogin: async () => {} },
   });
   const invoke = (id: string, input: unknown) => tools.find(t => t.descriptor.id === id)!.handler({

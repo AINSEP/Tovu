@@ -3,7 +3,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
 import { trashMoveRoute, type TrashMoveFn } from "@jini-ai/cms/admin-http/routes/trash/items";
-import { trashListRoute, type TrashPostDisplayKindsFn } from "@jini-ai/cms/admin-http/routes/trash/list";
+import { trashListRoute } from "@jini-ai/cms/admin-http/routes/trash/list";
 import { trashPurgeRoute } from "@jini-ai/cms/admin-http/routes/trash/purge";
 import { trashRestoreRoute } from "@jini-ai/cms/admin-http/routes/trash/restore";
 import type { TrashEntryGateFn, TrashKindGateFn } from "@jini-ai/cms/admin-http/routes/trash/shared";
@@ -11,6 +11,7 @@ import type { TrashItem, TrashPort, TrashRegistry } from "@jini-ai/cms/trash";
 import type { UserRepoPort } from "@jini-ai/user-management";
 import { type TrashAuthorizeFn } from "@jini-ai/core/contracts/site/cms-trash";
 import { filterVisibleTrashItems, mayActOnEntityType, TRASH_READ_PERMISSION, type TrashDb } from "#src/features/trash/index";
+import { loadTrashPostDisplayKinds } from "#src/features/trash/post-display-kinds";
 import { moveToTrash } from "@jini-ai/cms/trash/site/move-to-trash";
 import { type TrashKindMover } from "@jini-ai/core/contracts/site/cms-trash";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
@@ -93,29 +94,10 @@ function trashKindGate({ deps }: { deps: TrashRouteDeps }, _optional: Record<str
   return (input) => mayActOnEntityType({ deps, ...input });
 }
 
-/**
- * Resolve post/page subtypes without parsing entity payloads or changing trash identity.
- * Authorization has already filtered the input; missing rows leave the additive field absent.
- * @complexity O(p) results for at most one page of visible posts, one column-only query.
- */
-function postDisplayKinds({ deps }: { deps: TrashRouteDeps }, _optional: Record<string, never> = {}): TrashPostDisplayKindsFn {
-  return async ({ items }) => {
-    const ids = items.filter((item) => item.entityType === "post").map((item) => item.entityId);
-    if (ids.length === 0) return new Map();
-    // Only the two subtypes the admin contract names (`AdminTrashItem.displayKind`) are emitted.
-    const posts = await deps.db.run((db) => db.selectFrom("posts")
-      .select(["id", "kind"])
-      .where("workspace_id", "=", deps.workspaceId)
-      .where("id", "in", ids)
-      .where("kind", "in", ["page", "post"])
-      .execute());
-    return new Map(posts.map((post) => [post.id, post.kind]));
-  };
-}
-
 export const registerAdminTrashListRoute: TrashRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: trashListRoute, deps: trashMountDeps({ deps, own: {
-    authorizeEntry: trashEntryGate({ deps }), loadPostDisplayKinds: postDisplayKinds({ deps }),
+    authorizeEntry: trashEntryGate({ deps }),
+    loadPostDisplayKinds: ({ items }: { items: readonly TrashItem[] }) => loadTrashPostDisplayKinds({ db: deps.db, workspaceId: deps.workspaceId, items }),
     // The same host value `createTrashService` stamps with, echoed so the admin header states it.
     retentionDays: TRASH_RETENTION_DAYS,
     filterVisible: ({ principalId, items }: { principalId: string; items: readonly TrashItem[] }) => filterVisibleTrashItems({ deps, principalId, items }),

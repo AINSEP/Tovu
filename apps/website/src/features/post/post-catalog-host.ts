@@ -10,4 +10,8 @@ export const postAgentToolCatalog = createPostAgentToolCatalog({
   postIdExample: "post-spring-newsletter",
   tiptapDocSchema: TIPTAP_DOC_SCHEMA,
   copy: { contentPostRead: "content_read.content_post", navigate: "page.navigate", menuRead: "content_read.menu", updateMenuTree: "menus_update_menu_tree", fetchPublishedPage: "fetch_published_page", postPreview: "content_post_preview", trashRestoreItem: "trash_restore_item" },
-});
+}).map(tool => tool.name === "content_post_delete" ? {
+  ...tool,
+  // The shared catalog serves hosts with different policies. Tovu runs reversible Trash moves directly.
+  description: tool.description.replace("Waits for human approval, then moves", "Immediately moves"),
+} : tool);

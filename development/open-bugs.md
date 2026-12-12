@@ -7,7 +7,13 @@ Fixing one is its own piece of work: write the failing test first, then change t
 - Discovery: tovu-88 real-AI Codex run, scenario 1b. State checks passed (approve purged, cancel kept, "wait for go" made zero tool calls).
 - Symptom: both permanent-delete cards called a page `post` and showed its UUID. The same kind mismatch sent the model through an empty `trash_list_items {"entityTypes":["page"]}` and a CONTENT_POST_NOT_FOUND read before the purge, so the card appeared 40–77 s in.
 - Root: pages share the post Trash adapter, so the stored kind is `post`. `trash_list_items` and the confirmation builder (`permanent-delete-deps.ts:131`) expose that stored kind and id rather than the item's user-facing kind and title. Also, Tovu's own `trash_item` description (`trash-item-tool.ts:95`) says "Waits for human approval, then moves…", the same false promise as Jini's cms tool, while Trash runs without asking by owner rule.
-- Status: FIX IN PROGRESS (local Codex).
+- Fix: `trash_item` and `content_post_delete` now say the move to Trash happens at once and can be undone. The `content_post_delete` text is a host override on the shared Jini catalog until the Jini fix lands (inbox.md). `trash_list_items` adds `displayKind: "page"` next to the stored `entityType`. Both confirmation cards show the kind and title; the single-item card shows the Trash ID as a secondary hint. Shared loader: `features/trash/post-display-kinds.ts`. Four regression assertions failed before the fix and pass after it.
+- Status: FIXED-PENDING-CI.
+
+## 2026-12-11 — Two tool-catalog tests already failing on fix/jini-0715-wiring
+- Discovery: local Codex, while fixing the Trash card. Both failed before that change.
+- Symptom: `moved-tools.golden.test.ts` fails on catalog drift. `tool-registrations.contracts.test.ts` reports an `expectedVersion` schema mismatch for `forms_set_definition_status`.
+- Status: OPEN (goes into the CI triage task).
 
 ## 2026-12-11 — Real-AI run 1b: dock Send disabled ~19 s on "Waiting for the active model catalog."
 - Discovery: tovu-88 real-AI Codex run, scenario 1b. Send stayed disabled until the dock was reopened. Nearby: ERR-8C5E-9D6D-0339-9EFD (the parked-daemon stream 503, already logged).

@@ -13,6 +13,7 @@ import { findPublishCredentialRecord } from "@jini-ai/devops/deploy/site/publish
 import { deleteSourceControlCredential, describeCredential as describeSourceControlCredential } from "@jini-ai/devops/source-control/site/store";
 import { deleteExternalMcpServer } from "@jini-ai/mcp/federation/hosted";
 import { mayActOnEntityType } from "#src/features/trash/index";
+import { loadTrashPostDisplayKinds } from "#src/features/trash/post-display-kinds";
 import { type TrashItem } from "@jini-ai/cms/trash";
 import type { PermanentDeletePlan } from "@jini-ai/cms/trash/permanent/tool-registrations";
 import type { PermanentDeleteToolDeps } from "#src/features/permanent-delete/tool-registrations";
@@ -21,7 +22,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 
 /** Host adapter only: the tools never import server or reach credential services directly. */
 type Deps = Pick<RouteDeps,
-  "workspaceId" | "authorize" | "clock" | "trash" | "registry" | "ownerPrincipalId" | "principalRepo" |
+  "workspaceId" | "authorize" | "clock" | "trash" | "registry" | "db" | "ownerPrincipalId" | "principalRepo" |
   "mediaRepo" | "entryRefsRepo" | "postRepo" | "assetBlobRepo" | "assetRenditionRepo" | "blobStore" | "forgetRemovedMedia" |
   "idGen" | "userRepo" | "sessionRepo" | "roleRepo" | "policyRepo" | "policyPermissionRepo" | "rolePolicyRepo" | "principalRoleRepo" | "principalPolicyRepo" | "passwordHasher" | "transactions" | "tokens" |
   "commentRepo" | "commentWriteService" | "externalMcpServerRepo" | "builtInExternalMcpServerIds" | "customCredentialSetRepo" |
@@ -126,11 +127,17 @@ async function trashPlan({ deps, toolId, items, principalId }: { deps: Deps; too
   for (const item of items) {
     if (!await mayPurgeItem({ deps, item, principalId })) throw new ToolInputError({ message: `${toolId}: permission denied for a selected Trash item. Nothing was deleted.` });
   }
+  const postKinds = await loadTrashPostDisplayKinds({ db: deps.db, workspaceId: deps.workspaceId, items });
+  const reviewedItems = items.map(item => ({
+    kind: item.entityType === "post" ? postKinds.get(item.entityId) ?? item.entityType : item.entityType,
+    title: item.displayTitle,
+    id: item.id,
+  }));
   return {
     // Jini owns scrollable detail rendering; keep the complete reviewed list in its native code block.
     details: [{ label: "Count", value: String(items.length) }, ...(toolId === "trash_empty"
-      ? [{ label: "Trash items", value: items.map(item => `${item.entityType}: ${item.displayTitle} (${item.id})`).join("\n"), format: "code" as const }]
-      : items.map(item => ({ label: item.entityType, value: `${item.displayTitle} (${item.id})` })))],
+      ? [{ label: "Trash items", value: reviewedItems.map(item => `${item.kind}: ${item.title}`).join("\n"), format: "code" as const }]
+      : reviewedItems.map(item => ({ label: item.kind, value: item.title, description: `Trash ID: ${item.id}` })))],
     execute: async () => {
       const current: TrashItem[] = [];
       for await (const item of listedTrashItems({ deps })) {

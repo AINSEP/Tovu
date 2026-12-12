@@ -22,6 +22,8 @@ import { createCapturingResponse, extractRouteHandler } from "#src/server/__test
 import type { TrashRouteDeps } from "#src/server/runtime/composition/modules/trash";
 import { registerAdminTrashListRoute } from "#src/server/runtime/composition/modules/trash";
 import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-retention";
+import { buildTrashRegistrations } from "#src/features/trash/tool-registrations";
+import { buildPermanentDeleteDeps } from "#src/server/runtime/composition/permanent-delete-deps";
 
 /** Production wiring (site-deps/trash-adapters.ts): the post adapter's table probe runs on the same kernel it stores through. */
 function postTrashAdapterOn(store: ContentKernel) {
@@ -102,6 +104,41 @@ test("old snapshots recover kind from columns even when the post payload is corr
   delete (snapshot as TrashItem & { displayKind?: string }).displayKind;
   await h.kernel.run((db) => db.updateTable("posts").set({ body_json: "broken-json" }).where("id", "=", "page").execute());
   assert.equal((await h.list()).items[0].displayKind, "page");
+});
+
+test("the assistant lists a trashed page with its display kind and canonical Trash identity", async (t) => {
+  const h = harness(t);
+  const snapshot = await h.trashPost("page");
+  await h.kernel.run((db) => db.updateTable("posts").set({ body_json: "broken-json" }).where("id", "=", "page").execute());
+  const tool = buildTrashRegistrations(h.deps).find(({ descriptor }) => descriptor.id === "trash_list_items");
+  assert.ok(tool);
+  const result = await tool.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: {}, signal: new AbortController().signal }) as {
+    items: { entityType: string; entityId: string; trashItemId: string; displayKind?: string; title: string }[];
+  };
+  assert.equal(result.items.length, 1);
+  const [listed] = result.items;
+  assert.ok(listed);
+  const { entityType, entityId, trashItemId, displayKind, title } = listed;
+  assert.deepEqual({ entityType, entityId, trashItemId, displayKind, title }, {
+    entityType: "post", entityId: "page", trashItemId: snapshot.id, displayKind: "page", title: "Deleted page",
+  });
+});
+
+test("single and bulk Trash confirmations identify the page by kind and title", async (t) => {
+  const h = harness(t);
+  const snapshot = await h.trashPost("page");
+  await h.trashPost("post");
+  const deps = buildPermanentDeleteDeps(h.deps as Parameters<typeof buildPermanentDeleteDeps>[0]);
+  const single = await deps.prepare("trash_purge_item", snapshot.id, "owner");
+  assert.deepEqual(single.details, [
+    { label: "Count", value: "1" },
+    { label: "page", value: "Deleted page", description: `Trash ID: ${snapshot.id}` },
+  ]);
+  const bulk = await deps.prepare("trash_empty", null, "owner");
+  const [count, items] = bulk.details;
+  assert.deepEqual(count, { label: "Count", value: "2" });
+  assert.equal(items?.format, "code");
+  assert.deepEqual(String(items?.value).split("\n").sort(), ["page: Deleted page", "post: Deleted post"]);
 });
 
 test("an old snapshot whose post no longer exists omits displayKind and stays listable", async (t) => {

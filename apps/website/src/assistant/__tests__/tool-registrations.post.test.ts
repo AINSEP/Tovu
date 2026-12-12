@@ -207,15 +207,15 @@ test("the delete tool is a SOFT delete and says so — its description must not 
   assert.doesNotMatch(entry.description, /HUMAN-GATED/);
 });
 
-test("the delete tool's description tells the model the SAME call reports the outcome — not a stale 'wait for a second call' instruction (ADR-055 Decision 2)", () => {
+test("the post delete description promises an immediate Trash move and its outcome", () => {
   const entry = catalogEntry("content_post_delete");
   assert.ok(
     entry.description.startsWith(
-      "Waits for human approval, then moves one post or page to Trash with {id}. Omitted kind is derived from the stored post or page; an explicit kind is also accepted. Returns {deleted: true, cancelled: false, post}.",
+      "Immediately moves one post or page to Trash with {id}. Omitted kind is derived from the stored post or page; an explicit kind is also accepted. Returns {deleted: true, cancelled: false, post}.",
     ),
     entry.description,
   );
-  assert.doesNotMatch(entry.description, /second call|second step|dialog/i);
+  assert.doesNotMatch(entry.description, /waits for human approval|second call|second step|dialog/i);
 });
 
 // ---------------------------------------------------------------------------

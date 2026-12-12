@@ -1,9 +1,7 @@
 /**
  * @file Characterization of the Trash agent-tool contract (`trash_list_items`, `trash_restore_item`),
  * built THROUGH THE HOST CONTRIBUTOR (`contributeTrashTools().build(deps)`), so it pins what the
- * assistant's composition root receives regardless of which package the catalog and handlers live
- * in. It must stay green, unedited, across the move of the catalog and handlers into
- * `@jini-ai/cms/trash`.
+ * assistant's composition root receives from the shared package and Tovu's presentation binding.
  *
  * Pinned: registration ids and their order (saved in permissions and audit rows), every descriptor
  * byte-for-byte against a committed golden (including `metadata`: the host's search vocabulary and
@@ -89,6 +87,7 @@ function makeFixture(options: { granted?: readonly string[]; items?: TrashItem[]
     workspaceId: WORKSPACE_ID,
     clock: createFakeClock({ startIso: options.clockIso ?? NOW }),
     trash,
+    db: { run: async () => [] } as TrashToolDeps["db"],
     userRepo,
     registry: options.registry ?? buildTrashRegistry(),
     authorize: async (params) => (granted.has(params.permission) ? { allowed: true, reason: "matched" } : { allowed: false, reason: `missing ${params.permission}` }),

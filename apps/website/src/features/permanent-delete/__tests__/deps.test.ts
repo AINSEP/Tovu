@@ -37,6 +37,7 @@ function harness(initial: TrashItem[] = [row("a")]) {
   })) });
   const routeDeps = {
     workspaceId: "ws", clock: { nowIso: () => "2026-10-01T00:00:00Z" }, registry: new Map(), ownerPrincipalId: Promise.resolve("seeded-owner"),
+    db: { run: async () => [] },
     authorize: async (spec: { permission: string }) => { permissions.push(spec.permission); return { allowed, reason: "test-policy" }; },
     trash: {
       list: async (spec: { limit: number }, optional: { entityTypes?: string[]; cursor?: string | null } = {}) => {
@@ -111,7 +112,7 @@ test("permanent delete reviews and removes a canonical source-control credential
 test("empty Trash refuses new arrivals or changed rows before deleting any reviewed item", async () => {
   const h = harness([row("a"), row("b")]);
   const plan = await h.deps.prepare("trash_empty", null, "owner");
-  assert.deepEqual(plan.details, [{ label: "Count", value: "2" }, { label: "Trash items", value: "post: Title a (a)\npost: Title b (b)", format: "code" }]);
+  assert.deepEqual(plan.details, [{ label: "Count", value: "2" }, { label: "Trash items", value: "post: Title a\npost: Title b", format: "code" }]);
   h.setItems([row("a"), { ...row("b"), entityId: "replacement" }, row("new")]);
   await assert.rejects(plan.execute(), { message: "trash_empty: target set changed while confirmation was open. Request a new confirmation; nothing was deleted." });
   assert.deepEqual(h.effects, []);
@@ -136,7 +137,7 @@ test("empty Trash refuses an empty list and includes every page of a large selec
   const selection = plan.details[1];
   assert.equal(selection?.format, "code");
   assert.ok(typeof selection?.value === "string");
-  assert.deepEqual(selection.value.split("\n"), Array.from({ length: 201 }, (_, i) => `post: Title ${i} (${i})`));
+  assert.deepEqual(selection.value.split("\n"), Array.from({ length: 201 }, (_, i) => `post: Title ${i}`));
   const result = await plan.execute();
   assert.equal(result.purged, 201);
   assert.equal(large.effects.length, 201);
@@ -260,7 +261,8 @@ test("Empty Trash card renders every row across pages with its type/title and ex
   const tool = buildPermanentDeleteRegistrations(h.deps, { surfaceExchanges: store, assertChatDeleteAllowed: async () => {} }).find(tool => tool.descriptor.id === "trash_empty")!;
   const result = await tool.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: {}, signal: new AbortController().signal }, { emitSurface: async emission => {
     const html = JSON.stringify(emission.payload);
-    for (let i = 0; i < 201; i++) assert.ok(html.includes(`Title ${i} (${i})`), `row ${i} missing from card`);
+    const selection = Array.from({ length: 201 }, (_, i) => `post: Title ${i}`).join("\n");
+    assert.ok(html.includes(JSON.stringify(selection).slice(1, -1)), "the card shows the full selection");
     assert.ok(html.includes("Count")); assert.ok(html.includes("201")); assert.ok(html.includes("post"));
     assert.ok(html.includes("mcpui-code")); assert.ok(html.includes("overflow: auto"));
     assert.deepEqual(h.effects, []);
@@ -317,7 +319,7 @@ test("a single-item confirmation deletes only its reviewed row when another item
   assert.deepEqual(await plan.execute(), { removed: true, purged: 1, results: [{ id: "a", outcome: "purged" }] });
   assert.deepEqual(h.effects, [{ purge: "a", workspaceId: "ws", actor: { principalId: "owner" } }]);
   const remaining = await h.deps.prepare("trash_empty", null, "owner");
-  assert.deepEqual(remaining.details, [{ label: "Count", value: "1" }, { label: "Trash items", value: "post: Title new (new)", format: "code" }]);
+  assert.deepEqual(remaining.details, [{ label: "Count", value: "1" }, { label: "Trash items", value: "post: Title new", format: "code" }]);
 });
 
 test("a changed Trash row invalidates consent even when its id and selection size are unchanged", async () => {

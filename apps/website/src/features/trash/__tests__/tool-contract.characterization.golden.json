@@ -1,7 +1,10 @@
 {
   "trash_list_items": {
     "id": "trash_list_items",
-    "description": "Lists what is currently in the Trash — anything in the Trash: posts, pages, comments, media, redirects, forms and submissions, widgets, menus, taxonomies and terms, plugins, themes, members; see the entityType enum for the exact list — newest first. Each row reports trashItemId (pass it to trash_purge_item), entityType, entityId, the title as it was when it was deleted, who deleted it, when, and the date it will be permanently removed automatically. Rows past that date are already excluded. Restore anything listed here with trash_restore_item using entityType and entityId. Reading this never touches the deleted thing itself, so it works even on items whose content is corrupt. Rows the caller has no permission to restore are omitted. Use trash_purge_item or trash_empty for permanent deletion if available to you; otherwise link /admin/trash. Secrets, credentials and MCP connections have no Trash screen. Items here are removed automatically on the date shown.",
+    "inputExample": {
+      "limit": 10
+    },
+    "description": "Lists what is currently in the Trash — anything in the Trash: posts, pages, comments, media, redirects, forms and submissions, widgets, menus, taxonomies and terms, plugins, themes, members; see the entityType enum for the exact list — newest first. Each row reports trashItemId (pass it to trash_purge_item), entityType, entityId, the title as it was when it was deleted, who deleted it, when, and the date it will be permanently removed automatically. Rows past that date are already excluded. Restore anything listed here with trash_restore_item using entityType and entityId. When available, displayKind identifies a page or post for display. Use the stored entityType for restore and filters. The list works even when deleted content is corrupt. Rows the caller has no permission to restore are omitted. Use trash_purge_item or trash_empty for permanent deletion if available to you; otherwise link /admin/trash. Secrets, credentials and MCP connections have no Trash screen. Items here are removed automatically on the date shown.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -60,6 +63,10 @@
   },
   "trash_restore_item": {
     "id": "trash_restore_item",
+    "inputExample": {
+      "entityType": "post",
+      "entityId": "example-trashed-item"
+    },
     "description": "Takes one item back out of the Trash and makes it live again — anything in the Trash: posts, pages, comments, media, redirects, forms and submissions, widgets, menus, taxonomies and terms, plugins, themes, members; see the entityType enum for the exact list. Reversible — deleting it again puts it back. Returns { restored: true } on success. Returns restored:false with a reason when the item is not in the Trash ('not-found'), when it changed since it was deleted ('version-changed' — nothing was touched), or when the plugin that owns that kind of thing is no longer installed ('adapter-unavailable'). Use trash_purge_item or trash_empty for permanent deletion if available to you; otherwise link /admin/trash. Secrets, credentials and MCP connections have no Trash screen.",
     "inputSchema": {
       "type": "object",
