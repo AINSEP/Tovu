@@ -517,7 +517,6 @@ const hostInputExamples: Readonly<Record<string, NonNullable<ToolRegistration["d
     v: 1, correlationId: "incident-42", siteId: "studio-site", ledgerEventId: null,
     restorePointId: "pre-launch-backup", drift: "none", intent: "view", issuedAt: "2026-12-09T12:00:00Z",
   } },
-  site_guide: { operation: "overview" },
 };
 
 export function withHostInputExample({ registration }: { registration: ToolRegistration }, _options = {}): ToolRegistration {
