@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { SurfaceEmission } from "@jini-ai/core";
+import { DEFAULT_DELEGATED_TOOL_TIMEOUT_MS } from "@jini-ai/mcp";
+import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmission } from "@jini-ai/core";
 
 import {
   DEFAULT_SURFACE_IDLE_TTL_MS,
@@ -504,12 +505,9 @@ test("resolveConfirmationDecision: a declined answer classifies as declined, sam
 });
 
 test("the deadlines are ordered so the exchange, not the transport, gives up first", () => {
-  // `@jini-ai/mcp`'s delegated-tool request deadline is 6 minutes. If the total lifetime ever
-  // exceeded it, a stalled exchange would surface as a transport timeout instead of an explicit
-  // result the model can read — and the model would lose the ability to say anything true about
-  // what happened. The idle deadline sits below the total for the same reason.
+  assert.ok(APPROVAL_WAIT_TIMEOUT_MS < DEFAULT_SURFACE_IDLE_TTL_MS);
   assert.ok(DEFAULT_SURFACE_IDLE_TTL_MS <= DEFAULT_SURFACE_MAX_LIFETIME_MS);
-  assert.ok(DEFAULT_SURFACE_MAX_LIFETIME_MS < 6 * 60 * 1000);
+  assert.ok(DEFAULT_DELEGATED_TOOL_TIMEOUT_MS === null || DEFAULT_DELEGATED_TOOL_TIMEOUT_MS > DEFAULT_SURFACE_MAX_LIFETIME_MS);
 });
 
 /**

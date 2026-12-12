@@ -4,7 +4,7 @@ import type { SurfaceEmission, ToolExecutionContext } from '@jini-ai/core';
 
 import { requireHumanConfirm } from '../human-confirm.js';
 import { type HumanConfirmOutcome } from '@jini-ai/daemon/surface-exchanges/human-confirm';
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createSurfaceExchangeStore, DEFAULT_SURFACE_IDLE_TTL_MS } from "@jini-ai/daemon/surface-exchanges";
 import { MCP_UI_EXPIRES_AT_META_KEY } from '@jini-ai/protocol/mcp-ui';
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { createSystemClock } from "@jini-ai/platform/system";
@@ -57,8 +57,7 @@ test('the card carries the exchange deadline, so the chat can count it down and 
   } }, { emitSurface: async (surface: SurfaceEmission) => { emitted.push(surface); } });
   await new Promise<void>((resolve) => setImmediate(resolve));
   const resource = emitted[0].payload['resource'] as UIResource;
-  // Default idle deadline (5 min) comes before the 5.5 min lifetime ceiling.
-  assert.equal(resource.resource._meta?.[MCP_UI_EXPIRES_AT_META_KEY], 1_000_000 + 5 * 60 * 1000);
+  assert.equal(resource.resource._meta?.[MCP_UI_EXPIRES_AT_META_KEY], 1_000_000 + DEFAULT_SURFACE_IDLE_TTL_MS);
   store.deliver({ exchangeId: 'confirmation-8', principalId: 'operator-8', params: { decision: 'cancel' } }, { toolId: 'fixture_confirm' });
   assert.deepEqual(await pending, { confirmed: false, reason: 'declined' });
 });
