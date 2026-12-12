@@ -14,13 +14,14 @@ import { admittedDiagnosticAttributes } from "#src/server/inbound/shared/diagnos
 
 const PLUGIN = "observability-sqlite-trace";
 const ID = "sqlite_trace";
+export const TRACE_PROVIDER = { pluginId: PLUGIN, id: ID } as const;
 const SEPARATE_FILE = "Set TOVU_AI_TRACE_PATH to a separate trace file. Tovu cannot write traces to an application database.";
 type Statement = { sql: string; params?: readonly (string | number | bigint | null | Uint8Array)[] };
 type Warn = (message: string) => void;
 
 /** Check existing files read-only before the plugin can run its user_version migrations. */
 function checkFile(path: string) {
-  if (/^(content|chat|project|owner|routines|site-imports|database-journal|snapshot|share-snapshot)\.db(?:-wal|-shm|-journal)?$/i.test(basename(path))) {
+  if (/^(content|content\.seed|chat|project|owner|routines|site-imports|database-journal|snapshot|share-snapshot|pre-migrations-.+|restore-point-.+|pre-compact-.+)\.db(?:-wal|-shm|-journal)?$/i.test(basename(path))) {
     throw new Error(SEPARATE_FILE);
   }
   const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -131,15 +132,18 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
     const exactSecrets = Object.entries(startupSecretEnvironment({ env })).flatMap(([key, value]) =>
       value && /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|DSN|DATABASE_URL)$/i.test(key) ? [value] : []);
     const factoryOptions = { open, exactSecrets: [...exactSecrets, ...secrets], onFailure };
-    for (const contract of ["ai_trace", "observability"]) {
+    const initialize = async (contract: "ai_trace" | "observability") => {
       // Host selection is by contract/id. Never lend a site-supplied factory the driver or secrets.
       const owner = registry.list({}).find(item => item.providers?.some(provider => provider.contract === contract && provider.id === ID));
       if (owner?.pluginId !== PLUGIN) throw new Error("The packaged SQLite trace provider is unavailable.");
       const lease = await host.initialize({ contract, id: ID, input }, { factoryOptions });
       if (!lease) throw new Error("The SQLite trace provider was retired during startup.");
       leases.push(lease);
-    }
-    return { ai: leases[0]!, observability: leases[1]!, dispose };
+      return lease;
+    };
+    const ai = await initialize("ai_trace");
+    const observability = await initialize("observability");
+    return { ai, observability, dispose };
   } catch {
     await dispose();
     onFailure();
