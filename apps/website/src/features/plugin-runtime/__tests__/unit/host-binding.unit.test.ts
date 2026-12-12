@@ -84,7 +84,7 @@ test("site errors refuse a self-declared tier-2 manifest and ignore anything els
   const errors = siteErrors({ manifestValue: { ...manifest, tier: "tier-2" } });
   assert.equal(errors.length, 1);
   assert.equal(errors[0]!.code, "TIER_NOT_ALLOWED");
-  assert.match(errors[0]!.message, /cannot declare tier-2/);
+  assert.equal(errors[0]!.message, "A site-installed plugin cannot declare tier-2. Tier-2 requires a sandbox. Executable site plugins must declare tier-3.");
   for (const manifestValue of [{ ...manifest, tier: "tier-3" }, null, "tier-2", 7]) assert.deepEqual(siteErrors({ manifestValue }), []);
 });
 
@@ -93,7 +93,10 @@ test("an executable install needs server/index.mjs and a tier-3 declaration", ()
   const withEntry = new Map([["tovu.plugin.json", Buffer.from("{}")], ["server/index.mjs", Buffer.from("export {}")]]);
   assert.doesNotThrow(() => checkInstall({ manifest, files: withEntry }));
   assert.throws(() => checkInstall({ manifest, files: new Map([["tovu.plugin.json", Buffer.from("{}")]]) }), /server\/index\.mjs is required/);
-  assert.throws(() => checkInstall({ manifest: { ...manifest, tier: "tier-2" }, files: withEntry }), /must declare tier-3/);
+  assert.throws(() => checkInstall({ manifest: { ...manifest, tier: "tier-2" }, files: withEntry }), {
+    code: "PLUGIN_MANIFEST_INVALID",
+    message: "Executable site plugins must declare tier-3.",
+  });
 });
 
 test("loading admits a trusted built-in or an unverified site tier, not a site claiming a verified tier", () => {

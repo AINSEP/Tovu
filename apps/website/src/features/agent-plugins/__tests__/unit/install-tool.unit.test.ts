@@ -23,7 +23,8 @@ const context = (value: unknown = input) => ({ executionId: "exec", principal: {
 test("agent install catalog publishes a discoverable gated durable install tool", () => {
   assert.equal(catalog[0]!.name, "agent_plugins_install");
   assert.equal(catalog[0]!.authorization?.permission, "admin.plugins.enable");
-  assert.match(catalog[0]!.description, /OFF/);
+  assert.ok(catalog[0]!.description.includes("ZIPs and folders are checked before installing. Installed OFF."));
+  assert.doesNotMatch(catalog[0]!.description, /unverified-publisher/);
 });
 
 test("agent install names chat_list_pending_attachments as the attachmentRef source", () => {
