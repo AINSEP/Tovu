@@ -86,7 +86,7 @@
     "jsdom": "^29.1.1",
     "micromark": "^4.0.0",
     "micromark-extension-gfm": "^3.0.0",
-    "npm": "11.20.0",
+    "npm": "11.21.2",
     "shiki": "^1.24.4",
     "tailwind-merge": "^2.6.0",
     "tsx": "^4.19.3",
