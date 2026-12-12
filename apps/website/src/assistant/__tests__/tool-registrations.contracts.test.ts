@@ -481,7 +481,21 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     if (CATALOG_SCHEMA_OVERRIDE_IDS.has(id)) continue; // deliberate divergence, asserted honestly in the dedicated test below — see CATALOG_SCHEMA_OVERRIDE_IDS's own doc
     const entry = catalogEntry(id);
     const description = id === "trash_list_items" ? trashListDescription({ description: entry.description }) : entry.description;
-    const catalogDescriptor = { ...registration.descriptor, description, inputSchema: entry.inputSchema };
+    let inputSchema = entry.inputSchema;
+    // Tovu adds an optional panel version before routing and batching. Keep the catalog's required fields.
+    if (id === "forms_set_definition_status" || id === "menus_assign_location" || id === "trash_item") {
+      const properties = inputSchema?.properties;
+      assert.ok(properties && typeof properties === "object", `${id} must declare catalog properties`);
+      const expectedVersion = {
+        type: "integer",
+        minimum: 0,
+        description: id === "trash_item"
+          ? "For menus only, pass panel.version from get_page_context."
+          : "Pass panel.version from get_page_context for the open item.",
+      };
+      inputSchema = { ...inputSchema, properties: { ...properties, expectedVersion } };
+    }
+    const catalogDescriptor = { ...registration.descriptor, description, inputSchema };
     // A batchable tool publishes its catalog contract plus `items` — asserted against the REAL
     // derivation (`applyBatchInputs`, including combined approval plans), in the order the assembly applies it (batch, then rewrite).
     // load_agent_plugin is run-scoped: both roots append it after the assembly's batch pass.
