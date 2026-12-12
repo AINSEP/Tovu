@@ -112,7 +112,12 @@ function catalogEntry(toolId: string): AgentToolDefinition {
   const entry = formsAgentToolCatalog.find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
   // Registrations publish the entry with its `{{read:<entity>}}` references resolved by the host's vocabulary.
-  return resolveHostReadRefs({ value: entry }, { hostReads: contentReadVocabulary });
+  const resolved = resolveHostReadRefs({ value: entry }, { hostReads: contentReadVocabulary });
+  if (toolId !== "forms_set_definition_status") return resolved;
+  const schema = resolved.inputSchema as { properties: Record<string, unknown> };
+  return { ...resolved, inputSchema: { ...schema, properties: { ...schema.properties, expectedVersion: {
+    type: "integer", minimum: 0, description: "Pass panel.version from get_page_context for the open item.",
+  } } } };
 }
 
 function formsRegistrations(deps: RegistryDepsWithoutLimiter): Map<string, ToolRegistration> {
@@ -816,4 +821,16 @@ test("forms_pull_submissions: a pull refused by the receiver lease reports ran: 
   };
   const formSubmissionsPull: FormSubmissionsPullPort = { pull: async () => refused };
   assert.deepEqual(await wired("forms_pull_submissions", { ...deps, formSubmissionsPull }).handler(executionContext({})), refused);
+});
+
+test("form status refuses a stale panel version without overwriting the newer row", async () => {
+  const { deps, repo } = fakeRouteDeps();
+  const { id } = await seedDefinition(deps);
+  const status = wired("forms_set_definition_status", deps);
+  const before = await repo.findById({ id, workspaceId: WORKSPACE_ID });
+  assert.ok(before);
+  const expectedVersion = before.version;
+  await status.handler(executionContext({ formId: id, status: "disabled", expectedVersion }));
+  await assert.rejects(() => status.handler(executionContext({ formId: id, status: "active", expectedVersion })), /changed.*get_page_context/);
+  assert.equal((await repo.findById({ id, workspaceId: WORKSPACE_ID }))?.status, "disabled");
 });

@@ -6,6 +6,7 @@
  * reserved slugs and admin-editor wording (`./index.ts`), the slug rule, the duplicate-name search,
  * and the search vocabulary and approval policy (`toolMetadata`).
  */
+import { withPanelVersion } from "../admin-parity/panel-version.js";
 import {
   withToolMetadata,
   type ToolContributor,
@@ -73,7 +74,26 @@ function toPackageDeps({ routeDeps, deriveDuplicateName }: { routeDeps: FormsToo
 }
 
 export function buildFormsRegistrations(routeDeps: FormsToolDeps, { deriveDuplicateName }: { deriveDuplicateName: DeriveDuplicateName }): ToolRegistration[] {
-  return withToolMetadata({ registrations: buildFormsToolRegistrations({ deps: toPackageDeps({ routeDeps, deriveDuplicateName }) }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
+  return withPanelVersion({ toolId: "forms_set_definition_status", build: check => {
+    let deps = toPackageDeps({ routeDeps, deriveDuplicateName });
+    if (check) {
+      const repo = routeDeps.formDefinitionRepo;
+      // The status service supplies the version it just read inside executeCommand.
+      const formDefinitionRepo: FormDefinitionRepoPort = {
+        findById: input => repo.findById(input),
+        findBySlug: input => repo.findBySlug(input),
+        list: input => repo.list(input),
+        create: input => repo.create(input),
+        isSlugTaken: input => repo.isSlugTaken(input),
+        update(record, options) {
+          check(options?.expectedVersion);
+          return repo.update(record, options);
+        },
+      };
+      deps = { ...deps, formDefinitionRepo };
+    }
+    return withToolMetadata({ registrations: buildFormsToolRegistrations({ deps }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
+  } });
 }
 
 /**

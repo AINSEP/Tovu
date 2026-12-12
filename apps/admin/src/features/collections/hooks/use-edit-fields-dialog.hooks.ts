@@ -1,3 +1,4 @@
+import { useAdminDetailPanel } from "@/lib/admin-detail-panel.hooks";
 import type { AdminContentType } from "@jini-ai/admin/screens/collections/api/collections-api.types";
 import { useEditFieldsDialog, type EditFieldsDialogController } from "@jini-ai/admin/screens/collections/hooks/use-edit-fields-dialog.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
@@ -24,5 +25,9 @@ export function useWiredEditFieldsDialog(props: {
 }): EditFieldsDialogController {
   const locale = useAdminLocale();
   const t = (key: string): string => translate({ locale: locale, key: key });
-  return useEditFieldsDialog({ props, port: defaultEditFieldsDialogPort, kit: collectionsHostKit }, { t });
+  const controller = useEditFieldsDialog({ props, port: defaultEditFieldsDialogPort, kit: collectionsHostKit }, { t });
+  const { key, version, status } = props.contentType;
+  useAdminDetailPanel({ paths: ["/collections"],
+    panel: { kind: "collection_content_type", id: key, contentTypeKey: key, version, status } });
+  return controller;
 }

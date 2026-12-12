@@ -72,6 +72,12 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
 function catalogEntry(toolId: string): NavigationAgentToolDefinition {
   const entry = menusAgentToolCatalog.find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
+  if (toolId === "menus_assign_location") {
+    const schema = entry.inputSchema as { properties: Record<string, unknown> };
+    return { ...entry, inputSchema: { ...schema, properties: { ...schema.properties, expectedVersion: {
+      type: "integer", minimum: 0, description: "Pass panel.version from get_page_context for the open item.",
+    } } } };
+  }
   return entry;
 }
 
@@ -473,4 +479,14 @@ test("the ToolPolicy layer is a pass-through 'allow' for every Menus registratio
     const decision = registration.policy.authorize({ principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, tool: registration.descriptor, input: {} });
     assert.equal(decision, "allow", `${toolId}'s ToolPolicy is documented as a pass-through`);
   }
+});
+
+test("assigning the current menu checks the displayed version before displacing a binding", async () => {
+  const { deps, menuRepo, navLocationBindingRepo } = fakeRouteDeps();
+  const { id } = await seedMenu(deps);
+  const assign = wired("menus_assign_location", deps);
+  await assign.handler(executionContext({ menuId: id, locationKey: "primary", expectedVersion: 1 }));
+  await assert.rejects(() => assign.handler(executionContext({ menuId: id, locationKey: "footer", expectedVersion: 1 })), /changed.*get_page_context/);
+  assert.equal((await menuRepo.findById({ workspaceId: WORKSPACE_ID, id }))?.version, 2);
+  assert.equal(await navLocationBindingRepo.findByLocation({ workspaceId: WORKSPACE_ID, locationKey: "footer" }), null);
 });

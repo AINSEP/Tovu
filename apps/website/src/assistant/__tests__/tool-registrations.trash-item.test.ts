@@ -123,7 +123,7 @@ interface SqliteFormHarness {
   bumpFormVersion(id: string): void;
 }
 
-function sqliteFormHarness(options: { deny?: boolean } = {}): SqliteFormHarness {
+function sqliteFormHarness(options: { deny?: boolean; menu?: boolean } = {}): SqliteFormHarness {
   const workspaceId = "ws-trash-item-generic";
   const db = openContentDb({ filePath: ":memory:" });
   db.$client
@@ -136,6 +136,11 @@ function sqliteFormHarness(options: { deny?: boolean } = {}): SqliteFormHarness 
        VALUES ('f1', ?, 'Contact Form', 'contact-form', '{"fields":[]}', '{"enabled":false,"recipients":[]}', 'active', ?, ?, NULL, 1)`
     )
     .run(workspaceId, NOW, NOW);
+
+  if (options.menu) db.$client.prepare(
+    `INSERT INTO menus (id, workspace_id, slug, title, status, doc_json, locations_json, updated_at, version)
+       VALUES ('m1', ?, 'main', 'Main', 'published', '{}', '[]', ?, 2)`
+  ).run(workspaceId, NOW);
 
   const registry = buildTrashRegistry();
   const trashDb = contentKernel({ store: db });
@@ -750,4 +755,18 @@ test("a version change after the generic snapshot refuses removal with zero Tras
   assert.equal(writes, 0);
   assert.equal(h.formIsLive("f1"), true);
   assert.deepEqual((await h.routeDeps.trash.list({ workspaceId: h.routeDeps.workspaceId, now: NOW, limit: 50 })).items, []);
+});
+
+test("menu Trash checks the panel version and reuses reversible removal with the menu permission", async () => {
+  const h = sqliteFormHarness({ menu: true });
+  const [registration] = deriveTrashItemRegistrations({ registrations: [], routeDeps: h.routeDeps });
+  const trash = applyToolApprovalPolicy({ registration, surfaces: h.surfaces });
+  const input = { entityType: "menu", entityId: "m1" };
+  await assert.rejects(call(trash, { ...input, expectedVersion: 1 }), /changed.*get_page_context/);
+  const rows = async () => (await h.routeDeps.trash.list({ workspaceId: h.routeDeps.workspaceId, now: NOW, limit: 50 })).items;
+  assert.deepEqual(await rows(), []);
+  await call(trash, { ...input, expectedVersion: 2 });
+  assert.deepEqual((await rows()).map(row => [row.entityType, row.entityId]), [["menu", "m1"]]);
+  assert.equal(h.authorizeCalls[0]?.permission, "admin.menus.delete");
+  assert.equal(h.surfaces.surfaceExchanges.size(), 0);
 });

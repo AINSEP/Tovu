@@ -14,9 +14,9 @@ test("page context reads the current selection and rejects an editor from anothe
     isAttached: () => true,
   });
   selection = "after send";
-  expect(await execute.get_page_context!("get_page_context", {})).toMatchObject({ editor: { selection: "after send" } });
+  expect(await execute.get_page_context("get_page_context", {})).toMatchObject({ editor: { selection: "after send" } });
   route = "/posts/b";
-  expect(await execute.get_page_context!("get_page_context", {})).not.toHaveProperty("editor");
+  expect(await execute.get_page_context("get_page_context", {})).not.toHaveProperty("editor");
 });
 
 test("content locator returns every matching region and reports ambiguity", () => {
@@ -56,8 +56,8 @@ test("a prepared Restore is revoked when the authenticated frontend rebinds", as
     readBinding: () => binding,
   });
   const input = { id: "a", expectedDraftRevision: "draft-one", expectedSavedVersion: 4, action: "restore" };
-  await execute.content_draft_state!("content_draft_state", {});
-  const output = await execute.content_draft_resolve!("content_draft_resolve", input);
+  await execute.content_draft_state("content_draft_state", {});
+  const output = await execute.content_draft_resolve("content_draft_resolve", input);
   expect(restore).not.toHaveBeenCalled();
   binding = "tab-two";
   expect(completeAdminContentResponse({ capabilityId: "content_draft_resolve", output })).toEqual({ status: "stale" });
@@ -69,4 +69,51 @@ test("a newer cross-tab autosave invalidates the offered draft even at the same 
     savedAt: "2026-12-03T08:01:00.000Z", baseVersion: 4, savedByPrincipalId: "author" };
   const server = { ...shown, title: "New from another tab", savedAt: "2026-12-03T08:02:00.000Z" };
   expect(matchesRecoveredDraft({ shown, server, local: null, principal: "author" })).toBe(false);
+});
+
+test("a prepared placement move is refused after an operator edit, version change, navigation or detach", async () => {
+  let path = "/widgets/regions/footer";
+  let attached = true;
+  let draftRevision = "order-1";
+  let version = 2;
+  const moved: string[] = [];
+  const exec = createAdminContentExecutors({
+    readScreen: () => ({ path, section: "widgets" }),
+    readPath: () => path,
+    readEditor: () => ({
+      path: "/widgets/regions/footer", draftRevision,
+      panel: { kind: "widget_region", regionKey: "footer", id: "area", version, placements: [
+        { placementId: "first", widgetEntryId: "w", enabled: true }, { placementId: "last", widgetEntryId: "w", enabled: true },
+      ] },
+      move: ({ itemId }) => { moved.push(itemId); return true; },
+    }),
+    isAttached: () => attached,
+  });
+  const resolve = exec.content_draft_resolve;
+  const read = exec.get_page_context;
+  const input = { action: "move", id: "area", expectedSavedVersion: version, expectedDraftRevision: draftRevision, itemId: "last", direction: "up" };
+  const capabilityId = "content_draft_resolve";
+  const prepare = async () => {
+    const output = await resolve(capabilityId, input);
+    return () => completeAdminContentResponse({ capabilityId, output });
+  };
+  const refused = { status: "stale", guidance: expect.stringMatching(/get_page_context/) };
+  expect((await prepare())()).toMatchObject(refused);
+  await read("get_page_context", {});
+  const changed = await prepare();
+  draftRevision = "order-2";
+  expect(changed()).toMatchObject(refused);
+  draftRevision = "order-1";
+  const saved = await prepare();
+  version++;
+  expect(saved()).toMatchObject(refused);
+  version--;
+  const navigated = await prepare();
+  path = "/widgets/regions/header";
+  expect(navigated()).toMatchObject(refused);
+  path = "/widgets/regions/footer";
+  const detached = await prepare();
+  attached = false;
+  expect(detached()).toMatchObject(refused);
+  expect(moved).toEqual([]);
 });

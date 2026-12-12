@@ -1,3 +1,5 @@
+import { KEYS } from "@jini-ai/integrations/react/webhooks/rules";
+import { useAdminDetailPanel } from "@/lib/admin-detail-panel.hooks";
 import { useIntegrationDeliveries, type IntegrationDeliveriesController } from "@jini-ai/integrations/react/webhooks/hooks/use-integration-deliveries.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { tIntegrations as defaultT } from "@/lib/i18n-common";
@@ -47,5 +49,12 @@ export function createFakeIntegrationDeliveriesPort(
 export function useWiredIntegrationDeliveries({ subscriptionId }: { subscriptionId: string }, _optional = {}): IntegrationDeliveriesController {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => defaultT({ locale, key });
-  return useIntegrationDeliveries({ subscriptionId: subscriptionId, port: integrationsApi, t: t, queryHooks: { useFetchQuery }, describeApiError });
+  const controller = useIntegrationDeliveries({ subscriptionId: subscriptionId, port: integrationsApi, t: t, queryHooks: { useFetchQuery }, describeApiError });
+  // A successful (possibly empty) delivery log alone does not prove that a subscription exists.
+  const list = useFetchQuery({ key: KEYS.list, fetch: () => integrationsApi.listIntegrationSubscriptions() });
+  const row = list.data?.subscriptions.find(item => item.id === subscriptionId);
+  useAdminDetailPanel({ paths: ["/addons/integrations/" + encodeURIComponent(subscriptionId)],
+    panel: row && row.version !== undefined && !list.error && controller.deliveries && !controller.error
+      ? { kind: "webhook_subscription", id: row.id, version: row.version, status: row.status } : null });
+  return controller;
 }

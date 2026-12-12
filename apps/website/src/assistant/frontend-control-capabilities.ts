@@ -1,3 +1,4 @@
+import { pageVerbMetadata } from "../contracts/core/tool-metadata/admin-parity.js";
 import { adminLiveContentMetadata } from "../contracts/core/tool-metadata/admin-live-content.js";
 /**
  * @file Frontend manifest for the daemon; executors are supplied by apps/admin/src/App.hooks.ts.
@@ -50,7 +51,7 @@ const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: "get_page_context",
-    description: "Read the authenticated admin tab's current route, open entry, editor mode, revisions and selection. Use this for what the operator is looking at now.",
+    description: "Read the authenticated admin tab's current route, open entry, editor mode, revisions and selection. For 'this one', use the loaded panel.kind, panel.id and panel.version. Pass version as expectedVersion on collection, menu, form, menu Trash and template writes, or baseVersion for widgets. Use contentTypeKey for collections and regionKey for widget placements. Menu order and placements include unsaved changes. Re-read after each move. If the panel is absent, do not infer an ID from the path.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     risk: "read", surface: "session",
   },
@@ -71,10 +72,10 @@ const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
   {
     id: "content_draft_resolve",
     inputExample: { id: "post-spring-newsletter", action: "restore", expectedDraftRevision: "draft-7", expectedSavedVersion: 3 },
-    description: "Restore the exact recovered post draft into the working copy with the editor's Restore action. Read content_draft_state first. A dirty editor requires human review.",
+    description: "Restore the exact recovered post draft into the working copy with the editor's Restore action. Read content_draft_state first. A dirty editor requires human review. For action move, read get_page_context first, use panel.id, version as expectedSavedVersion, draftRevision as expectedDraftRevision, itemId (menu item ID or placementId) and direction. Moves one sibling in the live draft only. Re-read get_page_context after each move.",
     inputSchema: { type: "object", properties: {
-      id: { type: "string" }, action: { type: "string", enum: ["restore"] }, expectedDraftRevision: { type: "string" },
-      expectedSavedVersion: { type: "integer" },
+      id: { type: "string" }, action: { type: "string", enum: ["restore", "move"] }, expectedDraftRevision: { type: "string" },
+      expectedSavedVersion: { type: "integer" }, itemId: { type: "string" }, direction: { type: "string", enum: ["up", "down"] },
     }, required: ["id", "action", "expectedDraftRevision", "expectedSavedVersion"], additionalProperties: false },
     risk: "write", surface: "session",
   },
@@ -134,7 +135,7 @@ export const READ_ONLY_FRONTEND_CAPABILITY_IDS: ReadonlySet<string> = new Set(["
  * @complexity O(n) in the registration count.
  */
 export function withReadOnlyFrontendCapabilities({ registrations }: { registrations: readonly ToolRegistration[] }, _optional: Record<string, never> = {}): readonly ToolRegistration[] {
-  return withToolMetadata({ registrations, metadata: { ...toolMetadata, ...adminLiveContentMetadata } }).map((registration) =>
+  return withToolMetadata({ registrations, metadata: { ...toolMetadata, ...pageVerbMetadata, ...adminLiveContentMetadata } }).map((registration) =>
     READ_ONLY_FRONTEND_CAPABILITY_IDS.has(registration.descriptor.id)
       ? { ...registration, descriptor: { ...registration.descriptor, readOnly: true } }
       : registration,

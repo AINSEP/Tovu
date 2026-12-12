@@ -1,3 +1,4 @@
+import { withPanelVersion } from "../admin-parity/panel-version.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/navigation';
 import { withToolMetadata } from '@jini-ai/core';
 /**
@@ -54,7 +55,25 @@ export function contributeMenusTools(): ToolContributor<MenusToolDeps, unknown> 
   return {
     domain: "menus",
     // HTML-mode menus need the same raw-HTML permission HTML-mode forms do (`menu-html-permission.ts`).
-    build: (deps) => withModelFacingRegistrationErrors({ registrations: withToolMetadata({ registrations: buildMenusRegistrations({ ...deps, rawHtmlPermission: MENU_RAW_HTML_PERMISSION }), metadata: toolMetadata }), rules: MENUS_MODEL_FACING_RULES }),
+    build: deps => withPanelVersion({ toolId: "menus_assign_location", build: check => {
+      const repo = deps.menuRepo;
+      // Check the target before the transaction can displace another menu. That other
+      // menu retains its own independent compare-and-set version.
+      const menuRepo: MenusToolDeps["menuRepo"] = check ? {
+        async findById(input) {
+          const menu = await repo.findById(input);
+          if (menu) check(menu.version, menu.id);
+          return menu;
+        },
+        findBySlug: input => repo.findBySlug(input),
+        list: input => repo.list(input),
+        save: (menu, options) => repo.save(menu, options),
+        remove: input => repo.remove(input),
+        transaction: input => repo.transaction(input),
+      } : repo;
+      const registrations = buildMenusRegistrations({ ...deps, menuRepo, rawHtmlPermission: MENU_RAW_HTML_PERMISSION });
+      return withModelFacingRegistrationErrors({ registrations: withToolMetadata({ registrations, metadata: toolMetadata }), rules: MENUS_MODEL_FACING_RULES });
+    } }),
     risk: menusDerivedRisk,
   };
 }

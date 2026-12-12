@@ -34,16 +34,36 @@ export interface AdminContentEditor {
   recovery?: RecoverablePost;
 }
 
-export const AdminContentEditorContext = createContext<RefObject<AdminContentEditor | null> | null>(null);
+export interface MenuOrder { id: string; children?: MenuOrder[] }
+export type DetailPanel = { id: string; version: number } & (
+  | { kind: "collection_content_type"; contentTypeKey: string; status: string }
+  | { kind: "collection_entry"; contentTypeKey: string; status: string }
+  | { kind: "menu"; mode: string; order: MenuOrder[] }
+  | { kind: "widget_instance"; status: string }
+  | { kind: "widget_region"; regionKey: string; placements: { placementId: string; widgetEntryId: string; enabled: boolean }[] }
+  | { kind: "form_definition" | "webhook_subscription"; status: string }
+  | { kind: "email_template"; dirty: boolean }
+);
+
+interface ActivePanel {
+  path: string;
+  panel: DetailPanel;
+  draftRevision?: string;
+  selectedPlacement?(): string | undefined;
+  move?(required: { itemId: string; direction: -1 | 1 }): boolean;
+}
+export type AdminContentTarget = AdminContentEditor | ActivePanel;
+
+export const AdminContentEditorContext = createContext<RefObject<AdminContentTarget | null> | null>(null);
 
 /** One editor owns the slot for this shell. Layout cleanup retires it before the next view can serve requests. */
-export function useAdminContentEditor({ editor }: { editor: AdminContentEditor | null }, _optional = {}): void {
-  const slot = useContext(AdminContentEditorContext);
+export function useAdminContentEditor({ editor }: { editor: AdminContentTarget | null }, _optional = {}): void {
+  const slotRef = useContext(AdminContentEditorContext);
   useLayoutEffect(() => {
-    if (!slot || !editor) return;
-    slot.current = editor;
-    return () => { if (slot.current === editor) slot.current = null; };
-  }, [editor, slot]);
+    if (!slotRef || !editor) return;
+    slotRef.current = editor;
+    return () => { if (slotRef.current === editor) slotRef.current = null; };
+  }, [editor, slotRef]);
 }
 
 export function locateContent({ text, region, regions }: Omit<Locator, "basis"> & {
@@ -85,13 +105,13 @@ export function prepareRecoveredPostRestore({ input, read, restore }: {
 
 interface ContentPorts {
   readScreen(): { path: string; section: string; view?: string } | undefined;
-  readEditor(): AdminContentEditor | null;
+  readEditor(): AdminContentTarget | null;
   readPath(): string;
   isAttached(): boolean;
   readBinding?(): string | undefined;
 }
-type PreparedRestore = () => ToolResult;
-type Executor = (capabilityId: string, input: Record<string, unknown>) => Promise<ToolResult | PreparedRestore>;
+type PreparedContentAction = () => ToolResult;
+type Executor = (capabilityId: string, input: Record<string, unknown>) => Promise<ToolResult | PreparedContentAction>;
 
 /** The session bridge checks cancellation immediately before its response hook. Commit the
  * working-copy change there so verification can finish safely after an invocation is cancelled. */
@@ -101,16 +121,27 @@ export function completeAdminContentResponse({ capabilityId, output }: { capabil
 
 function editorAtPath({ ports }: { ports: ContentPorts }, _optional = {}): AdminContentEditor | undefined {
   const editor = ports.readEditor();
-  return editor?.path === ports.readPath() ? editor : undefined;
+  return editor?.path === ports.readPath() && !("panel" in editor) ? editor : undefined;
 }
 
-function readPageContext({ ports }: { ports: ContentPorts }, _optional = {}): ToolResult {
+function currentScreen(ports: ContentPorts) {
   const screen = ports.readScreen();
   const path = ports.readPath();
-  if (!screen || screen.path.split("?", 1)[0] !== path) return { status: "view_changing" };
-  const { section, view } = screen;
-  const editor = editorAtPath({ ports });
+  if (!screen || screen.path.split("?", 1)[0] !== path) return;
+  const target = ports.readEditor();
+  return { ...screen, path, target: target?.path === path ? target : null };
+}
+
+function readPageContext(screen: ReturnType<typeof currentScreen>): ToolResult {
+  if (!screen) return { status: "view_changing", guidance: "The screen is changing. Read get_page_context again." };
+  const { section, view, path, target: editor } = screen;
   if (!editor) return { status: "ok", path, section, view };
+  if ("panel" in editor) {
+    const selectedPlacementId = editor.selectedPlacement?.();
+    return { status: "ok", path, section, view, panel: { ...editor.panel,
+      ...(editor.draftRevision && { draftRevision: editor.draftRevision }),
+      ...(selectedPlacementId && { selectedPlacementId }) } };
+  }
   const { id, kind, mode, savedVersion, revision } = editor;
   return {
     status: "ok", path, section, view, entry: { id, kind },
@@ -130,7 +161,7 @@ function readLocator({ input, editor }: { input: Record<string, unknown>; editor
 
 async function resolveRecoveredPost({ ports, input, recovery }: {
   ports: ContentPorts; input: Record<string, unknown>; recovery: RecoverablePost;
-}, _optional = {}): Promise<ToolResult | PreparedRestore> {
+}, _optional = {}): Promise<ToolResult | PreparedContentAction> {
   const { id, expectedDraftRevision: token, expectedSavedVersion: savedVersion, action } = input;
   if (action !== "restore" || typeof id !== "string" || typeof token !== "string" || typeof savedVersion !== "number") {
     return { status: "provide_restore_id_draft_revision_and_saved_version" };
@@ -152,7 +183,7 @@ async function resolveRecoveredPost({ ports, input, recovery }: {
 /** A recovery token must have been offered on the attachment that will commit it. */
 function createRecoveryExecutor({ ports }: { ports: ContentPorts }, _optional = {}): (
   required: { capabilityId: string; input: Record<string, unknown>; editor: AdminContentEditor },
-) => ToolResult | Promise<ToolResult | PreparedRestore> {
+) => ToolResult | Promise<ToolResult | PreparedContentAction> {
   let offered: { token: string; binding: string | undefined } | undefined;
   return ({ capabilityId, input, editor }) => {
     const recovery = editor.recovery;
@@ -170,11 +201,42 @@ function createRecoveryExecutor({ ports }: { ports: ContentPorts }, _optional = 
   };
 }
 
-export function createAdminContentExecutors(ports: ContentPorts, _optional = {}): Record<string, Executor> {
+/** A move edits only the mounted working copy. Revalidate at the bridge's commit point,
+ * after cancellation and even if another edit landed since preparation. */
+function createPanelExecutor(ports: ContentPorts) {
+  let offered: { revision: string; binding: string | undefined } | undefined;
+  return (capability: string, input: Record<string, unknown>): ToolResult | PreparedContentAction => {
+    if (capability === "get_page_context") {
+      const screen = currentScreen(ports);
+      const revision = screen?.target && "panel" in screen.target ? screen.target.draftRevision : undefined;
+      offered = revision ? { revision, binding: ports.readBinding?.() } : undefined;
+      return readPageContext(screen);
+    }
+    const { itemId, direction, id, expectedSavedVersion, expectedDraftRevision } = input;
+    const basis = offered;
+    return () => {
+      const active = currentScreen(ports)?.target;
+      if (!basis || offered !== basis || !ports.isAttached() || basis.binding !== ports.readBinding?.() ||
+          basis.revision !== expectedDraftRevision || !active || !("panel" in active) || active.draftRevision !== basis.revision ||
+          active.panel.id !== id || active.panel.version !== expectedSavedVersion || !active.move) {
+        return { status: "stale", guidance: "The panel or order changed. Read get_page_context again before moving an item." };
+      }
+      if (typeof itemId !== "string" || (direction !== "up" && direction !== "down") ||
+          !active.move({ itemId, direction: direction === "up" ? -1 : 1 })) {
+        return { status: "unavailable", guidance: "That item cannot move in this direction. Check its ID and order with get_page_context." };
+      }
+      offered = undefined;
+      return { status: "moved", guidance: "The draft changed. Read get_page_context again for the new order before continuing." };
+    };
+  };
+}
+
+export function createAdminContentExecutors(ports: ContentPorts, _optional = {}): Record<"get_page_context" | "content_locate" | "content_draft_state" | "content_draft_resolve", Executor> {
   const executeRecovery = createRecoveryExecutor({ ports });
+  const executePanel = createPanelExecutor(ports);
   const execute: Executor = async (capabilityId, input) => {
-    if (!ports.isAttached()) return { status: "admin_session_unavailable" };
-    if (capabilityId === "get_page_context") return readPageContext({ ports });
+    if (!ports.isAttached()) return { status: "admin_session_unavailable", guidance: "Reconnect the admin tab and try again." };
+    if (capabilityId === "get_page_context" || (capabilityId === "content_draft_resolve" && input.action === "move")) return executePanel(capabilityId, input);
     const editor = editorAtPath({ ports });
     if (!editor || (input.id !== undefined && input.id !== editor.id)) return { status: "open_the_requested_editor" };
     if (capabilityId === "content_locate") return readLocator({ input, editor });

@@ -1,3 +1,4 @@
+import { withPanelVersion } from "../admin-parity/panel-version.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/trash';
 /** Host tool IDs, permissions, presentation and SQL ports for Jini's trash delegate binder. */
 import {
@@ -102,9 +103,21 @@ const TRASH_ITEM_PRESENTATION = {
   aliases: new Map([["page", POST_ENTITY_TYPE]]),
 };
 
-export const { TRASH_ITEM_DELEGATES, getTrashItemAgentToolCatalog, deriveTrashItemRegistrations } = bindTrashItemTool<TrashItemToolDeps>({
-  userKind: USER_ENTITY_TYPE,
-  delegates: TRASH_ITEM_HOST_DELEGATES,
-  actorPluginId: ASSISTANT_ACTOR_PLUGIN_ID, presentation: TRASH_ITEM_PRESENTATION, metadata: toolMetadata,
-  readLiveSnapshot, moveToTrash,
-});
+function trashBinding(check?: (version: number | null | undefined) => void) {
+  return bindTrashItemTool<TrashItemToolDeps>({
+    userKind: USER_ENTITY_TYPE,
+    delegates: TRASH_ITEM_HOST_DELEGATES,
+    actorPluginId: ASSISTANT_ACTOR_PLUGIN_ID, presentation: TRASH_ITEM_PRESENTATION, metadata: toolMetadata,
+    readLiveSnapshot,
+    moveToTrash(input, deps) {
+      check?.(input.expectedVersion);
+      return moveToTrash(input, deps);
+    },
+  });
+}
+
+const binding = trashBinding();
+export const { TRASH_ITEM_DELEGATES, getTrashItemAgentToolCatalog } = binding;
+export const deriveTrashItemRegistrations: typeof binding.deriveTrashItemRegistrations = (input, options = {}) =>
+  withPanelVersion({ toolId: "trash_item", build: check =>
+    (check ? trashBinding(check) : binding).deriveTrashItemRegistrations(input, options) });
