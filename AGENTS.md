@@ -28,6 +28,7 @@ Before debugging a CI, Codex, Jini-package, packaging or database problem, searc
 
 Before proposing architecture changes, implementation plans, or new platform modules in this workspace, consult:
 
+- `docs/architecture/README.md` for the current implementation and subsystem guides
 - `ADS-memory/docs/architecture/sections/13-user-friction-coverage-living-backlog.md`
 - `ADS-memory/docs/architecture/sections/14-meta-coding-framework-spec-first-test-first-pattern-first.md`
 - `ADS-memory/knowledge/project_memory.md` when the task needs this project's accumulated decisions
