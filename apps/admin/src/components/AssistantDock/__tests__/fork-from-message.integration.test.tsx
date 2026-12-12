@@ -9,7 +9,7 @@ import { AssistantDock } from "../AssistantDock";
 
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
-it("continues a capped turn through the real dock, loads only the child and renders the source link", async () => {
+it("offers one Continue at the tool cap and resumes the original conversation with its history", async () => {
   const id = "chat/7?x=1&tab=source";
   const source: ChatMessage[] = [
     { id: "a", role: "user", content: "Build a bookstore" },
@@ -20,11 +20,11 @@ it("continues a capped turn through the real dock, loads only the child and rend
     conversations: [{ id, title: "Bookstore", titleSource: "manual", createdAt: 1, updatedAt: 1, messageCount: 2 }],
     messages: { [id]: source },
   });
-  const load = vi.spyOn(defaultAssistantChatsPort, "loadMessages").mockImplementation(port.loadMessages);
+  vi.spyOn(defaultAssistantChatsPort, "loadMessages").mockImplementation(port.loadMessages);
   vi.spyOn(defaultAssistantChatsPort, "listConversations").mockImplementation(port.listConversations);
-  vi.spyOn(defaultAssistantChatsPort, "createConversation").mockImplementation(port.createConversation);
+  const create = vi.spyOn(defaultAssistantChatsPort, "createConversation").mockImplementation(port.createConversation);
   vi.spyOn(defaultAssistantChatsPort, "saveMessage").mockImplementation(port.saveMessage);
-  const startRun = vi.fn<ChatTransport["startRun"]>();
+  const startRun = vi.fn<ChatTransport["startRun"]>().mockResolvedValue({ runId: "continued" });
   const config = { ...DEFAULT_EXECUTION_CONFIG, mode: "byok" as const };
   const lookupConversation = vi.fn(async ({ id: key }: { id: string }) => key === id);
   render(<AssistantDock principalId="owner" query={new URLSearchParams({ conversation: id })}
@@ -39,20 +39,16 @@ it("continues a capped turn through the real dock, loads only the child and rend
     useRuntimeAccess={() => ({ listAgents: async () => [], rescanAgents: async () => [], daemonOnline: async () => true })}
     useAttachmentUploader={() => async () => []} useAttachmentValidator={() => async () => []} />);
 
-  const button = await screen.findByRole("button", { name: "Continue in new chat" });
-  load.mockClear();
-  lookupConversation.mockClear();
-  fireEvent.click(button);
-  await waitFor(() => expect(screen.getByTestId("admin-chat-driver-root")).toHaveAttribute("data-conversation-id", "fake-1"));
-  expect(lookupConversation).toHaveBeenCalledExactlyOnceWith({ id });
-  expect(load).toHaveBeenCalledExactlyOnceWith({ conversationId: "fake-1" });
-  expect(screen.getByRole("link", { name: "Open earlier chat" })).toHaveAttribute("href",
-    "/admin/ai-assistant?conversation=chat%2F7%3Fx%3D1%26tab%3Dsource");
+  const button = await screen.findByRole("button", { name: "Continue" });
   expect(screen.queryByRole("button", { name: "Continue in new chat" })).toBeNull();
-  expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/Continue.*bookstore/i);
-  expect(port.saved.get("fake-1")).toEqual([expect.objectContaining({
-    role: "assistant", content: expect.stringContaining("You: Build a bookstore\nAssistant: Added the catalog"),
-  })]);
-  expect(port.saved.has(id)).toBe(false);
-  expect(startRun).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(startRun).toHaveBeenCalledOnce());
+  const [request] = startRun.mock.calls[0]!;
+  expect(request.conversationId).toBe(id);
+  expect(request.history.map(({ role, content }) => ({ role, content }))).toEqual([
+    { role: "user", content: "Build a bookstore" },
+    { role: "assistant", content: "Added the catalog" },
+    { role: "user", content: "Continue" },
+  ]);
+  expect(create).not.toHaveBeenCalled();
 });

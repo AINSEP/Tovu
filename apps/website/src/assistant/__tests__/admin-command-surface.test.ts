@@ -111,6 +111,34 @@ function textOf(result: { readonly content: string | readonly ToolResultContentB
   return result.content;
 }
 
+test("a supplemental collision keeps the original gateway handler and admits the next sibling", async t => {
+  const reporter = testToolReporter();
+  const record = t.mock.method(reporter, "record");
+  const calls: string[] = [];
+  const probe = (id: string, label: string) => fakeAllowedRegistration(id, async () => {
+    calls.push(label);
+    return { label };
+  }, { type: "object", properties: {} });
+  const shared = "fixture_original";
+  const sibling = "fixture_sibling";
+  const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter }, {
+    installExtensions: false, contributions,
+    hostRegistrations: () => [probe(shared, "original"), probe(shared, "duplicate"), probe(sibling, "healthy")],
+  });
+  assert.equal(record.mock.callCount(), 1);
+  const [incident] = record.mock.calls[0]!.arguments;
+  assert.equal(incident.step, "Duplicate command");
+  assert.match(String(incident.error), /fixture_original.*supplemental/);
+  const caller = forCaller(s);
+  const hits = searchHits(await caller.executeTool(call(META_TOOLS.search, { query: sibling })));
+  assert.ok(hits.some(hit => hit.id === sibling));
+  for (const toolId of [shared, sibling]) {
+    const result = await caller.executeTool(call(META_TOOLS.execute, { toolId, input: {} }));
+    assert.notEqual(result.isError, true, textOf(result));
+  }
+  assert.deepEqual(calls, ["original", "healthy"]);
+});
+
 test("search_tools finds a real tool in the real catalog, and every hit it returns is one describe_tool can then resolve", async () => {
   const s = surface();
   const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("search_tools", { query: "workspace" }) });

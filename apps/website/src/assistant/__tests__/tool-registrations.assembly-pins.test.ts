@@ -7,6 +7,7 @@ import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { isSiteSwitcherEnabled } from "../../platform/site-dir/index.js";
 import type { DevRestartPort } from "@jini-ai/core/contracts/site/dev-supervisor-dev-restart";
 import { devRestartPortFromEnv } from "../../platform/dev-supervisor/dev-restart.js";
+import { testToolReporter } from "./helpers/tool-reporter.js";
 import { toAssistantRegistryDeps } from "./fixtures/registry-deps.js";
 import { buildAssistantToolRegistrations, type AssistantToolRegistryDeps } from "../tool-registrations.js";
 import type { AssistantToolContributions, ToolContributor, DerivedToolContributor } from "../tool-registrations.js";
@@ -35,16 +36,19 @@ function deps(_required: object, _optional = {}): AssistantToolRegistryDeps {
 for (const phase of ["domain", "derived"] as const) {
   for (const policy of [undefined, { enabled: false, allowedToolIds: ["trash_purge_item"] },
     { enabled: true, allowedToolIds: [] }, { enabled: true, allowedToolIds: ["trash_purge_item"] }] satisfies (AssistantPermanentDeletesPolicy | undefined)[]) {
-    test(`${phase} assembly filters forbidden and ungranted tools before collision checks: ${JSON.stringify(policy)}`, () => {
+    test(`${phase} assembly filters forbidden and ungranted tools before collision checks: ${JSON.stringify(policy)}`, testContext => {
       const catalog = contributions({});
+      const reporter = testToolReporter();
+      const record = testContext.mock.method(reporter, "record");
       const tools = [registration({ id: "pin_allowed" }), registration({ id: "workspace_delete" }),
         registration({ id: "workspace_delete" }), registration({ id: "collections_execute_cleanup" }),
         registration({ id: "trash_purge_item" })];
       if (phase === "domain") catalog.contributors.register({ contribution: { domain: "pins", risk: new Map(), build: () => tools } });
       else catalog.derivedContributors.register({ contribution: { domain: "pins", risk: new Map(), derive: () => tools } });
       const result = buildAssistantToolRegistrations(deps({}), { surfaces: undefined, options: {
-        contributions: catalog, permanentDeletePolicy: policy, includeContentReadCollapse: false,
+        reporter, contributions: catalog, permanentDeletePolicy: policy, includeContentReadCollapse: false,
       } }).filter(tool => tools.some(original => original.descriptor.id === tool.descriptor.id));
+      assert.equal(record.mock.callCount(), 0);
       assert.deepEqual(result.map(tool => tool.descriptor.id), policy?.enabled && policy.allowedToolIds.includes("trash_purge_item")
         ? ["pin_allowed", "trash_purge_item"] : ["pin_allowed"]);
     });
@@ -52,15 +56,31 @@ for (const phase of ["domain", "derived"] as const) {
 }
 
 for (const phase of ["domain", "derived"] as const) {
-  test(`${phase} collision preserves the exact owner diagnostic`, () => {
+  test(`${phase} collisions keep the first owner and later sibling, reporting each rejected row safely`, t => {
     const catalog = contributions({});
-    const tool = registration({ id: "pin_shared" });
-    catalog.contributors.register({ contribution: { domain: "first", risk: new Map(), build: () => [tool] } });
-    if (phase === "domain") catalog.contributors.register({ contribution: { domain: "second", risk: new Map(), build: () => [tool] } });
-    else catalog.derivedContributors.register({ contribution: { domain: "second", risk: new Map(), derive: () => [tool] } });
-    assert.throws(() => buildAssistantToolRegistrations(deps({}), { surfaces: undefined, options: { contributions: catalog } }), {
-      message: `tool-registrations.ts: 'pin_shared' is registered by both the first ${phase === "domain" ? "and second domains" : "domain and second's post-processing pass"} — one tool id must resolve to exactly one handler`,
-    });
+    const reporter = testToolReporter();
+    const record = t.mock.method(reporter, "record");
+    const secret = "tovu_ak_0123456789ab." + "a1-b_".repeat(5);
+    const id = `pin_shared_${secret}`;
+    const first = registration({ id });
+    const duplicate = registration({ id });
+    const sibling = registration({ id: "pin_sibling" });
+    const rows = [duplicate, registration({ id }), sibling];
+    catalog.contributors.register({ contribution: { domain: `first_${secret}`, risk: new Map(), build: () => [first] } });
+    const source = { domain: `second_${secret}`, risk: new Map() };
+    if (phase === "domain") catalog.contributors.register({ contribution: { ...source, build: () => rows } });
+    else catalog.derivedContributors.register({ contribution: { ...source, derive: () => rows } });
+
+    const result = buildAssistantToolRegistrations(deps({}), { options: { contributions: catalog, reporter } });
+    assert.deepEqual(result.filter(row => [id, "pin_sibling"].includes(row.descriptor.id)).map(row => row.handler),
+      [first.handler, sibling.handler]);
+    assert.equal(record.mock.callCount(), 2);
+    for (const { arguments: [incident] } of record.mock.calls) {
+      assert.equal(incident.step, "Duplicate command");
+      assert.match(String(incident.error), /pin_shared_.*first_.*second_/);
+      assert.equal(String(incident.error).split("[REDACTED:tovu_api_key]").length - 1, 3);
+      assert.ok(!String(incident.error).includes(secret));
+    }
   });
 }
 
