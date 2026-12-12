@@ -1,0 +1,30 @@
+# Desktop app
+
+Electron runs the sites window, supervises local website processes and opens site admins. Start at [`apps/desktop/src/main/index.ts`](../../apps/desktop/src/main/index.ts). Paths below start at `apps/desktop/src/` unless marked otherwise.
+
+## Which process owns the work?
+
+| Layer | Responsibilities |
+| --- | --- |
+| Main | [`main/index.ts`](../../apps/desktop/src/main/index.ts) calls `bootDesktop` on Electron readiness. It supplies the windows, site backend and IPC handlers. In sites home mode [`main/boot/boot-sequence.ts`](../../apps/desktop/src/main/boot/boot-sequence.ts) registers site operations, discovery, resources, updates, chat and guest policy before opening the window. |
+| Preload | [`preload/preload.mts`](../../apps/desktop/src/preload/preload.mts) exposes named methods via `contextBridge`. The frozen `tovuRunner` object maps actions to specific channels. Owner storage and telemetry have separate bridges. |
+| Renderer | [`renderer/main.tsx`](../../apps/desktop/src/renderer/main.tsx) mounts the React app with Jini UI and chat providers. [`renderer/runner-api.ts`](../../apps/desktop/src/renderer/runner-api.ts) describes the browser-facing methods. [`renderer/App.tsx`](../../apps/desktop/src/renderer/App.tsx) composes the sites UI. |
+
+**ADR difference.** Repository file [`ADS-memory/reports/architecture/ADR-052-tovu-runner-is-its-own-desktop-product.md`](../../ADS-memory/reports/architecture/ADR-052-tovu-runner-is-its-own-desktop-product.md) places Runner in a separate repository. The root [`package.json`](../../package.json) includes `apps/desktop` as a workspace. Its preload still exposes Runner names in [`preload/preload.mts`](../../apps/desktop/src/preload/preload.mts).
+
+## Trace Start Site
+
+1. [`renderer/runner-api.ts`](../../apps/desktop/src/renderer/runner-api.ts) types `startSite` as a request with an ID returning a site record. [`preload/preload.mts`](../../apps/desktop/src/preload/preload.mts) extracts that ID and invokes `SITE_IPC_CHANNELS.start`. The wire name is `runner:sites:start` in [`contracts/project.ts`](../../apps/desktop/src/contracts/project.ts).
+2. [`project-ipc.ts`](../../apps/desktop/src/project-ipc.ts) checks the caller and dispatches to `startProject`. [`main/index.ts`](../../apps/desktop/src/main/index.ts) requires a top-level sender frame at the shell URL. [`main/boot/sites-home-sender.ts`](../../apps/desktop/src/main/boot/sites-home-sender.ts) also checks that the sender is a live window at that URL.
+3. [`project-ipc.site-lifecycle.ts`](../../apps/desktop/src/project-ipc.site-lifecycle.ts) tracks per-site state, sleep and respawn. [`project-ipc.server.ts`](../../apps/desktop/src/project-ipc.server.ts) coordinates starts against other operations on that site. [`main/boot/site-backend.ts`](../../apps/desktop/src/main/boot/site-backend.ts) handles starting or attaching to a server and establishing the site partition's session.
+4. For a child launch, [`tovu-server.ts`](../../apps/desktop/src/tovu-server.ts) builds the CLI command, parses readiness and separates any boot token from log output. [`desktop-auth.ts`](../../apps/desktop/src/desktop-auth.ts) handles loopback redemption. See [owner sign-in](security-and-auth.md). The preload unwraps desktop I/O replies before returning them to the renderer in [`preload/preload.mts`](../../apps/desktop/src/preload/preload.mts).
+
+## Window boundaries
+
+- The sites home window uses context isolation and disables Node integration. It explicitly sets `sandbox: false` for its native ESM preload and enables webviews. See [`main/windows/sites-home-window.ts`](../../apps/desktop/src/main/windows/sites-home-window.ts).
+- A guest must have an admitted partition and a supervised source. The attach handler applies the host's speech preload. The tests in [`main/windows/sites-home-window.test.ts`](../../apps/desktop/src/main/windows/sites-home-window.test.ts) verify that the page cannot choose its own preload or turn on Node.
+- The standalone admin uses Jini's guarded window factory in [`main/windows/app-window.ts`](../../apps/desktop/src/main/windows/app-window.ts). [`main/windows/app-window.test.ts`](../../apps/desktop/src/main/windows/app-window.test.ts) checks that this window is sandboxed, with context isolation and the speech preload. Debug the options for the specific window involved.
+
+## Add an IPC operation
+
+Define the channel and payload in [`contracts/project.ts`](../../apps/desktop/src/contracts/project.ts) for site operations. Add the handler behind the sender check in [`project-ipc.ts`](../../apps/desktop/src/project-ipc.ts). Expose one method in [`preload/preload.mts`](../../apps/desktop/src/preload/preload.mts) and type it in [`renderer/runner-api.ts`](../../apps/desktop/src/renderer/runner-api.ts). Check dispatch and the actual bridge in [`project-ipc-dispatch.test.ts`](../../apps/desktop/src/project-ipc-dispatch.test.ts) and [`preload/preload.test.ts`](../../apps/desktop/src/preload/preload.test.ts). For a standalone read, compare [`contracts/app-version.ts`](../../apps/desktop/src/contracts/app-version.ts) and [`app-version-ipc.ts`](../../apps/desktop/src/app-version-ipc.ts), which binds Jini's version bridge.
