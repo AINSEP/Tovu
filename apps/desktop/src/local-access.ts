@@ -14,9 +14,11 @@ interface OwnedPartition {
 }
 
 /** Admission and mode changes share the same queue so an arriving child cannot miss a switch.
- * Child RPC and forced stop each have a bounded wait in their respective transports.
+ * Reserve time for the owned stop and exit observation inside the caller’s 30s IPC deadline.
  */
-export function createDesktopLocalAccess({ preferencePath }: { preferencePath: string }, _options = {}) {
+export function createDesktopLocalAccess({ preferencePath }: { preferencePath: string },
+  { acknowledgementMs = 5_000 }: { acknowledgementMs?: number } = {},
+) {
   let mode = readLocalAccess({ preferencePath });
   const live = new Map<OwnedPartition, LocalAccess | undefined>();
   let pending = Promise.resolve();
@@ -32,6 +34,20 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
     if (live.has(partition)) throw new Error("Local access switch incomplete: child exit unconfirmed.");
   }
 
+  async function acknowledge(server: OwnedPartition["server"]) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        server.applyLocalAccess({ localAccess: mode }),
+        new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), acknowledgementMs); }),
+      ]);
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function apply(partition: OwnedPartition) {
     if (!live.has(partition)) return;
     const { server } = partition;
@@ -39,7 +55,7 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
       if (live.get(partition) === mode) return;
       // A lost reply leaves even a previously confirmed mode uncertain.
       live.set(partition, undefined);
-      const reply = await server.applyLocalAccess({ localAccess: mode }).catch(() => undefined);
+      const reply = await acknowledge(server);
       if (reply?.localAccess === mode && server.connected()) {
         if (live.has(partition)) live.set(partition, mode);
         return;

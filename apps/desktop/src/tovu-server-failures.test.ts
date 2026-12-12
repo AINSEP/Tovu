@@ -44,8 +44,24 @@ function fixture({ t }: { t: TestContext }) {
     spawnFn: () => child, baseEnv: {}, mirror, readyTimeoutMs: 1000, stopGraceMs: 10_000 } };
 }
 
+function startupPeers(f: ReturnType<typeof fixture>) {
+  const receiver = new EventEmitter();
+  const parent = Object.assign(f.child, { connected: true,
+    send: (message: unknown, callback: (error: Error | null) => void) => {
+      queueMicrotask(() => receiver.emit('message', message)); callback(null); return true;
+    },
+  });
+  const childPeer = Object.assign(receiver, { connected: true,
+    send: (message: unknown, callback: (error: Error | null) => void) => {
+      queueMicrotask(() => parent.emit('message', message)); callback(null); return true;
+    },
+  });
+  return { parent, childPeer };
+}
+
 test("owned site control inherits IPC without daemon credentials in its spawn environment", async t => {
   const f = fixture({ t });
+  const { childPeer } = startupPeers(f);
   let bound = false; let identity = "";
   const started = startTovuServer({ ...f.input,
     baseEnv: { TOVU_AGENT_DAEMON_TOKEN: "inherited-proxy", TOVU_TOOL_EXEC_TOKEN: "inherited-rpc" },
@@ -62,25 +78,24 @@ test("owned site control inherits IPC without daemon credentials in its spawn en
     } }, platform: "linux",
   });
   assert.equal(bound, true);
+  const { TOVU_DESKTOP_LAUNCH_COOKIE: value } = await receiveNodeStartupSecrets({ peer: childPeer });
+  assert.match(value!, /^[a-f0-9]{64}$/);
   f.child.stdout.write(`tovu serve: dir=${f.input.siteDir} port=4321 schemaVersion=1 workspaceId=site-a\n`);
-  await started;
+  const handle = await started;
   assert.equal(identity, "site-a");
-  assert.ok((await started).localControl);
+  assert.ok(handle.localControl);
+  const saved: Electron.CookiesSetDetails[] = [];
+  await handle.localControl.provision({ cookies: { set: async details => { saved.push(details); } } });
+  assert.equal(saved[0]?.name, "tovu_launch_4321");
+  assert.equal(saved[0]?.value, value);
+  assert.equal(JSON.stringify(handle).includes(value!), false);
+  f.child.stderr.write(value + "\n");
+  assert.equal(handle.outputTail!().includes(value!), false);
 });
 
 test('the site server receives launch credentials over IPC, with no private keys in its spawn environment', async t => {
   const f = fixture({ t });
-  const receiver = new EventEmitter();
-  const parent = Object.assign(f.child, { connected: true,
-    send: (message: unknown, callback: (error: Error | null) => void) => {
-      queueMicrotask(() => receiver.emit('message', message)); callback(null); return true;
-    },
-  });
-  const childPeer = Object.assign(receiver, { connected: true,
-    send: (message: unknown, callback: (error: Error | null) => void) => {
-      queueMicrotask(() => parent.emit('message', message)); callback(null); return true;
-    },
-  });
+  const { parent, childPeer } = startupPeers(f);
   let launchEnv: NodeJS.ProcessEnv = {};
   const started = startTovuServer({ ...f.input, baseEnv: {
     TOVU_AGENT_DAEMON_TOKEN: 'daemon-secret', TOVU_TOOL_EXEC_TOKEN: 'tool-secret',

@@ -106,3 +106,15 @@ test("disconnection or missing acknowledgement requires observed exit, and a ret
     assert.deepEqual(await live.set({ localAccess: "locked" }), { localAccess: "locked" });
   }
 });
+
+test("a stalled child can be retired after the bounded acknowledgement wait and observed shutdown", { timeout: 1000 }, async t => {
+  const { preferencePath } = preferences(t);
+  const live = createDesktopLocalAccess({ preferencePath }, { acknowledgementMs: 10 });
+  const target = child();
+  await live.adopt(target);
+  target.server.applyLocalAccess = () => new Promise(() => {});
+  let stopped = false;
+  target.server.stop = async () => { stopped = true; target.exit(); };
+  assert.deepEqual(await live.set({ localAccess: "locked" }), { localAccess: "locked" });
+  assert.equal(stopped, true);
+});
