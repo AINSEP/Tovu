@@ -60,3 +60,16 @@ test("permanent-delete baseline pins all 15 opt-in ids and the two forbidden ope
     assert.equal(isMcpUiToolCallPermitted({ toolName: tool.id, answersAnExchange: false }), false, `${tool.id} must not execute as a fresh callback`);
   }
 });
+
+test("admin operations are discoverable in the production catalog", async () => {
+  const { catalog } = await realToolCatalog();
+  for (const [query, id] of [
+    ["module health telemetry export", "system_read_server_logs"],
+    ["restart supervised daemon", "system_restart_assistant_daemon"],
+    ["list MCP standing approvals", "external_mcp_list_grants"],
+    ["revoke Always allow", "external_mcp_revoke"],
+  ] as const) {
+    const ids = catalog.search({ query }, { limit: 3 }).map(hit => hit.id);
+    assert.ok(ids.includes(id), query + " returned " + ids.join(", "));
+  }
+});

@@ -388,7 +388,10 @@
     "media_delete_provider_credential": "remove delete media generation provider credential API key",
     "theme_list_held_back": "list held back quarantined import themes",
     "theme_check_held_back": "check validate held back quarantined theme digest restore plan",
-    "theme_restore_held_back": "restore recover quarantined held back imported theme"
+    "theme_restore_held_back": "restore recover quarantined held back imported theme",
+    "external_mcp_list_grants": "external MCP OAuth connections standing approvals Always allow permissions",
+    "external_mcp_revoke": "external MCP disconnect OAuth revoke Always allow tool approval",
+    "system_restart_assistant_daemon": "restart supervised assistant daemon process recovery"
   },
   "queries": {
     "library_save_attachment": [
@@ -3925,11 +3928,73 @@
     "site_transfer_update": {
       "class": "edit",
       "confirmation": "direct"
+    },
+    "external_mcp_list_grants": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "external_mcp_revoke": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "system_restart_assistant_daemon": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "page.hover": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "page.read_text": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "page.screenshot": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "page.scroll": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "page.wait_for": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "page.set_checked": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "page.clear": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "page.press_key": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "page.go_back": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "page.upload_file": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "page.batch": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "page.drag": {
+      "class": "edit",
+      "confirmation": "policy",
+      "rule": "page-control"
     }
   },
   "policyConfirmationIds": [
     "members_delete",
     "page.click",
+    "page.drag",
     "backup_execute_restore",
     "change_sets_revert",
     "collections_content_type_tombstone",
@@ -4033,6 +4098,7 @@
     "identity_user_create",
     "deployment_ops_set_secret",
     "page.click",
+    "page.drag",
     "backup_execute_restore",
     "change_sets_revert",
     "collections_content_type_tombstone",
@@ -4118,6 +4184,7 @@
     "identity_user_create",
     "deployment_ops_set_secret",
     "page.click",
+    "page.drag",
     "backup_execute_restore",
     "change_sets_revert",
     "collections_content_type_tombstone",

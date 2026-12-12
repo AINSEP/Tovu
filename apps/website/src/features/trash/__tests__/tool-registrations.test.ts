@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { emptyTrashPosts } from "./empty-trash-posts.js";
 
 import { requireString, ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import { InMemoryUserRepo } from "@jini-ai/user-management/server";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 
-import * as schema from "#src/platform/db/schema.sqlite";
 
 import { TRASH_PERMISSION_BY_ENTITY_TYPE } from "../permissions.js";
 import { buildTrashRegistry } from "../registry.js";
@@ -116,7 +116,7 @@ function harness(
     workspaceId: WS,
     clock: createFakeClock({ startIso: NOW }),
     trash,
-    db: { run: async () => [] } as TrashToolDeps["db"],
+    db: emptyTrashPosts,
     userRepo,
     authorize: async (params) => {
       authorizeCalls.push({ permission: params.permission, entityType: params.entityType });

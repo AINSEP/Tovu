@@ -85,6 +85,7 @@ export const CROSS_SITE_EXCLUDED: Readonly<Record<string, string>> = {
   integrations: 'Webhook subscriptions and integration credentials are secret-bearing.',
   'external-mcp': 'External servers require site-local credentials and live connections.',
   'external-mcp-operations': 'External MCP operations use live daemon admissions and credentials.',
+  'external-mcp-grants': 'Standing grants and credentials belong to the active site.',
   deployments: 'Deployment providers use credentials.',
   'deploy-ops': 'Installed deployment operations capture the active registry and credentials.',
   'static-publish': 'Publishing uses host credentials and peer trust.',

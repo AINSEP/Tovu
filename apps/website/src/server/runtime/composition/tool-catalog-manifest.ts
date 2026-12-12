@@ -79,7 +79,7 @@ import { planMailDeliveryCaptureClear } from "./mail-capture-clear-planner.js";
 import { createStorageToolContributor } from "#src/features/storage/tool-registrations";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import { PROTECTED_CONTENT_MESSAGE, storageToolPorts, type SiteStoragePort } from "./modules/storage-routes.js";
-import { contributeServerLogsTools } from "@jini-ai/diagnostics/server-logs/tool-registrations";
+import { accessRisk, buildAccessTools, buildDiagnostics, diagnosticsRisk } from "./admin-operations.js";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
 import { contributeObservabilityTools } from "@jini-ai/diagnostics/observability/tool-registrations";
 import { TELEMETRY_TEST_ERROR_MESSAGE } from "#src/features/observability/test-error-message";
@@ -481,6 +481,7 @@ const STORAGE_TOOL_COPY = { protectedContent: PROTECTED_CONTENT_MESSAGE, cardTit
 
 /** The new admin operations use the existing host dependency bag at invocation. */
 function installAdminParityTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
+  contributions.contributors.register({ contribution: { domain: "external-mcp-grants", risk: accessRisk, build: buildAccessTools } });
   contributions.contributors.register({ contribution: { domain: "media-usage", risk: mediaUsageRisk,
     build: deps => buildMediaUsageRegistrations(bindMediaUsage({ deps })) } });
   contributions.contributors.register({ contribution: { domain: "sites-admin", risk: sitesAdminDerivedRisk,
@@ -560,7 +561,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   contributions.contributors.register({ contribution: contributeMailDeliveryTools({ planCaptureClear: planMailDeliveryCaptureClear }) });
   /** Defaults to this process's captured console buffer. */
   // Now: the server-logs tool's log source is `ServerLogsToolDeps.serverLogs`, bound here to that buffer.
-  contributions.contributors.register({ contribution: contributeServerLogsTools({ serverLogs: processServerLogSource }) });
+  contributions.contributors.register({ contribution: { domain: "system-server-logs", risk: diagnosticsRisk, build: deps => buildDiagnostics({ ...deps, serverLogs: processServerLogSource }) } });
   contributions.contributors.register({ contribution: contributeObservabilityTools({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }) });
   // `search_agent_plugin_local` — a STATIC tool (id/schema known at module load); the DYNAMIC
   // `agent_plugin_<pluginId>` tools this same domain also owns are registered separately, directly

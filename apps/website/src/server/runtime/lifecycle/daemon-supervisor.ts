@@ -387,6 +387,39 @@ export function createRealDaemonProcessPorts(input: DaemonSpawnEnvInput, optiona
 // Module-singleton wrapper: the only place in this file that touches real process.on.
 // Boot registers without spawning; restart and demand callers share the readiness-gated lifecycle.
 let singleton: DaemonSupervisor | undefined;
+let processRevision = crypto.randomUUID();
+let supervisedPid: number | undefined;
+let restarting = false;
+
+/** Observe the local child without waking it or reading any connection credentials. */
+export function assistantDaemonStatus() {
+  const state = delegated ? "delegated" : singleton?.getState() ?? "unavailable";
+  const pid = state === "running" ? supervisedPid : undefined;
+  return { state, pid, ready: isAssistantDaemonReady(), revision: processRevision + "/" + state,
+    restartAvailable: !!singleton && !delegated && !shutdownRequested && !restarting };
+}
+
+/** The readiness port matches discovery to the supervised child. Recheck after async preparation. */
+export async function restartVerifiedDaemon(input: { revision: string; pid?: number }, _options = {}) {
+  const supervisor = singleton;
+  const matches = () => {
+    const current = assistantDaemonStatus();
+    return input.revision === current.revision && current.pid === input.pid;
+  };
+  if (!matches()) return { error: "The daemon changed. Read its status again before restarting." };
+  if (!supervisor || !assistantDaemonStatus().restartAvailable) return { error: "Local restart is unavailable. Check the supervisor status." };
+  restarting = true;
+  try {
+    if (!await replaceDaemon(supervisor, matches)) return { error: "The daemon changed or is shutting down. Read its status again." };
+    const status = assistantDaemonStatus();
+    if (!status.ready || !status.pid || status.revision === input.revision) return { error: "The replacement daemon did not report ready. Check the server logs." };
+    return { ...status, restartAvailable: !shutdownRequested };
+  } catch {
+    return { error: "Could not verify the replacement daemon. Check the server logs and read its status again." };
+  } finally {
+    restarting = false;
+  }
+}
 let delegated: { ready(): Promise<void>; isReady(): boolean; parking(required: { pid: number }, optional?: Record<string, never>): void; stop(): Promise<void> } | undefined;
 let idleStopHook: (() => Promise<{ idle: boolean }>) | undefined;
 
@@ -424,6 +457,8 @@ let shutdownRequested = false;
  */
 export function resetAssistantDaemonSingletonForTests(): void {
   singleton = undefined;
+  supervisedPid = undefined;
+  processRevision = crypto.randomUUID();
   idleStopHook = undefined;
   prepareStart = undefined;
   shutdownRequested = false;
@@ -571,6 +606,7 @@ export function startAssistantDaemon(
     const record = await (options.readDiscovery ?? (() => readPreviousAssistantDaemon({ siteDir: input.siteDir }, {})))();
     return record !== null && record.pid === pid;
   } };
+  processRevision = crypto.randomUUID();
   const supervisor = spawningSupervisor({ spawnEnv, daemonPort: daemonPortOverride, readiness }, options);
   singleton = supervisor;
   // Registration is cold. Demand callers await seeders and discovery through ensureReady.
@@ -598,16 +634,22 @@ function spawningSupervisor(
   { spawnEnv, daemonPort, readiness }: { spawnEnv: DaemonSpawnEnvInput; daemonPort: string | undefined; readiness: DaemonSupervisorRequired["readiness"] },
   options: Pick<StartAssistantDaemonOptions, "spawnDaemonProcess" | "nativeSpawn" | "scheduler"> = {},
 ): DaemonSupervisor {
+  function track<T extends { readonly pid?: number | undefined }>(child: T): T {
+    supervisedPid = child.pid;
+    processRevision = crypto.randomUUID();
+    return child;
+  }
   if (options.spawnDaemonProcess !== undefined) {
     const spawnDaemonProcess = options.spawnDaemonProcess;
     return createDaemonSupervisor({
-      spawnDaemonProcess: () => spawnDaemonProcess(spawnEnv),
+      spawnDaemonProcess: () => track(spawnDaemonProcess(spawnEnv)),
       daemonPort,
       readiness,
       scheduler: options.scheduler,
     });
   }
-  return bindDaemonSupervisor(createRealDaemonProcessPorts(spawnEnv, { spawn: options.nativeSpawn }), { daemonPort, readiness, scheduler: options.scheduler });
+  const ports = createRealDaemonProcessPorts(spawnEnv, { spawn: options.nativeSpawn });
+  return bindDaemonSupervisor({ ...ports, spawnDaemonProcess: () => track(ports.spawnDaemonProcess()) }, { daemonPort, readiness, scheduler: options.scheduler });
 }
 
 /**
@@ -626,6 +668,15 @@ export function shutdownAssistantDaemon(): Promise<void> {
   return daemonStopWork;
 }
 
+/** Share replacement and discovery between the HTTP request and the revision-bound tool. */
+async function replaceDaemon(supervisor: DaemonSupervisor, current = () => true): Promise<boolean> {
+  await prepareStart?.();
+  if (singleton !== supervisor || shutdownRequested || !current() || !supervisor.restart().ok) return false;
+  await supervisor.ensureReady({}, {});
+  clearAssistantDaemonFailure();
+  return true;
+}
+
 /**
  * The manual restart seam an admin action calls. Returns a result rather than throwing so a route
  * handler can report it back to the caller directly (`{ ok: true }`, or `{ ok: false, reason }` —
@@ -639,7 +690,7 @@ export function restartAssistantDaemon(): DaemonSupervisorActionResult {
   }
   if (shutdownRequested) return { ok: false, reason: "shutting down" };
   const supervisor = singleton;
-  void prepareStart?.().then(async () => { supervisor.restart(); await supervisor.ensureReady({}, {}); }).catch((error: unknown) => recordAssistantDaemonFailure({ reasonCode: String(error) }));
+  void replaceDaemon(supervisor).catch((error: unknown) => recordAssistantDaemonFailure({ reasonCode: String(error) }));
   return { ok: true };
 }
 

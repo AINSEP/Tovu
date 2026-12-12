@@ -133,6 +133,10 @@ export type DuplicateResourceHandlerContributor = import("@jini-ai/core/contract
  */
 export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/tool-registrations").ConsentToolDeps & ToolGapsToolDeps & import("@jini-ai/agentic/skills/site/install-tool").SkillsInstallToolDeps & import("@jini-ai/analytics/site/tool-registrations").AnalyticsToolDeps &
   { peerSiteReads?: PeerSiteReads; toolAttemptAuditSink: ToolAttemptAuditSink;
+    externalMcpToolApprovalRepo?: import("./external-mcp-tool-approval-ports.js").ExternalMcpToolApprovalRepoPort;
+    observabilityEnabled?: () => boolean;
+    observability?: import("@jini-ai/core/contracts/observability").ObservabilityPort;
+    telemetryStatus?: ReturnType<typeof import("@jini-ai/diagnostics/observability").createTelemetryDeliveryMonitor>["read"];
     commerce?: import("./host-contracts.js").CommerceToolHost;
     siteUpdateRuntime?: import("../features/site-update/tools.js").SiteUpdateCheckRuntime | null;
     apiConnections?: { host: import("../features/api-connections/host.js").ApiConnectionHost };

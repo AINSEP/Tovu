@@ -88,3 +88,18 @@ export const pageVerbMetadata = {
   "page.upload_file": { approval: { class: "edit", confirmation: "direct" } },
   "page.batch": { approval: { class: "edit", confirmation: "direct" } },
 } as const satisfies ToolMetadataById;
+
+export const operationsMetadata = {
+  external_mcp_list_grants: {
+    search: { keywords: "external MCP OAuth connections standing approvals Always allow permissions" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  external_mcp_revoke: {
+    search: { keywords: "external MCP disconnect OAuth revoke Always allow tool approval" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  system_restart_assistant_daemon: {
+    search: { keywords: "restart supervised assistant daemon process recovery" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
