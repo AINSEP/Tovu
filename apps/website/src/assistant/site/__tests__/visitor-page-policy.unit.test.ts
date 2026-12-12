@@ -64,8 +64,12 @@ test('derived mobile handles cannot collide with authored handles', () => {
 function pageTurn() {
   const workspaceId = 'visitor-turn';
   const html = publishVisitorPage({ workspaceId, path: '/about', html: '<html><body><main data-visitor-scope data-toolname="content" data-tooldescription="Content" data-tool-action="read">Public</main><div id="tovu-site-assistant-root"></div></body></html>' });
-  const revision = /data-agent-publication="([^"]+)"/.exec(html)![1]!;
-  const publication = readVisitorPagePublication({ revision, workspaceId })!;
+  const revision = /data-agent-publication="([^"]+)"/.exec(html)?.[1];
+  assert.ok(revision);
+  const publication = readVisitorPagePublication({ revision, workspaceId });
+  assert.ok(publication);
+  const target = publication.elements[0];
+  assert.ok(target);
   const deps = { workspaceId, postRepo: new InMemoryPostRepo(), listPublishedPosts, memberAccess: anonymousMemberAccess() };
   const calls: string[] = [];
   const page: VisitorPageTools = { publication, listPages: async () => [{ id: 'about', path: '/about', label: 'About' }],
@@ -78,7 +82,7 @@ function pageTurn() {
     budgets: { charge: async () => true }, ip: 'ip', runId: 'turn', clock: { nowMs: () => 0, nowIso: () => '1970-01-01T00:00:00.000Z' },
     ids: { newId: () => 'attempt' }, sink: { append: async () => {} }, reportError: ({ error }) => { throw error; } };
   const registry = createSiteCapabilityRegistry(deps, { visitorExecution, page });
-  const invoke = (name: string) => registry.invoke({ name, caller: 'anonymous-visitor', input: { handle: publication.elements[0]!.handle } });
+  const invoke = (name: string) => registry.invoke({ name, caller: 'anonymous-visitor', input: { handle: target.handle } });
   return { calls, invoke, schemas: registry.schemas, capabilities: createVisitorPageCapabilities({ deps, page }) };
 }
 

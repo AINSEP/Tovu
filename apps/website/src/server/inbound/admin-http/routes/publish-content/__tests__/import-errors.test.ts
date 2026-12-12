@@ -52,15 +52,16 @@ for (const order of [["disk", "crash"], ["crash", "disk"]] as const) {
       const { res, replies } = capturingResponse();
       sendAdminFailure({ res, error: kind === "disk" ? disk : new Error("database is locked"), reporter });
       assert.equal(replies.length, 1);
-      return [kind, replies[0]!];
+      return [kind, replies[0]];
     }));
     assert.deepEqual(byKind.disk, { status: 507, body: { code: "INSUFFICIENT_STORAGE", error: disk.message } });
-    assert.equal(byKind.crash!.status, 500);
-    assert.match(String(byKind.crash!.body.errorId), /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
+    assert.ok(byKind.crash);
+    assert.equal(byKind.crash.status, 500);
+    assert.match(String(byKind.crash.body.errorId), /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
     assert.equal(logged.mock.callCount(), 0);
     assert.equal(records.length, 1, "exactly one incident logged: the real failure");
     assert.equal(tracked.length, 1, "exactly one incident reported: the real failure");
-    assert.match(JSON.stringify(records[0]), new RegExp(String(byKind.crash!.body.errorId)));
+    assert.match(JSON.stringify(records[0]), new RegExp(String(byKind.crash.body.errorId)));
   });
 }
 
@@ -146,8 +147,8 @@ test("an explicit 503 override preserves default 507 behavior for other admin ca
   const override = capturingResponse();
   sendAdminFailure({ res: override.res, error, reporter }, { status: 503, code: "CONSENT_UNAVAILABLE", message: "Published enforcement remains in place." });
   assert.equal(override.replies.length, 1);
-  assert.equal(override.replies[0]!.status, 503);
-  assert.equal(override.replies[0]!.body.code, "CONSENT_UNAVAILABLE");
+  assert.equal(override.replies[0]?.status, 503);
+  assert.equal(override.replies[0]?.body.code, "CONSENT_UNAVAILABLE");
   assert.equal(records.length, 1);
   assert.equal(reports.length, 1);
 
