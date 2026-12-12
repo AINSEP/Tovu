@@ -3,6 +3,17 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Real-AI run 2 (create/edit page): create turn never finishes; edits take 40–58 s; editor offers a public link for a draft
+- Discovery: tovu-88 real-AI Codex run, scenario 2. State was right (draft "AI Services" with hero + native form; headline edited and form moved, both verified in preview).
+- Symptom 1: the create turn was still working at the 4-minute limit (run bb701e90…). After saving and rendering the page, Codex went on to get_page_context (30 s timeout), layout checks and a second whole-page write.
+- Root 1: the page-creation workflow has no bounded "done" point after save + verify, and the create request pulls in broad design guidance.
+- Symptom 2: a one-headline edit took 58 s and a reorder took 40 s. Each write ran in under 0.5 s but started 24–44 s into the turn, after search, guide reads and describe_tool (runs 34816955…, a1486cf5…).
+- Root 2: common page edits on the same draft rediscover tools from scratch every turn. This overlaps owner-orders row 27 (routing hints).
+- Symptom 3: the editor's "view ↗" link opened /ai-services and got a 404, because the page is a draft (publicUrl=null).
+- Root 3: the editor builds the link from the slug without checking whether the page is published.
+- Trace ids in the tovu-88 scratchpad ai-trace/tovu-trace.sqlite (03:21–03:29Z). The Jini half (preview timeout, site-import badge, trace gaps) is in Jini inbox.md.
+- Status: OPEN.
+
 ## 2026-12-11 — Real-AI run 1b: permanent-delete card says "post" and a raw UUID; Tovu's trash_item also promises an approval it doesn't ask for
 - Discovery: tovu-88 real-AI Codex run, scenario 1b. State checks passed (approve purged, cancel kept, "wait for go" made zero tool calls).
 - Symptom: both permanent-delete cards called a page `post` and showed its UUID. The same kind mismatch sent the model through an empty `trash_list_items {"entityTypes":["page"]}` and a CONTENT_POST_NOT_FOUND read before the purge, so the card appeared 40–77 s in.
