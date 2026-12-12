@@ -3,6 +3,16 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Real-AI run 8 (settings): HIGH — admin proxy drops `x-frontend-bind-token`, so every admin page-control tool times out (403 at the daemon owner gate); model switch skips its card; consent cards show raw UUIDs
+- Found by: tovu-88 real-AI Codex run (headed, shim, 05:15–05:40Z). Runs: model switch 5acb189b-e5b7-4bb2-9175-c2c7fa316f87; banner on 7c718181-89ca-4f25-ada5-e6661bd4af82; banner off 8f923643-fecb-492b-a119-d593d07d3ffd; restore probe 0206c036-63e0-4a40-bdaa-9c8a371eac83.
+- **HIGH (Tovu proxy):** `chat.get_state`, `chat.select_agent`, `get_page_context`, `page.find_elements` each timed out at 30 s (ERR-F9A8-D5D0-EE9B-F844, ERR-2E40-65CE-D83B-7A89, ERR-45A8-C54F-10F0-6BFA, ERR-1F82-73D7-C681-7000; app incidents ERR-8FD5-C97E-FDFD-E590, ERR-88B9-E234-7B84-C912, ERR-53CF-6B9F-0A3B-F3D9, ERR-14BA-D8C6-71BE-100E). The browser POSTs the frontend response with `x-frontend-bind-token`, but `outboundHeaders()` in `apps/website/src/server/runtime/composition/modules/assistant-daemon-client.ts:71` forwards only `x-frontend-tab-id` and `Last-Event-ID`; the daemon (`@jini-ai/daemon` http/frontend-sessions.js) rejects with 403, so the invocation never settles. Root: the proxy has a header allowlist that isn't derived from the daemon's frontend-session contract. Effect: watch mode / AI-drives-the-UI is broken in admin. The model did change, but the reply said it failed and told the user to pick it by hand. 3m 12s.
+- **Model switch has no approval card (Jini policy):** `chat.select_agent` is `confirmation: 'direct'` (Jini core tool-metadata/frontend-control.ts:54). Decide whether a model change needs a card; the scenario expected one.
+- **Consent publish cards (Jini cookie-consent):** show the raw draft revision UUID; first-ever publish says visitors are asked "again" (`expectedPublishedId: null`); off reply said "Select **Confirm**" after the card (labelled **Publish policy**) was already answered.
+- **Slow consent flow (Tovu workflow):** first draft call at +40 s / +71 s; the on turn detoured into deployment guidance.
+- Trace: `runs.model` blank in all 4 runs; model-switch run marked `succeeded` with 4 failed tools; incident lookups not linked to the chat run; no card-shown / approved timestamps.
+- PASS: both consent publishes worked for fresh visitors (banner on, then off); Sol restored.
+- **Status:** OPEN — proxy fix sent to Codex Cloud (codex/bind-token-proxy).
+
 ## 2026-12-11 — Real-AI run 7 (cancel-retry): Stop and retry work, but a saved draft is reported as "Codex CLI ended with an error"; 3m 30s / 1m 59s for list-and-create; no read→write cue to time Stop
 - Found by: tovu-88 real-AI Codex run (headed, shim, 04:57–05:07Z). Runs: original 98184823-cbb4-4eee-aff1-2f9e1d83b953, cancelled d403ee39-6430-4d67-8fc3-b498cadd316a, retry 397791a3-5d87-4a67-bec2-69aeb988a314.
 - PASS: Stop after the first read ended the run "cancelled" with zero writes, the composer stayed usable, and the same-chat retry gave the three titles in order and made exactly one draft.
