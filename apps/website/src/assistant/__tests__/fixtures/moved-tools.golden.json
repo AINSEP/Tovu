@@ -1,7 +1,7 @@
 {
   "tools": {
     "search_agent_plugin_local": {
-      "description": "Find an Agent Plugin by the task, capability, skill or MCP server you need. Searches local agent-plugins.org packages (plugin.json, skills and optional mcp.json) in this workspace, including inactive packages. For the full plugin inventory, use content_read.plugin. Empty, omitted or whitespace query returns every local Agent Plugin in plugin-id order, including enabled status. Nonblank queries return ranked matches. Results are byte-bounded: id, pluginId, enabled, maturity when declared, and a short description. plugins_set_enabled with family 'agent-plugin' changes enabled status. An installed, off result is only a catalog entry. Offer its enable card (never for a coming-soon result, which cannot be turned on), then read its guidance before connecting or requesting credentials; never guess its sign-in method. Local packages only — never a marketplace or the web. Once you have the right id, call load_agent_plugin({ pluginId }) for that plugin's full guidance. Page with the returned nextOffset as offset, keeping query and limit unchanged. A result with maturity 'soon' isn't ready and can't be turned on: never offer to enable, connect or use it; you may say it's coming soon. Batch: to do several at once, pass items: [{...}, ...] (up to 25) in ONE call instead of one call per item. Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] }; one item's failure does not stop the others.",
+      "description": "Find an Agent Plugin by the task, capability, skill or MCP server you need. Searches local agent-plugins.org packages (plugin.json, skills and optional mcp.json) in this workspace, including inactive packages. For the full plugin inventory, use content_read.plugin. Empty, omitted or whitespace query returns every local Agent Plugin in plugin-id order, including enabled status. Nonblank queries return ranked matches. Results are byte-bounded: id, pluginId, enabled, maturity when declared, and a short description. plugins_set_enabled with family 'agent-plugin' changes enabled status. An installed, off result is only a catalog entry. Offer its enable card (never for a coming-soon result, which cannot be turned on), then read its guidance before connecting or requesting credentials; never guess its sign-in method. Local packages only — never a marketplace or the web. Once you have the right id, call load_agent_plugin({ pluginId }) for that plugin's full guidance. Page with the returned nextOffset as offset, keeping query and limit unchanged. A result with maturity 'soon' isn't ready and can't be turned on: never offer to enable, connect or use it; you may say it's coming soon. Batch: to do several at once, pass items: [{...}, ...] (up to 25) in ONE call instead of one call per item. Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -25,10 +25,10 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 25,
-            "description": "Batch: up to 25 inputs run in ONE call, in order. Each item takes the same fields as a single call; Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins.",
+            "description": "Batch: up to 25 inputs run in ONE call, in order. Each item takes the same fields as a single call; Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins. Each item is validated and authorized individually.",
             "items": {
               "type": "object",
-              "description": "One item: the same fields as a single call of this tool."
+              "description": "Each item takes the fields of a single call. Do not nest another items array."
             }
           }
         }
@@ -74,7 +74,7 @@
       }
     },
     "agent_plugin_write_note": {
-      "description": "Save the user's explicitly requested project note for an installed Agent Plugin. Writes the note directly; never call to store plugin-discovered facts (use that plugin's learned memory tool). Batch: to do several at once, pass items: [{...}, ...] (up to 25) in ONE call instead of one call per item. Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. Single call requires: pluginId, entryPath, text. Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] }; one item's failure does not stop the others.",
+      "description": "Save the user's explicitly requested project note for an installed Agent Plugin. Writes the note directly; never call to store plugin-discovered facts (use that plugin's learned memory tool). Batch: to do several at once, pass items: [{...}, ...] (up to 25) in ONE call instead of one call per item. Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. Single call requires: pluginId, entryPath, text. Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -96,13 +96,31 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 25,
-            "description": "Batch: up to 25 inputs run in ONE call, in order. Each item takes the same fields as a single call; Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins. Each item needs pluginId, entryPath, text (inside each item).",
+            "description": "Batch: up to 25 inputs run in ONE call, in order. Each item takes the same fields as a single call; Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins. Each item is validated and authorized individually. Each item needs pluginId, entryPath, text (inside each item).",
             "items": {
               "type": "object",
-              "description": "One item: the same fields as a single call of this tool."
+              "description": "Each item takes the fields of a single call. Do not nest another items array."
             }
           }
-        }
+        },
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "pluginId",
+                  "entryPath",
+                  "text"
+                ]
+              },
+              {
+                "required": [
+                  "items"
+                ]
+              }
+            ]
+          }
+        ]
       },
       "sideEffects": "mutates-durable-state",
       "readOnly": false,
@@ -125,7 +143,7 @@
       }
     },
     "provider_status": {
-      "description": "Read-only status of provider plugins (product analytics, error tracking, observability/tracing): for each, pluginId, enabled, configured (every required setting has a value), missing (labels of required settings without one), store (site = this site's own key; project = a key saved in your project), usedByThisSite (false = saved but not used here; ask before project_key_use), keyId, usedBy, appliesAt (now; restart when the provider cannot re-start live; failed when it could not start with the saved settings), unreadable (saved but cannot be opened on this machine; enter it again) and quarantine (the host's reason, when it switched the plugin off). Returns fields from the manifest with required, requiredUnless, requiredWhen, options, defaults and hints; use these declarations to explain requirements. Never returns a saved setting value or secret. Pass pluginId for one plugin. When asked to show or open settings, call the returned settingsCard tool and input to open the human card. Requires admin.plugins.read. Batch: to do several at once, pass items: [{...}, ...] (up to 25) in ONE call instead of one call per item. Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] }; one item's failure does not stop the others.",
+      "description": "Read-only status of provider plugins (product analytics, error tracking, observability/tracing): for each, pluginId, enabled, configured (every required setting has a value), missing (labels of required settings without one), store (site = this site's own key; project = a key saved in your project), usedByThisSite (false = saved but not used here; ask before project_key_use), keyId, usedBy, appliesAt (now; restart when the provider cannot re-start live; failed when it could not start with the saved settings), unreadable (saved but cannot be opened on this machine; enter it again) and quarantine (the host's reason, when it switched the plugin off). Returns fields from the manifest with required, requiredUnless, requiredWhen, options, defaults and hints; use these declarations to explain requirements. Never returns a saved setting value or secret. Pass pluginId for one plugin. When asked to show or open settings, call the returned settingsCard tool and input to open the human card. Requires admin.plugins.read. Batch: to do several at once, pass items: [{...}, ...] (up to 25) in ONE call instead of one call per item. Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -139,10 +157,10 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 25,
-            "description": "Batch: up to 25 inputs run in ONE call, in order. Each item takes the same fields as a single call; Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins.",
+            "description": "Batch: up to 25 inputs run in ONE call, in order. Each item takes the same fields as a single call; Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item before execution; an item's own value wins. Each item is validated and authorized individually.",
             "items": {
               "type": "object",
-              "description": "One item: the same fields as a single call of this tool."
+              "description": "Each item takes the fields of a single call. Do not nest another items array."
             }
           }
         }
@@ -184,7 +202,7 @@
       }
     },
     "credential_save": {
-      "description": "Open a secure card to save a missing credential or rotate a named credential on request. The person types the API key, token or password in a masked card; it is sealed server-side and never enters chat or model input. This one call waits for submit, cancel, expiry or abandonment. Choose kind: api for any third-party API, such as a payments or email API, DNS registrar or hosting API; media-provider for image/video generation keys; source-control for git repository commit and backup tokens; publish-host for static site hosting or object storage credentials; agent-plugin-token for an installed plugin personal access token fallback after agent_plugin_connect could not start OAuth sign-in; provider-settings to show a provider plugin’s manifest settings card (target is the pluginId from provider_status); plugin-provider for a provider whose installed plugin ships its own key card, which asks for the key and required public connection fields and saves through that domain’s existing owner. Prefer a plugin-declared card whenever one covers the task. Examples: create an API credential with {kind:\"api\",label:\"payments\",baseUrl:\"https://api.example.test\",category:\"general\"}; rotate a saved API token with {kind:\"api\",target:\"hosting-prod\"} (target is the exact saved label, username is preserved); save an image generation key with {kind:\"media-provider\",target:\"image-provider\"}; connect repository backups with {kind:\"source-control\",target:\"<repository provider id>\",label:\"default\"}; save a hosting connection with {kind:\"publish-host\",target:\"<storage provider id>\",prefill:{bucket:\"my-site\",region:\"us-east-1\"}}; use a plugin token with {kind:\"agent-plugin-token\",target:\"<plugin id>\"}; open a plugin’s own key card with {kind:\"plugin-provider\",target:\"<provider id>\"}. Discover targets first with content_read.custom_credential, media_list_providers, source_control_get_capabilities or deployment_get_static_publish_capabilities. Choose the card or saved key whose usedFor covers the task; do not ask the person. usedFor is display text, not permission or verification. API creation accepts optional label/baseUrl/category/worksFor prefill; without target it creates a new row and refuses a duplicate label. Publish prefill accepts only provider-declared non-secret fields. Never supply a secret in any argument. Before opening any key card, explain which service and purpose it is for. Refuse to open a replacement-token card for a saved working credential unless the person explicitly asked to replace that key. When explicitly asked to show provider settings, open kind provider-settings; opening the card does not save anything until the person submits. Never open secret-entry cards during a read-only request or to answer what a token is. Read saved metadata and answer in words first. Account-management access may require a separate plugin connection; do not overwrite a working sending key to obtain broader access. Permissions stay per kind: custom-credentials.write, admin.integrations.manage (media/plugin), source-control.credentials.write, deployments.credentials.write, admin.plugins.enable (provider-settings). Results retain each kind’s safe save status and errors; only API creation returns created/credential. Saving a media key does not verify it or add adapter support. External MCP server config, user creation, database destinations and app environment secrets use their own action tools. Saving a project key on a card attaches it to this site. After success retry the original request once.",
+      "description": "Open a secure card to save a missing credential or rotate a named credential on request. The person types the API key, token or password in a masked card; it is sealed server-side and never enters chat or model input. This one call waits for submit, cancel, expiry or abandonment. Choose kind: api for any third-party API, such as a payments or email API, DNS registrar or hosting API; media-provider for image/video generation keys; source-control for git repository commit and backup tokens; publish-host for static site hosting or object storage credentials; agent-plugin-token for an installed plugin personal access token fallback after agent_plugin_connect could not start OAuth sign-in; provider-settings to show a provider plugin’s manifest settings card (target is the pluginId from provider_status); plugin-provider for a provider whose installed plugin ships its own key card, which asks for the key and required public connection fields and saves through that domain’s existing owner. Prefer a plugin-declared card whenever one covers the task. Examples: create an API credential with {kind:\"api\",label:\"payments\",baseUrl:\"https://api.example.test\",category:\"general\"}; rotate a saved API token with {kind:\"api\",target:\"hosting-prod\"} (target is the exact saved label, username is preserved); save an image generation key with {kind:\"media-provider\",target:\"image-provider\"}; connect repository backups with {kind:\"source-control\",target:\"<repository provider id>\",label:\"default\"}; save a hosting connection with {kind:\"publish-host\",target:\"<storage provider id>\",prefill:{bucket:\"my-site\",region:\"us-east-1\"}}; use a plugin token with {kind:\"agent-plugin-token\",target:\"<plugin id>\"}; open a plugin’s own key card with {kind:\"plugin-provider\",target:\"<provider id>\"}. Discover targets first with content_read.custom_credential, media_list_providers, source_control_get_capabilities or deployment_get_static_publish_capabilities. Set target to the provider id; API creation takes no target (only label/baseUrl/category hints), and API rotation targets the exact saved label. If exactly one credential card is already pending, use it instead of opening another. Choose the card or saved key whose usedFor covers the task; do not ask the person. usedFor is display text, not permission or verification. API creation accepts optional label/baseUrl/category/worksFor prefill; without target it creates a new row and refuses a duplicate label. Publish prefill accepts only provider-declared non-secret fields. Never supply a secret in any argument. Before opening any key card, explain which service and purpose it is for. Refuse to open a replacement-token card for a saved working credential unless the person explicitly asked to replace that key. When explicitly asked to show provider settings, open kind provider-settings; opening the card does not save anything until the person submits. Never open secret-entry cards during a read-only request or to answer what a token is. Read saved metadata and answer in words first. Account-management access may require a separate plugin connection; do not overwrite a working sending key to obtain broader access. Permissions stay per kind: custom-credentials.write, admin.integrations.manage (media/plugin), source-control.credentials.write, deployments.credentials.write, admin.plugins.enable (provider-settings). Results retain each kind’s safe save status and errors; only API creation returns created/credential. Saving a media key does not verify it or add adapter support. External MCP server config, user creation, database destinations and app environment secrets use their own action tools. Saving a project key on a card attaches it to this site. After success retry the original request once. Choose kind first to determine the credential domain, allowed fields and meaning of target.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -202,12 +220,13 @@
               "agent-plugin-token",
               "plugin-provider",
               "provider-settings"
-            ]
+            ],
+            "description": "Credential domain. Determines the accepted fields and whether a target is needed."
           },
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Existing API credential label to rotate, media/source-control/publish/plugin provider id, or installed plugin id."
+            "description": "Existing API credential label to rotate, media/source-control/publish/plugin provider ID, or installed plugin ID, according to kind. For kind api, omit target to create a credential."
           },
           "label": {
             "type": "string",
@@ -255,8 +274,9 @@
       "timeoutMs": null,
       "metadata": {
         "search": {
-          "keywords": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider openai repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
+          "keywords": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
           "queries": [
+            "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
             "Save a new API credential through a secure human form.",
             "Set up my hosting account with a hosting API token before deploying an app.",
             "Add a provider token so this site can use my hosting account.",
@@ -287,8 +307,9 @@
       },
       "nativeMetadata": {
         "search": {
-          "keywords": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider openai repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
+          "keywords": "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form image generation video media provider repository backup git source control commits static publish hosting storage bucket registrar dns third-party plugin personal access token pat fallback",
           "queries": [
+            "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
             "Save a new API credential through a secure human form.",
             "Set up my hosting account with a hosting API token before deploying an app.",
             "Add a provider token so this site can use my hosting account.",
@@ -365,7 +386,7 @@
       }
     },
     "agent_plugin_ui_ux_design": {
-      "description": "Load guidance to use or apply this plugin before making any design/implementation decision in its domain — Ui Ux Design guidance from the installed 'ui-ux-design' Agent Plugin, covering 2 skills: Frontend Accessibility (frontend-accessibility) — Use when checking accessible controls. | Ui Ux Design (ui-ux-design) — Use when defining visual foundations. Called with no argument, returns this plugin's own eponymous 'ui-ux-design' skill. Pass the optional 'skill' argument to request a different one by name. Pass optional 'file' (for example 'references/foundations.md') relative to the chosen skill folder to read supporting text instead of SKILL.md. Every response lists readable supporting files and other skills with short descriptions; unknown or refused files return a recovery note. For viewing this plugin's admin screen, use page.navigate with its entity target, then discover and click its details handle. Plugin discovery: unknown/ui-ux-design.",
+      "description": "Load Ui Ux Design guidance before design or implementation. Called with no argument, returns this plugin's own eponymous 'ui-ux-design' skill. Pass 'skill' for another skill or 'file' for supporting text. The response lists available skills and files. For viewing this plugin's admin screen, use page.navigate with its entity target, then discover and click its details handle.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -389,6 +410,13 @@
       "readOnly": true,
       "timeoutMs": null,
       "metadata": {
+        "search": {
+          "names": [
+            "frontend-accessibility",
+            "ui-ux-design"
+          ],
+          "keywords": "unknown/ui-ux-design frontend-accessibility ui-ux-design"
+        },
         "approval": {
           "class": "read",
           "confirmation": "direct"
@@ -531,8 +559,8 @@
     }
   },
   "catalog": {
-    "names": 333,
-    "bytes": 766829
+    "names": 350,
+    "bytes": 829490
   },
   "staticDenied": {
     "status": "failed",
