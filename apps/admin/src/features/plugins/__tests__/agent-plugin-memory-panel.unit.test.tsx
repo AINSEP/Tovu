@@ -1,4 +1,4 @@
-import { AdminLivePanelContext, createAdminContentExecutors, type AdminLivePanel } from "@/lib/admin-live-content";
+import { AdminLivePanelContext, createAdminContentExecutors, createAdminLivePanelSlot } from "@/lib/admin-live-content";
 import { defaultAgentPluginSurfacesPort } from "../hooks/agent-plugin-surfaces-dependencies.hooks";
 import { useHostAdminSurfaceFrame } from "../hooks/use-host-admin-surface-frame.hooks";
 import { AgentPluginSurfaceFrame } from "@jini-ai/admin/screens/plugins/AgentPluginSurfaceFrame";
@@ -140,24 +140,26 @@ test('clicking a saved note with unsaved edits keeps the draft under its own nam
 
 test("the live memory command follows the selected saved note and never reads another plugin or unsaved text", async () => {
   memoryPort.read.mockResolvedValue({ ...empty(), notes: [
-    { relativePath: "project.md", text: "Project text" }, { relativePath: "brand.md", text: "Brand notes\npassword: hunter2\ntoken=secret-value" },
+    { relativePath: "project.md", text: "Project text" }, { relativePath: "brand.md", text: "Brand notes\npassword: hunter2\ntoken=secret-value\nkey: exposed-value\nprivate key is another-value" },
   ], learned: [{ relativePath: "facts.json", text: '{"account":"known"}' }] });
-  const slot: { current: AdminLivePanel | null } = { current: null };
-  const commands = createAdminContentExecutors({ readPanel: () => slot.current, readEditor: () => null,
+  const slot = createAdminLivePanelSlot({});
+  const commands = createAdminContentExecutors({ readPanel: slot.read, readEditor: () => null,
     readScreen: () => undefined, readPath: () => "/agent-plugins", isAttached: () => true });
-  const read = (input = {}) => commands.agent_plugin_memory_read!("agent_plugin_memory_read", input);
+  const read = (input = {}) => commands.agent_plugin_memory_read("agent_plugin_memory_read", input);
   function Panel() {
     const controller = useWiredAgentPluginMemory({ pluginId: "higgsfield-media" });
     return <AgentPluginMemoryPanel controller={controller} />;
   }
   const view = render(<AdminLivePanelContext.Provider value={slot}><Panel /></AdminLivePanelContext.Provider>);
   await screen.findByDisplayValue("Project text");
-  expect(await read()).toMatchObject({ id: "higgsfield-media", selectedPath: "project.md", text: "Project text", revision: expect.any(String) });
+  const initial = await read();
+  expect(initial).toMatchObject({ id: "higgsfield-media", selectedPath: "project.md", text: "Project text", revision: expect.any(String) });
   await userEvent.click(screen.getByRole("button", { name: "brand.md" }));
   await userEvent.type(screen.getByLabelText("Project notes"), " unsaved-value");
+  expect(await read({ expectedRevision: "revision-from-another-note" })).toMatchObject({ status: "stale" });
   const note = await read();
   expect(note).toMatchObject({ selectedPath: "brand.md", text: expect.stringContaining("Brand notes"), dirty: true });
-  expect(JSON.stringify(note)).not.toMatch(/hunter2|secret-value|unsaved-value/);
+  expect(JSON.stringify(note)).not.toMatch(/hunter2|secret-value|unsaved-value|exposed-value|another-value/);
   expect(await read({ id: "other" })).toMatchObject({ status: "stale", message: expect.any(String) });
   expect(await read({ path: "../project.md" })).toMatchObject({ status: "missing" });
   expect(await read({ section: "learned", path: "facts.json" })).toMatchObject({ text: '{"account":"known"}' });

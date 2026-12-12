@@ -94,7 +94,18 @@ export interface AdminLivePanel extends PanelCommands {
   isCurrent(): boolean;
 }
 
-export const AdminLivePanelContext = createContext<RefObject<AdminLivePanel | null> | null>(null);
+export function createAdminLivePanelSlot(_required: Record<string, never>, _optional = {}) {
+  let current: AdminLivePanel | null = null;
+  return {
+    read: () => current,
+    publish({ panel }: { panel: AdminLivePanel }) {
+      current = panel;
+      return () => { if (current === panel) current = null; };
+    },
+  };
+}
+
+export const AdminLivePanelContext = createContext<ReturnType<typeof createAdminLivePanelSlot> | null>(null);
 
 /** A panel belongs to one mounted admin shell. Never serve its data during navigation. */
 export function useAdminLivePanel(commands: PanelCommands, _optional = {}): void {
@@ -104,8 +115,7 @@ export function useAdminLivePanel(commands: PanelCommands, _optional = {}): void
     if (!slot) return;
     const route = window.location.href;
     const panel = { ...commands, mount: mount.current, isCurrent: () => window.location.href === route };
-    slot.current = panel;
-    return () => { if (slot.current === panel) slot.current = null; };
+    return slot.publish({ panel });
   }, [commands, slot]);
 }
 
@@ -231,7 +241,7 @@ function createRecoveryExecutor({ ports }: { ports: ContentPorts }, _optional = 
   };
 }
 
-export function createAdminContentExecutors(ports: ContentPorts, _optional = {}): Record<string, Executor> {
+export function createAdminContentExecutors(ports: ContentPorts, _optional = {}) {
   const executePanel = createPanelExecutor({ ports });
   const executeRecovery = createRecoveryExecutor({ ports });
   const execute: Executor = async (capabilityId, input) => {

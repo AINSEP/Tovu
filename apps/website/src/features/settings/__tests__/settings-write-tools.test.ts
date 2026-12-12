@@ -823,3 +823,19 @@ test("visitor settings use the managed site, return only switch and widget, and 
   await assert.rejects(read());
   await assert.rejects(f.call("settings_set_value", { ...write, expectedRevisionSeq: 1 }));
 });
+
+test("visitor settings keep the revision guard inside the write when readiness races a second edit", async () => {
+  const f = fixture("site.assistant", "public_enabled", { type: "boolean" });
+  const input = { namespace: "site.assistant", key: "public_enabled", workspaceId: "ws-1", expectedRevisionSeq: 0 };
+  const writer = f.deps.set;
+  assert.ok(writer);
+  f.visitorReady();
+  f.deps.set = async (required, optional) => {
+    await writer({ ...required, input: { ...required.input, value: false } });
+    return writer(required, optional);
+  };
+  await assert.rejects(f.call("settings_set_value", { ...input, value: true }), /changed.*read/i);
+  const current = await f.settingsRepo.getWorkspaceValue({ workspaceId: input.workspaceId, settingId: "setting-1" });
+  assert.equal(current?.valueJson, false);
+  assert.equal(current?.seq, 1);
+});

@@ -13,7 +13,8 @@ type Root = RefObject<HTMLElement | null>;
 function disclosures(root: Root) {
   const byId = new Map<string, HTMLDetailsElement[]>();
   for (const node of root.current?.querySelectorAll<HTMLDetailsElement>("details[data-transfer-id]") ?? []) {
-    const id = node.dataset.transferId!;
+    const id = node.dataset.transferId;
+    if (!id) continue;
     const group = byId.get(id) ?? [];
     group.push(node);
     byId.set(id, group);
@@ -42,7 +43,7 @@ function transferState({ transfer, root }: { transfer: Transfer; root: Root }) {
   if (!shares || listError) return unavailable;
   const newest = shares.find(share => share.file.endsWith(".tovu.zip"));
   const { choices, expiresInDays, showExpired, acknowledgedId } = shareExpiry;
-  return { status: "ok", id: transfer.id, choices: [null, ...choices], expiresInDays, showExpired, zipOnly,
+  return { status: "ok", id: transfer.id, choices: [0, ...choices], expiresInDays: expiresInDays ?? 0, showExpired, zipOnly,
     newestBackupId: newest?.shareId ?? null, expiresAt: newest?.expiresAt ?? null,
     expiryNotice: expiryNoticeStatus({ share: newest, acknowledgedId }),
     rows: visibleShares({ shares, showExpired }).map(share => {
@@ -70,7 +71,7 @@ function updateTransfer({ transfer, root, input }: { transfer: Transfer; root: R
   if (dismissExpiredId !== undefined && (dismissExpiredId !== newest?.shareId ||
     expiryNoticeStatus({ share: newest, acknowledgedId: shareExpiry.acknowledgedId }) !== "expired")) return invalid;
   if (showExpired !== undefined && typeof showExpired !== "boolean") return invalid;
-  const days = expiresInDays === null ? null : shareExpiry.choices.find(day => day === expiresInDays);
+  const days = expiresInDays === 0 ? null : shareExpiry.choices.find(day => day === expiresInDays);
   if (expiresInDays !== undefined && days === undefined) return invalid;
   const actions = shareExpiry.useShareExpiry();
   if (days !== undefined) actions.change({ expiresInDays: days });

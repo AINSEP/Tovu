@@ -49,7 +49,8 @@ async function writeVisitor({ deps, input, key, callerPrincipalId, signal }: {
       return result;
     },
   }, { workspaceId, callerPrincipalId, patch });
-  const previous = current?.state === "set" ? current.valueJson : null;
+  const oldValue = current?.state === "set" ? current.valueJson : null;
+  const previous = typeof oldValue === "boolean" || oldValue === "react" || oldValue === "vanilla" ? oldValue : null;
   return { key: namespace + "." + key, scope: "workspace", previous, value, revisionSeq };
 }
 
@@ -69,9 +70,9 @@ export function withVisitorAssistantSettings({ registration, deps }: { registrat
     const input = requireInputRecord({ input: ctx.input });
     const { key } = input;
     if (input.namespace !== namespace || (!read && key !== "public_enabled" && key !== "widget")) return registration.handler(ctx, options);
-    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
-      principalId: ctx.principal.id, permission: ADMIN_ASSISTANT_PERMISSION }, { entityType: "setting-value" });
     try {
+      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+        principalId: ctx.principal.id, permission: ADMIN_ASSISTANT_PERMISSION }, { entityType: "setting-value" });
       await (deps.assistantSettingsReady ?? deps.settingsReady);
       if (read) {
         refuseUnexpectedKeys({ input, allowed: ["namespace"] });
@@ -79,6 +80,7 @@ export function withVisitorAssistantSettings({ registration, deps }: { registrat
       }
       if (key === "public_enabled" || key === "widget") return await writeVisitor({ deps, input, key, callerPrincipalId: ctx.principal.id, signal: ctx.signal });
     } catch (error) {
+      ctx.signal.throwIfAborted();
       if (error instanceof ToolInputError) throw error;
       if (error instanceof SettingsRevisionConflictError) throw new ToolInputError({ message: stale });
       if (error instanceof ValueValidationFailedError && key === "public_enabled" && input.value === true) {

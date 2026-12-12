@@ -1,4 +1,4 @@
-import { AdminLivePanelContext, type AdminLivePanel, AdminContentEditorContext, type AdminContentEditor } from "./lib/admin-live-content";
+import { AdminLivePanelContext, createAdminLivePanelSlot, AdminContentEditorContext, type AdminContentEditor } from "./lib/admin-live-content";
 import { useAdminThemeBoundary } from "./admin-themes/use-admin-theme.hooks";
 import { useApplyConversationDeepLink } from "@jini-ai/admin/shell/hooks/use-conversation-deep-link";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
@@ -473,20 +473,20 @@ export function App({
 
   const session = useSession();
   const contentEditor = useRef<AdminContentEditor | null>(null);
-  const livePanel = useRef<AdminLivePanel | null>(null);
+  const livePanel = useMemo(() => createAdminLivePanelSlot({}), []);
   return <AdminLivePanelContext.Provider value={livePanel}>
     <AdminContentEditorContext.Provider value={contentEditor}>
-    <AdminBootScopeContext.Provider value={{ principalId: session.user?.id ?? null, checking: session.checking }}>
-      {/* The drawer centring, dock auto-rail and table-label hooks are required shell inputs bound
-          here, at the host call site, so AdminShell never silently imports a default implementation. */}
-      <AdminShell
-        {...props}
-        session={session}
-        useDrawerCentring={useDrawerActiveItemCentring}
-        useDockRail={useDockAutoRail}
-        useTableLabels={useListTableCellLabels}
-      />
-    </AdminBootScopeContext.Provider>
+      <AdminBootScopeContext.Provider value={{ principalId: session.user?.id ?? null, checking: session.checking }}>
+        {/* The drawer centring, dock auto-rail and table-label hooks are required shell inputs bound
+            here, at the host call site, so AdminShell never silently imports a default implementation. */}
+        <AdminShell
+          {...props}
+          session={session}
+          useDrawerCentring={useDrawerActiveItemCentring}
+          useDockRail={useDockAutoRail}
+          useTableLabels={useListTableCellLabels}
+        />
+      </AdminBootScopeContext.Provider>
     </AdminContentEditorContext.Provider>
   </AdminLivePanelContext.Provider>;
 }

@@ -842,7 +842,7 @@ function attachAdminPageBridge(
   });
   let readBinding = (): string | undefined => undefined;
   const contentExecutors = editorSlot && principalId ? createAdminContentExecutors({
-    readPanel: () => panelSlot?.current ?? null,
+    readPanel: () => panelSlot?.read() ?? null,
     readEditor: () => editorSlot.current,
     readScreen: () => readAgentScreenContext(),
     readPath: () => currentRoutePath({}),

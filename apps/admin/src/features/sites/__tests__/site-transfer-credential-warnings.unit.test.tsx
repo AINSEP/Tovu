@@ -1,5 +1,5 @@
 import { act } from "@testing-library/react";
-import { AdminLivePanelContext, completeAdminContentResponse, createAdminContentExecutors, type AdminLivePanel } from "@/lib/admin-live-content";
+import { AdminLivePanelContext, completeAdminContentResponse, createAdminContentExecutors, createAdminLivePanelSlot } from "@/lib/admin-live-content";
 import { credentialSummary, CredentialWarningList } from "../CredentialWarnings";
 import { fireEvent, render, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -273,14 +273,14 @@ it("explains a download refusal with no server message without attempting the do
 });
 
 function transferBridge() {
-  const slot: { current: AdminLivePanel | null } = { current: null };
+  const slot = createAdminLivePanelSlot({});
   let binding = "first";
   const commands = createAdminContentExecutors({
     readEditor: () => null, readScreen: () => undefined, readPath: () => "/sites",
-    readPanel: () => slot.current, isAttached: () => true, readBinding: () => binding,
+    readPanel: slot.read, isAttached: () => true, readBinding: () => binding,
   });
-  const read = () => commands.site_transfer_context!("site_transfer_context", {}) as Promise<Record<string, unknown>>;
-  const prepare = (input: Record<string, unknown>) => commands.site_transfer_update!("site_transfer_update", input);
+  const read = () => commands.site_transfer_context("site_transfer_context", {}) as Promise<Record<string, unknown>>;
+  const prepare = (input: Record<string, unknown>) => commands.site_transfer_update("site_transfer_update", input);
   const apply = (output: unknown) => completeAdminContentResponse({ capabilityId: "site_transfer_update", output });
   return { slot, read, prepare, apply, rebind: () => { binding = "second"; } };
 }
@@ -295,16 +295,16 @@ it("reports visible files, opens the actual disclosure and leaves export acknowl
   </AdminLivePanelContext.Provider>);
   await exportRow();
   const state = await bridge.read();
-  expect(state).toMatchObject({ id: "export", revision: expect.any(String), choices: [null, 7, 90], showExpired: true,
+  expect(state).toMatchObject({ id: "export", revision: expect.any(String), choices: [0, 7, 90], showExpired: true,
     rows: [{ id: "share-1", expanded: false, needsAcknowledgement: true, files: [
-      { path: warnings[0]!.path, kinds: ["API key"] }, { path: "media/notes.txt", kinds: ["Private key", "Password"] },
+      { path: "content.db:settings.value", kinds: ["API key"] }, { path: "media/notes.txt", kinds: ["Private key", "Password"] },
     ] }] });
   expect(JSON.stringify(state)).not.toContain("_share/abc");
   const update = { id: state.id, expectedRevision: state.revision, transferId: "share-1", expanded: true };
   const pending = await bridge.prepare(update);
-  expect(screen.getByText("Show files").closest("details")!.open).toBe(false);
+  expect(screen.getByText("Show files").closest("details")?.open).toBe(false);
   expect(bridge.apply(pending)).toMatchObject({ status: "updated" });
-  expect(screen.getByText("Show files").closest("details")!.open).toBe(true);
+  expect(screen.getByText("Show files").closest("details")?.open).toBe(true);
   expect(screen.getByRole("button", { name: "Copy link" })).toBeDisabled();
   unmount();
   expect(await bridge.read()).toMatchObject({ status: "unavailable", message: expect.any(String) });
@@ -337,10 +337,16 @@ it("applies offered durations, filters and dismisses only the current expired ba
   expect(screen.getByLabelText("Show expired exports")).toBeChecked();
   expect(screen.queryByText("This export's link has expired.")).toBeNull();
   const last = await bridge.read();
-  const reset = await bridge.prepare({ id: last.id, expectedRevision: last.revision, expiresInDays: null });
+  const reset = await bridge.prepare({ id: last.id, expectedRevision: last.revision, expiresInDays: 0 });
   bridge.rebind();
   expect(bridge.apply(reset)).toMatchObject({ status: "stale" });
   expect(screen.getByLabelText("Never expires")).toHaveValue("90");
+  const fresh = await bridge.read();
+  await act(async () => {
+    expect(bridge.apply(await bridge.prepare({ id: fresh.id, expectedRevision: fresh.revision, expiresInDays: 0 })))
+      .toMatchObject({ status: "updated" });
+  });
+  expect(screen.getByLabelText("Never expires")).toHaveValue("never");
 });
 
 it("offers import warning details without the import URL, password or other row fields", async () => {
@@ -356,5 +362,5 @@ it("offers import warning details without the import URL, password or other row 
   expect(state).toMatchObject({ id: "import", rows: [{ id: "import-1", files: expect.any(Array), notices: expect.arrayContaining(["Skipped theme"]) }] });
   expect(JSON.stringify(state)).not.toMatch(/private-value|example.com/);
   expect(bridge.apply(await bridge.prepare({ id: "import", expectedRevision: state.revision, transferId: "import-1", expanded: true }))).toMatchObject({ status: "updated" });
-  expect(screen.getByText("Show files").closest("details")!.open).toBe(true);
+  expect(screen.getByText("Show files").closest("details")?.open).toBe(true);
 });

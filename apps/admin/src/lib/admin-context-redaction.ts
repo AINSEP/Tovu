@@ -1,11 +1,19 @@
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { redactUserText } from "@jini-ai/chat/core";
 
-/** Free-form plugin notes and transfer notices may include pasted credentials.
- * Mask whole sensitive lines, including short or multi-word values, before slicing output. */
+const ASSIGNMENT = /(?:key|password|passwd|passphrase|secret|token|authorization|bearer|cookie)\b[\s"'`]*(?:[:=]|is\b)/i;
+const PRIVATE_BLOCK = /-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\r\n]*PRIVATE KEY-----|$)/gi;
+
+/** Apply the host and chat policies before paging. Hide the entire assignment
+ * for short or multi-word values, including values split onto the next line. */
 export function redactAdminContext({ text }: { text: string }, _optional = {}): string {
-  const safe = redactUserText({ text: redactSecretShapes({ text }).text }).text;
-  return safe.split(/\r?\n/).map(line =>
-    /(?:password|passwd|passphrase|api[ _-]?key|access[ _-]?key|secret|token|authorization|bearer|private[ _-]?key|cookie)\b[\s"'`]*[:=]|\b(?:password|passphrase|token|secret|api key)\s+is\b|\bBearer\s+\S+/i.test(line)
-      ? "[redacted]" : line).join("\n");
+  const host = redactSecretShapes({ text: text.replace(PRIVATE_BLOCK, "[redacted]") });
+  const safe = redactUserText({ text: host.text }, { safeIds: [] }).text;
+  let continuation = false;
+  return safe.split(/\r?\n/).map(line => {
+    const sensitive = ASSIGNMENT.test(line) || /\bBearer\s+\S+/i.test(line);
+    const mask = sensitive || continuation;
+    continuation = mask && /(?:[:=]|\bis|^)\s*$/.test(line);
+    return mask ? "[redacted]" : line;
+  }).join("\n");
 }
