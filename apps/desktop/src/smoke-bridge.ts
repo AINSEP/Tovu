@@ -93,7 +93,7 @@ const DESKTOP_HTTP_SMOKE_SCRIPT = `  const { mkdtempSync, rmSync } = require("no
   // The fixture also needs cleanup when startup or host shutdown fails.
   try {
     const { startDesktopMcpHttp } = await import(pathToFileURL(join(asar, "src/desktop-mcp-http.ts")).href);
-    const host = await startDesktopMcpHttp({ context: { projectsPath: join(temporary, "projects.json"), revealPath: async () => {} } });
+    const host = await startDesktopMcpHttp({ context: { projectsPath: join(temporary, "projects.json"), revealPath: async () => {} } }, { readLocalAccess: () => "locked" });
     try {
       const send = async (method, params = {}) => {
         const response = await fetch(host.url, { method: "POST", headers: { Authorization: "Bearer " + host.token,
@@ -104,7 +104,7 @@ const DESKTOP_HTTP_SMOKE_SCRIPT = `  const { mkdtempSync, rmSync } = require("no
         if (reply.error || reply.result?.isError) throw new Error("desktop HTTP protocol failed");
         return reply.result;
       };
-      const refused = await fetch(host.url, { method: "POST", body: "malformed", signal: AbortSignal.timeout(5000) });
+      const refused = await fetch(host.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: "malformed", signal: AbortSignal.timeout(5000) });
       await refused.body?.cancel();
       if (refused.status !== 403) throw new Error("desktop HTTP accepted an anonymous request");
       const initialized = await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } });
