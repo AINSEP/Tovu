@@ -9,7 +9,12 @@ export const daemonSiteRegistration = z.object({
   siteId: z.string().min(1).max(1024), env: z.record(z.string().optional()), token: z.string().min(1), scopeKey,
 }).strict();
 export type DaemonSiteRegistration = z.infer<typeof daemonSiteRegistration>;
+export const localAccessReply = z.object({ localAccess: z.enum(["open", "locked"]) }).strict();
+export const localMcpConnection = z.object({ url: z.string().url(), token: z.string().min(1) }).strict();
 export const daemonControlRequest = z.discriminatedUnion("operation", [
+  localAccessReply.extend({ operation: z.literal("localAccess.apply") }),
+  localAccessReply.extend({ operation: z.literal("localAccess.set") }),
+  z.object({ operation: z.literal("localAccess.connection") }).strict(),
   daemonSiteRegistration.extend({ operation: z.literal("register") }),
   z.object({ operation: z.literal("withdraw"), siteId: z.string().min(1), scopeKey }).strict(),
   z.object({ operation: z.literal("ready") }).strict(),
