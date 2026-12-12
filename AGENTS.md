@@ -1,5 +1,14 @@
 # AGENTS.md
 
+## Talking to the owner — attention only, no play-by-play (owner, 2026-12-11; standing rule)
+
+The owner does not want progress narration. Message the owner only when one of these is true:
+- **It needs their action:** an approval, a sign-in, a permission prompt, a merge or publish they must OK.
+- **It needs their decision or opinion:** a choice that is theirs to make (licence, pricing, scope, product behaviour).
+- **Something is on fire:** main or a release is broken, data is at risk, a security problem, or work is blocked with no way forward.
+
+Otherwise stay quiet: no per-commit, per-CI-run or per-heartbeat updates, no "still running", no relaying routine peer reports, and a "user hasn't heard from you" nudge is not a reason to post. Keep the inflight ledger, commit messages, `development/open-bugs.md` and handoff files as the record. When something does need them, lead with what you need from them, in a line or two. Peer-to-peer reports between agents are fine.
+
 ## Second opinion before architecture decisions (owner, 2026-12-10)
 Before committing to architecture or module boundaries, API/protocol/schema design, a data-model change, a big refactor or migration, a "this code is dead, delete it" claim, or a disputed root cause / choice between two fixes, ask Gemini 4 Neon from the repo root (plan mode is read-only; `-p` goes last): `agy --model "Gemini 4 Neon (High)" --mode plan --print-timeout 600s -p "$(cat /path/prompt.md)"`. Give it the evidence, not your conclusion, and ask where it disagrees. Record "Second opinion: Gemini 4 Neon agreed/disagreed because …" in the decision doc or commit; ask the owner when you disagree on something that matters. Skip for small mechanical edits.
 
