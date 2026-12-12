@@ -126,7 +126,8 @@ test("a supplemental collision keeps the original gateway handler and admits the
     hostRegistrations: () => [probe(shared, "original"), probe(shared, "duplicate"), probe(sibling, "healthy")],
   });
   assert.equal(record.mock.callCount(), 1);
-  const [incident] = record.mock.calls[0]!.arguments;
+  const incident = record.mock.calls[0]?.arguments[0];
+  assert.ok(incident);
   assert.equal(incident.step, "Duplicate command");
   assert.match(String(incident.error), /fixture_original.*supplemental/);
   const caller = forCaller(s);

@@ -40,15 +40,16 @@ it("offers one Continue at the tool cap and resumes the original conversation wi
     useAttachmentUploader={() => async () => []} useAttachmentValidator={() => async () => []} />);
 
   const button = await screen.findByRole("button", { name: "Continue" });
-  expect(screen.queryByRole("button", { name: "Continue in new chat" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Continue in new chat/ })).toBeNull();
   fireEvent.click(button);
   await waitFor(() => expect(startRun).toHaveBeenCalledOnce());
-  const [request] = startRun.mock.calls[0]!;
-  expect(request.conversationId).toBe(id);
-  expect(request.history.map(({ role, content }) => ({ role, content }))).toEqual([
-    { role: "user", content: "Build a bookstore" },
-    { role: "assistant", content: "Added the catalog" },
-    { role: "user", content: "Continue" },
-  ]);
+  expect(startRun.mock.calls[0]?.[0]).toMatchObject({
+    conversationId: id,
+    history: [
+      { role: "user", content: "Build a bookstore" },
+      { role: "assistant", content: "Added the catalog" },
+      { role: "user", content: "Continue" },
+    ],
+  });
   expect(create).not.toHaveBeenCalled();
 });
