@@ -8,6 +8,8 @@
       "required": [],
       "properties": {}
     },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "webhook webhooks endpoint endpoints callback callbacks integration integrations outgoing notification configured",
@@ -23,9 +25,7 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "webhooks_get_deliveries": {
     "id": "webhooks_get_deliveries",
@@ -49,6 +49,12 @@
         }
       }
     },
+    "inputExample": {
+      "subscriptionId": "post-notifications",
+      "limit": 10
+    },
+    "readOnly": true,
+    "sideEffects": "none",
     "metadata": {
       "search": {
         "keywords": "webhook webhooks delivery deliveries fired sent failed failure retry retries attempts log history",
@@ -64,9 +70,7 @@
         "class": "read",
         "confirmation": "direct"
       }
-    },
-    "readOnly": true,
-    "sideEffects": "none"
+    }
   },
   "webhooks_create_subscription": {
     "id": "webhooks_create_subscription",
@@ -101,6 +105,15 @@
         }
       }
     },
+    "inputExample": {
+      "label": "Post notifications",
+      "targetUrl": "https://example.com/webhooks/site",
+      "topics": [
+        "post.published"
+      ]
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "webhook webhooks endpoint callback integration connect notify subscribe outgoing form submission submitted fires",
@@ -117,9 +130,7 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "webhooks_update_subscription": {
     "id": "webhooks_update_subscription",
@@ -161,6 +172,17 @@
         }
       }
     },
+    "inputExample": {
+      "subscriptionId": "post-notifications",
+      "label": "Post notifications",
+      "targetUrl": "https://example.com/webhooks/site",
+      "topics": [
+        "post.published"
+      ],
+      "expectedVersion": 3
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "webhook subscription edit update label target url topics endpoint"
@@ -169,9 +191,7 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "webhooks_pause_subscription": {
     "id": "webhooks_pause_subscription",
@@ -194,6 +214,12 @@
         }
       }
     },
+    "inputExample": {
+      "subscriptionId": "post-notifications",
+      "paused": true
+    },
+    "readOnly": false,
+    "sideEffects": "mutates-durable-state",
     "metadata": {
       "search": {
         "keywords": "webhook webhooks pause stop disable suspend integration",
@@ -209,9 +235,7 @@
         "class": "edit",
         "confirmation": "direct"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "mutates-durable-state"
+    }
   },
   "webhooks_delete_subscription": {
     "id": "webhooks_delete_subscription",
@@ -230,6 +254,11 @@
         }
       }
     },
+    "inputExample": {
+      "subscriptionId": "post-notifications"
+    },
+    "readOnly": false,
+    "sideEffects": "deletes-durable-state",
     "metadata": {
       "title": "Delete this webhook subscription",
       "summary": "This permanently removes the selected webhook subscription and stops its deliveries.",
@@ -247,8 +276,6 @@
         "class": "delete",
         "confirmation": "plan"
       }
-    },
-    "readOnly": false,
-    "sideEffects": "deletes-durable-state"
+    }
   }
 }

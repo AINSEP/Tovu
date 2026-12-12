@@ -1,6 +1,9 @@
 {
   "redirects_list": {
     "id": "redirects_list",
+    "inputExample": {
+      "status": "active"
+    },
     "description": "Lists the workspace's redirect rules, optionally filtered by status/source/matchType. Rules in the Trash (removed with redirects_tombstone) are not listed; 'disabled' rules here are ones switched off, not removed. Read-only.",
     "inputSchema": {
       "type": "object",
@@ -57,6 +60,9 @@
   },
   "redirects_get": {
     "id": "redirects_get",
+    "inputExample": {
+      "id": "example-redirect"
+    },
     "description": "Fetches a single redirect rule by id. Read-only.",
     "inputSchema": {
       "type": "object",
@@ -93,6 +99,9 @@
   },
   "redirects_get_hits": {
     "id": "redirects_get_hits",
+    "inputExample": {
+      "id": "example-redirect"
+    },
     "description": "Fetches aggregate hit stats (total hit count, last-hit time) for a redirect rule by id. Read-only. Returns hitCount:0 if the rule has never been hit.",
     "inputSchema": {
       "type": "object",
@@ -129,6 +138,12 @@
   },
   "redirects_create": {
     "id": "redirects_create",
+    "inputExample": {
+      "matchType": "exact",
+      "fromPattern": "/old-about",
+      "toTarget": "/about",
+      "statusCode": 301
+    },
     "description": "Creates a new manual redirect rule. Rejects an unsafe/disallowed absolute target, collapses a one-hop chain onto an existing active rule's own target, and rejects a resulting cycle. Rejects a duplicate exact-match rule for the same fromPattern.",
     "inputSchema": {
       "type": "object",
@@ -204,6 +219,10 @@
   },
   "redirects_update": {
     "id": "redirects_update",
+    "inputExample": {
+      "id": "example-redirect",
+      "status": "disabled"
+    },
     "description": "Edits one or more fields on an existing redirect rule. Only provided fields change; omitted fields keep their current value. Same validation as redirects_create.",
     "inputSchema": {
       "type": "object",
@@ -289,6 +308,9 @@
   },
   "redirects_tombstone": {
     "id": "redirects_tombstone",
+    "inputExample": {
+      "id": "example-redirect"
+    },
     "description": "Removes a redirect rule by moving it to the Trash: it stops matching and leaves the redirect rule list (only the Trash shows it). Works on an active or a switched-off rule. Restore it from the Trash, or with redirects_update status 'active'. Idempotent: removing a rule already in the Trash is a no-op.",
     "inputSchema": {
       "type": "object",
@@ -325,6 +347,16 @@
   },
   "redirects_import": {
     "id": "redirects_import",
+    "inputExample": {
+      "rules": [
+        {
+          "matchType": "exact",
+          "fromPattern": "/old-about",
+          "toTarget": "/about",
+          "statusCode": 301
+        }
+      ]
+    },
     "description": "Creates up to 500 redirect rules in one call. Each rule gets the identical validation a single redirects_create call gets (pattern/target-allowlist/duplicate/cycle checks); a per-rule failure is reported in 'failed' and does not abort the rest of the batch.",
     "inputSchema": {
       "type": "object",
