@@ -1,4 +1,5 @@
-import { reactModuleUi, type LazyTabView } from '@jini-ai/admin/core/react';
+import type { LazyTabView } from '@jini-ai/admin/core/react';
+import { widgetsModuleUi } from './detail-controllers.hooks';
 import type { HostModulePage } from './module-context';
 import { createElement, useMemo, type ReactElement, type ComponentProps } from 'react';
 import { widgets, useWidgetsOptions, type WidgetsReactOptions, type WidgetsSlots } from '@jini-ai/admin/widgets/react';
@@ -34,7 +35,7 @@ const widgetsHostDefaults: Pick<WidgetsReactOptions, 'slots' | 'widgetTypes' | '
  * @returns Widgets bindings; disposing the enclosing admin scope retires its API scope. O(1).
  */
 export function createHostWidgetsModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): ReturnType<typeof widgets<HostModulePage, LazyTabView>> {
-  const feature = widgets({ ...widgetsHostDefaults, ui: reactModuleUi });
+  const feature = widgets({ ...widgetsHostDefaults, ui: widgetsModuleUi });
   const ScopeProvider = feature.react.Provider;
   // Locale refresh must not replace the factory/pages and discard an unsaved config or placement.
   function Provider({ admin, children }: Parameters<typeof ScopeProvider>[0]) {

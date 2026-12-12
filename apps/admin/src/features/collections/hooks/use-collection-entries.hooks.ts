@@ -1,3 +1,4 @@
+import { useAdminDetailPanel } from "@/lib/admin-detail-panel.hooks";
 import { useCollectionEntries, type CollectionEntriesController } from "@jini-ai/admin/screens/collections/hooks/use-collection-entries.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { t as translate } from "../collections-i18n";
@@ -18,5 +19,10 @@ import { collectionsHostKit, defaultCollectionEntriesPort } from "../collections
 export function useWiredCollectionEntries(props: { contentTypeKey: string }): CollectionEntriesController {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => translate({ locale: locale, key: key });
-  return useCollectionEntries({ ...props, port: defaultCollectionEntriesPort, locale, t, kit: collectionsHostKit });
+  const controller = useCollectionEntries({ ...props, port: defaultCollectionEntriesPort, locale, t, kit: collectionsHostKit });
+  const row = controller.contentType;
+  useAdminDetailPanel({ paths: [`/collections/${encodeURIComponent(props.contentTypeKey)}`],
+    panel: row && !controller.error && row.key === props.contentTypeKey
+      ? { kind: "collection_content_type", id: row.key, contentTypeKey: row.key, version: row.version, status: row.status } : null });
+  return controller;
 }

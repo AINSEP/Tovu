@@ -817,3 +817,15 @@ test("forms_pull_submissions: a pull refused by the receiver lease reports ran: 
   const formSubmissionsPull: FormSubmissionsPullPort = { pull: async () => refused };
   assert.deepEqual(await wired("forms_pull_submissions", { ...deps, formSubmissionsPull }).handler(executionContext({})), refused);
 });
+
+test("form status refuses a stale panel version without overwriting the newer row", async () => {
+  const { deps, repo } = fakeRouteDeps();
+  const { id } = await seedDefinition(deps);
+  const status = wired("forms_set_definition_status", deps);
+  const before = await repo.findById({ id, workspaceId: WORKSPACE_ID });
+  assert.ok(before);
+  const expectedVersion = before.version;
+  await status.handler(executionContext({ formId: id, status: "disabled", expectedVersion }));
+  await assert.rejects(() => status.handler(executionContext({ formId: id, status: "active", expectedVersion })), /changed.*get_page_context/);
+  assert.equal((await repo.findById({ id, workspaceId: WORKSPACE_ID }))?.status, "disabled");
+});

@@ -47,7 +47,9 @@ function mount(path: string, child: ReactNode, response?: (url: string) => unkno
   }
   async function panel() {
     await waitFor(async () => expect(await read()).toHaveProperty("panel"));
-    return (await read() as { panel: Record<string, unknown> }).panel;
+    const value = await read();
+    if (typeof value === "function") throw new Error("A context read must be effect free.");
+    return value.panel as Record<string, unknown>;
   }
   async function prepare(input: Record<string, unknown>) {
     const capabilityId = "content_draft_resolve";

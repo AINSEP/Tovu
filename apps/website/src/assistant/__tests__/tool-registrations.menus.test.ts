@@ -474,3 +474,13 @@ test("the ToolPolicy layer is a pass-through 'allow' for every Menus registratio
     assert.equal(decision, "allow", `${toolId}'s ToolPolicy is documented as a pass-through`);
   }
 });
+
+test("assigning the current menu checks the displayed version before displacing a binding", async () => {
+  const { deps, menuRepo, navLocationBindingRepo } = fakeRouteDeps();
+  const { id } = await seedMenu(deps);
+  const assign = wired("menus_assign_location", deps);
+  await assign.handler(executionContext({ menuId: id, locationKey: "primary", expectedVersion: 1 }));
+  await assert.rejects(() => assign.handler(executionContext({ menuId: id, locationKey: "footer", expectedVersion: 1 })), /changed.*get_page_context/);
+  assert.equal((await menuRepo.findById({ workspaceId: WORKSPACE_ID, id }))?.version, 2);
+  assert.equal(await navLocationBindingRepo.findByLocation({ workspaceId: WORKSPACE_ID, locationKey: "footer" }), null);
+});

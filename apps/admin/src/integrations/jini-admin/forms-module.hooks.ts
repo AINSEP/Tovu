@@ -1,4 +1,5 @@
-import { reactModuleUi, type LazyTabView } from '@jini-ai/admin/core/react';
+import type { LazyTabView } from '@jini-ai/admin/core/react';
+import { formsModuleUi } from './detail-controllers.hooks';
 import type { HostModulePage } from './module-context';
 import { createElement, useMemo, type ReactElement } from 'react';
 import { forms, type FormsReactOptions } from '@jini-ai/admin/forms/react';
@@ -9,7 +10,7 @@ import { createFormsTranslator } from './forms-ports';
 
 /** Compose live localization and host slots without remounting the package editor draft. */
 export function createHostFormsModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): ReturnType<typeof forms<HostModulePage, LazyTabView>> {
-  const feature = forms({ ui: reactModuleUi });
+  const feature = forms({ ui: formsModuleUi });
   const ScopeProvider = feature.react.Provider;
   // Component identity belongs to the scope lifetime; locale changes update options in place.
   function Provider({ admin, children }: Parameters<typeof ScopeProvider>[0]) {

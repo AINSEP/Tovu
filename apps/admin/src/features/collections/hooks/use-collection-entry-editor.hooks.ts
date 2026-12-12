@@ -1,3 +1,4 @@
+import { useAdminDetailPanel, recordPaths } from "@/lib/admin-detail-panel.hooks";
 import { useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
@@ -60,5 +61,16 @@ export function useWiredCollectionEntryEditor(props: {
 }): JiniCollectionEntryEditorController<Editor> {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => translate({ locale: locale, key: key });
-  return useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate: navigateToEntry, locale, t, ...collectionEntryEditorHostDeps });
+  const controller = useCollectionEntryEditor({ props, port: defaultCollectionEntryEditorPort, navigate: navigateToEntry, locale, t, ...collectionEntryEditorHostDeps });
+  const { entry, contentType, loaded, loadError } = controller;
+  const base = "/collections/" + encodeURIComponent(props.contentTypeKey);
+  const active = loaded && !loadError && contentType?.key === props.contentTypeKey;
+  useAdminDetailPanel({
+    paths: props.entryId ? recordPaths({ base, row: entry }) : [base + "/new"],
+    panel: !active ? null : !props.entryId
+      ? { kind: "collection_content_type", id: contentType.key, contentTypeKey: contentType.key, version: contentType.version, status: contentType.status }
+      : entry && entry.type === contentType.key
+        ? { kind: "collection_entry", id: entry.id, contentTypeKey: contentType.key, version: entry.version, status: entry.status } : null,
+  });
+  return controller;
 }

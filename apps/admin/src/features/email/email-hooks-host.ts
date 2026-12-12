@@ -1,3 +1,4 @@
+import { useAdminDetailPanel } from "@/lib/admin-detail-panel.hooks";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 import { useEmail, type EmailController } from "@jini-ai/admin/screens/email/hooks/use-email.hooks";
@@ -60,7 +61,12 @@ export function useWiredEmailTemplates(optional: { newName?: string } = {}): Ema
 
 /** The real API port. */
 export function useWiredEmailTemplateEditor(required: { id: string }): EmailTemplateEditorController {
-  return useEmailTemplateEditor({ api: emailApi, id: required.id, ApiError });
+  const controller = useEmailTemplateEditor({ api: emailApi, id: required.id, ApiError });
+  const row = controller.view.kind === "loaded" ? controller.view.data : null;
+  useAdminDetailPanel({ paths: ["/email/templates/" + encodeURIComponent(required.id)],
+    panel: row && row.id === required.id
+      ? { kind: "email_template", id: row.id, version: row.version, dirty: controller.dirty || controller.name !== row.name } : null });
+  return controller;
 }
 
 /** The real API port; the session's permissions decide whether "Clear test emails" is offered (`undefined` until known or if unreadable, so it stays hidden). */

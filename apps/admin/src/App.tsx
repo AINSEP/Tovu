@@ -1,4 +1,4 @@
-import { AdminContentEditorContext, type AdminContentEditor } from "./lib/admin-live-content";
+import { AdminContentEditorContext, type AdminContentTarget } from "./lib/admin-live-content";
 import { useAdminThemeBoundary } from "./admin-themes/use-admin-theme.hooks";
 import { useApplyConversationDeepLink } from "@jini-ai/admin/shell/hooks/use-conversation-deep-link";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
@@ -472,7 +472,7 @@ export function App({
   // type and this compiles the same as before for every existing call site.
 
   const session = useSession();
-  const contentEditor = useRef<AdminContentEditor | null>(null);
+  const contentEditor = useRef<AdminContentTarget | null>(null);
   return <AdminContentEditorContext.Provider value={contentEditor}>
     <AdminBootScopeContext.Provider value={{ principalId: session.user?.id ?? null, checking: session.checking }}>
       {/* The drawer centring, dock auto-rail and table-label hooks are required shell inputs bound

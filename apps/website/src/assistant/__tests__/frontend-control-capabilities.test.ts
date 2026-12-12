@@ -203,3 +203,13 @@ test("chat.get_state is read-only while chat.send_message is not", () => {
   assert.equal(registrations.find((r) => r.descriptor.id === "chat.get_state")?.descriptor.readOnly, true);
   assert.equal(registrations.find((r) => r.descriptor.id === "chat.send_message")?.descriptor.readOnly, undefined);
 });
+
+test("the session advertises versioned moves alongside the existing recovered draft action", () => {
+  const resolve = FRONTEND_CONTROL_CAPABILITIES.find(c => c.id === "content_draft_resolve");
+  const schema = resolve?.inputSchema as { properties: Record<string, { enum?: string[] }>; required: string[] };
+  assert.deepEqual(schema.properties.action.enum, ["restore", "move"]);
+  assert.deepEqual(schema.properties.direction.enum, ["up", "down"]);
+  assert.deepEqual(schema.required, ["id", "action", "expectedDraftRevision", "expectedSavedVersion"]);
+  assert.equal(resolve?.risk, "write");
+  assert.match(FRONTEND_CONTROL_CAPABILITIES.find(c => c.id === "get_page_context")!.description, /baseVersion/);
+});
