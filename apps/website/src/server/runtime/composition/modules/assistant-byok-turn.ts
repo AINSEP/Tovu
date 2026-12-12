@@ -105,11 +105,11 @@ export function createByokUsageTimer(
 /** BYOK bypasses the daemon lifecycle, but publishes the same normalized model/tool events.
  * Reuse its recorder so both execution modes report generations with the same semantics. */
 function startByokTrace(
-  { routeDeps, run, credential, messages }: { routeDeps: Pick<RouteDeps, "aiTraceSink">; run: { id: string }; credential: ResolvedByokCredential; messages: ProviderChatMessage[] },
+  { routeDeps, run, credential, messages }: { routeDeps: Pick<RouteDeps, "aiTraceSink" | "tracker">; run: { id: string }; credential: ResolvedByokCredential; messages: ProviderChatMessage[] },
   _optional = {},
 ) {
   const trace = routeDeps.aiTraceSink ? createAiTraceRecorder({ sink: routeDeps.aiTraceSink, runId: run.id, agentId: credential.protocol },
-    { provider: credential.protocol, model: credential.model, exactSecrets: [credential.apiKey] }) : undefined;
+    { provider: credential.protocol, model: credential.model, parentTrace: routeDeps.tracker.activeTraceIds?.(), exactSecrets: [credential.apiKey] }) : undefined;
   trace?.start(routeDeps.aiTraceSink?.capture === "full" ? { input: messages.at(-1)?.content ?? null } : {});
   return trace;
 }

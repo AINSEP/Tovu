@@ -232,3 +232,6 @@ site-trash/
 # Jini plugin packages), rebuilt by dev-server.mjs / `compose-bundled-agent-plugins.mjs` on demand.
 .generated/
 chat.db
+
+# Local AI trace databases and journals
+.tovu-trace/
