@@ -121,7 +121,8 @@ function fakeRouteExport({ moduleId, name }: { moduleId: string; name: string })
 }
 
 describe("admin routes load only the page being visited", () => {
-  it("opening navigation evaluates only the thin adapters and required Forms bridge", async () => {
+  // The first registry import also pays for Vite to transform the inlined Jini packages.
+  it("opening navigation evaluates only the thin adapters and required Forms bridge", { timeout: 20_000 }, async () => {
     const { ADMIN_PANELS } = await import("../../panels");
     const { getNav } = await import("../../nav");
     expect(getNav().flatMap(group => group.items).length).toBeGreaterThan(0);
