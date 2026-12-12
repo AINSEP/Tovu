@@ -6,6 +6,8 @@ import type { Express, Response } from "express";
 
 import { failureReporterOf, reportServerFailure } from "../shared/failure-recording.js";
 import { markTerminalResponse } from "../shared/request-admissions.js";
+import { requireLocalAdmission } from "../shared/local-admission.js";
+import { forwardWithoutCookie } from "./admin-dev-proxy.js";
 import { createDevProxyRequestHandler } from "@jini-ai/http-kit/dev-proxy";
 import { seaApi } from "@jini-ai/cms/admin-http/sea-runtime";
 import type { SeaApi } from "@jini-ai/cms/admin-http/sea-runtime";
@@ -89,7 +91,10 @@ export function registerAdminStatic({ app, distDir }: { app: Express; distDir: s
 
   const devProxyUrl = process.env.TOVU_ADMIN_DEV_PROXY_URL;
   if (devProxyUrl) {
-    app.all(["/admin", "/admin/*"], createDevProxyRequestHandler<Response>({ devProxyUrl, basePath: "/admin", writeFailure: writeDevProxyFailure }));
+    const delegate = createDevProxyRequestHandler<Response>({ devProxyUrl, basePath: "/admin", writeFailure: writeDevProxyFailure });
+    app.all(["/admin", "/admin/*"], requireLocalAdmission, (req, res) => {
+      forwardWithoutCookie({ req, forward: () => delegate(req, res) });
+    });
     return;
   }
 

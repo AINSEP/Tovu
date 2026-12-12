@@ -31,7 +31,8 @@ import {
   type NodeIpcPeer,
   splitNodeStartupSecrets,
 } from "@jini-ai/sidecar/supervisor/node";
-import { daemonConnection, siteIdleStopReply, daemonControlRequest } from "@tovu/contracts/daemon-connection";
+import { siteLocalAccess } from "../boot/local-access.js";
+import { daemonConnection, siteIdleStopReply, desktopControlRequest } from "@tovu/contracts/daemon-connection";
 import { delegatedAssistantDaemonConnection, resetAssistantDaemonConnectionForTests, setAssistantDaemonConnection } from "./assistant-daemon-connection.js";
 import { createDaemonSupervisor as createSidecarSupervisor } from "@jini-ai/sidecar/supervisor";
 import type { DaemonSupervisorRequired, DaemonSupervisor, DaemonSupervisorActionResult, SpawnedDaemonProcess as SidecarDaemonProcess, SupervisorScheduler } from "@jini-ai/sidecar/supervisor";
@@ -511,12 +512,22 @@ function registerDelegatedDaemon({ input, parent }: {
 }, options: StartAssistantDaemonOptions = {}): void {
   let ready = false;
   const channel = createNodeIpcChannel({ peer: parent }, { handle: async payload => {
-    const notice = daemonControlRequest.parse(payload);
+    const notice = desktopControlRequest.parse(payload);
+    if (notice.operation === "localAccess.apply") return siteLocalAccess.apply({ localAccess: notice.localAccess });
     if (notice.operation === "stopIfIdle") return stopSiteIfIdle();
     if (notice.operation !== "unavailable") throw new Error("unexpected desktop notice");
     if (delegatedAssistantDaemonConnection({}, {})?.pid === notice.pid) ready = false;
     return {};
   } });
+  // Bind immediately, independently of the assistant's lazy beforeStart check.
+  const closeLocalAccess = () => {
+    parent.removeListener("disconnect", closeLocalAccess);
+    siteLocalAccess.disconnect();
+  };
+  if (siteLocalAccess.owned() && parent.connected) {
+    siteLocalAccess.bind({ send: payload => channel.request({ payload }) });
+    parent.on("disconnect", closeLocalAccess);
+  }
   let pending: Promise<void> | undefined;
   const config: { siteId: string; token: string | undefined; env: NodeJS.ProcessEnv } = delegatedDaemonConfig(input);
   // The private credential is a separate IPC field, never inherited by a later CLI child.
@@ -534,7 +545,7 @@ function registerDelegatedDaemon({ input, parent }: {
         } catch (error) {
           if (!(error instanceof Error) || !/^IPC (disconnected|request timed out|send failed)$/.test(error.message)) throw error;
           console.warn("[daemon-supervisor] desktop connection lost; using local agent supervision");
-          channel.dispose({}); delegated = undefined;
+          closeLocalAccess(); channel.dispose({}); delegated = undefined;
           setAssistantDaemonConnection({ connection: undefined }, {});
           startAssistantDaemon(input, { ...options, parentIpc: false, registerProcessSignalHandlers: false });
           await ensureAssistantDaemonReady({}, {});
@@ -549,7 +560,7 @@ function registerDelegatedDaemon({ input, parent }: {
     async stop() {
       ready = false;
       try { await channel.request({ payload: { operation: "withdraw", siteId: input.workspaceId } }, {}); }
-      finally { channel.dispose({}); setAssistantDaemonConnection({ connection: undefined }, {}); }
+      finally { closeLocalAccess(); channel.dispose({}); setAssistantDaemonConnection({ connection: undefined }, {}); }
     },
   };
   if (options.registerProcessSignalHandlers !== false) {

@@ -2132,8 +2132,14 @@
     "POST /api/admin/v1/workspaces/:workspaceId/tools/call": {
       "tools": [
         "redirects_create",
-        "redirects_update"
+        "redirects_update",
+        "settings.local_access.get",
+        "settings.local_access.set"
       ]
+    },
+    "GET /api/admin/v1/local-access/mcp-connection": {
+      "chatless": "secret-once",
+      "note": "Only the owning Desktop shell can copy the current MCP connection. Credentials stay out of assistant results."
     }
   },
   "controls": {
@@ -3740,6 +3746,24 @@
       },
       "surface": "frontend",
       "watch": "ineligible"
+    },
+    "invoke:features/settings/LocalAccessSettingsPanel.tsx|POST|settings.local_access.get|bd72b6b24aa5": {
+      "transport": "invoke",
+      "action": "Read the Desktop local access mode",
+      "toolId": "settings.local_access.get",
+      "input": {},
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "invoke:features/settings/LocalAccessSettingsPanel.tsx|POST|settings.local_access.set|f78b0a73f105": {
+      "transport": "invoke",
+      "action": "Change the Desktop local access mode",
+      "toolId": "settings.local_access.set",
+      "input": {
+        "localAccess": "locked"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
     }
   },
   "uiControls": {
@@ -4035,7 +4059,10 @@
     "apps/site-chat/src/vanilla-tool-confirmation.ts#element.addEventListener:f155a486d12a": "chatless:consent must come from the visitor reviewing the exact challenge.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AssistantDaemonRestart:7e5b0e4336b0": "tool:system_restart_assistant_daemon",
     "apps/admin/src/panels.tsx#Observability:a37c93100e7c": "tool:system_read_server_logs",
-    "apps/admin/src/panels.tsx#Providers:996c32b35f21": "tool:external_mcp_revoke"
+    "apps/admin/src/panels.tsx#Providers:996c32b35f21": "tool:external_mcp_revoke",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:c87f0c22e8b9": "tool:settings.local_access.set",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:92f94909198d": "tool:settings.local_access.set",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:0d6d2dcab052": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell."
   },
   "knownGaps": {
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onCancel:88f4c17f5851": "A25",

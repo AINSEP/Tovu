@@ -20,6 +20,8 @@ import type { Router } from "express";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { siteAppBootWorkByDeps } from "../site-app-boot-work.js";
 import type { ErrorBoundMountInput } from "./module-handles.js";
+import { siteLocalAccess } from "../../boot/local-access.js";
+import { acceptsDesktopOwnerCapability, bootLocalOwnerSignIn } from "../../boot/local-owner-signin.js";
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
 
 /** Builds the BYOK assistant module once, tracks its boot pass, and mounts the admin/BYOK assistant surfaces and the daemon-facing router, in registration order. */
@@ -108,6 +110,11 @@ function bootAssistantByok(
 ) {
   // Serving composition supplies the bound routine commands (`modules/serving-routine-tools.ts`); absent or flag off, no routine tool exists.
   const routines = (options.routinesReleaseEnabled ?? ROUTINES_RELEASE_ENABLED) ? options.routines : undefined;
+  // Restrict the host to mode operations. The MCP connection never enters assistant dependencies.
+  const localAccess = siteLocalAccess.owned() && bootLocalOwnerSignIn.routineDesktopEligible ? {
+    mode: siteLocalAccess.mode, set: siteLocalAccess.set,
+    acceptsCapability: acceptsDesktopOwnerCapability, appendCookie: siteLocalAccess.appendCookie,
+  } : undefined;
   // Built ONCE, by calling `createAssistantByokModule` here (rather than at its original position
   // below) so its returned `.toolSurface` can be handed to `createAssistantModule` immediately after
   // — never folded into `routeDeps` (that bag already carries 53 back-edges into this file, a
@@ -119,6 +126,7 @@ function bootAssistantByok(
   // module THROUGH `createAssistantByokModule`, so reading the value off its return object is free.
   // See `AssistantByokModuleHandle`'s own doc for the full trace.
   const byokAssistantModule = createAssistantByokModule({ routeDeps, reporter }, { toolSurface: options.assistantToolSurface, siteStorage: options.siteStorage, ...(routines ? { routines } : {}),
+    ...(localAccess ? { localAccess } : {}),
     ...(options.routineApprovalReceiptsFor ? { routineApprovalReceiptsFor: options.routineApprovalReceiptsFor } : {}) });
   trackByokBootWork({ routeDeps, byokAssistantModule, bootWorkByDeps }, options);
   // Through the handle, not a direct import, for the same zero-new-edge reason as `toolSurface` above.

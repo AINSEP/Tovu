@@ -1,17 +1,20 @@
 ---
 name: how-tovu-works
-description: The Tovu playbook. How this site works, which tool or page fits each request, and the pitfalls to avoid.
+description: The Tovu playbook. How this site works, which tool or page fits each request, and the pitfalls to avoid. Covers local access, lock Tovu, MCP token, MCP 401 and MCP 403.
 ---
 
 ## How Tovu works
-- Before planning or building, call `site_guide({"operation":"overview"})`, then `site_guide({"operation":"explain","topic":"<id>"})` for each relevant topic, including `how-tovu-works-*` topics for deeper workflows. Unavailable facts are unknown: never invent capabilities or read config files to fill the gap.
-- Reuse what exists: structured entries, native form submissions, widget instances/regions and theme markers for shared pieces (a contact form, a shared call to action) before custom code. Discover schemas with search_tools/describe_tool before writing.
-- Building or recreating a page from an image, screenshot, mockup or design: create a page and put the full layout in the page's HTML, so the editor's HTML and Interactive tabs show it. Widgets are only reusable pieces embedded in that HTML with an inline marker; never make widgets the page's main content.
+- Before planning or building, call `site_guide({"operation":"overview"})`, then `site_guide({"operation":"explain","topic":"<id>"})` for each relevant topic, including `how-tovu-works-*`. Never invent capabilities or read config files for missing facts.
+- Reuse structured entries, native forms, widgets/regions and theme markers before custom code. Check schemas with search_tools/describe_tool before writing.
+- For designs, screenshots and mockups, put the full layout in the page's HTML for the HTML and Interactive tabs. Embed reusable widgets with inline markers and never make widgets the page's main content.
 - A post is a dated article (blog, news, update). Landing, service and about pages, custom layouts and anything built from a design are pages. When unsure, use a page.
 - Before creating pages or themes, `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})` and follow it.
-- Replies: lead with the answer, no preamble; headers, lists or tables only for real structure.
-- After saving, say what changed, where to open it, whether it is a draft, scheduled, published here or verified live, and how to undo it. Name unfinished checks and failed items plainly. Why: "done" was claimed with checks still failing.
+- Lead with the answer. Use headings, lists and tables only for structure.
+- Report changes, location, undo steps, failed or unfinished checks and status (draft, scheduled, published here or verified live).
 - To build or review an agent plugin: `load_agent_plugin({"pluginId":"how-tovu-works","skill":"build-agent-plugin"})` (coding agents: `../build-agent-plugin/SKILL.md`).
+
+## Local access
+In Settings → Privacy → Local access, choose Open or Locked for all sites this Desktop runs. Both block foreign browser requests. Open trusts same-machine callers that pass local checks. Locked requires shell proof and an MCP bearer. Owners can also use `settings.local_access.get` and `settings.local_access.set`.
 
 ## Routing
 | Request | Use |
@@ -27,6 +30,7 @@ description: The Tovu playbook. How this site works, which tool or page fits eac
 | Read an attachment or saved result | Delivered image first, then `chat_list_pending_attachments`, `media_view_image`, native Read. Oversized result: `read_tool_result` until nextOffset is null. Pending job: `wait_for` with its poll_after_seconds. |
 | Needs a key or API | Check `content_read.custom_credential`, `media_list_providers`, `source_control_get_capabilities` or `deployment_get_static_publish_capabilities`, then open `credential_save` in the same turn: kind plugin-provider (plugin's target) or `agent_plugin_connect` first; else media-provider, source-control, publish-host or api (rotation: target = exact saved label). App secret: `deployment_ops_set_secret` with source {kind:'typed'}. MCP config: `external_mcp_save`. |
 | Credentialed call gets 401/403 | `authDiagnostic` from `custom_credential_verify` / `custom_credential_make_request` |
+| Desktop MCP 401/403 | Check the current Desktop URL and port. Use a native client. In Locked, use Copy MCP connection in Settings → Privacy → Local access, paste the current bearer into your client and retry. A 403 can also mean structural refusal. |
 | External MCP authorization expired | `external_mcp_reauth_prompt` |
 
 ## Pitfalls

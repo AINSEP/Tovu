@@ -2,7 +2,7 @@ import { createServingApp } from "../../server/runtime/composition/serving-app.j
 import { bootLocalOwnerSignIn } from "../../server/runtime/boot/local-owner-signin.js";
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
 import type { createSiteRouteDeps } from "../../server/runtime/composition/deps.js";
-import { pinSiteListenerOrigin } from "../../server/runtime/boot/site-listener-origin.js";
+import { bindSiteListener, type SiteListener } from "../../server/runtime/boot/site-listener-origin.js";
 import { startSiteDaemonListener } from "../../server/runtime/boot/site-daemon-listener.js";
 import { mintBootSessionToken } from "../../features/identity/boot-session-token-binding.js";
 import { closeSiteDirBoot } from "../../platform/site-dir/boot-site-dir.js";
@@ -24,15 +24,16 @@ type ServeDeps = Awaited<ReturnType<typeof createSiteRouteDeps>>;
 type ServingApp = ReturnType<typeof createServingApp>;
 type DaemonCallback = Awaited<ReturnType<typeof startSiteDaemonListener>>;
 type StopRef = { requestStop?: (input: { exitCode: number }) => void };
-type ServeListenContext = { input: RunServeCommandInput; target: string; owned: ServeOwnership; deps: ServeDeps; serving: ServingApp; stopRef: StopRef; listen: { host: string | undefined; port: number } };
+type ServeListenContext = { listener: SiteListener; input: RunServeCommandInput; target: string; owned: ServeOwnership; deps: ServeDeps; serving: ServingApp; stopRef: StopRef; listen: { host: string | undefined; port: number } };
 
 /** Creates the serving app (and its background loops) and records every stoppable worker in `owned`. */
-function startServing({ optional, deps, owned, stopRef }: { optional: RunServeCommandOptional; deps: ServeDeps; owned: ServeOwnership; stopRef: StopRef }): ServingApp {
+function startServing({ optional, deps, owned, stopRef, listener }: { listener: SiteListener; optional: RunServeCommandOptional; deps: ServeDeps; owned: ServeOwnership; stopRef: StopRef }): ServingApp {
   // `createServingApp`, not bare `createApp`: it also starts the background outbox drainer (after
   // `createApp` has attached every subscriber), Trash auto-purge sweeper, theme watcher, the
   // automatic form pull, the post go-live sweep, the webhook delivery loop, the due-bindings DNS
   // sweep and the site-search maintenance loop. All stop in `shutdown` below.
   const servingOptions = {
+    siteListener: () => listener,
     stopForIdle: (input: { exitCode: number }) => {
       if (!stopRef.requestStop) throw new Error("site shutdown is not ready");
       // Reply on the inherited channel before its normal daemon-first teardown withdraws it.
@@ -143,8 +144,8 @@ function installShutdown({ context, server, daemonCallback }: { context: ServeLi
 async function onListening({ context, server, resolve, reject }: { context: ServeListenContext; server: import("node:http").Server; resolve: () => void; reject: (error: unknown) => void }): Promise<void> {
   const { input, target, owned, serving, listen } = context;
   const { host, port } = listen;
-  const siteApiOrigin = pinSiteListenerOrigin({ scheme: "http", host, port: (server.address() as import("node:net").AddressInfo).port });
-  const daemonCallback = await startSiteDaemonListener({ publicOrigin: siteApiOrigin, handler: serving.app });
+  const { origin: siteApiOrigin, address } = Object.assign(context.listener, bindSiteListener({ server, host, scheme: "http" }));
+  const daemonCallback = await startSiteDaemonListener({ publicOrigin: siteApiOrigin, address, handler: serving.app });
   owned.workers.push({ stop: () => daemonCallback.close() });
   server.once("close", () => { void daemonCallback.close(); });
   try { owned.runningLease.ready({ port }); }
@@ -184,7 +185,7 @@ function listenOnce({ context }: { context: ServeListenContext }): Promise<void>
     // immediately when `TOVU_ADMIN_DEV_PROXY_URL` is unset or the runtime is a SEA single-binary.
     // Registered on `server`, not `app`, for the same reason `index.ts` does it that way.
 
-    registerAdminDevProxyUpgrade(server);
+    registerAdminDevProxyUpgrade(server, { listener: () => context.listener });
 
     server.once("error", (err: NodeJS.ErrnoException) => {
       if (err.code === "EADDRINUSE") {
@@ -208,6 +209,8 @@ export async function serveListening({ input, target, owned, optional, deps, lis
     reportSeederFailure: () => {},
   });
   const stopRef: StopRef = {};
-  const serving = startServing({ optional, deps, owned, stopRef });
-  await listenOnce({ context: { input, target, owned, deps, serving, stopRef, listen } });
+  // Express is composed before listen. Publish its TCP bind synchronously on listening.
+  const listener = { address: "", origin: "" };
+  const serving = startServing({ optional, deps, owned, stopRef, listener });
+  await listenOnce({ context: { input, target, owned, deps, serving, stopRef, listen, listener } });
 }

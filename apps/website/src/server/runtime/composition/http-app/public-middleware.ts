@@ -13,6 +13,7 @@ import { registerPublicShareRoutes } from "#src/server/inbound/public-http/route
 import express from "express";
 import path from "node:path";
 import { resolveAppDistDir } from "#src/platform/site-dir/index";
+import { applyLocalAdmission } from "../../../inbound/shared/local-admission.js";
 import { applyDevCors } from "../../../inbound/shared/dev-cors.js";
 import { applyRequestTracking } from "../../../inbound/shared/observability-middleware.js";
 import { parsePublicJsonBody } from "../../../inbound/shared/json-body-parsers.js";
@@ -38,10 +39,11 @@ import type { ErrorBoundMountInput, MountInput } from "./module-handles.js";
 /** Install the ordered public request guards before any normal routes. O(1) setup. */
 export function applyPublicMiddleware(
   { app, routeDeps, internalRouter, errors }: ErrorBoundMountInput & { internalRouter: express.Router },
-  options: Pick<CreateAppOptions, "themeIdOverride" | "consentAudit" | "applyDevCors"> = {},
+  options: Pick<CreateAppOptions, "themeIdOverride" | "consentAudit" | "applyDevCors" | "siteListener"> = {},
 ): void {
   // X-Forwarded-For is trusted only for a known edge proxy's hops (Fly) or TOVU_TRUST_PROXY.
   applyTrustProxy({ app });
+  if (options.siteListener) applyLocalAdmission({ app, listener: options.siteListener });
   (options.applyDevCors ?? applyDevCors)(app);
   // Registered as early as possible — ahead of the serving gate below and every route module — so
   // a request the gate rejects, or a 404 that matches no route at all, is still measured. See

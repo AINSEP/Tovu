@@ -1,0 +1,101 @@
+/** Tovu's private route classification. Never derive a listener from Host or forwarding headers. */
+import type { IncomingMessage } from "node:http";
+import type { Express, RequestHandler } from "express";
+import { isLoopbackAddress, localAccess as policy } from "@tovu/contracts/local-access";
+import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
+import { siteLocalAccess } from "../../runtime/boot/local-access.js";
+import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
+import { isAuthenticatedBodyPath } from "./json-body-parsers.js";
+
+type Access = Pick<typeof siteLocalAccess, "owned" | "mode" | "hasCookie">;
+type Options = { listener?: () => SiteListener; localAccess?: Access };
+const admitted = new WeakSet<IncomingMessage>();
+const BOOT = /^\/api\/admin\/v1\/auth\/(local-)?boot-session\/?$/i;
+const SHELL = /^\/admin(?:\/|$)/i;
+const HANDOFF = /^\/internal\/desktop-mcp-capability\/?$/i;
+const CALLBACK = /^\/internal\/(?:agent-daemon-core|tool-catalog|tool-executions|component-catalog|agent-plugin-preflight)\/?$/i;
+
+/** Dedicated callbacks re-enter the same Express app on a different port. Admission travels with
+ * this exact request, bypassing both a second authority comparison and development CORS. */
+export function isLocallyAdmitted({ req }: { req: IncomingMessage }, _options = {}): boolean {
+  return admitted.has(req);
+}
+
+export function isDaemonCallback({ path }: { path: string }, _options = {}): boolean {
+  return CALLBACK.test(path);
+}
+
+/** Fallback for independently mounted Express routes. Serving entrypoints supply the actual bind
+ * and configured spelling, including localhost when it differs from the socket's numeric IP. */
+function socketListener(req: IncomingMessage): SiteListener {
+  const address = (req.socket.localAddress ?? "").replace(/^::ffff:/, "");
+  const host = address.includes(":") ? `[${address}]` : address;
+  return { origin: `${"encrypted" in req.socket ? "https" : "http"}://${host}:${req.socket.localPort}`, address };
+}
+
+function expectsJson(req: IncomingMessage, path: string): boolean {
+  if (!["POST", "PATCH", "PUT", "DELETE"].includes(req.method ?? "")) return false;
+  if (CALLBACK.test(path) || HANDOFF.test(path) || /^\/api\/admin\/v1\/auth\/boot-session\/?$/i.test(path)) return true;
+  if (!req.headers["transfer-encoding"] && !Number(req.headers["content-length"])) return false;
+  // Vite streams, plugin-defined formats, preview form submissions and raw file uploads
+  // retain their own body readers. Base64 media and publish bundles are ordinary JSON.
+  if (SHELL.test(path) || /^\/api\/p(?:\/|$)/i.test(path)) return false;
+  if (req.method === "POST" && /^\/api\/(?:attachments|admin\/v1\/workspaces\/[^/]+\/posts\/[^/]+\/template-preview)\/?$/i.test(path)) return false;
+  return !(req.method === "PUT" && /^\/api\/admin\/v1\/workspaces\/[^/]+\/site-shares\/artifacts\/[^/]+\/[^/]+\/?$/i.test(path));
+}
+
+type Refusal = { status: number; code: string };
+function check(req: IncomingMessage, path: string, bound: SiteListener, access: Access, upgrade = false): Refusal | undefined {
+  if (!isLoopbackAddress({ address: bound.address })) return { status: 403, code: "LOCAL_ACCESS_REFUSED" };
+  const internal = CALLBACK.test(path) || HANDOFF.test(path);
+  const boot = BOOT.exec(path);
+  const verdict = policy.check({
+    boundOrigin: bound.origin, rawHeaders: req.rawHeaders, remoteAddress: req.socket.remoteAddress,
+    allowSameOrigin: !internal && (!boot || Boolean(boot[1])), expectsJson: !upgrade && expectsJson(req, path),
+  });
+  if (!verdict.ok) return verdict;
+  if (!internal && access.owned()) {
+    const mode = access.mode();
+    if (!mode) return { status: 503, code: "LOCAL_ACCESS_UNAVAILABLE" };
+    const exempt = !upgrade && ((boot && req.method === "POST") ||
+      (SHELL.test(path) && (req.method === "GET" || req.method === "HEAD")));
+    if (mode === "locked" && !exempt && !access.hasCookie({ req })) return { status: 403, code: "LOCAL_ACCESS_LOCKED" };
+  }
+  admitted.add(req);
+}
+
+/** Check a private socket or WebSocket before it reaches Express or the HMR delegate. */
+export function checkLocalSocket(
+  { req, path, listener, localAccess = siteLocalAccess, upgrade }: Options & { req: IncomingMessage; path: string; upgrade?: boolean },
+  _options = {},
+): Refusal | undefined {
+  return check(req, path, listener?.() ?? socketListener(req), localAccess, upgrade);
+}
+
+/** Protect direct route mounts too. A composed app has already admitted these requests. */
+export const requireLocalAdmission: RequestHandler = (req, res, next) => {
+  const refusal = !admitted.has(req) && checkLocalSocket({ req, path: req.path });
+  if (refusal) { res.status(refusal.status).json({ code: refusal.code }); return; }
+  next();
+};
+
+/** Mount before CORS, public parsers and the private router. Public and member routes fall through. */
+export function applyLocalAdmission(
+  { app, listener, localAccess = siteLocalAccess }: Options & { app: Express },
+  _options = {},
+): void {
+  const proxied = Boolean(process.env.TOVU_ADMIN_DEV_PROXY_URL);
+  const local = resolveRuntimeMode() === "local";
+  app.use(function admitLocalRequest(req, res, next) {
+    if (admitted.has(req)) return next();
+    const path = req.path;
+    const bound = listener?.() ?? socketListener(req);
+    const direct = localAccess.owned() || (local && isLoopbackAddress({ address: bound.address }));
+    const admin = SHELL.test(path) || /^\/api\/admin(?:\/|$)/i.test(path) || isAuthenticatedBodyPath({ path });
+    if (!(direct && admin) && !(proxied && SHELL.test(path)) &&
+        !BOOT.test(path) && !CALLBACK.test(path) && !HANDOFF.test(path)) return next();
+    const refusal = check(req, path, bound, localAccess);
+    if (refusal) { res.status(refusal.status).json({ code: refusal.code }); return; }
+    next();
+  });
+}

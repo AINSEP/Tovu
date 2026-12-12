@@ -131,7 +131,7 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
     const snapshot = registry.list({}).find(item => item.pluginId === PLUGIN);
     const input = { path, app: "tovu", scenario: env.TOVU_AI_TRACE_SCENARIO ?? "default", commit: commit() };
     const exactSecrets = Object.entries(startupSecretEnvironment({ env })).flatMap(([key, value]) =>
-      value && /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|DSN|DATABASE_URL)$/i.test(key) ? [value] : []);
+      value && /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|DSN|DATABASE_URL|DESKTOP_LAUNCH_COOKIE)$/i.test(key) ? [value] : []);
     const factoryOptions = { open, exactSecrets: [...exactSecrets, ...secrets], onFailure };
     const initialize = async (contract: "ai_trace" | "observability") => {
       // Host selection is by contract/id. Never lend a site-supplied factory the driver or secrets.

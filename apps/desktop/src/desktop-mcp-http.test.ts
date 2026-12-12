@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,14 +19,14 @@ type RpcResponse = {
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
 const call = (siteDir: string) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'reveal_site_folder', arguments: { siteDir } } });
 
-async function fixture(t: test.TestContext, revealPath: (target: string) => Promise<void>) {
+async function fixture(t: test.TestContext, revealPath: (target: string) => Promise<void>, readLocalAccess: () => "open" | "locked" = () => "locked") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-mcp-http-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const projectsPath = sitesFilePath({ userDataDir: dir });
   // Use the registry owner, so authorization exercises the actual tool handler.
   trackSite({ beforeAddedRows: () => {}, projectsPath, siteDir: '/sites/example' });
   const { reporter, reports } = createRecordingReporter({ iso: "2026-11-28T00:00:00Z", ids: ["ERR-0000-0000-0000-0001"] });
-  const server = await startDesktopMcpHttp({ context: { beforeAddedRows: () => {}, projectsPath, reporter, revealPath: ({ target }) => revealPath(target) } });
+  const server = await startDesktopMcpHttp({ context: { beforeAddedRows: () => {}, projectsPath, reporter, revealPath: ({ target }) => revealPath(target) } }, { readLocalAccess });
   t.after(() => server.close({}));
   const emptySiteDir = path.join(dir, 'empty');
   fs.mkdirSync(emptySiteDir);
@@ -218,4 +219,42 @@ test('a reveal aborted while queued never reaches the shell and does not block l
   assert.deepEqual(skipped.structuredContent, { error: 'Desktop call cancelled before dispatch.' });
   assert.deepEqual(nextResult.structuredContent, { siteDir: sites[2], revealed: true });
   assert.deepEqual(opened, [sites[0], sites[2]]);
+});
+
+test('Open admits a native tool call, then Locked requires the original bearer on that listener', async t => {
+  let mode: 'open' | 'locked' = 'open';
+  let dispatches = 0;
+  const server = await fixture(t, async () => { dispatches++; }, () => mode);
+  const send = async () => {
+    const response = await fetch(server.url, { method: 'POST', headers, body: call('/sites/example') });
+    await response.body?.cancel();
+    return response.status;
+  };
+  assert.equal(await send(), 200);
+  mode = 'locked';
+  assert.equal(await send(), 403);
+  assert.equal(dispatches, 1);
+});
+
+test('a valid bearer cannot bypass pre-body admission on either MCP path', async t => {
+  const runtime = createDesktopMcpHttpRuntime({
+    context: { beforeAddedRows: () => {}, projectsPath: '/unused', revealPath: async () => {} }, warn: () => {},
+  });
+  t.after(() => runtime.close({}));
+  const environment = await runtime.environment({});
+  const direct = await fixture(t, async () => {});
+  for (const { url, token } of [direct, { url: environment.TOVU_DESKTOP_MCP_URL!, token: environment.TOVU_DESKTOP_MCP_TOKEN! }]) {
+    const host = new URL(url).host;
+    const send = (raw: string[]) => new Promise<number | undefined>((resolve, reject) => {
+      request(url, { method: 'POST', headers: ['Authorization', `Bearer ${token}`, ...raw] }, response => {
+        response.resume();
+        resolve(response.statusCode);
+      }).on('error', reject).end('{invalid json');
+    });
+    const json = ['Content-Type', 'application/json'];
+    assert.equal(await send(['Host', 'localhost', ...json]), 403);
+    assert.equal(await send(['Host', host, 'Host', host, ...json]), 403);
+    assert.equal(await send(['Host', host, 'Sec-Fetch-Site', 'cross-site', ...json]), 403);
+    assert.equal(await send(['Host', host, 'Content-Type', 'text/plain']), 415);
+  }
 });

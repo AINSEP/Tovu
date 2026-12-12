@@ -78,9 +78,11 @@ function section(body, heading) {
   return body.slice(start, next === -1 ? undefined : next);
 }
 
-test('the playbook has its three sections and stays within the injection budget', async () => {
+test('the playbook has its four sections and stays within the injection budget', async () => {
+  const frontmatter = (await readFile(path.join(packageRoot, 'skills', 'how-tovu-works', 'SKILL.md'), 'utf8')).split('---')[1];
+  for (const term of ['local access', 'lock Tovu', 'MCP token', 'MCP 401', 'MCP 403']) assert.ok(frontmatter.includes(term), term);
   const body = await readPlaybookBody();
-  for (const heading of ['How Tovu works', 'Routing', 'Pitfalls']) section(body, heading);
+  for (const heading of ['How Tovu works', 'Local access', 'Routing', 'Pitfalls']) section(body, heading);
   assert.ok(Buffer.byteLength(body, 'utf8') <= PLAYBOOK_TARGET_BYTES, `body is ${Buffer.byteLength(body, 'utf8')} bytes`);
 });
 
@@ -96,7 +98,12 @@ test('the seeded playbook resolves through the real resolver under the injection
   assert.equal(seeded.outcomes.find(item => item.pluginId === 'how-tovu-works')?.status, 'seeded');
   const playbook = await readPlaybook({ workspaceLayout: layout.forWorkspace({ workspaceId: 'workspace-local' }), resolve: resolveAgentPluginRefs });
   assert.notEqual(playbook, PLAYBOOK_POINTER);
-  assert.match(playbook, /## Routing/);
+  const access = section(playbook, 'Local access');
+  assert.match(access, /Settings → Privacy → Local access/);
+  assert.match(access, /Open trusts.*same.machine/);
+  assert.match(access, /Locked.*shell.*bearer/);
+  assert.match(access, /foreign browser/);
+  assert.match(section(playbook, 'Routing'), /^\|.*MCP 401\/403.*URL.*port.*native.*bearer.*retry.*403.*structural/m);
   assert.ok(Buffer.byteLength(playbook, 'utf8') <= PLAYBOOK_MAX_BYTES, `resolved playbook is ${Buffer.byteLength(playbook, 'utf8')} bytes`);
 });
 

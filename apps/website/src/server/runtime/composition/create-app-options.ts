@@ -13,6 +13,8 @@ import type { SiteStoragePort } from "./modules/storage-routes.js";
 
 /** Optional {@link createApp} hooks. */
 export interface CreateAppOptions {
+  /** Active server's actual TCP bind and advertised authority, captured on listening. */
+  siteListener?: () => import("../boot/site-listener-origin.js").SiteListener;
   /** Serving process only. Uses the same listener/daemon/store stop as signals, with a sleep code. */
   stopForIdle?: (input: { exitCode: number }) => void;
   /** Only createServingApp activates process-owned federation listeners and capability recovery. */

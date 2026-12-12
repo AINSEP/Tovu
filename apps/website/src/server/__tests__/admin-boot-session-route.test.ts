@@ -1,3 +1,8 @@
+import { request as httpRequest } from "node:http";
+import { parsePublicJsonBody } from "../inbound/shared/json-body-parsers.js";
+import { createSiteLocalAccess } from "../runtime/boot/local-access.js";
+import { applyLocalAdmission } from "../inbound/shared/local-admission.js";
+import { resolveLocalOwnerSignIn } from "../runtime/boot/local-owner-signin.js";
 import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
@@ -5,7 +10,7 @@ import test from "node:test";
 
 import express from "express";
 
-import { bootAuthenticated, extractRouteHandler, startTestServer } from "./helpers/http-test-server.js";
+import { loginAsBarePrincipal, bootAuthenticated, extractRouteHandler, startTestServer } from "./helpers/http-test-server.js";
 import { createRouteDeps } from "../runtime/composition/app.js";
 import { registerAuthRoutes, requireAdminSession } from "../inbound/admin-http/dev-auth.js";
 import { mintBootSessionToken } from "../../features/identity/boot-session-token-binding.js";
@@ -232,4 +237,90 @@ test("fxdev: desktop exchange forwards a revocation failure and never issues a r
   assert.equal(res.status, 500);
   assert.deepEqual(await res.json(), { error: "internal error" });
   assert.equal(res.headers.has("set-cookie"), false);
+});
+
+function desktopBoot(mode: "open" | "locked") {
+  const deps = createRouteDeps();
+  const app = express();
+  const localOwnerSignIn = resolveLocalOwnerSignIn({ env: {
+    TOVU_DESKTOP_OWNER_SIGNIN: "a".repeat(64), TOVU_DESKTOP_OWNER_PID: String(process.ppid), TOVU_HOST: "127.0.0.1",
+  } }, { pathExists: () => false });
+  const localAccess = createSiteLocalAccess({ secret: () => "c".repeat(64) });
+  localAccess.bind({ send: async () => undefined });
+  localAccess.apply({ localAccess: mode });
+  applyLocalAdmission({ app, localAccess });
+  let signIns = 0;
+  app.use(parsePublicJsonBody);
+  registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors }, {
+    localAccess, localOwnerSignIn, onAdminSignIn: { signedIn: () => { signIns++; } },
+  });
+  return { app, deps, signIns: () => signIns };
+}
+
+function exchange(base: string, body = "{}", headers: Record<string, string> = {}) {
+  return fetch(`${base}/api/admin/v1/auth/boot-session`, {
+    method: "POST", headers: { "content-type": "application/json", ...headers }, body,
+  });
+}
+
+test("Open native bootstrap requires explicit {} and preserves the pending one-use token", async (t) => {
+  const { app, deps } = desktopBoot("open");
+  const base = await startTestServer(app, t);
+  const token = mintBootSessionToken();
+  for (const body of ["", "[]", '{"token":null}', '{"ignored":1}']) {
+    assert.equal((await exchange(base, body)).status, 401);
+  }
+  const proxy = await exchange(base, "{}", { forwarded: "for=127.0.0.1" });
+  assert.equal(proxy.status, 403);
+  const fresh = await exchange(base);
+  assert.equal(fresh.status, 200);
+  assert.deepEqual(await fresh.json(), { user: { id: await deps.ownerPrincipalId } });
+  assert.match(fresh.headers.get("set-cookie") ?? "", /^tovu_session=/);
+  const stale = await exchange(base, "{}", { cookie: "tovu_session=stale" });
+  assert.equal(stale.status, 401);
+  assert.equal(stale.headers.has("set-cookie"), false);
+  assert.equal((await exchange(base, JSON.stringify({ token }))).status, 200);
+});
+
+test("Open native bootstrap preserves a valid non-owner without minting or announcing a sign-in", async (t) => {
+  const { app, deps, signIns } = desktopBoot("open");
+  const base = await startTestServer(app, t);
+  const cookie = await loginAsBarePrincipal(deps, base, { username: "editor" });
+  const save = t.mock.method(deps.sessionRepo, "save");
+  const kept = await exchange(base, "{}", { cookie });
+  assert.equal(kept.status, 200);
+  assert.deepEqual(await kept.json(), { user: { id: "bare-editor" } });
+  assert.equal(kept.headers.has("set-cookie"), false);
+  assert.equal(save.mock.callCount(), 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(signIns(), 0);
+  assert.equal((await exchange(base, '{"token":""}', { cookie })).status, 401);
+});
+
+test("Locked native bootstrap appends a launch cookie only on successful redemption", async (t) => {
+  const { app } = desktopBoot("locked");
+  const base = await startTestServer(app, t);
+  assert.equal((await exchange(base)).status, 401);
+  const body = JSON.stringify({ token: mintBootSessionToken() });
+  const trusted = await exchange(base, body);
+  assert.equal(trusted.status, 200);
+  assert.equal(trusted.headers.getSetCookie().length, 2);
+  const replay = await exchange(base, body);
+  assert.equal(replay.status, 401);
+  assert.equal(replay.headers.has("set-cookie"), false);
+});
+
+test("Open native bootstrap distinguishes an empty chunked request from an explicit JSON object", async (t) => {
+  const { app } = desktopBoot("open");
+  const base = await startTestServer(app, t);
+  for (const [body, status] of [["", 401], ["{}", 200]] as const) {
+    const result = await new Promise<number | undefined>((resolve, reject) => {
+      const req = httpRequest(`${base}/api/admin/v1/auth/boot-session`, {
+        method: "POST", headers: { "content-type": "application/json", "transfer-encoding": "chunked" },
+      }, (res) => { res.resume(); resolve(res.statusCode); });
+      req.on("error", reject);
+      req.end(body);
+    });
+    assert.equal(result, status);
+  }
 });

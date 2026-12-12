@@ -196,3 +196,18 @@ it("unsubscribes on unmount so a later 401 cannot notify the removed session", a
   await expect(postsApi.listPosts()).rejects.toMatchObject({ status: 401 });
   expect(notified).not.toHaveBeenCalled();
 });
+
+it.each([true, false])("a Locked launch retries trusted sign-in exactly once (owned shell: %s)", async (owned) => {
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const path = String(url).split("/auth/").pop()!;
+    calls.push(path);
+    if (owned && calls.length > 1) return Response.json({ user: { id: "desktop-owner" } });
+    return Response.json({ code: "LOCAL_ACCESS_LOCKED", error: "Locked" }, { status: 403 });
+  }));
+  const { result } = renderHook(() => useAdminSession({}, { subscribeSettingsChanges: () => () => {} }));
+  await waitFor(() => expect(result.current.checking).toBe(false));
+  expect(calls).toEqual(owned ? ["me", "local-boot-session", "me"] : ["me", "local-boot-session"]);
+  if (owned) expect(result.current.user?.id).toBe("desktop-owner");
+  else expect(result.current.lockedMessage).toBe("Tovu is locked. Open this site from Tovu Desktop.");
+});

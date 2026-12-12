@@ -188,3 +188,57 @@ test('a capability subscription the runtime cannot open warns with a fixed messa
   assert.deepEqual(warnings, ['tovu-desktop: desktop capability recovery unavailable for this application release.']);
   assert.deepEqual(posts, []);
 });
+
+test('the default runtime admits native Open calls and reads the mode on each request', async t => {
+  let mode: 'locked' | 'open' = 'open';
+  const runtime = createDesktopMcpHttpRuntime({ context, warn: () => {} }, { readLocalAccess: () => mode });
+  t.after(() => runtime.close({}));
+  const { TOVU_DESKTOP_MCP_URL: url, TOVU_DESKTOP_MCP_TOKEN: token } = await runtime.environment({});
+  assert.ok(url && token);
+  const send = async (authorization?: string) => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(authorization ? { authorization } : {}) },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    await response.body?.cancel();
+    return response.status;
+  };
+  assert.equal(await send(), 200);
+  mode = 'locked';
+  assert.equal(await send(), 403);
+  assert.equal(await send(`Bearer ${token}`), 200);
+  mode = 'open';
+  assert.equal(await send(), 200);
+});
+
+test('the Open bearer exists only for synchronous admission and never appears in raw headers', async t => {
+  const mcp = await import('@jini-ai/mcp');
+  const observed: (string | undefined)[] = [];
+  const token = 'b'.repeat(64);
+  const caller = 'Bearer ' + 'c'.repeat(64);
+  const startMcpHttpToolServer: typeof mcp.startMcpHttpToolServer = async (_, options) => {
+    assert.ok(options?.createHttpServer);
+    const server = options.createHttpServer(async (req, res) => {
+      observed.push(req.headers.authorization, req.rawHeaders.find(value => value.includes(token)));
+      await Promise.resolve();
+      observed.push(req.headers.authorization);
+      res.end();
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const url = `http://127.0.0.1:${address.port}/mcp`;
+    assert.equal((await fetch(url)).status, 503);
+    return { url, token, close: async () => {} };
+  };
+  t.mock.module('@jini-ai/mcp', { namedExports: { ...mcp, startMcpHttpToolServer } });
+  const modulePath = './desktop-mcp-http.ts?observe-admission';
+  const { startDesktopMcpHttp } = await import(modulePath);
+  const host = await startDesktopMcpHttp({ context }, { readLocalAccess: () => 'open' });
+  t.after(() => host.close({}));
+  await fetch(host.url, { headers: { authorization: caller } });
+  await fetch(host.url);
+  assert.deepEqual(observed, [`Bearer ${token}`, undefined, caller, `Bearer ${token}`, undefined, undefined]);
+});

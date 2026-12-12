@@ -370,6 +370,8 @@
     "site_update_apply": "update upgrade install new version latest release apply software",
     "site_storage_report": "storage disk space usage size bytes how much room databases uploads screenshots shares old copies logs cleanup report",
     "site_storage_cleanup": "storage cleanup clean up free disk space delete old copies expired shares temporary files reclaim bytes prune",
+    "settings.local_access.get": "local access desktop privacy MCP mode",
+    "settings.local_access.set": "local access desktop privacy lock unlock MCP",
     "routine_list": "routines list scheduled recurring ai jobs hourly daily weekly desktop schedule",
     "routine_create": "routine create new schedule recurring ai job hourly daily weekdays weekly timezone prompt agent model",
     "routine_set_enabled": "routine pause resume enable disable turn on off scheduled recurring job",
@@ -2132,6 +2134,13 @@
       "Free up some disk space on my site.",
       "Clean up old copies and temporary files."
     ],
+    "settings.local_access.get": [
+      "Is Tovu locked?"
+    ],
+    "settings.local_access.set": [
+      "Lock Tovu.",
+      "Open local access."
+    ],
     "routine_list": [
       "List my routines.",
       "What recurring AI jobs do I have scheduled?"
@@ -3840,6 +3849,14 @@
     "site_storage_cleanup": {
       "class": "delete",
       "confirmation": "plan"
+    },
+    "settings.local_access.get": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "settings.local_access.set": {
+      "class": "edit",
+      "confirmation": "direct"
     },
     "routine_list": {
       "class": "read",

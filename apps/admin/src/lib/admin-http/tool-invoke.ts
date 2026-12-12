@@ -1,7 +1,7 @@
 import type { requestOnce } from "./request";
 
 export interface AdminToolInvoke {
-  <Output>(required: { toolId: "redirects_create" | "redirects_update"; input: object }, optional?: Record<string, never>): Promise<Output>;
+  <Output>(required: { toolId: "redirects_create" | "redirects_update" | "settings.local_access.get" | "settings.local_access.set"; input: object }, optional?: Record<string, never>): Promise<Output>;
 }
 
 /** Use the session transport once. A lost response doesn't mean the edit didn't commit. */

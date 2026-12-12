@@ -40,7 +40,7 @@ import { ensureAgentDaemonToken, ensureToolExecToken } from "./assistant/index.j
 import { initializeStartupSecrets } from './platform/secrets/startup-secrets.js';
 import { registerAdminDevProxyUpgrade } from "./server/inbound/admin-http/admin-dev-proxy.js";
 import { resolveBindHost, reserveBootListener } from "@jini-ai/devops/local-dev";
-import { pinSiteListenerOrigin } from "./server/runtime/boot/site-listener-origin.js";
+import { bindSiteListener, pinSiteListenerOrigin } from "./server/runtime/boot/site-listener-origin.js";
 import { startSiteDaemonListener } from "./server/runtime/boot/site-daemon-listener.js";
 import { resolveCheckoutRoot } from "./platform/site-dir/product-root.js";
 // The parent-watchdog doc (why, checks, escape hatch, platform posture) moved with the code.
@@ -329,7 +329,9 @@ async function main(): Promise<void> {
   // `createServingApp`, not bare `createApp`: it also starts the background outbox drainer, after
   // `createApp` has attached every subscriber. The drainer's timer is unref'd, so it never holds this
   // process open.
+  const listener = bindSiteListener({ server, host: bindHost, scheme: devTls.active ? "https" : "http" });
   const servingOptions = {
+    siteListener: () => listener,
     stopForIdle: (input: { exitCode: number }) => {
       if (!requestStop) throw new Error("site shutdown is not ready");
       const stop = requestStop;
@@ -342,7 +344,7 @@ async function main(): Promise<void> {
   const { app, routines, outboxDrainer, trashSweeper, themeWatcher, formPullTrigger, postGoLiveSweep, webhookDeliveryWorker, domainBindingSweeper, siteSearchMaintenance, siteRetention, bootWork: servingBootWork, releaseOnShutdown } = createServingApp(deps, servingOptions);
   bootWork.push(...servingBootWork);
   const daemonCallback = await startSiteDaemonListener({
-    publicOrigin: pinSiteListenerOrigin({ scheme: devTls.active ? "https" : "http", host: bindHost, port }), handler: app,
+    publicOrigin: listener.origin, address: listener.address, handler: app,
   });
   server.once("close", () => { void daemonCallback.close(); });
   // First worker: a parked AG-UI approval is denied and its held call ended, never left to its expiry.
@@ -400,7 +402,7 @@ async function main(): Promise<void> {
   // `http.Server`/`https.Server` event). No-ops in production/SEA builds — see that function's own
   // doc for the precedence this mirrors. Registered on `server` directly rather than `app`, so it
   // works identically whether TLS is active or not.
-  registerAdminDevProxyUpgrade(server);
+  registerAdminDevProxyUpgrade(server, { listener: servingOptions.siteListener });
   onSiteListening({ server, deps, opened, daemonCallback, storeOwnsShutdown });
 
 }

@@ -753,3 +753,22 @@ test("a daemon exit in the instant between readiness and registration refuses th
     assert.equal((await h.demand("b")).pid, 501, "the next demand wakes a replacement");
   } finally { await h.service.shutdown({}, {}); }
 });
+
+test("only identified live children can change local access, independent of daemon demand", async () => {
+  const service = createDesktopAgentService({ repoRoot: "/repo", registryPath: "/instance/daemon" }, {
+    localAccess: { set: async input => input, read: () => "locked" },
+  });
+  const child = new ServerChild();
+  const binding = service.bindServer({ child: child as unknown as ChildProcess, siteDir: "/sites/a" });
+  const change = { operation: "localAccess.set", localAccess: "locked" };
+  try {
+    assert.equal((await child.ask(change)).ok, false);
+    binding.setIdentity({ siteId: "workspace-local" });
+    assert.equal((await child.ask({ ...change, extra: true })).ok, false);
+    assert.deepEqual((await child.ask(change)).payload, { localAccess: "locked" });
+    child.emit("disconnect");
+    assert.equal(binding.connected(), false);
+    await assert.rejects(binding.applyLocalAccess({ localAccess: "open" }));
+    assert.equal(child.exitCode, null);
+  } finally { await service.shutdown({}); }
+});

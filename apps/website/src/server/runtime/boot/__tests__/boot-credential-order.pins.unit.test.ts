@@ -60,12 +60,12 @@ test('S0 pin: the owner sign-in names appear in two product files (the credentia
 
 test('S3 pin: the startup-secret names are this exact list, in this order', () => {
   assert.deepEqual([...STARTUP_SECRET_KEYS], ['TOVU_AGENT_DAEMON_TOKEN', 'TOVU_TOOL_EXEC_TOKEN', 'JINI_DESKTOP_RENDER_TOKEN',
-    'TOVU_ADMIN_PASSWORD', 'TOVU_DESKTOP_MCP_TOKEN', 'TOVU_DESKTOP_MCP_HANDOFF_TOKEN']);
+    'TOVU_ADMIN_PASSWORD', 'TOVU_DESKTOP_MCP_TOKEN', 'TOVU_DESKTOP_MCP_HANDOFF_TOKEN', 'TOVU_DESKTOP_LAUNCH_COOKIE']);
 });
 
 test('S3 pin: env-delivered startup secrets leave process.env, stay behind the accessor, and never reach a child or a foreign map', () => {
   const names = ['TOVU_AGENT_DAEMON_TOKEN', 'TOVU_TOOL_EXEC_TOKEN', 'JINI_DESKTOP_RENDER_TOKEN', 'TOVU_ADMIN_PASSWORD',
-    'TOVU_DESKTOP_MCP_TOKEN', 'TOVU_DESKTOP_MCP_HANDOFF_TOKEN'];
+    'TOVU_DESKTOP_MCP_TOKEN', 'TOVU_DESKTOP_MCP_HANDOFF_TOKEN', 'TOVU_DESKTOP_LAUNCH_COOKIE'];
   const source = `import { spawnSync } from 'node:child_process';
     import { initializeStartupSecrets, startupSecretEnvironment } from ${JSON.stringify(moduleUrl('../../../../platform/secrets/startup-secrets.ts'))};
     const names = ${JSON.stringify(names)};
@@ -80,7 +80,7 @@ test('S3 pin: env-delivered startup secrets leave process.env, stay behind the a
       delivered: names.filter(name => viaAccessor[name] === 'fixture-' + name).length,
       foreign: Object.keys(foreign), inheritedByChild: JSON.parse(child.stdout) }));`;
   const seen = runModuleScript({ source, env: Object.fromEntries(names.map(name => [name, `fixture-${name}`])) });
-  // `earlyDelivered: 6` is only because the names are still in process.env before S3 runs; the
+  // `earlyDelivered: 7` is only because the names are still in process.env before S3 runs; the
   // accessor adds nothing until then. After S3 the accessor is the only way to see them.
-  assert.deepEqual(seen, { before: 6, inEnvAfter: [], earlyDelivered: 6, delivered: 6, foreign: ['OTHER'], inheritedByChild: [] });
+  assert.deepEqual(seen, { before: 7, inEnvAfter: [], earlyDelivered: 7, delivered: 7, foreign: ['OTHER'], inheritedByChild: [] });
 });

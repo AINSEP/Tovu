@@ -5,6 +5,12 @@
  * `main-mcp-announce-wiring.test.ts` and `main-theme-preview-wiring.test.ts` for these functions.
  */
 import test from "node:test";
+import { EventEmitter } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createDesktopLocalAccess } from "../../local-access.ts";
+import { ensureSiteSession, provisionLaunchCookie } from "../../desktop-auth.ts";
 import assert from "node:assert/strict";
 import { createSiteBackend, type SiteBackendPorts, type SiteBackendServer } from "./site-backend.ts";
 
@@ -109,7 +115,7 @@ test("an owner sign-in capability arms the partition's session before the sessio
   const h = harness();
   h.spawned.ownerSignInCapability = "a".repeat(64);
   await h.backend.startSiteBackend({ siteDir: "/sites/a", ctx });
-  assert.deepEqual(h.arms, [{ partition: "persist:/sites/a", adminUrl: h.spawned.adminUrl, capability: "a".repeat(64) }]);
+  assert.deepEqual(h.arms, [{ partition: "persist:/sites/a", adminUrl: h.spawned.adminUrl, workspaceId: h.spawned.workspaceId, capability: "a".repeat(64) }]);
   assert.ok(h.calls.indexOf("arm") < h.calls.indexOf("ensure"));
 });
 
@@ -236,4 +242,50 @@ test("listener failure leaves site hosting available without falling back to a l
   assert.match(h.warns[0]!, /Error/);
   assert.match(h.warns[0]!, /EADDRINUSE/);
   assert.doesNotMatch(h.warns[0]!, /boom|SECRETSECRETSECRETSECRET/);
+});
+
+test("a Locked restart awaits owned partition admission before probing a valid identity and never redeems", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "tovu-restart-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const preferencePath = join(dir, "preferences.json");
+  await createDesktopLocalAccess({ preferencePath }).set({ localAccess: "locked" });
+  const restarted = createDesktopLocalAccess({ preferencePath });
+  const order: string[] = [];
+  const value = "e".repeat(64);
+  const session = { cookies: {
+    get: async ({ name }: { name: string }) => name === "tovu_session" ? [{ name }] : [],
+    set: async (cookie: Electron.CookiesSetDetails) => {
+      assert.equal(cookie.value, value);
+      await Promise.resolve();
+      order.push("cookie");
+    },
+  } };
+  const h = harness({
+    adoptLocalAccess: async ({ partition, server }) => {
+      assert.equal(partition, "persist:/sites/a");
+      await restarted.adopt({
+        server: { connected: () => true, onExit: server.onExit, stop: async () => assert.fail("unexpected stop"),
+          applyLocalAccess: async input => { order.push(input.localAccess); return input; } },
+        provision: () => provisionLaunchCookie({ session, adminUrl: server.adminUrl, value }),
+      });
+    },
+    ensureSession: ({ adminUrl, redeem }) => ensureSiteSession({ session, adminUrl, redeem, net: {
+      request({ url, useSessionCookies }) {
+        assert.equal(url, "http://127.0.0.1:4100/api/admin/v1/auth/me");
+        assert.equal(useSessionCookies, true);
+        order.push("probe");
+        const request = new EventEmitter();
+        return Object.assign(request, { end() {
+          const response = Object.assign(new EventEmitter(), { statusCode: order.includes("cookie") ? 200 : 403 });
+          request.emit("response", response);
+          queueMicrotask(() => response.emit("end"));
+        } });
+      },
+    } }),
+  });
+  await h.backend.startSiteBackend({ siteDir: "/sites/a", ctx });
+  assert.deepEqual(order, ["cookie", "locked", "probe"]);
+  assert.equal(h.calls.includes("redeem"), false);
+  const foreign = harness({ attachRunning: () => fakeServer(), adoptLocalAccess: async () => assert.fail("foreign partition") });
+  await foreign.backend.startSiteBackend({ siteDir: "/sites/b", ctx });
 });

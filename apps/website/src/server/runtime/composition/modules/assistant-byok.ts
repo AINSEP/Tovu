@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { registerAdminToolCallRoute } from "#src/server/inbound/admin-http/routes/tools/call";
+import { canManageLocalAccess, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
+import { registerAdminToolCallRoute, type LocalAccessShell } from "#src/server/inbound/admin-http/routes/tools/call";
 import { writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
@@ -71,7 +72,7 @@ import {
   type AdminCommandSurface,
   type AdminCommandSurfaceDeps,
 } from "#src/assistant/index";
-import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { requireAdminSession, holdsSiteOwnerAuthority } from "#src/server/inbound/admin-http/dev-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { createTestOriginHttpClientFactory } from "#src/platform/http/test-origin-allowlist";
 import { registerInstalledExtensionTools } from "../installed-extension-tools.js";
@@ -159,14 +160,17 @@ function createByokContributions(_required: Record<string, never>, _optional = {
  * @param optional.federationConnect Existing transport port, forwarded for hermetic federation tests. */
 export function createAssistantByokModule(
   { routeDeps, reporter }: { routeDeps: RouteDeps & AdminCommandSurfaceDeps; reporter: ErrorReporter },
-  { toolSurface, attachmentLookup, federationConnect, routines, routineApprovalReceiptsFor, siteStorage, runProvider, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
+  { toolSurface, attachmentLookup, federationConnect, localAccess: control, routines, routineApprovalReceiptsFor, siteStorage, runProvider, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
     federationConnect?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
     /** The serving site's bound routine commands; supplied only when the routines release flag is on. Absent, no routine tool exists. */
     routines?: RoutineToolHost;
+    localAccess?: Pick<LocalAccessToolHost, "mode" | "set"> & LocalAccessShell;
     /** Human-confirm's receipt port for tracked routine runs (P3-T3.T): observes receipts, never answers a card. */
     routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["approvalReceiptsFor"] } = {},
 ): AssistantByokModuleHandle {
   const contributions = createByokContributions({});
+  const localAccess = control && { ...control, isOwner: ({ principalId }: { principalId: string }) =>
+    holdsSiteOwnerAuthority({ deps: routeDeps, workspaceId: routeDeps.workspaceId, principalId }) };
   let serverFederation: ReturnType<typeof createAssistantServerFederation>;
   const liveToolRuns = new Map<string, LiveByokToolRun>();
 
@@ -178,7 +182,7 @@ export function createAssistantByokModule(
     readExternalMcpToolNames: required => resolvedToolSurface.readExternalMcpToolNames(required, {}), observability: routeDeps.observability, chatAttachmentsDir: routeDeps.siteStoragePaths.chatAttachmentsDir, siteStorage,
     createHttpClient: createTestOriginHttpClientFactory({ allowedOrigins: routeDeps.outboundTestOrigins ?? [] }),
     readInstallAttachment: createDaemonAwareInstallAttachmentReader({ uploadDirectory: routeDeps.siteStoragePaths.chatAttachmentsDir }),
-    ...(routines ? { routines } : {}) });
+    ...(localAccess ? { localAccess } : {}), ...(routines ? { routines } : {}) });
   const surfaceDeps = routeDeps.conversationToolApprovals ? { ...routeDeps, nativeApprovalMemory: routeDeps.nativeApprovalMemory ?? createDaemonApprovalMemory({
     store: routeDeps.conversationToolApprovals, workspaceId: routeDeps.workspaceId, clock: routeDeps.clock }) } : routeDeps;
   // The public contract and both roots require complete BYOK dependencies;
@@ -186,7 +190,7 @@ export function createAssistantByokModule(
   let automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
   const resolvedToolSurface =
     toolSurface ??
-    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
+    createAdminCommandSurface({ ...surfaceDeps, reporter }, byokSurfaceOptions(routeDeps, contributions, { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns: () => automaticPluginRuns, routines, routineApprovalReceiptsFor }));
   automaticPluginRuns = createAutomaticRuns({ deps: routeDeps, askAgentPluginChoice,
     surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges, assertAccessApprover: createAccessApprover(routeDeps) } });
   // Reuse the server's admission-aware adapters. No daemon federation or second registrar:
@@ -203,10 +207,11 @@ export function createAssistantByokModule(
     sealer: routeDeps.siteAssistantSecretSealer,
   });
 
-  return byokModuleHandle({ context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns, ...(runProvider ? { runProvider } : {}) }, serverFederation });
+  return byokModuleHandle({ localAccess, context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns, ...(runProvider ? { runProvider } : {}) }, serverFederation });
 }
 
-function byokModuleHandle({ context, serverFederation }: {
+function byokModuleHandle({ localAccess, context, serverFederation }: {
+  localAccess: (LocalAccessToolHost & LocalAccessShell) | undefined;
   context: ByokTurnContext; serverFederation: ReturnType<typeof createAssistantServerFederation>;
 }, _optional = {}): AssistantByokModuleHandle {
   const { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns } = context;
@@ -225,6 +230,7 @@ function byokModuleHandle({ context, serverFederation }: {
       } }, {});
     },
     registerAdminToolCallRoute: ({ app, errors }) => registerAdminToolCallRoute({ app, errors, deps: {
+      ...(localAccess ? { localAccess } : {}),
       workspaceId: routeDeps.workspaceId, authorize: args => routeDeps.authorize(args), mintOperationId: randomUUID,
       execute: (call, options) => resolvedToolSurface.executor.execute(call, options),
       describe: ({ toolId }) => resolvedToolSurface.registry.list({}).find(descriptor => descriptor.id === toolId),
@@ -255,7 +261,8 @@ function registerByokTurnRoute({ app, context }: { app: Express; context: ByokTu
   });
 }
 
-function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
+function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, contributions: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["contributions"], { localAccess, reporter, federationConnect, attachmentLookup, automaticPluginRuns, routines, routineApprovalReceiptsFor }: {
+  localAccess: LocalAccessToolHost | undefined;
   reporter: ErrorReporter;
   routines?: RoutineToolHost;
   routineApprovalReceiptsFor?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["approvalReceiptsFor"];
@@ -265,6 +272,7 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
 }): NonNullable<Parameters<typeof createAdminCommandSurface>[1]> {
   return {
       contributions,
+      localAccessDiscovery: { isVisible: ({ principalId }) => canManageLocalAccess({ host: localAccess, principalId }) },
       ...(routines ? { routineDiscovery: createRoutineToolDiscovery(routines) } : {}),
       ...(routineApprovalReceiptsFor ? { approvalReceiptsFor: routineApprovalReceiptsFor } : {}),
       ...(federationConnect ? { federationConnect } : {}),

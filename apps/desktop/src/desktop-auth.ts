@@ -37,6 +37,7 @@
  *    retry loop, no blank window, no fabricated session.
  */
 import path from "node:path";
+import { launchCookieName } from "@tovu/contracts/local-access";
 import { assertLoopbackHttpUrl, ensureSession } from "@jini-ai/user-management/session-bootstrap";
 import {
   armExactUrlHeader, exchangeSessionJson, exchangeSessionRequest, persistentPartitionName, probeSession,
@@ -101,19 +102,39 @@ function sitePartition({ siteDir }: { siteDir: string }, _options = {}): string 
   return persistentPartitionName({ prefix: "tovu-site-", key: path.resolve(siteDir) });
 }
 
-/** Arm CMS owner re-entry only in the site's Electron session, for its exact bootstrap and owner-reset URLs.
+/** Arm only the exact auth and local-access URLs of this site in its own Electron partition.
  * No renderer receives the secret; other ports/origins cannot receive it through this listener.
  * @throws For a non-loopback server or an invalid private launch capability.
  * @complexity O(1) per intercepted request.
  */
-export function armDesktopOwnerSignIn({ session, adminUrl, capability }: {
+export function armDesktopOwnerSignIn({ session, adminUrl, workspaceId, capability }: {
+  workspaceId?: string;
   session: HeaderArmingSession;
   adminUrl: string; capability: string;
 }, _options = {}): void {
   const origin = assertLoopbackAdminUrl({ adminUrl });
   if (!/^[a-f0-9]{64}$/.test(capability) || origin.username || origin.password) throw new Error("Invalid desktop owner sign-in capability or origin.");
   const urls = ["local-boot-session", "reset-owner"].map(action => new URL(`/api/admin/v1/auth/${action}`, origin.origin).href);
+  if (workspaceId) {
+    urls.push(new URL(`/api/admin/v1/workspaces/${encodeURIComponent(workspaceId)}/tools/call`, origin.origin).href,
+      new URL("/api/admin/v1/local-access/mcp-connection", origin.origin).href);
+  }
   armExactUrlHeader({ session, urls, header: "X-Tovu-Desktop-Owner-SignIn", value: capability });
+}
+
+/** Main-only, host-only session cookie. The identity cookie remains independently persistent. */
+export async function provisionLaunchCookie({ session, adminUrl, value }: {
+  session: { cookies: Pick<Electron.Cookies, "set"> };
+  adminUrl: string;
+  value: string;
+}, _options = {}): Promise<void> {
+  const url = new URL(adminUrl);
+  const secure = url.protocol === "https:";
+  if ((!secure && url.protocol !== "http:") || !["127.0.0.1", "[::1]"].includes(url.hostname)
+    || url.username || url.password || !/^[a-f0-9]{64}$/.test(value)) throw new Error("Invalid Desktop launch cookie or origin.");
+  const port = Number(url.port || (secure ? 443 : 80));
+  await session.cookies.set({ url: url.origin, name: launchCookieName({ port }), value,
+    path: "/", secure, httpOnly: true, sameSite: "strict" });
 }
 
 /** A transport error's own message as the outcome `reason`; Jini hands the raw error here to format. */

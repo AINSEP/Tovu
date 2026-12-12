@@ -1,6 +1,7 @@
 /** Tovu's live-guest preferences: keys, bounds, choices, channels, error codes and warning words.
  *  Jini owns the mechanics (`@jini-ai/desktop-host/electron/preferences`) and the lock and atomic
  *  JSON persistence. */
+import type { LocalAccess } from '@tovu/contracts/local-access';
 import {
   choiceOf, clampWholeNumber, persistedRadioGroup, positiveWholeNumber, readPreferenceValue, refreshRadioGroup,
   registerPreferenceIpc, wholeNumberSteps, writePreferenceValue,
@@ -109,4 +110,21 @@ export function registerSiteViewPreferenceIpc<Sender>({ ipcMain, allowed, read, 
     parse: ({ value }) => { const whole = positiveWholeNumber({ value }); if (whole === undefined) throw new Error('INVALID_MAXIMUM_LIVE_SITE_VIEWS'); return whole; },
     read, write: ({ value }) => write({ maximumLiveSiteViews: value }),
   });
+}
+
+/** Only an absent file/key defaults to Open. A failed read must never unlock Desktop. */
+export function readLocalAccess({ preferencePath }: { preferencePath: string }, _options = {}): LocalAccess {
+  let invalid = false;
+  const mode = readPreferenceValue<LocalAccess>({
+    file, filePath: preferencePath, key: 'localAccess', fallback: 'open',
+    parse: ({ value }) => value === 'open' || value === 'locked' ? value : undefined,
+  }, { onProblem: () => { invalid = true; } });
+  return invalid ? 'locked' : mode;
+}
+
+/** Atomically update just this instance preference under the existing file lock. */
+export function writeLocalAccess({ preferencePath, localAccess }: {
+  preferencePath: string; localAccess: LocalAccess;
+}, _options = {}): void {
+  writePreferenceValue({ file, filePath: preferencePath, key: 'localAccess', value: localAccess });
 }

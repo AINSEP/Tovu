@@ -456,3 +456,28 @@ test("an IPC send failure releases the desktop channel and starts one ready loca
   assert.deepEqual(child.killed, ["SIGTERM"]);
   assert.equal(isAssistantDaemonReady(), false);
 });
+
+test("an owned site applies local access before daemon demand and closes on disconnect", async () => {
+  const { siteLocalAccess } = await import("../../boot/local-access.js");
+  const parent = new FakeParent();
+  const prior = process.env.TOVU_DESKTOP_LAUNCH_COOKIE;
+  process.env.TOVU_DESKTOP_LAUNCH_COOKIE = "c".repeat(64);
+  resetAssistantDaemonSingletonForTests();
+  try {
+    startAssistantDaemon(SITE, { parentIpc: parent, registerProcessSignalHandlers: false });
+    assert.equal(siteLocalAccess.mode(), undefined);
+    parent.emit("message", { jiniIpc: 1, kind: "request", id: "switch", payload: { operation: "localAccess.apply", localAccess: "locked" } });
+    await tick();
+    assert.deepEqual(parent.replies[0]?.payload, { localAccess: "locked" });
+    assert.equal(siteLocalAccess.mode(), "locked");
+    assert.deepEqual(parent.operations(), []);
+    parent.connected = false;
+    parent.emit("disconnect");
+    assert.equal(siteLocalAccess.mode(), undefined);
+    assert.equal(siteLocalAccess.owned(), true);
+  } finally {
+    if (prior === undefined) delete process.env.TOVU_DESKTOP_LAUNCH_COOKIE;
+    else process.env.TOVU_DESKTOP_LAUNCH_COOKIE = prior;
+    resetAssistantDaemonSingletonForTests();
+  }
+});

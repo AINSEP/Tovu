@@ -1415,7 +1415,7 @@ test("owned idle stop waits for confirmed sleep exit and never sends a signal", 
   t.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }));
   const child = fakeChild();
   const starting = startTovuServer({ repoRoot, siteDir: '/fake/site', port: 4321, mirror: silentMirror(), spawnFn: () => child,
-    agentService: { bindServer: () => ({ setIdentity() {}, dispose() {}, stopIfIdle: async () => true }) },
+    agentService: { bindServer: () => ({ connected: () => true, applyLocalAccess: async input => input, setIdentity() {}, dispose() {}, stopIfIdle: async () => true }) },
   });
   child.stdout.write(REAL_BOOT_LINE);
   const handle = await starting;
@@ -1437,7 +1437,7 @@ test("idle acceptance without a confirmed exit times out as busy without a kill"
   const child = fakeChild();
   const starting = startTovuServer({ repoRoot, siteDir: '/fake/site', port: 4321, stopGraceMs: 100,
     mirror: silentMirror(), spawnFn: () => child,
-    agentService: { bindServer: () => ({ setIdentity() {}, dispose() {}, stopIfIdle: async () => true }) },
+    agentService: { bindServer: () => ({ connected: () => true, applyLocalAccess: async input => input, setIdentity() {}, dispose() {}, stopIfIdle: async () => true }) },
   });
   child.stdout.write(REAL_BOOT_LINE);
   const handle = await starting;
@@ -1456,7 +1456,7 @@ test("owned idle stop resolves false when the agent binding rejects", async t =>
   const child = fakeChild();
   const starting = startTovuServer({ repoRoot, siteDir: '/fake/site', port: 4321,
     mirror: silentMirror(), spawnFn: () => child,
-    agentService: { bindServer: () => ({ setIdentity() {}, dispose() {}, stopIfIdle: async () => { throw new Error("idle stop rejected"); } }) },
+    agentService: { bindServer: () => ({ connected: () => true, applyLocalAccess: async input => input, setIdentity() {}, dispose() {}, stopIfIdle: async () => { throw new Error("idle stop rejected"); } }) },
   });
   child.stdout.write(REAL_BOOT_LINE);
   const handle = await starting;
@@ -1505,7 +1505,7 @@ test("an accepted idle stop followed by a normal exit is not mistaken for confir
   const requests: unknown[][] = [];
   const starting = startTovuServer({
     repoRoot, siteDir: '/fake/site', port: 4321, mirror: silentMirror(), spawnFn: () => child,
-    agentService: { bindServer: () => ({
+    agentService: { bindServer: () => ({ connected: () => true, applyLocalAccess: async input => input,
       setIdentity() {},
       dispose() {},
       stopIfIdle: async (...args) => { requests.push(args); return true; },

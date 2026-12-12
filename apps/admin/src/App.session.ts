@@ -5,7 +5,7 @@ import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-rea
 import { authApi } from "./features/auth/api/auth-api";
 import { onUnauthenticated } from "./lib/admin-http/request";
 import { takeBootToken } from "@jini-ai/admin/shell/lib/boot-token-fragment";
-import { readInitialAdminSession } from "./lib/owner-clients";
+import { isLocalAccessLocked, readInitialAdminSession } from "./lib/owner-clients";
 import { readPublishToLiveAvailability } from "@jini-ai/admin/publish-content/screen/hooks/publish-availability.store";
 import {
   setPublishToLiveAvailable,
@@ -14,6 +14,10 @@ import { subscribeToSettingsChanges } from "./lib/settings-events";
 import { publishSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 
 /** @file The pure (non-hook) pieces of `useAdminSession` in `App.hooks.ts`: session reads, sign-in and sign-out. */
+
+export function lockedSessionMessage({ error }: { error: unknown }, _optional = {}): string | undefined {
+  return isLocalAccessLocked({ error }) ? "Tovu is locked. Open this site from Tovu Desktop." : undefined;
+}
 
 export type SessionApi = Pick<typeof authApi, "me" | "redeemBootSession" | "signInLocalOwner" | "logout">;
 export type AdminSessionOptions = {

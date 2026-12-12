@@ -9,6 +9,8 @@ export const daemonSiteRegistration = z.object({
   siteId: z.string().min(1).max(1024), env: z.record(z.string().optional()), token: z.string().min(1), scopeKey,
 }).strict();
 export type DaemonSiteRegistration = z.infer<typeof daemonSiteRegistration>;
+export const localAccessReply = z.object({ localAccess: z.enum(["open", "locked"]) }).strict();
+export const localMcpConnection = z.object({ url: z.string().url(), token: z.string().min(1) }).strict();
 export const daemonControlRequest = z.discriminatedUnion("operation", [
   daemonSiteRegistration.extend({ operation: z.literal("register") }),
   z.object({ operation: z.literal("withdraw"), siteId: z.string().min(1), scopeKey }).strict(),
@@ -16,6 +18,13 @@ export const daemonControlRequest = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("stopIfIdle") }).strict(),
   z.object({ operation: z.literal("parking"), pid: z.number().int().positive() }).strict(),
   z.object({ operation: z.literal("unavailable"), pid: z.number().int().positive() }).strict(),
+]);
+/** Only the owning main and its site have local control. The shared daemon has none. */
+export const desktopControlRequest = z.discriminatedUnion("operation", [
+  ...daemonControlRequest.options,
+  localAccessReply.extend({ operation: z.literal("localAccess.apply") }),
+  localAccessReply.extend({ operation: z.literal("localAccess.set") }),
+  z.object({ operation: z.literal("localAccess.connection") }).strict(),
 ]);
 /** Only a strict idle result can acknowledge guarded shutdown; invalid replies mean busy. */
 export const siteIdleStopReply = z.object({ idle: z.boolean() }).strict();
