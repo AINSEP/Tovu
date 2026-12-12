@@ -1,6 +1,6 @@
 import Ajv from "ajv";
 import { createHash } from "node:crypto";
-import type { ControlSourceKind } from "./route-tool-control-sources.js";
+import type { ControlSourceKind, UiControl } from "./route-tool-control-sources.js";
 
 /**
  * route-tool-parity.ts — pure classifier behind `check-route-tool-parity.ts`.
@@ -60,6 +60,8 @@ export interface ParityFile {
   readonly _about?: string;
   readonly routes: Record<string, ParityEntry>;
   readonly controls?: Record<string, ControlEntry>;
+  readonly uiControls?: Record<string, string>;
+  readonly knownGaps?: Record<string, string>;
 }
 
 /** Fixed reason vocabulary; the last two take a `:<detail>` suffix. */
@@ -277,6 +279,7 @@ export function checkStrictParity(required: ParityInput & { readonly base: unkno
       problems.push(`new intentional exemption: ${key}`);
     }
   }
+  if (required.controls?.ui) problems.push(...uiDebtProblems(required));
   if (required.controls) problems.push(...controlDebtProblems({ file: required.file, base: required.base }));
   return { report, problems };
 }
@@ -445,6 +448,11 @@ type ControlEntry = {
 };
 type ControlTool = { surfaces: readonly string[]; inputSchema?: unknown };
 type ControlInput = {
+  ui?: {
+    controls: readonly UiControl[];
+    audit: string;
+    desktopTools: ReadonlySet<string>;
+  };
   sources: ReadonlyMap<string, ControlSourceKind>;
   tools: ReadonlyMap<string, ControlTool>;
   contexts?: ReadonlyMap<string, ContextCoverage>;
@@ -476,6 +484,7 @@ function controlProblems({ file, routes, sources, ...input }: ControlInput & {
   const controls = parityControls(file);
   if (!controls) return ["Expected a controls object in the parity file"];
   const problems = [...(input.discoveryProblems ?? [])];
+  if (input.ui) problems.push(...uiProblems({ file, ui: input.ui, tools: input.tools }));
   const recorded = new Set(Object.keys(controls).map(sourceIdOf));
   for (const source of sources.keys()) if (!recorded.has(source)) problems.push(`missing control: ${source}`);
   for (const [id, entry] of Object.entries(controls)) {
@@ -635,4 +644,67 @@ function legacyTransportProblems({ current, trusted }: {
     if (count > previous) problems.push(`new legacy transport: ${group} (base ${previous}, live ${count})`);
   }
   return problems;
+}
+
+type UiInventory = NonNullable<ControlInput["ui"]>;
+const HUMAN_ACT = /^chatless:(password|otp|credential|signature|permission|consent) .+\S$/;
+
+function uiToolAvailable({ id, category, ui, tools }: {
+  id: string; category: string; ui: UiInventory; tools: ControlInput["tools"];
+}): boolean {
+  const name = category.slice("tool:".length);
+  if (id.startsWith("apps/desktop/")) return ui.desktopTools.has(name);
+  // The public page channel explicitly excludes the private widget. Never borrow admin verbs.
+  return id.startsWith("apps/admin/") && Boolean(tools.get(name)?.surfaces.length);
+}
+
+function matchesGapRow({ id, ref, rows }: { id: string; ref: unknown; rows: ReadonlyMap<string, string> }): boolean {
+  const source = /^apps\/(admin|site-chat|desktop)\/src\/([^#]+)#/.exec(id);
+  if (!source || typeof ref !== "string" || !ref.startsWith(source[1]![0]!.toUpperCase())) return false;
+  const cells = rows.get(ref)?.split("|");
+  return cells?.[2]?.trim() === "MISSING" && Boolean(cells[0]?.includes("`" + source[2] + ":"));
+}
+
+function uiProblems({ file, ui, tools }: { file: unknown; ui: UiInventory; tools: ControlInput["tools"] }): string[] {
+  if (!isRecord(file) || !isRecord(file.uiControls) || !isRecord(file.knownGaps)) return ["Expected uiControls and knownGaps objects"];
+  const { uiControls, knownGaps } = file;
+  const live = new Set(ui.controls.map(item => item.id));
+  const problems: string[] = [];
+  for (const id of [...Object.keys(uiControls), ...Object.keys(knownGaps)]) {
+    if (!live.has(id)) problems.push(`stale UI control: ${id}`);
+  }
+  const rows = new Map<string, string>();
+  for (const [, ref, row] of ui.audit.matchAll(/^\| ([ASD]\d+) (.*)$/gm)) {
+    if (rows.has(ref!)) problems.push(`duplicate audit row: ${ref}`);
+    rows.set(ref!, row!);
+  }
+  for (const { id, line } of ui.controls) {
+    const where = `${id} (line ${line})`;
+    if (Object.hasOwn(knownGaps, id)) {
+      if (!matchesGapRow({ id, ref: knownGaps[id], rows })) problems.push(`invalid audit row: ${where}`);
+      if (Object.hasOwn(uiControls, id)) problems.push(`conflicting UI classifications: ${where}`);
+      continue;
+    }
+    const category = uiControls[id];
+    if (!isNonBlankString(category)) problems.push(`missing UI control: ${where}`);
+    else if (category.startsWith("tool:")) {
+      if (!uiToolAvailable({ id, category, ui, tools })) problems.push(`unavailable UI tool: ${where} -> ${category}`);
+    } else if (!HUMAN_ACT.test(category)) problems.push(`invalid UI category or human reason: ${where}`);
+  }
+  return problems;
+}
+
+// Pin only the initial exceptions while the trusted branch still predates UI discovery.
+const INITIAL_UI_GAPS = "9becde3195762bd91f2328059bbcae3098c567da434da2e80859b40a1fb4e597";
+
+function uiDebtProblems({ file, base }: { file: unknown; base: unknown }): string[] {
+  if (!isRecord(file) || !isRecord(file.knownGaps)) return [];
+  const trusted = isRecord(base) ? base.knownGaps : undefined;
+  if (!isRecord(trusted)) {
+    const digest = createHash("sha256").update(JSON.stringify(file.knownGaps)).digest("hex");
+    return isRecord(base) && !("knownGaps" in base) && !("uiControls" in base) && digest === INITIAL_UI_GAPS
+      ? [] : ["Base parity file must contain reviewed UI gaps"];
+  }
+  return Object.entries(file.knownGaps).flatMap(([id, ref]) =>
+    Object.hasOwn(trusted, id) && trusted[id] === ref ? [] : [`new UI gap: ${id}`]);
 }

@@ -1209,3 +1209,111 @@ When the Codex child process exits before reporting a result, the adapter emits 
 ## 2026-12-11 — #19 SQLite driver broke the desktop typecheck (found by tovu-88 pre-push) — FIXED
 - `apps/website/src/platform/db/kernel/drivers/sqlite-driver.ts` used constructor parameter properties and an untyped row loop; the desktop main typecheck (erasableSyntaxOnly, strict index access) failed with TS1294/TS2345.
 - Root: the cloud task checked only the root typecheck. The desktop tsconfig also compiles this file with stricter flags. The pre-push hook skipped desktop gates because #19's push touched no apps/desktop files, so the first desktop push surfaced it. Fixed with plain fields and Object.entries.
+
+## 2026-12-11 AI parity audit (found by cloud Codex)
+
+[Control evidence and ranked fixes](audits/2026-12-11-ai-parity.md). These are static parity findings. Conditional surfaces need verification when enabled. Each row identifies the missing action or context, including existing debt. Human decisions and private inputs stay with the person.
+
+- A01 · Open, resize, move or close the assistant sheet — The page driver is rooted in main. The dock and movable launcher are siblings. See `App.chrome.tsx:40,54`.
+- A02 · Open, collapse or dismiss sidebar and rail — Panel navigation cannot set shell layout. See `App.chrome.tsx:155`.
+- A03 · Skip to main content — The anchor outside main moves keyboard focus. See `App.chrome.tsx:285`.
+- A04 · Request, cancel or confirm logout — Signing in needs the person. Ending the session has no matching tool. See `App.tsx:279,337,671`.
+- A05 · Dismiss screenshot, restoration, rescan, duplication and file notices — Waiting for expiry cannot dismiss a specific notice. See `App.chrome.tsx:225`.
+- A06 · Hold mic or Space to dictate and insert a transcript — Microphone permission is human. No voice insertion command follows the grant. See `components/AssistantDock/AssistantDock.tsx:54`.
+- A07 · Drop a folder into the dock — Setting a working directory does not reproduce the drop workflow. See `App.chrome.tsx:112`.
+- A08 · Create, rename, pin, unpin, delete or fork a stored thread and continue at the step limit — Local reset leaves durable history intact. The fork also needs a message boundary. See `components/AssistantDock/AssistantDock.tsx:74,76`.
+- A09 · Preview and apply cleanup or delete a selected set — The picker has a cutoff, preview token and selected IDs that chat cannot submit. See `components/AssistantDock/chat-cleanup-kit.tsx:32`.
+- A12 · Configure local CLI or BYOK, rediscover agents, test CLI and select saved provider models — Detection, forced refresh, test-agent and saved-key model discovery are separate operations. See `features/ai-assistant/AiAssistant.tsx:164,185`.
+- A13 · Inspect roadmap details or change admin assistant availability — A status disclosure is read-only. No equivalent admin switch binding was verified. See `features/ai-assistant/AiAssistant.tsx:126,606`.
+- A14 · Restart the supervised daemon — Crash recovery cannot request a restart on demand. See `features/ai-assistant/AiAssistant.tsx:611`.
+- A15 · Enable the visitor assistant or change widget settings — The assistant settings endpoint is separate from the general settings ledger. See `features/ai-assistant/AiAssistant.tsx:668`.
+- A20 · Configure non-secret visitor fields, test the connection or remove saved credentials — A test button cannot prepare arbitrary endpoints or delete either credential. See `features/ai-assistant/AiAssistant.tsx:516`.
+- A23 · Set a custom accent in the native color picker — A field handle alone does not prove that the driver can set this input type. See `features/settings/AdminAppearance.tsx:106`.
+- A24 · Pick a value through the shared select adapter — The adapter forwards props. Verify each caller’s handle and option semantics. See `components/Select/Select.tsx:10`.
+- A25 · Finish or cancel the publish dialog plan — Opening a dialog does not resolve or cancel the existing request. See `App.chrome.tsx:260`.
+- A27 · Close the template viewer — Reading a template has no effect on the open modal. See `components/TemplateSource/TemplateSourceModal.tsx:133`.
+- A30 · Inspect page details or locked publication explanation — The row menu opens separately from its callback. A verified action for Details is missing. See `features/pages/ThemePagesTab.tsx:126,254`.
+- A34 · Save a post, including unchanged confirmation, or publish the current draft — content_post_update changes a saved record. It cannot safely flush the exact live editor state or answer the unchanged dialog. See `features/posts/PostEditor.tsx:119,140`.
+- A35 · Open settings, start removal or dismiss pending post dialogs — A server write would skip the user’s working dialog. See `features/posts/PostEditor.tsx:140`.
+- A37 · Reorder live blocks or drag embedded nodes — No reliable source and destination handles for individual live nodes. Saved IDs need a revision and position. See `features/posts/editor/PostEditorBody.tsx:62`.
+- A38 · Toggle bold, italic, strike, underline, highlight, subscript, superscript, inline code or link — Selection text is truncated to 500 characters and repeated text is ambiguous. The toolbar buttons lack handles. See `features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx:32,33,34,35,36,37`.
+- A39 · Set heading level, lists, quote, code language, divider, table or alignment — The live chain acts on selected blocks and stored marks. A saved body write cannot target this selection. See `features/posts/editor/toolbar/ToolbarFormattingGroup.tsx:46,47,48,57,58,59,60,61,68,79,84,117`.
+- A40 · Apply or clear foreground and background colors, font, size and line height — No verified range-style command or current style read. See `features/posts/editor/toolbar/ToolbarColorGroup.tsx:29,37,40,48`.
+- A41 · Undo or redo an editor transaction — Reverting a persisted change set does not undo the last editor transaction. See `features/posts/editor/toolbar/ToolbarFormattingGroup.tsx:132,133`.
+- A42 · Insert widget, form, menu, media, image URL, video or post mention at the caret — Asset and post IDs can be read. The live insertion point and mention slug must survive picker focus changes. See `components/EmbedInsertControl/EmbedInsertControl.tsx:27`.
+- A43 · Drop files at a position or edit, replace, remove and cancel media node changes — media_upload_asset and media_update_metadata do not replace a particular live occurrence. See `features/posts/hooks/use-post-editor.hooks.ts:637`.
+- A44 · Style, replace or remove an embedded widget and close the picker — widgets_remove_embed targets stored data. The node view keeps an uncommitted placement and style draft. See `lib/widget-embed-extension.hooks.ts:219,229`.
+- A45 · Choose template, cover, author, attribution or scheduled time in post settings — Saved fields can lag a pending form. No verified full draft round trip. See `features/posts/editor/header/PostEditorToolbarEnd.tsx:26`.
+- A46 · Switch post view or device and expose overflow controls — Preview generation does not set the operator’s view. See `features/posts/hooks/use-post-editor-screen.hooks.ts:249`.
+- A47 · Analyze the current unsaved title and body with the chosen plugin — SEO analysis does not execute the selected plugin’s preview. See `features/posts/editor/PostSavedPanels.tsx:27`.
+- A49 · Select the available database or inspect unavailable vendor fields — SQLite is the production choice. Hosted inputs are read-only previews, so no provisioning is implied. See `features/sites/CreateSiteOnboarding.tsx:150`.
+- A51 · Follow the external Create a token link — Generating a token requires the person. Opening instructions need not. See `features/sites/CreateSiteOnboarding.tsx:229`.
+- A56 · Expand credential warnings and inspect affected files — The warning tip disables agent handles. File visibility matters before sharing. See `features/sites/CredentialWarnings.tsx:40,63`.
+- A58 · Set custom expiry, show expired exports and dismiss expiry warning — The create tool lacks the custom duration variant. The filter is local. See `features/sites/SiteExportTab.tsx:65,66,79`.
+- A65 · Stage an archive by choosing or dropping local bytes — Clicking Choose file cannot supply bytes through a native picker. See `features/sites/SiteImportTab.tsx:106,112`.
+- A72 · Open or dismiss local sites settings — Closing an edited dialog is distinct from writing settings. See `features/sites/SitesHomeSetting.tsx:21,25`.
+- A76 · Open and dismiss the static export popover — Reading export options cannot reveal which boxes are currently checked. See `features/sites/StaticExportPicker.tsx:23,27,29`.
+- A81 · Select, edit and save the current Studio buffer by button or shortcut — theme_write_file persists supplied text. It cannot recover or flush a diverged unsaved textarea. See `features/themes/ThemeExplore.tsx:183,313,717`.
+- A86 · Expand files, change preview device, enter or exit fullscreen, close image and switch editor or theme tabs — These local view controls lack verified targets. Reloading a preview cannot select its width or tab. See `features/themes/ThemeExplore.tsx:408,478,772,774,817,996,1003,1115,1228,1230,1280`.
+- A89 · Cancel Studio changes or inspect original and publication help — An operation-specific confirm handle does not guarantee access to every cancel or help action. See `features/themes/ThemeExplore.tsx:560,901,1294,1311,1328`.
+- A94 · Set recurrence in the schedule picker — Running a job cannot edit the picker’s pending schedule. See `integrations/jini-kits.ts:66`.
+- A95 · Reload or dismiss a failed admin screen — The page bridge may itself be unmounted during recovery. See `lib/admin-recovery-boundary.tsx:41,42`.
+- A96 · Operate Source Control credentials and repository connection — Removing a credential cannot complete the full provider setup. See `panels.tsx:1047`.
+- A104 · Inspect and manage scheduled runs from a routine row — routine_create, routine_set_enabled and routine_delete require a routines host. Verify its presence before promising a change. See `panels.tsx:165`.
+- A108 · Remove an operator or visitor execution credential — The two DELETE operations use different authorization boundaries. Model settings edits cannot disconnect either key. See `panels.tsx:237`.
+- A112 · Discard a recovered autosave or write the recovery buffer independently — content_draft_resolve supports restore only. Saving a post changes durable content. See `panels.tsx:302`.
+- A114 · Define collections and edit or publish the currently selected entry — collections_content_type_define, collections_content_type_update_fields and collections_entry_create/update/publish/unpublish operations need explicit targets. See `panels.tsx:361,368,370`.
+- A115 · Create, reorder, assign or trash a menu — menus_create_menu, menus_update_menu_tree and menus_assign_location cover explicit targets. No verified menu Trash variant. See `panels.tsx:392,394`.
+- A116 · Edit a widget or change placement order on the current region — widgets_create_instance, widgets_update_instance, widgets_set_region_placements and widgets_reorder_embeds require stable targets. Re-read order after changes. See `panels.tsx:414,417,423,426`.
+- A118 · Edit the current form, change status or inspect submissions — forms_create_definition, forms_update_definition, forms_set_definition_status, forms_pull_submissions and forms_get_submission work with explicit IDs. See `panels.tsx:473,475`.
+- A120 · Configure non-secret authentication provider fields — Rendering a provider schema does not register a configuration command. Secret fields remain private. See `panels.tsx:532`.
+- A121 · Change individual permissions on an existing policy — identity_policy_update does not cover adding or removing permission rows. Roles can be created, renamed, assigned and deleted separately. See `panels.tsx:557`.
+- A128 · Inspect selected agent plugin memory — agent_plugins_install, agent_plugins_update and agent_plugin_write_note cannot read the selected memory file. See `panels.tsx:759`.
+- A129 · List, disable, enable or uninstall a skill — skills_install is one-way and cannot reconcile an existing installation. See `panels.tsx:778`.
+- A130 · Disconnect OAuth or revoke an external tool’s Always allow decision — external_mcp_probe_connection and external_mcp_oauth_connect cannot revoke. Deleting the server removes unrelated configuration. See `panels.tsx:802`.
+- A131 · Inspect deliveries for the current integration — webhooks_get_deliveries needs the subscription. Creation, pause and deletion have explicit webhooks commands. See `panels.tsx:852`.
+- A135 · Read deployment overview, verify saved credentials or manage named publish peers and backstop — Static preview and publish exist. Named peer changes, manual hand-send, undo and verification need independent commands. See `panels.tsx:1018`.
+- A136 · Prepare an API principal, revoke a token or inspect site-key recovery impact — A safe status or revoke command need not reveal secrets. Site-key reset also needs protected approval. See `panels.tsx:1083`.
+- A137 · Inspect module health, telemetry status and server logs — observability_send_test_error generates an event. It cannot diagnose the current export configuration. See `panels.tsx:1117`.
+- A138 · Reset a settings namespace, edit definitions or change local browser-agent preference — settings_set_value and settings_clear_value address individual values. The browser opt-out has no handle. See `panels.tsx:1158`.
+- A140 · Edit the currently open email template — email_template_edit, email_template_rename and email_template_preview need the correct template. See `panels.tsx:1224`.
+- A147 · Replace media bytes while retaining the asset ID — media_upload_asset creates a separate asset. media_update_metadata cannot replace bytes. See `media-panel.ts:92`.
+- A150 · Switch assistant settings tabs — Opening the panel alone does not choose a tab. See `features/ai-assistant/AiAssistant.tsx:758`.
+- D01 · Use native application, close, edit and window menus — Electron roles have no general command binding. See `main/updates/settings-menu.ts:99,112,115,117`.
+- D02 · Open a site picker or recent directory in its own window — site_open requests a tracked tab in Projects. It does not reproduce an own-server window. See `main/updates/settings-menu.ts:103,109`.
+- D03 · Zoom in, out or reset zoom — The menu forwards to a local window port. See `zoom-menu.ts:45`.
+- D04 · Search in page, move through matches and close Find — The shell owns Find independently of site content search. See `renderer/App.tsx:248`.
+- D05 · Set automatic updates or choose crash and usage reporting — Native preferences have no read or change tools. Preserve owner consent for disclosure. See `main/updates/settings-menu.ts:53,61`.
+- D06 · Set loaded site limit or idle sleep interval — Starting or stopping a site cannot configure eviction or idle behavior. See `renderer/app/LoadedSitesStepper.tsx:21`.
+- D07 · Open Settings, move through menu items or check for app updates — site_update_check concerns the site runtime. It cannot check the desktop release. See `renderer/app/SettingsControl.tsx:53,66,81,189`.
+- D08 · Open or leave Appearance — Changing the active section leaves Appearance rendered above it. See `renderer/app/MainArea.tsx:61,105`.
+- D09 · Set desktop color scheme — Admin theme settings affect the guest only. See `renderer/app/SettingsControl.tsx:85,169`.
+- D10 · Return to All sites or select Projects — `desktop.navigate` clears the tab but leaves import, creation and Appearance in front. Compare `renderer/use-section-nav.hooks.ts:29–33,95–102`. See `renderer/app/TabStrip.tsx:70`.
+- D11 · Open, focus, leave or close Import — The shell keeps a separate tab and page flag. See `renderer/App.tsx:312,328`.
+- D12 · Open creation, name and create an isolated local instance — add_site_pointer needs an existing site. Server sites_create_site is disabled for desktop. See `renderer/App.tsx:328,355`.
+- D13 · Cancel creation or return to the list — Navigation alone leaves creation mounted. See `renderer/CreateWebsiteOnboarding.tsx:265,290,313`.
+- D14 · Select database and edit provider or endpoint — Hosted choices are conditional. No desktop provisioning command covers even the default SQLite flow. See `renderer/CreateWebsiteOnboarding.tsx:42,107,108,109,131,135,165,377`.
+- D16 · Read field help or follow the external token setup link — A server catalog cannot reveal host-specific explanations. See `renderer/CreateWebsiteOnboarding.tsx:18,211,294,374,406`.
+- D17 · Copy import error details or dismiss a site toast — The renderer owns these diagnostics. See `renderer/ImportWebsite.tsx:54`.
+- D18 · Cancel archive import or leave Import — Cancellation applies only to a stoppable archive job. See `renderer/ImportWebsite.tsx:66,151`.
+- D20 · Drop a folder or ZIP, import an archive or create from a web address — Only a known folder has a pointer command. ZIP extraction and live-site creation are separate paths. See `renderer/ImportWebsite.tsx:110,115,122,132,142`.
+- D21 · Open, inspect or close process resource monitor — The site roster does not include resource samples. See `renderer/ResourcesPanel.tsx:97,117,160`.
+- D24 · Open, refresh or close shared keys and start replacement — A site credential list cannot resolve the shared project record. See `renderer/SharedKeys.tsx:16,20,42,45,55,75`.
+- D25 · Delete an unused shared key or disconnect a provider — Per-site credential deletion does not change the shared store. See `renderer/SharedKeys.tsx:80,91`.
+- D26 · Prepare labels and providers for saving or replacing a shared key — Split non-secret preparation from entering the token. See `renderer/SharedKeys.tsx:104,110,113,118`.
+- D28 · Preview and import older keys from the owner store or backup — No project migration command. Keep final confirmation with the person. See `renderer/SharedKeys.tsx:141,145,150`.
+- D30 · Sort, filter, pin, unpin, hide or unhide cards — These presentation choices are independent of tracking a folder. See `renderer/SiteGrid.tsx:134,244,245,665`.
+- D31 · Remove missing or external pointers, cancel deletion or delete an owned site — Origin determines whether files are affected. No confirmed desktop removal command exists. See `renderer/SiteGrid.tsx:138,245,285,294,344,422,425,514,671`.
+- D32 · Locate a missing site directory — Adding a new pointer cannot safely relink an existing record. See `renderer/SiteGrid.tsx:505`.
+- D33 · Open the card menu, rename a site, save or cancel — The directory basename cannot substitute for the editable project label. See `renderer/SiteGrid.tsx:245,635,652,717,737,740`.
+- D34 · Launch the current site or admin in an external browser — Opening a shell tab does not launch the system browser. See `renderer/SiteGrid.tsx:656`.
+- D35 · Inspect or change home, discovery roots and database placement, save or cancel — The renderer calls host preferences. Do not assume a guest’s settings authority covers the host. See `renderer/SitesFolders.tsx:36,40,43,63,68,79,80,95,96,117,134`.
+- D36 · Rescan site folders — Listing tracked sites does not discover newly created directories. See `renderer/app/MainHeader.tsx:45`.
+- D37 · Go back, forward, reload or recover a failed guest — Admin page actions require a working page. Recovery recreates the guest. See `renderer/app/SiteWorkspace.tsx:175,185,195,290`.
+- D38 · Expand a workspace or exit full window — The embedded page cannot control shell chrome. See `renderer/app/SiteWorkspace.tsx:63,234,335`.
+- D39 · Inspect storage, tidy sites, remove a sign-in or trash a dismissed folder and review or cancel — This is a pre-release gap. `contracts/storage-sheet.ts:19` disables the sheet. Its list, preview and act operations span multiple sites, while `site_storage_cleanup` covers one site. See `renderer/app/StorageSheet.tsx:51,61,69,77,78,90,107,108`.
+- D40 · Close a tab, keep its server running, stop on close or cancel — site_power can stop a server but cannot close the corresponding tab or keep it running while closing. See `renderer/App.tsx:252,306`.
+- D41 · Scroll the tab strip or move focus with the keyboard — Selecting a site is different from scrolling the visible strip. See `renderer/app/TabStrip.tsx:68,69,111`.
+- S01 · Open via launcher, hash or link, focus the composer, close and reopen — The loader can dispatch jini-chat-open. No visitor command exposes this lifecycle. See `SiteAssistantActivation.hooks.ts:14`.
+- S02 · Start a new thread, discard draft or messages, or cancel by Escape — Reset remounts the pane and changes browser session state. Admin reset targets a different principal. See `SiteAssistantHeader.hooks.ts:15`.
+- S03 · Choose a suggestion, edit a draft or stop a stream in React and vanilla — Only the comparison frame enables the send bridge. A visitor must send their own message. No production tool can prepare the draft or stop a response. See `SiteAssistantWidget.tsx:62`.
