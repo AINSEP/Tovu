@@ -11,12 +11,13 @@ import { ForbiddenError } from "@jini-ai/cms/core";
 import { CustomCredentialValidationError } from "../custom-credentials/index.js";
 import { planSiteBackup, pushSiteBackup } from "./backup-service.js";
 import type { TovuSiteBackupDeps } from "./host-policy.js";
+import { SHARE_EXPIRY_DAYS, isShareExpiryChoice } from "./share-expiry.js";
 import { parseStaticExportInput } from "./static-export-selection.js";
 
 const backup = bindSiteBackupTools({
   importDescription: "Install a Tovu site from a share URL or uploaded .tovu.zip into a NEW separate site. Use when the user says ‘install the site at this link’. Existing sites are never overwritten. Returns owner setup and opening instructions.",
   commitDescription: "Commit message. Optional; defaults to 'Tovu site backup: <site name> (<time>)'.",
-  shareDescription: "Export THIS SITE to a portable .tovu.zip share: all pages/posts including drafts, scheduled content and autosaves, media (including object storage), themes, menus, portable plugins and settings. Rendered HTML is a separate download through site_export_static. Accounts, sessions, API keys, vault/legacy credentials, chats and operational history are excluded by a fresh-database allowlist. Anyone with the link receives unpublished content; revocation cannot recall downloads. Uses persistent running-server storage or the configured S3-compatible artifact capability. With no public storage it returns a ZIP download and setup instructions, never a localhost share link. Caps: 300 MiB expanded/archive, 2,000 files; unsupported populated plugin tables are refused by name. Credential-looking content is included verbatim in owner downloads; credentialWarnings lists only paths and match kinds. When needsAcknowledgement is true, show the warnings and direct the person to acknowledge in Exports before downloading. Provider delivery refuses exports with credential warnings. Returns {shareId,url,bytes,sha256,downloadUrl,credentialWarnings,needsAcknowledgement}, or {jobId,phase,progress}; poll using that SAME jobId to resume without creating another export.",
+  shareDescription: "Export THIS SITE to a portable .tovu.zip share: all pages/posts including drafts, scheduled content and autosaves, media (including object storage), themes, menus, portable plugins and settings. Rendered HTML is a separate download through site_export_static. Accounts, sessions, API keys, vault/legacy credentials, chats and operational history are excluded by a fresh-database allowlist. Anyone with the link receives unpublished content; revocation cannot recall downloads. Uses persistent running-server storage or the configured S3-compatible artifact capability. With no public storage it returns a ZIP download and setup instructions, never a localhost share link. Caps: 300 MiB expanded/archive, 2,000 files; unsupported populated plugin tables are refused by name. Credential-looking content is included verbatim in owner downloads; credentialWarnings lists only paths and match kinds. When needsAcknowledgement is true, show the warnings and direct the person to acknowledge in Exports before downloading. Provider delivery refuses exports with credential warnings. Returns {shareId,url,bytes,sha256,downloadUrl,credentialWarnings,needsAcknowledgement}, or {jobId,phase,progress}; poll using that SAME jobId alone. On start only, set expiresInDays to a duration offered by site_transfer_context, or omit for Never.",
   toolMetadata,
   catalogModule: "features/site-backup/tool-registrations.ts",
   modelFacingErrors: createSiteBackupModelFacingErrors({ forbiddenError: ForbiddenError, validationError: CustomCredentialValidationError }, {}),
@@ -36,7 +37,50 @@ const staticOptionsTool: AgentToolDefinition = {
 };
 const staticOptionsRisk: DerivedRiskByToolId = new Map([[staticOptionsTool.name, "none"]]);
 
-export const siteBackupAgentToolCatalog: AgentToolDefinition[] = [...backup.siteBackupAgentToolCatalog, staticOptionsTool];
+const shareCreateSchema = {
+  type: "object", additionalProperties: false,
+  properties: {
+    jobId: { type: "string", description: "Only when polling. Do not send expiresInDays." },
+    expiresInDays: { type: "integer", enum: SHARE_EXPIRY_DAYS, description: "Start only. Omit for Never." },
+  },
+};
+
+export const siteBackupAgentToolCatalog: AgentToolDefinition[] = [
+  ...backup.siteBackupAgentToolCatalog.map(tool => tool.name === "site_share_create" ? { ...tool, inputSchema: shareCreateSchema } : tool),
+  staticOptionsTool,
+];
+
+/** Jini handles the default and polling variants. For a timed Tovu link use the
+ * same backend as POST site-shares, which rechecks the destination at creation. */
+function withShareExpiry({ registration, deps }: { registration: ToolRegistration; deps: TovuSiteBackupDeps }): ToolRegistration {
+  if (registration.descriptor.id !== "site_share_create") return registration;
+  return { ...registration, descriptor: { ...registration.descriptor, inputSchema: shareCreateSchema },
+    handler: async (ctx, options) => {
+      const input = requireInputRecord({ input: ctx.input });
+      if (!Object.hasOwn(input, "expiresInDays")) return registration.handler(ctx, options);
+      const principalId = ctx.principal.id;
+      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+        principalId, permission: "site-backup.push" }, { entityType: "site-backup" });
+      const choice = { days: input.expiresInDays };
+      if (Object.keys(input).length !== 1 || !isShareExpiryChoice(choice)) {
+        return { ok: false, code: "INVALID_INPUT", message: "Set only expiresInDays to 7, 30 or 90 on start. Poll with jobId alone." };
+      }
+      const backend = deps.siteShareBackend;
+      try {
+        ctx.signal.throwIfAborted();
+        if (!backend?.expiryChoices || !(await backend.expiryChoices({})).includes(choice.days)) {
+          return { ok: false, code: "INVALID_INPUT", message: "This destination does not offer that expiry. Check the Export Site choices." };
+        }
+        ctx.signal.throwIfAborted();
+        return await backend.create({ principalId, signal: ctx.signal, expiresInDays: choice.days });
+      } catch (error) {
+        ctx.signal.throwIfAborted();
+        return { ok: false, code: error instanceof SiteShareRefusal ? error.code : "UNAVAILABLE",
+          message: "Could not create a timed link. Check storage and expiry options in Export Site." };
+      }
+    },
+  };
+}
 
 export function buildSiteBackupRegistrations(
   required: { deps: TovuSiteBackupDeps; surfaces: AssistantSurfaceDeps },
@@ -60,7 +104,7 @@ export function buildSiteBackupRegistrations(
       }
     } },
   });
-  return [...backup.buildSiteBackupRegistrations(required, optional), ...options];
+  return [...backup.buildSiteBackupRegistrations(required, optional).map(registration => withShareExpiry({ registration, deps })), ...options];
 }
 
 export function contributeSiteBackupTools(
