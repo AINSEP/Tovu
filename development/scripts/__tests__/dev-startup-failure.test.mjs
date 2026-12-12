@@ -169,6 +169,18 @@ test("readiness follows an attached site's address and startup continues without
 });
 
 
+test("public LAN dev starts without an admin Vite child", async () => {
+  const lines = [];
+  assert.equal(await finishDevStartup({
+    apiPort: 4327, vitePort: 5327, scheme: "http", localAdmin: false,
+  }, {
+    waitForReady: async () => true, readAttachment: () => null, isShuttingDown: () => false,
+    log: line => lines.push(line), stop: () => assert.fail("the public site is ready"),
+    startAdmin: () => assert.fail("LAN dev does not run the admin"),
+  }), true);
+  assert.match(lines.join("\n"), /public site ready on port 4327/);
+});
+
 test("an unreadable selected-site lease refuses attachment with a recovery step", () => {
   const stdout = new PassThrough(), warnings = [];
   observeDevApiAttachment({ stdout, dir: "/sites/alpha" }, {

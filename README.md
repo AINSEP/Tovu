@@ -56,6 +56,8 @@ It prints the address your site is running on.
 
 Built on [Jini](https://github.com/AINSEP/Jini). `npm run dev` runs in watch mode; `npm run desktop` runs the desktop app from source.
 
+Open the dev admin at the localhost URL printed by `npm run dev`. To preview the public site from another device, run `TOVU_HOST=0.0.0.0 npm run dev` and open your computer's LAN address on the printed port. Restart with the default bind to use the admin.
+
 ## License
 
 Apache-2.0 (see [LICENSE](LICENSE)).

@@ -85,12 +85,13 @@ export function applyLocalAdmission(
   _options = {},
 ): void {
   const proxied = Boolean(process.env.TOVU_ADMIN_DEV_PROXY_URL);
+  const supervisedDev = Boolean(process.env.TOVU_DEV_SUPERVISOR_PID);
   const local = resolveRuntimeMode() === "local";
   app.use(function admitLocalRequest(req, res, next) {
     if (admitted.has(req)) return next();
     const path = req.path;
     const bound = listener?.() ?? socketListener(req);
-    const direct = localAccess.owned() || (local && isLoopbackAddress({ address: bound.address }));
+    const direct = supervisedDev || localAccess.owned() || (local && isLoopbackAddress({ address: bound.address }));
     const admin = SHELL.test(path) || /^\/api\/admin(?:\/|$)/i.test(path) || isAuthenticatedBodyPath({ path });
     if (!(direct && admin) && !(proxied && SHELL.test(path)) &&
         !BOOT.test(path) && !CALLBACK.test(path) && !HANDOFF.test(path)) return next();

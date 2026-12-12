@@ -457,6 +457,29 @@ test("local admin, including assistant endpoints, refuses dev CORS before parsin
   assert.equal(outside.headers.get("access-control-allow-origin"), origin);
 });
 
+test("a supervised LAN dev listener serves public routes and refuses admin routes", async t => {
+  const previous = process.env.TOVU_DEV_SUPERVISOR_PID;
+  process.env.TOVU_DEV_SUPERVISOR_PID = String(process.pid);
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_DEV_SUPERVISOR_PID;
+    else process.env.TOVU_DEV_SUPERVISOR_PID = previous;
+  });
+  let base = "";
+  const app = createApp(createRouteDeps(), {
+    siteListener: () => ({ origin: base, address: "0.0.0.0" }),
+  });
+  base = await startTestServer(app, t);
+
+  const health = await fetch(base + "/health");
+  assert.equal(health.status, 200);
+  await health.body?.cancel();
+  for (const path of ["/admin/", "/api/admin/v1/auth/me", "/api/assistant/chats"]) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 403, path);
+    assert.deepEqual(await response.json(), { code: "LOCAL_ACCESS_REFUSED" });
+  }
+});
+
 test("a foreign upgrade never reaches Vite", { timeout: 8000 }, async t => {
   const { registerAdminDevProxyUpgrade } = await import("../admin-dev-proxy.js");
   const { request } = await import("node:http");

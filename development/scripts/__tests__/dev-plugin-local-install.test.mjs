@@ -37,6 +37,7 @@ test("npm run dev: ordinary startup preserves plugin flags without opting in to 
   assert.deepEqual(buildApiEnv(API, { env: {} }), {
     TOVU_ADMIN_DEV_PROXY_URL: "https://localhost:5173",
     PORT: "3000",
+    TOVU_HOST: "127.0.0.1",
     TOVU_DEV_OWNER_SIGNIN: "0",
     TOVU_DEV_SUPERVISOR_PID: "42",
     TOVU_ENABLE_SITE_SWITCHER: "1",

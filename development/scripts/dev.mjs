@@ -55,7 +55,7 @@ import { pruneTsxCache } from "./prune-tsx-cache.mjs";
 import { loadRepoRootEnvFile } from "./load-repo-root-env.mjs";
 import { localDevPluginInstallEnv } from "./local-dev-plugin-install.mjs";
 import { listenersOn } from "./port-listeners.mjs";
-import { selectNodeRuntime } from "@jini-ai/devops/local-dev";
+import { isLoopbackHost, selectNodeRuntime } from "@jini-ai/devops/local-dev";
 import { createRequire } from "node:module";
 import { prepareLiteAdmin } from "./dev-lite.mjs";
 import { prepareDependencyCacheStamp } from "./lib/dependency-cache-stamp.mjs";
@@ -706,10 +706,12 @@ function ownerSigninEnv({ env }, _options = {}) {
     // Pin development only for that opt-in; ordinary dev API consumers keep their prior NODE_ENV.
     ...(env.NODE_ENV !== undefined || env.TOVU_DEV_OWNER_SIGNIN === "1"
       ? { NODE_ENV: env.NODE_ENV ?? "development" } : {}),
-    ...(env.TOVU_HOST !== undefined || env.TOVU_DEV_OWNER_SIGNIN === "1"
-      ? { TOVU_HOST: env.TOVU_HOST ?? "127.0.0.1" } : {}),
     TOVU_DEV_OWNER_SIGNIN: env.TOVU_DEV_OWNER_SIGNIN ?? "0",
   };
+}
+
+function devBindHost(env) {
+  return env.TOVU_HOST?.trim() || "127.0.0.1";
 }
 
 /**
@@ -723,13 +725,10 @@ function ownerSigninEnv({ env }, _options = {}) {
  */
 export function buildApiEnv({ scheme, apiPort, vitePort, supervisorPid }, { env = process.env } = {}) {
   return {
-    // Makes the API's own /admin/ proxy to Vite instead of serving the built dist, so :3000/admin/
-    // and :5173/admin/ agree in dev. Scheme-matched to `scheme`: this is a browser 302 redirect
-    // (`admin-static.ts`), not a server-side fetch, but a redirect to the wrong scheme still breaks
-    // — a plain-HTTP redirect at an origin now speaking TLS-only fails the same way a browser
-    // hitting any other TLS port with a raw HTTP request would.
+    // Serve the Vite admin through the API so the browser uses the admitted origin.
     TOVU_ADMIN_DEV_PROXY_URL: `${scheme}://localhost:${vitePort}`,
     PORT: String(apiPort),
+    TOVU_HOST: devBindHost(env),
     ...ownerSigninEnv({ env }),
     // Backs `apps/website/src/index.ts`'s own parent watchdog (see that file's `startOwnParentWatchdog()` for the
     // full rationale). Deliberately this process's own pid, not left for the child to infer via its
@@ -836,7 +835,7 @@ export async function waitForDevApi({ apiPort, scheme, child }, {
  * @returns Whether admin startup was completed; failure shuts down the entire watcher group.
  */
 export async function finishDevStartup(
-  { apiPort, vitePort, scheme, extraCaCerts, certificate, child, lite = false },
+  { apiPort, vitePort, scheme, extraCaCerts, certificate, child, lite = false, localAdmin = true },
   options = {},
 ) {
   const { waitForReady, isShuttingDown, log, warn, stop, startAdmin, readAttachment } = {
@@ -857,9 +856,12 @@ export async function finishDevStartup(
   }
   const attached = readAttachment();
   if (attached) { announceRunningDevSite({ record: attached }, { log }); return true; }
-  log(lite ? `tovu dev: prebuilt admin at ${scheme}://localhost:${apiPort}/admin/ (no Vite).`
-    : `tovu dev: API is up. Open ${scheme}://localhost:${apiPort}/admin/ (Vite direct: ${scheme}://localhost:${vitePort}/admin/)\n`);
-  if (!lite) startAdmin({ apiPort, vitePort, apiScheme: scheme, extraCaCerts });
+  if (localAdmin) {
+    log(`tovu dev: API is up. Open ${scheme}://localhost:${apiPort}/admin/.`);
+    if (!lite) startAdmin({ apiPort, vitePort, apiScheme: scheme, extraCaCerts });
+  } else {
+    log(`tovu dev: public site ready on port ${apiPort}. For admin access, restart with TOVU_HOST=127.0.0.1.`);
+  }
   return true;
 }
 
@@ -955,7 +957,8 @@ async function main() {
     openRunningSite({ record: selectedSite.running });
     return;
   }
-  preflight({ lite });
+  const localAdmin = isLoopbackHost({ host: devBindHost(selectedSite.env) });
+  preflight({ lite: lite || !localAdmin });
   await pruneTsxCache({});
   // Moved agent plugins ship in @jini-ai/agent-plugins: compose them with Tovu's own into the one
   // bundled root the API seeds from. Children inherit it (buildDevChildEnv spreads process.env).
@@ -971,9 +974,7 @@ async function main() {
   const extraCaCerts = resolveMkcertRootCaPath(tlsActive);
 
   console.log(
-    `tovu dev: starting API on ${scheme}://localhost:${API_PORT} (compiling TypeScript)…\n` +
-    `tovu dev: admin will be served at ${scheme}://localhost:${API_PORT}/admin/ once the API is up ` +
-    (lite ? `(prebuilt admin; no Vite process).\n` : `(same-origin proxy to Vite; Vite itself stays directly reachable at ${scheme}://localhost:${VITE_PORT}/admin/).\n`) +
+    `tovu dev: starting API on port ${API_PORT} (compiling TypeScript)…\n` +
     `tovu dev: Ctrl-C stops everything.\n`
   );
 
@@ -1013,7 +1014,7 @@ async function main() {
    * seconds before the daemon binds :4319. That one is handled where it belongs, in
    * `server/runtime/composition/modules/assistant.ts`'s proxy — see its retry note.
    */
-  await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite });
+  await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite, localAdmin });
 
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(sig, () => {

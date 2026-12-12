@@ -81,6 +81,10 @@ const useMemory = bootEnv.TOVU_DB === "memory";
 // narrow it, the same resolver `tovu serve` uses (`cli/commands/serve.ts`) for its own, opposite,
 // default.
 const bindHost = resolveBindHost({ raw: bootEnv.TOVU_HOST, fallback: undefined, source: "--host/TOVU_HOST", invalidHost: ({ message }) => new ValidationError({ message }) });
+// The dev launcher and its local site children open localhost in the browser. Their readiness
+// probes use the bound IPv4 address.
+const advertisedHost = bindHost === "127.0.0.1"
+  && (process.env.TOVU_DEV_SUPERVISOR_PID || process.env.TOVU_LOCAL_SITE_OWNER_PID) ? "localhost" : bindHost;
 
 // Same repo-root `.certs/` cert pair `apps/admin/vite.config.ts`'s gate reads — found by walking up
 // from this module's own location (`resolveCheckoutRoot`), not `process.cwd()`, per the daemon-cwd
@@ -224,7 +228,7 @@ async function reserveSiteBootListener(
   try {
     port = await reserveBootListener({ server, port, bindHost }, { autoStartPort });
     process.env.PORT = String(port);
-    pinSiteListenerOrigin({ scheme: devTls.active ? "https" : "http", host: bindHost, port });
+    pinSiteListenerOrigin({ scheme: devTls.active ? "https" : "http", host: advertisedHost, port });
     runningLease?.ready({ port });
   } catch (caught) {
     const error = caught as NodeJS.ErrnoException;
@@ -329,7 +333,7 @@ async function main(): Promise<void> {
   // `createServingApp`, not bare `createApp`: it also starts the background outbox drainer, after
   // `createApp` has attached every subscriber. The drainer's timer is unref'd, so it never holds this
   // process open.
-  const listener = bindSiteListener({ server, host: bindHost, scheme: devTls.active ? "https" : "http" });
+  const listener = bindSiteListener({ server, host: advertisedHost, scheme: devTls.active ? "https" : "http" });
   const servingOptions = {
     siteListener: () => listener,
     stopForIdle: (input: { exitCode: number }) => {
@@ -421,7 +425,7 @@ function onSiteListening(
   const { server, deps, opened, daemonCallback, storeOwnsShutdown } = required;
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the site listener has no TCP address");
-  const siteApiOrigin = pinSiteListenerOrigin({ scheme: devTls.active ? "https" : "http", host: bindHost, port: address.port });
+  const siteApiOrigin = pinSiteListenerOrigin({ scheme: devTls.active ? "https" : "http", host: advertisedHost, port: address.port });
   const store = useMemory ? "in-memory" : `sqlite (${defaultContentDbPath()})`;
   console.log(`tovu server running on ${devScheme}://localhost:${port} — store: ${store}`);
   // Watch restarts keep dev.mjs's session; boot must not wait for a Sites request to recover.

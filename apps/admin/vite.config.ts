@@ -179,6 +179,7 @@ export default defineConfig({
     },
   },
   server: {
+    host: "localhost",
     cors: false,
     https: httpsOptions,
     // Mirrors the `TOVU_API_URL` convention just below: `development/scripts/dev.mjs` computes this

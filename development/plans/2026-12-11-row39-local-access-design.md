@@ -54,6 +54,10 @@ The checked-out branch is `fix/jini-0715-wiring`. The installed `mcp`, `http-kit
 
 ## 3. Design per gap
 
+The owner approved a loopback default for the dev launcher after integration review. The launcher keeps its localhost admin URL on the IPv4 loopback bind. An explicit LAN bind serves the public site and declines admin traffic in supervised dev, including with a prebuilt admin bundle. Vite runs as a loopback upstream for the admin on the API origin.
+
+Second opinion: Gemini 4 Neon agreed that the previous wildcard dev listener could not meet the private listener policy. Default loopback with explicit public-site LAN access preserves the existing single-listener design.
+
 ### A. One admission policy for HTTP and WebSocket
 
 Implement the existing design’s `LocalAccessPort.check(required, optional)` in `packages/contracts/src/local-access.ts`. `required` takes `{ boundOrigin, remoteAddress, rawHeaders, allowSameOrigin, expectsJson }`. The verdict is `{ ok: true }` or `{ ok: false, status: 403 | 415, code }`. Callers own responses and credentials. Use the existing Contracts subpath export.
