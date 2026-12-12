@@ -228,7 +228,7 @@ async function reserveSiteBootListener(
   try {
     port = await reserveBootListener({ server, port, bindHost }, { autoStartPort });
     process.env.PORT = String(port);
-    pinSiteListenerOrigin({ scheme: devTls.active ? "https" : "http", host: advertisedHost, port });
+    pinSiteListenerOrigin({ scheme: devScheme, host: advertisedHost, port });
     runningLease?.ready({ port });
   } catch (caught) {
     const error = caught as NodeJS.ErrnoException;
@@ -333,7 +333,7 @@ async function main(): Promise<void> {
   // `createServingApp`, not bare `createApp`: it also starts the background outbox drainer, after
   // `createApp` has attached every subscriber. The drainer's timer is unref'd, so it never holds this
   // process open.
-  const listener = bindSiteListener({ server, host: advertisedHost, scheme: devTls.active ? "https" : "http" });
+  const listener = bindSiteListener({ server, host: advertisedHost, scheme: devScheme });
   const servingOptions = {
     siteListener: () => listener,
     stopForIdle: (input: { exitCode: number }) => {
@@ -425,9 +425,9 @@ function onSiteListening(
   const { server, deps, opened, daemonCallback, storeOwnsShutdown } = required;
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the site listener has no TCP address");
-  const siteApiOrigin = pinSiteListenerOrigin({ scheme: devTls.active ? "https" : "http", host: advertisedHost, port: address.port });
+  const siteApiOrigin = pinSiteListenerOrigin({ scheme: devScheme, host: advertisedHost, port: address.port });
   const store = useMemory ? "in-memory" : `sqlite (${defaultContentDbPath()})`;
-  console.log(`tovu server running on ${devScheme}://localhost:${port} — store: ${store}`);
+  console.log(`tovu server running on ${siteApiOrigin} — store: ${store}`);
   // Watch restarts keep dev.mjs's session; boot must not wait for a Sites request to recover.
   const cancelSiteResume = resumeLocalSitesForHost({ binding: deps.siteBinding });
   server.once("close", cancelSiteResume);
