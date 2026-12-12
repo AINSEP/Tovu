@@ -3,6 +3,13 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-11 — Charts provider refused at boot after the 0.7.16 bump (pin still says 0.7.15)
+- Discovery: tovu-88 real-AI run boot log; also CI run 48914943026 root shard 4 (`[plugin-runtime] Could not initialize bundled plugin 'charts-recharts'. (error ERR-0000-0000-0000-0000)`).
+- Symptom: charts fall back to tables. The log carries Jini's "no error id" placeholder and no cause.
+- Root: `RECHARTS_BROWSER_APPROVAL` in `charts-recharts-source.ts` pins version 0.7.15, while `@jini-ai/provider-plugins@0.7.16` ships only `plugins/charts-recharts/0.7.16`. The dependency bump didn't re-pin the reviewed payload. That's the same bump-checklist gap as the stale lockfiles. Jini side (placeholder id, no incident, no trace) is logged in inbox.md by jini-5e.
+- Fix: re-pin to the 0.7.16 payload after checking the digests (local Codex, small fix).
+- Status: FIX IN PROGRESS.
+
 ## 2026-12-11 — Jini 0.7.16 bump left admin and site-chat lockfiles stale
 - Discovery: tovu-88, CI run 48912789345 on 800b25a381.
 - Symptom: every job's `npm ci` failed with EUSAGE ("lock file's @jini-ai/core@0.7.15 does not satisfy @jini-ai/core@0.7.16"), so no tests ran.
