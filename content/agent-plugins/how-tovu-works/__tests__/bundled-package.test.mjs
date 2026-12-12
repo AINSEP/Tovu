@@ -1,3 +1,4 @@
+import { parseAgentPluginManifest } from '@jini-ai/agent-plugins/manifest';
 import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import { hostToolContext } from "../../../../apps/website/src/features/agent-plugins/__tests__/fixtures/host-tool-context.ts";
 import assert from 'node:assert/strict';
@@ -116,26 +117,56 @@ test('the playbook routes each moved request to its tool', async () => {
   assert.match(section(await readPlaybookBody(), 'Pitfalls'), /Ask through `assistant_ask_choice`/);
 });
 
-test('version 0.2.0 seeds over an installed 0.1.1 and becomes the served guidance', async (t) => {
-  const siteDir = await mkdtemp(path.join(tmpdir(), 'playbook-upgrade-'));
-  t.after(() => forceRemove(siteDir));
-  const manifest = JSON.parse(await readFile(path.join(packageRoot, 'plugin.json'), 'utf8'));
-  assert.equal(manifest.version, '0.2.0');
-  const layout = resolveAgentPluginLayout({ siteDir, env: {} });
-  const lifecycle = createTovuAgentPluginLifecycle({ layout });
-  const oldRoot = path.join(siteDir, 'old');
-  await cp(packageRoot, path.join(oldRoot, 'how-tovu-works'), { recursive: true });
-  await writeFile(path.join(oldRoot, 'how-tovu-works', 'plugin.json'), JSON.stringify({ ...manifest, version: '0.1.1' }));
-  await writeFile(path.join(oldRoot, 'how-tovu-works', 'skills', 'how-tovu-works', 'SKILL.md'), '---\nname: how-tovu-works\ndescription: old\n---\n\nOld guide.\n');
-  const first = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: 'workspace-local', sourceRoot: oldRoot });
-  assert.equal(first.outcomes.find(item => item.pluginId === 'how-tovu-works')?.status, 'seeded');
-  const newRoot = path.join(siteDir, 'new');
-  await cp(packageRoot, path.join(newRoot, 'how-tovu-works'), { recursive: true });
-  const second = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: 'workspace-local', sourceRoot: newRoot });
-  const outcome = second.outcomes.find(item => item.pluginId === 'how-tovu-works');
-  assert.equal(outcome?.status, 'seeded');
-  const sources = await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: 'workspace-local', agentPluginLayout: layout }));
-  const source = sources.find(item => item.pluginId === 'how-tovu-works');
-  assert.equal(source?.archiveDigest, outcome.archiveDigest);
-  assert.match(source.skills.find(skill => skill.name === 'how-tovu-works').markdown, /## Routing/);
-});
+for (const disabled of [false, true]) {
+  test(`seeding 0.2.1 over unflagged 0.2.0 retains the previous revision and stays ${disabled ? 'disabled' : 'enabled'}`, async (t) => {
+    const siteDir = await mkdtemp(path.join(tmpdir(), 'playbook-upgrade-'));
+    t.after(() => forceRemove(siteDir));
+    const layout = resolveAgentPluginLayout({ siteDir, env: {} });
+    const lifecycle = createTovuAgentPluginLifecycle({ layout });
+    const workspaceId = 'workspace-local';
+    const workspaceRoot = layout.forWorkspace({ workspaceId }).root;
+    const pluginId = 'how-tovu-works';
+    const sourceRoot = path.join(siteDir, 'bundled');
+    const bundle = path.join(sourceRoot, pluginId);
+    await cp(packageRoot, bundle, { recursive: true });
+    const filename = path.join(bundle, 'plugin.json');
+    const original = await readFile(filename, 'utf8');
+    const legacy = JSON.parse(original);
+    legacy.version = '0.2.0';
+    delete legacy.extensions.jini.alwaysLoaded;
+    const oldBytes = JSON.stringify(legacy);
+    await writeFile(filename, oldBytes);
+    const first = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId, sourceRoot });
+    const old = first.outcomes.find(item => item.pluginId === pluginId);
+    assert.equal(old?.status, 'seeded');
+    if (disabled) await lifecycle.setAgentPluginActivation({ workspaceRoot, pluginId, enabled: false, actor: 'owner' });
+
+    await writeFile(filename, original);
+    const second = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId, sourceRoot });
+    const current = second.outcomes.find(item => item.pluginId === pluginId);
+    assert.equal(current?.status, 'seeded');
+    assert.equal(second.ledgerFailure, undefined);
+    const installed = await lifecycle.listInstalledPlugins({ workspaceRoot });
+    const previous = installed.find(plugin => plugin.archiveDigest === old.archiveDigest);
+    assert.ok(previous);
+    assert.equal(await lifecycle.readTrustedPluginFile({ plugin: previous, filename: 'plugin.json' }), oldBytes);
+    const bundled = await lifecycle.readBundledAgentPluginDigests({ workspaceRoot });
+    const selected = lifecycle.preferBundledAgentPluginDigests(installed, bundled).filter(plugin => plugin.pluginId === pluginId);
+    assert.deepEqual(selected.map(plugin => plugin.archiveDigest), [current.archiveDigest]);
+    const value = JSON.parse(await lifecycle.readTrustedPluginFile({ plugin: selected[0], filename: 'plugin.json' }));
+    const parsed = parseAgentPluginManifest({ value });
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.manifest.version, '0.2.1');
+    assert.equal(parsed.manifest.alwaysLoaded, true);
+    assert.notEqual(current.archiveDigest, old.archiveDigest);
+
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId, agentPluginLayout: layout }));
+    const source = sources.find(item => item.pluginId === pluginId);
+    if (disabled) {
+      assert.equal(source, undefined);
+      return;
+    }
+    assert.equal(source?.archiveDigest, current.archiveDigest);
+    assert.match(source.skills.find(skill => skill.name === pluginId).markdown, /## Routing/);
+  });
+}
