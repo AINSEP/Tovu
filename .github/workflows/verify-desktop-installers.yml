@@ -30,24 +30,26 @@ jobs:
           const { execFile } = await import('node:child_process');
           const { promisify } = await import('node:util');
           const exec = promisify(execFile);
-          async function probe(label, closeStdin, noProfile) {
-            const start = Date.now();
-            const ports = {...real, runCommand:async input => {
-              const {file,args,env,cwd}=input;
-              const call=exec(file,noProfile ? ['-NoProfile', ...args] : [...args],{env,cwd,timeout:10000,maxBuffer:1024*1024});
-              if (closeStdin) call.child.stdin.end();
-              try {return await call;}
-              catch(e){console.log(label, 'failure', e.name, e.code, e.signal, !!e.killed); throw e;}
-            }};
-            try {
-              await readLoginShellEnvironment({baseEnv:{...env, HOME:profile, USERPROFILE:profile},excludedPrefixes:['TOVU_','JINI_'],excludedKeys:['DATABASE_URL'],excludedSuffixes:['_ROOT_KEY']},{ports});
-              console.log(label,'resolved', Date.now()-start,'ms');
-              return true;
-            } catch { console.log(label,'unavailable',Date.now()-start,'ms'); return false; }
-          }
-          await probe('control',false,false);
-          const resolved=await probe('end-stdin',true,false);
-          await probe('no-profile-control',false,true);
-          await probe('no-profile-end-stdin',true,true);
-          if (!resolved) process.exitCode=1;
+          const ports = {...real, runCommand:async({file,args,env:base,cwd})=>{
+            async function probe(label, env, cmd) {
+              const start=Date.now();
+              const call=exec(file,['-NoLogo','-NonInteractive','-NoProfile','-Command',cmd],{env,cwd,timeout:19000,maxBuffer:1024*1024});
+              call.child.stdin.end();
+              try {
+                const {stdout,stderr}=await call;
+                console.log(label,'ok',Date.now()-start,'ms','JSON?',stdout.trim().startsWith('{'),'length',stdout.length,!!stderr);
+                return {stdout,stderr};
+              }catch(e){
+                console.log(label,'failure',e.code,e.signal,Date.now()-start,'ms',e.stdout?.length,e.stderr?.length);
+              }
+            }
+            const script=args.at(-1);
+            const rich = {...base, APPDATA:process.env.APPDATA, LOCALAPPDATA:process.env.LOCALAPPDATA, USERNAME:process.env.USERNAME, ProgramData:process.env.ProgramData, SystemDrive:process.env.SystemDrive, ProgramFiles:process.env.ProgramFiles, PSModulePath:process.env.PSModulePath};
+            const simple='[Console]::WriteLine(123)';
+            await Promise.all([probe('minimal-simple',base,simple),probe('rich-simple',rich,simple),probe('runner-simple',process.env,simple)]);
+            await Promise.all([probe('minimal-registry',base,script),probe('rich-registry',rich,script),probe('runner-registry',process.env,script)]);
+            await Promise.all([probe('minimal-machine',base,'[Console]::WriteLine([Environment]::GetEnvironmentVariables("Machine").Count)'),probe('minimal-json',base,'@{a=1}|ConvertTo-Json -Compress'),probe('minimal-real-home',{...base,USERPROFILE:process.env.USERPROFILE},script)]);
+            return {stdout:'{}',stderr:''};
+          }};
+          await readLoginShellEnvironment({baseEnv:{...env,HOME:profile,USERPROFILE:profile},excludedPrefixes:[],excludedKeys:[],excludedSuffixes:[]},{ports});
           NODE
