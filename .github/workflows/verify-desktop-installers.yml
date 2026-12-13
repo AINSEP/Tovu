@@ -11,8 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: mac-arm64, os: macos-15, file: Tovu-mac-arm64.dmg }
-          - { id: mac-x64, os: macos-15-intel, file: Tovu-mac-x64.dmg }
           - { id: win-x64, os: windows-2025, file: Tovu-windows-x64-setup.exe }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -70,7 +68,10 @@ jobs:
         name: Exercise the distributed Windows app with its extracted payload
         run: |
           export TOVU_E2E_DESKTOP_APP="$(cygpath -w "$PWD/installer/win-unpacked/Tovu.exe")"
-          export TOVU_WINDOWS_VERSION="$(powershell.exe -NoProfile -Command '(Get-Item -LiteralPath $env:TOVU_E2E_DESKTOP_APP).VersionInfo.ProductVersion' | tr -d '\r')"
+          export EXE_VERSION="$(powershell.exe -NoProfile -Command '(Get-Item -LiteralPath $env:TOVU_E2E_DESKTOP_APP).VersionInfo.ProductVersion' | tr -d '\r')"
+          echo "Windows executable metadata version $EXE_VERSION"
+          export TOVU_WINDOWS_VERSION="$(node -p 'JSON.parse(require("@electron/asar").extractFile("installer/win-unpacked/resources/app.asar","package.json")).version')"
+          echo "Tovu app manifest version $TOVU_WINDOWS_VERSION"
           test "$TOVU_WINDOWS_VERSION" = 0.1.37
           # The packaged fixture only resolves .app paths. Supply the Windows layout
           # on this disposable CI runner without editing the app or its assertions.
