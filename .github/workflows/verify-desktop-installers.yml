@@ -373,4 +373,14 @@ jobs:
           CHECK
           export TEMP="$(cygpath -w "$RUNNER_TEMP")"
           export TMP="$TEMP"
+          # Use Electron's own process identity. On Windows Playwright starts it via a launcher.
+          node --input-type=module <<'IDENTITY'
+          import {readFileSync,writeFileSync} from "node:fs";
+          const file = "development/e2e/desktop/_assistant-release-gate.ts";
+          const source = readFileSync(file,"utf8");
+          const probe = "const mainPid = launch.app.process().pid;";
+          if (!source.includes(probe)) throw Error("Unexpected owner check");
+          writeFileSync(file,source.replace(probe,"const mainPid = await launch.app.evaluate(() => process.pid);")
+            .replace("expect(daemons[0]!.ppid).toBe(mainPid);","expect(collectProcessTreePids({processes:snapshots,rootPids:[launch.app.process().pid]})).toContain(mainPid); expect(daemons[0]!.ppid).toBe(mainPid);"));
+          IDENTITY
           npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "five chatting sites|two running sites with default workspace"
