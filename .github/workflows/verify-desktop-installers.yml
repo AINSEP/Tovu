@@ -1,0 +1,40 @@
+name: Diagnose Windows login environment for Tovu Desktop 0.1.38
+on:
+  push:
+    branches: [verify/desktop-0.1.38]
+permissions:
+  contents: read
+jobs:
+  shell:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: a502b49117c15327aeffbfcd8cf8a9fa88aade16, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: 24, check-latest: true }
+      - run: npm ci --ignore-scripts --workspace apps/desktop
+      - name: Classify Jini shell bootstrap without exposing environment values
+        run: |
+          node --input-type=module <<'NODE'
+          import {readLoginShellEnvironment} from '@jini-ai/platform/child-environment';
+          import {desktopLoginShellOptions} from './apps/website/src/server/inbound/assistant/desktop-login-shell.ts';
+          const required = { baseEnv: {PATH:process.env.PATH, SystemRoot:process.env.SystemRoot, USERPROFILE:process.env.USERPROFILE, TOVU_TEST:'marker', JINI_TEST:'marker', DATABASE_URL:'marker', TEST_ROOT_KEY:'marker'},
+             excludedPrefixes:['TOVU_', 'JINI_'],excludedKeys:['DATABASE_URL'],excludedSuffixes:['_ROOT_KEY'] };
+          const options = desktopLoginShellOptions({platform:process.platform,desktop:true});
+          if (!options.ports) throw Error('Desktop login host adapter unavailable');
+          const native = options.ports.runCommand;
+          let ran = false;
+          options.ports.runCommand = async (input,optional) => {
+            if (Object.keys(input.env).some(key => /^(TOVU_|JINI_|DATABASE_URL$)|_ROOT_KEY$/i.test(key))) throw Error('Bootstrap isolation failed');
+            const {stdout}=await native(input,optional);
+            const registry = JSON.parse(stdout);
+            ran=true;
+            return {stdout:JSON.stringify({...registry,TOVU_TEST:'x',JINI_TEST:'x',DATABASE_URL:'x',TEST_ROOT_KEY:'x'})};
+          };
+          const env=await readLoginShellEnvironment(required,options);
+          if (!ran || !env.PATH || Object.keys(env).some(key => /^(TOVU_|JINI_|DATABASE_URL$)|_ROOT_KEY$/i.test(key))) throw Error('Registry environment isolation failed');
+          console.log('Windows registry probe and both environment filters passed.');
+          NODE
