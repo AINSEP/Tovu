@@ -11,9 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: mac-arm64, os: macos-15, file: Tovu-mac-arm64.dmg }
 
-          - { id: win-x64, os: windows-2025, file: Tovu-windows-x64-setup.exe }
+          - { id: mac-x64, os: macos-15-intel, file: Tovu-mac-x64.dmg }
+
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
