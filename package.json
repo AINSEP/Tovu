@@ -132,10 +132,10 @@
       "@jini-ai/ui": "^0.7.12"
     },
     "@jini-ai/http-kit": {
-      "@jini-ai/daemon": "^0.7.16",
-      "@jini-ai/agent-runtime": "^0.7.16"
+      "@jini-ai/daemon": "^0.7.17",
+      "@jini-ai/agent-runtime": "^0.7.17"
     },
-    "@jini-ai/core": "^0.7.16",
+    "@jini-ai/core": "^0.7.17",
     "@jini-ai/db": "$@jini-ai/db",
     "@jini-ai/platform": "^0.7.12"
   },
@@ -145,7 +145,7 @@
     "@cfworker/json-schema": "^4.1.1",
     "@electric-sql/pglite": "0.5.8",
     "@jini-ai/agent-plugins": "^0.7.16",
-    "@jini-ai/agent-runtime": "^0.7.16",
+    "@jini-ai/agent-runtime": "^0.7.17",
     "@jini-ai/agentic": "^0.7.16",
     "@jini-ai/analytics": "^0.7.12",
     "@jini-ai/capability-providers": "^0.7.12",
@@ -154,8 +154,8 @@
     "@jini-ai/cms": "^0.7.12",
     "@jini-ai/commerce": "^0.7.3-next.3",
     "@jini-ai/cookie-consent": "^0.7.12",
-    "@jini-ai/core": "^0.7.16",
-    "@jini-ai/daemon": "^0.7.16",
+    "@jini-ai/core": "^0.7.17",
+    "@jini-ai/daemon": "^0.7.17",
     "@jini-ai/db": "^0.7.12",
     "@jini-ai/desktop-host": "^0.7.15",
     "@jini-ai/devops": "^0.7.12",
@@ -167,10 +167,10 @@
     "@jini-ai/node-adapters": "^0.7.12",
     "@jini-ai/oauth": "^0.7.12",
     "@jini-ai/platform": "^0.7.12",
-    "@jini-ai/plugin-catalog": "^0.7.16",
+    "@jini-ai/plugin-catalog": "^0.7.17",
     "@jini-ai/plugins": "^0.7.12",
-    "@jini-ai/protocol": "^0.7.16",
-    "@jini-ai/provider-plugins": "0.7.16",
+    "@jini-ai/protocol": "^0.7.17",
+    "@jini-ai/provider-plugins": "0.7.17",
     "@jini-ai/registry": "^0.7.12",
     "@jini-ai/sandbox": "^0.7.12",
     "@jini-ai/search": "^0.7.12",
