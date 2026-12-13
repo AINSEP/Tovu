@@ -51,15 +51,14 @@ export function createDesktopLocalAccess({ preferencePath }: { preferencePath: s
   async function apply(partition: OwnedPartition) {
     if (!live.has(partition)) return;
     const { server } = partition;
-    if (server.connected()) {
-      if (live.get(partition) === mode) return;
-      // A lost reply leaves even a previously confirmed mode uncertain.
-      live.set(partition, undefined);
-      const reply = await acknowledge(server);
-      if (reply?.localAccess === mode && server.connected()) {
-        if (live.has(partition)) live.set(partition, mode);
-        return;
-      }
+    if (!server.connected()) return stop(partition);
+    if (live.get(partition) === mode) return;
+    // A lost reply leaves even a previously confirmed mode uncertain.
+    live.set(partition, undefined);
+    const reply = await acknowledge(server);
+    if (reply?.localAccess === mode && server.connected()) {
+      if (live.has(partition)) live.set(partition, mode);
+      return;
     }
     await stop(partition);
   }

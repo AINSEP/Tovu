@@ -124,13 +124,15 @@ export function armDesktopOwnerSignIn({ session, adminUrl, workspaceId, capabili
 
 /** Main-only, host-only session cookie. The identity cookie remains independently persistent. */
 export async function provisionLaunchCookie({ session, adminUrl, value }: {
-  session: { cookies: Pick<Electron.Cookies, "set"> };
+  session: { cookies: { set(details: {
+    url: string; name: string; value: string; path: "/"; secure: boolean; httpOnly: true; sameSite: "strict";
+  }): Promise<void> } };
   adminUrl: string;
   value: string;
 }, _options = {}): Promise<void> {
   const url = new URL(adminUrl);
   const secure = url.protocol === "https:";
-  if ((!secure && url.protocol !== "http:") || !["127.0.0.1", "[::1]"].includes(url.hostname)
+  if (!["http:", "https:"].includes(url.protocol) || !["127.0.0.1", "[::1]"].includes(url.hostname)
     || url.username || url.password || !/^[a-f0-9]{64}$/.test(value)) throw new Error("Invalid Desktop launch cookie or origin.");
   const port = Number(url.port || (secure ? 443 : 80));
   await session.cookies.set({ url: url.origin, name: launchCookieName({ port }), value,

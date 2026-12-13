@@ -296,16 +296,23 @@ async function handleBoundSiteControl({ ctx, binding, scopeKey, child, siteDir, 
   return demandSite({ ctx, config: { ...request, scopeKey } }, { server: child });
 }
 
+type LocalAccessRequest = Extract<ReturnType<typeof desktopControlRequest.parse>, { operation: "localAccess.set" | "localAccess.connection" }>;
+
+/** Recheck the binding and mode after waiting for connection details. */
+async function handleLocalAccessControl({ ctx, binding, request }: Pick<ControlArgs, "ctx" | "binding"> & { request: LocalAccessRequest }, _options = {}) {
+  if (!binding.workspaceId || !ctx.localAccess || ctx.state.stopping) throw new Error("Unavailable desktop control");
+  if (request.operation === "localAccess.set") return ctx.localAccess.set({ localAccess: request.localAccess });
+  if (ctx.localAccess.read() !== "locked" || !ctx.getMcpConnection) throw new Error("Unavailable connection");
+  const connection = await ctx.getMcpConnection();
+  if (binding.closed || ctx.localAccess.read() !== "locked") throw new Error("Unavailable connection");
+  return { url: connection.url, token: connection.token };
+}
+
 async function handleSiteControl({ ctx, binding, scopeKey, child, siteDir, payload }: ControlArgs, _options = {}) {
   if (binding.closed) throw new Error("site server disconnected");
   const request = desktopControlRequest.parse(payload);
   if (request.operation === "localAccess.set" || request.operation === "localAccess.connection") {
-    if (!binding.workspaceId || !ctx.localAccess || ctx.state.stopping) throw new Error("Unavailable desktop control");
-    if (request.operation === "localAccess.set") return ctx.localAccess.set({ localAccess: request.localAccess });
-    if (ctx.localAccess.read() !== "locked" || !ctx.getMcpConnection) throw new Error("Unavailable connection");
-    const connection = await ctx.getMcpConnection();
-    if (binding.closed || ctx.localAccess.read() !== "locked") throw new Error("Unavailable connection");
-    return { url: connection.url, token: connection.token };
+    return handleLocalAccessControl({ ctx, binding, request });
   }
   if (request.operation === "localAccess.apply") throw new Error("Unexpected site control");
   if (request.operation === "parking") { ctx.supervisor.markParking({ pid: request.pid }, {}); return {}; }
