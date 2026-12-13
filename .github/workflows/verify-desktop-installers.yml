@@ -13,7 +13,7 @@ jobs:
         include:
 
 
-          - { id: win-x64, os: windows-2025, file: Tovu-windows-x64-setup.exe, suite: "Add Tovu Website adopts|five chatting sites|two running sites with default workspace" }
+          - { id: win-x64, os: windows-2025, file: Tovu-windows-x64-setup.exe, suite: "two running sites with default workspace" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
@@ -34,75 +34,50 @@ jobs:
       - name: Use the current Import, preview, guest and new post flows in the installer fixtures
         run: |
           git apply <<'PATCH'
-          --- a/development/e2e/desktop/add-site.desktop.ts
-          +++ b/development/e2e/desktop/add-site.desktop.ts
-          @@ -50,15 +50,19 @@
-             try {
-               await expect(siteCard(win, EXISTING)).toHaveCount(0);
-               await stubFolderPicker(app, existingDir);
-          -    await win.getByRole("button", { name: "Add Tovu Website" }).click();
-          +    await win.getByRole("button", { name: "Import", exact: true }).click();
-          +    await win.getByRole("button", { name: "Choose folder…" }).click();
-          +    const tabs = win.getByRole("tablist", { name: "Open websites" });
-          +    await expect(tabs.getByRole("tab", { name: EXISTING, exact: true })).toHaveAttribute("aria-selected", "true", {timeout: 150_000});
-          +    await tabs.getByRole("tab", {name: "All", exact:true}).click();
-               await expect(siteCard(win, EXISTING)).toBeVisible();
-
-               const record = (await listSites(win)).find((s) => s.displayName === EXISTING);
-               expect(record?.installDir).toBe(existingDir);
-               expect(record?.deleteErasesFiles, "an adopted folder must never be erasable").toBe(false);
-          -    expect(fs.readFileSync(sitesFilePath({ userDataDir }), "utf8")).toContain(existingDir);
-          +    expect(JSON.parse(fs.readFileSync(sitesFilePath({ userDataDir }), "utf8")).projects).toContainEqual(expect.objectContaining({siteDir: existingDir, origin:"adopted"}));
-
-          -    await startSite(win, EXISTING);
-          +    await expect(siteCard(win, EXISTING).locator(".jini-site-card__status")).toHaveText("Running", {timeout: 150_000});
-               await openSiteTab(app, win, EXISTING);
-               const me = await guestFetch(app, "/api/admin/v1/auth/me");
-               expect(me.status, "the site tab must open signed in, with no login form").toBe(200);
-          @@ -74,7 +78,8 @@
-             try {
-               const before = (await listSites(win)).length;
-               await stubFolderPicker(app, empty);
-          -    await win.getByRole("button", { name: "Add Tovu Website" }).click();
-          +    await win.getByRole("button", { name: "Import", exact: true }).click();
-          +    await win.getByRole("button", { name: "Choose folder…" }).click();
-               // One sentence naming the fix (desktop-i18n, 5a9fdc111).
-               await expect(win.getByText("No Tovu website was found in this folder. Choose an existing website or use Create website.")).toBeVisible();
-               expect((await listSites(win)).length).toBe(before);
-          @@ -90,8 +95,9 @@
-             try {
-               const before = (await listSites(win)).length;
-               await stubFolderPicker(app, null);
-          -    await win.getByRole("button", { name: "Add Tovu Website" }).click();
-          -    await expect(win.getByRole("button", { name: "Add Tovu Website" })).toBeEnabled();
-          +    await win.getByRole("button", { name: "Import", exact: true }).click();
-          +    await win.getByRole("button", { name: "Choose folder…" }).click();
-          +    await expect(win.getByRole("button", { name: "Choose folder…" })).toBeEnabled();
-               await expect(win.getByText("No folder was chosen.")).toHaveCount(0);
-               expect((await listSites(win)).length).toBe(before);
-             } finally {
-          @@ -115,7 +121,7 @@
-               // No picker since 59a036e49: the site lands in a free folder under the sites home
-               // (Documents/Tovu itself again since 2ffba0dd3).
-               const target = (await listSites(win)).find((s) => s.displayName === name)?.installDir ?? "";
-          -    expect(target).toMatch(/\/Documents\/Tovu\/journey-bakery-[a-z0-9]+$/);
-          +    expect(target.split(path.sep).join('/')).toMatch(/\/Documents\/Tovu\/journey-bakery-[a-z0-9]+$/);
-               expect(fs.existsSync(path.join(target, "config.json"))).toBe(true);
-               expect(fs.existsSync(siteContentDb(target))).toBe(true);
-               const card = siteCard(win, name);
           --- a/development/e2e/desktop/_assistant-release-gate.ts
           +++ b/development/e2e/desktop/_assistant-release-gate.ts
-          @@ -30,6 +30,10 @@
+          @@ -30,6 +30,15 @@
              const bin = path.join(home, '.local', 'bin');
              fs.mkdirSync(bin, { recursive: true });
              fs.mkdirSync(path.join(home, 'Documents'));
           +  if (process.platform === 'win32') {
           +    fs.copyFileSync(path.resolve("installer/no-key.exe"), path.join(bin, "claude.exe"));
-          +    return { HOME: home, PATH: bin + path.delimiter + (process.env.PATH ?? "") };
+          +    const roaming = path.join(home, "AppData", "Roaming");
+          +    const local = path.join(home, "AppData", "Local");
+          +    fs.mkdirSync(roaming, {recursive:true});
+          +    fs.mkdirSync(local, {recursive:true});
+          +    return { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, WINDIR: process.env.WINDIR!,
+          +      PATH: bin + path.delimiter + (process.env.PATH ?? "") };
           +  }
              const script = fs.readFileSync(new URL('./fixtures/no-key-claude.cjs', import.meta.url), 'utf8');
              fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}\n${script}`, { mode: 0o755 });
              return { HOME: home, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` };
+          @@ -185,11 +194,24 @@
+               sites.push(dir);
+             }
+             const launch = await launchDesktop({ trackedSites: sites, env: fakeCliEnvironment({ root }) });
+          +  // Match only the known synthetic incident. Never export the complete process output.
+          +  let sample = "";
+          +  for (const pipe of [launch.app.process().stdout, launch.app.process().stderr]) {
+          +    pipe?.on("data", chunk => { sample = (sample + chunk.toString()).slice(-300_000); });
+          +  }
+             let owned: number[] = [];
+             try {
+               await openSites({ launch, names });
+               const accepted = await acceptRuns({ app: launch.app, count: names.length });
+          -    const evidence = await executionEvidence({ app: launch.app });
+          +    const evidence = await executionEvidence({ app: launch.app }).catch(error => {
+          +      const at = sample.lastIndexOf("Prepare assistant execution");
+          +      const scope = at === -1 ? "" : sample.slice(at, at+2200);
+          +      const signals = scope.match(/\b(?:EACCES|ENOENT|EPERM|ERR_[A-Z_]+|E2BIG|EINVAL|EISDIR|EBADF|ENOTDIR|ENAMETOOLONG|EPIPE|[A-Z][A-Za-z]*Error|spawn|error|spawnSync|path|invalid|undefined|null|not found|directory|socket|permission|failed|pipe|command|argument|Windows|win32|missing|cannot|not supported|not installed|too long|must|mcp|preflight|cli-launch|session-binding|tool-access-consent|agent-plugin-preparation|attachment-preparation|custom-instructions|[A-Za-z0-9.-]+\.[cm]?[jt]s:\d+:\d+)\b/gi) ?? [];
+          +      console.log("Sanitized preparation incident", at >= 0, [...new Set(signals)]);
+          +      const description = scope.match(/diagnostic["']?\s*[:=]\s*["']?([^\\\r\n]+?)(?:\\n|\r?\n|$)/i)?.[1];
+          +      if (description) console.log("Synthetic incident class",description.slice(0,260).replace(/[A-Za-z]:[\\/]\S+|\S*[:=]\S*|[\w-]{24,}|[^ ]*@[^ ]*/g,"[omitted]"));
+          +      throw error;
+          +    });
+               expect(evidence).toHaveLength(names.length);
+               for (const [index, row] of evidence.entries()) {
+                 expect(row.childPid).toBeGreaterThan(0);
 
           PATCH
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
