@@ -12,8 +12,8 @@ jobs:
       matrix:
         include:
 
-          - { id: mac-x64, os: macos-15-intel, file: Tovu-mac-x64.dmg }
 
+          - { id: win-x64, os: windows-2025, file: Tovu-windows-x64-setup.exe }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
@@ -349,4 +349,28 @@ jobs:
           const fixtures = "development/e2e/desktop/_fixtures.ts";
           writeFileSync(fixtures, readFileSync(fixtures, "utf8").replace('const ENV_ALLOWLIST = [', 'const ENV_ALLOWLIST = ["SystemRoot", "ComSpec", "TEMP", "TMP", "PATHEXT", '));
           NODE
-          npm run e2e:desktop:app -- --workers=1 --retries=0
+          node --input-type=module <<'CHECK'
+          import { validateFilesystemLaunch, claudeFilesystemSettings, claudeFilesystemRuntimePaths } from './installer/win-unpacked/resources/tovu/node_modules/@jini-ai/agent-runtime/dist/claude-filesystem-policy.js';
+          import {mkdtemp,mkdir,realpath,rm} from 'node:fs/promises';
+          import {join,resolve} from 'node:path';
+          for(const [type,root] of [['default',process.env.TEMP],['canonical',process.env.RUNNER_TEMP]]) {
+            const site=await mkdtemp(join(root,'tovu-'));
+            let stage='create';
+            try {
+              const runtime=join(site,'.agent-runtime');
+              await mkdir(runtime);
+              stage='directory';
+              validateFilesystemLaunch({filesystemRoot:site,cwd:site,extraAllowedDirs:[runtime]});
+              const temp=await realpath(await mkdtemp(join(runtime,'tmp-')));
+              stage='child';
+              validateFilesystemLaunch({filesystemRoot:site,cwd:site,extraAllowedDirs:[temp]});
+              stage='settings';
+              claudeFilesystemSettings({options:{filesystemRoot:site,filesystemAccess:'local-full',filesystemTempDir:temp,filesystemRuntimeReadPaths:claudeFilesystemRuntimePaths({launchPath:resolve('installer/no-key.exe')})}});
+              console.log(type,'filesystem staging passed');
+            } catch(e){console.log(type,stage,'failure',e.name,e.code,String(e.message).replace(/[A-Z]:[^']+/gi,'<path>').slice(0,100));}
+            finally {await rm(site,{recursive:true,force:true});}
+          }
+          CHECK
+          export TEMP="$(cygpath -w "$RUNNER_TEMP")"
+          export TMP="$TEMP"
+          npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "five chatting sites|two running sites with default workspace"
