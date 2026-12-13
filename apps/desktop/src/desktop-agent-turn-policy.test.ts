@@ -5,8 +5,41 @@ import { getAgentDef } from "@jini-ai/agent-runtime";
 import { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { bindDesktopTurnPolicy, resolveDesktopTurnAccess } from "./desktop-agent-turn-policy.ts";
+import { desktopLoginShellOptions } from "../../website/src/server/inbound/assistant/desktop-login-shell.ts";
 
 const local = { hosted: false, nativeToolsRestricted: false, labels: [] };
+
+test("Windows Desktop imports PowerShell Utility inside the filtered Jini registry probe", async () => {
+  const options = desktopLoginShellOptions({ platform: "win32", desktop: true }, { createPorts: () => ({
+    platform: "win32", userShell: () => null,
+    async runCommand({ file, args, env, cwd }) {
+      assert.equal(file, "powershell.exe");
+      assert.deepEqual(args.slice(0, 3), ["-NoLogo", "-NonInteractive", "-Command"]);
+      assert.equal(args.length, 4);
+      assert.ok(args[3]?.startsWith('Import-Module "$PSHOME\\Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1" -ErrorAction Stop; '));
+      assert.match(args[3]!, /GetEnvironmentVariables.*ConvertTo-Json -Compress$/);
+      assert.deepEqual(env, { USERPROFILE: "profile" });
+      assert.equal(cwd, "profile");
+      return { stdout: JSON.stringify({ SAFE: "yes", tovu_hidden: "x", JINI_TEST: "x", DATABASE_URL: "x", SITE_ROOT_KEY: "x" }) };
+    },
+  }) });
+  const result = await readLoginShellEnvironment({
+    baseEnv: { USERPROFILE: "profile", NOT_BOOTSTRAP: "x" },
+    excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"],
+  }, options);
+  assert.deepEqual(result, { USERPROFILE: "profile", SAFE: "yes" });
+});
+
+test("the temporary module import is confined to the Windows desktop registry command", async () => {
+  assert.deepEqual(desktopLoginShellOptions({ platform: "linux", desktop: true }), {});
+  assert.deepEqual(desktopLoginShellOptions({ platform: "win32", desktop: false }), {});
+  const request = { file: "powershell.exe", args: ["-NoLogo", "-NonInteractive", "-Command", "Get-Date"], env: {}, cwd: undefined };
+  const options = desktopLoginShellOptions({ platform: "win32", desktop: true }, { createPorts: () => ({
+    platform: "win32", userShell: () => null,
+    async runCommand(input) { assert.equal(input, request); return { stdout: "unchanged" }; },
+  }) });
+  assert.deepEqual(await options.ports!.runCommand(request), { stdout: "unchanged" });
+});
 
 function readAccess(
   input: Pick<Parameters<typeof resolveDesktopTurnAccess>[0], "addressee" | "hostEnv"> &
@@ -27,7 +60,8 @@ test("desktop turn access defaults on locally and passes host exclusions to the 
       assert.deepEqual(required.excludedPrefixes, ["TOVU_", "JINI_"]);
       assert.deepEqual(required.excludedKeys, ["DATABASE_URL"]);
       assert.deepEqual(required.excludedSuffixes, ["_ROOT_KEY"]);
-      assert.deepEqual(optional, {});
+      if (process.platform === "win32") assert.equal(optional?.ports?.platform, "win32");
+      else assert.deepEqual(optional, {});
       return parityEnv;
     },
   });

@@ -1,4 +1,5 @@
 import type { RunPorts } from './agent-daemon-run-start.js';
+import { desktopLoginShellOptions } from './desktop-login-shell.js';
 import type { RunSessionBinding } from './agent-daemon-run-session.js';
 import { resolveRunNativePolicy, runToolAccessIsLive } from './agent-daemon-run-tool-access.js';
 import { type AttachmentRunFields } from "./agent-daemon-scope-attachments.js";
@@ -47,7 +48,8 @@ export async function launchAgentRun(ports: RunPorts & {
     settingsReady: routeDeps.siteTitleReady, workspaceId: routeDeps.workspaceId }, principalId: principal.id, agentId: sessionBinding.agentId, subagentsEnabled, isOwner }, { getDef: getAgentDef, probeChrome: probeAssistantChrome, claimBrowser: () => claimBrowserForRun({ lease: ports.browserLease, runId: run.id }), readPlaybook: routeDeps.readPlaybook });
   ports.runState.startupStage = 'shell environment';
   const parityEnv = nativeCapabilities.loginEnvironment ? await readLoginShellEnvironment({ baseEnv: env,
-    excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] }, {}) : undefined;
+    excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] },
+    desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || process.env.ELECTRON_RUN_AS_NODE === "1" })) : undefined;
   // Owner 2026-10-27: the folder picked with the composer's folder control is readable, never writable.
   const pickedFolder = getCustomFsRoot({ workspaceId: routeDeps.workspaceId, optional: { siteDir: routeDeps.siteBinding.dir } });
   const runGuidance = { ...runtimeLaunch.guidance, chatSettings, ...(pickedFolder ? { pickedFolder } : {}) };

@@ -1,5 +1,6 @@
 import type { AssistantHostRequired, TurnInput, TurnPlan } from "@jini-ai/daemon/host";
 import type { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
+import { desktopLoginShellOptions } from "../../website/src/server/inbound/assistant/desktop-login-shell.ts";
 import {
   assistantCliPermissions, isHostedAssistantRuntime, resolveAssistantCliPermissions,
   resolveAssistantDisallowedTools, resolveFullCliAccess, TOOLS_FIRST_RULE,
@@ -72,7 +73,7 @@ export async function resolveDesktopTurnAccess(
   if (nativeCapabilities.loginEnvironment) {
     parityEnv = await readLoginShellEnvironment({
       baseEnv: hostEnv, excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"],
-    }, {});
+    }, desktopLoginShellOptions({ platform: process.platform, desktop: true }));
   }
   return { nativeCapabilities, nativeToolAccess, parityEnv };
 }
