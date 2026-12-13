@@ -299,7 +299,7 @@ async function handleBoundSiteControl({ ctx, binding, scopeKey, child, siteDir, 
 type LocalAccessRequest = Extract<ReturnType<typeof desktopControlRequest.parse>, { operation: "localAccess.set" | "localAccess.connection" }>;
 
 /** Recheck the binding and mode after waiting for connection details. */
-async function handleLocalAccessControl({ ctx, binding, request }: Pick<ControlArgs, "ctx" | "binding"> & { request: LocalAccessRequest }, _options = {}) {
+async function handleLocalAccessControl({ ctx, binding, request }: Pick<ControlArgs, "ctx" | "binding"> & { request: LocalAccessRequest }, _options?: Record<string, never>) {
   if (!binding.workspaceId || !ctx.localAccess || ctx.state.stopping) throw new Error("Unavailable desktop control");
   if (request.operation === "localAccess.set") return ctx.localAccess.set({ localAccess: request.localAccess });
   if (ctx.localAccess.read() !== "locked" || !ctx.getMcpConnection) throw new Error("Unavailable connection");
@@ -308,7 +308,7 @@ async function handleLocalAccessControl({ ctx, binding, request }: Pick<ControlA
   return { url: connection.url, token: connection.token };
 }
 
-async function handleSiteControl({ ctx, binding, scopeKey, child, siteDir, payload }: ControlArgs, _options = {}) {
+async function handleSiteControl({ ctx, binding, scopeKey, child, siteDir, payload }: ControlArgs, _options?: Record<string, never>) {
   if (binding.closed) throw new Error("site server disconnected");
   const request = desktopControlRequest.parse(payload);
   if (request.operation === "localAccess.set" || request.operation === "localAccess.connection") {
