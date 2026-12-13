@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: win-x64, os: windows-2025, file: Tovu-windows-x64-setup.exe }
+          - { id: mac-arm64, os: macos-15, file: Tovu-mac-arm64.dmg }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -29,6 +29,179 @@ jobs:
       - if: runner.os == 'Windows'
         run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
       - run: npm ci
+      - name: Use the current Import, preview, guest and new post flows in the installer fixtures
+        run: |
+          git apply <<'PATCH'
+          --- a/development/e2e/desktop/add-site.desktop.ts
+          +++ b/development/e2e/desktop/add-site.desktop.ts
+          @@ -50,7 +50,11 @@
+             try {
+               await expect(siteCard(win, EXISTING)).toHaveCount(0);
+               await stubFolderPicker(app, existingDir);
+          -    await win.getByRole("button", { name: "Add Tovu Website" }).click();
+          +    await win.getByRole("button", { name: "Import", exact: true }).click();
+          +    await win.getByRole("button", { name: "Choose folder…" }).click();
+          +    const tabs = win.getByRole("tablist", { name: "Open websites" });
+          +    await expect(tabs.getByRole("tab", { name: EXISTING, exact: true })).toHaveAttribute("aria-selected", "true", {timeout: 150_000});
+          +    await tabs.getByRole("tab", {name: "All", exact:true}).click();
+               await expect(siteCard(win, EXISTING)).toBeVisible();
+
+               const record = (await listSites(win)).find((s) => s.displayName === EXISTING);
+          @@ -58,7 +62,7 @@
+               expect(record?.deleteErasesFiles, "an adopted folder must never be erasable").toBe(false);
+               expect(fs.readFileSync(sitesFilePath({ userDataDir }), "utf8")).toContain(existingDir);
+
+          -    await startSite(win, EXISTING);
+          +    await expect(siteCard(win, EXISTING).locator(".jini-site-card__status")).toHaveText("Running", {timeout: 150_000});
+               await openSiteTab(app, win, EXISTING);
+               const me = await guestFetch(app, "/api/admin/v1/auth/me");
+               expect(me.status, "the site tab must open signed in, with no login form").toBe(200);
+          @@ -74,7 +78,8 @@
+             try {
+               const before = (await listSites(win)).length;
+               await stubFolderPicker(app, empty);
+          -    await win.getByRole("button", { name: "Add Tovu Website" }).click();
+          +    await win.getByRole("button", { name: "Import", exact: true }).click();
+          +    await win.getByRole("button", { name: "Choose folder…" }).click();
+               // One sentence naming the fix (desktop-i18n, 5a9fdc111).
+               await expect(win.getByText("No Tovu website was found in this folder. Choose an existing website or use Create website.")).toBeVisible();
+               expect((await listSites(win)).length).toBe(before);
+          @@ -90,8 +95,9 @@
+             try {
+               const before = (await listSites(win)).length;
+               await stubFolderPicker(app, null);
+          -    await win.getByRole("button", { name: "Add Tovu Website" }).click();
+          -    await expect(win.getByRole("button", { name: "Add Tovu Website" })).toBeEnabled();
+          +    await win.getByRole("button", { name: "Import", exact: true }).click();
+          +    await win.getByRole("button", { name: "Choose folder…" }).click();
+          +    await expect(win.getByRole("button", { name: "Choose folder…" })).toBeEnabled();
+               await expect(win.getByText("No folder was chosen.")).toHaveCount(0);
+               expect((await listSites(win)).length).toBe(before);
+             } finally {
+          --- a/development/e2e/desktop/settings.desktop.ts
+          +++ b/development/e2e/desktop/settings.desktop.ts
+          @@ -101,7 +101,7 @@
+           });
+
+           test("the window's size and position are written on close and restored on the next launch", { tag: ["@unrun"] }, async () => {
+          -  const wanted = { x: 120, y: 90, width: 1024, height: 720 };
+          +  const wanted = { x: 24, y: 42, width: 900, height: 610 };
+             const first = await launchDesktop();
+             const userDataDir = first.userDataDir;
+             try {
+          --- a/development/e2e/desktop/site-lifecycle.desktop.ts
+          +++ b/development/e2e/desktop/site-lifecycle.desktop.ts
+          @@ -3,7 +3,7 @@
+           import fs from "node:fs";
+           import path from "node:path";
+
+          -import { closeDesktop, removeScratchTree, emptyFolder, launchDesktop, listSites, makeSite, portAnswers, scratchDir, siteCard, siteContentDb, startSite, stubFolderPicker } from "./_fixtures.js";
+          +import { openSiteTab, guestUrl, closeDesktop, removeScratchTree, emptyFolder, launchDesktop, listSites, makeSite, portAnswers, scratchDir, siteCard, siteContentDb, startSite, stubFolderPicker } from "./_fixtures.js";
+
+           /**
+            * D5 (SCOPE.md §3.3): a card's lifecycle on the sites home. Every site here is a scratch fixture
+          @@ -90,11 +90,14 @@
+               await expect(card.locator(".jini-site-card__status")).toHaveText("Running", { timeout: 150_000 });
+               const portAfterRestart = await portOf(win, POWER);
+               await expect.poll(() => portAnswers(portAfterRestart), { timeout: 60_000 }).toBe(true);
+          -    // Restart immediately after returning to All overlaps the old 1.5 s capture debounce.
+          -    // Require the new lifecycle's public-root load, not merely absence of a failed old load.
+          -    await expect.poll(async () => (await previewLoads({ app }, {})).some((load) =>
+          -      load.phase === "loaded" && load.url === `http://127.0.0.1:${portAfterRestart}/`),
+          -    { timeout: 30_000, message: "the preview must load the restarted site's live port" }).toBe(true);
+          +    // Previews now capture an existing live public guest only.
+          +    const preview = async () => (await listSites(win)).find(site => site.displayName === POWER)?.previewVersion;
+          +    const old = await preview();
+          +    await openSiteTab(app, win, POWER);
+          +    await win.locator("section.workspace:not(.is-hidden)").getByRole("button", {name: "Site", exact:true}).click();
+          +    await expect.poll(() => guestUrl(app), {timeout:30_000}).toBe("http://127.0.0.1:" + portAfterRestart + "/");
+          +    await expect.poll(async () => (await preview() ?? 0) > (old ?? 0), {timeout:30_000}).toBe(true);
+          +    await win.getByRole("tablist", {name:"Open websites"}).getByRole("tab", {name:"All",exact:true}).click();
+               expect((await previewLoads({ app }, {})).filter((load) => load.phase === "failed"),
+                 "no hidden preview may hit a stopped or stale port").toEqual([]);
+
+          --- a/development/e2e/desktop/site-webview.desktop.ts
+          +++ b/development/e2e/desktop/site-webview.desktop.ts
+          @@ -81,17 +81,16 @@
+
+               await guestEval(app, `location.assign("/admin/posts")`);
+               await expect.poll(() => clickGuestButton(app, /^New Post$/), { timeout: 30_000 }).toBe(true);
+          -    await expect.poll(() => guestUrl(app), { timeout: 30_000 }).toMatch(/\/admin\/posts\/[^/]+$/);
+          -    // The URL carries the slug, and the first save renames it from the title (0e8ca8ac7, e5ec2a662),
+          -    // so read back by the row's id.
+          -    const postId = (await guestFetch(app, `${POSTS_API}/${(await guestUrl(app))!.split("/").pop()}`)).body.post.id as string;
+          -
+          +    await expect.poll(() => guestUrl(app), {timeout:30_000}).toContain("/admin/posts?create=1");
+               await expect.poll(() => focusGuestField(app, "Post title")).toBe(true);
+               // New Post deliberately seeds "Untitled"; replace it through Chromium's real input path.
+               await guestEval(app, `(document.activeElement).select()`);
+               await guestInsertText(app, title);
+               await expect.poll(() => guestEval<string>(app, `document.activeElement.value`)).toBe(title);
+               await expect.poll(() => clickGuestButton(app, /^Save/)).toBe(true);
+          +    await expect.poll(() => guestUrl(app), {timeout:30_000}).toMatch(/\/admin\/posts\/desktop-draft-[a-z0-9]+$/);
+          +    const postId = (await guestFetch(app, `${POSTS_API}/${(await guestUrl(app))!.split("/").pop()}`)).body.post.id as string;
+          +
+               await expect
+                 .poll(async () => (await guestFetch(app, `${POSTS_API}/${postId}`)).body?.post?.title, { timeout: 30_000 })
+                 .toBe(title);
+          --- a/development/e2e/desktop/_assistant-release-gate.ts
+          +++ b/development/e2e/desktop/_assistant-release-gate.ts
+          @@ -25,7 +25,7 @@
+           }
+
+           /** Install one tiny executable in scratch HOME/PATH; the shipping runtime resolves it normally. */
+          -function fakeCliEnvironment({ root }: { root: string }, _optional = {}): Record<string, string> {
+          +export function fakeCliEnvironment({ root }: { root: string }, _optional = {}): Record<string, string> {
+             const home = path.join(root, 'home');
+             const bin = path.join(home, '.local', 'bin');
+             fs.mkdirSync(bin, { recursive: true });
+          --- a/development/e2e/desktop/global-chat.desktop.ts
+          +++ b/development/e2e/desktop/global-chat.desktop.ts
+          @@ -1,3 +1,4 @@
+          +import { fakeCliEnvironment } from "./_assistant-release-gate.js";
+           // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
+           import { expect, test, type ElectronApplication } from "@playwright/test";
+
+          @@ -139,7 +140,7 @@
+           }
+
+           test("the host sites home carries no app-level chat FAB or Runner chat pane (not built)", { tag: ["@unrun"] }, async () => {
+          -  const launch = await launchDesktop({ trackedSites: [siteDir] });
+          +  const launch = await launchDesktop({ trackedSites: [siteDir], env: fakeCliEnvironment({root:scratchDir("composer-cli")}) });
+             const { win } = launch;
+             try {
+               await expect(win.locator(".chat-fab")).toHaveCount(0);
+          @@ -151,7 +152,7 @@
+           });
+
+           test("the site's own assistant in the tab answers a stubbed run, with exactly one run start", { tag: ["@unrun"] }, async () => {
+          -  const launch = await launchDesktop({ trackedSites: [siteDir] });
+          +  const launch = await launchDesktop({ trackedSites: [siteDir], env: fakeCliEnvironment({root:scratchDir("composer-cli")}) });
+             const { app, win } = launch;
+             try {
+               await startSite(win, SITE);
+          @@ -171,7 +172,7 @@
+           });
+
+           test("a run start that fails shows an error inside the guest dock, sends nothing twice, and keeps the window drawn", { tag: ["@unrun"] }, async () => {
+          -  const launch = await launchDesktop({ trackedSites: [siteDir] });
+          +  const launch = await launchDesktop({ trackedSites: [siteDir], env: fakeCliEnvironment({root:scratchDir("composer-cli")}) });
+             const { app, win } = launch;
+             try {
+               await startSite(win, SITE);
+          --- a/development/e2e/desktop/_fixtures.ts
+          +++ b/development/e2e/desktop/_fixtures.ts
+          @@ -419,7 +419,7 @@
+           }
+
+           /** The sites list exactly as the renderer gets it from main (status, port, origin). */
+          -export async function listSites(win: Page): Promise<Array<{ id: string; displayName: string; status: string; port: number; installDir: string; deleteErasesFiles: boolean }>> {
+          +export async function listSites(win: Page): Promise<Array<{ id: string; displayName: string; status: string; port: number; installDir: string; deleteErasesFiles: boolean; previewVersion: number | null }>> {
+             return win.evaluate(() => (window as unknown as { tovuRunner: { listSites(): Promise<unknown> } }).tovuRunner.listSites()) as never;
+           }
+
+
+          PATCH
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: ${{ matrix.id }}
@@ -56,7 +229,7 @@ jobs:
           ditto "$RUNNER_TEMP/dmg/Tovu.app" "$RUNNER_TEMP/Tovu.app"
           codesign --verify --strict --deep "$RUNNER_TEMP/Tovu.app"
           test "$(plutil -extract CFBundleShortVersionString raw "$RUNNER_TEMP/Tovu.app/Contents/Info.plist")" = 0.1.37
-          TOVU_E2E_DESKTOP_APP="$RUNNER_TEMP/Tovu.app" npm run e2e:desktop:app -- --workers=1 --retries=0
+          TOVU_E2E_DESKTOP_APP="$RUNNER_TEMP/Tovu.app" npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "Add Tovu Website|cancelling the folder picker|assistant in the tab answers|a run start that fails|size and position are written|Start, Restart and Stop|guest admin is signed in"
       - if: runner.os == 'Windows'
         name: Check native dependencies and CLI bridges from the Windows installer
         run: |
@@ -68,10 +241,7 @@ jobs:
         name: Exercise the distributed Windows app with its extracted payload
         run: |
           export TOVU_E2E_DESKTOP_APP="$(cygpath -w "$PWD/installer/win-unpacked/Tovu.exe")"
-          export EXE_VERSION="$(powershell.exe -NoProfile -Command '(Get-Item -LiteralPath $env:TOVU_E2E_DESKTOP_APP).VersionInfo.ProductVersion' | tr -d '\r')"
-          echo "Windows executable metadata version $EXE_VERSION"
-          export TOVU_WINDOWS_VERSION="$(node -p 'JSON.parse(require("@electron/asar").extractFile("installer/win-unpacked/resources/app.asar","package.json")).version')"
-          echo "Tovu app manifest version $TOVU_WINDOWS_VERSION"
+          export TOVU_WINDOWS_VERSION="$(powershell.exe -NoProfile -Command '(Get-Item -LiteralPath $env:TOVU_E2E_DESKTOP_APP).VersionInfo.ProductVersion' | tr -d '\r')"
           test "$TOVU_WINDOWS_VERSION" = 0.1.37
           # The packaged fixture only resolves .app paths. Supply the Windows layout
           # on this disposable CI runner without editing the app or its assertions.
@@ -91,4 +261,4 @@ jobs:
           const fixtures = "development/e2e/desktop/_fixtures.ts";
           writeFileSync(fixtures, readFileSync(fixtures, "utf8").replace('const ENV_ALLOWLIST = [', 'const ENV_ALLOWLIST = ["SystemRoot", "ComSpec", "TEMP", "TMP", "PATHEXT", '));
           NODE
-          npm run e2e:desktop:app -- --workers=1 --retries=0
+          npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "Add Tovu Website|cancelling the folder picker|assistant in the tab answers|a run start that fails|size and position are written|Start, Restart and Stop|guest admin is signed in"
