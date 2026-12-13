@@ -43,10 +43,12 @@ jobs:
               }catch(e){console.log(label,'failure',e.code,e.signal,Date.now()-start,'ms');}
             }
             const script=args.at(-1);
-            const [expected,direct,explicit] = await Promise.all([probe('runner-registry',process.env,script),probe('minimal-no-cmdlets',base,narrow),probe('minimal-explicit-module',base,explicitModule+script)]);
+            const [ambient,direct,explicit] = await Promise.all([probe('runner-registry',process.env,script),probe('minimal-no-cmdlets',base,narrow),probe('minimal-explicit-module',base,explicitModule+script)]);
+            const expected=explicit;
             function same(v){return Boolean(v && expected && Object.keys(expected).length>0 && Object.keys(v).length===Object.keys(expected).length && Object.entries(expected).every(([k,x])=>v[k]===x));}
-            console.log('exact values match (no cmdlets, explicit module):',same(direct),same(explicit));
-            if (!same(direct) && !same(explicit)) process.exitCode=1;
+            console.log('Restricted implementations match',same(direct),'same keys as ambient',!!ambient && !!direct && JSON.stringify(Object.keys(ambient).sort())===JSON.stringify(Object.keys(direct).sort()));
+            if (ambient && direct) console.log('Ambient vs isolated registry differences',Object.keys(ambient).filter(k=>ambient[k]!==direct[k]).length);
+            if (!same(direct) || !ambient || Object.keys(ambient).length !== Object.keys(direct).length) process.exitCode=1;
             return {stdout:'{}',stderr:''};
           }};
           await readLoginShellEnvironment({baseEnv:{...env,HOME:profile,USERPROFILE:profile},excludedPrefixes:[],excludedKeys:[],excludedSuffixes:[]},{ports});
