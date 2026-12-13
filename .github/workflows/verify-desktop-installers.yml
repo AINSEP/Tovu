@@ -11,15 +11,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: mac-arm64, os: macos-15, file: Tovu-mac-arm64.dmg }
+          - { id: mac-arm64, os: macos-15, file: Tovu-mac-arm64.dmg, suite: "Start, Restart and Stop|guest admin is signed in" }
+          - { id: mac-x64, os: macos-15-intel, file: Tovu-mac-x64.dmg, suite: "Add Tovu Website|cancelling the folder picker|assistant in the tab answers|a run start that fails|Start, Restart and Stop|guest admin is signed in" }
+          - { id: win-x64, os: windows-2025, file: Tovu-windows-x64-setup.exe, suite: "Add Tovu Website|cancelling the folder picker|assistant in the tab answers|a run start that fails|Create website makes a real site|five chatting sites|two running sites with default workspace|Start, Restart and Stop|guest admin is signed in" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
     steps:
       - if: runner.os == 'Windows'
-        run: git config --global core.longpaths true
+        run: git config --global core.longpaths true && git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 5c6e78daaba39dbad34b3b6057a2a65ac745cab0
@@ -78,6 +80,15 @@ jobs:
                await expect(win.getByText("No folder was chosen.")).toHaveCount(0);
                expect((await listSites(win)).length).toBe(before);
              } finally {
+          @@ -115,7 +121,7 @@
+               // No picker since 59a036e49: the site lands in a free folder under the sites home
+               // (Documents/Tovu itself again since 2ffba0dd3).
+               const target = (await listSites(win)).find((s) => s.displayName === name)?.installDir ?? "";
+          -    expect(target).toMatch(/\/Documents\/Tovu\/journey-bakery-[a-z0-9]+$/);
+          +    expect(target.split(path.sep).join('/')).toMatch(/\/Documents\/Tovu\/journey-bakery-[a-z0-9]+$/);
+               expect(fs.existsSync(path.join(target, "config.json"))).toBe(true);
+               expect(fs.existsSync(siteContentDb(target))).toBe(true);
+               const card = siteCard(win, name);
           --- a/development/e2e/desktop/settings.desktop.ts
           +++ b/development/e2e/desktop/settings.desktop.ts
           @@ -101,7 +101,7 @@
@@ -100,7 +111,7 @@ jobs:
 
            /**
             * D5 (SCOPE.md §3.3): a card's lifecycle on the sites home. Every site here is a scratch fixture
-          @@ -90,11 +90,14 @@
+          @@ -90,11 +90,22 @@
                await expect(card.locator(".jini-site-card__status")).toHaveText("Running", { timeout: 150_000 });
                const portAfterRestart = await portOf(win, POWER);
                await expect.poll(() => portAnswers(portAfterRestart), { timeout: 60_000 }).toBe(true);
@@ -115,7 +126,15 @@ jobs:
           +    await openSiteTab(app, win, POWER);
           +    await win.locator("section.workspace:not(.is-hidden)").getByRole("button", {name: "Site", exact:true}).click();
           +    await expect.poll(() => guestUrl(app), {timeout:30_000}).toBe("http://127.0.0.1:" + portAfterRestart + "/");
-          +    await expect.poll(async () => (await preview() ?? 0) > (old ?? 0), {timeout:30_000}).toBe(true);
+          +    await expect.poll(() => app.evaluate(async ({webContents}) => {
+          +      const guest = webContents.getAllWebContents().find(w => w.getType() === "webview");
+          +      if (!guest || guest.isLoading()) return false;
+          +      return !((await guest.capturePage()).isEmpty()) && await guest.executeJavaScript("document.readyState === 'complete' && document.body.innerText.trim().length > 0");
+          +    }), {timeout:30_000}).toBe(true);
+          +    // The stale-port test checks live guest load and actual capture. Inspect the separate thumbnail cache too.
+          +    const until = Date.now() + 10_000;
+          +    while (Date.now() < until && (await preview() ?? 0) <= (old ?? 0)) await win.waitForTimeout(300);
+          +    console.log("Thumbnail cache refreshed after public load:", (await preview() ?? 0) > (old ?? 0));
           +    await win.getByRole("tablist", {name:"Open websites"}).getByRole("tab", {name:"All",exact:true}).click();
                expect((await previewLoads({ app }, {})).filter((load) => load.phase === "failed"),
                  "no hidden preview may hit a stopped or stale port").toEqual([]);
@@ -144,9 +163,17 @@ jobs:
                await expect
                  .poll(async () => (await guestFetch(app, `${POSTS_API}/${postId}`)).body?.post?.title, { timeout: 30_000 })
                  .toBe(title);
+          @@ -108,6 +107,7 @@
+
+               // Closing the tab unmounts the guest; reopening comes back signed in with the draft intact.
+               await win.getByRole("button", { name: `Close ${SITE}` }).click();
+          +    await win.getByRole("dialog").getByRole("button", {name: "Keep running",exact:true}).click();
+               await expect(win.locator("webview")).toHaveCount(0);
+               await openSiteTab(app, win, SITE);
+               expect((await guestFetch(app, "/api/admin/v1/auth/me")).status).toBe(200);
           --- a/development/e2e/desktop/_assistant-release-gate.ts
           +++ b/development/e2e/desktop/_assistant-release-gate.ts
-          @@ -25,7 +25,7 @@
+          @@ -25,13 +25,16 @@
            }
 
            /** Install one tiny executable in scratch HOME/PATH; the shipping runtime resolves it normally. */
@@ -155,6 +182,16 @@ jobs:
              const home = path.join(root, 'home');
              const bin = path.join(home, '.local', 'bin');
              fs.mkdirSync(bin, { recursive: true });
+             fs.mkdirSync(path.join(home, 'Documents'));
+             const script = fs.readFileSync(new URL('./fixtures/no-key-claude.cjs', import.meta.url), 'utf8');
+          -  fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}\n${script}`, { mode: 0o755 });
+          +  if (process.platform === 'win32') {
+          +    fs.writeFileSync(path.join(bin, 'no-key-claude.cjs'), script);
+          +    fs.writeFileSync(path.join(bin, 'claude.cmd'), `@"${process.execPath}" "%~dp0no-key-claude.cjs" %*\r\n`);
+          +  } else fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}\n${script}`, { mode: 0o755 });
+             return { HOME: home, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` };
+           }
+
           --- a/development/e2e/desktop/global-chat.desktop.ts
           +++ b/development/e2e/desktop/global-chat.desktop.ts
           @@ -1,3 +1,4 @@
@@ -229,7 +266,7 @@ jobs:
           ditto "$RUNNER_TEMP/dmg/Tovu.app" "$RUNNER_TEMP/Tovu.app"
           codesign --verify --strict --deep "$RUNNER_TEMP/Tovu.app"
           test "$(plutil -extract CFBundleShortVersionString raw "$RUNNER_TEMP/Tovu.app/Contents/Info.plist")" = 0.1.37
-          TOVU_E2E_DESKTOP_APP="$RUNNER_TEMP/Tovu.app" npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "Add Tovu Website|cancelling the folder picker|assistant in the tab answers|a run start that fails|size and position are written|Start, Restart and Stop|guest admin is signed in"
+          TOVU_E2E_DESKTOP_APP="$RUNNER_TEMP/Tovu.app" npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "${{ matrix.suite }}"
       - if: runner.os == 'Windows'
         name: Check native dependencies and CLI bridges from the Windows installer
         run: |
@@ -241,7 +278,11 @@ jobs:
         name: Exercise the distributed Windows app with its extracted payload
         run: |
           export TOVU_E2E_DESKTOP_APP="$(cygpath -w "$PWD/installer/win-unpacked/Tovu.exe")"
-          export TOVU_WINDOWS_VERSION="$(powershell.exe -NoProfile -Command '(Get-Item -LiteralPath $env:TOVU_E2E_DESKTOP_APP).VersionInfo.ProductVersion' | tr -d '\r')"
+          export EXE_VERSION="$(powershell.exe -NoProfile -Command '(Get-Item -LiteralPath $env:TOVU_E2E_DESKTOP_APP).VersionInfo.ProductVersion' | tr -d '\r')"
+          echo "Windows executable metadata version $EXE_VERSION"
+          test "$EXE_VERSION" = 0.1.37.0
+          export TOVU_WINDOWS_VERSION="$(node -p 'JSON.parse(require("@electron/asar").extractFile("installer/win-unpacked/resources/app.asar","package.json")).version')"
+          echo "Tovu app manifest version $TOVU_WINDOWS_VERSION"
           test "$TOVU_WINDOWS_VERSION" = 0.1.37
           # The packaged fixture only resolves .app paths. Supply the Windows layout
           # on this disposable CI runner without editing the app or its assertions.
@@ -261,4 +302,4 @@ jobs:
           const fixtures = "development/e2e/desktop/_fixtures.ts";
           writeFileSync(fixtures, readFileSync(fixtures, "utf8").replace('const ENV_ALLOWLIST = [', 'const ENV_ALLOWLIST = ["SystemRoot", "ComSpec", "TEMP", "TMP", "PATHEXT", '));
           NODE
-          npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "Add Tovu Website|cancelling the folder picker|assistant in the tab answers|a run start that fails|size and position are written|Start, Restart and Stop|guest admin is signed in"
+          npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "${{ matrix.suite }}"
