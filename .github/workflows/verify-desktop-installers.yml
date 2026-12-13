@@ -27,27 +27,27 @@ jobs:
           mkdirSync(profile, {recursive:true});
           const keys = ['PATH','SystemRoot','windir','PATHEXT','TEMP','TMP','ComSpec'];
           const env = Object.fromEntries(keys.map(key => [key,process.env[key]]));
-          const variants = {
-            ambient: process.env,
-            fixture: {...env, HOME:profile, USERPROFILE:profile},
-            basic: {...env, HOME:profile},
-            alternate: {...env, PATH:undefined, HOME:profile, USERPROFILE:profile},
-            canonical: {...env, PATH:path.join(env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0'), HOME:profile, USERPROFILE:profile}
-          };
-          for(const [label,baseEnv] of Object.entries(variants)) {
-            const ports = {...real, runCommand:async input=>{
-              try {
-                const {stdout,stderr}=await real.runCommand(input);
-                console.log(label,'JSON object?',stdout.trim().startsWith('{'),'size',stdout.length,'stderr?',!!stderr);
-                return {stdout,stderr};
-              } catch(e) {
-                console.log(label, 'failure', e.name, e.code, e.signal, !!e.killed, String(e.stderr||'').match(/(?:ConvertTo-Json|not recognized|Exception|CommandNotFound|Cannot find|SystemRoot|timed out|profile)/gi));
-                throw e;
-              }
+          const { execFile } = await import('node:child_process');
+          const { promisify } = await import('node:util');
+          const exec = promisify(execFile);
+          async function probe(label, closeStdin, noProfile) {
+            const start = Date.now();
+            const ports = {...real, runCommand:async input => {
+              const {file,args,env,cwd}=input;
+              const call=exec(file,noProfile ? ['-NoProfile', ...args] : [...args],{env,cwd,timeout:10000,maxBuffer:1024*1024});
+              if (closeStdin) call.child.stdin.end();
+              try {return await call;}
+              catch(e){console.log(label, 'failure', e.name, e.code, e.signal, !!e.killed); throw e;}
             }};
             try {
-              await readLoginShellEnvironment({baseEnv,excludedPrefixes:['TOVU_','JINI_'],excludedKeys:['DATABASE_URL'],excludedSuffixes:['_ROOT_KEY']},{ports});
-              console.log(label,'resolved');
-            } catch { console.log(label,'unavailable'); }
+              await readLoginShellEnvironment({baseEnv:{...env, HOME:profile, USERPROFILE:profile},excludedPrefixes:['TOVU_','JINI_'],excludedKeys:['DATABASE_URL'],excludedSuffixes:['_ROOT_KEY']},{ports});
+              console.log(label,'resolved', Date.now()-start,'ms');
+              return true;
+            } catch { console.log(label,'unavailable',Date.now()-start,'ms'); return false; }
           }
+          await probe('control',false,false);
+          const resolved=await probe('end-stdin',true,false);
+          await probe('no-profile-control',false,true);
+          await probe('no-profile-end-stdin',true,true);
+          if (!resolved) process.exitCode=1;
           NODE
