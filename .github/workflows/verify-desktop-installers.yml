@@ -1,169 +1,53 @@
-name: Check Tovu Desktop 0.1.37 installers
+name: Diagnose Windows login environment for Tovu Desktop 0.1.37
 on:
   push:
     branches: [verify/desktop-0.1.37]
 permissions:
-  actions: read
   contents: read
 jobs:
-  installer:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-
-
-          - { id: win-x64, os: windows-2025, file: Tovu-windows-x64-setup.exe, suite: "two running sites with default workspace" }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
-    defaults:
-      run:
-        shell: bash
+  shell:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    defaults: { run: { shell: bash } }
     steps:
-      - if: runner.os == 'Windows'
-        run: git config --global core.longpaths true && git config --global core.autocrlf false
+      - run: git config --global core.longpaths true
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 5c6e78daaba39dbad34b3b6057a2a65ac745cab0
-          persist-credentials: false
+        with: { ref: 5c6e78daaba39dbad34b3b6057a2a65ac745cab0, persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 24, check-latest: true }
-      - if: runner.os == 'Windows'
-        run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
-      - run: npm ci
-      - name: Use the current Import, preview, guest and new post flows in the installer fixtures
-        run: |
-          git apply <<'PATCH'
-          --- a/development/e2e/desktop/_assistant-release-gate.ts
-          +++ b/development/e2e/desktop/_assistant-release-gate.ts
-          @@ -30,6 +30,15 @@
-             const bin = path.join(home, '.local', 'bin');
-             fs.mkdirSync(bin, { recursive: true });
-             fs.mkdirSync(path.join(home, 'Documents'));
-          +  if (process.platform === 'win32') {
-          +    fs.copyFileSync(path.resolve("installer/no-key.exe"), path.join(bin, "claude.exe"));
-          +    const roaming = path.join(home, "AppData", "Roaming");
-          +    const local = path.join(home, "AppData", "Local");
-          +    fs.mkdirSync(roaming, {recursive:true});
-          +    fs.mkdirSync(local, {recursive:true});
-          +    return { HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, WINDIR: process.env.WINDIR!,
-          +      PATH: bin + path.delimiter + (process.env.PATH ?? "") };
-          +  }
-             const script = fs.readFileSync(new URL('./fixtures/no-key-claude.cjs', import.meta.url), 'utf8');
-             fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}\n${script}`, { mode: 0o755 });
-             return { HOME: home, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` };
-          @@ -185,11 +194,24 @@
-               sites.push(dir);
-             }
-             const launch = await launchDesktop({ trackedSites: sites, env: fakeCliEnvironment({ root }) });
-          +  // Match only the known synthetic incident. Never export the complete process output.
-          +  let sample = "";
-          +  for (const pipe of [launch.app.process().stdout, launch.app.process().stderr]) {
-          +    pipe?.on("data", chunk => { sample = (sample + chunk.toString()).slice(-300_000); });
-          +  }
-             let owned: number[] = [];
-             try {
-               await openSites({ launch, names });
-               const accepted = await acceptRuns({ app: launch.app, count: names.length });
-          -    const evidence = await executionEvidence({ app: launch.app });
-          +    const evidence = await executionEvidence({ app: launch.app }).catch(error => {
-          +      const at = sample.lastIndexOf("Prepare assistant execution");
-          +      const scope = at === -1 ? "" : sample.slice(at, at+2200);
-          +      const signals = scope.match(/\b(?:EACCES|ENOENT|EPERM|ERR_[A-Z_]+|E2BIG|EINVAL|EISDIR|EBADF|ENOTDIR|ENAMETOOLONG|EPIPE|[A-Z][A-Za-z]*Error|spawn|error|spawnSync|path|invalid|undefined|null|not found|directory|socket|permission|failed|pipe|command|argument|Windows|win32|missing|cannot|not supported|not installed|too long|must|mcp|preflight|cli-launch|session-binding|tool-access-consent|agent-plugin-preparation|attachment-preparation|custom-instructions|[A-Za-z0-9.-]+\.[cm]?[jt]s:\d+:\d+)\b/gi) ?? [];
-          +      console.log("Sanitized preparation incident", at >= 0, [...new Set(signals)]);
-          +      const description = scope.match(/diagnostic["']?\s*[:=]\s*["']?([^\\\r\n]+?)(?:\\n|\r?\n|$)/i)?.[1];
-          +      if (description) console.log("Synthetic incident class",description.slice(0,260).replace(/[A-Za-z]:[\\/]\S+|\S*[:=]\S*|[\w-]{24,}|[^ ]*@[^ ]*/g,"[omitted]"));
-          +      throw error;
-          +    });
-               expect(evidence).toHaveLength(names.length);
-               for (const [index, row] of evidence.entries()) {
-                 expect(row.childPid).toBeGreaterThan(0);
-
-          PATCH
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: ${{ matrix.id }}
-          path: installer
-          run-id: 49050365934
-          github-token: ${{ github.token }}
-      - name: Verify installer digest
-        working-directory: installer
+      - run: npm ci --ignore-scripts --workspace apps/desktop
+      - name: Classify Jini shell bootstrap without exposing environment values
         run: |
           node --input-type=module <<'NODE'
-          import { createHash } from "node:crypto";
-          import { createReadStream, readFileSync } from "node:fs";
-          const file = "${{ matrix.file }}";
-          const hash = createHash("sha256");
-          for await (const chunk of createReadStream(file)) hash.update(chunk);
-          const digest = hash.digest("hex");
-          if (readFileSync(file + ".sha256", "utf8").trim() !== digest + "  " + file) throw Error("Installer checksum mismatch");
-          console.log(file, digest);
-          NODE
-      - if: runner.os == 'macOS'
-        name: Verify and exercise the distributed Mac app
-        run: |
-          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/dmg" "installer/${{ matrix.file }}"
-          trap 'hdiutil detach "$RUNNER_TEMP/dmg"' EXIT
-          ditto "$RUNNER_TEMP/dmg/Tovu.app" "$RUNNER_TEMP/Tovu.app"
-          codesign --verify --strict --deep "$RUNNER_TEMP/Tovu.app"
-          test "$(plutil -extract CFBundleShortVersionString raw "$RUNNER_TEMP/Tovu.app/Contents/Info.plist")" = 0.1.37
-          TOVU_E2E_DESKTOP_APP="$RUNNER_TEMP/Tovu.app" npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "${{ matrix.suite }}"
-      - if: runner.os == 'Windows'
-        name: Check native dependencies and CLI bridges from the Windows installer
-        run: |
-          7z x "installer/${{ matrix.file }}" -oinstaller/nsis -y
-          7z x 'installer/nsis/$PLUGINSDIR/app-64.7z' -oinstaller/win-unpacked -y
-          node apps/desktop/scripts/smoke-native.ts --platform-dir ../../installer
-          node apps/desktop/scripts/smoke-bridge.ts --platform-dir ../../installer
-      - if: runner.os == 'Windows'
-        name: Exercise the distributed Windows app with its extracted payload
-        run: |
-          # Native test executable equivalent of fixtures/no-key-claude.cjs.
-          # The PID checked by the journey must belong to the process the app launched.
-          cat > installer/no-key.cs <<'CS'
-          using System;
-          using System.Diagnostics;
-          using System.IO;
-          class NoKeyFixture {
-            static void Main(string[] args) {
-              if (Array.IndexOf(args, "--version") >= 0) Console.WriteLine("2.1.309 (Claude Code)");
-              else if (Array.IndexOf(args,"--help") >= 0) Console.WriteLine("--output-format --input-format --verbose --include-partial-messages --permission-mode --allowedTools --disallowedTools --mcp-config --strict-mcp-config");
-              else if (Array.IndexOf(args,"auth") >= 0 && Array.IndexOf(args,"status") >= 0) Console.WriteLine("{\"loggedIn\":true,\"authMethod\":\"release-gate-fixture\"}");
-              else {
-                var site = Path.GetFileName(Directory.GetCurrentDirectory());
-                Console.WriteLine("{\"type\":\"system\",\"subtype\":\"init\",\"model\":\"release-gate-no-key\",\"session_id\":\"gate:" + site + ":" + Process.GetCurrentProcess().Id + "\"}");
-                Console.WriteLine("{\"type\":\"assistant\",\"error\":\"RELEASE_GATE_NO_MODEL_KEY\",\"message\":{\"id\":\"no-key\",\"content\":[{\"type\":\"text\",\"text\":\"Release gate: no model key was provided. Supply a model key to generate a reply.\"}]}}");
-                Console.Out.Flush();
-                while (Console.ReadLine() != null) {}
+          import { readLoginShellEnvironment, nodeLoginShellPorts } from '@jini-ai/platform/child-environment';
+          import { mkdirSync } from 'node:fs';
+          import path from 'node:path';
+          const real = nodeLoginShellPorts();
+          const profile = path.join(process.env.TEMP, 'tovu-login-probe');
+          mkdirSync(profile, {recursive:true});
+          const keys = ['PATH','SystemRoot','windir','PATHEXT','TEMP','TMP','ComSpec'];
+          const env = Object.fromEntries(keys.map(key => [key,process.env[key]]));
+          const variants = {
+            ambient: process.env,
+            fixture: {...env, HOME:profile, USERPROFILE:profile},
+            basic: {...env, HOME:profile},
+            alternate: {...env, PATH:undefined, HOME:profile, USERPROFILE:profile},
+            canonical: {...env, PATH:path.join(env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0'), HOME:profile, USERPROFILE:profile}
+          };
+          for(const [label,baseEnv] of Object.entries(variants)) {
+            const ports = {...real, runCommand:async input=>{
+              try {
+                const {stdout,stderr}=await real.runCommand(input);
+                console.log(label,'JSON object?',stdout.trim().startsWith('{'),'size',stdout.length,'stderr?',!!stderr);
+                return {stdout,stderr};
+              } catch(e) {
+                console.log(label, 'failure', e.name, e.code, e.signal, !!e.killed, String(e.stderr||'').match(/(?:ConvertTo-Json|not recognized|Exception|CommandNotFound|Cannot find|SystemRoot|timed out|profile)/gi));
+                throw e;
               }
-            }
+            }};
+            try {
+              await readLoginShellEnvironment({baseEnv,excludedPrefixes:['TOVU_','JINI_'],excludedKeys:['DATABASE_URL'],excludedSuffixes:['_ROOT_KEY']},{ports});
+              console.log(label,'resolved');
+            } catch { console.log(label,'unavailable'); }
           }
-          CS
-          powershell.exe -NoProfile -Command '& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /out:installer\no-key.exe installer\no-key.cs; exit $LASTEXITCODE'
-          installer/no-key.exe --version
-          export TOVU_E2E_DESKTOP_APP="$(cygpath -w "$PWD/installer/win-unpacked/Tovu.exe")"
-          export EXE_VERSION="$(powershell.exe -NoProfile -Command '(Get-Item -LiteralPath $env:TOVU_E2E_DESKTOP_APP).VersionInfo.ProductVersion' | tr -d '\r')"
-          echo "Windows executable metadata version $EXE_VERSION"
-          test "$EXE_VERSION" = 0.1.37.0
-          export TOVU_WINDOWS_VERSION="$(node -p 'JSON.parse(require("@electron/asar").extractFile("installer/win-unpacked/resources/app.asar","package.json")).version')"
-          echo "Tovu app manifest version $TOVU_WINDOWS_VERSION"
-          test "$TOVU_WINDOWS_VERSION" = 0.1.37
-          # The packaged fixture only resolves .app paths. Supply the Windows layout
-          # on this disposable CI runner without editing the app or its assertions.
-          node --input-type=module <<'NODE'
-          import { readFileSync, writeFileSync } from "node:fs";
-          const file = "development/e2e/desktop/_app-target.ts";
-          const anchor = "const inputPath = path.resolve(appPath);";
-          const source = readFileSync(file, "utf8");
-          if (!source.includes(anchor)) throw Error("Unknown packaged app resolver");
-          writeFileSync(file, source.replace(anchor, anchor + `
-            if (process.platform === "win32" && path.basename(inputPath) === "Tovu.exe") {
-              if (!fs.statSync(inputPath).isFile()) throw Error("Missing Tovu.exe");
-              const bundlePath = path.dirname(inputPath);
-              return { inputPath, bundlePath, executablePath: inputPath, version: process.env.TOVU_WINDOWS_VERSION!,
-                payloadRoot: path.join(bundlePath, "resources", "tovu") };
-            }`));
-          const fixtures = "development/e2e/desktop/_fixtures.ts";
-          writeFileSync(fixtures, readFileSync(fixtures, "utf8").replace('const ENV_ALLOWLIST = [', 'const ENV_ALLOWLIST = ["SystemRoot", "ComSpec", "TEMP", "TMP", "PATHEXT", '));
           NODE
-          npm run e2e:desktop:app -- --workers=1 --retries=0 --grep "${{ matrix.suite }}"
