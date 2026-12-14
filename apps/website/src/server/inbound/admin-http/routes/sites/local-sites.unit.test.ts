@@ -6,7 +6,7 @@ import express from "express";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { registerLocalSitesRoutes, type LocalSitesRouteDeps } from "#src/server/runtime/composition/modules/sites";
+import { runningSiteOrigins, registerLocalSitesRoutes, type LocalSitesRouteDeps } from "#src/server/runtime/composition/modules/sites";
 import { createCapturingResponse, extractRouteHandler, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { createLocalSiteSupervisor, type LocalSiteProcessPort } from "#src/platform/site-dir/local-site-supervisor";
 
@@ -144,4 +144,23 @@ test("Sites lifecycle tools preserve host, running-site and restore-conflict gua
   await call("sites_stop_site", { name: "alpha" });
   assert.deepEqual(await call("sites_trash_site", { name: "alpha" }), { site: { id: "trash-id", name: "alpha", displayName: "alpha" } });
   await assert.rejects(call("sites_restore_site", { id: "alpha--00000000-0000-0000-0000-000000000000" }), /SITE_ALREADY_EXISTS/);
+});
+
+test("screenshots follow the supervisor's running peers and never grant a daemon or external port", () => {
+  const { deps, supervisor, disable } = fixture();
+  const peer = { name: "peer", status: "running" as const, port: 4411, daemonPort: 4412, pid: 1, adminUrl: "https://localhost:4411/admin/" };
+  supervisor.list = () => [
+    peer, { ...peer, name: "owner", port: 4413, adminUrl: "https://localhost:4413/admin/" },
+    { ...peer, status: "starting" }, { ...peer, status: "crashed" }, { ...peer, external: true },
+    { ...peer, adminUrl: "https://localhost:4412/admin/" }, { ...peer, adminUrl: "https://example.org:4411/admin/" },
+    { ...peer, port: null }, { ...peer, adminUrl: null },
+  ];
+  const read = () => runningSiteOrigins({ deps });
+  assert.deepEqual(read(), ["https://localhost:4411"]);
+  supervisor.list = () => [{ ...peer, status: "stopped" }];
+  assert.deepEqual(read(), []);
+  supervisor.list = () => [{ ...peer, port: 4415, adminUrl: "http://localhost:4415/admin/" }];
+  assert.deepEqual(read(), ["http://localhost:4415"]);
+  disable();
+  assert.deepEqual(read(), []);
 });

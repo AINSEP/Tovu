@@ -45,3 +45,9 @@ test("a valid but unreachable private channel reports the native transport as un
   assert.ok(capture);
   await assert.rejects(capture.captureUrl(request), { name: "RenderServiceError", code: "load-failed", message: "desktop capture channel unavailable" });
 });
+
+test("live site discovery validates the same inherited desktop capability as capture", async () => {
+  const capture = desktopRenderForHost({ env: { JINI_DESKTOP_RENDER_URL: "https://example.test/capture" } });
+  assert.ok(capture);
+  await assert.rejects(capture.allowedLocalOrigins(), { name: "RenderServiceError", code: "load-failed" });
+});
