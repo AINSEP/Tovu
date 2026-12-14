@@ -388,8 +388,8 @@ test("the scan finds the known exchange openers (guards against a scan that sile
     // Jini (`renderA2uiSurface`, @jini-ai/agentic/render-surface). The test below pins that opener.
     // Through `humanConfirmedToolHandler`'s `dialog:` spec, not a direct call.
     "taxonomy_execute_merge_term",
-    // Routine writers open their own card inside the handler (P3-T4.T), through the injected requireHumanConfirm.
-    "routine_create", "routine_set_enabled", "routine_delete",
+    // Routine deletion opens its own card inside the handler (P3-T4.T), through the injected requireHumanConfirm.
+    "routine_delete",
   ]) {
     assert.ok(scan.toolIds.has(id), `expected the scan to find '${id}'`);
   }
@@ -425,12 +425,9 @@ test("every allowlisted id opens an exchange or is a named carve-out", () => {
   assert.deepEqual(unexplained, []);
 });
 
-// P3-T4.T: the three routine writers open a card inside the handler and are redeemable; the read-only list opens nothing.
-test("routine create, set-enabled and delete are card-opening and redeemable; routine_list is neither and is not on the callback allowlist", () => {
-  for (const id of ["routine_create", "routine_set_enabled", "routine_delete"]) {
-    assert.ok(scan.toolIds.has(id), `${id} opens a human-confirm card`);
-    assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), `${id} is redeemable`);
+test("only routine deletion opens a card and accepts its response", () => {
+  for (const id of ["routine_create", "routine_set_enabled", "routine_list", "routine_delete"]) {
+    assert.equal(scan.toolIds.has(id), id === "routine_delete", id);
+    assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), id === "routine_delete", id);
   }
-  assert.equal(scan.toolIds.has("routine_list"), false);
-  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("routine_list"), false);
 });
