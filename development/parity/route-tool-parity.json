@@ -4090,7 +4090,6 @@
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "A09",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#DockShell:63bbc4540f61": "A08",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#PushToTalkMicButton:eb3fc3262d2b": "A06",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#button:88cc0b35c4a7": "A08",
     "apps/admin/src/components/AssistantDock/chat-cleanup-kit.tsx#Button.onPress:76e83281e8c3": "A09",
     "apps/admin/src/components/EmbedInsertControl/EmbedInsertControl.tsx#JiniEmbedInsertControl:52f59bc3070e": "A42",
     "apps/admin/src/components/Select/Select.tsx#PackageSelect:e006d6e94399": "A24",
