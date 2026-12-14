@@ -31,6 +31,7 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
     | "routines" | "routinesReleaseEnabled" | "routineApprovalReceiptsFor" | "siteStorage"> = {}): void {
   const byokAssistantModule = bootAssistantByok({ app, errors, routeDeps, internalRouter, bootWorkByDeps, reporter }, options);
   options.onShutdown?.({ shutdown: () => {
+    byokAssistantModule.mailboxes?.shutdown();
     void byokAssistantModule.shutdownDesktopSiteTools({}, {}).catch(error => {
       reporter.record({ error, step: "Close desktop site tools", operation: "desktop-site-tools.shutdown" });
     });
@@ -64,6 +65,7 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
 
     // Durable transcripts live in the site's storage, separate from the daemon's run execution.
     mountRoutes({ app, errors, mod: createAssistantChatsModule(routeDeps, {
+      closeMailbox: byokAssistantModule.mailboxes?.close,
       recoverInterrupted: options.recoverAssistantChatRuns,
       onBootWork: options.onBootWork,
       ...(options.assistantRoutineBoot ? { routineBoot: options.assistantRoutineBoot } : {}),

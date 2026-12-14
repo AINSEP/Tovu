@@ -98,6 +98,7 @@ async function maybeNameFromFirstUserMessage(
 }
 
 interface AssistantChatsModuleOptions {
+  readonly closeMailbox?: (input: { principalId: string; conversationId: string }) => void;
   /** Tests inject one with a fake daemon; production builds the real one over `deps.chatRunLedger`. */
   readonly finalizer?: AssistantRunFinalizer;
   /** Only the site-serving composition opts in; export apps must never repair live turns. */
@@ -109,7 +110,7 @@ interface AssistantChatsModuleOptions {
   readonly cleanupPreviews?: CleanupPreviewStore;
 }
 
-type ChatsRouteContext = { deps: RouteDeps; finalizer: AssistantRunFinalizer };
+type ChatsRouteContext = { closeMailbox?: AssistantChatsModuleOptions["closeMailbox"]; deps: RouteDeps; finalizer: AssistantRunFinalizer };
 type ChatRoute = (req: Request, res: Response, next: NextFunction) => void;
 
 /** The store for whoever is making this request, and nobody else. */
@@ -374,7 +375,11 @@ function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
     if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
     const store = storeFor({ deps: context.deps, res });
     cancelUnfinishedRuns({ context, store, id })
-      .then(() => closeAssistantChat({ conversationId: id, principalId: getAuthedPrincipal(res).id }))
+      .then(() => {
+        const chat = { conversationId: id, principalId: getAuthedPrincipal(res).id };
+        context.closeMailbox?.(chat);
+        return closeAssistantChat(chat);
+      })
       .then(() => store.delete({ id }))
       .then(() => res.status(204).end())
       .catch(next);
@@ -476,7 +481,7 @@ function saveChatMessageRoute(context: ChatsRouteContext): ChatRoute {
 }
 
 export function createAssistantChatsModule(deps: RouteDeps, options: AssistantChatsModuleOptions = {}): ServerModuleHandle<RouteRegistration> {
-  const context: ChatsRouteContext = { deps, finalizer: buildChatsFinalizer({ deps, options }) };
+  const context: ChatsRouteContext = { closeMailbox: options.closeMailbox, deps, finalizer: buildChatsFinalizer({ deps, options }) };
   return {
     name: "assistant-chats",
     registerRoutes: ({ app, errors }, _options = {}) => {

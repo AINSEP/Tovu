@@ -80,6 +80,7 @@ type PluginPreflightPorts = {
 };
 
 type ComponentCatalogDeps = {
+  onCatalog?: (run: DurableRunHead) => Promise<void>;
   runStore: Pick<DurableRunStore, "find"> | undefined; workspaceId: string;
   plugins?: PluginPreflightPorts;
   core?: Parameters<typeof registerAgentDaemonCoreRoutes>[0]["deps"];
@@ -94,7 +95,7 @@ type ComponentCatalogDeps = {
  * @param required.reporter The site's one reporter: a tool-RPC route incident, and a stream the bridge loses after headers, are each one record under one ERR- id.
  * @complexity O(1) setup.
  */
-export function registerAssistantToolExecRoutes({ router, reporter, toolSurface, runStore, workspaceId, components, plugins, core }: {
+export function registerAssistantToolExecRoutes({ router, reporter, toolSurface, runStore, workspaceId, components, plugins, core, onCatalog }: {
   router: InternalRouteTarget; reporter: ErrorReporter; toolSurface: Pick<AdminCommandSurface, "daemonCalls">;
 } & ComponentCatalogDeps, _optional = {}): void {
   const tokenEnv: NodeJS.ProcessEnv = { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } };
@@ -102,7 +103,7 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
   // The routes read their own body after their caller gate, so no parser sits above the list and the raw stream is handed on.
   const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: toolSurface.daemonCalls.listToolsFor, env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
     tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR,
-    authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins }),
+    authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins, onCatalog }),
     runWithContext: ({ context, fn }) => runWithDaemonCallContext({ context: parseDaemonCallContext({ value: context }), fn }),
   });
   mountJiniRoutes({ app: router, routes }, { rawBody: true, reporter });
@@ -273,7 +274,8 @@ function namedRun(request: Parameters<AuthorizeToolRun>[0]): { runId: unknown; p
 /** Binds both RPC routes to this site's current answer attempt. Wire identity and roles confer no
  * authority; only the stored principal is forwarded. A read-only request may still attenuate it.
  * Missing storage fails closed. One indexed lookup per request; O(1) extra space. A storage failure is thrown, so it reaches the host's error path and nothing executes. */
-function requireSiteToolRun({ runStore, workspaceId, plugins }: {
+function requireSiteToolRun({ runStore, workspaceId, plugins, onCatalog }: {
+  onCatalog?: ComponentCatalogDeps["onCatalog"];
   runStore: Pick<DurableRunStore, "find"> | undefined; workspaceId: string;
   plugins?: PluginPreflightPorts;
 }, _optional = {}): AuthorizeToolRun {
@@ -284,7 +286,10 @@ function requireSiteToolRun({ runStore, workspaceId, plugins }: {
     if (!runStore || typeof runId !== "string" || typeof principalId !== "string") return refuse();
     const run = await findLiveSiteToolRun({ runStore, runId, workspaceId, principalId, plugins });
     if (!run) return refuse();
-    if (request.kind === "catalog") return { allowed: true as const };
+    if (request.kind === "catalog") {
+      await onCatalog?.(run);
+      return { allowed: true as const };
+    }
     // The principal replaces whatever the caller wrote; every other field it sent is dropped. Its id is the stored run's own:
     // `findLiveSiteToolRun` returned the run only because the stored principal equals the one named, so the two cannot differ.
     return { allowed: true as const, principal: { id: principalId, ...(toolAccess === "read-only" ? { toolAccess: "read-only" as const } : {}) } };

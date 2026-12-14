@@ -30,13 +30,14 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 
 // Peer text has no owner authority. Save it without launching a run, creating an approval
 // receipt or handing the text back to Claude. The store upserts the reply under the same id.
-export async function appendPeerMessage({ deps, input }: {
+export async function appendPeerMessage({ deps, input, mailbox = false }: {
+  mailbox?: boolean;
   deps: Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "chatRunLedger" | "chatHistory">;
   input: DaemonPeerRequest["input"];
 }): Promise<void> {
   const run = await deps.chatRunLedger.durable?.find({ runId: input.runId }, {});
   if (!run?.principalId || run.workspaceId !== deps.workspaceId || run.principalId !== await deps.ownerPrincipalId
-    || run.cancelReason || (run.request.agentId && run.request.agentId !== "claude")) {
+    || run.cancelReason || (!mailbox && run.request.agentId && run.request.agentId !== "claude")) {
     throw new Error("The peer message has no matching owner chat. Reopen the chat and ask the sender to resend.");
   }
   const store = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: run.principalId });
@@ -44,7 +45,7 @@ export async function appendPeerMessage({ deps, input }: {
   const id = "peer-" + createHash("sha256").update(JSON.stringify([conversationId, input.uuid])).digest("hex");
   const prior = await store.message?.({ conversationId, messageId: id });
   if (prior && !input.reply) return;
-  const saved = await store.appendMessage({ conversationId, message: peerChatMessage({ id, ...input }) });
+  const saved = await store.appendMessage({ conversationId, message: peerChatMessage({ id, ...input, mailbox }) });
   if (!saved) throw new Error("The chat was closed before the peer message arrived. Reopen the chat to reconnect.");
 }
 

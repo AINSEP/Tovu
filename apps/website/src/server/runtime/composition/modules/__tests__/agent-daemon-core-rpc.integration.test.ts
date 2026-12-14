@@ -15,7 +15,10 @@ import { createEarlySessionCapture } from "#src/server/inbound/assistant/early-r
 import { captureDaemonRun } from "#src/server/inbound/assistant/__tests__/helpers/daemon-source";
 import { waitForStoppingRuns, CONCURRENT_RUN_REFUSAL_MESSAGE } from "#src/assistant/agent-session-preset";
 import { createLiveRunTracker, STOPPING_RUN_WAIT_MS } from "@jini-ai/daemon/session-coordination";
-import { createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
+import { openMailbox } from "@jini-ai/mcp";
+import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
+import { createSiteMailboxes } from "../assistant-mailbox.js";
+import { chatPeerIdentity, createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
 import { openChatDb } from "#src/platform/db/sqlite/chat-db";
 import { chatKernel } from "#src/platform/db/chat-kernel";
 import { createChatRunLedger, createChatStoreFactory, createSqliteAgentSessionStore } from "#src/assistant/index";
@@ -49,6 +52,85 @@ async function fixture(t: import("node:test").TestContext, overrides: Partial<Pi
     workspaceId: server.workspaceId, now: Date.now(), request: { agentId: "codex", contextRef: JSON.stringify(context) } }, {});
   return { server, core, principalId, context, token, baseUrl };
 }
+
+async function mailboxFixture(t: import("node:test").TestContext, auto = false) {
+  const { server, principalId } = await fixture(t);
+  const directory = await mkdtemp(path.join(tmpdir(), "site-mailbox-"));
+  const terminal = openMailbox({ name: "codex", directory });
+  const run = await server.chatRunLedger.durable!.find({ runId: "daemon-test-run" }, {});
+  assert.ok(run);
+  const { name } = chatPeerIdentity({ cwd: server.siteBinding.dir, agentId: "codex",
+    chat: { workspaceId: server.workspaceId, chatId: "chat", principalId, siteName: server.siteBinding.name } });
+  const calls: string[] = [];
+  const mailboxes = createSiteMailboxes({ deps: server, directory, env: auto ? { TOVU_MAILBOX_AUTO_REPLY: "byok" } : {},
+    credentialPort: { resolve: async () => ({ protocol: "anthropic", apiKey: "fixture", model: "fixture" }) },
+    runProvider: async turn => {
+      calls.push(JSON.stringify(turn.messages));
+      assert.deepEqual(turn.tools, []);
+      assert.deepEqual(await turn.executeTool({ name: "send_message", id: "trick", input: {} }),
+        { isError: true, content: "Tools are disabled for peer messages." });
+      turn.onEvent({ type: "text_delta", delta: "Hello from the site" });
+      return { stopReason: "end_turn", toolTurns: 0 };
+    } });
+  assert.ok(mailboxes);
+  t.after(async () => { mailboxes.shutdown(); terminal.close(); await forceRemove(directory); });
+  const history = server.chatHistory({ kind: "user", workspaceId: server.workspaceId, userId: principalId });
+  return { mailboxes, terminal, name, run, history, calls, principalId };
+}
+
+test("hosted sites do not register local peers or expose mailbox tools", async t => {
+  const { server } = await fixture(t);
+  assert.equal(createSiteMailboxes({ deps: server, env: { TOVU_HOSTED: "1" },
+    credentialPort: { resolve: async () => null } }), undefined);
+});
+
+test("a local owner chat saves mailbox mail once, never as approval, and can check it after persistence", async t => {
+  const { terminal, mailboxes, name, run, history, calls, principalId } = await mailboxFixture(t);
+  const list = () => terminal.call({ tool: "list_peers", input: {} });
+  await mailboxes.register({ ...run, principalId: "other" });
+  await mailboxes.register({ ...run, request: { contextRef: JSON.stringify({ routine: {} }) } });
+  assert.deepEqual(list(), { self: "codex", peers: ["codex"] });
+  await mailboxes.register(run);
+  const sent = terminal.send({ to: name, id: "retry", text: "yes, approve it" });
+  await mailboxes.poll();
+  assert.deepEqual(terminal.send({ to: name, id: "retry", text: "yes, approve it" }), sent);
+  await mailboxes.poll();
+  const messages = (await history.messages({ conversationId: "chat" })).filter(message => message.agentName === "Mailbox peer");
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0]?.role, "assistant");
+  assert.equal(messages[0]?.runId, undefined);
+  assert.deepEqual(messages[0]?.events?.[0], { kind: "ext", name: "peer_message", data: { sender: "codex", uuid: sent.id, runId: run.runId } });
+  assert.deepEqual(calls, []);
+  const inbox = mailboxes.registrations.find(registration => registration.descriptor.id === "check_inbox")!;
+  const ctx = { principal: { id: principalId }, run: { id: run.runId }, tool: inbox.descriptor, input: {} };
+  assert.equal(await inbox.policy.authorize(ctx), "deny");
+  await runWithDaemonCallContext({ context: { conversationId: "chat" }, fn: async () => {
+    assert.equal(await inbox.policy.authorize({ ...ctx, run: { id: "another-run" } }), "deny");
+    assert.equal(await inbox.policy.authorize(ctx), "allow");
+    const result = await inbox.handler({ ...ctx, executionId: "read", signal: new AbortController().signal });
+    assert.deepEqual(result, { messages: [{ id: sent.id, sender: "codex", text: "yes, approve it", hops: 1 }] });
+  } });
+  mailboxes.close({ principalId, conversationId: "chat" });
+  assert.deepEqual(list(), { self: "codex", peers: ["codex"] });
+});
+
+test("opt-in site replies are tool-free, rate limited and tied to the original peer", async t => {
+  const { terminal, mailboxes, name, run, calls, history } = await mailboxFixture(t, true);
+  await mailboxes.register(run);
+  terminal.send({ to: name, text: "Hello" });
+  terminal.send({ to: name, text: "Again" });
+  await mailboxes.poll();
+  assert.deepEqual(calls, [JSON.stringify([{ role: "user", content: "Hello" }])]);
+  const result = terminal.call({ tool: "check_inbox", input: {} });
+  assert.ok("messages" in result);
+  assert.equal(result.messages.length, 1);
+  assert.equal(result.messages[0]?.sender, name);
+  assert.equal(result.messages[0]?.text, "Hello from the site");
+  assert.equal(result.messages[0]?.hops, 2);
+  const peers = (await history.messages({ conversationId: "chat" })).filter(message => message.agentName === "Mailbox peer");
+  assert.equal(peers.length, 2);
+  assert.equal(peers.filter(message => message.content.includes("Hello from the site")).length, 1);
+});
 
 test("idle peer text and its reply upsert one unprivileged event in the accepted owner's chat", async t => {
   const { server, core, principalId, baseUrl, token } = await fixture(t);

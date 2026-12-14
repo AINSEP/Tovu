@@ -89,6 +89,8 @@ import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { AttachmentLookup } from "@jini-ai/daemon/http";
 
+import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
+import { createSiteMailboxes } from "./assistant-mailbox.js";
 import { handleTurn, rememberByokSources, type ByokTurnContext, type LiveByokToolRun } from "./assistant-byok-turn.js";
 
 export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
@@ -109,6 +111,7 @@ export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
  */
 interface AssistantByokModuleHandle extends ServerModuleHandle {
   readonly toolSurface: AdminCommandSurface;
+  readonly mailboxes?: ReturnType<typeof createSiteMailboxes>;
   readonly shutdownDesktopSiteTools: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   /** Mounts the agent daemon's tool RPC over `toolSurface` (`assistant-tool-exec.ts`). */
   readonly registerToolExecRoutes: (required: { readonly router: InternalRouteTarget }) => void;
@@ -215,9 +218,12 @@ function byokModuleHandle({ localAccess, context, serverFederation }: {
   context: ByokTurnContext; serverFederation: ReturnType<typeof createAssistantServerFederation>;
 }, _optional = {}): AssistantByokModuleHandle {
   const { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns } = context;
+  const mailboxes = routeDeps.adminAssistantEnabled && routeDeps.chatRunLedger.durable
+    ? createSiteMailboxes({ deps: routeDeps, credentialPort: context.credentialPort, env: process.env, runProvider: context.runProvider })
+    : undefined;
   let desktopTools: ReturnType<typeof registerLazyDesktopSiteToolRoutes> | undefined;
   return {
-    name: "assistant-byok",
+    name: "assistant-byok", mailboxes,
     toolSurface: resolvedToolSurface,
     shutdownDesktopSiteTools: async (_required, _optional = {}) => { await desktopTools?.close({}); },
     activateServerFederation: ({ router }) => {
@@ -235,17 +241,22 @@ function byokModuleHandle({ localAccess, context, serverFederation }: {
       execute: (call, options) => resolvedToolSurface.executor.execute(call, options),
       describe: ({ toolId }) => resolvedToolSurface.registry.list({}).find(descriptor => descriptor.id === toolId),
     } }),
-    registerToolExecRoutes: ({ router }) => registerAssistantToolExecRoutes({ router, reporter, toolSurface: { daemonCalls: serverFederation.daemonCalls },
-      runStore: routeDeps.chatRunLedger.durable, workspaceId: routeDeps.workspaceId, components: routeDeps, core: routeDeps,
-      plugins: { controller: automaticPluginRuns, emit: publishDaemonPluginEvent,
-        pinnedPrefix: async ({ pluginRefIds }) => {
-          await Promise.all([routeDeps.pluginRuntimeReady, routeDeps.siteTitleReady]);
-          const result = await resolveAgentPluginRefs({ pluginRefIds: omitPlaybook({ items: translateRetiredPluginRefs({ pluginRefIds }) }), workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
-          return result.ok ? result.promptPrefix : null;
+    registerToolExecRoutes: ({ router }) => {
+      for (const registration of mailboxes?.registrations ?? []) {
+        resolvedToolSurface.registry.register(applyToolApprovalPolicy({ registration, surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges } }));
+      }
+      registerAssistantToolExecRoutes({ router, reporter, toolSurface: { daemonCalls: serverFederation.daemonCalls },
+        onCatalog: mailboxes?.register, runStore: routeDeps.chatRunLedger.durable, workspaceId: routeDeps.workspaceId, components: routeDeps, core: routeDeps,
+        plugins: { controller: automaticPluginRuns, emit: publishDaemonPluginEvent,
+          pinnedPrefix: async ({ pluginRefIds }) => {
+            await Promise.all([routeDeps.pluginRuntimeReady, routeDeps.siteTitleReady]);
+            const result = await resolveAgentPluginRefs({ pluginRefIds: omitPlaybook({ items: translateRetiredPluginRefs({ pluginRefIds }) }), workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
+            return result.ok ? result.promptPrefix : null;
+          },
+          refusalPrefix: () => resolvedToolSurface.federation?.refusalPrefix() ?? "",
         },
-        refusalPrefix: () => resolvedToolSurface.federation?.refusalPrefix() ?? "",
-      },
-    }, {}),
+      }, {});
+    },
     registerRoutes: ({ app }, _options = {}) => {
       desktopTools = registerLazyDesktopSiteToolRoutes({ app, deps: routeDeps, reporter, calls: serverFederation.daemonCalls }, {});
       registerByokTurnRoute({ app, context }, {});
