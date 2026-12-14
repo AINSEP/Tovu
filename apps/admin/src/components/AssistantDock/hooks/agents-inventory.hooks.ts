@@ -1,7 +1,9 @@
 import { getResumeCapableAgentIds as jiniGetResumeCapableAgentIds, resetResumeCapableAgentIds as jiniResetResumeCapableAgentIds, recordAgents as jiniRecordAgents, fetchAgents as jiniFetchAgents, rescanAgentsInto as jiniRescanAgentsInto, useAgentsLoader as jiniUseAgentsLoader, readDaemonOnline as jiniReadDaemonOnline, type AgentsLoader } from "@jini-ai/admin/shell/components/AssistantDock/hooks/agents-inventory.hooks";
 import { type ChatPaneAgent } from "@jini-ai/chat/react";
+import { useSyncExternalStore } from "react";
 
-import { ApiError, authenticatedAdminRequest } from "@/lib/admin-http/request";
+import { ApiError, authenticatedAdminRequest, type AuthenticatedAdminRequestOptions } from "@/lib/admin-http/request";
+import { localAgentDiscovery } from "@/lib/execution-settings";
 import { writeAgentsSnapshot } from "@/lib/shell-collaborators";
 import { useCachedLoader } from "@jini-ai/ui/fetch-query";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
@@ -47,8 +49,20 @@ export function recordAgents<T extends readonly ChatPaneAgent[]>(
   return jiniRecordAgents({ agents, writeAgentsSnapshot, resumeCapableAgentIds });
 }
 
+// Query keys isolate the lists, but a late response could still overwrite the shared resume set and snapshot.
+async function requestInventory<T>(
+  input: Parameters<typeof authenticatedAdminRequest>[0], options?: AuthenticatedAdminRequestOptions,
+): Promise<T> {
+  const discovery = localAgentDiscovery.getSnapshot();
+  const response = await authenticatedAdminRequest<T>(input, options);
+  if (discovery !== localAgentDiscovery.getSnapshot()) {
+    throw new DOMException("A newer CLI scan finished. Use the refreshed model list.", "AbortError");
+  }
+  return response;
+}
+
 async function fetchAgents(): Promise<ChatPaneAgent[]> {
-  return jiniFetchAgents({ request: authenticatedAdminRequest, agentsUrl: AGENTS_URL, fetchTimeoutMs: AGENTS_FETCH_TIMEOUT_MS, ApiError });
+  return jiniFetchAgents({ request: requestInventory, agentsUrl: AGENTS_URL, fetchTimeoutMs: AGENTS_FETCH_TIMEOUT_MS, ApiError });
 }
 
 /** A rescan: the POST's answer replaces the cached list; when the POST gives no usable answer, a
@@ -57,7 +71,7 @@ async function fetchAgents(): Promise<ChatPaneAgent[]> {
 export async function rescanAgentsInto(
   { loader }: { loader: CachedLoader<ChatPaneAgent[]> }, _options: Record<string, never> = {},
 ): Promise<ChatPaneAgent[]> {
-  return jiniRescanAgentsInto({ loader, request: authenticatedAdminRequest, agentsUrl: AGENTS_URL, fetchTimeoutMs: AGENTS_FETCH_TIMEOUT_MS, ApiError, clock: Date.now, writeAgentsSnapshot, resumeCapableAgentIds });
+  return jiniRescanAgentsInto({ loader, request: requestInventory, agentsUrl: AGENTS_URL, fetchTimeoutMs: AGENTS_FETCH_TIMEOUT_MS, ApiError, clock: Date.now, writeAgentsSnapshot, resumeCapableAgentIds });
 }
 
 /** Shares GET ownership through Jini's boot-scoped cache; accepted snapshot deadlines govern reads.
@@ -71,7 +85,13 @@ export function useAgentsLoader(
     useLoader?: typeof useCachedLoader;
   } = {},
 ): AgentsLoader {
-  return jiniUseAgentsLoader({ useBootScope, useLoader, fetchAgents, clock: Date.now });
+  const scope = useBootScope();
+  const { revision } = useSyncExternalStore(localAgentDiscovery.subscribe, localAgentDiscovery.getSnapshot);
+  // A new loader makes the mounted pane list agents again without reusing the old catalog's deadline.
+  return jiniUseAgentsLoader({
+    useBootScope: () => ({ ...scope, queryScope: `${scope.queryScope}:discovery:${revision}` }),
+    useLoader, fetchAgents, clock: Date.now,
+  });
 }
 
 /**
