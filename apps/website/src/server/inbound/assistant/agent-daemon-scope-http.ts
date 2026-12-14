@@ -96,7 +96,7 @@ export function createScopeApp(required: ScopeAppPorts, _optional = {}): { app: 
       res.status(400).json({ error: "Choose a conversation and sign in again to close this chat." });
       return;
     }
-    await required.agentExecutor.closeWarmSessions?.({ principalId, conversationId });
+    await required.agentExecutor.closeWarmSessions?.({ principalId, chatId: conversationId });
     res.status(204).end();
   } }));
 // The resolved website listener port is injected here; see `daemon-origin-policy.ts`.
