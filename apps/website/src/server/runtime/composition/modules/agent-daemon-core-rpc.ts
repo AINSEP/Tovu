@@ -4,7 +4,8 @@ import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 /** Retained daemon state at its site owner. Auth precedes the bounded parser, as with tool RPC. */
 import { json, type RequestHandler } from "express";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
-import { DaemonCoreError, daemonCoreRequest, daemonPlaybookRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
+import { DaemonCoreError, daemonCoreRequest, daemonPlaybookRequest, daemonPeerRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
+import { appendPeerMessage } from "./assistant-run-acceptance.js";
 import { readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import type { DaemonCoreRequest } from "@jini-ai/core/contracts/site/daemon-core-rpc";
@@ -15,7 +16,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 
 // `authorize`/`settingsReady`: `cliConsentAllow` writes through `allowAssistantRunTools`, which
 // authorizes the settings write itself (AssistantOwnerGrantDeps); a narrower Pick let it read undefined.
-type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" |
+type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" | "chatHistory" |
   "agentSessions" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
   "authorize" | "settingsReady" | "agentPluginLayout" | "pluginRuntimeReady">;
 
@@ -30,8 +31,10 @@ export function registerAgentDaemonCoreRoutes({ router, deps, env }: { router: I
   const handler: RequestHandler = (req, res, next) => {
     const parsed = daemonCoreRequest.safeParse(req.body);
     const playbook = parsed.success ? false : daemonPlaybookRequest.safeParse(req.body).success;
-    if (!parsed.success && !playbook) { res.status(400).json({ error: "invalid retained-state request" }); return; }
-    const work: Promise<unknown> = parsed.success ? dispatch({ deps, request: parsed.data }) : sitePlaybook({ deps });
+    const peer = daemonPeerRequest.safeParse(req.body);
+    if (!parsed.success && !playbook && !peer.success) { res.status(400).json({ error: "invalid retained-state request" }); return; }
+    const work: Promise<unknown> = parsed.success ? dispatch({ deps, request: parsed.data })
+      : peer.success ? appendPeerMessage({ deps, input: peer.data.input }) : sitePlaybook({ deps });
     void work.then(value => {
       res.status(200).set("cache-control", "no-store").json({ value: value ?? null, traceCapture: deps.aiTraceSink?.capture ?? "metadata" });
     }).catch(next);
