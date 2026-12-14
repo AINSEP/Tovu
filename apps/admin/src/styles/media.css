@@ -446,15 +446,21 @@
    (`1fr`, not the base grid's fixed 360px, which left a gap beside the card at 414px), one per
    row on a phone and two only once the column has 600px+ for them. The name wraps instead of
    truncating. Container (2026-10-11): keyed on the pane, so the cards stretch the same way when
-   the nav + dock leave a phone-width pane on desktop. */
+   the nav + dock leave a phone-width pane on desktop.
+   No column template here (owner report, 2026-12-13, desktop 0.1.38: "Small" still showed one
+   full-width card per row). This block used to set its own `minmax(min(300px, 100%), 1fr)`, which
+   predates the Size select and overrode `--media-card-min` in every pane of 620px or less, so the
+   desktop window with the nav and the assistant dock open ignored the select. The base rule's
+   template already stretches (`1fr`) and caps at `100%`; the default Medium (187px) and Large
+   (280px) still give one card per row on a phone, and Small / Extra large now mean what they say.
+   The wrapped full name is for the wide cards only: Small keeps its one-line ellipsis. */
 @container admin-content (max-width: 620px) {
-  .media-grid { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
-  .media-card-title,
-  .media-card-body .media-card-details { white-space: normal; overflow-wrap: anywhere; }
+  .media-grid:not([data-size="small"]) .media-card-title,
+  .media-grid:not([data-size="small"]) .media-card-body .media-card-details { white-space: normal; overflow-wrap: anywhere; }
   /* Same owner call for the extension-keeping name: show it whole, wrapped, not cut in the middle. */
-  .media-card-title .jini-middle-truncate { display: inline; white-space: normal; }
-  .media-card-title .jini-middle-truncate__head { overflow: visible; }
+  .media-grid:not([data-size="small"]) .media-card-title .jini-middle-truncate { display: inline; white-space: normal; }
+  .media-grid:not([data-size="small"]) .media-card-title .jini-middle-truncate__head { overflow: visible; }
   /* Undo the app-wide `pre` (styles.css) so the halves wrap; inline, the space at the cut survives
      ordinary collapsing on its own. */
-  .media-card-title .jini-middle-truncate > span { white-space: normal; }
+  .media-grid:not([data-size="small"]) .media-card-title .jini-middle-truncate > span { white-space: normal; }
 }
