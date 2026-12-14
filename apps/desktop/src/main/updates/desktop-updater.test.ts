@@ -4,12 +4,13 @@
  * (OFF/ON, the final quit, the manual check's loader) are tested in Jini's
  * `packages/desktop-host/src/electron/updates/__tests__/desktop-updater.test.ts`.
  */
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createDesktopUpdater, desktopUpdaterSkipReason } from "./desktop-updater.ts";
+import { createDesktopUpdater, createMacInstallGuard, desktopUpdaterSkipReason } from "./desktop-updater.ts";
 import type { DesktopUpdaterPorts, NativeUpdater } from "./desktop-updater.ts";
 import type { AutoUpdateController } from "@jini-ai/desktop-host/shell/auto-update-controller";
 
@@ -84,6 +85,109 @@ function harness({
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+async function macHandoff({ t, restart = true, throws = false }: { t: TestContext; restart?: boolean; throws?: boolean }) {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-install-"));
+  const filePath = path.join(dir, "install.json");
+  const shipItLog = path.join(dir, "ShipIt_stderr.log");
+  fs.writeFileSync(shipItLog, "Installation cancelled: old attempt\nShipIt quitting\n");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const calls: string[] = [];
+  let time = 1_000_000;
+  const now = () => time;
+  const launch = ({ version = "1.0.0" } = {}) => createMacInstallGuard({ filePath, shipItLog, version, now,
+    showFailure: ({ reason }) => calls.push(reason) });
+  const events = new EventEmitter();
+  const native = { ...fakeNative(), on: events.on.bind(events),
+    quitAndInstall(silent?: boolean, relaunch?: boolean) {
+      calls.push(`install ${silent} ${relaunch} marked=${fs.existsSync(filePath)}`);
+      if (throws) throw new Error("staging failed");
+    } };
+  const updater = createDesktopUpdater({ ports: {
+    macInstall: launch(), automaticUpdates: () => true, saveAutomaticUpdates() {}, skipReason: () => null,
+    loadNativeUpdater: async () => native, quitIdle: () => true,
+    controllerDeps: () => ({ platform: "darwin", pid: process.pid, presenceDir: path.join(dir, "instances"), now,
+      stageTimeoutMs: 500, explainOthersOpen() {}, quit: () => calls.push("quit"), log() {} }),
+    promptUpdateReady: async () => restart, log() {}, logError() {},
+  } });
+  await updater.start();
+  events.emit("update-downloaded", { version: "2.0.0" });
+  await settle();
+  assert.equal(fs.existsSync(filePath), false, "a download or a restart request is not an install");
+  return { updater, events, calls, launch, filePath, shipItLog, advance: ({ ms }: { ms: number }) => { time += ms; } };
+}
+
+test("Restart marks the handoff before Squirrel, blocks repeated old launches and admits the new version", async t => {
+  const h = await macHandoff({ t });
+  assert.equal(h.updater.finalQuitHeldForUpdate(), true);
+  assert.equal(h.updater.finalQuitHeldForUpdate(), false);
+  h.updater.willQuit();
+  assert.deepEqual(h.calls, ["quit", "install true true marked=true"]);
+  assert.equal(h.launch().isInstalling(), true);
+  h.advance({ ms: 7 * 60_000 });
+  assert.equal(h.launch().isInstalling(), true);
+  assert.equal(h.launch({ version: "2.0.0" }).isInstalling(), false);
+  assert.equal(fs.existsSync(h.filePath), false);
+  assert.equal(h.calls.length, 2);
+});
+
+test("Later keeps the no-relaunch flags and a reopen never extends the ten-minute deadline", async t => {
+  const h = await macHandoff({ t, restart: false });
+  h.updater.finalQuitHeldForUpdate();
+  h.updater.willQuit();
+  h.advance({ ms: 599_999 });
+  assert.equal(h.launch().isInstalling(), true);
+  h.advance({ ms: 1 });
+  assert.equal(h.launch().isInstalling(), false);
+  assert.equal(h.launch().isInstalling(), false);
+  assert.deepEqual(h.calls, ["install false false marked=true", "expired"]);
+  assert.equal(fs.existsSync(h.filePath), false);
+});
+
+test("a fresh ShipIt cancellation after Tovu exited releases the old version before the deadline", async t => {
+  const h = await macHandoff({ t });
+  h.updater.finalQuitHeldForUpdate();
+  h.updater.willQuit();
+  fs.appendFileSync(h.shipItLog, "ShipIt[1:2] Beginning installation\n");
+  assert.equal(h.launch().isInstalling(), true, "ignore a previous attempt’s cancellation");
+  fs.appendFileSync(h.shipItLog, "ShipIt[1:2] Installation cancelled: Error Domain=SQRLInstallerErrorDomain Code=-9\nShipIt[1:2] ShipIt quitting\n");
+  assert.equal(h.launch().isInstalling(), false);
+  assert.equal(h.calls.at(-1), "cancelled");
+  assert.equal(fs.existsSync(h.filePath), false);
+});
+
+test("a missing ShipIt log cannot override the marker and a damaged marker cannot trap the user", async t => {
+  const h = await macHandoff({ t });
+  h.updater.finalQuitHeldForUpdate();
+  h.updater.willQuit();
+  fs.unlinkSync(h.shipItLog);
+  assert.equal(h.launch().isInstalling(), true);
+  fs.writeFileSync(h.filePath, "{");
+  assert.equal(h.launch().isInstalling(), false);
+  assert.equal(h.calls.at(-1), "marker");
+  assert.equal(fs.existsSync(h.filePath), false);
+});
+
+test("a failed marker write explains the problem without handing off an unguarded install", async t => {
+  const h = await macHandoff({ t, restart: false });
+  fs.mkdirSync(h.filePath);
+  assert.equal(h.updater.finalQuitHeldForUpdate(), false);
+  assert.deepEqual(h.calls, ["marker"]);
+  h.updater.willQuit();
+});
+
+for (const failure of ["throw", "error", "timeout"]) {
+  test(`Mac staging ${failure} clears the marker and explains recovery before quitting`, async t => {
+    const h = await macHandoff({ t, restart: false, throws: failure === "throw" });
+    assert.equal(h.updater.finalQuitHeldForUpdate(), failure !== "throw");
+    if (failure === "error") h.events.emit("error", new Error("native error"));
+    if (failure === "timeout") t.mock.timers.tick(500);
+    assert.equal(fs.existsSync(h.filePath), false);
+    assert.deepEqual(h.calls, ["install false false marked=true", "staging", ...(failure === "throw" ? [] : ["quit"])]);
+    h.updater.willQuit();
+  });
+}
 
 test("the skip gate maps Electron's launch facts onto Tovu's release policy", () => {
   const base = { isPackaged: true, windowsStore: false, platform: "darwin" as const, env: {}, selftest: false };
