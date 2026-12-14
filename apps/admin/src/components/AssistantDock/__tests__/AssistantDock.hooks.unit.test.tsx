@@ -2,7 +2,9 @@ import { runInNewContext } from "node:vm";
 import { act, screen, waitFor } from "@testing-library/react";
 import { render, renderHook } from "@/__tests__/chat-surfaces-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useChatPaneRuntimeInventory, type ChatPaneAgent } from "@jini-ai/chat/react";
+import { resolveChatPaneSelection, useChatPaneRuntimeInventory, type ChatPaneAgent } from "@jini-ai/chat/react";
+import { createExecutionPort, resetLocalAgentDetectionCache } from "@/lib/execution-settings";
+import { readAgentsSnapshot } from "@/lib/shell-collaborators";
 
 // Partial mock (`importOriginal`, same pattern `AssistantDock.hooks.unit.test.tsx` uses for
 // `execution-settings`): every existing test in this file needs the REAL bundled projection to
@@ -366,6 +368,80 @@ describe("runtime inventory — shared loader and pending retry integration", ()
   afterEach(() => {
     vi.useRealTimers();
     resetResumeCapableAgentIds();
+    resetLocalAgentDetectionCache();
+    localStorage.clear();
+  });
+
+  it("refreshes an answered Codex picker when Settings discovery settles and after Rescan", async () => {
+    const sol = { id: "gpt-6.2-sol", label: "GPT-6.2-Sol" };
+    const astra = { id: "gpt-6.3-astra", label: "GPT-6.3-Astra" };
+    let models = [sol];
+    let discoveryPending = true;
+    const inventoryGet = vi.fn(async () => Response.json({ agents: [{ id: "codex", name: "Codex", models }] }));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/execution/detect-agents")) {
+        return Response.json({ data: [{ id: "codex", label: "Codex", installed: true, discoveryPending, models }] });
+      }
+      if (url === "/api/agents" && init?.method === "GET") return inventoryGet();
+      if (url === "/api/agents" && init?.method === undefined) return Response.json({});
+      throw new Error(`Unexpected request: ${init?.method} ${url}`);
+    });
+    const port = createExecutionPort();
+    const { result } = renderHook(() => useChatPaneRuntimeInventory({ access: useRuntimeAccess() }), { wrapper: FetchQueryProvider });
+    await waitFor(() => expect(result.current.agents[0]?.models).toEqual([sol]));
+    const requested = { agentId: "codex", model: sol.id };
+    const selection = () => resolveChatPaneSelection({ agents: result.current.agents, requested });
+    expect(selection()).toEqual(requested);
+
+    await act(async () => { await port.detectLocalAgents(); });
+    expect(inventoryGet).toHaveBeenCalledTimes(1);
+    discoveryPending = false;
+    models = [astra, sol];
+    await act(async () => { await port.detectLocalAgents(); });
+    await waitFor(() => expect(result.current.agents[0]?.models).toEqual([astra, sol]));
+    expect(selection()).toEqual(requested);
+
+    await act(async () => { await createExecutionPort().detectLocalAgents(); });
+    expect(inventoryGet).toHaveBeenCalledTimes(2);
+    models = [astra];
+    await act(async () => { await port.rescanLocalAgents?.(); });
+    await waitFor(() => expect(result.current.agents[0]?.models).toEqual([astra]));
+    expect(selection().model).toBe(astra.id);
+    expect(inventoryGet).toHaveBeenCalledTimes(3);
+  });
+
+  it("continues a pending Rescan in the dock when Settings closes before its next poll", async () => {
+    const inventoryGet = installDiscoveryResponse({ completesAt: 1_000 });
+    const previous = { ...pending, discoveryPending: false };
+    inventoryGet.mockResolvedValueOnce(Response.json({ agents: [previous] }));
+    const view = render(<FetchQueryProvider><InventoryPane name="dock" /></FetchQueryProvider>);
+    await act(async () => {});
+    expect(screen.getByTestId("dock")).toHaveTextContent("previous-model");
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(Response.json({ data: [{ id: pending.id, discoveryPending: true }] }));
+    await act(async () => { await createExecutionPort().rescanLocalAgents?.(); });
+    await act(async () => vi.advanceTimersByTime(1_000));
+    expect(screen.getByTestId("dock")).toHaveTextContent("gemini-4-argon-high");
+    view.unmount();
+  });
+
+  it("does not let a late inventory response overwrite the snapshot from a newer Settings scan", async () => {
+    let finish!: (response: Response) => void;
+    const previous = new Promise<Response>(resolve => { finish = resolve; });
+    const codex = { id: "codex", name: "Codex", carriesOwnMemory: true };
+    const inventoryGet = vi.fn().mockReturnValueOnce(previous).mockImplementation(() => Response.json({ agents: [codex] }));
+    vi.stubGlobal("fetch", async (url: string) => url === "/api/agents"
+      ? inventoryGet() : Response.json({ data: [{ id: "codex", label: "Codex", installed: true }] }));
+    const { result } = renderHook(() => useRuntimeAccess(), { wrapper: FetchQueryProvider });
+    const initialAccess = result.current;
+    const first = initialAccess.listAgents();
+    await waitFor(() => expect(inventoryGet).toHaveBeenCalledOnce());
+    await act(async () => { await createExecutionPort().rescanLocalAgents?.(); });
+    expect(result.current).not.toBe(initialAccess);
+    await expect(result.current.listAgents()).resolves.toEqual([codex]);
+    finish(Response.json({ agents: [{ id: "claude", name: "Claude" }] }));
+    await expect(first).rejects.toMatchObject({ name: "AbortError" });
+    expect(readAgentsSnapshot()?.[0]?.id).toBe("codex");
+    expect(getResumeCapableAgentIds()).toEqual(new Set(["codex"]));
   });
 
   it.each([

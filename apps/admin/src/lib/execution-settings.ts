@@ -1,4 +1,5 @@
 import { createExecutionSettingsLedger } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
+import { createControllerStore } from "@jini-ai/core/admin-runtime";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/catalog";
@@ -201,9 +202,27 @@ export function saveExecutionConfig(next: ExecutionConfig, previous: ExecutionCo
   return executionSettingsLedger.saveExecutionConfig({ next, previous }, {});
 }
 
+// Share only the revision. The dock needs its own authenticated projection of the same inventory.
+const discovery = createControllerStore({ initial: { revision: 0 } });
+export const localAgentDiscovery = {
+  getSnapshot: discovery.getSnapshot,
+  subscribe: (listener: () => void) => discovery.subscribe({ listener }),
+};
+let latestDetection = 0;
+
 /** Routes and authenticated HTTP remain host-owned; one adapter shares detection across mounts. */
 const executionHttpAdapter = createExecutionHttpAdapter({ transport: {
-  detectExecutionAgents: (input, options) => aiAssistantApi.detectExecutionAgents(input, options),
+  detectExecutionAgents: async (input, options) => {
+    latestDetection += 1;
+    const revision = latestDetection;
+    const response = await aiAssistantApi.detectExecutionAgents(input, options);
+    if (revision !== latestDetection || !Array.isArray(response?.data)) return response;
+    // Rescan starts the pane's bounded retries even if Settings closes. Skip intermediate polls.
+    if (options?.force || !response.data.some(agent => agent.discoveryPending)) {
+      discovery.set({ patch: { revision } });
+    }
+    return response;
+  },
   testExecutionConnection: (input) => aiAssistantApi.testExecutionConnection(input),
   testExecutionAgent: (input) => aiAssistantApi.testExecutionAgent(input),
   listExecutionModels: (input) => aiAssistantApi.listExecutionModels(input),
@@ -214,5 +233,6 @@ export function createExecutionPort(input: CreateExecutionPortOptions = {}, _opt
 }
 /** Test seam resets only this host transport's shared cache. */
 export function resetLocalAgentDetectionCache(_input = {}, _options = {}): void {
+  latestDetection += 1;
   executionHttpAdapter.resetDetectionCache({}, {});
 }
