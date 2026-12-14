@@ -74,7 +74,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
   }, {
     ...(ports.isOwner && ports.durableMessageId && ports.conversationId && !ports.routine ? {
       warmChat: { workspaceId: routeDeps.workspaceId, principalId: ports.principal.id,
-        conversationId: ports.conversationId, siteName: routeDeps.siteBinding.name },
+        chatId: ports.conversationId, siteName: routeDeps.siteBinding.name },
     } : {}),
     filesystemRoot: routeDeps.siteBinding.dir,
     filesystemAccess,
