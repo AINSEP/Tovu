@@ -14,7 +14,7 @@ import { contributeRoutineTools, createRoutineToolDiscovery, ROUTINE_TOOL_COPY }
 
 /**
  * @file Routine tools over the serving-site federation (P3-T4.T). The tools are thin: the site's
- * `RoutineCommands` own every write. These tests pin the order that matters, card BEFORE write,
+ * `RoutineCommands` own every write. These tests pin the order that matters, card before deletion,
  * and that nothing is disclosed or saved for a non-owner, a declined card, or a changed row.
  */
 
@@ -25,14 +25,16 @@ type Overrides = {
   confirm?: HumanConfirmOutcome | (() => Promise<HumanConfirmOutcome>);
   availability?: RoutineAvailability;
   owners?: (RoutineActor | null)[];
+  signal?: AbortSignal;
   writeError?: unknown;
   rowRevision?: number;
+  rowSchedule?: Record<string, unknown>;
 };
 
 function rig(overrides: Overrides = {}) {
   const events: string[] = [];
-  const owners = [...(overrides.owners ?? [OWNER, OWNER, OWNER])];
-  const row = { ...ROW, revision: overrides.rowRevision ?? ROW.revision };
+  const owners = overrides.owners?.slice();
+  const row = { ...ROW, revision: overrides.rowRevision ?? ROW.revision, schedule: overrides.rowSchedule ?? ROW.schedule };
   const commands = {
     list: async () => { events.push("list"); return { ok: true as const, routines: [row], availability: "ready" as const }; },
     get: async () => { events.push("get"); return { ok: true as const, routine: row }; },
@@ -49,57 +51,64 @@ function rig(overrides: Overrides = {}) {
   const host = {
     commands: commands as never,
     validateSchedule: ({ schedule }: { schedule: unknown }) => { if ((schedule as { kind?: string }).kind === "daily" && !(schedule as { timezone?: string }).timezone) throw new Error("timezone is required"); },
-    resolveOwnerActor: async () => owners.length > 0 ? owners.shift()! : null,
+    resolveOwnerActor: async () => owners ? owners.shift() ?? null : OWNER,
     availability: () => overrides.availability ?? "ready",
     copy: ROUTINE_TOOL_COPY,
   };
   const contributor = contributeRoutineTools({ ...host, requireHumanConfirm: confirm as never });
   const registrations = contributor.build({ workspaceId: "ws-1", authorize: async () => ({ allowed: true }) } as never, {} as never);
   const call = (id: string, input: unknown, principalId: string | null = OWNER.principalId) => registrations.find(r => r.descriptor.id === id)!.handler(
-    { input, principal: principalId === null ? undefined : { id: principalId }, signal: new AbortController().signal } as never, { emitSurface: () => {} } as never) as Promise<Record<string, unknown>>;
+    { input, principal: principalId === null ? undefined : { id: principalId }, signal: overrides.signal ?? new AbortController().signal } as never, { emitSurface: () => {} } as never) as Promise<Record<string, unknown>>;
   return { events, cards, cardSpecs, call, registrations, contributor, host };
 }
 
 const CREATE_INPUT = { name: "Digest", prompt: "Summarise", schedule: { kind: "hourly", minute: 5 } };
 
-test("create opens the card before saving", async () => {
+test("creation saves without a card", async () => {
   const { events, call } = rig();
   const result = await call("routine_create", CREATE_INPUT);
-  assert.deepEqual(events.filter(e => e === "card" || e === "create"), ["card", "create"]);
+  assert.deepEqual(events, ["create"]);
   assert.equal(result.created, true);
 });
 
 test("delete opens the card before deleting", async () => {
   const { events, call } = rig();
   const result = await call("routine_delete", { id: "r1", revision: 3 });
-  assert.deepEqual(events.filter(e => e === "card" || e === "delete"), ["card", "delete"]);
+  assert.deepEqual(events, ["get", "card", "delete"]);
   assert.equal(result.deleted, true);
 });
 
-test("set-enabled opens the card before changing and names Pause or Resume", async () => {
-  const { events, call } = rig();
-  assert.equal((await call("routine_set_enabled", { id: "r1", enabled: false, revision: 3 })).changed, true);
-  assert.deepEqual(events.filter(e => e === "card" || e === "setEnabled"), ["card", "setEnabled"]);
-});
-
-test("decline saves nothing", async () => {
-  for (const [id, input] of [["routine_create", CREATE_INPUT], ["routine_set_enabled", { id: "r1", enabled: false, revision: 3 }], ["routine_delete", { id: "r1", revision: 3 }]] as const) {
-    const { events, call } = rig({ confirm: { confirmed: false, reason: "declined" } as HumanConfirmOutcome });
-    const result = await call(id, input);
-    assert.deepEqual(events.filter(e => ["create", "setEnabled", "delete"].includes(e)), [], id);
-    assert.match(String(result.note), /Nothing was changed\./);
+test("pause and resume write without a card", async () => {
+  for (const enabled of [false, true]) {
+    const { events, call } = rig();
+    const result = await call("routine_set_enabled", { id: "r1", enabled, revision: 3 });
+    assert.deepEqual(result, { changed: true, routine: { ...ROW, enabled } });
+    assert.deepEqual(events, ["get", "setEnabled"]);
   }
 });
 
-test("a missing confirmation channel changes nothing", async () => {
-  const { events, call } = rig({ confirm: async () => { throw new Error("ROUTINES_NO_CONFIRMATION_CHANNEL: nothing ran"); } });
-  const result = await call("routine_create", CREATE_INPUT);
-  assert.equal(result.created, false);
+test("decline preserves the routine", async () => {
+  const { events, call } = rig({ confirm: { confirmed: false, reason: "declined" } });
+  const result = await call("routine_delete", { id: "r1", revision: 3 });
+  assert.equal(result.deleted, false);
+  assert.equal(result.cancelled, true);
+  assert.deepEqual(events, ["get", "card"]);
   assert.match(String(result.note), /Nothing was changed\./);
-  assert.equal(events.includes("create"), false);
 });
 
-test("policy cache cannot skip routine cards", async () => {
+test("a missing confirmation channel blocks only deletion", async () => {
+  const { events, call } = rig({ confirm: async () => { throw new Error("ROUTINES_NO_CONFIRMATION_CHANNEL: nothing ran"); } });
+  assert.equal((await call("routine_create", CREATE_INPUT)).created, true);
+  assert.equal((await call("routine_set_enabled", { id: "r1", revision: 3, enabled: true })).changed, true);
+  const result = await call("routine_delete", { id: "r1", revision: 3 });
+  assert.equal(result.deleted, false);
+  assert.equal(result.cancelled, false);
+  assert.match(String(result.note), /interactive chat/);
+  assert.match(String(result.note), /Nothing was changed\./);
+  assert.deepEqual(events, ["create", "get", "setEnabled", "get", "card"]);
+});
+
+test("a remembered grant cannot skip confirmation on repeated deletions", async () => {
   for (const id of ["routine_create", "routine_set_enabled", "routine_delete"]) {
     assert.deepEqual(nativeToolMetadata.approvals[id], { class: "edit", confirmation: "direct" });
     assert.equal(nativeToolMetadata.policyConfirmationIds.has(id), false, `${id} is never a remembered policy grant`);
@@ -124,22 +133,47 @@ test("stale row on delete is refused", async () => {
   assert.equal(during.events.filter(e => e === "delete").length, 1, "no automatic retry");
 });
 
-test("a revision change while the card is open is refused with the stale sentence and not retried", async () => {
+test("a stale pause or resume stops before the write", async () => {
+  for (const enabled of [false, true]) {
+    const { events, call } = rig({ rowRevision: 4 });
+    const result = await call("routine_set_enabled", { id: "r1", enabled, revision: 3 });
+    assert.deepEqual(result, { changed: false, error: "This routine changed since you looked. List routines again." });
+    assert.deepEqual(events, ["get"]);
+  }
+});
+
+test("a revision change before the write is refused with the stale sentence and not retried", async () => {
   // The store's transactional expectedRevision is the authority: it throws once the row moved on.
   const staleError = { apiError: { code: "CONFLICT", message: "Routine changed", details: { reason: "ROUTINE_CHANGED" } } };
   const { events, call } = rig({ writeError: staleError });
   const result = await call("routine_set_enabled", { id: "r1", enabled: false, revision: 3 });
   assert.equal(result.changed, false);
   assert.match(String(result.error), /This routine changed since you looked\. List routines again\./);
-  assert.deepEqual(events.filter(e => e === "card" || e === "setEnabled"), ["card", "setEnabled"], "the write was attempted once, after the card");
+  assert.deepEqual(events, ["get", "setEnabled"], "the write was attempted once");
 });
 
-test("owner revoked while the card is open writes nothing", async () => {
-  const { events, call } = rig({ owners: [OWNER, null] });
-  const result = await call("routine_create", CREATE_INPUT);
-  assert.equal(result.created, false);
-  assert.match(String(result.note), /Nothing was changed\./);
-  assert.deepEqual(events.filter(e => e === "card" || e === "create"), ["card"]);
+test("each writer rechecks ownership immediately before writing", async () => {
+  for (const [id, input, flag, expected] of [
+    ["routine_create", CREATE_INPUT, "created", []],
+    ["routine_set_enabled", { id: "r1", enabled: false, revision: 3 }, "changed", ["get"]],
+    ["routine_delete", { id: "r1", revision: 3 }, "deleted", ["get", "card"]],
+  ] as const) {
+    const { events, call } = rig({ owners: [OWNER, null] });
+    const result = await call(id, input);
+    assert.equal(result[flag], false);
+    assert.match(String(result.note), /Nothing was changed\./);
+    assert.deepEqual(events, expected);
+  }
+});
+
+test("an aborted run cannot create, pause or resume a routine", async () => {
+  const reason = new Error("Run stopped");
+  const { call, events } = rig({ signal: AbortSignal.abort(reason) });
+  await assert.rejects(() => call("routine_create", CREATE_INPUT), (error: unknown) => error === reason);
+  for (const enabled of [false, true]) {
+    await assert.rejects(() => call("routine_set_enabled", { id: "r1", enabled, revision: 3 }), (error: unknown) => error === reason);
+  }
+  assert.ok(events.every(event => event === "get"));
 });
 
 test("visitors never see the tools", async () => {
@@ -163,7 +197,7 @@ test("an owner on a site that is not ready does not see the tools and is refused
   assert.deepEqual(events, []);
 });
 
-test("invalid schedule is refused before the card with a plain reason", async () => {
+test("invalid schedule is refused before saving with a plain reason", async () => {
   const { events, call } = rig();
   const result = await call("routine_create", { ...CREATE_INPUT, schedule: { kind: "daily", time: "09:00" } });
   assert.equal(result.created, false);
@@ -191,13 +225,13 @@ test("release flag off: the host supplies no routines binding, so the tools stay
   assert.equal(on.contributors.list({}).filter((c: { domain: string }) => c.domain === "routines").length, 1);
 });
 
-test("the four ids carry the reviewed metadata: three card-opening and redeemable, list read-only and not redeemable", () => {
+test("the four ids carry the reviewed metadata: only delete is redeemable", () => {
   assert.deepEqual([...ROUTINE_TOOL_IDS].sort(), ["routine_create", "routine_delete", "routine_list", "routine_set_enabled"]);
   assert.deepEqual(nativeToolMetadata.approvals.routine_list, { class: "read", confirmation: "direct" });
   assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("routine_list"), false);
   for (const id of ["routine_create", "routine_set_enabled", "routine_delete"]) {
-    assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), true, `${id} redeemable`);
-    assert.equal(nativeToolMetadata.exchangeOnlyIds.has(id), true, `${id} exchange-only`);
+    assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), id === "routine_delete", `${id} redeemable`);
+    assert.equal(nativeToolMetadata.exchangeOnlyIds.has(id), id === "routine_delete", `${id} exchange-only`);
   }
 });
 
@@ -216,7 +250,7 @@ test("unsigned routine list requests fail before disclosing state", async () => 
 });
 
 test("missing write coordinates are refused before reading a row or opening a card", async () => {
-  const { call, events } = rig({ owners: Array.from({ length: 7 }, () => OWNER) });
+  const { call, events } = rig();
   for (const input of [{ ...CREATE_INPUT, name: " " }, { ...CREATE_INPUT, prompt: 19 }]) {
     assert.deepEqual(await call("routine_create", input), { created: false, error: "A routine needs a name and a prompt." });
   }
@@ -235,50 +269,40 @@ test("missing write coordinates are refused before reading a row or opening a ca
   assert.deepEqual(events, []);
 });
 
-test("create confirms the actual schedule, prompt, agent and model", async () => {
+test("create saves each schedule directly and only deletion displays it", async () => {
   for (const [schedule, expected] of [
     [{ kind: "hourly", minute: 7 }, "Every hour at 07 minutes past"],
     [{ kind: "daily", time: "09:25", timezone: "America/Los_Angeles" }, "every day at 09:25 (America/Los_Angeles)"],
     [{ kind: "weekdays", time: "09:25", timezone: "America/Los_Angeles" }, "weekdays at 09:25 (America/Los_Angeles)"],
     [{ kind: "weekly", weekday: "monday", time: "09:25", timezone: "America/Los_Angeles" }, "every monday at 09:25 (America/Los_Angeles)"],
   ] as const) {
-    const { call, cardSpecs } = rig();
-    const result = await call("routine_create", { name: "Daily notes", prompt: "Review the queue", schedule, agentId: "claude", model: "sonnet" });
-    assert.equal(result.created, true);
-    assert.deepEqual(cardSpecs.map(({ title, confirmLabel, danger, description, details }) =>
-      ({ title, confirmLabel, danger, description, details })), [{
-      title: "Create routine", confirmLabel: "Create routine", danger: false,
-      description: "Daily notes\nThis routine runs only while Tovu is open and your computer is awake",
-      details: [
-        { label: "Schedule", value: expected }, { label: "Prompt", value: "Review the queue" },
-        { label: "Agent", value: "claude" }, { label: "Model", value: "sonnet" },
-      ],
-    }]);
+    const create = rig();
+    const draft = { name: "Daily notes", prompt: "Review the queue", schedule, agentId: "claude", model: "sonnet" };
+    assert.deepEqual(await create.call("routine_create", draft), { created: true, routine: { ...ROW, ...draft } });
+    assert.deepEqual(create.cardSpecs, []);
+    const deletion = rig({ rowSchedule: schedule });
+    await deletion.call("routine_delete", { id: "r1", revision: 3 });
+    assert.deepEqual(deletion.cardSpecs[0]?.details[0], { label: "Schedule", value: expected });
   }
 });
 
-test("pause, resume and delete show distinct actions for the reviewed row", async () => {
-  for (const [tool, input, title, danger] of [
-    ["routine_set_enabled", { id: "r1", enabled: false, revision: 3 }, "Pause routine", false],
-    ["routine_set_enabled", { id: "r1", enabled: true, revision: 3 }, "Resume routine", false],
-    ["routine_delete", { id: "r1", revision: 3 }, "Delete routine", true],
-  ] as const) {
-    const { call, cardSpecs } = rig();
-    await call(tool, input);
-    assert.deepEqual(cardSpecs.map(spec => [spec.toolId, spec.title, spec.confirmLabel, spec.danger]),
-      [[tool, title, title, danger]]);
-    assert.deepEqual(cardSpecs[0]?.details, [
-      { label: "Schedule", value: "Every hour at 05 minutes past" }, { label: "Prompt", value: "Summarise" },
-      { label: "Agent", value: "Default" }, { label: "Model", value: "Default" },
-    ]);
-  }
+test("deletion shows the reviewed row", async () => {
+  const { call, cardSpecs } = rig();
+  await call("routine_delete", { id: "r1", revision: 3 });
+  assert.deepEqual(cardSpecs.map(spec => [spec.toolId, spec.title, spec.confirmLabel, spec.danger]),
+    [["routine_delete", "Delete routine", "Delete routine", true]]);
+  assert.equal(cardSpecs[0]?.description, "Digest\nThis routine runs only while Tovu is open and your computer is awake");
+  assert.deepEqual(cardSpecs[0]?.details, [
+    { label: "Schedule", value: "Every hour at 05 minutes past" }, { label: "Prompt", value: "Summarise" },
+    { label: "Agent", value: "Default" }, { label: "Model", value: "Default" },
+  ]);
 });
 
 test("unexpected confirmation and storage errors reach the caller instead of becoming routine refusals", async () => {
   const cardError = new Error("approval service disconnected");
   const card = rig({ confirm: async () => { throw cardError; } });
-  await assert.rejects(() => card.call("routine_create", CREATE_INPUT), (error: unknown) => error === cardError);
-  assert.deepEqual(card.events, ["card"]);
+  await assert.rejects(() => card.call("routine_delete", { id: "r1", revision: 3 }), (error: unknown) => error === cardError);
+  assert.deepEqual(card.events, ["get", "card"]);
   const storeError = new Error("commit unavailable");
   const write = rig({ writeError: storeError });
   await assert.rejects(() => write.call("routine_delete", { id: "r1", revision: 3 }), (error: unknown) => error === storeError);
@@ -297,7 +321,7 @@ test("non-stale thrown values propagate unchanged without retry", async () => {
     ] as const) {
       const h = rig({ writeError });
       await assert.rejects(() => h.call(tool, input), (error: unknown) => error === writeError);
-      assert.deepEqual(h.events, ["get", "card", write]);
+      assert.deepEqual(h.events, tool === "routine_delete" ? ["get", "card", write] : ["get", write]);
     }
   }
 });
@@ -306,9 +330,9 @@ test("a non-Error confirmation failure cannot impersonate a missing confirmation
   const failure = "ROUTINES_NO_CONFIRMATION_CHANNEL";
   const h = rig({ confirm: async () => { throw failure; } });
 
-  await assert.rejects(() => h.call("routine_create", CREATE_INPUT), (error: unknown) => error === failure);
+  await assert.rejects(() => h.call("routine_delete", { id: "r1", revision: 3 }), (error: unknown) => error === failure);
 
-  assert.deepEqual(h.events, ["card"]);
+  assert.deepEqual(h.events, ["get", "card"]);
 });
 
 test("a non-Error schedule failure gives the owner the safe correction and never opens a card", async () => {
