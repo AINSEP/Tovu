@@ -1,4 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { peerChatMessage } from "@jini-ai/chat/core";
+import type { DaemonPeerRequest } from "#src/assistant/daemon-core-protocol";
 import type { DurableRun, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
 import type { RoutineRunMarker } from "@tovu/contracts/routines";
 import { createRunAcceptance, type RunAcceptancePorts } from "#src/assistant/durable-runs/accept";
@@ -25,6 +27,26 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
  * Stop (`cancelOwnedRun`, by assistant message id) stops it. That entry is browser-fed too, so it
  * applies the same marker strip: no browser path can stamp routine authority.
  */
+
+// Peer text has no owner authority. Save it without launching a run, creating an approval
+// receipt or handing the text back to Claude. The store upserts the reply under the same id.
+export async function appendPeerMessage({ deps, input }: {
+  deps: Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "chatRunLedger" | "chatHistory">;
+  input: DaemonPeerRequest["input"];
+}): Promise<void> {
+  const run = await deps.chatRunLedger.durable?.find({ runId: input.runId }, {});
+  if (!run?.principalId || run.workspaceId !== deps.workspaceId || run.principalId !== await deps.ownerPrincipalId
+    || run.cancelReason || (run.request.agentId && run.request.agentId !== "claude")) {
+    throw new Error("The peer message has no matching owner chat. Reopen the chat and ask the sender to resend.");
+  }
+  const store = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: run.principalId });
+  const conversationId = run.conversationId;
+  const id = "peer-" + createHash("sha256").update(JSON.stringify([conversationId, input.uuid])).digest("hex");
+  const prior = await store.message?.({ conversationId, messageId: id });
+  if (prior && !input.reply) return;
+  const saved = await store.appendMessage({ conversationId, message: peerChatMessage({ id, ...input }) });
+  if (!saved) throw new Error("The chat was closed before the peer message arrived. Reopen the chat to reconnect.");
+}
 
 type AcceptOwnerChatRunRequired = Readonly<{
   principalId: string; workspaceId: string; conversationId: string; messageId: string;

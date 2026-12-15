@@ -41,6 +41,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { type AssistantRunFinalizer } from "./run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import { createHttpRunDaemonClient } from "./run-daemon-http-client.js";
+import { closeAssistantChat } from "./assistant-daemon-client.js";
 import { cancelOwnedRun } from "./assistant-run-acceptance.js";
 import { createRoutineRecoveryAdmission } from "./routine-recovery-admission.js";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -373,6 +374,7 @@ function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
     if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
     const store = storeFor({ deps: context.deps, res });
     cancelUnfinishedRuns({ context, store, id })
+      .then(() => closeAssistantChat({ conversationId: id, principalId: getAuthedPrincipal(res).id }))
       .then(() => store.delete({ id }))
       .then(() => res.status(204).end())
       .catch(next);

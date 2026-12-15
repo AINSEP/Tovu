@@ -16,7 +16,7 @@ import { claimBrowserForRun, releaseBrowserForRun } from "./assistant-browser-le
 type LaunchPorts = RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
   policy: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>['policy'];
-  nativeToolAccess: boolean; nativeCapabilities: AssistantCliPermissions['capabilities']; subagentsEnabled: boolean;
+  isOwner: boolean; nativeToolAccess: boolean; nativeCapabilities: AssistantCliPermissions['capabilities']; subagentsEnabled: boolean;
   parityEnv: NodeJS.ProcessEnv | undefined; pickedFolder: ReturnType<typeof getCustomFsRoot>; filesystemAccess: ReturnType<typeof runFilesystemAccess>;
   runtimeLaunch: Awaited<ReturnType<typeof resolveAssistantRuntimeLaunch>>; runGuidance: AssistantRuntimeGuidanceInput;
 };
@@ -56,7 +56,7 @@ export async function launchAgentRun(ports: RunPorts & {
   ports.runState.startupStage = 'CLI bridge preparation';
   if (!(await prepareCliLaunch(ports, { def, allowed: nativeCapabilities.userMcp }, {}))) return;
   if (!(await runToolAccessIsLive(ports))) return;
-  await dispatchRun({ ...ports, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance, filesystemAccess: runFilesystemAccess({ snapshot }) });
+  await dispatchRun({ ...ports, isOwner, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance, filesystemAccess: runFilesystemAccess({ snapshot }) });
 }
 function executeRun(ports: LaunchPorts, _optional = {}) {
   const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
@@ -72,6 +72,10 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // 2026-10-23: the former dev override could widen this boundary to the whole repo.
     cwd: routeDeps.siteBinding.dir,
   }, {
+    ...(ports.isOwner && ports.durableMessageId && ports.conversationId && !ports.routine ? {
+      warmChat: { workspaceId: routeDeps.workspaceId, principalId: ports.principal.id,
+        chatId: ports.conversationId, siteName: routeDeps.siteBinding.name },
+    } : {}),
     filesystemRoot: routeDeps.siteBinding.dir,
     filesystemAccess,
     permissionMode: policy.permissionMode ?? resolvePermissionMode(),
