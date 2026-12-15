@@ -207,12 +207,17 @@ test("a 300-tool catalog with long descriptions installs whole, and the read-onl
   const tools = Array.from({ length: 300 }, (_, index) => ({
     id: `site_tool_${index}`, description: `Tool ${index} ${"detail ".repeat(8_500)}`, readOnly: index !== 0,
   }));
+  const body = JSON.stringify({ tools });
+  assert.ok(Buffer.byteLength(body) > 16 * 1024 * 1024,
+    "the fixture must exceed the old 16 MiB cap, or the test cannot prove the cap is gone");
   const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) },
-    { fetch: async () => Response.json({ tools }) });
+    { fetch: async () => new Response(body) });
   await host.start({ runId: "large", principalId: "alice" });
   try {
-    assert.equal(host.withRun({ runId: "large", fn: () => host.registry.list({}).length }), 300,
-      "every tool of a large catalog installs; no fixed byte cap may reject it");
+    const installed = host.withRun({ runId: "large", fn: () => host.registry.list({}) });
+    assert.equal(installed.length, 300, "every tool of a large catalog installs; no fixed byte cap may reject it");
+    assert.equal(installed.find(tool => tool.id === "site_tool_299")?.description, tools[299]!.description,
+      "a long description crosses discovery intact; no description-length clip");
     const full = host.withRun({ runId: "large", fn: () =>
       filterReadOnlyToolCatalog({ principal: { id: "alice" }, registry: host.registry, catalog: host.catalog }).describe({ id: "site_tool_0" }) });
     assert.ok(full, "a full grant sees the write tool");
