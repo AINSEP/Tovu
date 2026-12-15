@@ -86,6 +86,8 @@ import { desktopMcpRuntime } from "#src/assistant/desktop-mcp-runtime";
 import { registerDesktopMcpHandoff } from "./desktop-mcp-handoff.js";
 import { registerLazyDesktopSiteToolRoutes } from "./desktop-site-tools-lazy.js";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
+import { getAgentDef } from "@jini-ai/agent-runtime";
+import { resolveRunFilesystemAccess } from "#src/server/inbound/assistant/assistant-run-tool-policy";
 import type { InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { AttachmentLookup } from "@jini-ai/daemon/http";
 
@@ -293,6 +295,14 @@ function byokSurfaceOptions(routeDeps: RouteDeps & AdminCommandSurfaceDeps, cont
         await registerInstalledExtensionTools({ registry, deps, log, reporter });
         // The awaited extension pass also lets the run controller bind to this surface below.
         registry.register(automaticPluginRuns().loadRegistration);
+      },
+      // The site process re-derives the launch's OWN decision from the same settings and host
+      // inputs, so Tovu's file tools widen exactly when the native CLI does (owner 2026-12-10)
+      // and never from a flag a caller could set.
+      filesystemAccessForRun: async ({ principalId, runId }) => {
+        const attempt = await routeDeps.chatRunLedger.durable?.find({ runId }, {});
+        return resolveRunFilesystemAccess({ deps: routeDeps, principalId,
+          agentId: attempt?.request.agentId ?? "claude", env: process.env, getDef: ({ id }) => getAgentDef({ id }) ?? null }, {});
       },
     };
 }

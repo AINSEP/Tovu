@@ -1,14 +1,21 @@
-import { isAbsolute, relative, sep } from 'node:path';
+import { isAbsolute, parse, relative, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { resolveFsFilePath } from './fs-files.js';
 import { FsFilePathError } from "@jini-ai/platform/fs/guarded-reader";
 import { FS_ROOT_IDS, resolveFsRoots, type FsRootId } from './layout.js';
 import { FS_FOLDER_READ_RECOVERY } from "@tovu/contracts/fs-folder-recovery";
 
+/** The same owner/host decision the agent launch makes (`runFilesystemAccess` in
+ *  `server/inbound/assistant/assistant-run-tool-policy.ts`), carried to the tool call. */
+export type FilesystemAccess = "local-full" | "restricted";
+
 interface SiteFileRequestDeps {
   workspaceId: string;
   siteBinding: { readonly dir: string };
   resolveRoots?: () => Record<FsRootId, string | undefined>;
+  /** The in-flight call's access level; absent (BYOK, hosted, non-owner, direct tests) stays
+   *  root-bound. Supplied by `assistant/admin-command-surface.ts` from the daemon call scope. */
+  filesystemAccess?: () => FilesystemAccess;
 }
 
 /** Raised when `root` does not name one of {@link FS_ROOT_IDS} — a different `root` is exactly what
@@ -63,10 +70,45 @@ function resolveReadScope({ siteDir, siteRoot, root, rootPath }: {
   return { rootPath: ioRoot, selectedRoot, inputRoot: rootPath };
 }
 
+/** Whether `candidate` is lexically inside `rootPath` (a different Windows drive is not). */
+function isInsideRoot({ rootPath, candidate }: { rootPath: string; candidate: string }, _optional = {}): boolean {
+  const rel = relative(rootPath, candidate);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+/** Rebase an absolute path onto the narrowest root that still contains it: the selected root when
+ *  it does (so a site's own parent folders never trip the deny list), else the filesystem root.
+ *  Only a local owner call reaches this; the guarded reader still applies the deny list per segment.
+ */
+function resolveAbsoluteRead({ requestedPath, selectedRoot }: { requestedPath: string; selectedRoot: string }, _optional = {}): { rootPath: string; relativePath: string } {
+  const rootPath = isInsideRoot({ rootPath: selectedRoot, candidate: requestedPath }) ? selectedRoot : parse(requestedPath).root;
+  return { rootPath, relativePath: relative(rootPath, requestedPath) || '.' };
+}
+
+/** The three path facts one request needs: what the guarded reader resolves against, the path it
+ *  receives, and the root reported back. Kept separate so the entry point stays one linear read.
+ */
+function readRequestPath({ requestedPath, scope, root, filesystemAccess }: {
+  requestedPath: string;
+  scope: { rootPath: string; selectedRoot: string; inputRoot: string };
+  root: string;
+  filesystemAccess: FilesystemAccess;
+}, _optional = {}): { resolveRoot: string; path: string; ioRoot: string } {
+  // Owner 2026-12-10: a local owner run reaches the whole machine, so an absolute path is its own
+  // base. The guarded reader still applies the deny list to every segment under that base.
+  if (filesystemAccess === 'local-full' && isAbsolute(requestedPath)) {
+    const read = resolveAbsoluteRead({ requestedPath, selectedRoot: scope.selectedRoot }, {});
+    return { resolveRoot: read.rootPath, path: read.relativePath, ioRoot: read.rootPath };
+  }
+  const path = root === 'custom' && isAbsolute(requestedPath) ? relative(scope.inputRoot, requestedPath) || '.' : requestedPath;
+  return { resolveRoot: scope.selectedRoot, path, ioRoot: scope.rootPath };
+}
+
 /** Keep the site as the final I/O root for site reads. An external owner-picked folder uses its
  * canonical directory as the read base; no write authority is added. Jini checks the selected-root
  * contract and checks the target again during the actual read/list. Absolute/~/ paths are accepted
- * only for the picked folder and must resolve inside it. O(path depth), bounded by reader limits.
+ * only for the picked folder, or for any folder on a local owner (non-hosted) call, and must pass
+ * the same deny rules. O(path depth), bounded by reader limits.
  */
 export function resolveSiteFileRequest({ routeDeps, root, relativePath }: {
   routeDeps: SiteFileRequestDeps; root: string; relativePath?: string;
@@ -74,11 +116,11 @@ export function resolveSiteFileRequest({ routeDeps, root, relativePath }: {
   try {
     const siteRoot = resolveFsFilePath({ rootPath: routeDeps.siteBinding.dir, relativePath: '.' });
     const selected = resolveRootPathOrThrow({ routeDeps, root }, {});
-    const { rootPath, selectedRoot, inputRoot } = resolveReadScope({ siteDir: routeDeps.siteBinding.dir, siteRoot, root, rootPath: selected });
+    const scope = resolveReadScope({ siteDir: routeDeps.siteBinding.dir, siteRoot, root, rootPath: selected });
     const requestedPath = (relativePath ?? '.').replace(/^~\//, () => homeDir + sep);
-    const selectedPath = root === 'custom' && isAbsolute(requestedPath) ? relative(inputRoot, requestedPath) || '.' : requestedPath;
-    const target = resolveFsFilePath({ rootPath: selectedRoot, relativePath: selectedPath });
-    return { rootPath, relativePath: relative(rootPath, target) || '.' };
+    const request = readRequestPath({ requestedPath, scope, root, filesystemAccess: routeDeps.filesystemAccess?.() ?? 'restricted' }, {});
+    const target = resolveFsFilePath({ rootPath: request.resolveRoot, relativePath: request.path });
+    return { rootPath: request.ioRoot, relativePath: relative(request.ioRoot, target) || '.' };
   } catch (error) {
     if (error instanceof FsFilePathError) throw new FsFilePathError({ message: `${error.message}. ${FS_FOLDER_READ_RECOVERY}` });
     throw error;

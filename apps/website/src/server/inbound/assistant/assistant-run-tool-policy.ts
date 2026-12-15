@@ -46,6 +46,12 @@ export function runFilesystemAccess(required: { snapshot: Pick<Awaited<ReturnTyp
   return fullCli && snapshot.def?.id === 'claude' ? 'local-full' : 'restricted';
 }
 
+/** The same level for Tovu's own file tools, resolved at a daemon tool call from the run owner's
+ * snapshot rather than a second flag. O(one policy read). */
+export async function resolveRunFilesystemAccess(required: AssistantRunToolPolicyInput, _optional = {}): Promise<'local-full' | 'restricted'> {
+  return runFilesystemAccess({ snapshot: await readAssistantRunToolPolicy(required, {}) });
+}
+
 /** One source of truth for the selected CLI's prelaunch decision. */
 export function assistantRunPlan(required: {
   snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>; installed: boolean; auth?: 'ok' | 'missing' | 'unknown';
