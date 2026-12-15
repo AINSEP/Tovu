@@ -16,6 +16,7 @@ import { defineJsonRoute } from "@jini-ai/core/contracts/server";
 import { NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
 import { mountPublicJsonRoute } from "../../admin-http/admin-json-route-ports.js";
 import { startTestServer } from "../../../__tests__/helpers/http-test-server.js";
+import { parkColdFrontendStream } from "#src/server/runtime/composition/modules/assistant-daemon-client";
 
 /** Terminal response ownership on Express, with real reporter and tracker ports. */
 function recording(): { port: ObservabilityPort; reports: ErrorReport[] } {
@@ -381,6 +382,41 @@ test("an escaped failure after headers records once and closes the request span"
   assert.equal(reports.length, 1);
   assert.match((reports[0]?.error as Error).message, /post-header canary/);
   assert.deepEqual(outcomes, [{ statusCode: 500, routePattern: "/api/stream" }]);
+});
+
+test("the parked cold branch keeps its 503 body, closes the span, and suppresses the incident; a plain 503 still reports", async t => {
+  t.mock.method(console, "error", () => {});
+  const { port, reports } = recording();
+  const outcomes: unknown[] = [];
+  const tracker = createTracker({ observability: { ...port, trackRequest: () => ({
+    run: work => work(), end: outcome => { outcomes.push(outcome); },
+  }) } });
+  const app = express();
+  app.locals.failureReporter = createTovuErrorReporter({
+    logger: { warn() {}, error() {} }, tracker, clock: { nowMs: () => 0 }, versions: { app: "1", jini: "1" },
+  });
+  applyRequestTracking({ app, deps: { tracker } });
+  app.get("/api/cold", (_req, res) => {
+    parkColdFrontendStream({ res, isReady: () => false });
+  });
+  app.get("/api/plain", (_req, res) => {
+    res.status(503).json({ error: "plain parked" });
+  });
+  app.use(captureRouteError);
+  const base = await startTestServer(app, t);
+
+  const cold = await fetch(base + "/api/cold");
+  assert.equal(cold.status, 503);
+  assert.deepEqual(await cold.json(), { error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(outcomes, [{ statusCode: 503, routePattern: "/api/cold" }]);
+  assert.equal(reports.length, 0);
+
+  const plain = await fetch(base + "/api/plain");
+  assert.equal(plain.status, 503);
+  await plain.text();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reports.length, 1);
 });
 
 test("ordinary peer disconnect closes its request span with no incident", async t => {
