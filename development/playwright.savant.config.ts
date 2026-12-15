@@ -40,8 +40,10 @@ function servedFromApi(site: IsolatedJourneySite): IsolatedJourneySite {
 }
 
 // The suite name must start with "journeys": the shared cleanup reporter only deletes
-// `tovu-journeys-*` runtime dirs.
-export default createIsolatedJourneySite({ suite: "journeys-savant" }, { database: "sqlite", runtime: "local-cli" }).then(servedFromApi).then((site) => defineConfig({
+// `tovu-journeys-*` runtime dirs. Runtime "default", not "local-cli": that flag only makes the
+// journeys globalSetup wait for the agent daemon at boot, but the API now launches it lazily on
+// the first chat, so the wait always times out. savant.globalSetup selects OpenCode itself.
+export default createIsolatedJourneySite({ suite: "journeys-savant" }, { database: "sqlite", runtime: "default" }).then(servedFromApi).then((site) => defineConfig({
   testDir: "./e2e/savant",
   testMatch: /\.flow\.ts$/,
   globalSetup: "./e2e/savant/savant.globalSetup.ts",

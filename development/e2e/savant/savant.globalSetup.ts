@@ -5,8 +5,8 @@ import type { IsolatedJourneySite } from "../support/isolated-journey-site.js";
 import { ERRORS_LOG } from "./savant-helpers.js";
 
 /**
- * Logs in once (the journeys setup, which also waits for the agent daemon and selects Local CLI),
- * then selects OpenCode and the Savant model through the real settings route.
+ * Logs in once (the journeys setup), then selects Local CLI, OpenCode and the Savant model through
+ * the real settings route. The agent daemon starts lazily on the first chat turn.
  */
 export default async function savantGlobalSetup(config: FullConfig): Promise<void> {
   rmSync(ERRORS_LOG, { force: true }); // scenario 20 sweeps only this run's errors
