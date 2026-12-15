@@ -86,6 +86,15 @@ test("GET /pages/:idOrSlug resolves the root page from an encoded \"/\" (the adm
   assert.equal((JSON.parse(body) as { post: { slug: string } }).post.slug, "/");
 });
 
+test("GET /pages/:idOrSlug resolves the root page from the admin's `home` handle too", async (t) => {
+  const { baseUrl, cookie } = await startServer(t);
+
+  const { status, body } = await getPage(baseUrl, cookie, "home");
+
+  assert.equal(status, 200, body);
+  assert.equal((JSON.parse(body) as { post: { slug: string } }).post.slug, "/");
+});
+
 test("GET /pages/:idOrSlug 404s a Post's slug — kind mismatch, indistinguishable from not-found", async (t) => {
   const { baseUrl, cookie } = await startServer(t);
   const post = await createRow(baseUrl, cookie, "posts", "A blog post");

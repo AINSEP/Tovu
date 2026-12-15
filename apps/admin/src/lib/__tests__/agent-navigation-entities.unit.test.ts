@@ -74,3 +74,16 @@ it("does not resolve inherited property names as entity types", async () => {
   await expect(lookupAdminNavigationEntity({ page: "pages", type: "constructor", id: "page-17" })).resolves.toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("forwards the admin's `home` handle to the page read, so the server can resolve it to the root page", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ post: { id: "root", slug: "/" } }));
+  vi.stubGlobal("fetch", fetch);
+  await expect(lookupAdminNavigationEntity({ page: "pages", type: "page", id: "home" })).resolves.toEqual({ params: { slug: "/" } });
+  expect(fetch).toHaveBeenCalledWith("/api/admin/v1/workspaces/workspace-local/pages/home", expect.objectContaining({ credentials: "same-origin" }));
+});
+
+it("treats a 404 from a content read as a navigation miss, not an internal failure", async () => {
+  vi.stubGlobal("fetch", vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json({ code: "ENTRY_NOT_FOUND", error: "post 'missing' was not found" }, { status: 404 })));
+  await expect(lookupAdminNavigationEntity({ page: "pages", type: "page", id: "missing" })).resolves.toBeNull();
+});
