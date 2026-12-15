@@ -231,6 +231,8 @@ import { armDesktopRoutines } from "./boot/routine-desktop.ts";
 import { createRoutineBeaconReader, createRoutineWithdrawals } from "./boot/routine-sites.ts";
 import { startRoutineSiteInBackground } from "../project-ipc.server.ts";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/desktop-updater.ts";
+import { createUpdateDiagnostics, wrapUpdateReadyPrompt, MAX_UPDATE_DIAGNOSTICS_BYTES } from "./updates/update-diagnostics.ts";
+import type { UpdateDiagnostics } from "./updates/update-diagnostics.ts";
 import { explainOthersOpen, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
 import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
@@ -577,6 +579,22 @@ async function initializeDesktopProductTelemetry(): Promise<void> {
       return true;
     },
     armConsent: () => armFirstProductConsent<BrowserWindow>({ app, dialog, menu: Menu, preferencePath, state: productState }) });
+  // The private local update record: packaged, non-self-test launches only. Every failure is silent:
+  // it can never block or change the updater.
+  if (app.isPackaged && !SELFTEST) {
+    const diagnosticsPath = path.join(app.getPath("userData"), "update-diagnostics.json");
+    updateDiagnostics = createUpdateDiagnostics({ filePath: diagnosticsPath,
+      readText: async () => {
+        let handle: Awaited<ReturnType<typeof openFileHandle>> | undefined;
+        try {
+          handle = await openFileHandle(diagnosticsPath, "r");
+          const buffer = Buffer.alloc(MAX_UPDATE_DIAGNOSTICS_BYTES + 1);
+          const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+          return bytesRead > MAX_UPDATE_DIAGNOSTICS_BYTES ? null : buffer.subarray(0, bytesRead).toString("utf8");
+        } catch { return null; } finally { if (handle) await handle.close().catch(() => {}); }
+      } }, { now: Date.now });
+    void updateDiagnostics.recordStartupVersion({ version: app.getVersion() });
+  }
 }
 
 const fetchThemePreview = bindDesktopSiteFetch({
@@ -647,6 +665,9 @@ const capturePool = createElectronUrlCapturePool({});
  *  held rather than let through. */
 let quitPhase: QuitPhase = "idle";
 
+/** The private local update record, initialized by product-telemetry boot on packaged, non-self-test launches. */
+let updateDiagnostics: UpdateDiagnostics | undefined;
+
 /** The auto-updater's lifecycle (`src/main/updates/desktop-updater.ts`). `before-quit` asks it whether
  *  the final quit installs an update. */
 const desktopUpdater = createDesktopUpdater({ ports: {
@@ -658,10 +679,16 @@ const desktopUpdater = createDesktopUpdater({ ports: {
   loadNativeUpdater: async () => electronUpdater.autoUpdater,
   quitIdle: () => quitPhase === "idle",
   controllerDeps: () => ({ platform: process.platform, pid: process.pid, presenceDir: presenceDirPath({ userDataDir: app.getPath("userData") }),
-    now: Date.now, explainOthersOpen: ({ count }: { count: number }) => explainOthersOpen({ dialog, count }), quit: () => app.quit(),
+    now: Date.now, explainOthersOpen: ({ count }: { count: number }) => {
+      void updateDiagnostics?.recordEntry({ entry: { event: "restart_blocked_other_instances", at: Date.now(), otherInstances: count } });
+      explainOthersOpen({ dialog, count });
+    }, quit: () => app.quit(),
     log: ({ message }: { message: string }) => console.log(`[tovu-desktop] ${message}`) }),
-  promptUpdateReady: ({ version }) => promptUpdateReady({ dialog, windows: BrowserWindow,
-    automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }), version }),
+  promptUpdateReady: ({ version }) => wrapUpdateReadyPrompt({
+    prompt: ({ version: target }) => promptUpdateReady({ dialog, windows: BrowserWindow,
+      automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }), version: target }),
+    record: ({ entry }) => updateDiagnostics?.recordEntry({ entry }) ?? Promise.resolve(),
+  }, { now: Date.now })({ version }),
   log: ({ message }) => console.log(`[tovu-desktop] ${message}`),
   logError: ({ message }) => console.error(`[tovu-desktop] ${message}`),
 } });
@@ -1492,7 +1519,11 @@ app.on("before-quit", (event) => {
   const action = decideBeforeQuit({ phase: quitPhase, nothingToDrain: openSites.size === 0 && pendingTeardowns.size === 0 });
   // Only the final quit may be held while the updater stages and takes over app shutdown.
   if (action === "proceed") {
-    if (desktopUpdater.finalQuitHeldForUpdate()) event.preventDefault();
+    const readyVersion = desktopUpdater.readyVersion();
+    if (desktopUpdater.finalQuitHeldForUpdate()) {
+      event.preventDefault();
+      if (readyVersion !== null) void updateDiagnostics?.holdFinalQuit({ version: readyVersion, platform: process.platform });
+    }
     return;
   }
   event.preventDefault();
