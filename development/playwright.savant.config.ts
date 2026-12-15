@@ -1,6 +1,6 @@
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
-import { createIsolatedJourneySite, isolatedJourneyWebServers } from "./e2e/support/isolated-journey-site.js";
+import { createIsolatedJourneySite, isolatedJourneyWebServers, type IsolatedJourneySite } from "./e2e/support/isolated-journey-site.js";
 
 /**
  * @file Savant AI-flow sweep (manual CI only: `.github/workflows/savant-ai-flows.yml`).
@@ -27,7 +27,21 @@ if (!process.env.OPENCODE_CONFIG_CONTENT) {
 }
 process.env.OPENCODE_DISABLE_AUTOUPDATE ??= "1";
 
-export default createIsolatedJourneySite({ suite: "savant-flows" }, { database: "sqlite", runtime: "local-cli" }).then((site) => defineConfig({
+/**
+ * Serve the built admin from the API origin itself, as the packaged app does. Since 6920d402 the
+ * API's loopback admission refuses any admin request whose Host is not the API's own authority, so
+ * the journeys' separate Vite preview origin (proxying with the admin port's Host) gets 403 on
+ * every /api/admin call, login included. The API target already builds the admin bundle and serves
+ * it at /admin from TOVU_ADMIN_DIST. Workers reload this config and get the cached descriptor, so
+ * this same rewrite runs there too and every process agrees on adminURL.
+ */
+function servedFromApi(site: IsolatedJourneySite): IsolatedJourneySite {
+  return { ...site, adminURL: site.apiURL, ports: { ...site.ports, admin: site.ports.api } };
+}
+
+// The suite name must start with "journeys": the shared cleanup reporter only deletes
+// `tovu-journeys-*` runtime dirs.
+export default createIsolatedJourneySite({ suite: "journeys-savant" }, { database: "sqlite", runtime: "local-cli" }).then(servedFromApi).then((site) => defineConfig({
   testDir: "./e2e/savant",
   testMatch: /\.flow\.ts$/,
   globalSetup: "./e2e/savant/savant.globalSetup.ts",
@@ -58,5 +72,6 @@ export default createIsolatedJourneySite({ suite: "savant-flows" }, { database: 
     video: "off",
   },
   projects: [{ name: "savant" }],
-  webServer: isolatedJourneyWebServers({ site }, { buildSiteChat: false }),
+  // Only the API (it builds and serves the admin); never the separate admin preview server.
+  webServer: isolatedJourneyWebServers({ site }, { buildSiteChat: false }).slice(0, 1).map((server) => ({ ...server, url: `${site.apiURL}/admin/` })),
 }));
