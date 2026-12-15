@@ -1,0 +1,24 @@
+name: savant-audit
+
+# Manual only. Data-only code audit via SubQ Savant; never edits code.
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: "Space-separated path prefixes; empty = whole repo"
+        type: string
+        default: ""
+      max_chunks:
+        description: "Maximum chunks to audit"
+        type: number
+        default: 40
+
+jobs:
+  audit:
+    uses: AINSEP/Jini/.github/workflows/savant-audit.yml@7fcdc4adf52e3feaee903d872ebcf201683ff27a
+    with:
+      jini_ref: 7fcdc4adf52e3feaee903d872ebcf201683ff27a
+      paths: ${{ inputs.paths }}
+      max_chunks: ${{ inputs.max_chunks }}
+    secrets:
+      SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
