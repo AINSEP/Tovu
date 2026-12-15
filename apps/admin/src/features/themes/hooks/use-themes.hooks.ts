@@ -7,6 +7,7 @@ import { useSerialWrites, useSettlementGeneration } from "@jini-ai/ui/panel-kit"
 import { THEMES_RESOURCE, themeCopyName, themeNamesById } from "../rules";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { t as translateThemes } from "../themes-i18n";
+import { themeActivationFailure } from "../theme-activation-failure";
 import { defaultThemesPort } from "./themes-dependencies.hooks";
 import type { ThemesPort } from "./themes-port.hooks";
 import { subscribeThemePreviewRefresh } from "../theme-preview-refresh";
@@ -111,9 +112,12 @@ type ThemesLoader = ReturnType<typeof useCachedLoader<Presentation>>;
 /** What the write hooks below share: the port, the translator, the invalidating write lane and the error setter. */
 type ThemeWriteContext = { port: ThemesDependencies["port"]; t: Translate; write: { mutate: (required: { input: () => Promise<unknown> }) => Promise<unknown> }; loader: ThemesLoader; setError: (error: string | null) => void };
 
+/** The presentation query's key; also what a failed activation re-reads (see `useThemeActivation`). */
+const PRESENTATION_KEY = ["themes", "presentation"] as const;
+
 /** The presentation query, its loader, and the refresh subscriptions that keep the grid current. */
 function useThemesPresentation({ port, t }: { port: ThemesDependencies["port"]; t: Translate }) {
-  const key = useMemo(() => ["themes", "presentation"] as const, []);
+  const key = useMemo(() => PRESENTATION_KEY, []);
   const fetchPresentation = useCallback(async () => {
     try { return await port.getPresentation(); }
     catch (error) { throw new Error(error instanceof Error ? error.message : t("failed to load themes")); }
@@ -260,7 +264,11 @@ function useThemeActivation({ port, t, loader, invalidate, setError }: Pick<Them
         invalidate({ key: ["themes"] });
       } catch (e) {
         if (!activateSettlement.isCurrent({ generation })) return;
-        setError(e instanceof Error ? e.message : t("failed to switch theme"));
+        setError(themeActivationFailure({ error: e, fallbackKey: "failed to switch theme", t }));
+        // A failed write is not proof nothing was stored: the reply can be lost after the server
+        // commits. Re-read the presentation instead of trusting the pre-click copy, so the Activate
+        // switch can never keep showing a theme the server refused OR hide one it actually saved.
+        invalidate({ key: PRESENTATION_KEY });
       } finally {
         if (!activateSettlement.isCurrent({ generation })) return;
         setBusyTheme(null);

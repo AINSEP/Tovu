@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultAdminLocalePort } from "@/hooks/admin-locale-dependencies.hooks";
 import type { PresentationSettings } from "@/features/themes/api/themes-api.types";
 import { themesApi } from "@/features/themes/api/themes-api";
+import { ApiError } from "@/lib/admin-http/request";
 import { createFakeThemesPort } from "../hooks/themes-dependencies.hooks";
 import { useThemes, useWiredThemes } from "../hooks/use-themes.hooks";
 import { t as translateThemes } from "../themes-i18n";
@@ -415,6 +416,61 @@ describe("useThemes — activate failure (current, non-stale generation)", () =>
     });
 
     expect(result.current.error).toBe("failed to switch theme");
+  });
+});
+
+describe("useThemes — a failed activate keeps the screen on the server's answer", () => {
+  it("shows the server's own refusal message with its incident reference, not a bare generic line", async () => {
+    const port = createFakeThemesPort({ availableThemeIds: ["basic", "quartz"] });
+    const message = "This structure copy still needs styling. Ask the assistant to finish its design before activating it.";
+    port.setActiveTheme = () => Promise.reject(new ApiError(
+      { message, status: 400 },
+      { body: { error: message, code: "INTERNAL_ERROR", errorId: "ERR-5B17-2016-A193-F8BC" } },
+    ));
+    const { result } = renderHook(() => useThemes({ port, t: (k) => k }));
+    await waitFor(() => expect(result.current.themes).toEqual(["basic", "quartz"]));
+
+    await act(async () => {
+      await result.current.activate({ themeId: "quartz" });
+    });
+
+    expect(result.current.error).toBe(`${message} Reference ERR-5B17-2016-A193-F8BC.`);
+  });
+
+  it("re-reads the presentation after a failed write, so the Activate switch cannot stay on a state the server did not confirm", async () => {
+    const port = createFakeThemesPort({ availableThemeIds: ["basic", "quartz"] });
+    let presentation = await port.getPresentation();
+    port.getPresentation = vi.fn(async () => presentation);
+    // The write reaches the server and is stored, but its reply never makes it back: the client
+    // cannot tell that from "nothing happened" without asking again.
+    port.setActiveTheme = vi.fn(async ({ activeThemeId }: { activeThemeId: string }) => {
+      presentation = { ...presentation, settings: { ...presentation.settings, activeThemeId } };
+      throw new Error("the reply was lost after the save");
+    });
+    const { result } = renderHook(() => useThemes({ port, t: (k) => k }));
+    await waitFor(() => expect(result.current.themes).toEqual(["basic", "quartz"]));
+
+    await act(async () => {
+      await result.current.activate({ themeId: "quartz" });
+    });
+
+    await waitFor(() => expect(result.current.settings?.activeThemeId).toBe("quartz"), { timeout: 5000 });
+    expect(result.current.error).toBe("the reply was lost after the save");
+    expect(result.current.busyTheme).toBeNull();
+  });
+
+  it("leaves the active theme, and therefore the switch, untouched when the server stored nothing", async () => {
+    const port = createFakeThemesPort({ availableThemeIds: ["basic", "quartz"] });
+    port.setActiveTheme = () => Promise.reject(new Error("Choose a valid theme and check its presentation settings."));
+    const { result } = renderHook(() => useThemes({ port, t: (k) => k }));
+    await waitFor(() => expect(result.current.themes).toEqual(["basic", "quartz"]));
+
+    await act(async () => {
+      await result.current.activate({ themeId: "quartz" });
+    });
+
+    expect(result.current.settings?.activeThemeId).toBe("basic");
+    expect(result.current.busyTheme).toBeNull();
   });
 });
 
