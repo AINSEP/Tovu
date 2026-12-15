@@ -22,6 +22,38 @@ test("redemption uses injected HTTP, endpoint and credentials with the parked pr
   });
 });
 
+test("a site-parked exchange is answered from this process's own store, never the daemon route", async () => {
+  const deliveries: unknown[] = [];
+  let posted = 0;
+  const answer = createDaemonApprovalAnswer({
+    endpoint: () => "http://daemon/api/admin/v1/mcp-ui/tool-calls", token: () => "host-token",
+    post: async () => { posted += 1; return new Response(null, { status: 202 }); },
+    deliver: (required, optional) => { deliveries.push({ required, optional }); return { ok: true } as const; },
+  });
+  assert.equal(await answer(ANSWER), true);
+  assert.equal(posted, 0, "the daemon cannot see a site tool's exchange");
+  assert.deepEqual(deliveries, [{ required: { exchangeId: "exchange-1", principalId: "owner-1",
+    params: { __exchangeId: "exchange-1", decision: "confirm" } }, optional: { toolId: "posts.delete" } }]);
+});
+
+test("a local binding mismatch is refused, not forwarded to the daemon", async () => {
+  let posted = 0;
+  const answer = createDaemonApprovalAnswer({ endpoint: () => "http://daemon/answer", token: () => undefined,
+    post: async () => { posted += 1; return new Response(null, { status: 202 }); },
+    deliver: () => ({ ok: false, reason: "binding-mismatch" }) });
+  assert.equal(await answer({ ...ANSWER, allow: false }), false);
+  assert.equal(posted, 0, "the local store owns this id; another store must not be asked");
+});
+
+test("an exchange the local store does not know still reaches the daemon route", async () => {
+  const posts: string[] = [];
+  const answer = createDaemonApprovalAnswer({ endpoint: () => "http://daemon/answer", token: () => undefined,
+    post: async ({ url }) => { posts.push(url); return new Response(null, { status: 202 }); },
+    deliver: () => ({ ok: false, reason: "unknown-or-closed" }) });
+  assert.equal(await answer(ANSWER), true);
+  assert.deepEqual(posts, ["http://daemon/answer"], "a frontend tool's exchange lives in the daemon");
+});
+
 test("failed HTTP or credential resolution returns refusal without throwing", async () => {
   for (const failToken of [false, true]) {
     const answer = createDaemonApprovalAnswer({ endpoint: () => "http://daemon/answer",
