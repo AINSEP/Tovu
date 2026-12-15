@@ -231,10 +231,10 @@ import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
 import { armDesktopRoutines } from "./boot/routine-desktop.ts";
 import { createRoutineBeaconReader, createRoutineWithdrawals } from "./boot/routine-sites.ts";
 import { startRoutineSiteInBackground } from "../project-ipc.server.ts";
-import { createDesktopUpdater, desktopUpdaterSkipReason } from "./updates/desktop-updater.ts";
+import { createDesktopUpdater, createMacInstallGuard, desktopUpdaterSkipReason } from "./updates/desktop-updater.ts";
 import { createUpdateDiagnostics, wrapUpdateReadyPrompt, MAX_UPDATE_DIAGNOSTICS_BYTES } from "./updates/update-diagnostics.ts";
 import type { UpdateDiagnostics } from "./updates/update-diagnostics.ts";
-import { explainOthersOpen, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./updates/native-notices.ts";
+import { explainOthersOpen, macInstallFailureNotice, promptUpdateReady, showDesktopNotice as showNativeNotice, showFinishingUpdate } from "./updates/native-notices.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu, ownServerMenuTemplate } from "./updates/settings-menu.ts";
 import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProductState, desktopLaunchMode, initializeDesktopProductTelemetry as initializeProductTelemetryIn } from "./updates/product-telemetry-boot.ts";
 import { createSiteBackend } from "./boot/site-backend.ts";
@@ -668,9 +668,16 @@ let quitPhase: QuitPhase = "idle";
 /** The private local update record, initialized by product-telemetry boot on packaged, non-self-test launches. */
 let updateDiagnostics: UpdateDiagnostics | undefined;
 
+const macInstall = process.platform === "darwin" && app.isPackaged && !SELFTEST
+  ? createMacInstallGuard({ filePath: path.join(app.getPath("userData"), "mac-update.json"), version: app.getVersion(),
+    shipItLog: path.join(app.getPath("home"), "Library", "Caches", "com.tovu.desktop.ShipIt", "ShipIt_stderr.log"),
+    now: Date.now, showFailure: ({ reason }) => dialog.showMessageBoxSync(macInstallFailureNotice({ reason })) })
+  : undefined;
+
 /** The auto-updater's lifecycle (`src/main/updates/desktop-updater.ts`). `before-quit` asks it whether
  *  the final quit installs an update. */
 const desktopUpdater = createDesktopUpdater({ ports: {
+  macInstall,
   automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }),
   saveAutomaticUpdates: ({ enabled }) => writeAutomaticUpdates({ preferencePath: desktopPreferencesPath(), enabled }),
   skipReason: currentUpdaterSkipReason,
@@ -686,7 +693,7 @@ const desktopUpdater = createDesktopUpdater({ ports: {
     log: ({ message }: { message: string }) => console.log(`[tovu-desktop] ${message}`) }),
   promptUpdateReady: wrapUpdateReadyPrompt({
     prompt: ({ version }) => promptUpdateReady({ dialog, windows: BrowserWindow,
-      automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }), version }),
+      automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }), version }, { platform: process.platform }),
     record: ({ entry }) => updateDiagnostics?.recordEntry({ entry }) ?? Promise.resolve(),
   }, { now: Date.now }),
   log: ({ message }) => console.log(`[tovu-desktop] ${message}`),
@@ -1419,6 +1426,11 @@ function bootAttachMode({ url }: { url: string }): void {
 
 /** The launch, in order — see `boot-sequence.ts`'s `runDesktopBoot` for why each step sits where it does. */
 async function bootDesktop(): Promise<void> {
+  if (macInstall?.isInstalling()) {
+    try { showFinishingUpdate({ spawn }); }
+    finally { app.exit(0); }
+    return;
+  }
   await runDesktopBoot({ ports: {
     armQuitSignals,
     initializeProductTelemetry: initializeDesktopProductTelemetry,
@@ -1519,9 +1531,9 @@ app.on("before-quit", (event) => {
   const action = decideBeforeQuit({ phase: quitPhase, nothingToDrain: openSites.size === 0 && pendingTeardowns.size === 0 });
   // Only the final quit may be held while the updater stages and takes over app shutdown.
   if (action === "proceed") {
-    const readyVersion = desktopUpdater.readyVersion();
     if (desktopUpdater.finalQuitHeldForUpdate()) {
       event.preventDefault();
+      const readyVersion = desktopUpdater.readyVersion();
       if (readyVersion !== null) void updateDiagnostics?.holdFinalQuit({ version: readyVersion, platform: process.platform });
     }
     return;
