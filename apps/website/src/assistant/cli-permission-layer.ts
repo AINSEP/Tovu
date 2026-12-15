@@ -12,12 +12,16 @@ export async function readCliPermissionLayer(required: {
     notReadyMessage: "Agent permission settings are not ready. Send again shortly." });
 }
 
-/** Merge the selected agent into the raw blob; defaults and other agent entries remain intact. */
+/** Merge the selected agent into the raw blob; defaults and other agent entries remain intact.
+ * An agent-scoped save never carries the site master: forwarding the page's `enabled` let the
+ * generic patch apply one agent's personal-MCP click as a master save, which rewrote every
+ * agent's inherited value. */
 export function patchCliPermissionLayer(required: {
   raw: Record<string, JsonValue>; defaults: AssistantCliPermissions; agentId?: string;
   capabilities?: Partial<AssistantCliPermissions["capabilities"]>; enabled?: boolean;
 }, _optional = {}): Record<string, JsonValue> {
+  const { enabled, ...layer } = required;
   // userMcpDefaultOn marks a site-level save made since personal MCP defaulted on (2026-11-10),
   // so its userMcp false is the owner's choice; older saves read false as unset.
-  return patchNativePermissionLayer({ ...required, masterSaveFields: { userMcpDefaultOn: true } });
+  return patchNativePermissionLayer({ ...layer, ...(layer.agentId === undefined && enabled !== undefined ? { enabled } : {}), masterSaveFields: { userMcpDefaultOn: true } });
 }
