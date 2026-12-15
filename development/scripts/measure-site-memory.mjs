@@ -8,6 +8,12 @@
  *
  *   node development/scripts/measure-site-memory.mjs --site <dir> --mode compiled|tsx
  *     [--idle-seconds 240] [--idle-minutes N] [--expect-daemon running|parked] [--workload chatting]
+ *     [--runs N] [--screenshot <png>] [--out <dir>]
+ *
+ * Chat profiles repeat in one conversation (default one turn), settling for 10 s per turn.
+ * Multiple turns use 75 s of frame pacing apiece plus the same quiet wait and reconnect.
+ * --out records server samples every 2 s, numbered turn JSON and post-GC heap snapshots
+ * at baseline, turn 1 and the last turn. Snapshots can contain sensitive site data.
  *
  * Long-turn before/after budget (run the same command on each revision, one run at a time):
  *   node development/scripts/measure-site-memory.mjs --site <dir> --mode compiled --workload chatting
@@ -62,6 +68,7 @@
  * without reason: the copy is read-only for the source, but it does read the whole site.
  */
 import { execFileSync, spawn } from "node:child_process";
+import { Console } from "node:console";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -70,6 +77,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { collectProcessTreePids } from "@jini-ai/core/contracts/runtime";
+import { hasPngSignature } from "@jini-ai/core/primitives";
+import { evaluateMemoryFloors } from "@jini-ai/devops/checks/memory-soak";
 import { listProcessSnapshots, listProcessUsage, parseProcessFootprint as parseFootprint, sampleProcessPrivateMemory } from "@jini-ai/platform/process";
 
 export { parseFootprint };
@@ -102,7 +111,8 @@ export function parseArgs({ argv }, _options = {}) {
   const flags = { "--site": (v) => { options.site = path.resolve(v); }, "--mode": (v) => { options.mode = v; },
     "--idle-seconds": (v) => { options.idleSeconds = Number(v); }, "--idle-minutes": (v) => { options.idleMinutes = Number(v); },
     "--expect-daemon": (v) => { options.expectDaemon = v; }, "--attach": (v) => { options.attach = path.resolve(v); },
-    "--workload": (v) => { options.workload = v; } };
+    "--workload": (v) => { options.workload = v; }, "--runs": (v) => { options.runs = Number(v); },
+    "--screenshot": (v) => { options.screenshot = path.resolve(v); }, "--out": (v) => { options.out = path.resolve(v); } };
   for (let i = 0; i < argv.length; i += 2) {
     const apply = flags[argv[i]];
     if (!apply || argv[i + 1] === undefined) throw new Error(`unknown option or missing value: ${argv[i]}`);
@@ -113,6 +123,11 @@ export function parseArgs({ argv }, _options = {}) {
 
 /** Validate parsed options and fill `expectDaemon`'s default. */
 function checkOptions({ options }) {
+  if (options.runs !== undefined || options.screenshot || options.out) {
+    if (options.mode === "desktop" || options.workload !== "chatting") throw new Error("--runs, --screenshot and --out require a site with --workload chatting");
+    options.runs ??= 1;
+    if (!Number.isSafeInteger(options.runs) || options.runs < 1) throw new Error("--runs must be a positive integer");
+  }
   if (options.mode === "desktop") return checkDesktopOptions({ options });
   if (options.attach) throw new Error("--attach requires --mode desktop");
   if (options.workload && options.workload !== "chatting") throw new Error("site --workload must be chatting");
@@ -196,7 +211,12 @@ async function openCdp({ url }) {
     pending.get(message.id)?.(message);
     pending.delete(message.id);
   };
+  socket.onclose = () => {
+    for (const reply of pending.values()) reply({ error: { message: "server inspector disconnected" } });
+    pending.clear();
+  };
   const send = (method, params = {}) => new Promise((resolve, reject) => {
+    if (socket.readyState !== WebSocket.OPEN) return reject(new Error("server inspector disconnected"));
     const id = ++nextId;
     pending.set(id, (message) => (message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result)));
     socket.send(JSON.stringify({ id, method, params }));
@@ -204,9 +224,15 @@ async function openCdp({ url }) {
   return { send, listeners, close: () => socket.close() };
 }
 
-async function memoryUsage({ cdp }) {
-  const { result } = await cdp.send("Runtime.evaluate", { expression: "JSON.stringify(process.memoryUsage())", returnByValue: true });
-  const usage = JSON.parse(result.value);
+async function evaluateInServer({ cdp, expression }) {
+  const { result, exceptionDetails } = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (exceptionDetails) throw new Error(`server evaluation failed: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
+  return result.value;
+}
+
+async function memoryUsage({ cdp }, { raw = false } = {}) {
+  const usage = await evaluateInServer({ cdp, expression: "process.memoryUsage()" });
+  if (raw) return usage;
   return { rss: toMb(usage.rss), heapTotal: toMb(usage.heapTotal), heapUsed: toMb(usage.heapUsed), external: toMb(usage.external) };
 }
 
@@ -533,13 +559,16 @@ async function cleanUp({ temp, started }) {
  * Helpers stay inside this function so its source can cross the inspector without a new fixture.
  * @complexity O(frames + checkpoint projection work); O(retained run events) in the finalizer.
  */
-async function chatTurnInServer({ urls, dbFile }) {
+async function chatTurnInServer({ urls, dbFile, turnNumber, screenshot, frameDurationMs }) {
   const { createAssistantRunFinalizer } = await import(urls.finalizer);
   const { createChatRunLedger } = await import(urls.ledger);
   const { openChatDb } = await import(urls.database);
+  const payloadAt = createChatFramePayload({ screenshot });
   const db = openChatDb({ filePath: dbFile });
   const ledger = createChatRunLedger({ store: db });
-  const { runId, encode, pause } = createChatFrameEncoder();
+  const suffix = turnNumber ? `-${turnNumber}` : "";
+  const messageId = `long-turn${suffix}`;
+  const { runId, encode, pause } = createChatFrameEncoder({ runId: `memory-budget-run${suffix}` });
   const statistics = {
     checkpoints: 0,
     writeFailures: 0,
@@ -547,21 +576,19 @@ async function chatTurnInServer({ urls, dbFile }) {
     samples: 0,
     peak: { rss: 0, heapUsed: 0 },
   };
-  const sample = createChatMemorySampler(statistics);
-  const seed = createChatMessageSeeder(db, runId);
+  const sample = createChatMemorySampler(statistics, { profile: Boolean(turnNumber) });
+  const seed = createChatMessageSeeder({ db, runId, position: 2 * ((turnNumber ?? 1) - 1) });
   /** Real writes, with counters and natural samples; omit recovery only because no attempt is dispatched. */
   const run = createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, runId });
-  /** 64 batches: 128 unique 768-byte deltas, then a 16 KiB tool input and result. */
-  const payloadAt = createChatFramePayload();
   const traffic = {
     connections: 0,
     emitted: 0,
     wireBytes: 0,
   };
   const totalFrames = 64 * 130;
-  const daemon = createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt });
+  const daemon = createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt, frameDurationMs });
   try {
-    await run("warmup", { runStatus: async () => 200, openEvents: async () => new Response(new Blob([
+    await run(`warmup${suffix}`, { runStatus: async () => 200, openEvents: async () => new Response(new Blob([
       encode("agent", { type: "text_delta", delta: "warmup" }), encode("end", { status: "succeeded", code: 0 }),
     ])) });
     statistics.checkpoints = 0;
@@ -570,13 +597,19 @@ async function chatTurnInServer({ urls, dbFile }) {
     const baseline = sample();
     const startedAt = Date.now();
     statistics.timer = setInterval(sample, 250);
-    await run("long-turn", daemon);
+    await run(messageId, daemon);
     const end = sample();
-    const saved = db.prepare("SELECT run_status AS status, length(content) AS contentBytes, length(events_json) AS eventsBytes FROM ai_chat_messages WHERE id = 'long-turn'").get();
-    const toolResults = db.prepare("SELECT count(*) AS count FROM ai_chat_messages, json_each(events_json) WHERE ai_chat_messages.id = 'long-turn' AND json_extract(json_each.value, '$.kind') = 'tool_result'").get().count;
+    const saved = db.prepare("SELECT run_status AS status, length(content) AS contentBytes, length(events_json) AS eventsBytes FROM ai_chat_messages WHERE id = ?").get(messageId);
+    const { toolResults, images } = db.prepare(`SELECT count(*) AS toolResults,
+      count(*) FILTER (WHERE json_extract(value, '$.media[0].type') = 'image'
+        AND json_extract(value, '$.media[0].mimeType') = 'image/png'
+        AND length(json_extract(value, '$.media[0].data')) > 0) AS images
+      FROM ai_chat_messages, json_each(events_json)
+      WHERE ai_chat_messages.id = ? AND json_extract(value, '$.kind') = 'tool_result'`).get(messageId);
     const complete = saved.status === "succeeded" && saved.contentBytes >= 6 * 1024 * 1024 && saved.eventsBytes >= 8 * 1024 * 1024
-      && toolResults === 64 && traffic.connections === 2 && traffic.emitted === totalFrames && statistics.checkpoints > 1 && statistics.writeFailures === 0;
+      && toolResults === 64 && (!screenshot || images === 64) && traffic.connections === 2 && traffic.emitted === totalFrames && statistics.checkpoints > 1 && statistics.writeFailures === 0;
     return { complete, memoryUnit: "bytes", baseline, peak: statistics.peak, end, samples: statistics.samples, elapsedMs: Date.now() - startedAt, checkpoints: statistics.checkpoints, writeFailures: statistics.writeFailures,
+      ...(turnNumber ? { turnNumber, runId, messageId, startedAt, images } : {}),
       connections: traffic.connections, emitted: traffic.emitted, wireBytes: traffic.wireBytes, saved, toolResults, execArgv: process.execArgv, runtime: process.version };
   } finally {
     clearInterval(statistics.timer);
@@ -590,8 +623,7 @@ function buildChatTurnExpression(input) {
 }
 
 
-function createChatFrameEncoder() {
-  const runId = "memory-budget-run";
+function createChatFrameEncoder({ runId }) {
   const encoder = new TextEncoder();
   const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   const encode = (kind, payload) => encoder.encode(`event: ${kind}\ndata: ${JSON.stringify({ runId, kind, payload })}\n\n`);
@@ -599,7 +631,7 @@ function createChatFrameEncoder() {
 }
 
 
-function createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt }) {
+function createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt, frameDurationMs = 1_200_000 }) {
   return {
     runStatus: async () => 200,
     async openEvents() {
@@ -610,7 +642,7 @@ function createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt 
           if (connection === 1 && next === totalFrames / 2) { controller.close(); return; }
           if (next === totalFrames) { controller.enqueue(encode("end", { status: "succeeded", code: 0 })); controller.close(); return; }
           const replay = next < traffic.emitted;
-          if (!replay) await pause(1_200_000 / totalFrames);
+          if (!replay) await pause(frameDurationMs / totalFrames);
           // A quiet tool wait must let the existing trailing checkpoint flush naturally.
           if (!replay && next === 48 * 130 + 129) await pause(15_000);
           const frame = encode("agent", payloadAt(next));
@@ -623,13 +655,16 @@ function createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt 
   };
 }
 
-function createChatFramePayload() {
+/** 64 batches of 128 unique deltas followed by a 16 KiB tool input and result, optionally with a PNG. */
+function createChatFramePayload({ screenshot }) {
+  // Read once in the server. Embedding base64 in evaluated source would pollute retained strings.
+  const media = screenshot ? [{ type: "image", mimeType: "image/png", data: process.getBuiltinModule("fs").readFileSync(screenshot, "base64") }] : undefined;
   return function payloadAt(index) {
     const batch = Math.floor(index / 130);
     const offset = index % 130;
     const id = `tool-${batch}`;
     if (offset === 128) return { type: "tool_use", id, name: "read_fixture", input: { body: `input-${batch}:`.padEnd(16_384, "i") } };
-    if (offset === 129) return { type: "tool_result", toolUseId: id, content: `result-${batch}:`.padEnd(16_384, "r"), isError: false };
+    if (offset === 129) return { type: "tool_result", toolUseId: id, content: `result-${batch}:`.padEnd(16_384, "r"), isError: false, ...(media && { media }) };
     return { type: "text_delta", delta: `batch ${batch}, delta ${offset}: `.padEnd(768, String.fromCharCode(97 + batch % 26)) };
   };
 }
@@ -659,19 +694,20 @@ function createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, sta
   };
 }
 
-function createChatMessageSeeder(db, runId) {
+function createChatMessageSeeder({ db, runId, position }) {
   return function seed(messageId) {
     db.prepare("INSERT OR IGNORE INTO ai_chats (id, scope_id, owner_kind, owner_id, created_at, updated_at) VALUES ('memory-budget', 'memory-budget', 'user', 'memory-budget', 0, 0)").run();
-    db.prepare("INSERT INTO ai_chat_messages (id, conversation_id, role, content, run_id, run_status, position, created_at) VALUES (?, 'memory-budget', 'assistant', '', ?, 'running', ?, 0)").run(messageId, runId, messageId === "warmup" ? 0 : 1);
+    db.prepare("INSERT INTO ai_chat_messages (id, conversation_id, role, content, run_id, run_status, position, created_at) VALUES (?, 'memory-budget', 'assistant', '', ?, 'running', ?, 0)").run(messageId, runId, position++);
   };
 }
 
-function createChatMemorySampler(statistics) {
+function createChatMemorySampler(statistics, { profile = false } = {}) {
   return () => {
-    const { rss, heapUsed } = process.memoryUsage();
-    statistics.peak = { rss: Math.max(statistics.peak.rss, rss), heapUsed: Math.max(statistics.peak.heapUsed, heapUsed) };
+    const { rss, heapUsed, external, arrayBuffers } = process.memoryUsage();
+    const sample = profile ? { rss, heapUsed, external, arrayBuffers } : { rss, heapUsed };
+    for (const key of Object.keys(sample)) statistics.peak[key] = Math.max(statistics.peak[key] ?? 0, sample[key]);
     statistics.samples += 1;
-    return { rss, heapUsed };
+    return sample;
   };
 }
 
@@ -680,7 +716,73 @@ function createChatMemorySampler(statistics) {
  * Import or inspector errors fail the measurement; they must never become a zero reading.
  * @complexity O(1) profiler memory: only the server's compact summary crosses the inspector.
  */
-async function measureChatTurn({ started, temp }) {
+async function measureChatTurn({ cdp, input }) {
+  const progress = setInterval(() => log("chat-turn measurement is still running"), 30_000);
+  let timeout;
+  try {
+    const turn = await Promise.race([
+      evaluateInServer({ cdp, expression: buildChatTurnExpression(input) }),
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("chat-turn workload exceeded 30 minutes")), 1_800_000); }),
+    ]);
+    const budgetsMiB = { rssPeak: 512, heapPeak: 256, rssGrowth: 256, heapGrowth: 128 };
+    const readingsMiB = { rssPeak: turn.peak.rss / MB, heapPeak: turn.peak.heapUsed / MB,
+      rssGrowth: (turn.peak.rss - turn.baseline.rss) / MB, heapGrowth: (turn.peak.heapUsed - turn.baseline.heapUsed) / MB };
+    return { ...turn, budgetsMiB, readingsMiB, withinBudgets: Object.entries(budgetsMiB).every(([key, limit]) => readingsMiB[key] <= limit) };
+  } finally {
+    clearInterval(progress);
+    clearTimeout(timeout);
+  }
+}
+
+/** Keep one inspector read in flight at most, even when the server is busy writing a snapshot. */
+function startChatSamples({ cdp, out }) {
+  fs.mkdirSync(out, { recursive: true });
+  const file = path.join(out, "samples.jsonl");
+  fs.writeFileSync(file, "");
+  let pending, failure;
+  const timer = setInterval(() => {
+    if (pending || failure) return;
+    pending = evaluateInServer({ cdp, expression: "({ t: Date.now(), pid: process.pid, ...process.memoryUsage() })" })
+      .then(sample => fs.appendFileSync(file, JSON.stringify(sample) + "\n"))
+      .catch(error => { failure = error; })
+      .finally(() => { pending = undefined; });
+  }, 2_000);
+  return async () => {
+    clearInterval(timer);
+    await pending;
+    if (failure) throw failure;
+  };
+}
+
+/** The turn's peak sampler is stopped here. Read post-GC bytes before V8 allocates snapshot buffers. */
+async function snapshotChat({ cdp, out, number }) {
+  await cdp.send("HeapProfiler.collectGarbage");
+  const usage = await memoryUsage({ cdp }, { raw: true });
+  const file = path.join(out, `${number}.heapsnapshot`);
+  await evaluateInServer({ cdp, expression: `process.getBuiltinModule("v8").writeHeapSnapshot(${JSON.stringify(file)})` });
+  return usage;
+}
+
+/** Report each metric's own maximum and compare retained heap after the first and last turns. */
+function printChatSummary({ baseline, turns }) {
+  const metrics = ["rss", "heapUsed", "external", "arrayBuffers"];
+  const toMiB = usage => Object.fromEntries(metrics.map(key => [key, toMb(usage[key])]));
+  const rows = { "baseline (GC)": toMiB(baseline) };
+  for (const turn of turns) {
+    rows[`peak ${turn.turnNumber}`] = toMiB(turn.peak);
+    if (turn.postGc) rows[`post-GC ${turn.turnNumber}`] = toMiB(turn.postGc);
+  }
+  const last = turns.at(-1);
+  const checkpoints = [{ completed: last.turnNumber, samples: [last.postGc.heapUsed] }];
+  const growth = from => evaluateMemoryFloors({ baselineSamples: [from.heapUsed], checkpoints }).growth;
+  rows["heap growth from baseline"] = { heapUsed: `${(100 * growth(baseline)).toFixed(1)}%` };
+  if (turns.length > 1) rows["heap growth from run 1"] = { heapUsed: `${(100 * growth(turns[0].postGc)).toFixed(1)}%` };
+  log("server memory (MiB)");
+  new Console(process.stderr).table(rows);
+}
+
+/** Reuse one inspector, conversation and database. Only compact per-turn results accumulate here. */
+async function measureChat({ started, temp, options }) {
   const url = await inspectorUrl({ pid: started.root });
   if (!url) throw new Error("chat-turn workload requires the server inspector");
   const cdp = await openCdp({ url });
@@ -690,34 +792,45 @@ async function measureChatTurn({ started, temp }) {
     finalizer: moduleUrl("server/runtime/composition/modules/run-finalizer/entry"),
     ledger: moduleUrl("assistant/persistence/run-ledger"), database: moduleUrl("platform/db/sqlite/chat-db"),
   } };
-  log("running ~20 minute deterministic chat turn in the server (8 MiB, 64 tools, one reconnect)");
-  const progress = setInterval(() => log("chat-turn measurement is still running"), 30_000);
-  let timeout;
+  const { runs, out, screenshot } = options;
+  let stopSamples;
   try {
-    const result = await Promise.race([
-      cdp.send("Runtime.evaluate", { expression: buildChatTurnExpression(input), awaitPromise: true, returnByValue: true }),
-      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("chat-turn workload exceeded 30 minutes")), 1_800_000); }),
-    ]);
-    if (result.exceptionDetails) throw new Error(`chat-turn workload failed: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`);
-    const turn = result.result.value;
-    const budgetsMiB = { rssPeak: 512, heapPeak: 256, rssGrowth: 256, heapGrowth: 128 };
-    const readingsMiB = { rssPeak: turn.peak.rss / MB, heapPeak: turn.peak.heapUsed / MB,
-      rssGrowth: (turn.peak.rss - turn.baseline.rss) / MB, heapGrowth: (turn.peak.heapUsed - turn.baseline.heapUsed) / MB };
-    return { ...turn, budgetsMiB, readingsMiB, withinBudgets: Object.entries(budgetsMiB).every(([key, limit]) => readingsMiB[key] <= limit) };
+    if (!runs) {
+      log("running ~20 minute deterministic chat turn in the server (8 MiB, 64 tools, one reconnect)");
+      return await measureChatTurn({ cdp, input });
+    }
+    if (out) {
+      stopSamples = startChatSamples({ cdp, out });
+      await sleep(options.idleSeconds * 1000);
+    }
+    const baseline = out && await snapshotChat({ cdp, out, number: 0 });
+    const turns = [];
+    for (let turnNumber = 1; turnNumber <= runs; turnNumber++) {
+      log(`running chat turn ${turnNumber}/${runs}`);
+      const turn = await measureChatTurn({ cdp, input: { ...input, turnNumber, screenshot, frameDurationMs: runs > 1 ? 75_000 : undefined } });
+      turns.push(turn);
+      await sleep(10_000);
+      if (out) {
+        if (turnNumber === 1 || turnNumber === runs) turn.postGc = await snapshotChat({ cdp, out, number: turnNumber });
+        fs.writeFileSync(path.join(out, `${turnNumber}.json`), JSON.stringify(turn, null, 2));
+      }
+    }
+    if (out) printChatSummary({ baseline, turns });
+    return { baseline, turns, complete: turns.every(turn => turn.complete), withinBudgets: turns.every(turn => turn.withinBudgets) };
   } finally {
-    clearInterval(progress);
-    clearTimeout(timeout);
-    cdp.close();
+    try { await stopSamples?.(); }
+    finally { cdp.close(); }
   }
 }
 
 async function measureSite(options) {
+  if (options.screenshot && !hasPngSignature({ body: fs.readFileSync(options.screenshot) })) throw new Error("--screenshot must be a PNG");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-measure-memory-"));
   const started = { root: null, pids: new Set(), ports: new Set() };
   try {
     const child = await launch({ temp, options, started });
-    await sleep(options.idleSeconds * 1000);
-    const chatTurn = options.workload === "chatting" ? await measureChatTurn({ started, temp }) : undefined;
+    if (!options.out) await sleep(options.idleSeconds * 1000);
+    const chatTurn = options.workload === "chatting" ? await measureChat({ started, temp, options }) : undefined;
     await recordTree({ started });
     const result = await measureTree({ rootPid: child.pid, expectDaemon: options.expectDaemon });
     if (chatTurn) return { mode: options.mode, workload: options.workload, idleSeconds: options.idleSeconds, ...result, chatTurn,

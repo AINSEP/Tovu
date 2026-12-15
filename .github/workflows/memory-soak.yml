@@ -7,7 +7,7 @@ on:
     inputs:
       suite:
         type: choice
-        options: [both, server, desktop]
+        options: [both, server, desktop, chat]
         default: both
       record_only:
         type: boolean
@@ -79,3 +79,40 @@ jobs:
           name: memory-soak-desktop-${{ github.run_id }}-${{ github.run_attempt }}
           path: development/test-results/memory-soak/
           retention-days: 14
+  chat:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'chat'
+    # Site measurements launch Electron.app and read macOS footprint and lsof.
+    runs-on: macos-latest
+    timeout-minutes: 29
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix apps/admin
+      - run: npm run build
+      - run: npm run admin:build
+      - name: Profile five screenshot-heavy chat turns
+        run: |
+          node dist/src/cli/main.js init "$RUNNER_TEMP/site" --name Memory
+          mkdir -p evidence
+          (while true; do date +%s; ps -axo pid,ppid,rss,comm; sleep 2; done) > evidence/rss.txt &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          node development/scripts/measure-site-memory.mjs \
+            --site "$RUNNER_TEMP/site" --mode compiled --workload chatting \
+            --idle-seconds 120 --runs 5 \
+            --screenshot content/themes/static/tovu-starter/screenshots/index.png \
+            --out evidence > evidence/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memory-soak-chat-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 3
