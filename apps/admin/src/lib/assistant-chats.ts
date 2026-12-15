@@ -137,3 +137,13 @@ export async function applyChatCleanup({ previewToken }: { previewToken: string 
 export async function deleteSelectedConversations({ ids, confirm }: { ids: readonly string[]; confirm: true }, _optional: Record<string, never> = {}): Promise<ChatCleanupResult> {
   return authenticatedAdminRequest<ChatCleanupResult>({ path: "/delete-selected", method: "POST", body: { ids, confirm } }, CHAT_REQUEST_OPTIONS);
 }
+
+type AlwaysOn = { on: boolean; locked: boolean };
+
+export function loadChatAlwaysOn({ id }: { id: string }, _options = {}) {
+  return authenticatedAdminRequest<AlwaysOn>({ path: `/${encodeURIComponent(id)}/always-on`, method: "GET" }, CHAT_REQUEST_OPTIONS);
+}
+
+export function saveChatAlwaysOn({ id, on }: { id: string; on: boolean }, _options = {}) {
+  return authenticatedAdminRequest<AlwaysOn>({ path: `/${encodeURIComponent(id)}/always-on`, method: "PUT", body: { on } }, CHAT_REQUEST_OPTIONS);
+}

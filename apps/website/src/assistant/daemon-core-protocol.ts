@@ -24,10 +24,11 @@ export const daemonCoreRequest = createDaemonCoreRequestSchema({ cliConsentKeys,
 export const daemonPlaybookRequest = z.object({ operation: z.literal("playbook"), input: z.object({}).strict() }).strict();
 export type DaemonPlaybookRequest = z.infer<typeof daemonPlaybookRequest>;
 
-// The site resolves the tenant and conversation from a previously accepted attempt.
+// A sleeping chat can receive mail without a current owner run. The site checks the binding.
 export const daemonPeerRequest = z.object({
   operation: z.literal("peerMessage"),
-  input: z.object({ runId: id, uuid: id, sender: z.string().min(1).max(128), text: z.string().min(1),
+  input: z.object({ chat: z.object({ workspaceId: id, principalId: id, chatId: id }).strict(),
+    runId: id.optional(), mailbox: z.boolean(), uuid: id, sender: z.string().min(1).max(128), text: z.string().min(1),
     reply: z.string().optional() }).strict(),
 }).strict();
 export type DaemonPeerRequest = z.infer<typeof daemonPeerRequest>;

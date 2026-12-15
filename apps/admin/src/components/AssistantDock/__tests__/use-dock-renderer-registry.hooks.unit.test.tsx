@@ -139,3 +139,12 @@ it("routes a card's in-app link to an isolated tab and refuses non-HTTPS externa
     open.mockRestore();
   }
 });
+
+it.each(["live_chat_status", "future_agent_event"])("ignores %s without rendering a card", async name => {
+  const { translateRunAgentPayload } = await import("@jini-ai/chat/core/run-events");
+  const { result } = renderHook(() => useDockRendererRegistry({ agUiApprovals: NO_AG_UI_APPROVALS }));
+  const event = translateRunAgentPayload({ payload: { type: name, state: "awake" } });
+  expect(event?.kind).toBe("ext");
+  expect(result.current.registry.get({ name })).toBeUndefined();
+  expect(result.current.registry.hasTerminalNotice({ name, events: [event] })).toBe(false);
+});

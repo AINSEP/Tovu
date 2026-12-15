@@ -1,7 +1,22 @@
 /** Per-person assistant runtime preferences (`core.interface`), read fresh for every run launch. */
-import type { SettingsRepoPort, getEffective } from "@jini-ai/core/settings";
+import { SCOPE_BIT, type EnsureSettingDefinitionsDeps, type EnsureSettingDefinitionsPort, type SettingsRepoPort, type getEffective } from "@jini-ai/core/settings";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { ADMIN_INTERFACE_NAMESPACE, PREFER_SUBAGENTS_KEY, REPLY_LENGTH_KEY, USE_CLAUDE_IN_CHROME_KEY } from "@jini-ai/cms/settings/site/admin-interface";
+
+export const ALWAYS_ON_KEY = "alwaysOn";
+export const CHAT_ALWAYS_ON_KEY = "chatAlwaysOn";
+
+export async function ensureLiveChatPreferences({ deps, systemPrincipalId }: {
+  deps: EnsureSettingDefinitionsDeps & EnsureSettingDefinitionsPort; systemPrincipalId: string;
+}, _options = {}) {
+  await deps.ensureSettingDefinitions(deps, {
+    namespace: ADMIN_INTERFACE_NAMESPACE, systemPrincipalId,
+    definitions: [
+      { key: ALWAYS_ON_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: SCOPE_BIT.user },
+      { key: CHAT_ALWAYS_ON_KEY, schema: { type: "json" }, defaultValue: {}, scopes: SCOPE_BIT.user },
+    ],
+  });
+}
 
 export interface AssistantRuntimePreferenceDeps {
   settingsRepo: SettingsRepoPort;

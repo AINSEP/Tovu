@@ -11,6 +11,7 @@ import { useDockAgentPermissions, useWiredAssistantSubagentsSettings } from "../
 import { lookupOwnedConversation } from "../../features/routines/use-conversation-deep-link";
 import { defaultAssistantChatsPort, useDockChatCleanup } from "../../hooks/assistant-chats-dependencies.hooks";
 import { useDockRendererRegistry } from "./hooks/use-dock-renderer-registry.hooks";
+import { ActiveChatContext, useChatAlwaysOn } from "./hooks/use-chat-always-on.hooks";
 import { useForkFromMessage } from "./hooks/fork-from-message.hooks";
 import { agUiApprovalPoster } from "../../lib/assistant-transport-ag-ui";
 import { useTovuDockExecution } from "../../hooks/use-tovu-execution-adapters.hooks";
@@ -37,6 +38,11 @@ import { SKILL_INSTALL_CONFIRMATION_HOST } from "../../features/skills/skill-ins
 import "../../styles/assistant.css";
 import "@jini-ai/ui/settings-dialog.css";
 
+function DockChatSettings(props: Parameters<typeof ChatSettingsDialog>[0]) {
+  const alwaysOn = useChatAlwaysOn({ open: props.open });
+  return <ChatSettingsDialog {...props} alwaysOn={alwaysOn} />;
+}
+
 const DockShell = bindAssistantDockShell({
   state: {
     kit: { ChatPane }, hooks: {
@@ -50,7 +56,7 @@ const DockShell = bindAssistantDockShell({
       selectedAgentWarning, nativeFolderPickerDeps, MESSAGE_CHANGE_DEPS: { isTerminalRunStatus }, publishMessages: (messages) => window.__tovuAssistantMessages = messages,
       resolveAssistantConversationTitle, defaultAssistantChatsPort, lookupOwnedConversation, assistantTitleKey: "Tovu assistant" },
   }, pane: {
-    kit: { JiniChatProvider, ChatSettingsDialog, ConversationTitle, chat: { useT },
+    kit: { JiniChatProvider, ChatSettingsDialog: DockChatSettings, ConversationTitle, chat: { useT },
       PushToTalkMicButton: ({ onTranscript }) => <PushToTalkMicButton onTranscript={onTranscript} voicePort={getVoiceInputPort({ targetWindow: undefined })} />,
       ChatCleanupPanel: (props) => <ChatCleanupPanel {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} />,
       ChatCleanupSelectionActions: (props) => <ChatCleanupSelectionActions {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} /> },
@@ -70,6 +76,8 @@ export function AssistantDock(props: Parameters<typeof DockShell>[0]) {
   });
   return <>
     {error && <p className="chat-fork-notice" role="alert">{error}</p>}
-    <DockShell {...props} {...fork} />
+    <ActiveChatContext.Provider value={chats.activeId}>
+      <DockShell {...props} {...fork} />
+    </ActiveChatContext.Provider>
   </>;
 }

@@ -1,12 +1,14 @@
 import { createRunStartHandler, type RunStartRequired } from "./agent-daemon-run-start.js";
+import { createScopeInbox, createPeerTurnStore, liveChatPolicy, liveChatSendTool } from "./assistant-live-chats.js";
+import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 import { createScopeApp } from "./agent-daemon-scope-http.js";
 import { createAttachmentRunFieldsResolver, createRunUserMessageDelivery, openScopeAttachments, mountScopeAttachments } from "./agent-daemon-scope-attachments.js";
-import { warmClaudeEnabled, createScopeRuntime, createScopePromptAugmenter, createScopeBridge, createScopeAgentExecutor, startBridgeProbe } from "./agent-daemon-scope-runtime.js";
+import { createScopeRuntime, createScopePromptAugmenter, createScopeBridge, createScopeAgentExecutor, startBridgeProbe } from "./agent-daemon-scope-runtime.js";
 import { createScopeToolRegistry, createScopeToolExecutor } from "./agent-daemon-scope-tools.js";
 import { createScopeLifetime } from "./agent-daemon-scope-lifetime.js";
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
 import { type ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
-import { createWarmClaudePool, type ToolAccessRun, createInMemoryEventLog, createRunLifecycle, type RunLifecycle } from "@jini-ai/daemon";
+import { chatPeerIdentity, createLiveChatPool, type ToolAccessRun, createInMemoryEventLog, createRunLifecycle, type RunLifecycle } from "@jini-ai/daemon";
 import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -98,9 +100,9 @@ export interface SiteScopeOptions {
 }
 /** One reporter per authorized site: its tracker is that site's, so it is never shared across scopes. */
 export type ScopeReporterFactory = (required: { readonly siteId: string; readonly tracker: AgentDaemonCoreDeps["tracker"]; readonly logger: Logger }) => ErrorReporter;
-/** Resolved once per daemon process (two manifest reads), never per site, run or request. */
 // A desktop daemon can host multiple independently authorized sites.
-const warmPool = createWarmClaudePool();
+const liveChatPool = createLiveChatPool();
+/** Resolved once per daemon process (two manifest reads), never per site, run or request. */
 let processVersions: BuildVersions | undefined;
 /**
  * The production factory. A daemon process hosts several sites, so the site scope — not the OS
@@ -144,6 +146,7 @@ function scopeConfiguration({ siteId, env: suppliedEnv, token }: { siteId: strin
 export async function createSiteScope({ siteId, env: suppliedEnv, token, idlePark: processActivity }: { siteId: string; env: NodeJS.ProcessEnv; token: string; idlePark: ReturnType<typeof createAgentDaemonIdlePark> }, optional: SiteScopeOptions = {}): Promise<SiteScope> {
   const { env, authEnv, daemonUrl, port } = scopeConfiguration({ siteId, env: suppliedEnv, token });
   const toolExecTokenHolder: NodeJS.ProcessEnv = {};
+  let inbox: ReturnType<typeof createScopeInbox> | undefined;
   let daemonStore: AgentDaemonResource | undefined; let disposeAiTracing: () => void = () => {};
 const { DEFAULT_AGENT_ID, siteToolToken, assistantRuntime, assistantInventory, getAgentDef, resolveAgentLaunch, resolveAssistantAgentId, probeAssistantChrome, resolvePermissionMode } = createScopeRuntime({ env, toolExecTokenHolder });
 
@@ -192,14 +195,19 @@ await lifecycle.rehydrate({}).catch((error: unknown) => {
  * not fail loudly — every delivery would 409 while the agent sat blocked until its TTL expired.
  */
 const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-const lifetime = createScopeLifetime({ processActivity, closeSessions: (): Promise<void> | undefined => agentExecutor.closeWarmSessions?.({ shutdown: true }), lifecycle, assistantInventory, getRunCredentials: () => runCredentials, getDaemonStore: () => daemonStore, disposeAiTracing: () => disposeAiTracing() });
+const lifetime = createScopeLifetime({ processActivity, closeSessions: async () => {
+  try { await agentExecutor.closeLiveChats?.({ shutdown: true }); }
+  finally { inbox?.close(); }
+}, lifecycle, assistantInventory, getRunCredentials: () => runCredentials, getDaemonStore: () => daemonStore, disposeAiTracing: () => disposeAiTracing() });
 const { responses, ownerRetentionTimers, idlePark } = lifetime;
 
 // Site registrations, attachment tools, plugin guidance and federation have one owner: the
-// server's BYOK composition. Only browser-tab capabilities have executable registrations here.
+// server's BYOK composition. The daemon owns tools that need live run state.
 const chatSettingsByRunId = new Map<string, ChatSettingsSnapshot>(); const toolAccessRuns = new Map<string, ToolAccessRun>();
 const revokedToolRuns = new Set<string>(); const cleanupFailures = new Set<string>(); const noToolsNotices = new Set<string>();
-const { registry, siteTools, visibleRegistry, frontendControl } = createScopeToolRegistry({ env, siteToolToken, routeDeps, surfaceExchanges, readSnapshot: ({ runId, principalId }) => !revokedToolRuns.has(runId) && principalByRunId.get(runId)?.id === principalId ? chatSettingsByRunId.get(runId) : undefined, contextFor: ({ runId }) => ({ conversationId: liveRunTracker.conversationIdForRun({ runId }, {}), attachmentRefs: messageAttachmentRefsByRunId.get(runId) ?? [] }), execute: (...args) => toolExecutor.execute(...args) });
+const readSnapshot = ({ runId, principalId }: { runId: string; principalId: string }) =>
+  !revokedToolRuns.has(runId) && principalByRunId.get(runId)?.id === principalId ? chatSettingsByRunId.get(runId) : undefined;
+const { registry, siteTools, visibleRegistry, frontendControl } = createScopeToolRegistry({ env, siteToolToken, routeDeps, surfaceExchanges, readSnapshot, contextFor: ({ runId }) => ({ conversationId: liveRunTracker.conversationIdForRun({ runId }, {}), attachmentRefs: messageAttachmentRefsByRunId.get(runId) ?? [] }), execute: (...args) => toolExecutor.execute(...args) });
 const toolExecutor = createScopeToolExecutor({ routeDeps, registry, surfaceExchanges, siteTools, idlePark, reporter });
 
 /**
@@ -221,13 +229,30 @@ const assistantRuntimeGuidanceContext = new AsyncLocalStorage<AssistantRuntimeGu
 
 const assistantPromptAugmenter = createScopePromptAugmenter({ getAgentDef, bashProhibitionEnabled, assistantNativeToolsContext, assistantCliCapabilitiesContext, assistantRuntimeGuidanceContext, customInstructionsCache });
 
+const policy = liveChatPolicy({ env });
+if (policy.allow) {
+  try { inbox = createScopeInbox({}); }
+  catch { logger.warn({ message: "Local messaging is unavailable. Check the private mailbox folder and restart Tovu." }); }
+}
+if (inbox) {
+  const registration = liveChatSendTool({ inbox, senderFor: ({ runId, principalId }) => {
+    const snapshot = readSnapshot({ runId, principalId });
+    if (!snapshot?.alwaysOn?.value) return;
+    const chatId = liveRunTracker.conversationIdForRun({ runId }, {});
+    if (!chatId) return;
+    return chatPeerIdentity({ cwd: routeDeps.siteBinding.dir, agentId: snapshot.agent,
+      chat: { workspaceId: routeDeps.workspaceId, principalId, chatId, label: routeDeps.siteBinding.name } }).name;
+  } });
+  registry.register(applyToolApprovalPolicy({ registration, surfaces: { surfaceExchanges } }));
+}
 const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential: (runId) => runCredentials.mint({ runId: runId }, {}) });
 const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor({
   lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter,
-  ...(warmClaudeEnabled({ env }) ? { warmClaude: {
-    pool: warmPool, hold: () => idlePark.hold(), persist: routeDeps.persistPeer,
+  liveChats: { ...policy, inbox,
+    pool: liveChatPool, hold: () => idlePark.hold(),
+    peerTurns: createPeerTurnStore({ persistPeer: routeDeps.persistPeer, warn: input => logger.warn(input) }),
     revoke: ({ runId }) => runCredentials.revoke({ runId }, {}),
-  } } : {}),
+  },
 });
 
 // Initialize needs no callback credential; probe the real launch without minting a run token.
@@ -258,8 +283,9 @@ const { app, routeHost } = createScopeApp({ env, authEnv, port, isDisposed: life
 
   if (optional.probeBridge) await optional.probeBridge();
   else startBridgeProbe({ bridgeInjection, spawn: daemonRuntime.spawn, hostEnv: assistantRuntime.hostEnv });
-  return { app, lifecycle, hasExchanges: () => surfaceExchanges.size() > 0, dispose: lifetime.dispose };
+  return { app, lifecycle, hasExchanges: () => surfaceExchanges.size() > 0 || !!inbox?.active(), dispose: lifetime.dispose };
 } catch (error) {
+  inbox?.close();
   return unwindScope({ error, disposeAiTracing, assistantInventory, daemonStore });
 }
 }

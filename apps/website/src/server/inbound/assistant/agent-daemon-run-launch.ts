@@ -3,6 +3,7 @@ import { desktopLoginShellOptions } from './desktop-login-shell.js';
 import type { RunSessionBinding } from './agent-daemon-run-session.js';
 import { resolveRunNativePolicy, runToolAccessIsLive } from './agent-daemon-run-tool-access.js';
 import { type AttachmentRunFields } from "./agent-daemon-scope-attachments.js";
+import { readAlwaysOn } from './assistant-live-chats.js';
 import { assistantRunToolFacts } from './assistant-run-tool-facts.js';
 import { readAssistantRunToolPolicy, assistantRunPlan, runFilesystemAccess } from './assistant-run-tool-policy.js';
 import { admittedToolSources } from '@jini-ai/daemon';
@@ -35,7 +36,10 @@ export async function launchAgentRun(ports: RunPorts & {
   const { snapshot, plan } = access;
   const { isOwner, def, policy, nativeCapabilities } = snapshot;
   warnRunFilesystemLimit(ports, { agentId: sessionBinding.agentId, shell: nativeCapabilities.shell });
-  const chatSettings = recordRunToolSnapshot(ports, { snapshot, plan, agentId: sessionBinding.agentId });
+  const alwaysOn = isOwner && ports.durableMessageId && ports.conversationId && !ports.routine
+    ? await readAlwaysOn({ deps: routeDeps, env, principalId: principal.id, chatId: ports.conversationId }, { readFailure: "deny" })
+    : undefined;
+  const chatSettings = recordRunToolSnapshot(ports, { snapshot, plan, alwaysOn, agentId: sessionBinding.agentId });
   await emitNoToolsNotice(ports, { agentId: sessionBinding.agentId, snapshot, bridged: plan.bridged });
   const nativeToolAccess = Object.values(nativeCapabilities).some(Boolean);
   ports.runState.startupStage = 'tool-gap audit subscription';
@@ -72,9 +76,9 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // 2026-10-23: the former dev override could widen this boundary to the whole repo.
     cwd: routeDeps.siteBinding.dir,
   }, {
-    ...(ports.isOwner && ports.durableMessageId && ports.conversationId && !ports.routine ? {
-      warmChat: { workspaceId: routeDeps.workspaceId, principalId: ports.principal.id,
-        chatId: ports.conversationId, siteName: routeDeps.siteBinding.name },
+    ...(ports.conversationId && ports.runGuidance.chatSettings?.alwaysOn ? {
+      liveChat: { workspaceId: routeDeps.workspaceId, principalId: ports.principal.id,
+        chatId: ports.conversationId, label: routeDeps.siteBinding.name, alwaysOn: ports.runGuidance.chatSettings.alwaysOn.value },
     } : {}),
     filesystemRoot: routeDeps.siteBinding.dir,
     filesystemAccess,
@@ -143,7 +147,8 @@ async function verifyLaunchToolPolicy(ports: RunPorts, { agentId }: { agentId: s
   return { snapshot, plan };
 }
 
-function recordRunToolSnapshot(ports: RunPorts, { snapshot, plan, agentId }: {
+function recordRunToolSnapshot(ports: RunPorts, { snapshot, plan, agentId, alwaysOn }: {
+  alwaysOn: Awaited<ReturnType<typeof readAlwaysOn>> | undefined;
   snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>; plan: Extract<ReturnType<typeof assistantRunPlan>, { verdict: 'RUN' }>; agentId: string;
 }) {
   const { siteTools, run, visibleRegistry, pluginRefIds, model, reasoning } = ports;
@@ -151,7 +156,7 @@ function recordRunToolSnapshot(ports: RunPorts, { snapshot, plan, agentId }: {
   const tools = siteTools.withRun({ runId: run.id, fn: () => visibleRegistry.list({}) });
   const sources = admittedToolSources({ tools });
   toolAccessRuns.set(run.id, { runId: run.id, agentId, ...sources, pluginIds: [...new Set([...pluginRefIds, ...sources.pluginIds])] });
-  const facts = assistantRunToolFacts({ agentId, snapshot, plan, tools, ...(model ? { model } : {}), ...(reasoning ? { effort: reasoning } : {}) });
+  const facts = assistantRunToolFacts({ agentId, snapshot, plan, tools, alwaysOn, ...(model ? { model } : {}), ...(reasoning ? { effort: reasoning } : {}) });
   chatSettingsByRunId.set(run.id, facts);
   return facts;
 }

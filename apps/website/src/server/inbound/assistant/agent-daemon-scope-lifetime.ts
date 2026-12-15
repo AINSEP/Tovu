@@ -49,7 +49,7 @@ function dispose({ state, closeSessions, lifecycle, assistantInventory, getRunCr
           await lifecycle.waitForTerminal({ runId: run.id }, { signal: AbortSignal.timeout(5_000) });
         });
         await awaitBootWorkWithinBound({ work: drains, logger: consoleLogger }, { timeoutMs: 5_000 });
-        // Each warm child holds activity until its tree and private directories are gone.
+        // Each live child holds activity until its tree and private directories are gone.
         await closeSessions?.();
         // Terminal callbacks own session saves and attachment cleanup beyond the run's end.
         const drained = state.activeWork === 0 ? Promise.resolve() : new Promise<void>(resolve => { state.resolveDrained = resolve; });

@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { spawn as spawnChild, type SpawnOptions } from "node:child_process";
 import test, { type TestContext } from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
-import { createScopeBridge, startBridgeProbe, warmClaudeEnabled } from "../agent-daemon-scope-runtime.js";
+import { createScopeBridge, startBridgeProbe } from "../agent-daemon-scope-runtime.js";
 
-test("warm Claude defaults to local only and hosted restrictions override the switch", () => {
-  assert.equal(warmClaudeEnabled({ env: {} }), true);
-  assert.equal(warmClaudeEnabled({ env: { TOVU_WARM_CLAUDE: "0" } }), false);
-  assert.equal(warmClaudeEnabled({ env: { TOVU_WARM_CLAUDE: "1", TOVU_HOSTED: "1" } }), false);
+import { liveChatPolicy } from "../assistant-live-chats.js";
+
+test("only the local owner can use live chats and both environment switches can disable them", () => {
+  assert.deepEqual(liveChatPolicy({ env: {} }), { allow: true, multiPrincipal: false });
+  assert.equal(liveChatPolicy({ env: { TOVU_LIVE_CHATS: "0" } }).allow, false);
+  assert.equal(liveChatPolicy({ env: { TOVU_WARM_CLAUDE: "0" } }).allow, false);
+  assert.deepEqual(liveChatPolicy({ env: { TOVU_WARM_CLAUDE: "1", TOVU_HOSTED: "1" } }), { allow: false, multiPrincipal: true });
 });
 
 /**
