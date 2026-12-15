@@ -75,7 +75,7 @@ async function answerSetupCard(fake: ReturnType<typeof fakeRun>, params: Record<
   assert.ok(card?.resource, 'a setup card was emitted on the run');
   const html = card.resource.resource.text;
   const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))![1]!;
-  assert.deepEqual(fake.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params }, { toolId: 'settings_set_value' }), { ok: true });
+  assert.deepEqual(fake.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params }, { toolId: 'assistant_tool_consent' }), { ok: true });
   return html;
 }
 
