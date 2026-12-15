@@ -89,6 +89,9 @@ import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { AttachmentLookup } from "@jini-ai/daemon/http";
 
+import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
+import { liveChatPolicy } from "../../../inbound/assistant/assistant-live-chats.js";
+import { byokMailboxTools } from "./assistant-mailbox.js";
 import { handleTurn, rememberByokSources, type ByokTurnContext, type LiveByokToolRun } from "./assistant-byok-turn.js";
 
 export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
@@ -215,6 +218,16 @@ function byokModuleHandle({ localAccess, context, serverFederation }: {
   context: ByokTurnContext; serverFederation: ReturnType<typeof createAssistantServerFederation>;
 }, _optional = {}): AssistantByokModuleHandle {
   const { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns } = context;
+  const tools = routeDeps.adminAssistantEnabled && liveChatPolicy({ env: process.env }).allow
+    ? byokMailboxTools({ liveToolRuns: context.liveToolRuns, ownerPrincipalId: routeDeps.ownerPrincipalId }) : [];
+  // Only a provider turn can use these handles. Keep them out of the CLI and desktop catalogs.
+  const daemonCalls: AdminCommandSurface["daemonCalls"] = {
+    executor: serverFederation.daemonCalls.executor,
+    async listToolsFor(input, options) {
+      const catalog = await serverFederation.daemonCalls.listToolsFor(input, options);
+      return catalog.filter(tool => !tools.some(({ descriptor }) => descriptor.id === tool.id));
+    },
+  };
   let desktopTools: ReturnType<typeof registerLazyDesktopSiteToolRoutes> | undefined;
   return {
     name: "assistant-byok",
@@ -235,19 +248,24 @@ function byokModuleHandle({ localAccess, context, serverFederation }: {
       execute: (call, options) => resolvedToolSurface.executor.execute(call, options),
       describe: ({ toolId }) => resolvedToolSurface.registry.list({}).find(descriptor => descriptor.id === toolId),
     } }),
-    registerToolExecRoutes: ({ router }) => registerAssistantToolExecRoutes({ router, reporter, toolSurface: { daemonCalls: serverFederation.daemonCalls },
-      runStore: routeDeps.chatRunLedger.durable, workspaceId: routeDeps.workspaceId, components: routeDeps, core: routeDeps,
-      plugins: { controller: automaticPluginRuns, emit: publishDaemonPluginEvent,
-        pinnedPrefix: async ({ pluginRefIds }) => {
-          await Promise.all([routeDeps.pluginRuntimeReady, routeDeps.siteTitleReady]);
-          const result = await resolveAgentPluginRefs({ pluginRefIds: omitPlaybook({ items: translateRetiredPluginRefs({ pluginRefIds }) }), workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
-          return result.ok ? result.promptPrefix : null;
+    registerToolExecRoutes: ({ router }) => {
+      for (const registration of tools) {
+        resolvedToolSurface.registry.register(applyToolApprovalPolicy({ registration, surfaces: { surfaceExchanges: resolvedToolSurface.surfaceExchanges } }));
+      }
+      registerAssistantToolExecRoutes({ router, reporter, toolSurface: { daemonCalls },
+        runStore: routeDeps.chatRunLedger.durable, workspaceId: routeDeps.workspaceId, components: routeDeps, core: routeDeps,
+        plugins: { controller: automaticPluginRuns, emit: publishDaemonPluginEvent,
+          pinnedPrefix: async ({ pluginRefIds }) => {
+            await Promise.all([routeDeps.pluginRuntimeReady, routeDeps.siteTitleReady]);
+            const result = await resolveAgentPluginRefs({ pluginRefIds: omitPlaybook({ items: translateRetiredPluginRefs({ pluginRefIds }) }), workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
+            return result.ok ? result.promptPrefix : null;
+          },
+          refusalPrefix: () => resolvedToolSurface.federation?.refusalPrefix() ?? "",
         },
-        refusalPrefix: () => resolvedToolSurface.federation?.refusalPrefix() ?? "",
-      },
-    }, {}),
+      }, {});
+    },
     registerRoutes: ({ app }, _options = {}) => {
-      desktopTools = registerLazyDesktopSiteToolRoutes({ app, deps: routeDeps, reporter, calls: serverFederation.daemonCalls }, {});
+      desktopTools = registerLazyDesktopSiteToolRoutes({ app, deps: routeDeps, reporter, calls: daemonCalls }, {});
       registerByokTurnRoute({ app, context }, {});
     },
   };

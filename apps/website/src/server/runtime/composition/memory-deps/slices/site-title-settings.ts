@@ -2,6 +2,7 @@ import { nowIso } from "@jini-ai/core/primitives";
 import { observed } from "@jini-ai/core/errors/idioms";
 import { InMemorySiteTitlePreservationStore, ensureSiteTitleSettingDefinition, preserveLegacySiteTitles } from "@jini-ai/cms/settings/site/site-title";
 import { LEGACY_SITE_TITLE, siteTitlePreservationHostBindings } from "#src/features/settings/site-title-legacy";
+import { ensureLiveChatPreferences } from "#src/assistant/runtime-preferences";
 import { ensureAdminInterfaceSettingDefinitions } from "@jini-ai/cms/settings/site/admin-interface";
 import { ensureSettingDefinitions, resolveDefinitionRaw, set } from "@jini-ai/core/settings";
 import { SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID } from "../../../configuration/seed.js";
@@ -27,6 +28,7 @@ export function composeSiteTitleSettings(required: { settingsRepo: InMemorySetti
     // `core.interface` (`@jini-ai/cms/settings/site/admin-interface`), chained here for the same
     // one-connection reason as the registrations above.
     .then(() => ensureAdminInterfaceSettingDefinitions(siteTitleSettingsDeps, { systemPrincipalId: SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID }))
+    .then(() => ensureLiveChatPreferences({ deps: siteTitleSettingsDeps, systemPrincipalId: SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID }))
     .then(() => ensureChartProviderSetting({ deps: siteTitleSettingsDeps, systemPrincipalId: SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID }))
     .then(() => ensureFormDestinationSetting({ deps: siteTitleSettingsDeps, systemPrincipalId: SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID }))
     .then(() => ensurePreviewSwitcherSetting({ deps: siteTitleSettingsDeps, systemPrincipalId: SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID }))

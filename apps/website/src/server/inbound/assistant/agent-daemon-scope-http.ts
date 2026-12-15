@@ -3,6 +3,7 @@ import { createClosingResponder } from "../shared/observability-middleware.js";
 import { recordHttpFailure } from "../shared/failure-recording.js";
 import { markTerminalResponse } from "../shared/request-admissions.js";
 import { respondToOversizedBody } from "../shared/json-body-parsers.js";
+import { defineCloseLiveChatRoute, mountJsonRoute } from "@jini-ai/http-kit";
 import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import express from "express";
 import type { Principal } from "@jini-ai/core";
@@ -89,16 +90,6 @@ export function createScopeApp(required: ScopeAppPorts, _optional = {}): { app: 
   const app = express();
   mountIntake({ ...required, app });
   mountGuards({ ...required, app, resolveDiscoveryCaller: req => resolveDiscoveryCaller(required, req) });
-  app.post("/api/chat-session/close", asyncRoute({ handler: async (req, res) => {
-    const principalId = req.get(RUN_PRINCIPAL_HEADER);
-    const conversationId = req.body?.conversationId;
-    if (!principalId || typeof conversationId !== "string" || !conversationId) {
-      res.status(400).json({ error: "Choose a conversation and sign in again to close this chat." });
-      return;
-    }
-    await required.agentExecutor.closeWarmSessions?.({ principalId, chatId: conversationId });
-    res.status(204).end();
-  } }));
 // The resolved website listener port is injected here; see `daemon-origin-policy.ts`.
 const adapter: RouteHostContext = { originPolicy: createDaemonOriginPolicy({ port, env }) };
 // This scope has no operation-tracking port (only the site tracker the reporter forwards to), so
@@ -175,7 +166,7 @@ app.post(DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken({ env: authEnv, runS
 
 function mountToolAccessLowering({ app, agentExecutor, toolAccessRuns, revokedToolRuns, runCredentials, lifecycle, cleanupFailures, reporter }: Pick<MountPorts, "agentExecutor" | "app" | "toolAccessRuns" | "revokedToolRuns" | "runCredentials" | "lifecycle" | "cleanupFailures" | "reporter">, _optional = {}) {
 registerToolAccessLoweringRoute({ app, reporter, lower: async change => {
-  const idle = agentExecutor.closeWarmSessions?.({ idleOnly: true });
+  const idle = agentExecutor.closeLiveChats?.({ idleOnly: true });
   const result = await stopRunsForToolAccessChange({ runs: [...toolAccessRuns.values()], change,
     revoke: ({ runId }) => { revokedToolRuns.add(runId); runCredentials.revoke({ runId }); },
     cancel: async ({ runId }) => { await lifecycle.cancel({ runId }); },
@@ -204,6 +195,15 @@ function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, route
 // `Jini packages/daemon/src/run-credentials.ts` for the ownership model and the 404-not-403 rationale.
 app.use("/api/runs/:runId", requireRunOwnership({ registry: runOwners, lifecycle: lifecycle }, {}));
 app.get("/api/runs", createOwnedRunListHandler({ lifecycle, registry: runOwners }, {}));
+
+  const close = defineCloseLiveChatRoute({ path: "/api/chat-session/close" });
+  app.post(close.path, (req, res, next) => {
+    if (!req.get(RUN_PRINCIPAL_HEADER)) { res.status(400).json({ error: "Sign in again to close this chat." }); return; }
+    next();
+  });
+  mountJsonRoute({ app, spec: close, adapter: routeHost.context, depsForRequest: ({ req }) => ({
+    principalId: req.get(RUN_PRINCIPAL_HEADER)!, closeLiveChats: agentExecutor.closeLiveChats,
+  }) });
 
 registerCredentialRunIntake({ app }, {});
 registerDurableRunStartRoute({ app, lifecycle, onStarted, store: routeDeps.chatRunLedger.durable }, {});

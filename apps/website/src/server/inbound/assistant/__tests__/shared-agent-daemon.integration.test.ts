@@ -87,6 +87,22 @@ async function harness() {
   } };
 }
 
+test("closing a live chat requires the proxy principal and Jini's chatId body", async () => {
+  const h = await harness();
+  try {
+    const site = await h.site(0, "close");
+    const close = (body: object, principalId?: string) => fetch(site.base + "/api/chat-session/close", {
+      method: "POST", headers: { authorization: `Bearer ${site.token}`, "content-type": "application/json",
+        ...(principalId ? { "x-tovu-principal-id": principalId } : {}) }, body: JSON.stringify(body),
+    });
+    assert.equal((await close({ chatId: "chat" })).status, 400);
+    assert.equal((await close({ conversationId: "chat" }, "owner")).status, 422);
+    const response = await close({ chatId: "chat" }, "owner");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { closed: true });
+  } finally { await h.close(); }
+});
+
 test("credential selects site despite forged tenant and principal hints", async () => {
   const h = await harness();
   try {

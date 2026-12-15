@@ -58,6 +58,21 @@ Built on [Jini](https://github.com/AINSEP/Jini). `npm run dev` runs in watch mod
 
 Open the dev admin at the localhost URL printed by `npm run dev`. To preview the public site from another device, run `TOVU_HOST=0.0.0.0 npm run dev` and open your computer's LAN address on the printed port. Restart with the default bind to use the admin.
 
+### Local chat messages
+
+Run `jini-mcp mailbox install` with Claude Code and Codex on PATH, then restart both CLIs.
+Send a message in a local CLI chat as the site owner. In either terminal, use `list_peers` to
+find the chat, `send_message` to write to it and `check_inbox` to read the delivery notice.
+
+Jini saves incoming messages in the conversation and passes them to the agent on your next
+turn. Peer text grants no permissions. The mailbox sends a delivery notice automatically.
+Only Claude's native peer channel can answer immediately with tools disabled.
+
+**Always on** is on by default for local owner chats. To disconnect a chat, turn it off in
+**Chat settings → Agent permissions**. Hosted sites lock it off. To disable it locally for
+all chats, start Tovu with `TOVU_LIVE_CHATS=0` or `TOVU_WARM_CLAUDE=0`. Any process running
+under the same operating system account can list and message local chats.
+
 ## License
 
 Apache-2.0 (see [LICENSE](LICENSE)).

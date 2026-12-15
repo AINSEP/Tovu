@@ -41,6 +41,13 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { type AssistantRunFinalizer } from "./run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import { createHttpRunDaemonClient } from "./run-daemon-http-client.js";
+import { readUserLayerObject } from "@jini-ai/core/settings";
+import { set } from "#src/features/settings/index";
+import { ADMIN_INTERFACE_NAMESPACE } from "@jini-ai/cms/settings/site/admin-interface";
+import { CHAT_ALWAYS_ON_KEY } from "#src/assistant/runtime-preferences";
+import { readAlwaysOn } from "../../../inbound/assistant/assistant-live-chats.js";
+import { toWriteServiceDeps } from "../../../inbound/admin-http/routes/settings/shared.js";
+import { asyncRoute } from "#src/platform/express/async-route";
 import { closeAssistantChat } from "./assistant-daemon-client.js";
 import { cancelOwnedRun } from "./assistant-run-acceptance.js";
 import { createRoutineRecoveryAdmission } from "./routine-recovery-admission.js";
@@ -368,6 +375,42 @@ async function cancelUnfinishedRuns({ context, store, id }: { context: ChatsRout
   }
 }
 
+function alwaysOnRoute({ deps }: ChatsRouteContext) {
+  return asyncRoute({ handler: async (req, res) => {
+    const chatId = req.params.id;
+    const principalId = getAuthedPrincipal(res).id;
+    if (typeof chatId !== "string" || !await storeFor({ deps, res }).get({ id: chatId })) {
+      res.status(404).json({ error: "Chat not found. Choose another chat." });
+      return;
+    }
+    const setting = await readAlwaysOn({ deps, env: process.env, principalId, chatId });
+    const locked = setting.source === "host_locked";
+    res.set("cache-control", "private, no-store");
+    if (req.method !== "PUT") { res.json({ on: setting.value, locked }); return; }
+    if (locked || !adminSameOriginWrites.originPolicy.isSameOrigin({ req })) {
+      res.status(403).json({ error: "Always on cannot be changed here. Check the host settings and reopen the chat." });
+      return;
+    }
+    const { on } = chatPatchFields({ body: req.body });
+    if (typeof on !== "boolean") { res.status(400).json({ error: "Send true or false for the Always on setting." }); return; }
+    await saveChatAlwaysOn({ deps, principalId, chatId, on });
+    if (!on) await closeAssistantChat({ principalId, conversationId: chatId });
+    res.json({ on, locked });
+  } });
+}
+
+// Compare the user layer revision so a second tab cannot silently undo another chat's choice.
+async function saveChatAlwaysOn({ deps, principalId, chatId, on }: {
+  deps: RouteDeps; principalId: string; chatId: string; on: boolean;
+}) {
+  const target = { workspaceId: deps.workspaceId, principalId, namespace: ADMIN_INTERFACE_NAMESPACE, key: CHAT_ALWAYS_ON_KEY };
+  const { raw, revisionSeq } = await readUserLayerObject({ ...target, settingsRepo: deps.settingsRepo,
+    notReadyMessage: "Chat settings are still loading. Try again shortly." });
+  await set({ deps: toWriteServiceDeps(deps), input: { ...target, scope: "user",
+    callerPrincipalId: principalId, authWorkspaceId: deps.workspaceId, value: { ...raw, [chatId]: on },
+  } }, { expectedRevisionSeq: revisionSeq });
+}
+
 function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
     const id = req.params.id;
@@ -502,6 +545,8 @@ export function createAssistantChatsModule(deps: RouteDeps, options: AssistantCh
         previewStore: cleanupPreviews,
         adminPorts: { errors, mount: mountAdminJsonRoute, deps: { workspaceId: deps.workspaceId, authorize: deps.authorize }, origin: adminSameOriginWrites },
       });
+      app.get("/api/assistant/chats/:id/always-on", alwaysOnRoute(context));
+      app.put("/api/assistant/chats/:id/always-on", alwaysOnRoute(context));
       app.delete("/api/assistant/chats/:id", deleteChatRoute(context));
       app.get("/api/assistant/chats/:id/messages", listChatMessagesRoute(context));
       app.put("/api/assistant/chats/:id/messages/:messageId", saveChatMessageRoute(context));

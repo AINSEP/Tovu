@@ -1,3 +1,4 @@
+import type { openMailbox } from "@jini-ai/mcp";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
@@ -121,6 +122,7 @@ function byokTraceOutcome({ aborted, reportedError }: { aborted: boolean; report
 }
 
 export interface LiveByokToolRun extends ToolAccessRun {
+  readonly principalId: string; mailbox?: ReturnType<typeof openMailbox>;
   serverIds: readonly string[]; pluginIds: readonly string[];
   readonly abort: AbortController; readonly done: Promise<void>; lowered: boolean; readonly res: Response;
 }
@@ -295,7 +297,7 @@ async function runLiveByokTurn({ req, res, context, abort, setup, run, failure }
   const { messages, principal, credential } = setup;
   let finishCleanup!: () => void;
   const done = new Promise<void>(resolve => { finishCleanup = resolve; });
-  const liveToolRun = { runId: run.id, agentId: `api:${credential.protocol}`, ...admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }), abort, done, lowered: false, res };
+  const liveToolRun: LiveByokToolRun = { principalId: principal.id, runId: run.id, agentId: `api:${credential.protocol}`, ...admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }), abort, done, lowered: false, res };
   liveToolRuns.set(run.id, liveToolRun);
   try {
     const system = await preparePluginGuidance({ req, res, run, principal, messages, abort, system: setup.system }, context);
@@ -308,7 +310,7 @@ async function runLiveByokTurn({ req, res, context, abort, setup, run, failure }
     endByokResponse({ res, lowered: true, reason: "stop" });
   } finally {
     liveToolRuns.delete(run.id);
-    finishCleanup();
+    try { liveToolRun.mailbox?.close(); } finally { finishCleanup(); }
   }
 }
 

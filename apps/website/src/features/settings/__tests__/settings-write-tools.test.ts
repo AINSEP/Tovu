@@ -767,6 +767,7 @@ test("the host confirmation list names each setting once; the chat agent picker 
   const { TOVU_CONFIRMATION_SETTINGS } = await import("../tool-registrations.js");
   const coordinates = TOVU_CONFIRMATION_SETTINGS.map(({ namespace, key }) => `${namespace}.${key}`);
   assert.deepEqual(coordinates.filter((entry, index) => coordinates.indexOf(entry) !== index), []);
+  for (const key of ["alwaysOn", "chatAlwaysOn"]) assert.ok(coordinates.includes(`core.interface.${key}`));
   assert.deepEqual(TOVU_CONFIRMATION_SETTINGS.filter(({ key }) => key === "localCli.agentId"),
     [{ namespace: "core.execution", key: "localCli.agentId", reason: "Changes your chat agent, model or thinking effort for the next turn" }]);
   for (const key of ["localCli.permissionLevel", "mode", "byok.protocol", "byok.providerId", "byok.baseUrl"]) {
