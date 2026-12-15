@@ -87,6 +87,9 @@ describe("styles/external-mcp-tool-picker.css", () => {
     // `ExternalMcpSourceRow`'s own per-server "Tools" trigger (2026-09-10) — a bare `<button>`,
     // subject to the same global reset as every other control pinned above.
     [".external-mcp-source-tools-open", "var(--fg-2)"],
+    // "Use a saved connection on this Mac" (Jini's `ExternalMcpSharedChoice`, bare `<button>`s):
+    // outline, not the global filled primary.
+    [".jini-external-mcp-shared-choice button", "var(--fg-2)"],
     // The 2026-10-13 redesign's own bare/ghost buttons: the × close and the toolbar's
     // select all / none / Refresh.
     [".jini-external-mcp-tools-modal-close", "var(--muted)"],
@@ -99,6 +102,23 @@ describe("styles/external-mcp-tool-picker.css", () => {
     expect(block, `no rule found for selector: ${selector}`).toBeDefined();
     expect(block!.body).toMatch(/(?:^|;|\s)color\s*:/);
     expect(declarations(block!).color).toBe(color);
+  });
+
+  it("lays the panel out as one head row and one grey box per server, with Tools inside it (owner 2026-12-15)", () => {
+    // Subtitle left, "Add server" right, icon and label spaced apart.
+    expect(declarations(findRule(blocks, ".external-mcp-head")!)).toMatchObject({ display: "flex", "justify-content": "space-between" });
+    expect(declarations(findRule(blocks, ".external-mcp-add-button")!)).toMatchObject({ display: "inline-flex", gap: "0.4rem" });
+    // The subtitle's default `<p>` margin was the big empty gap under the tabs.
+    expect(declarations(findRule(blocks, ".external-mcp-subtitle")!)).toMatchObject({ margin: "0" });
+    // The row is the grey box at every width and the published card inside it is borderless; the
+    // card's class is `jini-ui-source-config-item-card` — the unprefixed name matched nothing.
+    const row = declarations(findRule(blocks, ".external-mcp-source-row")!);
+    expect(row.background).toBeDefined();
+    expect(row.border).toBeDefined();
+    expect(declarations(findRule(blocks, ".external-mcp-source-row .jini-ui-source-config-item-card")!)).toMatchObject({ border: "0", background: "transparent" });
+    expect(findRule(blocks, ".external-mcp-source-row .source-config-item-card")).toBeUndefined();
+    // The shared-choice row sits under the box with its own gap, not jammed against it.
+    expect(declarations(findRule(blocks, ".jini-external-mcp-shared-choice")!)).toMatchObject({ display: "flex", "margin-top": "0.75rem" });
   });
 
   it("keeps warning badges, locked rows and zero grants visually distinct", () => {
