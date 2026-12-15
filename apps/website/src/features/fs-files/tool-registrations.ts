@@ -10,7 +10,7 @@ import { refuseUnexpectedKeysPort as refuseUnexpectedKeys, type AgentToolDefinit
 import { FS_FILES_READ_PERMISSION, getFsFilesAgentToolCatalog } from '@jini-ai/cms/fs-files/agent-tools';
 import { listFsFiles, MAX_FS_FILE_BYTES, readFsFile, resolveFsFilePath } from './fs-files.js';
 import { FS_ROOT_DESCRIPTORS, FS_ROOT_IDS, resolveFsRoots, type FsRootId } from './layout.js';
-import { FsRootNotFoundError, resolveSiteFileRequest } from './site-file-request.js';
+import { FsRootNotFoundError, resolveSiteFileRequest, type FilesystemAccess } from './site-file-request.js';
 
 /**
  * This host's `fs-files` catalog: Jini's catalog bound to Tovu's three roots (`repo`/`site`/`custom`,
@@ -40,6 +40,9 @@ export interface FsFilesToolDeps {
    * dereferenced.
    */
   resolveRoots?: () => Record<FsRootId, string | undefined>;
+  /** The in-flight call's owner/host access level (see `site-file-request.ts`); absent stays
+   *  root-bound. The daemon surface injects it from the same launch decision the CLI gets. */
+  filesystemAccess?: () => FilesystemAccess;
 }
 
 export const resolvePickedFolder = ({ routeDeps }: { routeDeps: FsFilesToolDeps }, _optional = {}) =>

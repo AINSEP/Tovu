@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { CommandRefusal, createCommandSurface, META_TOOLS, type CommandSurfaceHost } from "@jini-ai/mcp";
 import { createFederatedMcpPresetRegistry, readFrozenFederationToolNames, type FederationRuntime, type McpSessionPort, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import type { AssistantToolContributions } from "./tool-registrations.js";
@@ -49,6 +50,13 @@ type CallContext = {
   readonly emitSurface?: SurfaceEmitter;
   dispatched?: boolean;
 };
+
+/**
+ * The owner/host filesystem level of the daemon tool call in flight, scoped by
+ * {@link createSurfaceDaemonCalls}. The file tools read it through `FsFilesToolDeps.filesystemAccess`;
+ * outside a scope (BYOK, hosted, non-owner, direct tests) they stay root-bound.
+ */
+const filesystemAccessByCall = new AsyncLocalStorage<"local-full" | "restricted">();
 
 type JiniSurface = ReturnType<typeof createCommandSurface<CallContext>>;
 
@@ -133,12 +141,18 @@ export interface AdminCommandSurfaceOptions {
    * composition root for the same module-cycle reason as `registerInstalledExtensions`.
    */
   readonly hostRegistrations?: (required: { readonly registrations: readonly ToolRegistration[] }) => readonly ToolRegistration[];
+  /**
+   * Resolves the launch's own owner/host filesystem level for one daemon tool call. The
+   * composition root binds it to `runFilesystemAccess` over the run's policy snapshot; omitted
+   * (tests, BYOK-only hosts), every call stays root-bound.
+   */
+  readonly filesystemAccessForRun?: (required: { principalId: string; runId: string }) => Promise<"local-full" | "restricted">;
 }
 
 /** The per-principal gate for routine discovery (see {@link AdminCommandSurfaceOptions.routineDiscovery}). */
 type OwnerDiscovery = { readonly isVisible: (required: { readonly principalId: string }, optional?: Record<string, never>) => Promise<boolean> };
 
-type DiscoveryOptions = Pick<AdminCommandSurfaceOptions, "routineDiscovery" | "localAccessDiscovery">;
+type DiscoveryOptions = Pick<AdminCommandSurfaceOptions, "routineDiscovery" | "localAccessDiscovery" | "filesystemAccessForRun">;
 
 /** These two owner-only surfaces have independent availability checks. */
 async function hiddenOwnerTools({ options, principalId }: { options: DiscoveryOptions; principalId: string }) {
@@ -477,7 +491,12 @@ function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, sync
         ...executor,
         execute: async (call, optional) => {
           await syncInstalled();
-          return deleteScope.fresh({ principalId: call.principal.id, run: () => executor.execute(call, optional) });
+          return deleteScope.fresh({ principalId: call.principal.id, run: async () => {
+            const access = options.filesystemAccessForRun
+              ? await options.filesystemAccessForRun({ principalId: call.principal.id, runId: call.run?.id ?? "" })
+              : "restricted";
+            return filesystemAccessByCall.run(access, () => executor.execute(call, optional));
+          } });
         },
       },
       listToolsFor: async ({ principalId }) => {
@@ -491,6 +510,7 @@ function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, sync
 function createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, visibleRegistry }: { routeDeps: AdminCommandSurfaceDeps; magicLinkPerEmailLimiter: ReturnType<typeof createRateLimiter>; visibleRegistry: ToolRegistry }): AssistantToolRegistryDeps {
   return {
     ...routeDeps,
+    filesystemAccess: () => filesystemAccessByCall.getStore() ?? "restricted",
     magicLinkPerEmailLimiter,
     listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(visibleRegistry).filter(entry => !LOCAL_ACCESS_TOOL_IDS.has(entry.id)) }),
   };
