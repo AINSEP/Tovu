@@ -51,7 +51,7 @@ const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
   },
   {
     id: "get_page_context",
-    description: "Read the authenticated admin tab's current route, open entry, editor mode, revisions and selection. For 'this one', use the loaded panel.kind, panel.id and panel.version. Pass version as expectedVersion on collection, menu, form, menu Trash and template writes, or baseVersion for widgets. Use contentTypeKey for collections and regionKey for widget placements. Menu order and placements include unsaved changes. Re-read after each move. If the panel is absent, do not infer an ID from the path.",
+    description: "Read the authenticated admin tab's current route, open entry, editor mode, revisions and selection. For 'this one', use the loaded panel.kind, panel.id and panel.version. Pass version as expectedVersion on collection, menu, form, menu Trash and template writes, or baseVersion for widgets. Use contentTypeKey for collections and regionKey for widget placements. Menu order and placements include unsaved changes. Re-read after each move. If the panel is absent, do not infer an ID from the path. page.read_text normalizes whitespace for display, so it is not exact source, and editor.selection may be partial or truncated: never reconstruct HTML for page.fill from either. Stop if the exact current source cannot be independently verified.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     risk: "read", surface: "session",
   },
