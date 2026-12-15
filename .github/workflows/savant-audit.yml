@@ -15,9 +15,9 @@ on:
 
 jobs:
   audit:
-    uses: AINSEP/Jini/.github/workflows/savant-audit.yml@47d87a90e330bf1a4d3cc6c99c28d2dace0b7d07
+    uses: AINSEP/Jini/.github/workflows/savant-audit.yml@f63f2b1989673573ed1f4b8dd3ec46357d3e5a20
     with:
-      jini_ref: 47d87a90e330bf1a4d3cc6c99c28d2dace0b7d07
+      jini_ref: f63f2b1989673573ed1f4b8dd3ec46357d3e5a20
       paths: ${{ inputs.paths }}
       max_chunks: ${{ fromJSON(inputs.max_chunks) }}
     secrets:
