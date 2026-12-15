@@ -23,6 +23,7 @@
     "dev": "node development/scripts/dev.mjs",
     "dev:traced": "node development/scripts/dev.mjs --traced",
     "dev:lite": "node development/scripts/dev.mjs --lite",
+    "test:stack": "node development/scripts/dev.mjs --test-stack",
     "sites:move-home": "node --import tsx development/scripts/sites-move-home.ts",
     "desktop": "node development/scripts/dev-desktop.mjs",
     "seed:site": "node --import tsx development/scripts/seed-site.mjs",

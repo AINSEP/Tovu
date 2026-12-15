@@ -9,11 +9,13 @@
  * Every step is an upsert back to the baseline, so re-running a stage RESETS its fixtures between
  * scenarios (e.g. `--stage a2` puts both latte prices back to $4.50).
  *
- * Two ways to run it (both use the owner's admin session; nothing here signs anyone in):
+ * Two ways to run it:
  *  1. Node: `TOVU_SEED_COOKIE='<session cookie header>' node development/scripts/seed-stress-ashgrove.mjs
  *     --base https://localhost:3002 [--stage all|core|a1|a2|a3|a4|a6|a7|a9|c4|c9]`
  *     (or `TOVU_SEED_API_KEY=<key>` for a Bearer key). Loopback bases only; the self-signed dev
- *     certificate is accepted for loopback hosts only.
+ *     certificate is accepted for loopback hosts only. Against a dev stack with local owner
+ *     sign-in (`npm run test:stack`) both variables may be omitted: the script then asks the
+ *     stack's local-boot-session route for an owner session.
  *  2. Browser (the path used for run 2; verified): load or paste this file into a signed-in admin tab's console (it then defines
  *     `globalThis.seedStressAshgrove`) and call `await seedStressAshgrove({ stage: "all" })`.
  *
@@ -337,22 +339,33 @@ globalThis.seedStressAshgrove = seedStressAshgrove;
 const isNodeMain = typeof process !== "undefined" && process.argv?.[1]?.endsWith("seed-stress-ashgrove.mjs");
 if (isNodeMain) {
   const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-  const base = arg("base", "https://localhost:3002");
+  const { Agent } = await import("undici").catch(() => ({}));
+  const dispatcher = Agent ? new Agent({ connect: { rejectUnauthorized: false } }) : undefined; // self-signed dev cert, loopback only
+  const fetchImpl = (url, init) => fetch(url, { ...init, ...(dispatcher ? { dispatcher } : {}) });
+  // Without --base, follow the test stack's scheme: https only when dev TLS certs exist.
+  const base = arg("base", undefined) ?? await reachableBase({ fetchImpl, candidates: ["https://localhost:3002", "http://localhost:3002"] });
   const host = new URL(base).hostname;
   if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(host)) {
     console.error("seed-stress-ashgrove: refusing a non-loopback base; this script is for disposable local test sites only.");
     process.exit(2);
   }
-  const { Agent } = await import("undici").catch(() => ({}));
-  const dispatcher = Agent ? new Agent({ connect: { rejectUnauthorized: false } }) : undefined; // self-signed dev cert, loopback only
   const authHeaders = process.env.TOVU_SEED_API_KEY ? { authorization: `Bearer ${process.env.TOVU_SEED_API_KEY}` }
-    : process.env.TOVU_SEED_COOKIE ? { cookie: process.env.TOVU_SEED_COOKIE, origin: base } : null;
+    : process.env.TOVU_SEED_COOKIE ? { cookie: process.env.TOVU_SEED_COOKIE, origin: base }
+    // A loopback dev stack signs its owner in itself (npm run test:stack); no cookie to copy.
+    : await (await import("./local-owner-auth.mjs")).localOwnerAuthHeaders({ base }, { fetchImpl });
   if (!authHeaders) {
-    console.error("seed-stress-ashgrove: set TOVU_SEED_COOKIE (admin session cookie) or TOVU_SEED_API_KEY.");
+    console.error("seed-stress-ashgrove: set TOVU_SEED_COOKIE (admin session cookie) or TOVU_SEED_API_KEY, or target a dev stack with local owner sign-in.");
     process.exit(2);
   }
-  const fetchImpl = (url, init) => fetch(url, { ...init, ...(dispatcher ? { dispatcher } : {}) });
   seedStressAshgrove({ stage: arg("stage", "all"), base, fetchImpl, authHeaders })
     .then((r) => console.log(JSON.stringify(r)))
     .catch((e) => { console.error(e.message); process.exit(1); });
+}
+
+/** The first candidate origin that answers at all (a starting API's 503 counts); the first otherwise. */
+async function reachableBase({ fetchImpl, candidates }) {
+  for (const candidate of candidates) {
+    try { await fetchImpl(`${candidate}/readyz`); return candidate; } catch { /* try the next scheme */ }
+  }
+  return candidates[0];
 }
