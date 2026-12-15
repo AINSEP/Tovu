@@ -1,6 +1,6 @@
 import { t, UNAVAILABLE_KEY } from "./routines-i18n";
 import { createElement } from "react";
-import { useRecurringSchedulePicker } from "@jini-ai/ui";
+import { useRoutineSchedulePicker } from "./routine-schedule-picker";
 import { useHostAdminLocale } from "../../hooks/admin-locale-dependencies.hooks";
 import { authenticatedAdminRequest } from "../../lib/admin-http/request";
 import { routinesKit } from "../../integrations/jini-kits";
@@ -26,7 +26,7 @@ const useBoundRoutinesController = ({ visible }: { visible: boolean }) => useRou
 
 export function Routines({ releaseEnabled }: { releaseEnabled: boolean }) {
   return createElement(RoutinesMount, {
-    useAdminLocaleHook: useHostAdminLocale, useRoutinesController: useBoundRoutinesController, useSchedulePicker: useRecurringSchedulePicker,
+    useAdminLocaleHook: useHostAdminLocale, useRoutinesController: useBoundRoutinesController, useSchedulePicker: useRoutineSchedulePicker,
     useConversationDeepLink: useConversationLinkBuilder, kit: routinesKit, releaseEnabled, theme: "light", visible: true, t, unavailableKeys: UNAVAILABLE_KEY, desktopNoticeKey: "Routines run only while Tovu desktop is open and your computer is awake.",
   });
 }
