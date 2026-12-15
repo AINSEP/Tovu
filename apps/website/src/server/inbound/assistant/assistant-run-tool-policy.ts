@@ -36,10 +36,14 @@ function runHostLock({ isOwner, env }: { isOwner: boolean; env: NodeJS.ProcessEn
 /** Owner 2026-12-10: a local owner's chat may read, write and act anywhere on the machine (Jini still
  * blocks credential stores and the agent's own settings). Hosted and non-owner runs keep the site-only
  * box. Reads the launch snapshot's own lock and effective grant, so host switches and Full CLI OFF
- * cannot leave the filesystem projection broader than the tool switches. */
-export function runFilesystemAccess(required: { snapshot: Pick<Awaited<ReturnType<typeof readAssistantRunToolPolicy>>, 'isOwner' | 'lock' | 'effective'> }, _optional = {}): 'local-full' | 'restricted' {
+ * cannot leave the filesystem projection broader than the tool switches.
+ * Owner 2026-12-15: Jini can only guard credentials for the Claude CLI and refuses local-full for every
+ * other agent, which broke all OpenCode/Codex owner chats. Those agents get Jini's default level, which
+ * for them runs without a folder limit (the owner chose "full access, unprotected"). */
+export function runFilesystemAccess(required: { snapshot: Pick<Awaited<ReturnType<typeof readAssistantRunToolPolicy>>, 'isOwner' | 'lock' | 'effective' | 'def'> }, _optional = {}): 'local-full' | 'restricted' {
   const { snapshot } = required;
-  return snapshot.isOwner && snapshot.lock === undefined && snapshot.effective.enabled ? 'local-full' : 'restricted';
+  const fullCli = snapshot.isOwner && snapshot.lock === undefined && snapshot.effective.enabled;
+  return fullCli && snapshot.def?.id === 'claude' ? 'local-full' : 'restricted';
 }
 
 /** One source of truth for the selected CLI's prelaunch decision. */
