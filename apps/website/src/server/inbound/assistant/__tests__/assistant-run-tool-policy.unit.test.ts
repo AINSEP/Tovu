@@ -4,7 +4,7 @@ import { getAgentDef } from '@jini-ai/agent-runtime';
 import { InMemorySettingsRepo } from '@jini-ai/core/settings';
 import { assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY } from '@tovu/contracts/assistant-subagents-policy';
-import { assistantRunPlan, assistantToolSetupMessage, readAssistantRunToolPolicy, type AssistantRunToolPolicyInput } from '../assistant-run-tool-policy.js';
+import { assistantRunPlan, assistantToolSetupMessage, readAssistantRunToolPolicy, runFilesystemAccess, type AssistantRunToolPolicyInput } from '../assistant-run-tool-policy.js';
 
 test('setup distinguishes an uninstalled CLI from an installed CLI that needs a sign-in', () => {
   assert.equal(assistantToolSetupMessage({ name: 'Codex', reason: 'not_installed' }),
@@ -104,3 +104,16 @@ for (const { sourceLayer, expectedSource } of [
     assert.equal(snapshot.policy.nativeToolAccess, false);
   });
 }
+
+// Owner 2026-12-15: Jini refuses local-full for any agent but the Claude CLI (FILESYSTEM_POLICY_UNSUPPORTED),
+// so asking for it broke every OpenCode/Codex owner chat with Full CLI on.
+test('Full CLI asks Jini for local-full only for the Claude CLI; other agents get the default level', () => {
+  const base = { isOwner: true, lock: undefined, effective: assistantCliPermissions({ enabled: true }) };
+  assert.equal(runFilesystemAccess({ snapshot: { ...base, def: getAgentDef({ id: 'claude' }) ?? null } }), 'local-full');
+  for (const id of ['opencode', 'codex']) {
+    const def = getAgentDef({ id });
+    assert.ok(def, `${id} is a registered agent`);
+    assert.equal(runFilesystemAccess({ snapshot: { ...base, def } }), 'restricted', id);
+  }
+  assert.equal(runFilesystemAccess({ snapshot: { ...base, def: null } }), 'restricted');
+});

@@ -772,7 +772,7 @@ function buildServeSpawnOptions({ env, platform }: { env: NodeJS.ProcessEnv; pla
 }
 
 /** What a resolved {@link startTovuServer} call hands back. */
-interface TovuServerHandle {
+export interface TovuServerHandle {
   external?: boolean;
   port: number;
   pid: number;
@@ -790,8 +790,10 @@ interface TovuServerHandle {
   /** Resolve only after confirmed exit; reject if escalation's bounded exit wait expires. */
   stop(): Promise<void>;
   onExit: ReturnType<typeof createChildExitSignal>["onExit"];
-  /** Private owned-child operation. False means busy/uncertain; never escalates or signals. */
-  stopIfIdle?(required?: {}, optional?: {}): Promise<boolean>;
+  /** Read-only diagnostic for the first high RSS sample. */
+  inspectRuns?(): Promise<number | undefined>;
+  /** False means busy or unconfirmed exit. Acceptance is reported separately before the grace wait. */
+  stopIfIdle?(required?: { rssQuietMs?: number }, optional?: { onAccepted?: () => void }): Promise<boolean>;
   /** Bounded redacted diagnostics only, including post-ready lines; no environment snapshots. */
   outputTail?(required?: {}, optional?: {}): string;
   /** Owned-child only, and only while routines are released: the private wake message over the
@@ -880,6 +882,11 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
       } : undefined,
       stop,
       onExit: exitSignal.onExit,
+      async inspectRuns() {
+        let count: number | undefined;
+        await agentBinding?.stopIfIdle({ inspectOnly: true }, { onActiveRuns: value => { count = value; } });
+        return count;
+      },
       stopIfIdle: createStopIfIdle({ agentBinding, exitSignal, stopGraceMs }),
       ...ownedServerCapabilities({ state, child, routinesReleaseEnabled: input.routinesReleaseEnabled }),
     };
@@ -959,9 +966,10 @@ function createStopIfIdle(
     agentBinding: ReturnType<DesktopAgentService["bindServer"]> | undefined; exitSignal: ReturnType<typeof createChildExitSignal>; stopGraceMs: number;
   },
   _optional = {},
-): (required?: Record<string, never>, optional?: Record<string, never>) => Promise<boolean> {
-  return async () => orFallback({ work: async () => {
-      if (!agentBinding || !(await agentBinding.stopIfIdle({}, {}))) return false;
+): NonNullable<TovuServerHandle["stopIfIdle"]> {
+  return async (request = {}, options = {}) => orFallback({ work: async () => {
+      if (!agentBinding || !(await agentBinding.stopIfIdle(request, {}))) return false;
+      options.onAccepted?.();
       return await new Promise<boolean>(resolve => {
         const timer = setTimeout(() => resolve(false), stopGraceMs * 2);
         exitSignal.onExit({ listener: exit => { clearTimeout(timer); resolve(exit.code === SITE_SLEEP_EXIT_CODE); } });

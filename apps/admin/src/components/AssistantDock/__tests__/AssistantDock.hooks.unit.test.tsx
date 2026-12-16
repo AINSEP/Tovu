@@ -422,7 +422,7 @@ describe("runtime inventory — shared loader and pending retry integration", ()
     view.unmount();
   });
 
-  it("stops permanently pending discovery after the finite window despite focus and health events", async () => {
+  it("stops automatic discovery retries but shares one fresh GET on simultaneous focus and visibility events", async () => {
     const inventoryGet = installDiscoveryResponse({ completesAt: Infinity });
     const view = render(<FetchQueryProvider><InventoryPane name="first" /></FetchQueryProvider>);
     await act(async () => {});
@@ -433,12 +433,14 @@ describe("runtime inventory — shared loader and pending retry integration", ()
     }
     expect(inventoryGet).toHaveBeenCalledTimes(11);
     await act(async () => vi.advanceTimersByTime(30 * 60_000));
+    expect(inventoryGet).toHaveBeenCalledTimes(11);
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
       document.dispatchEvent(new Event("visibilitychange"));
     });
+    expect(inventoryGet).toHaveBeenCalledTimes(12);
     await act(async () => vi.advanceTimersByTime(60_000));
-    expect(inventoryGet).toHaveBeenCalledTimes(11);
+    expect(inventoryGet).toHaveBeenCalledTimes(12);
     expect(screen.getByTestId("first")).toHaveTextContent("previous-model");
     view.unmount();
   });

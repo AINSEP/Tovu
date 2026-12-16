@@ -13,7 +13,7 @@ test("read-only gateway executes operator-listed federation reads and refuses un
   ] }, { onCall: () => ({ content: [{ type: "text", text: "models: []" }] }) });
   const { registrations } = await federateSession({ session, nativeToolIds: new Set(), config: {
     connectionId: "higgsfield", label: "Higgsfield", allowedToolNames: ["models_explore", "generate"], writeAllowedToolNames: [],
-    readOnlyRemoteNames: new Set(["models_explore"]), connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, maxTools: 8,
+    readOnlyRemoteNames: new Set(["models_explore"]), connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096,
   }, deps: { workspaceId: "workspace", authorize: async () => ({ allowed: true, reason: "matched" }) } });
   const registry = createToolRegistry({});
   for (const registration of registrations) registry.register(registration);
