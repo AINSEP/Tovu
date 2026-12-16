@@ -17,6 +17,15 @@ describe("themeActivationFailure", () => {
     expect(themeActivationFailure({ error, fallbackKey: "failed to switch theme", t: identity })).toBe(message);
   });
 
+  it("recovers the server's explanation from the response body when the transport message is generic", () => {
+    const message = "This structure copy still needs styling. Ask the assistant to finish its design before activating it.";
+    const error = new ApiError(
+      { message: "The API could not finish PATCH /workspaces/ws/presentation (HTTP 400).", status: 400 },
+      { body: { error: message } },
+    );
+    expect(themeActivationFailure({ error, fallbackKey: "failed to switch theme", t: identity })).toBe(message);
+  });
+
   it("appends the incident reference a failure boundary attached", () => {
     const error = new ApiError(
       { message: "Choose a valid theme and check its presentation settings.", status: 500 },

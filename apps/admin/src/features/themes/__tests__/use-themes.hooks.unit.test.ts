@@ -5,6 +5,7 @@ import { defaultAdminLocalePort } from "@/hooks/admin-locale-dependencies.hooks"
 import type { PresentationSettings } from "@/features/themes/api/themes-api.types";
 import { themesApi } from "@/features/themes/api/themes-api";
 import { ApiError } from "@/lib/admin-http/request";
+import { decodeApiError } from "@jini-ai/protocol";
 import { createFakeThemesPort } from "../hooks/themes-dependencies.hooks";
 import { useThemes, useWiredThemes } from "../hooks/use-themes.hooks";
 import { t as translateThemes } from "../themes-i18n";
@@ -419,14 +420,21 @@ describe("useThemes — activate failure (current, non-stale generation)", () =>
   });
 });
 
+/** The ApiError the admin transport builds from one server response (`createAdminHttp`'s own
+ *  `decodeApiError` + error factory), so a test never supplies the message it wants to see. */
+function apiErrorFromResponse({ status, body }: { status: number; body: Record<string, unknown> }): ApiError {
+  const decoded = decodeApiError({ body });
+  return new ApiError({ message: decoded.message, status }, { code: decoded.code, body });
+}
+
 describe("useThemes — a failed activate keeps the screen on the server's answer", () => {
-  it("shows the server's own refusal message with its incident reference, not a bare generic line", async () => {
+  it("shows the styling refusal exactly as the PATCH answers it, with no invented incident id", async () => {
     const port = createFakeThemesPort({ availableThemeIds: ["basic", "quartz"] });
+    // The refusal the route really writes: a flat `{ error }` body, 400, no code and no incident
+    // (pinned server-side in
+    // apps/website/src/server/inbound/admin-http/routes/presentation/__tests__/patch-active-theme.test.ts).
     const message = "This structure copy still needs styling. Ask the assistant to finish its design before activating it.";
-    port.setActiveTheme = () => Promise.reject(new ApiError(
-      { message, status: 400 },
-      { body: { error: message, code: "INTERNAL_ERROR", errorId: "ERR-5B17-2016-A193-F8BC" } },
-    ));
+    port.setActiveTheme = () => Promise.reject(apiErrorFromResponse({ status: 400, body: { error: message } }));
     const { result } = renderHook(() => useThemes({ port, t: (k) => k }));
     await waitFor(() => expect(result.current.themes).toEqual(["basic", "quartz"]));
 
@@ -434,7 +442,27 @@ describe("useThemes — a failed activate keeps the screen on the server's answe
       await result.current.activate({ themeId: "quartz" });
     });
 
-    expect(result.current.error).toBe(`${message} Reference ERR-5B17-2016-A193-F8BC.`);
+    expect(result.current.error).toBe(message);
+  });
+
+  it("keeps an unexpected failure's server copy and its incident id, naming the id once", async () => {
+    const port = createFakeThemesPort({ availableThemeIds: ["basic", "quartz"] });
+    // `adminFailureResponse`'s actual envelope: the copy ends with the id and the body repeats it.
+    const body = {
+      code: "INTERNAL_ERROR",
+      errorId: "ERR-5B17-2016-A193-F8BC",
+      error: "The presentation setting operation could not be completed. Check the result before repeating this operation. Copy details and report this problem. (error ERR-5B17-2016-A193-F8BC)",
+    };
+    port.setActiveTheme = () => Promise.reject(apiErrorFromResponse({ status: 500, body }));
+    const { result } = renderHook(() => useThemes({ port, t: (k) => k }));
+    await waitFor(() => expect(result.current.themes).toEqual(["basic", "quartz"]));
+
+    await act(async () => {
+      await result.current.activate({ themeId: "quartz" });
+    });
+
+    expect(result.current.error).toBe(body.error);
+    expect(result.current.error?.match(/ERR-5B17-2016-A193-F8BC/g)).toHaveLength(1);
   });
 
   it("re-reads the presentation after a failed write, so the Activate switch cannot stay on a state the server did not confirm", async () => {
