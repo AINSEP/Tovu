@@ -14,6 +14,7 @@ import { RUN_PRINCIPAL_HEADER, createRunScopedCredentials, createRunOwnerRegistr
 import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
 import { createToolCatalogFor, discoveryPrincipalResolver } from "#src/assistant/tool-catalog-principal-scope";
 import { delegatedToolErrorDisclosure } from "#src/assistant/tool-recovery-preset";
+import { withDelegatedContentPostMiss } from "#src/assistant/content-post-miss";
 import { FRONTEND_CONTROL_CAPABILITIES } from "#src/assistant/frontend-control-capabilities";
 import { adminFrontendOwner } from "#src/assistant/admin-frontend-owner";
 import { registerMcpUiToolCallsRoute } from "#src/assistant/mcp-ui-tool-calls-route";
@@ -241,7 +242,7 @@ function mountDelegatedRoutes({ app, lifecycle, toolExecutor, resolvePrincipal, 
 // Tovu's http-kit range is bumped to the release that ships it.
 const delegatedToolRouteDeps = {
   lifecycle,
-  toolExecutor,
+  toolExecutor: withDelegatedContentPostMiss({ inner: toolExecutor, reporter }),
   resolvePrincipal,
   delegatedResultCorrelation,
   toolRegistry: siteTools.registry, toolFamilies: siteTools.families,
