@@ -19,7 +19,8 @@ Fixing one is its own piece of work: write the failing test first, then change t
 
 - Desktop 0.1.40 (Jini chat 0.7.20, which has fc07bfe41's catalog-mismatch retry), site open-marketing, Claude / Opus 5.5. After a finished reply, send is blocked with "Waiting for the active model catalog."; no Retry shown.
 - Same evening: site server restarted 22:05 PT, agent daemon 22:07 PT; idle park ("agent daemon parked after idle") is new. Suspects: fresh inventory read still served from cache; parked daemon never recomputes the catalog while the pane refuses to send (deadlock); default-model fingerprint from the old launch vs catalog from the new one; Retry not surfaced.
-- Status: Codex (gpt-6.3-astra) diagnosing + fixing on `fix/catalog-wait-after-park` (guard clone), failing tests first.
+- Root: Tovu applied one discovery-pending flag to every CLI and waited for the whole sweep; Jini AgentFailureCard drops `fresh: true` (Retry re-reads the cache) and the composer hides Retry until the retry budget ends (~15 min).
+- Status: FIX-PENDING. Tovu half committed 58ed39c5d6 on `fix/catalog-wait-after-park` (guard clone, not pushed; tests in CI). Jini half sent to jini-7a as a patch 12-15 ~11:30 PM PT.
 
 ## 2026-12-12 — High priority · Uninterrupted Mac update took 7m04s after download
 
