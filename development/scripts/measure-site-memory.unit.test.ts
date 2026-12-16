@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatFrames, chatMemory, pollChat } from "./measure-site-memory.mjs";
+import { chatFrames, chatMemory, pollChat, v8Flags } from "./measure-site-memory.mjs";
 
 test("one lazy Codex turn replays long screenshot lines and inline Playwright inputs deterministically", () => {
   let frames = 0, images = 0, started = 0, completed = 0, largestInput = 0, largestLine = 0;
@@ -65,4 +65,10 @@ test("the soak sends each view's last ETag back as ifVersion and skips history m
 test("native memory uses readings from one sample and excludes external memory exactly once", () => {
   assert.deepEqual(chatMemory({ rss: 500, heapUsed: 100, external: 70, arrayBuffers: 10 }),
     { rss: 500, heapUsed: 100, external: 70, arrayBuffers: 10, native: 330 });
+});
+
+test("extra V8 flags pass through as tokens and anything else is refused", () => {
+  assert.deepEqual(v8Flags(" --max-semi-space-size=4  --max-old-space-size=512 "), ["--max-semi-space-size=4", "--max-old-space-size=512"]);
+  assert.deepEqual(v8Flags(""), []);
+  assert.throws(() => v8Flags("--expose-gc; rm -rf /"), /unsupported token/);
 });

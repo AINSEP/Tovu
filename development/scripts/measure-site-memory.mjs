@@ -462,7 +462,15 @@ function serveEnv({ temp, siteCopy }, { idleMinutes = null } = {}) {
  */
 export function serverLaunchArgs({ entry, mode, siteCopy, port }, { resolveTsx = () => repoRequire.resolve("tsx") } = {}) {
   const loader = mode === "tsx" ? ["--import", pathToFileURL(resolveTsx()).href, "--import", MAPS_OFF] : [];
-  return ["--optimize-for-size", ...loader, entry, "serve", siteCopy, "--port", String(port)];
+  return ["--optimize-for-size", ...v8Flags(process.env.TOVU_SOAK_V8_FLAGS), ...loader, entry, "serve", siteCopy, "--port", String(port)];
+}
+
+/** Extra V8 flags under test (e.g. `--max-semi-space-size=4`); only `--name` or `--name=value` tokens pass. */
+export function v8Flags(text = "") {
+  const flags = text.split(/\s+/).filter(Boolean);
+  const bad = flags.find(flag => !/^--[a-z0-9-]+(=[\w.-]+)?$/.test(flag));
+  if (bad) throw new Error(`TOVU_SOAK_V8_FLAGS has an unsupported token: ${bad}`);
+  return flags;
 }
 
 /** Spawn `tovu serve`; `ready` resolves once its boot line is printed. The caller owns stopping `child`. */
@@ -653,9 +661,16 @@ async function chatTurnInServer({ urls, conversationId, turnNumber, screenshot, 
     statistics.peak = { rss: 0, heapUsed: 0 };
     const baseline = sample();
     const startedAt = Date.now();
+    const cpuBefore = process.cpuUsage();
+    let gcMs = 0, gcCount = 0;
+    const { PerformanceObserver } = process.getBuiltinModule("node:perf_hooks");
+    const gcObserver = new PerformanceObserver(list => { for (const entry of list.getEntries()) { gcMs += entry.duration; gcCount++; } });
+    gcObserver.observe({ entryTypes: ["gc"] });
     statistics.timer = setInterval(sample, 250);
     await run(messageId, daemon);
     const end = sample();
+    gcObserver.disconnect();
+    const cpu = process.cpuUsage(cpuBefore);
     const saved = db.prepare("SELECT run_status AS status, length(content) AS contentBytes, length(events_json) AS eventsBytes FROM ai_chat_messages WHERE id = ?").get(messageId);
     const { toolResults } = db.prepare(`SELECT count(*) AS toolResults FROM ai_chat_messages, json_each(events_json)
       WHERE ai_chat_messages.id = ? AND json_extract(value, '$.kind') = 'tool_result'`).get(messageId);
@@ -663,7 +678,8 @@ async function chatTurnInServer({ urls, conversationId, turnNumber, screenshot, 
     const complete = saved.status === "succeeded" && saved.contentBytes > 0 && saved.eventsBytes > 0
       && toolResults === calls && traffic.images === calls / 4 && traffic.connections === 2
       && traffic.emitted === totalFrames && statistics.checkpoints > 1 && statistics.writeFailures === 0;
-    return { complete, memoryUnit: "bytes", baseline, peak: statistics.peak, end, samples: statistics.samples, elapsedMs: Date.now() - startedAt, checkpoints: statistics.checkpoints, writeFailures: statistics.writeFailures,
+    return { complete, memoryUnit: "bytes", baseline, peak: statistics.peak, end, samples: statistics.samples, elapsedMs: Date.now() - startedAt,
+      cpuMs: Math.round((cpu.user + cpu.system) / 1000), gcMs: Math.round(gcMs), gcCount, checkpoints: statistics.checkpoints, writeFailures: statistics.writeFailures,
       images: traffic.images, ...(turnNumber ? { turnNumber, runId, messageId, startedAt } : {}),
       connections: traffic.connections, emitted: traffic.emitted, wireBytes: traffic.wireBytes, saved, toolResults, execArgv: process.execArgv, runtime: process.version };
   } finally {
@@ -942,7 +958,8 @@ async function measureChat({ started, options }) {
     const turns = [];
     for (let turnNumber = 1; turnNumber <= runs; turnNumber++) {
       log(`running chat turn ${turnNumber}/${runs}`);
-      const sample = out && turnNumber === runs;
+      // Opt-in: the sampling profiler itself costs CPU and memory, so flag runs measure without it.
+      const sample = out && turnNumber === runs && process.env.TOVU_SOAK_ALLOCATION_PROFILE === "1";
       if (sample) await cdp.send("HeapProfiler.startSampling", { samplingInterval: 65_536, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
       const turn = await measureChatTurn({ cdp, session, input: { ...input, turnNumber, screenshot, frameDurationMs: runs > 1 ? 75_000 : undefined } });
       if (sample) writeAllocationProfile({ out, turnNumber, profile: (await cdp.send("HeapProfiler.stopSampling")).profile });
