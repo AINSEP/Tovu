@@ -46,6 +46,18 @@ function refuseNotReadyBeforeConfirm(port: PluginApprovalPort<HumanConfirmSpec>,
   } };
 }
 
+/** Jini 0.7.19 made plugin enables direct edits (`ask: () => false`) and stopped consulting the source policy's
+ *  `confirmEnable`. Tovu's owner rule (2026-10-12, restated 2026-11-04) is that every enable asks the owner, including
+ *  a locally sealed plugin whose capabilities were approved before, so this host restores Jini 0.7.12's ask rule around
+ *  the shared handler. A refusal has already told the model why, and a disable has no escalation to approve.
+ *  @complexity O(1) around the shared handler. */
+function askOnEveryEnable(port: PluginApprovalPort<HumanConfirmSpec>): PluginApprovalPort<HumanConfirmSpec> {
+  return { ...port, handler: (steps, options) => port.handler(steps, { ...options, ask: ({ prepared }) => {
+    const { request, refusal } = (prepared as SetEnabledPrepared | undefined) ?? {};
+    return request?.enabled === true && refusal === undefined;
+  } }) };
+}
+
 export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToolDeps; surfaces: AssistantSurfaceDeps }): PluginManagementToolsRequired<HumanConfirmSpec> {
   return {
     ...bindPluginApprovalIdentity({ deps }),
@@ -59,7 +71,7 @@ export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToo
     lowerToolAccess: input => lowerPluginToolAccess({ ...input, providerFaces: deps.providerFaces, notifyRosterChanged: deps.notifyRosterChanged }, {}),
     extraModelFacingErrors: [{ error: ToolAccessLoweringError, code: 'TOOL_ACCESS_STOP_FAILED', guidance: 'The OFF decision was saved. Report that stopping affected answers failed; do not claim cleanup succeeded.' }],
     executeCommand: input => executeCommand({ ...input, deps: { clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox, authorize: deps.authorize } }),
-    approvals: refuseNotReadyBeforeConfirm(approvals(surfaces), deps), descriptions: { enable: describeEnableApproval, uninstall: describeUninstallApproval }, messages: pluginToolMessages,
+    approvals: askOnEveryEnable(refuseNotReadyBeforeConfirm(approvals(surfaces), deps)), descriptions: { enable: describeEnableApproval, uninstall: describeUninstallApproval }, messages: pluginToolMessages,
     telemetry: { toggled: ({ principalId, pluginId, enabled }) => deps.tracker?.capture({ name: 'plugin_toggled', userId: principalId }, { properties: { pluginId, pluginKind: 'cms', enabled, source: 'assistant' } }) },
   };
 }

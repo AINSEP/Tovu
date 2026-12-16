@@ -145,7 +145,9 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'newsletter', tools: newsletter },
   { domain: 'pages', tools: pages },
   { domain: 'permanent-delete', tools: { ...permanent_delete, ...mediaProviderDeleteMetadata } },
-  { domain: 'plugin-runtime', tools: pluginRuntimeToolMetadata },
+  { domain: 'plugin-runtime', tools: { ...pluginRuntimeToolMetadata, plugins_set_enabled: { ...pluginRuntimeToolMetadata.plugins_set_enabled,
+    // Jini 0.7.19 declares enable a direct edit; Tovu's owner rule keeps it an escalation that asks.
+    approval: { class: 'escalation', confirmation: 'plan', rule: 'plugin-enable' } } } },
   { domain: 'post', tools: { ...jiniPost, content_post_update: { ...postUpdate, search: postUpdateSearch } } },
   { domain: 'publish-content', tools: publish_content },
   { domain: 'recovery', tools: recovery },

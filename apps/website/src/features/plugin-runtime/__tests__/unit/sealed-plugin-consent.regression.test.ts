@@ -6,8 +6,10 @@ import { answerCard, CAPABILITIES, context, harness, PLUGIN_ID } from '../fixtur
 const input = { family: 'site-runtime', pluginId: PLUGIN_ID, enabled: true } as const;
 
 test('a locally sealed plugin with unchanged approved capabilities still needs a fresh owner card', async () => {
+  // Jini 0.7.19 turned plugin enables into direct edits and its source policy now answers false; Tovu's host
+  // approval adapter restores the owner rule (every enable asks), so the card below must appear anyway.
   const policy = createPluginSourcePolicy({ hosted: false, localInstallOptIn: false });
-  assert.equal(policy.confirmEnable({ sealedHere: true, added: [] }), true);
+  assert.equal(policy.confirmEnable({ sealedHere: true, added: [] }), false);
   const h = harness({ confirmEnable: policy.confirmEnable, source: { readApproval: async () => CAPABILITIES } });
   await assert.rejects(h.tool('plugins_set_enabled').handler(context(input), {}), /PLUGINS_NO_CONFIRMATION_CHANNEL/);
   assert.equal(h.events.includes('save:true'), false);

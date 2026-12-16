@@ -56,9 +56,9 @@ test("knownInstallRefusal: an installer size refusal is 413", () => {
   });
 });
 
-test("knownInstallRefusal: a publish failure is 500 with the fallback text and no host path", () => {
+test("knownInstallRefusal: a publish failure is 500 with the fixed text and no host path", () => {
   assert.deepEqual(knownInstallRefusal({ error: installError("PUBLISH_FAILED") })!, {
-    status: 500, body: { code: "AGENT_PLUGIN_PUBLISH_FAILED", error: FALLBACK },
+    status: 500, body: { code: "AGENT_PLUGIN_PUBLISH_FAILED", error: "Could not install the plugin. Try again." },
   });
 });
 
@@ -86,21 +86,21 @@ test("knownInstallRefusal: an unsafe entry is 400 with the fallback text", () =>
   });
 });
 
-test("knownInstallRefusal: an unreadable activation record is 409 busy and logs the real cause", () => {
+test("knownInstallRefusal: an unreadable activation record is 409 unreadable and logs the fixed cause", () => {
   const error = new AgentPluginActivationsUnreadableError({ filePath: "/ws/activations.json", reason: "invalid JSON" });
   assert.deepEqual(knownInstallRefusal({ error })!, {
     status: 409,
-    body: { code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again." },
-    warning: `[agent-plugins] upload refused — ${error.message}`,
+    body: { code: "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE", error: "Could not install the plugin. Try again." },
+    warning: "Could not install the plugin. Try again.",
   });
 });
 
-test("knownInstallRefusal: a held activation lock is 409 busy and logs the real cause", () => {
+test("knownInstallRefusal: a held activation lock is 409 busy and logs the fixed cause", () => {
   const error = new AgentPluginActivationsBusyError({ lockPath: "/ws/activations.lock", holder: undefined, lost: false });
   assert.deepEqual(knownInstallRefusal({ error })!, {
     status: 409,
     body: { code: "AGENT_PLUGIN_ACTIVATIONS_BUSY", error: "Could not install the plugin. Try again." },
-    warning: `[agent-plugins] upload refused — ${error.message}`,
+    warning: "Could not install the plugin. Try again.",
   });
 });
 

@@ -160,7 +160,7 @@ for (const enabled of [true, false]) test(`the publish approval card warns about
   const confirm = f.answer('consent_publish_settings');
   await f.call('consent_publish_settings', { draftId: saved.revision.id, expectedPublishedId: null }, { emitSurface: async (surface: unknown) => { surfaces.push(surface); await confirm.emitSurface?.(surface as never); } });
   const card = JSON.stringify(surfaces);
-  const warning = enabled ? 'Visitors will be asked again for this policy revision.' : 'The banner and declared-script consent will be disabled. Optional scripts may run without a visitor choice.';
+  const warning = enabled ? 'Visitors will be asked for their consent.' : 'The banner will be off. Optional declared scripts will be held.';
   assert.ok(card.includes(warning), card);
   assert.equal((await f.store.read({})).published?.config.enabled, enabled);
 });
