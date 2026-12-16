@@ -4,6 +4,7 @@ import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { findMediaByIdOrSlug } from "@jini-ai/cms/media";
 import type { MediaRepoPort } from "@jini-ai/core/contracts/site/cms-media";
+import { contentPostReadError } from "./content-post-miss.js";
 import { PERMANENT_DELETE_TOOLS } from "../contracts/headless/index.js";
 
 interface ContentTarget { key: string; entityType: "post" | "media"; authorizationEntityType: string; slugAlias: boolean }
@@ -128,26 +129,6 @@ async function prepareTargetInputs(required: Parameters<typeof prepareTargetInpu
   return { ...required.input, items };
 }
 
-/** Jini classifies a Posts/Pages miss as `CONTENT_POST_NOT_FOUND: <stored kind> '<id>' was not found`
- * (`@jini-ai/cms` posts/post-tool-errors.ts over posts/post-read.ts). Pages share the post reader,
- * so an unknown page id is reported as a post. */
-const CONTENT_POST_MISS = /^CONTENT_POST_NOT_FOUND: (?:post|page) '([^']+)' was not found$/;
-
-/** Restate a content_post miss in plain words with the kind the CALLER asked for. The card is
- * Tovu's, and the owner should hear the kind they asked about rather than the stored one; the coded
- * original stays on `cause`, because the delegated wire carries only `BAD_REQUEST` for a tool-input
- * failure and the domain code has no slot of its own there.
- * @returns the rewritten ToolInputError, or `error` unchanged when it is not a recognized miss.
- * @complexity O(message length).
- */
-function plainContentPostMiss({ error, input }: { error: unknown; input: Readonly<Record<string, unknown>> }, _options = {}): unknown {
-  if (!(error instanceof ToolInputError)) return error;
-  const id = CONTENT_POST_MISS.exec(error.message)?.[1];
-  if (id === undefined) return error;
-  const kind = input.kind === "page" ? "page" : "post";
-  return new ToolInputError({ message: `No ${kind} with id ${id} was found.` }, { cause: error });
-}
-
 /** One CMS input adapter for all post/page/media selectors. Apply inside site scoping, outside
  * approval, before batching: lookup follows the domain permission floor on the selected site's
  * dependencies, and the original handler still enforces record-specific permissions.
@@ -162,7 +143,6 @@ export function applyContentTargetInputs({ registrations, deps }: { registration
     const target = contentTarget({ registration });
     if (!target) return registration;
     const toolId = registration.descriptor.id;
-    const rewrapMiss = toolId === "content_read.content_post" ? plainContentPostMiss : undefined;
     return { ...registration,
       normalizeInput: async ({ input }, options) => {
         const normalized = normalizeTarget({ input, target, toolId });
@@ -170,11 +150,13 @@ export function applyContentTargetInputs({ registrations, deps }: { registration
         return { input: next.input, notes: [...normalized.notes, ...next.notes] };
       },
       handler: withModelFacingErrors({ handlers: { target: async (ctx, options) => {
-        const input = await prepareTargetInputs({ input: requireInputRecord({ input: ctx.input }), target, toolId, deps, principalId: ctx.principal.id });
+        const input = requireInputRecord({ input: ctx.input });
+        let prepared;
         try {
-          return await registration.handler({ ...ctx, input }, options);
+          prepared = await prepareTargetInputs({ input, target, toolId, deps, principalId: ctx.principal.id });
+          return await registration.handler({ ...ctx, input: prepared }, options);
         } catch (error) {
-          throw rewrapMiss ? rewrapMiss({ error, input }) : error;
+          throw contentPostReadError({ toolId, error, input, resolved: prepared !== undefined });
         }
       } }, rules: toolId.startsWith("pages_") ? [forbiddenRule({ domainPrefix: "PAGES", error: ForbiddenError })] : [] }).target!,
     };
