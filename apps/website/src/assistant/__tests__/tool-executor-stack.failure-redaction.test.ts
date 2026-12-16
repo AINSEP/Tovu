@@ -5,20 +5,22 @@ import test from "node:test";
 
 import express from "express";
 
-import { createToolRegistry, isReadOnlyTool, type Principal, type RunRef, type SurfaceEmitter, type ToolRegistry } from "@jini-ai/core";
+import { APPROVAL_WAIT_TIMEOUT_MS, createToolRegistry, isReadOnlyTool, type Principal, type RunRef, type SurfaceEmitter, type ToolRegistry } from "@jini-ai/core";
+import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
+import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from "@jini-ai/daemon";
 import { delegatedToolExecuteRoute } from "@jini-ai/daemon/http";
 import { ForbiddenError } from "@jini-ai/cms/core";
 
 import { startTestServer } from "../../server/__tests__/helpers/http-test-server.js";
-import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { RUN_PRINCIPAL_HEADER } from "../daemon-access.js";
 import { MCP_UI_TOOL_CALLS_PATH, registerMcpUiToolCallsRoute } from "../mcp-ui-tool-calls-route.js";
 import { constrainPrincipalToReadOnlyTools, readOnlyRemedyRefusalMessage, tovuReadOnlyToolMessages } from "../read-only-tool-constraint.js";
 import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "../admin-command-surface.js";
-import { createAssistantToolExecutor } from "../tool-recovery-preset.js";
+import { createAssistantToolExecutor, delegatedToolErrorDisclosure } from "../tool-recovery-preset.js";
 import { isRedactedToolFailure, readToolErrorId, TOOL_ERROR_ID_PATTERN } from "../tool-recovery-preset.js";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { LogDiagnosticRecord } from "@jini-ai/core/primitives";
@@ -27,7 +29,7 @@ import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { nodeIntervalScheduler } from "#src/platform/express/jini-routes";
 import { createReporterRouteInternalError } from "@jini-ai/http-kit";
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { createComposedIncidentReporter, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 
 /**
@@ -75,6 +77,65 @@ function registerThrowingTool(registry: ToolRegistry, id = "throws_secret"): voi
 // ---------------------------------------------------------------------------
 // 1. The executor itself.
 // ---------------------------------------------------------------------------
+
+async function delegatedFixture() {
+  const registry = createToolRegistry({});
+  const clock = createSystemClock();
+  const incidents = createComposedIncidentReporter({ clock });
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock,
+    idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: "ctx-delegated" });
+  const toolExecutor = createAssistantToolExecutor({ registry, reporter: incidents.reporter, surfaceExchanges });
+  const execute = (toolId: string) => delegatedToolExecuteRoute.handle({
+    input: { runId: run.id, toolUseId: "tool-1", toolId, input: {} },
+    deps: { lifecycle, toolExecutor, resolvePrincipal: () => PRINCIPAL, reportInternalError: incidents.reportInternalError,
+      ...delegatedToolErrorDisclosure({ reporter: incidents.reporter }) },
+  });
+  return { registry, incidents, surfaceExchanges, execute };
+}
+
+test("a normal delegated tool failure returns the site's recorded ID with the default minter", async () => {
+  const { registry, incidents, execute } = await delegatedFixture();
+  registerThrowingTool(registry);
+  const result = await execute("throws_secret");
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "TOOL_EXECUTION_FAILED");
+  const id = result.error.requestId;
+  assert.match(id ?? "", /^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+  assert.notEqual(id, UNAVAILABLE_ERROR_ID);
+  assert.ok(result.error.message.startsWith(`Error ${id}: upstream call failed`));
+  assert.deepEqual(hostRecordIds(incidents.entries), [id]);
+  containsNoSecret(JSON.stringify(result));
+});
+
+test("a held tool approval times out through the real exchange and returns its single recorded ID", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { registry, incidents, surfaceExchanges, execute } = await delegatedFixture();
+  const toolId = "theme_duplicate";
+  let writes = 0;
+  registry.register({
+    descriptor: { id: toolId, inputSchema: { type: "object", properties: {} } },
+    policy: { authorize: () => "allow" },
+    handler: approvalToolHandler({ surfaces: { surfaceExchanges }, prepare: async () => ({}),
+      describe: () => ({ toolId, errorCode: "DUPLICATE", title: "Duplicate theme?", confirmLabel: "Duplicate", details: [] }),
+      run: async () => { writes++; return { duplicated: true }; } }),
+  });
+  const pending = execute(toolId);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(surfaceExchanges.size(), 1);
+  t.mock.timers.tick(APPROVAL_WAIT_TIMEOUT_MS);
+  const result = await pending;
+  assert.equal(surfaceExchanges.size(), 0);
+  assert.equal(writes, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "TOOL_APPROVAL_TIMEOUT");
+  const id = result.error.requestId;
+  assert.match(id ?? "", /^ERR-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/);
+  assert.notEqual(id, UNAVAILABLE_ERROR_ID);
+  assert.ok(result.error.message.includes(`(error ${id})`));
+  assert.deepEqual(hostRecordIds(incidents.entries), [id]);
+});
 
 test("EXECUTOR: a real handler throw is redacted and ID-tagged by the production composition", async () => {
   const registry = createToolRegistry({});

@@ -272,24 +272,43 @@ async function releaseUndrainedReader(
   reader.releaseLock();
 }
 
-/** The daemon's existing guarded answer for one exchange (`mcp-ui/tool-calls`, exchange delivery),
- *  as the parked owner: the bearer says "Tovu's proxy", the principal header says "for this admin",
- *  and the daemon compares it with the exchange's binding. `cancel` is the daemon's deny path.
- * @complexity O(1) plus one daemon request. */
+/** Delivers one answer into this process's own surface exchange store, the store a SITE tool parks
+ *  in. Same shape as `SurfaceExchangeStore.deliver`, narrowed to what an answer needs. */
+type DeliverApprovalLocally = (
+  required: { exchangeId: string; principalId: string; params: Record<string, unknown> },
+  optional: { toolId: string },
+) => { ok: true } | { ok: false; reason: string };
+
+/** The existing guarded answer for one exchange (`mcp-ui/tool-calls`, exchange delivery), as the
+ *  parked owner: the bearer says "Tovu's proxy", the principal header says "for this admin", and
+ *  the exchange compares it with its binding. `cancel` is the deny path.
+ *
+ *  `deliver` is tried first because a site tool's approval parks in THIS process's exchange store
+ *  (`assistant-byok.ts`'s `toolSurface.surfaceExchanges`), which the daemon's route cannot see.
+ *  Only an exchange that store does not know may belong to the daemon (a frontend `page.*` tool).
+ * @complexity O(1) plus at most one daemon request. */
 export function createDaemonApprovalAnswer(
-  { endpoint, token, post }: {
+  { endpoint, token, post, deliver }: {
     endpoint: () => string; token: () => string | undefined;
     post: (required: { url: string; init: RequestInit }, optional?: Record<string, never>) => Promise<globalThis.Response>;
+    deliver?: DeliverApprovalLocally;
   }, { identityHeaders = ({ principalId }: { principalId: string }) => {
     const bearer = token();
     return { [RUN_PRINCIPAL_HEADER]: principalId, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) };
   } }: { identityHeaders?: (required: { principalId: string }) => Record<string, string> } = {},
 ): AnswerAdminExchange {
   return async ({ owner, toolId, exchangeId, allow }, _optional = {}) => {
+    const params = { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: allow ? "confirm" : "cancel" };
     try {
+      if (deliver) {
+        const delivered = deliver({ exchangeId, principalId: owner, params }, { toolId });
+        if (delivered.ok) return true;
+        // Only an explicit miss permits a second delivery attempt. A throw may follow acceptance.
+        if (delivered.reason !== "unknown-or-closed") return false;
+      }
       const response = await post({ url: endpoint(), init: { method: "POST",
         headers: { "content-type": "application/json", ...identityHeaders({ principalId: owner }) },
-        body: JSON.stringify({ toolName: toolId, params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: allow ? "confirm" : "cancel" } }) } });
+        body: JSON.stringify({ toolName: toolId, params }) } });
       // Only delivery is acknowledged here; execution remains the held ToolExecutor call's job.
       await response.body?.cancel().catch(() => undefined);
       return response.ok;
@@ -298,12 +317,14 @@ export function createDaemonApprovalAnswer(
 }
 
 export function bindDaemonApprovalAnswer(
-  { observability }: Pick<DaemonCallOptions, "observability">, _optional = {},
+  { observability, deliver }: Pick<DaemonCallOptions, "observability"> & { deliver?: DeliverApprovalLocally },
+  _optional = {},
 ): AnswerAdminExchange {
   const send = daemonFetch(observability ? { observability } : {});
   return createDaemonApprovalAnswer({
     endpoint: () => `${getAgentDaemonUrl()}${MCP_UI_TOOL_CALLS_PATH}`,
     token: () => assistantDaemonToken({}, {}), post: ({ url, init }) => send(url, init),
+    ...(deliver ? { deliver } : {}),
   }, { identityHeaders: assistantDaemonIdentityHeaders });
 }
 
@@ -320,9 +341,10 @@ function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }
 /**
  * The resume branch of the AG-UI route, before any run start or acceptance. The approval owner is
  * the authenticated admin session (the route's session gate ran first; there is no ownerless
- * fallback). Valid → claim and answer the daemon's exchange once → follow the SAME daemon run in a
- * new segment (the resume's own run id, the original thread, `parentRunId` = the interrupted run),
- * reconnecting from the park cursor. Anything else → the one plain refusal, consuming nothing.
+ * fallback). Valid → claim and answer the parked exchange once (the site's own store first, then
+ * the daemon's) → follow the SAME daemon run in a new segment (the resume's own run id, the
+ * original thread, `parentRunId` = the interrupted run), reconnecting from the park cursor.
+ * A verified timeout or failed answer carries its incident id. Other refusals stay anonymous.
  * @complexity O(1) plus the followed segment. */
 async function handleAdminAgUiResume(
   { req, res, ports }: { req: Request; res: Response; ports: { approvals: AdminAgUiApprovals; observability: AgUiRouteDeps["observability"] } },
@@ -332,6 +354,10 @@ async function handleAdminAgUiResume(
   const owner = getAuthedPrincipal(res).id;
   const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
   if (result === "expired") { if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED }); return; }
+  if (result.kind !== "resumed") {
+    if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED, ...(result.errorId ? { errorId: result.errorId } : {}) });
+    return;
+  }
   const { checkpoint, runId } = result;
   await followDaemonRun({ req, res, requestId: randomUUID(), threadId: checkpoint.threadId, runId, parentRunId: checkpoint.parentRunId,
     daemonRunId: checkpoint.daemonRunId, owner, observability: ports.observability, approvals: ports.approvals },
