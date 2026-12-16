@@ -224,7 +224,7 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 ## 2026-12-10 — MCP consent card shown as a "Settings Set Value" tool row
 - Discovery: stress run 2, R2-BUG-2.
 - Symptom: the consent card reuses tool id `settings_set_value`, so it looks like the AI is changing settings; jargon text, no alternative; "Canceled." gives no next step.
-- Fix: the consent and setup cards bind their own `assistant_tool_consent` id (metadata in `contracts/core/tool-metadata/tool-consent.ts`, so the MCP-UI callback still admits the click) instead of reusing `settings_set_value`. Titles and labels are plain words ("Allow tools for <agent>"), and the consent card carries a notice saying what Cancel does and how to turn the tools on in Settings → AI assistant. Unit test: `assistant-tool-consent.unit.test.ts` pins the id and label. The tool row above the card is still named by `agent-daemon-run-tool-access.ts`'s emitted `tool_use` event, which this change did not touch.
+- The consent and setup cards, their MCP-UI callbacks, and the `tool_use` row above each card now share the `assistant_tool_consent` id. The consent card says "Allow tools for <agent>" and explains what Cancel does and how to turn tools on later in Settings → AI assistant. `assistant-tool-consent.unit.test.ts` checks the card id and labels. `agent-daemon-run-tool-access.no-write.unit.test.ts` checks the emitted row name.
 - Status: FIXED-PENDING-CI.
 
 ## 2026-12-10 — Chat composer ignores the saved model; duplicate model labels
