@@ -763,7 +763,12 @@ export function* chatFrames({ turnNumber = 1, screenshot, calls = 320 }, _option
     yield { type: "raw", line: JSON.stringify({ type: "item.started", item: { ...item, status: "in_progress" } }) };
     yield { type: "tool_use", id, name: `mcp__playwright__${tool}`, input };
     yield { type: "raw", line: JSON.stringify({ type: "item.completed", item: { ...item, status: "completed", result } }) };
-    yield { type: "tool_result", toolUseId: id, content, isError: false, ...(image && { media: [image] }) };
+    // TOVU_SOAK_MEDIA_REFS=1: the daemon saved the screenshot to its store (Jini #121), so the event
+    // carries a reference instead of the base64. The CLI's own raw line still has the pixels.
+    const media = image && process.env.TOVU_SOAK_MEDIA_REFS === "1"
+      ? { type: "image", mimeType: image.mimeType, url: `/api/runs/run/media/${id}.${image.mimeType === "image/png" ? "png" : "jpg"}`, byteLength: Math.floor(image.data.length * 3 / 4) }
+      : image;
+    yield { type: "tool_result", toolUseId: id, content, isError: false, ...(media && { media: [media] }) };
     const text = `Checked page ${index}.\n`;
     yield { type: "raw", line: JSON.stringify({ type: "item.completed", item: { type: "agent_message", id: `message_${index}`, text } }) };
     yield { type: "text_delta", delta: text };

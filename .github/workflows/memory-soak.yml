@@ -20,6 +20,10 @@ on:
         description: Extra V8 flags for the site process, e.g. --max-semi-space-size=4 --max-old-space-size=512
         type: string
         default: ""
+      media_refs:
+        description: Tool results carry stored-image references instead of base64 (Jini #121)
+        type: boolean
+        default: false
       allocation_profile:
         description: Sample every allocation of the last chat turn (adds overhead)
         type: boolean
@@ -33,6 +37,7 @@ env:
   TOVU_SOAK_LIMIT_PCT: "15"
   TOVU_SOAK_RECORD_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.record_only && '1' || '0' }}
   TOVU_SOAK_V8_FLAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.v8_flags || '' }}
+  TOVU_SOAK_MEDIA_REFS: ${{ github.event_name == 'workflow_dispatch' && inputs.media_refs && '1' || '0' }}
   TOVU_SOAK_ALLOCATION_PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.allocation_profile && '1' || '0' }}
 # Enable this repository variable only after the devops helper release is locked here and the
 # locked desktop-host is verified to use fixed capture partitions; calibrate each platform first.
