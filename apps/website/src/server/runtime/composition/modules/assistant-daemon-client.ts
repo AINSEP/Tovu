@@ -480,6 +480,7 @@ export function parkColdFrontendStream(
   _optional: Record<string, never> = {},
 ): boolean {
   if (isReady()) return false;
+  markTerminalResponse({ res });
   res.status(503).json({ error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
   return true;
 }

@@ -125,14 +125,34 @@ describe("useIntegrationDeliveries — injected t is genuinely returned, not bui
 
 describe("wired delivery mount", () => {
   it("requests and displays B after switching from A under the real cache provider", async () => {
+    const LIST_URL = "/api/admin/v1/workspaces/workspace-local/integrations/subscriptions";
+    const subscriptionFixture = {
+      label: "Webhook",
+      targetUrl: "https://example.com/hooks",
+      topics: ["post.published"],
+      secretVersion: 1,
+      previousSecretVersion: null,
+      createdAt: "2026-08-01T00:00:00.000Z",
+      updatedAt: "2026-08-01T00:00:00.000Z",
+      disabledAt: null,
+      lastDelivery: null,
+    };
     const request = vi.fn(async (url: string) => {
+      if (String(url) === LIST_URL) {
+        return Response.json({
+          subscriptions: [
+            { ...subscriptionFixture, id: "sub1", version: 1, status: "active" },
+            { ...subscriptionFixture, id: "sub2", version: 2, status: "paused" },
+          ],
+        });
+      }
       const deliveries = String(url).includes("/subscriptions/sub1/deliveries")
         ? [deliveryFixture({ lastError: "delivery for A" })]
         : [deliveryFixture({ id: "del2", subscriptionId: "sub2", lastError: "delivery for B" })];
-      return new Response(JSON.stringify({ deliveries }), { headers: { "content-type": "application/json" } });
+      return Response.json({ deliveries });
     });
     vi.stubGlobal("fetch", (url: string) => String(url).includes("/settings/effective")
-      ? Promise.resolve(new Response(JSON.stringify({ data: [] }), { headers: { "content-type": "application/json" } }))
+      ? Promise.resolve(Response.json({ data: [] }))
       : request(url));
     const view = render(<IntegrationDeliveries subscriptionId="sub1" />, { wrapper });
     expect(await screen.findByText("delivery for A")).toBeInTheDocument();
@@ -141,9 +161,13 @@ describe("wired delivery mount", () => {
 
     expect(await screen.findByText("delivery for B")).toBeInTheDocument();
     expect(screen.queryByText("delivery for A")).not.toBeInTheDocument();
-    expect(request.mock.calls.map(([url]) => url)).toEqual([
+
+    const requestedUrls = request.mock.calls.map(([url]) => String(url));
+    expect(requestedUrls.filter((url) => url.includes("/deliveries"))).toEqual([
       "/api/admin/v1/workspaces/workspace-local/integrations/subscriptions/sub1/deliveries",
       "/api/admin/v1/workspaces/workspace-local/integrations/subscriptions/sub2/deliveries",
     ]);
+    expect(requestedUrls.filter((url) => url === LIST_URL)).toEqual([LIST_URL]);
+    expect(requestedUrls).toHaveLength(3);
   });
 });

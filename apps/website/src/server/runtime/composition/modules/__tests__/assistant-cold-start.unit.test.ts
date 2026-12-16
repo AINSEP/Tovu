@@ -158,9 +158,11 @@ test("a parked page stream refuses without a session; an explicit wake reaches t
   assert.deepEqual(first.body(), { error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
   assert.deepEqual(first.chunks, []);
   assert.equal(first.headers.has("Content-Type"), false);
+  assert.deepEqual(first.res.locals?.terminalResponse, { errorId: undefined });
   ready = true;
   const reconnect = response();
   assert.equal(parkColdFrontendStream({ res: reconnect.res, isReady: () => ready }, {}), false);
+  assert.equal(reconnect.res.locals?.terminalResponse, undefined);
   t.mock.method(globalThis, "fetch", async () => new globalThis.Response('data: {"type":"attached","bindToken":"real-token"}\n\n'));
   const urlBefore = process.env.JINI_AGENT_DAEMON_URL;
   process.env.JINI_AGENT_DAEMON_URL = "http://127.0.0.1:12345";

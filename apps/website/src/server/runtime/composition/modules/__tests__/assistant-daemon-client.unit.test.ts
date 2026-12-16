@@ -148,6 +148,22 @@ test("a refused parked mutation waits for replacement and is dispatched once", a
   assert.equal(ready, 2); assert.equal(parking, 1); assert.equal(sends, 2); assert.equal(dispatches, 1);
 });
 
+test("a non-parked 503 after start is returned as the daemon failure, not swallowed as a parked response", async t => {
+  withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });
+  let ready = 0; let parking = 0; let sends = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    sends++; return Response.json({ error: "daemon failed", code: "AGENT_DAEMON_UNAVAILABLE" }, { status: 503 });
+  });
+  const { res } = fakeRes();
+  const response = await demandFetch({ req: fakeReq({ method: "POST", originalUrl: "/api/runs" }), res }, {
+    ensureReady: async () => { ready++; }, onParked: () => { parking++; }, body: {},
+  });
+  assert.equal(response?.status, 503);
+  assert.equal(res.locals.terminalResponse, undefined);
+  assert.deepEqual(await response?.json(), { error: "daemon failed", code: "AGENT_DAEMON_UNAVAILABLE" });
+  assert.equal(ready, 1); assert.equal(parking, 0); assert.equal(sends, 1);
+});
+
 test("a passive frontend stream cannot wake a daemon racing park", async t => {
   // why: the daemon origin is explicit config or a port ensure() allocated; `fetch` is mocked, so an explicit dummy origin suffices.
   withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });

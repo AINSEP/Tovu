@@ -8,8 +8,10 @@ import assert from "node:assert/strict";
 import type { MessageBoxOptions } from "electron";
 import {
   explainOthersOpen,
+  macInstallFailureNotice,
   promptUpdateReady,
   showDesktopNotice,
+  showFinishingUpdate,
 } from "./native-notices.ts";
 
 interface FakeWindow { name: string }
@@ -72,6 +74,39 @@ test("the prompt resolves true only for Restart (button 0)", async () => {
     assert.equal(shown[0]!.parent, A);
     assert.deepEqual(shown[0]!.options, { type: "info", buttons: ["Restart to update", "Later"], defaultId: 0, cancelId: 1,
       message: "Update ready", detail: "Tovu 2.0.0 is downloaded. Restart now, or it installs when you quit Tovu." });
+  }
+});
+
+test("the Mac prompt distinguishes Restart from Later and explains the wait before closing", async () => {
+  const { dialog, shown } = fakeDialog();
+  await promptUpdateReady({ dialog, windows: windowsOf({ focused: A, all: [A] }),
+    automaticUpdates: () => true, version: "1.4.0" }, { platform: "darwin" });
+  const detail = shown[0]!.options.detail!;
+  assert.match(detail, /Tovu 1\.4\.0/);
+  assert.match(detail, /close.*reopen by itself.*2–3 minutes/);
+  assert.match(detail, /do not reopen/i);
+  assert.match(detail, /Later.*quit.*stay closed/);
+});
+
+test("the finishing dialog stays up independently of Tovu and dismisses itself", () => {
+  let released = false;
+  showFinishingUpdate({ spawn: (command, args, options) => {
+    assert.equal(command, "/usr/bin/osascript");
+    assert.deepEqual(options, { detached: true, stdio: "ignore" });
+    assert.match(args.join(" "), /Tovu is finishing an update — this usually takes 2–3 minutes/);
+    assert.match(args.join(" "), /giving up after 10/);
+    return { on() {}, unref() { released = true; } };
+  } });
+  assert.equal(released, true);
+});
+
+test("Mac recovery explains the failure and names the retry command", () => {
+  for (const [reason, message] of [["staging", /installer didn’t start/], ["cancelled", /cancelled/],
+    ["expired", /previous version after 10 minutes/], ["marker", /update status/]] as const) {
+    const notice = macInstallFailureNotice({ reason });
+    assert.equal(notice.type, "error");
+    assert.match(notice.message, message);
+    assert.match(notice.detail, /Settings › Check for updates/);
   }
 });
 

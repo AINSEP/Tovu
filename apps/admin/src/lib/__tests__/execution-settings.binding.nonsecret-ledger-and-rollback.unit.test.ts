@@ -41,3 +41,21 @@ it("scrubs rollback failures at the live sink and rethrows the original write re
   expect(log).toHaveBeenCalledExactlyOnceWith("[execution-settings] Could not restore a setting", describeErrorForLog({ err: restoreError }));
   expect(log.mock.calls[0]).not.toContain(restoreError);
 });
+
+it("restores the previous non-secret value when a later write fails", async () => {
+  const refused = new Error("write refused");
+  const previous = { ...DEFAULT_EXECUTION_CONFIG, byok: { ...DEFAULT_EXECUTION_CONFIG.byok, baseUrl: "https://previous.example/v1" } };
+  const next = { ...previous, byok: { ...previous.byok, model: "new-model", baseUrl: "https://new.example/v1" } };
+  const setSetting = vi.spyOn(settingsApi, "setSetting")
+    .mockResolvedValueOnce({ key: "byok.baseUrl", scope: "workspace", value: next.byok.baseUrl, revisionSeq: 1 })
+    .mockRejectedValueOnce(refused)
+    .mockResolvedValueOnce({ key: "byok.baseUrl", scope: "workspace", value: previous.byok.baseUrl, revisionSeq: 2 });
+
+  await expect(saveExecutionConfig(next, previous)).rejects.toBe(refused);
+
+  expect(setSetting.mock.calls.map(([input]) => [input.key, input.valueJson])).toEqual([
+    ["byok.baseUrl", "https://new.example/v1"],
+    ["byok.model", "new-model"],
+    ["byok.baseUrl", "https://previous.example/v1"],
+  ]);
+});
