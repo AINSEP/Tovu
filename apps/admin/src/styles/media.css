@@ -11,6 +11,16 @@
  * `--jini-*`.
  */
 
+.media-drop-page { min-height: 100%; }
+.media-drop-target, .media-drop-progress {
+  position: sticky;
+  top: var(--space-4);
+  z-index: 2;
+  overflow-wrap: anywhere;
+}
+.media-drop-target { height: 0; pointer-events: none; z-index: 3; }
+.media-drop-target svg { width: 2rem; height: 2rem; color: var(--accent); }
+
 /* `auto-fill`, not a fixed count — the grid finds however many cards fit the viewport on its own,
    which is what "fewer columns" than the old 4-column table actually buys: a narrow viewport
    collapses to 1-2 cards per row without a breakpoint rule of its own.
