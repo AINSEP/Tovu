@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isSelectionNormalizationEcho } from "@jini-ai/admin/shell/components/AssistantDock/local-cli-selection-echo";
+import { PICKER_REASONING_OPTIONS } from "@jini-ai/agent-runtime/model-selection";
 import { resolveChatPaneSelection } from "@jini-ai/chat/react";
 
 // Parity cases: the helper over the chat library's REAL resolver, as ChatPane runs it. The
@@ -38,17 +39,21 @@ describe("isSelectionNormalizationEcho", () => {
     })).toBe(false);
   });
 
-  it.each(["opus", "claude-opus-4-5"])("recognizes Default normalization with the same %s model", model => {
+  it.each(["opus", "claude-opus-4-5"])("distinguishes effort normalization from a reset to Medium for cached %s", model => {
     const reasoningAgents = [{ id: "claude", name: "Claude Code", models: [{ id: model, label: "Opus" }],
-      reasoningOptions: [{ id: "default", label: "Default" }, { id: "high", label: "High" }] }];
+      defaultReasoning: "medium", reasoningOptions: PICKER_REASONING_OPTIONS }];
     expect(isSelectionNormalizationEcho({
       current: { agentId: "claude", model },
-      incoming: { agentId: "claude", model, reasoning: "default" }, agents: reasoningAgents, resolveChatPaneSelection,
+      incoming: { agentId: "claude", model, reasoning: "medium" }, agents: reasoningAgents, resolveChatPaneSelection,
+    })).toBe(true);
+    expect(isSelectionNormalizationEcho({
+      current: { agentId: "claude", model, reasoning: "default" },
+      incoming: { agentId: "claude", model, reasoning: "medium" }, agents: reasoningAgents, resolveChatPaneSelection,
     })).toBe(true);
     // An explicit reset from High must still be saved, including with a cached legacy alias.
     expect(isSelectionNormalizationEcho({
       current: { agentId: "claude", model, reasoning: "high" },
-      incoming: { agentId: "claude", model, reasoning: "default" }, agents: reasoningAgents, resolveChatPaneSelection,
+      incoming: { agentId: "claude", model, reasoning: "medium" }, agents: reasoningAgents, resolveChatPaneSelection,
     })).toBe(false);
   });
 });

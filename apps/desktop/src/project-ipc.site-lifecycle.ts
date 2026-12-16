@@ -10,6 +10,8 @@ import type { ProjectIpcDeps } from "./project-ipc.types.ts";
  * parent's `handleStart`/`handleStop` arrive through {@link LifecyclePorts}, so this file never
  * imports `project-ipc.ts`.
  */
+import { basename } from "node:path";
+import type { TovuServerHandle } from "./tovu-server.ts";
 import { redactSecrets } from "@jini-ai/core";
 import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
@@ -28,7 +30,8 @@ interface OpenSiteEntry {
     origin?: string;
     stop?: () => Promise<unknown>;
     onExit?: (required: { listener: (exit: ChildExit) => void }) => void;
-    stopIfIdle?: (required?: {}, optional?: {}) => Promise<boolean>;
+    inspectRuns?: TovuServerHandle["inspectRuns"];
+    stopIfIdle?: TovuServerHandle["stopIfIdle"];
     outputTail?: (required?: {}, optional?: {}) => string;
   };
   window?: {
@@ -57,12 +60,15 @@ interface SiteLifecycleOptions {
   now?: () => number;
   schedule?: (input: { delayMs: number; run: () => void }) => () => void;
   sleepMinutes?: () => number;
+  /** Continuous run inactivity required for memory recycling. Defaults to five minutes. */
+  rssQuietMs?: number;
 }
 
 /** The slice of the host's `deps` the engine reads. */
 interface LifecycleDeps extends Pick<ProjectIpcDeps,
   "projectsPath" | "serializer" | "pendingTeardowns" | "onRestartStopped" | "onServerRestarted" | "projectReporter"
 > {
+  warn?: ProjectIpcDeps["warn"];
   openSites: Pick<ProjectIpcDeps["openSites"], "get" | "has">;
 }
 
@@ -79,6 +85,7 @@ interface SiteLifecycleCtx<TDeps extends LifecycleDeps> {
   now: () => number;
   schedule: (input: { delayMs: number; run: () => void }) => () => void;
   sleepMinutes: () => number;
+  rssQuietMs: number;
   states: Map<string, SiteRuntime>;
   disposed: boolean;
   maintenance: Promise<void> | undefined;
@@ -95,25 +102,41 @@ function scheduleSiteRetry({ delayMs, run }: { delayMs: number; run: () => void 
   return () => clearTimeout(timer);
 }
 
+const SITE_RSS_LIMIT = 1_500_000_000;
+
 /** Invalid samples cannot extend a high-RSS observation. */
 function isHighSiteRss({ rssBytes }: { rssBytes: number | undefined }): boolean {
-  return typeof rssBytes === "number" && Number.isFinite(rssBytes) && rssBytes >= 1_500_000_000;
+  return typeof rssBytes === "number" && Number.isFinite(rssBytes) && rssBytes >= SITE_RSS_LIMIT;
 }
 
 /** Use only the owned root's current OS RSS, independent of the cached footprint display. Totals include grandchildren and cannot enforce this cap.
  * @complexity O(p) for the snapshot's p processes; O(1) retained observation per site.
  */
-function siteRssOverTime({ state, server, snapshot, siteDir, at }: {
+async function siteRssOverTime({ state, server, snapshot, siteDir, at, quietMs, warn }: {
+  quietMs: number; warn: LifecycleDeps["warn"];
   state: SiteRuntime; server: OpenSiteEntry["server"]; snapshot: ResourcesSnapshot; siteDir: string; at: number;
-}, _options = {}): boolean {
+}, _options = {}): Promise<boolean> {
   const root = currentSiteRss({ snapshot, siteDir, pid: server.pid, at });
   const rssBytes = root?.rawRssBytes ?? root?.rssBytes;
   if (!root || !isHighSiteRss({ rssBytes })) {
     state.rss = undefined;
     return false;
   }
-  if (state.rss?.pid !== root.pid) state.rss = { pid: root.pid, since: snapshot.sampledAt };
-  return snapshot.sampledAt - state.rss.since >= 120_000;
+  if (state.rss?.pid !== root.pid) {
+    state.rss = { pid: root.pid, since: snapshot.sampledAt };
+    await warnHighSiteRss({ server, siteDir, rssBytes, warn });
+    return false;
+  }
+  return snapshot.sampledAt - state.rss.since >= Math.max(120_000, quietMs);
+}
+
+/** One warning when a site's RSS first crosses the limit; names the active runs so the log explains the wait. O(1). */
+async function warnHighSiteRss({ server, siteDir, rssBytes, warn }: {
+  server: OpenSiteEntry["server"]; siteDir: string; rssBytes: number | undefined; warn: LifecycleDeps["warn"];
+}, _options = {}): Promise<void> {
+  const runs = await server.inspectRuns?.();
+  const site = redactSecrets({ input: basename(siteDir) }).replace(/[\r\n]/g, " ");
+  warn?.({ message: `Site ${site} is using too much memory (RSS ${rssBytes} bytes, limit ${SITE_RSS_LIMIT} bytes, active runs ${runs ?? "unknown"}). Waiting for a quiet period before restarting.` });
 }
 
 /** Cached or failed reads must not extend an RSS observation, nor can another boot's PID. */
@@ -141,6 +164,7 @@ function createSiteLifecycleCtx<TDeps extends LifecycleDeps>(
   _optional = {},
 ): SiteLifecycleCtx<TDeps> {
   return {
+    rssQuietMs: options.rssQuietMs ?? 300_000,
     deps, ports, sleepMinutes: options.sleepMinutes ?? sleepMinutes, now: options.now ?? Date.now,
     schedule: options.schedule ?? scheduleSiteRetry, states: new Map(), disposed: false, maintenance: undefined,
     keptAwake: false, presence: { has: () => false },
@@ -305,22 +329,26 @@ async function parkSite<TDeps extends LifecycleDeps>({ ctx, siteDir, state, serv
   await ctx.deps.serializer.run({ key: siteDir, fn: async () => {
     if (ctx.disposed || state.cancelled || ctx.deps.openSites.get(siteDir)?.server !== server) return;
     if (!restart && ctx.presence.has({ siteId: siteDir })) return;
-    await requestIdleStop({ state, server, restart, stopIfIdle });
+    await requestIdleStop({ state, server, restart, stopIfIdle, quietMs: ctx.rssQuietMs });
   } });
 }
 
 /** Fence an RSS restart until confirmed exit; a refused sleep leaves it eligible next tick.
  * @complexity O(1) state, one existing bounded child IPC request; no additional I/O.
  */
-async function requestIdleStop({ state, server, restart, stopIfIdle }: {
+async function requestIdleStop({ state, server, restart, stopIfIdle, quietMs }: {
+  quietMs: number;
   state: SiteRuntime; server: OpenSiteEntry["server"]; restart: boolean;
   stopIfIdle: NonNullable<OpenSiteEntry["server"]["stopIfIdle"]>;
 }, _options = {}): Promise<void> {
+  // Root: The bounded stop wait discarded an accepted restart before the child actually exited.
+  let accepted = false;
   if (restart) state.restartAfterExit = server;
   try {
-    await stopIfIdle({}, {});
+    const exited = await stopIfIdle(restart ? { rssQuietMs: quietMs } : {}, { onAccepted: () => { accepted = true; } });
+    if (exited) accepted = true;
   } catch { /* Timeout, rejection and disposed channels are busy; the next tick may retry. */ }
-  finally { if (state.restartAfterExit === server) state.restartAfterExit = undefined; }
+  finally { if (!accepted && state.restartAfterExit === server) state.restartAfterExit = undefined; }
 }
 
 /** Presence events update the absence clock at tab closure, not one sampler tick earlier. */
@@ -331,7 +359,7 @@ function notePresence<TDeps extends LifecycleDeps>({ ctx }: { ctx: SiteLifecycle
 
 /** One snapshot serves every owned site. Missing/stale samples reset only RSS observations;
  * no suspension-gap special case is needed because the server always rechecks active work.
- * @complexity O(s*p) snapshot lookups for s sites and p process rows; one sampler, no per-site I/O.
+ * @complexity O(s*p) snapshot lookups for s sites and p process rows, one bounded IPC probe per eligible site.
  */
 async function maintainSites<TDeps extends LifecycleDeps>({ ctx, snapshot }: { ctx: SiteLifecycleCtx<TDeps>; snapshot: ResourcesSnapshot }): Promise<void> {
   const at = ctx.now();
@@ -348,7 +376,9 @@ async function maintainSite<TDeps extends LifecycleDeps>(
   if (!entry || entry.server.external) return;
   const state = stateFor({ ctx, siteDir });
   if (ctx.presence.has({ siteId: siteDir })) state.lastPresentAt = at;
-  const restart = siteRssOverTime({ state, server: entry.server, snapshot, siteDir, at });
+  if (state.restartAfterExit === entry.server) return;
+  const restart = await siteRssOverTime({ state, server: entry.server, snapshot, siteDir, at,
+    quietMs: ctx.rssQuietMs, warn: ctx.deps.warn });
   const idle = minutes > 0 && at - state.lastPresentAt >= minutes * 60_000;
   if (restart || idle) await parkSite({ ctx, siteDir, state, server: entry.server, restart });
 }

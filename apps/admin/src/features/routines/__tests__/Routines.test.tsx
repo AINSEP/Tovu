@@ -3,7 +3,7 @@ import { Routines as HostRoutines } from "../index";
 import { describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { render, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
-import { useRecurringSchedulePicker } from "@jini-ai/ui";
+import { useRoutineSchedulePicker } from "../routine-schedule-picker";
 import type { RoutineRow, RoutineRunSummary } from "@jini-ai/core/contracts/site/routines";
 import { RoutinesMount } from "@jini-ai/admin/screens/routines/RoutinesMount";
 import { useRoutinesController } from "@jini-ai/admin/screens/routines/Routines.hooks";
@@ -43,7 +43,7 @@ function mount({ api, visible = true, releaseEnabled = true }: { api: RoutinesAp
   const focus = { subscribe: vi.fn(() => () => undefined) };
   const view = (isVisible: boolean) => (
     <RoutinesMount t={t} unavailableKeys={UNAVAILABLE_KEY} desktopNoticeKey="Routines run only while Tovu desktop is open and your computer is awake." useAdminLocaleHook={() => "en"} useRoutinesController={({ visible: v }) => useRoutinesController({ api, visible: v, focus, timers })}
-      useSchedulePicker={useRecurringSchedulePicker} useConversationDeepLink={useConversationLinkBuilder} kit={routinesKit}
+      useSchedulePicker={useRoutineSchedulePicker} useConversationDeepLink={useConversationLinkBuilder} kit={routinesKit}
       releaseEnabled={releaseEnabled} theme="light" visible={isVisible} />
   );
   const result = render(view(visible));

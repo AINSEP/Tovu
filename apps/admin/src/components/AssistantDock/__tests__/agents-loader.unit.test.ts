@@ -67,7 +67,8 @@ describe("replaceAgents", () => {
     expect([...getter()]).toEqual([]);
     const agents = [{ id: "codex", name: "Codex", carriesOwnMemory: true }];
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ agents })));
-    await rescanAgentsInto({ loader: fakeLoader(() => agents) });
+    const loader = createAgentsLoader({ loader: fakeLoader(() => agents), clock: Date.now });
+    await rescanAgentsInto({ loader });
     expect([...getter()]).toEqual(["codex"]);
     rerender();
     expect(createTransport.mock.calls.at(-1)![0]!.getResumeCapableAgentIds).toBe(getter);

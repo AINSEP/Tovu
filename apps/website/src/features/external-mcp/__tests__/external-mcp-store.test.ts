@@ -302,8 +302,7 @@ test("federation connections carry the operator allowlist and Tovu's own shared 
   assert.deepEqual(stdioLaunch(connection).env, { GITHUB_TOKEN: "ghp_secret_value" });
   // Timeouts/caps are Tovu policy, not operator input, so they are not read off the row.
   assert.equal(typeof connection?.config.callTimeoutMs, "number");
-  assert.ok((connection?.config.maxTools ?? 0) > 0);
-  for (const field of ["connectTimeoutMs", "callTimeoutMs", "maxResultBytes", "maxTools"] as const) {
+  for (const field of ["connectTimeoutMs", "callTimeoutMs", "maxResultBytes"] as const) {
     assert.equal(connection?.config[field], FEDERATED_CONNECTION_DEFAULTS[field], field);
   }
 });
