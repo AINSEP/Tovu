@@ -3,6 +3,12 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-15 — P1 · Desktop 0.1.40: composer stuck on "Waiting for the active model catalog." after a reply (found by tovu-61 from owner screenshot)
+
+- Desktop 0.1.40 (Jini chat 0.7.20, which has fc07bfe41's catalog-mismatch retry), site open-marketing, Claude / Opus 5.5. After a finished reply, send is blocked with "Waiting for the active model catalog."; no Retry shown.
+- Same evening: site server restarted 22:05 PT, agent daemon 22:07 PT; idle park ("agent daemon parked after idle") is new. Suspects: fresh inventory read still served from cache; parked daemon never recomputes the catalog while the pane refuses to send (deadlock); default-model fingerprint from the old launch vs catalog from the new one; Retry not surfaced.
+- Status: Codex (gpt-6.3-astra) diagnosing + fixing on `fix/catalog-wait-after-park` (guard clone), failing tests first.
+
 ## 2026-12-12 — High priority · Uninterrupted Mac update took 7m04s after download
 
 Open performance investigation. Track separately from the reopen bug below. Preventing retries or adding progress feedback alone cannot close this issue.
