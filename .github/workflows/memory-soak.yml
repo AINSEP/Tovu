@@ -9,6 +9,10 @@ on:
         type: choice
         options: [both, server, desktop, chat]
         default: both
+      jini_ref:
+        description: Optional AINSEP/Jini ref for the chat workload
+        type: string
+        default: ""
       record_only:
         type: boolean
         default: false
@@ -83,9 +87,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.suite == 'chat'
     # Site measurements launch Electron.app and read macOS footprint and lsof.
     runs-on: macos-latest
-    timeout-minutes: 29
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -98,6 +104,24 @@ jobs:
       - run: npm ci --prefix apps/admin
       - run: npm run build
       - run: npm run admin:build
+      # Tovu's release builds reject linked packages. Link only for this source-based measurement.
+      - uses: actions/checkout@v4
+        if: inputs.jini_ref != ''
+        with:
+          repository: AINSEP/Jini
+          ref: ${{ inputs.jini_ref }}
+          path: .soak-jini
+          persist-credentials: false
+          token: ${{ secrets.JINI_READ_TOKEN || github.token }}
+      - uses: pnpm/action-setup@v4
+        if: inputs.jini_ref != ''
+        with:
+          package_json_file: .soak-jini/package.json
+      - name: Build and link the selected Jini revision
+        if: inputs.jini_ref != ''
+        run: |
+          (cd .soak-jini && pnpm install --frozen-lockfile && pnpm -r run build)
+          JINI_PACKAGES_DIR="$GITHUB_WORKSPACE/.soak-jini/packages" node development/scripts/link-jini.mjs
       - name: Profile five screenshot-heavy chat turns
         run: |
           node dist/src/cli/main.js init "$RUNNER_TEMP/site" --name Memory
@@ -108,7 +132,6 @@ jobs:
           node development/scripts/measure-site-memory.mjs \
             --site "$RUNNER_TEMP/site" --mode compiled --workload chatting \
             --idle-seconds 120 --runs 5 \
-            --screenshot content/themes/static/tovu-starter/screenshots/index.png \
             --out evidence > evidence/result.json
       - uses: actions/upload-artifact@v4
         if: always()
