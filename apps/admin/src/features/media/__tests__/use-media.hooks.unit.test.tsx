@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { mediaApi } from "@/features/media/api/media-api";
-import { MEDIA_JSON_UPLOAD_MAX_BYTES } from "@tovu/contracts/upload-limits";
+import { MAX_UPLOAD_BYTES, MEDIA_JSON_UPLOAD_MAX_BYTES, VIDEO_UPLOAD_LIMIT_BYTES } from "@tovu/contracts/upload-limits";
 import { useWiredMedia, createFakeMediaPort } from "@/features/media/hooks/media-dependencies.hooks";
 import { defaultAdminLocalePort } from "@/hooks/admin-locale-dependencies.hooks";
 import { ApiError, describeApiError } from "@/lib/admin-http/request";
@@ -254,19 +254,25 @@ describe("useMedia — injected port (no fetch stub)", () => {
     expect(uploadSpy).not.toHaveBeenCalled();
   });
 
-  it("An oversized video never reaches FileReader.", async () => {
+  it("enforces the video cap and hands the original file to the raw client without a data URL", async () => {
     const port = createFakeMediaPort();
     vi.spyOn(mediaApi, "listMediaGrid").mockImplementation(port.listMediaGrid);
     vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("en");
-    const upload = vi.spyOn(mediaApi, "uploadMedia").mockImplementation(port.uploadMedia);
-    const read = vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader) {
-      Object.defineProperty(this, "result", { value: "data:video/mp4;base64,dmlkZW8=" });
-      this.onload?.(new ProgressEvent("load") as ProgressEvent<FileReader>);
-    });
+    const upload = vi.spyOn(mediaApi, "uploadMedia").mockResolvedValue({ media: fakeMedia({ title: "holiday.mp4", contentType: "video/mp4" }) });
+    const read = vi.spyOn(FileReader.prototype, "readAsDataURL");
     const { result } = renderHook(() => useWiredMedia({ tab: "all" }), { wrapper });
     await waitFor(() => expect(result.current.media).toEqual([]));
+    const image = new File(["image"], "large.png", { type: "image/png" });
+    Object.defineProperty(image, "size", { value: MAX_UPLOAD_BYTES + 1 });
+    const chooser = document.createElement("input");
+    Object.defineProperty(chooser, "files", { value: [image] });
+    result.current.fileInputRef.current = chooser;
+    await act(async () => { await result.current.upload(); });
+    expect(result.current.uploadError).toContain("larger than 50 MB");
+    expect(upload).not.toHaveBeenCalled();
+
     const file = new File(["video"], "holiday.mp4", { type: "video/mp4" });
-    Object.defineProperty(file, "size", { value: MEDIA_JSON_UPLOAD_MAX_BYTES + 1, configurable: true });
+    Object.defineProperty(file, "size", { value: VIDEO_UPLOAD_LIMIT_BYTES + 1, configurable: true });
     const input = document.createElement("input");
     Object.defineProperty(input, "files", { value: [file] });
     result.current.fileInputRef.current = input;
@@ -275,14 +281,15 @@ describe("useMedia — injected port (no fetch stub)", () => {
     expect(read).not.toHaveBeenCalled();
     expect(upload).not.toHaveBeenCalled();
     expect(result.current.uploadOpen).toBe(true);
-    expect(result.current.uploadError).toContain("192 MiB");
+    expect(result.current.uploadError).toContain("500 MiB");
     expect(result.current.uploading).toBe(false);
-    Object.defineProperty(file, "size", { value: MEDIA_JSON_UPLOAD_MAX_BYTES });
+    Object.defineProperty(file, "size", { value: VIDEO_UPLOAD_LIMIT_BYTES });
     act(() => result.current.setAltDraft("Holiday"));
     await act(async () => { await result.current.upload(); });
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledWith(file);
-    expect(upload).toHaveBeenCalledExactlyOnceWith({ filename: "holiday.mp4", contentType: "video/mp4", dataBase64: "dmlkZW8=" }, { alt: "Holiday" });
+    expect(read).not.toHaveBeenCalled();
+    expect(upload).toHaveBeenCalledExactlyOnceWith({ file }, { alt: "Holiday" });
+    const sent = upload.mock.calls[0][0];
+    expect("file" in sent && sent.file).toBe(file);
     expect(result.current.uploadError).toBeNull();
     expect(result.current.uploading).toBe(false);
   });

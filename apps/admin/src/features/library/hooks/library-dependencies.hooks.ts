@@ -1,4 +1,4 @@
-import { mediaApi } from "@/features/media/api/media-api";
+import { mediaApi, takeUploadFile } from "@/features/media/api/media-api";
 import { usersApi } from "@/features/users/api/users-api";
 import { authApi } from "@/features/auth/api/auth-api";
 import type { LibraryPort } from "@jini-ai/admin/screens/library/hooks/library-port.hooks";
@@ -10,7 +10,7 @@ import { createApiLibraryPort, type LibraryApiClient } from "@jini-ai/admin/scre
  *  test that replaces a client method is still reached, as it was when one object held them all. */
 const libraryApiClient: LibraryApiClient = {
   listDocuments: (...args) => mediaApi.listDocuments(...args),
-  uploadDocument: (...args) => mediaApi.uploadDocument(...args),
+  uploadDocument: (input) => mediaApi.uploadDocument(takeUploadFile(input)),
   updateMedia: (...args) => mediaApi.updateMedia(...args),
   trashMedia: (...args) => mediaApi.trashMedia(...args),
   readDocumentText: (...args) => mediaApi.readDocumentText(...args),

@@ -10,12 +10,16 @@ import { postSlugForTitle, POST_VERSION_CONFLICT_CODE } from "@jini-ai/cms/react
 import type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot } from "@/hooks/use-standing-draft-autosave.hooks";
 import type { PostEditorPort as CorePostEditorPort } from "@jini-ai/core/contracts/site/content-editor-ports";
 
-export type PostEditorPort = CorePostEditorPort<AdminPost, AdminPostCreateInput, {
+type EditorPort = CorePostEditorPort<AdminPost, AdminPostCreateInput, {
   settings: PresentationSettings;
   availableThemes: AdminThemeSummary[];
   activeThemeTemplates: string[];
   activeThemeStaticPageIds: string[];
 }, StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot>;
+
+export type PostEditorPort = Omit<EditorPort, "uploadMedia"> & {
+  uploadMedia(input: { file: File }, optional?: Record<string, never>): ReturnType<EditorPort["uploadMedia"]>;
+};
 
 /**
  * @file The only place `use-post-editor.hooks.ts` reaches `lib/api` — see `post-editor-port.hooks.ts`

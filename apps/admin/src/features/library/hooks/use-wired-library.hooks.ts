@@ -5,7 +5,7 @@ import { useLibrary, type LibraryController } from "@jini-ai/admin/screens/libra
 import { MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 import { describeApiError } from "@/lib/admin-http/request";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
-import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
+import { prepareUploadFile } from "@/features/media/api/media-api";
 import { libraryFileProblem } from "@jini-ai/admin/screens/library/rules";
 import { fileSizeRefusal, sizeRefusalFromError } from "@/features/media/upload-size-copy";
 import { t as translate } from "../library-i18n";
@@ -40,7 +40,7 @@ export function useWiredLibrary(): LibraryController {
   const t = useCallback((key: string): string => translate({ locale: locale, key: key }), [locale]);
   // A typed size refusal from the server gets the same translated copy as the local check; every other failure keeps its own message.
   const describeError = useCallback(({ e, fallback }: { e: unknown; fallback: string }): string => sizeRefusalFromError({ t, error: e }) ?? describeApiError({ e, fallback }), [t]);
-  const library = useLibrary({ port: defaultLibraryPort, locale, t, describeApiError: describeError, readFileAsBase64, maxUploadBytes: MAX_UPLOAD_BYTES, renderMarkdownToSafeHtml, useContentRefreshSubscription });
+  const library = useLibrary({ port: defaultLibraryPort, locale, t, describeApiError: describeError, readFileAsBase64: prepareUploadFile, maxUploadBytes: MAX_UPLOAD_BYTES, renderMarkdownToSafeHtml, useContentRefreshSubscription });
   const uploads = useMemo(() => translateLibrarySizeRefusals({ uploads: library.uploads, t, maxBytes: MAX_UPLOAD_BYTES }), [library.uploads, t]);
   return { ...library, uploads };
 }

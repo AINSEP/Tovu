@@ -1222,10 +1222,13 @@ describe("uploadDroppedFile / handleFileDrop / handleFilePaste — file-handler 
     const result = await uploadDroppedFile({ port, file });
 
     expect(result).toEqual({ assetId: "asset-99", alt: "photo.png" });
-    expect(uploadMedia).toHaveBeenCalledExactlyOnceWith({
-      filename: "photo.png", contentType: "image/png", dataBase64: "AAF/gP8=",
-    });
-    expect(Array.from(atob(uploadMedia.mock.calls[0][0].dataBase64), (char) => char.charCodeAt(0))).toEqual(Array.from(bytes));
+    expect(uploadMedia).toHaveBeenCalledExactlyOnceWith({ file });
+    const sent = uploadMedia.mock.calls[0][0].file;
+    expect(sent).toBe(file);
+    const reader = new FileReader();
+    const contents = new Promise<ArrayBuffer>((resolve) => { reader.onload = () => resolve(reader.result as ArrayBuffer); });
+    reader.readAsArrayBuffer(sent);
+    expect(new Uint8Array(await contents)).toEqual(bytes);
   });
 
   it("uploadDroppedFile returns null (not a throw) when the upload fails — a failed file must not crash the drop/paste handler", async () => {

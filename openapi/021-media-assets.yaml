@@ -21,17 +21,28 @@ paths:
     post:
       operationId: upload_media
       tags: [media]
-      summary: Upload a media asset using base64-encoded JSON
-      parameters: [{ $ref: '#/components/parameters/WorkspaceId' }]
+      summary: Upload a media asset as raw bytes or base64-encoded JSON
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - { name: filename, in: query, required: false, schema: { type: string }, description: File name for a raw upload; the x-media-filename header works too. }
+        - { name: contentType, in: query, required: false, schema: { type: string }, description: Declared file type for a raw upload; the x-media-content-type header works too. Required for kind=media. }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [media, document] }, description: Raw upload kind; defaults to media. }
+        - { name: alt, in: query, required: false, schema: { type: string }, description: Alternative text for the raw upload. }
+        - { name: caption, in: query, required: false, schema: { type: string } }
+        - { name: credit, in: query, required: false, schema: { type: string } }
       requestBody:
         required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/UploadMediaRequest' } } }
+        description: For raw bytes, supply filename and metadata as query parameters or x-media-* headers. Headers take precedence.
+        content:
+          application/octet-stream: { schema: { type: string, format: binary } }
+          application/json: { schema: { $ref: '#/components/schemas/UploadMediaRequest' } }
       responses:
         '201': { description: Newly created media asset, content: { application/json: { schema: { $ref: '#/components/schemas/AdminMediaEnvelope' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/MediaUploadForbidden' }
         '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '413': { description: "Raw body above its cap (50 MiB, or 500 MiB for verified video uploads) or JSON body above the parser limit", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' }, example: { error: Request body is too large., code: PAYLOAD_TOO_LARGE } } } }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/admin/v1/workspaces/{workspaceId}/media/{mediaId}:
     patch:

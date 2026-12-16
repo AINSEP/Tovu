@@ -83,8 +83,13 @@ describe("post editor dependencies — live list and rendition bindings, fake li
       requests.push({ url: String(input), init });
       return new Response(JSON.stringify({ media: { id: "m1" } }), { status: 201, headers: { "content-type": "application/json" } });
     }));
-    await expect(defaultPostEditorPort.uploadMedia({ filename: "a.png", dataBase64: "AA==" } as never)).resolves.toEqual({ media: { id: "m1" } });
-    expect(requests[0]?.url).toMatch(/\/workspaces\/workspace-local\/media$/);
+    const file = new File([new Uint8Array([0])], "a & b.png", { type: "image/png" });
+    await expect(defaultPostEditorPort.uploadMedia({ file })).resolves.toEqual({ media: { id: "m1" } });
+    const url = new URL(requests[0].url, window.location.origin);
+    expect(url.pathname).toBe("/api/admin/v1/workspaces/workspace-local/media");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ filename: file.name, kind: "media", contentType: file.type });
+    expect(requests[0].init?.body).toBe(file);
+    expect(new Headers(requests[0].init?.headers).get("content-type")).toBe("application/octet-stream");
     expect(requests[0]?.init?.method).toBe("POST");
   });
 
@@ -97,7 +102,7 @@ describe("post editor dependencies — live list and rendition bindings, fake li
     await expect(empty.listPosts()).resolves.toEqual({ posts: [] });
     const withPosts = createFakePostEditorPort({ mentionablePosts: [empty.post] });
     await expect(withPosts.listPosts()).resolves.toEqual({ posts: [{ post: empty.post }] });
-    const uploaded = await empty.uploadMedia({ filename: "a.png", dataBase64: "AA==" } as never);
+    const uploaded = await empty.uploadMedia({ file: new File(["x"], "a.png", { type: "image/png" }) });
     expect(uploaded.media.id).toEqual(expect.any(String));
   });
 });
