@@ -44,6 +44,7 @@ import { toolMetadata as publish_content } from '@jini-ai/cms/publish/content/to
 import { toolMetadata as recovery } from '@jini-ai/core/tool-metadata/recovery';
 import { toolMetadata as redirects } from '@jini-ai/core/tool-metadata/redirects';
 import { toolMetadata as localAccess } from "./local-access.js";
+import { toolMetadata as localFile } from "./local-file.js";
 import { toolMetadata as routines } from "@jini-ai/core/tool-metadata/routines";
 import { toolMetadata as search } from '@jini-ai/core/tool-metadata/search';
 import { toolMetadata as seo } from '@jini-ai/core/tool-metadata/seo';
@@ -151,6 +152,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'recovery', tools: recovery },
   { domain: 'redirects', tools: redirects },
   { domain: 'local-access', tools: localAccess },
+  { domain: 'local-files', tools: localFile },
   { domain: 'routines', tools: routines },
   { domain: 'search', tools: search },
   { domain: 'seo', tools: seo },
