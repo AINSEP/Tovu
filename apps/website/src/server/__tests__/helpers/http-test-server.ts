@@ -155,7 +155,8 @@ export function extractRouteHandler(
   const stack = (app as unknown as ExpressAppWithRouter)._router.stack;
   for (const layer of stack) {
     if (layer.route && layer.route.path === path && layer.route.methods[method]) {
-      return unwrapRouteHandle(layer.route.stack[0].handle);
+      // The route body is the LAST handler: a mount may register its own body parsers ahead of it.
+      return unwrapRouteHandle(layer.route.stack[layer.route.stack.length - 1].handle);
     }
   }
   throw new Error(`extractRouteHandler: no ${method.toUpperCase()} route registered for path "${path}"`);
