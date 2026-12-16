@@ -3,6 +3,14 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-16 — AINSEP shows "no connected browsers" in every agent (found by tovu-61 from the Motion LA chat)
+
+- Symptom: `list_connected_browsers` returns `[]` for Tovu chat (Codex) and Claude Code, though the extension is installed and enabled in Chrome Default.
+- Cause: Chrome loads the unpacked extension from `AINSEP in Browsers/dist/chrome`, last built 12-08 (bridge version 14). The companion runs from live source (bridge version 18 since 12-12). On a version mismatch `receiveNativeMessage` in `src/companion/companion.mjs` silently closes the native port, so no socket appears and nothing tells the user.
+- Done: rebuilt `dist/chrome` (bridge 18, same key/ID). Chrome still needs the extension reloaded once.
+- Open (AINSEP): show "extension and companion versions differ — reload the extension" instead of closing silently; rebuild dist whenever the bridge version changes.
+- Root: the dev install points Chrome at a build output nobody rebuilds after protocol changes, and the mismatch path has no user-facing message.
+
 ## 2026-12-16 — FIXED · Fly deploy blocked: new "Compact chat history" toggle had no AI control (found by tovu-61, runs 49748612345 / 49748612577 at 3fe0e918c5)
 
 - The strict route/control parity gate failed with `missing UI control: ChatHistoryCompactionPanel.tsx#input:f3dec058411d`. The deploy runs that gate, so main did not deploy.
