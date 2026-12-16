@@ -2,14 +2,18 @@ import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-por
 import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
 import { adminRouteMountOptions, type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
 import { createHash } from "node:crypto";
-import { defineJsonRoute, ok, type JsonRouteAuthorize, type RouteErrorPorts, type RouteInputContext } from "@jini-ai/core/contracts/server";
+import filesystem from "node:fs/promises";
+import { createStagedFileAdapter } from "@jini-ai/platform/fs";
+import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
+import { defineJsonRoute } from "@jini-ai/http-kit";
+import { ok, type RouteErrorPorts, type RouteInputContext } from "@jini-ai/core/contracts/server";
 /**
  * Owner policy: 50 MiB for media uploads, including Library documents, and 500 MiB for video
  * (owner 2026-11-24). One source: `@tovu/contracts/upload-limits`. Call sites pass the caps as
  * uploadMedia's override; Jini's default for other consumers' image/video uploads stays 10 MiB.
  */
-import { MEDIA_JSON_UPLOAD_MAX_BYTES, UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
-import type { Express, Request, RequestHandler } from "express";
+import { MEDIA_JSON_UPLOAD_MAX_BYTES, UPLOAD_CAPS, uploadLimitFor } from "@tovu/contracts/upload-limits";
+import type { Express } from "express";
 import { describeRequestFailure } from "@jini-ai/core";
 import { ADMIN_FAILURE_VOCABULARY } from "@tovu/contracts/admin-failure-copy";
 
@@ -24,11 +28,11 @@ import { mediaDeleteProviderRoute } from "@jini-ai/cms/admin-http/routes/media/d
 import { mediaProviderCatalogRoute } from "@jini-ai/cms/admin-http/routes/media/provider-catalog";
 import { projectMediaProviderCatalog } from "@jini-ai/integrations/media-providers/catalog-projection";
 import { MEDIA_PROVIDER_ALIASES } from "#src/features/media-generation/host-media-providers";
-import { authorizeMedia, mediaActorId, MEDIA_CONFLICT, MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION, rejectMediaError, type MediaAssetLookups, type MediaErrorMapping, type MediaRoutePrincipal } from "@jini-ai/cms/admin-http/routes/media/shared";
+import { authorizeMedia, decodeMediaUploadBase64, mediaActorId, MEDIA_CONFLICT, MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION, rejectMediaError, type MediaAssetLookups, type MediaErrorMapping, type MediaRoutePrincipal } from "@jini-ai/cms/admin-http/routes/media/shared";
 import { mediaTrashRoute } from "@jini-ai/cms/admin-http/routes/media/trash";
 import { mediaUpdateRoute } from "@jini-ai/cms/admin-http/routes/media/update";
 import type { MediaRecord } from "@jini-ai/cms/media";
-import { createConvertingUploader, type VideoImportOptions } from "#src/features/media/import-video-conversion";
+import { createConvertingStagedUploader, createConvertingUploader, type VideoImportOptions } from "#src/features/media/import-video-conversion";
 import { toAdminMediaResponse } from "@jini-ai/cms/admin-http/http/media";
 import { readRecordedContentType } from "@jini-ai/cms/media/site/content-type-resolution";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
@@ -47,8 +51,8 @@ import { findMediaWhereUsed } from "@jini-ai/cms/media/site/where-used";
 import type { RouteDeps } from "#src/server/routes/types";
 import { mediaTextRoute } from "@jini-ai/cms/admin-http/routes/media/text";
 import { mediaReplaceRoute, type MediaReplacement } from "@jini-ai/cms/admin-http/routes/media/replace";
-import { mediaUploadRoute, type MediaUploadInput, type MediaUploadRouteDeps } from "@jini-ai/cms/admin-http/routes/media/upload";
-import { documentContentType, readDocumentText, replaceMediaFile, type MediaKind, type VideoCodecProbePort } from "@jini-ai/cms/media";
+import { mediaUploadRoute, type MediaUploadInput, type MediaUploadRouteDeps, type UploadRequestFields } from "@jini-ai/cms/admin-http/routes/media/upload";
+import { DEFAULT_ALLOWED_MIME_TYPES, MAX_DOCUMENT_BYTES, MediaUploadSizeError, documentContentType, sniffContentType, type StagedMediaFile, readDocumentText, replaceMediaFile, type MediaKind, type VideoCodecProbePort } from "@jini-ai/cms/media";
 import type { AdminMediaDto, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import { resolveUploadContentType } from "@jini-ai/cms/media/site/upload-content-type";
 import { captureMediaUploaded } from "@jini-ai/cms/media/site/analytics";
@@ -112,8 +116,7 @@ import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-rete
  * those specs need are injected here: the recorded-type/public-URL/blob-size lookups, the
  * transactional trash flip, the reference-checked purge and the provider credential store with its
  * error refusals. where-used and import-url (w3 C4/C4b) answer their own 403 bodies through `forbidden`.
- * text, replace and upload (w3 C4c) are JSON specs too: their bodies are the app-wide `express.json()`
- * parse, so no raw mount is needed. list and original stay hand-written (byte responses — see the K1 report).
+ * Upload also accepts a deferred binary body through its request ports. list and original stay hand-written (byte responses — see the K1 report).
  */
 
 /** The host's outward wording of a classified refusal (the specs' REQUIRED `outwardErrorMessage`
@@ -201,185 +204,127 @@ function uploadedMediaKind(required: { kind: string; contentType: string }, _opt
   return "other";
 }
 
-/** The JSON upload route's own input and answer, so the raw branch shares one spec and one mount. */
-type JiniUploadInput = Parameters<typeof mediaUploadRoute.handle>[0]["input"];
-type JiniUploadAnswer = Awaited<ReturnType<typeof mediaUploadRoute.handle>>;
-type MediaUploadOutput = MediaUploadResult<AdminMediaDto>;
+type UploadFields = Omit<UploadRequestFields, "dataBase64">;
+type RawFields = UploadFields & { length: number | undefined };
+type UploadInput = Parameters<typeof mediaUploadRoute.handle>[0]["input"] | { fields: RawFields };
+type UploadDeps = MediaUploadRouteDeps & {
+  openChunks: () => AsyncIterable<Uint8Array>;
+  canStageVideo: () => Promise<boolean>;
+  storeVideo: ReturnType<typeof createConvertingStagedUploader>;
+};
 
-/** One raw upload: the bytes plus the fields a JSON body used to carry. */
-interface RawUploadRequest {
-  bytes: Buffer;
-  kind: MediaKind;
-  filename: string;
-  contentType: string;
-  alt: string | undefined;
-  caption: string | undefined;
-  credit: string | undefined;
-}
+const { withStagedFile } = createStagedFileAdapter({
+  filesystem, withTempRoot: siteTempRoot({ prefix: SITE_TEMP_PREFIXES.mediaVideo }), sniffContentType,
+});
+const RAW_FIELDS = ["kind", "filename", "contentType", "alt", "caption", "credit"] as const;
+const mediaHeader = (field: string) => field === "contentType" ? "x-media-content-type" : `x-media-${field}`;
+const MISSING_RAW_FIELDS = "filename, contentType, and the file bytes are required";
 
-/** What {@link mediaRawUploadParser} leaves on `req.body` for an octet-stream upload. */
-interface RawMediaUploadBody {
-  readonly mediaUploadBytes: Buffer;
-  readonly kind: string;
-  readonly filename: string;
-  readonly contentType: string;
-  readonly alt?: string | undefined;
-  readonly caption?: string | undefined;
-  readonly credit?: string | undefined;
-}
-
-function isRawMediaUploadBody(body: unknown): body is RawMediaUploadBody {
-  return typeof body === "object" && body !== null && Buffer.isBuffer((body as { mediaUploadBytes?: unknown }).mediaUploadBytes);
-}
-
-/** One upload field from the `x-media-<name>` header (camelCase becomes kebab-case) or the same-named query parameter. */
-function rawUploadField({ req, name }: { req: Request; name: string }): string | undefined {
-  const header = `x-media-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
-  const query = req.query[name];
-  const value = req.get(header) ?? (typeof query === "string" ? query : undefined);
-  return value === undefined || value === "" ? undefined : value;
-}
-
-/** A declared video may reach the 500 MiB owner cap; everything else keeps 50 MiB. The declaration only
- *  picks the buffer ceiling — `uploadMedia` re-checks the real sniffed bytes against the real cap. */
-function rawUploadLimit({ req }: { req: Request }): number {
-  return rawUploadField({ req, name: "contentType" })?.toLowerCase().startsWith("video/") ? UPLOAD_CAPS.maxVideoUploadBytes : UPLOAD_CAPS.maxUploadBytes;
-}
-
-type RawRead = { ok: true; bytes: Buffer } | { ok: false; tooLarge: true };
-
-/**
- * Reads the request body into ONE buffer. A declared length is allocated once and each chunk copied
- * straight in; collecting a chunk list and concatenating afterwards would hold the file twice at the
- * concat. An unknown length (chunked) falls back to collecting.
- *
- * `destroyOnReturn: false` keeps the socket alive when we stop at the cap, so the 413 can still be written.
- * @complexity O(n) in the body length, one copy per chunk.
- */
-async function readRawUpload({ req, limitBytes }: { req: Request; limitBytes: number }): Promise<RawRead> {
-  const declared = Number(req.headers["content-length"]);
-  const expected = Number.isSafeInteger(declared) && declared >= 0 ? declared : undefined;
-  if (expected !== undefined && expected > limitBytes) return { ok: false, tooLarge: true };
-  const bytes = expected === undefined ? undefined : Buffer.allocUnsafe(expected);
-  const chunks: Buffer[] = [];
-  let total = 0;
-  for await (const received of req.iterator({ destroyOnReturn: false })) {
-    const chunk = Buffer.isBuffer(received) ? received : Buffer.from(received as Uint8Array);
-    total += chunk.length;
-    if (total > limitBytes) return { ok: false, tooLarge: true };
-    if (bytes === undefined) chunks.push(chunk);
-    else chunk.copy(bytes, total - chunk.length);
-  }
-  return { ok: true, bytes: bytes === undefined ? Buffer.concat(chunks, total) : bytes.subarray(0, total) };
-}
-
-/**
- * The media upload's raw form: an `application/octet-stream` body becomes `{@link RawMediaUploadBody}`
- * on `req.body` (name/type/metadata ride `x-media-*` headers or query parameters), so a whole file never
- * passes through a JSON string plus base64 (about 2.4x its size held in heap). Every other content type
- * is left for the JSON parser unchanged.
- * @complexity O(n) in the body length.
- */
-function mediaRawUploadParser(): RequestHandler {
-  return (req, res, next) => {
-    // express.json() parks an empty object on every request it does not parse, so "already parsed" is
-    // body-parser's own `_body` flag (or a hand-built test request carrying the body directly).
-    const alreadyParsed = (req as { _body?: boolean })._body === true || Buffer.isBuffer(req.body) || isRawMediaUploadBody(req.body);
-    if (!req.is("application/octet-stream") || alreadyParsed) {
-      next();
-      return;
-    }
-    void readRawUpload({ req, limitBytes: rawUploadLimit({ req }) }).then((read) => {
-      if (!read.ok) {
-        req.resume();
-        res.status(413).json({ error: "Request body is too large.", code: "PAYLOAD_TOO_LARGE" });
-        return;
-      }
-      req.body = {
-        mediaUploadBytes: read.bytes,
-        kind: rawUploadField({ req, name: "kind" }) ?? "media",
-        filename: rawUploadField({ req, name: "filename" }) ?? "",
-        contentType: rawUploadField({ req, name: "contentType" }) ?? "",
-        alt: rawUploadField({ req, name: "alt" }),
-        caption: rawUploadField({ req, name: "caption" }),
-        credit: rawUploadField({ req, name: "credit" }),
-      } satisfies RawMediaUploadBody;
-      next();
-    }, next);
+/** Only inspect metadata here. The workspace and media.upload gates precede opening the stream. */
+function rawFields({ headers, query }: RouteInputContext): RawFields {
+  const field = (name: typeof RAW_FIELDS[number]) => {
+    const value = headers?.[mediaHeader(name)] ?? query[name];
+    return typeof value === "string" && value ? value : undefined;
   };
+  const kind = field("kind") ?? "media";
+  const filename = field("filename");
+  const contentType = field("contentType") ?? "";
+  if (kind !== "media" && kind !== "document") rejectRoute({ status: 400, error: "invalid media kind" });
+  if (!filename || (kind === "media" && !contentType)) rejectRoute({ status: 400, error: MISSING_RAW_FIELDS });
+  const length = headers?.["content-length"];
+  return { kind, filename, contentType, alt: field("alt"), caption: field("caption"), credit: field("credit"),
+    length: length === undefined ? undefined : Number(length) };
 }
 
-/** The raw body's fields, validated like the JSON route's: a known kind, a name, a type for media, and bytes. */
-function rawUploadRequest({ body, query }: { body: Buffer | RawMediaUploadBody; query: RouteInputContext["query"] }): RawUploadRequest {
-  const queryField = (name: string): string | undefined => (typeof query[name] === "string" ? (query[name] as string) : undefined);
-  const fields = isRawMediaUploadBody(body)
-    ? { bytes: body.mediaUploadBytes, kind: body.kind, filename: body.filename, contentType: body.contentType, alt: body.alt, caption: body.caption, credit: body.credit }
-    : { bytes: body, kind: queryField("kind") ?? "media", filename: queryField("filename") ?? "", contentType: queryField("contentType") ?? "", alt: queryField("alt"), caption: queryField("caption"), credit: queryField("credit") };
-  if (fields.kind !== "media" && fields.kind !== "document") rejectRoute({ status: 400, error: "invalid media kind" });
-  if (!fields.filename || (fields.kind === "media" && !fields.contentType) || fields.bytes.byteLength === 0) {
-    rejectRoute({ status: 400, error: "filename, contentType, and the file bytes are required" });
+function tooLarge(): never {
+  rejectRoute({ status: 413, error: "Request body is too large.", code: "PAYLOAD_TOO_LARGE" });
+}
+
+/** Preserve the JSON route's early document refusal and its exact error envelope. */
+function decodeJsonUpload({ fields, maxJsonUploadBytes }: { fields: UploadRequestFields; maxJsonUploadBytes: number }) {
+  const value = fields.dataBase64;
+  if (fields.kind === "document" && value.length > 4 * Math.ceil(MAX_DOCUMENT_BYTES / 3)) {
+    const fileBytes = Math.floor(value.length / 4) * 3 - (value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0);
+    throw new MediaUploadSizeError({ message: "document exceeds the 50 MiB limit", fileBytes, limitBytes: MAX_DOCUMENT_BYTES });
   }
-  return { ...fields, kind: fields.kind };
+  return decodeMediaUploadBase64({ value, limitBytes: maxJsonUploadBytes });
 }
 
-/** Stores one raw upload through the SAME host pipeline the JSON route uses, then records, reports and
- *  describes it exactly as that route does; its refusal ladder is the same one. */
-async function storeRawUpload(
-  { bytes, kind, filename, contentType, alt, caption, credit, deps, context, authorize }: RawUploadRequest & {
-    deps: MediaUploadRouteDeps; context: MediaRoutePrincipal | undefined; authorize: JsonRouteAuthorize | undefined;
-  },
-  _optional: { signal?: AbortSignal | undefined } = {},
-): Promise<JiniUploadAnswer> {
-  await authorizeMedia({ authorize, permission: "media.upload" });
-  const actorId = mediaActorId({ context });
+/** Jini exposes its upload parser and storage ports, but its JSON handler always decodes base64.
+ * Both transports converge here for storage, attribution, the sniff cache, analytics and response. */
+async function persistUpload(
+  { fields, source, actorId, deps }: { fields: UploadFields; source: Uint8Array | StagedMediaFile; actorId: string; deps: UploadDeps },
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<MediaUploadResult<AdminMediaDto>> {
+  const { kind, filename, alt, caption, credit } = fields;
+  const { byteLength } = source;
+  const metadata = { kind, filename, alt, caption, credit, createdByPrincipal: actorId };
+  let contentType: string;
+  let result: MediaUploadResult<MediaRecord>;
+  if ("openChunks" in source && byteLength > UPLOAD_CAPS.maxUploadBytes && await deps.canStageVideo()) {
+    contentType = source.contentType;
+    result = await deps.storeVideo({ ...metadata, workspaceId: deps.workspaceId, contentType, staged: source }, { signal });
+  } else {
+    const bytes = "openChunks" in source ? await filesystem.readFile(source.path, { signal }) : source;
+    contentType = kind === "document" ? documentContentType({ filename }) : resolveUploadContentType({ bytes, declaredContentType: fields.contentType });
+    result = await deps.storeUpload({ ...metadata, bytes, contentType });
+  }
+  const { media, descriptionCapture, conversionNotice } = result;
+  if (kind === "media") await deps.recordContentType({ sha256: media.source.sha256, contentType });
+  deps.onUploaded({ actorId, kind, contentType, byteLength });
+  const response = await deps.describeStored({ media, contentType, byteLength });
+  return { ...response, ...(descriptionCapture === undefined ? {} : { descriptionCapture }),
+    ...(conversionNotice === "web-copy-unavailable" ? { conversionNotice } : {}) };
+}
+
+/** Stage with backpressure and a hard byte ceiling, even with no Content-Length. Jini removes the
+ * private temporary file after consume, including on abort, overflow and storage failure. */
+async function uploadRaw(
+  { fields, actorId, deps }: { fields: RawFields; actorId: string; deps: UploadDeps },
+  { signal }: { signal?: AbortSignal } = {},
+) {
+  const maxBytes = fields.kind === "document" ? MAX_DOCUMENT_BYTES : uploadLimitFor(fields);
+  if (fields.length !== undefined && fields.length > maxBytes) tooLarge();
   try {
-    const verified = kind === "document" ? documentContentType({ filename }) : resolveUploadContentType({ bytes, declaredContentType: contentType });
-    const result = await deps.storeUpload({ kind, bytes, filename, contentType: verified, alt, caption, credit, createdByPrincipal: actorId });
-    // Only media uses the per-blob sniff cache; a document's type is its validated filename policy.
-    if (kind === "media") await deps.recordContentType({ sha256: result.media.source.sha256, contentType: verified });
-    deps.onUploaded({ actorId, kind, contentType: verified, byteLength: bytes.byteLength });
-    const response = await deps.describeStored({ media: result.media, contentType: verified, byteLength: bytes.byteLength });
-    return ok({ value: {
-      ...response,
-      ...(result.descriptionCapture === undefined ? {} : { descriptionCapture: result.descriptionCapture }),
-      ...(result.conversionNotice === "web-copy-unavailable" ? { conversionNotice: "web-copy-unavailable" as const } : {}),
-    } });
+    return await withStagedFile({
+      chunks: deps.openChunks(), maxBytes,
+      consume: async (staged) => {
+        if (!staged.byteLength) rejectRoute({ status: 400, error: MISSING_RAW_FIELDS });
+        if (fields.length !== undefined && fields.length !== staged.byteLength) rejectRoute({ status: 400, error: "Upload length mismatch." });
+        // A video declaration alone must never admit a large document or image into memory.
+        if (staged.byteLength > UPLOAD_CAPS.maxUploadBytes &&
+          (!DEFAULT_ALLOWED_MIME_TYPES.has(fields.contentType) || !staged.contentType.startsWith("video/"))) tooLarge();
+        return persistUpload({ fields, source: staged, actorId, deps }, { signal });
+      },
+    }, { signal });
   } catch (err) {
-    rejectMediaError({ err, mappings: [MEDIA_CONFLICT, MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION], outwardErrorMessage: deps.outwardErrorMessage });
+    if (err instanceof Error && "reason" in err && err.reason === "too-large") tooLarge();
+    throw err;
   }
 }
 
-type RawAwareUploadInput = { source: "json"; input: JiniUploadInput } | { source: "raw"; request: RawUploadRequest };
-
-/** The upload spec with the raw branch added: an octet-stream body parses its own fields, every other
- *  body is Jini's JSON route unchanged (so old base64 clients keep working for one release). */
-const rawAwareMediaUploadRoute = defineJsonRoute<RawAwareUploadInput, MediaUploadOutput, MediaUploadRouteDeps, MediaRoutePrincipal>({
+const rawAwareMediaUploadRoute = defineJsonRoute<UploadInput, MediaUploadResult<AdminMediaDto>, UploadDeps, MediaRoutePrincipal>({
   method: mediaUploadRoute.method,
   path: mediaUploadRoute.path,
-  parse: (raw) => {
-    if (Buffer.isBuffer(raw.body) || isRawMediaUploadBody(raw.body)) return ok({ value: { source: "raw", request: rawUploadRequest({ body: raw.body, query: raw.query }) } });
-    const parsed = mediaUploadRoute.parse(raw);
-    if (!parsed.ok) return parsed;
-    return ok({ value: { source: "json", input: parsed.value } });
+  parse: (raw) => raw.headers?.["content-type"]?.split(";")[0].trim().toLowerCase() === "application/octet-stream"
+    ? ok({ value: { fields: rawFields(raw) } }) : mediaUploadRoute.parse(raw),
+  handle: async ({ input, deps, context, authorize }, { signal } = {}) => {
+    if ("parseError" in input) rejectMediaError({ err: input.parseError, mappings: [MEDIA_VALIDATION], outwardErrorMessage: deps.outwardErrorMessage });
+    await authorizeMedia({ authorize, permission: "media.upload" });
+    const actorId = mediaActorId({ context });
+    const { fields } = input;
+    try {
+      const value = "dataBase64" in fields
+        ? await persistUpload({ fields, source: decodeJsonUpload({ fields, maxJsonUploadBytes: deps.maxJsonUploadBytes }), actorId, deps })
+        : await uploadRaw({ fields, actorId, deps }, { signal });
+      return ok({ value });
+    } catch (err) {
+      rejectMediaError({ err, mappings: [MEDIA_CONFLICT, MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION], outwardErrorMessage: deps.outwardErrorMessage });
+    }
   },
-  handle: async (args, optional) => {
-    if (args.input.source === "json") return mediaUploadRoute.handle({ ...args, input: args.input.input }, optional);
-    return storeRawUpload({ ...args.input.request, deps: args.deps, context: args.context, authorize: args.authorize }, optional);
-  },
-}, { successStatus: mediaUploadRoute.successStatus });
+}, { successStatus: mediaUploadRoute.successStatus, readHeaders: ["content-type", "content-length", ...RAW_FIELDS.map(mediaHeader)] });
 
-/**
- * `upload`: Jini `mediaUploadRoute` with the host's upload pipeline (50 MiB owner cap, document archive
- * reader), sniff-type store, product event and stored-asset describer bound. Its hand-written route
- * refused a bad body BEFORE reading the session, so the mount defers a missing principal to `authorize`;
- * its check used `authorizeDirectOrRespond` (`"direct"`).
- *
- * Two body forms reach it. `application/octet-stream` is the raw form: {@link mediaRawUploadParser}
- * reads the bytes once (no JSON string, no base64) and the name/type/metadata ride `x-media-*` headers
- * or query parameters. JSON with base64-encoded bytes (`dataBase64`) stays for old clients for one
- * release; `express.json()`'s limit in `server/runtime/composition/app.ts` is still sized for it.
- * The video import rule (2026-10-31) is opt-in through `videoImport`, so a bare mount never converts.
- */
+/** Raw and legacy JSON uploads share the owner caps, document archive guard and conversion policy. */
 export function registerAdminMediaUploadRoute(
   { errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: MediaRouteDeps },
   { videoImport }: { videoImport?: VideoImportOptions } = {},
@@ -390,21 +335,26 @@ export function registerAdminMediaUploadRoute(
   };
   // The owner's video import size rule (a video over the import size is converted after it is stored, the original stays)
   // is applied by the one shared uploader every import path uses; see import-video-conversion.ts.
-  const convertingUpload = createConvertingUploader({ uploadDeps: uploadPorts, caps: UPLOAD_CAPS, mediaRepo: deps.mediaRepo, clock: deps.clock }, { video: videoImport });
+  const storage = { uploadDeps: uploadPorts, caps: UPLOAD_CAPS, mediaRepo: deps.mediaRepo, clock: deps.clock };
+  const convertingUpload = createConvertingUploader(storage, { video: videoImport });
   const storeUpload = (input: MediaUploadInput) => convertingUpload({ workspaceId: deps.workspaceId, ...input });
   const uploadDeps = {
     ...mediaPortDeps({ deps }),
     maxJsonUploadBytes: MEDIA_JSON_UPLOAD_MAX_BYTES,
     storeUpload,
+    canStageVideo: async () => Boolean(await deps.blobStore.resolveStagedWriter?.({})),
+    storeVideo: createConvertingStagedUploader(storage, { video: videoImport }),
     recordContentType: ({ sha256, contentType }: { sha256: string; contentType: string }) => deps.mediaContentTypeStore.set({ workspaceId: deps.workspaceId, sha256, contentType }),
     onUploaded: ({ actorId, kind, contentType, byteLength }: { actorId: string; kind: MediaKind; contentType: string; byteLength: number }) => captureMediaUploaded({
       tracker: deps.tracker, actorId, byteLength, kind: uploadedMediaKind({ kind, contentType }), source: "admin",
     }),
     describeStored: (input: { media: MediaRecord; contentType: string; byteLength: number }) => toStoredMediaResponse({ ...input, resolvePublicUrls: ({ media }) => resolveMediaPublicUrls({ deps, assets: media }), resolveByteSizes: ({ media }) => resolveMediaByteSizes({ deps, media }) }),
   };
-  mountAdminJsonRoute({ errors, app, spec: rawAwareMediaUploadRoute, deps: uploadDeps }, {
-    authorization: "direct", failure: MEDIA_WRITE_FAILURE, deferMissingPrincipal: true, bodyParsers: [mediaRawUploadParser()],
-  });
+  mountAdminJsonRoute({
+    errors, app, spec: rawAwareMediaUploadRoute,
+    // Leave the socket open for a 413 when staging stops early.
+    depsForRequest: ({ req }) => ({ ...uploadDeps, openChunks: () => req.iterator({ destroyOnReturn: false }) }),
+  }, { authorization: "direct", failure: MEDIA_WRITE_FAILURE, deferMissingPrincipal: true });
 }
 
 export const registerAdminMediaUpdateRoute: MediaRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
