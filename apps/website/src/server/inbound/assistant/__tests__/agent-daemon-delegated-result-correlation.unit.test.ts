@@ -8,9 +8,9 @@ const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.ur
 test("one delegated-result correlation is created and reaches the lifecycle, executor and routes", () => {
   const scope = read("agent-daemon-scope.ts");
   assert.equal(scope.match(/createDelegatedResultCorrelation\(/g)?.length, 1);
-  assert.match(scope, /createRunLifecycle\(\{ eventLog \}, \{[^}]*delegatedResultCorrelation \}\)/);
+  assert.match(scope, /createRunLifecycle\(\{ eventLog \}, \{[^}]*delegatedResultCorrelation,/);
   assert.match(scope, /createScopeAgentExecutor\(\{\s*lifecycle[^}]*delegatedResultCorrelation/);
-  assert.match(scope, /createScopeApp\(\{[^}]*delegatedResultCorrelation \}\)/);
+  assert.match(scope, /createScopeApp\(\{[^}]*delegatedResultCorrelation, toolResultMediaStore \}\)/);
   assert.match(read("agent-daemon-scope-runtime.ts"), /promptAugmenter: assistantPromptAugmenter,\s*delegatedResultCorrelation,/);
   assert.match(read("agent-daemon-scope-http.ts"), /resolvePrincipal,\s*delegatedResultCorrelation,\s*toolRegistry/);
 });
