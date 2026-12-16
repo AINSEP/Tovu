@@ -134,6 +134,13 @@ function isUnsafeReset(attempt: { code: unknown; method: string }): boolean {
  *  between them instead of one per request. Reset on the first success. */
 let daemonUnreachableSince: number | null = null;
 
+/** Set while a passive SSE stream is waiting for the daemon, so its own reconnect loop logs ONE
+ *  quiet line instead of one per attempt. Reset when a passive stream succeeds. */
+let passiveStreamWaiting = false;
+
+const PASSIVE_STREAM_RETRY_AFTER_SECONDS = "2";
+const PASSIVE_STREAM_BODY = "The assistant is not ready yet. This stream reconnects automatically; if it keeps failing, restart the site.\n";
+
 const DAEMON_UNAVAILABLE = "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.";
 const DAEMON_RECOVERY = "Retry your message. If it keeps failing, restart the site.";
 const KNOWN_IPC_REFUSALS = new Set([
@@ -274,8 +281,8 @@ function respondOutcomeUnknown(failure: { res: Response; error: unknown }): null
  *   this explicitly.
  * @param options.method - Defaults to `req.method`, for the same "same path, same verb" reason.
  * @returns the upstream response, or `null` once this function has already written a response of
- *   its own (503 known-failed, or 502 genuinely unreachable) — the caller's contract is to return
- *   immediately on `null` without touching `res` again.
+ *   its own (503 known-failed, 502 genuinely unreachable, or a passive stream's expected 503) —
+ *   the caller's contract is to return immediately on `null` without touching `res` again.
  */
 export async function fetchAgentDaemon(
   { req, res }: { req: Request; res: Response },
@@ -286,7 +293,15 @@ export async function fetchAgentDaemon(
   const deadline = Date.now() + DAEMON_CONNECT_RETRY_MS;
   const send = daemonFetch(options);
 
-  return fetchDaemonWithRetries({ req, res, options }, { method, deadline, send });
+  const upstream = await fetchDaemonWithRetries({ req, res, options }, { method, deadline, send });
+  if (!upstream || !options.passive) return upstream;
+  if (upstream.status === 503) {
+    await upstream.body?.cancel().catch(() => undefined);
+    respondPassiveStreamUnavailable({ res });
+    return null;
+  }
+  passiveStreamWaiting = false;
+  return upstream;
 }
 
 async function fetchDaemonWithRetries(
@@ -480,6 +495,26 @@ export function parkColdFrontendStream(
   _optional: Record<string, never> = {},
 ): boolean {
   if (isReady()) return false;
-  res.status(503).json({ error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
+  respondPassiveStreamUnavailable({ res });
   return true;
+}
+
+/**
+ * Answers a passive SSE stream while the daemon is parked or restarting. The browser reconnects
+ * on its own, so this is expected, not an incident: a short plain body with `Retry-After`, a
+ * terminal marker (so the request observer records no unreported-5xx marker), and one quiet line
+ * for the whole wait rather than one per reconnect.
+ * @complexity O(1).
+ */
+export function respondPassiveStreamUnavailable({ res }: { res: Response }, _optional = {}): void {
+  markTerminalResponse({ res });
+  if (!passiveStreamWaiting) {
+    passiveStreamWaiting = true;
+    console.info("[assistant] frontend stream waiting for the agent daemon; the browser will reconnect");
+  }
+  if (res.headersSent) { res.end(); return; }
+  res.status(503);
+  res.setHeader("Retry-After", PASSIVE_STREAM_RETRY_AFTER_SECONDS);
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.end(PASSIVE_STREAM_BODY);
 }

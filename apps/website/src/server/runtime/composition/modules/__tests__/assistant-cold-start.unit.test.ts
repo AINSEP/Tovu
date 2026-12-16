@@ -28,7 +28,7 @@ function response() {
     sendStatus(code: number) { status = code; ended = true; return res; },
     setHeader(key: string, value: unknown) { headers.set(key, value); return res; },
     flushHeaders() {}, write(value: string) { chunks.push(value); return true; },
-    end() { ended = true; events.emit("close"); },
+    end(value?: string) { if (value !== undefined) body = value; ended = true; events.emit("close"); },
   }) as unknown as Response;
   return { res, chunks, headers, status: () => status, body: () => body, ended: () => ended };
 }
@@ -155,9 +155,9 @@ test("a parked page stream refuses without a session; an explicit wake reaches t
   const first = response();
   assert.equal(parkColdFrontendStream({ res: first.res, isReady: () => ready }, {}), true);
   assert.equal(first.status(), 503);
-  assert.deepEqual(first.body(), { error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
+  assert.equal(first.headers.get("Retry-After"), "2");
+  assert.match(String(first.body()), /reconnects automatically/);
   assert.deepEqual(first.chunks, []);
-  assert.equal(first.headers.has("Content-Type"), false);
   ready = true;
   const reconnect = response();
   assert.equal(parkColdFrontendStream({ res: reconnect.res, isReady: () => ready }, {}), false);

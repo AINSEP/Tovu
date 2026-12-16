@@ -109,8 +109,8 @@ function fakeReq(init: { originalUrl: string; method: string; headers?: Record<s
   } as unknown as Request;
 }
 
-function fakeRes(): { res: Response; sent: { status?: number; body?: unknown } } {
-  const sent: { status?: number; body?: unknown } = {};
+function fakeRes(): { res: Response; sent: { status?: number; body?: unknown; headers: Record<string, string> } } {
+  const sent: { status?: number; body?: unknown; headers: Record<string, string> } = { headers: {} };
   const res = {
     locals: { principal: { id: "principal-7" } },
     status(code: number) {
@@ -121,15 +121,26 @@ function fakeRes(): { res: Response; sent: { status?: number; body?: unknown } }
       sent.body = body;
       return res;
     },
+    setHeader(name: string, value: string) {
+      sent.headers[name.toLowerCase()] = value;
+      return res;
+    },
+    end(body?: string) {
+      sent.body = body;
+      return res;
+    },
   };
   return { res: res as unknown as Response, sent };
 }
 
-test("parked frontend stream returns 503 without demand", () => {
+test("parked frontend stream returns a quiet 503 without demand or an incident", () => {
   const { res, sent } = fakeRes();
   assert.equal(parkColdFrontendStream({ res, isReady: () => false }, {}), true);
   assert.equal(sent.status, 503);
-  assert.equal((sent.body as { code: string }).code, "AGENT_DAEMON_PARKED");
+  assert.equal(sent.headers["retry-after"], "2");
+  assert.match(String(sent.body), /reconnects automatically/);
+  assert.ok((res as unknown as { locals: Record<string, unknown> }).locals.terminalResponse,
+    "the request observer must not record the expected refusal as an unreported-5xx incident");
 });
 
 test("a refused parked mutation waits for replacement and is dispatched once", async t => {
@@ -153,10 +164,43 @@ test("a passive frontend stream cannot wake a daemon racing park", async t => {
   withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });
   let wakes = 0;
   t.mock.method(globalThis, "fetch", async () => Response.json({ code: "AGENT_DAEMON_PARKED" }, { status: 503, headers: { "x-tovu-daemon-parked": "1", "x-tovu-daemon-pid": "800" } }));
-  const response = await demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/frontend-sessions/stream" }), res: fakeRes().res }, {
+  const { res } = fakeRes();
+  const response = await demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/frontend-sessions/stream" }), res }, {
     passive: true, ensureReady: async () => { wakes++; }, onParked: () => {},
   });
-  assert.equal(response?.status, 503); assert.equal(wakes, 0);
+  assert.equal(response, null); assert.equal(wakes, 0);
+});
+
+test("a passive frontend stream answers an expected 503 itself: Retry-After, plain body, no incident, one quiet line", async t => {
+  withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });
+  const info: unknown[][] = [];
+  t.mock.method(console, "info", (...args: unknown[]) => { info.push(args); });
+  let status = 200;
+  t.mock.method(globalThis, "fetch", async () => new Response("attached", { status }));
+  const options = { passive: true, ensureReady: async () => {}, onParked: () => {} };
+  const streamReq = () => fakeReq({ method: "GET", originalUrl: "/api/frontend-sessions/stream" });
+  // A successful reconnect resets the quiet-line latch, making this test independent of the ones before it.
+  await demandFetch({ req: streamReq(), res: fakeRes().res }, options);
+  const first = fakeRes(); const second = fakeRes();
+  status = 503;
+  assert.equal(await demandFetch({ req: streamReq(), res: first.res }, options), null);
+  assert.equal(await demandFetch({ req: streamReq(), res: second.res }, options), null);
+  assert.equal(info.length, 1, "one quiet line for the wait, not one per reconnect");
+  for (const { res, sent } of [first, second]) {
+    assert.equal(sent.status, 503);
+    assert.equal(sent.headers["retry-after"], "2");
+    assert.match(String(sent.body), /reconnects automatically/);
+    assert.ok((res as unknown as { locals: Record<string, unknown> }).locals.terminalResponse);
+  }
+});
+
+test("a non-passive daemon 503 is still relayed to the caller, so real failures still record incidents", async t => {
+  withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ error: "overloaded" }, { status: 503 }));
+  const { res, sent } = fakeRes();
+  const response = await demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/runs" }), res }, { ensureReady: async () => {} });
+  assert.equal(response?.status, 503);
+  assert.equal(sent.status, undefined, "the caller relays and reports an ordinary 503 unchanged");
 });
 
 test("fetchAgentDaemon: a daemon that starts listening AFTER the request arrived still answers it (boot-window retry), not a 502", async (t) => {
