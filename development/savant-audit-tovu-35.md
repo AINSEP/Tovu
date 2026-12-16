@@ -9,7 +9,7 @@
 
 Two related defects, one structural and one perceptual:
 
-1. **Structural (HIGH):** nothing in the system records that an install is in progress. The instance-presence mechanism tracks only running Tovu app processes, and the app that requested the install has already exited when ShipIt is doing the work. A Dock relaunch therefore boots a completely fresh updater, re-downloads/re-verifies the cached update, offers "Update ready" again, and on its own quit calls `quitAndInstall` a second time. That second hand-off is what replaces/interrupts the running ShipIt (progress lost, install restarts).
+1. **Structural (HIGH):** nothing in the system records that an install is in progress. The instance-presence mechanism tracks only running Tovu app processes, and the app that requested the install has already exited when ShipIt is doing the work. A Dock relaunch therefore boots a completely fresh updater, re-downloads/re-verifies the cached update, offers "Update ready" again, and on its own quit calls `quitAndInstall` a second time. That second hand-off is the most likely cause of the observed ShipIt interruption (progress lost, install restarts): the log shows the service replaced just after each reopened app exited, but it does not identify the signal sender.
 2. **Perceptual (MEDIUM):** the app hides itself while quitting (`apps/desktop/src/main/index.ts:1444-1451`) and there is no progress copy anywhere for the quit → install → relaunch gap. The only copy is the "Update ready" prompt, which promises a restart but not a duration, and the manual-check row that stops at the first notice.
 
 The 7m04s install itself is a separate performance item (`development/open-bugs.md:25-44`) and is not diagnosed here.
@@ -46,7 +46,7 @@ No component records that ShipIt is installing, so a reopened app behaves as if 
 
 - Presence is only app pids, removed at the quitting app's `will-quit` (`apps/desktop/src/main/index.ts:1525-1527`; test `apps/desktop/src/auto-update-controller.test.ts:225-232`). ShipIt holds no presence record, so the reopened instance sees no live sibling and checks on its first tick (test `:99-108`).
 - `autoDownload` is on (test `:91-94`), so the cached update completes again and `update-downloaded` fires, showing "Update ready" again (test `:153-161`; copy `apps/desktop/src/main/updates/native-notices.ts:16-21`).
-- On the reopened app's quit, `finalQuitHeldForUpdate()` (`apps/desktop/src/main/index.ts:1495`) calls `beforeFinalQuit()` again, which on macOS calls `quitAndInstall(false,false)` again (test `:184-190`). Tovu/Jini never kills ShipIt directly; the second hand-off is what causes launchd to replace the existing ShipIt job and ShipIt to report `SQRLInstallerErrorDomain -9` (inference from `development/open-bugs.md:53-54`, matching the observed service termination and the cancel error).
+- On the reopened app's quit, `finalQuitHeldForUpdate()` (`apps/desktop/src/main/index.ts:1495`) calls `beforeFinalQuit()` again, which on macOS calls `quitAndInstall(false,false)` again (test `:184-190`). Tovu/Jini never kills ShipIt directly. The second hand-off is inferred to be what makes launchd replace the existing ShipIt job and ShipIt report `SQRLInstallerErrorDomain -9`: `development/open-bugs.md:53-54` records the service termination and the cancel error right after the reopened app exited, but says the logs do not identify the signal sender, so this is a strong match, not proof of which Squirrel call did it.
 - The only mitigation that exists is incidental: if the reopened app starts while the installing app is still held in `before-quit` (up to the two-minute stage deadline), the presence rule suppresses the new check (test `:110-115`). That merely delays the problem; once the old process exits, the next interval or manual check re-arms it.
 
 Effect: the observed three interrupted attempts, 18m03s request-to-relaunch, and "can lose progress on reopen". It also means the user's ordinary act of reopening the app is itself the trigger, with no warning.
@@ -81,7 +81,7 @@ ShipIt cancel/`-9`, a killed ShipIt, or a failed bundle swap all end with the ap
 
 ## 3. Acceptance (a) — what a relaunch during a pending install does, by code reading
 
-Answer in one line: **it re-requests the update, and on its next quit it starts a second Squirrel hand-off that replaces/interrupts the running ShipIt. Tovu code never kills ShipIt itself.**
+Answer in one line: **it re-requests the update, and on its next quit it starts a second Squirrel hand-off that is inferred to replace/interrupt the running ShipIt (the log shows the service replaced, not which call did it). Tovu code never kills ShipIt itself.**
 
 Sequence (old app already handed off, ShipIt running):
 
@@ -105,7 +105,7 @@ Principle: the installing app is the only process that knows an install is pendi
 
 - written immediately before `quitAndInstall`, best-effort (a failed write must never block the install);
 - readable by a fresh process at boot, before the updater starts;
-- self-clearing on success (installed version >= noted version) and time-bounded on failure (TTL);
+- self-clearing on success (installed version >= noted version) and time-bounded (TTL), with installer liveness checked before an expired note is treated as failed;
 - invisible to the presence reaper (it is not a pid record).
 
 Recommended record (Jini-owned, because the hand-off is Jini's):
@@ -122,12 +122,13 @@ State machine at boot (`appVersion = app.getVersion()`):
 | absent | — | normal | normal boot |
 | present | `appVersion >= version` | install completed | delete note; normal boot |
 | present | `appVersion < version`, age <= TTL (15 min > observed 7m04s + margin) | installing | do not start updater; show notice; quit (default) or wait |
-| present | `appVersion < version`, age > TTL | install stopped | delete note; show failure notice; normal boot |
+| present | `appVersion < version`, age > TTL, installer still alive | install is slow, not stopped | keep suppressing the updater; show installing notice; quit (default) |
+| present | `appVersion < version`, age > TTL, installer not alive | install stopped | delete note; show failure notice; normal boot |
 
 Layers, smallest first:
 
 1. **Quit-side refusal (must, Jini).** `beforeFinalQuit` returns `false` without calling `quitAndInstall` when the note is fresh and `appVersion < version`. This alone removes the interruption even if the reopened app re-downloaded: the running ShipIt is never replaced. It also covers the `site-update-host` caller if that path is made to use the same state (F7).
-2. **Boot-side suppression (should, Jini + Tovu).** While the note is fresh, `start()` does not create/arm the controller and the manual check answers "installing" instead of loading the updater (`loadUpdaterForCheck`). This removes the misleading "Update ready" prompt and the re-download.
+2. **Boot-side suppression (must, Jini + Tovu).** While the note is present and not yet proven stale by the liveness check, `start()` does not create/arm the controller and the manual check answers "installing" instead of loading the updater (`loadUpdaterForCheck`). This removes the misleading "Update ready" prompt and the re-download, and it is what keeps a slow install safe once the TTL expires.
 3. **User-facing notice (should, Tovu copy).** The boot guard shows one native notice and quits (or offers wait), using the existing no-window app-modal path (`apps/desktop/src/main/updates/native-notices.ts:29-33`, `apps/desktop/src/main/index.ts:1034`).
 4. **Failure surface (nice, Tovu copy).** A stale note produces an actionable box and is cleared.
 
@@ -135,7 +136,7 @@ Notes on the design:
 
 - **Wait vs quit.** Default: quit after the notice. Waiting keeps an old-version process alive while ShipIt may swap the bundle under it; that is the riskier state and needs proof that ShipIt tolerates it. If wait is ever chosen, every quit path must still refuse the hand-off (layer 1).
 - **Signature checks stay intact.** All layers only decide *whether to start a new check/download/hand-off*. They never touch the downloaded archive, `autoUpgrade`, code-signing verification, or Squirrel's own validation. Layer 1 also guarantees the already-running ShipIt keeps its verification.
-- **Detecting a *failed* install sooner than the TTL** (macOS only): check whether the ShipIt process/launchd job or its state file still exists and clear the note when it does not. This is an optional refinement; it depends on Squirrel internals and must be verified live.
+- **Detecting a *failed* install** (macOS only): check whether the ShipIt process/launchd job or its state file still exists. At TTL expiry this check is required: an expired note with a live installer stays in the installing state and boot suppression continues; the note is cleared as failed only when the installer is gone. Doing the check sooner than the TTL is an optional refinement. It depends on Squirrel internals and must be verified live.
 - **Where the note lives.** Beside instance presence (`presenceDirPath`, `apps/desktop/src/main/index.ts:660`) is natural but the presence reaper's glob must be checked first; otherwise use `app.getPath("userData")` directly. Tovu already has an atomic JSON adapter (`apps/desktop/src/durable-json-file.ts:22-55`).
 - **Why not just `pgrep ShipIt`?** It is not testable, matches other apps' ShipIt processes, breaks when the app is renamed/moved, and says nothing about which version is installing. A written note is deterministic and unit-testable; the process check can corroborate it.
 - **Why not block the second launch entirely (single-instance lock)?** Multi-instance is an intentional premise (`apps/desktop/src/project-ipc.delete.ts:122-127`), and during the install there is no first instance to lock against anyway (ShipIt is not the app). The guard must be a file, not a lock.
@@ -151,7 +152,7 @@ The app cannot show UI while ShipIt runs. The copy therefore has three moments: 
    - message: `Tovu is installing an update`
    - detail: `Tovu ${version} is being installed. This window will close so the install can finish. Open Tovu again in a few minutes.`
    - one button, `Quit Tovu` (no cancel); no "Restart to update" and no updater start.
-3. **Install stopped (stale note)**:
+3. **Install stopped (stale note, installer no longer alive)**:
    - message: `The update to Tovu ${version} didn’t finish`
    - detail: `Tovu is still ${currentVersion}. Open Settings › Check for updates to try again, or reinstall from the release page if it keeps failing.`
 4. **Optional post-install**: on the first launch where `appVersion >= version`, a brief `Updated to Tovu ${version}` notice (or nothing); and if launch initiators are recorded (F6), only claim "updated" when ShipIt relaunched it.
