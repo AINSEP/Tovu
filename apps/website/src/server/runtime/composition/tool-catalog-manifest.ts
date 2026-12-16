@@ -1,6 +1,6 @@
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { postUpdateSearch } from "#src/contracts/core/tool-metadata/index";
-import { bindSitesAdminTools, listToolSiteTrash } from "./modules/sites.js";
+import { bindSitesAdminTools, listToolSiteTrash, runningSiteOrigins } from "./modules/sites.js";
 import { buildSitesAdminRegistrations, sitesAdminDerivedRisk } from "#src/features/sites/tool-registrations";
 import { bindHeldBackTools } from "./modules/theme-held-back.js";
 import { bindMediaUsage } from "./modules/media.js";
@@ -116,6 +116,7 @@ import { importPlaywrightChromium, playwrightModuleLoader } from "#src/platform/
 import { createPageCaptureForHost } from "@jini-ai/integrations/web-screenshot/desktop-page-capture";
 import { createScreenshotTileEncoder } from "@jini-ai/integrations/web-screenshot/screenshot-image";
 import { createOwnSiteOpener } from "@jini-ai/integrations/web-screenshot/own-site-opener";
+import { resolveDraftPreviewPath } from "#src/server/inbound/admin-http/draft-preview-path";
 import { captureRootFor, createCaptureFileWriter } from "@jini-ai/integrations/web-screenshot/capture-files";
 import { captureWriterFence } from "./modules/screenshot-storage.js";
 import { DOMAIN_DNS_EGRESS_POLICY, DOMAIN_DNS_PUBLIC_NAMES, bindDomainDnsChecks, createBundledPublicDnsResolver, createTlsProbe, listSavedHostingHosts } from "./domain-dns-adapters.js";
@@ -767,12 +768,18 @@ function installWebReadTools(contributions: AssistantToolContributions, { create
   // `web_screenshot_page`: SEEING a public page (or this site's own render, through the same per-call
   // loopback server `fetch_published_page` uses) for visual parity. Every request the headless page
   // makes is fetched through this guarded client; Chromium launches on the first call, not here.
-  contributions.contributors.register({ contribution: contributeWebScreenshotTools(
+  const nativeCapture = desktopRenderForHost({ env: process.env });
+  // The desktop and web launchers supervise different processes. Never combine their lists.
+  const localSites = {
+    allowedLocalOriginsFor: (deps: AssistantToolRegistryDeps) => () =>
+      nativeCapture ? nativeCapture.allowedLocalOrigins() : runningSiteOrigins({ deps }),
+  };
+  contributions.contributors.register({ contribution: contributeWebScreenshotTools<AssistantToolRegistryDeps>(
     { service: createWebScreenshotService({ ports: {
       capture: createPageCaptureForHost({
         playwright: createPlaywrightPageCapture({ httpClient: createHttpClient({ policy: WEB_SCREENSHOT_EGRESS_POLICY }, { observability }), limits: CAPTURE_LIMITS, importPlaywrightChromium,
           createCaptureError: fields => new PageCaptureError(fields), isCaptureTimeout: ({ error }) => error instanceof PageCaptureError && error.kind === "timeout" }, { browserPool: publicBrowserPool, allowUnsandboxed: true }),
-        nativeCapture: desktopRenderForHost({ env: process.env }),
+        nativeCapture,
         isRenderServiceError: (error): error is RenderServiceError => error instanceof RenderServiceError,
       }),
       encodeTiles: createScreenshotTileEncoder({ imageCodec: new SharpImageTransformer() }),
@@ -780,8 +787,20 @@ function installWebReadTools(contributions: AssistantToolContributions, { create
       observe: (event) => console.info(JSON.stringify({ timestamp: new Date().toISOString(), level: "info", service: "web-screenshot", message: "web_screenshot_page", context: event })),
     } }), catalog: webScreenshotAgentToolCatalog, permission: WEB_SCREENSHOT_PERMISSION, readInput: readWebScreenshotInput },
     {
-      // `themeId` renders an unactivated theme copy through a `createSiteApp({ themeId })` app.
-      openOwnSiteFor: (routeDeps) => createOwnSiteOpener({ themes: routeDeps.themes, openLoopback: (_required, optional) => openLoopbackSiteServer({ deps: routeDeps }, optional) }),
+      ...localSites,
+      // `themeId` renders an unactivated theme copy through a `createSiteApp({ themeId })` app;
+      // `entryId` previews a draft through the admin's own template-preview route, reached by a
+      // one-use handoff because the capture browser has no admin session.
+      openOwnSiteFor: (routeDeps) => {
+        const preview = {
+          resolvePreviewPath: (input: { entryId: string; principalId?: string }) => resolveDraftPreviewPath({ deps: routeDeps, ...input }),
+        };
+        return createOwnSiteOpener({
+          themes: routeDeps.themes,
+          openLoopback: (_required, optional) => openLoopbackSiteServer({ deps: routeDeps }, optional),
+          ...preview,
+        });
+      },
       // Resolved per call, not at build time: `siteBinding` is read only when a capture is saved,
       // so building the registry never depends on it (same rule as `features/sites/tool-registrations.ts`).
       saveCaptureFilesFor: (routeDeps) => (request) => createCaptureFileWriter({ rootDir: captureRootFor({ siteDir: routeDeps.siteBinding.dir }), lock: captureWriterFence })(request),

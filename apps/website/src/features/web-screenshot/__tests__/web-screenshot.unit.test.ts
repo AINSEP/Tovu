@@ -457,7 +457,7 @@ test('result assembly reports capture before encoding and closes the own-site se
   assert.deepEqual(order, ['captured', 'encode', 'close']);
 });
 
-test('off-origin site-path refusal leaks the opened server (reported, not fixed)', async () => {
+test('off-origin site-path refusal closes the opened server before returning', async () => {
   let closed = 0;
   const capture = fakeCapture(request => shotFor(request));
   const service = createWebScreenshotService({ ports: ports(capture) });
@@ -465,7 +465,7 @@ test('off-origin site-path refusal leaks the opened server (reported, not fixed)
     input: { target: { kind: 'site', path: '//other.example/private' }, viewport: 'desktop', fullPage: false, waitMs: 0 },
     openOwnSite: async () => ({ origin: 'http://127.0.0.1:53142', close: async () => { closed++; } }),
   }), { message: 'web_screenshot_page: sitePath must stay on this site.' });
-  assert.equal(closed, 0);
+  assert.equal(closed, 1);
   assert.deepEqual(capture.requests, []);
 });
 

@@ -18,6 +18,7 @@ import { handleListSites, registerDevWarmSiteRoute, type SitesPorts } from "#src
 import { bundledAgentPluginsDir } from "#src/server/runtime/composition/site-paths";
 import { composePluginCredentials } from "#src/server/runtime/composition/agent-plugin-service-ports";
 import { sealPendingAgentPluginTokensForNewSite as sealPendingAgentPluginTokensReal } from "#src/server/runtime/composition/pending-agent-plugin-tokens";
+import { isLoopbackHostname } from "@jini-ai/core/net";
 import { localSiteSupervisorForHost, warmSiteServerForHost } from "#src/server/runtime/lifecycle/local-site-host";
 import { sitePreviewServiceForHost } from "#src/server/runtime/lifecycle/site-preview-host";
 import { activateSiteWithWarmServer, createSiteForOwner, resolveSiteSwitchBase, type SitePreviewService } from "#src/features/sites/index";
@@ -293,6 +294,21 @@ async function executeSiteLifecycle(
   } catch (error) {
     return refuseSiteTool({ error });
   }
+}
+
+/** The web supervisor owns only its running children. Each admin URL supplies the exact scheme and host. */
+export function runningSiteOrigins({ deps }: {
+  deps: Pick<SitesToolHost, "siteBinding" | "workspaceId" | "localSiteSupervisor" | "isSiteSwitcherEnabled">;
+}, _options = {}): string[] {
+  if (!(deps.isSiteSwitcherEnabled ?? isSiteSwitcherEnabledReal)()) return [];
+  const supervisor = deps.localSiteSupervisor ?? localSiteSupervisorForHost({ binding: deps.siteBinding, workspaceId: deps.workspaceId });
+  return (supervisor?.list() ?? []).flatMap(site => {
+    if (site.status !== "running" || site.external || site.name === deps.siteBinding.name || !site.port || !site.adminUrl) return [];
+    if (!URL.canParse(site.adminUrl)) return [];
+    const url = new URL(site.adminUrl);
+    if (!isLoopbackHostname(url) || url.port !== String(site.port) || url.username || url.password) return [];
+    return url.protocol === "http:" || url.protocol === "https:" ? [url.origin] : [];
+  });
 }
 
 export function bindSitesAdminTools(

@@ -79,6 +79,16 @@ test("owned spawns receive this instance's shared agent service", async () => {
   assert.equal((h.starts[0] as { agentService: unknown }).agentService, agentService);
 });
 
+test("the capture bridge is bound to the launching site so it can exclude itself", async () => {
+  const seen: string[] = [];
+  const h = harness({ startCaptureBridge: async ({ siteDir }) => {
+    seen.push(siteDir);
+    return { env: {}, close() {} };
+  } });
+  await h.backend.startSiteBackend({ siteDir: "/sites/a", ctx });
+  assert.deepEqual(seen, ["/sites/a"]);
+});
+
 test("a spawned site: boot token always emitted, toolchain env merged, then record and session in order", async () => {
   const h = harness();
   const result = await h.backend.startSiteBackend({ siteDir: "/sites/a", ctx }, { port: 4100 });

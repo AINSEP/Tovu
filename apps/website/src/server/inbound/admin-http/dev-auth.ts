@@ -443,7 +443,9 @@ export async function setPathScopedSession(
     deps: authServiceDepsFrom(deps), input: { workspaceId: deps.workspaceId, principalId },
   }, { sessionTtlMs: ttlMs });
   const name = localOwnerSignIn.enabled ? localSessionCookieName(res.req) : SESSION_COOKIE;
-  res.cookie(name, rawToken, { httpOnly: true, path, maxAge: ttlMs, sameSite: "strict", secure: true });
+  // A draft preview path carries its template in the query; cookies match on the path alone.
+  const cookiePath = path.split("?")[0] ?? path;
+  res.cookie(name, rawToken, { httpOnly: true, path: cookiePath, maxAge: ttlMs, sameSite: "strict", secure: true });
 }
 
 /** The `Set-Cookie` values written so far, in order. */

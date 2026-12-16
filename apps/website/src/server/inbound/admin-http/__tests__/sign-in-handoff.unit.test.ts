@@ -5,7 +5,8 @@ import express from "express";
 import { SIGN_IN_HANDOFF_MINT_PATH } from "@tovu/contracts/hosted-sign-in-links";
 import { createRouteDeps } from "../../../runtime/composition/app.js";
 import { setPathScopedSession } from "../dev-auth.js";
-import { registerSignInHandoffRoutes, SIGN_IN_HANDOFF_SESSION_TTL_MS, SIGN_IN_HANDOFF_TTL_MS } from "../sign-in-handoff.js";
+import { registerSignInHandoffRoutes } from "../sign-in-handoff.js";
+import { SIGN_IN_HANDOFF_SESSION_TTL_MS, SIGN_IN_HANDOFF_TTL_MS } from "../sign-in-handoff-store.js";
 
 /**
  * Regression (owner 2026-12-07, again 2026-12-10): the desktop opened hosted sign-in links in an app
@@ -20,6 +21,7 @@ async function serve(t: { after: (fn: () => void) => void }, { kind = "session" 
   const app = express();
   app.use("/api/admin", express.json(), (_req, res, next) => { res.locals.principal = { id: "owner-1", kind: "user" }; res.locals.authCredentialKind = kind; next(); });
   registerSignInHandoffRoutes({ app, ports: {
+    siteBinding: {}, workspaceId: "ws-1",
     nowMs: () => now,
     setPathScopedSession: async ({ res, principalId, path, ttlMs }) => {
       sessions.push({ principalId, path, ttlMs });
@@ -79,6 +81,25 @@ test("the real path-scoped session uses the selected secure cookie name and a 12
   }
 });
 
+test("a preview path's query never becomes part of the cookie scope", async (t) => {
+  const deps = createRouteDeps();
+  await deps.identityReady;
+  const principalId = await deps.ownerPrincipalId;
+  const previewPath = "/api/admin/v1/workspaces/ws-1/posts/p-1/template-preview?templateChoice=article.html";
+  const app = express();
+  app.get("/set-scoped-session", (_req, res, next) => {
+    void setPathScopedSession({ deps, res, principalId, path: previewPath, ttlMs: SIGN_IN_HANDOFF_SESSION_TTL_MS })
+      .then(() => res.status(204).end(), next);
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once("listening", resolve));
+  const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/set-scoped-session`);
+  const cookie = response.headers.get("set-cookie") ?? "";
+  assert.ok(cookie.includes("Path=/api/admin/v1/workspaces/ws-1/posts/p-1/template-preview;"), cookie);
+  assert.doesNotMatch(cookie, /templateChoice/);
+});
+
 test("an expired link sets no session", async (t) => {
   const { sessions, mint, open, advance } = await serve(t);
   const { url } = await (await mint(MCP_SIGN_IN)).json() as { url: string };
@@ -100,4 +121,13 @@ test("an unknown token is refused", async (t) => {
   const { sessions, open } = await serve(t);
   assert.equal((await open(`/api/sign-in-handoff/${"x".repeat(43)}`)).status, 400);
   assert.deepEqual(sessions, []);
+});
+
+test("another site with the same workspace id cannot consume a link", async t => {
+  const first = await serve(t);
+  const other = await serve(t);
+  const { url } = await (await first.mint(MCP_SIGN_IN)).json() as { url: string };
+  assert.equal((await other.open(url)).status, 400);
+  assert.deepEqual(other.sessions, []);
+  assert.equal((await first.open(url)).status, 302);
 });

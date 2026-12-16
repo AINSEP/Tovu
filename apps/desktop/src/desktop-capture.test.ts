@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
-import { createElectronUrlCapturePool } from '@jini-ai/desktop-host/electron';
-import { desktopCaptureWindowFactory, startDesktopCaptureBridge } from './desktop-capture.ts';
+import { createElectronRenderService, createElectronUrlCapturePool } from '@jini-ai/desktop-host/electron';
+import { desktopCaptureOrigins, desktopCaptureWindowFactory, startDesktopCaptureBridge } from './desktop-capture.ts';
 
 test('capture bindings deny popups/permissions/downloads and expose awaited session cleanup', async () => {
   let popup!: () => unknown;
@@ -207,6 +207,80 @@ test('the capture bridge refuses a non-loopback URL before any window opens, and
   }
 });
 
+/** A window factory over fake Electron surfaces, recording CDP commands and page loads. */
+function captureWindow({ colorScheme, failMedia = false }: { colorScheme?: 'light' | 'dark'; failMedia?: boolean } = {}) {
+  const commands: unknown[][] = [];
+  const loaded: string[] = [];
+  let filter: unknown;
+  let destroyed = 0;
+  const nativeSession = Object.assign(new EventEmitter(), {
+    setPermissionRequestHandler: () => {}, setPermissionCheckHandler: () => {}, setCertificateVerifyProc: () => {},
+    clearStorageData: async () => {}, clearCache: async () => {}, clearAuthCache: async () => {}, closeAllConnections: async () => {},
+    webRequest: { onBeforeRequest: (listener: unknown) => { filter = listener; } },
+  });
+  const createWindow = () => {
+    let closed = false;
+    const loadURL = async (url: string) => { loaded.push(url); };
+    const page = Object.assign(new EventEmitter(), {
+      session: nativeSession, loadURL,
+      setWindowOpenHandler: () => {}, setWebRTCIPHandlingPolicy: () => {},
+      getURL: () => loaded.at(-1), getTitle: () => 'Draft', executeJavaScript: async () => 600,
+      capturePage: async () => ({ toPNG: () => Buffer.from('png') }),
+      debugger: {
+        attach: (version: string) => { commands.push(['attach', version]); },
+        sendCommand: async (method: string, params: unknown) => {
+          commands.push([method, params]);
+          if (failMedia && method === 'Emulation.setEmulatedMedia') throw new Error('media unavailable');
+        },
+      },
+    });
+    return { webContents: page, loadURL, isDestroyed: () => closed,
+      destroy: () => { closed = true; destroyed++; page.emit('destroyed'); } } as unknown as BrowserWindow;
+  };
+  const factory = desktopCaptureWindowFactory({ createWindow }, colorScheme === undefined ? {} : { colorScheme });
+  return { factory, commands, loaded, nativeSession, get filter() { return filter; }, get destroyed() { return destroyed; } };
+}
+
+test('shared capture partitions release their window and listeners on success and rejected emulation', async () => {
+  const capturePool = createElectronUrlCapturePool({});
+  const url = 'http://127.0.0.1:4312/draft';
+  for (const failMedia of [false, true, false]) {
+    const fixture = captureWindow({ colorScheme: 'light', failMedia });
+    const service = createElectronRenderService({ createBrowserWindow: fixture.factory, capturePool });
+    const work = service.captureUrl({ url, viewport: { width: 800, height: 600 }, fullPage: false, maxPageHeightPx: 8000, settleMs: 0 },
+      { allowedOrigins: [new URL(url).origin] });
+    if (failMedia) await assert.rejects(work, { code: 'load-failed' });
+    else assert.equal((await work).finalUrl, url);
+    assert.deepEqual(fixture.loaded, failMedia ? ['about:blank'] : ['about:blank', url]);
+    assert.deepEqual(fixture.commands.filter(([method]) => method === 'Emulation.setEmulatedMedia'),
+      [['Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: 'light' }] }]]);
+    assert.equal(fixture.destroyed, 1);
+    assert.equal(fixture.nativeSession.listenerCount('will-download'), 0);
+    assert.equal(fixture.filter, null);
+  }
+});
+
+test('a requested colour scheme is emulated over CDP before the page loads, once per capture', async () => {
+  const { factory, commands, loaded } = captureWindow({ colorScheme: 'dark' });
+  const bound = factory({});
+  bound.webContents.debugger!.attach('1.3');
+  await bound.webContents.loadURL({ url: 'http://127.0.0.1/draft' });
+  assert.deepEqual(commands, [
+    ['attach', '1.3'],
+    ['Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: 'dark' }] }],
+  ]);
+  assert.deepEqual(loaded, ['http://127.0.0.1/draft']);
+});
+
+test('no colour scheme is emulated when the capture does not ask for one', async () => {
+  const { factory, commands, loaded } = captureWindow();
+  const bound = factory({});
+  bound.webContents.debugger!.attach('1.3');
+  await bound.webContents.loadURL({ url: 'http://127.0.0.1/' });
+  assert.deepEqual(commands, [['attach', '1.3']]);
+  assert.deepEqual(loaded, ['http://127.0.0.1/']);
+});
+
 test('a failed webContents lookup destroys the unreturned capture window without masking the cause', () => {
   const failure = new Error('WebContents is not available');
   const events: string[] = [];
@@ -217,4 +291,18 @@ test('a failed webContents lookup destroys the unreturned capture window without
   const factory = desktopCaptureWindowFactory({ createWindow: () => native });
   assert.throws(() => factory({}), (error: unknown) => error === failure);
   assert.deepEqual(events, ['read webContents', 'destroy window']);
+});
+
+test('the desktop grant follows live owned peers only', () => {
+  const sites = new Map([
+    ['self', { siteDir: 'self', server: { origin: 'http://127.0.0.1:4001', external: false } }],
+    ['other', { siteDir: 'other', server: { origin: 'http://127.0.0.1:4002', external: true } }],
+    ['remote', { siteDir: 'remote', server: { origin: 'http://localhost.example:4004', external: false } }],
+  ]);
+  const read = () => desktopCaptureOrigins({ siteDir: 'self', sites: sites.values() });
+  assert.deepEqual(read(), []);
+  sites.set('peer', { siteDir: 'peer', server: { origin: 'http://127.0.0.1:4003', external: false } });
+  assert.deepEqual(read(), ['http://127.0.0.1:4003']);
+  sites.delete('peer');
+  assert.deepEqual(read(), []);
 });
