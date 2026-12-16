@@ -299,15 +299,13 @@ export function createDaemonApprovalAnswer(
 ): AnswerAdminExchange {
   return async ({ owner, toolId, exchangeId, allow }, _optional = {}) => {
     const params = { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: allow ? "confirm" : "cancel" };
-    if (deliver) {
-      try {
+    try {
+      if (deliver) {
         const delivered = deliver({ exchangeId, principalId: owner, params }, { toolId });
         if (delivered.ok) return true;
-        // This store owns the exchange id but not this caller/tool: a real refusal, never "try the daemon".
-        if (delivered.reason === "binding-mismatch") return false;
-      } catch { /* an unusable local store cannot own the answer; the daemon still may */ }
-    }
-    try {
+        // Only an explicit miss permits a second delivery attempt. A throw may follow acceptance.
+        if (delivered.reason !== "unknown-or-closed") return false;
+      }
       const response = await post({ url: endpoint(), init: { method: "POST",
         headers: { "content-type": "application/json", ...identityHeaders({ principalId: owner }) },
         body: JSON.stringify({ toolName: toolId, params }) } });
@@ -346,8 +344,7 @@ function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }
  * fallback). Valid → claim and answer the parked exchange once (the site's own store first, then
  * the daemon's) → follow the SAME daemon run in a new segment (the resume's own run id, the
  * original thread, `parentRunId` = the interrupted run), reconnecting from the park cursor.
- * Anything else → the one plain refusal, consuming nothing; a real claim whose answer could not be
- * delivered carries the recorded incident id instead.
+ * A verified timeout or failed answer carries its incident id. Other refusals stay anonymous.
  * @complexity O(1) plus the followed segment. */
 async function handleAdminAgUiResume(
   { req, res, ports }: { req: Request; res: Response; ports: { approvals: AdminAgUiApprovals; observability: AgUiRouteDeps["observability"] } },
@@ -357,9 +354,7 @@ async function handleAdminAgUiResume(
   const owner = getAuthedPrincipal(res).id;
   const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
   if (result === "expired") { if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED }); return; }
-  if (result.kind === "answer-failed") {
-    // The approval was real but its answer never landed: name the recorded incident, not the
-    // all-zero placeholder a missing record leaves behind.
+  if (result.kind !== "resumed") {
     if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED, ...(result.errorId ? { errorId: result.errorId } : {}) });
     return;
   }

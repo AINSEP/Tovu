@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { UNAVAILABLE_ERROR_ID } from "@jini-ai/core/errors/reporter";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { createAdminAgUiApprovals, type AnswerAdminExchange } from "../admin-ag-ui-approvals.js";
 
@@ -8,7 +9,7 @@ const RUN = { owner: "owner-4", threadId: "thread-2", runId: "segment-6", daemon
 const RESUME = { owner: "owner-4", threadId: "thread-2", parentRunId: "segment-6", decision: "deny" as const };
 const CHECKPOINT = { threadId: "thread-2", parentRunId: "segment-6", daemonRunId: "daemon-9" };
 
-function fixture({ accepted = true, failure }: { accepted?: boolean; failure?: Error } = {}) {
+function fixture({ accepted = true, failure, unavailable = false }: { accepted?: boolean; failure?: Error; unavailable?: boolean } = {}) {
   let now = 1_000;
   let id = 0;
   const timers = new Map<object, { at: number; callback: () => void }>();
@@ -20,7 +21,7 @@ function fixture({ accepted = true, failure }: { accepted?: boolean; failure?: E
   const approvals = createAdminAgUiApprovals({
     nowMs: () => now,
     newInterruptId: () => `interrupt-${++id}`,
-    reportError: incidents.reporter,
+    reportError: unavailable ? { record: () => ({ errorId: UNAVAILABLE_ERROR_ID }) } : incidents.reporter,
     scheduler: {
       schedule({ delayMs, callback }) {
         const key = {};
@@ -55,7 +56,7 @@ const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 
 test("the card's earlier deadline removes its checkpoint and denies the parked exchange once", async () => {
   const f = fixture();
-  assert.equal(f.parkAdminApproval({ ...RUN, cursor: "evt-17", card: { ...CARD, expiresAtMs: 1_250 } }), "interrupt-1");
+  assert.equal(f.parkAdminApproval({ ...RUN, cursor: "evt-17", card: { ...CARD, expiresAtMs: 1_500 } }), "interrupt-1");
   const key = { interruptId: "interrupt-1" };
   f.advanceTo(1_249);
   assert.deepEqual(f.deadlines(), [1_250]);
@@ -64,8 +65,13 @@ test("the card's earlier deadline removes its checkpoint and denies the parked e
   await flush();
   assert.deepEqual(f.answers, [{ owner: RUN.owner, toolId: CARD.toolId, exchangeId: CARD.exchangeId, allow: false }],
     "the held call is released instead of waiting out the exchange TTL");
+  assert.equal(await f.redeem({ ...RESUME, ...key, owner: "other" }), "expired");
+  assert.equal(await f.redeem({ ...RESUME, ...key, parentRunId: "other" }), "expired");
+  assert.equal(await f.redeem({ ...RESUME, ...key, threadId: "other" }), "expired");
+  assert.deepEqual(await f.redeem({ ...RESUME, ...key }), { kind: "timed-out", errorId: f.incidents.entries[0]?.meta?.errorId });
   assert.equal(await f.redeem({ ...RESUME, ...key }), "expired");
   assert.deepEqual(f.answers, [{ owner: RUN.owner, toolId: CARD.toolId, exchangeId: CARD.exchangeId, allow: false }]);
+  assert.deepEqual(f.deadlines(), []);
 });
 
 test("an approval timeout records one real incident, never the all-zero placeholder", async () => {
@@ -79,6 +85,24 @@ test("an approval timeout records one real incident, never the all-zero placehol
   assert.match(meta.errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
   assert.notEqual(meta.errorId, "ERR-0000-0000-0000-0000");
   assert.ok(JSON.stringify(f.incidents.entries[0]).includes(CARD.toolId));
+  f.advanceTo(1_801_000);
+  assert.deepEqual(f.deadlines(), []);
+  assert.equal(await f.redeem({ ...RESUME, interruptId: "interrupt-1" }), "expired");
+  assert.equal(f.answers.length, 1);
+  assert.equal(f.incidents.entries.length, 1);
+});
+
+test("an unavailable reporter leaves timeout and delivery refusals free of placeholder IDs", async () => {
+  const f = fixture({ accepted: false, unavailable: true });
+  const interruptId = f.parkAdminApproval({ ...RUN, card: CARD });
+  assert.ok(interruptId);
+  assert.deepEqual(await f.redeem({ ...RESUME, interruptId }), { kind: "answer-failed" });
+  const late = f.parkAdminApproval({ ...RUN, card: CARD });
+  assert.ok(late);
+  f.advanceTo(901_000);
+  assert.equal(await f.redeem({ ...RESUME, interruptId: late }), "expired");
+  assert.deepEqual(f.deadlines(), []);
+  assert.equal(f.answers.length, 2);
 });
 
 test("a deny the exchange refuses records the failure too, so a stuck approval is never silent", async () => {
@@ -92,6 +116,7 @@ test("a deny the exchange refuses records the failure too, so a stuck approval i
   const ids = f.incidents.entries.map(entry => (entry.meta as { errorId: string }).errorId);
   assert.equal(new Set(ids).size, 2);
   for (const id of ids) assert.match(id, /^ERR-7E57-/);
+  assert.deepEqual(await f.redeem({ ...RESUME, interruptId: "interrupt-1" }), { kind: "timed-out", errorId: ids[0] });
 });
 
 test("redemption returns the parked server checkpoint, not the resume segment address", async () => {
@@ -174,7 +199,7 @@ test("a failed exchange answer consumes the claim and returns the recorded fault
   const errorId = (failed as { errorId?: string }).errorId;
   assert.match(String(errorId), /^ERR-7E57-/);
   assert.equal(JSON.stringify(failed).includes("private daemon detail"), false);
-  assert.equal((f.incidents.entries[0]?.meta as { errorId: string }).errorId, errorId);
+  assert.equal(f.incidents.entries[0]?.meta?.errorId, errorId);
   assert.equal(await f.redeem({ ...RESUME, interruptId }), "expired");
   assert.equal(f.answers.length, 1);
   assert.deepEqual(f.deadlines(), []);
