@@ -49,7 +49,7 @@ import { createCommandInvocation } from "@jini-ai/platform/command";
 import { listProcessSnapshots, stopProcesses } from "@jini-ai/platform/process";
 
 import { devSitesHome, prepareDevSitesHome } from "./dev-sites-home.mjs";
-import { applyTestStackEnv } from "./dev-test-stack.mjs";
+import { applyTestStackEnv, TEST_STACK_SCRATCH_ROOT } from "./dev-test-stack.mjs";
 import { apiWatchArgs } from "./dev-api-watch.mjs";
 import { composeDevBundledAgentPlugins } from "./compose-bundled-agent-plugins.mjs";
 import { pruneTsxCache } from "./prune-tsx-cache.mjs";
@@ -68,7 +68,6 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 // own ports and site, never the owner's. Applied before anything below reads process.env, and
 // before `SHELL_TOVU_SITE` is captured, so neither the shell nor `.env` can re-select the owner site.
 const TEST_STACK = process.argv.includes("--test-stack");
-const TEST_STACK_SCRATCH_ROOT = path.join(REPO_ROOT, ".generated", "test-stack");
 if (TEST_STACK) applyTestStackEnv({ env: process.env });
 
 // Load `.env` from the repo root, if one exists, before anything below reads `process.env` — see
@@ -1052,8 +1051,11 @@ function buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv 
     checkTarget: ({ env, currentEnv, child }) => checkDevRestartTarget({
       repoRoot: REPO_ROOT, env: { ...process.env, ...env }, currentEnv: { ...process.env, ...currentEnv }, child,
     }),
-    restoreSite: ({ env }) => restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE }),
+    restoreSite: ({ env }) => {
+      if (!TEST_STACK) restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE });
+    },
     envForRestart: () => {
+      if (TEST_STACK) return { ...apiEnv };
       const site = siteEnvForRestart({ shellSite: SHELL_TOVU_SITE, envFileText: readRepoEnvFile() });
       if (site.warning) console.warn(site.warning);
       const next = { ...apiEnv, ...site.env };

@@ -19,6 +19,12 @@
  * …) come from the shell when a run needs real models. Never write owner values into a stack: the
  * profile deletes them instead of copying them anywhere.
  */
+import { realpathSync } from "node:fs";
+import path from "node:path";
+import { devSitesHome } from "./dev-sites-home.mjs";
+
+const repoRoot = path.resolve(import.meta.dirname, "../..");
+export const TEST_STACK_SCRATCH_ROOT = path.join(repoRoot, ".generated", "test-stack");
 
 /**
  * Every inherited variable that can point the stack at the owner's site, stores or identity.
@@ -58,7 +64,8 @@ export function testStackEnv({ env = process.env } = {}, { port = 3002, adminPor
     PORT: env.PORT ?? String(port),
     TOVU_ADMIN_DEV_PORT: env.TOVU_ADMIN_DEV_PORT ?? String(adminPort),
     JINI_AGENT_DAEMON_PORT: env.JINI_AGENT_DAEMON_PORT ?? String(daemonPort),
-    TOVU_HOST: env.TOVU_HOST ?? "127.0.0.1",
+    // Never inherit the ordinary dev launcher's LAN preview bind with passwordless sign-in.
+    TOVU_HOST: "127.0.0.1",
     TOVU_DEV_OWNER_SIGNIN: "1",
     TOVU_ENABLE_SITE_SWITCHER: "0",
   };
@@ -80,4 +87,29 @@ export function applyTestStackEnv({ env }, options = {}) {
     else env[key] = value;
   }
   return env;
+}
+
+/** Only this checkout's initialized scratch site can authorize automatic fixture resets.
+ * Jini's live lease identifies the serving process even on a custom port. Fail closed on
+ * missing metadata, a redirected site directory, an unready server or a changed lease.
+ */
+export function testStackLease({ base }, { token } = {}) {
+  const sites = path.join(TEST_STACK_SCRATCH_ROOT, "sites");
+  const dir = path.join(sites, "tovu-scratch");
+  if (realpathSync(dir) !== dir) throw new Error("The test site directory was redirected.");
+  const env = {
+    TOVU_SITE_DIR: dir, TOVU_SITES_HOME: sites, TOVU_SITE_ROOTS: sites,
+    TOVU_DESKTOP_USER_DATA_DIR: path.join(TEST_STACK_SCRATCH_ROOT, "profile"),
+  };
+  const { running } = devSitesHome({ repoRoot }, { env });
+  if (!running?.port || running.app !== "Web" || (token && running.token !== token)) {
+    throw new Error("No matching live test stack.");
+  }
+  // Pin the IPv4 listener. The same port on ::1 could belong to an unrelated localhost server.
+  const origin = new URL(`${running.scheme}://127.0.0.1:${running.port}`).origin;
+  const advertised = new URL(`${running.scheme}://localhost:${running.port}`).origin;
+  if (base !== undefined && base !== origin && base !== advertised) {
+    throw new Error("The requested origin does not match the test stack.");
+  }
+  return { origin, token: running.token };
 }

@@ -13,9 +13,8 @@
  *  1. Node: `TOVU_SEED_COOKIE='<session cookie header>' node development/scripts/seed-stress-ashgrove.mjs
  *     --base https://localhost:3002 [--stage all|core|a1|a2|a3|a4|a6|a7|a9|c4|c9]`
  *     (or `TOVU_SEED_API_KEY=<key>` for a Bearer key). Loopback bases only; the self-signed dev
- *     certificate is accepted for loopback hosts only. Against a dev stack with local owner
- *     sign-in (`npm run test:stack`) both variables may be omitted: the script then asks the
- *     stack's local-boot-session route for an owner session.
+ *     certificate is accepted for loopback hosts only. Without credentials the script requires
+ *     this checkout's live `npm run test:stack` scratch-site lease before asking for a session.
  *  2. Browser (the path used for run 2; verified): load or paste this file into a signed-in admin tab's console (it then defines
  *     `globalThis.seedStressAshgrove`) and call `await seedStressAshgrove({ stage: "all" })`.
  *
@@ -338,28 +337,60 @@ globalThis.seedStressAshgrove = seedStressAshgrove;
 
 const isNodeMain = typeof process !== "undefined" && process.argv?.[1]?.endsWith("seed-stress-ashgrove.mjs");
 if (isNodeMain) {
+  await runSeedCli().catch((e) => { console.error(e.message); process.exitCode = 1; });
+}
+
+async function runSeedCli() {
   const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
   const { Agent } = await import("undici").catch(() => ({}));
   const dispatcher = Agent ? new Agent({ connect: { rejectUnauthorized: false } }) : undefined; // self-signed dev cert, loopback only
-  const fetchImpl = (url, init) => fetch(url, { ...init, ...(dispatcher ? { dispatcher } : {}) });
-  // Without --base, follow the test stack's scheme: https only when dev TLS certs exist.
-  const base = arg("base", undefined) ?? await reachableBase({ fetchImpl, candidates: ["https://localhost:3002", "http://localhost:3002"] });
-  const host = new URL(base).hostname;
-  if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(host)) {
-    console.error("seed-stress-ashgrove: refusing a non-loopback base; this script is for disposable local test sites only.");
-    process.exit(2);
-  }
-  const authHeaders = process.env.TOVU_SEED_API_KEY ? { authorization: `Bearer ${process.env.TOVU_SEED_API_KEY}` }
-    : process.env.TOVU_SEED_COOKIE ? { cookie: process.env.TOVU_SEED_COOKIE, origin: base }
-    // A loopback dev stack signs its owner in itself (npm run test:stack); no cookie to copy.
-    : await (await import("./local-owner-auth.mjs")).localOwnerAuthHeaders({ base }, { fetchImpl });
+  const send = (url, init) => fetch(url, { ...init, redirect: "error", ...(dispatcher ? { dispatcher } : {}) });
+  const { base, authHeaders, fetchImpl } = await seedSession({ base: loopbackOrigin(arg("base")), send });
   if (!authHeaders) {
     console.error("seed-stress-ashgrove: set TOVU_SEED_COOKIE (admin session cookie) or TOVU_SEED_API_KEY, or target a dev stack with local owner sign-in.");
     process.exit(2);
   }
-  seedStressAshgrove({ stage: arg("stage", "all"), base, fetchImpl, authHeaders })
-    .then((r) => console.log(JSON.stringify(r)))
-    .catch((e) => { console.error(e.message); process.exit(1); });
+  const result = await seedStressAshgrove({ stage: arg("stage", "all"), base, fetchImpl, authHeaders });
+  console.log(JSON.stringify(result));
+}
+
+function loopbackOrigin(base) {
+  if (base === undefined) return undefined;
+  const url = new URL(base);
+  if (!["http:", "https:"].includes(url.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    || url.href !== url.origin + "/") {
+    console.error("seed-stress-ashgrove: refusing a non-loopback base or non-origin URL.");
+    process.exit(2);
+  }
+  return url.origin;
+}
+
+async function seedSession({ base, send }) {
+  const apiKey = process.env.TOVU_SEED_API_KEY;
+  const cookie = process.env.TOVU_SEED_COOKIE;
+  if (apiKey || cookie) {
+    base ??= await reachableBase({ fetchImpl: send, candidates: ["https://localhost:3002", "http://localhost:3002"] });
+    const authHeaders = apiKey ? { authorization: `Bearer ${apiKey}` } : { cookie, origin: base };
+    return { base, authHeaders, fetchImpl: send };
+  }
+
+  const { testStackLease } = await import("./dev-test-stack.mjs");
+  let lease;
+  try {
+    lease = testStackLease({ base });
+  } catch {
+    console.error("seed-stress-ashgrove: cannot verify this checkout's disposable test stack. Start npm run test:stack and use its printed API URL.");
+    process.exit(2);
+  }
+  base = lease.origin;
+  // A dev restart can replace the server between sign-in and a fixture write.
+  const fetchImpl = (url, init) => {
+    testStackLease({ base }, { token: lease.token });
+    return send(url, init);
+  };
+  const { localOwnerAuthHeaders } = await import("./local-owner-auth.mjs");
+  const authHeaders = await localOwnerAuthHeaders({ base }, { fetchImpl });
+  return { base, authHeaders, fetchImpl };
 }
 
 /** The first candidate origin that answers at all (a starting API's 503 counts); the first otherwise. */
