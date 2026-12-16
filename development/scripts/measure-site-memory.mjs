@@ -586,11 +586,18 @@ async function openSoakChat({ origin, token }, _options = {}) {
 /** Drain each response in the driver without retaining the conversation or inflating server heap.
  * @complexity O(response bytes) per pair, one request at a time with bounded body buffering.
  */
-export async function pollChat({ origin, cookie, conversationId }, { request = fetch } = {}) {
+/** Reads like the admin does: the history read sends the last ETag as `ifVersion`, so an unchanged
+ *  chat costs a tiny reply. (The admin reloads only on chat switch, focus or visibility; this polls far
+ *  more often, so it is a harsher reader than a real owner.) */
+export async function pollChat({ origin, cookie, conversationId }, { request = fetch, versions = new Map() } = {}) {
   const list = "/api/assistant/chats";
   for (const route of [list, `${list}/${encodeURIComponent(conversationId)}/messages`]) {
-    const response = await request(origin + route, { headers: { cookie }, redirect: "error", signal: AbortSignal.timeout(30_000) });
+    const version = versions.get(route);
+    const query = version ? `?ifVersion=${encodeURIComponent(version)}` : "";
+    const response = await request(origin + route + query, { headers: { cookie }, redirect: "error", signal: AbortSignal.timeout(30_000) });
     if (!response.ok) { await response.body?.cancel(); throw new Error(`GET ${route} returned ${response.status}`); }
+    const etag = response.headers.get("etag");
+    if (etag) versions.set(route, etag);
     for await (const _chunk of response.body) { /* discard each chunk */ }
   }
 }
@@ -801,9 +808,10 @@ function createChatMemorySampler(statistics) {
  */
 async function measureChatTurn({ cdp, input, session }) {
   let pending, pollFailure, polls = 0;
+  const versions = new Map();
   const polling = setInterval(() => {
     if (pending || pollFailure) return;
-    pending = pollChat(session).then(() => { polls++; }).catch(error => { pollFailure = error; })
+    pending = pollChat(session, { versions }).then(() => { polls++; }).catch(error => { pollFailure = error; })
       .finally(() => { pending = undefined; });
   }, 2_000);
   const progress = setInterval(() => log("chat-turn measurement is still running"), 30_000);

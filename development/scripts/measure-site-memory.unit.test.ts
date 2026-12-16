@@ -44,6 +44,22 @@ test("the soak reads both authenticated chat views and surfaces a failed poll", 
   await assert.rejects(pollChat(session, { request: async () => new Response(null, { status: 403 }) }), /403/);
 });
 
+test("the soak sends each view's last ETag back as ifVersion, as the admin does", async () => {
+  const calls: string[] = [];
+  const versions = new Map<string, string>();
+  const session = { origin: "http://127.0.0.1:4400", cookie: "session=fake", conversationId: "c1" };
+  const request = async (url: string) => {
+    calls.push(url.slice(session.origin.length));
+    return new Response("{}", { headers: { etag: '"v 1"' } });
+  };
+  await pollChat(session, { request, versions });
+  await pollChat(session, { request, versions });
+  assert.deepEqual(calls, [
+    "/api/assistant/chats", "/api/assistant/chats/c1/messages",
+    "/api/assistant/chats?ifVersion=%22v%201%22", "/api/assistant/chats/c1/messages?ifVersion=%22v%201%22",
+  ]);
+});
+
 test("native memory uses readings from one sample and excludes external memory exactly once", () => {
   assert.deepEqual(chatMemory({ rss: 500, heapUsed: 100, external: 70, arrayBuffers: 10 }),
     { rss: 500, heapUsed: 100, external: 70, arrayBuffers: 10, native: 330 });
