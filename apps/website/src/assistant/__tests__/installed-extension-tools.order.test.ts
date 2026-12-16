@@ -93,7 +93,7 @@ test("an injected federation connect is the one the boot pass uses for each reso
   const connection = {
     config: { connectionId: "conn-injected", label: "Injected", allowedToolNames: [], writeAllowedToolNames: [],
       connectTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.connectTimeoutMs, callTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.callTimeoutMs,
-      maxResultBytes: FEDERATED_CONNECTION_DEFAULTS.maxResultBytes, maxTools: FEDERATED_CONNECTION_DEFAULTS.maxTools },
+      maxResultBytes: FEDERATED_CONNECTION_DEFAULTS.maxResultBytes },
     launch: { url: "https://example.invalid/conn-injected", headers: {} },
   };
   const deps = testSiteLayoutContext({

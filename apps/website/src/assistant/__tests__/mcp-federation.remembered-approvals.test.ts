@@ -61,7 +61,6 @@ const CONFIG: FederatedMcpConnectionConfig = {
   connectTimeoutMs: 1_000,
   callTimeoutMs: 1_000,
   maxResultBytes: 4_096,
-  maxTools: 16,
   origin: { kind: "roster", admissionRevision: "rev-1" },
 };
 

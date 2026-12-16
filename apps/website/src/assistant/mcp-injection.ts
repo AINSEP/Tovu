@@ -65,7 +65,8 @@ export function resolveMcpJsonInjection(
   return {
     command: runtime.execPath,
     args: [script],
-    ...(underElectron ? { env: { ELECTRON_RUN_AS_NODE: "1" } } : {}),
+    // The marker env makes the bridge tag each delegated result so the shared correlation can match it to its run.
+    env: { JINI_DELEGATED_RESULT_MARKERS: "1", ...(underElectron ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
     daemonUrl,
     credential: ({ runId }) => mintRunCredential(runId),
     prepareHttp: async ({ runId }, options = {}) => {
@@ -76,7 +77,7 @@ export function resolveMcpJsonInjection(
         throw new Error("MCP HTTP session support unavailable");
       }
       const assembled = await mcp.assembleRunToolHost({ runId, resolveBaseUrl: () => daemonUrl }, {
-        credential: mintRunCredential(runId), ...options,
+        credential: mintRunCredential(runId), delegatedResultMarkers: true, ...options,
       });
       const httpOptions = { ...assembled.options, sessionMode: true, warn: (message: string) => console.warn(`[assistant-mcp] ${message}`) };
       return mcp.startMcpHttpToolServer(assembled.required, httpOptions);
