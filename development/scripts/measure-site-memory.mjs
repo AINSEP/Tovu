@@ -861,6 +861,30 @@ async function snapshotChat({ cdp, out, number }, { write = false } = {}) {
   return usage;
 }
 
+/** Every byte the last turn allocated, freed or not: the per-turn peak is transient, so a post-GC snapshot
+ *  cannot show its source. Logs the top allocating functions and a total per Jini package / Tovu area.
+ *  @complexity O(n) over the profile's call-tree nodes. */
+function writeAllocationProfile({ out, turnNumber, profile }) {
+  fs.writeFileSync(path.join(out, `${turnNumber}.heapprofile`), JSON.stringify(profile));
+  const byFrame = new Map(), byOwner = new Map();
+  const add = (map, key, bytes) => map.set(key, (map.get(key) ?? 0) + bytes);
+  const walk = (node) => {
+    const bytes = node.selfSize ?? 0;
+    const { functionName, url, lineNumber } = node.callFrame;
+    const owner = url.match(/@jini-ai\/[^/]+/)?.[0] ?? url.match(/(apps|packages)\/[^/]+\/(src|dist)\/[^/]+(\/[^/]+)?/)?.[0] ?? (url || "(native/V8)");
+    add(byFrame, `${functionName || "(anonymous)"} ${url.split("/").slice(-3).join("/")}:${lineNumber + 1}`, bytes);
+    add(byOwner, owner, bytes);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(profile.head);
+  const top = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([key, bytes]) => ({ MiB: toMb(bytes), key }));
+  const summary = { byOwner: top(byOwner, 15), byFunction: top(byFrame, 25) };
+  fs.writeFileSync(path.join(out, `${turnNumber}.allocations.json`), JSON.stringify(summary, null, 2));
+  log(`turn ${turnNumber} allocations (MiB, including freed)`);
+  new Console(process.stderr).table(summary.byOwner);
+  new Console(process.stderr).table(summary.byFunction);
+}
+
 /** Report each metric's own maximum and compare retained heap after the first and last turns. */
 function printChatSummary({ baseline, turns }) {
   const metrics = ["rss", "heapUsed", "external", "arrayBuffers", "native"];
@@ -907,7 +931,10 @@ async function measureChat({ started, options }) {
     const turns = [];
     for (let turnNumber = 1; turnNumber <= runs; turnNumber++) {
       log(`running chat turn ${turnNumber}/${runs}`);
+      const sample = out && turnNumber === runs;
+      if (sample) await cdp.send("HeapProfiler.startSampling", { samplingInterval: 65_536, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
       const turn = await measureChatTurn({ cdp, session, input: { ...input, turnNumber, screenshot, frameDurationMs: runs > 1 ? 75_000 : undefined } });
+      if (sample) writeAllocationProfile({ out, turnNumber, profile: (await cdp.send("HeapProfiler.stopSampling")).profile });
       turns.push(turn);
       await sleep(10_000);
       if (out) {
