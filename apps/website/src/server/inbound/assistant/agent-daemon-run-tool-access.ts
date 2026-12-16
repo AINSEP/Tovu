@@ -2,6 +2,7 @@ import type { RunPorts } from './agent-daemon-run-start.js';
 import { readAssistantRunToolPolicy, assistantRunPlan, assistantToolSetupMessage } from './assistant-run-tool-policy.js';
 import { requestAssistantToolAlternative } from './assistant-tool-consent.js';
 import { grantReadOnlyRunAccess } from './run-has-write-access.js';
+import { ASSISTANT_TOOL_CONSENT_TOOL_ID } from '#src/contracts/core/tool-metadata/tool-consent';
 import { resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
 import { resolveAssistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { type ToolExecutionContext, type SurfaceEmitter } from "@jini-ai/core";
@@ -138,7 +139,7 @@ async function withRunToolAccessCard<T>(ports: RunPorts, { ask }: {
 }): Promise<T> {
   const { randomUUID, runLifecycle, run, principal, pluginAbort } = ports;
   const toolUseId = randomUUID();
-  await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'tool_use', id: toolUseId, name: 'settings_set_value', input: {} } } });
+  await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'tool_use', id: toolUseId, name: ASSISTANT_TOOL_CONSENT_TOOL_ID, input: {} } } });
   try {
     return await ask({ ctx: { executionId: toolUseId, principal, run: { id: run.id }, input: {}, signal: pluginAbort.signal },
       emitSurface: async emission => { await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { ...emission.payload, type: emission.channel, toolUseId } as RunAgentPayload } }); },
