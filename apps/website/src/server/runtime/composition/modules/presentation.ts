@@ -1,4 +1,5 @@
 import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { presentationGetRoute, type PresentationResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/get";
 import { themeRescanRoute } from "@jini-ai/cms/admin-http/routes/presentation/rescan-themes";
 import { presentationPatchRoute, type PresentationPatchResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/patch";
@@ -80,13 +81,24 @@ export const registerAdminThemeRescanRoute: ContentRouteRegistrar = ({ errors, a
 function presentationPatchDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
   return {
     ...adminRoutePortDeps({ deps }),
-    setActiveTheme: ({ activeThemeId, actorId }: { activeThemeId: string; actorId: string }) => setActiveTheme({
-      deps: {
-        repo: deps.presentationRepo, tracker: deps.tracker, clock: deps.clock,
-        availableThemeIds: writableThemeIds(deps, { requestedThemeId: activeThemeId }),
-      },
-      input: { workspaceId: deps.workspaceId, activeThemeId },
-    }, { actorId, source: "admin" }),
+    // The readiness refusal is the host's own typed error, so the host answers it at the HTTP
+    // boundary with that error's sentence. The Jini route also asks `isThemeStylingRequired` below
+    // (it walks wrapped causes), but the message must survive even a mapper that only knows the
+    // boolean: a generic "Choose a valid theme…" reply would lose what the operator has to do.
+    setActiveTheme: async ({ activeThemeId, actorId }: { activeThemeId: string; actorId: string }) => {
+      try {
+        return await setActiveTheme({
+          deps: {
+            repo: deps.presentationRepo, tracker: deps.tracker, clock: deps.clock,
+            availableThemeIds: writableThemeIds(deps, { requestedThemeId: activeThemeId }),
+          },
+          input: { workspaceId: deps.workspaceId, activeThemeId },
+        }, { actorId, source: "admin" });
+      } catch (err) {
+        if (err instanceof ThemeStylingRequiredError) rejectRoute({ status: 400, error: err.message });
+        throw err;
+      }
+    },
     isThemeStylingRequired: ({ err }: { err: unknown }) => err instanceof ThemeStylingRequiredError,
     themes: () => deps.themes,
     catalogThemeIds: () => validThemeIds({ themes: deps.themes }),

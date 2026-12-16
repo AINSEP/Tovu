@@ -276,7 +276,29 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
   return fallback;
 }
 
-/** The server incident reference, available only on a host API error with a string id. */
+/** One optional member of a JSON error body, when it is a non-empty string. */
+function stringMember({ value }: { value: unknown }): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/** A JSON object member, or `undefined` for anything else (a string body, `null`, an array). */
+function recordMember({ value }: { value: unknown }): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+/**
+ * The server incident reference, available only on a host API error that carries one.
+ *
+ * Same precedence as the failure channel's reader (`admin-failure-channel.unit.test.ts`): the id
+ * inside `details` first, then the flat `errorId`, then the envelope's `requestId`. Reading only the
+ * flat field missed the canonical nested envelope (`{ error: { code, message, requestId, details: {
+ * errorId } } }`) that several admin routes answer with, so a screen showing "the server's message
+ * plus its reference" silently lost the reference for exactly those routes.
+ */
 export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return error instanceof ApiError && typeof error.body?.errorId === "string" ? error.body.errorId : undefined;
+  if (!(error instanceof ApiError)) return undefined;
+  const body = error.body;
+  const envelope = recordMember({ value: body?.error });
+  const details = recordMember({ value: envelope?.details }) ?? recordMember({ value: body?.details });
+  return stringMember({ value: details?.errorId }) ?? stringMember({ value: body?.errorId }) ?? stringMember({ value: envelope?.requestId });
 }

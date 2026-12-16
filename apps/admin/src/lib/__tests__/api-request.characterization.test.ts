@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { adminFailureChannel, publishAdminFailure } from "../admin-failure-channel";
 import { authApi } from "../../features/auth/api/auth-api";
-import { API_UNREACHABLE_CODE, ApiError, KEEPALIVE_MAX_BODY_BYTES, REQUEST_TIMEOUT_CODE, authenticatedAdminRequest, bodyFitsKeepalive, onUnauthenticated, requestOnce, requestRidingOutRestart } from "../admin-http/request";
+import { API_UNREACHABLE_CODE, ApiError, KEEPALIVE_MAX_BODY_BYTES, REQUEST_TIMEOUT_CODE, apiErrorIdOf, authenticatedAdminRequest, bodyFitsKeepalive, onUnauthenticated, requestOnce, requestRidingOutRestart } from "../admin-http/request";
 import type { ServerReconnect } from "@jini-ai/admin/browser/server-reconnect";
 
 /**
@@ -179,6 +179,27 @@ describe("keepalive body limit", () => {
     expect(bodyFitsKeepalive({ body: "a".repeat(KEEPALIVE_MAX_BODY_BYTES) })).toBe(true);
     expect(bodyFitsKeepalive({ body: "a".repeat(KEEPALIVE_MAX_BODY_BYTES + 1) })).toBe(false);
     expect(bodyFitsKeepalive({ body: "😀".repeat(KEEPALIVE_MAX_BODY_BYTES / 4 + 1) })).toBe(false);
+  });
+});
+
+describe("the incident reference of a host API error", () => {
+  const hostError = (body: unknown) => new ApiError({ message: "boom", status: 500 }, { body: body as Record<string, unknown> });
+
+  test.each([
+    { name: "flat errorId", body: { errorId: "id-flat" }, expected: "id-flat" },
+    { name: "nested details id", body: { error: { code: "INTERNAL_ERROR", message: "boom", requestId: "id-request", details: { errorId: "id-details" } } }, expected: "id-details" },
+    { name: "flat details id", body: { error: "boom", details: { errorId: "id-flat-details" } }, expected: "id-flat-details" },
+    { name: "nested request id when nothing else is sent", body: { error: { code: "INTERNAL_ERROR", message: "boom", requestId: "id-request" } }, expected: "id-request" },
+    { name: "details id before the flat id", body: { errorId: "id-flat", error: { requestId: "id-request", details: { errorId: "id-details" } } }, expected: "id-details" },
+    { name: "flat id when a non-string details id would otherwise win", body: { errorId: "id-flat", error: { details: { errorId: 123 } } }, expected: "id-flat" },
+    { name: "nothing when the reply carries no id", body: { error: "boom", code: "INTERNAL_ERROR" }, expected: undefined },
+  ])("reads the $name", ({ body, expected }) => {
+    expect(apiErrorIdOf({ error: hostError(body) })).toBe(expected);
+  });
+
+  test("is undefined for anything that is not a host API error", () => {
+    expect(apiErrorIdOf({ error: new Error("boom") })).toBeUndefined();
+    expect(apiErrorIdOf({ error: "nope" })).toBeUndefined();
   });
 });
 
