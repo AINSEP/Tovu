@@ -586,12 +586,13 @@ async function openSoakChat({ origin, token }, _options = {}) {
 /** Drain each response in the driver without retaining the conversation or inflating server heap.
  * @complexity O(response bytes) per pair, one request at a time with bounded body buffering.
  */
-/** Reads like the admin does: the history read sends the last ETag as `ifVersion`, so an unchanged
- *  chat costs a tiny reply. (The admin reloads only on chat switch, focus or visibility; this polls far
- *  more often, so it is a harsher reader than a real owner.) */
-export async function pollChat({ origin, cookie, conversationId }, { request = fetch, versions = new Map() } = {}) {
+/** Reads like the admin does. The admin never re-reads a chat's history while its run streams: it
+ *  reads it once when the chat is opened. So mid-turn polls pass `history: false` and read the chat
+ *  list only; the history read sends the last ETag as `ifVersion`, so an unchanged chat costs a tiny reply. */
+export async function pollChat({ origin, cookie, conversationId }, { request = fetch, versions = new Map(), history = true } = {}) {
   const list = "/api/assistant/chats";
-  for (const route of [list, `${list}/${encodeURIComponent(conversationId)}/messages`]) {
+  const routes = history ? [list, `${list}/${encodeURIComponent(conversationId)}/messages`] : [list];
+  for (const route of routes) {
     const version = versions.get(route);
     const query = version ? `?ifVersion=${encodeURIComponent(version)}` : "";
     const response = await request(origin + route + query, { headers: { cookie }, redirect: "error", signal: AbortSignal.timeout(30_000) });
@@ -811,7 +812,7 @@ async function measureChatTurn({ cdp, input, session }) {
   const versions = new Map();
   const polling = setInterval(() => {
     if (pending || pollFailure) return;
-    pending = pollChat(session, { versions }).then(() => { polls++; }).catch(error => { pollFailure = error; })
+    pending = pollChat(session, { versions, history: false }).then(() => { polls++; }).catch(error => { pollFailure = error; })
       .finally(() => { pending = undefined; });
   }, 2_000);
   const progress = setInterval(() => log("chat-turn measurement is still running"), 30_000);
@@ -824,7 +825,9 @@ async function measureChatTurn({ cdp, input, session }) {
     clearInterval(polling);
     await pending;
     if (pollFailure) throw pollFailure;
-    if (!polls) throw new Error("No chat history polls completed during the turn");
+    if (!polls) throw new Error("No chat list polls completed during the turn");
+    // Reopening the chat after the turn reads its whole history once, as the admin does.
+    await pollChat(session, { versions });
     const budgetsMiB = { rssPeak: 512, heapPeak: 256, rssGrowth: 256, heapGrowth: 128 };
     const readingsMiB = { rssPeak: turn.peak.rss / MB, heapPeak: turn.peak.heapUsed / MB,
       rssGrowth: (turn.peak.rss - turn.baseline.rss) / MB, heapGrowth: (turn.peak.heapUsed - turn.baseline.heapUsed) / MB };
