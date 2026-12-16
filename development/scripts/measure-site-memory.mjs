@@ -567,8 +567,12 @@ async function openSoakChat({ origin, token }, _options = {}) {
   if (!token) throw new Error("No boot token for the chat workload");
   const post = async (route, body, cookie) => {
     const response = await fetch(origin + route, { method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
-      headers: { origin, "content-type": "application/json", ...(cookie && { cookie }) }, body: JSON.stringify(body) });
-    if (!response.ok) { await response.body?.cancel(); throw new Error(`POST ${route} returned ${response.status}`); }
+      // The token exchange is a non-browser call: local admission refuses any Origin on it (403).
+      headers: { ...(cookie && { origin, cookie }), "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!response.ok) {
+      const code = await response.json().then(json => json?.code, () => undefined);
+      throw new Error(`POST ${route} returned ${response.status}${code ? ` ${code}` : ""}`);
+    }
     return response;
   };
   const auth = await post("/api/admin/v1/auth/boot-session", { token });
