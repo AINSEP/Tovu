@@ -3,6 +3,12 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-16 — FIXED · Fly deploy blocked: new "Compact chat history" toggle had no AI control (found by tovu-61, runs 49748612345 / 49748612577 at 3fe0e918c5)
+
+- The strict route/control parity gate failed with `missing UI control: ChatHistoryCompactionPanel.tsx#input:f3dec058411d`. The deploy runs that gate, so main did not deploy.
+- Fix: map the toggle to `tool:settings_set_value` in `development/parity/route-tool-parity.json`. The existing `route-tool-parity-ui.unit.test.ts` was the failing test.
+- Root: the subagent brief listed the single test files to run but not the parity gate that every new admin control must pass. New UI briefs should name `route-tool-parity-ui.unit.test.ts`.
+
 ## 2026-12-16 — Main "Test a branch" red; 6 root tests newly failing since 12-14 (found by tovu-61, run 49723589688 at 95f5e14dd3)
 
 - Admin: 51 + 67 failures, the same counts as 12-14 run 49213152236 (old debt, red since at least 12-07). Root: shards 2, 6 and 7 failed; shards 1, 3, 4, 5 and 8 were cancelled.
