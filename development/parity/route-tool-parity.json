@@ -4063,7 +4063,7 @@
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:c87f0c22e8b9": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:92f94909198d": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:0d6d2dcab052": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
-    "apps/admin/src/features/settings/ChatHistoryCompactionPanel.tsx#input:f3dec058411d": "tool:settings_set_value"
+    "apps/admin/src/components/AssistantDock/ChatSettingsDialogWithCompaction.tsx#onChange:fdc6a90461a5": "tool:settings_set_value"
   },
   "knownGaps": {
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onCancel:88f4c17f5851": "A25",

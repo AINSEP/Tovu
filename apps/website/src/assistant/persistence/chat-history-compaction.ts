@@ -1,4 +1,3 @@
-import { compactAttemptBases, compactChatEvents } from "@jini-ai/chat/store/runtime";
 import { readEffectiveFailClosed, type SettingsRepoPort } from "@jini-ai/core/settings";
 import { CHAT_HISTORY_COMPACTION_KEY, CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
 import type { ChatKernel } from "#src/platform/db/chat-kernel";
@@ -23,50 +22,31 @@ export async function readChatHistoryCompactionEnabled(required: {
   }, { readFailure: "deny" });
 }
 
-/** The one in-flight run per chat kernel, so a second start joins it instead of racing its rewrites. */
-const running = new WeakMap<object, Promise<void>>();
+/** Per chat kernel, the owner's "Compact chat history" reader. The expiry sweep starts while the store
+ * opens, before settings exist, so it waits on this and composition fills it in once the ledger is up. */
+const gates = new WeakMap<object, { promise: Promise<() => Promise<boolean>>; admit: (enabled: () => Promise<boolean>) => void }>();
 
-/** Rewrite chats stored before Jini 0.7.25 into the compact form, once, in the background. Jini pages
- * by keyset and holds one row at a time; the small batch size and the deferral keep boot and memory flat.
- * Never throws: a failure is logged and the next boot retries (the rewrite is idempotent).
- * @returns Resolves when the run ends; a concurrent call returns the run already in flight.
- * @complexity O(rows) in batches of {@link COMPACTION_BATCH_SIZE}; peak memory is one row. */
-export function runChatHistoryCompaction({ kernel, enabled, log }: {
-  kernel: ChatKernel; enabled: () => Promise<boolean>; log: (message: string) => void;
-}, { compactEvents = compactChatEvents, compactBases = compactAttemptBases }: {
-  /** Test seam: the two Jini compactors. */
-  compactEvents?: typeof compactChatEvents; compactBases?: typeof compactAttemptBases;
-} = {}): Promise<void> {
-  const current = running.get(kernel);
-  if (current) return current;
-  const run = (async () => {
-    if (!(await enabled())) return;
-    const batch = { batchSize: COMPACTION_BATCH_SIZE };
-    const events = await compactEvents({ kernel }, batch);
-    const bases = await compactBases({ kernel }, batch);
-    if (events.rewritten + bases.rewritten > 0) log(`[chat-history] compacted ${events.rewritten} chat rows and ${bases.rewritten} attempt copies`);
-  })().catch((error: unknown) => {
-    log(`[chat-history] compaction stopped, it will retry next start: ${error instanceof Error ? error.name : "unknown error"}`);
-  }).finally(() => { running.delete(kernel); });
-  running.set(kernel, run);
-  return run;
+function gateFor({ kernel }: { kernel: object }, _optional = {}) {
+  let gate = gates.get(kernel);
+  if (!gate) {
+    let admit!: (enabled: () => Promise<boolean>) => void;
+    gate = { promise: new Promise(resolve => { admit = resolve; }), admit };
+    gates.set(kernel, gate);
+  }
+  return gate;
 }
 
-/** Boot hook for the owner process: queue one compaction behind the other background work and let
- * a closing store wait for it instead of closing the database under it.
- * @complexity O(1) to arm; the run itself is {@link runChatHistoryCompaction}. */
-export function startChatHistoryCompaction({ kernel, enabled, defer, beforeStoreClose, log }: {
-  kernel: ChatKernel; enabled: () => Promise<boolean>; log: (message: string) => void;
-  defer?: (required: { start: () => void }, optional?: Record<string, never>) => void;
-  beforeStoreClose: (required: { drain: () => Promise<void> }, optional?: Record<string, never>) => void;
-}, optional: { compactEvents?: typeof compactChatEvents; compactBases?: typeof compactAttemptBases } = {}): void {
-  let closing = false;
-  let pending: Promise<void> = Promise.resolve();
-  const start = (): void => {
-    if (closing) return;
-    pending = runChatHistoryCompaction({ kernel, enabled: async () => !closing && await enabled(), log }, optional);
-  };
-  beforeStoreClose({ drain: async () => { closing = true; await pending; } });
-  if (defer) defer({ start });
-  else start();
+/** Composition hands the setting reader to the sweep's compaction pass (Jini compacts once per process).
+ * @complexity O(1). */
+export function admitChatHistoryCompaction({ kernel, enabled }: { kernel: object; enabled: () => Promise<boolean> }, _optional = {}): void {
+  gateFor({ kernel }).admit(enabled);
+}
+
+/** The reader once composition admits it; `undefined` if `signal` aborts first (the store is closing),
+ * so a sweep stopped before settings came up never hangs the close. @complexity O(1). */
+export function awaitChatHistoryCompactionGate({ kernel }: { kernel: object }, { signal }: { signal?: AbortSignal } = {}): Promise<(() => Promise<boolean>) | undefined> {
+  const waiting = gateFor({ kernel }).promise;
+  if (!signal) return waiting;
+  if (signal.aborted) return Promise.resolve(undefined);
+  return Promise.race([waiting, new Promise<undefined>(resolve => signal.addEventListener("abort", () => resolve(undefined), { once: true }))]);
 }

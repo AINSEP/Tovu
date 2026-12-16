@@ -1,61 +1,47 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runChatHistoryCompaction, startChatHistoryCompaction } from "../chat-history-compaction";
+import { gatedByHistorySetting, type Maintenance } from "../chat-expiry-sweep";
+import { admitChatHistoryCompaction } from "../chat-history-compaction";
 
-const result = { scanned: 1, rewritten: 1, skipped: 0, charsBefore: 9, charsAfter: 3 };
+const result = { scanned: 4, rewritten: 3, skipped: 1, charsBefore: 90, charsAfter: 30 };
 const kernel = () => ({}) as never;
-type Compactor = (...args: unknown[]) => Promise<typeof result>;
-function fakes(events?: Compactor) {
-  const calls: { name: string; batch: unknown }[] = [];
-  const compactEvents = (async (_deps: unknown, batch: unknown) => { calls.push({ name: "events", batch }); return events ? events() : result; }) as never;
-  const compactBases = (async (_deps: unknown, batch: unknown) => { calls.push({ name: "bases", batch }); return result; }) as never;
-  return { calls, seam: { compactEvents, compactBases } };
+
+function fakeMaintenance() {
+  const calls: unknown[] = [];
+  const maintenance = { sweepExpired: async () => 0, compactFinishedRuns: async (_required: unknown, optional: unknown) => { calls.push(optional); return result; } } as unknown as Maintenance;
+  return { calls, maintenance };
 }
 
-test("compacts events then attempt bases in small bounded batches", async () => {
-  const { calls, seam } = fakes();
-  await runChatHistoryCompaction({ kernel: kernel(), enabled: async () => true, log: () => {} }, seam);
-  assert.deepEqual(calls, [{ name: "events", batch: { batchSize: 25 } }, { name: "bases", batch: { batchSize: 25 } }]);
-});
-
-test("does nothing when the setting is off", async () => {
-  const { calls, seam } = fakes();
-  await runChatHistoryCompaction({ kernel: kernel(), enabled: async () => false, log: () => {} }, seam);
-  assert.equal(calls.length, 0);
-});
-
-test("joins a run already in flight instead of starting a second", async () => {
-  let release!: () => void;
-  const { calls, seam } = fakes(() => new Promise(resolve => { release = () => resolve(result); }));
+test("waits for composition to admit the setting reader, then compacts when it is on", async () => {
+  const { calls, maintenance } = fakeMaintenance();
   const k = kernel();
-  const first = runChatHistoryCompaction({ kernel: k, enabled: async () => true, log: () => {} }, seam);
-  const second = runChatHistoryCompaction({ kernel: k, enabled: async () => true, log: () => {} }, seam);
+  const pass = gatedByHistorySetting({ maintenance, kernel: k }).compactFinishedRuns!({}, {});
   await new Promise(resolve => setImmediate(resolve));
-  release();
-  await Promise.all([first, second]);
-  assert.equal(calls.filter(call => call.name === "events").length, 1);
+  assert.equal(calls.length, 0, "nothing compacts before the setting is known");
+  admitChatHistoryCompaction({ kernel: k, enabled: async () => true });
+  assert.deepEqual(await pass, result);
+  assert.equal(calls.length, 1);
 });
 
-test("logs a failure instead of throwing, and a later run may start", async () => {
-  let fail = true;
-  const { calls, seam } = fakes(async () => { if (fail) { fail = false; throw new Error("disk"); } return result; });
-  const logs: string[] = [];
+test("compacts nothing when the owner turned Compact chat history off", async () => {
+  const { calls, maintenance } = fakeMaintenance();
   const k = kernel();
-  await runChatHistoryCompaction({ kernel: k, enabled: async () => true, log: line => logs.push(line) }, seam);
-  assert.match(logs[0]!, /retry next start/);
-  await runChatHistoryCompaction({ kernel: k, enabled: async () => true, log: () => {} }, seam);
-  assert.equal(calls.filter(call => call.name === "events").length, 2);
+  admitChatHistoryCompaction({ kernel: k, enabled: async () => false });
+  const done = await gatedByHistorySetting({ maintenance, kernel: k }).compactFinishedRuns!({}, {});
+  assert.equal(done.rewritten, 0);
+  assert.equal(calls.length, 0);
 });
 
-test("defers the start, and a closing store waits for the run and blocks later starts", async () => {
-  let drain!: () => Promise<void>; let start!: () => void;
-  const { calls, seam } = fakes();
-  startChatHistoryCompaction({ kernel: kernel(), enabled: async () => true, log: () => {},
-    defer: ({ start: s }) => { start = s; }, beforeStoreClose: ({ drain: d }) => { drain = d; } }, seam);
+test("a store closing before settings load ends the pass instead of hanging it", async () => {
+  const { calls, maintenance } = fakeMaintenance();
+  const abort = new AbortController();
+  const pass = gatedByHistorySetting({ maintenance, kernel: kernel() }).compactFinishedRuns!({}, { signal: abort.signal });
+  abort.abort();
+  assert.equal((await pass).rewritten, 0);
   assert.equal(calls.length, 0);
-  start();
-  await drain();
-  assert.equal(calls.filter(call => call.name === "events").length, 1);
-  start();
-  assert.equal(calls.filter(call => call.name === "events").length, 1);
+});
+
+test("a maintenance without compaction passes through unchanged", () => {
+  const bare = { sweepExpired: async () => 0 } as unknown as Maintenance;
+  assert.equal(gatedByHistorySetting({ maintenance: bare, kernel: kernel() }), bare);
 });
