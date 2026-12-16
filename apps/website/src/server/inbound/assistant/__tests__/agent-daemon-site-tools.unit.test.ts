@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
+import { filterReadOnlyToolCatalog } from "@jini-ai/daemon/read-only-tools";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
+import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
 import { createDaemonSiteTools } from "../agent-daemon-site-tools.js";
 
 /** Site wire fixture: the request URL is the observable scope, not a caller-global principal. */
@@ -197,4 +199,33 @@ test("the agent launches only after site catalog and plugin preparation finish",
   assert.deepEqual(order, ["catalog", "preflight"]);
   assert.match(input.prompt, /site guidance/);
   assert.match(input.prompt, /withheld connection/);
+});
+
+test("a 300-tool catalog with long descriptions installs whole, and the read-only grant still filters it", async () => {
+  // The old 16 MiB response cap rejected the whole catalog before the grant filter could run;
+  // this body is deliberately over it, like Higgsfield's real 262-tool catalog was over 100.
+  const tools = Array.from({ length: 300 }, (_, index) => ({
+    id: `site_tool_${index}`, description: `Tool ${index} ${"detail ".repeat(8_500)}`, readOnly: index !== 0,
+  }));
+  const body = JSON.stringify({ tools });
+  assert.ok(Buffer.byteLength(body) > 16 * 1024 * 1024,
+    "the fixture must exceed the old 16 MiB cap, or the test cannot prove the cap is gone");
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) },
+    { fetch: async () => new Response(body) });
+  await host.start({ runId: "large", principalId: "alice" });
+  try {
+    const installed = host.withRun({ runId: "large", fn: () => host.registry.list({}) });
+    assert.equal(installed.length, 300, "every tool of a large catalog installs; no fixed byte cap may reject it");
+    assert.equal(installed.find(tool => tool.id === "site_tool_299")?.description, tools[299]!.description,
+      "a long description crosses discovery intact; no description-length clip");
+    const full = host.withRun({ runId: "large", fn: () =>
+      filterReadOnlyToolCatalog({ principal: { id: "alice" }, registry: host.registry, catalog: host.catalog }).describe({ id: "site_tool_0" }) });
+    assert.ok(full, "a full grant sees the write tool");
+    const granted = host.withRun({ runId: "large", fn: () => {
+      const visible = filterReadOnlyToolCatalog({ principal: constrainPrincipalToReadOnlyTools({ id: "alice" }), registry: host.registry, catalog: host.catalog });
+      return { write: visible.describe({ id: "site_tool_0" }), read: visible.describe({ id: "site_tool_299" }) };
+    } });
+    assert.equal(granted.write, null, "the grant filter still hides a write tool after a large install");
+    assert.ok(granted.read, "read-only tools remain discoverable");
+  } finally { host.finish({ runId: "large" }); }
 });

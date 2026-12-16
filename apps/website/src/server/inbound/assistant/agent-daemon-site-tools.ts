@@ -37,7 +37,7 @@ type SiteToolsRequired = {
 };
 type SiteToolsOptional = { fetch?: typeof fetch; buildCatalog?: typeof buildToolCatalogQuery };
 
-/** Compose Tovu's principal-scoped discovery over the site's own RPC, with bounded, uncached reads.
+/** Compose Tovu's principal-scoped discovery over the site's own RPC, with timed, uncached reads.
  * `start` must finish before CLI launch; `finish` releases the principal after its last run.
  * @throws Transport/schema errors propagate; absent/terminal identities always fail closed.
  * @complexity O(t) catalog storage per live principal (t tools); O(1) run identity lookup.
@@ -92,16 +92,18 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     return entry;
   }
 
-  /** One timed, byte-bounded read. Redirects are refused so the private bearer cannot leave the site.
-   * Uses Jini's existing body-limit/timeout owner and process TLS trust roots; never retries.
-   * @complexity O(b) time/space, capped at 1 MiB components / 16 MiB tool descriptors. */
-  async function read(state: DaemonSiteToolsState, { path, query, maxResponseBytes }: { path: string; query: Record<string, string>; maxResponseBytes: number }): Promise<unknown> {
+  /** One timed read. Redirects are refused so the private bearer cannot leave the site.
+   * Uses Jini's existing timeout owner and process TLS trust roots; never retries. No fixed byte cap:
+   * a catalog is sized by the site's own registry, and a cap rejects a legitimate large catalog
+   * before the grant filter can narrow it (the 2026-12 Higgsfield 262-tool failure).
+   * @complexity O(b) time/space in the response text b; SQLite owns the catalog index cost. */
+  async function read(state: DaemonSiteToolsState, { path, query }: { path: string; query: Record<string, string> }): Promise<unknown> {
     const url = new URL(path, state.baseUrl);
     url.search = new URLSearchParams(query).toString();
     try {
       const { response, text } = await fetchTextWithTimeout({ url, timeoutMs: 15_000,
         init: { headers: { authorization: `Bearer ${state.token}` }, cache: "no-store", redirect: "error" } },
-      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes, strictUtf8: true });
+      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), strictUtf8: true });
       if (!response.ok) throw new Error(`site catalog refused (${response.status})`);
       return JSON.parse(text) as unknown;
     } catch (error) {
@@ -118,7 +120,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     const entry: LiveRun = { principalId, revision: ++state.revision };
     state.runs.set(runId, entry);
     try {
-      const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+      const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId } }));
       if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
       if ((state.principals.get(principalId)?.revision ?? 0) > entry.revision) return;
       installCatalog(state, { principalId, tools: parsed.tools as readonly ToolDescriptor[], revision: entry.revision });
@@ -149,7 +151,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   async function refreshComponents(state: DaemonSiteToolsState, { runId }: { runId: string }, _options = {}): Promise<void> {
     const entry = live(state, { runId });
     entry.components = undefined;
-    const { snapshot } = componentResponse.parse(await read(state, { path: "/internal/component-catalog", query: { runId }, maxResponseBytes: 1024 * 1024 }));
+    const { snapshot } = componentResponse.parse(await read(state, { path: "/internal/component-catalog", query: { runId } }));
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     const manifests = chartCatalogManifests({ snapshot });
     entry.components = buildComponentCatalogQuery({ getManifests: () => manifests });
