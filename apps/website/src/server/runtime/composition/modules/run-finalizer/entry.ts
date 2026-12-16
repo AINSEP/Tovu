@@ -58,6 +58,8 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 export interface AssistantRunFinalizerOptions {
   readonly ledger: ChatRunLedger;
+  /** Reset the serving process quiet clock only after the last watch releases its resources. */
+  readonly onBecameIdle?: () => void;
   /** Site-owned run resources recheck durable liveness when an attempt observer ends. A failed
    * observer alone is not proof of a terminal run. No lifetime stream is added for this hook. */
   readonly onAttemptEnded?: (required: { runId: string }) => Promise<void>;
@@ -153,6 +155,7 @@ interface Registry {
   readonly tracker: Tracker;
   readonly follower: Follower;
   readonly log: RunLogPort;
+  readonly onBecameIdle: () => void;
   readonly attemptEnded: RecoveryBinding["attemptEnded"];
   /** Asks the host's handler at every watch end, never cached: a host may install it after construction. */
   onAttemptEnded(required: { runId: string }, optional?: {}): Promise<void> | undefined;
@@ -225,7 +228,12 @@ async function endAttempt({ registry, watch }: { registry: Registry; watch: Watc
     await registry.onAttemptEnded({ runId });
   }
   catch (error) { reportSafely({ report: () => registry.log.warn({ operation: "attempt-cleanup", runId, error }) }); }
-  finally { if (registry.active.get(runId)?.watch === watch) registry.active.delete(runId); }
+  finally {
+    if (registry.active.get(runId)?.watch === watch) {
+      registry.active.delete(runId);
+      if (!registry.active.size) registry.onBecameIdle();
+    }
+  }
 }
 
 function startWatch({ registry, watch }: { registry: Registry; watch: Watch }, _optional = {}): void {
@@ -281,6 +289,7 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
     retainLive: ({ watch }) => retainLive({ recovery, watch }),
   });
   const registry: Registry = {
+    onBecameIdle: () => options.onBecameIdle?.(),
     active, tracker, follower, log: consoleRunLog, attemptEnded, onAttemptEnded: ({ runId }) => options.onAttemptEnded?.({ runId }),
   };
   const finalizer: AssistantRunFinalizer = {
