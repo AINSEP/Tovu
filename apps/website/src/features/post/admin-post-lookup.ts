@@ -1,5 +1,5 @@
 import { getAdminPostByIdOrSlug as lookupAdminPostByIdOrSlug } from "@jini-ai/cms/posts/post-read";
-import { PostNotFoundError, ROOT_SLUG, type PostRecord, type PostRepoPort } from "@jini-ai/cms/posts/post";
+import { PostNotFoundError, ROOT_SLUG, type PostRepoPort, type PublicPostRecord } from "@jini-ai/cms/posts/post";
 
 /**
  * @file The admin's id-or-slug lookup with its own `home` route handle understood.
@@ -13,9 +13,10 @@ import { PostNotFoundError, ROOT_SLUG, type PostRecord, type PostRepoPort } from
  *
  * The fix belongs in the lookup, but that function is Jini's
  * (`Jini/packages/cms/src/posts/post-read.ts:234`), so this host adapter supplies the handle
- * mapping until it moves there. The exact selector is always tried first: a real Page whose slug
- * is literally `home` keeps resolving to itself (its admin URL uses its id), and only a genuine
- * miss falls back to the root Page.
+ * mapping until it moves there. The handle is canonical, matching `pageAdminPath` and the tools'
+ * `adminUrl`: `home` names the Page claiming `/`, and a real Page whose slug is literally `home`
+ * is addressed by its id instead. A Post that owns the `home` slug is not a Page and keeps
+ * resolving to itself, so the alias never hijacks a post operation.
  */
 
 /** Mirrors `apps/admin/src/features/pages/rules.ts`'s `HOME_PAGE_HANDLE`; the server cannot import
@@ -29,6 +30,20 @@ function isHomeHandle({ selector }: { selector: string }, _optional: Record<stri
   return selector.trim().replace(/^\/+|\/+$/gu, "").toLowerCase() === HOME_PAGE_HANDLE;
 }
 
+/** The exact selector's row, or `null` for a genuine miss; any other failure propagates.
+ *  @complexity One indexed lookup. */
+async function lookupExact(
+  required: { deps: { repo: PostRepoPort }; input: { workspaceId: string; idOrSlug: string } },
+  _optional: Record<string, never> = {},
+): Promise<{ post: PublicPostRecord } | null> {
+  try {
+    return await lookupAdminPostByIdOrSlug(required);
+  } catch (error) {
+    if (error instanceof PostNotFoundError) return null;
+    throw error;
+  }
+}
+
 /**
  * `getAdminPostByIdOrSlug` with `home` resolving to the Page claiming `/`.
  *
@@ -39,18 +54,16 @@ function isHomeHandle({ selector }: { selector: string }, _optional: Record<stri
 export async function getAdminPostByIdOrSlug(
   required: { deps: { repo: PostRepoPort }; input: { workspaceId: string; idOrSlug: string } },
   _optional: Record<string, never> = {},
-): Promise<{ post: PostRecord }> {
+): Promise<{ post: PublicPostRecord }> {
+  if (!isHomeHandle({ selector: required.input.idOrSlug })) return lookupAdminPostByIdOrSlug(required);
+  const exact = await lookupExact(required);
+  if (exact?.post.kind === "post") return exact;
   try {
-    return await lookupAdminPostByIdOrSlug(required);
-  } catch (error) {
-    if (!(error instanceof PostNotFoundError) || !isHomeHandle({ selector: required.input.idOrSlug })) throw error;
-    try {
-      return await lookupAdminPostByIdOrSlug({ ...required, input: { ...required.input, idOrSlug: ROOT_SLUG } });
-    } catch (rootError) {
-      if (!(rootError instanceof PostNotFoundError)) throw rootError;
-      throw new PostNotFoundError(
-        `${error.message} (the admin's '${HOME_PAGE_HANDLE}' handle means the page at slug '${ROOT_SLUG}', which no page claims; content_read.content_post without id lists real ids and slugs)`,
-      );
-    }
+    return await lookupAdminPostByIdOrSlug({ ...required, input: { ...required.input, idOrSlug: ROOT_SLUG } });
+  } catch (rootError) {
+    if (!(rootError instanceof PostNotFoundError)) throw rootError;
+    throw new PostNotFoundError(
+      `${rootError.message} (the admin's '${HOME_PAGE_HANDLE}' handle means the page at slug '${ROOT_SLUG}', which no page claims; content_read.content_post without id lists real ids and slugs)`,
+    );
   }
 }

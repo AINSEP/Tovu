@@ -75,11 +75,33 @@ it("does not resolve inherited property names as entity types", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("forwards the admin's `home` handle to the page read, so the server can resolve it to the root page", async () => {
+it("forwards the admin's `home` handle to the page read and resolves the root page back to that handle", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ post: { id: "root", slug: "/" } }));
   vi.stubGlobal("fetch", fetch);
-  await expect(lookupAdminNavigationEntity({ page: "pages", type: "page", id: "home" })).resolves.toEqual({ params: { slug: "/" } });
+  await expect(lookupAdminNavigationEntity({ page: "pages", type: "page", id: "home" })).resolves.toEqual({ params: { slug: "home" } });
   expect(fetch).toHaveBeenCalledWith("/api/admin/v1/workspaces/workspace-local/pages/home", expect.objectContaining({ credentials: "same-origin" }));
+});
+
+it("navigates the root page to the admin's home handle, not its stored '/' slug", async () => {
+  vi.spyOn(pagesApi, "getPage").mockResolvedValue({ post: { id: "root", slug: "/" } as AdminPost });
+  const navigate = vi.spyOn(router, "navigate");
+
+  await buildAdminAgentPages()["pages"]!.navigate({ entity: { type: "page", id: "root" } });
+
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/pages/home" });
+});
+
+it("navigates a real 'home' slug page by id, so the root alias cannot open the wrong page", async () => {
+  vi.spyOn(pagesApi, "getPage").mockImplementation(async ({ id }) => ({
+    post: (id === "root" ? { id: "root", slug: "/" } : { id: "page-real-home", slug: "home" }) as AdminPost,
+  }));
+  const navigate = vi.spyOn(router, "navigate");
+  const pages = buildAdminAgentPages()["pages"]!;
+
+  await pages.navigate({ entity: { type: "page", id: "root" } });
+  await pages.navigate({ entity: { type: "page", id: "page-real-home" } });
+
+  expect(navigate.mock.calls).toEqual([[{ routePath: "/pages/home" }], [{ routePath: "/pages/page-real-home" }]]);
 });
 
 it("treats a 404 from a content read as a navigation miss, not an internal failure", async () => {

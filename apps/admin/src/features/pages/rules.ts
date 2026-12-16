@@ -26,3 +26,15 @@ export const { pageAdminPath, themePageRowMenuItems, pagePickerValue } = createP
     actions: { details: { key: "details", label: "Details" }, edit: { key: "edit", label: "Edit" } },
   },
 });
+
+/**
+ * The one path segment the Pages editor route (`/:slug`, `panels.tsx`) takes for a page: `home`
+ * for the Page claiming `/`, the page's own id when its slug is literally `home`, and its slug
+ * otherwise. Derived from {@link pageAdminPath} rather than restating its precedence, so a
+ * caller that navigates by this handle and one that links by that path can never disagree.
+ *
+ * @complexity O(1).
+ */
+export function pageAdminHandle({ page }: { page: { id: string; slug: string } }, _optional: Record<string, never> = {}): string {
+  return pageAdminPath(page).slice(`/${PAGES_RESOURCE}/`.length);
+}

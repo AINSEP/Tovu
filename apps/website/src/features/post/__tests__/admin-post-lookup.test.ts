@@ -23,13 +23,41 @@ test("getAdminPostByIdOrSlug resolves the admin's 'home' handle to the page clai
   assert.equal(post.id, ROOT_PAGE.id);
 });
 
-test("a real page whose slug is 'home' keeps resolving to itself, not the root page", async () => {
+test("the 'home' handle resolves the root page even when another page owns the 'home' slug", async () => {
   const realHome = buildPostRecord({ id: "page-real-home", kind: "page", slug: "home" });
   const repo = new InMemoryPostRepo({}, { initialRows: [ROOT_PAGE, realHome] });
 
   const { post } = await getAdminPostByIdOrSlug({ deps: { repo }, input: { workspaceId: "workspace-1", idOrSlug: "home" } });
 
+  assert.equal(post.id, ROOT_PAGE.id);
+});
+
+test("a page whose slug is 'home' stays reachable by its own id", async () => {
+  const realHome = buildPostRecord({ id: "page-real-home", kind: "page", slug: "home" });
+  const repo = new InMemoryPostRepo({}, { initialRows: [ROOT_PAGE, realHome] });
+
+  const { post } = await getAdminPostByIdOrSlug({ deps: { repo }, input: { workspaceId: "workspace-1", idOrSlug: realHome.id } });
+
   assert.equal(post.id, realHome.id);
+});
+
+test("a post whose slug is 'home' is not hijacked by the page alias", async () => {
+  const homePost = buildPostRecord({ id: "post-home", kind: "post", slug: "home" });
+  const repo = new InMemoryPostRepo({}, { initialRows: [ROOT_PAGE, homePost] });
+
+  const { post } = await getAdminPostByIdOrSlug({ deps: { repo }, input: { workspaceId: "workspace-1", idOrSlug: "home" } });
+
+  assert.equal(post.id, homePost.id);
+});
+
+test("'home' stays the root alias when no page claims '/', even if a page owns the 'home' slug", async () => {
+  const realHome = buildPostRecord({ id: "page-real-home", kind: "page", slug: "home" });
+  const repo = new InMemoryPostRepo({}, { initialRows: [realHome] });
+
+  await assert.rejects(
+    () => getAdminPostByIdOrSlug({ deps: { repo }, input: { workspaceId: "workspace-1", idOrSlug: "home" } }),
+    (error: unknown) => error instanceof PostNotFoundError && error.message.includes("slug '/'"),
+  );
 });
 
 test("a miss that is not the home handle keeps Jini's own not-found error", async () => {

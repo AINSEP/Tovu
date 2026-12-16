@@ -4,6 +4,7 @@ import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import { ApiError } from "@/lib/admin-http/request";
 import { postsApi } from "../features/posts/posts-host-ports";
 import { pagesApi } from "../features/pages/api/pages-api";
+import { pageAdminHandle } from "../features/pages/rules";
 import { menusApi } from "../features/menus/menus-host-ports";
 import { widgetsApi } from "../features/widgets/widgets-host-ports";
 
@@ -31,7 +32,7 @@ const lookups: Readonly<Record<string, (required: { id: string }) => Promise<Res
   },
   page: async ({ id }, _options = {}) => {
     const post = await nullOnNotFound({ lookup: async () => (await pagesApi.getPage({ id })).post });
-    return post ? { params: { slug: post.slug } } : null;
+    return post ? { params: { slug: pageAdminHandle({ page: post }) } } : null;
   },
   post: async ({ id }, _options = {}) => {
     const post = await nullOnNotFound({ lookup: async () => (await postsApi.getPost({ id })).post });
