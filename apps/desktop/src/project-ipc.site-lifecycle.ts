@@ -124,12 +124,19 @@ async function siteRssOverTime({ state, server, snapshot, siteDir, at, quietMs, 
   }
   if (state.rss?.pid !== root.pid) {
     state.rss = { pid: root.pid, since: snapshot.sampledAt };
-    const runs = await server.inspectRuns?.();
-    const site = redactSecrets({ input: basename(siteDir) }).replace(/[\r\n]/g, " ");
-    warn?.({ message: `Site ${site} is using too much memory (RSS ${rssBytes} bytes, limit ${SITE_RSS_LIMIT} bytes, active runs ${runs ?? "unknown"}). Waiting for a quiet period before restarting.` });
+    await warnHighSiteRss({ server, siteDir, rssBytes, warn });
     return false;
   }
   return snapshot.sampledAt - state.rss.since >= Math.max(120_000, quietMs);
+}
+
+/** One warning when a site's RSS first crosses the limit; names the active runs so the log explains the wait. O(1). */
+async function warnHighSiteRss({ server, siteDir, rssBytes, warn }: {
+  server: OpenSiteEntry["server"]; siteDir: string; rssBytes: number | undefined; warn: LifecycleDeps["warn"];
+}, _options = {}): Promise<void> {
+  const runs = await server.inspectRuns?.();
+  const site = redactSecrets({ input: basename(siteDir) }).replace(/[\r\n]/g, " ");
+  warn?.({ message: `Site ${site} is using too much memory (RSS ${rssBytes} bytes, limit ${SITE_RSS_LIMIT} bytes, active runs ${runs ?? "unknown"}). Waiting for a quiet period before restarting.` });
 }
 
 /** Cached or failed reads must not extend an RSS observation, nor can another boot's PID. */
