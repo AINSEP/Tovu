@@ -118,7 +118,11 @@ test("convert-legacy-doc-pages-to-html: dry run preserves authored pages; apply 
     assert.match(runScript(dbPath), /DRY RUN: 'contact' would convert/);
     assert.deepEqual(readRows(), before);
     assert.deepEqual(fs.readFileSync(dbPath), bytes);
-    assert.match(runScript(dbPath, ["--apply"]), /CONVERTED: 'contact'/);
+    const applyOutput = runScript(dbPath, ["--apply"]);
+    // The restore point is captured through the process copy coordinator before the first write;
+    // before the 2026-12-09 fix this crashed with `copies` undefined.
+    assert.match(applyOutput, /RESTORE POINT CAPTURED/);
+    assert.match(applyOutput, /CONVERTED: 'contact'/);
     const after = readRows();
     for (const row of after) {
       const original = before.find((prior) => prior.id === row.id)!;

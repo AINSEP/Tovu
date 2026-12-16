@@ -7,6 +7,10 @@
  * re-run free.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 import Database from "better-sqlite3";
@@ -14,6 +18,9 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 
 import { backfillTrashedItems } from "../backfill-trashed-items.js";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+const SCRIPT = path.join("development", "scripts", "backfill-trashed-items.ts");
 
 const WORKSPACE_ID = "ws-backfill";
 const NOW = "2026-09-20T00:00:00.000Z";
@@ -34,8 +41,8 @@ interface Row {
   actor_principal_id: string;
 }
 
-function openMigratedDb(): Database.Database {
-  const client = new Database(":memory:");
+function openMigratedDb(filePath = ":memory:"): Database.Database {
+  const client = new Database(filePath);
   migrate(drizzle(client), { migrationsFolder: "apps/website/src/platform/db/drizzle" });
   client
     .prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)")
@@ -254,4 +261,21 @@ test("backfill preserves each domain's workspace ownership across two workspaces
       assert.equal(row.workspace_id, workspaceId);
     }
   }
+});
+
+test("--apply captures a restore point through the process copy coordinator before writing", (t) => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "backfill-trashed-items-apply-"));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const dbPath = path.join(scratch, "content.db");
+  openMigratedDb(dbPath).close();
+
+  const output = execFileSync("node", ["--import", "tsx", SCRIPT, "--db", dbPath, "--apply"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  });
+
+  // Before the 2026-12-09 fix this crashed inside captureRestorePoint (`copies` was undefined), so
+  // the restore-point line is the regression witness, not just the final summary.
+  assert.match(output, /RESTORE POINT CAPTURED/);
+  assert.match(output, /Done: 0 row\(s\) indexed/);
 });
