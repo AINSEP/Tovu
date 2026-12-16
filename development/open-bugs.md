@@ -3,6 +3,18 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-16 — Main "Test a branch" red; 6 root tests newly failing since 12-14 (found by tovu-61, run 49723589688 at 95f5e14dd3)
+
+- Admin: 51 + 67 failures, the same counts as 12-14 run 49213152236 (old debt, red since at least 12-07). Root: shards 2, 6 and 7 failed; shards 1, 3, 4, 5 and 8 were cancelled.
+- New since 12-14 (Jini 0.7.20 → 0.7.24 plus the commits in between):
+  - a locally sealed plugin with unchanged approved capabilities still needs a fresh owner card
+  - a post save through the composed repo is seen by the public media-rendition reader on the next request
+  - knownInstallRefusal: a publish failure is 500 with the fallback text and no host path
+  - plugin-enable rule: only an explicit enabled:false is a plain edit
+  - the publish approval card warns about the disabled enforcement for an disabled policy
+  - the publish approval card warns about the new prompt for an enabled policy
+- Also seen: identity-settings.unit.test.ts owner reset fails with "Cannot read properties of undefined (reading 'clear')" in @jini-ai/user-management recovery-codes.js:64; charts-recharts 0.7.16 plugin files are missing (pin still stale).
+
 ## 2026-12-15 — P1 · Desktop 0.1.40: composer stuck on "Waiting for the active model catalog." after a reply (found by tovu-61 from owner screenshot)
 
 - Desktop 0.1.40 (Jini chat 0.7.20, which has fc07bfe41's catalog-mismatch retry), site open-marketing, Claude / Opus 5.5. After a finished reply, send is blocked with "Waiting for the active model catalog."; no Retry shown.
