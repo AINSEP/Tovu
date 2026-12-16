@@ -128,6 +128,26 @@ async function prepareTargetInputs(required: Parameters<typeof prepareTargetInpu
   return { ...required.input, items };
 }
 
+/** Jini classifies a Posts/Pages miss as `CONTENT_POST_NOT_FOUND: <stored kind> '<id>' was not found`
+ * (`@jini-ai/cms` posts/post-tool-errors.ts over posts/post-read.ts). Pages share the post reader,
+ * so an unknown page id is reported as a post. */
+const CONTENT_POST_MISS = /^CONTENT_POST_NOT_FOUND: (?:post|page) '([^']+)' was not found$/;
+
+/** Restate a content_post miss in plain words with the kind the CALLER asked for. The card is
+ * Tovu's, and the owner should hear the kind they asked about rather than the stored one; the coded
+ * original stays on `cause`, because the delegated wire carries only `BAD_REQUEST` for a tool-input
+ * failure and the domain code has no slot of its own there.
+ * @returns the rewritten ToolInputError, or `error` unchanged when it is not a recognized miss.
+ * @complexity O(message length).
+ */
+function plainContentPostMiss({ error, input }: { error: unknown; input: Readonly<Record<string, unknown>> }, _options = {}): unknown {
+  if (!(error instanceof ToolInputError)) return error;
+  const id = CONTENT_POST_MISS.exec(error.message)?.[1];
+  if (id === undefined) return error;
+  const kind = input.kind === "page" ? "page" : "post";
+  return new ToolInputError({ message: `No ${kind} with id ${id} was found.` }, { cause: error });
+}
+
 /** One CMS input adapter for all post/page/media selectors. Apply inside site scoping, outside
  * approval, before batching: lookup follows the domain permission floor on the selected site's
  * dependencies, and the original handler still enforces record-specific permissions.
@@ -142,6 +162,7 @@ export function applyContentTargetInputs({ registrations, deps }: { registration
     const target = contentTarget({ registration });
     if (!target) return registration;
     const toolId = registration.descriptor.id;
+    const rewrapMiss = toolId === "content_read.content_post" ? plainContentPostMiss : undefined;
     return { ...registration,
       normalizeInput: async ({ input }, options) => {
         const normalized = normalizeTarget({ input, target, toolId });
@@ -150,7 +171,11 @@ export function applyContentTargetInputs({ registrations, deps }: { registration
       },
       handler: withModelFacingErrors({ handlers: { target: async (ctx, options) => {
         const input = await prepareTargetInputs({ input: requireInputRecord({ input: ctx.input }), target, toolId, deps, principalId: ctx.principal.id });
-        return registration.handler({ ...ctx, input }, options);
+        try {
+          return await registration.handler({ ...ctx, input }, options);
+        } catch (error) {
+          throw rewrapMiss ? rewrapMiss({ error, input }) : error;
+        }
       } }, rules: toolId.startsWith("pages_") ? [forbiddenRule({ domainPrefix: "PAGES", error: ForbiddenError })] : [] }).target!,
     };
   });

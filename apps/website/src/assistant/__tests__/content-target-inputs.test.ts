@@ -14,7 +14,11 @@ import { deriveContentReadRegistrations } from "../content-read-tool.js";
 import { applyBatchInputs } from "../batch-tool-inputs.js";
 import { executeRegisteredTool } from "./fixtures/execute-registered-tool.js";
 import { withContentTargets } from "./fixtures/content-target-inputs.js";
-import { withBatchInput, type BatchResult } from "@jini-ai/core";
+import { buildPostRegistrations } from "../../features/post/tool-registrations.js";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
+import { ToolInputError, withBatchInput, type BatchResult, type ToolExecutionContext } from "@jini-ai/core";
 import { permanentDeleteAgentToolCatalog } from "../../features/permanent-delete/tool-registrations.js";
 import { getSeoAgentToolCatalog } from "@jini-ai/cms/seo";
 
@@ -69,6 +73,29 @@ test("shared content target input handles media card reads and list batches, met
   }
   assert.equal((await mediaRepo.findById({ workspaceId: "w", id: "asset-1" }))!.alt, "A dashboard");
   assert.equal((await mediaRepo.findById({ workspaceId: "w", id: "asset-2" }))!.status, "trashed");
+});
+
+test("a missing page read is restated in plain words with the requested kind; the coded error stays on cause", async () => {
+  const { deps } = bareDeps();
+  // The REAL post registration, so the message under test is Jini's own classification, not a
+  // hand-written string: Posts and Pages share the post reader, which names the stored kind.
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const cards = deriveContentReadRegistrations({ sourceRegistrations: buildPostRegistrations(deps as never, { surfaceExchanges }) });
+  const [registration] = withContentTargets({ deps, registrations: cards.filter(card => card.descriptor.id === "content_read.content_post") });
+  assert.ok(registration);
+  const context: ToolExecutionContext = { executionId: "e", principal: { id: "caller" }, run: { id: "r" }, input: { id: "999999", kind: "page" }, signal: new AbortController().signal };
+  await assert.rejects(() => registration.handler(context), (error: unknown) => {
+    assert.ok(error instanceof ToolInputError);
+    assert.equal(error.message, "No page with id 999999 was found.");
+    assert.doesNotMatch(error.message, /CONTENT_POST_NOT_FOUND|HTTP/);
+    // The domain code is machine-readable on cause, not in the sentence the owner reads.
+    assert.match(((error as Error).cause as Error).message, /^CONTENT_POST_NOT_FOUND: post '999999' was not found$/);
+    return true;
+  });
+  const result = await executeRegisteredTool({ registration, input: { id: "999999", kind: "page" } });
+  assert.equal(result.status, "failed");
+  assert.equal(result.errorKind, "validation");
+  assert.equal(result.error, "No page with id 999999 was found.");
 });
 
 test("shared lookup follows authorization for reads and writes", async () => {
