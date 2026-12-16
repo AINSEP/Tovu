@@ -602,10 +602,13 @@ export async function pollChat({ origin, cookie, conversationId }, { request = f
  * @complexity O(frames + checkpoint projection work); O(retained run events) in the finalizer.
  */
 async function chatTurnInServer({ urls, conversationId, turnNumber, screenshot, frameDurationMs }) {
-  const { createAssistantRunFinalizer } = await import(urls.finalizer);
-  const { createChatRunLedger } = await import(urls.ledger);
-  const { openChatDb } = await import(urls.database);
-  const { resolveSiteDatabasePaths } = await import(urls.paths);
+  // Inspector-evaluated code has no dynamic import() in Electron-as-node ("A dynamic import callback
+  // was not specified"). require(esm) loads the same module instances the server already holds.
+  const load = (url) => process.getBuiltinModule("node:module").createRequire(url)(process.getBuiltinModule("node:url").fileURLToPath(url));
+  const { createAssistantRunFinalizer } = load(urls.finalizer);
+  const { createChatRunLedger } = load(urls.ledger);
+  const { openChatDb } = load(urls.database);
+  const { resolveSiteDatabasePaths } = load(urls.paths);
   const { chatDbPath } = resolveSiteDatabasePaths({ dir: process.env.TOVU_SITE_DIR }, { reserveIdentity: false });
   const db = openChatDb({ filePath: chatDbPath });
   const ledger = createChatRunLedger({ store: db });
