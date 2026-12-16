@@ -267,11 +267,8 @@ test("plugins_set_enabled has a DERIVED_RISK_BY_TOOL_ID entry — the wiring gat
   assert.equal(pluginsDerivedRisk.get(SET_ENABLED), "mutates-durable-state");
 });
 
-test("plugins_set_enabled is redeemable from the MCP-UI callback endpoint — its confirmation dialog posts back through it", () => {
-  assert.ok(
-    MCP_UI_REDEEMABLE_TOOL_IDS.has(SET_ENABLED),
-    "a confirmation dialog whose tool id is not on the allowlist can never resolve — the call would park until it expires",
-  );
+test("plugins_set_enabled cannot be invoked through an MCP-UI callback", () => {
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(SET_ENABLED), false);
 });
 
 // ---------------------------------------------------------------------------

@@ -308,7 +308,7 @@ test('the shared domain confirmer refuses commerce without an interactive channe
   assert.equal(f.calls(), 0);
 });
 
-// L11 Stryker: the rule matchers (`namespace === && key ===` → `||`, http-method DELETE, plugin-enable,
+// L11 Stryker: the rule matchers (`namespace === && key ===` → `||`, http-method DELETE,
 // export-commit) and the `plan`/`direct` short-circuit survived. One table per rule, both directions.
 test('execution-setting rule: only an exact namespace AND key pair escalates', () => {
   for (const toolId of ['settings_set_value', 'settings_clear_value']) {
@@ -329,9 +329,8 @@ test('http-method rule: only a DELETE (any case) is a delete', () => {
   }
 });
 
-test('plugin-enable rule: only an explicit enabled:false is a plain edit', () => {
-  assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input: { enabled: false } }), 'edit');
-  for (const input of [{ enabled: true }, { enabled: 'false' }, { enabled: 0 }, {}]) assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input }), 'escalation', JSON.stringify(input));
+test('enabling and disabling plugins are both direct edits', () => {
+  for (const enabled of [true, false]) assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input: { enabled } }), 'edit');
 });
 
 test('export-commit rule: only dryRun:true is an edit', () => {

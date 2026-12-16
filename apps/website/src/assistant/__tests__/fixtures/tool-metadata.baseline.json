@@ -3132,9 +3132,8 @@
       "confirmation": "direct"
     },
     "plugins_set_enabled": {
-      "class": "escalation",
-      "confirmation": "plan",
-      "rule": "plugin-enable"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "plugins_uninstall": {
       "class": "trash",
@@ -4036,7 +4035,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4139,7 +4137,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4184,8 +4181,6 @@
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
-    "routine_create",
-    "routine_set_enabled",
     "routine_delete",
     "sites_update_config",
     "sites_set_home",
@@ -4225,7 +4220,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4264,8 +4258,6 @@
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
-    "routine_create",
-    "routine_set_enabled",
     "routine_delete",
     "sites_update_config",
     "sites_set_home",

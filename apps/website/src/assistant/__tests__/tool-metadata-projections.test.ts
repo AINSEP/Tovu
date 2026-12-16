@@ -30,7 +30,7 @@ test('projected search, approval and callback metadata exactly matches the revie
   assert.deepEqual([...MCP_UI_REDEEMABLE_TOOL_IDS].sort(), [...baseline.redeemableIds].sort());
   assert.deepEqual([...nativeToolMetadata.exchangeOnlyIds].sort(), [...baseline.exchangeOnlyIds].sort());
   assert.equal(nativeToolMetadata.byId.credential_save?.approval?.input, 'human-form');
-  assert.equal(nativeToolMetadata.byId.plugins_set_enabled?.approval?.rule, 'plugin-enable');
+  assert.deepEqual(nativeToolMetadata.byId.plugins_set_enabled?.approval, { class: 'edit', confirmation: 'direct' });
 });
 
 test('every baseline ID retains its exchange and fresh-callback refusal rules', () => {
