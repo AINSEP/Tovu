@@ -73,7 +73,7 @@ const FS_FILES_DENYLIST = {
    * property `secrets` gets above.
    *
    * `.ssh`, `.azure`, `.gnupg` (2026-12-16) — the rest of the owner's home-directory credential
-   * stores, added when `local_file_read` (`local-file-tool.ts`) opened absolute-path reads of the
+   * stores, added when absolute-path reads of the
    * whole machine; this list stays the single place that decides what is never readable.
    */
   segments: new Set(["secrets", ".aws", ".docker", ".kube", "gcloud", "gh", ".tovu", ".ssh", ".azure", ".gnupg"]),

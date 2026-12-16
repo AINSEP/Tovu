@@ -1,4 +1,5 @@
-import { isAbsolute, parse, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, parse, relative, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolveFsFilePath } from './fs-files.js';
 import { FsFilePathError } from "@jini-ai/platform/fs/guarded-reader";
@@ -104,6 +105,13 @@ function readRequestPath({ requestedPath, scope, root, filesystemAccess }: {
   return { resolveRoot: scope.selectedRoot, path, ioRoot: scope.rootPath };
 }
 
+/** `auth.json` is too common a name for the shared basename deny list, but inside `.codex` it is the
+ *  Codex CLI's login, which local-full reads must never reach. A symlink to it is followed first. */
+function isCodexLogin({ target }: { target: string }, _optional = {}): boolean {
+  const real = (() => { try { return realpathSync(target); } catch { return target; } })();
+  return basename(real) === 'auth.json' && basename(dirname(real)) === '.codex';
+}
+
 /** Keep the site as the final I/O root for site reads. An external owner-picked folder uses its
  * canonical directory as the read base; no write authority is added. Jini checks the selected-root
  * contract and checks the target again during the actual read/list. Absolute/~/ paths are accepted
@@ -120,6 +128,7 @@ export function resolveSiteFileRequest({ routeDeps, root, relativePath }: {
     const requestedPath = (relativePath ?? '.').replace(/^~\//, () => homeDir + sep);
     const request = readRequestPath({ requestedPath, scope, root, filesystemAccess: routeDeps.filesystemAccess?.() ?? 'restricted' }, {});
     const target = resolveFsFilePath({ rootPath: request.resolveRoot, relativePath: request.path });
+    if (isCodexLogin({ target })) throw new FsFilePathError({ message: 'path is a credential file and is never readable' });
     return { rootPath: request.ioRoot, relativePath: relative(request.ioRoot, target) || '.' };
   } catch (error) {
     if (error instanceof FsFilePathError) throw new FsFilePathError({ message: `${error.message}. ${FS_FOLDER_READ_RECOVERY}` });

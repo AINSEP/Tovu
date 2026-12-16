@@ -46,7 +46,6 @@ import { consentToolHost } from "#src/features/consent/host-bindings";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { contributeSiteGuideTools } from "./site-guide-tools.js";
 import { contributeAgentPauseTools } from "./agent-pause-tools.js";
-import { contributeLocalFileTools } from "#src/features/fs-files/local-file-tool";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
 import { requireHumanConfirm as requireRoutineHumanConfirm } from "#src/contracts/core/human-confirm";
@@ -478,7 +477,6 @@ export function installFirstPartyToolContributors(
   installWorkspaceToolContributors(contributions);
   installAdminParityTools({ contributions });
   contributions.contributors.register({ contribution: contributeLocalAccessTools({ host: localAccess }) });
-  contributions.contributors.register({ contribution: contributeLocalFileTools({ env }) });
   if (routines) contributions.contributors.register({ contribution: contributeRoutineTools({ ...routines, requireHumanConfirm: requireRoutineHumanConfirm }) });
   installStorageTools(contributions, { siteStorage });
 }

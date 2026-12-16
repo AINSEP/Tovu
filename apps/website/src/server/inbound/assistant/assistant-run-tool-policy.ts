@@ -41,15 +41,20 @@ function runHostLock({ isOwner, env }: { isOwner: boolean; env: NodeJS.ProcessEn
  * other agent, which broke all OpenCode/Codex owner chats. Those agents get Jini's default level, which
  * for them runs without a folder limit (the owner chose "full access, unprotected"). */
 export function runFilesystemAccess(required: { snapshot: Pick<Awaited<ReturnType<typeof readAssistantRunToolPolicy>>, 'isOwner' | 'lock' | 'effective' | 'def'> }, _optional = {}): 'local-full' | 'restricted' {
-  const { snapshot } = required;
-  const fullCli = snapshot.isOwner && snapshot.lock === undefined && snapshot.effective.enabled;
-  return fullCli && snapshot.def?.id === 'claude' ? 'local-full' : 'restricted';
+  return ownerHasFullMachine({ snapshot: required.snapshot }, {}) && required.snapshot.def?.id === 'claude' ? 'local-full' : 'restricted';
 }
 
-/** The same level for Tovu's own file tools, resolved at a daemon tool call from the run owner's
+/** The agent-independent half: a local owner with Full CLI on. Tovu's own file tools use this alone,
+ * because the Claude-only limit above is about what Jini can guard in a native CLI, not about them. */
+function ownerHasFullMachine(required: { snapshot: Pick<Awaited<ReturnType<typeof readAssistantRunToolPolicy>>, 'isOwner' | 'lock' | 'effective'> }, _optional = {}): boolean {
+  const { snapshot } = required;
+  return snapshot.isOwner && snapshot.lock === undefined && snapshot.effective.enabled;
+}
+
+/** The level for Tovu's own file tools (any agent), resolved at a daemon tool call from the run owner's
  * snapshot rather than a second flag. O(one policy read). */
 export async function resolveRunFilesystemAccess(required: AssistantRunToolPolicyInput, _optional = {}): Promise<'local-full' | 'restricted'> {
-  return runFilesystemAccess({ snapshot: await readAssistantRunToolPolicy(required, {}) });
+  return ownerHasFullMachine({ snapshot: await readAssistantRunToolPolicy(required, {}) }, {}) ? 'local-full' : 'restricted';
 }
 
 /** One source of truth for the selected CLI's prelaunch decision. */

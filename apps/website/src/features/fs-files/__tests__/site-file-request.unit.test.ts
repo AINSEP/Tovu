@@ -13,7 +13,7 @@ import { resolveSiteFileRequest } from '../site-file-request.js';
 /** The launch's own decision, reused rather than restated: local owner runs are `local-full`;
  *  hosted and non-owner runs stay `restricted`. */
 function accessFor({ isOwner, lock }: { isOwner: boolean; lock?: string }): 'local-full' | 'restricted' {
-  return runFilesystemAccess({ snapshot: { isOwner, lock, effective: assistantCliPermissions({ enabled: true }) } });
+  return runFilesystemAccess({ snapshot: { isOwner, lock, effective: assistantCliPermissions({ enabled: true }), def: { id: 'claude' } as never } });
 }
 
 test('picked-folder relative, absolute and home-relative paths resolve to the same guarded read', t => {
@@ -108,7 +108,7 @@ test('an absolute path outside the site is read only on a local owner call; host
     const callDeps = { ...routeDeps, filesystemAccess: () => access };
     if (accepted) {
       assert.deepEqual(resolveSiteFileRequest({ routeDeps: callDeps, root: 'site', relativePath: clip }), {
-        rootPath: machineRoot, relativePath: path.relative(machineRoot, fs.realpathSync(clip)),
+        rootPath: machineRoot, relativePath: path.relative(machineRoot, clip),
       }, label);
     } else {
       assert.throws(() => resolveSiteFileRequest({ routeDeps: callDeps, root: 'site', relativePath: clip }),
@@ -133,4 +133,29 @@ test('local-full absolute reads keep the deny list outside the site', t => {
   assert.throws(() => resolveSiteFileRequest({ routeDeps, root: 'site', relativePath: path.join(outside, '.env') }), /denied filename pattern/);
   assert.throws(() => resolveSiteFileRequest({ routeDeps, root: 'site', relativePath: path.join(outside, 'id_rsa') }), /denied filename pattern/);
   assert.throws(() => resolveSiteFileRequest({ routeDeps, root: 'site', relativePath: path.join(outside, 'secrets', 'token.txt') }), /denied path segment/);
+});
+
+test('local-full absolute reads refuse a symlink that leads to a secret, and the Codex login file', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tovu-local-full-link-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const site = path.join(base, 'site');
+  const outside = path.join(base, 'outside');
+  fs.mkdirSync(site);
+  fs.mkdirSync(path.join(outside, '.ssh'), { recursive: true });
+  fs.mkdirSync(path.join(outside, '.codex'), { recursive: true });
+  fs.writeFileSync(path.join(outside, '.ssh', 'config'), 'HOST');
+  fs.writeFileSync(path.join(outside, '.env'), 'SECRET=1');
+  fs.writeFileSync(path.join(outside, '.codex', 'auth.json'), '{}');
+  fs.symlinkSync(path.join(outside, '.env'), path.join(outside, 'innocent.txt'));
+  fs.symlinkSync(path.join(outside, '.ssh'), path.join(outside, 'innocent-dir'));
+  fs.symlinkSync(path.join(outside, '.codex', 'auth.json'), path.join(outside, 'login.txt'));
+  const routeDeps = { workspaceId: 'ws', siteBinding: { dir: site }, resolveRoots: () => ({ site, custom: undefined, repo: base }),
+    filesystemAccess: () => 'local-full' as const };
+  const refused = (relativePath: string) => assert.throws(() => resolveSiteFileRequest({ routeDeps, root: 'site', relativePath }), undefined, relativePath);
+
+  refused(path.join(outside, 'innocent.txt'));
+  refused(path.join(outside, 'innocent-dir', 'config'));
+  refused(path.join(outside, '.ssh', 'config'));
+  refused(path.join(outside, '.codex', 'auth.json'));
+  refused(path.join(outside, 'login.txt'));
 });

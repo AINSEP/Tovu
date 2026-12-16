@@ -73,7 +73,6 @@ import { catalog as siteGuideCatalog } from "../../server/runtime/composition/si
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
 import { siteUpdateCatalog } from "../../features/site-update/tools.js";
 import { storageAgentToolCatalog } from "../../features/storage/agent-tools.js";
-import { localFileAgentToolCatalog } from "../../features/fs-files/local-file-tool.js";
 import { convertVideoToolDefinition } from "@jini-ai/cms/media";
 import { mediaUsageCatalog } from "../../features/media/tool-registrations.js";
 import { withLargeUploadRouting } from "@jini-ai/cms/media/site/large-upload-routing";
@@ -359,7 +358,6 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "site-update": siteUpdateCatalog,
   // eae21fbc5 (ST-15c): `site_storage_report`/`site_storage_cleanup` over the serving storage port.
   "system-storage": storageAgentToolCatalog as unknown as AgentToolDefinition[],
-  "local-files": localFileAgentToolCatalog,
   "assistant-history": [...assistantHistoryToolCatalog.values()],
   "media-generation": mediaGenerationAgentToolCatalog() as unknown as AgentToolDefinition[],
   "media-providers": mediaProvidersAgentToolCatalog as unknown as AgentToolDefinition[],

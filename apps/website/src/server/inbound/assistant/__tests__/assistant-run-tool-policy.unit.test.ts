@@ -39,6 +39,8 @@ test('the site-side file access resolver reuses the launch decision: local owner
     agentId: 'claude', env, getDef: ({ id }) => getAgentDef({ id }) ?? null });
 
   assert.equal(await read('owner', {}), 'local-full');
+  // Tovu's own tools are not limited to the Claude CLI the way the native launch is.
+  assert.equal(await resolveRunFilesystemAccess({ deps, principalId: 'owner', agentId: 'codex', env: {}, getDef: ({ id }) => getAgentDef({ id }) ?? null }), 'local-full');
   assert.equal(await read('owner', { TOVU_HOSTED: '1' }), 'restricted');
   assert.equal(await read('guest', {}), 'restricted');
 });
