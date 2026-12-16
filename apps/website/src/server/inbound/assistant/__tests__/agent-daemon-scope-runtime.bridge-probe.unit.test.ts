@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { spawn as spawnChild, type SpawnOptions } from "node:child_process";
 import test, { type TestContext } from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
-import { createScopeBridge, startBridgeProbe } from "../agent-daemon-scope-runtime.js";
+import { createScopeBridge, startBridgeProbe, warmClaudeEnabled } from "../agent-daemon-scope-runtime.js";
+
+test("warm Claude defaults to local only and hosted restrictions override the switch", () => {
+  assert.equal(warmClaudeEnabled({ env: {} }), true);
+  assert.equal(warmClaudeEnabled({ env: { TOVU_WARM_CLAUDE: "0" } }), false);
+  assert.equal(warmClaudeEnabled({ env: { TOVU_WARM_CLAUDE: "1", TOVU_HOSTED: "1" } }), false);
+});
 
 /**
  * `startBridgeProbe` takes the process spawner as a port. These tests inject a recording spawner

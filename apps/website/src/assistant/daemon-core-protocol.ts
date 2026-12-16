@@ -24,6 +24,14 @@ export const daemonCoreRequest = createDaemonCoreRequestSchema({ cliConsentKeys,
 export const daemonPlaybookRequest = z.object({ operation: z.literal("playbook"), input: z.object({}).strict() }).strict();
 export type DaemonPlaybookRequest = z.infer<typeof daemonPlaybookRequest>;
 
+// The site resolves the tenant and conversation from a previously accepted attempt.
+export const daemonPeerRequest = z.object({
+  operation: z.literal("peerMessage"),
+  input: z.object({ runId: id, uuid: id, sender: z.string().min(1).max(128), text: z.string().min(1),
+    reply: z.string().optional() }).strict(),
+}).strict();
+export type DaemonPeerRequest = z.infer<typeof daemonPeerRequest>;
+
 export const daemonCoreSnapshot = z.object({
   workspaceId: id, ownerPrincipalId: id,
   siteBinding: z.object({ dir: id, name: id }),

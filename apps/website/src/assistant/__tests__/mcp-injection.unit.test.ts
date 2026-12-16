@@ -24,7 +24,7 @@ test("under Electron, launches the bridge with the app binary and ELECTRON_RUN_A
 
   assert.equal(injection.command, "/Applications/Tovu.app/Contents/MacOS/Tovu");
   assert.deepEqual(injection.args, [SERVE_JS]);
-  assert.deepEqual(injection.env, { ELECTRON_RUN_AS_NODE: "1" });
+  assert.deepEqual(injection.env, { JINI_DELEGATED_RESULT_MARKERS: "1", ELECTRON_RUN_AS_NODE: "1" });
   assert.equal(injection.daemonUrl, DAEMON_URL);
 });
 
@@ -35,10 +35,10 @@ test("treats an inherited ELECTRON_RUN_AS_NODE as Electron even without process.
     env: { ELECTRON_RUN_AS_NODE: "1" },
   } });
 
-  assert.deepEqual(injection.env, { ELECTRON_RUN_AS_NODE: "1" });
+  assert.deepEqual(injection.env, { JINI_DELEGATED_RESULT_MARKERS: "1", ELECTRON_RUN_AS_NODE: "1" });
 });
 
-test("under plain Node, launches the bridge with node and adds no env", () => {
+test("under plain Node, launches the bridge with node and only the result-marker env", () => {
   const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: mintStub }, { runtime: {
     execPath: "/usr/local/bin/node",
     electronVersion: undefined,
@@ -47,8 +47,8 @@ test("under plain Node, launches the bridge with node and adds no env", () => {
 
   assert.equal(injection.command, "/usr/local/bin/node");
   assert.deepEqual(injection.args, [SERVE_JS]);
-  assert.equal(injection.env, undefined);
-  assert.equal("env" in injection, false);
+  assert.deepEqual(injection.env, { JINI_DELEGATED_RESULT_MARKERS: "1" });
+  assert.deepEqual(injection.env, { JINI_DELEGATED_RESULT_MARKERS: "1" });
 });
 
 test("defaults to this process's own runtime", () => {
@@ -56,7 +56,7 @@ test("defaults to this process's own runtime", () => {
 
   assert.equal(injection.command, process.execPath);
   // The test runner is plain Node.
-  assert.equal("env" in injection, false);
+  assert.deepEqual(injection.env, { JINI_DELEGATED_RESULT_MARKERS: "1" });
 });
 
 // Bridge credentials must resolve to the run's principal; a boot-wide proxy token cannot bind a run.
@@ -105,7 +105,7 @@ test("HTTP preparation requires sessions and receives only run-scoped inputs", a
   const endpoint = await injection.prepareHttp!({ runId: "run-42" }, { messageRelayNonce: "a".repeat(48), startupToolIds: ['site_guide'], diagnosticToolIds: ['registered'] });
   assert.equal(endpoint.token, "listener-only");
   assert.deepEqual(assembled, [{ runId: "run-42", url: DAEMON_URL, options: {
-    credential: "minted-for-run-42", messageRelayNonce: "a".repeat(48), startupToolIds: ['site_guide'], diagnosticToolIds: ['registered'],
+    credential: "minted-for-run-42", delegatedResultMarkers: true, messageRelayNonce: "a".repeat(48), startupToolIds: ['site_guide'], diagnosticToolIds: ['registered'],
   } }]);
   assert.deepEqual(sessionModes, [true]);
   assert.deepEqual(warn.mock.calls.map(call => call.arguments), [["[assistant-mcp] test listener closed"]]);

@@ -49,10 +49,24 @@
    right, same row" idiom `styles.css`'s own `.external-mcp-head` (h3/subtitle + "Add server") already
    uses one level up; see `ExternalMcpSettingsPanel.tsx`'s own header for why a Jini change (an
    `actions` slot on `SourceConfigItemCard`) was the alternative ruled out for this pass. */
+/* 2026-12-15 (owner): "Tools 8" sat OUTSIDE the grey server box, beside it. The grey box is now the
+   row itself at every width (it was the phone-only layout below): the Jini card inside goes
+   borderless and "Tools" sits in the same box, right after Remove. The card's class is
+   `jini-ui-source-config-item-card` (published `@jini-ai/ui`); the old `.source-config-item-card`
+   selector in the phone block matched nothing. */
 .external-mcp-source-row {
   display: flex;
   align-items: flex-start;
   gap: 0.6rem;
+  padding-right: 0.6rem;
+  background: var(--jini-bg-subtle, var(--surface-2));
+  border: 1px solid var(--jini-border, var(--border));
+  border-radius: var(--jini-radius-sm, var(--r-sm));
+}
+.external-mcp-source-row .jini-ui-source-config-item-card {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .external-mcp-source-card {
   flex: 1 1 auto;
@@ -482,13 +496,9 @@
   .external-mcp-source-row {
     flex-wrap: wrap;
     gap: 0;
-    padding-bottom: 10px;
-    background: var(--jini-bg-subtle, var(--surface-2));
-    border: 1px solid var(--jini-border, var(--border));
-    border-radius: var(--jini-radius-sm, var(--r-sm));
+    padding: 0 0 10px;
   }
   .external-mcp-source-card { flex: 1 1 100%; }
-  .external-mcp-source-row .source-config-item-card { border: 0; background: transparent; }
   .external-mcp-source-tools-open { margin: 0 0 0 42px; }
 }
 
@@ -580,4 +590,114 @@
 @container admin-content (max-width: 620px) {
   .external-mcp-source-connect { margin: 0 0 0 42px; }
   .external-mcp-source-connect + .external-mcp-source-tools-open { margin-left: 8px; }
+}
+
+/* ── Panel layout (2026-12-15, owner screenshot) ────────────────────────────────────────────────
+   `@jini-ai/mcp`'s `ExternalMcpSettingsPanel` renders these UNPREFIXED classes and ships no CSS for
+   them (the host supplies it; the rules once in `styles.css` were lost when the panel was extracted,
+   and the comments above still point at them). With none, the page showed the browser's default
+   `<p>` margins as a big gap under the tabs, the subtitle and "Add server" stacked on two rows with
+   the "+" touching its label, and an unstyled filled button under the server row. */
+.providers-page > .jini-ui-tab-bar {
+  /* `.providers-page` is a flex column with its own `gap`; the tab bar's 1.3rem bottom margin on top
+     of it doubled the space under the tabs. */
+  margin-bottom: 0;
+}
+.external-mcp-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* Text left, "Add server" right, on one row; wraps under the text on a very narrow pane. */
+.external-mcp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+.external-mcp-head > div {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.external-mcp-head h3 {
+  margin: 0 0 0.25rem;
+}
+.external-mcp-subtitle {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.external-mcp-add-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+/* Restart / drift notice and the saved-state line: the same quiet card as `.external-mcp-status`,
+   danger-coloured when it is an alert. Their paragraphs lose the default margins so the card pads
+   evenly. */
+.external-mcp-banner {
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--fg-2);
+  background: var(--jini-bg-subtle, var(--surface-2));
+  border: 1px solid var(--jini-border, var(--border));
+  border-radius: var(--jini-radius-sm, var(--r-sm));
+}
+.external-mcp-banner[role="alert"] {
+  color: var(--danger);
+}
+.external-mcp-banner :is(p, h4, ul) { margin: 0.4rem 0; }
+.external-mcp-banner > :first-child { margin-top: 0; }
+.external-mcp-banner > :last-child { margin-bottom: 0; }
+
+/* "Use a saved connection on this Mac" and its follow-up choices (Jini's
+   `ExternalMcpSharedChoice`, bare `<button>`s that would otherwise take the global filled-primary
+   reset): outline buttons in a wrapping row under the server box, in `.btn-secondary`'s colours. */
+.jini-external-mcp-shared-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--fg-2);
+}
+.jini-external-mcp-shared-choice button {
+  padding: 0.45rem 0.8rem;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--fg-2);
+  background: var(--jini-control-bg, var(--surface));
+  border: 1px solid var(--jini-control-border, var(--border));
+  border-radius: var(--r-sm);
+  box-shadow: none;
+  cursor: pointer;
+}
+.jini-external-mcp-shared-choice button:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--surface-2);
+  border-color: var(--accent-text);
+  opacity: 1;
+}
+.jini-external-mcp-shared-choice button:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+}
+.jini-external-mcp-shared-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.jini-external-mcp-shared-choice p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--muted);
+}
+.jini-external-mcp-shared-choice p[role="alert"] {
+  color: var(--danger);
 }

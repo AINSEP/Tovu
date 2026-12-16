@@ -11,7 +11,7 @@ import { createScopeLifetime } from "../agent-daemon-scope-lifetime.js";
  * for the process idle park, inventory, credentials and daemon store.
  */
 
-function fixture(_required = {}, _optional = {}) {
+function fixture({ closeSessions }: { closeSessions?: () => Promise<void> } = {}) {
   const log: string[] = [];
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const processActivity = {
@@ -19,7 +19,7 @@ function fixture(_required = {}, _optional = {}) {
     stop: () => { log.push("idle park stopped"); },
   };
   const lifetime = createScopeLifetime({
-    processActivity, lifecycle,
+    processActivity, lifecycle, ...(closeSessions ? { closeSessions } : {}),
     assistantInventory: { dispose: async () => { log.push("inventory disposed"); } },
     getRunCredentials: () => ({ revoke: ({ runId }: { runId: string }) => { log.push(`revoked ${runId}`); } }),
     getDaemonStore: () => ({ close: async () => { log.push("store closed"); } }),
@@ -66,6 +66,14 @@ test("dispose fences intake at once, cancels live runs, waits for held work, the
   assert.equal(timerFired, false, "owner retention timers are cleared");
   assert.equal(lifetime.ownerRetentionTimers.size, 0);
   assert.deepEqual(log, ["process hold", "revoked live-run", "cancel requested", "process release", "tracing disposed", "inventory disposed", "store closed"]);
+});
+
+test("shutdown releases warm process holds before waiting for activity to drain", { timeout: 1000 }, async () => {
+  let release!: () => void;
+  const { log, lifetime } = fixture({ closeSessions: async () => release() });
+  release = lifetime.idlePark.hold();
+  await lifetime.dispose();
+  assert.deepEqual(log, ["process hold", "process release", "tracing disposed", "inventory disposed", "store closed"]);
 });
 
 test("a scope leaves its process idle park running on dispose", async () => {

@@ -32,7 +32,7 @@ import {
   splitNodeStartupSecrets,
 } from "@jini-ai/sidecar/supervisor/node";
 import { siteLocalAccess } from "../boot/local-access.js";
-import { daemonConnection, siteIdleStopReply, desktopControlRequest } from "@tovu/contracts/daemon-connection";
+import { daemonConnection, siteIdleStopReply, desktopControlRequest, type SiteIdleRequest } from "@tovu/contracts/daemon-connection";
 import { delegatedAssistantDaemonConnection, resetAssistantDaemonConnectionForTests, setAssistantDaemonConnection } from "./assistant-daemon-connection.js";
 import { createDaemonSupervisor as createSidecarSupervisor } from "@jini-ai/sidecar/supervisor";
 import type { DaemonSupervisorRequired, DaemonSupervisor, DaemonSupervisorActionResult, SpawnedDaemonProcess as SidecarDaemonProcess, SupervisorScheduler } from "@jini-ai/sidecar/supervisor";
@@ -422,18 +422,19 @@ export async function restartVerifiedDaemon(input: { revision: string; pid?: num
   }
 }
 let delegated: { ready(): Promise<void>; isReady(): boolean; parking(required: { pid: number }, optional?: Record<string, never>): void; stop(): Promise<void> } | undefined;
-let idleStopHook: (() => Promise<{ idle: boolean }>) | undefined;
+type IdleStopHook = (request?: SiteIdleRequest) => Promise<{ idle: boolean; activeRuns?: number }>;
+let idleStopHook: IdleStopHook | undefined;
 
 /** Serving composition alone registers idle authority. No hook (exports/local-only boots) is busy.
  * @complexity O(1); retains one process-owned callback, cleared by the lifecycle test reset.
  */
-export function registerSiteIdleStopHook({ stopIfIdle }: { stopIfIdle: () => Promise<{ idle: boolean }> }, _options = {}): void {
+export function registerSiteIdleStopHook({ stopIfIdle }: { stopIfIdle: IdleStopHook }, _options = {}): void {
   idleStopHook = stopIfIdle;
 }
 
 /** The serving hook is an adapter boundary: rejection and invalid replies must never stop a site. */
-async function stopSiteIfIdle(): Promise<{ idle: boolean }> {
-  try { return siteIdleStopReply.parse(await idleStopHook?.()); }
+async function stopSiteIfIdle(request: SiteIdleRequest, _options = {}) {
+  try { return siteIdleStopReply.parse(await idleStopHook?.(request)); }
   catch { return { idle: false }; }
 }
 
@@ -514,7 +515,7 @@ function registerDelegatedDaemon({ input, parent }: {
   const channel = createNodeIpcChannel({ peer: parent }, { handle: async payload => {
     const notice = desktopControlRequest.parse(payload);
     if (notice.operation === "localAccess.apply") return siteLocalAccess.apply({ localAccess: notice.localAccess });
-    if (notice.operation === "stopIfIdle") return stopSiteIfIdle();
+    if (notice.operation === "stopIfIdle") return stopSiteIfIdle(notice);
     if (notice.operation !== "unavailable") throw new Error("unexpected desktop notice");
     if (delegatedAssistantDaemonConnection({}, {})?.pid === notice.pid) ready = false;
     return {};

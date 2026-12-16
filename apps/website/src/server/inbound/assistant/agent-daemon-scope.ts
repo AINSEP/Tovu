@@ -1,12 +1,13 @@
 import { createRunStartHandler, type RunStartRequired } from "./agent-daemon-run-start.js";
 import { createScopeApp } from "./agent-daemon-scope-http.js";
 import { createAttachmentRunFieldsResolver, createRunUserMessageDelivery, openScopeAttachments, mountScopeAttachments } from "./agent-daemon-scope-attachments.js";
-import { createScopeRuntime, createScopePromptAugmenter, createScopeBridge, createScopeAgentExecutor, startBridgeProbe } from "./agent-daemon-scope-runtime.js";
+import { warmClaudeEnabled, createScopeRuntime, createScopePromptAugmenter, createScopeBridge, createScopeAgentExecutor, startBridgeProbe } from "./agent-daemon-scope-runtime.js";
 import { createScopeToolRegistry, createScopeToolExecutor } from "./agent-daemon-scope-tools.js";
 import { createScopeLifetime } from "./agent-daemon-scope-lifetime.js";
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
+import { createNodeCredentialCrypto } from "@jini-ai/daemon/run-credentials";
 import { type ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
-import { type ToolAccessRun, createInMemoryEventLog, createRunLifecycle, type RunLifecycle } from "@jini-ai/daemon";
+import { createWarmClaudePool, type ToolAccessRun, createInMemoryEventLog, createRunLifecycle, createDelegatedResultCorrelation, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
 import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -15,6 +16,8 @@ import { TOOL_EXEC_TOKEN_ENV_VAR, AGENT_DAEMON_TOKEN_ENV_VAR } from "#src/assist
 import express from "express";
 import { type Principal } from "@jini-ai/core";
 import { traceRunLifecycle } from "./run-lifecycle-tracing.js";
+import { createToolResultMediaStore } from "./tool-result-media-store.js";
+import type { ObjectStore } from "@jini-ai/core/object-store";
 
 import type { AttachmentStore } from "@jini-ai/core/contracts/site/daemon-http";
 import { resolveBashProhibitionEnabled } from "./assistant-system-overlay.js";
@@ -99,6 +102,8 @@ export interface SiteScopeOptions {
 /** One reporter per authorized site: its tracker is that site's, so it is never shared across scopes. */
 export type ScopeReporterFactory = (required: { readonly siteId: string; readonly tracker: AgentDaemonCoreDeps["tracker"]; readonly logger: Logger }) => ErrorReporter;
 /** Resolved once per daemon process (two manifest reads), never per site, run or request. */
+// A desktop daemon can host multiple independently authorized sites.
+const warmPool = createWarmClaudePool();
 let processVersions: BuildVersions | undefined;
 /**
  * The production factory. A daemon process hosts several sites, so the site scope — not the OS
@@ -174,7 +179,13 @@ const ATTACHMENT_UPLOAD_DIRECTORY = routeDeps.siteStoragePaths.chatAttachmentsDi
 const logger = createConsoleLogger({ prefix: `[agent-daemon site=${siteId}]` });
 const reporter = (optional.createErrorReporter ?? createScopeReporter)({ siteId, tracker: routeDeps.tracker, logger });
 
-const tracing = createScopeTracing({ routeDeps });
+// One correlation shared by the lifecycle, the executor and the delegated routes: a result the bridge marks
+// is matched to its run only when all three see the same instance. Journal byte budgets stay off because
+// the finalizer re-reads a run's output without a cursor.
+const delegatedResultCorrelation = createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) }, {});
+// One store for the lifecycle that offloads images and the route that serves them back.
+const toolResultMediaStore = createToolResultMediaStore({ chatAttachmentsDir: ATTACHMENT_UPLOAD_DIRECTORY });
+const tracing = createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore });
 disposeAiTracing = tracing.dispose;
 const lifecycle = tracing.lifecycle;
 await lifecycle.rehydrate({}).catch((error: unknown) => {
@@ -190,7 +201,7 @@ await lifecycle.rehydrate({}).catch((error: unknown) => {
  * not fail loudly — every delivery would 409 while the agent sat blocked until its TTL expired.
  */
 const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-const lifetime = createScopeLifetime({ processActivity, lifecycle, assistantInventory, getRunCredentials: () => runCredentials, getDaemonStore: () => daemonStore, disposeAiTracing: () => disposeAiTracing() });
+const lifetime = createScopeLifetime({ processActivity, closeSessions: (): Promise<void> | undefined => agentExecutor.closeWarmSessions?.({ shutdown: true }), lifecycle, assistantInventory, getRunCredentials: () => runCredentials, getDaemonStore: () => daemonStore, disposeAiTracing: () => disposeAiTracing() });
 const { responses, ownerRetentionTimers, idlePark } = lifetime;
 
 // Site registrations, attachment tools, plugin guidance and federation have one owner: the
@@ -220,7 +231,13 @@ const assistantRuntimeGuidanceContext = new AsyncLocalStorage<AssistantRuntimeGu
 const assistantPromptAugmenter = createScopePromptAugmenter({ getAgentDef, bashProhibitionEnabled, assistantNativeToolsContext, assistantCliCapabilitiesContext, assistantRuntimeGuidanceContext, customInstructionsCache });
 
 const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential: (runId) => runCredentials.mint({ runId: runId }, {}) });
-const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor({ lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter });
+const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor({
+  lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation,
+  ...(warmClaudeEnabled({ env }) ? { warmClaude: {
+    pool: warmPool, hold: () => idlePark.hold(), persist: routeDeps.persistPeer,
+    revoke: ({ runId }) => runCredentials.revoke({ runId }, {}),
+  } } : {}),
+});
 
 // Initialize needs no callback credential; probe the real launch without minting a run token.
 // The run-scoped startup tool fetch is left out of it — see @jini-ai/daemon bridgePreflightEntry.
@@ -243,7 +260,7 @@ const captureEarlySession = createEarlySessionCapture({ sessions: routeDeps.agen
 const onStarted = createRunStartHandler({ state, env, routeDeps, reporter, siteTools, agentExecutor, startupMessage: agentRuntime.failures.startupMessage, customInstructionsCache, idlePark, getAgentDef, resolveAgentLaunch, resolveAssistantAgentId, assistantInventory, visibleRegistry, surfaceExchanges, frontendControl, captureEarlySession, bridgeInjection, resolvePermissionMode, probeAssistantChrome, tracing, runActiveContexts, assistantCliCapabilitiesContext, assistantNativeToolsContext, assistantRuntimeGuidanceContext, getAttachmentStore: () => attachmentStore, isDisposed: lifetime.isDisposed, resolveAttachmentRunFields, files: daemonRuntime }, { browserLease: optional.browserLease });
 
 const deliverRunUserMessage = createRunUserMessageDelivery({ principalByRunId, ATTACHMENT_UPLOAD_DIRECTORY, agentExecutor });
-const { app, routeHost } = createScopeApp({ env, authEnv, port, isDisposed: lifetime.isDisposed, responses, idlePark, lifecycle, principalByRunId, runCredentials, runOwners, agentExecutor, toolAccessRuns, revokedToolRuns, cleanupFailures, siteTools, routeDeps, onStarted, deliverRunUserMessage, assistantInventory, runActiveContexts, toolExecutor, surfaceExchanges, frontendControl, durableMessageIdsByRunId, reporter, logger });
+const { app, routeHost } = createScopeApp({ env, authEnv, port, isDisposed: lifetime.isDisposed, responses, idlePark, lifecycle, principalByRunId, runCredentials, runOwners, agentExecutor, toolAccessRuns, revokedToolRuns, cleanupFailures, siteTools, routeDeps, onStarted, deliverRunUserMessage, assistantInventory, runActiveContexts, toolExecutor, surfaceExchanges, frontendControl, durableMessageIdsByRunId, reporter, logger, delegatedResultCorrelation, toolResultMediaStore });
 
   attachmentStore = await openScopeAttachments({ ATTACHMENT_UPLOAD_DIRECTORY });
   mountScopeAttachments({ app, attachmentStore, routeHost, authEnv, idlePark });
@@ -299,13 +316,13 @@ const conversationStartLock = createConversationStartLock({}, {});
     revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers };
 }
 
-function createScopeTracing({ routeDeps }: { routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink"> }, _optional = {}) {
+function createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore }: { routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink">; delegatedResultCorrelation: DelegatedResultCorrelation; toolResultMediaStore: ObjectStore }, _optional = {}) {
 // The in-memory log bounds itself (a run's payloads are compacted 15 min after its `end`; at most
 // 1000 runs are held), and the durable transcript is `ai_chat_messages.events_json`. Dropping a run's
 // events when the lifecycle evicts its record gives both the same lifetime (memory cause 2, 2026-10-21).
 const eventLog = createInMemoryEventLog({});
 // Assistant runs → AI trace when a trace provider or analytics AI capability is configured.
-const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { dropEventsOnEviction: true }), sink: routeDeps.aiTraceSink });
+const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { dropEventsOnEviction: true, delegatedResultCorrelation, toolResultMedia: { store: toolResultMediaStore } }), sink: routeDeps.aiTraceSink });
   return tracing;
 }
 

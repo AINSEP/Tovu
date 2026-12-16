@@ -52,6 +52,16 @@ export function daemonFetch(optional: DaemonCallOptions = {}): typeof fetch {
   return trackFetch({ fetch: (input, init) => fetch(input, init), observability: optional.observability ?? UNTRACED });
 }
 
+// Deleting a chat must not wake a parked daemon. A browser disconnect never calls this.
+export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }): Promise<void> {
+  if (!isAssistantDaemonReady()) return;
+  const response = await daemonFetch()(`${getAgentDaemonUrl()}/api/chat-session/close`, {
+    method: "POST", headers: { ...assistantDaemonIdentityHeaders({ principalId }), "content-type": "application/json" },
+    body: JSON.stringify({ conversationId }), signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error("Claude is still connected to this chat. Try closing it again.");
+}
+
 /** Identity for a current-daemon call, from a server-verified owner and this process's live token.
  * Prior-daemon recovery retains its origin/token pair in run-daemon-http-client.ts. */
 export function assistantDaemonIdentityHeaders({ principalId }: { principalId: string }, _optional = {}): Record<string, string> {
