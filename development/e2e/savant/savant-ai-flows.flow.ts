@@ -146,6 +146,23 @@ flow("08", "activating an unstyled theme copy shows the styling-required message
   writeFileSync(cssFile!, "/* tovu:unstyled-structure-copy: write fresh CSS before activation. */\n");
   await api(s.page, `${WS_API}/themes/rescan`, { method: "POST", data: {} });
   const activeBefore = activeTheme(items((await api(s.page, `${WS_API}/themes`)).body));
+  // The assistant uses a tool. Exercise the card's separate HTTP path before opening chat.
+  await s.page.goto("/admin/themes?tab=static");
+  const toggle = s.page.getByRole("switch", { name: `Activate Savant Unstyled ${newId}`, exact: true });
+  const [refusal] = await Promise.all([
+    s.page.waitForResponse(r => r.url().endsWith(`${WS_API}/presentation`) && r.request().method() === "PATCH"),
+    toggle.click(),
+  ]);
+  expect(refusal.request().postDataJSON()).toEqual({ activeThemeId: newId });
+  expect(refusal.status()).toBe(400);
+  const body = await refusal.json();
+  expect(body).toEqual({ error: THEME_STYLING_REQUIRED_MESSAGE });
+  await expect(s.page.locator(".themes-page .notice.error")).toHaveText(body.error);
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  expect(activeTheme(items((await api(s.page, `${WS_API}/themes`)).body))).toBe(activeBefore);
+
+  // Clear the card's error so it cannot satisfy the assistant assertion below.
+  await s.page.goto("/admin/themes");
   await freshChat(s, { adminPath: "/admin/themes" });
   await ask(s, `Activate the theme with id "${newId}".`);
   check(s, "active theme is unchanged and the UI shows ThemeStylingRequiredError's message");

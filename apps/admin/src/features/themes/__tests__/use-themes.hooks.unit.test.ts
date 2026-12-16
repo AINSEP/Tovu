@@ -4,16 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultAdminLocalePort } from "@/hooks/admin-locale-dependencies.hooks";
 import type { PresentationSettings } from "@/features/themes/api/themes-api.types";
 import { themesApi } from "@/features/themes/api/themes-api";
-import { ApiError } from "@/lib/admin-http/request";
-import { decodeApiError } from "@jini-ai/protocol";
-import { createFakeThemesPort } from "../hooks/themes-dependencies.hooks";
+import { adminFailureChannel } from "@/lib/admin-failure-channel";
+import { createFakeThemesPort, defaultThemesPort } from "../hooks/themes-dependencies.hooks";
 import { useThemes, useWiredThemes } from "../hooks/use-themes.hooks";
 import { t as translateThemes } from "../themes-i18n";
 import { publishThemePreviewRefresh } from "../theme-preview-refresh";
 import { publishContentRefresh } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 
 /**
- * @file `useThemes` driven against the injected `ThemesPort`, no `fetch` stub and no `api` spy.
+ * @file `useThemes` driven against the injected `ThemesPort`, including the HTTP activation adapter.
  * `Themes.unit.test.tsx` covers the component's own rendering entirely through a full-controller
  * fake on `useThemesHook` (never the real hook), so this is the first test to exercise
  * `useThemes` itself.
@@ -420,21 +419,19 @@ describe("useThemes — activate failure (current, non-stale generation)", () =>
   });
 });
 
-/** The ApiError the admin transport builds from one server response (`createAdminHttp`'s own
- *  `decodeApiError` + error factory), so a test never supplies the message it wants to see. */
-function apiErrorFromResponse({ status, body }: { status: number; body: Record<string, unknown> }): ApiError {
-  const decoded = decodeApiError({ body });
-  return new ApiError({ message: decoded.message, status }, { code: decoded.code, body });
-}
+describe("useThemes — activation through the admin HTTP client", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    adminFailureChannel.reset();
+  });
 
-describe("useThemes — a failed activate keeps the screen on the server's answer", () => {
-  it("shows the styling refusal exactly as the PATCH answers it, with no invented incident id", async () => {
+  // The mounted route test exercises the unstyled copy. Here the client must preserve
+  // any refusal, including a message it cannot infer from the theme id or HTTP status.
+  async function activateWithResponse(response: Response) {
+    const send = vi.fn().mockResolvedValueOnce(response);
+    vi.stubGlobal("fetch", send);
     const port = createFakeThemesPort({ availableThemeIds: ["basic", "quartz"] });
-    // The refusal the route really writes: a flat `{ error }` body, 400, no code and no incident
-    // (pinned server-side in
-    // apps/website/src/server/inbound/admin-http/routes/presentation/__tests__/patch-active-theme.test.ts).
-    const message = "This structure copy still needs styling. Ask the assistant to finish its design before activating it.";
-    port.setActiveTheme = () => Promise.reject(apiErrorFromResponse({ status: 400, body: { error: message } }));
+    port.setActiveTheme = defaultThemesPort.setActiveTheme;
     const { result } = renderHook(() => useThemes({ port, t: (k) => k }));
     await waitFor(() => expect(result.current.themes).toEqual(["basic", "quartz"]));
 
@@ -442,29 +439,39 @@ describe("useThemes — a failed activate keeps the screen on the server's answe
       await result.current.activate({ themeId: "quartz" });
     });
 
-    expect(result.current.error).toBe(message);
+    expect(send).toHaveBeenCalledExactlyOnceWith("/api/admin/v1/workspaces/workspace-local/presentation",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ activeThemeId: "quartz" }) }));
+    expect(result.current.settings?.activeThemeId).toBe("basic");
+    expect(result.current.busyTheme).toBeNull();
+    return result.current.error;
+  }
+
+  it("keeps the PATCH refusal verbatim without inventing an incident id", async () => {
+    const response = Response.json({ error: "theme 'quartz' is not supported" }, { status: 400 });
+    expect(await activateWithResponse(response)).toBe("theme 'quartz' is not supported");
+  });
+
+  it("adds the nested incident id when the explanation does not already include it", async () => {
+    const response = Response.json({
+      error: { message: "The theme could not be saved.", details: { errorId: "ERR-5B17-2016-A193-F8BC" } },
+    }, { status: 500 });
+    expect(await activateWithResponse(response)).toBe("The theme could not be saved. Reference ERR-5B17-2016-A193-F8BC.");
   });
 
   it("keeps an unexpected failure's server copy and its incident id, naming the id once", async () => {
-    const port = createFakeThemesPort({ availableThemeIds: ["basic", "quartz"] });
     // `adminFailureResponse`'s actual envelope: the copy ends with the id and the body repeats it.
     const body = {
       code: "INTERNAL_ERROR",
       errorId: "ERR-5B17-2016-A193-F8BC",
       error: "The presentation setting operation could not be completed. Check the result before repeating this operation. Copy details and report this problem. (error ERR-5B17-2016-A193-F8BC)",
     };
-    port.setActiveTheme = () => Promise.reject(apiErrorFromResponse({ status: 500, body }));
-    const { result } = renderHook(() => useThemes({ port, t: (k) => k }));
-    await waitFor(() => expect(result.current.themes).toEqual(["basic", "quartz"]));
-
-    await act(async () => {
-      await result.current.activate({ themeId: "quartz" });
-    });
-
-    expect(result.current.error).toBe(body.error);
-    expect(result.current.error?.match(/ERR-5B17-2016-A193-F8BC/g)).toHaveLength(1);
+    const message = await activateWithResponse(Response.json(body, { status: 500 }));
+    expect(message).toBe(body.error);
+    expect(message?.match(/ERR-5B17-2016-A193-F8BC/g)).toHaveLength(1);
   });
+});
 
+describe("useThemes — a failed activate keeps the screen on the server's answer", () => {
   it("re-reads the presentation after a failed write, so the Activate switch cannot stay on a state the server did not confirm", async () => {
     const port = createFakeThemesPort({ availableThemeIds: ["basic", "quartz"] });
     let presentation = await port.getPresentation();
