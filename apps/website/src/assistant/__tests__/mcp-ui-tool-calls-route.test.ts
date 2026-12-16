@@ -429,7 +429,7 @@ test("SECURITY: routine writers on the dark surface — a fresh MCP-UI callback 
     assert.equal(fresh.status, 403, `${toolName}: a fresh callback is refused`);
     assert.deepEqual(await fresh.json(), { error: `'${toolName}' is not an MCP-UI-redeemable tool`, code: "TOOL_NOT_ALLOWLISTED" });
     const forged = await postToolCall(baseUrl, { toolName, params: { [SURFACE_EXCHANGE_ID_PARAM]: "never-minted" } }, principal);
-    assert.equal(forged.status, 409, `${toolName}: no parked routine card exists to answer`);
+    assert.equal(forged.status, toolName === "routine_delete" ? 409 : 403, `${toolName}: only deletion accepts exchange ids`);
   }
   assert.equal(calls.length, 0, "no routine writer ever reached the executor");
   assert.equal(surfaceExchanges.size(), 0);
