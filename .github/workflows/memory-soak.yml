@@ -109,7 +109,7 @@ jobs:
         if: inputs.jini_ref != ''
         with:
           repository: AINSEP/Jini
-          ref: ${{ inputs.jini_ref }}
+          ref: ${{ inputs.jini_ref }}  # use a full SHA: a depth-1 fetch cannot resolve a short one
           path: .soak-jini
           persist-credentials: false
           token: ${{ secrets.JINI_READ_TOKEN || github.token }}
@@ -122,6 +122,8 @@ jobs:
         run: |
           (cd .soak-jini && pnpm install --frozen-lockfile && pnpm -r run build)
           JINI_PACKAGES_DIR="$GITHUB_WORKSPACE/.soak-jini/packages" node development/scripts/link-jini.mjs
+      # Electron 45 has no postinstall: its binary arrives only through the install-electron bin.
+      - run: node node_modules/electron/install.js
       - name: Profile five screenshot-heavy chat turns
         run: |
           node dist/src/cli/main.js init "$RUNNER_TEMP/site" --name Memory
