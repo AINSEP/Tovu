@@ -12,7 +12,7 @@
  *
  * Chat profiles repeat in one conversation (default one turn), settling for 10 s per turn.
  * Multiple turns use 75 s of frame pacing apiece plus the same quiet wait and reconnect.
- * --out records server samples every 2 s, numbered turn JSON and post-GC heap snapshots
+ * --out records server samples every 2 s, numbered turn JSON and post-GC readings, and one heap snapshot after the last turn
  * at baseline, turn 1 and the last turn. Snapshots can contain sensitive site data.
  *
  * Long-turn before/after budget (run the same command on each revision, one run at a time):
@@ -849,10 +849,13 @@ function startChatSamples({ cdp, out }) {
   };
 }
 
-/** The turn's peak sampler is stopped here. Read post-GC bytes before V8 allocates snapshot buffers. */
-async function snapshotChat({ cdp, out, number }) {
+/** The turn's peak sampler is stopped here. Read post-GC bytes before V8 allocates snapshot buffers.
+ *  Only the final snapshot is written: writing one leaves ~1.5 GB of native memory that the next turns'
+ *  RSS readings would otherwise include. */
+async function snapshotChat({ cdp, out, number }, { write = false } = {}) {
   await cdp.send("HeapProfiler.collectGarbage");
   const usage = await memoryUsage({ cdp }, { raw: true });
+  if (!write) return usage;
   const file = path.join(out, `${number}.heapsnapshot`);
   await evaluateInServer({ cdp, expression: `process.getBuiltinModule("v8").writeHeapSnapshot(${JSON.stringify(file)})` });
   return usage;
@@ -908,7 +911,7 @@ async function measureChat({ started, options }) {
       turns.push(turn);
       await sleep(10_000);
       if (out) {
-        if (turnNumber === 1 || turnNumber === runs) turn.postGc = await snapshotChat({ cdp, out, number: turnNumber });
+        if (turnNumber === 1 || turnNumber === runs) turn.postGc = await snapshotChat({ cdp, out, number: turnNumber }, { write: turnNumber === runs });
         fs.writeFileSync(path.join(out, `${turnNumber}.json`), JSON.stringify(turn, null, 2));
       }
     }
