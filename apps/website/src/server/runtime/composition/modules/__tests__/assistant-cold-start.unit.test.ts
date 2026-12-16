@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import type { Request, Response } from "express";
+import { AGENT_DEFS, createNativeAgentRuntime, type DetectedAgent } from "@jini-ai/agent-runtime";
+import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
+import { createAssistantAgentInventory, type AssistantAgentSummary } from "#src/assistant/agents";
+import { createAgentDaemonIdlePark } from "#src/server/inbound/assistant/agent-daemon-idle-park";
 import * as daemonClient from "../assistant-daemon-client.js";
 import * as assistantModule from "../assistant.js";
 import { readServerAdmissions } from "#src/features/external-mcp/external-mcp-host-copy";
@@ -31,6 +35,97 @@ function response() {
 const req = (method = "GET", originalUrl = "/api/agents") => ({ method, originalUrl, get: () => undefined }) as unknown as Request;
 
 test.afterEach(() => { clearAssistantDaemonFailure(); resetAssistantDaemonSingletonForTests(); });
+
+const defs = AGENT_DEFS.filter(def => def.id === "claude" || def.id === "codex");
+function detected(id: string, expiresAt: number, launchFingerprint: string): DetectedAgent {
+  const def = defs.find(candidate => candidate.id === id);
+  assert.ok(def);
+  const model = id === "claude" ? "claude-opus-5-5" : "codex-fixture";
+  const models = [{ id: model, label: model, identityKind: "concrete" as const }];
+  const fetchedAt = new Date(Date.now()).toISOString();
+  return { ...def, available: true, path: "/fixture/" + id, models, modelsSource: "live",
+    modelCatalog: { models, source: "rpc", freshness: "fresh", coverage: "account", fetchedAt,
+      expiresAt: new Date(expiresAt).toISOString(), launchFingerprint, diagnostics: [] },
+    defaultModelResolution: { status: "resolved", id: model, source: "rpc", resolvedAt: fetchedAt, launchFingerprint } };
+}
+
+async function readPicker(assistantAgentInventory: ReturnType<typeof createAssistantAgentInventory>) {
+  const result = response();
+  const routeDeps = { workspaceId: "site-a", assistantAgentInventory } as Parameters<typeof respondWithEnrichedAgentList>[0]["routeDeps"];
+  await respondWithEnrichedAgentList({ req: req(), res: result.res, routeDeps,
+    liveModels: { getLiveClaudeModels: async () => null } }, {});
+  assert.equal(result.status(), 200);
+  return (result.body() as { agents: AssistantAgentSummary[] }).agents;
+}
+
+test("park → GET keeps Claude ready while another CLI's expired catalog refreshes", async t => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  let observe!: () => void;
+  let exitCode: number | undefined;
+  const idle = createAgentDaemonIdlePark({ isBusy: () => false, exit: ({ code }) => { exitCode = code; } }, {
+    env: { TOVU_AGENT_DAEMON_IDLE_MINUTES: "1" }, clock: { nowMs: () => now },
+    scheduler: { schedule: ({ callback }) => { observe = callback; return () => {}; } },
+  });
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  const inventory = createAssistantAgentInventory({ runtime, defs, detector: async () =>
+    [detected("claude", 900_000, "site"), detected("codex", now + 60_000, "other")] });
+  try {
+    await inventory.listAssistantAgents({}, { waitForProbe: true });
+    idle.start({});
+    now = 60_000;
+    observe();
+    assert.equal(exitCode, AGENT_DAEMON_EXIT_CODE.IDLE_PARK);
+    const rows = await readPicker(inventory);
+    assert.equal(rows.find(row => row.id === "codex")?.discoveryPending, true);
+    assert.equal(rows.find(row => row.id === "claude")?.discoveryPending, false);
+    assert.equal(rows.find(row => row.id === "claude")?.modelCatalog?.launchFingerprint, "site");
+  } finally { idle.stop({}); await inventory.dispose({}); }
+});
+
+test("a failed cold probe cannot promote PATH hints to a settled catalog, and Retry forces a new read", async () => {
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  const inventory = createAssistantAgentInventory({ runtime, defs, detector: async (_, options) => {
+    if (!options?.force) throw new Error("catalog unavailable");
+    return [detected("claude", Date.now() + 60_000, "retried")];
+  } });
+  try {
+    await inventory.listAssistantAgents({}, { waitForProbe: true });
+    assert.equal((await readPicker(inventory)).find(row => row.id === "claude")?.discoveryPending, true);
+    await inventory.rescanAssistantAgents({}, { waitForProbe: true });
+    const [row] = await readPicker(inventory);
+    assert.equal(row?.discoveryPending, false);
+    assert.equal(row.modelCatalog?.launchFingerprint, "retried");
+    const [rescanning] = await inventory.rescanAssistantAgents();
+    assert.equal(rescanning?.discoveryPending, true, "an explicit rescan refreshes even an unexpired catalog");
+  } finally { await inventory.dispose({}); }
+});
+
+test("site restart → GET publishes the new Claude pair before the last CLI finishes", { timeout: 2_000 }, async () => {
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  const inventory = createAssistantAgentInventory({ runtime, defs });
+  let release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  // Prime the new host's actual detection jobs with controlled effects. The inventory joins them.
+  const probes = runtime.detectAgents({ agentIds: ["claude", "codex"] }, { probeAgent: async ({ def }) => {
+    if (def.id === "codex") await slow;
+    return detected(def.id, Date.now() + 60_000, "restarted");
+  } });
+  try {
+    assert.equal((await readPicker(inventory)).find(row => row.id === "claude")?.discoveryPending, true);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const rows = await readPicker(inventory);
+    const claude = rows.find(row => row.id === "claude");
+    assert.equal(claude?.discoveryPending, false);
+    assert.equal(claude.modelCatalog?.launchFingerprint, "restarted");
+    assert.equal(claude.defaultModelResolution?.status, "resolved");
+    assert.equal(claude.defaultModelResolution.launchFingerprint, "restarted");
+    assert.equal(rows.find(row => row.id === "codex")?.discoveryPending, true);
+    release();
+    const settled = await inventory.listAssistantAgents({}, { waitForProbe: true });
+    assert.deepEqual(settled.map(row => [row.id, row.discoveryPending]), [["claude", false], ["codex", false]]);
+  } finally { release(); await probes; await inventory.dispose({}); }
+});
 
 test("availability and rescan read the API inventory, preserving models, capabilities and discoveryPending without a daemon", async () => {
   let reads = 0; let rescans = 0;

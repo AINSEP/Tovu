@@ -2,6 +2,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/catalog";
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY } from "../contracts/headless/index.js";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY } from "@tovu/contracts/assistant-subagents-policy";
+import { CHAT_HISTORY_COMPACTION_NAMESPACE, CHAT_HISTORY_COMPACTION_KEY } from "@tovu/contracts/assistant-chat-history-policy";
 import { SCOPE_BIT } from "@jini-ai/core/settings";
 import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from "../features/settings/index.js";
 
@@ -192,6 +193,12 @@ export async function ensureExecutionSettingDefinitions(
     namespace: ASSISTANT_SUBAGENTS_NAMESPACE,
     definitions: [{ key: ASSISTANT_SUBAGENTS_KEY, schema: { type: "boolean" }, defaultValue: true },
       { key: ASSISTANT_CLI_PERMISSIONS_KEY, schema: { type: "json" }, defaultValue: {}, scopes: SCOPE_BIT.user }],
+    systemPrincipalId: input.systemPrincipalId,
+  });
+  // Default ON: old chats are compacted at boot unless the owner turns this off.
+  await deps.ensureSettingDefinitions(deps, {
+    namespace: CHAT_HISTORY_COMPACTION_NAMESPACE,
+    definitions: [{ key: CHAT_HISTORY_COMPACTION_KEY, schema: { type: "boolean" }, defaultValue: true }],
     systemPrincipalId: input.systemPrincipalId,
   });
   await deps.ensureSettingDefinitions(deps, {

@@ -25,6 +25,7 @@ import { applyAdminTheme, defaultAdminTheme, resolveColorScheme } from '@jini-ai
 import { useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { ConfirmDialog as AdminConfirmDialog, RowMenu, DataTable } from '@jini-ai/admin/react';
 import type { RoutinesKit } from '@jini-ai/admin/screens/routines/Routines';
+import { isPickerSchedule, toPickerSchedule } from '../features/routines/routine-schedule-picker';
 import { ChatPane, ChatSettingsDialog, JiniChatProvider, ConversationList as ChatConversationList, defaultConversationListHooks, ChatSettingsSegmented, McpUiSurfaceCard, A2uiSurfaceCard, createDaemonAttachmentUploader,
   useT as useChatT, createExtEventRendererRegistry, createLastConversationStore, createAssistantChatsClient, createMidRunMessagePoster, createTypedAnswerPoster, useFabPosition, resolveChatPaneSelection,
   mcpUiSurfaceSlotKey, midRunUserMessageSlotKey, MCP_UI_EXT_EVENT_NAME, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from '@jini-ai/chat/react';
@@ -56,14 +57,17 @@ function isConversationListHooks(value: unknown): value is ConversationListHooks
 /** Bridge admin's smaller hook contract to ui's picker without discarding a supplied close. */
 function RoutineSchedulePicker({ useRecurringSchedulePicker, ...props }: ComponentProps<RoutinesKit['RecurringSchedulePicker']>, _optional: Record<string, never> = {}) {
   const usePicker: NonNullable<ComponentProps<typeof RecurringSchedulePicker>['useRecurringSchedulePicker']> = (required, _optional = {}) => {
-    const picker = useRecurringSchedulePicker(required);
+    // Only the ui picker's four kinds ever reach it; once/cron come from core and are never chosen here.
+    const picker = useRecurringSchedulePicker({ value: required.value, onChange: (next) => { if (isPickerSchedule(next)) required.onChange(next); } });
     const close = 'close' in picker ? picker.close : undefined;
-    return { ...picker, close: () => {
+    const kind = picker.state.kind === 'once' || picker.state.kind === 'cron' ? 'daily' : picker.state.kind;
+    return { ...picker, state: { ...picker.state, kind }, close: () => {
       if (typeof close === 'function') close();
       else if (picker.open) picker.toggleOpen();
     } };
   };
-  return createElement(RecurringSchedulePicker, { ...props, useRecurringSchedulePicker: usePicker });
+  // A once/cron routine opens on the picker's daily default, as in routine-schedule-picker.ts.
+  return createElement(RecurringSchedulePicker, { ...props, value: toPickerSchedule(props.value), useRecurringSchedulePicker: usePicker });
 }
 
 /** Tovu picks the implementations; @jini-ai/admin only states what it renders. ui-kit facades (not

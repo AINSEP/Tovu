@@ -107,3 +107,34 @@ for (const label of ['aborted fetch', 'closed SSE stream']) {
     });
   }
 }
+
+test("RSS inspection never parks and a whole turn during the ledger check resets the quiet period", async () => {
+  let runs = 1, idleMs = 300_000, stops = 0;
+  const park = createSiteIdlePark({
+    activeCount: () => runs, idleForMs: () => idleMs,
+    hasActiveRuns: async () => false,
+    hasBackgroundWork: async () => { idleMs = 0; return false; },
+    stop: () => { stops++; },
+  });
+  assert.deepEqual(await park.stopIfIdle({ inspectOnly: true }), { idle: false, activeRuns: 1 });
+  assert.equal((await park.stopIfIdle({ rssQuietMs: 300_000 })).idle, false);
+  runs = 0;
+  assert.deepEqual(await park.stopIfIdle({ inspectOnly: true }), { idle: false, activeRuns: 0 });
+  assert.equal((await park.stopIfIdle({ rssQuietMs: 300_000 })).idle, false);
+  assert.equal(stops, 0);
+  assert.equal((await park.stopIfIdle({ rssQuietMs: 300_000 })).idle, false);
+  assert.equal((await park.stopIfIdle()).idle, true, "ordinary sleep keeps its own policy");
+});
+
+test("the quiet boundary allows a memory restart only with a current idle reading", async () => {
+  let idleMs = 299_999, stops = 0;
+  const park = createSiteIdlePark({
+    hasActiveRuns: async () => false, hasBackgroundWork: async () => false,
+    activeCount: () => 0, idleForMs: () => idleMs, stop: () => { stops++; },
+  });
+  assert.equal((await park.stopIfIdle({ rssQuietMs: 300_000 })).idle, false);
+  idleMs++;
+  assert.equal((await park.stopIfIdle({ rssQuietMs: 300_000 })).idle, true);
+  assert.equal(stops, 1);
+  assert.equal((await fixture().park.stopIfIdle({ rssQuietMs: 300_000 })).idle, false, "unknown quiet time is busy");
+});

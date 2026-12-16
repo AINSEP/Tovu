@@ -7,7 +7,7 @@ import { createToolRegistry, type ToolExecutionContext } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { createFederationRuntime } from '../external-mcp-federation-runtime.js';
 import { buildFederatedCallConfirmSpec } from '../external-mcp-call-confirmation.js';
-const config: FederatedMcpConnectionConfig={connectionId:'test',label:'Test',allowedToolNames:['action'],writeAllowedToolNames:['action'],connectTimeoutMs:1000,callTimeoutMs:1000,maxResultBytes:4096,maxTools:5};
+const config: FederatedMcpConnectionConfig={connectionId:'test',label:'Test',allowedToolNames:['action'],writeAllowedToolNames:['action'],connectTimeoutMs:1000,callTimeoutMs:1000,maxResultBytes:4096};
 const ctx=(input:Record<string,unknown>={}):ToolExecutionContext=>({executionId:'exec',principal:{id:'owner'},run:{id:'run'},input,signal:new AbortController().signal});
 function fixture(tool: Partial<RemoteToolDescriptor>, confirmed=false) {
   let calls=0; const approvals:FederatedPolicyConfirmationRequest[]=[];
