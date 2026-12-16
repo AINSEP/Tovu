@@ -4,6 +4,7 @@ import { applyContentTargetInputs } from "#src/assistant/content-target-inputs";
 import { currentToolIdFor } from "#src/assistant/content-read-tool";
 import type { AssistantToolContributions } from "#src/assistant/tool-registrations";
 import { getAdminPostByIdOrSlug } from "#src/features/post/index";
+import { getAdminPageByHandle, HomePageNotFoundError } from "#src/features/pages/admin-page-lookup";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
 import { postPreviewAgentToolCatalog } from "#src/features/post/preview-tool";
@@ -32,11 +33,16 @@ export function bindContentTargetInputs(
       if (!permission) throw new ToolInputError({ message: `${toolId}: target permission is unavailable.` });
       return permission;
     },
-    resolvePost: async ({ selector }) => {
+    resolvePost: async ({ selector }, { pageRead } = {}) => {
+      const lookup = pageRead ? getAdminPageByHandle : getAdminPostByIdOrSlug;
       try {
-        const { post } = await getAdminPostByIdOrSlug({ deps: { repo: routeDeps.postRepo }, input: { workspaceId: routeDeps.workspaceId, idOrSlug: selector } });
+        const { post } = await lookup({ deps: { repo: routeDeps.postRepo }, input: { workspaceId: routeDeps.workspaceId, idOrSlug: selector } });
         return post.id;
       } catch (error) {
+        if (error instanceof HomePageNotFoundError) {
+          const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
+          throw new ToolInputError({ message: `${code}: ${error.message}` });
+        }
         // Preserve the domain's own not-found reply, including Pages' stable error code.
         if (error instanceof PostNotFoundError) return selector;
         throw error;

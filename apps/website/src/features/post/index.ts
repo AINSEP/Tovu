@@ -1,5 +1,4 @@
-export { createPublicPostReader, listAdminPages, listAdminPosts, listPublishedPosts } from "@jini-ai/cms/posts/post-read";
-export { getAdminPostByIdOrSlug } from "./admin-post-lookup.js";
+export { createPublicPostReader, getAdminPostByIdOrSlug, listAdminPages, listAdminPosts, listPublishedPosts } from "@jini-ai/cms/posts/post-read";
 
 // Pages live in `features/pages`, not here. A Page is a bespoke HTML document and a Post is a
 // Tiptap one; they are separate features that happen to share a table. Nothing Pages-specific

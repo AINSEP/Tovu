@@ -92,14 +92,20 @@ it("navigates the root page to the admin's home handle, not its stored '/' slug"
 });
 
 it("navigates a real 'home' slug page by id, so the root alias cannot open the wrong page", async () => {
-  vi.spyOn(pagesApi, "getPage").mockImplementation(async ({ id }) => ({
-    post: (id === "root" ? { id: "root", slug: "/" } : { id: "page-real-home", slug: "home" }) as AdminPost,
-  }));
+  const base = "/api/admin/v1/workspaces/workspace-local/pages";
+  const fetch = vi.fn<typeof globalThis.fetch>(async input => {
+    if (input === `${base}/home`) return Response.json({ post: { id: "root", slug: "/" } });
+    if (input === `${base}/page-real-home`) return Response.json({ post: { id: "page-real-home", slug: "home" } });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetch);
   const navigate = vi.spyOn(router, "navigate");
   const pages = buildAdminAgentPages()["pages"]!;
 
-  await pages.navigate({ entity: { type: "page", id: "root" } });
+  await pages.navigate({ entity: { type: "page", id: "home" } });
+  expect(window.location.pathname).toBe("/admin/pages/home");
   await pages.navigate({ entity: { type: "page", id: "page-real-home" } });
+  expect(window.location.pathname).toBe("/admin/pages/page-real-home");
 
   expect(navigate.mock.calls).toEqual([[{ routePath: "/pages/home" }], [{ routePath: "/pages/page-real-home" }]]);
 });
