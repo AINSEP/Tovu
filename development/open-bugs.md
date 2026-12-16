@@ -1679,3 +1679,10 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
   - (Jini #113 review, OPEN) On a recovery failure, Tovu's `listChatMessagesRoute` falls back to `store.messages()`, which loads every message's events_json for the chat (182 MB on motion-la). It should use the paged or events-free read.
   - (Jini, reported to jini-43 12-15) Jini PR #112 head c7de36a80 fails a clean build: @jini-ai/platform src/blob-storage.ts:248 TS2375 (body?: Buffer vs RequestInit under exactOptionalPropertyTypes). Seen in Tovu memory-soak run 49691348472.
   - (Tovu, FIXED on fix/rss-guard-ipc-soak ec4d1411ad) The memory-soak chat suite never worked. Electron 45 has no postinstall, so no binary was installed (spawn ENOENT). The boot-token exchange also sent an Origin header, which local admission refuses (403).
+
+
+## 2026-12-15 — Memory soak re-read the whole chat history every 2 s (found and fixed in the soak by tovu-61; not a product bug)
+- The soak re-read the whole chat history every 2 s during a turn, about 5 GB of SQLite churn per turn (run 49716643221). The admin never does this: it reads history only when a chat is opened.
+- Fixed on soak/jini-alloc 74b3555440: during a turn the soak polls only the chat list, with ifVersion, and reads the history once after the turn.
+- Follow-up (low priority): opening a chat still reads every message's events_json once. A per-message cache could avoid that; the Jini per-message version field is pending.
+- Root: the soak modelled a polling client that does not exist.
