@@ -4006,6 +4006,10 @@
       "class": "edit",
       "confirmation": "policy",
       "rule": "page-control"
+    },
+    "assistant_tool_consent": {
+      "class": "escalation",
+      "confirmation": "plan"
     }
   },
   "policyConfirmationIds": [
@@ -4078,7 +4082,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "assistant_tool_consent"
   ],
   "secretForms": {
     "credential_save": {
@@ -4191,7 +4196,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "assistant_tool_consent"
   ],
   "exchangeOnlyIds": [
     "members_delete",
@@ -4271,7 +4277,8 @@
     "sites_set_home",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back"
+    "theme_restore_held_back",
+    "assistant_tool_consent"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,

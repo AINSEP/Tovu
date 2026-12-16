@@ -37,7 +37,7 @@ function fakeRun({ off }: { off: readonly string[] }) {
   return { ports: ports as unknown as RunPorts, routeDeps: ports.routeDeps, events, allowed, cards, capabilities, finished: () => finished };
 }
 
-const cardShown = (events: ReturnType<typeof fakeRun>['events']) => events.some(event => event.type === 'tool_use' && event.name === 'settings_set_value');
+const cardShown = (events: ReturnType<typeof fakeRun>['events']) => events.some(event => event.type === 'tool_use' && event.name === 'assistant_tool_consent');
 
 test('a run whose missing switches cannot write starts without the consent card and still discloses the access', async () => {
   const fake = fakeRun({ off: ['web', 'subagents'] });

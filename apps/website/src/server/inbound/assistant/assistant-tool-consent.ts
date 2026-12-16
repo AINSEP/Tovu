@@ -4,6 +4,7 @@ import type { ToolExecutionContext, ToolExecutionOptions } from '@jini-ai/core';
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import { requireHumanConfirm } from '#src/contracts/core/human-confirm';
+import { ASSISTANT_TOOL_CONSENT_TOOL_ID } from '#src/contracts/core/tool-metadata/tool-consent';
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 
 const CAPABILITY_NAMES: Readonly<Record<string, string>> = {
@@ -24,18 +25,28 @@ export function buildAssistantToolConsentSpec(required: {
 }, optional: { alternatives?: readonly AssistantToolConsentAlternative[] } = {}): HumanConfirmSpec {
   const personal = required.keys.includes('userMcp');
   return {
-    toolId: 'settings_set_value', errorCode: 'ASSISTANT_TOOL_CONSENT',
-    title: personal ? `${required.def.name} can't hide its own tools.` : `${required.def.name} needs these tools turned on.`,
+    toolId: ASSISTANT_TOOL_CONSENT_TOOL_ID, errorCode: 'ASSISTANT_TOOL_CONSENT',
+    title: consentTitle({ def: required.def, personal }),
     description: required.stale ? 'This changed since I asked. Review the fresh settings before allowing.' : 'Only the owner can allow this additional access.',
     access: { resources: required.keys.map(key => ({ id: `${required.def.id}:${key}`, label: CAPABILITY_NAMES[key] ?? key,
       scope: required.scope, revision: String(required.snapshot.revisionSeq),
       previous: key === 'enabled' ? required.snapshot.permissions.enabled : required.snapshot.permissions.capabilities[key] === true, proposed: true })) },
     details: [{ label: 'Tools provided here', value: 'Tovu and Jini tools, enabled plugin tools, and connected servers.' }],
-    warning: consentWarning({ def: required.def, personal }), confirmLabel: `Allow for ${required.def.name}`, cancelLabel: 'Cancel',
+    warning: consentWarning({ def: required.def, personal }), notice: consentNextStep({ def: required.def }),
+    confirmLabel: `Allow tools for ${required.def.name}`, cancelLabel: "Cancel and don't run",
     ...(optional.alternatives?.length ? { alternatives: optional.alternatives.map((agent, index) => ({
       id: `agent-${index}`, label: `Use ${agent.name}`, choice: agent.agentId,
     })) } : {}),
   };
+}
+
+function consentTitle({ def, personal }: { def: ConsentDef; personal: boolean }): string {
+  return personal ? `Allow ${def.name} to use your personal MCP servers?` : `Allow tools for ${def.name}?`;
+}
+
+/** What the person can do instead after declining: nothing runs, and where to turn the tools on. */
+function consentNextStep({ def }: { def: ConsentDef }): string {
+  return `If you cancel, this message won't run and nothing changes. To let ${def.name} use these tools later, turn them on in Settings → AI assistant, then send again.`;
 }
 
 function consentWarning({ def, personal }: { def: ConsentDef; personal: boolean }): string {
@@ -77,7 +88,7 @@ export async function requestAssistantToolAlternative(required: {
   const first = alternatives[0];
   if (!first || !(await required.isLive())) return null;
   const outcome = await (optional.askHuman ?? requireHumanConfirm)({ ctx: required.ctx, surfaces: required.surfaces, spec: {
-    toolId: 'settings_set_value', errorCode: 'ASSISTANT_TOOL_ALTERNATIVE', title: `${required.name} needs setup.`,
+    toolId: ASSISTANT_TOOL_CONSENT_TOOL_ID, errorCode: 'ASSISTANT_TOOL_ALTERNATIVE', title: `${required.name} needs setup.`,
     description: required.message, details: [], confirmLabel: `Use ${first.name}`, cancelLabel: 'Cancel',
     alternatives: alternatives.slice(1).map((agent, index) => ({ id: `agent-${index}`, label: `Use ${agent.name}`, choice: agent.agentId })),
   } }, optional);

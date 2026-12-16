@@ -257,6 +257,9 @@ const EXPECTED_ALLOWLIST = [
   "routine_create",
   "routine_set_enabled",
   "routine_delete",
+  // The assistant's prelaunch consent and setup cards have their own id, not `settings_set_value`;
+  // Jini's `requestRunToolConsent` opens the exchange and this endpoint only answers it.
+  "assistant_tool_consent",
 ];
 
 test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it cannot happen silently", () => {

@@ -63,6 +63,7 @@ import { toolMetadata as skills } from '@jini-ai/core/tool-metadata/skills';
 import { toolMetadata as source_control } from '@jini-ai/core/tool-metadata/source-control';
 import { toolMetadata as taxonomy } from '@jini-ai/cms/taxonomy/site/tool-metadata';
 import { toolMetadata as theme } from './theme.js';
+import { toolMetadata as tool_consent } from './tool-consent.js';
 import { toolMetadata as trash } from '@jini-ai/core/tool-metadata/trash';
 import { toolMetadata as web } from '@jini-ai/core/tool-metadata/web';
 import { toolMetadata as web_screenshot } from '@jini-ai/core/tool-metadata/web-screenshot';
@@ -171,6 +172,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'system-storage', tools: storage },
   { domain: 'taxonomy', tools: taxonomy },
   { domain: 'theme', tools: theme },
+  { domain: 'tool-consent', tools: tool_consent },
   { domain: 'trash', tools: trash },
   { domain: 'web', tools: web },
   { domain: 'web-screenshot', tools: web_screenshot },
