@@ -49,6 +49,7 @@ import { createCommandInvocation } from "@jini-ai/platform/command";
 import { listProcessSnapshots, stopProcesses } from "@jini-ai/platform/process";
 
 import { devSitesHome, prepareDevSitesHome } from "./dev-sites-home.mjs";
+import { applyTestStackEnv, TEST_STACK_SCRATCH_ROOT } from "./dev-test-stack.mjs";
 import { apiWatchArgs } from "./dev-api-watch.mjs";
 import { composeDevBundledAgentPlugins } from "./compose-bundled-agent-plugins.mjs";
 import { pruneTsxCache } from "./prune-tsx-cache.mjs";
@@ -63,6 +64,12 @@ import { randomBytes } from "node:crypto";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
+// `--test-stack` (`npm run test:stack`, dev-test-stack.mjs): an isolated, disposable stack on its
+// own ports and site, never the owner's. Applied before anything below reads process.env, and
+// before `SHELL_TOVU_SITE` is captured, so neither the shell nor `.env` can re-select the owner site.
+const TEST_STACK = process.argv.includes("--test-stack");
+if (TEST_STACK) applyTestStackEnv({ env: process.env });
+
 // Load `.env` from the repo root, if one exists, before anything below reads `process.env` — see
 // `load-repo-root-env.mjs` for the full mechanism and precedence rule (shell exports win; `.env` only
 // fills gaps). `development/scripts/dev-desktop.mjs` (`npm run desktop`) calls the same loader for the
@@ -73,7 +80,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 // `load-repo-root-env.mjs`), so a restart after a site switch must keep it — see `siteEnvForRestart`.
 const SHELL_TOVU_SITE = process.env.TOVU_SITE;
 
-if (loadRepoRootEnvFile(REPO_ROOT)) {
+if (TEST_STACK) {
+  console.log("tovu dev: test stack; the repo .env is not read (provider keys come from the shell).");
+} else if (loadRepoRootEnvFile(REPO_ROOT)) {
   console.log("tovu dev: loaded .env");
 }
 
@@ -951,7 +960,8 @@ async function main() {
     process.env.TOVU_AI_TRACE_PATH = ".tovu-trace/tovu-trace.sqlite";
   }
   warnInheritedAdminPassword({ env: process.env });
-  const selectedSite = await prepareDevSitesHome({ repoRoot: REPO_ROOT });
+  // The test stack gets its own scratch root, so it never shares the owner's or another checkout's site.
+  const selectedSite = await prepareDevSitesHome({ repoRoot: REPO_ROOT }, TEST_STACK ? { scratchRoot: TEST_STACK_SCRATCH_ROOT } : {});
   if (selectedSite.warning) console.warn(`tovu dev: ${selectedSite.warning.message} Open admin Sites settings to choose appData or ${selectedSite.warning.localHome}.`);
   if (selectedSite.running) {
     openRunningSite({ record: selectedSite.running });
@@ -987,7 +997,8 @@ async function main() {
     /* no stale request */
   }
   apiEnv[DEV_RESTART_REQUEST_FILE_ENV] = restartRequestFile;
-  apiEnv.TOVU_DEV_SITE_PINNED = SHELL_TOVU_SITE === undefined ? "0" : "1";
+  // A test stack is pinned too: a site switch would rewrite the repo `.env`, which it must never touch.
+  apiEnv.TOVU_DEV_SITE_PINNED = TEST_STACK || SHELL_TOVU_SITE !== undefined ? "1" : "0";
   const apiRestarter = buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv });
   const child = apiRestarter.start(apiEnv);
   watchRestartRequests(restartRequestFile, (request) => {
@@ -1014,7 +1025,10 @@ async function main() {
    * seconds before the daemon binds :4319. That one is handled where it belongs, in
    * `server/runtime/composition/modules/assistant.ts`'s proxy — see its retry note.
    */
-  await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite, localAdmin });
+  if (await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite, localAdmin }) && TEST_STACK) {
+    console.log(`tovu dev: test stack API ${scheme}://localhost:${API_PORT} (admin Vite ${VITE_PORT}); site ${selectedSite.dir}`);
+    console.log(`tovu dev: seed it with: node development/scripts/seed-stress-ashgrove.mjs --base ${scheme}://localhost:${API_PORT}`);
+  }
 
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(sig, () => {
@@ -1037,8 +1051,11 @@ function buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv 
     checkTarget: ({ env, currentEnv, child }) => checkDevRestartTarget({
       repoRoot: REPO_ROOT, env: { ...process.env, ...env }, currentEnv: { ...process.env, ...currentEnv }, child,
     }),
-    restoreSite: ({ env }) => restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE }),
+    restoreSite: ({ env }) => {
+      if (!TEST_STACK) restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE });
+    },
     envForRestart: () => {
+      if (TEST_STACK) return { ...apiEnv };
       const site = siteEnvForRestart({ shellSite: SHELL_TOVU_SITE, envFileText: readRepoEnvFile() });
       if (site.warning) console.warn(site.warning);
       const next = { ...apiEnv, ...site.env };

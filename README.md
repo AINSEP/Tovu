@@ -58,6 +58,8 @@ Built on [Jini](https://github.com/AINSEP/Jini). `npm run dev` runs in watch mod
 
 Open the dev admin at the localhost URL printed by `npm run dev`. To preview the public site from another device, run `TOVU_HOST=0.0.0.0 npm run dev` and open your computer's LAN address on the printed port. Restart with the default bind to use the admin.
 
+`npm run test:stack` (or `node development/scripts/dev.mjs --test-stack`) starts an isolated test stack instead: its own ports (3002 API, 5174 admin, 4320 agent daemon) and a disposable site under `.generated/test-stack`, without reading the repo `.env`. The stack always binds to `127.0.0.1`. Run the printed `node development/scripts/seed-stress-ashgrove.mjs --base <printed API URL>` command to reset the Ashgrove Coffee fixtures. Without a seed cookie or API key, automatic sign-in requires a live record matching this checkout’s scratch site and API URL. An in-memory fallback has no such record.
+
 ## License
 
 Apache-2.0 (see [LICENSE](LICENSE)).
