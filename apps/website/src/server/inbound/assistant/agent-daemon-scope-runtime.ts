@@ -6,7 +6,7 @@ import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagent
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { createToolRegistry } from "@jini-ai/core";
-import { type WarmClaudeOptions, bridgePreflightEntry, createAgentExecutor, probeMcpBridge, type RunLifecycle } from "@jini-ai/daemon";
+import { type WarmClaudeOptions, bridgePreflightEntry, createAgentExecutor, probeMcpBridge, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
 import { formatBridgePreflightLogLine } from "./run-log-lines.js";
 // @jini-ai/agent-runtime owns this seam; @jini-ai/daemon accepts it as an option.
 import type { PromptAugmenter } from "@jini-ai/core/contracts/agents";
@@ -133,9 +133,9 @@ export function warmClaudeEnabled({ env }: { env: NodeJS.ProcessEnv }): boolean 
   return env.TOVU_WARM_CLAUDE !== "0" && !isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) });
 }
 
-export function createScopeAgentExecutor({ warmClaude, lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter }: {
+export function createScopeAgentExecutor({ warmClaude, lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation }: {
   lifecycle: RunLifecycle; assistantRuntime: ReturnType<typeof createNativeAgentRuntime>;
-  warmClaude?: WarmClaudeOptions; cleanupFailures: Set<string>; bridgeInjection: ReturnType<typeof createScopeBridge>; assistantPromptAugmenter: PromptAugmenter;
+  warmClaude?: WarmClaudeOptions; cleanupFailures: Set<string>; bridgeInjection: ReturnType<typeof createScopeBridge>; assistantPromptAugmenter: PromptAugmenter; delegatedResultCorrelation: DelegatedResultCorrelation;
 }, _optional = {}) {
 const daemonRuntime = createDaemonRuntimePorts({ hostEnv: assistantRuntime.hostEnv });
 // The executor takes its agent runtime as one port bound to the same runtime `assistant/agents.ts` lists the Local CLI picker from:
@@ -148,6 +148,7 @@ const agentExecutor = createAgentExecutor({ lifecycle, runtime: daemonRuntime, h
   ...(warmClaude ? { warmClaude } : {}),
   mcpJsonInjection: bridgeInjection,
   promptAugmenter: assistantPromptAugmenter,
+  delegatedResultCorrelation,
   // `claudeConfigDirIsolationEnabled` deliberately left at its `@jini-ai/daemon` default (`false`) —
   // see `CreateAgentExecutorOptions.claudeConfigDirIsolationEnabled`'s own doc (Jini) for the full
   // reasoning. Short version: `@jini-ai/daemon`'s Finding-1 fix (2026-09-07) staged an isolated,

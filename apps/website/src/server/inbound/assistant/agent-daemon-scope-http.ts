@@ -6,7 +6,7 @@ import { respondToOversizedBody } from "../shared/json-body-parsers.js";
 import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import express from "express";
 import type { Principal } from "@jini-ai/core";
-import { stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun } from "@jini-ai/daemon";
+import { stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun, type DelegatedResultCorrelation } from "@jini-ai/daemon";
 import { frontendRequestRoutes, agentRoutes, componentCatalogRoutes, delegatedToolRoutes, messageRelayRoutes, runRoutes, toolCatalogRoutes, type createFrontendControl, type RunStartHandler, type RunMessageRequest, type DelegatedToolExecuteRequest } from "@jini-ai/daemon/http";
 import { bearerTokenFromHeader, type RouteErrorPorts, type RouteHostContext } from "@jini-ai/core/contracts/server";
 import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
@@ -33,6 +33,7 @@ import type { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js"; import type { createAssistantAgentInventory } from "#src/assistant/agents"; import type { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 
 type ScopeAppPorts = {
+  delegatedResultCorrelation: DelegatedResultCorrelation;
   env: NodeJS.ProcessEnv; authEnv: NodeJS.ProcessEnv; port: number; isDisposed(): boolean;
   responses: Set<express.Response>; idlePark: ReturnType<typeof createAgentDaemonIdlePark>;
   lifecycle: RunLifecycle; principalByRunId: Map<string, Principal>; runCredentials: ReturnType<typeof createRunScopedCredentials>;
@@ -221,7 +222,7 @@ mountJiniRoutes({ app, routes: agentRoutes({ deps: { listAgents: assistantInvent
 registerRunActiveContextRoute({ app, store: runActiveContexts });
 }
 
-function mountDelegatedRoutes({ app, lifecycle, toolExecutor, resolvePrincipal, siteTools, routeDeps, durableMessageIdsByRunId, routeHost, reporter, logger }: MountPorts, _optional = {}) {
+function mountDelegatedRoutes({ app, lifecycle, toolExecutor, resolvePrincipal, delegatedResultCorrelation, siteTools, routeDeps, durableMessageIdsByRunId, routeHost, reporter, logger }: MountPorts, _optional = {}) {
 // `toolRegistry` is what lets a `requireReadOnly` call be CHECKED. Without it the read-only
 // gateway does not weaken to a pass-through -- it fails closed and refuses every call -- so
 // omitting it silently disables the gateway rather than silently widening it.
@@ -238,6 +239,7 @@ const delegatedToolRouteDeps = {
   lifecycle,
   toolExecutor,
   resolvePrincipal,
+  delegatedResultCorrelation,
   toolRegistry: siteTools.registry, toolFamilies: siteTools.families,
   ...delegatedToolErrorDisclosure({ reporter }, {}), logger,
   // Static jobs live at the site server. Read once through its normal permission gate after a
