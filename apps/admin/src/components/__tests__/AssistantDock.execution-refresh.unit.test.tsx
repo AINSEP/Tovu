@@ -1,4 +1,5 @@
 import { settingsRefreshPort } from "@/lib/shell-collaborators";
+import { PICKER_REASONING_OPTIONS } from "@jini-ai/agent-runtime/model-selection";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { act, cleanup, renderHook } from "@/__tests__/fetch-query-render";
@@ -97,7 +98,7 @@ describe("dock execution config freshness", () => {
     const fake = harness();
     fake.saveExternally(savedAgent("claude", "opus"));
     writeAgentsSnapshot({ agents: [{ id: "claude", name: "Claude Code", models: [{ id: "opus", label: "Opus" }],
-      reasoningOptions: [{ id: "default", label: "Default" }, { id: "high", label: "High" }] }] });
+      defaultReasoning: "medium", reasoningOptions: PICKER_REASONING_OPTIONS }] });
     const dock = renderHook(fake.useDock);
     await flush();
     act(() => dock.result.current.handleLocalCliSelectionChange({ agentId: "claude", model: "opus", reasoning: "high" }));
@@ -144,10 +145,10 @@ describe("dock execution config freshness", () => {
     const fake = harness();
     fake.saveExternally(savedAgent("claude", "opus"));
     writeAgentsSnapshot({ agents: [{ id: "claude", name: "Claude Code", models: [{ id: "opus", label: "Opus" }],
-      reasoningOptions: [{ id: "default", label: "Default" }, { id: "high", label: "High" }] }] });
+      defaultReasoning: "medium", reasoningOptions: PICKER_REASONING_OPTIONS }] });
     const { result } = renderHook(fake.useDock);
     await flush();
-    act(() => result.current.handleLocalCliSelectionChange({ agentId: "claude", model: "opus", reasoning: "default" }));
+    act(() => result.current.handleLocalCliSelectionChange({ agentId: "claude", model: "opus", reasoning: "medium" }));
     expect(fake.persistWrite).not.toHaveBeenCalled();
     fake.saveExternally({ ...savedAgent("claude", "opus"), localCli: {
       agentId: "claude", modelByAgentId: { claude: "opus" }, reasoningByAgentId: { claude: "high" },

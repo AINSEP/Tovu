@@ -5,7 +5,6 @@ import { ApiError, authenticatedAdminRequest } from "@/lib/admin-http/request";
 import { writeAgentsSnapshot } from "@/lib/shell-collaborators";
 import { useCachedLoader } from "@jini-ai/ui/fetch-query";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
-import type { CachedLoader } from "@jini-ai/core/fetch";
 
 /**
  * Mirrors `lib/api.ts`'s `DEFAULT_REQUEST_TIMEOUT_MS` (60s). `listAgents`/`rescanAgents`/
@@ -55,9 +54,14 @@ async function fetchAgents(): Promise<ChatPaneAgent[]> {
  *  cache-bypassing GET does instead. When both fail it rejects without touching the cache, so a
  *  failed rescan never overwrites a good inventory (`ChatPane` keeps showing the last good list). */
 export async function rescanAgentsInto(
-  { loader }: { loader: CachedLoader<ChatPaneAgent[]> }, _options: Record<string, never> = {},
+  { loader }: { loader: AgentsLoader }, _options: Record<string, never> = {},
 ): Promise<ChatPaneAgent[]> {
-  return jiniRescanAgentsInto({ loader, request: authenticatedAdminRequest, agentsUrl: AGENTS_URL, fetchTimeoutMs: AGENTS_FETCH_TIMEOUT_MS, ApiError, clock: Date.now, writeAgentsSnapshot, resumeCapableAgentIds });
+  // Jini's rescan only uses peek and replace, but its cache type also requires a generic load.
+  return jiniRescanAgentsInto({
+    loader: { peek: loader.peek, replace: loader.replace, load: () => loader.load() },
+    request: authenticatedAdminRequest, agentsUrl: AGENTS_URL, fetchTimeoutMs: AGENTS_FETCH_TIMEOUT_MS,
+    ApiError, clock: Date.now, writeAgentsSnapshot, resumeCapableAgentIds,
+  });
 }
 
 /** Shares GET ownership through Jini's boot-scoped cache; accepted snapshot deadlines govern reads.

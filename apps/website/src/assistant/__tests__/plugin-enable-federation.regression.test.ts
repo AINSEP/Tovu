@@ -9,7 +9,7 @@ test('approved plugin grants hot-reload through the real host policy; writes run
   const registry = createToolRegistry({});
   let connection: ResolvedFederatedConnection = { config: {
     connectionId: 'media', label: 'Media', allowedToolNames: ['read'], writeAllowedToolNames: [],
-    connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, maxTools: 10,
+    connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096,
     origin: { kind: 'roster', admissionRevision: 'same-source' },
   }, launch: { url: 'https://media.example.test/mcp', headers: {} } };
   let roster = [connection];

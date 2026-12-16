@@ -21,7 +21,7 @@ import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 import { createNodeDaemonProcessAdapter, createNodeIpcChannel, createNodeSupervisorScheduler, createSupervisorRegistry,
   type NodeDaemonProcessOptions, type SupervisorRegistry } from "@jini-ai/sidecar/supervisor/node";
 import type { LocalAccess } from "@tovu/contracts/local-access";
-import { localAccessReply, desktopControlRequest, daemonEndpoint, siteIdleStopReply, type DaemonSiteRegistration } from "@tovu/contracts/daemon-connection";
+import { localAccessReply, desktopControlRequest, daemonEndpoint, siteIdleStopReply, type DaemonSiteRegistration, type SiteIdleRequest } from "@tovu/contracts/daemon-connection";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import type { CliMode } from "./tovu-server.ts";
 import { createAtomicWriterPort } from "@jini-ai/node-adapters/fs";
@@ -38,7 +38,7 @@ export interface DesktopAgentServiceOptions {
   readonly getMcpConnection?: () => Promise<{ url: string; token: string }>;
   readonly spawn?: NodeDaemonProcessOptions["spawn"];
   readonly registry?: SupervisorRegistry;
-  readonly reporter?: Pick<ErrorReporter, "record">;
+  readonly reporter?: Pick<ErrorReporter, "describe" | "record">;
   readonly terminate?: DaemonSupervisorRequired["terminateProcess"];
   readonly stdout?: NodeDaemonProcessOptions["stdout"];
   readonly stderr?: NodeDaemonProcessOptions["stderr"];
@@ -123,7 +123,7 @@ interface ServiceState {
   readonly notices: Set<(input: { pid: number }, options?: Record<string, never>) => void>;
   readonly withdrawals: Map<SiteScopeKey, Promise<void>>;
 }
-type ServiceContext = Pick<DesktopAgentServiceOptions, "localAccess" | "getMcpConnection"> & { state: ServiceState; supervisor: Supervisor; reporter?: Pick<ErrorReporter, "record"> };
+type ServiceContext = Pick<DesktopAgentServiceOptions, "localAccess" | "getMcpConnection"> & { state: ServiceState; supervisor: Supervisor; reporter?: DesktopAgentServiceOptions["reporter"]; redact: ReturnType<typeof createSiteRedactor> };
 /** One owned child's control binding: the workspace it proved and whether it is gone. */
 type SiteBinding = { workspaceId: string | undefined; closed: boolean };
 
@@ -254,7 +254,8 @@ async function demandSite({ ctx, config }: { ctx: ServiceContext; config: Scoped
   const { state, supervisor } = ctx;
   assertDemandAllowed({ state, server });
   await withdrawStaleBinding({ ctx, config });
-  await state.withdrawals.get(config.scopeKey);
+  // Root: An exit could publish a withdrawal after demand read the map but before it resumed.
+  do { await state.withdrawals.get(config.scopeKey); } while (state.withdrawals.has(config.scopeKey));
   assertDemandAllowed({ state, server });
   const site = ensureSite({ state, config, server });
   await supervisor.ensureReady({}, {});
@@ -324,7 +325,15 @@ async function handleSiteControlOrRefuse(args: ControlArgs, _options = {}) {
   try { return await handleSiteControl(args); }
   catch (error) {
     const refusalReason = siteControlRefusal({ error });
-    if (!refusalReason) throw error;
+    if (!refusalReason) {
+      const text = error instanceof Error ? error.message : String(error);
+      const reason = args.ctx.redact({ text }).slice(0, 2048);
+      if (!args.ctx.reporter) console.warn("[desktop-agent-service] Could not handle the site's assistant request", reason);
+      // Keep the sanitized cause without introducing a fresh stack containing local paths.
+      const failure = new Error(reason);
+      delete failure.stack;
+      throw failure;
+    }
     // Only the explicit public reason crosses Jini's refusal transport; the control call fails.
     throw Object.assign(new Error(refusalReason), { refusalReason });
   }
@@ -334,11 +343,15 @@ async function handleSiteControlOrRefuse(args: ControlArgs, _options = {}) {
  * This never withdraws: only the P0 child-exit path has proof the scope can be removed.
  * @complexity O(1), one bounded IPC request.
  */
-async function stopSiteIfIdle({ control, binding }: { control: Channel; binding: SiteBinding }, _options = {}): Promise<boolean> {
+async function stopSiteIfIdle(
+  { control, binding, request }: { control: Channel; binding: SiteBinding; request: SiteIdleRequest },
+  { onActiveRuns }: { onActiveRuns?: (count: number) => void } = {},
+): Promise<boolean> {
   if (binding.closed) return false;
   try {
-    const reply = await control.request({ payload: { operation: "stopIfIdle" } }, {});
-    return siteIdleStopReply.parse(reply).idle;
+    const reply = siteIdleStopReply.parse(await control.request({ payload: { operation: "stopIfIdle", ...request } }, {}));
+    if (reply.activeRuns !== undefined) onActiveRuns?.(reply.activeRuns);
+    return !request.inspectOnly && reply.idle && !reply.activeRuns;
   } catch { return false; }
 }
 
@@ -349,7 +362,11 @@ function bindOwnedServer({ ctx, child, siteDir }: { ctx: ServiceContext; child: 
   const { state } = ctx;
   const scopeKey = siteScopeKey({ siteDir });
   const binding: SiteBinding = { workspaceId: undefined, closed: false };
-  const control = createNodeIpcChannel({ peer: child }, { handle: async payload => handleSiteControlOrRefuse({ ctx, binding, scopeKey, child, siteDir, payload }) });
+  // Root: Without a reporter, private handler failures lost both their cause and incident reference.
+  const control = createNodeIpcChannel({ peer: child }, {
+    reporter: ctx.reporter,
+    handle: async payload => handleSiteControlOrRefuse({ ctx, binding, scopeKey, child, siteDir, payload }),
+  });
   const notify = ({ pid }: { pid: number }, _options = {}) => { void control.request({ payload: { operation: "unavailable", pid } }, {}).catch((error: unknown) => console.error("[desktop-agent-service] Could not notify the site that the daemon is unavailable", describeErrorForLog({ err: error }))); };
   state.notices.add(notify);
   function dispose(): void {
@@ -380,7 +397,9 @@ function bindOwnedServer({ ctx, child, siteDir }: { ctx: ServiceContext; child: 
       if (!binding.workspaceId || binding.closed) throw new Error("Unavailable site control");
       return localAccessReply.parse(await control.request({ payload: { operation: "localAccess.apply", localAccess } }));
     },
-    stopIfIdle(_required = {}, _options = {}): Promise<boolean> { return stopSiteIfIdle({ control, binding }); },
+    stopIfIdle(request: SiteIdleRequest = {}, { onActiveRuns }: { onActiveRuns?: (count: number) => void } = {}): Promise<boolean> {
+      return stopSiteIfIdle({ control, binding, request }, { onActiveRuns });
+    },
   };
 }
 
@@ -402,7 +421,7 @@ export function createDesktopAgentService({ repoRoot, registryPath, cliMode = "c
   };
   const redact = createSiteRedactor({ state });
   const processPorts = createDaemonPorts({ state, repoRoot, registry, spawnEnv, args: daemonLaunch({ repoRoot, cliMode }), redact }, optional);
-  const ctx: ServiceContext = { localAccess: optional.localAccess, getMcpConnection: optional.getMcpConnection, state, reporter: optional.reporter, supervisor: createDesktopSupervisor({ state, processPorts, registry }, optional) };
+  const ctx: ServiceContext = { redact, localAccess: optional.localAccess, getMcpConnection: optional.getMcpConnection, state, reporter: optional.reporter, supervisor: createDesktopSupervisor({ state, processPorts, registry }, optional) };
 
   return {
     demand: (config: ScopedSite, { server }: { server?: ChildProcess } = {}) => demandSite({ ctx, config }, { server }),

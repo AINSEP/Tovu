@@ -227,7 +227,6 @@ test("safeRemoteName accepts exactly the names the admission gate itself accepts
     connectTimeoutMs: 1_000,
     callTimeoutMs: 1_000,
     maxResultBytes: 1_024,
-    maxTools: 8,
   };
 
   const candidates = [
@@ -288,7 +287,6 @@ function duplicateNameConfig(): FederatedMcpConnectionConfig {
     connectTimeoutMs: 1_000,
     callTimeoutMs: 1_000,
     maxResultBytes: 1_024,
-    maxTools: 8,
   };
 }
 

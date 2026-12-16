@@ -11,7 +11,6 @@ import { createVisitorPageTargets } from '../visitor-page-targets.js';
 import { applyThemePreviewSwitcher } from "../../../inbound/public-http/middleware/theme-preview-switcher.js";
 import { registerPublicShareRoutes } from "#src/server/inbound/public-http/routes/site-share";
 import express from "express";
-import path from "node:path";
 import { resolveAppDistDir } from "#src/platform/site-dir/index";
 import { applyLocalAdmission } from "../../../inbound/shared/local-admission.js";
 import { applyDevCors } from "../../../inbound/shared/dev-cors.js";
@@ -113,10 +112,13 @@ export function registerSiteChatBundle({ app }: { app: Express }, _optional = {}
  */
 export function registerSiteIdlePark({ app, routeDeps, hasBackgroundWork }: MountInput & { hasBackgroundWork: () => Promise<boolean> }, options: Pick<CreateAppOptions, "stopForIdle"> = {}): void {
   if (!options.stopForIdle) return;
+  // Root: A zero run count between turns gave no evidence of continuous idle time.
+  let idleSince = performance.now();
   const finalizer = assistantRunFinalizerFor({ ledger: routeDeps.chatRunLedger,
+    onBecameIdle: () => { idleSince = performance.now(); },
     tracker: routeDeps.tracker, observability: routeDeps.observability });
   const park = createSiteIdlePark({ hasBackgroundWork, hasActiveRuns: () => routeDeps.chatRunLedger.hasActiveRuns({}, {}),
-    activeCount: () => finalizer.activeCount(), stop: options.stopForIdle });
+    idleForMs: () => performance.now() - idleSince, activeCount: () => finalizer.activeCount(), stop: options.stopForIdle });
   app.use(park.middleware);
   registerSiteIdleStopHook({ stopIfIdle: park.stopIfIdle });
 }

@@ -11,11 +11,15 @@ export const daemonSiteRegistration = z.object({
 export type DaemonSiteRegistration = z.infer<typeof daemonSiteRegistration>;
 export const localAccessReply = z.object({ localAccess: z.enum(["open", "locked"]) }).strict();
 export const localMcpConnection = z.object({ url: z.string().url(), token: z.string().min(1) }).strict();
+const idleRequest = z.object({
+  operation: z.literal("stopIfIdle"), inspectOnly: z.boolean().optional(), rssQuietMs: z.number().int().nonnegative().optional(),
+}).strict();
+export type SiteIdleRequest = Omit<z.infer<typeof idleRequest>, "operation">;
 export const daemonControlRequest = z.discriminatedUnion("operation", [
   daemonSiteRegistration.extend({ operation: z.literal("register") }),
   z.object({ operation: z.literal("withdraw"), siteId: z.string().min(1), scopeKey }).strict(),
   z.object({ operation: z.literal("ready") }).strict(),
-  z.object({ operation: z.literal("stopIfIdle") }).strict(),
+  idleRequest,
   z.object({ operation: z.literal("parking"), pid: z.number().int().positive() }).strict(),
   z.object({ operation: z.literal("unavailable"), pid: z.number().int().positive() }).strict(),
 ]);
@@ -27,7 +31,7 @@ export const desktopControlRequest = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("localAccess.connection") }).strict(),
 ]);
 /** Only a strict idle result can acknowledge guarded shutdown; invalid replies mean busy. */
-export const siteIdleStopReply = z.object({ idle: z.boolean() }).strict();
+export const siteIdleStopReply = z.object({ idle: z.boolean(), activeRuns: z.number().int().nonnegative().optional() }).strict();
 export const daemonEndpoint = z.object({ url: z.string().url(), pid: z.number().int().positive() });
 export const daemonConnection = daemonEndpoint.extend({ token: z.string().min(1) });
 export type AssistantDaemonConnection = Readonly<z.infer<typeof daemonConnection>>;
