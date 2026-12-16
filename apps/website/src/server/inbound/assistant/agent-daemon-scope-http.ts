@@ -6,11 +6,11 @@ import { respondToOversizedBody } from "../shared/json-body-parsers.js";
 import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import express from "express";
 import type { Principal } from "@jini-ai/core";
-import { stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun } from "@jini-ai/daemon";
+import { stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun, type DelegatedResultCorrelation } from "@jini-ai/daemon";
 import { frontendRequestRoutes, agentRoutes, componentCatalogRoutes, delegatedToolRoutes, messageRelayRoutes, runRoutes, toolCatalogRoutes, type createFrontendControl, type RunStartHandler, type RunMessageRequest, type DelegatedToolExecuteRequest } from "@jini-ai/daemon/http";
 import { bearerTokenFromHeader, type RouteErrorPorts, type RouteHostContext } from "@jini-ai/core/contracts/server";
 import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
-import { createRunScopedCredentials, createRunOwnerRegistry, DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken, requireRunOwnership, createOwnedRunListHandler } from "#src/assistant/daemon-access";
+import { RUN_PRINCIPAL_HEADER, createRunScopedCredentials, createRunOwnerRegistry, DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken, requireRunOwnership, createOwnedRunListHandler } from "#src/assistant/daemon-access";
 import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
 import { createToolCatalogFor, discoveryPrincipalResolver } from "#src/assistant/tool-catalog-principal-scope";
 import { delegatedToolErrorDisclosure } from "#src/assistant/tool-recovery-preset";
@@ -22,6 +22,7 @@ import { registerRunActiveContextRoute } from "#src/assistant/run-active-context
 import type { RunActiveContextStore } from "@jini-ai/daemon/http";
 import { checkReadOnlyTool, defaultDaemonMessages } from "@jini-ai/daemon/read-only-tools";
 import { daemonRouteHost, mountJiniRoutes, nodeIntervalScheduler, NO_OPERATION_TRACKING } from "../../../platform/express/jini-routes.js";
+import type { ObjectStore } from "@jini-ai/core/object-store";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Logger } from "@jini-ai/core/primitives";
 import { registerAgentPluginEvents } from "./agent-plugin-preflight-events.js";
@@ -33,6 +34,7 @@ import type { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js"; import type { createAssistantAgentInventory } from "#src/assistant/agents"; import type { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 
 type ScopeAppPorts = {
+  delegatedResultCorrelation: DelegatedResultCorrelation;
   env: NodeJS.ProcessEnv; authEnv: NodeJS.ProcessEnv; port: number; isDisposed(): boolean;
   responses: Set<express.Response>; idlePark: ReturnType<typeof createAgentDaemonIdlePark>;
   lifecycle: RunLifecycle; principalByRunId: Map<string, Principal>; runCredentials: ReturnType<typeof createRunScopedCredentials>;
@@ -47,6 +49,8 @@ type ScopeAppPorts = {
   reporter: ErrorReporter;
   /** The scope's site-labelled logger: the delegated route warns here when a describer throws. */
   logger: Pick<Logger, "warn">;
+  /** Where the lifecycle put offloaded tool-result images; `runRoutes` serves them back. */
+  toolResultMediaStore: ObjectStore;
 };
 type MountPorts = ScopeAppPorts & { app: express.Express; routeHost: ReturnType<typeof daemonRouteHost>; routeErrors: RouteErrorPorts; resolvePrincipal(input: { request: DelegatedToolExecuteRequest }): Principal; resolveDiscoveryCaller(req: express.Request): ReturnType<ScopeAppPorts['runCredentials']['resolveCaller']> };
 
@@ -89,6 +93,16 @@ export function createScopeApp(required: ScopeAppPorts, _optional = {}): { app: 
   const app = express();
   mountIntake({ ...required, app });
   mountGuards({ ...required, app, resolveDiscoveryCaller: req => resolveDiscoveryCaller(required, req) });
+  app.post("/api/chat-session/close", asyncRoute({ handler: async (req, res) => {
+    const principalId = req.get(RUN_PRINCIPAL_HEADER);
+    const conversationId = req.body?.conversationId;
+    if (!principalId || typeof conversationId !== "string" || !conversationId) {
+      res.status(400).json({ error: "Choose a conversation and sign in again to close this chat." });
+      return;
+    }
+    await required.agentExecutor.closeWarmSessions?.({ principalId, chatId: conversationId });
+    res.status(204).end();
+  } }));
 // The resolved website listener port is injected here; see `daemon-origin-policy.ts`.
 const adapter: RouteHostContext = { originPolicy: createDaemonOriginPolicy({ port, env }) };
 // This scope has no operation-tracking port (only the site tracker the reporter forwards to), so
@@ -130,7 +144,7 @@ app.post("/api/runs/:runId/messages/claim", createDaemonAuthMiddleware({
 mountJiniRoutes({ app, routes: messageRelayRoutes({ agentExecutor, runScopedCallers: runCredentials }) }, { reporter });
 }
 
-function mountGuards({ app, authEnv, runCredentials, toolAccessRuns, revokedToolRuns, lifecycle, cleanupFailures, siteTools, resolveDiscoveryCaller, reporter }: Pick<MountPorts, "reporter" | "app" | "authEnv" | "runCredentials" | "toolAccessRuns" | "revokedToolRuns" | "lifecycle" | "cleanupFailures" | "siteTools" | "resolveDiscoveryCaller">, _optional = {}) {
+function mountGuards({ app, agentExecutor, authEnv, runCredentials, toolAccessRuns, revokedToolRuns, lifecycle, cleanupFailures, siteTools, resolveDiscoveryCaller, reporter }: Pick<MountPorts, "agentExecutor" | "reporter" | "app" | "authEnv" | "runCredentials" | "toolAccessRuns" | "revokedToolRuns" | "lifecycle" | "cleanupFailures" | "siteTools" | "resolveDiscoveryCaller">, _optional = {}) {
 // Before every other route's `express.json()` — an unauthenticated caller's body is never parsed. See this
 // file's module doc and `apps/website/src/assistant/daemon-access.ts` for the fail-closed contract. No exemptions: the spawned
 // bridge now presents JINI_DAEMON_TOKEN on delegated calls too. BYOK dispatches in process, and
@@ -148,7 +162,7 @@ app.use(requireAgentDaemonToken({ env: authEnv, runScopedCallers: runCredentials
 // caller reaching them is already past `requireAgentDaemonToken` above, so this is not a new
 // unauthenticated attack surface, only a larger authenticated one.
 app.use(express.json({ limit: "6mb" }));
-mountToolAccessLowering({ app, toolAccessRuns, revokedToolRuns, runCredentials, lifecycle, cleanupFailures, reporter });
+mountToolAccessLowering({ app, agentExecutor, toolAccessRuns, revokedToolRuns, runCredentials, lifecycle, cleanupFailures, reporter });
 // Re-resolve each bridge credential after parsing; neither a proxy identity nor a previous
 // caller's snapshot can supply an unscoped catalog. Native async context survives all awaits.
 app.use(["/api/tools", "/api/components", DELEGATED_TOOL_CALLS_PATH], (req, res, next) => {
@@ -163,24 +177,29 @@ app.use(["/api/tools", "/api/components", DELEGATED_TOOL_CALLS_PATH], (req, res,
 app.post(DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken({ env: authEnv, runScopedCallers: runCredentials, validateDelegatedRunId: true }, {}));
 }
 
-function mountToolAccessLowering({ app, toolAccessRuns, revokedToolRuns, runCredentials, lifecycle, cleanupFailures, reporter }: Pick<MountPorts, "app" | "toolAccessRuns" | "revokedToolRuns" | "runCredentials" | "lifecycle" | "cleanupFailures" | "reporter">, _optional = {}) {
-registerToolAccessLoweringRoute({ app, reporter, lower: change => stopRunsForToolAccessChange({ runs: [...toolAccessRuns.values()], change,
-  revoke: ({ runId }) => { revokedToolRuns.add(runId); runCredentials.revoke({ runId }); },
-  cancel: async ({ runId }) => { await lifecycle.cancel({ runId }); },
-  waitForCleanup: async ({ runId }) => {
-    await lifecycle.waitForTerminal({ runId }, { signal: AbortSignal.timeout(8_000) });
-    if (cleanupFailures.has(runId)) throw new Error('CLI cleanup failed');
-  },
-  notice: async ({ runId, message }) => {
-    await Promise.all([
-      lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'tool_access_changed', detail: message } } }),
-      lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta: `\n\n${message}` } } }),
-    ]);
-  },
-}) });
+function mountToolAccessLowering({ app, agentExecutor, toolAccessRuns, revokedToolRuns, runCredentials, lifecycle, cleanupFailures, reporter }: Pick<MountPorts, "agentExecutor" | "app" | "toolAccessRuns" | "revokedToolRuns" | "runCredentials" | "lifecycle" | "cleanupFailures" | "reporter">, _optional = {}) {
+registerToolAccessLoweringRoute({ app, reporter, lower: async change => {
+  const idle = agentExecutor.closeWarmSessions?.({ idleOnly: true });
+  const result = await stopRunsForToolAccessChange({ runs: [...toolAccessRuns.values()], change,
+    revoke: ({ runId }) => { revokedToolRuns.add(runId); runCredentials.revoke({ runId }); },
+    cancel: async ({ runId }) => { await lifecycle.cancel({ runId }); },
+    waitForCleanup: async ({ runId }) => {
+      await lifecycle.waitForTerminal({ runId }, { signal: AbortSignal.timeout(8_000) });
+      if (cleanupFailures.has(runId)) throw new Error('CLI cleanup failed');
+    },
+    notice: async ({ runId, message }) => {
+      await Promise.all([
+        lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'tool_access_changed', detail: message } } }),
+        lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta: `\n\n${message}` } } }),
+      ]);
+    },
+  });
+  await idle;
+  return result;
+} });
 }
 
-function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, routeHost, agentExecutor, deliverRunUserMessage, assistantInventory, runActiveContexts, reporter }: MountPorts, _optional = {}) {
+function mountRunRoutes({ app, runOwners, lifecycle, routeDeps, onStarted, routeHost, agentExecutor, deliverRunUserMessage, assistantInventory, runActiveContexts, reporter, toolResultMediaStore }: MountPorts, _optional = {}) {
 // Per-run authorization, mounted between the bearer gate and the run routes it protects. The gate
 // above proves the caller is Tovu's proxy; these two prove *which admin* the proxy is speaking for,
 // which is the question neither the gate nor the proxy's own session check can answer. Both must
@@ -195,6 +214,7 @@ registerDurableRunStartRoute({ app, lifecycle, onStarted, store: routeDeps.chatR
 mountJiniRoutes({ app, routes: runRoutes({ deps: { lifecycle, onStarted,
   deliverUserMessage: (input) => agentExecutor.sendUserMessage(input),
   deliverUserMessageWithAttachments: (input) => deliverRunUserMessage(input, {}),
+  toolResultMedia: { store: toolResultMediaStore },
 }, host: routeHost }) }, { reporter });
 // `rescanAgents` wired explicitly (not left to fall back to `listAgents`, `@jini-ai/http-kit`'s own
 // default): `listAssistantAgents` is now cached (see `agents.ts`'s module doc — this file's own
@@ -206,7 +226,7 @@ mountJiniRoutes({ app, routes: agentRoutes({ deps: { listAgents: assistantInvent
 registerRunActiveContextRoute({ app, store: runActiveContexts });
 }
 
-function mountDelegatedRoutes({ app, lifecycle, toolExecutor, resolvePrincipal, siteTools, routeDeps, durableMessageIdsByRunId, routeHost, reporter, logger }: MountPorts, _optional = {}) {
+function mountDelegatedRoutes({ app, lifecycle, toolExecutor, resolvePrincipal, delegatedResultCorrelation, siteTools, routeDeps, durableMessageIdsByRunId, routeHost, reporter, logger }: MountPorts, _optional = {}) {
 // `toolRegistry` is what lets a `requireReadOnly` call be CHECKED. Without it the read-only
 // gateway does not weaken to a pass-through -- it fails closed and refuses every call -- so
 // omitting it silently disables the gateway rather than silently widening it.
@@ -223,6 +243,7 @@ const delegatedToolRouteDeps = {
   lifecycle,
   toolExecutor,
   resolvePrincipal,
+  delegatedResultCorrelation,
   toolRegistry: siteTools.registry, toolFamilies: siteTools.families,
   ...delegatedToolErrorDisclosure({ reporter }, {}), logger,
   // Static jobs live at the site server. Read once through its normal permission gate after a

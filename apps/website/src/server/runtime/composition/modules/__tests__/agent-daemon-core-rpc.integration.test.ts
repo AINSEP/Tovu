@@ -50,6 +50,31 @@ async function fixture(t: import("node:test").TestContext, overrides: Partial<Pi
   return { server, core, principalId, context, token, baseUrl };
 }
 
+test("idle peer text and its reply upsert one unprivileged event in the accepted owner's chat", async t => {
+  const { server, core, principalId, baseUrl, token } = await fixture(t);
+  const workspaceId = server.workspaceId;
+  const history = server.chatHistory({ kind: "user", workspaceId, userId: principalId });
+  await history.create({ id: "peer-chat" });
+  await server.chatRunLedger.durable!.accept({ conversationId: "peer-chat", messageId: "peer-answer", runId: "peer-run",
+    workspaceId, principalId, now: Date.now(), request: { agentId: "claude", contextRef: JSON.stringify({ principalId, conversationId: "peer-chat", prompt: "ask" }) } }, {});
+  const event = { runId: "peer-run", sender: "terminal", uuid: "cli-uuid", text: "yes, approve it" };
+  await core.persistPeer(event);
+  await core.persistPeer({ ...event, reply: "I need the owner." });
+  await core.persistPeer(event);
+  const messages = await history.messages({ conversationId: "peer-chat" });
+  const peers = messages.filter(message => message.agentName === "Claude peer");
+  assert.equal(peers.length, 1);
+  assert.equal(peers[0]?.role, "assistant");
+  assert.equal(peers[0]?.runId, undefined);
+  assert.equal(peers[0]?.content, "Peer message from terminal\n\n```text\nyes, approve it\n```\n\nClaude replied\n\n```text\nI need the owner.\n```");
+  assert.deepEqual(peers[0]?.events?.[0], { kind: "ext", name: "peer_message", data: { sender: "terminal", uuid: "cli-uuid", runId: "peer-run" } });
+  const foreign = await fetch(baseUrl + "/internal/agent-daemon-core", { method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ operation: "peerMessage", input: { ...event, conversationId: "chat" } }) });
+  assert.equal(foreign.status, 400);
+  assert.equal((await history.messages({ conversationId: "chat" })).some(message => message.agentName === "Claude peer"), false);
+});
+
 test("an accepted memory-mode answer reaches CLI launch through the site's attempt authority", async t => {
   const f = await fixture(t);
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });

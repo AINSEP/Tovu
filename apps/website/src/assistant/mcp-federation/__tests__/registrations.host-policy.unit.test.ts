@@ -27,7 +27,7 @@ const schema = { type: "object" };
 function config(names: string[], extra: Partial<FederatedMcpConnectionConfig> = {}): FederatedMcpConnectionConfig {
   return {
     connectionId: "conn", label: "Conn", allowedToolNames: names, writeAllowedToolNames: names,
-    connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, maxTools: 8, ...extra,
+    connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, ...extra,
   };
 }
 

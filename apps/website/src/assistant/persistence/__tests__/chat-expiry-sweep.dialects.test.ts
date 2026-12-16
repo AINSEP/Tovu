@@ -6,6 +6,7 @@ import type { ChatOwnerScope } from "@jini-ai/chat/core";
 import { chatKernel, type ChatKernel } from "#src/platform/db/chat-kernel";
 import { createChatHistoryStore } from "../chat-history-store.js";
 import { startChatExpirySweep } from "../chat-expiry-sweep.js";
+import { admitChatHistoryCompaction } from "../chat-history-compaction.js";
 import { createChatMaintenanceForKernel, sweepExpiredChats } from "@jini-ai/chat/store/runtime";
 import { heldUntil } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { describeEachChatDialect } from "./chat-dialect-matrix.js";
@@ -29,6 +30,13 @@ function stores(kernel: ChatKernel) {
 async function messageCount(kernel: ChatKernel, conversationId: string): Promise<number> {
   const rows = await kernel.run((db) => db.selectFrom("ai_chat_messages").select("id").where("conversation_id", "=", conversationId).execute());
   return rows.length;
+}
+
+/** Jini 0.7.26 also compacts history in the boot pass, through the same kernel. These tests count that
+ * kernel's calls per pass, so they run with the owner setting off and the passes stay sweep-only. */
+function sweepOnly(kernel: ChatKernel) {
+  admitChatHistoryCompaction({ kernel, enabled: async () => false });
+  return { store: kernel, settingsGated: true };
 }
 
 /** Capture the registered interval so each attempted tick is explicit, independent of wall time. */
@@ -183,7 +191,7 @@ describeEachChatDialect("chat expiry sweep", stores, (make) => {
         }
       },
     };
-    const stop = startChatExpirySweep({ store: counting }, { now: () => T0, intervalMs: 5 });
+    const stop = startChatExpirySweep(sweepOnly(counting), { now: () => T0, intervalMs: 5 });
     try {
       assert.equal(passes, 1, "the boot pass starts immediately");
       interval.tick();
@@ -225,7 +233,7 @@ describeEachChatDialect("chat expiry sweep", stores, (make) => {
         finally { finishRecovery(); }
       },
     };
-    const stop = startChatExpirySweep({ store: failingOnce }, {
+    const stop = startChatExpirySweep(sweepOnly(failingOnce), {
       now: () => T0, intervalMs: 5,
       onError: (error) => { errors.push(error); reportError(); },
     });

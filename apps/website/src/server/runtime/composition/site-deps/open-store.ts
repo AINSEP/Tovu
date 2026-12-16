@@ -154,7 +154,7 @@ function startOwnerSweeps(
   const { reporter } = incidents;
   const stops: Array<() => Promise<void>> = [];
   const start = (): void => {
-    stops.push(startChatExpirySweep({ store: opened.chat }, overrides.chatExpirySweep));
+    stops.push(startChatExpirySweep({ store: opened.chat, settingsGated: true }, overrides.chatExpirySweep));
     stops.push(startSubmissionIpExpirySweep({ kernel: opened.content }, { reporter }));
     stops.push(startMailRetention({ db: mailRetentionKernel({ db: opened.content, reporter }) }));
   };
