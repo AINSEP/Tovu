@@ -74,3 +74,44 @@ it("does not resolve inherited property names as entity types", async () => {
   await expect(lookupAdminNavigationEntity({ page: "pages", type: "constructor", id: "page-17" })).resolves.toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("forwards the admin's `home` handle to the page read and resolves the root page back to that handle", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ post: { id: "root", slug: "/" } }));
+  vi.stubGlobal("fetch", fetch);
+  await expect(lookupAdminNavigationEntity({ page: "pages", type: "page", id: "home" })).resolves.toEqual({ params: { slug: "home" } });
+  expect(fetch).toHaveBeenCalledWith("/api/admin/v1/workspaces/workspace-local/pages/home", expect.objectContaining({ credentials: "same-origin" }));
+});
+
+it("navigates the root page to the admin's home handle, not its stored '/' slug", async () => {
+  vi.spyOn(pagesApi, "getPage").mockResolvedValue({ post: { id: "root", slug: "/" } as AdminPost });
+  const navigate = vi.spyOn(router, "navigate");
+
+  await buildAdminAgentPages()["pages"]!.navigate({ entity: { type: "page", id: "root" } });
+
+  expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/pages/home" });
+});
+
+it("navigates a real 'home' slug page by id, so the root alias cannot open the wrong page", async () => {
+  const base = "/api/admin/v1/workspaces/workspace-local/pages";
+  const fetch = vi.fn<typeof globalThis.fetch>(async input => {
+    if (input === `${base}/home`) return Response.json({ post: { id: "root", slug: "/" } });
+    if (input === `${base}/page-real-home`) return Response.json({ post: { id: "page-real-home", slug: "home" } });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const navigate = vi.spyOn(router, "navigate");
+  const pages = buildAdminAgentPages()["pages"]!;
+
+  await pages.navigate({ entity: { type: "page", id: "home" } });
+  expect(window.location.pathname).toBe("/admin/pages/home");
+  await pages.navigate({ entity: { type: "page", id: "page-real-home" } });
+  expect(window.location.pathname).toBe("/admin/pages/page-real-home");
+
+  expect(navigate.mock.calls).toEqual([[{ routePath: "/pages/home" }], [{ routePath: "/pages/page-real-home" }]]);
+});
+
+it("treats a 404 from a content read as a navigation miss, not an internal failure", async () => {
+  vi.stubGlobal("fetch", vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json({ code: "ENTRY_NOT_FOUND", error: "post 'missing' was not found" }, { status: 404 })));
+  await expect(lookupAdminNavigationEntity({ page: "pages", type: "page", id: "missing" })).resolves.toBeNull();
+});

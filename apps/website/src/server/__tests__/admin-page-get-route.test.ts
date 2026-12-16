@@ -7,14 +7,7 @@ import test from "node:test";
 
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
 
-/**
- * @file `GET /pages/:pageId` (`src/server/routes/admin/pages/get-by-id.ts`) — certifies the
- * id-or-slug lookup the admin Pages editor's URL now depends on
- * (`getAdminPostByIdOrSlug`, `src/features/post/post.ts`): a Page resolves by its slug (the new
- * URL shape) or by its real id (an old bookmark, kept working for free by the same lookup trying
- * id first), and a Post can be dragged onto this surface through neither identifier — same
- * real-HTTP-against-the-real-composition-root harness as `admin-page-html-route.test.ts`.
- */
+/** Exercise the Pages editor's handles, bookmark ids and kind guard through authenticated HTTP. */
 
 const WS = "workspace-local";
 
@@ -85,6 +78,33 @@ test("GET /pages/:idOrSlug resolves the root page from an encoded \"/\" (the adm
   assert.equal(status, 200, body);
   assert.equal((JSON.parse(body) as { post: { slug: string } }).post.slug, "/");
 });
+
+test("GET /pages/:idOrSlug resolves the root page from the admin's `home` handle too", async (t) => {
+  const { baseUrl, cookie } = await startServer(t);
+
+  const { status, body } = await getPage(baseUrl, cookie, "home");
+
+  assert.equal(status, 200, body);
+  assert.equal((JSON.parse(body) as { post: { slug: string } }).post.slug, "/");
+});
+
+for (const surface of ["pages", "posts"] as const) {
+  test(`GET /pages/home opens the root even when ${surface} owns the literal slug`, async (t) => {
+    const { baseUrl, cookie } = await startServer(t);
+    const literal = await createRow(baseUrl, cookie, surface, "Home");
+    assert.equal(literal.slug, "home");
+
+    const root = await getPage(baseUrl, cookie, "home");
+    assert.equal(root.status, 200, root.body);
+    assert.equal(JSON.parse(root.body).post.slug, "/");
+
+    const handle = surface === "pages" ? literal.id : literal.slug;
+    const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${WS}/${surface}/${handle}`, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    const result = await response.json() as { post: { id: string } };
+    assert.equal(result.post.id, literal.id);
+  });
+}
 
 test("GET /pages/:idOrSlug 404s a Post's slug — kind mismatch, indistinguishable from not-found", async (t) => {
   const { baseUrl, cookie } = await startServer(t);

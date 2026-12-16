@@ -213,6 +213,40 @@ for (const [toolId, kind, authEntity] of [
   });
 }
 
+test("only page reads resolve the admin home handle before dispatch", async () => {
+  const { deps } = bareDeps([{ ...barePost, slug: "/" }, { ...barePost, id: "literal-home", slug: "home" }]);
+  for (const [toolId, input, expected] of [
+    ["pages_read_html", { slug: "home" }, { id: barePost.id }],
+    ["content_read.content_post", { id: "home", kind: "page" }, { id: barePost.id, kind: "page" }],
+    ["content_read.content_post", { id: "literal-home", kind: "page" }, { id: "literal-home", kind: "page" }],
+    ["content_read.content_post", { id: "home" }, { id: "literal-home" }],
+    ["content_read.content_post", { id: "home", kind: "post" }, { id: "literal-home", kind: "post" }],
+    ["content_post_update", { id: "home", kind: "page" }, { id: "literal-home", kind: "page" }],
+    ["content_post_delete", { id: "home" }, { id: "literal-home" }],
+    ["content_post_preview", { id: "home" }, { id: "literal-home" }],
+    ["seo_analyze_entry", { entryId: "home" }, { entryId: "literal-home" }],
+  ] as const) {
+    const sink: { input?: unknown } = {};
+    const properties = toolId === "seo_analyze_entry" ? { entryId: {} } : { id: {}, kind: {} };
+    const [registration] = withContentTargets({ deps, registrations: [synthetic(toolId, properties, sink)] });
+    assert.ok(registration);
+    const result = await executeRegisteredTool({ registration, input });
+    assert.equal(result.status, "completed", result.error);
+    assert.deepEqual(sink.input, expected, toolId);
+  }
+});
+
+test("a missing root is a page read error even when another page has id home", async () => {
+  const { deps } = bareDeps([{ ...barePost, id: "home" }]);
+  const sink: { input?: unknown } = {};
+  const [registration] = withContentTargets({ deps, registrations: [synthetic("pages_read_html", { id: {} }, sink)] });
+  assert.ok(registration);
+  const result = await executeRegisteredTool({ registration, input: { id: "home" } });
+  assert.equal(result.status, "failed");
+  assert.match(result.error ?? "", /PAGES_NOT_FOUND: .*slug '\/'.*content_read\.content_post/);
+  assert.equal(sink.input, undefined);
+});
+
 test("tools outside the CMS target families, or without a target key, are returned untouched", () => {
   const { deps } = recordingDeps();
   const sink = {};
