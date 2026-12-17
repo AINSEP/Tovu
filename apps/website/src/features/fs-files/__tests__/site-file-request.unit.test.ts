@@ -151,7 +151,7 @@ test('local-full absolute reads refuse a symlink that leads to a secret, and the
   fs.symlinkSync(path.join(outside, '.codex', 'auth.json'), path.join(outside, 'login.txt'));
   const routeDeps = { workspaceId: 'ws', siteBinding: { dir: site }, resolveRoots: () => ({ site, custom: undefined, repo: base }),
     filesystemAccess: () => 'local-full' as const };
-  const refused = (relativePath: string) => assert.throws(() => resolveSiteFileRequest({ routeDeps, root: 'site', relativePath }), undefined, relativePath);
+  const refused = (relativePath: string) => assert.throws(() => resolveSiteFileRequest({ routeDeps, root: 'site', relativePath }), Error, relativePath);
 
   refused(path.join(outside, 'innocent.txt'));
   refused(path.join(outside, 'innocent-dir', 'config'));
