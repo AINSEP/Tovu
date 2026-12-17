@@ -93,6 +93,17 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # OpenCode's own log: its errors reach the chat only as "Unexpected server error" plus an err_ ref,
+      # and the cause is only in this file (12-17 sweep: 68 of 70 runs ended that way).
+      - name: Upload OpenCode logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: savant-opencode-logs
+          path: ~/.local/share/opencode/log
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Summary table
         id: summary
         if: always()
