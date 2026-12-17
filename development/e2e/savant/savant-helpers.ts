@@ -205,7 +205,8 @@ export async function awaitRun(s: Scenario, before: ReadonlySet<string>, { polic
   const conversation = await s.chat.currentConversationId();
   if (conversation) s.conversationIds.add(conversation);
   if (runId) {
-    const steps = toolAttempts(s.site, [runId]).filter((row) => row.phase === "requested").length;
+    // native_tool_gap rows are not extra calls: under OpenCode, Jini records each of its own `jini_*` calls there too.
+    const steps = toolAttempts(s.site, [runId]).filter((row) => row.phase === "requested" && row.tool_id !== "native_tool_gap").length;
     if (steps > TURN_CAP) throw new Error(`turn cap hit: run ${runId} made ${steps} tool calls (cap ${TURN_CAP})`);
   }
   await recordErrorsShown(s);

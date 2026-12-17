@@ -1,5 +1,15 @@
 # Open bugs
 
+### 2026-12-17 - Stress-test findings, first half (found by: tovu-63, SubQ Savant; cloud run 50135290330). Not fixed
+
+- Tool-gap log is wrong under OpenCode: Tovu/Jini's own `jini_*` bridge calls are recorded as `native_tool_gap` (123 rows in 10 flows).
+- Activating an unstyled theme copy went live instead of showing the styling-required error (flow 08).
+- An MCP connection turned on mid-run cannot be used until a new run (flow 02).
+- No tool creates or pauses a recurring routine; the agent offered one-off scheduling (flow 10).
+- No way to screenshot a draft page (flow 09).
+- A run sat unfinished for 600 s after two approval cards (flow 04).
+- Agents call `read_tool_result` often (30 times in 10 flows): tool results are truncated too readily.
+
 ### 2026-12-17 - "Save my API key" needs 3-5 tries: credential_save refuses the `reason` its own schema offers (found by: tovu-63 stress test, Savant + DeepSeek)
 
 - Layer: Jini `@jini-ai/agent-plugins` `connect/credential-save-tool.js`.
