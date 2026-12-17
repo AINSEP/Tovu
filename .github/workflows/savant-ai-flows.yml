@@ -19,7 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: savant-ai-flows
+  # Per model: GitHub keeps one pending run per group, and models do not share a rate limit.
+  group: savant-ai-flows-${{ inputs.model }}
   cancel-in-progress: false
 
 jobs:
