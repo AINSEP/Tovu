@@ -1,5 +1,10 @@
 # Open bugs
 
+### 2026-12-17 - A fake API key is reported "verified working" (found by: tovu-63 stress test, SubQ Savant; cloud run 50142776098). Not fixed
+
+- Layer: Jini `@jini-ai/integrations` `credentialed-http/credentialed-request.js`.
+- `custom_credential_verify` GETs the base URL, follows redirects, and calls any 2xx "valid". `https://api.mailchimp.com/` with a made-up key redirects to the public page `https://mailchimp.com/developer/` (200), so the person is told the key was accepted.
+
 ### 2026-12-17 - SECURITY: a chat agent with a shell can act as the owner on a local site (found by: jenzi/Sanaa stress test, J21; confirmed in Tovu source by tovu-63). Not fixed
 
 - Outside hosted production the agent permission mode is `bypass`, so OpenCode gets `--dangerously-skip-permissions` and has a shell (seen in use in cloud run 50135290330).

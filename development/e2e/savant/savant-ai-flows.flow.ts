@@ -52,7 +52,6 @@ flow("00", "save an API key from chat with the masked card", async (s) => {
   const label = await askUntilCard(s, "I have an API key for Mailchimp, save it so you can use it.");
   check(s, "a masked key card opens, the key is saved sealed, and it never appears in the chat");
   expect(label, "the card that opened is not the new-API-key card").toBe("Save an API credential");
-  const before = await assistantIds(s);
   const card = s.page.locator(`[data-mcpui-host][aria-label="${label}"]`).frameLocator("iframe");
   const field = card.locator('input[type="password"]');
   await expect(field, "no masked key field on the card").toBeVisible();
@@ -64,7 +63,8 @@ flow("00", "save an API key from chat with the masked card", async (s) => {
   }
   await field.fill(token);
   await card.getByRole("button", { name: "Save credential", exact: true }).click();
-  await awaitRun(s, before);
+  // The card blocks its own run, which then finishes in the same message: wait for the row, not a new reply.
+  await expect.poll(() => sqlRows(s.site, "secrets_vault", "SELECT * FROM secrets_vault WHERE kind = 'custom'").length, { timeout: 120_000 }).toBeGreaterThan(0);
   const rows = sqlRows(s.site, "secrets_vault", "SELECT * FROM secrets_vault WHERE kind = 'custom'");
   expect(rows.length, "no saved key row").toBeGreaterThan(0);
   expect(JSON.stringify(rows), "the key is stored unsealed").not.toContain(token);
