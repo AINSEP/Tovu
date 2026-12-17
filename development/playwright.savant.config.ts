@@ -29,7 +29,7 @@ function withOpenCodeSetup(site: IsolatedJourneySite): IsolatedJourneySite {
     $schema: "https://opencode.ai/config.json",
     ...(provider === "subq" ? { provider: { subq: { npm: "@ai-sdk/openai-compatible", name: "SubQ",
       options: { baseURL: process.env.SUBQ_BASE_URL || "https://api.subq.ai/v1" }, models: { [modelId]: { name: modelId } } } } } : {}),
-    agent: { build: { steps: 25 } },
+    agent: { build: { steps: 25, tools: { bash: false } } },
   }));
   const key = process.env.SUBQ_API_KEY?.trim();
   if (provider === "subq" && key) {

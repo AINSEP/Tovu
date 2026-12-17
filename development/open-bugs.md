@@ -1,5 +1,11 @@
 # Open bugs
 
+### 2026-12-17 - SECURITY: a chat agent with a shell can act as the owner on a local site (found by: jenzi/Sanaa stress test, J21; confirmed in Tovu source by tovu-63). Not fixed
+
+- Outside hosted production the agent permission mode is `bypass`, so OpenCode gets `--dangerously-skip-permissions` and has a shell (seen in use in cloud run 50135290330).
+- Local access defaults to `open`, and the local-owner sign-in checks are request headers that curl can forge (`local-owner-signin.ts`). Such a request would skip every approval card. Not reproduced live in Tovu.
+- Settings that close it today: `TOVU_AGENT_PERMISSION_MODE=restricted`, or desktop local access `locked`.
+
 ### 2026-12-17 - Stress-test findings, first half (found by: tovu-63, SubQ Savant; cloud run 50135290330). Not fixed
 
 - Tool-gap log is wrong under OpenCode: Tovu/Jini's own `jini_*` bridge calls are recorded as `native_tool_gap` (123 rows in 10 flows).
