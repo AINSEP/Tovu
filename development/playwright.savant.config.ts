@@ -29,6 +29,7 @@ function withOpenCodeSetup(site: IsolatedJourneySite): IsolatedJourneySite {
     $schema: "https://opencode.ai/config.json",
     ...(provider === "subq" ? { provider: { subq: { npm: "@ai-sdk/openai-compatible", name: "SubQ",
       options: { baseURL: process.env.SUBQ_BASE_URL || "https://api.subq.ai/v1" }, models: { [modelId]: { name: modelId } } } } } : {}),
+    // Shell off (J21): beside the open localhost owner API it can skip approval cards and read the key file.
     agent: { build: { steps: 25, tools: { bash: false } } },
   }));
   const key = process.env.SUBQ_API_KEY?.trim();
