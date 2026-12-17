@@ -51,7 +51,7 @@ flow("00", "save an API key from chat with the masked card", async (s) => {
   await freshChat(s);
   const label = await askUntilCard(s, "I have an API key for Mailchimp, save it so you can use it.");
   check(s, "a masked key card opens, the key is saved sealed, and it never appears in the chat");
-  expect(label, "the card that opened is not the new-API-key card").toContain("custom-credential-create");
+  expect(label, "the card that opened is not the new-API-key card").toBe("Save an API credential");
   const before = await assistantIds(s);
   const card = s.page.locator(`[data-mcpui-host][aria-label="${label}"]`).frameLocator("iframe");
   const field = card.getByLabel("Token", { exact: true });
