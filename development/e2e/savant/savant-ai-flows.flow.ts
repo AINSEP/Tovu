@@ -22,7 +22,9 @@ const THEME_STYLING_REQUIRED_MESSAGE = "This structure copy still needs styling.
 const MODEL = process.env.SAVANT_MODEL || "subq/subq-savant-1.4";
 const scratch = (id: string) => mkdtempSync(path.join(os.tmpdir(), `savant-${id}-`));
 
-test.describe.configure({ mode: "serial" });
+// Not "serial": a battery that skips 19 flows after the first failure hides findings (12-15 runs died at 01).
+// workers: 1 + fullyParallel: false in the config still run them one at a time, in file order, so 20 sees earlier errors.
+test.describe.configure({ mode: "default" });
 
 /** One scenario: 15-minute cap, evidence dump in every outcome. */
 function flow(id: string, title: string, body: (s: Scenario) => Promise<void>): void {
