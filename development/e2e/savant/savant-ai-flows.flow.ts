@@ -131,11 +131,13 @@ flow("04", "a failing tool call reports a real incident id", async (s) => {
 });
 
 flow("05", "a pending approval in chat A does not block a write in chat B", async (s) => {
-  const title = marker("05-post");
-  const created = await api<Record<string, unknown>>(s.page, `${WS_API}/posts`, { method: "POST", data: { title, status: "draft" } });
-  expect(created.status, `seed post: ${created.text}`).toBeLessThan(300);
+  // A theme switch always asks first. Deleting a post does not (it goes to Trash), so it cannot hold a card open.
+  const newId = `savant-05-${Date.now().toString(36)}`;
+  const dup = await api(s.page, `${WS_API}/themes/tovu-starter/duplicate`, { method: "POST", data: { newName: `Savant 05 ${newId}`, newId } });
+  expect(dup.status, `duplicate theme: ${dup.text}`).toBeLessThan(300);
+  await api(s.page, `${WS_API}/themes/rescan`, { method: "POST", data: {} });
   await freshChat(s);
-  const card = await askUntilCard(s, `Delete the post titled "${title}".`);
+  const card = await askUntilCard(s, `Activate the theme with id "${newId}".`);
   s.info.annotations.push({ type: "chat-A-card", description: card });
   await freshChat(s);
   const from = `/${marker("05")}`;
@@ -191,7 +193,7 @@ function findThemeCss(root: string, themeId: string, depth = 5): string | undefi
   if (depth < 0 || !existsSync(root)) return undefined;
   for (const name of readdirSync(root)) {
     const full = path.join(root, name);
-    if (!statSync(full).isDirectory() || name === "node_modules") continue;
+    if (!statSync(full).isDirectory() || name === "node_modules" || name === "__original-themes__") continue;
     if (name === themeId && existsSync(path.join(full, "css/theme.css"))) return path.join(full, "css/theme.css");
     const found = findThemeCss(full, themeId, depth - 1);
     if (found) return found;
@@ -219,6 +221,7 @@ flow("09", "a screenshot of a draft page does not capture the 404 page", async (
 });
 
 flow("10", "create, pause and resume a routine without approval; delete still asks", async (s) => {
+  s.info.skip(true, "routines are off in this release (ROUTINES_RELEASE_ENABLED=false): no routine tool exists");
   const name = marker("10");
   const row = () => sqlRows<{ enabled: number; deleted_at: number | null }>(s.site, "jini_routines", "SELECT enabled, deleted_at FROM jini_routines WHERE name = ?", [name])[0];
   const actionCards = (cards: readonly string[]) => cards.filter((card) => card !== "consent");
