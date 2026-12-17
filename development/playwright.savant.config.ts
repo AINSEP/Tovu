@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
 import { createIsolatedJourneySite, isolatedJourneyWebServers, type IsolatedJourneySite } from "./e2e/support/isolated-journey-site.js";
@@ -5,10 +6,13 @@ import { createIsolatedJourneySite, isolatedJourneyWebServers, type IsolatedJour
 /**
  * @file Savant AI-flow sweep (manual CI only: `.github/workflows/savant-ai-flows.yml`).
  *
- * Real OpenCode Local CLI runs against SubQ Savant on an isolated SQLite site. The provider config
- * reaches OpenCode through OPENCODE_CONFIG_CONTENT (the boot script keeps non-TOVU env, and the
- * daemon merges its own MCP entry into this value). The key is never inlined: OpenCode resolves
- * `{env:SUBQ_API_KEY}` itself. `agent.build.steps` is OpenCode's own per-run step cap.
+ * Real OpenCode Local CLI runs against SubQ Savant on an isolated SQLite site. The provider setup
+ * lives where a real user's does, in the isolated HOME: `~/.config/opencode/opencode.json` (provider
+ * + `agent.build.steps`, OpenCode's own per-run step cap) and `~/.local/share/opencode/auth.json` (the
+ * key, as `opencode auth login` stores it). Env vars cannot carry it: Jini's daemon passes agents only
+ * an allowlist (PATH, HOME, ...), so OPENCODE_CONFIG_CONTENT / SUBQ_API_KEY never reached OpenCode and
+ * every 12-17 run failed with "Model not found: subq/subq-savant-1.4". The runtime dir holding both
+ * files is deleted by the cleanup reporter.
  *
  * `testMatch` is `.flow.ts` under `e2e/savant`, so no other config ever discovers these tests.
  */
@@ -16,14 +20,24 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const MODEL = process.env.SAVANT_MODEL || "subq/subq-savant-1.4";
 const [provider, ...modelParts] = MODEL.split("/");
 const modelId = modelParts.join("/");
-if (!process.env.OPENCODE_CONFIG_CONTENT) {
-  process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({
+/** Write the OpenCode provider config and key into the isolated HOME the site server (and so every agent) uses. */
+function withOpenCodeSetup(site: IsolatedJourneySite): IsolatedJourneySite {
+  const home = path.join(site.runtimeDir, "home");
+  const configDir = path.join(home, ".config", "opencode");
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(path.join(configDir, "opencode.json"), JSON.stringify({
     $schema: "https://opencode.ai/config.json",
     ...(provider === "subq" ? { provider: { subq: { npm: "@ai-sdk/openai-compatible", name: "SubQ",
-      options: { baseURL: process.env.SUBQ_BASE_URL || "https://api.subq.ai/v1", apiKey: "{env:SUBQ_API_KEY}" },
-      models: { [modelId]: { name: modelId } } } } } : {}),
+      options: { baseURL: process.env.SUBQ_BASE_URL || "https://api.subq.ai/v1" }, models: { [modelId]: { name: modelId } } } } } : {}),
     agent: { build: { steps: 25 } },
-  });
+  }));
+  const key = process.env.SUBQ_API_KEY?.trim();
+  if (provider === "subq" && key) {
+    const dataDir = path.join(home, ".local", "share", "opencode");
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(path.join(dataDir, "auth.json"), JSON.stringify({ subq: { type: "api", key } }), { mode: 0o600 });
+  }
+  return site;
 }
 process.env.OPENCODE_DISABLE_AUTOUPDATE ??= "1";
 
@@ -43,7 +57,7 @@ function servedFromApi(site: IsolatedJourneySite): IsolatedJourneySite {
 // `tovu-journeys-*` runtime dirs. Runtime "default", not "local-cli": that flag only makes the
 // journeys globalSetup wait for the agent daemon at boot, but the API now launches it lazily on
 // the first chat, so the wait always times out. savant.globalSetup selects OpenCode itself.
-export default createIsolatedJourneySite({ suite: "journeys-savant" }, { database: "sqlite", runtime: "default" }).then(servedFromApi).then((site) => defineConfig({
+export default createIsolatedJourneySite({ suite: "journeys-savant" }, { database: "sqlite", runtime: "default" }).then(servedFromApi).then(withOpenCodeSetup).then((site) => defineConfig({
   testDir: "./e2e/savant",
   testMatch: /\.flow\.ts$/,
   globalSetup: "./e2e/savant/savant.globalSetup.ts",
