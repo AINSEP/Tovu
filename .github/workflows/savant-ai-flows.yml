@@ -79,6 +79,8 @@ jobs:
       - name: Run the 20 flows
         id: flows
         continue-on-error: true
+        # Below the job's 60 so a slow battery still reaches the evidence uploads.
+        timeout-minutes: 48
         shell: bash
         run: |
           args=(--config=development/playwright.savant.config.ts)
