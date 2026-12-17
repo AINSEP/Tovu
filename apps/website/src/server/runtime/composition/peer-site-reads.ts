@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sql } from "kysely";
 import { isReadOnlyTool, ToolInputError, type Principal, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
-import { nowIso } from "@jini-ai/core/primitives";
+import { nowIso, pathContains } from "@jini-ai/core/primitives";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { getEffective } from "@jini-ai/core/settings";
 import { constrainPrincipalToReadOnlyTools } from "@jini-ai/daemon/read-only-tools";
@@ -187,8 +187,7 @@ type PeerBag = {
  */
 function confinedPath({ root, file }: { root: string; file: string }, _options = {}): string {
   const canonical = fs.realpathSync(file);
-  const relative = path.relative(fs.realpathSync(root), canonical);
-  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+  if (!pathContains({ root: fs.realpathSync(root), target: canonical }, { caseSensitive: process.platform !== 'win32', separator: path.sep })) {
     throw new ToolInputError({ message: 'This site has files outside its local folder.' });
   }
   return canonical;
