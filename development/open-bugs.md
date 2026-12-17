@@ -3,6 +3,13 @@
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
+## 2026-12-17 — Visitor analytics records nothing: no page sends the beacon (found by tovu-63 checking tovu.dev for the owner)
+
+- Symptom: Admin → Marketing → Analytics can't count tovu.dev visitors. The server half works: `POST https://tovu.dev/_analytics/e` answers 204, and the hits table, Analytics screen and AI tools exist.
+- Cause: no client sends the beacon. The tovu.dev HTML and its scripts (theme main.js, site-chat loader) have no `/_analytics/e` or `sendBeacon` call, and no such client exists in Jini (`packages/*/src`) or in Tovu `apps/website/src`. The route's own doc says pages call it "via `navigator.sendBeacon`", but that sender was never built.
+- Open: ship a tiny first-party pageview client (Jini `@jini-ai/analytics` owns it; Tovu's renderer injects it on public pages, never /admin or previews), then confirm hits appear on tovu.dev. Needs the owner's call on whether cookie consent gates it.
+- Root: ADR-035 shipped the ingest half and left the client "later", and no end-to-end check asserts that a real page view produces a stored hit.
+
 ## 2026-12-16 — AINSEP shows "no connected browsers" in every agent (found by tovu-61 from the Motion LA chat)
 
 - Symptom: `list_connected_browsers` returns `[]` for Tovu chat (Codex) and Claude Code, though the extension is installed and enabled in Chrome Default.
