@@ -54,8 +54,14 @@ flow("00", "save an API key from chat with the masked card", async (s) => {
   expect(label, "the card that opened is not the new-API-key card").toBe("Save an API credential");
   const before = await assistantIds(s);
   const card = s.page.locator(`[data-mcpui-host][aria-label="${label}"]`).frameLocator("iframe");
-  const field = card.getByLabel("Token", { exact: true });
-  await expect(field, "the key field is not masked").toHaveAttribute("type", "password");
+  const field = card.locator('input[type="password"]');
+  await expect(field, "no masked key field on the card").toBeVisible();
+  // A card that opens with no address leaves a non-technical person to type a URL: record it, then fill it in.
+  const baseUrl = card.getByLabel(/^Base URL/);
+  if (!(await baseUrl.inputValue())) {
+    check(s, "FINDING: the model did not fill in the service's API address");
+    await baseUrl.fill("https://api.mailchimp.com");
+  }
   await field.fill(token);
   await card.getByRole("button", { name: "Save credential", exact: true }).click();
   await awaitRun(s, before);

@@ -1,5 +1,12 @@
 # Open bugs
 
+### 2026-12-17 - "Save my API key" needs 3-5 tries: credential_save refuses the `reason` its own schema offers (found by: tovu-63 stress test, Savant + DeepSeek)
+
+- Layer: Jini `@jini-ai/agent-plugins` `connect/credential-save-tool.js`.
+- The input schema lists `reason` and `prefill` for every kind, but `kind: "api"` creation throws on them: "credential_save accepts only non-secret metadata for the selected kind; enter secrets in the human form." The message names no field and reads as if a secret was sent.
+- Both models added `reason`, retried the identical call, and only got the card after dropping it (cloud runs 50141695468, 50141727283).
+- Also: Savant opened the card with an empty Base URL for Mailchimp, so the person must type a URL.
+
 Known behaviours that are kept on purpose for now. Each one has a name; reports refer to it by that name.
 Fixing one is its own piece of work: write the failing test first, then change the code.
 
