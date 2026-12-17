@@ -46,6 +46,9 @@ const idOf = (row: Record<string, unknown>) => String(row.id ?? row.pluginId ?? 
 const runTools = (s: Scenario, runId: string | null) => runId ? toolAttempts(s.site, [runId]).map((row) => row.tool_id) : [];
 const maxAttemptRowId = (s: Scenario) => Number(sqlRows<{ id: number | null }>(s.site, "agent_tool_attempts", "SELECT max(rowid) AS id FROM agent_tool_attempts")[0]?.id ?? 0);
 
+// New API keys are stored as kind "vendor" tagged custom; only legacy rows use kind "custom".
+const CUSTOM_KEY_ROWS = "SELECT * FROM secrets_vault WHERE kind = 'custom' OR (kind = 'vendor' AND json_extract(meta, '$.credentialType') = 'custom')";
+
 flow("00", "save an API key from chat with the masked card", async (s) => {
   const token = marker("00-dummy-key");
   await freshChat(s);
@@ -64,8 +67,8 @@ flow("00", "save an API key from chat with the masked card", async (s) => {
   await field.fill(token);
   await card.getByRole("button", { name: "Save credential", exact: true }).click();
   // The card blocks its own run, which then finishes in the same message: wait for the row, not a new reply.
-  await expect.poll(() => sqlRows(s.site, "secrets_vault", "SELECT * FROM secrets_vault WHERE kind = 'custom'").length, { timeout: 120_000 }).toBeGreaterThan(0);
-  const rows = sqlRows(s.site, "secrets_vault", "SELECT * FROM secrets_vault WHERE kind = 'custom'");
+  await expect.poll(() => sqlRows(s.site, "secrets_vault", CUSTOM_KEY_ROWS).length, { timeout: 120_000 }).toBeGreaterThan(0);
+  const rows = sqlRows(s.site, "secrets_vault", CUSTOM_KEY_ROWS);
   expect(rows.length, "no saved key row").toBeGreaterThan(0);
   expect(JSON.stringify(rows), "the key is stored unsealed").not.toContain(token);
   const chat = await api(s.page, `/api/assistant/chats/${await s.chat.currentConversationId()}/messages`);
