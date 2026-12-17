@@ -55,6 +55,11 @@ function resolveRootPathOrThrow({ routeDeps, root }: { routeDeps: SiteFileReques
   return rootPath;
 }
 
+/** Whether a known root id currently resolves to a folder (only `custom` can be unset). */
+function hasRootPath({ routeDeps, root }: { routeDeps: SiteFileRequestDeps; root: string }, _optional = {}): boolean {
+  try { resolveRootPathOrThrow({ routeDeps, root }, {}); return true; } catch { return false; }
+}
+
 /** Select the final read base separately from root-id lookup. Every target is checked again by
  * Jini's guarded reader during I/O. @throws FsFilePathError for an unsafe selected root.
  * @complexity O(path depth) for bounded containment checks; no file contents are read.
@@ -123,10 +128,15 @@ export function resolveSiteFileRequest({ routeDeps, root, relativePath }: {
 }, { homeDir = homedir() }: { homeDir?: string } = {}): { rootPath: string; relativePath: string } {
   try {
     const siteRoot = resolveFsFilePath({ rootPath: routeDeps.siteBinding.dir, relativePath: '.' });
-    const selected = resolveRootPathOrThrow({ routeDeps, root }, {});
-    const scope = resolveReadScope({ siteDir: routeDeps.siteBinding.dir, siteRoot, root, rootPath: selected });
     const requestedPath = (relativePath ?? '.').replace(/^~\//, () => homeDir + sep);
-    const request = readRequestPath({ requestedPath, scope, root, filesystemAccess: routeDeps.filesystemAccess?.() ?? 'restricted' }, {});
+    const filesystemAccess = routeDeps.filesystemAccess?.() ?? 'restricted';
+    // Owner 2026-12-16: a local owner run already reaches any absolute path, so an unpicked custom
+    // root must not stop it; the read is based on the site instead and keeps every deny rule.
+    const ownAbsolute = filesystemAccess === 'local-full' && isAbsolute(requestedPath);
+    const lookupRoot = ownAbsolute && root === 'custom' && !hasRootPath({ routeDeps, root }) ? 'site' : root;
+    const selected = resolveRootPathOrThrow({ routeDeps, root: lookupRoot }, {});
+    const scope = resolveReadScope({ siteDir: routeDeps.siteBinding.dir, siteRoot, root: lookupRoot, rootPath: selected });
+    const request = readRequestPath({ requestedPath, scope, root: lookupRoot, filesystemAccess }, {});
     const target = resolveFsFilePath({ rootPath: request.resolveRoot, relativePath: request.path });
     if (isCodexLogin({ target })) throw new FsFilePathError({ message: 'path is a credential file and is never readable' });
     return { rootPath: request.ioRoot, relativePath: relative(request.ioRoot, target) || '.' };

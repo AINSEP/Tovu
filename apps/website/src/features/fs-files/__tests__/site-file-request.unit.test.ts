@@ -159,3 +159,21 @@ test('local-full absolute reads refuse a symlink that leads to a secret, and the
   refused(path.join(outside, '.codex', 'auth.json'));
   refused(path.join(outside, 'login.txt'));
 });
+
+// Owner 2026-12-16: a local owner run asked for a video by absolute path with root:"custom" and no
+// picked folder; it was told to pick a folder instead of reading the file it can already reach.
+test('local-full absolute reads do not need a picked folder for root custom', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tovu-local-full-custom-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const site = path.join(base, 'site');
+  const outside = path.join(base, 'demo-video');
+  fs.mkdirSync(site); fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'web.mp4'), 'video');
+  const roots = () => ({ site, custom: undefined, repo: base });
+  const local = { workspaceId: 'ws', siteBinding: { dir: site }, resolveRoots: roots, filesystemAccess: () => 'local-full' as const };
+  const read = resolveSiteFileRequest({ routeDeps: local, root: 'custom', relativePath: path.join(outside, 'web.mp4') });
+  assert.equal(fs.realpathSync(path.join(read.rootPath, read.relativePath)), fs.realpathSync(path.join(outside, 'web.mp4')));
+
+  const hosted = { ...local, filesystemAccess: () => 'restricted' as const };
+  assert.throws(() => resolveSiteFileRequest({ routeDeps: hosted, root: 'custom', relativePath: path.join(outside, 'web.mp4') }), /no folder has been set/);
+});
