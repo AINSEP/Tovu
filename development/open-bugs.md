@@ -1780,3 +1780,10 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Response body parse swallowed: `desktop-site-tool-gateway.ts:113`, `modules/assistant.ts:195`.
 - Run failures are kept only as log text, with no structured record to query. Jini is defining a shared failure record; adopt it, don't build our own.
 - Not yet reviewed: 53 comment-only catch blocks.
+
+## 2026-12-18 — Model catalog still took ~10 s on desktop 0.1.46-dev after the per-agent fix (found by owner, logged by tovu-63)
+- Seen: owner screenshot 2:49 PM PT, desktop 0.1.46-dev, site "do it for me difm", Claude / Opus 5.5. Composer waited ~10 s for the model catalog on a fresh chat before send worked.
+- Expected: 0411b52add (per-agent readiness) plus Jini 0.7.26/0.7.27 should make Claude ready as soon as its own probe ends (about 0.2 s).
+- Not yet known: whether the dev window ran the new code, or the wait is a different path (first load with no cached snapshot, daemon restart, or the Claude catalog probe itself being slow). No trace was taken.
+- Next check when testing resumes: time Claude's own probe and read `pendingAgentIds` in the snapshot during the wait. Add a test that a fast agent is sendable while a slow CLI is still probing, on a cold start with no cache.
+- Status: OPEN, root unconfirmed.
