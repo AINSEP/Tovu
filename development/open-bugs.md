@@ -1771,3 +1771,12 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - [OPEN, MED, test gap] **No test requires every assistant tool to be findable by plain-English search.** `tool-search-keywords.*.test.ts` covers only listed cases, so a new tool can ship undiscoverable (Open Marketing hit this with 140 boilerplate descriptions). Found 2026-12-17.
 - [OPEN, MED] **Tool search cuts descriptions at 300 bytes** (`MAX_SIGNATURE_BYTES`, `@jini-ai/core` tool-call-text.js): 335 of 352 tools are truncated in search results; median description is 872 chars. Batch wrapper text repeats on 231–271 tools. Full audit: stress-test-2026-12-17/tovu.md. Found 2026-12-17.
 - [OPEN, LOW, unverified] `tool-search-operator-requests.json` still marks some image requests (crop, resize, convert to webp) as having no tool, though `image_transform` exists.
+
+## Failure details get dropped (audit 2026-12-17, not fixed)
+
+- Daemon calls throw away the response body, sometimes the status: `assistant-daemon-client.ts:62` (guesses a cause), `assistant-tool-exec.ts:72`, `assistant-tool-access-lowering.ts:35-36` (cause lost), `run-daemon-http-client.ts:87`, `agent-daemon-core-client.ts:80`, `agent-daemon-site-tools.ts:105,177`.
+- Status-only errors in admin/desktop: `assistant-transport-ag-ui.ts:110,120`, `sign-in-browser-handoff.ts:28`.
+- `site-dir-store.ts:264-276` drops the child's exit signal.
+- Response body parse swallowed: `desktop-site-tool-gateway.ts:113`, `modules/assistant.ts:195`.
+- Run failures are kept only as log text, with no structured record to query. Jini is defining a shared failure record; adopt it, don't build our own.
+- Not yet reviewed: 53 comment-only catch blocks.
