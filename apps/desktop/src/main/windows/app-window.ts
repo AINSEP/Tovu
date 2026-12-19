@@ -4,7 +4,7 @@
  * which owns the window options and the setup ORDER. `main.ts` passes a `BrowserWindow` factory and
  * `shell.openExternal` in.
  */
-import { installAppWindowNavigationPolicy, isExternalBrowserUrl, isSameOrigin, type ElectronNavigableContents } from "@jini-ai/desktop-host/electron/navigation-policy";
+import { installAppWindowNavigationPolicy, isSameOrigin, type ElectronNavigableContents } from "@jini-ai/desktop-host/electron/navigation-policy";
 import {
   createAppWindow as createGuardedAppWindow,
   type AppWindow,
@@ -56,19 +56,19 @@ function createAppWindow<W extends AppWindow<ElectronNavigableContents>>(
         const { pathname } = new URL(target);
         return isHostedMcpSignInLinkPath({ pathname }) || isHostedSignInLinkPath({ pathname });
       };
-      installAppWindowNavigationPolicy({ contents, appOrigin, openExternal });
-      contents.setWindowOpenHandler(({ url: target }) => {
-        if (!isExternalBrowserUrl({ raw: target })) return { action: "deny" };
-        if (isExternalSignInUrl({ url: target })) {
-          openExternalSignIn?.({ url: target, contents });
+      const previewAwareContents: ElectronNavigableContents = {
+        on: contents.on.bind(contents),
+        setWindowOpenHandler: (handler) => contents.setWindowOpenHandler(details => {
+          const result = handler(details);
+          if (result.action === "deny" || !isLoopbackPreviewUrl(details)) return result;
+          openExternal({ url: details.url });
           return { action: "deny" };
-        }
-        if (isSameOrigin({ candidate: target, reference: appOrigin }) && !isLoopbackPreviewUrl({ url: target })) {
-          return { action: "allow" };
-        }
-        openExternal({ url: target });
-        return { action: "deny" };
-      });
+        }),
+      };
+      installAppWindowNavigationPolicy({ contents: previewAwareContents, appOrigin, isExternalSignInUrl, openExternal: ({ url: target }) => {
+        if (isExternalSignInUrl({ url: target })) openExternalSignIn?.({ url: target, contents });
+        else openExternal({ url: target });
+      } });
     },
   } }, { partition, selftest, trackWindow });
 }

@@ -17,10 +17,14 @@ export function openDesktopChatPreview(
 function previewUrl({ target, root, origin }: { target: EventTarget | null; root: Element; origin: string }): string | undefined {
   const link = target instanceof Element ? target.closest("a[href]") : null;
   if (!(link instanceof HTMLAnchorElement) || !root.contains(link)) return;
-  if (link.target === "_blank" || link.hasAttribute("download") || link.getAttribute("role") === "button") return;
+  if (!opensInPlace({ link })) return;
   const href = link.getAttribute("href");
   if (!href || href.startsWith("#")) return;
-  const url = new URL(href, origin);
-  if (url.origin !== origin || /^\/(?:admin|api)(?:\/|$)/.test(url.pathname)) return;
+  const url = URL.parse(href, origin);
+  if (!url || url.origin !== origin || /^\/(?:admin|api)(?:\/|$)/.test(url.pathname)) return;
   return url.href;
+}
+
+function opensInPlace({ link }: { link: HTMLAnchorElement }): boolean {
+  return link.target !== "_blank" && !link.hasAttribute("download") && link.getAttribute("role") !== "button";
 }

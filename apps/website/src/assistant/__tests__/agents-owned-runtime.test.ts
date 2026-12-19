@@ -171,7 +171,7 @@ test("on cold start a fast CLI can send while another CLI is still probing", { t
     defs: [fast, slow],
     runtime: {
       ...runtime,
-      async *detectAgentsStream() {
+      async *detectAgentsStream(): AsyncGenerator<DetectedAgent> {
         yield { ...fast, available: true, path: "/fake/claude", models: [{ id: "fast-model", label: "Fast model" }], modelsSource: "live" };
         reportFast();
         await slowProbe;
@@ -185,7 +185,8 @@ test("on cold start a fast CLI can send while another CLI is still probing", { t
     await fastReported;
     const duringProbe = await inventory.listAssistantAgents();
     const ready = duringProbe.find(agent => agent.id === fast.id);
-    assert.equal(ready?.available, true);
+    assert.ok(ready);
+    assert.equal(ready.available, true);
     assert.equal(ready.discoveryPending, false, "the composer can send with this catalog");
     assert.equal(ready.models[0]?.id, "fast-model");
     assert.equal(duringProbe.find(agent => agent.id === slow.id)?.discoveryPending, true);
