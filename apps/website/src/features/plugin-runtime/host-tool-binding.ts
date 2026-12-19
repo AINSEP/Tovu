@@ -23,7 +23,7 @@ function approvals(surfaces: AssistantSurfaceDeps): PluginApprovalPort<HumanConf
 type SetEnabledPrepared = {
   request?: Pick<EnableConfirmationSubject, "family" | "pluginId"> & { enabled: boolean };
   refusal?: { reason?: string };
-  identity?: { version?: string; label?: string; key: string; accessResources?: EnableConfirmationSubject["resources"] };
+  identity?: { version?: string; label?: string; key: string; accessKey?: string; accessResources?: EnableConfirmationSubject["resources"] };
   added?: readonly string[];
   previousEnabled?: boolean | null;
 };
@@ -34,7 +34,8 @@ type SetEnabledPrepared = {
  *  linked face) becomes a not-ready refusal, so the dialog is skipped and nothing is written. A
  *  write-time Soon error is not classified: this pre-flight leaves it to a race only.
  *  @complexity As `describeNotReady`: one listing plus one manifest read per installed revision. */
-function bindEnableApproval(port: PluginApprovalPort<HumanConfirmSpec>, { providerFaces, workspaceId }: Pick<PluginsToolDeps, 'providerFaces' | 'workspaceId'>): PluginApprovalPort<HumanConfirmSpec> {
+function bindEnableApproval(port: PluginApprovalPort<HumanConfirmSpec>, deps: PluginsToolDeps, agentPlugins: PluginManagementToolsRequired<HumanConfirmSpec>['agentPlugins']): PluginApprovalPort<HumanConfirmSpec> {
+  const { providerFaces, workspaceId } = deps;
   return { ...port, handler: (steps, options) => {
     // Bound once: a lifecycle hook, not a SQLite statement, so the raw-SQLite ratchet's `.prepare(` pattern must not count it.
     const innerPrepare = steps.prepare.bind(steps);
@@ -63,11 +64,18 @@ function bindEnableApproval(port: PluginApprovalPort<HumanConfirmSpec>, { provid
       return { ...prepared, refusal: { changed: false, cancelled: false, family: request.family, pluginId: request.pluginId, restartRequired: false,
         reason: 'not-ready', code: notReady.code,
         note: `Nothing changed. ${notReady.message} Don't offer another way to turn it on or use it; you may say it's coming soon.` } };
-    } }, options);
+    } }, options?.declined === undefined ? options : { ...options, declined: async (outcome) => {
+      const { request, identity } = (outcome.prepared as SetEnabledPrepared | undefined) ?? {};
+      if (outcome.reason === 'declined' && request?.family === 'agent-plugin' && identity?.accessKey !== undefined) {
+        await agentPlugins.recordDeclinedAccess?.({ accessKey: identity.accessKey });
+      }
+      return options.declined?.(outcome);
+    } });
   } };
 }
 
 export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToolDeps; surfaces: AssistantSurfaceDeps }): PluginManagementToolsRequired<HumanConfirmSpec> {
+  const agentPlugins = bindAgentPluginTools({ deps, surfaces });
   return {
     ...bindPluginApprovalIdentity({ deps }),
     registration: { domain: 'plugins', catalogModule: 'features/plugin-runtime/agent-tools.ts', catalog: pluginAgentToolCatalog, metadata: toolMetadata },
@@ -76,11 +84,11 @@ export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToo
     entityTypes: { plugin: 'plugin', agentPlugin: 'agent-plugin', activation: 'plugin-activation' }, actorPluginId: 'assistant',
     pluginActivationRepo: deps.pluginActivationRepo, listPluginConflicts: deps.listPluginConflicts,
     removePlugin: deps.removePlugin, pluginSource: deps.pluginSource, onPluginEnabled: deps.onPluginEnabled, onPluginDisabled: deps.onPluginDisabled,
-    agentPlugins: bindAgentPluginTools({ deps, surfaces }), pluginExports: deps.pluginExports, providerFaces: deps.providerFaces,
+    agentPlugins, pluginExports: deps.pluginExports, providerFaces: deps.providerFaces,
     lowerToolAccess: input => lowerPluginToolAccess({ ...input, providerFaces: deps.providerFaces, notifyRosterChanged: deps.notifyRosterChanged }, {}),
     extraModelFacingErrors: [{ error: ToolAccessLoweringError, code: 'TOOL_ACCESS_STOP_FAILED', guidance: 'The OFF decision was saved. Report that stopping affected answers failed; do not claim cleanup succeeded.' }],
     executeCommand: input => executeCommand({ ...input, deps: { clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox, authorize: deps.authorize } }),
-    approvals: bindEnableApproval(approvals(surfaces), deps), descriptions: { enable: describeEnableApproval, uninstall: describeUninstallApproval }, messages: pluginToolMessages,
+    approvals: bindEnableApproval(approvals(surfaces), deps, agentPlugins), descriptions: { enable: describeEnableApproval, uninstall: describeUninstallApproval }, messages: pluginToolMessages,
     telemetry: { toggled: ({ principalId, pluginId, enabled }) => deps.tracker?.capture({ name: 'plugin_toggled', userId: principalId }, { properties: { pluginId, pluginKind: 'cms', enabled, source: 'assistant' } }) },
   };
 }
