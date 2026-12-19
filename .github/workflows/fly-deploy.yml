@@ -199,6 +199,7 @@ jobs:
     if: github.event.pull_request.draft != true
     needs: jini-published-typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Verify manual dispatch SHA
         if: github.event_name == 'workflow_dispatch'
