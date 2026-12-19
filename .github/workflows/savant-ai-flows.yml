@@ -61,6 +61,8 @@ jobs:
           key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - name: Headless Chromium
         run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Verify the approval driver
+        run: node --import tsx --test development/e2e/savant/savant-approval-driver.test.ts
       - name: OpenCode CLI
         run: |
           npm i -g opencode-ai
