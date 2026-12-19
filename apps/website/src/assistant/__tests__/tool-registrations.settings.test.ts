@@ -176,21 +176,22 @@ test("every wired settings registration publishes its catalog contract and visit
     // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
     // file could not have built its registrations at all had that thrown.
     if (id === "content_read.setting_definition") continue;
-    const expected = publishedCatalogDescriptor({ registration, entry: catalogEntry(id) });
-    let schema = expected.inputSchema;
-    let description = expected.description;
+    const entry = catalogEntry(id);
+    let inputSchema = entry.inputSchema;
+    let description = entry.description;
     if (id === "settings_get_effective") {
       description += " Use namespace site.assistant for visitor assistant availability, widget, workspaceId and per-key revisions.";
     }
     if (id === "settings_set_value") {
-      const base = schema as { properties: Record<string, unknown> };
-      schema = { ...base, properties: {
+      const base = inputSchema as { properties: Record<string, unknown> };
+      inputSchema = { ...base, properties: {
         ...base.properties, workspaceId: { type: "string" }, expectedRevisionSeq: { type: "integer", minimum: 0 },
       } };
       description += " For site.assistant, first read settings_get_effective. Pass its workspaceId and the key's expectedRevisionSeq from revisions. Set public_enabled (boolean) or widget (react or vanilla).";
     }
-    assert.deepEqual(registration.descriptor.inputSchema, schema, `${id}'s published schema`);
-    assert.equal(registration.descriptor.description, description, `${id}'s published description`);
+    const expected = publishedCatalogDescriptor({ registration, entry: { inputSchema, description } });
+    assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema, `${id}'s published schema`);
+    assert.equal(registration.descriptor.description, expected.description, `${id}'s published description`);
   }
 });
 
