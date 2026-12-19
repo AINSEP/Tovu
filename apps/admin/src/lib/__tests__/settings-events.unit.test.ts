@@ -132,7 +132,7 @@ describe("subscribeToSettingsChanges", () => {
       dispose = subscribeToSettingsChanges({ workspaceId: "ws1" });
     }).not.toThrow();
     expect(() => dispose()).not.toThrow();
-    expect(warnSpy).toHaveBeenCalledWith("[admin] settings change feed unavailable", expect.any(DOMException));
+    expect(warnSpy).toHaveBeenCalledExactlyOnceWith("[admin] Could not start the settings change feed.");
   });
 
   it("an 'error' event while the connection is CLOSED logs a warning (no further auto-reconnect from here)", () => {
