@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/admin-http/request";
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -503,7 +504,7 @@ describe("permission removal is confirmed first (real hook, fake port)", () => {
     const listPermissions = port.listPolicyPermissions;
     let unavailable = true;
     port.listPolicyPermissions = async id => {
-      if (unavailable) throw new Error("policy store unavailable");
+      if (unavailable) throw new ApiError({ status: 503, message: "policy store unavailable" });
       return listPermissions(id);
     };
     const { result } = renderHook(() => useRoles({ port, errors: ROLES_API_ERRORS, useAdminLocale }), { wrapper });
