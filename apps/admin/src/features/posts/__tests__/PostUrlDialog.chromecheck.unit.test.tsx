@@ -73,7 +73,10 @@ it("binds the real YouTube parser and defers cleanup before final editor focus",
   }
   const view = render(<Harness />);
   try {
-    fireEvent.click(screen.getByRole("button", { name: "YouTube" }));
+    const opener = screen.getByRole("button", { name: "YouTube" });
+    // A synthetic click does not move focus to the button in jsdom.
+    opener.focus();
+    fireEvent.click(opener);
     fireEvent.change(screen.getByRole("textbox", { name: "URL" }), { target: { value: "https://example.com/video" } });
     expect(screen.getByRole("alert").textContent).toBe("Enter a supported YouTube URL.");
     expect(inserted).toEqual([]);
