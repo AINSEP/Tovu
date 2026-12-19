@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { installAgentPlugin } from '../../lifecycle.js';
+import { installAgentPlugin, removeFrozenPackageTree } from '../../lifecycle.js';
 import { resolveAgentPluginLayout } from '../../layout.js';
 import { buildAgentPluginSearchRegistrations } from '../../tool-registrations.js';
 
@@ -21,7 +21,7 @@ async function searchInstalled(pluginId: string) {
       authorize: async () => ({ allowed: true, reason: 'matched' }) } as never);
     const page = await registration!.handler({ input: {}, principal: { id: 'admin-1' } } as never) as { matches: { pluginId: string; maturity?: string }[] };
     return page.matches.find(match => match.pluginId === pluginId);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await removeFrozenPackageTree({ root }); }
 }
 
 test('a Soon plugin is not offered for enable', async () => {
