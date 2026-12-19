@@ -1794,4 +1794,5 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Likely cause of (2), unverified: the webview guest policy (apps/desktop/src/main/index.ts:911-915) treats the site's own 127.0.0.1 origin as a supervised guest URL and lets it navigate in-app; only other hosts go to `shell.openExternal`. See also the 12-07 rule that the desktop never opens third-party pages in its own window.
 - Check also: does `/preview-home` exist as a route at all, or did the assistant invent the preview URL (not verified).
 - Next: failing test that a trailing `.`, `,` or `)` is not part of an auto-linked URL, and that a chat link click calls `shell.openExternal`.
-- Status: OPEN, not fixed (owner: log, don't fix now).
+- Desktop browser routing: FIXED-PENDING-CI (commit f8a017e119).
+- Trailing punctuation: Retest after swap.
