@@ -2049,6 +2049,8 @@ describe("usePageEditor — pending-html preview debounce (2026-09-09)", () => {
       navigate: vi.fn(),
       t: ({ locale, key }: { locale: string; key: string }) => `${locale}:${key}`,
       locale: "en",
+      setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+      clearTimeout: (...args: Parameters<typeof clearTimeout>) => clearTimeout(...args),
     };
   }
 
