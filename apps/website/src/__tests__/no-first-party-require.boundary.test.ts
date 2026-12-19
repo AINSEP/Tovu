@@ -30,10 +30,17 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const SCAN_ROOT = path.join(REPO_ROOT, "apps/website/src");
 
 const WORKSPACE_PACKAGES = new Set<string>([JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).name]);
-const workspaceGlobs: string[] = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).workspaces ?? [];
-for (const glob of workspaceGlobs) {
-  assert.ok(glob.endsWith("/*"), `unsupported workspace glob: ${glob}`);
-  const parent = path.join(REPO_ROOT, glob.slice(0, -2));
+const workspacePatterns: string[] = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).workspaces ?? [];
+for (const pattern of workspacePatterns) {
+  const isDirectoryGlob = pattern.endsWith("/*");
+  const directory = isDirectoryGlob ? pattern.slice(0, -2) : pattern;
+  assert.ok(!/[*?\[\]{}!]/.test(directory), `unsupported workspace glob: ${pattern}`);
+  const parent = path.join(REPO_ROOT, directory);
+  if (!isDirectoryGlob) {
+    const manifest = path.join(parent, "package.json");
+    WORKSPACE_PACKAGES.add(JSON.parse(fs.readFileSync(manifest, "utf8")).name);
+    continue;
+  }
   for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
     const manifest = path.join(parent, entry.name, "package.json");
     if (entry.isDirectory() && fs.existsSync(manifest)) WORKSPACE_PACKAGES.add(JSON.parse(fs.readFileSync(manifest, "utf8")).name);
@@ -218,6 +225,7 @@ test("detector: findFirstPartyRequires recognizes every require-call shape and i
   assert.deepEqual(findFirstPartyRequires("x.ts", `let r; r = createRequire(import.meta.url); r("./app.js")`), ["./app.js"]);
   assert.deepEqual(findFirstPartyRequires("x.ts", 'require(`./app.js`)'), ["./app.js"]);
   assert.deepEqual(findFirstPartyRequires("x.ts", `require("./" + "app.js")`), ["<non-literal>"]);
+  assert.deepEqual(findFirstPartyRequires("x.ts", `require("tovu-desktop")`), ["tovu-desktop"]);
   assert.deepEqual(findFirstPartyRequires("x.ts", `require("@tovu/sdk"); require("@tovu/sdk/plugins")`), ["@tovu/sdk", "@tovu/sdk/plugins"]);
   assert.deepEqual(findFirstPartyRequires("x.ts", `require.resolve("tsx")`), []);
   assert.deepEqual(findFirstPartyRequires("x.ts", `require("node:sea")`), []);
