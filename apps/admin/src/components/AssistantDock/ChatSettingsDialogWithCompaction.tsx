@@ -44,7 +44,7 @@ function ChatPersonalMcpSettings({ t }: { t: (key: string) => string }) {
   if (!settings?.canEdit || loadError || settings.unavailableReason || !settings.agents?.length) return null;
   return <section className="jini-assistant-tool-sources" aria-label={t("Personal MCP servers")}>
     <h3>{t("Personal MCP servers")}</h3>
-    {settings.agents.map(agent => <AssistantToggleRow key={agent.id} t={t} InfoTip={InfoTip}
+    {settings.agents.map(agent => <AssistantToggleRow key={agent.id} variant="switch" t={t} InfoTip={InfoTip}
       label={t(`Also use ${agent.name}'s personal MCP servers.`)} info={t(copy.agentMcpInfo({ name: agent.name }))}
       checked={settings.byAgent?.[agent.id]?.capabilities?.userMcp ?? settings.capabilities?.userMcp ?? false}
       disabled={busy} onChange={enabled => { void controller.setAgentMcp({ agentId: agent.id, enabled }); }} />)}
