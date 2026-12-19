@@ -198,3 +198,26 @@ test("the agent launches only after site catalog and plugin preparation finish",
   assert.match(input.prompt, /site guidance/);
   assert.match(input.prompt, /withheld connection/);
 });
+
+test("an authenticated tool catalog can exceed 16 MiB", async () => {
+  const description = "A tool from the connected service. ".repeat(2_000);
+  const tools = Array.from({ length: 300 }, (_, index) => ({ id: `connected_tool_${index}`, description, readOnly: true }));
+  const body = JSON.stringify({ tools });
+  assert.ok(Buffer.byteLength(body) > 16 * 1024 * 1024);
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private",
+    localRegistry: createToolRegistry({}), contextFor: () => ({}) }, {
+    buildCatalog: () => ({ search: () => [], describe: () => null, dispose: () => {} }),
+    fetch: async (_input, init) => {
+      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer private");
+      assert.equal(init?.redirect, "error");
+      return new Response(body);
+    },
+  });
+  await host.start({ runId: "run", principalId: "alice" });
+  try {
+    const ids = host.withRun({ runId: "run", fn: () => host.registry.list({}).map(tool => tool.id) });
+    assert.deepEqual(ids, tools.map(tool => tool.id));
+  } finally {
+    host.finish({ runId: "run" });
+  }
+});

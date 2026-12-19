@@ -1703,7 +1703,7 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Root: the `external-mcp-*` panel CSS was lost when the panel moved into `@jini-ai/mcp`. Nothing in Tovu or Jini styled those classes, so the browser defaults showed.
 - Fix: Tovu CSS only, `apps/admin/src/styles/external-mcp-tool-picker.css` with pins in `external-mcp-tool-picker-css.unit.test.ts`. Commit b30e29b1a6, branch `ui/external-mcp-layout`.
 - Also fixed: the narrow-pane rule `.external-mcp-source-row .source-config-item-card` never matched the published `jini-ui-source-config-item-card` class, so phones showed a double border.
-- Still open: the panel's footer, save-pill and empty state are still unstyled (not seen on screen yet). `.external-mcp-builtin-card .source-config-item-card-head` (~line 575) is probably stale the same way.
+- Save status and empty state: FIXED-PENDING-CI (commit cb7b7e72cb).
 - Status: FIXED on branch, not yet on main.
 
 ## 2026-12-15 — Tool-catalog byte cap before the grant filter (owner order via jini-43; found by tovu-f2)
