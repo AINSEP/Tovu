@@ -250,9 +250,10 @@ test("a server that repeats a tools/list cursor is refused", async () => {
   });
   const session = await connect(exchange);
 
-  await assert.rejects(session.listTools(), {
-    name: McpProtocolError.name,
-    code: "MCP_TOOLS_LIST_CURSOR_REPEATED",
+  await assert.rejects(session.listTools(), (error: unknown) => {
+    assert.ok(error instanceof McpProtocolError);
+    assert.equal(error.code, "MCP_TOOLS_LIST_CURSOR_REPEATED");
+    return true;
   });
 });
 
