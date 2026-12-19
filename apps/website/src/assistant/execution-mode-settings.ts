@@ -7,43 +7,15 @@ import { SCOPE_BIT } from "@jini-ai/core/settings";
 import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from "../features/settings/index.js";
 
 /**
- * @file Boot-time `core.execution.*` setting-definition registration for the
- * admin "Execution mode" tab (Local CLI vs. BYOK — `@jini-ai/ui`'s
- * `ExecutionTab`, mounted by `apps/admin/src/features/settings/SettingsUi.tsx`).
+ * @file Registers the admin Execution mode and assistant policy settings at boot.
  *
- * This is deliberately the ONLY piece of custom server code the execution
- * tab's ledger persistence needs. Unlike `comments/settings.ts` /
- * `seo/settings.ts` / `assistant/public-assistant-settings.ts`, there is no
- * bespoke `getExecutionModeSettings`/`setExecutionModeSettings` pair and no
- * dedicated `admin.execution.manage` permission here: `apps/admin/src/lib/
- * execution-settings.ts` reads and writes these keys directly through the
- * generic SPEC-007 ledger routes (`getSettingsEffective`/`setSetting`), the
- * same "raw ledger browser" surface every namespace already exposes, gated
- * by the ledger's own scope-derived `settings.workspace.write` check. The
- * curated tab is a nicer UI over that same generic store, not a second one —
- * matching that file's own header comment. All this module owns is making
- * sure the namespace has registered definitions to write into, since SPEC-007
- * rejects a value for any key with none (the bug this file fixes: saving
- * previously failed with "setting 'core.execution.byok.model' was not found").
+ * The admin Execution mode tab reads and writes the non-secret `core.execution.*`
+ * keys through the generic SPEC-007 settings routes, with permissions derived
+ * from the write scope. Personal API keys are stored separately in the server-side vault.
  *
- * OWNER KIND: `core`, not `site`. Execution mode is a platform-level
- * capability (which agent runtime backs the ADMIN's own assistant), not
- * per-site content — mirrors the settings migration's
- * `core.presentation.activeThemeId` (the one other `ownerKind: "core"`
- * registration in this codebase): `workspaceId: null` at the DEFINITION
- * level (the namespace-fence CHECK requires this for `owner_kind='core'`),
- * while `scopes: SCOPE_BIT.workspace` still lets each workspace hold its own
- * VALUE row — the same split `core.presentation.activeThemeId` uses with
- * `SCOPE_BIT.global` instead. Execution mode picks the workspace bit (not
- * global) because the pre-existing canary already scoped its writes to
- * `"workspace"` ("one operator's endpoint choice doesn't silently become
- * every workspace's" — `execution-settings.ts`'s own prior comment) and nothing
- * in the original implementation had reason to widen that. The native composer's
- * agent/model/effort now additionally allow user overrides, so one person's selection
- * can change without changing the workspace default or another person's picker.
- *
- * The ledger stores non-secret execution settings only.
- * Personal API keys are stored separately through the server-side vault.
+ * Core definitions are platform-wide (`ownerKind: "core"`, `workspaceId: null`).
+ * Execution values default to workspace scope. The native composer's agent,
+ * model, and reasoning effort also support per-user overrides.
  */
 
 /** SPEC-007 namespace holding the non-secret execution-mode keys. */
@@ -143,23 +115,11 @@ const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>
   { key: "localCli.reasoning", schema: { type: "string" }, defaultValue: "", scopes: SCOPE_BIT.workspace | SCOPE_BIT.user },
 ];
 
-/**
- * Structural signature matching `features/settings`'s real `ensureSettingDefinitions` export
- * (`@jini-ai/core/settings`, re-exported unchanged by `features/settings/index.ts`). Referenced
- * as a type rather than imported as a value — importing it as a value here is exactly the edge that
- * would close an `[assistant, features/settings]` module cycle once `settings` converts to the
- * standard `registerToolContributor` pattern, since this file already sits inside `assistant/`. Same
- * Option-B-style technique `public-assistant-settings.ts`'s own injected functions use. Reuses
- * `EnsureSettingDefinitionsDeps`/`SettingDefinitionSpec` directly (both stay `import type` — see this
- * file's import line) rather than redeclaring their fields, since those two types carry no runtime
- * edge of their own.
- */
+/** The shared registrar's type. Composition injects the implementation to avoid a runtime dependency from the assistant to the settings feature. */
 type EnsureSettingDefinitions = typeof import("@jini-ai/core/settings").ensureSettingDefinitions;
 
 export interface EnsureExecutionSettingDefinitionsDeps extends EnsureSettingDefinitionsDeps {
-  /** The real `features/settings`'s own `ensureSettingDefinitions` — injected rather than statically
-   *  imported; see the `EnsureSettingDefinitions` type's own doc. Wired to the real implementation at
-   *  the composition root. */
+  /** Shared settings registrar supplied by the composition root. */
   ensureSettingDefinitions: EnsureSettingDefinitions;
 }
 
@@ -170,14 +130,12 @@ interface EnsureExecutionSettingDefinitionsInput {
 }
 
 /**
- * Idempotently registers the 9 `core.execution.*` definitions. Safe to call on
- * every boot. The skip-if-registered loop, the `ownerKind: "core"` /
- * `workspaceId: null` namespace-fence handling, and the boot-trust shim all
- * live in `Jini packages/core/src/settings/ensure-definitions.ts` — this module owns only
- * the definition list above.
+ * At boot, ensure the core definitions for execution mode, Full CLI access,
+ * chat-history compaction, and permanent deletes. The shared registrar creates
+ * missing definitions and reconciles defaults and any explicitly declared scope
+ * bits for existing active core definitions. Stored value rows are preserved.
  *
- * @complexity O(1) — bounded execution and owner-grant definitions, each a skip-if-registered
- * check; one `registerDefinitions` call per namespace at most.
+ * @complexity O(1) — a fixed set of definitions across four namespaces.
  */
 export async function ensureExecutionSettingDefinitions(
   deps: EnsureExecutionSettingDefinitionsDeps,
@@ -188,14 +146,16 @@ export async function ensureExecutionSettingDefinitions(
     definitions: EXECUTION_DEFINITIONS,
     systemPrincipalId: input.systemPrincipalId,
   });
-  // Separate namespace: resetting ordinary execution choices must not change this security grant.
+  // Full CLI access has a workspace fallback grant and per-user permissions.
   await deps.ensureSettingDefinitions(deps, {
     namespace: ASSISTANT_SUBAGENTS_NAMESPACE,
     definitions: [{ key: ASSISTANT_SUBAGENTS_KEY, schema: { type: "boolean" }, defaultValue: true },
       { key: ASSISTANT_CLI_PERMISSIONS_KEY, schema: { type: "json" }, defaultValue: {}, scopes: SCOPE_BIT.user }],
     systemPrincipalId: input.systemPrincipalId,
   });
-  // Default ON: old chats are compacted at boot unless the owner turns this off.
+  // Compaction defaults to enabled. The expiry sweep waits for the effective
+  // workspace setting before compacting eligible finished chats. An explicit
+  // false or a failed settings read skips compaction for this process.
   await deps.ensureSettingDefinitions(deps, {
     namespace: CHAT_HISTORY_COMPACTION_NAMESPACE,
     definitions: [{ key: CHAT_HISTORY_COMPACTION_KEY, schema: { type: "boolean" }, defaultValue: true }],
