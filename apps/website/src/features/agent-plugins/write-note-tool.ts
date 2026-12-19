@@ -7,6 +7,9 @@ import type { AgentPluginLayout, OperatorLocaleDeps } from "@jini-ai/core/contra
 import type { AgentPluginAccessTokenToolDeps } from "./access-token-tool.js";
 import { AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, agentPluginHostToolPorts } from "./host-tool-ports.js";
 
+export const PLUGIN_NOTE_SAVE_GUIDANCE =
+  "For a plugin note, call agent_plugin_write_note. Report it saved only when the write returns saved:true. Loading plugin guidance never saves a note.";
+
 export const pluginNoteCatalog: AgentToolDefinition[] = pluginNoteToolCatalog({ permission: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS.enable });
 /**
  * The note-saving handler. Notes are context, never a permission grant.

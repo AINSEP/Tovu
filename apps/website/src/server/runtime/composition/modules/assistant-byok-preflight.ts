@@ -9,6 +9,7 @@ import { readPickedFolders, readRunPageContext, withPageContextBlock } from "#sr
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
+import { PLUGIN_NOTE_SAVE_GUIDANCE } from "#src/features/agent-plugins/write-note-tool";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { playbookOrPointer, readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
@@ -31,7 +32,7 @@ export const SYSTEM_PREAMBLE =
   "when asked, and never trade correctness for brevity — error text, failing output, and " +
   "confirmations for destructive actions keep their full content. " +
   // Why: COMMAND_SURFACE_GUIDANCE (Jini 0.7.12+) carries "Never invent a tool" and the search-again rule.
-  COMMAND_SURFACE_GUIDANCE + " " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
+  COMMAND_SURFACE_GUIDANCE + " " + PLUGIN_NOTE_SAVE_GUIDANCE + " " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
 
 /** How long one BYOK turn waits on `AdminCommandSurface.awaitFederation` before giving up and running
  *  with whatever tools are searchable so far — see that method's own doc for why the wait is bounded
