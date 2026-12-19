@@ -15,7 +15,7 @@ import { THEME_IMPORT_ACCEPT, THEME_IMPORT_MAX_BYTES, THEME_IMPORT_POLICY } from
 
 const videoImport = { ports: {}, reportNote: () => assert.fail("image copies must not attempt video conversion") };
 /** Owner 2026-10-27: copy tool through actual source guards, existing destination writers and cards. */
-const harness = (t: TestContext, options = {}) => assetToolHarness(t, { ...options, build: (deps, surfaces) => buildFilesCopyRegistrations({ deps: bindFilesCopyToolDeps({ deps, videoImport }), surfaces,
+const harness = (t: TestContext, options: Omit<Parameters<typeof assetToolHarness>[1], "build" | "toolId"> = {}) => assetToolHarness(t, { ...options, build: (deps, surfaces) => buildFilesCopyRegistrations({ deps: bindFilesCopyToolDeps({ deps, videoImport }), surfaces,
     catalog: buildFilesCopyAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: 'content.read' }),
     approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) } }), toolId: "files_copy" });
 const source = { root: "picked", path: "logo.png" };
@@ -99,8 +99,8 @@ test("URL source calls the injected safe fetch port and persists its complete bi
 });
 
 test("safe fetch refusals propagate in caller-safe form without writing", async t => {
-  const h = await harness(t); const logs: string[] = [];
-  h.deps.mediaImportEgressRefusalLog = line => logs.push(line);
+  const logs: string[] = [];
+  const h = await harness(t, { mediaImportEgressRefusalLog: line => logs.push(line) });
   h.deps.mediaImportHttpClient.send = async () => { throw new EgressRefusedError({ message: "resolved internal 10.1.2.3" }, { callerSafeMessage: "Host is not public" }); };
   await assert.rejects(() => h.call({ sources: [{ root: "url", url: "https://private.example.test/logo.png" }], destination: theme }), error => /Host is not public/.test(String(error)) && !String(error).includes("10.1.2.3"));
   assert.ok(logs.some(line => line.includes("10.1.2.3")));
