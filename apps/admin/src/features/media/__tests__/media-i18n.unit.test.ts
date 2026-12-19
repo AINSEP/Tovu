@@ -209,6 +209,15 @@ describe("MEDIA_DICT: cross-locale key parity", () => {
     for (const filename of [...MEDIA_SOURCE_FILES, "rules.js"]) {
       const source = ts.createSourceFile(filename, readFileSync(resolve(process.cwd(), "src", "../node_modules/@jini-ai/admin/dist/screens/media", filename), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
       function visit(node: ts.Node) {
+        if (filename === "MediaGridOrEmpty.js" && ts.isVariableDeclaration(node) &&
+          ts.isIdentifier(node.name) && node.name.text === "messages" &&
+          node.initializer && ts.isObjectLiteralExpression(node.initializer)) {
+          for (const entry of node.initializer.properties) {
+            if (ts.isPropertyAssignment(entry) && ts.isArrayLiteralExpression(entry.initializer)) {
+              for (const key of entry.initializer.elements) if (ts.isStringLiteralLike(key)) keys.add(key.text);
+            }
+          }
+        }
         if (ts.isCallExpression(node)) {
           const callee = node.expression;
           const isTranslator = (ts.isIdentifier(callee) && callee.text === "t")
