@@ -10,7 +10,7 @@ import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request
 import type { RouteDeps } from "#src/server/routes/types";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
-import { playbookOrPointer, readPlaybook } from "#src/assistant/playbook";
+import { PLUGIN_NOTE_SAVE_GUIDANCE, playbookOrPointer, readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/server/inbound/assistant/byok-message-attachments";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
@@ -31,7 +31,7 @@ export const SYSTEM_PREAMBLE =
   "when asked, and never trade correctness for brevity — error text, failing output, and " +
   "confirmations for destructive actions keep their full content. " +
   // Why: COMMAND_SURFACE_GUIDANCE (Jini 0.7.12+) carries "Never invent a tool" and the search-again rule.
-  COMMAND_SURFACE_GUIDANCE + " " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
+  COMMAND_SURFACE_GUIDANCE + " " + PLUGIN_NOTE_SAVE_GUIDANCE + " " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
 
 /** How long one BYOK turn waits on `AdminCommandSurface.awaitFederation` before giving up and running
  *  with whatever tools are searchable so far — see that method's own doc for why the wait is bounded

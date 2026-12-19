@@ -170,3 +170,23 @@ test("listing read failures propagate without saving the pending preview", async
   assert.deepEqual(await repo.findById({ workspaceId: "w", id: post.id }), post);
   assert.equal(writes(), 0);
 });
+
+test("the screenshot opener serves the authorized draft through the saved preview renderer", async () => {
+  const { openScreenshotSite } = await import("#src/server/runtime/composition/admin-http/draft-screenshot");
+  const { deps, post, writes } = postListPreviewDeps({ count: 1, slug: "unpublished-page" });
+  const required = { deps };
+  await assert.rejects(openScreenshotSite(required, { entryId: post.id }), /Sign in to capture a draft/);
+  const server = await openScreenshotSite(required, { entryId: post.id, principalId: "owner" });
+  try {
+    assert.ok(server.previewPath);
+    const preview = await fetch(server.origin + server.previewPath);
+    assert.equal(preview.status, 200);
+    assert.equal(preview.headers.get("cache-control"), "no-store");
+    assert.match(await preview.text(), /Saved draft/);
+    const publicPage = await fetch(server.origin + "/unpublished-page");
+    assert.doesNotMatch(await publicPage.text(), /Saved draft/);
+    assert.equal(writes(), 0);
+  } finally {
+    await server.close();
+  }
+});

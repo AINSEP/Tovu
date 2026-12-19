@@ -82,3 +82,17 @@ test("operator permanent-delete requests are hidden OFF and discoverable only wi
     }
   }
 });
+
+
+test("every registered tool appears in the search shortlist for the words in its name", async () => {
+  const { catalog, ids } = await buildCatalog();
+  try {
+    const missing = [...ids].filter(id => {
+      const query = id.replace(/[_.-]+/g, " ");
+      return !catalog.search({ query }, { limit: SEARCH_LIMIT }).some(hit => hit.id === id);
+    });
+    assert.deepEqual(missing, []);
+  } finally {
+    catalog.dispose();
+  }
+});

@@ -6,6 +6,8 @@ import express from "express";
 import type { Logger } from "@jini-ai/core/primitives";
 import { defineJsonRoute, mountJsonRoute } from "@jini-ai/http-kit";
 
+import { parkColdFrontendStream } from "#src/server/runtime/composition/modules/assistant-daemon-client";
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { applyRequestTracking, bindHttpMount } from "../observability-middleware.js";
 import { startTestServer } from "../../../__tests__/helpers/http-test-server.js";
 import {
@@ -112,6 +114,22 @@ test("a 500 response from a matched route is recorded with its real status code"
   assert.equal(calls.length, 1);
   assert.equal(calls[0].outcome.statusCode, 500);
   assert.equal(calls[0].outcome.routePattern, "/error");
+});
+
+test("a parked frontend stream records its 503 without an incident", async t => {
+  const { port, calls } = createSpyObservabilityPort();
+  const { reporter, entries } = createRouteIncidentReporter();
+  const app = express();
+  applyRequestTracking({ app, deps: { tracker: createTracker({ observability: port }), reporter, env: loggingDisabled } });
+  const path = "/api/frontend-sessions/stream";
+  app.get(path, (_req, res) => { parkColdFrontendStream({ res, isReady: () => false }); });
+  const baseUrl = await startTestServer(app, t);
+
+  const response = await fetch(baseUrl + path);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
+  assert.deepEqual(calls.map(call => call.outcome), [{ statusCode: 503, routePattern: path }]);
+  assert.deepEqual(entries, []);
 });
 
 test("two concurrent in-flight requests are tracked independently — one request's outcome never contaminates another's", async (t) => {

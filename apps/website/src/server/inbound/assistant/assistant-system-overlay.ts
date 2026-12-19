@@ -1,5 +1,6 @@
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
+import { PLUGIN_NOTE_SAVE_GUIDANCE } from "#src/assistant/playbook";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
 import { ASSISTANT_CLI_CAPABILITIES, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
@@ -132,7 +133,7 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
     "Respect the caller's permissions and the unavailable facts tools report. " +
     "Tovu's audited tool catalog covers this site's content, users, permissions, forms, database, theme files, configuration and live admin rendering, " +
     "and every outbound call to a service with a saved credential (DNS, registrars, hosting, any third-party API). " +
-    COMMAND_SURFACE_GUIDANCE + " " +
+    COMMAND_SURFACE_GUIDANCE + " " + PLUGIN_NOTE_SAVE_GUIDANCE + " " +
     "Search the catalog before reaching for Bash, curl, direct file read/edit/write, or " +
     "direct SQLite/database access — those bypass this site's authorization, risk-classification, " +
     "and audit-log guarantees entirely. Never authenticate as an administrator yourself (e.g. via " +

@@ -12,6 +12,12 @@ import {
 } from "@jini-ai/desktop-host/electron/windows";
 import { isHostedMcpSignInLinkPath, isHostedSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 
+function isLoopbackPreviewUrl({ url }: { url: string }, _optional = {}): boolean {
+  const { hostname, pathname } = new URL(url);
+  return hostname === "127.0.0.1" && pathname !== "/admin" && !pathname.startsWith("/admin/") &&
+    pathname !== "/api" && !pathname.startsWith("/api/");
+}
+
 /** Attach mode's title, and any window opened without a site name. Every site's admin page sets the
  *  same `document.title`, which the Jini window pins away, so this is what the Window menu shows. */
 const DEFAULT_TITLE = "Tovu";
@@ -50,7 +56,16 @@ function createAppWindow<W extends AppWindow<ElectronNavigableContents>>(
         const { pathname } = new URL(target);
         return isHostedMcpSignInLinkPath({ pathname }) || isHostedSignInLinkPath({ pathname });
       };
-      installAppWindowNavigationPolicy({ contents, appOrigin, isExternalSignInUrl, openExternal: ({ url: target }) => {
+      const previewAwareContents: ElectronNavigableContents = {
+        on: contents.on.bind(contents),
+        setWindowOpenHandler: (handler) => contents.setWindowOpenHandler(details => {
+          const result = handler(details);
+          if (result.action === "deny" || !isLoopbackPreviewUrl(details)) return result;
+          openExternal({ url: details.url });
+          return { action: "deny" };
+        }),
+      };
+      installAppWindowNavigationPolicy({ contents: previewAwareContents, appOrigin, isExternalSignInUrl, openExternal: ({ url: target }) => {
         if (isExternalSignInUrl({ url: target })) openExternalSignIn?.({ url: target, contents });
         else openExternal({ url: target });
       } });

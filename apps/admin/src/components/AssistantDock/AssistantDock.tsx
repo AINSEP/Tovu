@@ -1,4 +1,6 @@
 import "@jini-ai/chat/react/styles/chat-settings.css";
+import { useEffect, type ComponentProps } from "react";
+import { openDesktopChatPreview } from "./desktop-chat-preview";
 import { bindAssistantDockShell } from "@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding";
 import { ChatPane, ConversationTitle, JiniChatProvider, createMidRunMessagePoster, useChatSettingsDialog, useT, type ChatPaneComposerHandle } from "@jini-ai/chat/react";
 import { isTerminalRunStatus } from "@jini-ai/chat/core";
@@ -38,9 +40,22 @@ import { SKILL_INSTALL_CONFIRMATION_HOST } from "../../features/skills/skill-ins
 import "../../styles/assistant.css";
 import "@jini-ai/ui/settings-dialog.css";
 
+function TovuChatPane(props: ComponentProps<typeof ChatPane>) {
+  useEffect(() => {
+    if (!isDesktopAdmin({})) return;
+    const capture = (event: MouseEvent) => {
+      const pane = event.target instanceof Element ? event.target.closest(".admin-chat-dock .jini-chat-pane") : null;
+      if (pane) openDesktopChatPreview({ event, root: pane });
+    };
+    document.addEventListener("click", capture, true);
+    return () => document.removeEventListener("click", capture, true);
+  }, []);
+  return <ChatPane {...props} />;
+}
+
 const DockShell = bindAssistantDockShell({
   state: {
-    kit: { ChatPane }, hooks: {
+    kit: { ChatPane: TovuChatPane }, hooks: {
       useDockRendererRegistry, useAdminBrowserAgentSettings, useChrome: useAssistantDockChrome, useChatDisplayPreferences,
       useChatAgentPlugins: useChatAgentPluginsPreference, useAssistantRuntimePreferences: useAssistantRuntimePreferencesPreference,
       useChatSettingsDialog, useDockAgentPermissions, useExecutionConfig, useDockExecutionPolicy: useTovuDockExecution, useByokRuntimeSeam,

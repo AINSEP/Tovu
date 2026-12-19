@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "@jini-ai/admin/react";
+import { AssistantToggleRow } from "@jini-ai/admin/screens/assistant-settings/AssistantToggleRow";
 import { ChatSettingsDialog } from "@jini-ai/chat/react";
 import { CHAT_HISTORY_COMPACTION_KEY, CHAT_HISTORY_COMPACTION_NAMESPACE } from "@tovu/contracts/assistant-chat-history-policy";
+import { adminSubagentsBindings } from "../../features/ai-assistant/owner-grant-bindings";
 import { settingsApi } from "../../lib/admin-http/settings-api";
 
 type Port = NonNullable<Parameters<typeof ChatSettingsDialog>[0]["historyCompaction"]>;
@@ -34,8 +37,28 @@ function useHistoryCompactionPort({ open }: { open: boolean }, _optional = {}): 
   return { on, busy, error, onChange: (input) => { void onChange(input); } };
 }
 
+function ChatPersonalMcpSettings({ t }: { t: (key: string) => string }) {
+  const { InfoTip, useAdminSubagentsHook, copy } = adminSubagentsBindings;
+  const controller = useAdminSubagentsHook({ t });
+  const { settings, busy, dialog, loadError, saveError } = controller;
+  if (!settings?.canEdit || loadError || settings.unavailableReason || !settings.agents?.length) return null;
+  return <section className="jini-assistant-tool-sources" aria-label={t("Personal MCP servers")}>
+    <h3>{t("Personal MCP servers")}</h3>
+    {settings.agents.map(agent => <AssistantToggleRow key={agent.id} variant="switch" t={t} InfoTip={InfoTip}
+      label={t(`Also use ${agent.name}'s personal MCP servers.`)} info={t(copy.agentMcpInfo({ name: agent.name }))}
+      checked={settings.byAgent?.[agent.id]?.capabilities?.userMcp ?? settings.capabilities?.userMcp ?? false}
+      disabled={busy} onChange={enabled => { void controller.setAgentMcp({ agentId: agent.id, enabled }); }} />)}
+    {saveError && <p role="alert">{saveError}</p>}
+    <ConfirmDialog {...dialog} agentMayConfirm={false} />
+  </section>;
+}
+
 /** Jini's chat settings dialog with Tovu's saved history-compaction setting wired into its switch. */
 export function ChatSettingsDialogWithCompaction(props: Parameters<typeof ChatSettingsDialog>[0]) {
   const historyCompaction = useHistoryCompactionPort({ open: props.open });
-  return <ChatSettingsDialog {...props} {...(historyCompaction ? { historyCompaction } : {})} />;
+  const displayExtra = <>
+    {props.displayExtra}
+    {props.open && props.permissions.canEdit && <ChatPersonalMcpSettings t={props.t ?? (key => key)} />}
+  </>;
+  return <ChatSettingsDialog {...props} displayExtra={displayExtra} {...(historyCompaction ? { historyCompaction } : {})} />;
 }

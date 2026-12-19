@@ -701,3 +701,35 @@
 .jini-external-mcp-shared-choice p[role="alert"] {
   color: var(--danger);
 }
+
+.external-mcp-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.external-mcp-save-pill {
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--jini-border, var(--border));
+  border-radius: 999px;
+  background: var(--jini-bg-subtle, var(--surface-2));
+  color: var(--fg-2);
+  font-size: 0.8rem;
+}
+
+.external-mcp-empty {
+  padding: var(--space-4);
+  border: 1px solid var(--jini-border, var(--border));
+  border-radius: var(--jini-radius-sm, var(--r-sm));
+  background: var(--jini-bg-subtle, var(--surface-2));
+}
+
+.external-mcp-empty-title {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.external-mcp-empty-hint {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
