@@ -59,6 +59,16 @@ function fakeRouteDeps(): AdminCommandSurfaceDeps {
   return deps as unknown as AdminCommandSurfaceDeps;
 }
 
+// The host registry still owns these commands. The BYOK principal in this
+// fixture has no local-owner discovery port.
+const BYOK_HIDDEN_IDS = new Set(["settings.local_access.get", "settings.local_access.set"]);
+
+function expectedByokToolIds(surface: ReturnType<typeof createAdminCommandSurface>): string[] {
+  const registered = surface.registry.list({}).map(({ id }) => id);
+  for (const id of BYOK_HIDDEN_IDS) assert.ok(registered.includes(id), id);
+  return registered.filter(id => !BYOK_HIDDEN_IDS.has(id)).sort();
+}
+
 interface ToolsSection {
   status: string;
   reason?: string;
@@ -86,11 +96,15 @@ test("BYOK: site_describe_capabilities lists every tool this surface's describe_
   assert.ok(ids.includes("site_describe_capabilities"), "the tool must see itself in the registry it reads");
   // The whole registry, not just ids that resolve: a reader bound to a subset of it passes every
   // other assertion in this test.
-  assert.deepEqual([...ids].sort(), surface.registry.list({}).map((descriptor) => descriptor.id).sort());
+  assert.deepEqual([...ids].sort(), expectedByokToolIds(surface));
 
   for (const id of ids) {
     const described = await surface.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id } } });
     assert.notEqual(described.isError, true, `site_describe_capabilities listed '${id}' but describe_tool cannot resolve it`);
+  }
+  for (const id of BYOK_HIDDEN_IDS) {
+    const described = await surface.executeTool({ principal: PRINCIPAL, run: RUN, call: { name: "describe_tool", input: { id } } });
+    assert.equal(described.isError, true, `BYOK must hide the local owner tool '${id}'`);
   }
 });
 
@@ -102,7 +116,7 @@ test("BYOK: a caller-supplied listCatalogTools cannot replace the surface's own 
   assert.equal(tools.status, "ok");
   assert.equal(
     tools.data?.total,
-    surface.registry.list({}).length,
+    expectedByokToolIds(surface).length,
     "the surface must read its own registry, not a reader smuggled in through routeDeps",
   );
 });
