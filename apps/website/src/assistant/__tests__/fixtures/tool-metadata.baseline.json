@@ -294,7 +294,7 @@
     "custom_credential_make_request": "call calling request requests curl wget http https api endpoint third-party thirdparty external outside service services vendor provider dns registrar hosting deployment domain credential credentials token tokens use using saved fetch send get post put patch delete hit query invoke run execute",
     "custom_credential_set_username": "credential username set add fix repair update change login sign in basic auth account name saved api key token 401 unauthorized broken not working",
     "agent_plugin_connect": "connect sign in signin login link account database setup set up enable activate authorize authorization oauth plugin",
-    "web_screenshot_page": "screenshot screenshots screen capture captures snapshot picture image see look looks looking like view visual visually appearance layout design style styling render rendered rendering page pages webpage website websites site url link compare comparison parity side-by-side match matches mobile tablet desktop responsive viewport existing competitor reference import copy",
+    "web_screenshot_page": "screenshot screenshots screen capture captures snapshot picture image see look looks looking like view visual visually appearance layout design style styling render rendered rendering page pages webpage website websites site url link compare comparison parity side-by-side match matches mobile tablet desktop responsive viewport existing competitor reference import copy draft preview unpublished entry id dark light color colour scheme width height local localhost loopback",
     "web_fetch_page": "web webpage webpages page pages website websites site url urls link internet online public external remote fetch fetching read reading open visit browse scrape scraping crawl download get view html markdown text sitemap sitemaps robots css stylesheet import copy migrate existing competitor reference render rendered javascript js spa xhr json data cookie screenshot",
     "theme_duplicate": "theme duplicate copy clone fork new theme from existing create make start redesign variant based on scaffold",
     "comments_get_comment": "comment single details read approved spam trash id version",
@@ -1944,7 +1944,11 @@
       "How does our site look on desktop?",
       "Compare our page to the original site visually.",
       "Check visual parity with the site we are importing.",
-      "Show me the mobile view of this URL."
+      "Show me the mobile view of this URL.",
+      "Screenshot this unpublished draft by its entry id.",
+      "How does the site look in dark mode?",
+      "Capture the page at a custom width.",
+      "Screenshot my local development server."
     ],
     "theme_duplicate": [
       "Duplicate this theme.",
@@ -3132,9 +3136,8 @@
       "confirmation": "direct"
     },
     "plugins_set_enabled": {
-      "class": "escalation",
-      "confirmation": "plan",
-      "rule": "plugin-enable"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "plugins_uninstall": {
       "class": "trash",
@@ -4036,7 +4039,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4139,7 +4141,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4184,8 +4185,6 @@
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
-    "routine_create",
-    "routine_set_enabled",
     "routine_delete",
     "sites_update_config",
     "sites_set_home",
@@ -4225,7 +4224,6 @@
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
     "newsletter_send_campaign",
-    "plugins_set_enabled",
     "agent_plugins_update",
     "plugins_uninstall",
     "publish_content_execute_pull",
@@ -4264,8 +4262,6 @@
     "commerce_resolve_unknown",
     "site_update_apply",
     "site_storage_cleanup",
-    "routine_create",
-    "routine_set_enabled",
     "routine_delete",
     "sites_update_config",
     "sites_set_home",
