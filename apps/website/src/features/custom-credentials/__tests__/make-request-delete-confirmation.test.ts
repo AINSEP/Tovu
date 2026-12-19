@@ -1,3 +1,4 @@
+import { deferred } from "../../../contracts/core/deferred.js";
 import { invalidatePublishCredentialCompatibility } from '#src/features/deployments/publish-credentials/store';
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
@@ -408,7 +409,7 @@ test("an unanswered dialog expires and reports {executed:false, cancelled:false,
   }, { idleTtlMs: 1000 });
   const deleteTool = tool(buildRegistrations(deps, surfaceExchanges), TOOL_ID);
 
-  const emitted = Promise.withResolvers<SurfaceEmission>();
+  const emitted = deferred<SurfaceEmission>();
   const pending = call(deleteTool, { emitSurface: async (surface) => emitted.resolve(surface) });
   await Promise.race([emitted.promise, pending.then(() => assert.fail("DELETE settled before emitting a dialog"))]);
   assert.equal(surfaceExchanges.size(), 1);
@@ -431,7 +432,7 @@ test("a cancelled run abandons the dialog and reports {executed:false, cancelled
   const deleteTool = tool(buildRegistrations(deps, surfaceExchanges), TOOL_ID);
   const controller = new AbortController();
 
-  const emitted = Promise.withResolvers<SurfaceEmission>();
+  const emitted = deferred<SurfaceEmission>();
   const pending = call(deleteTool, { emitSurface: async (surface) => emitted.resolve(surface), signal: controller.signal });
   await Promise.race([emitted.promise, pending.then(() => assert.fail("DELETE settled before emitting a dialog"))]);
   assert.equal(surfaceExchanges.size(), 1);
@@ -644,7 +645,7 @@ test("an abort during approved DELETE reauthorization prevents decryption and se
   } };
   const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   let emissions = 0;
-  const emitted = Promise.withResolvers<SurfaceEmission>();
+  const emitted = deferred<SurfaceEmission>();
   const pending = call(tool(buildRegistrations(routeDeps, exchanges), TOOL_ID), { signal: controller.signal,
     emitSurface: async (surface) => { emissions++; emitted.resolve(surface); } });
   const dialog = await Promise.race([emitted.promise, pending.then(() => assert.fail("DELETE settled before emitting a dialog"))]);
