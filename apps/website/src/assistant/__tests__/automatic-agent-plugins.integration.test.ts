@@ -1,3 +1,4 @@
+import { omitPlaybook } from "../playbook.js";
 import { getEffective } from "#src/features/settings/index";
 import { composeAgentPluginPreferences } from "#src/server/runtime/composition/agent-plugin-service-ports";
 import '../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js';
@@ -67,7 +68,7 @@ async function fixture(t: TestContext, { pluginId = 'synthetic-author', count = 
     principals: createSettingsPrincipalLookup({ repo: principalRepo }), authorize: async () => ({ allowed: true, reason: 'test' }) } });
   const runs = createAutomaticPluginRuns({ askAgentPluginChoice, deps: { workspaceId, agentPluginLayout: layout, siteTitleReady: settingsUiTabsReady,
     preferences,
-  }, surfaces: { surfaceExchanges, assertAccessApprover: createAccessApprover({ principalRepo, workspaceId }) } });
+  }, surfaces: { surfaceExchanges, assertAccessApprover: createAccessApprover({ principalRepo, workspaceId }) } }, { rank: (input, optional) => omitPlaybook({ items: rankInstalledAgentPlugins(input, optional) }) });
   const published: Parameters<AutomaticPluginRun['publish']>[0][] = [];
   const context: AutomaticPluginRun = { principal: { id: 'alice' }, conversationId: 'chat', state: { decision: null, excluded: [] }, query: 'Design holography', pinned: [], signal: new AbortController().signal, emitSurface: async () => { assert.fail('Auto must not ask'); }, publish: async value => { published.push(value); } };
   await settingsUiTabsReady;

@@ -16,7 +16,7 @@ import {
   isPublicAssistantEnabled,
   setPublicAssistantSettings,
   PublicAssistantSettingsValidationError,
-} from "../public-assistant-settings.js";
+} from "../../features/settings/public-assistant-settings.js";
 
 /**
  * @file `ensurePublicAssistantSettingDefinitions`/`getPublicAssistantSettings`/
