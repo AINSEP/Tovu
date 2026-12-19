@@ -8,9 +8,10 @@ on:
   # A small change can use one test runner instead of eight root and two admin shards.
   # To preview without running tests use npm run test:affected:plan -- --base origin/main.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main, general-work, 'release/**']
   push:
-    branches: [main, general-work, 'release/**']
+    branches: [main]
     tags: ['v*', 'desktop-v*']
   workflow_dispatch:
     inputs:
@@ -22,11 +23,12 @@ on:
 permissions: { contents: read }
 
 concurrency:
-  group: test-branch-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   plan:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -68,12 +70,14 @@ jobs:
   # Release 0.1.35 reached main with 46 admin type errors because this run had no typecheck.
   jini-published-typecheck:
     # PRs and main already trigger this same workflow independently.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref != 'refs/heads/main') || startsWith(github.base_ref, 'release/')
+    if: >-
+      github.event.pull_request.draft != true &&
+      (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref != 'refs/heads/main') || startsWith(github.base_ref, 'release/'))
     uses: ./.github/workflows/jini-published-typecheck.yml
 
   root-tests:
     needs: plan
-    if: fromJSON(needs.plan.outputs.plan).rootShards[0]
+    if: github.event.pull_request.draft != true && fromJSON(needs.plan.outputs.plan).rootShards[0]
     name: Root tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -157,7 +161,7 @@ jobs:
 
   admin-tests:
     needs: plan
-    if: fromJSON(needs.plan.outputs.plan).adminShards[0]
+    if: github.event.pull_request.draft != true && fromJSON(needs.plan.outputs.plan).adminShards[0]
     name: Admin tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -194,7 +198,9 @@ jobs:
 
   desktop-tests:
     needs: plan
-    if: fromJSON(needs.plan.outputs.plan).desktop
+    if: >-
+      github.event.pull_request.draft != true && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
+      fromJSON(needs.plan.outputs.plan).desktop
     name: Desktop tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -214,7 +220,9 @@ jobs:
 
   redirects-tool-invoke-journey:
     needs: plan
-    if: fromJSON(needs.plan.outputs.plan).journeys
+    if: >-
+      github.event.pull_request.draft != true && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
+      fromJSON(needs.plan.outputs.plan).journeys
     name: Redirect edit parity, assistant voice and media filename (browser)
     runs-on: ubuntu-latest
     timeout-minutes: 30
