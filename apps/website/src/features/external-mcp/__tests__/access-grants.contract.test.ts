@@ -127,16 +127,20 @@ function contract(make: () => Promise<ExternalMcpServerRepoPort> | ExternalMcpSe
     assert.equal(await repo.findByServerId(key), null);
   });
 
-  test('undeclared write names and oversized allowlists fail before writes', async () => {
+  test('undeclared write names fail before writes and 65 allowed names persist', async () => {
     const repo = await make();
     const original = row();
     await repo.upsert(original);
     const expected = externalMcpAccessSnapshot({ record: original });
     await assert.rejects(applyExternalMcpAccess({ repo, clock, ...key, expected,
       access: { ...access, allowedToolNames: ['read'] }, principalId: 'person' }), /write|allowed/i);
-    await assert.rejects(applyExternalMcpAccess({ repo, clock, ...key, expected,
-      access: { ...access, allowedToolNames: Array.from({ length: 65 }, (_, index) => `tool_${index}`), writeAllowedToolNames: [] }, principalId: 'person' }), /64|maximum|many/i);
     assert.deepEqual(await repo.findByServerId(key), original);
+
+    const allowedToolNames = Array.from({ length: 65 }, (_, index) => `tool_${index}`);
+    await applyExternalMcpAccess({ repo, clock, ...key, expected,
+      access: { ...access, allowedToolNames, writeAllowedToolNames: [] }, principalId: 'person' });
+    const saved = await repo.findByServerId(key);
+    assert.equal(saved?.allowedToolNames, JSON.stringify(allowedToolNames));
   });
 }
 
