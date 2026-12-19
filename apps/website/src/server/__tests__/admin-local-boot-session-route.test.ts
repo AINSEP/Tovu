@@ -535,10 +535,18 @@ function ownedSite(initial: "open" | "locked") {
   return { app, deps, lock: () => localAccess.apply({ localAccess: "locked" }) };
 }
 
-test("Open allows a fresh ordinary browser on a Desktop-owned launch without giving it a launch cookie", async (t) => {
+test("Open requires desktop launch proof before issuing an owner session", async (t) => {
   const { app, deps } = ownedSite("open");
   const base = await startTestServer(app, t);
-  const response = await bootstrap(base);
+  const ordinary = await bootstrap(base);
+  assert.equal(ordinary.status, 404);
+  assert.equal(ordinary.headers.has("set-cookie"), false);
+  const native = await fetch(`${base}/api/admin/v1/auth/boot-session`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+  });
+  assert.ok(native.status >= 400);
+  assert.equal(native.headers.has("set-cookie"), false);
+  const response = await bootstrap(base, undefined, desktopProof);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { user: { id: await deps.ownerPrincipalId } });
   assert.equal(response.headers.getSetCookie().length, 1);
