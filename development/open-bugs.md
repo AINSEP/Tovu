@@ -14,10 +14,10 @@
 
 ### 2026-12-17 - Stress-test findings, first half (found by: tovu-63, SubQ Savant; cloud run 50135290330). Not fixed
 
-- Tool-gap log is wrong under OpenCode: Tovu/Jini's own `jini_*` bridge calls are recorded as `native_tool_gap` (123 rows in 10 flows).
-- Activating an unstyled theme copy went live instead of showing the styling-required error (flow 08).
+- Retest after swap: Tool-gap log is wrong under OpenCode: Tovu/Jini's own `jini_*` bridge calls are recorded as `native_tool_gap` (123 rows in 10 flows).
+- Activating an unstyled theme copy went live instead of showing the styling-required error (flow 08). Status: STALE on main for copies carrying the unstyled marker. The presentation PATCH rejects them before writing and returns the styling-required message.
 - An MCP connection turned on mid-run cannot be used until a new run (flow 02).
-- No tool creates or pauses a recurring routine; the agent offered one-off scheduling (flow 10).
+- Retest after swap: No tool creates or pauses a recurring routine; the agent offered one-off scheduling (flow 10).
 - No way to screenshot a draft page (flow 09).
 - A run sat unfinished for 600 s after two approval cards (flow 04).
 - Agents call `read_tool_result` often (30 times in 10 flows): tool results are truncated too readily.
@@ -1008,7 +1008,7 @@ Format: found · who sees it · what breaks · class · status
 - [OPEN] L244 authoring: a no-op/absent patch bumps the record version 1->2 (lost-update migration 0042 side effect?) — 4 website subtests (fix/wave-b-r2-tsc report).
 - [OPEN] (Fable lost-updates design 11-16) SqlMemberRepo.save guards with `version <= :next`, which two writers with the same basis both pass → member lost update. Also 4 tables got `version` in migration 0042 but never compare it (external_mcp_servers, identity_users, roles, policies); posts/content types/terms/campaigns compare in app code then write blind. 28 real-risk sites total (designs/lost-updates/SITES.tsv).
 - [OWNER DECISION] A50 "same-origin" check compares host+port only (not scheme): compare full origin (tightens admin-surfaces.ts:72) or rename.
-- [OPEN] run-finalizer: Jini has a stale unused copy @jini-ai/chat/server/run-finalizer (248 lines, 26 tests, no importer); 3 suspected defects F1-F3 in Tovu assistant-run-finalizer.ts (designs/run-finalizer/DESIGN.md §6).
+- [Retest after swap] run-finalizer: Jini has a stale unused copy @jini-ai/chat/server/run-finalizer (248 lines, 26 tests, no importer); 3 suspected defects F1-F3 in Tovu assistant-run-finalizer.ts (designs/run-finalizer/DESIGN.md §6).
 - [OPEN, Jini] (Fable ACP research 11-16) agent-runtime ACP client: ignores the agent's initialize result (no capability check before session/load; never uses session/resume); still falls back to session/set_model (removed from spec 2026-06-01); drops usage_update (cost/context lost); sends no reply to unknown agent requests (agent waits for the 10-min watchdog); AMR vendor quirks inside shared client files; kiro def missing --agent-engine=v3, kimi def targets the legacy CLI.
 - [OPEN, owner/policy] no-vendor-in-core boundary: ~70 new vendor-name hits from the enlarged SELECTED_AGENT_PLUGIN_PACKAGES + growth anthropic 100→121, github 16→77; vendor-neutrality: bundled-catalog.ts:43,44,53 name google plugin ids. Rule says vendors live in plugins — fix the code, don't raise the baseline.
 - [FIXED fix/sec-* 11-16, pending merge] A1 owner-check truthiness (Jini 9f19eeb9) + bidi escape (Tovu 08d4d826); B07 rotate re-seal compatible with Tovu key-switch recovery (Jini afe6152a/f8964b70, Tovu d071ae5d/49623287); A37 raw-token accessor removed (Jini 515baa14) + Tovu half redone (1ef5cdab + desktop patch); mcpIsolation 10605caf REVERTED on Jini fix/sec-mcp-isolation (a619ab3b). STILL OPEN: B07 A2-F3 copy-overwrite path not verified (wider check changed open counts pinned by 4 Tovu suites — needs a decision); mcpIsolation real fix needs a verified CLI version.
@@ -1635,7 +1635,7 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
   - The UI shows only "Choose a valid theme and check its presentation settings." That breaks the no-generic-errors rule: the real, actionable message is lost.
   - The Ainsep toggle still shows ON after the failure, so the optimistic toggle may not roll back.
   - The ainsep chat also reports that `web_screenshot_page` refuses localhost URLs (another port, 127.0.0.1:47811). This belongs with the draft-screenshot gap.
-  - Status: OPEN.
+  - Status: STALE on main. The presentation PATCH already returns the styling-required message and the Themes hook updates the active setting only after a successful response. The structure-only duplicate gap is tracked separately.
 
 - [Tovu, MED, 2026-12-13 8:15pm PT, found by: owner] **Media page has no drag-and-drop upload.** Owner dragged files onto Admin → Media (desktop 0.1.38, difm site) and nothing happened. Cause: `apps/admin/src/features/media/` has no dragover/drop handler at all; only the post editor (`features/posts/hooks/post-editor-file-upload.ts`) accepts drops. Not a regression, it was never built. Fix: make the Media grid/empty state a drop zone that reuses the existing upload button's path (same MIME checks, same per-file error messages), with a visible "Drop to upload" state; check the desktop window doesn't navigate to a file dropped outside the zone. Status: OPEN, not assigned.
 
@@ -1764,16 +1764,16 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 
 ## 2026-12-17 (tovu-63, Savant sweep root causes, flows 01-20, both models)
 
-- [OPEN, HIGH] **Chat cannot enable a local-command (stdio) MCP server.** `external_mcp_save` with allowed tools is refused ("no verified tool listing"), and probe/test refuse the transport ("not available for local-command servers yet, type tool names directly instead"), advice the save path rejects. Flows 02, 04. Root: the save rule and the probe's limit were written apart; nothing checks that every refusal has a working next step. Settings-screen path not verified.
+- [Retest after swap, HIGH] **Chat cannot enable a local-command (stdio) MCP server.** `external_mcp_save` with allowed tools is refused ("no verified tool listing"), and probe/test refuse the transport ("not available for local-command servers yet, type tool names directly instead"), advice the save path rejects. Flows 02, 04. Root: the save rule and the probe's limit were written apart; nothing checks that every refusal has a working next step. Settings-screen path not verified.
 - [OPEN, MED] **`web_screenshot_page {entryId}` always fails in Tovu:** no `resolvePreviewPath` is supplied. Agents then drive the admin preview by clicking and the run passes 600 s (hang cause not traced). Flow 09. Root: an optional host hook can be left unwired while the tool still advertises `entryId`.
-- [OPEN, MED] **External MCP caps allowed tools at 64 per server** (`MAX_ALLOWED_TOOLS`, `@jini-ai/mcp` `federation/hosted/access.js`). Owner 2026-12-17: should not be there, raise it; tool search returns only the top matches, so the count shouldn't matter (check no path lists every allowed tool to the model). Jini fix. Flow 16.
+- [Retest after swap, MED] **External MCP caps allowed tools at 64 per server** (`MAX_ALLOWED_TOOLS`, `@jini-ai/mcp` `federation/hosted/access.js`). Owner 2026-12-17: should not be there, raise it; tool search returns only the top matches, so the count shouldn't matter (check no path lists every allowed tool to the model). Jini fix. Flow 16.
 - [OPEN, MED, root unverified] **No direct way to turn one agent's personal MCP on or off from chat.** Agents searched setting definitions and clicked admin screens; nothing changed. Flow 12.
 - [OPEN, MED, root unverified] **`load_agent_plugin` returned "unavailable" and the agent still reported a note saved; the test found none on disk.** DeepSeek only. Flow 19.
 - [OPEN, MED, test gap] **No test requires every assistant tool to be findable by plain-English search.** `tool-search-keywords.*.test.ts` covers only listed cases, so a new tool can ship undiscoverable (Open Marketing hit this with 140 boilerplate descriptions). Found 2026-12-17.
 - [OPEN, MED] **Tool search cuts descriptions at 300 bytes** (`MAX_SIGNATURE_BYTES`, `@jini-ai/core` tool-call-text.js): 335 of 352 tools are truncated in search results; median description is 872 chars. Batch wrapper text repeats on 231–271 tools. Full audit: stress-test-2026-12-17/tovu.md. Found 2026-12-17.
 - Image crop, resize and WebP search regression coverage: FIXED-PENDING-CI (commit 5096e497a3).
 
-## Failure details get dropped (audit 2026-12-17, not fixed)
+## Failure details get dropped (audit 2026-12-17) — Retest after swap
 
 - Daemon calls throw away the response body, sometimes the status: `assistant-daemon-client.ts:62` (guesses a cause), `assistant-tool-exec.ts:72`, `assistant-tool-access-lowering.ts:35-36` (cause lost), `run-daemon-http-client.ts:87`, `agent-daemon-core-client.ts:80`, `agent-daemon-site-tools.ts:105,177`.
 - Status-only errors in admin/desktop: `assistant-transport-ag-ui.ts:110,120`, `sign-in-browser-handoff.ts:28`.
@@ -1787,7 +1787,7 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Expected: 0411b52add (per-agent readiness) plus Jini 0.7.26/0.7.27 should make Claude ready as soon as its own probe ends (about 0.2 s).
 - Not yet known: whether the dev window ran the new code, or the wait is a different path (first load with no cached snapshot, daemon restart, or the Claude catalog probe itself being slow). No trace was taken.
 - Next check when testing resumes: time Claude's own probe and read `pendingAgentIds` in the snapshot during the wait. Add a test that a fast agent is sendable while a slow CLI is still probing, on a cold start with no cache.
-- Status: OPEN, root unconfirmed.
+- Status: OPEN, root unconfirmed. Cold-start per-agent readiness regression added in b2a122e159.
 
 ## 2026-12-18 — Chat link to the site's own preview opens inside the desktop app, with the trailing period in the URL (found by owner screenshots 5:21 PM PT, logged by tovu-63)
 - Seen: desktop 0.1.46-dev, site "do it for me difm". The assistant wrote "…preview at http://127.0.0.1:63376/preview-home." The link opened in the app's Site tab at `/preview-home.` and showed "Cannot GET /preview-home.".
@@ -1797,3 +1797,7 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Next: failing test that a trailing `.`, `,` or `)` is not part of an auto-linked URL, and that a chat link click calls `shell.openExternal`.
 - Desktop browser routing: FIXED-PENDING-CI (commit f8a017e119).
 - Trailing punctuation: Retest after swap.
+
+## Jini swap follow-up
+
+- Retest after swap — server-logs, copy-coordinator, run-log-lines and finalizer, tool-gaps-tool, routines, supervisor and child registry, and OAuth discovery policy.
