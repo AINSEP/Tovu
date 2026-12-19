@@ -12,7 +12,7 @@ import { pluginRuntimeToolMetadata as toolMetadata } from "../../contracts/core/
 import { PLUGINS_SET_ENABLED_TOOL_ID } from "@jini-ai/plugins/runtime/agent-tools";
 import { pluginAgentToolCatalog, pluginSourceAgentToolCatalog, pluginToolMessages } from "./plugin-host-copy.js";
 import { describeUninstallApproval } from "@jini-ai/plugins/runtime/uninstall-confirmation-ui";
-import { describeEnableApproval } from "@jini-ai/plugins/runtime/enable-confirmation-ui";
+import { describeEnableApproval, type EnableConfirmationSubject } from "@jini-ai/plugins/runtime/enable-confirmation-ui";
 import { lowerPluginToolAccess } from "@jini-ai/plugins/runtime/lower-tool-access";
 import { bindAgentPluginIdentity, bindAgentPluginTools } from "./agent-plugin-tool-binding.js";
 import type { PluginsToolDeps } from "./tool-registrations.js";
@@ -20,7 +20,13 @@ import type { PluginApprovalPort, PluginManagementToolsRequired, PluginSourceToo
 function approvals(surfaces: AssistantSurfaceDeps): PluginApprovalPort<HumanConfirmSpec> {
   return { handler: (steps, options) => approvalToolHandler({ surfaces, ...steps }, options), notConfirmed: notConfirmedResult };
 }
-type SetEnabledPrepared = { request?: { family?: string; pluginId?: string; enabled?: boolean }; refusal?: { reason?: string } };
+type SetEnabledPrepared = {
+  request?: Pick<EnableConfirmationSubject, "family" | "pluginId"> & { enabled: boolean };
+  refusal?: { reason?: string };
+  identity?: { version?: string; label?: string; key: string; accessResources?: EnableConfirmationSubject["resources"] };
+  added?: readonly string[];
+  previousEnabled?: boolean | null;
+};
 
 /** A "Soon" Agent Plugin is locked off (`agent-plugins/soon-lock.ts`, owner 2026-11-10). Jini's
  *  `plugins_set_enabled` has no not-ready pre-flight, so this wraps its prepare step: after Jini's own
@@ -28,11 +34,26 @@ type SetEnabledPrepared = { request?: { family?: string; pluginId?: string; enab
  *  linked face) becomes a not-ready refusal, so the dialog is skipped and nothing is written. A
  *  write-time Soon error is not classified: this pre-flight leaves it to a race only.
  *  @complexity As `describeNotReady`: one listing plus one manifest read per installed revision. */
-function refuseNotReadyBeforeConfirm(port: PluginApprovalPort<HumanConfirmSpec>, { providerFaces }: Pick<PluginsToolDeps, 'providerFaces'>): PluginApprovalPort<HumanConfirmSpec> {
+function bindEnableApproval(port: PluginApprovalPort<HumanConfirmSpec>, { providerFaces, workspaceId }: Pick<PluginsToolDeps, 'providerFaces' | 'workspaceId'>): PluginApprovalPort<HumanConfirmSpec> {
   return { ...port, handler: (steps, options) => {
     // Bound once: a lifecycle hook, not a SQLite statement, so the raw-SQLite ratchet's `.prepare(` pattern must not count it.
     const innerPrepare = steps.prepare.bind(steps);
-    return port.handler({ ...steps, prepare: async (required, prepareOptions) => {
+    return port.handler({ ...steps, describe: async ({ ctx, prepared }) => {
+      const { request, refusal, identity, added, previousEnabled } = (prepared as SetEnabledPrepared | undefined) ?? {};
+      if (!request?.enabled || refusal !== undefined || identity === undefined) return steps.describe({ ctx, prepared });
+      // Jini uses the scoped description to require an owner decision for this proposed access.
+      return describeEnableApproval({
+        scope: { personId: ctx.principal.id, siteId: workspaceId },
+        subject: {
+          family: request.family, pluginId: request.pluginId, revision: identity.key,
+          ...(identity.version === undefined ? {} : { version: identity.version }),
+          ...(identity.label === undefined ? {} : { label: identity.label }),
+          ...(identity.accessResources === undefined ? {} : { resources: identity.accessResources }),
+          ...(added === undefined ? {} : { adds: added }),
+          ...(previousEnabled === undefined ? {} : { previousEnabled }),
+        },
+      });
+    }, prepare: async (required, prepareOptions) => {
       const prepared = await innerPrepare(required, prepareOptions);
       const { request, refusal } = (prepared as unknown as SetEnabledPrepared | undefined) ?? {};
       if (request?.family !== 'agent-plugin' || request.enabled !== true || request.pluginId === undefined) return prepared;
@@ -59,7 +80,7 @@ export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToo
     lowerToolAccess: input => lowerPluginToolAccess({ ...input, providerFaces: deps.providerFaces, notifyRosterChanged: deps.notifyRosterChanged }, {}),
     extraModelFacingErrors: [{ error: ToolAccessLoweringError, code: 'TOOL_ACCESS_STOP_FAILED', guidance: 'The OFF decision was saved. Report that stopping affected answers failed; do not claim cleanup succeeded.' }],
     executeCommand: input => executeCommand({ ...input, deps: { clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox, authorize: deps.authorize } }),
-    approvals: refuseNotReadyBeforeConfirm(approvals(surfaces), deps), descriptions: { enable: describeEnableApproval, uninstall: describeUninstallApproval }, messages: pluginToolMessages,
+    approvals: bindEnableApproval(approvals(surfaces), deps), descriptions: { enable: describeEnableApproval, uninstall: describeUninstallApproval }, messages: pluginToolMessages,
     telemetry: { toggled: ({ principalId, pluginId, enabled }) => deps.tracker?.capture({ name: 'plugin_toggled', userId: principalId }, { properties: { pluginId, pluginKind: 'cms', enabled, source: 'assistant' } }) },
   };
 }
