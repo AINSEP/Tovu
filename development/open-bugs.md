@@ -10,7 +10,7 @@
 - Outside hosted production the agent permission mode is `bypass`, so OpenCode gets `--dangerously-skip-permissions` and has a shell (seen in use in cloud run 50135290330).
 - Local access defaults to `open`, and the local-owner sign-in checks are request headers that curl can forge (`local-owner-signin.ts`). Such a request would skip every approval card. Not reproduced live in Tovu.
 - Settings that close it today: `TOVU_AGENT_PERMISSION_MODE=restricted`, or desktop local access `locked`.
-- Desktop Open mode: FIXED-PENDING-CI (commit db3e18ac0e). Automatic owner sign-in requires desktop launch proof; ordinary browsers can use normal sign-in.
+- Desktop Open mode: NOT A BUG, by owner design. Open means any local browser signs in as owner; the launch-proof gate (db3e18ac0e) was reverted in f21584126a. Do not add gates to local access.
 
 ### 2026-12-17 - Stress-test findings, first half (found by: tovu-63, SubQ Savant; cloud run 50135290330). Not fixed
 
