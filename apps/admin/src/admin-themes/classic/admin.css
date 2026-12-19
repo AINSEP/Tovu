@@ -9,6 +9,11 @@
    when it is chosen explicitly. `:where()` keeps the selector at `:root`'s own specificity, so these
    values sit in exactly the cascade position they always had; another theme just stops matching. */
 :root:where(:not([data-admin-theme]), [data-admin-theme="classic"]) {
+  --jini-density: 1;
+  --jini-font-body: system-ui, sans-serif;
+  --jini-font-heading: system-ui, sans-serif;
+  --jini-font-mono: ui-monospace, monospace;
+  --jini-radius: 8px;
   /* Warm off-white (#FAF9F7), not the cool blue-grey the rest of this ramp
      uses. Hue 84.6 is the deliberate odd one out here — every other neutral
      below sits at hue ~250-262 (blue), and this one is the paper the whole
