@@ -38,7 +38,7 @@ const SEAMS = [
   "apps/website/src/server/runtime/composition/agent-plugin-connections.ts",
   "apps/website/src/server/runtime/composition/modules/agent-plugins.ts",
   "apps/website/src/server/runtime/composition/__tests__/agent-plugin-connections.vertical-slice.test.ts",
-  "apps/admin/src/features/plugins/AgentPluginDetailsModal.tsx",
+  "apps/admin/src/features/plugins/AgentPlugins.tsx",
   "apps/admin/src/features/plugins/hooks/use-host-admin-surface-frame.hooks.ts",
   "apps/admin/src/features/plugins/hooks/agent-plugin-surfaces-dependencies.hooks.ts",
   "apps/admin/src/features/plugins/__tests__/agent-plugin-surface-frame.unit.test.tsx",
@@ -89,7 +89,8 @@ test("no generic seam file names the first provider", () => {
     return scanned;
   });
   assert.ok(files.length > 100, `only ${files.length} seam files found`);
-  const hits = vendorHits(files, repoRoot);
+  const detailsModal = fileURLToPath(import.meta.resolve("@jini-ai/agent-plugins/react/AgentPluginDetailsModal"));
+  const hits = vendorHits([...files, detailsModal], repoRoot);
   assert.deepEqual(hits.filter((hit) => !ALLOWED.has(hit.key)).map((hit) => hit.at), []);
   assert.deepEqual([...ALLOWED].filter((key) => !hits.some((hit) => hit.key === key)), [], "a stale allowlist entry must be removed");
 });
