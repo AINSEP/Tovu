@@ -64,7 +64,7 @@ describe("useDeploymentOverview — injected port", () => {
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.snapshot).toBeUndefined();
     expect(result.current.error).toContain("Could not load deployment status");
-    expect(result.current.error).toContain("boom");
+    expect(result.current.error).toBe("Could not load deployment status (unknown error).");
   });
 
   it("returns the injected t unchanged, proving the value isn't built internally", () => {
