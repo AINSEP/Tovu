@@ -35,7 +35,7 @@ const desktopVersionFromTag = (tag: string): string | null =>
  */
 export function registerAppVersionIpc(
   { ipcMain, app }: {
-    ipcMain: { handle: (channel: string, listener: () => string | Promise<string>) => void };
+    ipcMain: Parameters<typeof registerAppVersionBridge>[0]['ipcMain'];
     app: { getVersion: () => string; isPackaged: boolean };
   },
   { repoRoot = process.cwd(), describeTag }: { repoRoot?: string; describeTag?: DescribeReleaseTag } = {},
