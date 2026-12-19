@@ -149,9 +149,11 @@ test("site inventory retains per-model effort metadata and suffix ownership for 
       assert.ok(effort && suffix);
       assert.deepEqual(effort.models, models);
       assert.equal(Object.hasOwn(effort, "reasoningInModelId"), false);
-      assert.deepEqual(modelReasoningOptions({ agent: effort, model: effort.models?.[0] }), [advertised[0], ...high]);
-      assert.deepEqual(modelReasoningOptions({ agent: effort, model: effort.models?.[1] }), [advertised[0]]);
-      assert.deepEqual(modelReasoningOptions({ agent: effort, model: effort.models?.[2] }), advertised);
+      // The raw inventory keeps all the host metadata. The picker shows concrete levels.
+      assert.deepEqual(effort.reasoningOptions, advertised);
+      assert.deepEqual(modelReasoningOptions({ agent: effort, model: effort.models?.[0] }), high);
+      assert.deepEqual(modelReasoningOptions({ agent: effort, model: effort.models?.[1] }), []);
+      assert.deepEqual(modelReasoningOptions({ agent: effort, model: effort.models?.[2] }), [advertised[1], ...high]);
       assert.deepEqual(suffix.reasoningInModelId, { levels: high });
       assert.deepEqual(modelReasoningOptions({ agent: suffix, model: suffix.models?.[0] }), []);
     }
