@@ -21,7 +21,7 @@ export async function renderPostPreview({ deps, input }: { deps: ContentRouteDep
   return createPostPreviewRenderer({
     getPresentationSettings: async () => {
       const settings = await getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } });
-      return themeId === undefined ? settings : { ...settings, activeThemeId: themeId };
+      return themeId === undefined ? settings : { ...settings, settings: { ...settings.settings, activeThemeId: themeId } };
     },
     isBarePageChoice,
     resolveSiteTitle: () => resolveSiteTitleForRender(deps),
