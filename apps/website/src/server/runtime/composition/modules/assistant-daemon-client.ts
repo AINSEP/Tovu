@@ -240,8 +240,11 @@ function noteDaemonUnreachableWaiting(): void {
  *  is a real failure and retrying would just delay the report. `ECONNREFUSED` is retried for every
  *  verb (nothing was dispatched); `ECONNRESET` only for a read (see {@link isUnsafeReset}). */
 function shouldRetryConnection(attempt: { code: unknown; method: string; deadline: number }): boolean {
-  const connectionFailed = attempt.code === "ECONNREFUSED" || attempt.code === "ECONNRESET";
-  return connectionFailed && !isUnsafeReset(attempt) && Date.now() < attempt.deadline;
+  return daemonConnectionInterrupted({ code: attempt.code }) && !isUnsafeReset(attempt) && Date.now() < attempt.deadline;
+}
+
+function daemonConnectionInterrupted({ code }: { code: unknown }): boolean {
+  return code === "ECONNREFUSED" || code === "ECONNRESET";
 }
 
 /** Writes the terminal 502 for a genuinely unreachable daemon. The full error is kept here — this
@@ -301,6 +304,10 @@ async function fetchDaemonWithRetries(
       return upstream;
     } catch (error) {
       const attempt = { code: connectionErrorCode({ error }), method, deadline };
+      if (options.passive && daemonConnectionInterrupted({ code: attempt.code })) {
+        parkColdFrontendStream({ res, isReady: () => false });
+        return null;
+      }
       if (respondToDaemonConnectionFailure({ res, error }, attempt)) return null;
       noteDaemonUnreachableWaiting();
       await new Promise((r) => setTimeout(r, DAEMON_CONNECT_RETRY_INTERVAL_MS));
