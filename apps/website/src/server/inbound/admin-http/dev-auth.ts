@@ -621,14 +621,15 @@ function authRequestFor(
     get loopback() { return isLoopbackAddress({ address: req.socket.remoteAddress }) && !hasProxyMarkerHeaders({ headers: req.headers }); },
     localOwnerSignIn: {
       enabled: localOwnerSignIn.enabled,
-      acceptsCapability: () => !localOwnerSignIn.acceptsCapability || trustedBrowser(),
+      acceptsCapability: () => !localOwnerSignIn.acceptsCapability || openDesktop()
+        || localOwnerSignIn.acceptsCapability({ capability: req.get("x-tovu-desktop-owner-signin") }),
       allowsRequest: () => allowsLocalOwnerSignInRequest({
         host: req.headers.host, origin: req.get("origin"), fetchSite: req.get("sec-fetch-site"),
         fetchMode: req.get("sec-fetch-mode"), headers: req.headers,
       }),
     },
     redeemBootSession: async ({ token }, { mintLocal } = {}) => {
-      if (!mintLocal && token === undefined && openDesktop() && trustedBrowser() && explicitEmptyObject(req)) {
+      if (!mintLocal && token === undefined && openDesktop() && explicitEmptyObject(req)) {
         res.setHeader("Cache-Control", "no-store");
         if (readSessionToken({ req, localOwnerSignIn }) !== null) {
           const current = await currentCredential({ deps, req }, { localOwnerSignIn });

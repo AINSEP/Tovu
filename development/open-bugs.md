@@ -1711,7 +1711,7 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Seen: `apps/website/src/server/inbound/assistant/agent-daemon-site-tools.ts:121` caps the daemon `/internal/tool-catalog` read at 16 MiB (line 152: the same cap on the component catalog). Same class as OM's `.max(100)`, which rejected Higgsfield's 262-tool catalog.
 - Root: discovery limits were sized for the small test fakes, and no test feeds a large catalog.
 - Fix: Savant item 7 in Jini savant-overnight-1214/tovu.md removes the cap and adds a 300-tool test. Jini's federation caps are being removed by Savant job jini-2.
-- Status: FIXED-PENDING-CI (commit edc374dcd2).
+- Status: OPEN (queued).
 
 ## 2026-12-15 — motion-la (beauty-parallax) chat 902af698: two bugs (found by Claude, read for the owner)
 - [Tovu/Jini, MED] **The on/off choice card after a plugin install failed with an all-zero incident id `ERR-0000-0000-0000-0000`.** design-taste 0.3.0 installed (off, local publisher). The AI's ask-choice card to turn it on failed, so it fell back to "reply 'enable it'". An all-zero id means the incident was never recorded; also seen 12-10 on the charts-recharts re-attach. Status: OPEN (needs root: which path mints the zero id, and why the choice card failed).
