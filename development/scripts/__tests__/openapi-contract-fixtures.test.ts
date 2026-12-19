@@ -60,12 +60,22 @@ test("OpenAPI contract: all 29 original mismatches reach the documented conditio
       operation, probeType, workspaceId: "workspace-local", headers: operation.requiresAuth ? { cookie } : {},
     }, { formSlug });
     assert.equal(input.expectedStatus, String(expectedStatus), `${operationId}: ${probeType}`);
-    const response = await fetch(`${server.baseUrl}${input.url}`, {
-      method: operation.method.toUpperCase(), headers: input.headers, body: input.body,
+    const url = `${server.baseUrl}${input.url}`;
+    const headers = new Headers(input.headers);
+    if (operationId === "replace_media_providers") {
+      const current = await fetch(url, { headers: { cookie: ownerCookie } });
+      assert.equal(current.status, 200);
+      const etag = current.headers.get("etag");
+      assert.ok(etag, "the provider validation probe needs the current revision");
+      await current.arrayBuffer();
+      headers.set("if-match", etag);
+    }
+    const response = await fetch(url, {
+      method: operation.method.toUpperCase(), headers, body: input.body,
     });
     const bodyText = await response.text();
     assert.equal(response.status, expectedStatus, `${operationId}: ${probeType}: ${bodyText}`);
-    if (expectedStatus === 200) assert.deepEqual(JSON.parse(bodyText), { data: [] });
+    if (expectedStatus === 200) assert.deepEqual(JSON.parse(bodyText), { data: [], nextCursor: null });
     if (probeType === "PERM_403") assert.equal(JSON.parse(bodyText).code, "FORBIDDEN");
   }
 });
