@@ -19,12 +19,12 @@ permissions:
   contents: read
 
 concurrency:
-  # Per model: GitHub keeps one pending run per group, and models do not share a rate limit.
-  group: savant-ai-flows-${{ inputs.model }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   sweep:
+    if: github.event.pull_request.draft != true
     name: Savant AI flows
     runs-on: ubuntu-latest
     timeout-minutes: 60
