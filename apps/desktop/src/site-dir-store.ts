@@ -265,7 +265,11 @@ function initSiteDir(input: InitSiteDirInput): Promise<string> {
     child.stdout.on("data", (chunk) => (output += chunk));
     child.stderr.on("data", (chunk) => (output += chunk));
     child.once("error", reject);
-    child.once("exit", (code) => {
+    child.once("exit", (code, signal) => {
+      if (signal && child.stdin) {
+        reject(new Error(`tovu init failed for ${input.dir}: the process was terminated by ${signal}`));
+        return;
+      }
       // Without a pipe, init's own complaint ("expects a JSON object on stdin") hides the real cause.
       if (code !== 0 && child.stdin) {
         const cliError = parseCliErrorLine({ text: output });

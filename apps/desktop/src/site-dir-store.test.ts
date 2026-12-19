@@ -252,6 +252,22 @@ test("initSiteDir reports the raw trimmed output when a failed init prints no `t
   );
 });
 
+test("initSiteDir reports the signal when the CLI is terminated", async () => {
+  await assert.rejects(
+    initSiteDir({
+      repoRoot: fakeRepoRoot(),
+      dir: "/somewhere",
+      baseEnv: {},
+      spawnFn: (_command, _args, options) => spawn(
+        process.execPath,
+        ["-e", "process.stdin.resume(); process.stdin.on('end', () => process.kill(process.pid, 'SIGTERM'))"],
+        { env: options.env, stdio: ["pipe", "pipe", "pipe"] },
+      ),
+    }),
+    { message: "tovu init failed for /somewhere: the process was terminated by SIGTERM" },
+  );
+});
+
 test("initSiteDir hands the successful init's output to onInitOutput before resolving the dir", async () => {
   const seen: Array<{ output: string }> = [];
   const child = fakeInitChild(0);
