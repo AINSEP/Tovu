@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { createToolRegistry } from "@jini-ai/core";
 import { FEDERATED_CONNECTION_DEFAULTS } from "@jini-ai/mcp/federation";
 import { IDENTITY_STDIO_LAUNCH_RESOLVER, spawnMcpStdioChannel as spawnSharedStdioChannel, type ResolvedStdioLaunch } from "@jini-ai/mcp/federation/stdio";
 
 import { type CapturedRpcMessage } from "@jini-ai/mcp/federation/testing";
 import { ScriptedMcpStdioChannel } from "./support/scripted-mcp.js";
-import { createDefaultConnect } from "../mcp-federation/bootstrap.js";
+import { attachFederatedMcpTools, createDefaultConnect } from "../mcp-federation/bootstrap.js";
 import type { McpSessionPort, McpStdioChannel } from "@jini-ai/mcp/federation";
 import { tovuFederationMessages } from "../mcp-federation/presets.js";
 
@@ -129,20 +130,41 @@ test("tools/list is drained across cursor pagination", async () => {
   );
 });
 
-test("a server paginating forever is cut off rather than spinning the daemon's boot", async () => {
+test("federation boot closes a server that keeps issuing fresh tools/list cursors", async () => {
+  const timeoutMs = 100;
+  const registry = createToolRegistry({});
   let page = 0;
-  const channel = new ScriptedMcpStdioChannel({
+  const channel: ScriptedMcpStdioChannel = new ScriptedMcpStdioChannel({
     respond: (message) => {
-      if (message.method === "initialize") return { jsonrpc: "2.0", id: message.id, result: INIT_RESULT };
+      if (message.method === "initialize") return politeServer()(message);
       if (message.method !== "tools/list") return undefined;
       page += 1;
-      return { jsonrpc: "2.0", id: message.id, result: { tools: [{ name: `t${page}`, inputSchema: OBJECT_SCHEMA }], nextCursor: `page-${page}` } };
+      const tools = [{ name: "list_tables", inputSchema: OBJECT_SCHEMA }];
+      const result = page < 100 ? { tools, nextCursor: `page-${page}` } : { tools };
+      // Yield like a real pipe so the connection deadline can run between replies.
+      setTimeout(() => channel.deliver({ message: { jsonrpc: "2.0", id: message.id, result } }), 10);
+      return undefined;
     },
   });
+  const result = await attachFederatedMcpTools({
+    registry,
+    deps: { workspaceId: "ws-pagination", authorize: async () => ({ allowed: true, reason: "matched" }) },
+    connections: [{
+      config: {
+        ...FEDERATED_CONNECTION_DEFAULTS, connectionId: "supabase", label: "Supabase",
+        allowedToolNames: ["list_tables"], writeAllowedToolNames: [], connectTimeoutMs: timeoutMs,
+      },
+      launch: { command: "scripted", args: [], env: {} },
+    }],
+    connect: () => connectMcpStdioSession({ channel, requestTimeoutMs: 1_000 }),
+  });
 
-  const session = await connectMcpStdioSession({ channel, requestTimeoutMs: 1_000 });
-  await assert.rejects(() => session.listTools(), /kept returning a tools\/list nextCursor/);
-  assert.ok(page <= 21, `pagination should be bounded, followed ${page} pages`);
+  assert.deepEqual(result.connectFailures, [{
+    connectionId: "supabase",
+    reason: "mcp-federation: tools/list did not finish within 100ms (the connection's connectTimeoutMs); the remote may be handing out new cursors forever (MCP_TOOLS_LIST_TIMEOUT)",
+  }]);
+  assert.deepEqual(registry.list({}), []);
+  assert.equal(channel.closedReason, tovuFederationMessages.closedByHost);
 });
 
 test("annotations are carried through verbatim, so the trust tier can see what the remote claimed", async () => {
