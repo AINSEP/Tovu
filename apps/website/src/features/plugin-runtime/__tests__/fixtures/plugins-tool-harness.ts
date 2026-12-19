@@ -173,8 +173,10 @@ export async function answerCard(
   const outcome = Promise.resolve(tool.handler(context(input, signal), {
     emitSurface: async (surface) => { raised(cardHtml(surface)); },
   }));
-  outcome.catch(() => undefined);
-  const html = await card;
+  const html = await Promise.race([
+    card,
+    outcome.then(() => assert.fail(`${tool.descriptor.id} completed without showing its confirmation card`)),
+  ]);
   const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1];
   assert.ok(exchangeId, "the card must carry its exchange id");
   const delivery = surfaceExchanges.deliver({ exchangeId, params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision }, principalId: PRINCIPAL_ID }, { toolId: tool.descriptor.id });
