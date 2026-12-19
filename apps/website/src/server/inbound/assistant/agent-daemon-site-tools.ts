@@ -92,16 +92,16 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     return entry;
   }
 
-  /** One timed, byte-bounded read. Redirects are refused so the private bearer cannot leave the site.
-   * Uses Jini's existing body-limit/timeout owner and process TLS trust roots; never retries.
-   * @complexity O(b) time/space, capped at 1 MiB components / 16 MiB tool descriptors. */
-  async function read(state: DaemonSiteToolsState, { path, query, maxResponseBytes }: { path: string; query: Record<string, string>; maxResponseBytes: number }): Promise<unknown> {
+  /** One timed read from the authenticated site. Redirects are refused so the private bearer cannot leave the site.
+   * Uses Jini's timeout and process TLS trust roots; the component snapshot has its own byte limit.
+   * @complexity O(b) time/space in the response bytes. */
+  async function read(state: DaemonSiteToolsState, { path, query, maxResponseBytes }: { path: string; query: Record<string, string>; maxResponseBytes?: number }): Promise<unknown> {
     const url = new URL(path, state.baseUrl);
     url.search = new URLSearchParams(query).toString();
     try {
       const { response, text } = await fetchTextWithTimeout({ url, timeoutMs: 15_000,
         init: { headers: { authorization: `Bearer ${state.token}` }, cache: "no-store", redirect: "error" } },
-      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes, strictUtf8: true });
+      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8: true });
       if (!response.ok) throw new Error(`site catalog refused (${response.status})`);
       return JSON.parse(text) as unknown;
     } catch (error) {
@@ -118,7 +118,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     const entry: LiveRun = { principalId, revision: ++state.revision };
     state.runs.set(runId, entry);
     try {
-      const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+      const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId } }));
       if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
       if ((state.principals.get(principalId)?.revision ?? 0) > entry.revision) return;
       installCatalog(state, { principalId, tools: parsed.tools as readonly ToolDescriptor[], revision: entry.revision });

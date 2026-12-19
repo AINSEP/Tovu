@@ -3769,7 +3769,8 @@
   "uiControls": {
     "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:8e6f331b3085": "tool:page.scroll",
     "apps/admin/src/App.tsx#Login.onLogin:3b211518a5fe": "chatless:signature or private credential proof belongs to the account holder.",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#document.addEventListener:8c6e0895e10b": "chatless:consent is expressed by the operator clicking the preview link to open their desktop browser.",
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:13d8ead3243f": "tool:chat.set_draft",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#CodeWrapToggle.onToggle:edde2422a2d9": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#button:b6d1e7e998d2": "tool:page.click",
     "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:062b6a8caca3": "tool:page.click",
@@ -4063,6 +4064,7 @@
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:c87f0c22e8b9": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:92f94909198d": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:0d6d2dcab052": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
+    "apps/admin/src/components/AssistantDock/ChatSettingsDialogWithCompaction.tsx#AssistantToggleRow.onChange:3bbff0a61288": "chatless:consent must come from the local owner who controls the agent's personal MCP access.",
     "apps/admin/src/components/AssistantDock/ChatSettingsDialogWithCompaction.tsx#onChange:fdc6a90461a5": "tool:settings_set_value"
   },
   "knownGaps": {

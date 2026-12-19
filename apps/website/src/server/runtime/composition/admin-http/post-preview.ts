@@ -15,11 +15,19 @@ import { resolveHtmlEmbedsForRender, resolveWidgetsForRender } from "#src/server
 import { renderBareEntryDocument } from "#src/server/inbound/public-http/http/site/bare-page";
 import { resolveSiteTitleForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/site-title";
 
-import type { ContentRouteDeps } from "#src/server/runtime/composition/modules/content";
+import type { RenderContextResolutionDeps, TemplateRenderDeps } from "#src/server/inbound/public-http/routes/site/pages/render-context/deps";
+import type { RouteDeps } from "#src/server/routes/types";
 
-export async function renderPostPreview({ deps, input }: { deps: ContentRouteDeps; input: PostPreviewRenderInput }, _optional = {}): Promise<PostPreviewRenderResult> {
+type PostPreviewDeps = TemplateRenderDeps & RenderContextResolutionDeps
+  & Parameters<typeof createMemberAccessResolver>[0]["deps"]
+  & Pick<RouteDeps, "presentationRepo" | "settingsRepo" | "siteTitlePreservationStore" | "workspaceRepo" | "siteDisplayName">;
+
+export async function renderPostPreview({ deps, input }: { deps: PostPreviewDeps; input: PostPreviewRenderInput }, { themeId }: { themeId?: string } = {}): Promise<PostPreviewRenderResult> {
   return createPostPreviewRenderer({
-    getPresentationSettings: () => getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } }),
+    getPresentationSettings: async () => {
+      const settings = await getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } });
+      return themeId === undefined ? settings : { ...settings, settings: { ...settings.settings, activeThemeId: themeId } };
+    },
     isBarePageChoice,
     resolveSiteTitle: () => resolveSiteTitleForRender(deps),
     resolveWidgetsForRender: (required, optional) => resolveWidgetsForRender({ deps, ...required }, optional),

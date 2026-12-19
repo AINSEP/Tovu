@@ -98,6 +98,7 @@ import type { NewsletterToolDeps } from "../features/newsletter/tool-registratio
 import type { BoundNewsletterDeliveryToolDeps as NewsletterDeliveryToolDeps } from "@jini-ai/user-management/newsletter/delivery/tool-bindings";
 import type { RedirectsPackageToolDeps as RedirectsToolDeps } from "@jini-ai/cms/redirects";
 import type { SeoToolDeps } from "@jini-ai/cms/seo/site/tool-registrations";
+import type { DraftScreenshotDeps } from "#src/server/runtime/composition/admin-http/draft-screenshot";
 import type { SiteEvidenceToolDeps } from "../features/site-evidence/tool-registrations.js";
 import type { WidgetsRouteDeps } from "../features/widgets/deps.js";
 import { applyTargetScope, isReadOnlyTool, ToolInputError, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
@@ -202,7 +203,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   NewsletterDeliveryToolDeps &
   RedirectsToolDeps &
   SeoToolDeps &
-  SiteEvidenceToolDeps &
+  SiteEvidenceToolDeps & DraftScreenshotDeps &
   WidgetsRouteDeps &
   Omit<ExternalMcpReauthToolDeps, "authorize"> &
   ExternalMcpToolDeps &

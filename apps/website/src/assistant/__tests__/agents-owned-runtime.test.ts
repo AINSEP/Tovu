@@ -157,3 +157,41 @@ test("site inventory retains per-model effort metadata and suffix ownership for 
     }
   } finally { await inventory.dispose({}); }
 });
+
+test("on cold start a fast CLI can send while another CLI is still probing", { timeout: 4_000 }, async () => {
+  const fast = AGENT_DEFS.find(def => def.id === "claude");
+  const slow = AGENT_DEFS.find(def => def.id === "codex");
+  assert.ok(fast && slow);
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  let releaseSlow!: () => void;
+  const slowProbe = new Promise<void>(resolve => { releaseSlow = resolve; });
+  let reportFast!: () => void;
+  const fastReported = new Promise<void>(resolve => { reportFast = resolve; });
+  const inventory = createAssistantAgentInventory({
+    defs: [fast, slow],
+    runtime: {
+      ...runtime,
+      async *detectAgentsStream(): AsyncGenerator<DetectedAgent> {
+        yield { ...fast, available: true, path: "/fake/claude", models: [{ id: "fast-model", label: "Fast model" }], modelsSource: "live" };
+        reportFast();
+        await slowProbe;
+        yield { ...slow, available: true, path: "/fake/codex", models: [{ id: "slow-model", label: "Slow model" }], modelsSource: "live" };
+      },
+    },
+  });
+  try {
+    const cold = await inventory.listAssistantAgents();
+    assert.equal(cold.find(agent => agent.id === fast.id)?.discoveryPending, true);
+    await fastReported;
+    const duringProbe = await inventory.listAssistantAgents();
+    const ready = duringProbe.find(agent => agent.id === fast.id);
+    assert.ok(ready);
+    assert.equal(ready.available, true);
+    assert.equal(ready.discoveryPending, false, "the composer can send with this catalog");
+    assert.equal(ready.models[0]?.id, "fast-model");
+    assert.equal(duringProbe.find(agent => agent.id === slow.id)?.discoveryPending, true);
+  } finally {
+    releaseSlow();
+    await inventory.dispose({});
+  }
+});

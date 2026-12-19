@@ -425,6 +425,14 @@ function registeredSignInAppWindow() {
   return { window: create({ url: `${APP_ORIGIN}/admin` }), mints, opened };
 }
 
+test("own-server app windows hand a loopback preview popup to the default browser", () => {
+  const { window, opened } = registeredSignInAppWindow();
+  const preview = APP_ORIGIN + "/preview-home";
+  assert.deepEqual(window.webContents.open({ url: preview }), { action: "deny" });
+  assert.deepEqual(window.webContents.open({ url: APP_ORIGIN + "/admin/pages" }), { action: "allow" });
+  assert.deepEqual(opened, [preview]);
+});
+
 test("own-server app windows send hosted sign-ins through the session's one-use browser handoff", async () => {
   const { window, mints, opened } = registeredSignInAppWindow();
   const url = APP_ORIGIN + SIGN_IN_PATHS[1];

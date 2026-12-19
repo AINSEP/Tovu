@@ -146,3 +146,12 @@ test("the playbook keeps the two-readings ask rule without a delete-confirm clau
   assert.doesNotMatch(playbook, /only permanent deletes confirm/);
   assert.ok(Buffer.byteLength(playbook) <= 6_144, `the playbook is ${Buffer.byteLength(playbook)} bytes`);
 });
+
+
+test("both chat runtimes require a write receipt before reporting a plugin note saved", () => {
+  for (const prompt of [locked, native, SYSTEM_PREAMBLE]) {
+    assert.match(prompt, /call agent_plugin_write_note/);
+    assert.match(prompt, /saved only when the write returns saved:true/);
+    assert.match(prompt, /Loading plugin guidance never saves a note/);
+  }
+});

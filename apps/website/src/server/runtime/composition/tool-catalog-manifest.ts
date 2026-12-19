@@ -115,7 +115,7 @@ import { contributeWebScreenshotTools } from "@jini-ai/diagnostics/web-evidence/
 import { importPlaywrightChromium, playwrightModuleLoader } from "#src/platform/headless-browser/playwright-loader";
 import { createPageCaptureForHost } from "@jini-ai/integrations/web-screenshot/desktop-page-capture";
 import { createScreenshotTileEncoder } from "@jini-ai/integrations/web-screenshot/screenshot-image";
-import { createOwnSiteOpener } from "@jini-ai/integrations/web-screenshot/own-site-opener";
+import { openScreenshotSite } from "./admin-http/draft-screenshot.js";
 import { captureRootFor, createCaptureFileWriter } from "@jini-ai/integrations/web-screenshot/capture-files";
 import { captureWriterFence } from "./modules/screenshot-storage.js";
 import { DOMAIN_DNS_EGRESS_POLICY, DOMAIN_DNS_PUBLIC_NAMES, bindDomainDnsChecks, createBundledPublicDnsResolver, createTlsProbe, listSavedHostingHosts } from "./domain-dns-adapters.js";
@@ -151,7 +151,8 @@ import { POST_TOOL_HOST } from "#src/features/post/post-tool-policy";
 // Keep the standalone read tool on the existing registration seam, outside the content barrel.
 import { contributeContentStatsTools } from "@jini-ai/cms/posts/content-stats-tool";
 // Keep assistant contribution ports on the registration seam, outside the general post barrel.
-import { contributePostPreviewTools } from "#src/features/post/preview-tool";
+import { postPreviewDerivedRisk } from "@jini-ai/cms/posts/preview-tool";
+import { buildPostPreviewRegistrations } from "#src/features/post/preview-tool";
 import { contributeRecoveryTools } from "./recovery-tools.js";
 import { contributeTaxonomyTools } from "#src/features/taxonomy/tool-registrations";
 import { actorForMutation } from "./mutation-actor.js";
@@ -197,7 +198,6 @@ import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "#src/features/settings/visitor-t
 import { contributeSiteBackupTools } from "#src/features/site-backup/tool-registrations";
 import { contributeSiteEvidenceTools } from "#src/features/site-evidence/tool-registrations";
 import { contributeSiteInspectionTools } from "#src/features/site-inspection/index";
-import { openLoopbackSiteServer } from "@jini-ai/diagnostics/web-evidence/published-page";
 import { contributeSitesTools } from "#src/features/sites/index";
 import { buildSourceControlCredentialHandler, contributeSourceControlTools } from "#src/features/source-control/tool-registrations";
 import { contributeTrashTools } from "#src/features/trash/tool-registrations";
@@ -681,13 +681,19 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
   installPostTools({ contributions });
-  contributions.contributors.register({ contribution: contributePostPreviewTools({ renderPostPreview: async ({ deps, input }) => {
-    try { return await renderPostPreview({ deps: deps as Parameters<typeof renderPostPreview>[0]["deps"], input }); }
-    catch (error) {
-      if (error instanceof TemplatePreviewRenderError) throw new ToolInputError({ message: `content_post_preview: ${error.message}` });
-      throw error;
-    }
-  } }) });
+  contributions.contributors.register({ contribution: {
+    domain: "post-preview",
+    risk: postPreviewDerivedRisk,
+    build: (deps) => buildPostPreviewRegistrations({ deps, renderer: {
+      renderPostPreview: async ({ input }) => {
+        try { return await renderPostPreview({ deps, input }); }
+        catch (error) {
+          if (error instanceof TemplatePreviewRenderError) throw new ToolInputError({ message: `content_post_preview: ${error.message}` });
+          throw error;
+        }
+      },
+    } }),
+  } });
   // The two publishing tools (2026-09-19; narrowed from three on 2026-09-24 — see
   // `ADS-memory/.local-artifacts/publish-criteria-tool-webmcp-plan-2026-09-24.md` §4 S4):
   // 'is publishing set up' and 'set it up'. Publishing itself now happens only through the admin
@@ -781,7 +787,7 @@ function installWebReadTools(contributions: AssistantToolContributions, { create
     } }), catalog: webScreenshotAgentToolCatalog, permission: WEB_SCREENSHOT_PERMISSION, readInput: readWebScreenshotInput },
     {
       // `themeId` renders an unactivated theme copy through a `createSiteApp({ themeId })` app.
-      openOwnSiteFor: (routeDeps) => createOwnSiteOpener({ themes: routeDeps.themes, openLoopback: (_required, optional) => openLoopbackSiteServer({ deps: routeDeps }, optional) }),
+      openOwnSiteFor: (routeDeps) => (required, options) => openScreenshotSite({ deps: routeDeps, required }, options),
       // Resolved per call, not at build time: `siteBinding` is read only when a capture is saved,
       // so building the registry never depends on it (same rule as `features/sites/tool-registrations.ts`).
       saveCaptureFilesFor: (routeDeps) => (request) => createCaptureFileWriter({ rootDir: captureRootFor({ siteDir: routeDeps.siteBinding.dir }), lock: captureWriterFence })(request),

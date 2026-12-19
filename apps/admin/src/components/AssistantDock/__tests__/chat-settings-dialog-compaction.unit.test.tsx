@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HISTORY_COMPACTION_INFO } from "@jini-ai/chat/react";
+import { assistantSubagentsPort } from "../../../lib/shell-collaborators";
 import { settingsApi } from "../../../lib/admin-http/settings-api";
 import { ChatSettingsDialogWithCompaction } from "../ChatSettingsDialogWithCompaction";
 
+beforeEach(() => { vi.spyOn(assistantSubagentsPort, "read").mockResolvedValue({ enabled: false, canEdit: false }); });
 afterEach(() => { vi.restoreAllMocks(); });
 
 const dialogProps = { open: true, onClose: () => {}, displaySections: [], permissions: { enabled: true, canEdit: true, capabilities: [], onChange: () => {} } };
@@ -26,4 +28,23 @@ it("reads a stored off value, and does not read the setting while the dialog is 
   expect(read).not.toHaveBeenCalled();
   rerender(<ChatSettingsDialogWithCompaction {...dialogProps} open />);
   expect(await toggle()).not.toBeChecked();
+});
+
+
+it("turns one agent's personal MCP off directly from chat settings", async () => {
+  vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
+  const settings = { enabled: true, canEdit: true, agents: [{ id: "claude", name: "Claude" }],
+    byAgent: { claude: { capabilities: { userMcp: true } } } };
+  vi.mocked(assistantSubagentsPort.read).mockResolvedValue(settings);
+  const write = vi.spyOn(assistantSubagentsPort, "write").mockResolvedValue({
+    ...settings, byAgent: { claude: { capabilities: { userMcp: false } } },
+  });
+  render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+  const toggle = await screen.findByRole("switch", { name: /Claude's personal MCP servers/i });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith({
+    agentId: "claude", enabled: true, capabilities: { userMcp: false }, riskAcknowledged: false,
+  }));
+  expect(toggle).not.toBeChecked();
 });

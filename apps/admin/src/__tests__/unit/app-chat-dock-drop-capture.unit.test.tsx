@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useChatDockLayout, useSidebarDrawer } from "../../App.hooks";
 
 afterEach(() => {
+  window.sessionStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -180,4 +181,19 @@ it("opening the dock does not itself wake the agent daemon: the dock decides by 
   act(() => result.current.setChatOpen(true));
   await act(async () => { await Promise.resolve(); });
   expect(fetchSpy.mock.calls.map(([url]) => String(url))).not.toContain("/api/frontend-sessions/activate");
+});
+
+
+it("restores the assistant dock after reloading the same tab", () => {
+  const first = renderHook(() => useChatDockLayout());
+  act(() => first.result.current.setChatOpen(true));
+  first.unmount();
+
+  const reloaded = renderHook(() => useChatDockLayout());
+  expect(reloaded.result.current.chatOpen).toBe(true);
+  act(() => reloaded.result.current.setChatOpen(false));
+  reloaded.unmount();
+
+  const closed = renderHook(() => useChatDockLayout());
+  expect(closed.result.current.chatOpen).toBe(false);
 });

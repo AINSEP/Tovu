@@ -159,6 +159,22 @@ test("a passive frontend stream cannot wake a daemon racing park", async t => {
   assert.equal(response?.status, 503); assert.equal(wakes, 0);
 });
 
+test("a passive frontend stream reconnects quietly when the ready listener goes away", async t => {
+  withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+  });
+  const { res, sent } = fakeRes();
+  const response = await demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/frontend-sessions/stream" }), res }, {
+    passive: true, ensureReady: async () => assert.fail("a passive page stream cannot wake the daemon"),
+    reporter: { record: () => assert.fail("a parked page stream must not report an incident") },
+  });
+  assert.equal(response, null);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(sent.status, 503);
+  assert.equal((sent.body as { code: string }).code, "AGENT_DAEMON_PARKED");
+});
+
 test("fetchAgentDaemon: a daemon that starts listening AFTER the request arrived still answers it (boot-window retry), not a 502", async (t) => {
   const port = await freePort();
   withEnv(t, { JINI_AGENT_DAEMON_URL: `http://127.0.0.1:${port}`, [TOKEN_ENV]: "tok-123" });

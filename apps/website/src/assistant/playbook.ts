@@ -6,6 +6,9 @@ import { orFallback } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { AgentPluginWorkspaceLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 
+export const PLUGIN_NOTE_SAVE_GUIDANCE =
+  "For a plugin note, call agent_plugin_write_note. Report it saved only when the write returns saved:true. Loading plugin guidance never saves a note.";
+
 export const PLAYBOOK_PLUGIN_ID = "how-tovu-works";
 /** Same cap as Jini's automatic guidance (MAX_AUTOMATIC_GUIDANCE_BYTES, not exported by Jini); a larger
  * body would crowd small models and argv budgets. */
