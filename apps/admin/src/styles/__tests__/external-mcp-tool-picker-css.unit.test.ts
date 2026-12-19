@@ -179,3 +179,12 @@ describe("styles/external-mcp-tool-picker.css", () => {
     }
   });
 });
+
+it("styles the External MCP save status and empty state", () => {
+  const blocks = ruleBlocks(readFileSync(CSS_PATH, "utf8"));
+  expect(declarations(findRule(blocks, ".external-mcp-footer")!)["justify-content"]).toBe("flex-end");
+  expect(declarations(findRule(blocks, ".external-mcp-save-pill")!)["border-radius"]).toBe("999px");
+  expect(declarations(findRule(blocks, ".external-mcp-empty")!).padding).toBe("var(--space-4)");
+  expect(declarations(findRule(blocks, ".external-mcp-empty-title")!).margin).toBe("0");
+  expect(declarations(findRule(blocks, ".external-mcp-empty-hint")!).color).toBe("var(--muted)");
+});
