@@ -69,13 +69,13 @@ it("binds the real YouTube parser and defers cleanup before final editor focus",
   const editor: PostUrlEditorPort = { isActive: () => false, chain: () => chain };
   function Harness() {
     const dialog = useHostPostUrlDialog({ editor });
-    return <><button onFocus={() => order.push("opener")} onClick={dialog.openYoutube}>YouTube</button><PostUrlDialog dialog={dialog} t={key => key} /></>;
+    return <><button onClick={dialog.openYoutube}>YouTube</button><PostUrlDialog dialog={dialog} t={key => key} /></>;
   }
   const view = render(<Harness />);
   try {
     const opener = screen.getByRole("button", { name: "YouTube" });
-    // A synthetic click does not move focus to the button in jsdom.
-    opener.focus();
+    // React pauses synthetic event dispatch during the dialog’s layout cleanup.
+    opener.addEventListener("focus", () => order.push("opener"));
     fireEvent.click(opener);
     fireEvent.change(screen.getByRole("textbox", { name: "URL" }), { target: { value: "https://example.com/video" } });
     expect(screen.getByRole("alert").textContent).toBe("Enter a supported YouTube URL.");
