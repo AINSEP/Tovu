@@ -1,6 +1,5 @@
 import type { Editor } from "@tiptap/react";
 import { type Translate, interpolate } from "@jini-ai/core/text";
-import { readFileAsDataUrl } from "@jini-ai/cms/react/posts/post-editor-input.rules";
 import { isLiveEditor } from "@jini-ai/admin/shell/lib/live-tiptap-editor";
 import type { PostEditorPort } from "./post-editor-dependencies.hooks";
 
@@ -34,35 +33,13 @@ export const FILE_HANDLER_ALLOWED_MIME_TYPES = [
   "video/webm",
 ];
 
-/**
- * `@tiptap/extension-file-handler`'s shared upload step (2026-08-12, B1 — drag & paste image
- * upload) — uploads one dropped/pasted `File` through `port.uploadMedia`, the SAME media-upload
- * path `MediaPickerDialog`'s own upload flow already calls (confirmed against
- * `use-media.hooks.ts`'s `upload()`: `readFileAsDataUrl` then `port.uploadMedia({filename,
- * contentType, dataBase64}, ...)` — this reuses `readFileAsDataUrl` from `../rules.ts`, the same
- * helper `handleImageDrop` used to inline directly; here the `data:` prefix is stripped instead of
- * kept, since `uploadMedia` wants the bare base64 payload). Returns the `{assetId, alt}` pair a
- * ref-based image node needs, or `null` on upload failure so a caller can skip just that one file
- * rather than throwing out of a FileHandler callback ProseMirror never awaits — the same "failure is
- * silently absorbed, not a full-screen error" reasoning the mention-list effect above already states
- * for its own non-critical, best-effort background fetch.
- *
- * Split to a top-level function taking `port` as an explicit parameter, not a closure inside
- * `usePostEditor`, for the same reason `computeContentDirty` above already is: this project's
- * complexity metric folds nested closures into the enclosing function's own score, so only
- * top-level extraction keeps `usePostEditor` under the ceiling.
- *
- * @complexity Time: O(f) in file bytes (one `FileReader` read + one upload request); space: O(f) for
- * the base64 payload — same cost {@link readFileAsDataUrl}'s own doc already states.
- */
+/** Send each dropped or pasted File directly. A failed upload only skips that file. */
 export async function uploadDroppedFile(
   { port, file }: { port: PostEditorPort; file: File },
   { onError }: { onError?: UploadFailureHandler } = {},
 ): Promise<{ assetId: string; alt: string } | null> {
   try {
-    const dataUrl = await readFileAsDataUrl({ file, deps: { createReader: () => new FileReader() } });
-    const dataBase64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-    const { media } = await port.uploadMedia({ filename: file.name, contentType: file.type, dataBase64 });
+    const { media } = await port.uploadMedia({ file });
     return { assetId: media.id, alt: file.name };
   } catch (error) {
     // Reported, not swallowed: a dropped image that quietly never appears reads as a broken editor.

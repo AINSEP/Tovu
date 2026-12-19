@@ -62,8 +62,9 @@ it("preserves a non-size server refusal instead of telling the owner to shrink t
   const uploads: unknown[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
-    if (path === `${base}/media` && init?.method === "POST") {
-      uploads.push(JSON.parse(String(init.body)));
+    const url = new URL(path, window.location.origin);
+    if (url.pathname === `${base}/media` && init?.method === "POST") {
+      uploads.push({ query: Object.fromEntries(url.searchParams), body: init.body, type: new Headers(init.headers).get("content-type") });
       return Response.json({ code: "QUOTA_EXCEEDED", error: "The workspace has no storage space left." }, { status: 400 });
     }
     if (path === `${base}/media?kind=document`) return Response.json({ media: [] });
@@ -72,8 +73,9 @@ it("preserves a non-size server refusal instead of telling the owner to shrink t
     return Response.json({ error: "Unexpected library request" }, { status: 404 });
   });
   const { result } = renderHook(() => useWiredLibrary(), { wrapper });
-  act(() => result.current.addFiles([new File(["x"], "agenda.pdf")]));
+  const file = new File(["x"], "agenda.pdf");
+  act(() => result.current.addFiles([file]));
   await waitFor(() => expect(result.current.uploads.find(row => row.name === "agenda.pdf")?.error)
     .toBe("The workspace has no storage space left."));
-  expect(uploads).toEqual([{ filename: "agenda.pdf", dataBase64: "eA==", kind: "document" }]);
+  expect(uploads).toEqual([{ query: { filename: "agenda.pdf", kind: "document" }, body: file, type: "application/octet-stream" }]);
 });

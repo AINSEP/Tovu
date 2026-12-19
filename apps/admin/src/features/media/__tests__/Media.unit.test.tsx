@@ -247,14 +247,15 @@ describe("upload toolbar accessible names (regression: agent-driveability audit)
   it("uploads the selected file bytes and trimmed alt, refreshes the grid, and clears the chooser", async () => {
     const user = userEvent.setup();
     const uploaded = { ...ACTIVE_ITEM, id: "media-new", title: "New Photo", slug: "new-photo" };
-    let uploadedBody: unknown = null;
+    const uploads: Array<{ query: Record<string, string>; init?: RequestInit }> = [];
     let items = [ACTIVE_ITEM];
     const gridReads: string[] = [];
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? "GET").toUpperCase();
-      if (url === "/api/admin/v1/workspaces/workspace-local/media" && method === "POST") {
-        uploadedBody = JSON.parse(String(init?.body));
+      const target = new URL(url, window.location.origin);
+      if (target.pathname === "/api/admin/v1/workspaces/workspace-local/media" && method === "POST") {
+        uploads.push({ query: Object.fromEntries(target.searchParams), init });
         items = [uploaded, ...items];
         return Promise.resolve(jsonResponse({ media: uploaded }));
       }
@@ -269,12 +270,17 @@ describe("upload toolbar accessible names (regression: agent-driveability audit)
     const gridReadsBeforeUpload = gridReads.length;
     openUploadDialog();
     const fileInput = screen.getByLabelText("File to upload") as HTMLInputElement;
-    await user.upload(fileInput, new File([new Uint8Array([0, 1, 2, 253, 254, 255])], "new.png", { type: "image/png" }));
+    const file = new File([new Uint8Array([0, 1, 2, 253, 254, 255])], "new.png", { type: "image/png" });
+    await user.upload(fileInput, file);
     await user.type(screen.getByRole("textbox", { name: "Alt text (optional)" }), "  New photo alt  ");
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     await waitForCard(container, "New Photo.png");
-    expect(uploadedBody).toEqual({ filename: "new.png", contentType: "image/png", dataBase64: "AAEC/f7/", alt: "New photo alt" });
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].query).toEqual({ filename: "new.png", kind: "media", contentType: "image/png", alt: "New photo alt" });
+    expect(uploads[0].init?.body).toBe(file);
+    expect(new Headers(uploads[0].init?.headers).get("content-type")).toBe("application/octet-stream");
+    expect(uploads[0].init?.credentials).toBe("same-origin");
     // The new card arrived through a re-read of the grid's page one, not a client-side insert.
     expect(gridReads.length).toBeGreaterThan(gridReadsBeforeUpload);
     expect(new URL(gridReads.at(-1)!, "http://localhost").searchParams.get("tab")).toBe("all");
@@ -352,7 +358,7 @@ describe("upload and import dialogs (owner item #9, 2026-10-13)", () => {
     const user = userEvent.setup();
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const method = (init?.method ?? "GET").toUpperCase();
-      if (String(input).endsWith("/media") && method === "POST") return Promise.resolve(jsonResponse({ error: { message: "File too large" } }, 413));
+      if (new URL(String(input), window.location.origin).pathname.endsWith("/media") && method === "POST") return Promise.resolve(jsonResponse({ error: { message: "File too large" } }, 413));
       return Promise.resolve(jsonResponse(MEDIA_RESPONSE));
     });
     const { container } = renderScreen();

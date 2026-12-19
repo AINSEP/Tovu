@@ -3,7 +3,7 @@ import type { MediaProviderOption } from "@jini-ai/core";
 import { useMediaProviderCatalog } from "@jini-ai/cms/react/media/use-media-provider-catalog.hooks";
 import type { AdminMedia, MediaGridPage } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { createFakeMediaPort as createJiniFakeMediaPort, type FakeMediaPortOptions } from "@jini-ai/admin/screens/media/hooks/fake-media-port";
-import { mediaApi } from "@/features/media/api/media-api";
+import { mediaApi, prepareUploadFile, takeUploadFile } from "@/features/media/api/media-api";
 import { usersApi } from "@/features/users/api/users-api";
 import { trashApi } from "@/features/trash/api/trash-api";
 import type { MediaPort } from "@jini-ai/admin/screens/media/hooks/media-port.hooks";
@@ -11,13 +11,12 @@ import type { MediaGridPort, MediaGridView } from "@jini-ai/cms/react/media/hook
 import { bindMedia, type MediaDependencies } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
 import { bindEditMediaPanel } from "@jini-ai/admin/screens/media/hooks/use-edit-media-panel.hooks";
 import { parseMediaHtmlAttributes } from "@jini-ai/admin/media";
-import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { embedMarkerSnippet } from "@jini-ai/cms/widgets/markers";
 import { useGridPages } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
 import { useMediaWrites } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
 import { useFetchMutation, useFetchQuery, useInvalidate } from "@jini-ai/ui/fetch-query";
-import { MEDIA_JSON_UPLOAD_MAX_BYTES } from "@tovu/contracts/upload-limits";
+import { VIDEO_UPLOAD_LIMIT_BYTES } from "@tovu/contracts/upload-limits";
 import { describeApiError } from "@/lib/admin-http/request";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { embedPolicy } from "@/integrations/jini-admin/embed-policy-ports";
@@ -35,7 +34,7 @@ import { t as translate } from "../media-i18n";
 export const defaultMediaPort: MediaPort & MediaGridPort = {
   listMedia: () => mediaApi.listMedia(),
   listMediaGrid: (view, page) => mediaApi.listMediaGrid(view, page),
-  uploadMedia: (input, options) => mediaApi.uploadMedia(input, options),
+  uploadMedia: (input, options) => mediaApi.uploadMedia(takeUploadFile(input), options),
   updateMedia: (target, options) => mediaApi.updateMedia(target, options),
   trashMedia: (id) => mediaApi.trashMedia({ id }),
   deleteMedia: (id) => mediaApi.deleteMedia({ id }),
@@ -51,7 +50,7 @@ export const defaultMediaPort: MediaPort & MediaGridPort = {
 /** Bind both Jini controllers to the same host media port and operator locale. */
 export const useWiredMedia = bindMedia({
   hooks: { useLocaleHook: useAdminLocale, useGridPages: useAdminGridPages, useMediaWrites, useFetchQuery, useFetchMutation, useInvalidate, useContentRefreshSubscription },
-  deps: { port: defaultMediaPort, translate, describeApiError, sizeRefusalFromError, readFileAsBase64, maxJsonUploadBytes: MEDIA_JSON_UPLOAD_MAX_BYTES },
+  deps: { port: defaultMediaPort, translate, describeApiError, sizeRefusalFromError, readFileAsBase64: prepareUploadFile, maxJsonUploadBytes: VIDEO_UPLOAD_LIMIT_BYTES },
 });
 
 /** CMS 0.7.5 retries the retained cursor through loadMore; admin names that action separately. */
