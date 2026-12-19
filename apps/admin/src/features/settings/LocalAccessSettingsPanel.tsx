@@ -69,7 +69,7 @@ export function LocalAccessSettingsPanel() {
         <div className="jini-section-head"><div>
           <h4>Local access</h4>
           <p className="jini-hint"><strong>{mode === "open" ? "Open" : "Locked"}</strong> applies to all sites this Desktop runs. Both modes block foreign browser requests.
-            Open trusts local clients on this computer. Locked requires Desktop credentials for admin access and a bearer token for MCP.</p>
+            Open lets local browsers reach admin and sign in with their credentials. Locked requires Desktop credentials for admin access and a bearer token for MCP.</p>
         </div></div>
         <div role="group" aria-label="Local access mode" style={{ display: "flex", gap: 8 }}>
           <button type="button" className={mode === "open" ? "jini-button jini-button-primary" : "jini-button"}

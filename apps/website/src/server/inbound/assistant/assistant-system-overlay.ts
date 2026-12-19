@@ -1,6 +1,6 @@
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
-import { PLUGIN_NOTE_SAVE_GUIDANCE } from "#src/features/agent-plugins/write-note-tool";
+import { PLUGIN_NOTE_SAVE_GUIDANCE } from "#src/assistant/playbook";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
 import { ASSISTANT_CLI_CAPABILITIES, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";

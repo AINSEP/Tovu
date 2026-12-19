@@ -9,9 +9,8 @@ import { readPickedFolders, readRunPageContext, withPageContextBlock } from "#sr
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
-import { PLUGIN_NOTE_SAVE_GUIDANCE } from "#src/features/agent-plugins/write-note-tool";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
-import { playbookOrPointer, readPlaybook } from "#src/assistant/playbook";
+import { PLUGIN_NOTE_SAVE_GUIDANCE, playbookOrPointer, readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/server/inbound/assistant/byok-message-attachments";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
