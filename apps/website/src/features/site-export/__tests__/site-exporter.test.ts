@@ -1470,9 +1470,14 @@ for (const boundary of ["network", "body"] as const) {
     });
     const report = await exportSite({ routeDeps: deps, outputDir });
     assert.deepEqual(report.routes.failed.map((route) => route.path).sort(), ["/welcome", "/tovu-export-404-check", ...(boundary === "network" ? ["/transport-redirect"] : [])].sort());
-    for (const failure of report.routes.failed) assert.match(failure.reason, boundary === "network" ? /transport canary/ : /body canary/);
+    const message = "Could not read or write an export resource. Check the site and the output directory, then try the export again.";
+    for (const failure of report.routes.failed) {
+      assert.equal(failure.reason, `GET ${baseUrl}${failure.path} failed: ${message}`);
+      assert.doesNotMatch(failure.reason, /(?:transport|body) canary/);
+    }
     assert.deepEqual(report.assets.failed.map((asset) => asset.url), ["/agent-icons/transport.bin"]);
-    assert.match(report.assets.failed[0]!.reason, boundary === "network" ? /transport canary/ : /body canary/);
+    assert.equal(report.assets.failed[0]!.reason, `GET ${baseUrl}/agent-icons/transport.bin failed: ${message}`);
+    assert.doesNotMatch(report.assets.failed[0]!.reason, /(?:transport|body) canary/);
     assert.ok(report.routes.succeeded.some((route) => route.path === "/about"));
     assert.deepEqual(report.assets.succeeded.find((asset) => asset.url === "/agent-icons/good.bin")?.data, Buffer.from([1, 2, 3]));
     for (const file of ["welcome/index.html", "404.html", "agent-icons/transport.bin", ...(boundary === "network" ? ["transport-redirect/index.html"] : [])]) assert.equal(existsSync(path.join(outputDir, file)), false, file);
