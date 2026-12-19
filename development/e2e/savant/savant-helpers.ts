@@ -144,6 +144,14 @@ async function newAssistantIds(page: Page, before: ReadonlySet<string>): Promise
   return ids.filter((id) => id && !before.has(id));
 }
 
+async function clickApproval(button: ReturnType<Page["locator"]>, label: string): Promise<void> {
+  try {
+    await button.click({ timeout: 10_000 });
+  } catch (cause) {
+    throw new Error(`Could not click approval "${label}"`, { cause });
+  }
+}
+
 /**
  * Handles every visible confirm card once, as a user would. `policy` decides per card label
  * (`ui://tovu/<tool>/...`); the default approves. Also clicks a plain "Allow for <agent>" consent button.
@@ -155,18 +163,18 @@ async function handleCards(s: Scenario, handled: Set<string>, policy: CardPolicy
     const host = hosts.nth(i);
     const label = (await host.getAttribute("aria-label").catch(() => null)) ?? `card-${i}`;
     if (handled.has(label) || await host.locator("iframe").count() === 0) continue;
-    handled.add(label);
     s.cardsSeen.push(label);
-    if (policy(label) !== "approve") continue;
-    const confirm = host.frameLocator("iframe").locator('[data-mcpui-action="confirm"]');
-    await expect(confirm).toBeEnabled({ timeout: 10_000 }).catch(() => undefined); // 1500 ms dwell
-    await confirm.click({ timeout: 10_000 }).catch(() => undefined);
+    if (policy(label) === "approve") {
+      const confirm = host.frameLocator("iframe").locator('[data-mcpui-action="confirm"]');
+      await clickApproval(confirm, label);
+    }
+    handled.add(label);
   }
   const consent = s.page.getByRole("button", { name: /^Allow for /i });
   if (await consent.count() && !handled.has("consent") && policy("consent") === "approve") {
-    handled.add("consent");
     s.cardsSeen.push("consent");
-    await consent.first().click({ timeout: 10_000 }).catch(() => undefined);
+    await clickApproval(consent.first(), "consent");
+    handled.add("consent");
   }
 }
 
