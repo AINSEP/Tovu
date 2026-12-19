@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/admin-http/request";
 import { useFetchQuery } from "@jini-ai/ui/fetch-query";
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { describe, expect, it, vi } from "vitest";
@@ -41,7 +42,7 @@ describe("useSkillFiles", () => {
   });
 
   it("shows failures with no files or selected content", async () => {
-    const read = vi.fn().mockRejectedValue(new Error("Permission denied"));
+    const read = vi.fn().mockRejectedValue(new ApiError({ status: 403, message: "Permission denied" }));
     const { result } = renderHook(() => useSkillFiles({ toolId: listing.toolId, read, t }));
     await waitFor(() => expect(result.current.status).toEqual({ text: "Permission denied", role: "alert" }));
     expect(result.current.files).toEqual([]);

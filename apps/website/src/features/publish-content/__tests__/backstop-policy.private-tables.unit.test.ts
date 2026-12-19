@@ -21,6 +21,7 @@ const PRIVATE_CORE_TABLES = [
   // Per-principal settings and the settings audit log (before/after values of any setting).
   "setting_values_user", "setting_revisions",
   // Grants, audit and delivery queues bound to this install's principals, runs and adapters.
+  "agent_pause_holds",
   "external_mcp_tool_approvals", "agent_tool_attempts", "form_delivery_jobs", "form_delivery_plans",
   // Hosting, deployment and install bookkeeping.
   "domain_binding", "publish_history", "deployments", "plugin_activations", "workspaces",

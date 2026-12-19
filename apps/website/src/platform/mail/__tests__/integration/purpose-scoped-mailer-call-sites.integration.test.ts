@@ -70,10 +70,10 @@ test("AC-17: forms' notification send resolves to the notification lane", () => 
   );
 });
 
-test("INV-06 characterization: members' send call site still awaits deps.mailer.send(...) synchronously (no behavior change beyond the new field)", () => {
+test("INV-06 characterization: members' sign-in request still awaits the interactive send result", () => {
   assert.ok(
-    /await\s+deps\.mailer\.send\(/.test(MEMBERS_WRITE_SERVICE),
-    "the synchronous, result-unobserved send pattern (the interactive lane's defining characteristic, per the ADR-046 debate's finding) must be preserved, not replaced with queueing/deferral logic"
+    /const result = await deliveryMailer\.send\(message, sendOptions\)/.test(MEMBERS_WRITE_SERVICE),
+    "the challenge must await its mail delivery attempt before deciding whether it was delivered"
   );
 });
 

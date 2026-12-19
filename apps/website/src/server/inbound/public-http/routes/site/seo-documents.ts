@@ -23,9 +23,9 @@ import type { SeoRouteDeps, SeoRouteRegistrar } from "#src/server/runtime/compos
  */
 function textFailure({ operation, subject }: { operation: string; subject: string }, _optional: Record<string, never> = {}): PublicRawFailureWriter {
   return ({ res, error }) => {
-    const { errorId } = reportServerFailure({ error, operation }, { reporter: failureReporterOf({ res }), res });
-    markTerminalResponse({ res }, { errorId });
-    res.status(500).type("text/plain").send(`The site couldn’t load ${subject}. Reload this page and report this error ID if it keeps happening. Error ID: ${errorId}`);
+    const incident = reportServerFailure({ error, operation }, { reporter: failureReporterOf({ res }), res });
+    markTerminalResponse({ res }, incident);
+    res.status(500).type("text/plain").send(`The site couldn’t load ${subject}. Reload this page and report this error ID if it keeps happening. Error ID: ${incident.errorId}`);
   };
 }
 

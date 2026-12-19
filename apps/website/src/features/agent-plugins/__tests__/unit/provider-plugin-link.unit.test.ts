@@ -1,3 +1,4 @@
+import { deferred } from "../../../../contracts/core/deferred.js";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { cp, mkdtemp, rm } from "node:fs/promises";
@@ -94,8 +95,8 @@ test("a delayed older mirror reads current provider state inside the lifecycle o
     t.after(() => rm(root, { recursive: true, force: true }));
     await agentPluginActivations.setAgentPluginActivation({ workspaceRoot: root, pluginId: "face", enabled: finalEnabled, actor: "test" });
     const bound = bindProviderFacePorts({ workspaceRoot: () => root, ...providerFaceLifecycle });
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
+    const started = deferred<void>();
+    const release = deferred<void>();
     let scans = 0;
     const ports = { ...bound, links: async () => {
       if (++scans === 1) { started.resolve(); await release.promise; }

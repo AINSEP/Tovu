@@ -1,3 +1,4 @@
+import { deferred } from "../../../../contracts/core/deferred.js";
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
 
@@ -142,9 +143,9 @@ describe("createConversationStartLock", () => {
 
 test("a third section arriving after the first finishes still waits for the held second section", { timeout: 5_000 }, async () => {
   const lock = createConversationStartLock({}, {});
-  const firstGate = Promise.withResolvers<void>();
-  const secondGate = Promise.withResolvers<void>();
-  const secondEntered = Promise.withResolvers<void>();
+  const firstGate = deferred<void>();
+  const secondGate = deferred<void>();
+  const secondEntered = deferred<void>();
   const order: string[] = [];
   const first = lock.run({ conversationId: "conv-1", critical: async () => { await firstGate.promise; order.push("first:exit"); } }, {});
   const second = lock.run({ conversationId: "conv-1", critical: async () => {

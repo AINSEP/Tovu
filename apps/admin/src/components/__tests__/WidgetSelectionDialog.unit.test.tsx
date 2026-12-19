@@ -91,8 +91,9 @@ describe("native widget selection", () => {
     await user.type(screen.getByLabelText("Title"), "Footer note");
     await user.click(screen.getByRole("button", { name: "Create and place" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      'Widget "Footer note" was created but not placed (Cannot place here). Choose it under Use existing to try again.',
+      'Widget "Footer note" was created but not placed (failed to place widget). Choose it under Use existing to try again.',
     );
+    expect(screen.queryByText(/Cannot place here/)).not.toBeInTheDocument();
     await user.click(await screen.findByRole("combobox", { name: "Existing Text widgets" }));
     await user.click(screen.getByRole("option", { name: "Footer note" }));
     await user.click(screen.getByRole("button", { name: "Use this widget" }));

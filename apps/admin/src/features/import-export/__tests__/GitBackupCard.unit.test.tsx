@@ -169,7 +169,7 @@ describe("GitBackupCard", () => {
     fillForm();
     fireEvent.click(screen.getByRole("button", { name: "Plan backup" }));
     fireEvent.click(await screen.findByRole("button", { name: "Push backup" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("socket closed");
+    expect((await screen.findByRole("alert")).textContent).toBe("Git backup failed.");
   });
 
   it("gives up after the poll cap with a plain line", async () => {

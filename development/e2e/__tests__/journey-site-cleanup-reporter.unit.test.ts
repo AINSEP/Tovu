@@ -46,7 +46,9 @@ test("media alone selects SQLite, logs in to its own site, and both sites and da
   assert.equal(process.env.TOVU_DB, "memory", "The owner environment and other journeys are not flipped");
   assert.notEqual(media.runtimeDir, standard.runtimeDir);
   assert.notEqual(media.storageState, standard.storageState);
-  assert.equal(new Set(sites.flatMap((site) => Object.values(site.ports))).size, 6);
+  assert.equal(new Set(sites.flatMap(({ ports }) => [ports.api, ports.daemon])).size, 4);
+  assert.deepEqual(Array.isArray(config.webServer) && config.webServer.map(({ url }) => url),
+    sites.map((site) => `${site.apiURL}/admin/`));
   const matches = (pattern: string | RegExp | Array<string | RegExp> | undefined, file: string) => {
     assert.ok(pattern instanceof RegExp);
     return pattern.test(file);
@@ -61,6 +63,8 @@ test("media alone selects SQLite, logs in to its own site, and both sites and da
   assert.equal(mediaProject.use!.storageState, media.storageState);
   assert.equal(mediaProject.snapshotPathTemplate, "{testDir}/{testFilePath}-snapshots/{arg}-chromium-{platform}{ext}");
   for (const site of sites) {
+    assert.equal(site.ports.admin, site.ports.api);
+    assert.equal(site.adminURL, site.apiURL);
     const boot = JSON.parse(await readFile(site.manifestPath, "utf8"));
     assert.equal(boot.env.TOVU_DB, site.database);
     assert.equal(boot.env.TOVU_CONTENT_DB, path.join(site.siteDir, "content.db"));
@@ -160,7 +164,9 @@ test("targeted non-media journeys boot and clean one site, including on worker r
   const worker = await load("worker");
   for (const current of [config, worker]) {
     assert.equal(current.projects.some(({ name }: { name: string }) => name === "chromium-media"), false);
-    assert.equal(current.webServer.length, 2);
+    assert.deepEqual(current.webServer.map(({ url }: { url: string }) => url), [`${site.apiURL}/admin/`]);
+    assert.equal(current.use.baseURL, site.apiURL);
+    assert.ok(current.webServer[0].command.includes(site.manifestPath));
     const cleanup = current.reporter.find(([name]: [string]) => name.endsWith("journey-site-cleanup-reporter.ts"));
     assert.deepEqual(cleanup[1].sites, [site]);
   }

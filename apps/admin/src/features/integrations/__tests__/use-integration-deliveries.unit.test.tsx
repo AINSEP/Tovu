@@ -131,9 +131,11 @@ describe("wired delivery mount", () => {
         : [deliveryFixture({ id: "del2", subscriptionId: "sub2", lastError: "delivery for B" })];
       return new Response(JSON.stringify({ deliveries }), { headers: { "content-type": "application/json" } });
     });
-    vi.stubGlobal("fetch", (url: string) => String(url).includes("/settings/effective")
-      ? Promise.resolve(new Response(JSON.stringify({ data: [] }), { headers: { "content-type": "application/json" } }))
-      : request(url));
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/settings/effective")) return Response.json({ data: [] });
+      if (url.endsWith("/integrations/subscriptions")) return Response.json({ subscriptions: [] });
+      return request(url);
+    });
     const view = render(<IntegrationDeliveries subscriptionId="sub1" />, { wrapper });
     expect(await screen.findByText("delivery for A")).toBeInTheDocument();
 

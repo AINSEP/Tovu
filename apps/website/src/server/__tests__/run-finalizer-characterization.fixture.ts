@@ -22,13 +22,7 @@ export const ended = (...frames: string[]): Response => new Response(frames.join
 export const droppedStream = (): Response => new Response("", { status: 200 });
 export const missing = (): Response => new Response(null, { status: 404 });
 
-export interface Deferred<T> { readonly promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void }
-export function deferred<T = void>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
-  return { promise, resolve, reject };
-}
+export { deferred, type Deferred } from "../../contracts/core/deferred.js";
 
 /** Lets queued microtasks and stream pipes run. `setImmediate` is never faked in these suites. */
 export async function flush(turns = 8): Promise<void> {

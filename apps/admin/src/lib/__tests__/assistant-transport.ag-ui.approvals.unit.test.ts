@@ -184,8 +184,8 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
     const repeated = await card({ name: "posts.delete", arguments: { __exchangeId: "ex-1", decision: "cancel" } });
     await flush();
     expect([result, repeated]).toEqual([
-      { isError: true, content: [{ type: "text", text: "Answer not sent." }] },
-      { isError: true, content: [{ type: "text", text: "Answer not sent." }] },
+      { isError: true, content: [{ type: "text", text: EXPIRED_APPROVAL_MESSAGE }] },
+      { isError: true, content: [{ type: "text", text: EXPIRED_APPROVAL_MESSAGE }] },
     ]);
     expect(posts.map((post) => post.url)).toEqual([AG_UI_RUN_PATH, AG_UI_RUN_PATH]);
     expect(fallback).not.toHaveBeenCalled();

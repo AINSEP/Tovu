@@ -1,3 +1,4 @@
+import { deferred } from "../../../../../../contracts/core/deferred.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -38,7 +39,7 @@ for (const { status, moderationState } of [
   const app = express();
   app.use(express.json());
   const events: ProductEvent[] = [];
-  const delivered = Promise.withResolvers<void>();
+  const delivered = deferred<void>();
   const proofs: { receiptId: string; policyVersion: string }[] = [];
   const requestPaths: string[] = [];
   const submissions: [string, string][] = [];

@@ -1,3 +1,4 @@
+import { deferred } from "../../contracts/core/deferred.js";
 import { invalidatePublishCredentialCompatibility } from '#src/features/deployments/publish-credentials/store';
 /** Corrected session-2 G-card: six real credential_save paths, without production changes. */
 import assert from 'node:assert/strict';
@@ -125,7 +126,7 @@ async function setup(path: Path) {
 
 async function answered(path: Path, dismissed: boolean) {
   const env = await setup(path), emissions: SurfaceEmission[] = [];
-  const ready = Promise.withResolvers<void>();
+  const ready = deferred<void>();
   const controller = new AbortController();
   const ctx: ToolExecutionContext = { executionId: 'exec-gcard', principal: { id: PRINCIPAL }, run: { id: 'run-gcard' }, input: env.input, signal: controller.signal };
   const pending = env.registration.handler(ctx, { emitSurface: async emission => { emissions.push(emission); ready.resolve(); } });

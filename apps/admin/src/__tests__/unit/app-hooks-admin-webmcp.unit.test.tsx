@@ -18,6 +18,10 @@ const createBridge = vi.fn((): FrontendSessionBridge => ({
   bridgeAccess: { subscribe: () => () => {}, respondSuccess: async () => {}, respondError: async () => {} },
 }));
 
+// The admin's DOM driver has no file upload or page screenshot implementation.
+const adminPageToolIds = PAGE_CAPABILITIES.map(({ id }) => id)
+  .filter(id => id !== "page.upload_file" && id !== "page.screenshot");
+
 const documentContextDescriptor = Object.getOwnPropertyDescriptor(document, "modelContext");
 const navigatorContextDescriptor = Object.getOwnPropertyDescriptor(navigator, "modelContext");
 
@@ -167,7 +171,7 @@ describe("registerAdminWebMcpTool", () => {
     expect(reportFailure).not.toHaveBeenCalled();
 
     await expect(registration.execute({ types: ["page"] })).rejects.toThrow(
-      /^Tovu could not prepare the Publish dialog\. Reference ERR-1234-5678-90AB-CDEF\.$/,
+      /^The browser action could not finish\. Share the error reference with support\. \(error ERR-1234-5678-90AB-CDEF\)$/,
     );
     expect(reportFailure).toHaveBeenCalledExactlyOnceWith({
       error: failure, operation: "admin.webmcp.publish.execute", capabilityId: PUBLISH_CONTENT_CAPABILITY.id,
@@ -229,8 +233,8 @@ describe("registerAdminWebMcpTool", () => {
     act(() => result.current.setContentEl(element));
 
     expect(createBridge).toHaveBeenCalledTimes(1);
-    expect(registerTool).toHaveBeenCalledTimes(1 + PAGE_CAPABILITIES.length);
-    expect(registerTool.mock.calls.map(([tool]) => tool.name)).toEqual([PUBLISH_CONTENT_CAPABILITY.id, ...PAGE_CAPABILITIES.map(capability => capability.id)]);
+    expect(registerTool).toHaveBeenCalledTimes(1 + adminPageToolIds.length);
+    expect(registerTool.mock.calls.map(([tool]) => tool.name)).toEqual([PUBLISH_CONTENT_CAPABILITY.id, ...adminPageToolIds]);
     const [registration, options] = registerTool.mock.calls[0];
     expect(registration.name).toBe(PUBLISH_CONTENT_CAPABILITY.id);
     expect(options.signal.aborted).toBe(false);
@@ -251,7 +255,7 @@ describe("registerAdminWebMcpTool", () => {
     expect(result.current.agentBridge).toBe(bridge);
     expect(bridge.close).not.toHaveBeenCalled();
     act(() => browserAgentSettingsPort.setEnabled({ enabled: true }));
-    expect(registerTool).toHaveBeenCalledTimes(2 * (1 + PAGE_CAPABILITIES.length));
+    expect(registerTool).toHaveBeenCalledTimes(2 * (1 + adminPageToolIds.length));
     expect(createBridge.mock.calls).toHaveLength(callsBeforeToggle);
   });
 
@@ -260,7 +264,7 @@ describe("registerAdminWebMcpTool", () => {
     const executor = vi.fn();
     registerAdminWebMcpTool({ executors: { "admin.": executor }, signal: new AbortController().signal }, { modelContext: { registerTool } });
     act(() => browserAgentSettingsPort.setEnabled({ enabled: false }));
-    await expect(registerTool.mock.calls[0][0].execute({})).rejects.toThrow(/disabled/);
+    await expect(registerTool.mock.calls[0][0].execute({})).rejects.toThrow("WebMCP admin access is disabled or closed");
     expect(executor).not.toHaveBeenCalled();
   });
 });
@@ -321,7 +325,7 @@ it.each(['disabled', 'navigation'])("aborts a protected WebMCP request on %s whi
   const bridge = result.current.agentBridge!;
   const pageClick = registerTool.mock.calls.map(([tool]) => tool as WebMcpToolRegistration).find(tool => tool.name === 'page.click')!;
   const pending = pageClick.execute({ handle: 'post-delete-confirm' });
-  const rejected = expect(pending).rejects.toThrow('Page request cancelled');
+  const rejected = expect(pending).rejects.toThrow('Page action cancelled');
   await waitFor(() => expect(requestSignal).toBeDefined());
   expect(requestSignal!.aborted).toBe(false);
   act(() => {
@@ -406,7 +410,7 @@ it("records the failing page capability once and keeps sibling registrations", a
   const { result } = renderHook(() => useAgentPageBridge({ createBridge }, { reportFailure }));
   await act(async () => result.current.setContentEl(document.createElement("main")));
   expect(registered).toEqual(new Set([
-    PUBLISH_CONTENT_CAPABILITY.id, ...PAGE_CAPABILITIES.map(capability => capability.id).filter(id => id !== "page.click"),
+    PUBLISH_CONTENT_CAPABILITY.id, ...adminPageToolIds.filter(id => id !== "page.click"),
   ]));
   expect(reportFailure).toHaveBeenCalledExactlyOnceWith({
     error: failure, operation: "admin.webmcp.page.register", capabilityId: "page.click",

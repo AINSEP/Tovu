@@ -1752,7 +1752,7 @@ button.jini-composer-leading,
 }
 
 .jini-conv-item-check[aria-checked="true"] {
-  border-color: var(--accent-text);
+  border-color: var(--selected-ring);
 }
 
 .jini-conv-item-check[aria-checked="true"]::after {
@@ -1762,7 +1762,7 @@ button.jini-composer-leading,
   top: 1.5px;
   width: 4px;
   height: 8px;
-  border: solid var(--accent-text);
+  border: solid var(--selected-ring);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }

@@ -252,11 +252,12 @@ describe("RecentEntriesConfigFields", () => {
     expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5, categoryTermId: undefined });
   });
 
-  it("shows an error notice when api.listContentTypes rejects with an Error", async () => {
+  it("shows a safe error notice when api.listContentTypes rejects with an Error", async () => {
     vi.spyOn(collectionsApi, "listContentTypes").mockRejectedValue(new Error("collections down"));
     render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={vi.fn()} />);
 
-    expect(await screen.findByText("collections down")).toBeInTheDocument();
+    expect(await screen.findByText("failed to load collections", { selector: ".notice.error" })).toBeInTheDocument();
+    expect(screen.queryByText("collections down")).not.toBeInTheDocument();
   });
 
   it("lists user collections in the Collection select, excluding system types (isUserCollection, A2)", async () => {
@@ -474,11 +475,12 @@ const MENUS = [
 ];
 
 describe("MenuConfigFields", () => {
-  it("shows an error notice when api.listMenus rejects with an Error", async () => {
+  it("shows a safe error notice when api.listMenus rejects with an Error", async () => {
     vi.spyOn(menusApi, "listMenus").mockRejectedValue(new Error("network down"));
     render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} />);
 
-    expect(await screen.findByText("network down")).toBeInTheDocument();
+    expect(await screen.findByText("failed to load menus", { selector: ".notice.error" })).toBeInTheDocument();
+    expect(screen.queryByText("network down")).not.toBeInTheDocument();
   });
 
   it("shows the generic fallback message when the rejection is not an Error instance", async () => {
@@ -525,11 +527,12 @@ const FORMS = [
 ];
 
 describe("ContactFormConfigFields", () => {
-  it("shows an error notice when api.listForms rejects with an Error", async () => {
+  it("shows a safe error notice when api.listForms rejects with an Error", async () => {
     vi.spyOn(formsApi, "listForms").mockRejectedValue(new Error("forms endpoint down"));
     render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={vi.fn()} />);
 
-    expect(await screen.findByText("forms endpoint down")).toBeInTheDocument();
+    expect(await screen.findByText("failed to load forms", { selector: ".notice.error" })).toBeInTheDocument();
+    expect(screen.queryByText("forms endpoint down")).not.toBeInTheDocument();
   });
 
   it("shows the generic fallback message when the rejection is not an Error instance", async () => {

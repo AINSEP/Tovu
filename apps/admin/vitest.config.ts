@@ -81,7 +81,8 @@ export default defineConfig({
      * admin test that mounts `App` renders the assistant dock, and therefore `ChatPane`.
      */
     // Match production: Jini's adapter, application probes and Devtools share one context.
-    dedupe: ["react", "react-dom", "@jini-ai/ui", "@tanstack/react-query", "@tanstack/query-core"],
+    // Cross-app publish bindings and Admin must share the same CMS error constructors.
+    dedupe: ["@jini-ai/cms", "react", "react-dom", "@jini-ai/ui", "@tanstack/react-query", "@tanstack/query-core"],
     alias: {
       "@": path.resolve(__dirname, "src"),
       "@tovu/headless": path.resolve(__dirname, "../website/src/contracts/headless"),

@@ -70,7 +70,7 @@ test("the playbook routes agents to site_guide and names plugin loading", () => 
 });
 
 test("W10–12 attachments are promoted and handback reports verified state", () => {
-  for (const rule of ["report the widths used", "A public-route screenshot checks only that address.", "Promote the chat attachment to Media", "use its saved public reference", "empty for decoration", "Preview a draft by entry ID", "draft, scheduled, published here or verified live", "how to undo it", "Name unfinished checks and failed items plainly."]) {
+  for (const rule of ["report the widths used", "A public-route screenshot checks only that address.", "Promote the chat attachment to Media", "use its saved public reference", "empty for decoration", "Preview a draft by entry ID", "draft, scheduled, published here or verified live", "undo steps, failed or unfinished checks"]) {
     assert.ok(playbook.includes(rule), `site handback must state: ${rule}`);
   }
 });

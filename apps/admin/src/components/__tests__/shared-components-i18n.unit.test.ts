@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { SHARED_COMPONENTS_DICT } from "@jini-ai/admin/shell/components/shared-components-i18n";
 import { COMMON_I18N } from "../../lib/i18n-common";
@@ -261,18 +262,24 @@ describe("SHARED_COMPONENTS_DICT: cross-locale key parity", () => {
 
   it("covers literal t() keys read from the components and hooks that use this dictionary", () => {
     const used = new Set<string>();
-    for (const directory of ["Select", "WidgetPickerDialog", "WidgetConfigFields", "MediaPickerDialog", "EmbedInsertControl"]) {
-      const dir = path.resolve(__dirname, "..", directory);
-      for (const file of readdirSync(dir).filter((name) => /\.tsx?$/.test(name))) {
-        const source = ts.createSourceFile(file, readFileSync(path.join(dir, file), "utf8"), ts.ScriptTarget.Latest, true,
-          file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-        const visit = (node: ts.Node) => {
-          if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "t"
-            && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) used.add(node.arguments[0].text);
-          ts.forEachChild(node, visit);
-        };
-        visit(source);
-      }
+    const require = createRequire(import.meta.url);
+    const widgetPicker = "@jini-ai/cms/react/widgets/WidgetPickerDialog";
+    const owners = [
+      ...["Select", "WidgetPickerDialog", "WidgetConfigFields", "MediaPickerDialog", "EmbedInsertControl"].flatMap((directory) => {
+        const dir = path.resolve(__dirname, "..", directory);
+        return readdirSync(dir).filter((name) => /\.tsx?$/.test(name)).map((name) => path.join(dir, name));
+      }),
+      require.resolve(`${widgetPicker}/WidgetPickerDialog`),
+      require.resolve(`${widgetPicker}/WidgetPickerDialog.hooks`),
+    ];
+    for (const file of owners) {
+      const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node) => {
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "t"
+          && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) used.add(node.arguments[0].text);
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
     }
     expect(used).toContain("Place a {typeLabel} widget");
     expect(used).toContain('Widget "{title}" was created but not placed ({detail}). Choose it under Use existing to try again.');

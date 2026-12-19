@@ -23,9 +23,10 @@ import { bindAssetHost, type AssetHostDeps } from "#src/server/runtime/compositi
 export const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 5)); };
 
 /** Real files, actual media upload stores, fake guarded HTTP port and the existing exchange store. */
-export async function assetToolHarness(t: TestContext, { build, toolId, custom = "picked", allowed = () => true }: {
+export async function assetToolHarness(t: TestContext, { build, toolId, custom = "picked", allowed = () => true, mediaImportEgressRefusalLog }: {
   build: (deps: AssetToolDeps, surfaces: AssistantSurfaceDeps) => ToolRegistration[]; toolId: string;
   custom?: string; allowed?: (permission: string) => boolean;
+  mediaImportEgressRefusalLog?: AssetHostDeps["mediaImportEgressRefusalLog"];
 }) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-asset-tool-")));
   const controller = new AbortController();
@@ -54,6 +55,7 @@ export async function assetToolHarness(t: TestContext, { build, toolId, custom =
     themes: discoverAllBuiltInThemes({ dir: themesDir, source: "built-in" }), clock, idGen: { newId: () => `asset-${++ids}` },
     mediaRepo: new InMemoryMediaRepo({}), assetBlobRepo: new InMemoryAssetBlobRepo({}), assetRenditionRepo: new InMemoryAssetRenditionRepo({}),
     blobStore: new InMemoryBlobStore(), mediaContentTypeStore: new InMemoryMediaContentTypeStore(), transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}),
+    mediaImportEgressRefusalLog,
     mediaImportHttpClient: { send: async (request) => { requests.push(request); return { status: 200, headers: { "content-type": "image/png" }, bodyText: "", bodyBytes: png, bodyTruncated: false }; } },
     // custom "" = nothing picked (an undefined option would take the "picked" default).
     resolveRoots: () => ({ repo: base, site, custom: custom === "picked" ? picked : custom || undefined }),

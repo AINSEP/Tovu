@@ -1,3 +1,4 @@
+import { deferred } from "../../../../../contracts/core/deferred.js";
 import type { ApplyAgentPluginApproval } from "@jini-ai/agent-plugins/connect/executable";
 import { withExtensionApprovalPolicy } from "../../../../../assistant/assistant-tool-approval-policy.js";
 /**
@@ -129,7 +130,7 @@ test('dispose removes every plugin tool from the registry', async () => {
 
 test('T14: an older refresh cannot restore tools withdrawn by a newer refresh', async () => {
   type Load = Awaited<ReturnType<AgentPluginExecutableToolHost['loadContributions']>>;
-  const stale = Promise.withResolvers<Load>();
+  const stale = deferred<Load>();
   const original: Load = { items: [tool('read_rows', 'read')], refusals: [] };
   let loads = 0;
   const { registry, registered } = await register([], { loadContributions: async () => {

@@ -70,7 +70,7 @@ test("P5a write side: consumeMemberChallenge looks a link token up by its frozen
     consumeMemberChallenge({ deps: deps({ sessions: recordingSessions(), magicLinks }), input: { workspaceId: WS, token: FROZEN_RAW }, purpose: "signin", nowIso: NOW }),
     MemberAuthError,
   );
-  assert.deepEqual(magicLinks.lookups, [{ workspaceId: WS, tokenHash: FROZEN_DIGEST }]);
+  assert.deepEqual(magicLinks.lookups, [{ workspaceId: WS, realm: "member", purpose: "signin", tokenHash: FROZEN_DIGEST }]);
 });
 
 test("P5a write side: issueMemberSession stores the SHA-256 hex digest of the raw token it returns, never the raw token", async () => {

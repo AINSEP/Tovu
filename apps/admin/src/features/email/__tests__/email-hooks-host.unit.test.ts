@@ -8,7 +8,10 @@ import { emailApi } from "../email-api";
 import { newRequestId, useWiredEmailActivity, useWiredEmailOverview, useWiredEmailProvider, useWiredEmailSender, useWiredEmailTemplateEditor, useWiredEmailTemplates } from "../email-hooks-host";
 import { TEMPLATE } from "./email.test-helpers";
 
-vi.mock("@jini-ai/admin/shell/lib/router", () => ({ navigate: vi.fn() }));
+vi.mock("@jini-ai/admin/shell/lib/router", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@jini-ai/admin/shell/lib/router")>(),
+  navigate: vi.fn(),
+}));
 
 /**
  * @file This app's bindings of the Email data hooks: each `useWired*` hands its hook this app's
@@ -24,16 +27,16 @@ describe("email hooks host bindings", () => {
     const templates = renderHook(() => useWiredEmailTemplates());
     const editor = renderHook(() => useWiredEmailTemplateEditor({ id: TEMPLATE.id }));
     await waitFor(() => expect(templates.result.current.view).toEqual({ kind: "forbidden" }));
-    await waitFor(() => expect(editor.result.current.view).toEqual({ kind: "error", message: "Server says no" }));
+    await waitFor(() => expect(editor.result.current.view).toEqual({ kind: "error", message: "Email settings could not load. Try loading them again." }));
   });
 
-  it("binds this app's ApiError into the Activity tab: a 403 reads as forbidden, other refusals keep the server's message", async () => {
+  it("binds this app's ApiError into the Activity tab: a 403 reads as forbidden and internal failures show the retry instruction", async () => {
     vi.spyOn(emailApi, "listActivity").mockResolvedValue({ items: [], nextCursor: null, empty: "none_recorded", access: "full" });
     vi.spyOn(emailApi, "listSuppressions").mockRejectedValue(new ApiError({ message: "Server says no", status: 500 }));
     vi.spyOn(emailApi, "readFeedback").mockRejectedValue(new ApiError({ message: "Forbidden", status: 403 }));
     const { result } = renderHook(() => useWiredEmailActivity());
     await waitFor(() => expect(result.current.feedback).toEqual({ kind: "forbidden" }));
-    await waitFor(() => expect(result.current.suppressions.view).toEqual({ kind: "error", message: "Server says no" }));
+    await waitFor(() => expect(result.current.suppressions.view).toEqual({ kind: "error", message: "Email settings could not load. Try loading them again." }));
   });
 
   it.each([

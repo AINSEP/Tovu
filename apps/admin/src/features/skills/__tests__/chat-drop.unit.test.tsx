@@ -121,14 +121,34 @@ it.each([
   [new Error("directory unreadable"), "directory unreadable"],
   ["private driver payload", "Could not read skill folder."],
 ])("reports a safe folder-read failure for %s", async (failure, message) => {
-  const root = { ...directory([]), createReader: () => ({
-    readEntries: (_resolve: Function, reject: (error: unknown) => void) => reject(failure),
-  }) };
+  const root = { ...directory([]), createReader: () => {
+    let firstBatch = true;
+    return { readEntries: (resolve: (entries: unknown[]) => void, reject: (error: unknown) => void) => {
+      if (!firstBatch) {
+        reject(failure);
+        return;
+      }
+      firstBatch = false;
+      resolve([entry(md, "/skill/SKILL.md")]);
+    } };
+  } };
   const onError = vi.fn(), proposeFiles = vi.fn(), fallback = vi.fn();
   await act(async () => { captureSkillDrop({ event: dropEvent(root) as never, proposeFiles, fallback }, { onError }); });
   await waitFor(() => expect(onError).toHaveBeenCalledExactlyOnceWith(message));
   expect(proposeFiles).not.toHaveBeenCalled();
   expect(fallback).not.toHaveBeenCalled();
+});
+
+it("forwards an unreadable folder whose skill manifest has not been seen", async () => {
+  const root = { ...directory([]), createReader: () => ({
+    readEntries: (_resolve: Function, reject: (error: unknown) => void) => reject(new Error("directory unreadable")),
+  }) };
+  const onError = vi.fn(), proposeFiles = vi.fn(), fallback = vi.fn();
+  await act(async () => { captureSkillDrop({ event: dropEvent(root) as never, proposeFiles, fallback }, { onError }); });
+  await waitFor(() => expect(fallback).toHaveBeenCalledTimes(1));
+  expect(fallback.mock.calls[0]![0].dataTransfer.items[0].webkitGetAsEntry()).toBe(root);
+  expect(onError).not.toHaveBeenCalled();
+  expect(proposeFiles).not.toHaveBeenCalled();
 });
 
 it("consumes a folder-read rejection when no error presenter is installed", async () => {

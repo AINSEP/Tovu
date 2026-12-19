@@ -106,29 +106,32 @@ describe("ExternalMcpSettingsPanel — add-form field visibility reacts live to 
  * below every connection field, "API key / token" had nowhere to type the token, Chrome filled the
  * saved admin password into Client secret, and there was no way to back out of the form.
  */
-function addFormLabels(container: HTMLElement): string[] {
-  return Array.from(container.querySelectorAll(".source-config-add-form .source-config-field-label")).map((label) =>
-    (label.textContent ?? "").replace("*", "").trim(),
-  );
+function expectAddFormFieldOrder(): void {
+  const expected = ["ID", "Connection type", "Credentials", "Access token"]
+    .map((name) => screen.getByLabelText(new RegExp(`^${name}\\s*\\*?$`)));
+  const form = expected[0]!.closest("form");
+  expect(form).not.toBeNull();
+  const actual = [...form!.querySelectorAll('input:not([type="hidden"]), select, textarea')];
+  expect(actual.slice(0, 4)).toEqual(expected);
 }
 
 describe("ExternalMcpSettingsPanel — add form order, access token, autofill and Cancel", () => {
   it("puts Credentials third, right under Connection type, and Access token fourth, right under Credentials", async () => {
     const user = userEvent.setup();
-    const { container } = renderPanel();
+    renderPanel();
     await openAddForm(user);
 
-    expect(addFormLabels(container).slice(0, 4)).toEqual(["ID", "Connection type", "Credentials", "Access token"]);
+    expectAddFormFieldOrder();
   });
 
   it("a hosted server with an API key / access token shows the Access token field but no env-var name for it", async () => {
     const user = userEvent.setup();
-    const { container } = renderPanel();
+    renderPanel();
     await openAddForm(user);
 
     await user.selectOptions(screen.getByLabelText(/Connection type/), "streamable_http");
 
-    expect(addFormLabels(container).slice(0, 4)).toEqual(["ID", "Connection type", "Credentials", "Access token"]);
+    expectAddFormFieldOrder();
     expect(screen.queryByLabelText(/Access token environment variable/)).not.toBeInTheDocument();
   });
 

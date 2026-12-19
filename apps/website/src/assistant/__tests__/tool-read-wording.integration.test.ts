@@ -65,18 +65,23 @@ const HAND_BUILT_FLAG_SITES: Readonly<Record<string, string>> = {
   "assistant/mcp-federation/registrations.ts": "only ever forces readOnly: false when the host policy needs approval; a remote declaration never grants read-only",
   "assistant/site/visitor-executor.ts": "defaults a visitor capability to readOnly: true; the visitor catalog is search_published_entries, get_published_entry, list_categories and site_guide, all reads of published content, and page tools set it from their own risk",
   "assistant/site/visitor-page-tools.ts": "readOnly: capability.risk === 'read' from the reviewed page-capability contract",
+  "server/inbound/admin-http/routes/tools/call.ts": "reads the descriptor flag to require an explicit write classification for a direct edit; does not assign the flag",
   "server/inbound/assistant/agent-daemon-site-tools.ts": "parses the flag a site's own tool RPC reports; the site's registry already derived it through the kit",
   "server/inbound/assistant/durable-run-routes.ts": "local variable asking the registry whether a tool id is read-only; sets nothing",
 };
 
-/** Sites that match the scan but are not tool flags: SQLite open options and the open function itself. */
+/** Scan hits for SQLite options, skill guidance metadata and lock-free import history. */
 const NOT_A_TOOL_FLAG_SITES: readonly string[] = [
+  "features/agent-plugins/local-cli-skills.ts",
   "platform/site-dir/read-applied-schema-identity.ts",
   "platform/site-dir/duplicate-content-db.ts",
   "platform/db/key-dependent-data.ts",
   "platform/db/kernel/drivers/sqlite.ts",
+  "platform/db/kernel/drivers/sqlite-driver.ts",
   "server/runtime/composition/other-site-keys.ts",
   "server/runtime/composition/peer-site-reads.ts",
+  "server/runtime/composition/site-import-index-state.ts",
+  "server/runtime/composition/site-portability.ts",
   "server/runtime/composition/database-transfer-adapters.ts",
 ];
 

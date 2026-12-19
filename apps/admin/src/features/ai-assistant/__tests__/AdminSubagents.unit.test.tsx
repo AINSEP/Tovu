@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/admin-http/request";
 import { patchNativePermissionLayer, validateNativePermissionSnapshot } from "@jini-ai/agent-runtime/native-permissions";
 import { CLI_CAPABILITY_KEYS, ASSISTANT_SUBAGENTS_NAMESPACE as SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
@@ -26,7 +27,7 @@ function fakePort(initial: AssistantSubagentsSettings = { enabled: false, canEdi
       [input.agentId]: { ...settings.byAgent?.[input.agentId], capabilities: { ...settings.byAgent?.[input.agentId]?.capabilities, ...input.capabilities } } } }
       : { ...settings, ...assistantCliPermissions(input) }; return settings; },
   };
-  return { port, writes, failRead: (message: string) => { readFailure = new Error(message); }, fail: (message: string) => { failure = new Error(message); },
+  return { port, writes, failRead: (message: string) => { readFailure = new Error(message); }, fail: (message: string) => { failure = new ApiError({ status: 403, message }); },
     changeElsewhere: (enabled: boolean) => { settings = { ...settings, ...assistantCliPermissions({ enabled }) }; } };
 }
 

@@ -299,7 +299,7 @@ test("startPublishRun: the fire-and-forget path records history too, once the ba
 });
 
 
-test("an unexpected publish failure settles the run with its error and permits the next run", { timeout: 5000 }, async () => {
+test("an unexpected publish failure settles the run with a safe error and permits the next run", { timeout: 5000 }, async () => {
     const routeDeps = testRouteDeps();
     const deps: StaticPublishDeps = { credentialSource: fakeCredentialSource(), loadDeployTargets: routeDeps.loadDeployTargets, buildTarget: () => fakeDeployTarget() }; // built before export (it names the URL); idGen fails next
     const history = new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit });
@@ -307,8 +307,8 @@ test("an unexpected publish failure settles the run with its error and permits t
     const input = { ...githubInput(routeDeps), idGen: idGenFailingInsidePublish(failure), exportSiteBound: async () => assert.fail("must not export") };
     const run = runPublishForTest(deps, input, clock, history);
     assert.equal(getPublishRunSnapshot().status, "running");
-    await assert.rejects(run, { message: failure.message });
-    assert.deepEqual(getPublishRunSnapshot(), { status: "errored", startedAtIso: "2026-08-16T12:00:00.000Z", finishedAtIso: "2026-08-16T12:00:00.000Z", target: "github-pages", error: "run ID generation failed", jobId: getPublishRunSnapshot().jobId, progress: { phase: "exporting", deploymentCreated: false, uploadedFiles: 0 } });
+    await assert.rejects(run, { message: "The publish job could not finish. Check the site before publishing again." });
+    assert.deepEqual(getPublishRunSnapshot(), { status: "errored", startedAtIso: "2026-08-16T12:00:00.000Z", finishedAtIso: "2026-08-16T12:00:00.000Z", target: "github-pages", error: "The publish job could not finish. Check the site before publishing again.", jobId: getPublishRunSnapshot().jobId, progress: { phase: "exporting", deploymentCreated: false, uploadedFiles: 0 } });
     assert.equal(await history.getLast({ workspaceId: routeDeps.workspaceId, target: "github-pages" }), null);
     // A normal refusal can start and settle after the unexpected failure.
     const recovered = await runPublishForTest(deps, { ...input, idGen: routeDeps.idGen, projectName: "" }, clock, history);
@@ -377,14 +377,14 @@ for (const explicit of [false, true]) {
   });
 }
 
-test("an unexpected non-Error publish failure settles the run with its string form and is reported through the snapshot", { timeout: 5000 }, async () => {
+test("an unexpected non-Error publish failure settles the run and reports fixed copy through the snapshot", { timeout: 5000 }, async () => {
   const routeDeps = testRouteDeps();
   const deps: StaticPublishDeps = { credentialSource: fakeCredentialSource(), loadDeployTargets: routeDeps.loadDeployTargets, buildTarget: () => fakeDeployTarget() }; // built before export (it names the URL); idGen fails next
   const history = new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit });
   const input = { ...githubInput(routeDeps), idGen: idGenFailingInsidePublish("opaque failure value"), exportSiteBound: async () => assert.fail("must not export") };
-  await assert.rejects(runPublishForTest(deps, input, clock, history), { message: "opaque failure value" });
+  await assert.rejects(runPublishForTest(deps, input, clock, history), { message: "The publish job could not finish. Check the site before publishing again." });
   assert.equal(getPublishRunSnapshot().status, "errored");
-  assert.equal(getPublishRunSnapshot().error, "opaque failure value");
+  assert.equal(getPublishRunSnapshot().error, "The publish job could not finish. Check the site before publishing again.");
 });
 
 test("a host's destinationConfig refines the recorded replay config from the provider's own metadata", async () => {
@@ -418,7 +418,10 @@ for (const failure of ["returned", "thrown"] as const) {
     const input = { ...githubInput(routeDeps), config: { target: "vercel" } };
     await new Promise<void>(resolve => startPublishRun({ deps: { credentialSource: fakeCredentialSource(), loadDeployTargets: routeDeps.loadDeployTargets, buildTarget: () => target }, input, clock, historyStore: history }, { onSettled: () => resolve() }));
     assert.equal(getPublishRunSnapshot().status, "errored");
-    assert.deepEqual(getPublishRunSnapshot().result, { ok: false, code: "PROVIDER_ERROR", message });
+    const publicMessage = failure === "thrown"
+      ? "The hosting provider could not publish the site. Check its dashboard before publishing again."
+      : "Publishing to vercel failed. Check the provider dashboard before publishing again. Deployment ID: dpl_failed.";
+    assert.deepEqual(getPublishRunSnapshot().result, { ok: false, code: "PROVIDER_ERROR", message: publicMessage });
     assert.equal(await history.getLast({ workspaceId: input.workspaceId, target: "vercel" }), null);
   });
 }
@@ -432,7 +435,7 @@ test('an unexpected manual publish failure never exposes secret shapes in its po
   const input = { ...githubInput(routeDeps), idGen: idGenFailingInsidePublish(failure), exportSiteBound: async () => assert.fail('must not export') };
   await assert.rejects(runPublishForTest(deps, input, clock, history), error => {
     assert.ok(error instanceof Error);
-    assert.match(error.message, /operation id failed/);
+    assert.equal(error.message, "The publish job could not finish. Check the site before publishing again.");
     assert.equal(error.message.includes('PUBLISH_CANARY_90872'), false);
     return true;
   });

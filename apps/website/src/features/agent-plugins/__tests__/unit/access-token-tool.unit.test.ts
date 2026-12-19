@@ -411,9 +411,13 @@ for (const ending of ["expired", "abandoned", "abort"] as const) {
       return exchange;
     });
     const controller = new AbortController();
+    const beforeOpening = Date.now();
     const { pending, exchangeId } = await raise(env.tools, controller.signal);
     assert.equal(env.surfaceExchanges.size(), 1);
-    if (ending === "expired") t.mock.timers.tick(5 * 60 * 1000);
+    if (ending === "expired") {
+      assert.ok(exchange);
+      t.mock.timers.tick(exchange.expiresAtMs() - beforeOpening);
+    }
     else if (ending === "abort") controller.abort();
     else exchange!.close({});
     assert.deepEqual(await pending, { saved: false, reason: ending === "abort" ? "abandoned" : ending });

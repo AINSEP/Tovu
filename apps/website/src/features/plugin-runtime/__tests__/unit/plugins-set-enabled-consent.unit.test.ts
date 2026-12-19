@@ -239,7 +239,7 @@ test("a version changed while the card was open is refused as PLUGINS_STALE_APPR
   let reads = 0;
   const h = harness({ discovery: () => [siteRecord({ version: ++reads === 1 ? "1.0.0" : "1.0.1" })], source: { isSealedHere: async () => false }, confirmEnable: () => true });
   const { outcome } = await answerCard({ tool: h.tool("plugins_set_enabled"), surfaceExchanges: h.surfaceExchanges, input: ENABLE, decision: "confirm" });
-  await assert.rejects(outcome, (error: unknown) => error instanceof ToolInputError && error.message === "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Review and approve it again. Nothing was changed.");
+  await assert.rejects(outcome, (error: unknown) => error instanceof ToolInputError && error.message === "PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Check the installed plugin and retry. Nothing was changed.");
   assert.deepEqual(h.events, ["discover", "readApproval:site-rules", "discover"]);
 });
 

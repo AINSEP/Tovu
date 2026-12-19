@@ -239,7 +239,7 @@ test("a paginated tools/list is drained across pages and the cursor is sent back
   assert.ok(pages.has("page-2"), "the second page was requested with the cursor the server returned");
 });
 
-test("a server that paginates forever is abandoned rather than followed", async () => {
+test("a server that repeats a tools/list cursor is refused", async () => {
   const exchange = new ScriptedMcpHttpExchange({
     respond: (request) => {
       if (request.message?.method !== "tools/list") return politeServer()(request);
@@ -250,7 +250,11 @@ test("a server that paginates forever is abandoned rather than followed", async 
   });
   const session = await connect(exchange);
 
-  await assert.rejects(session.listTools(), /kept returning a tools\/list nextCursor past 20 pages/);
+  await assert.rejects(session.listTools(), (error: unknown) => {
+    assert.ok(error instanceof McpProtocolError);
+    assert.equal(error.code, "MCP_TOOLS_LIST_CURSOR_REPEATED");
+    return true;
+  });
 });
 
 // ---------------------------------------------------------------------------

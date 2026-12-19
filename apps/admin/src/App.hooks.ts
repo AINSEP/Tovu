@@ -1,3 +1,4 @@
+import { ToolInputError } from "@jini-ai/core";
 import { reportAdminBrowserFailure, type AdminBrowserFailureReporter } from "./lib/browser-telemetry";
 import { AdminContentEditorContext, completeAdminContentResponse, createAdminContentExecutors } from "./lib/admin-live-content";
 import { readAgentScreenContext } from "@jini-ai/admin/shell/lib/agent-screen-context";
@@ -805,18 +806,20 @@ export function registerAdminWebMcpTool(
   const registration = toWebMcpTool({
     capability: PUBLISH_CONTENT_CAPABILITY,
     execute: async ({ id, args }) => {
-      if (signal.aborted || !browserAgentSettingsPort.getEnabled({})) throw new Error("WebMCP admin access is disabled or closed");
-      // Jini validates input and checks confirmation before calling this dispatcher.
-      try {
-        const execute = executors["admin."];
-        if (!execute) throw new Error("WebMCP admin executor is missing");
-        return await execute.call(executors, id, args);
-      } catch (error) {
-        const { errorId } = reportFailure({ error, operation: "admin.webmcp.publish.execute", capabilityId: PUBLISH_CONTENT_CAPABILITY.id });
-        throw new Error(`Tovu could not prepare the Publish dialog. Reference ${errorId}.`);
+      if (signal.aborted || !browserAgentSettingsPort.getEnabled({})) {
+        throw new ToolInputError({ message: "WebMCP admin access is disabled or closed" });
       }
+      // Jini validates input and checks confirmation before calling this dispatcher.
+      const execute = executors["admin."];
+      if (!execute) throw new Error("WebMCP admin executor is missing");
+      return await execute.call(executors, id, args);
     },
-  }, { signal });
+  }, {
+    signal,
+    reporter: {
+      record: ({ error }) => reportFailure({ error, operation: "admin.webmcp.publish.execute", capabilityId: PUBLISH_CONTENT_CAPABILITY.id }),
+    },
+  });
   const onFailure = (error: unknown): void => {
     if (signal.aborted) return;
     reportFailure({ error, operation: "admin.webmcp.publish.register", capabilityId: PUBLISH_CONTENT_CAPABILITY.id });

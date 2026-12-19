@@ -13,6 +13,9 @@ import { SKILL_FAILURE_HOST } from "./skill-failure-host";
 
 const defaultSkillsPort = { listSkills, enableSkill, removeSkill };
 const queryHooks = { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate };
+const skillFileRead: typeof packageFilesRead = (query) => query.error && !query.data
+  ? { listing: null, error: SKILL_FAILURE_HOST.describeApiError({ e: query.error, fallback: "Could not load skill files." }) }
+  : packageFilesRead(query);
 const describeFailure: Parameters<typeof useJiniSkillInstall>[0]["describeFailure"] = required => skillFailure({ ...SKILL_FAILURE_HOST, ...required });
 
 function subscribeChanged(listener: () => void) {
@@ -21,7 +24,7 @@ function subscribeChanged(listener: () => void) {
 }
 
 export function useSkillFiles(required: Pick<Parameters<typeof useJiniSkillFiles>[0], "toolId" | "read" | "t">) {
-  return useJiniSkillFiles({ ...required, useFetchQueryHook: useFetchQuery, packageFilesRead, packageFilesViewState, describeFailure });
+  return useJiniSkillFiles({ ...required, useFetchQueryHook: useFetchQuery, packageFilesRead: skillFileRead, packageFilesViewState, describeFailure });
 }
 
 export function useSkillFilesModal(required: Pick<Parameters<typeof useJiniSkillFilesModal>[0], "skill" | "onClose">, optional: Parameters<typeof useJiniSkillFilesModal>[1] = {}) {

@@ -34,13 +34,13 @@ import { startTestServer, extractRouteHandler, createCapturingResponse } from ".
 const WORKSPACE_ID = "workspace-local";
 const RAW_MEMBER_TOKEN = "test-raw-member-session-token-for-content-api-gating";
 
-function buildTestApp(overrides: Partial<RouteDeps> = {}): { app: express.Express; deps: RouteDeps } {
-  const routeErrors = createRouteIncidentReporter().errors;
+function buildTestApp(overrides: Partial<RouteDeps> = {}) {
+  const incidents = createRouteIncidentReporter();
   const deps: RouteDeps = { ...createRouteDeps(), ...overrides };
   const app = express();
   app.use(express.json());
-  registerContentPostGetRoute({ errors: routeErrors, app, deps });
-  return { app, deps };
+  registerContentPostGetRoute({ errors: incidents.errors, app, deps });
+  return { app, deps, incidents };
 }
 
 /** Same `createHash("sha256").update(rawToken).digest("hex")` shape `access-resolver.ts`'s own
@@ -150,8 +150,8 @@ test("GET content post by slug: a workspace with no presentation settings row 40
   }
 });
 
-test("GET content post by slug: an unexpected repo error surfaces as a generic 500", async (t) => {
-  const { app, deps } = buildTestApp();
+test("GET content post by slug: an unexpected repo error returns fixed visitor copy and one incident", async (t) => {
+  const { app, deps, incidents } = buildTestApp();
   const baseUrl = await startTestServer(app, t);
 
   const originalFindBySlug = deps.postRepo.findBySlug.bind(deps.postRepo);
@@ -161,7 +161,13 @@ test("GET content post by slug: an unexpected repo error surfaces as a generic 5
   try {
     const res = await fetch(`${baseUrl}${contentUrl("anything")}`);
     assert.equal(res.status, 500);
-    assert.deepEqual(await res.json(), { error: "internal error" });
+    assert.equal(incidents.entries.length, 1);
+    const errorId = incidents.entries[0]?.meta?.errorId;
+    assert.match(String(errorId), /^ERR-(?:[A-Z0-9]{4}-){3}[A-Z0-9]{4}$/);
+    assert.deepEqual(await res.json(), {
+      error: "The site couldn’t load the post. Reload this page and report this error ID if it keeps happening.",
+      errorId,
+    });
   } finally {
     deps.postRepo.findBySlug = originalFindBySlug;
   }
@@ -186,7 +192,11 @@ test("GET content post by slug: an anonymous caller is 404'd for a members-only 
   assert.equal(res.status, 404, raw);
   assert.doesNotMatch(raw, /Members Only Secret Title/, "the gated title must not leak into the 404 response body");
   assert.doesNotMatch(raw, /MEMBERS_ONLY_SECRET_BODY_TEXT/, "the gated body text must not leak into the 404 response body");
-  assert.deepEqual(JSON.parse(raw), { error: "post 'members-only-post' was not found" }, "must be the SAME shape a nonexistent slug gets -- indistinguishable from 'no such post'");
+  const missing = await fetch(`${baseUrl}${contentUrl("nonexistent-post")}`);
+  assert.equal(missing.status, 404);
+  const missingBody = await missing.json();
+  assert.deepEqual(missingBody, { error: "Could not find the published post." });
+  assert.deepEqual(JSON.parse(raw), missingBody, "gated and nonexistent posts must be indistinguishable");
 });
 
 test("GET content post by slug: an unrelated or malformed cookie header does not grant member access to a gated post", async (t) => {
@@ -244,12 +254,16 @@ for (const visibility of ["paid", "tiers"] as const) {
       memberAccessJson: JSON.stringify({ visibility, tierIds: ["gold"] }),
     });
     await deps.postRepo.save(post);
+    const missing = await fetch(`${baseUrl}${contentUrl("nonexistent-post")}`);
+    assert.equal(missing.status, 404);
+    const missingBody = await missing.json();
+    assert.deepEqual(missingBody, { error: "Could not find the published post." });
     for (const token of [undefined, RAW_MEMBER_TOKEN, expiredToken, "unknown-token"]) {
       const res = await fetch(`${baseUrl}${contentUrl(post.slug)}`, { headers: token ? { cookie: `tovu_member_session=${token}` } : {} });
       const raw = await res.text();
       assert.equal(res.status, 404, raw);
       assert.doesNotMatch(raw, /Tier Secret Title|TIER_SECRET_BODY/);
-      assert.deepEqual(JSON.parse(raw), { error: `post '${post.slug}' was not found` });
+      assert.deepEqual(JSON.parse(raw), missingBody);
     }
     const now = "2026-09-01T00:00:00.000Z";
     await deps.memberTierRepo.save({ id: "gold", workspaceId: WORKSPACE_ID, name: "Gold", slug: "gold", type: "paid", status: "active", visibleInPortal: true, createdAt: now, updatedAt: now, version: 1 });

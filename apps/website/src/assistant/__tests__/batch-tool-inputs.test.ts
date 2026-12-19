@@ -338,7 +338,7 @@ test("local theme asset plans report a refused item in its own result, keep the 
     items: [{ path: "assets/font.woff2" }, { sourcePath: ".env", path: "assets/denied.woff2" }, { root: "site", sourcePath: "icon.ico", path: "assets/icon.ico" }],
   })) as { batch: boolean; total: number; results: { index: number; ok: boolean; error?: string }[] };
   assert.deepEqual(partial.results.map(item => [item.index, item.ok]), [[0, true], [1, false], [2, true]]);
-  assert.match(partial.results[1]!.error!, /matches a denied filename pattern/);
+  assert.equal(partial.results[1]!.error, "This change could not be applied. Check the file and try again.");
   assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(dir, "assets/font.woff2"))), font);
   assert.equal(fs.existsSync(path.join(dir, "assets/denied.woff2")), false);
   assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(dir, "assets/icon.ico"))), icon);

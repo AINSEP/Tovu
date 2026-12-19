@@ -42,7 +42,10 @@ function wrapper({ children }: { children: React.ReactNode }) {
   return <FetchQueryProvider>{children}</FetchQueryProvider>;
 }
 
-vi.mock("@jini-ai/admin/shell/lib/router", () => ({ navigate: vi.fn() }));
+vi.mock("@jini-ai/admin/shell/lib/router", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@jini-ai/admin/shell/lib/router")>(),
+  navigate: vi.fn(),
+}));
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

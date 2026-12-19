@@ -118,8 +118,20 @@ describe("SkillInstallConfirmation", () => {
     document.head.append(style);
     try {
       render(<aside className="admin-chat-dock"><FailedDrop /></aside>);
+      let discovered = false;
+      const skillFile = {
+        name: "SKILL.md", fullPath: "/skill/SKILL.md", isDirectory: false, isFile: true,
+        file: (resolve: (file: File) => void) => resolve(new File(["Skill"], "SKILL.md")),
+      };
       const folder = { name: "skill", fullPath: "/skill", isDirectory: true, isFile: false,
-        createReader: () => ({ readEntries: (_resolve: unknown, reject: (error: Error) => void) => reject(new Error("Could not read skill folder.")) }),
+        createReader: () => ({ readEntries: (resolve: (entries: [typeof skillFile]) => void, reject: (error: Error) => void) => {
+          if (discovered) {
+            reject(new Error("Could not read skill folder."));
+            return;
+          }
+          discovered = true;
+          resolve([skillFile]);
+        } }),
       };
       fireEvent.drop(screen.getByTestId("skill-drop-target"), { dataTransfer: {
         items: [{ kind: "file", getAsFile: () => null, webkitGetAsEntry: () => folder }], files: [], types: ["Files"],

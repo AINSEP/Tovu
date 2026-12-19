@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
-import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, UPLOAD_CAPS, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor, uploadLimitForFile } from "@tovu/contracts/upload-limits";
+import { MEDIA_JSON_UPLOAD_MAX_BYTES, MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, UPLOAD_CAPS, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor, uploadLimitForFile } from "@tovu/contracts/upload-limits";
 import { MEDIA_IMPORT_MAX_BYTES } from "#src/features/media-import/fetch-image";
 import { MEDIA_UPLOAD_JSON_BODY_LIMIT } from "#src/server/inbound/shared/json-body-parsers";
 
@@ -15,10 +15,11 @@ test("the shared contract limit is the exact value the server enforces", () => {
   assert.equal(MEDIA_IMPORT_MAX_BYTES, VIDEO_UPLOAD_LIMIT_BYTES, "assistant URL imports are bounded by the larger video limit while the type is unknown");
 });
 
-test("the upload route's JSON body limit still fits the limit once base64 inflates it", () => {
+test("the upload route fits its inline limit, with larger videos using local import", () => {
   const megabytes = Number.parseInt(MEDIA_UPLOAD_JSON_BODY_LIMIT, 10);
-  const base64Bytes = Math.ceil(VIDEO_UPLOAD_LIMIT_BYTES / 3) * 4;
-  assert.ok(base64Bytes <= megabytes * 1024 * 1024, "a limit-sized video would be refused by the body parser");
+  const base64Bytes = Math.ceil(MEDIA_JSON_UPLOAD_MAX_BYTES / 3) * 4;
+  assert.ok(base64Bytes < megabytes * 1024 * 1024, "the body parser needs room for the full inline limit and its JSON envelope");
+  assert.ok(megabytes * 1024 * 1024 < Math.ceil(VIDEO_UPLOAD_LIMIT_BYTES / 3) * 4, "the inline body parser must not buffer the local import limit");
 });
 
 test("videos get the 500 MiB limit and every other type stays at 50 MiB", () => {

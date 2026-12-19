@@ -44,7 +44,7 @@ test("the default password is non-empty — an empty value would make this whole
 });
 
 test("REGRESSION: the shipped admin UI source does not contain the seeded default password", (t) => {
-  // Guards the real, thrice-recurring bug: apps/admin/src/features/auth/Login.tsx rendering
+  // Guards the real, thrice-recurring bug: apps/admin/src/features/auth sign-in wiring rendering
   // `local dev default: admin / <password>` into the production sign-in page.
   const read = fs.readFileSync.bind(fs);
   const visited: string[] = [];
@@ -52,7 +52,7 @@ test("REGRESSION: the shipped admin UI source does not contain the seeded defaul
   syncBuiltinESMExports();
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
   assert.deepEqual(scanForDefaultCredentialExposure(), []);
-  assert.ok(visited.includes(path.resolve(import.meta.dirname, "../../../../../admin/src/features/auth/Login.tsx")), "the scan must actually inspect Login.tsx");
+  assert.ok(visited.includes(path.resolve(import.meta.dirname, "../../../../../admin/src/features/auth/index.tsx")), "the scan must actually inspect the shipped sign-in entry");
 });
 
 

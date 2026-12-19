@@ -8,6 +8,8 @@
  * `scope.reported` is not enough: it turns true when ANY work in the request reported, and an
  * unrelated earlier report must not silence this failure's own tracker report.
  */
+import { markRouteErrorAnswer } from "@jini-ai/core/contracts/server";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ErrorReportScope } from "@jini-ai/diagnostics/observability/node";
 
@@ -49,7 +51,14 @@ export function wasAdmittedInRequest({ scope, error }: { scope: ErrorReportScope
 /** Only a boundary that owns the actual response may suppress the status-only incident. */
 export function markTerminalResponse(
   { res }: { res: { locals?: Record<string, unknown> } },
-  { errorId }: { errorId?: string } = {},
+  { errorId, receipt }: Partial<ReturnType<ErrorReporter["record"]>> = {},
 ): void {
   if (res.locals) res.locals.terminalResponse = { errorId };
+  // HTTP Kit also checks response provenance before recording an unowned 5xx.
+  if (receipt !== undefined && errorId !== undefined) {
+    markRouteErrorAnswer({ answer: res, failure: {
+      kind: "incident", status: 500, receipt,
+      error: { code: "INTERNAL_ERROR", message: "The request could not be completed.", requestId: errorId },
+    } });
+  }
 }

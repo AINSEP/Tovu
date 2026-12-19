@@ -266,12 +266,12 @@ describe("REQ-15/AC-23: loading and error states", () => {
   });
 
   it("shows an error notice instead of any tab when the initial fetch rejects, with no partial/stale data", async () => {
-    fetchMock.mockRejectedValueOnce(new Error("network down"));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "Plugin list unavailable." }, 409));
     render(<Plugins {...HOST_PLUGIN_SCREEN} />);
 
-    const notice = await screen.findByText("network down", { exact: true });
+    const notice = await screen.findByText("Plugin list unavailable.", { exact: true });
     expect(notice).toHaveClass("notice", "error");
-    expect(notice).toHaveTextContent(/^network down$/);
+    expect(notice).toHaveTextContent(/^Plugin list unavailable\.$/);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 });

@@ -57,7 +57,7 @@ const EXISTING_WIDGET = {
 let fetchMock: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
 
 beforeEach(() => {
-  fetchMock = vi.fn().mockResolvedValue(jsonResponse({ widgets: [EXISTING_WIDGET] }));
+  fetchMock = vi.fn(async () => jsonResponse({ widgets: [EXISTING_WIDGET] }));
   vi.stubGlobal("fetch", fetchMock);
 });
 

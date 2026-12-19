@@ -1,3 +1,4 @@
+import { deferred } from "../../../../../contracts/core/deferred.js";
 import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -199,7 +200,7 @@ test("the composed store closes the sidecar after routine and peer drains, even 
   const contentDbPath = tempSite(t);
   const routineId = await seedRoutine(contentDbPath);
   const lifecycle = await openCompositionStore({ dbPath: ":memory:" }, { overrides: { storeRole: "client" } });
-  const peerDrain = Promise.withResolvers<void>();
+  const peerDrain = deferred<void>();
   lifecycle.beforeClose({ drain: () => peerDrain.promise });
   let routineDrained = false;
   const events: string[] = [];

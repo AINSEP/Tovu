@@ -1,4 +1,4 @@
-import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import { markRouteErrorAnswer, type RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { ownerMfaDepsFrom } from '#src/server/runtime/composition/modules/owner-auth';
 import { sendAdminFailure } from '#src/server/inbound/shared/admin-failure';
 import { isLocalAdminRequest } from './local-admin-request.js';
@@ -70,6 +70,25 @@ function requestDepsFor({ req, admission }: { req: Request; admission: Admission
 export function registerOwnerRecoveryRoutes(admission: Admission, _options: Record<string, never> = {}): void {
   for (const spec of routes) {
     // Bind only the real request, before every gate; no startup request bag is needed.
-    mountPublicRawRoute<OwnerRecoveryRouteDeps>({ errors: admission.errors, app: admission.app, spec, depsForRequest: ({ req }) => requestDepsFor({ req, admission }), failure: ({ res, error }) => failure({ res, error, errors: admission.errors }) });
+    const specWithIncident = { ...spec, handle: async (...[required, options]: Parameters<typeof spec.handle>) => {
+      const reporter = options.reporter ?? admission.errors.reporter;
+      let incident: ReturnType<typeof reporter.record> | undefined;
+      const response = await spec.handle(required, { ...options, reporter: {
+        ...reporter,
+        record: (input, optional) => {
+          const result = reporter.record(input, optional);
+          if (input.operation === "owner.recovery") incident = result;
+          return result;
+        },
+      } });
+      if (response.status === 503 && incident?.receipt) {
+        markRouteErrorAnswer({ answer: response, failure: {
+          kind: "incident", status: 503, receipt: incident.receipt,
+          error: { code: "RECOVERY_UNAVAILABLE", message: "Owner recovery could not be saved.", requestId: incident.errorId },
+        } });
+      }
+      return response;
+    } };
+    mountPublicRawRoute<OwnerRecoveryRouteDeps>({ errors: admission.errors, app: admission.app, spec: specWithIncident, depsForRequest: ({ req }) => requestDepsFor({ req, admission }), failure: ({ res, error }) => failure({ res, error, errors: admission.errors }) });
   }
 }

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { pluginHookFailedBody } from "../plugin-hook-error.js";
 
-test("hook failures redact credentials before logging while preserving the public envelope", (t) => {
+test("hook failures log fixed copy and preserve the public envelope without leaking credentials", (t) => {
   const key = "sk-" + "a".repeat(40);
   const error = new PluginHookFailedError("example", `provider refused key=${key}`);
   const warnings: unknown[][] = [];
@@ -15,6 +14,6 @@ test("hook failures redact credentials before logging while preserving the publi
   assert.equal(warnings.length, 1);
   const logged = String(warnings[0][0]);
   assert.equal(logged.includes(key), false);
-  assert.match(logged, /REDACTED/);
-  assert.equal(logged, redactSecretShapes({ text: `[plugin-runtime] '${error.pluginId}' hook refused a request: ${error.message}` }).text);
+  assert.ok(!logged.includes("provider refused"), "the raw plugin failure is private");
+  assert.equal(logged, "[plugin-runtime] a site plugin (example) refused this save; the content was not saved");
 });

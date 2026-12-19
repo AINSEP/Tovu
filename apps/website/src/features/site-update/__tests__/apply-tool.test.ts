@@ -1,3 +1,4 @@
+import { deferred } from "../../../contracts/core/deferred.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -280,8 +281,8 @@ test("a second approved update cannot capture another backup while the first own
   const runtime = deps.runtime;
   const inner = runtime.backup;
   let captures = 0;
-  const { promise: firstHeld, resolve: releaseFirst } = Promise.withResolvers<void>();
-  const { promise: firstEntered, resolve: enterFirst } = Promise.withResolvers<void>();
+  const { promise: firstHeld, resolve: releaseFirst } = deferred<void>();
+  const { promise: firstEntered, resolve: enterFirst } = deferred<void>();
   runtime.backup = { createBackup: async (required, optional) => {
     if (++captures === 1) { enterFirst(); await firstHeld; }
     return inner.createBackup(required, optional);
