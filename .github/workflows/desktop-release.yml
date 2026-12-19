@@ -115,6 +115,7 @@ jobs:
       github.event.pull_request.draft != true &&
       ((github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'desktop-v')) || startsWith(github.ref, 'refs/tags/desktop-v') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/')))
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -147,6 +148,7 @@ jobs:
           # step's env below); the draft release's notes already say so.
           - { id: win-x64,   os: windows-2025,   arch: x64,   eb: "--win --x64",   out: "Tovu-windows-x64-setup.exe", asar: "release/win-unpacked/resources/app.asar" }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     environment: desktop-release           # secrets live here; optional required reviewer
     defaults: { run: { shell: bash } }
     # mac-x64 only: macos-15-intel cannot reach Apple's CloudKit (actions/runner-images#14924), so a
@@ -414,6 +416,7 @@ jobs:
       github.event.pull_request.draft != true &&
       (!inputs.dry_run && ((github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'desktop-v')) || startsWith(github.ref, 'refs/tags/desktop-v') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/'))))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     environment: desktop-release
     outputs: { ready: "${{ steps.check.outputs.ready }}" }
     steps:
@@ -430,6 +433,7 @@ jobs:
     needs: [gates, store-identity]
     if: github.event.pull_request.draft != true && (!inputs.dry_run && (needs.store-identity.outputs.ready == 'true'))
     runs-on: windows-2025
+    timeout-minutes: 90
     environment: desktop-release
     defaults: { run: { shell: bash } }
     env:
@@ -484,6 +488,7 @@ jobs:
       (!inputs.dry_run && ((github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'desktop-v')) || startsWith(github.ref, 'refs/tags/desktop-v') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/'))))
     needs: [build, assistant-gate]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

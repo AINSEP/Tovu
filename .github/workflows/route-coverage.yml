@@ -47,6 +47,7 @@ jobs:
     # so the floor gate can read `test:cov:server:tiered`'s output instead of a third full run --
     # not attempted here since it needs the `lcov` CLI (or equivalent merge logic), not just Node.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
