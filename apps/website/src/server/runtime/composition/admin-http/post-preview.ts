@@ -15,9 +15,14 @@ import { resolveHtmlEmbedsForRender, resolveWidgetsForRender } from "#src/server
 import { renderBareEntryDocument } from "#src/server/inbound/public-http/http/site/bare-page";
 import { resolveSiteTitleForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/site-title";
 
-import type { ContentRouteDeps } from "#src/server/runtime/composition/modules/content";
+import type { RenderContextResolutionDeps, TemplateRenderDeps } from "#src/server/inbound/public-http/routes/site/pages/render-context/deps";
+import type { RouteDeps } from "#src/server/routes/types";
 
-export async function renderPostPreview({ deps, input }: { deps: ContentRouteDeps; input: PostPreviewRenderInput }, { themeId }: { themeId?: string } = {}): Promise<PostPreviewRenderResult> {
+type PostPreviewDeps = TemplateRenderDeps & RenderContextResolutionDeps
+  & Parameters<typeof createMemberAccessResolver>[0]["deps"]
+  & Pick<RouteDeps, "presentationRepo" | "settingsRepo" | "siteTitlePreservationStore" | "workspaceRepo" | "siteDisplayName">;
+
+export async function renderPostPreview({ deps, input }: { deps: PostPreviewDeps; input: PostPreviewRenderInput }, { themeId }: { themeId?: string } = {}): Promise<PostPreviewRenderResult> {
   return createPostPreviewRenderer({
     getPresentationSettings: async () => {
       const settings = await getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } });

@@ -6,15 +6,18 @@ import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts
 import { createOwnSiteOpener } from "@jini-ai/integrations/web-screenshot/own-site-opener";
 import type { OpenOwnSite } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 import { openLoopbackSiteServer, type FetchPublishedPageDeps } from "@jini-ai/diagnostics/web-evidence/published-page";
+import type { RouteDeps } from "#src/server/routes/types";
 import { getAdminPostByIdOrSlug } from "#src/features/post/index";
 import { renderPostPreview } from "./post-preview.js";
 
-type DraftDeps = Parameters<typeof renderPostPreview>[0]["deps"] & Pick<FetchPublishedPageDeps, "createSiteApp">;
+export type DraftScreenshotDeps = Parameters<typeof renderPostPreview>[0]["deps"]
+  & Pick<FetchPublishedPageDeps, "createSiteApp">
+  & Pick<RouteDeps, "authorize">;
 
 /** A private preview exists only on one capture's ephemeral listener. The public app and
  * the admin preview route keep their normal routing and authentication. */
 export function openScreenshotSite(
-  { deps, required }: { deps: DraftDeps; required?: Parameters<OpenOwnSite>[0] },
+  { deps, required }: { deps: DraftScreenshotDeps; required?: Parameters<OpenOwnSite>[0] },
   options: Parameters<OpenOwnSite>[1] = {},
 ): ReturnType<OpenOwnSite> {
   let preview: { path: string; html: string } | undefined;
@@ -35,7 +38,7 @@ export function openScreenshotSite(
 }
 
 async function draftHtml(
-  { deps, entryId, principalId }: { deps: DraftDeps; entryId: string; principalId: string | undefined },
+  { deps, entryId, principalId }: { deps: DraftScreenshotDeps; entryId: string; principalId: string | undefined },
   { themeId }: { themeId?: string } = {},
 ): Promise<string> {
   if (!principalId) throw new ToolInputError({ message: "Sign in to capture a draft." });
@@ -53,7 +56,7 @@ async function draftHtml(
 }
 
 function previewListener(
-  { deps, page }: { deps: DraftDeps; page: { path: string; html: string } },
+  { deps, page }: { deps: DraftScreenshotDeps; page: { path: string; html: string } },
   options: Parameters<FetchPublishedPageDeps["createSiteApp"]>[0],
 ): ReturnType<FetchPublishedPageDeps["createSiteApp"]> {
   const app = deps.createSiteApp(options);

@@ -151,7 +151,8 @@ import { POST_TOOL_HOST } from "#src/features/post/post-tool-policy";
 // Keep the standalone read tool on the existing registration seam, outside the content barrel.
 import { contributeContentStatsTools } from "@jini-ai/cms/posts/content-stats-tool";
 // Keep assistant contribution ports on the registration seam, outside the general post barrel.
-import { contributePostPreviewTools } from "#src/features/post/preview-tool";
+import { postPreviewDerivedRisk } from "@jini-ai/cms/posts/preview-tool";
+import { buildPostPreviewRegistrations } from "#src/features/post/preview-tool";
 import { contributeRecoveryTools } from "./recovery-tools.js";
 import { contributeTaxonomyTools } from "#src/features/taxonomy/tool-registrations";
 import { actorForMutation } from "./mutation-actor.js";
@@ -680,13 +681,19 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
   installPostTools({ contributions });
-  contributions.contributors.register({ contribution: contributePostPreviewTools({ renderPostPreview: async ({ deps, input }) => {
-    try { return await renderPostPreview({ deps: deps as Parameters<typeof renderPostPreview>[0]["deps"], input }); }
-    catch (error) {
-      if (error instanceof TemplatePreviewRenderError) throw new ToolInputError({ message: `content_post_preview: ${error.message}` });
-      throw error;
-    }
-  } }) });
+  contributions.contributors.register({ contribution: {
+    domain: "post-preview",
+    risk: postPreviewDerivedRisk,
+    build: (deps) => buildPostPreviewRegistrations({ deps, renderer: {
+      renderPostPreview: async ({ input }) => {
+        try { return await renderPostPreview({ deps, input }); }
+        catch (error) {
+          if (error instanceof TemplatePreviewRenderError) throw new ToolInputError({ message: `content_post_preview: ${error.message}` });
+          throw error;
+        }
+      },
+    } }),
+  } });
   // The two publishing tools (2026-09-19; narrowed from three on 2026-09-24 — see
   // `ADS-memory/.local-artifacts/publish-criteria-tool-webmcp-plan-2026-09-24.md` §4 S4):
   // 'is publishing set up' and 'set it up'. Publishing itself now happens only through the admin
@@ -780,7 +787,7 @@ function installWebReadTools(contributions: AssistantToolContributions, { create
     } }), catalog: webScreenshotAgentToolCatalog, permission: WEB_SCREENSHOT_PERMISSION, readInput: readWebScreenshotInput },
     {
       // `themeId` renders an unactivated theme copy through a `createSiteApp({ themeId })` app.
-      openOwnSiteFor: (routeDeps) => (required, options) => openScreenshotSite({ deps: routeDeps as Parameters<typeof openScreenshotSite>[0]["deps"], required }, options),
+      openOwnSiteFor: (routeDeps) => (required, options) => openScreenshotSite({ deps: routeDeps, required }, options),
       // Resolved per call, not at build time: `siteBinding` is read only when a capture is saved,
       // so building the registry never depends on it (same rule as `features/sites/tool-registrations.ts`).
       saveCaptureFilesFor: (routeDeps) => (request) => createCaptureFileWriter({ rootDir: captureRootFor({ siteDir: routeDeps.siteBinding.dir }), lock: captureWriterFence })(request),
