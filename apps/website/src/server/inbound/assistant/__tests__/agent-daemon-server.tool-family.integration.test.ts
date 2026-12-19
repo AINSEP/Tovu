@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createToolRegistry, type ToolRegistry } from "@jini-ai/core";
 import { createRecordingLogger } from "@jini-ai/core/errors/testing";
-import { createInMemoryEventLog, createRunLifecycle, createToolExecutor, type ToolExecutor } from "@jini-ai/daemon";
+import { createDelegatedResultCorrelation, createInMemoryEventLog, createRunLifecycle, createToolExecutor, type ToolExecutor } from "@jini-ai/daemon";
 import { createPrefixToolFamilyPort, delegatedToolExecuteRoute, type DelegatedToolsHttpDeps } from "@jini-ai/daemon/http";
+import { createNodeCredentialCrypto } from "@jini-ai/daemon/run-credentials";
 import { delegatedToolErrorDisclosure } from "#src/assistant/tool-recovery-preset";
 import { daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
@@ -20,11 +21,12 @@ function fixture({ withFamilies = true }: { withFamilies?: boolean } = {}) {
   const executorCalls: unknown[] = [];
   const toolExecutor: ToolExecutor = { ...inner, execute: request => { executorCalls.push(request); return inner.execute(request); } };
   const principalCalls: unknown[] = [];
-  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const delegatedResultCorrelation = createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { delegatedResultCorrelation });
   // The scope's one reporter: the expression's disclosure describes through it, and the route reports through the same instance.
   const incidents = createRouteIncidentReporter();
   const deps = evaluateDaemonExpression<DelegatedToolsHttpDeps>(daemonInitializer("delegatedToolRouteDeps"), {
-    lifecycle, toolExecutor, delegatedToolErrorDisclosure, publishJobRecoveryMessage: () => "", reporter: incidents.reporter, logger: createRecordingLogger().logger,
+    lifecycle, toolExecutor, delegatedToolErrorDisclosure, delegatedResultCorrelation, publishJobRecoveryMessage: () => "", reporter: incidents.reporter, logger: createRecordingLogger().logger,
     resolvePrincipal: (call: unknown) => { principalCalls.push(call); return { id: "editor" }; },
     siteTools: { registry, ...(withFamilies ? { families: createPrefixToolFamilyPort({ registry, familyId: "content_read", selectorKeys: ["resource", "type", "entity", "kind"] }) } : {}) },
   });
