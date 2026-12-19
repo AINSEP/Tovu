@@ -1,4 +1,4 @@
-import { Badge, Button, ConfirmDialog, Dialog, IconButton as KitIconButton, Menu, Notice, Select, Spinner, Switch, Tabs, TextArea, TextField, useConfirmController, SecretInput as KitSecretInput, useOverlayContainer, useSecretReveal } from '@jini-ai/ui-kit/react';
+import { Badge, Button, ConfirmDialog, Dialog, IconButton, Menu, Notice, Select, Spinner, Switch, Tabs, TextArea, TextField, useConfirmController, SecretInput as KitSecretInput, useOverlayContainer, useSecretReveal } from '@jini-ai/ui-kit/react';
 import { useNativeDialog } from '@jini-ai/ui-kit/react/native';
 import { SecretInput, useAgentHandle, useMediaProvidersTab, sortProvidersByConfigured, isEntryPresent, isMarkerOnlyEntry, maskedKeyLabel,
   isProviderBaseUrlInvalid, invalidBaseUrlProviderIds, Icon, useT, SETTINGS_DIALOG_DICTIONARIES, DEFAULT_NOTIFICATIONS_PREFERENCES,
@@ -68,11 +68,6 @@ function RoutineSchedulePicker({ useRecurringSchedulePicker, ...props }: Compone
   };
   // A once/cron routine opens on the picker's daily default, as in routine-schedule-picker.ts.
   return createElement(RecurringSchedulePicker, { ...props, value: toPickerSchedule(props.value), useRecurringSchedulePicker: usePicker });
-}
-
-/** Admin actions take an empty input, while the UI kit passes the native click event. */
-function IconButton({ onPress, ...props }: ComponentProps<AdminKit['components']['IconButton']>) {
-  return createElement(KitIconButton, { ...props, onPress: onPress && (() => onPress({})) });
 }
 
 /** Tovu picks the implementations; @jini-ai/admin only states what it renders. ui-kit facades (not

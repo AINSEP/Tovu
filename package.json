@@ -135,7 +135,7 @@
       "@jini-ai/daemon": "0.7.31",
       "@jini-ai/agent-runtime": "0.7.31"
     },
-    "@jini-ai/core": "0.7.31",
+    "@jini-ai/core": "0.7.32",
     "@jini-ai/db": "$@jini-ai/db",
     "@jini-ai/platform": "0.7.31"
   },
@@ -154,7 +154,7 @@
     "@jini-ai/cms": "0.7.31",
     "@jini-ai/commerce": "0.7.20",
     "@jini-ai/cookie-consent": "0.7.20",
-    "@jini-ai/core": "0.7.31",
+    "@jini-ai/core": "0.7.32",
     "@jini-ai/daemon": "0.7.31",
     "@jini-ai/db": "0.7.31",
     "@jini-ai/desktop-host": "0.7.31",

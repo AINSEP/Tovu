@@ -28,7 +28,7 @@
     "@jini-ai/chat": "0.7.31",
     "@jini-ai/cms": "0.7.31",
     "@jini-ai/cookie-consent": "0.7.20",
-    "@jini-ai/core": "0.7.31",
+    "@jini-ai/core": "0.7.32",
     "@jini-ai/db": "0.7.31",
     "@jini-ai/devops": "0.7.31",
     "@jini-ai/integrations": "0.7.31",
@@ -36,7 +36,7 @@
     "@jini-ai/plugins": "0.7.30",
     "@jini-ai/protocol": "0.7.31",
     "@jini-ai/ui": "0.7.31",
-    "@jini-ai/ui-kit": "0.7.31",
+    "@jini-ai/ui-kit": "0.7.32",
     "@jini-ai/user-management": "0.7.30",
     "@jini-ai/voice": "0.7.31",
     "@mcp-ui/client": "7.1.1",
@@ -122,7 +122,7 @@
     "@tiptap/extension-text": "3.30.5",
     "@tiptap/extension-underline": "3.30.5",
     "@jini-ai/ui": "0.7.31",
-    "@jini-ai/core": "0.7.31",
+    "@jini-ai/core": "0.7.32",
     "jsdom": "$jsdom"
   }
 }
