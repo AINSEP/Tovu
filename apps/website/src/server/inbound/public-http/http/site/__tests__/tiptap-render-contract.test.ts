@@ -1039,7 +1039,8 @@ test("drift guard: the actual editor schema's node and mark vocabulary has contr
   };
   collect(extensions);
   const context: Record<string, unknown> = {
-    ...core, TiptapImage: (await loadPackage("@tiptap/extension-image")).default,
+    ...Object.fromEntries(Object.entries(core).filter(([name]) => name !== "default")),
+    TiptapImage: (await loadPackage("@tiptap/extension-image")).default,
     lowlight: lowlight.createLowlight(lowlight.common), t: (value: string) => value,
   };
   const evaluate = (expression: ts.Expression, file: ts.SourceFile): unknown => {
