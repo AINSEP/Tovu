@@ -1787,3 +1787,11 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Not yet known: whether the dev window ran the new code, or the wait is a different path (first load with no cached snapshot, daemon restart, or the Claude catalog probe itself being slow). No trace was taken.
 - Next check when testing resumes: time Claude's own probe and read `pendingAgentIds` in the snapshot during the wait. Add a test that a fast agent is sendable while a slow CLI is still probing, on a cold start with no cache.
 - Status: OPEN, root unconfirmed.
+
+## 2026-12-18 — Chat link to the site's own preview opens inside the desktop app, with the trailing period in the URL (found by owner screenshots 5:21 PM PT, logged by tovu-63)
+- Seen: desktop 0.1.46-dev, site "do it for me difm". The assistant wrote "…preview at http://127.0.0.1:63376/preview-home." The link opened in the app's Site tab at `/preview-home.` and showed "Cannot GET /preview-home.".
+- Two faults: (1) the chat link was built with the sentence's closing period inside the URL; (2) the click navigated the app window instead of the default browser. Owner wants chat links to open in Chrome or the default browser.
+- Likely cause of (2), unverified: the webview guest policy (apps/desktop/src/main/index.ts:911-915) treats the site's own 127.0.0.1 origin as a supervised guest URL and lets it navigate in-app; only other hosts go to `shell.openExternal`. See also the 12-07 rule that the desktop never opens third-party pages in its own window.
+- Check also: does `/preview-home` exist as a route at all, or did the assistant invent the preview URL (not verified).
+- Next: failing test that a trailing `.`, `,` or `)` is not part of an auto-linked URL, and that a chat link click calls `shell.openExternal`.
+- Status: OPEN, not fixed (owner: log, don't fix now).
