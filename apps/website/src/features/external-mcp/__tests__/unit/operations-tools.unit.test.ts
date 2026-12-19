@@ -63,7 +63,7 @@ test("a reader without configuration failures keeps its exact key set", async ()
 test("probe refusal remains visible to the model with an action", async () => {
   const f = fixture();
   f.operations.probe = async () => ({ ok: false, status: 400, body: { error: "this server is disabled — enable it before probing", code: "MCP_SERVER_DISABLED" } }) as never;
-  await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { name: "ToolInputError", message: "external_mcp_probe_connection: this server is disabled — enable it before probing. Review the server in Settings → External MCP; use external_mcp_test_connection for a configuration-only check." });
+  await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { name: "ToolInputError", message: "external_mcp_probe_connection: this server is disabled — enable it before probing. Review the server in Settings → External MCP." });
 });
 
 for (const id of ["external_mcp_get_admissions", "external_mcp_probe_connection"]) {
