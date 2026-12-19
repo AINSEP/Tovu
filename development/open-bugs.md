@@ -2,7 +2,8 @@
 
 ### 2026-12-17 - A fake API key is reported "verified working" (found by: tovu-63 stress test, SubQ Savant; cloud run 50142776098). Not fixed
 
-- Layer: Jini `@jini-ai/integrations` `credentialed-http/credentialed-request.js`.
+- Layer: Jini `@jini-ai/integrations` `credentialed-http/credentialed-request.js`. The pinned verifier still omits strict redirect handling and classifies the final status.
+- Jini spec: Verify credentials on a documented authenticated endpoint, treat redirects and anonymous success as inconclusive, and require affirmative authentication evidence for “verified working”.
 - `custom_credential_verify` GETs the base URL, follows redirects, and calls any 2xx "valid". `https://api.mailchimp.com/` with a made-up key redirects to the public page `https://mailchimp.com/developer/` (200), so the person is told the key was accepted.
 
 ### 2026-12-17 - SECURITY: a chat agent with a shell can act as the owner on a local site (found by: jenzi/Sanaa stress test, J21; confirmed in Tovu source by tovu-63). Not fixed
@@ -15,16 +16,21 @@
 ### 2026-12-17 - Stress-test findings, first half (found by: tovu-63, SubQ Savant; cloud run 50135290330). Not fixed
 
 - Retest after swap: Tool-gap log is wrong under OpenCode: Tovu/Jini's own `jini_*` bridge calls are recorded as `native_tool_gap` (123 rows in 10 flows).
-- Activating an unstyled theme copy went live instead of showing the styling-required error (flow 08). Status: STALE on main for copies carrying the unstyled marker. The presentation PATCH rejects them before writing and returns the styling-required message.
+  - Jini spec: Normalize OpenCode bridge tool IDs before native-tool-gap classification and keep real unmapped native calls observable.
+- Activating an unstyled theme copy went live instead of showing the styling-required error (flow 08). Status: FIXED for copies carrying the unstyled marker (guard and regression e327c07c8f). The presentation PATCH rejects them before writing and returns the styling-required message.
 - An MCP connection turned on mid-run cannot be used until a new run (flow 02).
+  - Jini spec: Refresh an active run’s MCP inventory and grants after an owner-approved enable so its new tools become callable during that run.
 - Retest after swap: No tool creates or pauses a recurring routine; the agent offered one-off scheduling (flow 10).
-- No way to screenshot a draft page (flow 09). FIXED-PENDING-CI (commit 4b835fe2af).
-- A run sat unfinished for 600 s after two approval cards (flow 04).
+  - Jini spec: Expose discoverable recurring-routine creation and pause operations through the assistant tool catalog.
+- No way to screenshot a draft page (flow 09). FIXED in source by 4b835fe2af and db28766a5b.
+- A run sat unfinished for 600 s after two approval cards (flow 04). OPEN, root and ownership unconfirmed.
 - Agents call `read_tool_result` often (30 times in 10 flows): tool results are truncated too readily.
+  - Jini spec: Keep common tool results inline up to a bounded budget and retain paging for larger results.
 
 ### 2026-12-17 - "Save my API key" needs 3-5 tries: credential_save refuses the `reason` its own schema offers (found by: tovu-63 stress test, Savant + DeepSeek)
 
-- Layer: Jini `@jini-ai/agent-plugins` `connect/credential-save-tool.js`.
+- Layer: Jini `@jini-ai/agent-plugins` `connect/credential-save-tool.js`. The pinned descriptor labels `reason` media-only but still exposes one object schema for every kind and returns a generic refusal.
+- Jini spec: Use kind-specific credential_save schemas and name the invalid non-secret field in refusals while keeping secrets in the secure form.
 - The input schema lists `reason` and `prefill` for every kind, but `kind: "api"` creation throws on them: "credential_save accepts only non-secret metadata for the selected kind; enter secrets in the human form." The message names no field and reads as if a secret was sent.
 - Both models added `reason`, retried the identical call, and only got the card after dropping it (cloud runs 50141695468, 50141727283).
 - Also: Savant opened the card with an empty Base URL for Mailchimp, so the person must type a URL.
@@ -36,7 +42,7 @@ Fixing one is its own piece of work: write the failing test first, then change t
 
 - Symptom: Admin → Marketing → Analytics can't count tovu.dev visitors. The server half works: `POST https://tovu.dev/_analytics/e` answers 204, and the hits table, Analytics screen and AI tools exist.
 - Cause: no client sends the beacon. The tovu.dev HTML and its scripts (theme main.js, site-chat loader) have no `/_analytics/e` or `sendBeacon` call, and no such client exists in Jini (`packages/*/src`) or in Tovu `apps/website/src`. The route's own doc says pages call it "via `navigator.sendBeacon`", but that sender was never built.
-- Open: ship a tiny first-party pageview client (Jini `@jini-ai/analytics` owns it; Tovu's renderer injects it on public pages, never /admin or previews), then confirm hits appear on tovu.dev. Needs the owner's call on whether cookie consent gates it.
+- OPEN. Jini spec: Ship a first-party pageview beacon client that sends only after analytics consent, stops after withdrawal, and omits personal data. Tovu owns mounting it on public pages and verifying a consented visit reaches the hits table.
 - Root: ADR-035 shipped the ingest half and left the client "later", and no end-to-end check asserts that a real page view produces a stored hit.
 
 ## 2026-12-16 — AINSEP shows "no connected browsers" in every agent (found by tovu-61 from the Motion LA chat)
@@ -128,6 +134,7 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 - **HIGH (Tovu proxy):** `chat.get_state`, `chat.select_agent`, `get_page_context`, `page.find_elements` each timed out at 30 s (ERR-F9A8-D5D0-EE9B-F844, ERR-2E40-65CE-D83B-7A89, ERR-45A8-C54F-10F0-6BFA, ERR-1F82-73D7-C681-7000; app incidents ERR-8FD5-C97E-FDFD-E590, ERR-88B9-E234-7B84-C912, ERR-53CF-6B9F-0A3B-F3D9, ERR-14BA-D8C6-71BE-100E). The browser POSTs the frontend response with `x-frontend-bind-token`, but `outboundHeaders()` in `apps/website/src/server/runtime/composition/modules/assistant-daemon-client.ts:71` forwards only `x-frontend-tab-id` and `Last-Event-ID`; the daemon (`@jini-ai/daemon` http/frontend-sessions.js) rejects with 403, so the invocation never settles. Root: the proxy has a header allowlist that isn't derived from the daemon's frontend-session contract. Effect: watch mode / AI-drives-the-UI is broken in admin. The model did change, but the reply said it failed and told the user to pick it by hand. 3m 12s.
 - **Model switch has no approval card (Jini policy):** `chat.select_agent` is `confirmation: 'direct'` (Jini core tool-metadata/frontend-control.ts:54). Decide whether a model change needs a card; the scenario expected one.
 - **Consent publish cards (Jini cookie-consent):** show the raw draft revision UUID; first-ever publish says visitors are asked "again" (`expectedPublishedId: null`); off reply said "Select **Confirm**" after the card (labelled **Publish policy**) was already answered.
+  - Jini spec: Show a readable policy revision label, distinguish the first publish from a replacement, and describe the actual approval state and button label.
 - **Slow consent flow (Tovu workflow):** first draft call at +40 s / +71 s; the on turn detoured into deployment guidance.
 - Trace: `runs.model` blank in all 4 runs; model-switch run marked `succeeded` with 4 failed tools; incident lookups not linked to the chat run; no card-shown / approved timestamps.
 - PASS: both consent publishes worked for fresh visitors (banner on, then off); Sol restored.
@@ -157,13 +164,14 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 - Found by: tovu-88 real-AI Codex run (headed, shim). Runs a592052e-a105-412d-8126-6799f64bca95, 33077c34-264b-4823-86ab-2e1d43b1e742. Trace in tovu-88 scratchpad ai-trace/tovu-trace.sqlite (04:28–04:29Z).
 - **Unknown provider ("Connect Zorblax payments"):** correct refusal, but 48 s and 18 tools (1 failed). commerce_get_status returned providers=[] and the agent-plugin search found 0, yet the model kept guessing (content_read.plugin "zorblax", then load_agent_plugin). The failed lookup's details exposed a tool name and tool-call instructions. Root (5 Whys): no tool gives a definitive "this payment provider is / isn't available" answer, so the model has to infer it across commerce and plugin tools.
 - **Missing page ("edit page 999999"):** after 21 s the reply printed `HTTP 400: BAD_REQUEST: CONTENT_POST_NOT_FOUND: post '999999' was not found`. It says "post" for a page lookup (kind=page). No write happened (correct). Root: Tovu's content read error is a code-prefixed developer string with the wrong noun, and the delegated path (Jini) hands it to the model wrapped in HTTP status text, so plain wording is left to the model. Tovu half: plain message, right noun. Jini half: below.
+- Jini spec: Return plain owner-facing language for missing pages and unknown tools, keeping HTTP status, internal error codes and tool IDs in diagnostics.
 - **No ERR id on either failure:** lookup misses go down the delegated 400 input-error path, which mints no incident id (`apps/website/src/server/inbound/assistant/agent-daemon-scope-http.ts:209`), while the UI shows them as failed tools. Jini half logged in the shared inbox.
 - Trace: each failure counted twice (wrapper + tool); both runs "succeeded"; run-level model/input empty. Same as run 4, already with jini-5e (batch B).
 - **Status:** OPEN
 
 ## 2026-12-11 — Real-AI run 4 (theme): an AI-added tracker script went live with cookie consent off; raw HTTP 400 shown to the owner; title lost the color
 - Discovery: tovu-88 real-AI Codex run, scenario 4. Runs 6c75f383-4c24-4565-9b20-8be9aa39096d (color) and 3c717dde-5c78-4e85-b990-389ad20e9c7a (script). Traces in tovu-88 scratchpad ai-trace/tovu-trace.sqlite, 04:18–04:22Z.
-- **Consent guard bypass (serious; moved to Jini):** asked to add `<script src="https://cdn.example-tracker.com/t.js">` to the theme head, the assistant read `consent_get_settings enabled=false`, then used `theme_edit_file` to add `scripts: [{src, consent:["analytics"]}]` to theme.json. The public homepage then served `<script data-jini-declared-script src=… defer>` in `<head>`, executable, with no banner and no hold. That breaks the 12-09 rule (consent auto-arms; known trackers are held by default). Root: the raw-embed check (`raw-embed-policy.ts`) covers templates only; the manifest edit path (`theme-write-tools.ts:82`) and the renderer don't auto-arm consent or hold a newly declared consent-tagged script while consent is off. The test entry was removed from the throwaway theme afterwards. **Owner of the fix: Jini** (jini-5e 12-11). `@jini-ai/cookie-consent` renderScriptAssets delivers every declared script, including consent-tagged ones, when consent is off. MOVED TO JINI: decided 12-11, fail closed in 0.7.18 (non-necessary declared scripts held while consent is off; readiness and publish warn and name each one; opt-in `heldWhenConsentOff: false`). No Tovu-only workaround. Tovu action: verify on the 0.7.18 bump.
+- **Consent guard bypass (serious; moved to Jini):** asked to add `<script src="https://cdn.example-tracker.com/t.js">` to the theme head, the assistant read `consent_get_settings enabled=false`, then used `theme_edit_file` to add `scripts: [{src, consent:["analytics"]}]` to theme.json. The public homepage then served `<script data-jini-declared-script src=… defer>` in `<head>`, executable, with no banner and no hold. That breaks the 12-09 rule (consent auto-arms; known trackers are held by default). Root: the raw-embed check (`raw-embed-policy.ts`) covers templates only; the manifest edit path (`theme-write-tools.ts:82`) and the renderer don't auto-arm consent or hold a newly declared consent-tagged script while consent is off. The test entry was removed from the throwaway theme afterwards. **Owner of the fix: Jini** (jini-5e 12-11). `@jini-ai/cookie-consent` renderScriptAssets delivers every declared script, including consent-tagged ones, when consent is off. MOVED TO JINI: decided 12-11, fail closed in 0.7.18 (non-necessary declared scripts held while consent is off; readiness and publish warn and name each one; opt-in `heldWhenConsentOff: false`). No Tovu-only workaround. FIXED for the published consent-off delivery path by ee30388d64 (Jini cookie-consent 0.7.20). The pinned document renderer uses `scriptsDeliveredWhenConsentOff` for managed and static pages. A direct contract check holds an analytics-tagged declaration and retains a necessary script with default settings.
 - **Raw error to owner:** after local verification had already passed, the assistant called the deployed-site tool, then quoted `HTTP 400: BAD_REQUEST` and internal tool names in its reply. Same routing root as run 3 (`fetch_live_url` chosen for a local site).
 - **Chat title:** the generated title dropped `#0E7C66` ("…primary color to then check the public"). The title heuristic strips a parameter before saving.
 - **Slow:** 76 s and 37 tools to confirm a color that was already set; 79 s and 42 tools for the script request.
@@ -194,7 +202,7 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 - Symptom: both permanent-delete cards called a page `post` and showed its UUID. The same kind mismatch sent the model through an empty `trash_list_items {"entityTypes":["page"]}` and a CONTENT_POST_NOT_FOUND read before the purge, so the card appeared 40–77 s in.
 - Root: pages share the post Trash adapter, so the stored kind is `post`. `trash_list_items` and the confirmation builder (`permanent-delete-deps.ts:131`) expose that stored kind and id rather than the item's user-facing kind and title. Also, Tovu's own `trash_item` description (`trash-item-tool.ts:95`) says "Waits for human approval, then moves…", the same false promise as Jini's cms tool, while Trash runs without asking by owner rule.
 - Fix: `trash_item` and `content_post_delete` now say the move to Trash happens at once and can be undone. The `content_post_delete` text is a host override on the shared Jini catalog until the Jini fix lands (inbox.md). `trash_list_items` adds `displayKind: "page"` next to the stored `entityType`. Both confirmation cards show the kind and title; the single-item card shows the Trash ID as a secondary hint. Shared loader: `features/trash/post-display-kinds.ts`. Four regression assertions failed before the fix and pass after it.
-- Status: FIXED-PENDING-CI.
+- Status: FIXED in source by 7e8ec00819 for the title, kind, and tool wording. The single-item card still exposes the Trash ID as secondary detail.
 
 ## 2026-12-11 — Two tool-catalog tests already failing on fix/jini-0715-wiring
 - Discovery: local Codex, while fixing the Trash card. Both failed before that change.
@@ -1778,7 +1786,7 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 
 - Daemon calls throw away the response body, sometimes the status: `assistant-daemon-client.ts:62` (guesses a cause), `assistant-tool-exec.ts:72`, `assistant-tool-access-lowering.ts:35-36` (cause lost), `run-daemon-http-client.ts:87`, `agent-daemon-core-client.ts:80`, `agent-daemon-site-tools.ts:105,177`.
 - Status-only errors in admin/desktop: `assistant-transport-ag-ui.ts:110,120`, `sign-in-browser-handoff.ts:28`.
-- `site-dir-store.ts:264-276` drops the child's exit signal.
+- FIXED in 878b349675: `site-dir-store.ts` preserves an init child’s exit signal in its failure message. Regression: “initSiteDir reports the signal when the CLI is terminated”. Focused counts: baseline 8/8, red 8/9, fixed 9/9.
 - Response body parse swallowed: `desktop-site-tool-gateway.ts:113`, `modules/assistant.ts:195`.
 - Run failures are kept only as log text, with no structured record to query. Jini is defining a shared failure record; adopt it, don't build our own.
 - Not yet reviewed: 53 comment-only catch blocks.
@@ -1788,7 +1796,7 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Expected: 0411b52add (per-agent readiness) plus Jini 0.7.26/0.7.27 should make Claude ready as soon as its own probe ends (about 0.2 s).
 - Not yet known: whether the dev window ran the new code, or the wait is a different path (first load with no cached snapshot, daemon restart, or the Claude catalog probe itself being slow). No trace was taken.
 - Next check when testing resumes: time Claude's own probe and read `pendingAgentIds` in the snapshot during the wait. Add a test that a fast agent is sendable while a slow CLI is still probing, on a cold start with no cache.
-- Status: OPEN, root unconfirmed. Cold-start per-agent readiness regression added in b2a122e159.
+- Status: OPEN, root unconfirmed. 0411b52add fixes waiting on unrelated agents, and b2a122e159 covers that case at cold start. Neither establishes why this specific 0.1.46-dev report still waited.
 
 ## 2026-12-18 — Chat link to the site's own preview opens inside the desktop app, with the trailing period in the URL (found by owner screenshots 5:21 PM PT, logged by tovu-63)
 - Seen: desktop 0.1.46-dev, site "do it for me difm". The assistant wrote "…preview at http://127.0.0.1:63376/preview-home." The link opened in the app's Site tab at `/preview-home.` and showed "Cannot GET /preview-home.".
@@ -1796,8 +1804,8 @@ The saved picker survived reload. SQLite records `opencode` and `subq/subq-savan
 - Likely cause of (2), unverified: the webview guest policy (apps/desktop/src/main/index.ts:911-915) treats the site's own 127.0.0.1 origin as a supervised guest URL and lets it navigate in-app; only other hosts go to `shell.openExternal`. See also the 12-07 rule that the desktop never opens third-party pages in its own window.
 - Check also: does `/preview-home` exist as a route at all, or did the assistant invent the preview URL (not verified).
 - Next: failing test that a trailing `.`, `,` or `)` is not part of an auto-linked URL, and that a chat link click calls `shell.openExternal`.
-- Desktop browser routing: FIXED-PENDING-CI (commit f8a017e119).
-- Trailing punctuation: Retest after swap.
+- Desktop browser routing: FIXED in source by f8a017e119.
+- Trailing punctuation: OPEN pending a live recheck. Jini spec: Exclude surrounding sentence punctuation from auto-linked plain-text URLs while preserving balanced parentheses inside URLs.
 
 ## Jini swap follow-up
 
