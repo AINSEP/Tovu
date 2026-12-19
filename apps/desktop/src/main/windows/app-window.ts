@@ -4,13 +4,19 @@
  * which owns the window options and the setup ORDER. `main.ts` passes a `BrowserWindow` factory and
  * `shell.openExternal` in.
  */
-import { installAppWindowNavigationPolicy, isSameOrigin, type ElectronNavigableContents } from "@jini-ai/desktop-host/electron/navigation-policy";
+import { installAppWindowNavigationPolicy, isExternalBrowserUrl, isSameOrigin, type ElectronNavigableContents } from "@jini-ai/desktop-host/electron/navigation-policy";
 import {
   createAppWindow as createGuardedAppWindow,
   type AppWindow,
   type AppWindowOptions,
 } from "@jini-ai/desktop-host/electron/windows";
 import { isHostedMcpSignInLinkPath, isHostedSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
+
+function isLoopbackPreviewUrl({ url }: { url: string }, _optional = {}): boolean {
+  const { hostname, pathname } = new URL(url);
+  return hostname === "127.0.0.1" && pathname !== "/admin" && !pathname.startsWith("/admin/") &&
+    pathname !== "/api" && !pathname.startsWith("/api/");
+}
 
 /** Attach mode's title, and any window opened without a site name. Every site's admin page sets the
  *  same `document.title`, which the Jini window pins away, so this is what the Window menu shows. */
@@ -50,10 +56,19 @@ function createAppWindow<W extends AppWindow<ElectronNavigableContents>>(
         const { pathname } = new URL(target);
         return isHostedMcpSignInLinkPath({ pathname }) || isHostedSignInLinkPath({ pathname });
       };
-      installAppWindowNavigationPolicy({ contents, appOrigin, isExternalSignInUrl, openExternal: ({ url: target }) => {
-        if (isExternalSignInUrl({ url: target })) openExternalSignIn?.({ url: target, contents });
-        else openExternal({ url: target });
-      } });
+      installAppWindowNavigationPolicy({ contents, appOrigin, openExternal });
+      contents.setWindowOpenHandler(({ url: target }) => {
+        if (!isExternalBrowserUrl({ raw: target })) return { action: "deny" };
+        if (isExternalSignInUrl({ url: target })) {
+          openExternalSignIn?.({ url: target, contents });
+          return { action: "deny" };
+        }
+        if (isSameOrigin({ candidate: target, reference: appOrigin }) && !isLoopbackPreviewUrl({ url: target })) {
+          return { action: "allow" };
+        }
+        openExternal({ url: target });
+        return { action: "deny" };
+      });
     },
   } }, { partition, selftest, trackWindow });
 }
