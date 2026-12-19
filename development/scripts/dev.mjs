@@ -14,7 +14,7 @@
  *    `npx -> tsx -> node` chain. Killing the direct child killed `npx`, leaving the real `node`
  *    daemon reparented to PID 1, still holding port 4319 and an open handle on `infra/content.db`.
  *    The next `npm run dev` then collided with it. Every child here is spawned `detached` into its
- *    own process group and torn down with `process.kill(-pid)`, which reaps grandchildren.
+ *    own process group, with Jini managing teardown of the child and its descendants.
  *
  * 3. **Silent port collisions.** Nothing checked whether a port was already taken, so a stale
  *    process turned into a mystery instead of an error. Preflight below names the PID and command
@@ -46,7 +46,7 @@ import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { probeLoopbackHttp } from "@jini-ai/platform/net";
 import { createNodeAtomicFilesystem, createNodeDirectoryWorkspace, upsertEnvLine, writeFileAtomic } from "@jini-ai/platform/fs";
 import { createCommandInvocation } from "@jini-ai/platform/command";
-import { listProcessSnapshots, stopProcesses } from "@jini-ai/platform/process";
+import { launchChild, listProcessSnapshots, stopAll, stopLaunchedChild, stopProcesses } from "@jini-ai/platform/process";
 
 import { devSitesHome, prepareDevSitesHome } from "./dev-sites-home.mjs";
 import { apiWatchArgs } from "./dev-api-watch.mjs";
@@ -181,40 +181,14 @@ function preflight({ lite = false } = {}) {
   process.exit(1);
 }
 
-const children = [];
 let shuttingDown = false;
 /** Children whose next exit is a requested restart, not a crash (see `createApiRestarter`). */
 const plannedExits = new WeakSet();
 
-/** Kill a child's whole process group, so `npx -> tsx -> node` chains die with it. */
-function killGroup(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  try {
-    process.kill(-child.pid, "SIGTERM");
-  } catch {
-    try {
-      child.kill("SIGTERM");
-    } catch {
-      /* already gone */
-    }
-  }
-}
-
 function shutdown(code) {
   if (shuttingDown) return;
   shuttingDown = true;
-  for (const c of children) killGroup(c);
-  // Give groups a moment to exit cleanly, then hard-kill anything left and go.
-  setTimeout(() => {
-    for (const c of children) {
-      try {
-        process.kill(-c.pid, "SIGKILL");
-      } catch {
-        /* gone */
-      }
-    }
-    process.exit(code);
-  }, 1500).unref();
+  void stopAll({ graceMs: 1500 }).finally(() => process.exit(code));
 }
 
 /**
@@ -325,14 +299,14 @@ function start(name, command, args, env) {
   const childEnv = buildDevChildEnv({ parent: process.env, env });
   const executable = process.platform === "win32" && ["npx", "npm"].includes(command) ? `${command}.cmd` : command;
   const invocation = createCommandInvocation({ command: executable, args, env: childEnv });
-  const child = spawn(invocation.command, invocation.args, {
+  const { child } = launchChild({
+    command: invocation.command,
+    args: invocation.args,
     cwd: REPO_ROOT,
     stdio: name === "api server" ? ["inherit", "pipe", "inherit"] : "inherit",
-    detached: true, // own process group — required for killGroup to reap grandchildren
     env: childEnv,
     windowsVerbatimArguments: invocation.windowsVerbatimArguments,
-    windowsHide: true,
-  });
+  }, { wrapper: "sibling", spawn: ({ command, args }, options) => spawn(command, args, { ...options, windowsHide: true }) });
   if (name === "api server" && child.stdout) observeDevApiAttachment({ stdout: child.stdout, dir: env.TOVU_SITE_DIR });
   child.on("error", (error) => {
     console.error(`\ntovu dev: failed to start ${name}:`, error.message);
@@ -343,18 +317,13 @@ function start(name, command, args, env) {
   child.on("close", (code, signal) => {
     const kind = classifyChildExit({ shuttingDown, planned: plannedExits.has(child), code,
       attached: name === "api server" && devAttachment?.dir === env.TOVU_SITE_DIR });
-    if (kind === "ignore") return;
-    if (kind === "planned" || kind === "attached") {
-      children.splice(children.indexOf(child), 1);
-      return;
-    }
+    if (kind === "ignore" || kind === "planned" || kind === "attached") return;
     console.error(
       `\ntovu dev: ${name} exited (code ${code ?? "none"}, signal ${signal ?? "none"}) — ` +
       "shutting the other half down so you don't get a half-running stack.\n"
     );
     shutdown(code === 0 ? 1 : (code ?? 1));
   });
-  children.push(child);
   return child;
 }
 
@@ -546,20 +515,7 @@ export async function stopChildGroup({ child }, { graceMs = 8000, platform = pro
     await stopWindowsTree({ child, snapshots, stop });
     return;
   }
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {
-        /* gone */
-      }
-    }, graceMs);
-    child.once("exit", () => {
-      clearTimeout(timer);
-      resolve();
-    });
-    killGroup(child);
-  });
+  await stopLaunchedChild({ child }, { graceMs });
 }
 
 /** Resolves once nothing listens on any API/daemon port, or false at the bounded deadline.
