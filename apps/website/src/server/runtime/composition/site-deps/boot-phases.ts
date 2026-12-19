@@ -89,13 +89,13 @@ interface ComposeSiteServicesPhaseRequired {
   observability: () => ReturnType<typeof composeProviderLifecyclePhase>["observability"];
 }
 
-export function composeSiteServicesPhase(required: ComposeSiteServicesPhaseRequired, _optional = {}) {
+export function composeSiteServicesPhase(required: ComposeSiteServicesPhaseRequired, { mediaStorageReady }: { mediaStorageReady?: Promise<void> } = {}) {
   const { observability, mediaAccessEvidence, dbPath, overrides, onStoreClose, lifecycleTracker, routeDepsBuiltForPluginHost, formCollectionProviders, agentPluginLayout, resolvedSiteBinding, kernel, blobStore, storeBound, workspaceId, mediaProviders, assetBlobRepo, mediaRepo, postRepo, mediaContentTypeStore, routeDeps, consoleLogger } = required;
   logMediaProviderRefusals({ refusals: mediaProviders.refusals });
   const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo } = composeStoreBasics({ kernel, workspaceId, agentPluginLayout });
   const { pluginRuntime } = composeSitePluginRuntime({ lifecycleTracker: lifecycleTracker, routeDepsBuiltForPluginHost: routeDepsBuiltForPluginHost, workspaceId, clock, pluginActivationRepo, resolvedSiteBinding, contentTypeRepo: () => contentTypeRepo, idGen, outbox: () => outbox, overrides });
   const { identity, settingsPrincipals, adminPasswordResetReady, presentationRepo, settingsRepo, settingsReady, seoReady, commentsSettingsReady, assistantSettingsReady, executionSettingsReady, settingsUiTabsReady, analyticsSettingsReady, siteTitlePreservationStore, siteDisplayName, siteTimeZone, siteTitleSettingsDeps, siteSettingsReady, siteTitleReady } = composeIdentitySettings({ kernel, workspaceId, clock, idGen, storeBound, overrides, dbPath });
-  const { menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, commentsReady, transformDefinitionRepo, mediaTransformReady, blobHydrationReady } = startBootData({ kernel, clock, workspaceId, dbPath, idGen, resolvedSiteBinding, blobStore, consoleLogger });
+  const { menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, commentsReady, transformDefinitionRepo, mediaTransformReady, blobHydrationReady } = startBootData({ kernel, clock, workspaceId, dbPath, idGen, resolvedSiteBinding, blobStore, consoleLogger }, { ...(mediaStorageReady ? { mediaStorageReady } : {}) });
   const { outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink, assetRenditionRepo } = composeEventsOrigin({ kernel, clock, workspaceId, activeTraceparent: () => observability().activeTraceparent?.() });
   const { entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark, widgetBindingRepo, entryRefsRepo, formDefinitionRepo } = composeContentRepos({ kernel, workspaceId, storeBound, mediaAccessEvidence });
   const { trashRegistry, trashRepo, taxonomyFollowUpOutbox, formDeliveryRepo } = composeTrashStores({ kernel, workspaceId, outbox, clock, idGen });
