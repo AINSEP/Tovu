@@ -1,3 +1,4 @@
+import { deferred } from "../../../../contracts/core/deferred.js";
 import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -118,8 +119,8 @@ test("two concurrent in-flight requests are tracked independently — one reques
   const { port, calls } = createSpyObservabilityPort();
   t.mock.method(performance, "now", () => 0);
   const logs: Record<string, unknown>[] = [];
-  const firstStarted = Promise.withResolvers<void>();
-  const secondStarted = Promise.withResolvers<void>();
+  const firstStarted = deferred<void>();
+  const secondStarted = deferred<void>();
   let welcomeResponse: express.Response | undefined;
   let errorResponse: express.Response | undefined;
   const app = express();

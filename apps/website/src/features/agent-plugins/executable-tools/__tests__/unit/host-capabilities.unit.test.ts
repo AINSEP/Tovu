@@ -3,6 +3,7 @@
  * (request shape, https-only, no redirects, bounded and never-truncated bodies, bodiless statuses),
  * the declared-origin gate, and the per-call capability scoping. Typed fakes only; no network.
  */
+import { deferred } from "../../../../../contracts/core/deferred.js";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -159,8 +160,8 @@ test('T13: a confirmed call refuses a token for a connection absent from its fro
 });
 
 test('T23: aborting a tool propagates to its in-flight HTTP request even with a plugin signal', async () => {
-  const started = Promise.withResolvers<HttpRequest>();
-  const reply = Promise.withResolvers<HttpResponse>();
+  const started = deferred<HttpRequest>();
+  const reply = deferred<HttpResponse>();
   const http: HttpClientPort = { async send({ request }) { started.resolve(request); return reply.promise; } };
   const { port } = capabilitiesWith({ http });
   const tool = new AbortController();

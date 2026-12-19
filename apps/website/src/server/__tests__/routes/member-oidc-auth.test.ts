@@ -1,3 +1,4 @@
+import { deferred } from "../../../contracts/core/deferred.js";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { membersMailTransport } from "#src/features/members/mail-transport";
@@ -142,8 +143,8 @@ test("OIDC start and callback bind consent to their own requests and report only
   const f = fixture();
   const events: ProductEvent[] = [];
   const paths: string[] = [];
-  const requested = Promise.withResolvers<void>();
-  const failed = Promise.withResolvers<void>();
+  const requested = deferred<void>();
+  const failed = deferred<void>();
   f.members.visitorTracker = createTracker({ productAnalytics: {
     capture(event) {
       events.push(event);
@@ -218,7 +219,7 @@ for (const override of [{ iss: "https://attacker.example" }, { aud: "wrong" }, {
 test("an OIDC start the provider cannot serve redirects to sign-in and reports one bounded failure, never a request", { timeout: 5000 }, async t => {
   const f = fixture();
   const events: ProductEvent[] = [];
-  const failed = Promise.withResolvers<void>();
+  const failed = deferred<void>();
   f.members.visitorTracker = createTracker({ productAnalytics: {
     capture(event) { events.push(event); if (event.name === "member_sign_in_failed") failed.resolve(); },
     identify() {},
@@ -370,7 +371,7 @@ test("OIDC email verification reports the committed member session without inclu
   const f = fixture({ email: "person@custom.example" });
   const base = await startTestServer(f.app, t);
   const proof = await emailContinuation(f, base);
-  const captured = Promise.withResolvers<void>();
+  const captured = deferred<void>();
   const events: ProductEvent[] = [];
   const proofPaths: string[] = [];
   f.members.visitorTracker = createTracker({ productAnalytics: {

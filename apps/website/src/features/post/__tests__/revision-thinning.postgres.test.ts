@@ -1,3 +1,4 @@
+import { deferred } from "../../../contracts/core/deferred.js";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -103,8 +104,8 @@ test("undo reference written during apply keeps its target", async () => {
 
   // The change-set insert joins this open transaction; its fence is held until the commit.
   const changeSets = new SqliteChangeSetRepo({ store: first });
-  const { promise: held, resolve: holding } = Promise.withResolvers<number>();
-  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const { promise: held, resolve: holding } = deferred<number>();
+  const { promise: gate, resolve: release } = deferred<void>();
   const writer = first.transaction(async () => {
     const [{ pid }] = await first.query(sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`);
     await changeSets.insert({
@@ -120,7 +121,7 @@ test("undo reference written during apply keeps its target", async () => {
   let applying: ReturnType<typeof binding.apply> | undefined;
   try {
     const writerPid = await Promise.race([held, deadline, writer.then(() => { throw new Error("undo writer completed before releasing the fence"); })]);
-    const { promise: readerReady, resolve: identifyReader } = Promise.withResolvers<number>();
+    const { promise: readerReady, resolve: identifyReader } = deferred<number>();
     applying = second.transaction(async () => {
       const [{ pid }] = await second.query(sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`);
       identifyReader(pid);
