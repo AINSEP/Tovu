@@ -72,9 +72,9 @@ export function createPublicJsonRoutePorts(
     } }),
     onError: ({ res, error }) => {
       if (error instanceof RouteRefusalError) { writeRefusal({ res, error }); return; }
-      const { errorId } = reportServerFailure({ error, operation: required.operation }, { reporter: reporter ?? failureReporterOf({ res }), res });
-      markTerminalResponse({ res }, { errorId });
-      res.status(required.status ?? 500).json({ error: required.visitorError, errorId });
+      const incident = reportServerFailure({ error, operation: required.operation }, { reporter: reporter ?? failureReporterOf({ res }), res });
+      markTerminalResponse({ res }, incident);
+      res.status(required.status ?? 500).json({ error: required.visitorError, errorId: incident.errorId });
     },
     onReturnedError: writeReturnedFailure,
     requestFacts: routeRequestFactsFor,

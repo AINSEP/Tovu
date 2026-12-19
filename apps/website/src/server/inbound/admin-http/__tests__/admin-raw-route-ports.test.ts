@@ -1,6 +1,7 @@
 import { NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -211,8 +212,9 @@ test("raw custom failure text is preserved with exactly one site incident", asyn
   const app = fakeAdminApp();
   const spec = defineRawRoute<object>({ method: "get", path: "/custom-raw", handle: async () => { throw new Error("private raw canary"); } });
   mountPublicRawRoute({ app, errors, origin: { originPolicy: { isSameOrigin: () => true } }, spec, deps: {}, failure: ({ res, error }) => {
-    const { errorId } = reportServerFailure({ error, operation: "custom:raw" }, { reporter: fixture.reporter });
-    res.status(503).type("text/plain").send(`Custom failure. Error ID: ${errorId}`);
+    const incident = reportServerFailure({ error, operation: "custom:raw" }, { reporter: fixture.reporter });
+    markTerminalResponse({ res }, incident);
+    res.status(503).type("text/plain").send(`Custom failure. Error ID: ${incident.errorId}`);
   } });
   const server = await listen({ app });
   t.after(server.close);
