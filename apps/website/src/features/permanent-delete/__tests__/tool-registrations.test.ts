@@ -39,7 +39,9 @@ function harness(id: string, input: unknown, permission: string) {
       };
     },
   };
-  const registration = buildPermanentDeleteRegistrations(deps, { surfaceExchanges: store, assertChatDeleteAllowed: async () => {} }).find(r => r.descriptor.id === id)!;
+  const registration = buildPermanentDeleteRegistrations({
+    ...deps, authorize: (...args) => deps.authorize(...args), prepare: (...args) => deps.prepare(...args),
+  }, { surfaceExchanges: store, assertChatDeleteAllowed: async () => {} }).find(r => r.descriptor.id === id)!;
   const controller = new AbortController();
   const ctx: ToolExecutionContext = { executionId: "e-1", principal: { id: "owner" }, run: { id: "r-1" }, input, signal: controller.signal };
   // Mutable here so each case can install its own emitter; `ToolExecutionOptions` itself is readonly.
