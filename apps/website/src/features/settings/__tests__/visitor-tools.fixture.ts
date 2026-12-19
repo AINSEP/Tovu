@@ -1,5 +1,5 @@
 import { ensureSettingDefinitions, InMemorySettingsRepo, type SetValueRequired } from "@jini-ai/core/settings";
-import { ensurePublicAssistantSettingDefinitions } from "../../../assistant/public-assistant-settings.js";
+import { ensurePublicAssistantSettingDefinitions } from "../public-assistant-settings.js";
 import { readVisitorToolPolicy } from "../../../assistant/site/visitor-tool-settings.js";
 import { writeVisitorTools } from "@jini-ai/cms/settings/site/visitor-tools-write";
 import { SETTINGS_WRITE_POLICIES, VISITOR_TOOLS_HOST } from "../settings-write-policies.js";
