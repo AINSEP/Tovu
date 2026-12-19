@@ -22,16 +22,14 @@ Before debugging a CI, Codex, Jini-package, packaging or database problem, searc
 - On the first user message in this repository, boot with `AI-Dev-Shop/AGENTS.md` loaded before any substantive reply.
 - If `AI-Dev-Shop/AGENTS.md` is missing or unreadable, state that explicitly and stop.
 
-## Jini First (owner, 2026-10-01)
+## Jini First (owner, 2026-12-19)
 
 - Tovu, Zana, Open Marketing and future AI-native products reuse the same `@jini-ai/*` packages. Zana and Open Marketing import only from Jini, never from Tovu.
-- Before adding generic code to Tovu, build it in a `@jini-ai/*` package instead. Generic means anything another product could use, such as:
-  - auth, OAuth, credentials, outbound HTTP and rate limits
-  - MCP, the agent/tool runtime and chat
-  - the admin shell and widgets, and the desktop shell
-  - observability and dev/release tooling
-- Inject dependencies as ports. Every public function or factory takes `(requiredArgs, optionalArgs)`: two objects, and no positional scalars. Tovu keeps only CMS/site-specific code and thin adapters.
-- If it can't go into Jini right now, say so, and add it to the backlog in `ADS-memory/.local-artifacts/tovu-to-jini-extract/SURVEY.md`.
+- Before writing any generic code, search Jini's capability inventory with `rg -ni '<capability>' /Users/la/Programming/Jini/CAPABILITIES.md`. In Cloud, use `/workspace/Jini/CAPABILITIES.md` or the equivalent sibling checkout. If the checkout is absent, search `node_modules/@jini-ai/*/README.md` and check the published packages' `package.json` exports for available entry points.
+- Generic code includes anything another product could use, such as auth and OAuth, credentials, outbound HTTP and rate limits, routines and scheduling, connectors, voice, charts, MCP, agent runtimes and chat, shared shells and widgets, observability, and dev/release tooling.
+- If Jini provides the capability, use its published entry point. Keep Tovu code to product-specific glue, including CMS/site code and thin adapters.
+- If Jini lacks the capability, stop the generic implementation in Tovu. Write a one-line gap spec in `ADS-memory/.local-artifacts/tovu-to-jini-extract/SURVEY.md` and ask for the capability in Jini. When citing the gap in a PR, include that file in the same PR with `git add -f ADS-memory/.local-artifacts/tovu-to-jini-extract/SURVEY.md` because its directory is ignored by default.
+- Inject dependencies as ports. Every public function or factory takes `(requiredArgs, optionalArgs)`, two objects with no positional scalars.
 
 ## Always Consult
 
