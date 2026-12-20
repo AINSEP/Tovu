@@ -165,7 +165,7 @@ test("the parent-child exit protocol distinguishes occupied ports, daemon parkin
 
 test("installed launchers still hand over the same startup-only credential names and control mode switch", () => {
   assert.deepEqual([...STARTUP_SECRET_KEYS].sort(), [
-    "JINI_DESKTOP_RENDER_TOKEN", "TOVU_ADMIN_PASSWORD", "TOVU_AGENT_DAEMON_TOKEN",
+    "JINI_DESKTOP_RENDER_TOKEN", "TOVU_ADMIN_PASSWORD", "TOVU_AGENT_DAEMON_TOKEN", "TOVU_DESKTOP_LAUNCH_COOKIE",
     "TOVU_DESKTOP_MCP_HANDOFF_TOKEN", "TOVU_DESKTOP_MCP_TOKEN", "TOVU_TOOL_EXEC_TOKEN",
   ]);
   assert.equal(DESKTOP_AGENT_SERVICE_ENV, "TOVU_DESKTOP_AGENT_SERVICE");
