@@ -69,7 +69,7 @@ export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
       "Arguments: query — non-empty search text (e.g. 'bar chart', 'button'); limit — optional integer between 1 and 25 (defaults to 10, clamped to bounds).\n" +
       "Returns: Array of matching component catalog entries with component ids and summaries to pass to describe_component.\n" +
       "Side effects: None; reads the site's live chart-provider snapshot and searches the in-memory catalog without writing anything.\n" +
-      "Fails when: authorization denies callers lacking admin.assistant.use, throws ToolInputError if query is missing/invalid, or throws Error ('The component catalog is unavailable right now.') if the host chart snapshot reader is absent.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, throws ToolInputError if query is missing/invalid, or propagates failures while reading the live chart-provider snapshot.\n" +
       'Keywords: find chart component, UI widgets, component library. Example requests: "What chart components can you draw?"; "Find a UI widget for showing metrics".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
@@ -91,7 +91,7 @@ export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
       "Arguments: id — exact component id returned by search_components (e.g. 'shadcn.button', 'recharts.bar-chart').\n" +
       "Returns: The component's catalog entry including its id, props schema, and metadata for building assistant_render_ui nodes.\n" +
       "Side effects: None; read-only lookup against the site's live component catalog.\n" +
-      "Fails when: authorization denies callers lacking admin.assistant.use, throws ToolInputError if id is missing, throws Error ('component \'<id>\' was not found') for unknown ids, or throws Error if the component catalog snapshot is unavailable.\n" +
+      "Fails when: authorization denies callers lacking admin.assistant.use, throws ToolInputError if id is missing, throws Error ('component '<id>' was not found') for unknown ids, or propagates failures while reading the live chart-provider snapshot.\n" +
       'Keywords: component props, widget schema, chart options. Example requests: "What options does the bar chart component take?"; "Show me the fields for the button UI component".',
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },

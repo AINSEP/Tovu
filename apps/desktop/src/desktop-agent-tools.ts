@@ -61,7 +61,7 @@ function navigateTool({ navigate }: { navigate: DesktopAgentToolDeps["navigate"]
       description:
         `Switch the Tovu desktop app's visible top-level screen to one of its supported sections (${NAVIGABLE_SECTIONS.join(", ")}).\n` +
         "Use when: the user asks to open or switch to a top-level section of the Tovu desktop shell, such as Projects or Marketplace.\n" +
-        "Don't use when: opening or focusing a specific tracked site's tab (use site_open instead), opening a site's folder in the OS file manager (use desktop.reveal_site_folder instead), listing tracked sites (use desktop.list_sites instead), or navigating pages inside a website's admin panel.\n" +
+        "Don't use when: opening or focusing a specific tracked site's tab (use site_open if the desktop MCP host exposes it), opening a site's folder in the OS file manager (use desktop.reveal_site_folder instead), listing tracked sites (use desktop.list_sites instead), or navigating pages inside a website's admin panel.\n" +
         `Arguments: section — required string; must be one of: ${NAVIGABLE_SECTIONS.join(", ")}.\n` +
         'Returns: { text: "Switched to <section>." } on success, or { text: "Unknown section ...", isError: true } when section is invalid.\n' +
         "Side effects: Switches the active top-level screen shown in the Tovu desktop app window; changes no site files, content, or tracked-project data.\n" +

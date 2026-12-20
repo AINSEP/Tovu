@@ -355,9 +355,14 @@ const SITES_MCP_TOOLS: readonly ToolEntry[] = Object.freeze([
   Object.freeze({
     name: "list_sites",
     description:
-      "List the Tovu websites this desktop app is tracking, with the absolute folder path of each. " +
-      "Call this first whenever a request concerns a specific site — the `siteDir` values it returns " +
-      "address legacy folder tools. Use the opaque id for Open, Power and operation receipts.",
+      "List the Tovu websites tracked by this desktop app and show whether their folders are present.\n" +
+      "Use when: identifying which tracked site the operator means or looking up its current reference before calling another desktop site tool.\n" +
+      "Don't use when: you need a site's content or the currently focused desktop surface; use the site's tools or get_page_context respectively.\n" +
+      "Arguments: None; pass {}.\n" +
+      "Returns: { sites, count }; each row has siteDir, name, origin, addedAt, and present, plus id and lifecycle when available. Use siteDir for folder tools and id for site_open, site_power, or power receipt lookup.\n" +
+      "Side effects: None; reads the desktop project list and checks the folders.\n" +
+      "Fails when: the project list or folder status cannot be read. A missing site folder is reported as present: false.\n" +
+      "Keywords: tracked websites, local projects, site folder path. Example requests: \"List my websites\"; \"Where is my site stored?\"",
     inputSchema: Object.freeze({ type: "object", properties: {}, additionalProperties: false }),
     annotations: Object.freeze({ title: "List Tovu websites", readOnlyHint: true }),
     handler: listSites,
@@ -365,10 +370,14 @@ const SITES_MCP_TOOLS: readonly ToolEntry[] = Object.freeze([
   Object.freeze({
     name: "add_site_pointer",
     description:
-      "Add an EXISTING Tovu website to this app's list of websites by its folder path. The folder is " +
-      "only pointed at: it is never moved, copied, renamed, or written to, and no new site is ever " +
-      "created — a folder that is empty or is not already a complete Tovu site is refused with the " +
-      "reason. Use this when someone wants a site they already have to show up in the app.",
+      "Add an existing Tovu website to the desktop project list by pointing to its folder.\n" +
+      "Use when: the operator wants a complete site already on disk to appear in Projects.\n" +
+      "Don't use when: creating a new site, copying site files, or locating an already tracked site (use list_sites).\n" +
+      "Arguments: siteDir — absolute path to the existing site folder containing config.json and .site-meta.json.\n" +
+      "Returns: { siteDir, alreadyTracked, alreadyDismissed } distinguishes a new pointer, an existing pointer, or restoration of a previously dismissed project.\n" +
+      "Side effects: Updates desktop project tracking as needed; leaves the site folder and files intact.\n" +
+      "Fails when: siteDir is missing, unusable, or does not identify a complete Tovu site; the error gives the reason.\n" +
+      "Keywords: track site folder, import existing project, restore project pointer. Example requests: \"Add this existing site to Projects\"; \"Bring my dismissed site back.\"",
     inputSchema: Object.freeze({
       type: "object",
       properties: {
@@ -390,10 +399,14 @@ const SITES_MCP_TOOLS: readonly ToolEntry[] = Object.freeze([
   Object.freeze({
     name: "reveal_site_folder",
     description:
-      "Open a tracked site's folder in the operator's file manager so they can work with it " +
-      "directly — this is how to help someone DELETE, move, back up, or inspect a site: take them " +
-      "to it and let them do it. Changes nothing and deletes nothing. Only folders already in the " +
-      "app's list of websites can be opened.",
+      "Open a tracked site's folder in the operator's file manager.\n" +
+      "Use when: the operator wants to inspect the folder or handle a move, backup, or deletion themselves.\n" +
+      "Don't use when: you only need the folder path (use list_sites), want to open a site tab (use site_open), or need to change files.\n" +
+      "Arguments: siteDir — absolute tracked folder path from list_sites.\n" +
+      "Returns: { siteDir, revealed: true } with text reporting that the file manager was opened.\n" +
+      "Side effects: Opens the file manager; leaves the project registry and files intact.\n" +
+      "Fails when: siteDir is missing or untracked, or the desktop cannot open the file manager.\n" +
+      "Keywords: reveal folder, open file manager, find site on disk. Example requests: \"Show me the site folder\"; \"Open the folder so I can back it up.\"",
     inputSchema: SITE_DIR_SCHEMA,
     // `false` even though nothing is modified anywhere — see this file's header for the full
     // argument. Short version: a window appears on the operator's screen, so this is not "read-only"
@@ -402,17 +415,44 @@ const SITES_MCP_TOOLS: readonly ToolEntry[] = Object.freeze([
     handler: revealSiteFolder,
   }),
   {
-    name: "get_page_context", description: "Read the focused desktop window and project. Supply id and operationId to reconcile a power action after disconnect.",
+    name: "get_page_context",
+    description:
+      "Read the desktop screen context or look up the receipt for a site power action.\n" +
+      "Use when: identifying the focused desktop surface or reconciling a power request after a disconnect.\n" +
+      "Don't use when: listing all tracked sites (use list_sites) or requesting a power action (use site_power).\n" +
+      "Arguments: Pass {} for screen context alone. Pass both id from list_sites and the original operationId to look up a receipt.\n" +
+      "Returns: The screen context (surface: 'unavailable' when absent), with receipt when requested. An unavailable receipt reports outcome: 'unknown'.\n" +
+      "Side effects: None; reads desktop state and any recorded receipt.\n" +
+      "Fails when: the receipt lookup has an invalid or stale site reference or an invalid or missing operationId.\n" +
+      "Keywords: focused project, desktop context, power receipt. Example requests: \"Which project is open?\"; \"Did the restart finish?\"",
     inputSchema: { type: "object", properties: { id: SITE_REF_PROPERTY, operationId: OPERATION_ID_PROPERTY }, additionalProperties: false },
     annotations: { title: "Read desktop context", readOnlyHint: true }, handler: getPageContext,
   },
   {
-    name: "site_open", description: "Open or select a tracked website tab in the Projects window. Use the opaque id from list_sites.",
+    name: "site_open",
+    description:
+      "Request that the desktop Projects window open or select a tab for a tracked website.\n" +
+      "Use when: the operator wants to open the public site or its admin view in Projects.\n" +
+      "Don't use when: opening the site folder in the file manager (use reveal_site_folder) or changing lifecycle state (use site_power).\n" +
+      "Arguments: id — required opaque site reference from list_sites; view — optional 'admin' or 'site'.\n" +
+      "Returns: { id, requested: true } when the Projects window receives the request.\n" +
+      "Side effects: Requests that Projects open or select the site tab.\n" +
+      "Fails when: the site reference is invalid or stale, the folder is missing, Projects is unavailable, or view is invalid.\n" +
+      "Keywords: open tracked site, select project tab, open site admin. Example requests: \"Open my site in Projects\"; \"Switch to the admin tab for this site.\"",
     inputSchema: { type: "object", properties: { id: SITE_REF_PROPERTY, view: { enum: ["admin", "site"] } }, required: ["id"], additionalProperties: false },
     annotations: { title: "Open desktop site tab", readOnlyHint: false }, handler: openTrackedSite,
   },
   {
-    name: "site_power", description: "Start, stop or restart a tracked site. Retain operationId and read the receipt after any disconnect. External stops require the Projects confirmation.",
+    name: "site_power",
+    description:
+      "Request that the desktop app start, stop, or restart a tracked site.\n" +
+      "Use when: the operator asks to change the lifecycle state of a site tracked by this desktop app.\n" +
+      "Don't use when: checking current state (use list_sites), reconciling a previous request (use get_page_context), or opening a tab (use site_open).\n" +
+      "Arguments: id — opaque site reference from list_sites; action — 'start', 'stop', or 'restart'; expectedState — current lifecycle from list_sites; operationId — unique string of 1 to 96 letters, digits, underscores, or hyphens. All four are required.\n" +
+      "Returns: { id, receipt } with the recorded outcome at dispatch time. Retain operationId and use get_page_context to read the receipt after a disconnect.\n" +
+      "Side effects: Requests a lifecycle transition in the owning desktop app. External stops require confirmation in Projects and can disconnect the site daemon.\n" +
+      "Fails when: the site reference or inputs are invalid, the desktop cannot dispatch the action, or no receipt was recorded. Check the receipt for the outcome of an accepted request.\n" +
+      "Keywords: start site, stop site, restart local project. Example requests: \"Start my local site\"; \"Restart this site.\"",
     inputSchema: { type: "object", properties: { id: SITE_REF_PROPERTY, action: { enum: ["start", "stop", "restart"] },
       expectedState: { enum: [...POWER_STATES] }, operationId: OPERATION_ID_PROPERTY },
       required: ["id", "action", "expectedState", "operationId"], additionalProperties: false },

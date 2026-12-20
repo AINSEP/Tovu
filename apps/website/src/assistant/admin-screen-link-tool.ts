@@ -117,7 +117,7 @@ export const adminScreenLinkAgentToolCatalog: AgentToolDefinition[] = [
       "Use when: the administrator asks for a direct link to an admin screen, or no live admin browser tab is attached and you need to point them to the right page.\n" +
       "Don't use when: an admin browser tab is attached and you want to navigate it directly (use page.navigate instead) or inspect what is currently open (use get_page_context or page.find_elements instead).\n" +
       "Arguments: path — published admin screen id or canonical route segment (e.g. 'agent-plugins' or 'addons/agent-plugins'); tab — optional tab id appended as '?tab=<name>' for tabbed screens.\n" +
-      "Returns: { path } containing the verified '/admin/...' relative path, plus { url } with the full http(s) URL when TOVU_PUBLIC_URL is configured.\n" +
+      "Returns: { path } containing the verified '/admin/...' relative path, plus { url } with the full http(s) URL when TOVU_PUBLIC_URL supplies a valid HTTP(S) origin.\n" +
       "Side effects: None; pure validation and URL formatting. Does not navigate the browser or change site data.\n" +
       "Fails when: authorization denies callers lacking admin.assistant.use, or throws ToolInputError when path is missing, unknown in the generated admin screen map, or carries an unsupported tab/query key.\n" +
       'Keywords: admin link, screen URL, settings page link. Example requests: "Give me the link to the Agent Plugins page"; "Where in the admin do I open Settings?".',
