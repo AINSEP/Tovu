@@ -46,6 +46,7 @@ async function harness(t: TestContext) {
   ], "token gate, parser, a site-owned route, the per-run re-resolve and the delegated re-check, in this order");
   await evaluateDaemonStatements(chain, {
     app, express, bearerTokenFromHeader, runCredentials, DELEGATED_TOOL_CALLS_PATH, resolveDiscoveryCaller,
+    agentExecutor: {}, // Passed to the site-owned route, outside the parser chain under test.
     toolAccessRuns: new Map(), revokedToolRuns: new Set(), lifecycle: {}, cleanupFailures: new Set(),
     reporter: { record: () => ({ errorId: "ERR-0001-0002-0003-0004" }) },
     requireAgentDaemonToken: (input: Parameters<typeof requireAgentDaemonToken>[0], options: {}) => requireAgentDaemonToken({ ...input, env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: PROXY_TOKEN } }, options),
