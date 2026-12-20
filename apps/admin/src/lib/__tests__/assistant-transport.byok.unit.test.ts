@@ -371,18 +371,29 @@ describe("startByokRun — SSE frame streaming (readSseFrames + the consumer arr
   });
 
   test("an 'error' frame mid-stream reports via onError without ending the run early", async () => {
-    const stream = streamFromChunks([frame("error", { message: "model overloaded" }), frame("agent", { type: "text_delta", delta: "still here" }), frame("end", {})]);
+    const stream = streamFromChunks([frame("error", { message: "model overloaded" }), frame("agent", { type: "text_delta", delta: "still here" }), frame("end", { status: "failed" })]);
     fetchMock = vi.fn(async () => new Response(stream, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const transport = createTovuAssistantTransport({ getExecutionConfig: () => byokConfig() });
     const h = handlers();
 
-    await transport.startRun({ history: HISTORY, signal: new AbortController().signal }, h);
+    const order: string[] = [];
+    await transport.startRun({ history: HISTORY, signal: new AbortController().signal }, {
+      ...h,
+      onEvent: (event) => { h.onEvent(event); order.push(event.kind); },
+      onTurnState: (state) => { order.push(state); },
+      onDone: (events) => { h.onDone(events); order.push("done"); },
+    });
     await flushMicrotasks();
     await flushMicrotasks();
 
     expect(h.errors.map((e) => e.message)).toEqual(["model overloaded"]);
-    expect(h.events).toEqual([{ kind: "text", text: "still here" }]);
+    expect(h.events).toEqual([
+      { kind: "status", code: "BYOK_FAILED", label: "model overloaded", failure: { code: "BYOK_FAILED", vendorMessage: "model overloaded" } },
+      { kind: "text", text: "still here" },
+    ]);
+    expect(h.done).toEqual(h.events);
+    expect(order).toEqual(["status", "text", "failed", "done"]);
   });
 
   test("an 'error' frame with no message field falls back to a generic BYOK failure message", async () => {

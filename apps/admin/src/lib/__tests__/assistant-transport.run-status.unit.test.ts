@@ -163,10 +163,10 @@ describe("subscribeToRun — saved terminal state owns settlement", () => {
     expect(h.done).toBeNull();
     await vi.waitFor(() => expect(h.done).not.toBeNull());
     expect(h.errors).toHaveLength(1);
-    expect(h.errors[0]!.message).toContain("could not finish");
+    expect(h.errors[0]!.message).toBe("Run failed — the agent process exited without answering. Check what finished before trying again.");
     expect(h.order).toEqual(["error", "done"]);
     expect(h.done).toEqual(savedMessage.events);
-    expect(JSON.stringify(h.done)).toContain("exit code 1");
+    expect(h.done).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again." }]);
     expect(recoverRequests).toEqual([{ url: "/api/runs/run-1/recover", messageId: "answer" }]);
     // A duplicate end/late poll cannot report or finish the logical answer twice.
     FakeEventSource.instances[0]!.emit("end", endFrame({ status: "failed", code: 1 }));
@@ -257,11 +257,10 @@ describe("what the server's saved outcome displays (real useConversation, no moc
     const { assistant } = await runOneTurnEndingWith({ status: "failed", code: 1, signal: null, resumable: false });
 
     // Checkpoint and onDone both carry saved events. Their merge must preserve exactly one
-    // diagnostic, including the exit details, instead of erasing it or duplicating the notice.
+    // public notice and its recovery guidance through both delivery paths.
     const labels = (assistant.events ?? []).map((ev) => (ev as { label?: string }).label ?? "");
     expect(labels.filter((label) => label.includes("Run failed"))).toHaveLength(1);
-    expect(JSON.stringify(assistant.events)).toContain("exit code 1");
-    expect(JSON.stringify(assistant.events)).toContain("signal none");
+    expect(assistant.events).toEqual([{ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again." }]);
     expect(assistant.events).toEqual(savedMessage.events);
   });
 

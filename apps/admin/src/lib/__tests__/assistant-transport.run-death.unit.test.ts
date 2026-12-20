@@ -9,24 +9,19 @@ function endFrame(payload: Record<string, unknown>): string {
 }
 
 describe("terminalOutcomeNotice", () => {
-  test("a failed end payload names the status and the real exit code", () => {
+  test("a failed end gives the user recovery guidance", () => {
     const notice = terminalOutcomeNotice({ raw: endFrame({ status: "failed", code: 1, signal: null, resumable: false }) });
-    expect(notice).not.toBeNull();
-    expect(notice!.kind).toBe("status");
-    expect((notice as { label: string }).label).toContain("Run failed");
-    expect((notice as { detail: string }).detail).toContain("exit code 1");
-    expect((notice as { detail: string }).detail).toContain("resumable no");
+    expect(notice).toEqual({ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before trying again." });
   });
 
   test("a canceled end payload is labelled as a cancellation, not a failure", () => {
     const notice = terminalOutcomeNotice({ raw: endFrame({ status: "canceled", code: null, signal: "SIGTERM" }) });
-    expect((notice as { label: string }).label).toBe("Run canceled");
-    expect((notice as { detail: string }).detail).toContain("signal SIGTERM");
+    expect(notice).toEqual({ kind: "status", label: "Run canceled", detail: "Any changes already made are still in place." });
   });
 
-  test("a resumable failure says so, so the operator knows a retry can recover the session", () => {
+  test("a resumable failure suggests continuing the session", () => {
     const notice = terminalOutcomeNotice({ raw: endFrame({ status: "failed", code: 2, signal: null, resumable: true }) });
-    expect((notice as { detail: string }).detail).toContain("resumable yes");
+    expect(notice).toEqual({ kind: "status", label: "Run failed — the agent process exited without answering", detail: "Check what finished before asking the assistant to continue." });
   });
 
   test("a succeeded run produces no extra event — a normal turn is unchanged", () => {
