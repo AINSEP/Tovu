@@ -25,6 +25,8 @@ const CASES: readonly RankingCase[] = [
   { query: "list the files in a folder on my computer", expect: "fs_list_files" },
   { query: "look inside this directory I dropped", expect: "fs_list_files" },
   { query: "read a file from a local folder on my machine", expect: "fs_read_file" },
+  { query: "read file by absolute path outside site root", expect: "fs_read_file" },
+  { query: "Read a file by absolute path outside the site root.", expect: "fs_read_file" },
 ];
 
 const SEARCH_LIMIT = 10;
